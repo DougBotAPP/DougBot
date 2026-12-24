@@ -58,12 +58,11 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   private val fontMonoMedium = typefaceNamed(context, "JetBrainsMono_500Medium.ttf", Typeface.MONOSPACE)
 
   // State props
+  /** How the row is laid, `ListRow`'s `convo`: "group" (two lines), "direct" (one) or "stacked" (a direct one on two). */
+  private var shape: String = "group"
   private var title: String = ""
   private var titleColor: Int = 0xFFF2F3EF.toInt()
   private var unread: Boolean = false
-  private var roleText: String? = null
-  private var roleColor: Int = 0xFF949592.toInt()
-  private var roleBgColor: Int = 0x0FFFFFFF
   private var timeText: String? = null
   private var timeColor: Int = 0xFF898A87.toInt()
   private var pinned: Boolean = false
@@ -90,7 +89,7 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   private var actionTextColor: Int = 0xFFF2F3EF.toInt()
 
   private var avatarKind: String = "bot"
-  private var avatarSizeDp: Float = 56f
+  private var avatarSizeDp: Float = 42f
   private var avatarUri: String? = null
   private var avatarCookie: String? = null
   private var avatarText: String? = null
@@ -107,8 +106,7 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   private var presenceInsetDp: Float = 0f
   private var presenceTopCorner: Boolean = false
 
-  private var hasDivider: Boolean = false
-  private var dividerColor: Int = 0x12FFFFFF
+  private var trackColor: Int = 0x12FFFFFF
   private var rippleColor: Int = 0x14FFFFFF
   private var isLight: Boolean = false
   private var convoScale: Float = 1f
@@ -116,7 +114,6 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
 
   // Pre-allocated paints & geometries (zero allocations inside onDraw)
   private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
-  private val rolePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
   private val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
   private val overPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
   private val subLeadPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -136,7 +133,6 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
   private val avatarRect = RectF()
-  private val roleRect = RectF()
   private val pausedRect = RectF()
   private val badgeRect = RectF()
   private val trackRect = RectF()
@@ -214,12 +210,10 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   }
 
   // Property setters
+  fun setShape(v: String?) { val k = v ?: "group"; if (k != shape) { shape = k; syncPaints(); invalidate() } }
   fun setTitle(v: String?) { val s = v ?: ""; if (s != title) { title = s; invalidate() } }
   fun setTitleColor(v: Int?) { val c = v ?: 0xFFF2F3EF.toInt(); if (c != titleColor) { titleColor = c; syncPaints(); invalidate() } }
   fun setUnread(v: Boolean?) { val b = v == true; if (b != unread) { unread = b; syncPaints(); invalidate() } }
-  fun setRoleText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != roleText) { roleText = s; invalidate() } }
-  fun setRoleColor(v: Int?) { val c = v ?: 0xFF949592.toInt(); if (c != roleColor) { roleColor = c; syncPaints(); invalidate() } }
-  fun setRoleBgColor(v: Int?) { val c = v ?: 0x0FFFFFFF; if (c != roleBgColor) { roleBgColor = c; invalidate() } }
   fun setTimeText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != timeText) { timeText = s; invalidate() } }
   fun setTimeColor(v: Int?) { val c = v ?: 0xFF898A87.toInt(); if (c != timeColor) { timeColor = c; syncPaints(); invalidate() } }
   fun setPinned(v: Boolean?) { val b = v == true; if (b != pinned) { pinned = b; invalidate() } }
@@ -252,7 +246,7 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   fun setActionTextColor(v: Int?) { val c = v ?: 0xFFF2F3EF.toInt(); if (c != actionTextColor) { actionTextColor = c; syncPaints(); invalidate() } }
 
   fun setAvatarKind(v: String?) { val k = v ?: "bot"; if (k != avatarKind) { avatarKind = k; invalidate() } }
-  fun setAvatarSize(v: Double?) { val s = (v ?: 56.0).toFloat().coerceAtLeast(16f); if (s != avatarSizeDp) { avatarSizeDp = s; syncPaints(); invalidate() } }
+  fun setAvatarSize(v: Double?) { val s = (v ?: 42.0).toFloat().coerceAtLeast(16f); if (s != avatarSizeDp) { avatarSizeDp = s; syncPaints(); invalidate() } }
   fun setAvatarUri(v: String?) {
     val u = v?.takeIf { it.isNotEmpty() }
     if (u != avatarUri) {
@@ -282,8 +276,7 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   fun setPresenceInset(v: Double?) { val i = (v ?: 0.0).toFloat().coerceAtLeast(0f); if (i != presenceInsetDp) { presenceInsetDp = i; invalidate() } }
   fun setPresenceTopCorner(v: Boolean?) { val b = v == true; if (b != presenceTopCorner) { presenceTopCorner = b; invalidate() } }
 
-  fun setDivider(v: Boolean?) { val b = v == true; if (b != hasDivider) { hasDivider = b; invalidate() } }
-  fun setDividerColor(v: Int?) { val c = v ?: 0x12FFFFFF; if (c != dividerColor) { dividerColor = c; invalidate() } }
+  fun setTrackColor(v: Int?) { val c = v ?: 0x12FFFFFF; if (c != trackColor) { trackColor = c; invalidate() } }
   fun setRippleColor(v: Int?) {
     val c = v ?: 0x14FFFFFF
     if (c != rippleColor) {
@@ -300,13 +293,11 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   private fun dp(v: Float): Float = v * density
 
   private fun syncPaints() {
+    val group = shape == "group"
+    val subSp = if (group) 15f else 14f
     titlePaint.typeface = if (unread) fontManropeBold else fontMedium
-    titlePaint.textSize = dp(18f * convoScale)
+    titlePaint.textSize = dp((if (group) 17f else 16f) * convoScale)
     titlePaint.color = titleColor
-
-    rolePaint.typeface = fontMedium
-    rolePaint.textSize = dp(11.5f * chromeScale)
-    rolePaint.color = roleColor
 
     timePaint.typeface = if (unread) fontSemiBold else fontRegular
     timePaint.textSize = dp(12.5f * chromeScale)
@@ -318,11 +309,11 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
     overPaint.color = overColor
 
     subLeadPaint.typeface = if (subLeadMedium) fontMedium else fontRegular
-    subLeadPaint.textSize = dp(15f * convoScale)
+    subLeadPaint.textSize = dp(subSp * convoScale)
     subLeadPaint.color = subLeadColor
 
     subPaint.typeface = fontRegular
-    subPaint.textSize = dp(15f * convoScale)
+    subPaint.textSize = dp(subSp * convoScale)
     subPaint.color = subColor
 
     pausedPaint.typeface = fontMedium
@@ -391,25 +382,16 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
     val h = height.toFloat()
     if (w <= 0f || h <= 0f) return
 
+    // `ListRow`'s columns: the side, the faces' 42 (a smaller face centred in it), the gap, the words at 70.
     val sidePx = dp(16f)
-    val slotPx = dp(56f)
-    val gapPx = dp(12f)
-    val contentLeft = sidePx + slotPx + gapPx // 84dp exact match to ListRow
+    val slotPx = dp(42f)
+    val contentLeft = sidePx + slotPx + dp(12f)
     val contentRight = w - sidePx
     if (contentRight <= contentLeft) return
 
-    // 1. Hairline top divider aligned with content column (left: 84dp)
-    if (hasDivider) {
-      fillPaint.color = dividerColor
-      val lineH = max(1f, dp(0.5f))
-      canvas.drawRect(contentLeft, 0f, w, lineH, fillPaint)
-    }
-
-    // 2. Avatar (56dp slot centered vertically)
-    val slotLeft = sidePx
-    val slotTop = (h - slotPx) * 0.5f
+    // 1. The face
     val avPx = dp(avatarSizeDp)
-    val avLeft = slotLeft + (slotPx - avPx) * 0.5f
+    val avLeft = sidePx + (slotPx - avPx) * 0.5f
     val avTop = (h - avPx) * 0.5f
     avatarRect.set(avLeft, avTop, avLeft + avPx, avTop + avPx)
 
@@ -443,233 +425,224 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
       }
     }
 
-    // 3. Avatar badge pill OR presence dot
-    val badge = badgeText
-    if (!badge.isNullOrEmpty()) {
-      val pillH = dp(19f)
-      val padX = dp(6f)
-      val minW = dp(19f)
-      val textW = badgePaint.measureText(badge)
-      val pillW = max(minW, textW + padX * 2f)
-      val pillR = dp(10f)
-      val pillRight = slotLeft + slotPx + dp(2f)
-      val pillTop = slotTop - dp(2f)
-      badgeRect.set(pillRight - pillW, pillTop, pillRight, pillTop + pillH)
-      if (!badgeMention && isLight) {
-        shaderMatrix.setScale(pillW, pillH)
-        shaderMatrix.postTranslate(badgeRect.left, badgeRect.top)
-        lightBadgeShader.setLocalMatrix(shaderMatrix)
-        canvas.drawRoundRect(badgeRect, pillR, pillR, lightBadgePaint)
-        strokePaint.color = 0xB3FFFFFF.toInt()
-        strokePaint.strokeWidth = dp(1f)
-        canvas.drawRoundRect(badgeRect, pillR, pillR, strokePaint)
-      } else {
-        fillPaint.color = if (badgeMention) 0xFFD92D20.toInt() else 0xFF9CFA05.toInt()
-        canvas.drawRoundRect(badgeRect, pillR, pillR, fillPaint)
-      }
-      val badgeY = badgeRect.centerY() - (badgePaint.descent() + badgePaint.ascent()) * 0.5f
-      canvas.drawText(badge, badgeRect.left + (pillW - textW) * 0.5f, badgeY, badgePaint)
-    } else if (presenceColor != 0) {
+    // 2. The presence on the face's corner
+    if (presenceColor != 0) {
       val cell = if (avatarSizeDp <= 32f) 0.8f else if (avatarSizeDp <= 56f) 0.95f else 1.3f
       val ringDp = max(1.5f, ((cell * 1.75f * 4f).roundToInt()) / 4f)
       val sideDp = cell * 9f + 2f * ringDp
-      val radius = dp(sideDp * 0.5f)
-      val dotRadius = dp(cell * 4.5f)
       val cx = avLeft + avPx - dp(presenceInsetDp)
-      val cy = if (presenceTopCorner) avTop else avTop + avPx
+      val cy = if (presenceTopCorner) avTop else avTop + avPx - dp(presenceInsetDp)
       fillPaint.color = presenceRingColor
-      canvas.drawCircle(cx, cy, radius, fillPaint)
+      canvas.drawCircle(cx, cy, dp(sideDp * 0.5f), fillPaint)
       fillPaint.color = presenceColor
-      canvas.drawCircle(cx, cy, dotRadius, fillPaint)
+      canvas.drawCircle(cx, cy, dp(cell * 4.5f), fillPaint)
     }
 
-    // 4. Text column vertical layout
-    val hasOver = !overText.isNullOrEmpty()
-    val hasSub = !pausedTagText.isNullOrEmpty() || !subLead.isNullOrEmpty() || !subText.isNullOrEmpty()
-    val overH = if (hasOver) dp(17f * chromeScale) else 0f
-    val titleH = dp(23f * convoScale)
-    val subH = if (hasSub || trailingKind != 0) dp(20f * convoScale) else 0f
-    val overGap = if (hasOver) dp(1f) else 0f
-    val subGap = if (hasSub || trailingKind != 0) dp(2f) else 0f
-    val blockH = overH + overGap + titleH + subGap + subH
+    // 3. The words
+    actionRect.setEmpty()
+    if (shape == "direct") drawOneLine(canvas, contentLeft, contentRight, h * 0.5f)
+    else drawTwoLines(canvas, contentLeft, contentRight, h)
+  }
+
+  /** An agent or a person: the name, what was last said in the room it leaves, how many wait, what is said of it, the time. */
+  private fun drawOneLine(canvas: Canvas, left: Float, right: Float, cy: Float) {
+    var end = drawTime(canvas, right, cy)
+    val paused = pausedTagText
+    if (!paused.isNullOrEmpty()) {
+      // Why it stopped stands whole unless the name needs the room: the name keeps up to 55% of the line.
+      val nameW = min(titlePaint.measureText(title), (end - left) * 0.55f)
+      end = drawPaused(canvas, paused, left + nameW + dp(8f), end, cy, true) - dp(8f)
+    } else {
+      end = drawStatus(canvas, left, end, cy)
+    }
+    end = drawCount(canvas, end, cy)
+    val room = max(0f, end - left)
+    val shown = TextUtils.ellipsize(title, titlePaint, room, TextUtils.TruncateAt.END)
+    canvas.drawText(shown, 0, shown.length, left, baseline(titlePaint, cy), titlePaint)
+    val subLeft = left + titlePaint.measureText(shown, 0, shown.length) + dp(8f)
+    // Never a scrap of a word: under 72 what was said is left out.
+    if (paused.isNullOrEmpty() && end - subLeft >= dp(72f)) drawSub(canvas, subLeft, end, cy)
+  }
+
+  private fun drawTwoLines(canvas: Canvas, left: Float, right: Float, h: Float) {
+    val over = overText
+    val paused = pausedTagText
+    val overH = if (over.isNullOrEmpty()) 0f else dp(17f * chromeScale)
+    val overGap = if (over.isNullOrEmpty()) 0f else dp(1f)
+    val titleH = dp(22f * convoScale)
+    val subH = dp(20f * convoScale)
+    val hasSub = !paused.isNullOrEmpty() || !subLead.isNullOrEmpty() || !subText.isNullOrEmpty() ||
+      trailingKind != 0 || !badgeText.isNullOrEmpty()
+    val blockH = titleH + overGap + overH + (if (hasSub) dp(2f) + subH else 0f)
     var curY = (h - blockH) * 0.5f
 
-    if (hasOver) {
-      val overBaseline = curY + overH * 0.5f - (overPaint.descent() + overPaint.ascent()) * 0.5f
-      val clippedOver = TextUtils.ellipsize(overText, overPaint, contentRight - contentLeft, TextUtils.TruncateAt.END)
-      canvas.drawText(clippedOver, 0, clippedOver.length, contentLeft, overBaseline, overPaint)
-      curY += overH + overGap
-    }
+    val titleCy = curY + titleH * 0.5f
+    val titleEnd = drawTime(canvas, right, titleCy)
+    val shown = TextUtils.ellipsize(title, titlePaint, max(0f, titleEnd - left), TextUtils.TruncateAt.END)
+    canvas.drawText(shown, 0, shown.length, left, baseline(titlePaint, titleCy), titlePaint)
+    curY += titleH + overGap
 
-    // Title row: [title + optional role pill] ... [optional fresh dot + pin + time]
-    var rightCursor = contentRight
+    if (!over.isNullOrEmpty()) {
+      val clipped = TextUtils.ellipsize(over, overPaint, right - left, TextUtils.TruncateAt.END)
+      canvas.drawText(clipped, 0, clipped.length, left, baseline(overPaint, curY + overH * 0.5f), overPaint)
+      curY += overH
+    }
+    if (!hasSub) return
+    val cy = curY + dp(2f) + subH * 0.5f
+    if (!paused.isNullOrEmpty()) {
+      drawPaused(canvas, paused, left, drawCount(canvas, right, cy), cy, false)
+      return
+    }
+    val end = drawCount(canvas, drawStatus(canvas, left, right, cy), cy)
+    if (end - left > dp(8f)) drawSub(canvas, left, end, cy)
+  }
+
+  private fun baseline(paint: TextPaint, cy: Float): Float = cy - (paint.descent() + paint.ascent()) * 0.5f
+
+  /** The time, the pin and the new dot, from the right; what is left of the line ends 8 before them. */
+  private fun drawTime(canvas: Canvas, right: Float, cy: Float): Float {
+    var end = right
     val time = timeText
     if (!time.isNullOrEmpty()) {
-      val tw = timePaint.measureText(time)
-      val timeX = rightCursor - tw
-      val timeBase = curY + titleH * 0.5f - (timePaint.descent() + timePaint.ascent()) * 0.5f
-      canvas.drawText(time, timeX, timeBase, timePaint)
-      rightCursor = timeX - dp(6f)
+      end -= timePaint.measureText(time)
+      canvas.drawText(time, end, baseline(timePaint, cy), timePaint)
+      end -= dp(8f)
     }
     if (pinned) {
       val pinSize = dp(10f)
-      val px = rightCursor - pinSize * 0.5f
-      val py = curY + titleH * 0.5f
-      drawPinIcon(canvas, px, py, pinSize, overColor)
-      rightCursor -= pinSize + dp(5f)
+      drawPinIcon(canvas, end - pinSize * 0.5f, cy, pinSize, overColor)
+      end -= pinSize + dp(6f)
     }
     if (freshDot) {
       val dotR = dp(3.5f)
       fillPaint.color = if (isLight) 0xFF336B00.toInt() else 0xFF9CFA05.toInt()
-      canvas.drawCircle(rightCursor - dotR, curY + titleH * 0.5f, dotR, fillPaint)
-      rightCursor -= dotR * 2f + dp(6f)
+      canvas.drawCircle(end - dotR, cy, dotR, fillPaint)
+      end -= dotR * 2f + dp(8f)
     }
+    return end
+  }
 
-    val titleAvail = max(0f, rightCursor - contentLeft - dp(6f))
-    val role = roleText
-    var roleReserve = 0f
-    var clippedRole: CharSequence? = null
-    if (!role.isNullOrEmpty() && titleAvail > dp(80f)) {
-      val maxRoleW = min(titleAvail * 0.42f, dp(124f))
-      val rawRoleW = rolePaint.measureText(role) + dp(10f)
-      val rw = min(maxRoleW, rawRoleW)
-      roleReserve = rw + dp(6f)
-      clippedRole = TextUtils.ellipsize(role, rolePaint, max(0f, rw - dp(10f)), TextUtils.TruncateAt.END)
+  /** How many are unread, from the right. */
+  private fun drawCount(canvas: Canvas, right: Float, cy: Float): Float {
+    val badge = badgeText
+    if (badge.isNullOrEmpty()) return right
+    val pillH = dp(19f)
+    val textW = badgePaint.measureText(badge)
+    val pillW = max(pillH, textW + dp(12f))
+    val pillR = dp(10f)
+    badgeRect.set(right - pillW, cy - pillH * 0.5f, right, cy + pillH * 0.5f)
+    if (!badgeMention && isLight) {
+      shaderMatrix.setScale(pillW, pillH)
+      shaderMatrix.postTranslate(badgeRect.left, badgeRect.top)
+      lightBadgeShader.setLocalMatrix(shaderMatrix)
+      canvas.drawRoundRect(badgeRect, pillR, pillR, lightBadgePaint)
+      strokePaint.color = 0xB3FFFFFF.toInt()
+      strokePaint.strokeWidth = dp(1f)
+      canvas.drawRoundRect(badgeRect, pillR, pillR, strokePaint)
+    } else {
+      fillPaint.color = if (badgeMention) 0xFFD92D20.toInt() else 0xFF9CFA05.toInt()
+      canvas.drawRoundRect(badgeRect, pillR, pillR, fillPaint)
     }
+    canvas.drawText(badge, badgeRect.left + (pillW - textW) * 0.5f, baseline(badgePaint, cy), badgePaint)
+    return badgeRect.left - dp(8f)
+  }
 
-    val nameMaxW = max(0f, titleAvail - roleReserve)
-    val clippedTitle = TextUtils.ellipsize(title, titlePaint, nameMaxW, TextUtils.TruncateAt.END)
-    val titleBaseline = curY + titleH * 0.5f - (titlePaint.descent() + titlePaint.ascent()) * 0.5f
-    canvas.drawText(clippedTitle, 0, clippedTitle.length, contentLeft, titleBaseline, titlePaint)
-
-    if (!clippedRole.isNullOrEmpty()) {
-      val titleDrawnW = titlePaint.measureText(clippedTitle, 0, clippedTitle.length)
-      val roleTextW = rolePaint.measureText(clippedRole, 0, clippedRole.length)
-      val roleBoxW = roleTextW + dp(10f)
-      val roleBoxH = dp(18f * chromeScale)
-      val roleLeft = contentLeft + titleDrawnW + dp(6f)
-      val roleTop = curY + (titleH - roleBoxH) * 0.5f
-      if (roleLeft + roleBoxW <= rightCursor) {
-        roleRect.set(roleLeft, roleTop, roleLeft + roleBoxW, roleTop + roleBoxH)
-        fillPaint.color = roleBgColor
-        canvas.drawRoundRect(roleRect, dp(5f), dp(5f), fillPaint)
-        val roleBase = roleRect.centerY() - (rolePaint.descent() + rolePaint.ascent()) * 0.5f
-        canvas.drawText(clippedRole, 0, clippedRole.length, roleLeft + dp(5f), roleBase, rolePaint)
+  /** The action that waits, how far the work is, or OK, from the right. */
+  private fun drawStatus(canvas: Canvas, left: Float, right: Float, cy: Float): Float {
+    when (trailingKind) {
+      1 -> { // Action pill
+        val label = trailingText
+        if (label.isNullOrEmpty()) return right
+        val pillH = dp(30f)
+        val padX = dp(12f)
+        val pillW = actionPaint.measureText(label) + padX * 2f
+        val pillLeft = max(left, right - pillW)
+        actionRect.set(pillLeft, cy - pillH * 0.5f, pillLeft + pillW, cy + pillH * 0.5f)
+        val r = dp(9f)
+        fillPaint.color = actionBgColor
+        canvas.drawRoundRect(actionRect, r, r, fillPaint)
+        strokePaint.color = actionTopRimColor
+        strokePaint.strokeWidth = dp(1f)
+        canvas.drawRoundRect(actionRect, r, r, strokePaint)
+        canvas.drawText(label, pillLeft + padX, baseline(actionPaint, cy), actionPaint)
+        return pillLeft - dp(8f)
+      }
+      2 -> { // Progress meter
+        val label = trailingText ?: "${trailingPercent}%"
+        monoPaint.color = subColor
+        val trackW = dp(56f)
+        val trackH = dp(3f)
+        val start = max(left, right - (trackW + dp(8f) + monoPaint.measureText(label)))
+        trackRect.set(start, cy - trackH * 0.5f, start + trackW, cy + trackH * 0.5f)
+        fillPaint.color = trackColor
+        canvas.drawRoundRect(trackRect, dp(2f), dp(2f), fillPaint)
+        val fw = trackW * (trailingPercent / 100f)
+        if (fw > 0f) {
+          fillRect.set(start, cy - trackH * 0.5f, start + fw, cy + trackH * 0.5f)
+          fillPaint.color = trailingColor
+          canvas.drawRoundRect(fillRect, dp(2f), dp(2f), fillPaint)
+        }
+        canvas.drawText(label, start + trackW + dp(8f), baseline(monoPaint, cy), monoPaint)
+        return start - dp(8f)
+      }
+      3 -> { // OK mark
+        val label = trailingText ?: "OK"
+        monoPaint.color = trailingColor
+        val start = max(left, right - monoPaint.measureText(label))
+        canvas.drawText(label, start, baseline(monoPaint, cy), monoPaint)
+        return start - dp(8f)
       }
     }
+    return right
+  }
 
-    // 5. Subtitle + trailing row
-    curY += titleH + subGap
-    if (hasSub || trailingKind != 0) {
-      var subRight = contentRight
-      actionRect.setEmpty()
+  /** Why an agent stopped, in its amber tag between two edges: against the right one (`atEnd`) or the left. Its left edge. */
+  private fun drawPaused(canvas: Canvas, words: String, left: Float, right: Float, cy: Float, atEnd: Boolean): Float {
+    val padX = dp(7f)
+    if (right - left <= dp(24f)) return right
+    val tagH = dp(21f * convoScale)
+    val shown = TextUtils.ellipsize(words, pausedPaint, right - left - padX * 2f, TextUtils.TruncateAt.END)
+    val tagW = pausedPaint.measureText(shown, 0, shown.length) + padX * 2f
+    val start = if (atEnd) right - tagW else left
+    pausedRect.set(start, cy - tagH * 0.5f, start + tagW, cy + tagH * 0.5f)
+    fillPaint.color = (pausedColor and 0x00FFFFFF) or (0x14 shl 24)
+    canvas.drawRoundRect(pausedRect, dp(7f), dp(7f), fillPaint)
+    strokePaint.color = (pausedColor and 0x00FFFFFF) or (0x66 shl 24)
+    strokePaint.strokeWidth = max(1f, dp(1f))
+    canvas.drawRoundRect(pausedRect, dp(7f), dp(7f), strokePaint)
+    canvas.drawText(shown, 0, shown.length, start + padX, baseline(pausedPaint, cy), pausedPaint)
+    return start
+  }
 
-      when (trailingKind) {
-        1 -> { // Action pill
-          val label = trailingText
-          if (!label.isNullOrEmpty()) {
-            val pillH = dp(30f)
-            val padX = dp(12f)
-            val lw = actionPaint.measureText(label)
-            val pillW = lw + padX * 2f
-            val pillLeft = max(contentLeft, contentRight - pillW)
-            val pillTop = curY + (subH - pillH) * 0.5f
-            actionRect.set(pillLeft, pillTop, pillLeft + pillW, pillTop + pillH)
-            val r = dp(9f)
-            fillPaint.color = actionBgColor
-            canvas.drawRoundRect(actionRect, r, r, fillPaint)
-            strokePaint.color = actionTopRimColor
-            strokePaint.strokeWidth = dp(1f)
-            canvas.drawRoundRect(actionRect, r, r, strokePaint)
-            val aBase = actionRect.centerY() - (actionPaint.descent() + actionPaint.ascent()) * 0.5f
-            canvas.drawText(label, pillLeft + padX, aBase, actionPaint)
-            subRight = pillLeft - dp(8f)
-          }
-        }
-        2 -> { // Progress meter
-          val label = trailingText ?: "${trailingPercent}%"
-          monoPaint.color = subColor
-          val lw = monoPaint.measureText(label)
-          val trackW = dp(56f)
-          val trackH = dp(3f)
-          val totalW = trackW + dp(8f) + lw
-          val left = max(contentLeft, contentRight - totalW)
-          val cy = curY + subH * 0.5f
-          trackRect.set(left, cy - trackH * 0.5f, left + trackW, cy + trackH * 0.5f)
-          fillPaint.color = dividerColor
-          canvas.drawRoundRect(trackRect, dp(2f), dp(2f), fillPaint)
-          val fw = trackW * (trailingPercent / 100f)
-          if (fw > 0f) {
-            fillRect.set(left, cy - trackH * 0.5f, left + fw, cy + trackH * 0.5f)
-            fillPaint.color = trailingColor
-            canvas.drawRoundRect(fillRect, dp(2f), dp(2f), fillPaint)
-          }
-          val mBase = cy - (monoPaint.descent() + monoPaint.ascent()) * 0.5f
-          canvas.drawText(label, left + trackW + dp(8f), mBase, monoPaint)
-          subRight = left - dp(8f)
-        }
-        3 -> { // OK mark
-          val label = trailingText ?: "OK"
-          monoPaint.color = trailingColor
-          val lw = monoPaint.measureText(label)
-          val left = max(contentLeft, contentRight - lw)
-          val cy = curY + subH * 0.5f
-          val mBase = cy - (monoPaint.descent() + monoPaint.ascent()) * 0.5f
-          canvas.drawText(label, left, mBase, monoPaint)
-          subRight = left - dp(8f)
-        }
-      }
-
-      val subAvail = max(0f, subRight - contentLeft)
-      val paused = pausedTagText
-      if (!paused.isNullOrEmpty() && subAvail > dp(24f)) {
-        val padX = dp(7f)
-        val tagH = dp(21f * convoScale)
-        val clipped = TextUtils.ellipsize(paused, pausedPaint, max(0f, subAvail - padX * 2f), TextUtils.TruncateAt.END)
-        val tw = pausedPaint.measureText(clipped, 0, clipped.length)
-        val tagTop = curY + (subH - tagH) * 0.5f
-        pausedRect.set(contentLeft, tagTop, contentLeft + tw + padX * 2f, tagTop + tagH)
-        fillPaint.color = (pausedColor and 0x00FFFFFF) or (0x14 shl 24)
-        canvas.drawRoundRect(pausedRect, dp(7f), dp(7f), fillPaint)
-        strokePaint.color = (pausedColor and 0x00FFFFFF) or (0x66 shl 24)
-        strokePaint.strokeWidth = max(1f, dp(1f))
-        canvas.drawRoundRect(pausedRect, dp(7f), dp(7f), strokePaint)
-        val pBase = pausedRect.centerY() - (pausedPaint.descent() + pausedPaint.ascent()) * 0.5f
-        canvas.drawText(clipped, 0, clipped.length, contentLeft + padX, pBase, pausedPaint)
-      } else if (subAvail > dp(8f)) {
-        var subCursor = contentLeft
-        val subCy = curY + subH * 0.5f
-        if (subIconKind == 1) {
-          val r = dp(4f)
-          fillPaint.color = subIconColor
-          canvas.drawCircle(subCursor + r, subCy, r, fillPaint)
-          subCursor += r * 2f + dp(7f)
-        } else if (subIconKind == 2) {
-          val r = dp(5.5f)
-          strokePaint.color = subIconColor
-          strokePaint.strokeWidth = dp(1.3f)
-          val cx = subCursor + r
-          canvas.drawCircle(cx, subCy, r, strokePaint)
-          canvas.drawLine(cx, subCy - r * 0.55f, cx, subCy, strokePaint)
-          canvas.drawLine(cx, subCy, cx + r * 0.45f, subCy + r * 0.25f, strokePaint)
-          subCursor += r * 2f + dp(7f)
-        }
-
-        val lead = subLead
-        val subBase = subCy - (subPaint.descent() + subPaint.ascent()) * 0.5f
-        if (!lead.isNullOrEmpty() && subCursor < subRight) {
-          val remLead = max(0f, subRight - subCursor)
-          val clippedLead = TextUtils.ellipsize(lead, subLeadPaint, remLead, TextUtils.TruncateAt.END)
-          canvas.drawText(clippedLead, 0, clippedLead.length, subCursor, subBase, subLeadPaint)
-          subCursor += subLeadPaint.measureText(clippedLead, 0, clippedLead.length)
-        }
-        val body = subText
-        if (!body.isNullOrEmpty() && subCursor < subRight) {
-          val remBody = max(0f, subRight - subCursor)
-          val clippedBody = TextUtils.ellipsize(body, subPaint, remBody, TextUtils.TruncateAt.END)
-          canvas.drawText(clippedBody, 0, clippedBody.length, subCursor, subBase, subPaint)
-        }
-      }
+  /** What was last said, or what it is doing: its mark, its lead, its words, cut where the room ends. */
+  private fun drawSub(canvas: Canvas, left: Float, right: Float, cy: Float) {
+    var cursor = left
+    if (subIconKind == 1) {
+      val r = dp(4f)
+      fillPaint.color = subIconColor
+      canvas.drawCircle(cursor + r, cy, r, fillPaint)
+      cursor += r * 2f + dp(7f)
+    } else if (subIconKind == 2) {
+      val r = dp(5.5f)
+      strokePaint.color = subIconColor
+      strokePaint.strokeWidth = dp(1.3f)
+      val cx = cursor + r
+      canvas.drawCircle(cx, cy, r, strokePaint)
+      canvas.drawLine(cx, cy - r * 0.55f, cx, cy, strokePaint)
+      canvas.drawLine(cx, cy, cx + r * 0.45f, cy + r * 0.25f, strokePaint)
+      cursor += r * 2f + dp(7f)
+    }
+    val base = baseline(subPaint, cy)
+    val lead = subLead
+    if (!lead.isNullOrEmpty() && cursor < right) {
+      val shown = TextUtils.ellipsize(lead, subLeadPaint, right - cursor, TextUtils.TruncateAt.END)
+      canvas.drawText(shown, 0, shown.length, cursor, base, subLeadPaint)
+      cursor += subLeadPaint.measureText(shown, 0, shown.length)
+    }
+    val body = subText
+    if (!body.isNullOrEmpty() && cursor < right) {
+      val shown = TextUtils.ellipsize(body, subPaint, right - cursor, TextUtils.TruncateAt.END)
+      canvas.drawText(shown, 0, shown.length, cursor, base, subPaint)
     }
   }
 

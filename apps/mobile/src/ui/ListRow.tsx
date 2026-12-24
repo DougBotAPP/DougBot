@@ -44,12 +44,8 @@ const TIME_VARIANT = IOS ? "footnote" : "small";
 export interface ListRowProps extends Omit<PressableProps, "style" | "children"> {
   /** The 52pt avatar box's content. */
   leading: ReactNode;
-  /** Optional pill anchored to the bottom-right corner of the avatar box (with background cutout ring). */
-  avatarBadge?: ReactNode;
   /** Line 1 (a string is drawn as the semibold name; bold when unread). */
   title: ReactNode;
-  /** Optional short muted role displayed inline beside `title` on line 1. */
-  titleRole?: string | null;
   /** Lines of the title (default 1). */
   titleLines?: number;
   /** On the right of line 1 (the time, faint; darker when unread). */
@@ -77,28 +73,48 @@ export interface ListRowProps extends Omit<PressableProps, "style" | "children">
   /** Pinned on top: a small pin before the time, so what the person pinned reads as pinned. */
   pinned?: boolean;
   /**
-   * A conversation's row (Conversas, its lists, the search's conversations), as the owner's reference of 4 December
-   * 2026: a 56 squircle face, the name bold at 18 with a dot after it when something is new, one line of preview at 15
-   * in the quiet tone, the time in mono at the right, what it waits on or how it goes under it, a hairline between rows.
+   * A conversation's row (Conversas, its lists, the search's conversations), docs/adr/doug-0045-simple-mode.md addendum
+   * 2026-12-24. `group` (a channel, a thread, a mission): a 42 face, the name at 17 over one line of preview at 15 in
+   * the quiet tone, the time in mono at the right, 62 high. `direct` (an agent or a person): a 34 face centred in the
+   * same column and one line, 50 high: the name at 16, what was last said in the room it leaves, the time. `stacked`:
+   * a direct row at a large text size (`directShape`), its words on two lines. No hairline between rows.
    */
-  compact?: boolean;
+  convo?: ConvoShape;
   /** The time at the compact row's size on a full row too. */
   smallTime?: boolean;
 }
 
-/** A conversation row's face box, its sides (the page's 16) and its gap to the words. */
-export const COMPACT_AVATAR = 56;
-const COMPACT_SIDE = 16;
-const COMPACT_GAP = 12;
+/** How a conversation's row is laid (`ListRow` `convo`). */
+export type ConvoShape = "group" | "direct" | "stacked";
+
+/** A group's face, which is also the column every conversation's face stands in, and an agent's or a person's. */
+export const CONVO_AVATAR = 42;
+export const DIRECT_AVATAR = 34;
+/** Where a conversation row's words start: the page's side, the faces' column and the gap (16 + 42 + 12). */
+export const CONVO_INSET = SIDE + CONVO_AVATAR + GAP;
 /** A conversation row's name and time, grown by the person's text size like the variants (`scaleMetrics`). */
-const CONVO_NAME = { fontSize: 18, lineHeight: 23 } as const;
+const CONVO_NAME = { fontSize: 17, lineHeight: 22 } as const;
+const DIRECT_NAME = { fontSize: 16, lineHeight: 22 } as const;
 const CONVO_TIME = { fontSize: 12.5, lineHeight: 18 } as const;
+/** What was last said is left out of a direct row's line when less than this is left for it: never a scrap of a word. */
+const DIRECT_SUB_MIN = 72;
+/** Past this text size a direct row's name and words no longer share one line. */
+const DIRECT_STACK_AT = 1.35;
+
+/** A direct row's shape at a text size (the system's, capped as the row's words are, times the app's own). */
+export const directShape = (scale: number): ConvoShape => (scale > DIRECT_STACK_AT ? "stacked" : "direct");
 /**
  * A conversation row's second line: 15 on a 20 line, one line in the quiet tone. Whatever sits in that line (a preview,
  * what an agent is doing, what waits on you) takes it, so the line keeps one height. `useConvoPreview` grows it with
  * the person's text size.
  */
 export const CONVO_PREVIEW: TextStyle = { fontSize: 15, lineHeight: 20 };
+/** The same on a direct row's one line, beside the name. */
+const DIRECT_PREVIEW = { fontSize: 14, lineHeight: 20 } as const;
+
+/** `DIRECT_PREVIEW` at the person's text size. */
+export const directPreview = (scale: number): TextStyle =>
+  scaleMetrics(DIRECT_PREVIEW.fontSize, DIRECT_PREVIEW.lineHeight, scale);
 
 /** `CONVO_PREVIEW` at the person's text size (Você › Tamanho do texto), as a variant grows. */
 export function useConvoPreview(): TextStyle {
@@ -119,9 +135,7 @@ export const CONVO_MAX_SCALE = 2;
  */
 export const ListRow = memo(function ListRow({
   leading,
-  avatarBadge,
   title,
-  titleRole,
   titleLines = 1,
   time,
   over,
@@ -135,32 +149,77 @@ export const ListRow = memo(function ListRow({
   background,
   chevron = false,
   pinned = false,
-  compact = false,
+  convo,
   smallTime = false,
   ...press
 }: ListRowProps) {
   const { colors: c, scheme } = useTheme();
   const fontScale = useFontScale();
   const appScale = useTextScale();
-  const convoPreview = useConvoPreview();
+  const groupPreview = useConvoPreview();
+  const direct = convo === "direct" || convo === "stacked";
+  const convoPreview = direct ? directPreview(appScale) : groupPreview;
   // A conversation's name and time are set sizes, grown by the person's text size as a variant would be.
-  const convoName = compact ? scaleMetrics(CONVO_NAME.fontSize, CONVO_NAME.lineHeight, appScale) : null;
-  const convoTime = compact || smallTime ? scaleMetrics(CONVO_TIME.fontSize, CONVO_TIME.lineHeight, appScale) : null;
+  const nameSize = direct ? DIRECT_NAME : CONVO_NAME;
+  const convoName = convo ? scaleMetrics(nameSize.fontSize, nameSize.lineHeight, appScale) : null;
+  const convoTime = convo || smallTime ? scaleMetrics(CONVO_TIME.fontSize, CONVO_TIME.lineHeight, appScale) : null;
   // A conversation row's words grow at most `CONVO_MAX_SCALE` with the system's size (the app's own size on top).
   const convoScale = appScale * Math.min(fontScale / appScale, CONVO_MAX_SCALE);
   // The badge or state stays on the preview's first line: centred on a two-line preview it sat between lines.
-  const previewLine = compact
-    ? textLineOf("small", convoScale, CONVO_PREVIEW).height
+  const previewLine = convo
+    ? textLineOf("small", convoScale, direct ? DIRECT_PREVIEW : CONVO_PREVIEW).height
     : textLineOf("small", fontScale, LIST_PREVIEW).height;
   // The time likewise stays on the title's first line when the title takes two (Activity's sentences).
-  const titleLine = compact
-    ? textLineOf("title", convoScale, CONVO_NAME).height
-    : textLineOf("title", fontScale).height;
+  const titleLine = convo ? textLineOf("title", convoScale, nameSize).height : textLineOf("title", fontScale).height;
   const rowStyle = [
     styles.row,
-    compact ? styles.compactRow : null,
+    convo ? styles.convoRow : null,
+    convo === "direct" ? styles.directRow : null,
     background ? { backgroundColor: background } : null,
   ];
+  const nameText = (
+    <Text
+      variant="title"
+      // A conversation's name wraps to a second line rather than ending in "…" (rule 17).
+      numberOfLines={convo ? 2 : titleLines}
+      {...(convo ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
+      style={[styles.shrink, convoName, unread ? styles.unreadName : null]}
+    >
+      {title}
+    </Text>
+  );
+  const subText = (
+    <Text
+      variant="small"
+      tone={unread && !convo ? "ink2" : "muted"}
+      numberOfLines={convo ? 1 : subLines}
+      {...(convo ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
+      style={convo ? convoPreview : LIST_PREVIEW}
+    >
+      {sub}
+    </Text>
+  );
+  const subNode = typeof sub === "string" ? subText : sub;
+  const timeNode =
+    time || pinned ? (
+      <View
+        style={[
+          styles.time,
+          styles.timeRow,
+          direct && trailing ? styles.afterTrailing : null,
+          { minHeight: titleLine },
+        ]}
+      >
+        {pinned ? <Icon name="pin" size={12} color={c.faint} /> : null}
+        <Text
+          variant={convoTime ? "caption" : TIME_VARIANT}
+          tone="faint"
+          style={[LIST_TIME, convoTime, convo ? styles.monoTime : unread && styles.unreadTime]}
+        >
+          {time}
+        </Text>
+      </View>
+    ) : null;
   return (
     <Pressable
       {...press}
@@ -168,88 +227,43 @@ export const ListRow = memo(function ListRow({
       // On Android the native ripple draws press feedback directly; avoid allocating a per-press style callback.
       style={ANDROID ? rowStyle : ({ pressed }) => [...rowStyle, pressed && { backgroundColor: c.sunken }]}
     >
-      {/* A hairline between rows, inset to the words' column; a conversation's at its own column (16 + 56 + 12). */}
-      {divider ? (
-        <View style={[styles.divider, compact ? styles.compactDivider : null, { backgroundColor: c.line2 }]} />
-      ) : null}
-      <View style={[styles.avatar, compact ? styles.compactAvatar : null]}>
+      {/* A hairline between rows, inset to the words' column. */}
+      {divider ? <View style={[styles.divider, { backgroundColor: c.line2 }]} /> : null}
+      <View style={[styles.avatar, convo ? styles.convoAvatar : null, direct ? styles.directAvatar : null]}>
         {leading}
-        {avatarBadge ? (
-          <View pointerEvents="none" style={[styles.avatarBadge, { borderColor: c.bg }]}>
-            {avatarBadge}
-          </View>
-        ) : null}
       </View>
-      <View style={[styles.tx, compact ? styles.compactTx : null]}>
-        <View style={styles.l1}>
-          {typeof title === "string" && titleRole ? (
-            <View style={styles.titleWithRole}>
-              <Text
-                variant="title"
-                numberOfLines={compact ? 1 : titleLines}
-                {...(compact ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
-                style={[styles.titleMaxRole, convoName, compact || unread ? styles.unreadName : null]}
-              >
-                {title}
-              </Text>
-              <Text
-                variant="caption"
-                tone="faint"
-                numberOfLines={1}
-                {...(compact ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
-                style={styles.roleText}
-              >
-                {titleRole}
-              </Text>
-            </View>
-          ) : typeof title === "string" ? (
-            <Text
-              variant="title"
-              // A conversation's name wraps to a second line rather than ending in "…" (rule 17).
-              numberOfLines={compact ? 2 : titleLines}
-              {...(compact ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
-              style={[styles.shrink, convoName, compact || unread ? styles.unreadName : null]}
-            >
-              {title}
-            </Text>
-          ) : (
-            <View style={styles.shrink}>{title}</View>
-          )}
-          {time || pinned ? (
-            <View style={[styles.time, styles.timeRow, { minHeight: titleLine }]}>
-              {pinned ? <Icon name="pin" size={12} color={c.faint} /> : null}
-              <Text
-                variant={convoTime ? "caption" : TIME_VARIANT}
-                tone="faint"
-                style={[LIST_TIME, convoTime, compact ? styles.monoTime : unread && styles.unreadTime]}
-              >
-                {time}
-              </Text>
+      {convo === "direct" ? (
+        <View style={styles.direct}>
+          {/* The words give way to each other, never to the edge: the name whole, what was said in what it leaves. With
+              nothing said, what stands at the right (why it stopped) takes the room instead. */}
+          <View style={[styles.directWords, sub ? styles.grow : styles.directAlone]}>
+            {typeof title === "string" ? nameText : <View style={styles.shrink}>{title}</View>}
+            {sub ? (
+              // Too little room and the words fall to a second line nobody sees, instead of a letter and "…".
+              <View style={[styles.directSub, { height: titleLine }]}>
+                <View style={styles.directSubFirst} />
+                <View style={[styles.directSubWords, { height: titleLine }]}>{subNode}</View>
+              </View>
+            ) : null}
+          </View>
+          {trailing ? <View style={styles.directTrailing}>{trailing}</View> : null}
+          {timeNode}
+        </View>
+      ) : (
+        <View style={styles.tx}>
+          <View style={styles.l1}>
+            {typeof title === "string" ? nameText : <View style={styles.shrink}>{title}</View>}
+            {timeNode}
+          </View>
+          {over}
+          {sub || trailing ? (
+            <View style={styles.l2}>
+              <View style={styles.grow}>{subNode}</View>
+              {trailing ? <View style={[styles.trailing, { minHeight: previewLine }]}>{trailing}</View> : null}
             </View>
           ) : null}
         </View>
-        {over}
-        {sub || trailing ? (
-          <View style={styles.l2}>
-            <View style={styles.grow}>
-              {typeof sub === "string" ? (
-                <Text
-                  variant="small"
-                  tone={unread && !compact ? "ink2" : "muted"}
-                  numberOfLines={compact ? 1 : subLines}
-                  {...(compact ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
-                  style={compact ? convoPreview : LIST_PREVIEW}
-                >
-                  {sub}
-                </Text>
-              ) : (
-                sub
-              )}
-            </View>
-            {trailing ? <View style={[styles.trailing, { minHeight: previewLine }]}>{trailing}</View> : null}
-          </View>
-        ) : null}
-      </View>
+      )}
       {/* In a box of its own: the kit's button sets its own alignment. */}
       {action ? <View>{action}</View> : null}
       {dot ? <View style={[styles.dot, { backgroundColor: c.badge }]} /> : null}
@@ -268,21 +282,32 @@ const styles = StyleSheet.create({
     minHeight: 76,
   },
   divider: { position: "absolute", top: 0, left: LIST_INSET, right: 0, height: StyleSheet.hairlineWidth },
-  // 10 above and below a 54 face: 74 a row, the air that sets one conversation apart from the next.
-  compactRow: { paddingVertical: 10, paddingHorizontal: COMPACT_SIDE, gap: COMPACT_GAP, minHeight: 74 },
-  compactAvatar: { width: COMPACT_AVATAR, height: COMPACT_AVATAR },
-  compactDivider: { left: COMPACT_SIDE + COMPACT_AVATAR + COMPACT_GAP },
+  // Two lines are 44 high beside a 42 face: 62 a row. A direct row's one line beside a 34 face: 50, over a finger's 48.
+  convoRow: { paddingVertical: 9, minHeight: 62 },
+  directRow: { paddingVertical: 8, minHeight: 50 },
+  convoAvatar: { width: CONVO_AVATAR, height: CONVO_AVATAR },
+  directAvatar: { height: DIRECT_AVATAR },
   monoTime: { fontFamily: DB_FONTES.codigo400 },
-  compactTx: { gap: 2 },
+  direct: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 },
+  directWords: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  directAlone: { flexGrow: 1, flexShrink: 0, maxWidth: "55%" },
+  directSub: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", overflow: "hidden" },
+  directSubFirst: { width: 1, height: "100%" },
+  directSubWords: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: DIRECT_SUB_MIN,
+    minWidth: DIRECT_SUB_MIN,
+    justifyContent: "center",
+  },
+  // Two auto margins on one line would split the room between them: the trailing's alone takes it.
+  afterTrailing: { marginLeft: 0 },
+  directTrailing: { flexShrink: 1, minWidth: 0, marginLeft: "auto" },
   dot: { width: 10, height: 10, borderRadius: 5, marginLeft: DOT_GAP - GAP },
   avatar: { width: LIST_AVATAR, height: LIST_AVATAR, alignItems: "center", justifyContent: "center" },
-  avatarBadge: { position: "absolute", right: -4, bottom: -3, borderWidth: 2, borderRadius: 12, overflow: "hidden" },
   tx: { flex: 1, minWidth: 0, gap: 2 },
   // The time and the badge stay on their line's first row when the name or the preview wraps.
   l1: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  titleWithRole: { flexDirection: "row", alignItems: "baseline", gap: 6, flexShrink: 1, minWidth: 0 },
-  titleMaxRole: { flexShrink: 1 },
-  roleText: { flexShrink: 2, minWidth: 0 },
   l2: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   trailing: { justifyContent: "center" },
   grow: { flex: 1, minWidth: 0 },

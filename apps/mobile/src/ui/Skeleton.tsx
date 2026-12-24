@@ -9,7 +9,7 @@ import {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import { LIST_AVATAR } from "./ListRow";
+import { CONVO_AVATAR, CONVO_INSET, LIST_AVATAR } from "./ListRow";
 import { Bone, SheenProvider } from "./motion/Sheen";
 import { useStillMotion } from "./motion/still";
 
@@ -18,14 +18,29 @@ import { useStillMotion } from "./motion/still";
  * go, in the brand's silver with one sheen crossing them (`Sheen`). A list that loads this way changes nothing when the data lands (the rows are the
  * same height), where a spinner or the word "Loading" left a blank page. With reduced motion the bars stay still.
  */
-export function SkeletonRow({ name = 42, preview = 80 }: { name?: number; preview?: number }) {
+export function SkeletonRow({
+  name = 42,
+  preview = 80,
+  convo = false,
+}: {
+  name?: number;
+  preview?: number;
+  /** A conversation's row (`ListRow` `convo`). */
+  convo?: boolean;
+}) {
+  const face = convo ? CONVO_AVATAR : LIST_AVATAR;
+  const x = convo ? CONVO_INSET : TEXT_X;
   return (
     <SheenProvider>
-      <View style={styles.row} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Bone width={LIST_AVATAR} height={LIST_AVATAR} radius={Math.round(LIST_AVATAR * 0.3)} x={16} />
+      <View
+        style={[styles.row, convo ? styles.convoRow : null]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Bone width={face} height={face} radius={Math.round(face * 0.3)} x={16} />
         <View style={styles.tx}>
-          <Bone width={`${name}%`} height={14} radius={6} x={TEXT_X} />
-          <Bone width={`${preview}%`} height={12} radius={6} x={TEXT_X} />
+          <Bone width={`${name}%`} height={14} radius={6} x={x} />
+          <Bone width={`${preview}%`} height={12} radius={6} x={x} />
         </View>
       </View>
     </SheenProvider>
@@ -34,13 +49,13 @@ export function SkeletonRow({ name = 42, preview = 80 }: { name?: number; previe
 
 /** A few rows of a list, as `SkeletonRow`, each a little different so it reads as a list and not a pattern. One sheen
  * crosses them all. */
-export function SkeletonList({ rows = 4 }: { rows?: number }) {
+export function SkeletonList({ rows = 4, convo = false }: { rows?: number; convo?: boolean }) {
   return (
     <SheenProvider>
       <View>
         {SHAPES.slice(0, rows).map((s, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed shapes, never reordered
-          <SkeletonRow key={i} name={s[0]} preview={s[1]} />
+          <SkeletonRow key={i} name={s[0]} preview={s[1]} convo={convo} />
         ))}
       </View>
     </SheenProvider>
@@ -92,5 +107,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     minHeight: 76,
   },
+  convoRow: { paddingVertical: 10, minHeight: 62 },
   tx: { flex: 1, minWidth: 0, gap: 8 },
 });

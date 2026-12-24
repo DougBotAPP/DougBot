@@ -1,3 +1,4 @@
+import type { ConvoShape } from "@/ui";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 
 const CONVO_MAX_SCALE = 2;
@@ -64,10 +65,11 @@ export function nativeRowTextScales(fontScale: number, appScale: number): { conv
 }
 
 /** Deterministic native row height in dp so Yoga needs zero custom native measurement passes during list recycle. */
-export function nativeRowHeight(params: { hasOver: boolean; convoScale: number }): number {
+export function nativeRowHeight(params: { shape: ConvoShape; hasOver: boolean; convoScale: number }): number {
   const scale = Number.isFinite(params.convoScale) && params.convoScale > 1 ? params.convoScale : 1;
-  const base = params.hasOver ? 88 : 76;
-  return Math.round(base * scale);
+  // What `ListRow` draws: the words' lines and their air, never under the face and its own.
+  if (params.shape === "direct") return Math.max(50, Math.round(22 * scale + 16));
+  return Math.round(44 * scale + 18 + (params.hasOver ? 18 * scale : 0));
 }
 
 /** Uppercase two-letter initials fallback matching `PersonAvatar`. */

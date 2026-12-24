@@ -640,7 +640,7 @@ the next. Chosen among drawn directions, on the web and so in the desktop app, w
    start on one edge, now the rows' own, no longer the Doug's, whose face is larger.
 
 This replaces the row sizes of the addenda of 2026-12-08 and 2026-12-18. The rule is `groupsFirst`
-(`packages/client/src/lib/lab-list.ts`), for the phone too when it follows. Held by
+(`packages/client/src/lib/lab-list.ts`), the phone's too. Held by
 `packages/client/test/lab-sectors.test.ts`, `apps/web/test/lab-sectors.test.tsx`, `lab-side.test.tsx` and
 `lab-glass-css.test.ts`.
 
@@ -648,3 +648,30 @@ The line over the list grew with it (the owner, the same day: "a lupa de pesquis
 the toggle are 20 in their 32 boxes, the search in ink at rest, the tabs' words are 13 in tabs of 28, and the open tab
 stands on a plate. A category's title lost its own and the open conversation its lit rim ("isso aqui não está clean":
 three boxes one over the other): the one plate at rest is what is open, flat. This replaces the small tabs of 29 November 2026.
+
+The phone the same day, iPhone and Android, by the same rule (`labHalves` in `apps/mobile/src/features/chats/lab-list.ts`):
+
+1. **Sizes for a finger.** A group is a 42 face and two lines (17 and 15) in a row of 62, it was 56 in 76. An agent or a
+   person is a 34 face and one line (16 and 14) in a row of 50. Every row's words start at 70. The lines between rows
+   are gone: only the hairline between the two halves is left.
+2. **What a row says at its right.** How much waits left the face's corner for there, and what an agent's work says (the
+   action that waits, its progress, "Em pausa" and why) stands on the same line, in the time's place. Under "Fixadas"
+   no row repeats the pin.
+3. **Each device its own room.** One line while it fits: on a narrow phone what was said goes first, never the name. Past
+   1.35 times the text size an agent's row takes two lines. On a tablet the words use the width and the states stay on
+   the right edge. The Android row drawn natively (`AndroidChatRowView`) follows the same numbers.
+4. **The search is the system's.** On iOS 26 it stays the round search beside the tab bar, with none of ours on the page.
+   Where there is no such search, the field under the title keeps its place, its magnifier 20 as on the web.
+
+Held by `apps/mobile/test/features/home-light.test.ts`, `android-chats-virtualization.test.ts` and
+`android-native-row-and-boot.test.ts`.
+
+The top of the phone's page, the same day (the owner, from an Android phone: the lime "Reconectando" stood over "Hoje"):
+
+- The banner covers nothing: every tab's page goes down with it by a transform on the UI thread (`useReconnectRoom`),
+  Android's own list too, and comes back as it leaves. A bar over a page that can't go down (the release notes) has none.
+- It shows only after three seconds away. The app closes its socket in the background, so each return to it opened a new
+  one and said "Reconectando · 0:01".
+- The widgets inside an open "Hoje" scroll to the card's own edges.
+
+Held by `apps/mobile/test/features/header-status.test.ts` and `today.test.ts`.

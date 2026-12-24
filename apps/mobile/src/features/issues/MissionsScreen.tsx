@@ -28,7 +28,7 @@ export function MissionsScreen() {
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >
       {list.loading ? (
-        <SkeletonList rows={3} />
+        <SkeletonList convo rows={3} />
       ) : list.failed && rows.length === 0 ? (
         <RetryLine onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (

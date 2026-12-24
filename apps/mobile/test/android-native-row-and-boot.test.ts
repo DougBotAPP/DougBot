@@ -163,9 +163,12 @@ describe("Build 44 native boot, font bundling, disk avatar cache, and zero-alloc
     expect(scales.convoScale).toBeCloseTo(1.8, 5);
     expect(scales.chromeScale).toBeCloseTo(1.56, 5);
 
-    expect(nativeRowHeight({ hasOver: false, convoScale: 1 })).toBe(76);
-    expect(nativeRowHeight({ hasOver: true, convoScale: 1 })).toBe(88);
-    expect(nativeRowHeight({ hasOver: false, convoScale: 1.5 })).toBe(114);
+    expect(nativeRowHeight({ shape: "group", hasOver: false, convoScale: 1 })).toBe(62);
+    expect(nativeRowHeight({ shape: "group", hasOver: true, convoScale: 1 })).toBe(80);
+    expect(nativeRowHeight({ shape: "group", hasOver: false, convoScale: 1.5 })).toBe(84);
+    // An agent or a person: one line, two (as a group) once the text is too large for one.
+    expect(nativeRowHeight({ shape: "direct", hasOver: false, convoScale: 1 })).toBe(50);
+    expect(nativeRowHeight({ shape: "stacked", hasOver: false, convoScale: 1.5 })).toBe(84);
 
     expect(personInitials("Ada Lovelace")).toBe("AL");
     expect(personInitials("Doug")).toBe("DO");

@@ -27,7 +27,19 @@ import { TAB_BADGE } from "@/lib/nav";
 import { photoSource } from "@/lib/photo";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
-import { COMPACT_AVATAR, CONVO_MAX_SCALE, LineIcon, ListRow, PixelOrbit, Text, useConvoPreview } from "@/ui";
+import {
+  CONVO_AVATAR,
+  CONVO_MAX_SCALE,
+  type ConvoShape,
+  DIRECT_AVATAR,
+  directPreview,
+  directShape,
+  LineIcon,
+  ListRow,
+  PixelOrbit,
+  Text,
+  useConvoPreview,
+} from "@/ui";
 import { hasNativeChatRow, NativeChatRowView } from "@/ui/android/NativeChatRow";
 import { glassBox, glassInk, glassLook, SIMPLE_LAYOUT, SIMPLE_SURFACES } from "@/ui/glass-look";
 import { useHeldMenu } from "@/ui/held-menu";
@@ -70,7 +82,9 @@ const ORBIT = 16;
 
 /**
  * One conversation in the list, in the shared
- * `ListRow`: the agent's living body (moving while it works), a person's face, or the tile of a channel;
+ * `ListRow`: the agent's living body (moving while it works), a person's face, or the tile of a channel; an agent and
+ * a person on one line beside a smaller face, a group on two (`convo`; docs/adr/doug-0045-simple-mode.md, addendum
+ * 2026-12-24);
  * the name and the time; the last line ("Nome: …", one line, cut where it runs out: the conversation has the
  * rest, and the list stays one row per conversation). An agent's row says what matters instead
  * (`agent`): it waits on your ok (amber, "espera seu ok · PR #128"), it waits for its offline computer
@@ -79,7 +93,7 @@ const ORBIT = 16;
  * and items ("Esperando você · 4 de 9 itens") and what waits on you in it; a thread shows the face and the
  * line of its last reply. `live`: the agent moves (the first rows only). A person's face carries the presence badge
  * (ADR 0084; no status emoji in the list); an agent's doesn't, its row says in words what it does. An agent with a
- * line says it in place of its last message. No hairlines: the rows stand apart by their air (`ListRow` `compact`).
+ * line says it in place of its last message. No hairlines: the rows stand apart by their air.
  */
 const NO_CHANNELS: Channel[] = [];
 const NO_LIMITS: readonly AiLimit[] = [];
@@ -92,8 +106,6 @@ export interface ConversationRowProps {
    */
   aiLimits?: readonly AiLimit[];
   live?: boolean;
-  /** A thin line over it, from its words' edge: every row of a list but its first (the owner's reference). */
-  divider?: boolean;
   /** An agent DM: it waits on you, or what it is doing (from `agentRowState`). */
   agent?: AgentRowState;
   /** A row on the home: its menu (Fixar no topo, a channel's Mover para…), given the row. */
@@ -193,7 +205,6 @@ const ConversationRowCore = memo(function ConversationRowCore({
   onOpen,
   pinned = false,
   holdActions,
-  divider = false,
   aiLimits: aiLimitsProp,
   env,
 }: ConversationRowProps & { env: ChatsRowEnv }) {
@@ -210,15 +221,19 @@ const ConversationRowCore = memo(function ConversationRowCore({
     org,
     channelById,
     now,
-    preview: PREVIEW,
+    preview: groupPreview,
     prefetch,
     fontScale,
     appScale,
     reduced,
   } = env;
+  // An agent or a person takes one line, two at a large text size; a group, a thread and a mission always two.
+  const scales = nativeRowTextScales(fontScale, appScale);
+  const convo: ConvoShape = r.kind === "dm" ? directShape(scales.convoScale) : "group";
+  const PREVIEW = r.kind === "dm" ? directPreview(appScale) : groupPreview;
   // The redesign (rule 12): work under way reads in the brand's green, as words.
   const liveInk = simple ? c.greenText : glassInk(scheme).green;
-  const avatar = COMPACT_AVATAR;
+  const avatar = CONVO_AVATAR;
   const aiLimits = aiLimitsProp ?? env.aiLimits;
   const lastText = (last: LastLine | null) => {
     if (!last) return { who: "", text: "" };
@@ -293,8 +308,6 @@ const ConversationRowCore = memo(function ConversationRowCore({
   const own = rowBadge(r);
   const badge = lines ? lines.badge : own.count;
   const mention = !lines && own.mention;
-  const agentRole = agentDm ? dir.agentById.get(r.with.id)?.role?.trim() || null : null;
-  const badgeOnAvatar = badge > 0;
   // A thread on a GIF or a sticker has no words of its own to title it (ADR 0091).
   const name =
     r.kind === "channel"
@@ -629,9 +642,8 @@ const ConversationRowCore = memo(function ConversationRowCore({
   } else if (status?.kind === "paused") {
     label = pausedWords(t, status.reason, status.computer);
     pausedTagText = label;
-    if (!canRenderNative) {
-      line = <PausedTag text={label} scheme={scheme} />;
-    }
+    // The tag stands at the row's right, whole: it says why nothing comes.
+    line = null;
   } else if (status?.kind === "ok" && statusLine?.text) {
     label = statusLine.text;
     subIconKind = 0;
@@ -648,7 +660,9 @@ const ConversationRowCore = memo(function ConversationRowCore({
   }
   if (r.kind === "thread" && r.closed) label = `${t("mobile.chats.closed")}, ${label}`;
 
-  const timeDisplay = meta ?? (r.at ? when.short(r.at) : null);
+  // An agent's action, its progress and why it stopped stand where its time does: one thing at a row's right.
+  const statusSaid = status?.kind === "action" || status?.kind === "progress" || status?.kind === "paused";
+  const timeDisplay = statusSaid ? null : (meta ?? (r.at ? when.short(r.at) : null));
   const a11y = [
     name,
     meta ?? null,
@@ -668,8 +682,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
     .join(", ");
 
   if (canRenderNative && NativeChatRowView) {
-    const scales = nativeRowTextScales(fontScale, appScale);
-    const height = nativeRowHeight({ hasOver: Boolean(placeLine), convoScale: scales.convoScale });
+    const height = nativeRowHeight({ shape: convo, hasOver: Boolean(placeLine), convoScale: scales.convoScale });
     const isLight = scheme === "light";
     const nativeAvatar = resolveNativeRowAvatar({
       row: r,
@@ -682,9 +695,9 @@ const ConversationRowCore = memo(function ConversationRowCore({
       waitingOnMe,
       agentShown,
     });
-    const badgeStr = badgeOnAvatar ? (badge > 99 ? `${formatInt(language, 99)}+` : formatInt(language, badge)) : null;
+    const badgeStr = badge > 0 ? (badge > 99 ? `${formatInt(language, 99)}+` : formatInt(language, badge)) : null;
     const rawPresence =
-      !badgeOnAvatar && r.kind === "dm"
+      r.kind === "dm"
         ? ((agentDm ? agentShown?.presence : personShown?.presence) as BadgePresence | undefined)
         : undefined;
     const presenceColor =
@@ -729,12 +742,10 @@ const ConversationRowCore = memo(function ConversationRowCore({
     return (
       <NativeChatRowView
         style={{ height, width: "100%" }}
+        shape={convo}
         title={name}
         titleColor={cssColorToArgb(c.ink)}
         unread={r.unread > 0}
-        roleText={agentRole}
-        roleColor={cssColorToArgb(c.muted)}
-        roleBgColor={cssColorToArgb(c.plate)}
         timeText={timeDisplay}
         timeColor={cssColorToArgb(r.unread > 0 ? liveInk : c.faint)}
         pinned={pinned}
@@ -774,8 +785,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
         presenceRingColor={cssColorToArgb(c.bg)}
         presenceInset={nativeAvatar.presenceInset}
         presenceTopCorner={nativeAvatar.presenceTopCorner}
-        divider={divider}
-        dividerColor={cssColorToArgb(c.line)}
+        trackColor={cssColorToArgb(c.line)}
         rippleColor={cssColorToArgb(scheme === "dark" ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)")}
         isLight={isLight}
         convoTextScale={scales.convoScale}
@@ -795,14 +805,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
 
   const leading =
     r.kind === "dm" || r.kind === "channel" ? (
-      // No presence badge while the unread count sits on the face's corner.
-      <RowFace
-        row={r}
-        live={live}
-        mode={away ? "sleep" : working ? "run" : "idle"}
-        asking={waitingOnMe}
-        presence={!badgeOnAvatar}
-      />
+      <RowFace row={r} live={live} mode={away ? "sleep" : working ? "run" : "idle"} asking={waitingOnMe} />
     ) : r.kind === "mission" && r.mission ? (
       <AgentFace
         agentId={r.mission.agentId}
@@ -815,6 +818,33 @@ const ConversationRowCore = memo(function ConversationRowCore({
       <Face who={r.face} channelId={r.channelId} size={r.face.type === "agent" ? avatar - 2 : avatar} live={live} />
     );
 
+  const said =
+    status?.kind === "action" ? (
+      <ActionPill
+        label={
+          status.label ??
+          t(
+            status.wait === "question"
+              ? "mobile.activityNow.answer"
+              : status.wait === "mission"
+                ? "mobile.activityNow.review"
+                : "mobile.activityNow.kind.approval",
+          )
+        }
+        scheme={scheme}
+        onPress={() => (status.href ? router.push(status.href) : open())}
+      />
+    ) : status?.kind === "progress" ? (
+      <ProgressMeter
+        percent={status.percent}
+        color={botColor(agentLook(orbitAgent ? dir.agentById.get(orbitAgent) : undefined))}
+        colors={c}
+      />
+    ) : status?.kind === "paused" && pausedTagText ? (
+      <PausedTag text={pausedTagText} scheme={scheme} />
+    ) : status?.kind === "ok" ? (
+      <OkMark label={t("mobile.chats.ok")} scheme={scheme} />
+    ) : null;
   const row = (press: () => void) => (
     <ListRow
       onPress={press}
@@ -831,15 +861,10 @@ const ConversationRowCore = memo(function ConversationRowCore({
         : {})}
       accessibilityRole="button"
       accessibilityLabel={a11y}
-      compact
-      divider={divider}
+      convo={convo}
       unread={r.unread > 0}
       leading={leading}
-      avatarBadge={
-        badgeOnAvatar ? <UnreadPillView value={badge} mention={mention} scheme={scheme} language={language} /> : null
-      }
       title={name}
-      titleRole={agentRole}
       time={timeDisplay}
       pinned={pinned}
       dot={fresh && badge === 0}
@@ -853,29 +878,11 @@ const ConversationRowCore = memo(function ConversationRowCore({
       }
       sub={line}
       trailing={
-        status?.kind === "action" ? (
-          <ActionPill
-            label={
-              status.label ??
-              t(
-                status.wait === "question"
-                  ? "mobile.activityNow.answer"
-                  : status.wait === "mission"
-                    ? "mobile.activityNow.review"
-                    : "mobile.activityNow.kind.approval",
-              )
-            }
-            scheme={scheme}
-            onPress={() => (status.href ? router.push(status.href) : open())}
-          />
-        ) : status?.kind === "progress" ? (
-          <ProgressMeter
-            percent={status.percent}
-            color={botColor(agentLook(orbitAgent ? dir.agentById.get(orbitAgent) : undefined))}
-            colors={c}
-          />
-        ) : status?.kind === "ok" ? (
-          <OkMark label={t("mobile.chats.ok")} scheme={scheme} />
+        badge > 0 || said ? (
+          <View style={styles.right}>
+            {badge > 0 ? <UnreadPillView value={badge} mention={mention} scheme={scheme} language={language} /> : null}
+            {said}
+          </View>
         ) : null
       }
     />
@@ -955,14 +962,14 @@ function resolveNativeRowAvatar({
     const sunken = cssColorToArgb(c.sunken);
     return {
       avatarKind: src ? "photo" : "channel_hash",
-      avatarSize: COMPACT_AVATAR,
+      avatarSize: CONVO_AVATAR,
       avatarUri: src?.uri ?? null,
       avatarCookie: src?.headers?.Cookie ?? cookieHeader,
       avatarText: "#",
       avatarFgColor: cssColorToArgb(c.muted),
       avatarBgStart: sunken,
       avatarBgEnd: sunken,
-      avatarCorner: COMPACT_AVATAR / 2,
+      avatarCorner: CONVO_AVATAR / 2,
       avatarBorderColor: cssColorToArgb(c.glassEdge),
       presenceInset: 0,
       presenceTopCorner: false,
@@ -975,7 +982,7 @@ function resolveNativeRowAvatar({
     (r.kind === "thread" && r.face.type === "agent");
   if (isAgent) {
     const agentId = r.kind === "dm" ? r.with.id : r.kind === "mission" ? r.mission?.agentId : r.face.id;
-    const avSize = r.kind === "dm" ? COMPACT_AVATAR : COMPACT_AVATAR - 2;
+    const avSize = r.kind === "dm" ? DIRECT_AVATAR : CONVO_AVATAR - 2;
     const look = agentLook(agentId ? dir.anyAgent(agentId) : undefined);
     if (look.photo) {
       const src = photoSource(look.photo, serverUrl(), headers);
@@ -1034,16 +1041,17 @@ function resolveNativeRowAvatar({
   const rawUrl = member ? (member.avatarUrl ?? member.image) : null;
   const src = rawUrl ? photoSource(rawUrl, serverUrl(), headers) : null;
   const whoName = dir.nameOf(r.kind === "dm" ? r.with : r.face) || name;
+  const personSize = r.kind === "dm" ? DIRECT_AVATAR : CONVO_AVATAR;
   return {
     avatarKind: src ? "photo" : "initials",
-    avatarSize: COMPACT_AVATAR,
+    avatarSize: personSize,
     avatarUri: src?.uri ?? null,
     avatarCookie: src?.headers?.Cookie ?? cookieHeader,
     avatarText: personInitials(whoName),
     avatarFgColor: initialsFg,
     avatarBgStart: initialsStart,
     avatarBgEnd: initialsEnd,
-    avatarCorner: Math.round(COMPACT_AVATAR * 0.3),
+    avatarCorner: Math.round(personSize * 0.3),
     avatarBorderColor: 0,
     presenceInset: 0,
     presenceTopCorner: false,
@@ -1078,6 +1086,8 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   work: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
   em: { fontWeight: "500" },
+  // How many wait, then what the row says of its agent, on one line at its right.
+  right: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1, minWidth: 0 },
 });
 
 /** A word's first letter up ("esperando você" → "Esperando você"), as the line starts. */
@@ -1170,7 +1180,7 @@ function OkMark({ label, scheme }: { label: string; scheme: Scheme }) {
 
 const statusStyles = StyleSheet.create({
   tag: {
-    alignSelf: "flex-start",
+    flexShrink: 1,
     borderWidth: StyleSheet.hairlineWidth * 2,
     borderRadius: 7,
     paddingHorizontal: 7,
