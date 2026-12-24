@@ -11037,6 +11037,11 @@
       "slidePublish": "Veeg om te plaatsen",
       "slideAll": "Veeg om alles goed te keuren",
       "edited": "Door jou bewerkt, nog niet goedgekeurd",
+      "compare": "Wijzigingen vergelijken",
+      "final": "Definitieve tekst bekijken",
+      "original": "Origineel",
+      "yours": "Jouw tekst",
+      "empty": "Leeg",
       "position": "{{n}} van {{total}}",
       "previous": "Vorige",
       "next": "Volgende",
@@ -17580,6 +17585,12 @@
     "selected_other": "{{count}} geselecteerd",
     "clearSelection": "Selectie wissen",
     "copyLinks": "Links kopiëren",
+    "restrictedLinks_one": "{{count}} link met beperkte toegang",
+    "restrictedLinks_other": "{{count}} links met beperkte toegang",
+    "keepAccess": "Bij het kopiëren van de links blijven de huidige rechten behouden.",
+    "reviewAccess": "Toegang controleren",
+    "specificAccess": "Gedeeld met specifieke personen",
+    "linksFailed": "Kopiëren van de links is mislukt. Probeer het opnieuw.",
     "linksCopied_one": "Link gekopieerd.",
     "linksCopied_other": "{{count}} links gekopieerd.",
     "moveToTrash": "Naar prullenbak",
@@ -24371,8 +24382,7 @@
     "undo": "Ongedaan maken",
     "fileRef": "Bestand {{title}}",
     "fileRefNone": "Bestand zonder toegang",
-    "also": "{{text}}. Ook gedeeld met {{who}}.",
-    "someOnlyHere": "Sommige van deze links gaan alleen open voor wie het bestand al ziet."
+    "also": "{{text}}. Ook gedeeld met {{who}}."
   },
   "linkErrors": {
     "signIn": {

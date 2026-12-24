@@ -11371,6 +11371,11 @@
       "slidePublish": "Glisser pour publier",
       "slideAll": "Glisser pour tout approuver",
       "edited": "Modifié par vous, pas encore approuvé",
+      "compare": "Comparer les modifications",
+      "final": "Voir le texte final",
+      "original": "Texte original",
+      "yours": "Votre texte",
+      "empty": "Vide",
       "position": "{{n}} sur {{total}}",
       "previous": "Précédent",
       "next": "Suivant",
@@ -18064,6 +18069,12 @@
     "selected_other": "{{count}} sélectionnés",
     "clearSelection": "Effacer la sélection",
     "copyLinks": "Copier les liens",
+    "restrictedLinks_one": "{{count}} lien à accès restreint",
+    "restrictedLinks_other": "{{count}} liens à accès restreint",
+    "keepAccess": "Copier les liens ne modifie pas les autorisations actuelles.",
+    "reviewAccess": "Vérifier les accès",
+    "specificAccess": "Partagé avec certaines personnes",
+    "linksFailed": "Impossible de copier les liens. Réessayez.",
     "linksCopied_one": "{{count}} lien copié.",
     "linksCopied_many": "{{count}} liens copiés.",
     "linksCopied_other": "{{count}} liens copiés.",
@@ -24952,8 +24963,7 @@
     "undo": "Annuler",
     "fileRef": "Fichier {{title}}",
     "fileRefNone": "Fichier sans accès",
-    "also": "{{text}}. Partagé aussi avec {{who}}.",
-    "someOnlyHere": "Certains de ces liens ne s'ouvrent que pour les personnes qui voient déjà le fichier."
+    "also": "{{text}}. Partagé aussi avec {{who}}."
   },
   "linkErrors": {
     "signIn": {

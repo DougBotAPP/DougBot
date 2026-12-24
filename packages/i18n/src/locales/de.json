@@ -10986,6 +10986,11 @@
       "slidePublish": "Zum Posten wischen",
       "slideAll": "Zum Genehmigen aller wischen",
       "edited": "Von dir bearbeitet, noch nicht genehmigt",
+      "compare": "Änderungen vergleichen",
+      "final": "Endfassung anzeigen",
+      "original": "Original",
+      "yours": "Dein Text",
+      "empty": "Leer",
       "position": "{{n}} von {{total}}",
       "previous": "Zurück",
       "next": "Weiter",
@@ -17483,6 +17488,12 @@
     "selected_other": "{{count}} ausgewählt",
     "clearSelection": "Auswahl aufheben",
     "copyLinks": "Links kopieren",
+    "restrictedLinks_one": "{{count}} Link mit eingeschränktem Zugriff",
+    "restrictedLinks_other": "{{count}} Links mit eingeschränktem Zugriff",
+    "keepAccess": "Beim Kopieren der Links bleiben die bisherigen Berechtigungen erhalten.",
+    "reviewAccess": "Zugriff prüfen",
+    "specificAccess": "Mit bestimmten Personen geteilt",
+    "linksFailed": "Die Links konnten nicht kopiert werden. Versuch es erneut.",
     "linksCopied_one": "Link kopiert.",
     "linksCopied_other": "{{count}} Links kopiert.",
     "moveToTrash": "In den Papierkorb",
@@ -24223,8 +24234,7 @@
     "undo": "Rückgängig",
     "fileRef": "Datei {{title}}",
     "fileRefNone": "Datei ohne Zugriff",
-    "also": "{{text}}. Auch geteilt mit {{who}}.",
-    "someOnlyHere": "Einige dieser Links öffnen sich nur für Personen, die die Datei schon sehen."
+    "also": "{{text}}. Auch geteilt mit {{who}}."
   },
   "linkErrors": {
     "signIn": {

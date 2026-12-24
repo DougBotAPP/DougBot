@@ -11385,6 +11385,11 @@
       "slidePublish": "Scorri per pubblicare",
       "slideAll": "Scorri per approvare tutto",
       "edited": "Modificato da te, non ancora approvato",
+      "compare": "Confronta modifiche",
+      "final": "Vedi testo finale",
+      "original": "Originale",
+      "yours": "Il tuo testo",
+      "empty": "Vuoto",
       "position": "{{n}} di {{total}}",
       "previous": "Precedente",
       "next": "Successivo",
@@ -18082,6 +18087,12 @@
     "selected_other": "{{count}} selezionati",
     "clearSelection": "Annulla selezione",
     "copyLinks": "Copia link",
+    "restrictedLinks_one": "{{count}} link con accesso limitato",
+    "restrictedLinks_other": "{{count}} link con accesso limitato",
+    "keepAccess": "Copiare i link non modifica le autorizzazioni attuali.",
+    "reviewAccess": "Verifica accesso",
+    "specificAccess": "Condiviso con alcune persone",
+    "linksFailed": "Impossibile copiare i link. Riprova.",
     "linksCopied_one": "Link copiato.",
     "linksCopied_many": "{{count}} link copiati.",
     "linksCopied_other": "{{count}} link copiati.",
@@ -24960,8 +24971,7 @@
     "undo": "Annulla",
     "fileRef": "File {{title}}",
     "fileRefNone": "File senza accesso",
-    "also": "{{text}}. Condiviso anche con {{who}}.",
-    "someOnlyHere": "Alcuni di questi link si aprono solo per chi vede già il file."
+    "also": "{{text}}. Condiviso anche con {{who}}."
   },
   "linkErrors": {
     "signIn": {

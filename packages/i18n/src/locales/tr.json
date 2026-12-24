@@ -10957,6 +10957,11 @@
       "slidePublish": "Paylaşmak için kaydır",
       "slideAll": "Tümünü onaylamak için kaydır",
       "edited": "Sen düzenledin, henüz onaylanmadı",
+      "compare": "Düzenlemeleri karşılaştır",
+      "final": "Son metni gör",
+      "original": "Özgün metin",
+      "yours": "Metnin",
+      "empty": "Boş",
       "position": "{{n}} / {{total}}",
       "previous": "Önceki",
       "next": "Sonraki",
@@ -17427,6 +17432,12 @@
     "selected_other": "{{count}} seçildi",
     "clearSelection": "Seçimi temizle",
     "copyLinks": "Bağlantıları kopyala",
+    "restrictedLinks_one": "Erişimi kısıtlı {{count}} bağlantı",
+    "restrictedLinks_other": "Erişimi kısıtlı {{count}} bağlantı",
+    "keepAccess": "Bağlantıları kopyalamak mevcut izinleri değiştirmez.",
+    "reviewAccess": "Erişimi gözden geçir",
+    "specificAccess": "Belirli kişilerle paylaşıldı",
+    "linksFailed": "Bağlantılar kopyalanamadı. Tekrar dene.",
     "linksCopied_one": "Bağlantı kopyalandı.",
     "linksCopied_other": "{{count}} bağlantı kopyalandı.",
     "moveToTrash": "Çöp kutusuna taşı",
@@ -24157,8 +24168,7 @@
     "undo": "Geri al",
     "fileRef": "Dosya {{title}}",
     "fileRefNone": "Erişim olmayan dosya",
-    "also": "{{text}}. {{who}} ile de paylaşıldı.",
-    "someOnlyHere": "Bu bağlantılardan bazılarını yalnızca dosyayı zaten görenler açabilir."
+    "also": "{{text}}. {{who}} ile de paylaşıldı."
   },
   "linkErrors": {
     "signIn": {

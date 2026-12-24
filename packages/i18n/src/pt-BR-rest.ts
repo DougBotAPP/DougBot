@@ -6244,6 +6244,11 @@ export const ptBRRest = {
       slidePublish: "Deslize para publicar",
       slideAll: "Deslize para aprovar tudo",
       edited: "Editado por você, ainda não aprovado",
+      compare: "Comparar edições",
+      final: "Ver texto final",
+      original: "Original",
+      yours: "Seu texto",
+      empty: "Em branco",
       position: "{{n}} de {{total}}",
       previous: "Anterior",
       next: "Próximo",
@@ -14767,6 +14772,12 @@ export const ptBRRest = {
     selected_other: "{{count}} selecionados",
     clearSelection: "Limpar seleção",
     copyLinks: "Copiar links",
+    restrictedLinks_one: "{{count}} link com acesso restrito",
+    restrictedLinks_other: "{{count}} links com acesso restrito",
+    keepAccess: "Copiar os links mantém as permissões atuais.",
+    reviewAccess: "Revisar acesso",
+    specificAccess: "Compartilhado com algumas pessoas",
+    linksFailed: "Não deu para copiar os links. Tente de novo.",
     linksCopied_one: "Link copiado.",
     linksCopied_other: "{{count}} links copiados.",
     moveToTrash: "Mover para a lixeira",
@@ -22190,8 +22201,6 @@ export const ptBRRest = {
     fileRefNone: "Arquivo sem acesso",
     /** Quem vê o arquivo (`text`, sem ponto final) e quem o Compartilhar acrescentou. */
     also: "{{text}}. Também compartilhado com {{who}}.",
-    /** Copiar links de vários arquivos, alguns abertos só na própria conversa: o aviso, com Compartilhar. */
-    someOnlyHere: "Alguns desses links só abrem para quem já vê o arquivo.",
   },
   /**
    * Um link aberto no navegador que o servidor recusa (ADR 0157): o título e o texto de cada causa, o botão que leva

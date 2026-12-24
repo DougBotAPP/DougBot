@@ -11769,6 +11769,11 @@
       "slidePublish": "Przesuń, aby opublikować",
       "slideAll": "Przesuń, aby zatwierdzić wszystko",
       "edited": "Edytowane przez Ciebie, jeszcze niezatwierdzone",
+      "compare": "Porównaj zmiany",
+      "final": "Zobacz ostateczny tekst",
+      "original": "Oryginał",
+      "yours": "Twój tekst",
+      "empty": "Puste",
       "position": "{{n}} z {{total}}",
       "previous": "Poprzednia",
       "next": "Następna",
@@ -18618,6 +18623,14 @@
     "selected_other": "Zaznaczono {{count}}",
     "clearSelection": "Wyczyść zaznaczenie",
     "copyLinks": "Kopiuj linki",
+    "restrictedLinks_one": "{{count}} link z ograniczonym dostępem",
+    "restrictedLinks_few": "{{count}} linki z ograniczonym dostępem",
+    "restrictedLinks_many": "{{count}} linków z ograniczonym dostępem",
+    "restrictedLinks_other": "{{count}} linku z ograniczonym dostępem",
+    "keepAccess": "Kopiowanie linków nie zmienia obecnych uprawnień.",
+    "reviewAccess": "Sprawdź dostęp",
+    "specificAccess": "Udostępniono wybranym osobom",
+    "linksFailed": "Nie udało się skopiować linków. Spróbuj ponownie.",
     "linksCopied_one": "Skopiowano {{count}} link.",
     "linksCopied_few": "Skopiowano {{count}} linki.",
     "linksCopied_many": "Skopiowano {{count}} linków.",
@@ -25589,8 +25602,7 @@
     "undo": "Cofnij",
     "fileRef": "Plik {{title}}",
     "fileRefNone": "Plik bez dostępu",
-    "also": "{{text}}. Udostępniono też: {{who}}.",
-    "someOnlyHere": "Niektóre z tych linków otworzą tylko osoby, które już widzą plik."
+    "also": "{{text}}. Udostępniono też: {{who}}."
   },
   "linkErrors": {
     "signIn": {

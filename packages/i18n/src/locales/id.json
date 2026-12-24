@@ -10642,6 +10642,11 @@
       "slidePublish": "Geser untuk memposting",
       "slideAll": "Geser untuk menyetujui semua",
       "edited": "Diedit oleh Anda, belum disetujui",
+      "compare": "Bandingkan suntingan",
+      "final": "Lihat teks akhir",
+      "original": "Teks asli",
+      "yours": "Teks Anda",
+      "empty": "Kosong",
       "position": "{{n}} dari {{total}}",
       "previous": "Sebelumnya",
       "next": "Berikutnya",
@@ -16983,6 +16988,11 @@
     "selected_other": "{{count}} dipilih",
     "clearSelection": "Hapus pilihan",
     "copyLinks": "Salin tautan",
+    "restrictedLinks_other": "{{count}} tautan dengan akses terbatas",
+    "keepAccess": "Menyalin tautan tidak mengubah izin saat ini.",
+    "reviewAccess": "Tinjau akses",
+    "specificAccess": "Dibagikan kepada orang tertentu",
+    "linksFailed": "Tautan tidak dapat disalin. Coba lagi.",
     "linksCopied_other": "{{count}} tautan disalin.",
     "moveToTrash": "Pindahkan ke sampah",
     "details": "Detail {{title}}",
@@ -23633,8 +23643,7 @@
     "undo": "Urungkan",
     "fileRef": "File {{title}}",
     "fileRefNone": "File tanpa akses",
-    "also": "{{text}}. Juga dibagikan dengan {{who}}.",
-    "someOnlyHere": "Beberapa tautan ini hanya bisa dibuka oleh orang yang sudah bisa melihat file-nya."
+    "also": "{{text}}. Juga dibagikan dengan {{who}}."
   },
   "linkErrors": {
     "signIn": {

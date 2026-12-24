@@ -10566,6 +10566,11 @@
       "slidePublish": "スライドして投稿",
       "slideAll": "スライドしてすべて承認",
       "edited": "編集済み・未承認",
+      "compare": "編集内容を比較",
+      "final": "最終テキストを表示",
+      "original": "元のテキスト",
+      "yours": "編集後のテキスト",
+      "empty": "空欄",
       "position": "{{n}}/{{total}}",
       "previous": "前へ",
       "next": "次へ",
@@ -16883,6 +16888,11 @@
     "selected_other": "{{count}}件を選択中",
     "clearSelection": "選択を解除",
     "copyLinks": "リンクをコピー",
+    "restrictedLinks_other": "アクセス制限のあるリンク {{count}} 件",
+    "keepAccess": "リンクをコピーしても現在の権限は変わりません。",
+    "reviewAccess": "アクセス権を確認",
+    "specificAccess": "特定のユーザーと共有",
+    "linksFailed": "リンクをコピーできませんでした。もう一度お試しください。",
     "linksCopied_other": "{{count}}件のリンクをコピーしました。",
     "moveToTrash": "ゴミ箱に移動",
     "details": "{{title}}の詳細",
@@ -23533,8 +23543,7 @@
     "undo": "元に戻す",
     "fileRef": "ファイル {{title}}",
     "fileRefNone": "アクセスできないファイル",
-    "also": "{{text}}。{{who}}とも共有しています。",
-    "someOnlyHere": "これらのリンクの一部は、すでにファイルを見られる人しか開けません。"
+    "also": "{{text}}。{{who}}とも共有しています。"
   },
   "linkErrors": {
     "signIn": {

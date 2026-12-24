@@ -10561,6 +10561,11 @@
       "slidePublish": "밀어서 게시",
       "slideAll": "밀어서 모두 승인",
       "edited": "내가 편집함, 아직 승인 전",
+      "compare": "수정 내용 비교",
+      "final": "최종 텍스트 보기",
+      "original": "원본",
+      "yours": "수정한 텍스트",
+      "empty": "비어 있음",
       "position": "{{n}}/{{total}}",
       "previous": "이전",
       "next": "다음",
@@ -16878,6 +16883,11 @@
     "selected_other": "{{count}}개 선택됨",
     "clearSelection": "선택 해제",
     "copyLinks": "링크 복사",
+    "restrictedLinks_other": "액세스가 제한된 링크 {{count}}개",
+    "keepAccess": "링크를 복사해도 기존 권한은 유지됩니다.",
+    "reviewAccess": "액세스 권한 확인",
+    "specificAccess": "특정 사용자와 공유됨",
+    "linksFailed": "링크를 복사하지 못했습니다. 다시 시도하세요.",
     "linksCopied_other": "링크 {{count}}개를 복사했어요.",
     "moveToTrash": "휴지통으로 이동",
     "details": "{{title}} 세부 정보",
@@ -23526,8 +23536,7 @@
     "undo": "실행 취소",
     "fileRef": "파일 {{title}}",
     "fileRefNone": "접근할 수 없는 파일",
-    "also": "{{text}}. {{who}}와(과)도 공유했어요.",
-    "someOnlyHere": "이 링크 중 일부는 이미 파일을 볼 수 있는 사람만 열 수 있어요."
+    "also": "{{text}}. {{who}}와(과)도 공유했어요."
   },
   "linkErrors": {
     "signIn": {

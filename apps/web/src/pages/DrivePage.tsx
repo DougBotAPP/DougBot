@@ -19,7 +19,6 @@ import {
   type DriveWho,
   driveSections,
   isDriveView,
-  onlyItsConversation,
   PRIVATE_SECTION,
   rangeOf,
 } from "@dougbot/client/lib/drive";
@@ -54,9 +53,9 @@ import { type DragEvent, type MouseEvent, useDeferredValue, useEffect, useMemo, 
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useArtifactDownload, useDeleteArtifact } from "@/components/artifacts/ArtifactActions";
-import { artifactLink, useArtifactViewer, useAuthorName } from "@/components/artifacts/ArtifactViewer";
-import { useFileShare } from "@/components/artifacts/ShareDialog";
+import { useArtifactViewer, useAuthorName } from "@/components/artifacts/ArtifactViewer";
 import { UploadButton, useDriveUpload } from "@/components/artifacts/Upload";
+import { DriveCopyLinks } from "@/components/drive/DriveCopyLinks";
 import { DRAG_TYPE, FolderPath, FolderTiles, useFolderActions } from "@/components/drive/DriveFolders";
 import { DriveCard, DriveRow, type ItemProps } from "@/components/drive/DriveItems";
 import { DriveTrash } from "@/components/drive/DriveTrash";
@@ -118,7 +117,6 @@ export function DrivePage({
   const channels = useChannels(org.id);
   const toast = useToast();
   const downloads = useArtifactDownload();
-  const share = useFileShare();
   const searchRef = useRef<HTMLInputElement>(null);
   const phone = useMatchMedia(COMPACT_QUERY);
   const folderList = useDriveFolders(org.id);
@@ -364,16 +362,6 @@ export function DrivePage({
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const copyLinks = async () => {
-    await navigator.clipboard?.writeText(
-      picked.map((a) => artifactLink(window.location.origin, org.id, a.id)).join("\n"),
-    );
-    // The share dialog's rule, for many at once: say which links only their conversation opens, with the way to share.
-    const closed = picked.find(onlyItsConversation);
-    if (closed) {
-      toast.show(t("share.someOnlyHere"), "info", { label: t("share.button"), run: () => share.open(closed) });
-    } else toast.show(t("drive.linksCopied", { count: picked.length }));
-  };
   const deletable = picked.filter((a) => a.canDelete);
 
   const authorOptions = useActorFilterOptions();
@@ -516,7 +504,6 @@ export function DrivePage({
 
         {trashOpen && <DriveTrash />}
         {remover.dialog}
-        {share.dialog}
         {folderActions.dialog}
 
         {!trashOpen && (
@@ -868,9 +855,7 @@ export function DrivePage({
                 <Button size="sm" variant="ghost" icon="download" onClick={() => void downloads.saveMany(picked)}>
                   <span className="drive-selbar__label">{t("artifacts.download")}</span>
                 </Button>
-                <Button size="sm" variant="ghost" icon="link" onClick={() => void copyLinks()}>
-                  <span className="drive-selbar__label">{t("drive.copyLinks")}</span>
-                </Button>
+                <DriveCopyLinks picked={picked} />
                 {canFile && (
                   <Button size="sm" variant="ghost" icon="folder" onClick={() => moveFiles(picked.map((a) => a.id))}>
                     <span className="drive-selbar__label">{t("drive.folders.move")}</span>

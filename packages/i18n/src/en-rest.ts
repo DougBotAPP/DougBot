@@ -6377,6 +6377,11 @@ export const enRest = {
       slidePublish: "Slide to post",
       slideAll: "Slide to approve all",
       edited: "Edited by you, not approved yet",
+      compare: "Compare edits",
+      final: "View final text",
+      original: "Original text",
+      yours: "Your text",
+      empty: "Blank",
       position: "{{n}} of {{total}}",
       previous: "Previous",
       next: "Next",
@@ -14794,6 +14799,12 @@ export const enRest = {
     selected_other: "{{count}} selected",
     clearSelection: "Clear selection",
     copyLinks: "Copy links",
+    restrictedLinks_one: "{{count}} link with restricted access",
+    restrictedLinks_other: "{{count}} links with restricted access",
+    keepAccess: "Copying the links keeps the current permissions.",
+    reviewAccess: "Review access",
+    specificAccess: "Shared with specific people",
+    linksFailed: "Couldn’t copy the links. Try again.",
     linksCopied_one: "Link copied.",
     linksCopied_other: "{{count}} links copied.",
     moveToTrash: "Move to trash",
@@ -22295,8 +22306,6 @@ export const enRest = {
     fileRefNone: "File without access",
     /** Who sees the file (`text`, no full stop) and who Compartilhar added. */
     also: "{{text}}. Also shared with {{who}}.",
-    /** Copiar links of several files, some only their conversation opens: the toast, with Compartilhar. */
-    someOnlyHere: "Some of these links open only for who already sees the file.",
   },
   /**
    * A link a person opens in a browser that the server refuses (ADR 0157): each cause's title and words, the button

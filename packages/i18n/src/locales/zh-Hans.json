@@ -10617,6 +10617,11 @@
       "slidePublish": "滑动发布",
       "slideAll": "滑动全部批准",
       "edited": "你已编辑，尚未批准",
+      "compare": "对比修改",
+      "final": "查看最终文本",
+      "original": "原文",
+      "yours": "你修改的文本",
+      "empty": "空白",
       "position": "{{n}} / {{total}}",
       "previous": "上一条",
       "next": "下一条",
@@ -16980,6 +16985,11 @@
     "selected_other": "已选择 {{count}} 项",
     "clearSelection": "清除选择",
     "copyLinks": "复制链接",
+    "restrictedLinks_other": "{{count}} 个链接的访问权限受限",
+    "keepAccess": "复制链接不会更改当前权限。",
+    "reviewAccess": "查看访问权限",
+    "specificAccess": "已与指定人员共享",
+    "linksFailed": "无法复制链接，请重试。",
     "linksCopied_other": "已复制 {{count}} 个链接。",
     "moveToTrash": "移到回收站",
     "details": "{{title}} 的详情",
@@ -23681,8 +23691,7 @@
     "undo": "撤销",
     "fileRef": "文件 {{title}}",
     "fileRefNone": "无权访问的文件",
-    "also": "{{text}}。也已与 {{who}} 共享。",
-    "someOnlyHere": "其中一些链接只有已经能看到文件的人才能打开。"
+    "also": "{{text}}。也已与 {{who}} 共享。"
   },
   "linkErrors": {
     "signIn": {
