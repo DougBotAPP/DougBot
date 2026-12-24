@@ -279,6 +279,14 @@ export function inSendTurn<T>(
   return queue ? queue.enqueue(key, task, gapMs) : enqueueWhatsAppSend(key, task, gapMs);
 }
 
+/** The inbound message a draft answers, in the same order as the conversation (including same-second arrivals). */
+export function latestWhatsAppInbound(chatId: string) {
+  const m = schema.whatsappMessages;
+  return sql<string | null>`(select ${m.id}::text from ${m}
+    where ${m.chatId} = ${chatId} and not ${m.fromMe} and ${m.status} <> 'failed'
+    order by ${m.at} desc, ${m.id} desc limit 1)`;
+}
+
 /** Use local arrival time. A delayed job or a batch of unanswered messages must not replay ignored requests. */
 export function automaticChatMessages(chatId: string) {
   const { whatsappChats: chats, whatsappMessages: messages } = schema;

@@ -239,7 +239,7 @@ function ContentPreview({ preview: p }: { preview: Exclude<CardPreview, { kind: 
 }
 
 const styles = StyleSheet.create({
-  card: { flex: 1, minWidth: 0 },
+  card: { flexGrow: 1, minWidth: 0 },
   preview: { aspectRatio: 4 / 3, borderRadius: 14, overflow: "hidden" },
   pad: { padding: 12, gap: 4 },
   line: { height: 5, borderRadius: 2, marginBottom: 2 },

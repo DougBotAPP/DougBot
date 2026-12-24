@@ -38,7 +38,7 @@ import {
 } from "@dougbot/client/lib/decisions";
 import { deviceNoticeOf } from "@dougbot/client/lib/devices";
 import { errorText, restrictionLine } from "@dougbot/client/lib/errors";
-import { daysBetween, formatShortDate, formatTime, namesText } from "@dougbot/client/lib/format";
+import { daysBetween, formatShortDate, formatTime, namesText, upcomingAt } from "@dougbot/client/lib/format";
 import { agentGrammar, isFeminineName } from "@dougbot/client/lib/grammar";
 import { plainLine } from "@dougbot/client/lib/markdown";
 import { mediaKindOf, mediaWord, messageMediaOf, textOrMedia } from "@dougbot/client/lib/media";
@@ -57,6 +57,8 @@ import {
   replyTarget,
   restrictionOf,
   runFailedGroupOf,
+  type SnoozeOption,
+  snoozeOptions,
   snoozeTimes,
   sortWaiting,
   stepCells,
@@ -91,6 +93,7 @@ import {
   prefersReducedMotion,
   Segmented,
   Spinner,
+  useNow,
 } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -139,8 +142,6 @@ const NARROW = "(max-width: 720px)";
 const LATE_MS = 20 * 60_000;
 /** The exit: slide out, then fold the space (approvals use the same timing). */
 const LEAVE_MS = 450;
-
-type SnoozeChoice = "hour" | "tomorrow" | "nextWeek";
 
 /** "agora", "há 25 min", "há 2 h", "ontem 18:02", "sex 14:20", "12 out". */
 function whenText(t: TFunction, locale: string, iso: string, now = new Date()) {
@@ -410,28 +411,48 @@ function Composer({
   );
 }
 
-/** "Lembrar depois": in 1 hour, tomorrow at 9, next week (local time). */
-function SnoozeMenu({ trigger, onPick }: { trigger: ReactNode; onPick: (choice: SnoozeChoice) => void }) {
-  const { t, i18n } = useTranslation();
-  const times = snoozeTimes();
-  const day = (d: Date) => new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d);
+function SnoozeMenu({ trigger, n, h }: { trigger: ReactNode; n: AppNotification; h: RowHandlers }) {
+  const { t } = useTranslation();
   return (
     <Menu trigger={trigger} align="end" label={t("notifications.snooze")}>
-      <MenuHeading>{t("notifications.snoozeMenu.heading")}</MenuHeading>
-      <MenuItem icon="clock" hint={formatTime(i18n.language, times.hour.toISOString())} onSelect={() => onPick("hour")}>
-        {t("notifications.snoozeMenu.hour")}
-      </MenuItem>
-      <MenuItem icon="calendar" hint={day(times.tomorrow)} onSelect={() => onPick("tomorrow")}>
-        {t("notifications.snoozeMenu.tomorrow")}
-      </MenuItem>
-      <MenuItem
-        icon="calendar"
-        hint={`${day(times.nextWeek)} ${formatTime(i18n.language, times.nextWeek.toISOString())}`}
-        onSelect={() => onPick("nextWeek")}
-      >
-        {t("notifications.snoozeMenu.nextWeek")}
-      </MenuItem>
+      <SnoozeItems n={n} h={h} />
     </Menu>
+  );
+}
+
+/** Mounted only while open. Keep the time shown beside a choice and drop it when it passes. */
+function SnoozeItems({ n, h }: { n: AppNotification; h: RowHandlers }) {
+  const { t, i18n } = useTranslation();
+  const now = new Date(useNow(n.latest.expiresAt ? 1000 : 60_000));
+  const { options, expiresAt } = snoozeOptions(n, now);
+  const day = (d: Date) => new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d);
+  return (
+    <>
+      <MenuHeading>
+        {expiresAt && Date.parse(expiresAt) > now.getTime()
+          ? t("notifications.snoozeMenu.expires", { when: upcomingAt(t, i18n.language, expiresAt, now) })
+          : t("notifications.snoozeMenu.heading")}
+      </MenuHeading>
+      {options.map((option) => {
+        const { choice, at } = option;
+        const time = formatTime(i18n.language, at.toISOString());
+        return (
+          <MenuItem
+            key={choice}
+            icon={choice === "tomorrow" || choice === "nextWeek" ? "calendar" : "clock"}
+            hint={choice === "tomorrow" ? day(at) : choice === "nextWeek" ? `${day(at)} ${time}` : time}
+            onSelect={() => h.onSnooze(n, option)}
+          >
+            {t(`notifications.snoozeMenu.${choice}`)}
+          </MenuItem>
+        );
+      })}
+      {expiresAt && (
+        <MenuItem icon="eye" onSelect={() => h.onOpen(n)}>
+          {t("notifications.snoozeMenu.reviewNow")}
+        </MenuItem>
+      )}
+    </>
   );
 }
 
@@ -525,7 +546,7 @@ interface RowHandlers {
   onSelect: (n: AppNotification) => void;
   onReply: (n: AppNotification) => void;
   onDone: (n: AppNotification) => void;
-  onSnooze: (n: AppNotification, choice: SnoozeChoice) => void;
+  onSnooze: (n: AppNotification, option: SnoozeOption) => void;
   onOpen: (n: AppNotification) => void;
   /** In a new tab (Cmd/Ctrl-click, a middle click, Cmd/Ctrl+Enter). */
   onOpenNew: (n: AppNotification) => void;
@@ -614,7 +635,8 @@ function RowActions({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: 
         )}
       {!n.doneAt && (
         <SnoozeMenu
-          onPick={(c) => h.onSnooze(n, c)}
+          n={n}
+          h={h}
           trigger={act(
             "snooze",
             "clock",
@@ -1042,7 +1064,8 @@ function WaitCard({
   const tail = (
     <span className="nt-tail ac-acts">
       <SnoozeMenu
-        onPick={(c) => h.onSnooze(n, c)}
+        n={n}
+        h={h}
         trigger={
           <Button
             variant="ghost"
@@ -1810,22 +1833,43 @@ export function NotificationsPage({
     );
   };
 
-  const snooze = (n: AppNotification, choice: SnoozeChoice) => {
+  const snooze = (n: AppNotification, { choice, at }: SnoozeOption) => {
     if (bulk) return;
-    const until = snoozeTimes()[choice].toISOString();
-    leave(n, () => action.mutate({ type: "snooze", item: n, until }));
+    if (at.getTime() <= Date.now() + LEAVE_MS) {
+      toast.show(t("errors.said.futureTime"), "error");
+      return;
+    }
+    const until = at.toISOString();
+    const remaining = n.latest.expiresAt ? Date.parse(n.latest.expiresAt) - at.getTime() : 0;
+    const detail =
+      choice === "fiveMinutes" || choice === "beforeDeadline"
+        ? t("notifications.snoozeMenu.timeLeft", { count: Math.round(remaining / 60_000) })
+        : (n.latest.title ?? latestText(t, n.latest) ?? n.latest.quote ?? "");
     const title =
       choice === "hour"
         ? t("notifications.snoozeMenu.toastHour")
         : choice === "tomorrow"
           ? t("notifications.snoozeMenu.toastTomorrow")
-          : t("notifications.snoozeMenu.toastNextWeek");
-    toast.show(
-      title,
-      "info",
-      { label: t("notifications.toast.undo"), run: () => action.mutate({ type: "snooze", item: n, until: null }) },
-      n.latest.title ?? latestText(t, n.latest) ?? n.latest.quote ?? "",
-    );
+          : choice === "nextWeek"
+            ? t("notifications.snoozeMenu.toastNextWeek")
+            : t("notifications.snoozeMenu.toastAt", { time: formatTime(i18n.language, until) });
+    leave(n, () => {
+      action.mutate(
+        { type: "snooze", item: n, until },
+        {
+          onSuccess: () =>
+            toast.show(
+              title,
+              "info",
+              {
+                label: t("notifications.toast.undo"),
+                run: () => action.mutate({ type: "snooze", item: n, until: null }),
+              },
+              detail,
+            ),
+        },
+      );
+    });
   };
 
   const connect = useConnectAi();
@@ -2195,7 +2239,7 @@ export function NotificationsPage({
                     leaving={leaving.has(n.id)}
                     onReplySend={(text) => send(n, text)}
                     onDone={() => done(n)}
-                    onSnooze={(c) => snooze(n, c)}
+                    onSnooze={(choice) => snooze(n, { choice, at: snoozeTimes()[choice] })}
                     onOpen={() => openItem(n)}
                   />
                 ) : (

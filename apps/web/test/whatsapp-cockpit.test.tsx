@@ -3,15 +3,16 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type {
-  ApiClient,
-  WhatsAppAccount,
-  WhatsAppAccountPatch,
-  WhatsAppChat,
-  WhatsAppChatDetails,
-  WhatsAppMessage,
-  WhatsAppQuickReply,
-  WhatsAppVoice,
+import {
+  type ApiClient,
+  invalidateWhatsAppChat,
+  type WhatsAppAccount,
+  type WhatsAppAccountPatch,
+  type WhatsAppChat,
+  type WhatsAppChatDetails,
+  type WhatsAppMessage,
+  type WhatsAppQuickReply,
+  type WhatsAppVoice,
 } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { fillQuickReply, parsePixAmount, quickReplyFor } from "@/components/whatsapp/composer-rules";
@@ -1389,21 +1390,32 @@ describe("suggest mode and inline SuggestionCard (#314)", () => {
     createdAt: "2026-12-06T12:00:00.000Z",
   };
 
-  test("renders SuggestionCard with stale warning, regenerates, and sends in one click", async () => {
+  test("an outdated reply can only be refreshed or edited, then the new suggestion can be sent", async () => {
+    const messages = [inboundOld];
     const app = await go({
       account: { agentId: ADA_ID, agentOn: true, agentMode: "suggest", suggestionsCount: 1 },
-      chat: { agent: "on", suggestion: baseSuggestion },
-      messages: [inboundOld, inboundNew],
+      chat: { agent: "on", suggestion: { ...baseSuggestion, voice: true } },
+      messages,
     });
     const card = within(screen().getByRole("region", { name: "Sugestão de resposta" }));
+    expect(card.getByRole("button", { name: "Enviar" })).toBeTruthy();
+    expect(card.getByRole("button", { name: "Áudio IA" })).toBeTruthy();
+    messages.push(inboundNew);
+    await act(async () => invalidateWhatsAppChat(app.services.queryClient, ORG_ID, ACCOUNT_ID, CHAT_ID));
+    await settle(8);
     expect(card.getByText(/Sugestão de Ada/)).toBeTruthy();
     expect(card.getByText("O plano mensal custa R$ 100.")).toBeTruthy();
     expect(card.getByText(/Cliente pediu valores/)).toBeTruthy();
-    expect(card.getByText("Nova mensagem chegou")).toBeTruthy();
+    expect(card.getByText("Resposta desatualizada")).toBeTruthy();
+    expect(card.getByRole("button", { name: "Editar" })).toBeTruthy();
+    expect(card.queryByRole("button", { name: /Enviar|Áudio IA|Regerar/ })).toBeNull();
 
     // Regenerate calls suggestReply with save: true and replaces the suggestion.
-    await click(card.getByRole("button", { name: "Regerar" }));
+    await click(card.getByRole("button", { name: "Atualizar sugestão" }));
     expect(app.of("suggest")).toEqual([[{ kind: "reply", save: true }]]);
+    expect(app.of("sendSuggestion")).toEqual([]);
+    expect(card.queryByText("Resposta desatualizada")).toBeNull();
+    expect(card.getByRole("button", { name: "Regerar" })).toBeTruthy();
     expect(
       within(screen().getByRole("region", { name: "Sugestão de resposta" })).getByText("Mando a proposta hoje."),
     ).toBeTruthy();
@@ -1419,13 +1431,15 @@ describe("suggest mode and inline SuggestionCard (#314)", () => {
   test("editing moves suggestion text into composer and dismissing discards it", async () => {
     const appEdit = await go({
       account: { agentId: ADA_ID, agentOn: true, agentMode: "suggest" },
-      chat: { agent: "on", suggestion: baseSuggestion },
+      chat: { agent: "on", suggestion: { ...baseSuggestion, forMessageId: null } },
       messages: [inboundOld],
     });
+    expect(screen().getByRole("button", { name: "Atualizar sugestão" })).toBeTruthy();
     await click(
       within(screen().getByRole("region", { name: "Sugestão de resposta" })).getByRole("button", { name: "Editar" }),
     );
     expect(composer().value).toBe("O plano mensal custa R$ 100.");
+    expect(appEdit.of("sendSuggestion")).toEqual([]);
     expect(appEdit.of("dismissSuggestion")).toHaveLength(1);
     expect(screen().queryByRole("region", { name: "Sugestão de resposta" })).toBeNull();
 

@@ -873,6 +873,41 @@ export function snoozeTimes(now = new Date()) {
   return { hour, tomorrow, nextWeek };
 }
 
+export type SnoozeOption = {
+  choice: keyof ReturnType<typeof snoozeTimes> | "fiveMinutes" | "beforeDeadline";
+  at: Date;
+};
+
+/** Only requests expire. Other notices use expiresAt for things like a usage reset or a task's start. */
+export function snoozeOptions(n: Pick<AppNotification, "kind" | "count" | "latest">, now = new Date()) {
+  const times = snoozeTimes(now);
+  const usual: SnoozeOption[] = [
+    { choice: "hour", at: times.hour },
+    { choice: "tomorrow", at: times.tomorrow },
+    { choice: "nextWeek", at: times.nextWeek },
+  ];
+  const expiresAt = waitingCardOf(n).expiresAt;
+  if (!expiresAt) return { options: usual, expiresAt: null };
+  const deadline = Date.parse(expiresAt);
+  // The worker checks every 30 seconds. Leave a full minute so the reminder can arrive before expiry.
+  const latest = deadline - 60_000;
+  const choices: SnoozeOption[] =
+    latest < times.hour.getTime()
+      ? [
+          { choice: "fiveMinutes", at: new Date(now.getTime() + 5 * 60_000) },
+          { choice: "beforeDeadline", at: new Date(deadline - 10 * 60_000) },
+        ]
+      : usual;
+  const options = choices
+    .filter(({ at }) => at > now && at.getTime() <= latest)
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .filter(({ at }, i, all) => {
+      const previous = all[i - 1];
+      return !previous || Math.floor(at.getTime() / 60_000) !== Math.floor(previous.at.getTime() / 60_000);
+    });
+  return { options, expiresAt };
+}
+
 /**
  * What a waiting item asks of you: approve, answer an agent, help in a browser, give
  * a secret, let someone in, or review tools a connected server changed.

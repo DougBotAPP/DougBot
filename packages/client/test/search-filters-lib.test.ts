@@ -17,6 +17,7 @@ import {
   searchTerms,
   suggestActors,
   typingOperator,
+  withoutGroupScope,
 } from "../src/lib/search-filters";
 
 const dir: SearchDirectory = {
@@ -46,6 +47,16 @@ const pt: SearchWords = {
 };
 
 describe("search filters", () => {
+  test("widening only drops group filters and never turns a DM or an empty query into a workspace search", () => {
+    const group = parseSearch("in:geral", dir).chips;
+    expect(withoutGroupScope(group, "varanda")).toEqual([]);
+    expect(withoutGroupScope(group, "  ")).toBeNull();
+    const others = parseSearch("from:@lia has:file after:2026-10-05", dir).chips;
+    expect(withoutGroupScope([...group, ...others], "")).toEqual(others);
+    expect(withoutGroupScope(others, "foto")).toBeNull();
+    expect(withoutGroupScope(inDmOnly(others, { id: "c2", name: "Lia", dm: true }), "foto")).toBeNull();
+  });
+
   test("operators become chips; unknown values and plain words stay as text", () => {
     const { chips, text } = parseSearch(
       'deploy from:@dev in:geral has:file has:link mentions:"Lia Moreira" from:nobody pinned:true author:agent',

@@ -4057,7 +4057,8 @@
       "jumpLabel": "{{name}} adlı kişinin mesajına git",
       "threadIn": "#{{channel}} kanalındaki ileti dizisi"
     },
-    "dm": "{{name}} ile DM"
+    "dm": "{{name}} ile DM",
+    "widen": "Tüm çalışma alanında ara"
   },
   "safety": {
     "report": "Bildir",
@@ -4481,7 +4482,14 @@
       "nextWeek": "Gelecek hafta",
       "toastHour": "1 saat sonra hatırlatacağım",
       "toastTomorrow": "Yarın saat 9'da hatırlatacağım",
-      "toastNextWeek": "Gelecek hafta hatırlatacağım"
+      "toastNextWeek": "Gelecek hafta hatırlatacağım",
+      "expires": "Süre sonu · {{when}}",
+      "fiveMinutes": "5 dakika sonra",
+      "beforeDeadline": "Süre dolmadan 10 dk önce",
+      "reviewNow": "Şimdi incele",
+      "toastAt": "Saat {{time}} için hatırlatıcı",
+      "timeLeft_one": "Karar vermek için {{count}} dakikanız olacak.",
+      "timeLeft_other": "Karar vermek için {{count}} dakikanız olacak."
     },
     "toast": {
       "done": "Tamamlandı olarak işaretlendi",
@@ -10952,7 +10960,11 @@
       "previous": "Önceki",
       "next": "Sonraki",
       "steps": "İncelenecek mesajlar",
-      "withFile": "Ekli bir dosyayla"
+      "withFile": "Ekli bir dosyayla",
+      "compare": "Değişiklikleri karşılaştır",
+      "finalText": "Son metni göster",
+      "removed": "Kaldırıldı",
+      "added": "Eklendi"
     },
     "post": {
       "row": "Taslaklar",
@@ -15348,7 +15360,12 @@
         "always": "Yeni bir şey olmasa da",
         "when_new": "Yeni bir şey yoksa sessiz kalır"
       },
-      "ownActions": "Kendisi yapar"
+      "ownActions": "Kendisi yapar",
+      "skip": "Yalnızca {{when}} çalışmasını atla",
+      "skipPreview": "Bu çalışmayı atlarsanız sonraki teslim zamanı {{when}} olacak.",
+      "skipped": "Atlandı",
+      "nextDelivery": "Sonraki teslim · {{when}}",
+      "undoSkip": "Geri al"
     },
     "ownActions": {
       "hint": "Her çalıştırma bunları ve diğer olağan değişiklikleri bağlı uygulamalarında sormadan yapar. Diğer gönderimler, silmeler, ödemeler ve davetler önce bir kişinin onayını ister. Ajan her zaman soruyorsa her şey onay ister. Hiç sormuyorsa hiçbir şey istemez.",
@@ -17472,7 +17489,8 @@
     "daysLeft_other": "{{count}} gün",
     "goneIn_one": "{{count}} gün içinde gidecek",
     "goneIn_other": "{{count}} gün içinde gidecek",
-    "fileBadge": "DOSYA"
+    "fileBadge": "DOSYA",
+    "draftTrash": "{{date}} tarihinde saat {{time}} itibarıyla çöp kutusuna taşınacak"
   },
   "storage": {
     "title": "Depolama",
@@ -20286,7 +20304,8 @@
       "serverKey": "Bu anahtar sunucunun ayarlarında tanımlı.",
       "input": "Olmadı. Doldurduklarınızı kontrol edip tekrar deneyin.",
       "conflict": "Bu şu anda yapılamıyor. Yenileyip tekrar deneyin.",
-      "computer": "Bilgisayar bunu şu anda yapamadı. Açık olduğunu kontrol edip tekrar deneyin."
+      "computer": "Bilgisayar bunu şu anda yapamadı. Açık olduğunu kontrol edip tekrar deneyin.",
+      "beforeExpiry": "İsteğin süresi dolmadan önce bir saat seçin."
     },
     "webhook": {
       "githubNoAccess": "Bu çalışma alanının GitHub'ı {{repo}} içinde webhook oluşturamıyor. Elle oluşturmak için aşağıdaki adımları izle.",
@@ -20468,7 +20487,7 @@
       "noPix": "Önce numara ayarlarından bir Pix anahtarı ekleyin.",
       "shortcutTaken": "Başka bir hızlı yanıt bu kısayolu zaten kullanıyor.",
       "voiceUnavailable": "Ses şu anda kullanılamıyor. Birazdan tekrar deneyin.",
-      "suggestionStale": "Bu öneri zaten gönderildi veya değişti."
+      "suggestionStale": "Bu öneri güncelliğini yitirdi. Konuşmayı kontrol edin."
     },
     "agentMail": {
       "off": "Ajan posta kutuları burada açık değil.",
@@ -20669,7 +20688,8 @@
       "widgetFixed": "Bu rutin bir widget'ı güncel tutar. Widget'ından değiştirin.",
       "modelUnavailable": "Bu çalışma alanında o API modeli için henüz bir anahtar yapılandırılmadı.",
       "invalidKey": "Bu çalışma alanında o model için geçerli bir API anahtarı seçin.",
-      "onceInPast": "O saat geçti. Yeniden açmadan önce yeni bir saat seçin."
+      "onceInPast": "O saat geçti. Yeniden açmadan önce yeni bir saat seçin.",
+      "slotChanged": "Bu çalışmanın zamanı değişti veya geçti. Yaklaşan tarihleri kontrol edin."
     },
     "run": {
       "notContinuable": "Bu yanıta artık devam edilemez.",
@@ -28845,7 +28865,9 @@
     "openPage": "Tam sayfa aç",
     "moveUp": "Yukarı taşı",
     "moveDown": "Aşağı taşı",
-    "restoreOrder": "Varsayılan sırayı geri yükle"
+    "restoreOrder": "Varsayılan sırayı geri yükle",
+    "assignTask": "Ata",
+    "taskUpdated": "{{number}} numaralı görev güncellendi"
   },
   "widgets": {
     "tab": "Widget'lar",
@@ -29497,6 +29519,17 @@
         "contextPercent": "Bağlam doluluğu: %{{percent}}",
         "bugWebOnly": "Hata bildirimi için DougBot web uygulamasını açın."
       }
+    },
+    "delivery": {
+      "options": "Gönderme seçenekleri",
+      "steer": "Şimdi ekle",
+      "steerHint": "Durdurmadan",
+      "steerCaption": "Ajan bu mesajı çalışırken okur.",
+      "queue": "Sonra gönder",
+      "queueHint": "Sırada",
+      "queueCaption": "Ajan bu mesajı mevcut görevi bitirdikten sonra okur.",
+      "mixedCaption": "Her ajan kendi gönderme modunu kullanır.",
+      "now": "Durdur ve gönder"
     }
   },
   "slashCard": {
@@ -31159,7 +31192,9 @@
       "fits": "{{time}} uygun",
       "agent": "{{name}} yapıyor",
       "high": "Önemli",
-      "drop": "Başlığın parçası: {{words}}"
+      "drop": "Başlığın parçası: {{words}}",
+      "checking": "Uygun saatler kontrol ediliyor…",
+      "checkFailed": "Uygun saatler kontrol edilemedi"
     },
     "day": {
       "now": "Şimdi",

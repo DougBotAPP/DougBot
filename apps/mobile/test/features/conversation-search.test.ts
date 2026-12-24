@@ -6,6 +6,7 @@ import {
   SEARCH_OPS,
   type SearchChip,
   type SearchDirectory,
+  withoutGroupScope,
 } from "@dougbot/client/lib/search-filters";
 import { conversationScope, hitHref, hitTarget, idleIn, typeSearch } from "../../src/features/search/logic";
 
@@ -20,12 +21,14 @@ describe("conversation search: scope", () => {
     expect(s.ops).toEqual(SEARCH_OPS);
     expect(s.shown).toEqual([{ op: "in", place: geral }]);
     expect(conversationScope(geral, []).searched).toEqual([]);
+    expect(withoutGroupScope(s.searched, "convite")).toEqual([]);
   });
 
   test("a DM holds to itself: its in: chip is searched, never shown; no who or where", () => {
     const chips: SearchChip[] = [{ op: "in", place: geral }, { op: "from", actor: lia }, { op: "pinned" }];
     const s = conversationScope(ana, chips);
     expect(s.ops).toEqual(DM_SEARCH_OPS);
+    expect(withoutGroupScope(s.searched, "convite")).toBeNull();
     expect(s.ops).not.toContain("from");
     expect(s.ops).not.toContain("in");
     expect(s.searched).toEqual([{ op: "in", place: ana }, { op: "pinned" }]);

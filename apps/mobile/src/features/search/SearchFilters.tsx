@@ -17,6 +17,7 @@ import {
   suggestActors,
   suggestPlaces,
   typingOperator,
+  withoutGroupScope,
 } from "@dougbot/client/lib/search-filters";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -266,6 +267,7 @@ export function FilteredResults({
   directory,
   sort,
   onSort,
+  onWiden,
   onClear,
   onOpen,
   onPick,
@@ -275,6 +277,7 @@ export function FilteredResults({
   directory: SearchDirectory;
   sort: SearchSort;
   onSort: (sort: SearchSort) => void;
+  onWiden?: (chips: SearchChip[]) => void;
   /** Removes every chip; without it, no way to (a DM's search holds to it). */
   onClear?: () => void;
   onOpen: () => void;
@@ -296,6 +299,7 @@ export function FilteredResults({
     return [title, p && !p.dm ? t("searchPage.panel.threadIn", { channel: p.name }) : null].filter(Boolean).join(" · ");
   };
   const terms = searchTerms(text);
+  const wider = withoutGroupScope(chips, text);
   return (
     <View>
       <Filters
@@ -363,9 +367,13 @@ export function FilteredResults({
             title={t("mobile.find.nothing", {
               q: text.trim() || chips.map((c) => searchChipLabel(t, i18n.language, c)).join(" "),
             })}
-            {...(onClear && chips.length > 0
-              ? { action: <Button variant="secondary" size="sm" label={t("filters.clearAll")} onPress={onClear} /> }
-              : {})}
+            action={
+              wider && onWiden ? (
+                <Button variant="secondary" size="sm" label={t("searchPage.widen")} onPress={() => onWiden(wider)} />
+              ) : onClear && chips.length > 0 ? (
+                <Button variant="secondary" size="sm" label={t("filters.clearAll")} onPress={onClear} />
+              ) : undefined
+            }
           />
         ) : null}
       </View>

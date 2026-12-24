@@ -3880,7 +3880,8 @@
       "jumpLabel": "前往 {{name}} 的消息",
       "threadIn": "#{{channel}} 中的话题"
     },
-    "dm": "与 {{name}} 的私信"
+    "dm": "与 {{name}} 的私信",
+    "widen": "搜索整个工作区"
   },
   "safety": {
     "report": "举报",
@@ -4281,7 +4282,13 @@
       "nextWeek": "下周",
       "toastHour": "我会在 1 小时后提醒你",
       "toastTomorrow": "我会在明天 9 点提醒你",
-      "toastNextWeek": "我会在下周提醒你"
+      "toastNextWeek": "我会在下周提醒你",
+      "expires": "{{when}}到期",
+      "fiveMinutes": "5 分钟后",
+      "beforeDeadline": "到期前 10 分钟",
+      "reviewNow": "立即查看",
+      "toastAt": "{{time}} 提醒",
+      "timeLeft_other": "你将有 {{count}} 分钟做决定。"
     },
     "toast": {
       "done": "已标为已处理",
@@ -10612,7 +10619,11 @@
       "previous": "上一条",
       "next": "下一条",
       "steps": "待审阅的消息",
-      "withFile": "附带一个文件"
+      "withFile": "附带一个文件",
+      "compare": "对比修改内容",
+      "finalText": "查看最终文本",
+      "removed": "已删除",
+      "added": "已添加"
     },
     "post": {
       "row": "草稿",
@@ -14941,7 +14952,12 @@
         "always": "即使没有新内容",
         "when_new": "没有新内容时保持安静"
       },
-      "ownActions": "自动执行"
+      "ownActions": "自动执行",
+      "skip": "仅跳过 {{when}} 这一次",
+      "skipPreview": "如果跳过本次运行，下次发送时间为 {{when}}。",
+      "skipped": "已跳过",
+      "nextDelivery": "下次发送 · {{when}}",
+      "undoSkip": "撤销"
     },
     "ownActions": {
       "hint": "每次运行都会在你已连接的应用中直接执行这些操作和其他普通更改，无需询问。其他发送、删除、付款和邀请会先请人审批。智能体设为“始终询问”时，一切都需审批。设为“从不询问”时，都不需审批。",
@@ -17021,7 +17037,8 @@
     "trashBy": "{{name}} · 删除于 {{when}}",
     "daysLeft_other": "{{count}} 天",
     "goneIn_other": "{{count}} 天后清除",
-    "fileBadge": "文件"
+    "fileBadge": "文件",
+    "draftTrash": "将于 {{date}} {{time}} 移至回收站"
   },
   "storage": {
     "title": "存储",
@@ -19792,7 +19809,8 @@
       "serverKey": "这个密钥在服务器的设置中。",
       "input": "没有成功。请检查填写的内容后重试。",
       "conflict": "现在无法这样做。请刷新后重试。",
-      "computer": "电脑现在无法完成这项操作。请确认电脑已开机后重试。"
+      "computer": "电脑现在无法完成这项操作。请确认电脑已开机后重试。",
+      "beforeExpiry": "请选择请求到期前的时间。"
     },
     "webhook": {
       "githubNoAccess": "这个工作区的 GitHub 无法在 {{repo}} 中创建 Webhook。请按下面的步骤手动创建。",
@@ -19974,7 +19992,7 @@
       "noPix": "请先在号码设置中添加 Pix 密钥。",
       "shortcutTaken": "另一条快捷回复已使用此快捷方式。",
       "voiceUnavailable": "语音功能目前不可用。请稍后再试。",
-      "suggestionStale": "这条建议已经发送或已更改。"
+      "suggestionStale": "此建议已过时。请查看对话。"
     },
     "agentMail": {
       "off": "这里没有开启智能体邮箱。",
@@ -20175,7 +20193,8 @@
       "widgetFixed": "这项例行工作负责保持小组件最新。请从小组件修改。",
       "modelUnavailable": "此工作区尚未为该 API 模型配置密钥。",
       "invalidKey": "请在此工作区中为该模型选择一个有效的 API 密钥。",
-      "onceInPast": "这个时间已经过去了。重新开启前请选择新的时间。"
+      "onceInPast": "这个时间已经过去了。重新开启前请选择新的时间。",
+      "slotChanged": "本次运行时间已更改或已过。请查看后续日期。"
     },
     "run": {
       "notContinuable": "这个回答已无法继续。",
@@ -28301,7 +28320,9 @@
     "openPage": "打开完整页面",
     "moveUp": "上移",
     "moveDown": "下移",
-    "restoreOrder": "恢复默认顺序"
+    "restoreOrder": "恢复默认顺序",
+    "assignTask": "指派",
+    "taskUpdated": "任务 #{{number}} 已更新"
   },
   "widgets": {
     "tab": "小组件",
@@ -28954,6 +28975,17 @@
         "contextPercent": "上下文占用率：{{percent}}%",
         "bugWebOnly": "请在网页端打开 DougBot 以使用问题反馈面板。"
       }
+    },
+    "delivery": {
+      "options": "发送选项",
+      "steer": "立即添加",
+      "steerHint": "不中断工作",
+      "steerCaption": "智能体会在工作期间阅读这条消息。",
+      "queue": "稍后发送",
+      "queueHint": "加入队列",
+      "queueCaption": "智能体完成当前任务后会阅读这条消息。",
+      "mixedCaption": "每个智能体使用各自的发送模式。",
+      "now": "停止并发送"
     }
   },
   "slashCard": {
@@ -30578,7 +30610,9 @@
       "fits": "{{time}} 有空",
       "agent": "由 {{name}} 来做",
       "high": "重要",
-      "drop": "属于标题：{{words}}"
+      "drop": "属于标题：{{words}}",
+      "checking": "正在检查空闲时间…",
+      "checkFailed": "无法检查空闲时间"
     },
     "day": {
       "now": "现在",

@@ -137,6 +137,18 @@ describe("the header search (Discord's)", () => {
     expect(within(header).getByRole("button", { name: "Buscar" })).toBeTruthy();
   });
 
+  test("an empty channel search can find the same words elsewhere in place", async () => {
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seeded()) });
+    await settle(6);
+    await typeIn("uma zebra");
+    await enter();
+    const panel = within(results() as HTMLElement);
+    await act(async () => fireEvent.click(panel.getByRole("button", { name: "Buscar em todo o workspace" })));
+    await settle(6);
+    expect(box().value).toBe("uma zebra");
+    expect(results()?.textContent).toContain("no general");
+  });
+
   test("Esc in the box closes the results and keeps the words", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seeded()) });
     await settle(6);

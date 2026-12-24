@@ -301,7 +301,7 @@ const styles = StyleSheet.create({
   rowTitle: { fontFamily: driveText.medium, fontSize: 15, lineHeight: 20 },
   rowSub: { fontFamily: driveText.regular, fontSize: 12.5, lineHeight: 17 },
   dots: { width: 40, height: 40, borderRadius: 20 },
-  card: { flex: 1, minWidth: 0, borderRadius: 14, padding: 8, paddingBottom: 10 },
+  card: { flexGrow: 1, minWidth: 0, borderRadius: 14, padding: 8, paddingBottom: 10 },
   thumb: { height: 96, borderRadius: 9, overflow: "hidden" },
   cardName: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 },
   cardTitle: { flex: 1, minWidth: 0, fontFamily: driveText.medium, fontSize: 13, lineHeight: 17 },

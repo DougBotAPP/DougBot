@@ -146,7 +146,7 @@ export async function sendVoiceNote(
   account: WhatsAppAccountRow,
   chat: Pick<typeof schema.whatsappChats.$inferSelect, "id" | "jid" | "personAt"> &
     Partial<Pick<typeof schema.whatsappChats.$inferSelect, "group" | "name">>,
-  by: string | { userId: string },
+  by: string | { userId: string; beforeSend?: () => Promise<void> },
   text: string,
   voice: string | null = account.agentVoice,
 ) {
@@ -184,8 +184,9 @@ export async function sendVoiceNote(
   }
   const gateway = gatewayForAccount(deps, account);
   const token = await accountToken(deps, account);
-  const send = () =>
-    gateway.sendFile(token, {
+  const send = async () => {
+    if (typeof by !== "string" && by.beforeSend) await by.beforeSend();
+    return gateway.sendFile(token, {
       to: chat.jid,
       kind: "audio",
       bytes: sendBytes,
@@ -193,6 +194,7 @@ export async function sendVoiceNote(
       fileName: sendName,
       voice: true,
     });
+  };
   const sent =
     typeof by === "string"
       ? await inReplyTurn(deps.db, account, chat, send, deps.sendQueue)

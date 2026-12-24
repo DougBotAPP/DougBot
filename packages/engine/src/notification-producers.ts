@@ -652,8 +652,11 @@ export async function resolveApprovalNotifications(
   if (waiting.length === 0) return resolveNotifications(deps, approval.orgId, { groupKey });
   const told = await Promise.all(waiting.map(async (a) => new Set(await notifiedIds(deps.db, a))));
   await retargetNotifications(deps, approval.orgId, groupKey, (userId) => {
-    const next = waiting.find((_, i) => told[i]?.has(userId));
-    return next ? { source: { approvalId: next.id }, latest: approvalLatest(next) } : null;
+    const mine = waiting.filter((_, i) => told[i]?.has(userId));
+    const next = mine[0];
+    if (!next) return null;
+    const expiresAt = mine.reduce((earliest, a) => (a.expiresAt < earliest ? a.expiresAt : earliest), next.expiresAt);
+    return { source: { approvalId: next.id }, latest: { ...approvalLatest(next), expiresAt: expiresAt.toISOString() } };
   });
 }
 

@@ -114,7 +114,7 @@ export function ConversationSearch({ place, onPick }: { place: SearchPlace; onPi
             directory={directory}
             sort={searchSortFor(sort, text)}
             onSort={setSort}
-            {...(place.dm ? {} : { onClear: () => setChips([]) })}
+            {...(place.dm ? {} : { onClear: () => setChips([]), onWiden: setChips })}
             onOpen={remember}
             onPick={onPick}
           />

@@ -3894,7 +3894,8 @@
       "jumpLabel": "Buka pesan dari {{name}}",
       "threadIn": "utas di #{{channel}}"
     },
-    "dm": "DM dengan {{name}}"
+    "dm": "DM dengan {{name}}",
+    "widen": "Cari di seluruh ruang kerja"
   },
   "safety": {
     "report": "Laporkan",
@@ -4298,7 +4299,13 @@
       "nextWeek": "Minggu depan",
       "toastHour": "Aku akan mengingatkanmu dalam 1 jam",
       "toastTomorrow": "Aku akan mengingatkanmu besok pukul 9",
-      "toastNextWeek": "Aku akan mengingatkanmu minggu depan"
+      "toastNextWeek": "Aku akan mengingatkanmu minggu depan",
+      "expires": "Berakhir {{when}}",
+      "fiveMinutes": "Dalam 5 menit",
+      "beforeDeadline": "10 menit sebelum berakhir",
+      "reviewNow": "Tinjau sekarang",
+      "toastAt": "Pengingat pukul {{time}}",
+      "timeLeft_other": "Anda punya waktu {{count}} menit untuk memutuskan."
     },
     "toast": {
       "done": "Ditandai selesai",
@@ -10637,7 +10644,11 @@
       "previous": "Sebelumnya",
       "next": "Berikutnya",
       "steps": "Pesan untuk ditinjau",
-      "withFile": "Dengan file terlampir"
+      "withFile": "Dengan file terlampir",
+      "compare": "Bandingkan perubahan",
+      "finalText": "Lihat teks akhir",
+      "removed": "Dihapus",
+      "added": "Ditambahkan"
     },
     "post": {
       "row": "Draf",
@@ -14953,7 +14964,12 @@
         "always": "Meski tidak ada yang baru",
         "when_new": "Diam kalau tidak ada yang baru"
       },
-      "ownActions": "Dilakukan sendiri"
+      "ownActions": "Dilakukan sendiri",
+      "skip": "Lewati hanya {{when}}",
+      "skipPreview": "Jika dilewati, pengiriman berikutnya dijadwalkan {{when}}.",
+      "skipped": "Dilewati",
+      "nextDelivery": "Pengiriman berikutnya · {{when}}",
+      "undoSkip": "Urungkan"
     },
     "ownActions": {
       "hint": "Setiap jalannya melakukan ini di aplikasi terhubung kamu tanpa bertanya, begitu juga perubahan biasa lainnya. Pengiriman, penghapusan, pembayaran, dan undangan lainnya meminta persetujuan seseorang dulu. Jika agen selalu bertanya, semuanya meminta persetujuan. Jika agen tidak pernah bertanya, tidak ada yang meminta.",
@@ -17024,7 +17040,8 @@
     "trashBy": "{{name}} · dihapus {{when}}",
     "daysLeft_other": "{{count}} hari",
     "goneIn_other": "hilang dalam {{count}} hari",
-    "fileBadge": "FILE"
+    "fileBadge": "FILE",
+    "draftTrash": "Dipindahkan ke sampah pada {{date}} pukul {{time}}"
   },
   "storage": {
     "title": "Penyimpanan",
@@ -19799,7 +19816,8 @@
       "serverKey": "Kunci ini ada di pengaturan server.",
       "input": "Itu tidak berhasil. Periksa isianmu dan coba lagi.",
       "conflict": "Itu tidak bisa dilakukan sekarang. Muat ulang dan coba lagi.",
-      "computer": "Komputer tidak bisa melakukan ini sekarang. Pastikan komputer menyala dan coba lagi."
+      "computer": "Komputer tidak bisa melakukan ini sekarang. Pastikan komputer menyala dan coba lagi.",
+      "beforeExpiry": "Pilih waktu sebelum permintaan berakhir."
     },
     "webhook": {
       "githubNoAccess": "GitHub workspace ini tidak bisa membuat webhook di {{repo}}. Ikuti langkah di bawah untuk membuatnya manual.",
@@ -19981,7 +19999,7 @@
       "noPix": "Tambahkan kunci Pix di pengaturan nomor terlebih dahulu.",
       "shortcutTaken": "Balasan cepat lain sudah menggunakan pintasan ini.",
       "voiceUnavailable": "Suara tidak tersedia saat ini. Coba lagi sebentar lagi.",
-      "suggestionStale": "Saran ini sudah dikirim atau diubah."
+      "suggestionStale": "Saran ini sudah tidak sesuai. Periksa percakapan."
     },
     "agentMail": {
       "off": "Kotak surat agen tidak diaktifkan di sini.",
@@ -20182,7 +20200,8 @@
       "widgetFixed": "Rutinitas ini menjaga widget tetap terbaru. Ubah dari widget-nya.",
       "modelUnavailable": "Model API tersebut belum memiliki kunci yang diatur di ruang kerja ini.",
       "invalidKey": "Pilih kunci API yang valid untuk model tersebut di ruang kerja ini.",
-      "onceInPast": "Waktu itu sudah lewat. Pilih waktu baru sebelum menyalakannya lagi."
+      "onceInPast": "Waktu itu sudah lewat. Pilih waktu baru sebelum menyalakannya lagi.",
+      "slotChanged": "Jadwal ini telah berubah atau sudah lewat. Periksa jadwal berikutnya."
     },
     "run": {
       "notContinuable": "Jawaban ini sudah tidak bisa dilanjutkan.",
@@ -28243,7 +28262,9 @@
     "openPage": "Buka halaman penuh",
     "moveUp": "Pindah ke atas",
     "moveDown": "Pindah ke bawah",
-    "restoreOrder": "Kembalikan urutan bawaan"
+    "restoreOrder": "Kembalikan urutan bawaan",
+    "assignTask": "Tugaskan",
+    "taskUpdated": "Tugas #{{number}} diperbarui"
   },
   "widgets": {
     "tab": "Widget",
@@ -28892,6 +28913,17 @@
         "contextPercent": "Penggunaan konteks: {{percent}}%",
         "bugWebOnly": "Buka DougBot di web untuk menggunakan laporan bug."
       }
+    },
+    "delivery": {
+      "options": "Opsi pengiriman",
+      "steer": "Tambahkan sekarang",
+      "steerHint": "Tanpa mengganggu",
+      "steerCaption": "Agen membaca pesan ini sambil bekerja.",
+      "queue": "Kirim nanti",
+      "queueHint": "Dalam antrean",
+      "queueCaption": "Agen membaca pesan ini setelah menyelesaikan tugas saat ini.",
+      "mixedCaption": "Setiap agen menggunakan mode pengirimannya sendiri.",
+      "now": "Hentikan dan kirim"
     }
   },
   "slashCard": {
@@ -30516,7 +30548,9 @@
       "fits": "Muat pukul {{time}}",
       "agent": "Dikerjakan {{name}}",
       "high": "Penting",
-      "drop": "Bagian dari judul: {{words}}"
+      "drop": "Bagian dari judul: {{words}}",
+      "checking": "Memeriksa ketersediaan…",
+      "checkFailed": "Tidak dapat memeriksa ketersediaan"
     },
     "day": {
       "now": "Sekarang",

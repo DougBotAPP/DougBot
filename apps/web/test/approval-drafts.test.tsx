@@ -114,6 +114,51 @@ describe("an outbound message, edited before approving", () => {
     expect(edits(state)).toEqual([["ap-x1", { body: "We ship on Monday." }]]);
   });
 
+  test("an edited email switches between the changes and the final words without changing the approval", async () => {
+    const body = "4 fotos por R$ 900.";
+    const final = "6 fotos por R$ 1.200.";
+    const state = seeded(body);
+    const a = state.approvals[0];
+    if (!a?.editableDraft) throw new Error("no draft");
+    a.connector = "resend";
+    a.tool = "resend_send-email";
+    a.email = {
+      verb: "send",
+      mailbox: "Resend",
+      provider: "Resend",
+      from: "oi@example.com",
+      to: ["cliente@example.com"],
+      cc: [],
+      bcc: [],
+      replyTo: [],
+      subject: "Fotos",
+      body,
+      original: null,
+      files: [],
+    };
+    a.editableDraft.subject = { value: "Fotos", required: true, maxLength: 200 };
+    await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(state) });
+    await settle(4);
+    await click(document.querySelector('.ap-li[data-id="ap-x1"]') as HTMLElement);
+    const action = (name: string) => click(within(review()).getByRole("button", { name }));
+    await action("Editar");
+    await type(within(review()).getByRole("textbox", { name: "Mensagem" }), final);
+    await action("Salvar");
+    expect(review().querySelector(".rq-mail")?.textContent).toContain("cliente@example.com");
+    expect(review().querySelector(".rq-mail")?.textContent).toContain("oi@example.com");
+    expect(review().querySelector(".rq-mail del")?.textContent).toContain("4");
+    expect(review().querySelector(".rq-mail ins")?.textContent).toContain("6");
+    await action("Ver texto final");
+    expect(review().querySelector(".rq-mail__body")?.textContent).toBe(final);
+    await action("Comparar alterações");
+    expect(review().querySelectorAll(".rq-mail ins")).toHaveLength(2);
+    const send = review().querySelector('[data-approve="ap-x1"]') as HTMLElement;
+    expect(send.getAttribute("role")).toBe("slider");
+    await act(async () => fireEvent.keyDown(send, { key: " " }));
+    await settle(4);
+    expect(edits(state)).toEqual([["ap-x1", { body: final }]]);
+  });
+
   test("a saved edit is dropped by Cancel editing", async () => {
     const state = seeded("We ship on Friday.");
     await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(state) });

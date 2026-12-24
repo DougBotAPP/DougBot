@@ -13,7 +13,7 @@ export function useAgenda(orgId: string, now: Date, enabled = true) {
   const api = useApi();
   const range = agendaRange(now);
   return useQuery({
-    queryKey: keys.agendaFrom(orgId, range.from),
+    queryKey: [...keys.agendaFrom(orgId, range.from), range.to, range.lastDay],
     queryFn: () => api.agenda.get(orgId, range),
     enabled,
     placeholderData: (prev) => prev,

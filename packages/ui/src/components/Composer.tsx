@@ -267,7 +267,7 @@ export interface ComposerProps {
    * Called with the trimmed text on Enter (Shift+Enter adds a line) or the send button. While `working`
    * or with `agentBusy`, `opts.interrupt` says whether the person sent it with ⌘/Ctrl+Enter (stop and send).
    */
-  onSend: (text: string, opts?: { interrupt?: boolean }) => void;
+  onSend: (text: string, opts?: { interrupt?: boolean; delivery?: "steer" | "queue" }) => void;
   /** Accessible name of the text box, e.g. "Mensagem para #eng". */
   label: string;
   placeholder?: string;
@@ -332,11 +332,20 @@ export interface ComposerProps {
   notice?: ReactNode;
   /** An agent is working in this conversation (send ↔ stop). */
   working?: ComposerWorking | null;
-  /**
-   * An agent works here: Enter adds the message to what it is doing, ⌘/Ctrl+Enter stops it to read the message now.
-   * Given on its own (without `working`) to whoever may write but not stop it: there is just no stop button.
-   */
+  /** Keyboard interrupt for callers without a delivery menu. */
   agentBusy?: boolean;
+  /** The main button uses the recipient's default. Every menu action sends the draft once. */
+  delivery?: {
+    mode: string;
+    label: string;
+    caption: string;
+    options: string;
+    steer: string;
+    steerHint: string;
+    queue: string;
+    queueHint: string;
+    now: string | null;
+  };
   /**
    * Voice messages (ADR 0100). Without `dictation` the microphone records them; with it, "Gravar áudio" in the "+" menu
    * does, and the microphone dictates.
@@ -739,6 +748,7 @@ export function Composer({
   sendBlocked,
   working,
   agentBusy,
+  delivery,
   voice,
   dictation,
   trailing,
@@ -783,6 +793,7 @@ export function Composer({
   const notePicked = (start: number, end: number) =>
     setSelected((was) => (start === end ? null : was?.[0] === start && was[1] === end ? was : [start, end]));
   const listId = useId();
+  const deliveryId = useId();
   useImperativeHandle(textareaRef, () => ref.current as HTMLTextAreaElement, []);
   useStillDefaultText(ref);
   // The "@…" being typed, and the one the person closed with Esc.
@@ -1017,6 +1028,7 @@ export function Composer({
   const typed = Boolean(value.trim());
   const hasDraft = typed || canSendEmpty || Boolean(audio);
   const ready = hasDraft && !disabled && !sendBlocked && !recording;
+  const choices = hasDraft && !disabled && !audio && !recording ? delivery : undefined;
   // An agent at work and nothing to send: the send button is the stop button.
   const stopMode = Boolean(working) && !working?.stopInPane && !disabled && !hasDraft && !recording;
   const [pressed, setPressed] = useState(false);
@@ -1036,12 +1048,14 @@ export function Composer({
     press();
     working.onStop();
   };
-  const send = (alt = false) => {
+  const send = (alt = false, mode?: "steer" | "queue") => {
     if (!ready) return;
     if (audio && voice) {
       setAudio(null);
       voice.onTake(audio);
-    } else if (working || agentBusy) onSend(value.trim(), { interrupt: Boolean(agentBusy) && alt });
+    } else if (mode) onSend(value.trim(), { delivery: mode });
+    else if (working || agentBusy || choices)
+      onSend(value.trim(), { interrupt: alt && Boolean(choices ? choices.now : agentBusy) });
     else onSend(value.trim());
     setSent((n) => n + 1);
     // Keep typing: focus stays in the box (also after clicking the send button).
@@ -1424,6 +1438,7 @@ export function Composer({
             className={cx("ac-composer", className)}
             data-trailing={trailing ? "" : undefined}
             data-typed={typed || undefined}
+            data-delivery={choices?.mode}
             data-sendable={sendable || undefined}
             data-mic={micShown || undefined}
             data-disabled={disabled || undefined}
@@ -1612,6 +1627,12 @@ export function Composer({
                   />
                 )}
               </div>
+              {choices && (
+                <span id={deliveryId} className="ac-composer__caption">
+                  <Icon name="info" size={14} />
+                  {choices.caption}
+                </span>
+              )}
               <div className="ac-composer__tools">
                 {tool && !disabled && !recording && <span className="ac-composer__tool">{tool}</span>}
                 {showDictation && (
@@ -1641,8 +1662,51 @@ export function Composer({
                     {...rec.micProps}
                   />
                 )}
-                {/* The compact primary square (32px): dim until there is something to send. */}
-                {working !== undefined ? (
+                {choices ? (
+                  <div className="ac-composer__delivery">
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      className="ac-composer__submit"
+                      title={onScreenKeyboard() ? undefined : `${choices.label} ↵`}
+                      aria-describedby={deliveryId}
+                      disabled={!ready}
+                      onClick={() => send()}
+                    >
+                      {choices.label}
+                    </Button>
+                    <Menu
+                      side="top"
+                      align="end"
+                      label={choices.options}
+                      trigger={
+                        <Button size="sm" iconOnly icon="chevronDown" aria-label={choices.options} disabled={!ready} />
+                      }
+                    >
+                      <MenuItem icon="plus" hint={choices.steerHint} onSelect={() => send(false, "steer")}>
+                        {choices.steer}
+                      </MenuItem>
+                      <MenuItem icon="clock" hint={choices.queueHint} onSelect={() => send(false, "queue")}>
+                        {choices.queue}
+                      </MenuItem>
+                      {choices.now && (
+                        <MenuItem
+                          icon="stop"
+                          hint={
+                            onScreenKeyboard()
+                              ? undefined
+                              : /Mac/.test(globalThis.navigator?.platform)
+                                ? "⌘ Enter"
+                                : "Ctrl + Enter"
+                          }
+                          onSelect={() => send(true)}
+                        >
+                          {choices.now}
+                        </MenuItem>
+                      )}
+                    </Menu>
+                  </div>
+                ) : working !== undefined ? (
                   // An agent may work here: one button whose glyph morphs between send and stop.
                   <Button
                     variant="primary"

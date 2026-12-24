@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, or, type SQL, schema, sql } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
+import { ConflictError } from "./errors";
 import { notifyRoutinePaused } from "./notification-producers";
 import { channelMaySql } from "./permissions";
 import { fileConversationReaderSql, taskReaderSql } from "./task-access";
@@ -22,6 +23,13 @@ export const ROUTINE_FATIGUE_LIMIT = 5;
 
 /** A waiting run whose slot is older than this when its computer returns is `missed`, not run. */
 export const ROUTINE_CATCH_UP_MS = 12 * 3600_000;
+
+/** Recalculating the next slot must not overwrite a concurrent skip or undo. */
+export const sameRoutineSkip = (r: { skippedRunAt: Date | null }) =>
+  r.skippedRunAt ? eq(routines.skippedRunAt, r.skippedRunAt) : isNull(routines.skippedRunAt);
+
+export const slotChanged = () =>
+  new ConflictError("That occurrence is no longer available. Check the next run.", "routine.slot_changed");
 
 /** English fallback of the coded reasons a routine or its runs carry. */
 export const ROUTINE_CODE_TEXT: Record<string, string> = {

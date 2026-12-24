@@ -63,7 +63,7 @@ export function AgendaPage({ view, now: fixed }: { view: "today" | "week"; now?:
     nowMinutes,
     clock,
     count,
-    fits,
+    planning,
     finish,
     place,
     give,
@@ -140,7 +140,7 @@ export function AgendaPage({ view, now: fixed }: { view: "today" | "week"; now?:
         meta={[date, count].filter(Boolean).join(", ")}
         actions={<AgendaTabs value={view} />}
       />
-      {mayPost && <Capture now={now} today={day} agents={agents} fits={fits} onDraft={setDraft} onAdd={add} />}
+      {mayPost && <Capture now={now} planning={planning} agents={agents} onDraft={setDraft} onAdd={add} />}
       {view === "today" && data.proposals.length > 0 && (
         <div className="agenda-stack">
           {data.proposals.map((p) => (

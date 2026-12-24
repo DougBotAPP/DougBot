@@ -9,6 +9,7 @@ import {
   type WhatsAppAccount,
   type WhatsAppChat,
 } from "@dougbot/client";
+import { staleWhatsAppSuggestion } from "@dougbot/client/lib/whatsapp-suggestion";
 import { Button, Chip, Icon } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -66,7 +67,7 @@ export function SuggestionCard({
   if (!suggestion) return null;
 
   const agentName = suggestion.agentId ? dir.anyAgent(suggestion.agentId)?.name : undefined;
-  const stale = Boolean(suggestion.forMessageId && latestInboundId && latestInboundId !== suggestion.forMessageId);
+  const stale = staleWhatsAppSuggestion(suggestion, latestInboundId);
   const busy = sendSuggestion.isPending || dismiss.isPending || regenerate.isPending;
 
   const handleSendError = (error: unknown) => {
@@ -77,7 +78,7 @@ export function SuggestionCard({
   };
 
   const handleSendText = () => {
-    if (!connected || busy || !canSend) return;
+    if (stale || !connected || busy || !canSend) return;
     setSendMode("text");
     sendSuggestion.mutate(
       { chatId, suggestionId: suggestion.id, ...(canRetry ? { keepFailed: true } : {}) },
@@ -92,7 +93,7 @@ export function SuggestionCard({
   };
 
   const handleSendVoice = () => {
-    if (!connected || busy || !canSend || !canVoice) return;
+    if (stale || !connected || busy || !canSend || !canVoice) return;
     setSendMode("voice");
     sendSuggestion.mutate(
       { chatId, suggestionId: suggestion.id, asVoice: true, voice: account.agentStyle?.voice ?? null },
@@ -133,7 +134,11 @@ export function SuggestionCard({
           <strong className="wa-suggestion__title">
             {agentName ? w.suggestion.titleFrom(agentName) : w.suggestion.title}
           </strong>
-          {stale && <Chip tone="waiting">{w.suggestion.stale}</Chip>}
+          {stale && (
+            <Chip tone="waiting" role="status">
+              {w.suggestion.stale}
+            </Chip>
+          )}
         </div>
         {canDismiss && (
           <Button
@@ -165,19 +170,24 @@ export function SuggestionCard({
 
       <div className="wa-suggestion__actions ac-acts">
         <Button
+          key={suggestion.id}
           variant="primary"
           size="sm"
-          icon="send"
-          disabled={!connected || busy || !canSend}
-          loading={sendSuggestion.isPending && sendMode === "text"}
-          onClick={handleSendText}
+          icon={stale ? "refresh" : "send"}
+          disabled={!connected || busy || !(stale ? canRegenerate : canSend)}
+          loading={stale ? regenerate.isPending : sendSuggestion.isPending && sendMode === "text"}
+          onClick={stale ? handleRegenerate : handleSendText}
         >
-          {sendSuggestion.isPending && sendMode === "text" ? w.suggestion.sending : w.suggestion.send}
+          {stale
+            ? w.suggestion.refresh
+            : sendSuggestion.isPending && sendMode === "text"
+              ? w.suggestion.sending
+              : w.suggestion.send}
         </Button>
         <Button variant="default" size="sm" icon="edit" disabled={busy} onClick={handleEdit}>
           {w.suggestion.edit}
         </Button>
-        {canSend && canVoice && Boolean(voices.data?.on) && Boolean(suggestion.voice) && (
+        {!stale && canSend && canVoice && Boolean(voices.data?.on) && Boolean(suggestion.voice) && (
           <Button
             variant="agent"
             size="sm"
@@ -189,7 +199,7 @@ export function SuggestionCard({
             {w.suggestion.voice}
           </Button>
         )}
-        {canRegenerate && (
+        {!stale && canRegenerate && (
           <Button
             variant="ghost"
             size="sm"

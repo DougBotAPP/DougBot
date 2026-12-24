@@ -6,9 +6,9 @@ import {
   type RoutineRun,
   useModels,
   useRoutineBrain,
+  useRoutinePreview,
   useRoutineRuns,
   useRoutines,
-  useRuleDescribe,
   useSetRoutineBrain,
 } from "@dougbot/client";
 import { ownActionName, routineVaultKey, splitOwnActions } from "@dougbot/client/lib/approval-words";
@@ -170,6 +170,7 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
   const dir = useDirectory();
   const say = useSay();
   const controls = useRoutineControls(r);
+  const failed = useFailed();
   const menu = useRoutineMenu(r, "screen", goBack);
   const runs = useRoutineRuns(orgId, r.id);
   const targetLabel = useTargetLabel();
@@ -190,11 +191,8 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
   const stoppable = isStoppable(r);
   const reminder = isReminder(r);
   const trouble = mailTrouble(r);
-  const described = useRuleDescribe(
-    orgId,
-    r.active && r.trigger.type === "schedule" && r.trigger.rule ? r.trigger.rule : null,
-  );
-  const nexts = described.data?.ok ? described.data.nextRuns.slice(0, 4) : r.nextRunAt ? [r.nextRunAt] : [];
+  const { nexts, skipped, change, following } = useRoutinePreview(orgId, r, at);
+  const whenAtSlot = (iso: string) => nextLabel(i18n.language, iso, routineZone(r.trigger));
   const fix = r.canManage ? pausedFix(r) : null;
   // "Trocar computador": the outage its run waits on, for whoever can move agents, where people connect their own
   // computers (a Cloud workspace has one).
@@ -403,16 +401,46 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
                 </Text>
               ) : nexts.length > 0 && !done ? (
                 <View style={styles.nexts}>
+                  {skipped ? (
+                    <View style={[styles.next, { backgroundColor: c.sunken }]}>
+                      <Text variant="footnote" tone="muted">
+                        <Text variant="footnote" tone="muted" style={styles.skipped}>
+                          {whenAtSlot(skipped)}
+                        </Text>{" "}
+                        {t("routines.panel.skipped")}
+                      </Text>
+                    </View>
+                  ) : null}
                   {nexts.map((iso) => (
                     <View key={iso} style={[styles.next, { backgroundColor: c.sunken }]}>
                       <Text variant="footnote" tone="ink2">
-                        {nextLabel(i18n.language, iso, routineZone(r.trigger))}
+                        {whenAtSlot(iso)}
                       </Text>
                     </View>
                   ))}
                 </View>
               ) : null}
-              {next ? (
+              {following && (change || skipped) ? (
+                <Text variant="footnote" tone="muted" accessibilityLiveRegion="polite">
+                  {t(skipped ? "routines.panel.nextDelivery" : "routines.panel.skipPreview", {
+                    when: whenAtSlot(following),
+                  })}
+                </Text>
+              ) : null}
+              {change ? (
+                <Button
+                  wide
+                  variant="secondary"
+                  label={
+                    change.undo
+                      ? t("routines.panel.undoSkip")
+                      : t("routines.panel.skip", { when: whenAtSlot(change.at) })
+                  }
+                  disabled={controls.action.isPending}
+                  onPress={() => controls.action.mutate(change, { onError: failed })}
+                />
+              ) : null}
+              {next && (!skipped || running) ? (
                 <Text variant="footnote" tone={running ? "ink2" : "muted"}>
                   {next}
                 </Text>
@@ -986,6 +1014,7 @@ const styles = StyleSheet.create({
   strip: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 },
   nexts: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   next: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
+  skipped: { textDecorationLine: "line-through" },
   note: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   runs: { paddingVertical: 6 },
   run: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 14, paddingVertical: 8 },

@@ -19,7 +19,7 @@ import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { splitAddresses } from "@dougbot/client/lib/mail";
 import { apiModelName } from "@dougbot/client/lib/providers";
 import { blankLeft, ownWords, type RoutineTemplateOption, templateRule } from "@dougbot/client/lib/routine-templates";
-import { busyOnComputer, eventWebhook, runsPerDay } from "@dougbot/client/lib/routine-view";
+import { busyOnComputer, eventWebhook, routineDraftRuns, runsPerDay } from "@dougbot/client/lib/routine-view";
 import {
   connectionReader,
   mailboxReader,
@@ -250,10 +250,12 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
     if (onceAtTyped && phraseTyped) setD((x) => ({ ...x, rule: onceRule(onceAtTyped, x.rule.timezone) }));
   }, [onceAtTyped]);
   const onceRepeats = oneOff && parsedOnce.data?.ok === true && !parsedOnce.data.once;
-  const described = useRuleDescribe(orgId, schedule && !once ? toApiRule(d.rule) : null);
+  const apiRule = schedule && !once ? toApiRule(d.rule) : null;
+  const described = useRuleDescribe(orgId, apiRule);
   const info = described.data?.ok ? described.data : null;
-  const upcoming = info?.nextRuns.length
-    ? info.nextRuns.slice(0, 3).map((iso) => runLabel(i18n.language, iso, d.rule.timezone))
+  const draftRuns = routineDraftRuns(routine, JSON.stringify(apiRule) === savedRule, info?.nextRuns);
+  const upcoming = draftRuns?.length
+    ? draftRuns.slice(0, 3).map((iso) => runLabel(i18n.language, iso, d.rule.timezone))
     : upcomingLabels(i18n.language, d.rule);
   const phraseFailed =
     phraseTyped &&

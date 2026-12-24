@@ -30,6 +30,7 @@ import {
   rondaEvent,
 } from "./ronda-changes";
 import { checkStates, reviewChecks } from "./ronda-checks";
+import { sameRoutineSkip, slotChanged } from "./routine-state";
 import { dayBounds } from "./sector-cards/google-calendar";
 import { maskCredentials } from "./tool-detail";
 import { neutralizeUntrusted } from "./untrusted";
@@ -376,6 +377,8 @@ export async function setRonda(
     return getRonda(db, actorId, orgId, agentId);
   }
   const cron = RONDA_CRON[effectiveSchedule];
+  const first = nextCronTime(cron, timezone, now);
+  const skip = first && first.getTime() === existing?.skippedRunAt?.getTime() ? first : null;
   const fields = {
     agentId,
     name: "Ronda",
@@ -397,12 +400,18 @@ export async function setRonda(
     active: true,
     pausedReason: null,
     failuresInRow: 0,
-    nextRunAt: nextCronTime(cron, timezone, now),
+    skippedRunAt: skip,
+    nextRunAt: skip ? nextCronTime(cron, timezone, skip) : first,
     updatedAt: now,
   };
   let routineId: string;
   if (existing) {
-    await db.update(routines).set(fields).where(eq(routines.id, existing.id));
+    const [saved] = await db
+      .update(routines)
+      .set(fields)
+      .where(and(eq(routines.id, existing.id), sameRoutineSkip(existing)))
+      .returning({ id: routines.id });
+    if (!saved) throw slotChanged();
     routineId = existing.id;
   } else {
     const [made] = await db

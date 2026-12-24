@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Routine, RoutineRun } from "@dougbot/client";
-import { futureRunsByRoutine } from "@dougbot/client/lib/routine-view";
+import { futureRunsByRoutine, routineDraftRuns, routinePreview } from "@dougbot/client/lib/routine-view";
 import {
   cleanFilter,
   draftChanges,
@@ -100,6 +100,49 @@ const email = { type: "email" as const, accountId: "m1", folder: "INBOX", filter
 const webhook = { type: "webhook" as const, url: "https://app.agentes.test/api/hooks/x", signed: false };
 
 describe("what a routine is", () => {
+  test("the skip and undo controls use the saved occurrence and disappear for viewers or ineligible schedules", () => {
+    const first = later(HOUR);
+    const second = later(2 * HOUR);
+    const third = later(3 * HOUR);
+    const r = routine({ id: "r", nextRunAt: first, nextRuns: [first, second, third] });
+    const preview = routinePreview(r, NOW);
+    expect(preview.following).toBe(second);
+    expect(preview.change).toEqual({ type: "skip", id: "r", at: first, undo: false });
+    for (const over of [
+      { canManage: false },
+      { active: false },
+      { trigger: once(first) },
+      { trigger: event },
+      { nextRuns: [first] },
+      { nextRuns: undefined },
+    ]) {
+      expect(routinePreview({ ...r, ...over }, NOW, [first, second]).change).toBeNull();
+    }
+    const skipped = { ...r, skippedRunAt: first, nextRunAt: second, nextRuns: [second, third] };
+    expect(routineDraftRuns(skipped, true, [first, second])).toEqual([second, third]);
+    expect(routineDraftRuns(skipped, false, [first, third])).toEqual([third]);
+    expect(routineDraftRuns(skipped, false, [third])).toEqual([third]);
+    expect(routinePreview(skipped, NOW, [first, second])).toMatchObject({
+      skipped: first,
+      nexts: [second, third],
+      following: second,
+      change: { type: "skip", id: "r", at: first, undo: true },
+    });
+    expect(routinePreview({ ...skipped, canManage: false }, NOW)).toMatchObject({ skipped: first, change: null });
+    expect(routinePreview(skipped, new Date(first))).toMatchObject({
+      skipped: null,
+      change: { at: second, undo: false },
+    });
+    const horizon = (times: string[]) =>
+      futureRunsByRoutine(
+        times.map((at) => ({ routineId: r.id, at })),
+        NOW,
+        new Date(third),
+      );
+    expect(horizon([first, second, third])(skipped)).toEqual([second, third]);
+    expect(horizon([second, third])(r)).toEqual([first, second, third]);
+  });
+
   test("a title: the name, or the first line of a prompt it was named with", () => {
     expect(routineTitle({ name: "Resumo diário", prompt: "Resuma o dia" })).toBe("Resumo diário");
     const chat = "Primeira linha curta\nsegunda linha com mais detalhes";

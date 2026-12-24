@@ -1335,6 +1335,7 @@ export const ptBRRest = {
   },
   searchPage: {
     title: "Buscar no workspace",
+    widen: "Buscar em todo o workspace",
     subtitle: "Mensagens, contexto e ações do time nos grupos em que você está.",
     placeholder: "Mensagens, decisões, resumos…",
     filter: "Tipo",
@@ -6237,6 +6238,10 @@ export const ptBRRest = {
       slidePublish: "Deslize para publicar",
       slideAll: "Deslize para aprovar tudo",
       edited: "Editado por você, ainda não aprovado",
+      compare: "Comparar alterações",
+      finalText: "Ver texto final",
+      removed: "Removido",
+      added: "Adicionado",
       position: "{{n}} de {{total}}",
       previous: "Anterior",
       next: "Próximo",
@@ -7026,6 +7031,13 @@ export const ptBRRest = {
     },
     snoozeMenu: {
       heading: "Lembrar de novo",
+      expires: "Vence {{when}}",
+      fiveMinutes: "Em 5 minutos",
+      beforeDeadline: "10 min antes do prazo",
+      reviewNow: "Revisar agora",
+      toastAt: "Lembrete às {{time}}",
+      timeLeft_one: "Você terá {{count}} minuto para decidir.",
+      timeLeft_other: "Você terá {{count}} minutos para decidir.",
       hour: "Em 1 hora",
       tomorrow: "Amanhã às 9h",
       nextWeek: "Próxima semana",
@@ -11104,6 +11116,11 @@ export const ptBRRest = {
       editWhat: "Editar o que ela faz",
       tabs: { label: "Partes da tarefa que se repete", details: "Detalhes", runs: "Execuções" },
       nexts: "Próximas",
+      skip: "Pular só {{when}}",
+      skipPreview: "Se pular, o próximo envio fica para {{when}}.",
+      skipped: "Pulada",
+      nextDelivery: "Próximo envio · {{when}}",
+      undoSkip: "Desfazer",
       who: "Quem faz",
       /** Under "No ar" / "Pausada" on the aside's switch. */
       onAirLine: "Roda sozinha quando chega a hora",
@@ -14645,6 +14662,7 @@ export const ptBRRest = {
   },
   drive: {
     draft: "Rascunho",
+    draftTrash: "Vai para a lixeira em {{date}} às {{time}}",
     draftUntil: "Vai para a lixeira sozinho em {{date}}, se não mudar nem alguém mantiver.",
     keepDraft: "Manter",
     kept: "{{title}} fica guardado.",
@@ -17450,6 +17468,7 @@ export const ptBRRest = {
       changed: "Isso mudou nesse meio-tempo. Atualize e tente de novo.",
       tooLateUndo: "Não dá mais para desfazer. Mude à mão.",
       futureTime: "Escolha um horário no futuro.",
+      beforeExpiry: "Escolha um horário antes de o pedido vencer.",
       tooFar: "Escolha uma data dentro de um ano.",
       checkDate: "Confira a data e o horário.",
       notInWorkspace: "Essa pessoa não está neste workspace.",
@@ -17704,7 +17723,7 @@ export const ptBRRest = {
       noPix: "Cadastre antes uma chave Pix nas configurações do número.",
       shortcutTaken: "Outra resposta rápida já usa este atalho.",
       voiceUnavailable: "A voz não está disponível agora. Tente de novo daqui a pouco.",
-      suggestionStale: "Esta sugestão já foi enviada ou mudou.",
+      suggestionStale: "Esta sugestão está desatualizada. Confira a conversa.",
     },
     /** An agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md). */
     agentMail: {
@@ -17919,6 +17938,7 @@ export const ptBRRest = {
       editorOnly:
         "Só quem criou a tarefa que se repete, o dono do agente, quem pode editar o agente ou um admin pode mudá-la.",
       widgetFixed: "Esta tarefa que se repete mantém um widget atualizado. Mude pelo widget.",
+      slotChanged: "Essa execução já mudou ou passou. Confira as próximas datas.",
       modelUnavailable: "Esse modelo de API ainda não tem chave configurada neste espaço.",
       invalidKey: "Escolha uma chave de API válida para esse modelo neste espaço.",
       onceInPast: "Esse horário já passou. Escolha um novo antes de ligar de novo.",
@@ -27544,6 +27564,8 @@ export const ptBRRest = {
     saveToWiki: "Salvar na wiki",
     makeTask: "Criar tarefa",
     taskMade: "Tarefa #{{number}} criada. A conversa continua aqui e aparece na tarefa.",
+    assignTask: "Atribuir",
+    taskUpdated: "Tarefa #{{number}} atualizada",
     taskHeld: "Esta conversa já é a tarefa #{{number}}.",
     openTask: "Abrir tarefa",
     pin: "Fixar mensagem",
@@ -28141,6 +28163,17 @@ export const ptBRRest = {
   },
   composer: {
     plus: "Anexar e mais",
+    delivery: {
+      options: "Opções de envio",
+      steer: "Adicionar agora",
+      steerHint: "Sem interromper",
+      steerCaption: "O agente lê durante o trabalho atual.",
+      queue: "Enviar depois",
+      queueHint: "Na fila",
+      queueCaption: "O agente lê quando terminar o trabalho atual.",
+      mixedCaption: "Cada agente segue seu modo de envio.",
+      now: "Parar e enviar",
+    },
     /** O microfone da caixa dita para dentro dela (docs/adr/doug-0055-redesign-vidro.md). */
     dictation: {
       start: "Ditar",

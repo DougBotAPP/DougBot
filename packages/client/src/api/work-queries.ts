@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
-import { usagePauseRefetchMs } from "../lib/routine-view";
+import { useEffect, useState } from "react";
+import { routinePreview, usagePauseRefetchMs } from "../lib/routine-view";
 import { movedInAgenda } from "../lib/team-agenda";
 import type { AudienceChoice } from "../lib/who-sees";
 import type { RealtimeConnection } from "../realtime/connection";
@@ -186,6 +186,36 @@ export function useTaskFromMessage(orgId: string) {
     mutationFn: (messageId: string) => api.issues.fromMessage(orgId, messageId),
     onSettled: () => invalidate(qc, keys.issues(orgId), keys.threads(orgId)),
   }));
+}
+
+/**
+ * Optional choices after creating a task in chat. Write only what was picked, in one edit of the linked task.
+ * Assigning an agent here does not ask it to start work. Undo keeps the task and its conversation.
+ */
+export function useMessageTaskDetails(orgId: string, task: Issue) {
+  const action = useIssueAction(orgId);
+  const [who, setWho] = useState<Actor | null>(null);
+  const [due, setDue] = useState<string | null>(null);
+  const changed = Boolean(who || due);
+  const save = (saved: (undo: () => void) => void) => {
+    if (!changed || action.isPending) return;
+    const update = { type: "update", id: task.id } as const;
+    const patch = { ...(who && { assignees: [who] }), ...(due && { dueDate: due }) };
+    const before = { ...(who && { assignees: task.assignees }), ...(due && { dueDate: task.dueDate }) };
+    const undo = () => action.mutate({ ...update, patch: before });
+    action.mutate({ ...update, patch }, { onSuccess: () => saved(undo) });
+  };
+  return {
+    who,
+    setWho,
+    due,
+    setDue,
+    changed,
+    save,
+    saving: action.isPending,
+    error: action.error,
+    canAssign: (personId: string) => task.audience?.mode !== "people" || task.audience.userIds.includes(personId),
+  };
 }
 
 export function useIssueAction(orgId: string) {
@@ -591,12 +621,22 @@ export const useRuleDescribe = (orgId: string, rule: ApiRule | null) => {
   });
 };
 
+/** Older servers only describe the rule. A saved preview always wins, including for cron-only routines. */
+export function useRoutinePreview(orgId: string, r: Routine, now: Date) {
+  const described = useRuleDescribe(
+    orgId,
+    !r.nextRuns && r.active && r.trigger.type === "schedule" && r.trigger.rule ? r.trigger.rule : null,
+  );
+  return routinePreview(r, now, described.data?.ok ? described.data.nextRuns : undefined);
+}
+
 export function useRoutineAction(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: async (
       action:
         | { type: "create"; input: RoutineInput }
         | { type: "active"; id: string; active: boolean }
+        | { type: "skip"; id: string; at: string; undo: boolean }
         | { type: "run"; id: string }
         | { type: "stop"; id: string }
         /** Continuar agora on a run paused near its plan's or budget's limit. */
@@ -614,6 +654,7 @@ export function useRoutineAction(orgId: string) {
       if (action.type === "delete") return api.routines.remove(orgId, action.id);
       if (action.type === "duplicate") return api.routines.duplicate(orgId, action.id, action.name);
       if (action.type === "active") return api.routines.setActive(orgId, action.id, action.active);
+      if (action.type === "skip") return api.routines.skip(orgId, action.id, action.at, action.undo);
       if (action.type === "stop") return api.routines.stop(orgId, action.id);
       if (action.type === "continueUsage") return api.routines.continueUsage(orgId, action.id);
       if (action.type === "takeOver") {
@@ -628,7 +669,8 @@ export function useRoutineAction(orgId: string) {
     },
     // A routine just made or changed is in the list at once, before it comes back: its page reads it from there.
     onSuccess: (saved, action) => {
-      if (action.type !== "create" && action.type !== "update" && action.type !== "duplicate") return;
+      if (action.type !== "create" && action.type !== "update" && action.type !== "duplicate" && action.type !== "skip")
+        return;
       const routine = saved as Routine;
       qc.setQueryData<Routine[]>(keys.routines(orgId), (list) =>
         list?.some((r) => r.id === routine.id)

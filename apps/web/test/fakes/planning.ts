@@ -583,6 +583,16 @@ export function createMockPlanning(
     if (!r) throw new MockNotFoundError("Rotina não encontrada.");
     return r;
   };
+  const withNextRuns = (r: Routine) => {
+    if (!r.active || r.trigger.type !== "schedule" || !r.nextRunAt) return r;
+    const nextRuns: string[] = [];
+    let at: Date | null = new Date(r.nextRunAt);
+    while (at && nextRuns.length < 4) {
+      if (at.toISOString() !== r.skippedRunAt) nextRuns.push(at.toISOString());
+      at = nextCronRun(r.trigger.cron, at);
+    }
+    return { ...r, nextRunAt: nextRuns[0] ?? null, nextRuns };
+  };
 
   const fakes: Pick<ApiClient, "issues" | "routines" | "calendar" | "agenda"> = {
     issues: {
@@ -939,7 +949,7 @@ export function createMockPlanning(
       },
     },
     routines: {
-      list: async (orgId) => clone((await store(orgId)).routines),
+      list: async (orgId) => clone((await store(orgId)).routines.map(withNextRuns)),
       parseSchedule: async (_orgId, phrase, timezone) => parseSchedulePhrase(phrase, timezone),
       parseRule: async (_orgId, phrase, timezone = "America/Sao_Paulo") => {
         const rule = PHRASES[phrase.trim().toLowerCase()];
@@ -1047,6 +1057,7 @@ export function createMockPlanning(
           active: false,
           state: "paused",
           nextRunAt: null,
+          skippedRunAt: null,
           lastRun: null,
           recentRuns: [],
           createdAt: ctx.now().toISOString(),
@@ -1063,6 +1074,12 @@ export function createMockPlanning(
             ? (nextCronRun(r.trigger.cron, ctx.now())?.toISOString() ?? null)
             : null;
         return clone(r);
+      },
+      skip: async (orgId, id, at, undo) => {
+        record("routines.skip", id, at, undo);
+        const r = await findRoutine(orgId, id);
+        r.skippedRunAt = undo ? null : at;
+        return clone(withNextRuns(r));
       },
       runNow: async (orgId, id) => {
         const r = await findRoutine(orgId, id);
@@ -1309,13 +1326,15 @@ export function createMockPlanning(
           if (!r.active || r.trigger.type !== "schedule") continue;
           let next = nextCronRun(r.trigger.cron, new Date(a.getTime() - 60_000));
           while (next && next < b) {
-            routines.push({
-              routineId: r.id,
-              name: r.name,
-              agentId: r.agentId,
-              at: next.toISOString(),
-              target: r.target,
-            });
+            if (next.toISOString() !== r.skippedRunAt) {
+              routines.push({
+                routineId: r.id,
+                name: r.name,
+                agentId: r.agentId,
+                at: next.toISOString(),
+                target: r.target,
+              });
+            }
             next = nextCronRun(r.trigger.cron, next);
           }
         }

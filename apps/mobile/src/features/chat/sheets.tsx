@@ -19,7 +19,6 @@ import {
   usePinMessage,
   usePins,
   useReactions,
-  useTaskFromMessage,
   useThreadInfo,
   useThreadMutation,
   useToggleReaction,
@@ -59,6 +58,7 @@ import { TextArea } from "../shared/TextArea";
 
 import { QUICK_REACTIONS, reactionName, reactionPills } from "./logic";
 import type { MenuSymbol } from "./MessageMenu";
+import { useMakeMessageTask } from "./MessageTaskSheet";
 import { PassageSheet } from "./PassageSheet";
 import { ReportSheet } from "./ReportSheet";
 
@@ -108,29 +108,10 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
   const cached = useReactions(orgId, m.id, false);
   const toggle = useToggleReaction(orgId, m.id);
   const pin = usePinMessage(orgId);
-  const toTask = useTaskFromMessage(orgId);
   const sheetHost = useSheet();
   // "Denunciar" (docs/adr/doug-0120-report-and-block.md): the reasons' sheet takes this menu's place (no close in between).
   const reportIt = () => sheetHost.open(<ReportSheet message={m} />);
-  // "Criar tarefa" (ADR doug-0018): the message's thread becomes the task's conversation, nothing moves. A thread that
-  // already is a task's gives that task back, which the toast says.
-  const makeTask = () => {
-    close();
-    toTask.mutate(m.id, {
-      onSuccess: (task) => {
-        const fresh = task.created;
-        toast({
-          title: fresh
-            ? t("mobile.task.made", { number: task.number })
-            : t("mobile.task.held", { number: task.number }),
-          ...(fresh ? { subtitle: t("mobile.task.madeSub") } : {}),
-          icon: "issue",
-          action: { label: t("mobile.task.open"), onPress: () => router.push(`/issues/${task.number}`) },
-        });
-      },
-      onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-    });
-  };
+  const makeTask = useMakeMessageTask(m.id);
   const pinned = Boolean(m.pinned);
   const togglePin = () => {
     close();
@@ -464,20 +445,7 @@ export function ThreadOptions({
   const name = mission ? (dir.agentById.get(mission.agentId)?.name ?? "") : "";
   const g = genderOf(name);
   const fail = () => toast({ title: t("mobile.app.failed"), icon: "x" });
-  const toTask = useTaskFromMessage(orgId);
-  const makeTask = () =>
-    toTask.mutate(thread.id, {
-      onSuccess: (task) => {
-        sheet.close();
-        toast({
-          title: t("mobile.task.made", { number: task.number }),
-          subtitle: t("mobile.task.madeSub"),
-          icon: "issue",
-          action: { label: t("mobile.task.open"), onPress: () => router.push(`/issues/${task.number}`) },
-        });
-      },
-      onError: fail,
-    });
+  const makeTask = useMakeMessageTask(thread.id);
   const act = (action: "archive") =>
     mutate.mutate(
       { type: "action", thread, action },

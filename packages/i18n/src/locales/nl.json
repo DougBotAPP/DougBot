@@ -4081,7 +4081,8 @@
       "jumpLabel": "Ga naar het bericht van {{name}}",
       "threadIn": "thread in #{{channel}}"
     },
-    "dm": "DM met {{name}}"
+    "dm": "DM met {{name}}",
+    "widen": "De hele werkruimte doorzoeken"
   },
   "safety": {
     "report": "Melden",
@@ -4508,7 +4509,14 @@
       "nextWeek": "Volgende week",
       "toastHour": "Ik herinner je er over 1 uur aan",
       "toastTomorrow": "Ik herinner je er morgen om 9 uur aan",
-      "toastNextWeek": "Ik herinner je er volgende week aan"
+      "toastNextWeek": "Ik herinner je er volgende week aan",
+      "expires": "Verloopt {{when}}",
+      "fiveMinutes": "Over 5 minuten",
+      "beforeDeadline": "10 min voor het verlopen",
+      "reviewNow": "Nu bekijken",
+      "toastAt": "Herinnering om {{time}}",
+      "timeLeft_one": "Je hebt dan {{count}} minuut om te beslissen.",
+      "timeLeft_other": "Je hebt dan {{count}} minuten om te beslissen."
     },
     "toast": {
       "done": "Gemarkeerd als afgehandeld",
@@ -11032,7 +11040,11 @@
       "previous": "Vorige",
       "next": "Volgende",
       "steps": "Berichten om te controleren",
-      "withFile": "Met een bijgevoegd bestand"
+      "withFile": "Met een bijgevoegd bestand",
+      "compare": "Wijzigingen vergelijken",
+      "finalText": "Definitieve tekst bekijken",
+      "removed": "Verwijderd",
+      "added": "Toegevoegd"
     },
     "post": {
       "row": "Concepten",
@@ -15490,7 +15502,12 @@
         "always": "Ook als er niets nieuws is",
         "when_new": "Stil als er niets nieuws is"
       },
-      "ownActions": "Doet zelf"
+      "ownActions": "Doet zelf",
+      "skip": "Alleen {{when}} overslaan",
+      "skipPreview": "Als je deze uitvoering overslaat, is de volgende levering {{when}}.",
+      "skipped": "Overgeslagen",
+      "nextDelivery": "Volgende levering · {{when}}",
+      "undoSkip": "Ongedaan maken"
     },
     "ownActions": {
       "hint": "Elke run doet dit in je gekoppelde apps zonder te vragen, en ook andere gewone wijzigingen. Andere verzendingen, verwijderingen, betalingen en uitnodigingen vragen eerst een persoon om goedkeuring. Vraagt de agent altijd, dan vraagt alles om goedkeuring. Vraagt hij nooit, dan vraagt niets erom.",
@@ -17625,7 +17642,8 @@
     "daysLeft_other": "{{count}} dagen",
     "goneIn_one": "weg over {{count}} dag",
     "goneIn_other": "weg over {{count}} dagen",
-    "fileBadge": "BESTAND"
+    "fileBadge": "BESTAND",
+    "draftTrash": "Gaat op {{date}} om {{time}} naar de prullenbak"
   },
   "storage": {
     "title": "Opslag",
@@ -20439,7 +20457,8 @@
       "serverKey": "Deze sleutel staat in de instellingen van de server.",
       "input": "Dat lukte niet. Controleer wat je hebt ingevuld en probeer het opnieuw.",
       "conflict": "Dat kan nu niet. Vernieuw en probeer het opnieuw.",
-      "computer": "De computer kon dit nu niet doen. Controleer of hij aanstaat en probeer het opnieuw."
+      "computer": "De computer kon dit nu niet doen. Controleer of hij aanstaat en probeer het opnieuw.",
+      "beforeExpiry": "Kies een tijdstip voordat het verzoek verloopt."
     },
     "webhook": {
       "githubNoAccess": "De GitHub van deze workspace kan geen webhooks maken in {{repo}}. Volg de stappen hieronder om hem met de hand te maken.",
@@ -20621,7 +20640,7 @@
       "noPix": "Voeg eerst een Pix-sleutel toe in de instellingen van het nummer.",
       "shortcutTaken": "Een ander snel antwoord gebruikt deze snelkoppeling al.",
       "voiceUnavailable": "Spraak is nu niet beschikbaar. Probeer het zo meteen opnieuw.",
-      "suggestionStale": "Deze suggestie is al verstuurd of gewijzigd."
+      "suggestionStale": "Dit voorstel is verouderd. Controleer het gesprek."
     },
     "agentMail": {
       "off": "Mailboxen voor agenten staan hier niet aan.",
@@ -20822,7 +20841,8 @@
       "widgetFixed": "Deze routine houdt een widget bij. Wijzig hem via de widget.",
       "modelUnavailable": "Voor dat API-model is nog geen sleutel ingesteld in deze werkruimte.",
       "invalidKey": "Kies een geldige API-sleutel voor dat model in deze werkruimte.",
-      "onceInPast": "Dat tijdstip is voorbij. Kies een nieuw tijdstip voordat je hem weer aanzet."
+      "onceInPast": "Dat tijdstip is voorbij. Kies een nieuw tijdstip voordat je hem weer aanzet.",
+      "slotChanged": "Deze uitvoering is gewijzigd of al voorbij. Controleer de komende datums."
     },
     "run": {
       "notContinuable": "Dit antwoord kan niet meer voortgezet worden.",
@@ -29072,7 +29092,9 @@
     "openPage": "Volledige pagina openen",
     "moveUp": "Omhoog",
     "moveDown": "Omlaag",
-    "restoreOrder": "Standaardvolgorde herstellen"
+    "restoreOrder": "Standaardvolgorde herstellen",
+    "assignTask": "Toewijzen",
+    "taskUpdated": "Taak #{{number}} bijgewerkt"
   },
   "widgets": {
     "tab": "Widgets",
@@ -29730,6 +29752,17 @@
         "contextPercent": "Contextbezetting: {{percent}}%",
         "bugWebOnly": "Open DougBot op het web om het bugrapport te gebruiken."
       }
+    },
+    "delivery": {
+      "options": "Verzendopties",
+      "steer": "Nu toevoegen",
+      "steerHint": "Zonder te onderbreken",
+      "steerCaption": "De agent leest dit tijdens het werk.",
+      "queue": "Later verzenden",
+      "queueHint": "In de wachtrij",
+      "queueCaption": "De agent leest dit na het afronden van de huidige taak.",
+      "mixedCaption": "Elke agent gebruikt zijn eigen verzendwijze.",
+      "now": "Stoppen en verzenden"
     }
   },
   "slashCard": {
@@ -31392,7 +31425,9 @@
       "fits": "Past om {{time}}",
       "agent": "{{name}} doet het",
       "high": "Belangrijk",
-      "drop": "Hoort bij de titel: {{words}}"
+      "drop": "Hoort bij de titel: {{words}}",
+      "checking": "Beschikbaarheid controleren…",
+      "checkFailed": "Kan de beschikbaarheid niet controleren"
     },
     "day": {
       "now": "Nu",

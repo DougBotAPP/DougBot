@@ -139,7 +139,7 @@ const en = {
     voice_unavailable: "Voice isn't available right now. Try again in a moment.",
     shortcut_taken: "Another quick reply already uses this shortcut",
     meta_unsupported: "A number on Meta's Cloud API can't do this",
-    suggestion_stale: "This suggestion was already sent or changed.",
+    suggestion_stale: "This suggestion is out of date. Check the conversation.",
     not_on_number: "This colleague doesn't have access to this WhatsApp number.",
   },
 };
@@ -281,7 +281,7 @@ const ptBR: ExtraWords = {
     voice_unavailable: "A voz não está disponível agora. Tente de novo daqui a pouco.",
     shortcut_taken: "Outra resposta rápida já usa este atalho",
     meta_unsupported: "Um número na API oficial da Meta não faz isso",
-    suggestion_stale: "Esta sugestão já foi enviada ou atualizada.",
+    suggestion_stale: "Esta sugestão está desatualizada. Confira a conversa.",
     not_on_number: "Este colega não tem acesso a este número de WhatsApp.",
   },
 };

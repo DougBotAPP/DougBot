@@ -4075,7 +4075,8 @@
       "jumpLabel": "Zur Nachricht von {{name}} springen",
       "threadIn": "Thread in #{{channel}}"
     },
-    "dm": "Direktnachricht mit {{name}}"
+    "dm": "Direktnachricht mit {{name}}",
+    "widen": "Im gesamten Arbeitsbereich suchen"
   },
   "safety": {
     "report": "Melden",
@@ -4502,7 +4503,14 @@
       "nextWeek": "Nächste Woche",
       "toastHour": "Ich erinnere dich in 1 Stunde",
       "toastTomorrow": "Ich erinnere dich morgen um 9",
-      "toastNextWeek": "Ich erinnere dich nächste Woche"
+      "toastNextWeek": "Ich erinnere dich nächste Woche",
+      "expires": "Läuft {{when}} ab",
+      "fiveMinutes": "In 5 Minuten",
+      "beforeDeadline": "10 Min. vor Ablauf",
+      "reviewNow": "Jetzt prüfen",
+      "toastAt": "Erinnerung um {{time}}",
+      "timeLeft_one": "Dir bleibt {{count}} Minute für die Entscheidung.",
+      "timeLeft_other": "Dir bleiben {{count}} Minuten für die Entscheidung."
     },
     "toast": {
       "done": "Als erledigt markiert",
@@ -10981,7 +10989,11 @@
       "previous": "Zurück",
       "next": "Weiter",
       "steps": "Nachrichten zum Prüfen",
-      "withFile": "Mit angehängter Datei"
+      "withFile": "Mit angehängter Datei",
+      "compare": "Änderungen vergleichen",
+      "finalText": "Endfassung ansehen",
+      "removed": "Entfernt",
+      "added": "Hinzugefügt"
     },
     "post": {
       "row": "Entwürfe",
@@ -15403,7 +15415,12 @@
         "always": "Auch wenn es nichts Neues gibt",
         "when_new": "Still, wenn es nichts Neues gibt"
       },
-      "ownActions": "Macht selbst"
+      "ownActions": "Macht selbst",
+      "skip": "Nur {{when}} überspringen",
+      "skipPreview": "Wenn du diesen Lauf überspringst, erfolgt die nächste Zustellung {{when}}.",
+      "skipped": "Übersprungen",
+      "nextDelivery": "Nächste Zustellung · {{when}}",
+      "undoSkip": "Rückgängig"
     },
     "ownActions": {
       "hint": "Jeder Lauf erledigt das in deinen verbundenen Apps, ohne zu fragen, und andere normale Änderungen auch. Andere Sendungen, Löschungen, Zahlungen und Einladungen fragen zuerst eine Person. Fragt der Agent immer, fragt alles. Fragt er nie, fragt nichts.",
@@ -17528,7 +17545,8 @@
     "daysLeft_other": "{{count}} Tage",
     "goneIn_one": "weg in {{count}} Tag",
     "goneIn_other": "weg in {{count}} Tagen",
-    "fileBadge": "DATEI"
+    "fileBadge": "DATEI",
+    "draftTrash": "Wird am {{date}} um {{time}} in den Papierkorb verschoben"
   },
   "storage": {
     "title": "Speicher",
@@ -20346,7 +20364,8 @@
       "serverKey": "Dieser Schlüssel steht in den Einstellungen des Servers.",
       "input": "Das hat nicht geklappt. Prüf deine Angaben und versuch es noch einmal.",
       "conflict": "Das geht gerade nicht. Lade neu und versuch es noch einmal.",
-      "computer": "Der Computer konnte das gerade nicht tun. Prüf, ob er an ist, und versuch es noch einmal."
+      "computer": "Der Computer konnte das gerade nicht tun. Prüf, ob er an ist, und versuch es noch einmal.",
+      "beforeExpiry": "Wähle einen Zeitpunkt vor Ablauf der Anfrage."
     },
     "webhook": {
       "githubNoAccess": "Das GitHub dieses Workspace kann keine Webhooks in {{repo}} anlegen. Folge den Schritten unten, um ihn von Hand anzulegen.",
@@ -20528,7 +20547,7 @@
       "noPix": "Füge zuerst einen Pix-Schlüssel in den Einstellungen der Nummer hinzu.",
       "shortcutTaken": "Eine andere Schnellantwort verwendet dieses Kürzel bereits.",
       "voiceUnavailable": "Die Sprachfunktion ist gerade nicht verfügbar. Versuche es gleich noch einmal.",
-      "suggestionStale": "Dieser Vorschlag wurde schon gesendet oder geändert."
+      "suggestionStale": "Dieser Vorschlag ist veraltet. Prüfe den Chat."
     },
     "agentMail": {
       "off": "Postfächer für Agenten sind hier nicht eingeschaltet.",
@@ -20729,7 +20748,8 @@
       "widgetFixed": "Diese Routine hält ein Widget aktuell. Ändere sie über das Widget.",
       "modelUnavailable": "Dieses API-Modell hat in diesem Workspace noch keinen eingerichteten Schlüssel.",
       "invalidKey": "Wähle einen gültigen API-Schlüssel für dieses Modell in diesem Workspace.",
-      "onceInPast": "Dieser Zeitpunkt ist vorbei. Wähle eine neue Zeit, bevor du sie wieder einschaltest."
+      "onceInPast": "Dieser Zeitpunkt ist vorbei. Wähle eine neue Zeit, bevor du sie wieder einschaltest.",
+      "slotChanged": "Dieser Lauf wurde geändert oder ist bereits vorbei. Prüfe die nächsten Termine."
     },
     "run": {
       "notContinuable": "Diese Antwort kann nicht mehr fortgesetzt werden.",
@@ -28914,7 +28934,9 @@
     "openPage": "Ganze Seite öffnen",
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
-    "restoreOrder": "Standardreihenfolge wiederherstellen"
+    "restoreOrder": "Standardreihenfolge wiederherstellen",
+    "assignTask": "Zuweisen",
+    "taskUpdated": "Aufgabe #{{number}} aktualisiert"
   },
   "widgets": {
     "tab": "Widgets",
@@ -29566,6 +29588,17 @@
         "contextPercent": "Kontextauslastung: {{percent}} %",
         "bugWebOnly": "Öffne DougBot im Web für den Fehlerbericht."
       }
+    },
+    "delivery": {
+      "options": "Sendeoptionen",
+      "steer": "Jetzt hinzufügen",
+      "steerHint": "Ohne Unterbrechung",
+      "steerCaption": "Der Agent liest die Nachricht während der Arbeit.",
+      "queue": "Später senden",
+      "queueHint": "In der Warteschlange",
+      "queueCaption": "Der Agent liest die Nachricht nach Abschluss der aktuellen Aufgabe.",
+      "mixedCaption": "Jeder Agent verwendet seinen eigenen Sendemodus.",
+      "now": "Stoppen und senden"
     }
   },
   "slashCard": {
@@ -31228,7 +31261,9 @@
       "fits": "Passt um {{time}}",
       "agent": "{{name}} macht das",
       "high": "Wichtig",
-      "drop": "Gehört zum Titel: {{words}}"
+      "drop": "Gehört zum Titel: {{words}}",
+      "checking": "Verfügbarkeit wird geprüft…",
+      "checkFailed": "Verfügbarkeit konnte nicht geprüft werden"
     },
     "day": {
       "now": "Jetzt",

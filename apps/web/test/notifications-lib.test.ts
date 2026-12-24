@@ -12,6 +12,7 @@ import {
   openTarget,
   removeFromPages,
   replyTarget,
+  snoozeOptions,
   snoozeTimes,
   sortWaiting,
   stepCells,
@@ -293,6 +294,36 @@ describe("pieces", () => {
     // From a Monday, the Monday after.
     const monday = snoozeTimes(new Date(2026, 9, 19, 8, 0));
     expect([monday.nextWeek.getDay(), monday.nextWeek.getDate()]).toEqual([1, 26]);
+  });
+
+  test("short reminders never land now, at expiry or twice in the same minute", () => {
+    const choices = (minutes: number) =>
+      snoozeOptions(notification({ id: "n", kind: "approval", latest: { expiresAt: at(-minutes) } }), NOW).options;
+    expect(choices(20)).toEqual([
+      { choice: "fiveMinutes", at: new Date(at(-5)) },
+      { choice: "beforeDeadline", at: new Date(at(-10)) },
+    ]);
+    expect(choices(60).some((o) => o.choice === "hour")).toBe(false);
+    expect(choices(61).map((o) => o.choice)).toEqual(["hour"]);
+    expect(choices(15)).toHaveLength(1);
+    expect(choices(10).map((o) => o.choice)).toEqual(["fiveMinutes"]);
+    expect(choices(5.25)).toEqual([]);
+    expect(choices(5)).toEqual([]);
+    expect(choices(-1)).toEqual([]);
+    const tomorrow = snoozeTimes(NOW).tomorrow;
+    expect(choices((tomorrow.getTime() - NOW.getTime()) / 60_000).map((o) => o.choice)).toEqual(["hour"]);
+  });
+
+  test("a notice with no deadline or a usage reset keeps all three reminders", () => {
+    for (const n of [
+      notification({ id: "a", kind: "approval" }),
+      notification({ id: "b", kind: "usage_limit", latest: { expiresAt: at(-2) } }),
+      notification({ id: "c", kind: "mention" }),
+    ]) {
+      const { options, expiresAt } = snoozeOptions(n, NOW);
+      expect(expiresAt).toBeNull();
+      expect(options.map((o) => o.choice)).toEqual(["hour", "tomorrow", "nextWeek"]);
+    }
   });
 });
 

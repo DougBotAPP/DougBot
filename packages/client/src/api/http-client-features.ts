@@ -2380,6 +2380,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       setActive: (orgId, id, active) =>
         request(`${org(orgId)}/routines/${enc(id)}`, { method: "PATCH", json: { active } }),
       runNow: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/run`, { json: {} }),
+      skip: (orgId, id, at, undo) => request(`${org(orgId)}/routines/${enc(id)}/skip`, { json: { at, undo } }),
       stop: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/stop`, { json: {} }),
       takeOver: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/take-over`, { json: {} }),
       continueUsage: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/continue`, { json: {} }),

@@ -910,7 +910,7 @@ function suggestTool(deps: WhatsAppToolDeps): ToolDefinition {
               ne(schema.whatsappMessages.status, "failed"),
             ),
           )
-          .orderBy(desc(schema.whatsappMessages.at), desc(schema.whatsappMessages.createdAt))
+          .orderBy(desc(schema.whatsappMessages.at), desc(schema.whatsappMessages.id))
           .limit(1);
         const suggestion: schema.WhatsAppChatSuggestion = {
           id: Bun.randomUUIDv7(),

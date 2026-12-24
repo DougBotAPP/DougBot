@@ -27,6 +27,7 @@ import {
   useRoutineBrain,
   useRoutineHook,
   useRoutineHookAction,
+  useRoutinePreview,
   useRoutineRuns,
   useRoutines,
   useRuleDescribe,
@@ -73,6 +74,7 @@ import {
   routineMailTrouble as mailTrouble,
   pausedFix,
   type RoutineFix,
+  routineDraftRuns,
   routineNeedsAttention,
   routineRunPreview,
   routineStateTime,
@@ -1897,11 +1899,8 @@ function RoutineDetails({
   const fired = hasFired(r);
   const stoppable = isStoppable(r);
   const reminder = r.target.type === "conversation" && r.target.reminder === true;
-  const described = useRuleDescribe(
-    org.id,
-    r.active && r.trigger.type === "schedule" && r.trigger.rule ? r.trigger.rule : null,
-  );
-  const nexts = described.data?.ok ? described.data.nextRuns.slice(0, 4) : r.nextRunAt ? [r.nextRunAt] : [];
+  const { nexts, skipped, change, following } = useRoutinePreview(org.id, r, now);
+  const whenAtSlot = (iso: string) => nextLabel(i18n.language, iso, routineZone(r.trigger));
   const fix = fixFor(r, itsAgent);
   // "Trocar computador": the outage its run waits on, for whoever manages its agent, where people connect their own
   // computers (a Cloud workspace has one).
@@ -2043,10 +2042,40 @@ function RoutineDetails({
               ) : (
                 nexts.length > 0 &&
                 !done && (
-                  <div className="routine-details__nexts">
-                    {nexts.map((iso) => (
-                      <span key={iso}>{nextLabel(i18n.language, iso, routineZone(r.trigger))}</span>
-                    ))}
+                  <div className="routine-details__schedule" aria-live="polite">
+                    <div className="routine-details__nexts">
+                      {skipped && (
+                        <span className="routine-details__skipped">
+                          <s>{whenAtSlot(skipped)}</s> {t("routines.panel.skipped")}
+                        </span>
+                      )}
+                      {nexts.map((iso) => (
+                        <span key={iso} className={iso === nexts[0] ? "is-next" : undefined}>
+                          {whenAtSlot(iso)}
+                        </span>
+                      ))}
+                    </div>
+                    {following && (change || skipped) && (
+                      <div className="ac-actline routine-details__skip">
+                        <p className="small muted">
+                          {t(skipped ? "routines.panel.nextDelivery" : "routines.panel.skipPreview", {
+                            when: whenAtSlot(following),
+                          })}
+                        </p>
+                        {change && (
+                          <Button
+                            size="sm"
+                            icon={change.undo ? "undo" : "calendar"}
+                            disabled={action.isPending}
+                            onClick={() => action.mutate(change)}
+                          >
+                            {change.undo
+                              ? t("routines.panel.undoSkip")
+                              : t("routines.panel.skip", { when: whenAtSlot(change.at) })}
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )
               )}
@@ -3268,8 +3297,9 @@ function RoutineDialog({
     aiMode,
     draftBrain,
   ]);
-  const upcoming = info?.nextRuns.length
-    ? info.nextRuns.slice(0, 3).map((iso) => runLabel(i18n.language, iso, rule.timezone))
+  const draftRuns = routineDraftRuns(routine, JSON.stringify(apiRule) === savedRule, info?.nextRuns);
+  const upcoming = draftRuns?.length
+    ? draftRuns.slice(0, 3).map((iso) => runLabel(i18n.language, iso, rule.timezone))
     : upcomingLabels(i18n.language, rule);
   const onceRepeats = oneOff && parsedOnce.data?.ok === true && !parsedOnce.data.once;
   const phraseFailed =

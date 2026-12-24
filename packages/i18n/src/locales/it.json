@@ -4235,7 +4235,8 @@
       "jumpLabel": "Vai al messaggio di {{name}}",
       "threadIn": "thread in #{{channel}}"
     },
-    "dm": "Messaggio diretto con {{name}}"
+    "dm": "Messaggio diretto con {{name}}",
+    "widen": "Cerca in tutto lo spazio di lavoro"
   },
   "safety": {
     "report": "Segnala",
@@ -4685,7 +4686,15 @@
       "nextWeek": "La settimana prossima",
       "toastHour": "Te lo ricordo tra 1 ora",
       "toastTomorrow": "Te lo ricordo domani alle 9",
-      "toastNextWeek": "Te lo ricordo la settimana prossima"
+      "toastNextWeek": "Te lo ricordo la settimana prossima",
+      "expires": "Scade {{when}}",
+      "fiveMinutes": "Tra 5 minuti",
+      "beforeDeadline": "10 min prima della scadenza",
+      "reviewNow": "Controlla ora",
+      "toastAt": "Promemoria alle {{time}}",
+      "timeLeft_one": "Avrai {{count}} minuto per decidere.",
+      "timeLeft_many": "Avrai {{count}} minuti per decidere.",
+      "timeLeft_other": "Avrai {{count}} minuti per decidere."
     },
     "toast": {
       "done": "Segnata come fatta",
@@ -11380,7 +11389,11 @@
       "previous": "Precedente",
       "next": "Successivo",
       "steps": "Messaggi da rivedere",
-      "withFile": "Con un file allegato"
+      "withFile": "Con un file allegato",
+      "compare": "Confronta modifiche",
+      "finalText": "Vedi testo finale",
+      "removed": "Rimosso",
+      "added": "Aggiunto"
     },
     "post": {
       "row": "Bozze",
@@ -15949,7 +15962,12 @@
         "always": "Anche senza novità",
         "when_new": "In silenzio quando non c'è nulla di nuovo"
       },
-      "ownActions": "Fa da sola"
+      "ownActions": "Fa da sola",
+      "skip": "Salta solo {{when}}",
+      "skipPreview": "Se salti questa esecuzione, la prossima consegna sarà {{when}}.",
+      "skipped": "Saltata",
+      "nextDelivery": "Prossima consegna · {{when}}",
+      "undoSkip": "Annulla"
     },
     "ownActions": {
       "hint": "Ogni esecuzione fa queste azioni nelle tue app collegate senza chiedere, e anche le altre modifiche comuni. Altri invii, eliminazioni, pagamenti e inviti chiedono prima l’approvazione di una persona. Se l’agente chiede sempre, tutto chiede l’approvazione. Se non chiede mai, niente la chiede.",
@@ -18131,7 +18149,8 @@
     "goneIn_one": "sparisce tra {{count}} giorno",
     "goneIn_many": "sparisce tra {{count}} giorni",
     "goneIn_other": "sparisce tra {{count}} giorni",
-    "fileBadge": "FILE"
+    "fileBadge": "FILE",
+    "draftTrash": "Spostamento nel cestino il {{date}} alle {{time}}"
   },
   "storage": {
     "title": "Archiviazione",
@@ -20986,7 +21005,8 @@
       "serverKey": "Questa chiave è nelle impostazioni del server.",
       "input": "Non è andata. Controlla ciò che hai compilato e riprova.",
       "conflict": "Ora non si può fare. Aggiorna e riprova.",
-      "computer": "Il computer ora non è riuscito a farlo. Controlla che sia acceso e riprova."
+      "computer": "Il computer ora non è riuscito a farlo. Controlla che sia acceso e riprova.",
+      "beforeExpiry": "Scegli un orario prima della scadenza della richiesta."
     },
     "webhook": {
       "githubNoAccess": "Il GitHub di questo workspace non può creare webhook in {{repo}}. Segui i passaggi qui sotto per crearlo a mano.",
@@ -21168,7 +21188,7 @@
       "noPix": "Aggiungi prima una chiave Pix nelle impostazioni del numero.",
       "shortcutTaken": "Un'altra risposta rapida usa già questa scorciatoia.",
       "voiceUnavailable": "La voce non è disponibile in questo momento. Riprova tra poco.",
-      "suggestionStale": "Questo suggerimento è già stato inviato o modificato."
+      "suggestionStale": "Questo suggerimento non è più aggiornato. Controlla la conversazione."
     },
     "agentMail": {
       "off": "Le caselle di posta degli agenti non sono attive qui.",
@@ -21369,7 +21389,8 @@
       "widgetFixed": "Questa routine tiene aggiornato un widget. Modificala dal suo widget.",
       "modelUnavailable": "Quel modello API non ha ancora una chiave configurata in questo spazio di lavoro.",
       "invalidKey": "Scegli una chiave API valida per quel modello in questo spazio di lavoro.",
-      "onceInPast": "Quell'ora è passata. Scegline una nuova prima di riattivarla."
+      "onceInPast": "Quell'ora è passata. Scegline una nuova prima di riattivarla.",
+      "slotChanged": "Questa esecuzione è cambiata o è già passata. Controlla le prossime date."
     },
     "run": {
       "notContinuable": "Questa risposta non può più essere continuata.",
@@ -29739,7 +29760,9 @@
     "openPage": "Apri pagina intera",
     "moveUp": "Sposta su",
     "moveDown": "Sposta giù",
-    "restoreOrder": "Ripristina ordine predefinito"
+    "restoreOrder": "Ripristina ordine predefinito",
+    "assignTask": "Assegna",
+    "taskUpdated": "Attività #{{number}} aggiornata"
   },
   "widgets": {
     "tab": "Widget",
@@ -30402,6 +30425,17 @@
         "contextPercent": "Occupazione contesto: {{percent}}%",
         "bugWebOnly": "Apri DougBot sul web per inviare una segnalazione."
       }
+    },
+    "delivery": {
+      "options": "Opzioni di invio",
+      "steer": "Aggiungi ora",
+      "steerHint": "Senza interrompere",
+      "steerCaption": "L’agente legge il messaggio mentre lavora.",
+      "queue": "Invia dopo",
+      "queueHint": "In coda",
+      "queueCaption": "L’agente legge il messaggio dopo aver completato l’attività attuale.",
+      "mixedCaption": "Ogni agente usa la propria modalità di invio.",
+      "now": "Interrompi e invia"
     }
   },
   "slashCard": {
@@ -32087,7 +32121,9 @@
       "fits": "Ci sta alle {{time}}",
       "agent": "Lo fa {{name}}",
       "high": "Importante",
-      "drop": "Fa parte del titolo: {{words}}"
+      "drop": "Fa parte del titolo: {{words}}",
+      "checking": "Verifica della disponibilità…",
+      "checkFailed": "Impossibile verificare la disponibilità"
     },
     "day": {
       "now": "Adesso",

@@ -39,12 +39,12 @@ let db = "";
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "dougbot-native-db-"));
   db = join(root, "db");
-  // One migrated folder for the whole file: migrating it is the slow part.
+  // Migrating and syncing the whole schema to disk can take over 30 s on a busy CI runner.
   const first = createDatabase({ url: `pglite://${db}`, poolMax: 1 });
   await first.migrate();
   await first.db.insert(users).values({ id: "u1", name: "Ana", email: "ana@example.com" });
   await first.close();
-});
+}, 90_000);
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 test("a folder's URL and back, on a Mac or Linux and on Windows", () => {

@@ -10,6 +10,23 @@
 .rq-draft {
   min-width: 0;
 }
+.rq-draft .rq-mail :is(ins, del) {
+  border-radius: var(--radius-xs);
+  padding-inline: 2px;
+  box-decoration-break: clone;
+}
+.rq-draft .rq-mail del {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  text-decoration: line-through;
+}
+.rq-draft .rq-mail ins {
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rq-draft .rq-mail del + ins {
+  margin-inline-start: var(--space-1);
+}
 .rq-draft .rq-mail__body[data-folded] {
   display: -webkit-box;
   -webkit-box-orient: vertical;

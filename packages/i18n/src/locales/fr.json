@@ -4217,7 +4217,8 @@
       "jumpLabel": "Aller au message de {{name}}",
       "threadIn": "fil dans #{{channel}}"
     },
-    "dm": "Message direct avec {{name}}"
+    "dm": "Message direct avec {{name}}",
+    "widen": "Rechercher dans tout l’espace de travail"
   },
   "safety": {
     "report": "Signaler",
@@ -4664,7 +4665,15 @@
       "nextWeek": "La semaine prochaine",
       "toastHour": "Je vous le rappelle dans 1 heure",
       "toastTomorrow": "Je vous le rappelle demain à 9 h",
-      "toastNextWeek": "Je vous le rappelle la semaine prochaine"
+      "toastNextWeek": "Je vous le rappelle la semaine prochaine",
+      "expires": "Expire {{when}}",
+      "fiveMinutes": "Dans 5 minutes",
+      "beforeDeadline": "10 min avant l’expiration",
+      "reviewNow": "Vérifier maintenant",
+      "toastAt": "Rappel à {{time}}",
+      "timeLeft_one": "Vous aurez {{count}} minute pour décider.",
+      "timeLeft_many": "Vous aurez {{count}} minutes pour décider.",
+      "timeLeft_other": "Vous aurez {{count}} minutes pour décider."
     },
     "toast": {
       "done": "Marqué comme fait",
@@ -11366,7 +11375,11 @@
       "previous": "Précédent",
       "next": "Suivant",
       "steps": "Messages à relire",
-      "withFile": "Avec un fichier joint"
+      "withFile": "Avec un fichier joint",
+      "compare": "Comparer les modifications",
+      "finalText": "Voir le texte final",
+      "removed": "Supprimé",
+      "added": "Ajouté"
     },
     "post": {
       "row": "Brouillons",
@@ -15931,7 +15944,12 @@
         "always": "Même sans rien de nouveau",
         "when_new": "Silencieuse quand il n'y a rien de nouveau"
       },
-      "ownActions": "Fait seule"
+      "ownActions": "Fait seule",
+      "skip": "Ignorer uniquement {{when}}",
+      "skipPreview": "Si vous ignorez cette exécution, la prochaine livraison aura lieu {{when}}.",
+      "skipped": "Ignorée",
+      "nextDelivery": "Prochaine livraison · {{when}}",
+      "undoSkip": "Annuler"
     },
     "ownActions": {
       "hint": "Chaque exécution fait cela dans tes apps connectées sans demander, ainsi que les autres modifications courantes. Les autres envois, suppressions, paiements et invitations demandent d’abord l’accord d’une personne. Si l’agent demande toujours, tout demande l’accord. S’il ne demande jamais, rien ne le demande.",
@@ -18113,7 +18131,8 @@
     "goneIn_one": "disparaît dans {{count}} jour",
     "goneIn_many": "disparaît dans {{count}} jours",
     "goneIn_other": "disparaît dans {{count}} jours",
-    "fileBadge": "FICHIER"
+    "fileBadge": "FICHIER",
+    "draftTrash": "Mise à la corbeille le {{date}} à {{time}}"
   },
   "storage": {
     "title": "Stockage",
@@ -20972,7 +20991,8 @@
       "serverKey": "Cette clé est définie dans les réglages du serveur.",
       "input": "Cela n'a pas abouti. Vérifiez ce que vous avez rempli et réessayez.",
       "conflict": "Ce n'est pas possible pour le moment. Actualisez et réessayez.",
-      "computer": "L'ordinateur n'a pas pu faire ceci pour le moment. Vérifiez qu'il est allumé et réessayez."
+      "computer": "L'ordinateur n'a pas pu faire ceci pour le moment. Vérifiez qu'il est allumé et réessayez.",
+      "beforeExpiry": "Choisissez une heure avant l’expiration de la demande."
     },
     "webhook": {
       "githubNoAccess": "Le GitHub de ce workspace ne peut pas créer de webhooks dans {{repo}}. Suis les étapes ci-dessous pour le créer à la main.",
@@ -21154,7 +21174,7 @@
       "noPix": "Ajoutez d'abord une clé Pix dans les paramètres du numéro.",
       "shortcutTaken": "Une autre réponse rapide utilise déjà ce raccourci.",
       "voiceUnavailable": "La voix n'est pas disponible pour le moment. Réessayez dans un instant.",
-      "suggestionStale": "Cette suggestion a déjà été envoyée ou modifiée."
+      "suggestionStale": "Cette suggestion n’est plus à jour. Vérifiez la conversation."
     },
     "agentMail": {
       "off": "Les boîtes mail des agents ne sont pas activées ici.",
@@ -21355,7 +21375,8 @@
       "widgetFixed": "Cette routine tient un widget à jour. Modifiez-la depuis son widget.",
       "modelUnavailable": "Ce modèle API n'a pas encore de clé configurée dans cet espace de travail.",
       "invalidKey": "Choisissez une clé API valide pour ce modèle dans cet espace de travail.",
-      "onceInPast": "Cette heure est passée. Choisissez-en une nouvelle avant de la réactiver."
+      "onceInPast": "Cette heure est passée. Choisissez-en une nouvelle avant de la réactiver.",
+      "slotChanged": "Cette exécution a changé ou est déjà passée. Vérifiez les prochaines dates."
     },
     "run": {
       "notContinuable": "Cette réponse ne peut plus être poursuivie.",
@@ -29732,7 +29753,9 @@
     "openPage": "Ouvrir la page complète",
     "moveUp": "Monter",
     "moveDown": "Descendre",
-    "restoreOrder": "Rétablir l'ordre par défaut"
+    "restoreOrder": "Rétablir l'ordre par défaut",
+    "assignTask": "Attribuer",
+    "taskUpdated": "Tâche nº {{number}} mise à jour"
   },
   "widgets": {
     "tab": "Widgets",
@@ -30395,6 +30418,17 @@
         "contextPercent": "Occupation du contexte : {{percent}} %",
         "bugWebOnly": "Ouvrez DougBot sur le web pour signaler un problème."
       }
+    },
+    "delivery": {
+      "options": "Options d’envoi",
+      "steer": "Ajouter maintenant",
+      "steerHint": "Sans interrompre",
+      "steerCaption": "L’agent lit le message pendant qu’il travaille.",
+      "queue": "Envoyer plus tard",
+      "queueHint": "En attente",
+      "queueCaption": "L’agent lit le message après avoir terminé la tâche en cours.",
+      "mixedCaption": "Chaque agent utilise son propre mode d’envoi.",
+      "now": "Arrêter et envoyer"
     }
   },
   "slashCard": {
@@ -32080,7 +32114,9 @@
       "fits": "Possible à {{time}}",
       "agent": "{{name}} s'en charge",
       "high": "Important",
-      "drop": "Fait partie du titre : {{words}}"
+      "drop": "Fait partie du titre : {{words}}",
+      "checking": "Vérification des disponibilités…",
+      "checkFailed": "Impossible de vérifier les disponibilités"
     },
     "day": {
       "now": "Maintenant",

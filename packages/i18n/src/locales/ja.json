@@ -3874,7 +3874,8 @@
       "jumpLabel": "{{name}} のメッセージに移動",
       "threadIn": "#{{channel}}のスレッド"
     },
-    "dm": "{{name}}とのDM"
+    "dm": "{{name}}とのDM",
+    "widen": "ワークスペース全体を検索"
   },
   "safety": {
     "report": "報告",
@@ -4275,7 +4276,13 @@
       "nextWeek": "来週",
       "toastHour": "1時間後にお知らせします",
       "toastTomorrow": "明日の9時にお知らせします",
-      "toastNextWeek": "来週お知らせします"
+      "toastNextWeek": "来週お知らせします",
+      "expires": "期限は{{when}}",
+      "fiveMinutes": "5分後",
+      "beforeDeadline": "期限の10分前",
+      "reviewNow": "今すぐ確認",
+      "toastAt": "{{time}}に通知",
+      "timeLeft_other": "判断する時間はあと{{count}}分です。"
     },
     "toast": {
       "done": "完了にしました",
@@ -10561,7 +10568,11 @@
       "previous": "前へ",
       "next": "次へ",
       "steps": "確認するメッセージ",
-      "withFile": "ファイル添付あり"
+      "withFile": "ファイル添付あり",
+      "compare": "変更箇所を比較",
+      "finalText": "最終テキストを表示",
+      "removed": "削除",
+      "added": "追加"
     },
     "post": {
       "row": "下書き",
@@ -14855,7 +14866,12 @@
         "always": "新しい情報がなくても",
         "when_new": "新しい情報がなければ投稿しません"
       },
-      "ownActions": "自動で行うこと"
+      "ownActions": "自動で行うこと",
+      "skip": "{{when}}の回だけスキップ",
+      "skipPreview": "この回をスキップすると、次回の配信は{{when}}です。",
+      "skipped": "スキップ済み",
+      "nextDelivery": "次回の配信 · {{when}}",
+      "undoSkip": "元に戻す"
     },
     "ownActions": {
       "hint": "毎回の実行で、接続済みアプリでこれらとその他の通常の変更を確認なしで行います。それ以外の送信、削除、支払い、招待は先に人の承認を求めます。エージェントが「常に確認する」ならすべて確認し、「確認しない」なら何も確認しません。",
@@ -16924,7 +16940,8 @@
     "trashBy": "{{name}} · {{when}}に削除",
     "daysLeft_other": "{{count}}日",
     "goneIn_other": "あと{{count}}日で削除",
-    "fileBadge": "ファイル"
+    "fileBadge": "ファイル",
+    "draftTrash": "{{date}} {{time}}にゴミ箱に移動"
   },
   "storage": {
     "title": "ストレージ",
@@ -19699,7 +19716,8 @@
       "serverKey": "このキーはサーバーの設定で指定されています。",
       "input": "うまくいきませんでした。入力内容を確認して、もう一度お試しください。",
       "conflict": "今はできません。更新して、もう一度お試しください。",
-      "computer": "コンピューターが今はこれを実行できませんでした。電源が入っているか確認して、もう一度お試しください。"
+      "computer": "コンピューターが今はこれを実行できませんでした。電源が入っているか確認して、もう一度お試しください。",
+      "beforeExpiry": "リクエストの期限より前の時刻を選んでください。"
     },
     "webhook": {
       "githubNoAccess": "このワークスペースのGitHubは{{repo}}にWebhookを作成できません。下の手順で手動で作成してください。",
@@ -19881,7 +19899,7 @@
       "noPix": "まず番号の設定で Pix キーを追加してください。",
       "shortcutTaken": "別のクイック返信がこのショートカットをすでに使っています。",
       "voiceUnavailable": "現在、音声は利用できません。少ししてからもう一度お試しください。",
-      "suggestionStale": "この提案はすでに送信されたか、変更されています。"
+      "suggestionStale": "この提案は古くなっています。会話を確認してください。"
     },
     "agentMail": {
       "off": "ここではエージェントのメールボックスがオンになっていません。",
@@ -20082,7 +20100,8 @@
       "widgetFixed": "このルーティンはウィジェットを最新に保っています。ウィジェットから変更してください。",
       "modelUnavailable": "そのAPIモデルには、このワークスペースでまだキーが設定されていません。",
       "invalidKey": "このワークスペースで、そのモデル用の有効なAPIキーを選んでください。",
-      "onceInPast": "その時刻は過ぎています。もう一度オンにする前に新しい時刻を選んでください。"
+      "onceInPast": "その時刻は過ぎています。もう一度オンにする前に新しい時刻を選んでください。",
+      "slotChanged": "この回は変更されたか、すでに終了しました。次の予定を確認してください。"
     },
     "run": {
       "notContinuable": "この回答はもう続けられません。",
@@ -28142,7 +28161,9 @@
     "openPage": "ページ全体を開く",
     "moveUp": "上へ移動",
     "moveDown": "下へ移動",
-    "restoreOrder": "デフォルトの順番に戻す"
+    "restoreOrder": "デフォルトの順番に戻す",
+    "assignTask": "担当者を指定",
+    "taskUpdated": "タスク #{{number}} を更新しました"
   },
   "widgets": {
     "tab": "ウィジェット",
@@ -28789,6 +28810,17 @@
         "contextPercent": "コンテキスト使用率: {{percent}}%",
         "bugWebOnly": "不具合報告を使うにはWebでDougBotを開いてください。"
       }
+    },
+    "delivery": {
+      "options": "送信オプション",
+      "steer": "今すぐ追加",
+      "steerHint": "作業を中断せずに",
+      "steerCaption": "エージェントは作業中にメッセージを読みます。",
+      "queue": "後で送信",
+      "queueHint": "待機列に追加",
+      "queueCaption": "エージェントは現在のタスクを終えてからメッセージを読みます。",
+      "mixedCaption": "各エージェントがそれぞれの送信モードを使います。",
+      "now": "停止して送信"
     }
   },
   "slashCard": {
@@ -30413,7 +30445,9 @@
       "fits": "{{time}}に入ります",
       "agent": "{{name}}が担当",
       "high": "重要",
-      "drop": "タイトルの一部：{{words}}"
+      "drop": "タイトルの一部：{{words}}",
+      "checking": "空き時間を確認中…",
+      "checkFailed": "空き時間を確認できませんでした"
     },
     "day": {
       "now": "今",

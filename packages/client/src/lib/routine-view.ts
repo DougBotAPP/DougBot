@@ -42,6 +42,32 @@ export const routineMailTrouble = ({ trigger }: Pick<Routine, "trigger">) =>
 export const routineNeedsAttention = (routine: Routine) =>
   routineStateWords(routine).tone === "waiting" || Boolean(routineMailTrouble(routine));
 
+/** A schedule edit keeps an exception if the same slot still comes first and the series continues. */
+export function routineDraftRuns(r: Routine | undefined, sameRule: boolean, described?: string[]) {
+  if (!r?.skippedRunAt) return described;
+  if (sameRule) return r.nextRuns;
+  return described?.[0] === r.skippedRunAt && described[1] ? described.slice(1) : described;
+}
+
+/** Only the server knows which real occurrence can be skipped. A rule preview alone cannot authorize a skip. */
+export function routinePreview(r: Routine, now: Date, described?: string[]) {
+  const nexts = r.nextRuns ?? described?.slice(0, 4) ?? (r.nextRunAt ? [r.nextRunAt] : []);
+  const skipped = r.skippedRunAt && Date.parse(r.skippedRunAt) > now.getTime() ? r.skippedRunAt : null;
+  const at = skipped ?? r.nextRunAt;
+  const following = skipped ? r.nextRunAt : r.nextRuns?.[1];
+  const change =
+    r.active &&
+    r.trigger.type === "schedule" &&
+    r.target.type !== "widget" &&
+    r.canManage &&
+    at &&
+    following &&
+    Date.parse(at) > now.getTime()
+      ? { type: "skip" as const, id: r.id, at, undo: Boolean(skipped) }
+      : null;
+  return { nexts, skipped, following, change };
+}
+
 export function futureRunsByRoutine(slots: readonly { routineId: string; at: string }[], now: Date, to: Date) {
   const start = now.getTime();
   const end = to.getTime();
@@ -57,8 +83,15 @@ export function futureRunsByRoutine(slots: readonly { routineId: string; at: str
     else byId.set(slot.routineId, [slot.at]);
   }
   for (const times of byId.values()) times.sort((left, right) => Date.parse(left) - Date.parse(right));
-  return ({ id, nextRunAt }: Pick<Routine, "id" | "nextRunAt">) =>
-    byId.get(id) ?? (nextRunAt && upcoming(nextRunAt) ? [nextRunAt] : []);
+  return ({ id, nextRunAt, skippedRunAt }: Pick<Routine, "id" | "nextRunAt" | "skippedRunAt">) => {
+    const times = byId.get(id) ?? [];
+    // The list and the calendar refresh independently after a skip or undo.
+    const planned = skippedRunAt ? times.filter((at) => at !== skippedRunAt) : times;
+    if (nextRunAt && upcoming(nextRunAt) && (!planned[0] || Date.parse(nextRunAt) < Date.parse(planned[0]))) {
+      return [nextRunAt, ...planned];
+    }
+    return planned;
+  };
 }
 
 /** Parar, not "Rodar agora": a run working now, or one waiting on its plan or budget (it picks up again by itself). */

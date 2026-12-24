@@ -5452,6 +5452,9 @@ export interface Routine {
   active: boolean;
   /** Null when paused or event-driven. */
   nextRunAt: string | null;
+  /** Scheduled runs starting at nextRunAt, with the skipped occurrence already omitted. Absent on older servers. */
+  nextRuns?: string[];
+  skippedRunAt?: string | null;
   createdAt: string;
   access: RoutineAccess;
   report: RoutineReport;

@@ -1,12 +1,12 @@
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import {
-  type AgendaDay,
   agendaDay,
   agendaMove,
   agendaNow,
+  agendaRange,
   atMinutes,
-  clashAt,
+  captureTime,
   dayEnd,
   firstFit,
   fitTasks,
@@ -20,7 +20,7 @@ import {
 import { type PhraseContext, type PhraseMark, phraseAt, phraseKey, readPhrase } from "../lib/agenda-phrase";
 import { whenWords } from "../lib/agenda-words";
 import { errorText } from "../lib/errors";
-import { formatTime, toYmd } from "../lib/format";
+import { dateOnly, formatTime, toYmd } from "../lib/format";
 import { browserTimezone } from "../lib/routines";
 import { useAgenda, useAgendaActions } from "./agenda-queries";
 import type { Agenda, AgendaMove, AgendaTask, AgendaTaskInput } from "./types";
@@ -200,8 +200,11 @@ export function useAgendaDay({
           .filter(Boolean)
           .join(", ")
       : "",
-    /** The next free time today for so many minutes, or null. */
-    fits: (minutes: number) => firstFit(day.blocks, minutes, from, end),
+    planning: {
+      orgId,
+      agenda: read.isPlaceholderData ? undefined : read.data,
+      fitsToday: (minutes: number) => firstFit(day.blocks, minutes, from, end),
+    },
     finish,
     place,
     give,
@@ -214,18 +217,17 @@ export function useAgendaDay({
   };
 }
 
+export type AgendaPlanning = ReturnType<typeof useAgendaDay>["planning"];
+
 /** A line being written: what it says, read as it is typed, and the task it makes. */
 export function useAgendaWrite({
   now,
-  today,
-  fits,
+  planning,
   onAdd,
   ...ctx
 }: Pick<PhraseContext, "language" | "projects" | "agents"> & {
   now: Date;
-  /** Today, for what is already there at a time. */
-  today: AgendaDay;
-  fits: (minutes: number) => number | null;
+  planning: AgendaPlanning;
   onAdd: (input: AgendaTaskInput, agentId: string | null) => Promise<boolean>;
 }) {
   const [text, setText] = useState("");
@@ -240,9 +242,20 @@ export function useAgendaWrite({
   const minutes = phrase.minutes ?? TASK_MINUTES;
   const time = day ? phrase.time : null;
   const isToday = day === ymd;
-  const past = isToday && time !== null && time < minutesOf(now);
-  const clash = isToday && time !== null && !past && !phrase.agentId ? clashAt(today.blocks, time, minutes) : null;
-  const offer = isToday && !phrase.agentId && (time === null || past || clash) ? fits(minutes) : null;
+  const at = day && time !== null ? atMinutes(day, time) : null;
+  const past = isToday && at !== null && at.getTime() < Math.floor(now.getTime() / 60_000) * 60_000;
+  // The page has the next two weeks already. Further out, never use a previous date's placeholder while typing.
+  const check = day && time !== null && !past && !phrase.agentId ? day : null;
+  const outside = check && check > agendaRange(now).lastDay ? check : null;
+  const more = useAgenda(planning.orgId, outside ? dateOnly(outside) : now, outside !== null);
+  const agenda = outside ? (more.isPlaceholderData ? undefined : more.data) : planning.agenda;
+  const slot = agenda && check && time !== null ? captureTime(agenda, check, time, minutes) : null;
+  const clash = slot?.clash ?? null;
+  const offer =
+    isToday && agenda && !phrase.agentId && (time === null || past)
+      ? planning.fitsToday(minutes)
+      : (slot?.offer ?? null);
+  const offerAt = day && offer !== null ? atMinutes(day, offer).toISOString() : null;
 
   const change = (next: string) => {
     setText(next);
@@ -257,7 +270,7 @@ export function useAgendaWrite({
       {
         title: phrase.title,
         day,
-        at: day && time !== null ? atMinutes(day, time).toISOString() : null,
+        at: at?.toISOString() ?? null,
         minutes: phrase.minutes,
         priority: phrase.priority ?? undefined,
         projectId: phrase.projectId,
@@ -279,7 +292,9 @@ export function useAgendaWrite({
     toggleDay: () => setNoDay((v) => !v),
     past,
     clash,
-    offer,
+    checking: Boolean(outside && !agenda && !more.isError),
+    checkAgain: outside && !agenda && more.isError ? () => void more.refetch() : null,
+    offerAt,
     /** Writes the offered time into the line. */
     takeOffer: () => offer !== null && setText(phraseAt(text, phrase, offer, ctx.language)),
     /** What was understood isn't that: its words go back into the title. */

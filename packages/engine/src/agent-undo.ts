@@ -12,7 +12,8 @@ import { getIssue, type IssueView, setCriterion, updateIssue, type WorkActor } f
 import { announceMessageMemories } from "./message-memories";
 import { assertActiveMembership, can, getMembership } from "./organizations";
 import { hookMethodsOf, routineHookKeys } from "./routine-hooks";
-import { nextRoutineTime } from "./routines";
+import { sameRoutineSkip } from "./routine-state";
+import { nextRoutineTime, routineSkipAfterEdit } from "./routines";
 import { enqueueIndex } from "./search";
 import { revertSettings } from "./settings-proposals";
 import { restoreSkillSnapshot, type SkillSnapshot } from "./skill-updates";
@@ -230,22 +231,23 @@ export async function routineRow(db: Database, orgId: string, id: string) {
 
 async function setRoutine(db: Database, row: RoutineRow, values: Record<string, unknown>, deleted?: boolean) {
   const next = { ...row, ...values } as RoutineRow;
+  const now = new Date();
+  next.skippedRunAt = routineSkipAfterEdit(next, now);
   const nextRunAt =
-    !next.active || deleted
-      ? null
-      : next.triggerType === "schedule"
-        ? nextRoutineTime(next, new Date())
-        : row.nextRunAt;
-  await db
+    !next.active || deleted ? null : next.triggerType === "schedule" ? nextRoutineTime(next, now) : row.nextRunAt;
+  const [changed] = await db
     .update(routines)
     .set({
       ...(values as Partial<RoutineRow>),
+      skippedRunAt: next.skippedRunAt,
       nextRunAt,
       ...(deleted !== undefined ? { deletedAt: deleted ? new Date() : null } : {}),
       ...(deleted ? { active: false } : {}),
-      updatedAt: new Date(),
+      updatedAt: now,
     })
-    .where(eq(routines.id, row.id));
+    .where(and(eq(routines.id, row.id), sameRoutineSkip(row)))
+    .returning({ id: routines.id });
+  if (!changed) throw changedSince();
 }
 
 // ── Handlers ─────────────────────────────────────────────────────────────────

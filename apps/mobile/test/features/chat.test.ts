@@ -616,8 +616,20 @@ describe("working line", () => {
     expect(line).toContain("const stopHere = stop?.runs ?? [];");
     expect(line).toContain('<LineStop runs={stopHere} onStop={stop.onStop} about={stop.about} place="word" />');
     const screen = await source("features/chat/ChatScreen.tsx");
-    expect(screen).toContain("const busy = busyRuns.length > 0;");
-    expect(screen).toContain("const working = useMemo<ComposerWorking | null>(() => (busy ? {} : null), [busy]);");
+    // A channel that disallows calling agents must not offer delivery options for their running work.
+    const targetArgs = screen.match(/busyTargets\(([^)]*)\)/)?.[1];
+    expect(
+      targetArgs
+        ?.split(",")
+        .map((arg) => arg.trim())
+        .filter(Boolean),
+    ).toEqual([
+      "channel?.can?.callAgents === false ? [] : runs",
+      "dir.agentById",
+      "settings?.busyMessageMode",
+      "canStop",
+    ]);
+    expect(screen).toContain("targets.length ? { targets, quotedAgent");
   });
 
   test("one agent on two things at once (doug-0038): the line says how many, and its stop asks which", async () => {
@@ -784,7 +796,9 @@ describe("composer", () => {
     // The box keeps no glyph of its own: one kept there would be the send arrow's whenever a button hid, so a stop
     // square popping in would grow as the arrow first.
     expect(box).not.toContain("useSharedValue");
-    expect(box).toMatch(/\{button \? \(\s*<SendButton/);
+    expect(box).toMatch(/\{button && !choices \? \(\s*<SendButton/);
+    expect(box).toContain("<SendButton wide");
+    expect(box).toContain("<DeliveryMenu choices={choices} send={send} />");
     expect(composer.slice(composer.indexOf("function SendButton("))).toContain(
       "const mode = useSharedValue(stop ? 1 : 0);",
     );

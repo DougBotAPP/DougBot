@@ -119,7 +119,12 @@ describe("a message sent while the agent works", () => {
     return { run, threadId: question.id };
   }
 
-  async function send(threadId: string, body: string, judge: Judge, extra: { replyTo?: string; steer?: "now" } = {}) {
+  async function send(
+    threadId: string,
+    body: string,
+    judge: Judge,
+    extra: { replyTo?: string; steer?: "steer" | "queue" | "now" } = {},
+  ) {
     const sent = await postPersonMessage({ ...deps(), judge }, f.owner.id, f.org.id, f.general.id, {
       body,
       threadId,
@@ -184,6 +189,20 @@ describe("a message sent while the agent works", () => {
     expect(stored?.meta.steeredRunIds).toBeUndefined();
     const jobs = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, ROUTE_RELEASED_JOB));
     expect(jobs.some((j) => j.payload.messageId === sent.id)).toBe(true);
+  });
+
+  test("explicit delivery still routes a line for someone else out of the current task", async () => {
+    const { run, threadId } = await working();
+    for (const steer of ["queue", "steer"] as const) {
+      await setWorkspaceBusyMessageMode(f.db, f.owner.id, f.org.id, steer === "queue" ? "steer" : "queue");
+      const body = "Maria, me manda o link da reunião?";
+      const sent = await send(threadId, body, elsewhereJudge(new Set([body])), { steer });
+      const kept = await runById(run.id);
+      expect(kept?.pendingMessageIds).not.toContain(sent.id);
+      expect(kept?.afterMessageIds).not.toContain(sent.id);
+      const jobs = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, ROUTE_RELEASED_JOB));
+      expect(jobs.some((job) => job.payload.messageId === sent.id)).toBe(true);
+    }
   });
 
   test("for someone else: only an agent the message speaks to answers it, never the best placed nor one by rule", async () => {

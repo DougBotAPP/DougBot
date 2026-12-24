@@ -74,6 +74,7 @@ import {
   automaticChatMessages,
   gatewayOrNull,
   inReplyTurn,
+  latestWhatsAppInbound,
   publishWhatsAppChanged,
   requireWhatsAppUse,
   teamDougHere,
@@ -1021,7 +1022,7 @@ async function latestMessage(deps: Pick<WhatsAppDeps, "db">, chatId: string) {
     .select({ id: messages.id, fromMe: messages.fromMe })
     .from(messages)
     .where(and(automaticChatMessages(chatId), sql`${messages.raw}->>'_autoRule' is distinct from 'welcome'`))
-    .orderBy(desc(messages.at), desc(messages.createdAt))
+    .orderBy(desc(messages.at), desc(messages.id))
     .limit(1);
   return row ?? null;
 }
@@ -1313,7 +1314,7 @@ export async function answerWhatsAppChat(
         .from(messages)
         // What never left was never said to them.
         .where(and(automaticChatMessages(chat.id), ne(messages.status, "failed")))
-        .orderBy(desc(messages.at), desc(messages.createdAt))
+        .orderBy(desc(messages.at), desc(messages.id))
         .limit(WHATSAPP_AGENT_HISTORY)
         .then((rows) => rows.reverse().map((row) => whatsappLine(row, chat.group)));
     const [org] = await deps.db
@@ -1813,7 +1814,8 @@ async function loadCopilotBase(deps: Pick<WhatsAppDeps, "db">, account: WhatsApp
   const [rows, [org], work] = await Promise.all([
     deps.db
       .select({
-        id: messages.id,
+        // Keep the reference from the prompt's snapshot, even if the last inbound is outside the history window.
+        latestInboundId: latestWhatsAppInbound(chat.id),
         fromMe: messages.fromMe,
         kind: messages.kind,
         body: messages.body,
@@ -1824,7 +1826,7 @@ async function loadCopilotBase(deps: Pick<WhatsAppDeps, "db">, account: WhatsApp
       })
       .from(messages)
       .where(and(eq(messages.chatId, chat.id), ne(messages.status, "failed")))
-      .orderBy(desc(messages.at), desc(messages.createdAt))
+      .orderBy(desc(messages.at), desc(messages.id))
       .limit(WHATSAPP_AGENT_HISTORY),
     deps.db
       .select({ name: organizations.name, context: organizations.context })
@@ -1833,7 +1835,7 @@ async function loadCopilotBase(deps: Pick<WhatsAppDeps, "db">, account: WhatsApp
     chat.portalClient ? clientWorkFor(deps, account.orgId, chat.portalClient, now).catch(() => "") : "",
   ]);
   if (rows.length === 0) throw new ValidationError("This conversation has no message yet");
-  const latestInboundId = rows.find((r) => !r.fromMe)?.id ?? null;
+  const latestInboundId = rows[0]?.latestInboundId ?? null;
   const lines = rows.reverse().map((row) => whatsappLine(row, chat.group));
   const kept = [
     chat.name ? `${chat.group ? "The group's name" : "Their name"} on WhatsApp: ${chat.name}` : "",
@@ -2083,27 +2085,11 @@ export async function suggestWhatsAppReply(
   if (!text) throw aiFailed("The AI didn't write a message");
   const finalText = (account.autoReply?.humanize === false ? text : humanizeWhatsAppText(text)) || text;
   if (!input.save) return { text: finalText };
-  let forMessageId = base.latestInboundId;
-  if (!forMessageId) {
-    const [latestIn] = await deps.db
-      .select({ id: schema.whatsappMessages.id })
-      .from(schema.whatsappMessages)
-      .where(
-        and(
-          eq(schema.whatsappMessages.chatId, chat.id),
-          eq(schema.whatsappMessages.fromMe, false),
-          ne(schema.whatsappMessages.status, "failed"),
-        ),
-      )
-      .orderBy(desc(schema.whatsappMessages.at), desc(schema.whatsappMessages.createdAt))
-      .limit(1);
-    forMessageId = latestIn?.id ?? null;
-  }
   const suggestion: schema.WhatsAppChatSuggestion = {
     id: Bun.randomUUIDv7(),
     agentId: thinker.id,
     messages: [finalText],
-    forMessageId,
+    forMessageId: base.latestInboundId,
     action: "reply",
     note: "",
     createdAt: now.toISOString(),

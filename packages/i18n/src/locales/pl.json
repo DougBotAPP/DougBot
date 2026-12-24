@@ -4427,7 +4427,8 @@
       "jumpLabel": "Przejdź do wiadomości od {{name}}",
       "threadIn": "wątek na #{{channel}}"
     },
-    "dm": "Wiadomość bezpośrednia z: {{name}}"
+    "dm": "Wiadomość bezpośrednia z: {{name}}",
+    "widen": "Szukaj w całym obszarze roboczym"
   },
   "safety": {
     "report": "Zgłoś",
@@ -4897,7 +4898,16 @@
       "nextWeek": "W przyszłym tygodniu",
       "toastHour": "Przypomnę ci za godzinę",
       "toastTomorrow": "Przypomnę ci jutro o 9",
-      "toastNextWeek": "Przypomnę ci w przyszłym tygodniu"
+      "toastNextWeek": "Przypomnę ci w przyszłym tygodniu",
+      "expires": "Wygasa {{when}}",
+      "fiveMinutes": "Za 5 minut",
+      "beforeDeadline": "10 min przed wygaśnięciem",
+      "reviewNow": "Sprawdź teraz",
+      "toastAt": "Przypomnienie o {{time}}",
+      "timeLeft_one": "Na decyzję zostanie {{count}} minuta.",
+      "timeLeft_few": "Na decyzję zostaną {{count}} minuty.",
+      "timeLeft_many": "Na decyzję zostanie {{count}} minut.",
+      "timeLeft_other": "Na decyzję zostanie {{count}} minuty."
     },
     "toast": {
       "done": "Oznaczono jako załatwione",
@@ -11764,7 +11774,11 @@
       "previous": "Poprzednia",
       "next": "Następna",
       "steps": "Wiadomości do przejrzenia",
-      "withFile": "Z załączonym plikiem"
+      "withFile": "Z załączonym plikiem",
+      "compare": "Porównaj zmiany",
+      "finalText": "Pokaż tekst końcowy",
+      "removed": "Usunięto",
+      "added": "Dodano"
     },
     "post": {
       "row": "Szkice",
@@ -16427,7 +16441,12 @@
         "always": "Nawet gdy nie ma nic nowego",
         "when_new": "Cisza, gdy nie ma nic nowego"
       },
-      "ownActions": "Robi sama"
+      "ownActions": "Robi sama",
+      "skip": "Pomiń tylko {{when}}",
+      "skipPreview": "Jeśli pominiesz to uruchomienie, następna dostawa nastąpi {{when}}.",
+      "skipped": "Pominięto",
+      "nextDelivery": "Następna dostawa · {{when}}",
+      "undoSkip": "Cofnij"
     },
     "ownActions": {
       "hint": "Każde uruchomienie robi to w twoich połączonych aplikacjach bez pytania, a także inne zwykłe zmiany. Inne wysyłki, usunięcia, płatności i zaproszenia najpierw proszą osobę o zgodę. Jeśli agent zawsze pyta, wszystko prosi o zgodę. Jeśli nigdy nie pyta, nic nie prosi.",
@@ -18671,7 +18690,8 @@
     "goneIn_few": "zniknie za {{count}} dni",
     "goneIn_many": "zniknie za {{count}} dni",
     "goneIn_other": "zniknie za {{count}} dnia",
-    "fileBadge": "PLIK"
+    "fileBadge": "PLIK",
+    "draftTrash": "Trafi do kosza {{date}} o {{time}}"
   },
   "storage": {
     "title": "Miejsce na dane",
@@ -21571,7 +21591,8 @@
       "serverKey": "Ten klucz jest w ustawieniach serwera.",
       "input": "Nie udało się. Sprawdź, co wpisano, i spróbuj ponownie.",
       "conflict": "Teraz nie można tego zrobić. Odśwież i spróbuj ponownie.",
-      "computer": "Komputer nie mógł tego teraz zrobić. Sprawdź, czy jest włączony, i spróbuj ponownie."
+      "computer": "Komputer nie mógł tego teraz zrobić. Sprawdź, czy jest włączony, i spróbuj ponownie.",
+      "beforeExpiry": "Wybierz godzinę przed wygaśnięciem prośby."
     },
     "webhook": {
       "githubNoAccess": "GitHub tego workspace’u nie może tworzyć webhooków w {{repo}}. Wykonaj kroki poniżej, żeby utworzyć go ręcznie.",
@@ -21753,7 +21774,7 @@
       "noPix": "Najpierw dodaj klucz Pix w ustawieniach numeru.",
       "shortcutTaken": "Inna szybka odpowiedź używa już tego skrótu.",
       "voiceUnavailable": "Głos jest teraz niedostępny. Spróbuj ponownie za chwilę.",
-      "suggestionStale": "Ta sugestia została już wysłana lub zmieniona."
+      "suggestionStale": "Ta sugestia jest nieaktualna. Sprawdź rozmowę."
     },
     "agentMail": {
       "off": "Skrzynki pocztowe agentów nie są tu włączone.",
@@ -21954,7 +21975,8 @@
       "widgetFixed": "Ta rutyna aktualizuje widżet. Zmień ją z poziomu widżetu.",
       "modelUnavailable": "Ten model API nie ma jeszcze skonfigurowanego klucza w tej przestrzeni roboczej.",
       "invalidKey": "Wybierz ważny klucz API dla tego modelu w tej przestrzeni roboczej.",
-      "onceInPast": "Ta godzina już minęła. Wybierz nową, zanim włączysz je ponownie."
+      "onceInPast": "Ta godzina już minęła. Wybierz nową, zanim włączysz je ponownie.",
+      "slotChanged": "Termin tego uruchomienia zmienił się lub już minął. Sprawdź kolejne terminy."
     },
     "run": {
       "notContinuable": "Tej odpowiedzi nie można już kontynuować.",
@@ -30452,7 +30474,9 @@
     "openPage": "Otwórz na pełnej stronie",
     "moveUp": "Przenieś wyżej",
     "moveDown": "Przenieś niżej",
-    "restoreOrder": "Przywróć domyślną kolejność"
+    "restoreOrder": "Przywróć domyślną kolejność",
+    "assignTask": "Przypisz",
+    "taskUpdated": "Zaktualizowano zadanie nr {{number}}"
   },
   "widgets": {
     "tab": "Widżety",
@@ -31118,6 +31142,17 @@
         "contextPercent": "Zajętość kontekstu: {{percent}}%",
         "bugWebOnly": "Otwórz DougBot w przeglądarce, aby zgłosić błąd."
       }
+    },
+    "delivery": {
+      "options": "Opcje wysyłania",
+      "steer": "Dodaj teraz",
+      "steerHint": "Bez przerywania",
+      "steerCaption": "Agent przeczyta wiadomość podczas pracy.",
+      "queue": "Wyślij później",
+      "queueHint": "W kolejce",
+      "queueCaption": "Agent przeczyta wiadomość po zakończeniu bieżącego zadania.",
+      "mixedCaption": "Każdy agent używa własnego trybu wysyłania.",
+      "now": "Zatrzymaj i wyślij"
     }
   },
   "slashCard": {
@@ -32856,7 +32891,9 @@
       "fits": "Zmieści się o {{time}}",
       "agent": "Robi to {{name}}",
       "high": "Ważne",
-      "drop": "To część tytułu: {{words}}"
+      "drop": "To część tytułu: {{words}}",
+      "checking": "Sprawdzanie dostępności…",
+      "checkFailed": "Nie udało się sprawdzić dostępności"
     },
     "day": {
       "now": "Teraz",
