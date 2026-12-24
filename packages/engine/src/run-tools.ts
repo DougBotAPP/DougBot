@@ -4,6 +4,7 @@ import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { announceAgentStatus, followWork } from "./agent-status";
 import { openApprovalCard, publishApproval, supersedeApprovals } from "./approvals";
 import { runAuthorityById } from "./authority";
+import { SESSION_PLACEHOLDER } from "./brains/prompt";
 import type { BrainTool, ToolResult } from "./brains/types";
 import { caches } from "./cache";
 import { toolGroupLabel } from "./capabilities";
@@ -853,7 +854,7 @@ async function allBridgeTools(
         deferred: listing.deferred,
         answering,
       };
-  const upFront = (name: string) => isSayNow(name) || (!answering && (isSetGoal(name) || isFinishStage(name)));
+  const upFront = (name: string) => isSayNow(name) || (!answering && isSetGoal(name));
   // Keep the gateway's cache order when the list fits. On overflow, even a long list
   // of connector directories must leave room for global discovery and turn controls.
   let ordered = tools;
@@ -880,9 +881,9 @@ async function allBridgeTools(
     const listed = ordered.map((t) => {
       const tool = brainToolOf(t);
       // The conversation's id would make every conversation's tools differ, and they come before everything else the
-      // provider caches: the turn carries it instead (`computerPrompt`, doug-0068 addendum 2026-12-23).
+      // provider caches: `run_code` fills it in as it runs (`SESSION_PLACEHOLDER`, doug-0068 addendum 2026-12-24).
       if (run && !id.taskId && !answering && !asked && t.name === "run_code" && ctx.threadRootId) {
-        tool.description = tool.description.replaceAll(ctx.threadRootId, "<session-uuid>");
+        tool.description = tool.description.replaceAll(ctx.threadRootId, SESSION_PLACEHOLDER);
       }
       if (upFront(t.name)) tool.upFront = true;
       const brief = answering && !asked && !t.connectionId && !isSensitive(t);

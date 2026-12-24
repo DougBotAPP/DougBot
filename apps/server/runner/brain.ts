@@ -1024,6 +1024,17 @@ export const BRAIN_BUILTIN_TOOLS = [
   "Agent",
 ] as const;
 /**
+ * What an agent that doesn't program gets of them (doug-0068 addendum 2026-12-24): its helper agents and its two file
+ * searches are read on every step of every turn, 4.4k tokens measured on 2.1.354, and were used in 19 of 2,670 runs in
+ * two weeks of production. The shell searches files, and our own tools hand work to teammates.
+ */
+export const EVERYDAY_BUILTIN_TOOLS = BRAIN_BUILTIN_TOOLS.filter(
+  (t) => t !== "Task" && t !== "Agent" && t !== "Glob" && t !== "Grep",
+);
+/** Whether a turn programs: a programmer's, one held open for code, or one in a checkout. */
+const programs = (req: BrainTurnRequest, ctx: BrainTurnContext) =>
+  ctx.agent.coder === true || req.idleTier === "coding" || req.cwd !== "";
+/**
  * Claude Code's bundled skills and helper agents an agent here has no use for (doug-0068 addendum
  * 2026-12-23 (2)): its listing of them goes whole into every new session's first message, out of the shared cache. What
  * tunes the CLI itself is off; what helps with work stays, by name alone. An unknown name is ignored by the CLI.
@@ -3207,6 +3218,8 @@ export class BrainManager {
       personal: req.personalMcp === true,
       perm: req.permissions ?? null,
       readAnswer: readsAnswer(req, ctx),
+      // It started with fewer of Claude Code's own tools than programming takes: a new process (resumed).
+      programs: !readsAnswer(req, ctx) && programs(req, ctx),
       // Folders allowed or removed on the machine: the process restarts (resumed) with the new `--add-dir`s.
       dirs: ctx.grants ?? [],
       // Another account, key or token: a new process (in the other account, a new session).
@@ -3917,6 +3930,8 @@ export class BrainManager {
       asks === "always",
       cliMcp?.disallowedTools,
     );
+    if (launch.builtinTools === BRAIN_BUILTIN_TOOLS && !programs(req, ctx))
+      launch.builtinTools = EVERYDAY_BUILTIN_TOOLS;
     const ranKey = ranKeyOf(req, session);
     const readAnswer = readsAnswer(req, ctx);
     // A `chat` or `readAnswer` turn reads nothing of the folder, its CLAUDE.md included (nor does a CLI loading only user settings).

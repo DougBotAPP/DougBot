@@ -12,6 +12,7 @@ import {
   openPersonAgentDm,
   postPersonMessage,
   SANDBOX_SCOPE,
+  SESSION_PLACEHOLDER,
 } from "../src";
 import { deliverNotice } from "../src/delivery";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
@@ -68,8 +69,9 @@ for (const cliSession of [true, false]) {
     expect(new Set(opened.map((o) => o.tools)).size).toBe(1);
     expect(new Set(opened.map((o) => o.system)).size).toBe(1);
     expect(opened[0]?.tools.match(ID)).toBeNull();
-    // The id the placeholder stands for goes with each turn.
-    for (const o of opened) expect(o.prompt).toContain(`substitute ${o.root} for <session-uuid>`);
+    // `run_code` fills the conversation's id in as it runs: no turn says it.
+    expect(opened[0]?.tools).toContain(SESSION_PLACEHOLDER);
+    for (const o of opened) expect(o.prompt).not.toContain(String(o.root));
   });
 }
 

@@ -41,6 +41,7 @@ import {
 import { recordAudit } from "./audit";
 import { fedByRoutine, runAuthorityById } from "./authority";
 import { sniffModelImage } from "./avatars";
+import { withSession } from "./brains/prompt";
 import {
   checkDeviceUse,
   deviceRoster,
@@ -1019,11 +1020,12 @@ export function createSandboxToolSource(
           const lang = str(input.language) as Language;
           const runner = RUNNERS[lang];
           if (!runner) return { content: "language must be python, node or bash", isError: true };
+          const code = ctx.threadRootId ? withSession(str(input.code), ctx.threadRootId) : str(input.code);
           const timeout = timeoutOf(input, execTimeout, maxTimeout);
           const names = runKeysOf(input.keys);
           if (typeof names === "string") return { content: names, isError: true };
           // The same obvious harm a brain's own command is refused for (ADR 0053 §3), unless a person approved this call.
-          const bad = ctx.approved ? null : badActorCode(str(input.code), lang);
+          const bad = ctx.approved ? null : badActorCode(code, lang);
           if (bad) {
             const refusal = badActorRefusal(bad);
             return { content: `Not run: ${refusal.message}`, isError: true, data: { refusal: refusal.code } };
@@ -1033,7 +1035,7 @@ export function createSandboxToolSource(
           const result = await run(
             ctx,
             async (computer) => {
-              await computer.provider.writeFile(computer.id, file, new TextEncoder().encode(str(input.code)));
+              await computer.provider.writeFile(computer.id, file, new TextEncoder().encode(code));
               if (names.length > 0 && !(await secretsMayGo(ctx, computer.machineId)))
                 throw new VaultRefusal(
                   "not_allowed",
@@ -1059,7 +1061,7 @@ export function createSandboxToolSource(
               }
               // It ran, whatever its exit code, its timeout or a cancel said.
               await keys?.used();
-              await auditMachineExec(ctx, computer, `${lang}: ${str(input.code)}`, r, names);
+              await auditMachineExec(ctx, computer, `${lang}: ${code}`, r, names);
               return r;
             },
             { computer: input.computer, label: `Running ${lang} code` },

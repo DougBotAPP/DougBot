@@ -6,6 +6,7 @@ import { houseSkillFiles, skillBodyOf } from "../doug-team/protected";
 import { runsCode } from "../skills";
 import { T3_CODER_HEADING } from "../t3-code/playbook";
 import { WHO_GIVES_WORK_HEADING } from "../who-gives-work";
+import { type MemoryLine, memoryLineOf } from "./held-memory";
 import { contextSections } from "./turn-context";
 
 /**
@@ -66,6 +67,8 @@ const VOLATILE = [
   /^Secrets on your computer$/i,
   /^Saved in your Vault$/i,
 ];
+/** What the agent keeps in mind: it changes as it learns, so it opens a conversation (doug-0068 addendum 2026-12-24). */
+const ESSENTIAL_RE = /^Your memory \(essential\)$/i;
 /** Sections about who the agent talks to, which another person's session doesn't share. */
 const OF_THE_PERSON = [
   /^Who you talk to$/i,
@@ -80,7 +83,8 @@ const OF_THE_PERSON = [
  * the system text are what a provider caches for every session of the agent, and one different line there makes a new
  * session write all of it again.
  */
-export const opensConversation = (heading: string) => volatile(heading) || OF_THE_PERSON.some((r) => r.test(heading));
+export const opensConversation = (heading: string) =>
+  volatile(heading) || ESSENTIAL_RE.test(heading) || OF_THE_PERSON.some((r) => r.test(heading));
 
 const volatile = (heading: string) => VOLATILE.some((r) => r.test(heading));
 
@@ -227,7 +231,7 @@ export async function essentialMemory(
   db: Executor,
   where: { orgId: string; agentId: string; channelId: string },
   budget = ESSENTIAL_MEMORY_BUDGET,
-): Promise<string | null> {
+): Promise<{ text: string; lines: MemoryLine[] } | null> {
   const { contextItems } = schema;
   if (cachesEnabled()) {
     const hasMemory = (await caches.contextPresence.getOrLoad(`${where.orgId}:`, async () => {
@@ -242,7 +246,14 @@ export async function essentialMemory(
   }
   const reviewActive = (await memoryReviewSettingsOf(db, where.orgId)).interval > 0;
   const rows = await db
-    .select({ kind: contextItems.kind, title: contextItems.title, content: contextItems.content })
+    .select({
+      id: contextItems.id,
+      inclusion: contextItems.inclusion,
+      pinned: contextItems.pinned,
+      createdAt: contextItems.createdAt,
+      title: contextItems.title,
+      content: contextItems.content,
+    })
     .from(contextItems)
     .where(
       and(
@@ -270,18 +281,31 @@ export async function essentialMemory(
       desc(contextItems.updatedAt),
     )
     .limit(200);
-  const lines: string[] = [];
+  const kept: { row: (typeof rows)[number]; line: string }[] = [];
   let room = budget;
   for (const r of rows) {
-    const text = r.content.replace(/\s+/g, " ").trim();
-    if (!text) continue;
-    const line = `- ${r.title ? `${r.title.trim()}: ` : ""}${text}`;
+    const line = memoryLineOf(r);
+    if (!line) continue;
     if (line.length + 1 > room) continue;
-    lines.push(line);
+    kept.push({ row: r, line });
     room -= line.length + 1;
   }
+  // Which ones go in follows their use; the order they are written in doesn't, or each item read would move the
+  // others and the session would be told the same memory again.
+  const first = (r: (typeof rows)[number]) => (r.inclusion === "essential" ? 2 : 0) + (r.pinned ? 1 : 0);
+  const lines = kept
+    .sort(
+      (a, b) =>
+        first(b.row) - first(a.row) ||
+        a.row.createdAt.getTime() - b.row.createdAt.getTime() ||
+        a.row.id.localeCompare(b.row.id),
+    )
+    .map((k) => ({ id: k.row.id, line: k.line }));
   return lines.length > 0
-    ? `${ESSENTIAL_HEADING}\nWhat you keep in mind in every conversation. For missing background, search your memory with search_context before you decide.\n${lines.join("\n")}`
+    ? {
+        text: `${ESSENTIAL_HEADING}\nWhat you keep in mind in every conversation. For missing background, search your memory with search_context before you decide.\n${lines.map((l) => l.line).join("\n")}`,
+        lines,
+      }
     : null;
 }
 

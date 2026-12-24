@@ -1,0 +1,142 @@
+import { createHash } from "node:crypto";
+import { and, type Executor, eq, gt, inArray, isNull, or, schema, sql } from "@dougbot/db";
+
+/**
+ * The agent's memory, line by line, as a CLI session holds it (docs/adr/doug-0068-agent-as-cli-session.md, addendum
+ * 2026-12-24). The whole block went again into every open conversation each time the agent learned one thing: in two
+ * weeks of production one turn in five carried it, some 2,000 tokens each. A resumed session is told the new lines and
+ * what is no longer true; what it saved itself, a moment ago, it already knows.
+ */
+
+/** An item as the essential memory writes it. */
+export interface MemoryLine {
+  id: string;
+  line: string;
+}
+
+/** What the session holds, by the item's id: a hash of the line it read, and the words that name it. */
+export type HeldMemory = Record<string, { hash: string; name: string }>;
+
+const NAME_CHARS = 80;
+
+export const memoryHash = (line: string) => createHash("sha256").update(line).digest("hex").slice(0, 16);
+
+export const memoryLineOf = (r: { title: string; content: string }): string | null => {
+  const text = r.content.replace(/\s+/g, " ").trim();
+  return text ? `- ${r.title ? `${r.title.trim()}: ` : ""}${text}` : null;
+};
+
+const heldAs = (line: string) => ({ hash: memoryHash(line), name: line.slice(2, 2 + NAME_CHARS) });
+
+/** The items whose line is in a text the session reads. */
+export const heldIn = (lines: readonly MemoryLine[], text: string): HeldMemory =>
+  Object.fromEntries(lines.filter((l) => text.includes(l.line)).map((l) => [l.id, heldAs(l.line)]));
+
+/**
+ * What to tell a session that holds `held`: the essential lines it doesn't have, the ones it holds whose words changed
+ * (`current`: each held item still true, wherever it is kept now) and the ones no longer true. "" when nothing did.
+ */
+export function memoryNews(
+  held: HeldMemory,
+  essential: readonly MemoryLine[],
+  current: ReadonlyMap<string, string>,
+): { text: string; held: HeldMemory } {
+  const after: HeldMemory = { ...held };
+  const fresh: string[] = [];
+  const gone: string[] = [];
+  const tell = (id: string, line: string) => {
+    if (after[id]?.hash === memoryHash(line)) return;
+    after[id] = heldAs(line);
+    fresh.push(line);
+  };
+  for (const l of essential) tell(l.id, l.line);
+  const listed = new Set(essential.map((l) => l.id));
+  for (const [id, item] of Object.entries(held)) {
+    if (listed.has(id)) continue;
+    const line = current.get(id);
+    if (line) tell(id, line);
+    else {
+      gone.push(`- ${item.name}`);
+      delete after[id];
+    }
+  }
+  const text = [
+    ...(fresh.length > 0
+      ? [
+          `# New in your memory (essential)\nYour other memory stands. A line here replaces what you had on the same subject.\n${fresh.join("\n")}`,
+        ]
+      : []),
+    ...(gone.length > 0 ? [`# No longer in your memory\nDon't go by these any more:\n${gone.join("\n")}`] : []),
+  ].join("\n\n");
+  return { text, held: after };
+}
+
+/** The items still true now, each as its line. */
+export async function currentMemoryLines(db: Executor, orgId: string, ids: readonly string[]) {
+  const { contextItems } = schema;
+  const out = new Map<string, string>();
+  if (ids.length === 0) return out;
+  const rows = await db
+    .select({ id: contextItems.id, title: contextItems.title, content: contextItems.content })
+    .from(contextItems)
+    .where(
+      and(
+        eq(contextItems.orgId, orgId),
+        inArray(contextItems.id, [...ids]),
+        eq(contextItems.status, "active"),
+        eq(contextItems.disputed, false),
+        isNull(contextItems.supersededBy),
+      ),
+    );
+  for (const r of rows) {
+    const line = memoryLineOf(r);
+    if (line) out.set(r.id, line);
+  }
+  return out;
+}
+
+/**
+ * What the agent saved in this conversation since `since`, read from its receipts: the words are in the session's own
+ * call. An item someone changed after that isn't among them.
+ */
+export async function savedHere(
+  db: Executor,
+  where: { orgId: string; agentId: string; channelId: string; conversation: string },
+  since: Date,
+): Promise<string[]> {
+  const { agentActions, agentRuns, contextItems } = schema;
+  const rows = await db
+    .select({ id: contextItems.id })
+    .from(agentActions)
+    .innerJoin(agentRuns, and(eq(agentRuns.id, agentActions.runId), eq(agentRuns.orgId, agentActions.orgId)))
+    .innerJoin(
+      contextItems,
+      and(eq(contextItems.orgId, agentActions.orgId), sql`${contextItems.id}::text = ${agentActions.targetId}`),
+    )
+    .where(
+      and(
+        eq(agentActions.orgId, where.orgId),
+        eq(agentActions.agentId, where.agentId),
+        eq(agentActions.kind, "memory.saved"),
+        gt(agentActions.createdAt, since),
+        isNull(agentActions.undoneAt),
+        sql`${contextItems.updatedAt} <= ${agentActions.createdAt}`,
+        eq(agentRuns.channelId, where.channelId),
+        or(
+          eq(agentRuns.threadRootId, where.conversation),
+          and(isNull(agentRuns.threadRootId), eq(agentRuns.channelId, where.conversation)),
+        ),
+      ),
+    );
+  return rows.map((r) => r.id);
+}
+
+/** Marks `ids` as held in the words they have now. */
+export function holding(held: HeldMemory, ids: readonly string[], current: ReadonlyMap<string, string>): HeldMemory {
+  const after = { ...held };
+  for (const id of ids) {
+    const line = current.get(id);
+    if (line) after[id] = heldAs(line);
+  }
+  return after;
+}
