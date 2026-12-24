@@ -148,4 +148,17 @@ describe("the client's page", () => {
     await settle(4);
     expect(view.getByText(/(Este link não abre nada|This link doesn't open anything)/)).toBeTruthy();
   });
+
+  test("a team that turned Gestão off: a neutral page, not a dead link, and it opens again when they turn it on", async () => {
+    globalThis.fetch = (async () =>
+      Response.json({ error: { code: "portal.paused", message: "" } }, { status: 404 })) as unknown as typeof fetch;
+    const view = render(<ClientPortalPage token="tok-123" />);
+    await settle(4);
+    expect(view.getByText(/(Esta página não está disponível agora|This page isn't available right now)/)).toBeTruthy();
+    expect(view.queryByRole("button")).toBeNull();
+    serve([post({})]);
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    await settle(4);
+    expect(view.getAllByText(/Café Aurora/).length).toBeGreaterThan(0);
+  });
 });

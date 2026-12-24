@@ -706,6 +706,11 @@ export interface OrgSummary {
    * links here (`GET …/portal-clients`). Absent from an older server: read it with `portalEmbeddedHere`.
    */
   portalEmbedded?: boolean;
+  /**
+   * From `GET /me`: whether the workspace uses Gestão de projetos (docs/adr/doug-0228-project-management-switch.md);
+   * `portal` is false with it. Absent from an older server: on. Read it with `projectManagementOff`.
+   */
+  projectManagement?: boolean;
 }
 
 /** Who a workspace is for (ADR 0159): the server's `WORKSPACE_MODES`. */
@@ -3417,6 +3422,11 @@ export interface OrgSettings {
   welcomePeople?: boolean;
   /** The sidebar's tools an admin took out of this workspace for everyone. Absent from an older server: none. */
   hiddenTools?: string[];
+  /**
+   * Gestão de projetos: clients, pieces and the client's Portal (docs/adr/doug-0228-project-management-switch.md).
+   * Absent from an older server, which can't turn it off.
+   */
+  projectManagement?: boolean;
   /** Read only: this server has a speech engine. */
   voiceAvailable: boolean;
   /** Read only: voice messages wait only for Doug Wallet credits. Absent from an older server: no. */

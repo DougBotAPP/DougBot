@@ -9,6 +9,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { hiddenInstructionsText } from "../message-preview";
 import { resolveWhatsAppNeedsPerson } from "../notification-producers";
 import { can, getMembership } from "../organizations";
+import { projectManagementOn } from "../project-management";
 import { rightHandId } from "../right-hand";
 import {
   accountToken,
@@ -49,6 +50,7 @@ export const WHATSAPP_MIRROR_MS = 2 * 60 * 60_000;
 
 /** The portal's clients this workspace has work for, from its tasks (`approval-portal-tasks.ts`). */
 export async function whatsappPortalClients(deps: Pick<WhatsAppDeps, "db">, orgId: string): Promise<string[]> {
+  if (!(await projectManagementOn(deps.db, orgId))) return [];
   const rows = await deps.db
     .selectDistinct({ client: sql<string>`${schema.issues.source}->>'client'` })
     .from(schema.issues)
@@ -153,6 +155,7 @@ const CLIENT_WORK_ITEMS = 40;
  * workspace's tasks. Nothing of who works on it, nothing of other clients. Empty when there is none.
  */
 export async function clientWorkFor(deps: Pick<WhatsAppDeps, "db">, orgId: string, client: string, now = new Date()) {
+  if (!(await projectManagementOn(deps.db, orgId))) return "";
   const { issues } = schema;
   const since = new Date(now.getTime() - RECENT_DAYS * 86_400_000);
   const rows = await deps.db

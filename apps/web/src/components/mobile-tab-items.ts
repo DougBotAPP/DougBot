@@ -54,16 +54,19 @@ export function mobilePlaceOfPath(pathname: string, lab: boolean): Place | null 
   return placeOfPath(pathname);
 }
 
-/** Builds the four mobile tab bar items with labels, glyphs, routes, and badges matching `apps/mobile`. */
+/**
+ * Builds the four mobile tab bar items with labels, glyphs, routes, and badges matching `apps/mobile`; three where the
+ * workspace turned Gestão off (`portalOff`).
+ */
 export function mobileTabItems(
   t: TFunction,
   orgId: string,
   pathname: string,
   counts: Record<MobileTabId, number>,
-  options: { portalOn: boolean; lab: boolean },
+  options: { portalOn: boolean; lab: boolean; portalOff?: boolean },
 ): MobileTabItem[] {
   const active = mobilePlaceOfPath(pathname, options.lab);
-  return MOBILE_TABS.map((tab) => {
+  return MOBILE_TABS.filter((tab) => tab.id !== "portal" || !options.portalOff).map((tab) => {
     const href = tab.to.replace("$orgId", orgId);
     const rawCount = tab.id === "portal" && !options.portalOn ? 0 : Math.max(0, Math.floor(counts[tab.id] || 0));
     const badge = mobileTabBadge(rawCount);

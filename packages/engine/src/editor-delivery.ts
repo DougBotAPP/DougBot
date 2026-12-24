@@ -740,7 +740,16 @@ export async function runEditorSend(
 ): Promise<void> {
   const [review] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, payload.reviewId));
   const portal = review?.portalClient ? await portalOf(deps.db, deps.portal, review.orgId) : null;
-  if (!review?.portalClient || !portal) return;
+  if (!review?.portalClient) return;
+  if (!portal) {
+    // Gestão was turned off with this send in the queue: it stands as failed, to try again once it is on.
+    const held = (review.delivery ?? null) as DesignDelivery | null;
+    if (deps.portal && payload.kind === "post" && held?.state === "sending") {
+      const error = "a Gestão de projetos está desligada neste espaço";
+      await setDelivery(deps.db, review.id, { ...held, state: "failed", error, at: now() });
+    }
+    return;
+  }
   if (review.version !== payload.version || review.status !== "approved") return;
   const client = review.portalClient;
   const done = (review.delivery ?? null) as DesignDelivery | null;

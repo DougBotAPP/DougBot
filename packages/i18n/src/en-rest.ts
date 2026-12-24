@@ -5100,6 +5100,17 @@ export const enRest = {
     purchaseLimitExample: "E.g. 200",
     purchaseLimitOff: "Every purchase asks",
   },
+  /** Gestão de projetos on or off for a workspace (docs/adr/doug-0228-project-management-switch.md). */
+  projectManagement: {
+    title: "Project management",
+    help: "Turned off, it leaves the menu, the agents stop using it and the clients' links stop opening, and everything comes back when you turn it on.",
+    switch: "Clients, pieces and the client Portal",
+    failed: "Couldn't save. Try again.",
+    offTitle: "Project management is off here",
+    offText: "Nothing was deleted. Turn it on in Settings and everything is where it was.",
+    offViewer: "Whoever looks after this workspace's settings can turn it on.",
+    openSettings: "Open Settings",
+  },
   commonInstructions: {
     title: "Common instructions (all agents)",
     shortTitle: "Common instructions",

@@ -80,6 +80,7 @@ import {
 } from "./person-browser/link";
 import { portalCardContextBlock } from "./portal-card-links";
 import { initiativeBrief } from "./proactive-delivery";
+import { projectManagementOn } from "./project-management";
 import { qaModeLine } from "./qa-mode";
 import { isQuickAck } from "./quick-ack";
 import { reachNote, reachOf } from "./reach";
@@ -1709,7 +1710,9 @@ export async function buildRunContext(
             houseAway,
             whatsappDirections,
             !isRightHand(agent) && options.t3Code && isT3CoderAgent(agent) ? T3_CODER_PLAYBOOK : "",
-            !isRightHand(agent) && options.toolsAvailable && !options.routine ? creativeStudioPlaybook(agent) : "",
+            !isRightHand(agent) && options.toolsAvailable && !options.routine
+              ? creativeStudioPlaybook(agent, await projectManagementOn(db, run.orgId))
+              : "",
             // The right hand with nobody behind the run (another agent's message) still keeps to its tools.
             isRightHand(agent) ? RIGHT_HAND_RESOLVE : "",
             incidentAccountable ? RIGHT_HAND_INCIDENT_PROMPT : "",

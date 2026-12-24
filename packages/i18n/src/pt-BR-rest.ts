@@ -5011,6 +5011,16 @@ export const ptBRRest = {
     purchaseLimitExample: "Ex.: 200",
     purchaseLimitOff: "Toda compra pede",
   },
+  projectManagement: {
+    title: "Gestão de projetos",
+    help: "Desligada, ela sai do menu, os agentes param de usar e os links dos clientes param de abrir, e tudo volta quando você ligar.",
+    switch: "Clientes, peças e Portal do cliente",
+    failed: "Não deu para salvar. Tente de novo.",
+    offTitle: "A Gestão de projetos está desligada aqui",
+    offText: "Nada foi apagado. Ligue nas Configurações e tudo volta como estava.",
+    offViewer: "Quem cuida das configurações deste workspace pode ligar.",
+    openSettings: "Abrir Configurações",
+  },
   commonInstructions: {
     title: "Instruções comuns (todos os agentes)",
     shortTitle: "Instruções comuns",

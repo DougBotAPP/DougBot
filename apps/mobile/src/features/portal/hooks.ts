@@ -2,7 +2,7 @@ import type { PlanCard, PortalJob } from "@dougbot/client";
 import { useAuthConfig, usePortalToSchedule, useSendForApproval } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName, portalErrorText } from "@dougbot/client/lib/portal";
-import { portalHere } from "@dougbot/client/lib/sidebar-items";
+import { portalHere, projectManagementOff } from "@dougbot/client/lib/sidebar-items";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
@@ -21,6 +21,9 @@ export function usePortalOn(): boolean {
   const { org } = useOrg();
   return portalHere(org, useAuthConfig().data?.approvalPortal);
 }
+
+/** Whether the workspace turned Gestão off (docs/adr/doug-0228-project-management-switch.md): said, never "Em breve". */
+export const usePortalTurnedOff = () => projectManagementOff(useOrg().org);
 
 /** Whether the server answered whether it has a portal (false while it is being asked). */
 export const usePortalKnown = () => useAuthConfig().data !== undefined;

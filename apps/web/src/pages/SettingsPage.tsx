@@ -118,6 +118,7 @@ import { UsageTabs } from "@/components/PeopleUsage";
 import { ApiCard, CostBreakdownCard, PlanUsageCards, PromptCacheUsage } from "@/components/PlanUsage";
 import { ProactivitySection } from "@/components/ProactivitySection";
 import { OrgLogoDialog, OrgMark } from "@/components/ProfilePhoto";
+import { ProjectManagementCard } from "@/components/ProjectManagementCard";
 import { KeyMismatch, KeyRefused, KeySite, ProviderKeySelect } from "@/components/ProviderKey";
 import { PortalClientsSection } from "@/components/portal/PortalClientsSection";
 import { RolesSection } from "@/components/roles/RolesSection";
@@ -774,6 +775,7 @@ function GeneralSection() {
       {personal ? workspaceCard : contextCard}
       <CommonInstructionsCard />
       <InstinctModeCard />
+      <ProjectManagementCard />
       <MemoryReviewCard />
       {!personal && <ChannelLeadCard />}
       <WorkspaceToolsCard />

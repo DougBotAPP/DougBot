@@ -240,7 +240,8 @@ export const caches = {
   commonInstructions: new TtlCache<unknown>(TTL_MS),
   /**
    * Whether a workspace uses the board or the client portal (`portalNamesBlock`, `${orgId}:portal`), read on every run. It
-   * turns true once a first client or card exists and a minute late is harmless, so a TTL covers it, no invalidation.
+   * turns true once a first client or card exists, where a minute late is harmless, so a TTL covers it; turning Gestão
+   * off or on drops it (`projectManagementChanged`).
    */
   portalInUse: new TtlCache<boolean>(60_000),
   /**
