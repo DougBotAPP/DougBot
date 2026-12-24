@@ -4897,7 +4897,9 @@
       "nextWeek": "W przyszłym tygodniu",
       "toastHour": "Przypomnę ci za godzinę",
       "toastTomorrow": "Przypomnę ci jutro o 9",
-      "toastNextWeek": "Przypomnę ci w przyszłym tygodniu"
+      "toastNextWeek": "Przypomnę ci w przyszłym tygodniu",
+      "schedule": "Ustaw przypomnienie",
+      "scheduled": "Przypomnienie ustawione na {{when}}."
     },
     "toast": {
       "done": "Oznaczono jako załatwione",
@@ -25518,7 +25520,12 @@
         "done": "Zrobione dzisiaj"
       },
       "none": "{{name}} nie ma teraz zadań."
-    }
+    },
+    "groupBy": "Grupuj zadania",
+    "byAgent": "Według agenta",
+    "byConversation": "Według rozmowy",
+    "directWith": "Czat z {{name}}",
+    "conversation": "Rozmowa"
   },
   "agentPicker": {
     "search": "Szukaj agentów",

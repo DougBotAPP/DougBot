@@ -4664,7 +4664,9 @@
       "nextWeek": "La semaine prochaine",
       "toastHour": "Je vous le rappelle dans 1 heure",
       "toastTomorrow": "Je vous le rappelle demain à 9 h",
-      "toastNextWeek": "Je vous le rappelle la semaine prochaine"
+      "toastNextWeek": "Je vous le rappelle la semaine prochaine",
+      "schedule": "Programmer un rappel",
+      "scheduled": "Rappel prévu pour {{when}}."
     },
     "toast": {
       "done": "Marqué comme fait",
@@ -24881,7 +24883,12 @@
         "done": "Terminées aujourd'hui"
       },
       "none": "{{name}} est libre en ce moment."
-    }
+    },
+    "groupBy": "Grouper les tâches",
+    "byAgent": "Par agent",
+    "byConversation": "Par discussion",
+    "directWith": "Discussion avec {{name}}",
+    "conversation": "Discussion"
   },
   "agentPicker": {
     "search": "Rechercher des agents",

@@ -4275,7 +4275,9 @@
       "nextWeek": "来週",
       "toastHour": "1時間後にお知らせします",
       "toastTomorrow": "明日の9時にお知らせします",
-      "toastNextWeek": "来週お知らせします"
+      "toastNextWeek": "来週お知らせします",
+      "schedule": "リマインダーを設定",
+      "scheduled": "{{when}}にリマインダーを設定しました。"
     },
     "toast": {
       "done": "完了にしました",
@@ -23462,7 +23464,12 @@
         "done": "今日完了"
       },
       "none": "{{name}}は今、手が空いています。"
-    }
+    },
+    "groupBy": "タスクのグループ化",
+    "byAgent": "エージェント別",
+    "byConversation": "会話別",
+    "directWith": "{{name}}とのチャット",
+    "conversation": "会話"
   },
   "agentPicker": {
     "search": "エージェントを検索",

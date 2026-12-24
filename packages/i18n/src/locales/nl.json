@@ -4508,7 +4508,9 @@
       "nextWeek": "Volgende week",
       "toastHour": "Ik herinner je er over 1 uur aan",
       "toastTomorrow": "Ik herinner je er morgen om 9 uur aan",
-      "toastNextWeek": "Ik herinner je er volgende week aan"
+      "toastNextWeek": "Ik herinner je er volgende week aan",
+      "schedule": "Herinnering instellen",
+      "scheduled": "Herinnering ingesteld voor {{when}}."
     },
     "toast": {
       "done": "Gemarkeerd als afgehandeld",
@@ -24300,7 +24302,12 @@
         "done": "Vandaag klaar"
       },
       "none": "{{name}} is nu vrij."
-    }
+    },
+    "groupBy": "Taken groeperen",
+    "byAgent": "Per agent",
+    "byConversation": "Per gesprek",
+    "directWith": "Gesprek met {{name}}",
+    "conversation": "Gesprek"
   },
   "agentPicker": {
     "search": "Agents zoeken",

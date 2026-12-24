@@ -4298,7 +4298,9 @@
       "nextWeek": "Minggu depan",
       "toastHour": "Aku akan mengingatkanmu dalam 1 jam",
       "toastTomorrow": "Aku akan mengingatkanmu besok pukul 9",
-      "toastNextWeek": "Aku akan mengingatkanmu minggu depan"
+      "toastNextWeek": "Aku akan mengingatkanmu minggu depan",
+      "schedule": "Atur pengingat",
+      "scheduled": "Pengingat diatur untuk {{when}}."
     },
     "toast": {
       "done": "Ditandai selesai",
@@ -23562,7 +23564,12 @@
         "done": "Selesai hari ini"
       },
       "none": "{{name}} sedang luang."
-    }
+    },
+    "groupBy": "Kelompokkan tugas",
+    "byAgent": "Per agen",
+    "byConversation": "Per percakapan",
+    "directWith": "Obrolan dengan {{name}}",
+    "conversation": "Percakapan"
   },
   "agentPicker": {
     "search": "Cari agen",

@@ -4281,7 +4281,9 @@
       "nextWeek": "下周",
       "toastHour": "我会在 1 小时后提醒你",
       "toastTomorrow": "我会在明天 9 点提醒你",
-      "toastNextWeek": "我会在下周提醒你"
+      "toastNextWeek": "我会在下周提醒你",
+      "schedule": "设置提醒",
+      "scheduled": "已将提醒设为 {{when}}。"
     },
     "toast": {
       "done": "已标为已处理",
@@ -23610,7 +23612,12 @@
         "done": "今天完成"
       },
       "none": "{{name}} 现在空闲。"
-    }
+    },
+    "groupBy": "任务分组",
+    "byAgent": "按智能体",
+    "byConversation": "按对话",
+    "directWith": "与 {{name}} 的聊天",
+    "conversation": "对话"
   },
   "agentPicker": {
     "search": "搜索智能体",

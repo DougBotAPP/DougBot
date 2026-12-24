@@ -4270,7 +4270,9 @@
       "nextWeek": "다음 주",
       "toastHour": "1시간 뒤에 다시 알려 드릴게요",
       "toastTomorrow": "내일 9시에 다시 알려 드릴게요",
-      "toastNextWeek": "다음 주에 다시 알려 드릴게요"
+      "toastNextWeek": "다음 주에 다시 알려 드릴게요",
+      "schedule": "알림 설정",
+      "scheduled": "{{when}}에 알림을 설정했어요."
     },
     "toast": {
       "done": "완료로 표시했어요",
@@ -23455,7 +23457,12 @@
         "done": "오늘 완료"
       },
       "none": "{{name}}은(는) 지금 하는 작업이 없어요."
-    }
+    },
+    "groupBy": "작업 그룹화",
+    "byAgent": "에이전트별",
+    "byConversation": "대화별",
+    "directWith": "{{name}} 님과의 대화",
+    "conversation": "대화"
   },
   "agentPicker": {
     "search": "에이전트 검색",

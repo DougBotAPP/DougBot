@@ -4502,7 +4502,9 @@
       "nextWeek": "Nächste Woche",
       "toastHour": "Ich erinnere dich in 1 Stunde",
       "toastTomorrow": "Ich erinnere dich morgen um 9",
-      "toastNextWeek": "Ich erinnere dich nächste Woche"
+      "toastNextWeek": "Ich erinnere dich nächste Woche",
+      "schedule": "Erinnerung einstellen",
+      "scheduled": "Erinnerung für {{when}} eingestellt."
     },
     "toast": {
       "done": "Als erledigt markiert",
@@ -24152,7 +24154,12 @@
         "done": "Heute erledigt"
       },
       "none": "{{name}} ist gerade frei."
-    }
+    },
+    "groupBy": "Aufgaben gruppieren",
+    "byAgent": "Nach Agent",
+    "byConversation": "Nach Chat",
+    "directWith": "Chat mit {{name}}",
+    "conversation": "Unterhaltung"
   },
   "agentPicker": {
     "search": "Agenten suchen",

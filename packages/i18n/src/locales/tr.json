@@ -4481,7 +4481,9 @@
       "nextWeek": "Gelecek hafta",
       "toastHour": "1 saat sonra hatırlatacağım",
       "toastTomorrow": "Yarın saat 9'da hatırlatacağım",
-      "toastNextWeek": "Gelecek hafta hatırlatacağım"
+      "toastNextWeek": "Gelecek hafta hatırlatacağım",
+      "schedule": "Hatırlatıcı ayarla",
+      "scheduled": "Hatırlatıcı {{when}} için ayarlandı."
     },
     "toast": {
       "done": "Tamamlandı olarak işaretlendi",
@@ -24086,7 +24088,12 @@
         "done": "Bugün bitenler"
       },
       "none": "{{name}} şu an boşta."
-    }
+    },
+    "groupBy": "Görevleri grupla",
+    "byAgent": "Aracıya göre",
+    "byConversation": "Sohbete göre",
+    "directWith": "{{name}} ile sohbet",
+    "conversation": "Sohbet"
   },
   "agentPicker": {
     "search": "Ajan ara",

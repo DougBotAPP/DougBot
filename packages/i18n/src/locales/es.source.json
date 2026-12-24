@@ -1115,7 +1115,28 @@
       "value": "backup download copy data"
     },
     "connectAi.chat.told": null,
-    "agentPage.work.brain.accountWho": null
+    "agentPage.work.brain.accountWho": null,
+    "notifications.snoozeMenu.schedule": {
+      "value": "Set reminder"
+    },
+    "notifications.snoozeMenu.scheduled": {
+      "value": "Reminder set for {{when}}."
+    },
+    "taskManager.groupBy": {
+      "value": "Group tasks"
+    },
+    "taskManager.byAgent": {
+      "value": "By agent"
+    },
+    "taskManager.byConversation": {
+      "value": "By conversation"
+    },
+    "taskManager.directWith": {
+      "value": "Chat with {{name}}"
+    },
+    "taskManager.conversation": {
+      "value": "Conversation"
+    }
   },
   "approval.deckAlways.button": {
     "value": "Always approve in this presentation"
