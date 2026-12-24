@@ -616,7 +616,19 @@ describe("working line", () => {
     expect(line).toContain("const stopHere = stop?.runs ?? [];");
     expect(line).toContain('<LineStop runs={stopHere} onStop={stop.onStop} about={stop.about} place="word" />');
     const screen = await source("features/chat/ChatScreen.tsx");
-    expect(screen).toContain("busyTargets(runs, dir.agentById, settings?.busyMessageMode, canStop)");
+    // A channel that disallows calling agents must not offer delivery options for their running work.
+    const targetArgs = screen.match(/busyTargets\(([^)]*)\)/)?.[1];
+    expect(
+      targetArgs
+        ?.split(",")
+        .map((arg) => arg.trim())
+        .filter(Boolean),
+    ).toEqual([
+      "channel?.can?.callAgents === false ? [] : runs",
+      "dir.agentById",
+      "settings?.busyMessageMode",
+      "canStop",
+    ]);
     expect(screen).toContain("targets.length ? { targets, quotedAgent");
   });
 
