@@ -316,15 +316,22 @@
 .gdoc-action__line:hover {
   background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
-.gdoc-action__line:focus-visible {
-  outline: 2px solid #1a73e8;
+html:not([data-pointer]) .gdoc-action__line:focus-visible {
+  outline: 2px solid var(--focus-color);
   outline-offset: -2px;
 }
 .gdoc-action__line > svg {
   flex: none;
-  margin-top: 3px;
+  /* The action's words are 19px high: the chevron stays on the first line's capitals' middle, as an `.ac-iconline`
+     lead does, also when the change's words wrap. */
+  translate: 0 calc(9.5px - var(--cap-mid) - 50%);
   color: var(--faint);
   transition: transform 0.15s ease;
+}
+@supports (top: 1lh) {
+  .gdoc-action__line > svg {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .gdoc-action[data-open] .gdoc-action__line > svg {
   transform: rotate(180deg);
@@ -900,9 +907,9 @@ html[data-sidebar-resizing] .gdoc-editor__frame {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--ink);
 }
-.gdoc-tab__pick:focus-visible,
-.gdoc-tab__close:focus-visible {
-  outline: 2px solid var(--accent, currentColor);
+html:not([data-pointer]) .gdoc-tab__pick:focus-visible,
+html:not([data-pointer]) .gdoc-tab__close:focus-visible {
+  outline: 2px solid var(--focus-color);
   outline-offset: -2px;
   border-radius: 7px;
 }

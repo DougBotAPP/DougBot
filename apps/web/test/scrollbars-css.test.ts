@@ -124,6 +124,8 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".cp-chips": "strip",
   ".dgc-mininav": "strip",
   ".dgc-roster[data-count=5] .dgc-roster__list": "strip",
+  // The Google Doc panel's open-file tab strip (ADR doug-0233) scrolls sideways with a hidden scrollbar.
+  ".gdoc-tabs": "strip",
   ".ig-strip": "strip",
   // The video studio's tracks, wider than their box once zoomed in (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
   ".vr-tl-scroll": "content",
