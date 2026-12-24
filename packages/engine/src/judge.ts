@@ -102,6 +102,11 @@ export interface Judge {
   /** Who answers with no workspace in mind (the installation's key). */
   name: string;
   /**
+   * Whether it can answer calibrated requests (Jev). The common model is false: callers that need calibrated
+   * probabilities skip it instead of waiting for a refusal or a timeout. The in-memory fake judge answers them.
+   */
+  calibrated?: boolean;
+  /**
    * Who answers for one workspace now: Jev may answer one workspace (paid by its Doug Wallet) and not another
    * (docs/adr/doug-0135-doug-wallet.md §8.4). Absent: `name`.
    */
@@ -111,6 +116,10 @@ export interface Judge {
 
 /** Who a judge would have answer for the workspace now (`Judge.nameFor`, else its `name`). */
 export const judgeNameFor = (judge: Judge, orgId: string) => judge.nameFor?.(orgId) ?? judge.name;
+
+/** Whether the judge can answer calibrated questions now (Jev); a common model or absent flag is not one. */
+export const judgeIsCalibrated = (judge: Judge, orgId: string) =>
+  judge.calibrated ?? judgeNameFor(judge, orgId) === "jev";
 
 /** The model call a judge made, as an error report tags it (`judgeCallOf`). */
 export interface JudgeCallTags {
@@ -165,6 +174,7 @@ export function createJevJudge(options: {
 }): Judge {
   return {
     name: "jev",
+    calibrated: true,
     async ask(request) {
       const vision = judgeSeesImages(request);
       const model = vision ? (options.visionModel ?? "jev-preview") : (options.model ?? "jev-latest");
@@ -268,6 +278,7 @@ export function createLlmJudge(deps: {
 }): Judge {
   return {
     name: "llm",
+    calibrated: false,
     async ask(request) {
       if (request.calibrated) throw new Error("judge: a calibrated judge is required (no Jev)");
       if (judgeSeesImages(request)) throw new Error("judge: images and boxes need Jev");
@@ -355,6 +366,9 @@ export function withJudgeFallback(
   return {
     get name() {
       return primaryOn() ? primary.name : fallback.name;
+    },
+    get calibrated() {
+      return primaryOn() ? primary.calibrated : fallback.calibrated;
     },
     nameFor(orgId) {
       return primaryOn(orgId) ? judgeNameFor(primary, orgId) : judgeNameFor(fallback, orgId);
@@ -674,6 +688,7 @@ export function createFakeJudge(
   const calls: JudgeRequest[] = [];
   return {
     name: "fake",
+    calibrated: true,
     calls,
     async ask(request) {
       calls.push(request);

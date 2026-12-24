@@ -319,6 +319,9 @@ export function standingJudge(db: Database, judge: Judge): Judge {
     get name() {
       return judge.name;
     },
+    get calibrated() {
+      return judge.calibrated;
+    },
     nameFor: (orgId) => judge.nameFor?.(orgId) ?? judge.name,
     async ask(request) {
       await assertCanWork(db, request.orgId);

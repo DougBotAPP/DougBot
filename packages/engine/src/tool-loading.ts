@@ -1,7 +1,7 @@
 import { and, type Database, desc, eq, gt, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { cutText } from "./format";
 import { tunedBar } from "./jev-tuning";
-import type { Judge } from "./judge";
+import { type Judge, judgeIsCalibrated } from "./judge";
 import { inChannelRun } from "./run-scope";
 import { replyThreadOf } from "./runs";
 import {
@@ -231,6 +231,8 @@ export async function chooseToolGroups(
   const groups = all.filter((g) => !kept.includes(g.key));
   const none = (source: ToolGroupChoice["source"]): ToolGroupChoice => ({ groups: kept, scores: {}, source, kept });
   if (groups.length === 0) return none("none");
+  // Only a calibrated Jev answers this; a common model would be asked and time out after the run already waited.
+  if (!judgeIsCalibrated(judge, input.orgId)) return none("none");
   const questions = Object.fromEntries(
     groups.map((g, i) => [
       `g${i}`,
