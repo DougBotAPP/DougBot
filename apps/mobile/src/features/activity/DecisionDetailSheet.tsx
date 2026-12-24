@@ -19,6 +19,7 @@ import { useColors, useDirectory, useOrgId, useWhen } from "../shared/hooks";
 import { useSheet } from "../shared/SheetHost";
 import { TextArea } from "../shared/TextArea";
 import { UsageLimitActions } from "../usage/people";
+import { NoticeSnooze } from "./NoticeSnooze";
 
 /**
  * Full decision detail sheet for non-approval waiting items on Android/iOS:
@@ -225,6 +226,14 @@ export function DecisionDetailSheet({
           {t("decisionsPage.detail.noDestination")}
         </Text>
       ) : null}
+      {!n.doneAt && (
+        <Button
+          variant="secondary"
+          wide
+          label={t("notifications.snooze")}
+          onPress={() => sheet.open(<NoticeSnooze item={n} />)}
+        />
+      )}
     </ScrollView>
   );
 }

@@ -6900,6 +6900,8 @@ export const enRest = {
       send: "Send",
     },
     snoozeMenu: {
+      schedule: "Set reminder",
+      scheduled: "Reminder set for {{when}}.",
       heading: "Remind me again",
       hour: "In 1 hour",
       tomorrow: "Tomorrow at 9",
