@@ -49,11 +49,13 @@ const labels = {
 export interface MeetPage {
   language?: keyof typeof labels;
   formMs?: number;
-  /** Signed in: the account's own name, no name field, and "Join now" where the room takes it without asking. */
-  account?: "asks" | "joins";
+  /** Signed in: the account's own name, no name field, "Join now", or "Switch here" when already in the call. */
+  account?: "asks" | "joins" | "switchHere";
   guestPrompt?: "beforeName" | "withName";
-  /** "signin" stays on Google's sign-in page, "through" passes by it and comes back, as a signed-in browser does. */
-  onLoad?: "blocked" | "captcha" | "signin" | "through" | "unknown";
+  /** Modal shown before the pre-join form renders (e.g. "Continue without microphone and camera"). */
+  prejoinModal?: boolean;
+  /** "signin" / "inPageSignin" / "consent" / "callError" / "through" / "unknown". */
+  onLoad?: "blocked" | "captcha" | "signin" | "inPageSignin" | "consent" | "callError" | "through" | "unknown";
   reply?: "admit" | "deny" | "noAnswer" | "blocked" | "pending";
   lobbyMs?: number;
   waitingText?: string;
@@ -64,7 +66,7 @@ export interface MeetPage {
   send?: "failOnce" | "noEcho" | "keepDraft" | "lateError" | "immediateError" | "unrelated";
   leaveMs?: number;
   dialog?: boolean;
-  joinNotice?: "beforeLobby" | "afterLobby";
+  joinNotice?: "beforeLobby" | "afterLobby" | "ptRecording";
 }
 
 // Serialized into the fixture document. Chrome runs the timers, inputs, toggles and modal itself.
@@ -201,20 +203,23 @@ function guestPage(scenario: MeetPage, label: (typeof labels)[keyof typeof label
     const dialog = document.createElement("dialog");
     dialog.setAttribute("role", "dialog");
     dialog.append(
-      scenario.joinNotice === "beforeLobby"
-        ? "Gemini is taking notes"
-        : "Meeting content will be shared with a note taker",
+      scenario.joinNotice === "ptRecording"
+        ? "Esta reunião está sendo gravada"
+        : scenario.joinNotice === "beforeLobby"
+          ? "Gemini is taking notes"
+          : "Meeting content will be shared with a note taker",
     );
+    const enterLabel = scenario.joinNotice === "ptRecording" ? "Participar agora" : "Join now";
     button("Leave", () => end("You left the meeting"), dialog).textContent = "Leave";
     button(
-      "Join now",
+      enterLabel,
       () => {
         dialog.close();
         dialog.remove();
         next();
       },
       dialog,
-    ).textContent = "Join now";
+    ).textContent = enterLabel;
     root.append(dialog);
     dialog.showModal();
   }
@@ -293,8 +298,14 @@ function guestPage(scenario: MeetPage, label: (typeof labels)[keyof typeof label
     if (scenario.account) {
       state.name = "Account";
       button("Switch account", () => state.wrongClicks.push("Switch account")).textContent = "Switch account";
-      const join = scenario.account === "joins" ? "Join now" : label.ask;
-      button(join, () => (scenario.account === "joins" ? admit() : ask())).textContent = join;
+      const join =
+        scenario.account === "switchHere" ? "Switch here" : scenario.account === "joins" ? "Join now" : label.ask;
+      const onClick = () => {
+        if (scenario.joinNotice === "ptRecording") return joinNotice(admit);
+        if (scenario.account === "joins" || scenario.account === "switchHere") return admit();
+        ask();
+      };
+      button(join, onClick).textContent = join;
       button("Other ways to join", () => state.wrongClicks.push("Other ways")).textContent = "Other ways to join";
       return;
     }
@@ -334,14 +345,38 @@ function guestPage(scenario: MeetPage, label: (typeof labels)[keyof typeof label
       return end("Verify you are human");
     case "signin":
       return location.replace("https://accounts.google.com/");
+    case "inPageSignin":
+      return end("Sign in to join this meeting");
+    case "consent":
+      return location.replace("https://consent.google.com/m");
+    case "callError":
+      return end("Check your meeting code. That meeting code doesn't work.");
     case "through":
       return location.replace("https://accounts.google.com/through");
     case "unknown":
       return end("Welcome to Meet");
     default:
       setTimeout(() => {
-        if (scenario.guestPrompt === "beforeName") guestButton(form);
-        else form();
+        const showForm = () => {
+          if (scenario.guestPrompt === "beforeName") guestButton(form);
+          else form();
+        };
+        if (scenario.prejoinModal) {
+          const modal = document.createElement("div");
+          modal.setAttribute("role", "dialog");
+          modal.append("Meet couldn't find a microphone or camera");
+          button(
+            "Continue without microphone and camera",
+            () => {
+              modal.remove();
+              showForm();
+            },
+            modal,
+          ).textContent = "Continue without microphone and camera";
+          root.append(modal);
+          return;
+        }
+        showForm();
       }, scenario.formMs ?? 0);
   }
 }

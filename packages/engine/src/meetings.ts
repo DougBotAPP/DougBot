@@ -27,7 +27,7 @@ import { actingFor } from "./audit-chain";
 import { runPerson } from "./authority";
 import { hasOrgResource, markOrgResource } from "./cache";
 import { channelHasAgent, requireChannelAccess } from "./channels";
-import { type openSecret, sealSecret } from "./crypto";
+import { openSecret, sealSecret } from "./crypto";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { openPersonAgentDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -76,19 +76,36 @@ export const MEETING_WORKER_LOST_MS = 11 * 60_000;
 export const MEETING_UNSENT_MS = 3 * 60_000;
 /** Since when each session's worker has not answered this process. */
 const workerUnreachableSince = new Map<string, number>();
+/** Cooldown before retrying a session that failed with `bot_blocked` via `meeting_join({ session_id })`. */
+const BOT_BLOCKED_RETRY_COOLDOWN_MS = 15 * 60_000;
 /** What an ending without a transcript means, for the agent that tells it: a bare code reads as "someone refused it". */
-const FAILURE_FACTS: Partial<Record<MeetingFailureReason, string>> = {
+export const MEETING_FAILURE_FACTS: Record<MeetingFailureReason, string> = {
   bot_blocked:
     "A plataforma recusou o bot sozinha, antes de o pedido aparecer para alguém na reunião: ninguém o recusou e não há nada a mudar na sala. Não mande outro agora: cada tentativa piora a próxima. O caminho que não depende da plataforma é a pessoa gravar pelo próprio navegador, sem bot na sala: em Reuniões, no botão Gravar reunião.",
+  captcha:
+    "A plataforma pediu verificação humana (CAPTCHA), e o bot nunca resolve CAPTCHAs. O caminho confiável é a pessoa usar Gravar reunião (no card da reunião ou em Reuniões) para gravar pelo próprio navegador.",
   denied: "Alguém na reunião recusou o pedido do bot para entrar.",
   lobby_timeout: "O pedido do bot ficou na sala de espera e ninguém o aceitou a tempo.",
   signin_required:
-    "A plataforma pediu login antes de deixar o bot entrar: a reunião só aceita quem tem conta, ou o login da conta do bot venceu e quem cuida do servidor precisa refazê-lo.",
+    "A plataforma pediu login antes de deixar o bot entrar: a reunião só aceita quem tem conta, ou o login da conta do bot venceu e quem cuida do servidor precisa refazê-lo. Enquanto isso, a pessoa pode usar Gravar reunião (no card ou em Reuniões).",
   chat_closed:
-    "O chat da reunião está fechado para o bot. Ele avisa ali que está anotando e, sem esse aviso, não grava: saiu.",
+    "O chat da reunião está fechado para o bot. Ele avisa ali que está anotando e, sem esse aviso, não grava: saiu. A pessoa pode usar Gravar reunião (no card ou em Reuniões).",
   notice_unconfirmed:
-    "O bot entrou, mas o aviso de que está anotando não apareceu no chat, e sem esse aviso ele não grava: saiu.",
+    "O bot entrou, mas o aviso de que está anotando não apareceu no chat, e sem esse aviso ele não grava: saiu. A pessoa pode tentar de novo ou usar Gravar reunião (no card ou em Reuniões).",
+  chat_lost:
+    "O chat da reunião deixou de ficar legível durante a chamada; sem conseguir ler o comando de parada, o bot saiu por segurança.",
+  platform_changed:
+    "A página da plataforma de reunião não apresentou a tela esperada ou redirecionou durante a entrada do bot. O caminho imediato que não depende da plataforma é a pessoa usar Gravar reunião (no card da reunião ou em Reuniões), que grava direto do navegador dela sem bot na sala.",
+  media_unreachable:
+    "O dispositivo de áudio do anotador não ficou disponível no servidor. Enquanto isso, a pessoa pode usar Gravar reunião (no card ou em Reuniões).",
+  egress_lost:
+    "A conexão de saída configurada para o bot caiu. Tente novamente pelo anotador se a pessoa pedir, ou oriente a usar Gravar reunião.",
+  network:
+    "Houve erro ou queda de rede ao acessar a reunião. Se a pessoa pedir para tentar de novo, use o anotador novamente ou oriente a usar Gravar reunião.",
+  bridge_lost:
+    "O servidor perdeu comunicação com a ponte do anotador. Tente novamente pelo anotador se a pessoa pedir, ou oriente a usar Gravar reunião.",
   worker_lost: "O serviço do bot caiu ou parou de responder no meio da reunião.",
+  limit: "A sessão atingiu o limite de duração ou de capacidade do anotador.",
 };
 export const MEETING_DEFAULT_DISPLAY_NAME = "DougBot Notes";
 const MEETING_URL_AAD = (orgId: string, sessionId: string) => `meeting-url|${orgId}|${sessionId}`;
@@ -1336,9 +1353,18 @@ async function finalizeMeetingSession(
       .set({ durationSeconds })
       .where(and(eq(schema.meetingUsage.orgId, session.orgId), eq(schema.meetingUsage.sessionId, session.id)));
 
+    const isCapture = updated.platform === CAPTURE_PLATFORM;
+    const fact = failureReason ? MEETING_FAILURE_FACTS[failureReason] : "";
+    const retryHint =
+      !isCapture && failureReason !== "bot_blocked" && failureReason !== "denied"
+        ? ` Se a pessoa pedir para tentar de novo, chame meeting_join com session_id "${updated.id}".`
+        : "";
+    const noBrowserFallback = isCapture
+      ? ""
+      : " Nunca entre na reunião pelo seu navegador, pelo navegador da pessoa ou por script (isso entraria e escreveria no chat com a conta dela).";
     const noticeText = shouldWriteMinutes
       ? buildMapReduceMinutesPrompt(updated, segments, updated.transcriptArtifactId)
-      : `${updated.platform === CAPTURE_PLATFORM ? "A gravação pelo navegador" : "A sessão do bot na reunião"} "${updated.title || updated.urlLabel}" encerrou sem transcrição (${finalState}${failureReason ? `: ${failureReason}` : ""}).${failureReason ? ` ${FAILURE_FACTS[failureReason] ?? ""}`.trimEnd() : ""} Informe em uma linha curta na conversa o motivo do encerramento.`;
+      : `${isCapture ? "A gravação pelo navegador" : "A sessão do bot na reunião"} "${updated.title || updated.urlLabel}" (sessão ${updated.id}) encerrou sem transcrição (${finalState}${failureReason ? `: ${failureReason}` : ""}).${fact ? ` ${fact}` : ""} Informe em uma linha curta na conversa o motivo do encerramento${isCapture ? "" : " e oriente a pessoa a usar o botão Gravar reunião no card ou em Reuniões como alternativa sem bot"}.${retryHint}${noBrowserFallback}`;
 
     const noticeDelivery = await deliverNotice(tx, {
       orgId: updated.orgId,
@@ -1836,17 +1862,21 @@ function meetingJoinTool(deps: MeetingDeps, pastedHashes: Set<string>): ToolDefi
   return {
     name: MEETING_JOIN_TOOL,
     description:
-      "Join an external Google Meet or Microsoft Teams call as a visible listen-only note-taker (`DougBot Notes`). Announces itself in the call chat with `notes stop` before capturing audio, streams live transcript segments to this conversation's card, and publishes structured minutes plus the full transcript to the Drive when finished. Only use when a person asks you to join a meeting.",
+      "Join an external Google Meet or Microsoft Teams call as a visible listen-only note-taker (`DougBot Notes`). This is the ONLY way for an agent to enter a live meeting — NEVER open or join a meeting link in your browser or the person's browser as a fallback. Announces itself in the call chat with `notes stop` before capturing audio, streams live transcript segments to this conversation's card, and publishes structured minutes plus the full transcript to the Drive when finished. To retry a recent failed or ended bot session in this conversation when the person asks to rejoin without re-pasting the URL, pass `session_id`. Only use when a person asks you to join a meeting.",
     scope: "",
     // Always asks via `asksByChoice` (even on "Nunca perguntar") unless the person directly pasted a meeting link in the trigger message.
     sensitive: pastedHashes.size === 0,
     inputSchema: {
       type: "object",
-      required: ["url"],
       properties: {
         url: {
           type: "string",
           description: "The HTTPS Google Meet (meet.google.com/xxx-xxxx-xxx) or Microsoft Teams meeting URL.",
+        },
+        session_id: {
+          type: "string",
+          description:
+            "Optional ID of a recent failed or ended meeting bot session in this conversation to retry using its original link.",
         },
         title: { type: "string", description: "Short meeting title if known (<= 120 chars)." },
       },
@@ -1854,7 +1884,8 @@ function meetingJoinTool(deps: MeetingDeps, pastedHashes: Set<string>): ToolDefi
     },
     describe(input) {
       const parsed = parseMeetingUrl(str(input.url));
-      const label = parsed?.urlLabel ?? "external meeting";
+      const sessionId = str(input.session_id);
+      const label = parsed?.urlLabel ?? (sessionId ? `previous session ${sessionId.slice(0, 8)}` : "external meeting");
       const title = str(input.title);
       return {
         title: `Join meeting ${title ? `"${title}" (${label})` : label}`,
@@ -1866,10 +1897,80 @@ function meetingJoinTool(deps: MeetingDeps, pastedHashes: Set<string>): ToolDefi
       if (!personId) {
         return { content: "A person must request joining a meeting (not an unattended routine).", isError: true };
       }
-      const parsed = parseMeetingUrl(str(input.url));
-      if (!parsed) {
+      const rawUrl = str(input.url);
+      const retrySessionId = str(input.session_id);
+      let parsed: ParsedMeetingUrl | null = null;
+      let fallbackTitle: string | null = null;
+      if (rawUrl) {
+        parsed = parseMeetingUrl(rawUrl);
+        if (!parsed) {
+          return {
+            content: "Invalid meeting URL. Provide an HTTPS Google Meet or Microsoft Teams link.",
+            isError: true,
+          };
+        }
+      } else if (retrySessionId) {
+        const [prev] = await ctx.db
+          .select()
+          .from(schema.meetingSessions)
+          .where(
+            and(
+              eq(schema.meetingSessions.orgId, ctx.orgId),
+              eq(schema.meetingSessions.id, retrySessionId),
+              eq(schema.meetingSessions.channelId, ctx.channelId),
+            ),
+          )
+          .limit(1);
+        if (!prev || prev.platform === CAPTURE_PLATFORM) {
+          return {
+            content: "No previous meeting bot session with that ID was found in this conversation.",
+            isError: true,
+          };
+        }
+        if (!MEETING_TERMINAL_STATES.has(prev.status as MeetingSessionState)) {
+          return {
+            content: `Already active in this meeting (${prev.urlLabel}, session ${prev.id}, status: ${prev.status}).`,
+            data: { meetingSessionId: prev.id, status: prev.status, deduplicated: true },
+          };
+        }
+        const nowMs = (deps.now?.() ?? new Date()).getTime();
+        const endedMs = (prev.endedAt ?? prev.updatedAt).getTime();
+        if (prev.failureReason === "bot_blocked" && nowMs - endedMs < BOT_BLOCKED_RETRY_COOLDOWN_MS) {
+          return {
+            content:
+              'That meeting was just blocked by the platform itself (bot_blocked): retrying right away makes the next attempts fail harder. Tell the person in one short line and point them to "Gravar reunião" on the meeting card or in Reuniões, which records from their own browser without a bot.',
+            isError: true,
+          };
+        }
+        try {
+          const unsealed = await openSecret(
+            deps.keyWrappers,
+            {
+              ciphertext: prev.urlCiphertext,
+              wrappedDataKey: prev.urlWrappedDataKey,
+              kekId: prev.urlKekId,
+            },
+            MEETING_URL_AAD(ctx.orgId, prev.id),
+          );
+          parsed = parseMeetingUrl(unsealed);
+        } catch {
+          return {
+            content:
+              "Could not recover the previous meeting link. Ask the person to paste the link again or use Gravar reunião.",
+            isError: true,
+          };
+        }
+        if (!parsed) {
+          return {
+            content: "The previous session link is no longer valid. Ask the person to paste the link again.",
+            isError: true,
+          };
+        }
+        fallbackTitle = prev.title || null;
+      } else {
         return {
-          content: "Invalid meeting URL. Provide an HTTPS Google Meet or Microsoft Teams link.",
+          content:
+            "Provide an HTTPS Google Meet or Microsoft Teams `url`, or `session_id` to retry a previous meeting bot session in this conversation.",
           isError: true,
         };
       }
@@ -1886,7 +1987,7 @@ function meetingJoinTool(deps: MeetingDeps, pastedHashes: Set<string>): ToolDefi
           orgId: ctx.orgId,
           userId: personId,
           meetingUrl: parsed.canonicalUrl,
-          title: str(input.title) || null,
+          title: str(input.title) || fallbackTitle,
           channelId: ctx.channelId,
           threadId: ctx.threadRootId !== ctx.triggerMessageId ? ctx.threadRootId : null,
           triggerMessageId: ctx.triggerMessageId,
