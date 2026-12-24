@@ -451,9 +451,7 @@ function SnoozeDialog({ onClose, onPick, busy }: { onClose: () => void; onPick: 
         </Field>
       </DialogBody>
       <DialogFooter>
-        <Button variant="ghost" onClick={onClose}>
-          {t("common.cancel")}
-        </Button>
+        <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button
           disabled={busy || !valid}
           onClick={() => {

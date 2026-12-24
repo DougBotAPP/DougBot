@@ -8932,8 +8932,13 @@ html:not([data-pointer]) .ac-composer__file-pick:focus-visible {
   color: var(--ink);
   font-weight: 600;
   overflow-wrap: anywhere;
-  max-height: 3lh;
+  max-height: 4.5em;
   overflow-y: auto;
+}
+@supports (top: 1lh) {
+  .ac-composer__file-order bdi {
+    max-height: 3lh;
+  }
 }
 .ac-composer__file-order output span {
   flex: none;

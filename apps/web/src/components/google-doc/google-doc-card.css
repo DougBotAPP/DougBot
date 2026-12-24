@@ -7,37 +7,25 @@
 }
 .gdoc-card {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 12px;
+  flex-direction: column;
+  gap: var(--space-2);
   width: min(100%, 460px);
-  padding: 10px 12px;
+  padding: var(--space-3);
   border-radius: 14px;
   background: var(--raised);
   box-shadow: 0 0 0 1px var(--line);
 }
+.gdoc-card__head.ac-actline {
+  align-items: center;
+}
 .gdoc-card__icon {
   display: inline-grid;
-  flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: var(--space-6);
+  height: var(--space-6);
   border-radius: 8px;
   color: #1a73e8;
   background: color-mix(in srgb, #1a73e8 12%, transparent);
-}
-.gdoc-card__text {
-  display: flex;
-  flex: 1 1 180px;
-  flex-direction: column;
-  min-width: 0;
-  color: var(--ink);
-  font-size: 14px;
-  line-height: 1.35;
-}
-.gdoc-card__text > span {
-  color: var(--ink2);
-  font-size: 12.5px;
 }
 .gdoc-card__icon[data-kind="spreadsheets"] {
   color: #188038;
@@ -119,6 +107,7 @@
   display: inline-grid;
   flex: none;
   place-items: center;
+  padding: 0;
   width: 22px;
   height: 22px;
   border: 0;
