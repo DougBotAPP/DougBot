@@ -1114,6 +1114,8 @@
       "agent_question_other": "{{names}} soruyor",
       "issue_assigned_one": "Size bir görev var",
       "issue_assigned_other": "Size görevler var",
+      "task_reminder_one": "Göreviniz yaklaşıyor",
+      "task_reminder_other": "Görevleriniz yaklaşıyor",
       "kanban_assigned_one": "Size atanmış bir kart",
       "kanban_assigned_other": "Size atanmış kartlar",
       "issue_comment_one": "{{names}} bir göreve yorum yaptı",
@@ -1213,9 +1215,7 @@
       "computer_no_chrome_one": "Bir bilgisayarın Google Chrome'a ihtiyacı var. google.com/chrome adresinden indirin",
       "computer_no_chrome_other": "Bilgisayarların Google Chrome'a ihtiyacı var. google.com/chrome adresinden indirin",
       "app_created_one": "Bir yapay zeka uygulaması sizin için bir şeyler oluşturdu",
-      "app_created_other": "Bir yapay zeka uygulaması sizin için bir şeyler oluşturdu",
-      "task_reminder_one": "Göreviniz yaklaşıyor",
-      "task_reminder_other": "Görevleriniz yaklaşıyor"
+      "app_created_other": "Bir yapay zeka uygulaması sizin için bir şeyler oluşturdu"
     },
     "markRead": "Okundu olarak işaretle",
     "markUnread": "Okunmadı olarak işaretle",
@@ -1633,10 +1633,12 @@
     "more": "Daha fazla göster",
     "you": "Sen",
     "anyone": "Herkes",
+    "anyChat": "Tüm konuşmalar",
     "filter": {
       "type": "Tür",
       "people": "Kişiler",
-      "modified": "Değiştirilme"
+      "modified": "Değiştirilme",
+      "chat": "Konuşma"
     },
     "when": {
       "any": "Her zaman",
@@ -1652,10 +1654,6 @@
     },
     "suggested": "Önerilenler",
     "list": "Dosyalar",
-    "folder_one": "{{count}} dosyalı sohbet",
-    "folder_other": "{{count}} dosyalı sohbet",
-    "moreFolders_one": "{{count}} sohbet daha",
-    "moreFolders_other": "{{count}} sohbet daha",
     "menu": "{{name}} için seçenekler",
     "more2": "Diğer seçenekler",
     "open": "Aç",
