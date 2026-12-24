@@ -8144,30 +8144,43 @@ html:not([data-pointer]) .msg-quote:focus-visible {
   gap: 6px;
 }
 .stop-run {
+  --stop-size: var(--control-h-sm);
+  position: relative;
   display: inline-grid;
   place-items: center;
-  width: var(--control-h-sm);
-  height: var(--control-h-sm);
+  width: var(--stop-size);
+  height: var(--stop-size);
   padding: 0;
   border: 0;
-  border-radius: var(--control-r-sm);
-  background: transparent;
-  color: var(--muted);
+  border-radius: 999px;
+  background: var(--dg-pill, var(--vd-pill, var(--raised)));
+  box-shadow: var(--dg-edge, inset 0 0 0 1px var(--line));
+  color: var(--danger, #b42318);
   cursor: pointer;
   transition:
-    background-color 0.15s var(--out),
-    color 0.15s var(--out);
+    background 0.15s var(--out),
+    transform 0.15s var(--out),
+    opacity 0.15s var(--out);
+}
+/* The touch target is 44px even when the visual circle is smaller (the working line keeps its low height). */
+.stop-run::before {
+  content: "";
+  position: absolute;
+  inset: calc((var(--stop-size) - var(--touch-target, 44px)) / 2);
 }
 .stop-run:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-  color: var(--danger);
+  background: var(--dg-pill-hover, var(--vd-chosen, var(--raised)));
+}
+.stop-run:active:not(:disabled) {
+  transform: scale(0.96);
 }
 html:not([data-pointer]) .stop-run:focus-visible {
   outline: none;
-  box-shadow: var(--field-ring);
+  box-shadow: var(--focus-ring);
 }
 .stop-run:disabled {
-  cursor: default;
+  cursor: progress;
+  opacity: 0.72;
 }
 .ac-typing__sep {
   width: 1px;
@@ -8255,6 +8268,7 @@ html:not([data-pointer]) .run-continue:focus-visible {
 .ac-typing__browser.ac-btn,
 .ac-typing__menu.ac-btn,
 .ac-typing .stop-run {
+  --stop-size: 24px;
   flex: none;
   width: 24px;
   height: 24px;
@@ -14799,6 +14813,7 @@ html:not([data-pointer]) button.ac-typing__step:focus-visible {
   content: "· ";
 }
 .run-tail .stop-run {
+  --stop-size: 24px;
   width: 24px;
   height: 24px;
   margin-block: -4px;

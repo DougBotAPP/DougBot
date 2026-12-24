@@ -614,6 +614,11 @@ export function LineStop({
     // No sheet to ask with (its host isn't mounted): the line's word stops what it says it stops.
     if (!shown) for (const r of live) stopNow(r);
   };
+  const circle = {
+    backgroundColor: c.raised,
+    borderColor: c.line,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+  };
   if (place === "word") {
     const stopping = runs.some((r) => r.stopping);
     return (
@@ -621,7 +626,12 @@ export function LineStop({
         {rule ? <View style={[styles.sep, { backgroundColor: c.line }]} /> : null}
         {stopping && live.length === 0 ? (
           <View style={styles.stopping} accessible accessibilityLabel={t("run.stopping")}>
-            <ActivityIndicator size="small" color={c.muted} />
+            <View style={[styles.stop, circle, { opacity: 0.72, marginRight: 0 }]}>
+              <PixelStop size={11} color={c.danger} moving={false} />
+            </View>
+            <Text variant="caption" tone="muted">
+              {t("run.stopping")}
+            </Text>
           </View>
         ) : (
           <Pressable
@@ -631,19 +641,10 @@ export function LineStop({
             }}
             accessibilityRole="button"
             accessibilityLabel={choice ? t("run.stop") : live.map((r) => `${t("run.stop")} · ${nameOf(r)}`).join(", ")}
-            // A 16-point word in a 28-point pill: 14 above and below makes the 44 a finger needs.
-            hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
-            style={({ pressed }) => pressed && styles.pressed}
+            hitSlop={10}
+            style={({ pressed }) => [styles.stop, circle, pressed && styles.pressed]}
           >
-            {({ pressed }) => (
-              <Text
-                variant="caption"
-                maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                style={[styles.ink, { color: pressed ? c.danger : c.ink }]}
-              >
-                {t("run.stop")}
-              </Text>
-            )}
+            {({ pressed }) => <PixelStop size={11} color={c.danger} moving={!pressed} />}
           </Pressable>
         )}
       </>
@@ -661,9 +662,9 @@ export function LineStop({
           accessibilityRole="button"
           accessibilityLabel={t("run.stop")}
           hitSlop={10}
-          style={({ pressed }) => [shape, pressed && { backgroundColor: `${c.danger}1F` }]}
+          style={({ pressed }) => [shape, circle, pressed && styles.pressed]}
         >
-          {({ pressed }) => <PixelStop size={11} color={pressed ? c.danger : c.muted} />}
+          {({ pressed }) => <PixelStop size={11} color={c.danger} moving={!pressed} />}
         </Pressable>
       </>
     );
@@ -675,15 +676,21 @@ export function LineStop({
         r.stopping ? (
           <View
             key={r.runId}
-            style={inRow ? styles.rowStop : styles.stopping}
+            style={inRow ? [styles.rowStop, circle, { opacity: 0.72 }] : styles.stopping}
             accessible
             accessibilityLabel={t("run.stopping")}
           >
-            <ActivityIndicator size="small" color={c.muted} />
-            {inRow ? null : (
-              <Text variant="caption" tone="muted">
-                {t("run.stopping")}
-              </Text>
+            {inRow ? (
+              <PixelStop size={11} color={c.danger} moving={false} />
+            ) : (
+              <>
+                <View style={[styles.stop, circle, { opacity: 0.72, marginRight: 0 }]}>
+                  <PixelStop size={11} color={c.danger} moving={false} />
+                </View>
+                <Text variant="caption" tone="muted">
+                  {t("run.stopping")}
+                </Text>
+              </>
             )}
           </View>
         ) : (
@@ -693,9 +700,9 @@ export function LineStop({
             accessibilityRole="button"
             accessibilityLabel={`${t("run.stop")} · ${nameOf(r)}`}
             hitSlop={10}
-            style={({ pressed }) => [shape, pressed && { backgroundColor: `${c.danger}1F` }]}
+            style={({ pressed }) => [shape, circle, pressed && styles.pressed]}
           >
-            {({ pressed }) => <PixelStop size={11} color={pressed ? c.danger : c.muted} />}
+            {({ pressed }) => <PixelStop size={11} color={c.danger} moving={!pressed} />}
           </Pressable>
         ),
       )}

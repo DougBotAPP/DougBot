@@ -44,6 +44,7 @@ import { TaskStepsBlock } from "@/components/ToolCalls";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { useExpired } from "./RequestCard";
+import { ComposerStopContext, StopControl } from "./StopRun";
 
 export { SeenMessagesContext };
 
@@ -202,6 +203,7 @@ function AnchorWorkLine({
         ?.some((x) => (x.meta?.workUpdate as { id?: unknown } | undefined)?.id === work.id),
     );
   const { t, stop, ctx } = useWorkActions(work, hasUpdateReplies);
+  const composerStopsRunId = useContext(ComposerStopContext);
   const openTask = useOpenTask(work);
   const view = workChatLine(t, work, ctx);
   const over = workIsOver(work);
@@ -245,15 +247,14 @@ function AnchorWorkLine({
               {t("threads.line.replies", { count: replyCount })}
             </button>
           )}
-          {view.stop && (
-            <button
-              type="button"
-              className="work-chat-line__act work-chat-line__act--danger"
-              disabled={stop.isPending}
-              onClick={() => stop.mutate(view.stop?.runId as string)}
-            >
-              {t("work.stop")}
-            </button>
+          {view.stop && view.stop.runId !== composerStopsRunId && (
+            <StopControl
+              stopping={stop.isPending}
+              label={t("work.stop")}
+              stoppingLabel={t("run.stopping")}
+              onStop={() => stop.mutate(view.stop?.runId as string)}
+              place="work-line"
+            />
           )}
           {view.result && (
             <button
@@ -337,10 +338,17 @@ function ActiveWorkStripRow({
 }) {
   const actions = useWorkActions(work);
   const { t, stop, ctx } = actions;
+  const composerStopsRunId = useContext(ComposerStopContext);
   const openTask = useOpenTask(work);
   if (ctx.calm) {
     return (
-      <CompactWorkRow work={work} actions={actions} onJump={onJump} openTask={openTask}>
+      <CompactWorkRow
+        work={work}
+        actions={actions}
+        onJump={onJump}
+        openTask={openTask}
+        composerStopsRunId={composerStopsRunId}
+      >
         {extraCount > 0 && (
           <button type="button" className="active-work-strip__act" aria-expanded={expanded} onClick={onToggle}>
             +{extraCount}
@@ -371,15 +379,14 @@ function ActiveWorkStripRow({
             {view.task.label}
           </button>
         )}
-        {view.stop && (
-          <button
-            type="button"
-            className="active-work-strip__act active-work-strip__act--danger"
-            disabled={stop.isPending}
-            onClick={() => stop.mutate(view.stop?.runId as string)}
-          >
-            {t("work.stop")}
-          </button>
+        {view.stop && view.stop.runId !== composerStopsRunId && (
+          <StopControl
+            stopping={stop.isPending}
+            label={t("work.stop")}
+            stoppingLabel={t("run.stopping")}
+            onStop={() => stop.mutate(view.stop?.runId as string)}
+            place="work-strip"
+          />
         )}
         {extraCount > 0 && (
           <button type="button" className="active-work-strip__act" aria-expanded={expanded} onClick={onToggle}>
@@ -396,12 +403,14 @@ function CompactWorkRow({
   actions,
   onJump,
   openTask,
+  composerStopsRunId,
   children,
 }: {
   work: WorkView;
   actions: ReturnType<typeof useWorkActions>;
   onJump?: (messageId: string) => void;
   openTask: () => void;
+  composerStopsRunId?: string;
   children: React.ReactNode;
 }) {
   const { t, stop, ctx, org, agent } = actions;
@@ -444,18 +453,14 @@ function CompactWorkRow({
         </button>
       </Tip>
       {children}
-      {stopId && (
-        <Tip tip={t("taskManager.actions.stopTask")} look="ac-msg__tip" button>
-          <button
-            type="button"
-            className="active-work-strip__act calm-work__stop"
-            aria-label={`${t("taskManager.actions.stopTask")}: ${view.title}`}
-            disabled={stop.isPending}
-            onClick={() => stop.mutate(stopId)}
-          >
-            <Icon name="stop" size={18} />
-          </button>
-        </Tip>
+      {stopId && stopId !== composerStopsRunId && (
+        <StopControl
+          stopping={stop.isPending}
+          label={`${t("taskManager.actions.stopTask")}: ${view.title}`}
+          stoppingLabel={t("run.stopping")}
+          onStop={() => stop.mutate(stopId)}
+          place="work-strip"
+        />
       )}
       {open && (
         <Dialog

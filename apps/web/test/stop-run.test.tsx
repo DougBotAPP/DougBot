@@ -3,15 +3,19 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import { join } from "node:path";
 import type { LiveRun } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import type { TFunction } from "i18next";
+import { useState } from "react";
 import { HOVER_OPEN_MS } from "@/components/ProfileCard";
 import { runContext } from "@/components/StopRun";
+import { CalmTyping } from "@/components/WorkingLine";
 import { createI18n } from "@/i18n";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, type seedState } from "./fake-api";
-import { headerSearchBox, renderApp, screen, settle } from "./render";
+import { declarations, topLevel } from "./built-css";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
+import { headerSearchBox, renderApp, renderPage, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -249,5 +253,161 @@ describe("Parar is immediate", () => {
     expect(runContext(t, { ...base, work: [call("run_code", true)] }, 2 * 60_000)).toBe("rodando código há 2 min");
     expect(runContext(t, { ...base, status: "running" }, 1000)).toBe("escrevendo a resposta");
     expect(runContext(t, base, 10_000)).toBe("pensando há menos de 1 min");
+  });
+});
+
+describe("one Stop per run: the line never duplicates the composer's (doug-0226 follow-up)", () => {
+  const calm = (configure?: (s: ReturnType<typeof seedState>) => void) => {
+    const state = seedState();
+    state.me!.organizations[0]!.showActivity = false;
+    configure?.(state);
+    return openWithState(state);
+  };
+  const openWithState = async (
+    state: ReturnType<typeof seedState>,
+    path = `/org/${ORG_ID}/c/${ENG_ID}?thread=null`,
+  ) => {
+    const r = await renderApp(path, { api: createFakeApi(state) });
+    await settle(5);
+    const socket = r.sockets.last();
+    await act(async () => socket.open());
+    await settle(2);
+    const channelId = state.messages[0]?.channelId ?? ENG_ID;
+    const ev = (event: Record<string, unknown>) =>
+      act(async () =>
+        socket.push({ type: "event", channelId, event: { channelId, ...(event as Record<string, unknown>) } }),
+      );
+    return { state, ev };
+  };
+
+  test("calm working line hides its Stop when the composer shows the same run; a draft keeps the composer's Stop", async () => {
+    const { state, ev } = await calm();
+    await ev({ type: "agent.run", ...ids, status: "running" });
+    await settle(4);
+    expect(document.querySelector(".calm-typing")).not.toBeNull();
+    expect(document.querySelector(".calm-typing button.stop-run")).toBeNull();
+    const composerStop = document.querySelector(".ac-composer__stop") as HTMLButtonElement | null;
+    expect(composerStop).not.toBeNull();
+    const box = screen().getByRole("combobox", { name: /Mensagem para/ });
+    await act(async () => fireEvent.change(box, { target: { value: "segue o plano" } }));
+    await settle(2);
+    // With text the send button is Send, and the composer's dedicated Stop stays beside it (never the line's duplicate).
+    expect(document.querySelector(".ac-composer__stop")).not.toBeNull();
+    expect(document.querySelector(".calm-typing button.stop-run")).toBeNull();
+    await act(async () => fireEvent.click(document.querySelector(".ac-composer__stop") as HTMLElement));
+    await settle(2);
+    expect(cancels(state)).toHaveLength(1);
+  });
+
+  test("two agents at once: composer and line each keep a visible Stop for their own run", async () => {
+    const { state, ev } = await calm();
+    await ev({
+      type: "agent.run",
+      runId: "r-ada",
+      agentId: ADA_ID,
+      threadId: null,
+      status: "running",
+      startedAt: new Date(Date.now() - 5000).toISOString(),
+    });
+    await settle(2);
+    await ev({
+      type: "agent.run",
+      runId: "r-atlas",
+      agentId: ATLAS_ID,
+      threadId: null,
+      status: "running",
+      startedAt: new Date().toISOString(),
+    });
+    await settle(4);
+    const lineStop = document.querySelector(".calm-typing button.stop-run") as HTMLElement | null;
+    const composerStop = document.querySelector(".ac-composer__stop") as HTMLElement | null;
+    expect(lineStop).not.toBeNull();
+    expect(composerStop).not.toBeNull();
+    await act(async () => fireEvent.click(lineStop as HTMLElement));
+    await settle(2);
+    const first = state.calls.filter((c) => c.method === "agents.cancelRun").map((c) => c.args[1]);
+    expect(first).toHaveLength(1);
+    await act(async () => fireEvent.click(composerStop as HTMLElement));
+    await settle(2);
+    const both = state.calls.filter((c) => c.method === "agents.cancelRun").map((c) => c.args[1]);
+    expect(new Set(both)).toEqual(new Set(["r-ada", "r-atlas"]));
+  });
+
+  test("thread view: the run keeps a Stop (composer or line), never none and never duplicated", async () => {
+    const state = seedState();
+    state.me!.organizations[0]!.showActivity = false;
+    const { ev } = await openWithState(state, `/org/${ORG_ID}/c/${ENG_ID}?thread=m-1`);
+    await ev({ type: "agent.run", runId: "r-thread", agentId: ADA_ID, threadId: "m-1", status: "running" });
+    await settle(4);
+    const stops = document.querySelectorAll(".ac-composer__stop, .calm-typing button.stop-run, .stop-run");
+    expect(stops.length).toBeGreaterThanOrEqual(1);
+    // The composer's Stop and a line Stop for the same run never both show.
+    if (document.querySelector(".ac-composer__stop")) {
+      expect(document.querySelectorAll(".calm-typing button.stop-run")).toHaveLength(0);
+    }
+  });
+
+  test("without a composer Stop, the line keeps the only Stop and shows Parando… while stopping", async () => {
+    let stops = 0;
+    function Probe() {
+      const [stopping, setStopping] = useState(false);
+      const run = {
+        runId: "r-line",
+        agentId: ADA_ID,
+        channelId: ENG_ID,
+        threadId: null,
+        status: "running",
+        startedAt: Date.now(),
+        stopping,
+      } as unknown as LiveRun;
+      const onStop = () => {
+        stops++;
+        setStopping(true);
+      };
+      return (
+        <CalmTyping
+          agentId={ADA_ID}
+          label="Ada está trabalhando"
+          liveRun={run}
+          now={Date.now()}
+          run={run}
+          onStop={onStop}
+        />
+      );
+    }
+    await renderPage(<Probe />, { api: createFakeApi(seedState()), org: true });
+    await settle(2);
+    const stop = document.querySelector(".calm-typing button.stop-run") as HTMLButtonElement;
+    expect(stop).not.toBeNull();
+    expect(stop.getAttribute("aria-label")).toBe("Parar");
+    await act(async () => fireEvent.click(stop));
+    expect(stops).toBe(1);
+    await settle(2);
+    const pending = document.querySelector(".calm-typing button.stop-run") as HTMLButtonElement;
+    expect(pending.disabled).toBe(true);
+    expect(pending.getAttribute("aria-label")).toBe("Parando…");
+    expect(pending.getAttribute("data-stopping")).toBe("true");
+  });
+
+  test("Stop is a gray glass circle with the red square and a 44px touch target", async () => {
+    const ROOT = join(import.meta.dir, "../../..");
+    const css = topLevel(
+      (
+        await Promise.all([
+          Bun.file(join(ROOT, "apps/web/src/layout.css")).text(),
+          Bun.file(join(ROOT, "apps/web/src/components/reply-card.css")).text(),
+        ])
+      ).join("\n"),
+    );
+    const last = (selector: string, property: string) =>
+      declarations(css, selector)
+        .filter(([p]) => p === property)
+        .at(-1)?.[1];
+    expect(last(".stop-run", "border-radius")).toBe("999px");
+    expect(last(".stop-run", "background")).toBe("var(--dg-pill, var(--vd-pill, var(--raised)))");
+    expect(last(".stop-run", "color")).toBe("var(--danger, #b42318)");
+    expect(last(".stop-run::before", "inset")).toBe("calc((var(--stop-size) - var(--touch-target, 44px)) / 2)");
+    expect(last(".calm-typing .stop-run", "--stop-size")).toBe("20px");
+    expect(last(".ac-typing .stop-run", "--stop-size")).toBe("24px");
   });
 });

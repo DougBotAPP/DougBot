@@ -4,9 +4,10 @@ import { activityVerb, toolActivity } from "@dougbot/client/lib/activity";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { playSound } from "@dougbot/client/lib/sounds";
-import { PixelStop, Spinner } from "@dougbot/ui";
+import { PixelStop } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
+import { createContext } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
@@ -17,6 +18,9 @@ import { useLiveSlice, useLiveStore } from "@/realtime/context";
 /** Still working (thinking, writing or running a tool), not stopped yet. */
 export const isStoppable = (r: LiveRun) =>
   !r.provisional && (r.status === "thinking" || r.status === "queued" || r.status === "running");
+
+/** The run whose stop the conversation's composer already shows (null/undefined: the composer has no stop here). */
+export const ComposerStopContext = createContext<string | undefined>(undefined);
 
 /** What decides who may stop (or continue) a run: its agent and the message that started it. */
 type RunOwner = Pick<LiveRun, "agentId" | "channelId"> & {
@@ -132,26 +136,61 @@ export function runContext(t: TFunction, run: LiveRun, now = Date.now()) {
  * click stops right away; it spins with "Parando…" until the server says so.
  * The chat stops from its composer too; this one sits on a run's row and bar.
  */
-export function StopButton({ run, onStop }: { run: LiveRun; onStop: (r: LiveRun) => void; place?: string }) {
-  const { t } = useTranslation();
+export function StopControl({
+  stopping = false,
+  label,
+  stoppingLabel,
+  title,
+  onStop,
+  place,
+}: {
+  stopping?: boolean;
+  label: string;
+  stoppingLabel?: string;
+  title?: string;
+  onStop: () => void;
+  place?: string;
+}) {
   return (
-    <span className="stop-run-wrap">
+    <span className="stop-run-wrap" data-place={place}>
       <button
         type="button"
         className="stop-run"
-        title={t("run.stopHint")}
-        aria-label={run.stopping ? t("run.stopping") : t("run.stop")}
-        disabled={run.stopping}
-        data-stopping={run.stopping || undefined}
-        onClick={() => onStop(run)}
+        title={title ?? label}
+        aria-label={stopping ? (stoppingLabel ?? label) : label}
+        disabled={stopping}
+        data-stopping={stopping || undefined}
+        onClick={onStop}
       >
-        {run.stopping ? <Spinner size={14} /> : <PixelStop size={12} />}
+        <PixelStop size={13} animated={!stopping} dim={stopping} />
       </button>
-      {run.stopping && (
+      {stopping && stoppingLabel && (
         <span className="stop-run__label small muted" aria-hidden="true">
-          {t("run.stopping")}
+          {stoppingLabel}
         </span>
       )}
     </span>
+  );
+}
+
+export function StopButton({
+  run,
+  onStop,
+  place = "calm",
+}: {
+  run: LiveRun;
+  onStop: (r: LiveRun) => void;
+  place?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <StopControl
+      stopping={Boolean(run.stopping)}
+      label={t("run.stop")}
+      stoppingLabel={t("run.stopping")}
+      title={t("run.stopHint")}
+      onStop={() => onStop(run)}
+      place={place}
+    />
   );
 }

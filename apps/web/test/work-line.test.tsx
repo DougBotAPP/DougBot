@@ -412,7 +412,7 @@ describe("completed background work clears from ActiveWorkStrip even when anchor
 
   test("clicking Stop on an already-finished work (409) silently refreshes and clears the strip without an error toast", async () => {
     const doneView = calmAnchorWork({ status: "done", state: null, finishedAt: new Date().toISOString() });
-    const { api } = await openCalmWithOlderAnchor({ serverAnchor: doneView });
+    const { api } = await openCalmWithOlderAnchor({ activeRuns: [], serverAnchor: doneView });
     api.agents.cancelRun = async () => {
       throw new ApiError(409, "run_finished", "Run already finished");
     };

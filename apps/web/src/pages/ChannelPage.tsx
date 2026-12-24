@@ -470,7 +470,7 @@ import { AlertRefLine } from "@/components/RoutineAlertCard";
 import { SidePanel } from "@/components/SidePanel";
 import { ActivitySky, ChannelWelcome, chartColorOf, colorOf } from "@/components/Sky";
 import type { SlashEphemeralState } from "@/components/SlashCommandCard";
-import { isStoppable, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
+import { ComposerStopContext, isStoppable, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
 import { StrategyCards } from "@/components/StrategyCards";
 import { SeenMessagesContext } from "@/components/seen-messages-context";
 import { ToLatest } from "@/components/ToLatest";
@@ -1203,6 +1203,17 @@ function ChannelView({
         .filter((r) => isStoppable(r) && mayStop(r))
         .at(-1)
     : undefined;
+  /** The run the composer really stops here (it hides the duplicate Stop on working/activity lines for that same run). */
+  const composerStopRunId =
+    stopTarget &&
+    !adjustThreadId &&
+    !org.deletion &&
+    !chrome?.composerReplacement &&
+    isMember &&
+    channel.can?.post !== false &&
+    !chrome?.locked
+      ? stopTarget.runId
+      : undefined;
   // "Ir para" from another conversation's results: they stay open here.
   const headerSearch = useHeaderSearch();
   useEffect(() => {
@@ -3941,7 +3952,7 @@ function ChannelView({
           onClose: closeFromPane,
         }
       : undefined;
-  return (
+  const viewTree = (
     <SecondaryReadyContext.Provider value={secondaryReady}>
       {reviewId && <ProposalDialog asks={pendingAsks} id={reviewId} select={setReviewId} />}
       {prints.current && <PrintReview key={prints.current.id} request={prints.current} />}
@@ -4259,7 +4270,7 @@ function ChannelView({
                               onSeeAsk={seeAsk}
                               waiting={waitingHere}
                               onSeeWaiting={seeWaiting}
-                              stoppable={stopTarget?.runId}
+                              stoppable={composerStopRunId}
                               consultBlocks={consultGroups.nearEnd}
                               member={isMember}
                               inlineSlot={inlineSlot}
@@ -4824,6 +4835,7 @@ function ChannelView({
       </PushAskContext.Provider>
     </SecondaryReadyContext.Provider>
   );
+  return <ComposerStopContext.Provider value={composerStopRunId}>{viewTree}</ComposerStopContext.Provider>;
 }
 
 /** Rows right after a thread marker or a closed thread's line keep their own header. */
@@ -6135,6 +6147,7 @@ function ActivityBar({
   member,
   inlineSlot,
   named = true,
+  stoppable,
   onSeePane,
 }: {
   channelId: string;
@@ -6156,7 +6169,7 @@ function ActivityBar({
   waiting: WaitingItem[];
   /** "Ver" on that count: goes to the oldest one. */
   onSeeWaiting: (item: WaitingItem) => void;
-  /** The run the viewer may stop (the pill shows its stop). */
+  /** The run whose stop the composer already shows: the quiet line doesn't draw a duplicate stop for that same run. */
   stoppable?: string;
   /** Runs whose questions a block near the end shows (`ConsultGroup`): the line doesn't say them again. */
   consultBlocks: ReadonlySet<string>;
@@ -6535,7 +6548,7 @@ function ActivityBar({
                   label={t("channel.writing")}
                   liveRun={working[0]}
                   now={now}
-                  {...(working[0] && isStoppable(working[0]) && canStop(working[0])
+                  {...(working[0] && isStoppable(working[0]) && canStop(working[0]) && working[0].runId !== stoppable
                     ? { run: working[0], onStop: stopRun }
                     : {})}
                 />
