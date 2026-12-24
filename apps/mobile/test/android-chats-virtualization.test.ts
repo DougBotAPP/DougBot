@@ -211,7 +211,9 @@ describe("Android's virtualized Conversas", () => {
     expect(rowCase).not.toContain("key={");
     expect(rowCase).not.toContain("<SwipeRow");
     // The top bar and the foot are beside what the glass blurs, never inside it.
-    expect(chats).toMatch(/<\/BlurTargetView>[\s\S]*<TabTop y=\{scrollY\} paused=\{!focused\} room=\{reconnect\.room\} \/>/);
+    expect(chats).toMatch(
+      /<\/BlurTargetView>[\s\S]*<TabTop y=\{scrollY\} paused=\{!focused\} room=\{reconnect\.room\} \/>/,
+    );
     // The row reads the limits itself only when not handed them.
     const row = src("features/chats/ConversationRowView.tsx");
     expect(row).toContain("aiLimitsProp === undefined");
