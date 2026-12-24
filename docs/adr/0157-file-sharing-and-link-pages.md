@@ -151,3 +151,21 @@ and one shared with everyone becomes its conversation's alone.
 for its maker; the Drive lists a file not shared with everyone in its private section (`isPrivateArtifact`), and
 Copiar link of one only its maker sees opens the dialog (`onlyItsConversation`). The operator's access explanation
 says `owner` for a Drive file's maker and `workspace` only for one shared with everyone.
+
+## Addendum (2026-12-24, this instance's own): agents give the file's own link
+
+An agent saved four files in the Drive and, in the words of its reply, linked them on Google Drive with their ids here.
+Google Drive wasn't even connected: the tools gave it the id and no address, so it made one up. The links opened
+nothing and sent internal ids to another company.
+
+- Every tool that saves, uploads, exports or shares a file ends its answer with the file's link (`fileReach`,
+  `fileLinkLine` in `message-links.ts`), at the server's own address (`PUBLIC_URL`). `list_artifacts` says the form
+  once, over the list, since thirty whole links would cost more than the list. The prompt says to link a file only by
+  the address a tool gave (not in a CLI session's trimmed prompt, which is at its weight limit).
+- What the model writes anyway is put right in code (`withOwnFileLinks` in `file-links.ts`), in every message an agent
+  posts and every routine's report: an address on Google's file sites holding the id of a file of this workspace
+  becomes that file's link. Google's ids are never uuids, so a real Google link never matches. While the reply is still
+  being written live, the address shows as the model wrote it.
+- A link opens nothing more than before: whoever can't see the file still can't (§1), and gets §3's pill or §4's page.
+- Text an agent sends out by another tool (an email, a connected app) is not rewritten: there the link in the tools'
+  answers and the prompt's line are what holds.

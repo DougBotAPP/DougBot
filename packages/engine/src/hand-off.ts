@@ -7,6 +7,7 @@ import { routineBriefOfRun } from "./background";
 import { sameSentence } from "./context/items";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { houseAwayMark } from "./doug-team/protected";
+import { withOwnFileLinks } from "./file-links";
 import { cutText, stringsOf } from "./format";
 import { hiddenHostsOf, mergeHiddenHosts } from "./hidden-instructions";
 import type { Judge } from "./judge";
@@ -633,7 +634,7 @@ export async function deliverRoutineReport(
 ): Promise<{ message: Message; runs: AgentRun[]; added?: true } | null> {
   const { run, brief } = input;
   // Its final text delivered for it (`auto_report`) never went through the Tool Gateway: no credential in it.
-  const text = maskCredentials(input.text);
+  const text = await withOwnFileLinks(tx, run.orgId, maskCredentials(input.text));
   const [open] = await tx
     .update(routineRuns)
     .set({ status: "reported", summary: text.slice(0, 4000), code: input.code ?? null })
