@@ -1880,7 +1880,6 @@ export const isBrainSpeed = (v: unknown): v is BrainSpeed =>
 
 /** Idle retention profile for persistent CLI sessions (`docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md` §3). */
 export type BrainIdleTier = "default" | "coding";
-export const BRAIN_IDLE_TIERS: readonly BrainIdleTier[] = ["default", "coding"];
 export const isBrainIdleTier = (v: unknown): v is BrainIdleTier => v === "default" || v === "coding";
 export const brainIdleTierOf = (v: unknown): BrainIdleTier => (v === "coding" ? "coding" : "default");
 
@@ -2235,6 +2234,12 @@ export const CHROMIUM_NEEDED =
 /** What a runner's update or install says on this computer without its browser (`CHROME_NEEDED`, `CHROMIUM_NEEDED`). */
 export const browserNeeded = (platform: string = process.platform, arch: string = process.arch) =>
   usesChromium(platform, arch) ? CHROMIUM_NEEDED : CHROME_NEEDED;
+
+/**
+ * What a runner answers a read of a browser that isn't running. The server knows it by these words (runners of every
+ * version say them), so they never change.
+ */
+export const BROWSER_NOT_OPEN = "The browser isn't open: open a page first";
 
 /**
  * What the agent is told, in plain words, when the computer's Google Chrome fails it (a `browser_unavailable` error,
@@ -4397,10 +4402,11 @@ export interface MachineReplies {
   /** What landed at the path: its bytes and SHA-256 (hex). */
   pull: { size: number; sha256: string };
   /**
-   * `keypair`: public key, and `sites` from a runner that keeps a `site` target out of its commands; `deliver`/
-   * `activate`: size; an older activation may be superseded.
+   * `keypair`: public key, `sites` from a runner that keeps a `site` target out of its commands, and `keepsMs` from
+   * one that says how long it keeps the key of a request nobody answers (an older one: an hour); `deliver`/`activate`:
+   * size; an older activation may be superseded.
    */
-  secret: { publicKey?: string; sites?: boolean; size?: number; superseded?: boolean };
+  secret: { publicKey?: string; sites?: boolean; keepsMs?: number; size?: number; superseded?: boolean };
   /**
    * `begin`: what the person needs (`url`; Claude Code: `publicKey`; Codex: `userCode`);
    * `status`: `state` and, when done, `account`; `list`: `accounts`; `code`, `cancel`, `remove`: `{}`.
@@ -5900,11 +5906,6 @@ export function parseServerFrame(raw: string): ServerFrame | null {
   }
   if (!SERVER_FRAME_TYPES.includes(f.type)) return null;
   return f as ServerFrame;
-}
-
-/** A pairing code as people type it: 8 letters/digits, dash optional, any case. */
-export function normalizePairingCode(code: string) {
-  return code.replace(/[\s-]/g, "").toUpperCase();
 }
 
 /**

@@ -581,7 +581,8 @@ describe("engine integration for research budget and synthesis reservation", () 
     const steps = await f.db
       .select()
       .from(schema.agentRunSteps)
-      .where(eq(schema.agentRunSteps.runId, run?.id ?? ""));
+      .where(eq(schema.agentRunSteps.runId, run?.id ?? ""))
+      .orderBy(schema.agentRunSteps.seq);
     const budgetSteps = steps.flatMap((s) => {
       const rb = (s.data as { researchBudget?: { action?: string; reason?: string } }).researchBudget;
       return rb ? [rb] : [];

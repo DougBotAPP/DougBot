@@ -5,8 +5,8 @@ import {
   SCROLL_TEST_LIMITS,
   scrollTestResults,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Artifacts"];
 
@@ -53,6 +53,7 @@ const ScrollTestAnswer = z
  */
 export function scrollTestRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const makerDeps = () => {
     const artifacts = deps.extras?.artifacts;
@@ -67,16 +68,13 @@ export function scrollTestRoutes(deps: AppDeps) {
   const FileParams = OrgParams.extend({ artifactId: z.uuid() });
   const TestParams = OrgParams.extend({ testId: z.uuid() });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/scroll-tests",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/artifacts/{artifactId}/scroll-tests",
+    {
       summary: "Your scroll tests of a file",
       request: { params: FileParams },
       responses: { 200: json(z.object({ tests: z.array(ScrollTest) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const tests = await listScrollTests(makerDeps(), c.get("user").id, orgId, artifactId);
@@ -84,12 +82,9 @@ export function scrollTestRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/scroll-tests",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/scroll-tests",
+    {
       summary: "Make a scroll test link",
       description:
         "A link that shows this picture or video in a feed and asks whoever opens it what they remember and understood. Nothing is sent: the person shares the link. The respondents never see `offer` or the conversation.",
@@ -109,7 +104,7 @@ export function scrollTestRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ test: ScrollTest })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -118,19 +113,16 @@ export function scrollTestRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/scroll-tests/{testId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/scroll-tests/{testId}",
+    {
       summary: "A scroll test's results",
       request: { params: TestParams },
       responses: {
         200: json(z.object({ test: ScrollTest, answers: z.array(ScrollTestAnswer) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, testId } = c.req.valid("param");
       const result = await scrollTestResults(makerDeps(), c.get("user").id, orgId, testId);
@@ -138,17 +130,14 @@ export function scrollTestRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/scroll-tests/{testId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/scroll-tests/{testId}",
+    {
       summary: "Revoke a scroll test link",
       description: "The link opens nothing from now on. Its answers stay.",
       request: { params: TestParams },
       responses: { 200: json(z.object({ test: ScrollTest })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, testId } = c.req.valid("param");
       const test = await revokeScrollTest(makerDeps(), c.get("user").id, orgId, testId);

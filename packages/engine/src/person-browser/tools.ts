@@ -1,4 +1,4 @@
-import type { PubSub } from "@dougbot/adapters";
+import { firstWords, type PubSub, type SpeechEngine, speechEnginesFor } from "@dougbot/adapters";
 import { and, eq, isNull, schema } from "@dougbot/db";
 import { getAgentCached } from "../agents";
 import { ACCESS_COLUMNS, canTalkTo, type Speaker, speakerFor } from "../audience";
@@ -7,6 +7,7 @@ import { BROWSER_SCOPE } from "../browser/types";
 import { interactivePerson } from "../desktop/personal-control";
 import { createLookScreen, hiddenData, hiddenResult, screenPageText } from "../hidden-instructions";
 import type { Judge } from "../judge";
+import { mediaRefType } from "../media-generation";
 import { personBehindCall } from "../requester";
 import {
   createLookMemory,
@@ -24,6 +25,7 @@ import {
 } from "../screen";
 import { createReadDeliveries, readAsDelta } from "../screen/read-delivery";
 import type { JsonSchema } from "../tools/json-schema";
+import { listingMessage } from "../tools/listing-memo";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { contactForPlan, type VaultDeps } from "../vault";
 import type { Navigator } from "../web-task";
@@ -33,6 +35,7 @@ import {
   PERSON_BROWSER_DISCONNECTED_TEXT,
   TAB_ACT_MS,
   TAB_ASK_MS,
+  TAB_LISTEN_MS,
   TAB_LOOK_MS,
   type TabCall,
   type TabDevtools,
@@ -58,7 +61,15 @@ export interface PersonBrowserDeps {
    * does a whole task in the person's tab, offered while the navigator answers for the workspace. Absent: not offered.
    */
   navigator?: Navigator | null;
+  /** The server's speech engines, in order: `person_browser_listen` is offered while one hears for the workspace. */
+  speech?: () => SpeechEngine[];
 }
+
+/** Recordings heard in one call, at most, and how much of each one's words the agent reads. */
+const LISTEN_MAX = 12;
+const LISTEN_CHARS = 20_000;
+/** An engine hears alone this long before the next starts beside it. */
+const LISTEN_ALONE_MS = 30_000;
 
 const TASK_MAX = 2000;
 
@@ -161,6 +172,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         key: string;
         handOver: (message: string) => Promise<Extract<TabReply, { ok: true }>>;
         openSessions: (sessions: OpenSession[]) => Promise<Extract<TabReply, { ok: true }>>;
+        listen: (ref: string) => Promise<Extract<TabReply, { ok: true }>>;
         devtools: (filter: string | undefined, bodies: boolean) => Promise<Extract<TabReply, { ok: true }>>;
       }
     | { ok: false; text: string }
@@ -211,6 +223,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       key: `${ctx.orgId}:${person}:${ctx.agentId}:${link.linkId}`,
       handOver: (message) => call({ agent: who, op: "handoff", message }, TAB_ACT_MS),
       openSessions: (sessions) => call({ agent: who, op: "open_sessions", sessions }, TAB_ACT_MS),
+      listen: (ref) => call({ agent: who, op: "listen", ref }, TAB_LISTEN_MS),
       devtools: (filter, bodies) =>
         call({ agent: who, op: "devtools", ...(filter ? { filter } : {}), bodies }, TAB_LOOK_MS),
       link: {
@@ -471,6 +484,93 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
     },
   };
 
+  /** One recording's words, or why there are none. */
+  async function wordsOf(ctx: ToolContext, engines: SpeechEngine[], sound: { data: string; type: string }) {
+    const audio = new Uint8Array(Buffer.from(sound.data, "base64"));
+    const declared = sound.type.split(";")[0]?.trim().toLowerCase() ?? "";
+    const type = mediaRefType(audio, declared);
+    if (!type || type.kind === "image") return "(not heard: this isn't a recording)";
+    const contentType = type.contentType.replace(/^video\//, "audio/");
+    try {
+      const words = await firstWords(
+        engines,
+        { audio, contentType, language: null, terms: [], orgId: ctx.orgId },
+        LISTEN_ALONE_MS,
+      );
+      if (!words) return "(not heard: the speech service refused it)";
+      if (!words.text) return "(no words could be made out)";
+      return words.text.length > LISTEN_CHARS ? `${words.text.slice(0, LISTEN_CHARS)} [cut here]` : words.text;
+    } catch {
+      return "(not heard: the speech service failed just now, try this one again)";
+    }
+  }
+
+  const listenTool: ToolDefinition = {
+    name: "person_browser_listen",
+    description: `Hears voice messages and audio on the page in the person's own browser and gives you their words: a WhatsApp Web, Telegram or Instagram voice message, an audio player. Read the page first (person_browser_read) and give the numbers of the play buttons ("Play voice message") or of the \`audio\` elements, all in one call, in the page's order. Nothing plays aloud and the other side isn't shown the message as listened to. Asked to hear, transcribe or sum up audio on the page, use this right away: never ask the person to forward, download or type out what you can hear here. At most ${LISTEN_MAX} at a time.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        targets: {
+          type: "array",
+          minItems: 1,
+          maxItems: LISTEN_MAX,
+          items: { type: "string", maxLength: 16 },
+          description: "The numbers of the play buttons from the page (`e36`, `e38`).",
+        },
+      },
+      required: ["targets"],
+      additionalProperties: false,
+    },
+    scope: BROWSER_SCOPE,
+    readsOutside: true,
+    execute: async (input, ctx) => {
+      const targets = (Array.isArray(input.targets) ? input.targets : []).map((t) => String(t).trim());
+      if (targets.length === 0 || targets.length > LISTEN_MAX || targets.some((t) => !/^@?e\d+$/.test(t))) {
+        return {
+          content: `Give in \`targets\` 1 to ${LISTEN_MAX} numbers from the page (\`e36\`): read it first.`,
+          isError: true,
+        };
+      }
+      const engines = await speechEnginesFor(deps.speech?.() ?? [], ctx.orgId);
+      if (engines.length === 0) {
+        return { content: "This server has no speech-to-text set up, so nothing can be heard here.", isError: true };
+      }
+      const linked = await linkFor(ctx);
+      if (!linked.ok) return { content: linked.text, isError: true };
+      // One at a time on the page, each one's words made out while the next is fetched.
+      const heard: { target: string; ok: boolean; words: Promise<string> }[] = [];
+      for (const target of targets) {
+        try {
+          const { sound } = await linked.listen(target);
+          if (!sound) throw new Error("the panel sent no sound");
+          heard.push({ target, ok: true, words: wordsOf(ctx, engines, sound) });
+        } catch (error) {
+          const why = error instanceof Error ? error.message : String(error);
+          // A panel from before this tool answers every one the same.
+          if (/didn't understand the call/.test(why)) {
+            return {
+              content:
+                "The person's DougBot extension is older than this and can't hear the page yet. Tell them to update it (chrome://extensions, Update) and open the panel again; meanwhile an audio file dropped in this conversation is heard.",
+              isError: true,
+            };
+          }
+          heard.push({ target, ok: false, words: Promise.resolve(`(not heard: ${why})`) });
+          // Stopped, closed or gone quiet: the rest would only wait for the same.
+          if (error instanceof TabLinkError) break;
+        }
+      }
+      const lines = await Promise.all(heard.map(async (h, i) => `${i + 1}. [${h.target}] ${await h.words}`));
+      const read = screenPageText(null, lines.join("\n"));
+      const got = heard.filter((h) => h.ok).length;
+      return {
+        content: `Heard ${got} of ${targets.length}, in order:\n${wrapPage(read.text)}`,
+        ...(got === 0 ? { isError: true } : {}),
+        data: { personBrowser: true, ...hiddenData([read.report]) },
+      };
+    },
+  };
+
   const definitions: ToolDefinition[] = [
     {
       name: "person_browser_read",
@@ -630,6 +730,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       },
     },
     openSessionsTool,
+    listenTool,
     {
       name: "person_browser_do",
       description: `Does steps in the person's own browser in one go (open, fill, click, wait), checking each one. ${WHOSE} An \`open\` step navigates the tab beside their panel, the one they are looking at. Name each target in words or by its number; give \`expect\` on steps whose result matters. Each step waits for the page to settle and the answer says what changed. A form that asks for a name, company, tax id, email, phone or address: look in vault_list (kind "contact") first, fill it with one \`fill_contact\` step, and ask the person only for what it says is missing.`,
@@ -668,9 +769,9 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       // Only on "Doug Automático", the panel's default: a model the person picked there drives with its own steps.
       const task =
         link.driver !== "agent" && navigator && (await navigator.ready(ctx.orgId).catch(() => false)) ? [taskTool] : [];
-      const offers = (await mayOpenSessions(ctx).catch(() => false))
-        ? definitions
-        : definitions.filter((t) => t !== openSessionsTool);
+      const sessions = await mayOpenSessions(ctx).catch(() => false);
+      const hears = (await speechEnginesFor(deps.speech?.() ?? [], ctx.orgId).catch(() => [])).length > 0;
+      const offers = definitions.filter((t) => (t !== openSessionsTool || sessions) && (t !== listenTool || hears));
       return [...task, ...offers].map((t) =>
         t.name === "person_browser_do" || t.name === "person_browser_task"
           ? { ...t, description: `${t.description} ${note}` }
@@ -710,13 +811,11 @@ export function devtoolsText(d: TabDevtools, errorsOnly: boolean): string {
  * act in each other's. A message from elsewhere (the app, a phone) takes the panel focused last.
  */
 async function runTabLink(ctx: ToolContext, person: string): Promise<TabLink | null> {
-  const [trigger] = await ctx.db
-    .select({ meta: schema.messages.meta })
-    .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, ctx.orgId), eq(schema.messages.id, ctx.triggerMessageId)))
-    .limit(1)
-    .catch(() => []);
-  const tabLink = (trigger?.meta as Record<string, unknown> | null | undefined)?.tabLink;
+  const trigger = await listingMessage(ctx.db, ctx.orgId, ctx.triggerMessageId).catch(() => null);
+  // Failure to identify the originating tab must never redirect a panel request to the focused tab.
+  if (!trigger) return null;
+  const tabLink = trigger.meta.tabLink;
+  if (tabLink !== undefined && (typeof tabLink !== "string" || !tabLink.trim())) return null;
   return tabLinkOf(ctx.db, ctx.orgId, person, Date.now(), typeof tabLink === "string" ? tabLink : undefined);
 }
 
@@ -725,20 +824,9 @@ async function runTabLink(ctx: ToolContext, person: string): Promise<TabLink | n
  * thread's root, `meta.tabLink` on the trigger), and that session wasn't opened by an agent.
  */
 async function mayOpenSessions(ctx: ToolContext): Promise<boolean> {
-  const rows = await ctx.db
-    .select({ id: schema.messages.id, meta: schema.messages.meta, threadId: schema.messages.threadId })
-    .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, ctx.orgId), eq(schema.messages.id, ctx.triggerMessageId)))
-    .limit(1);
-  const trigger = rows[0];
-  const meta = trigger?.meta as Record<string, unknown> | null | undefined;
-  if (!trigger || meta?.fromBrowser !== true || typeof meta.tabLink !== "string") return false;
-  const rootId = trigger.threadId ?? trigger.id;
-  const [root] = await ctx.db
-    .select({ meta: schema.messages.meta })
-    .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, ctx.orgId), eq(schema.messages.id, rootId)))
-    .limit(1);
-  const rootMeta = root?.meta as Record<string, unknown> | null | undefined;
-  return rootMeta?.panelSession === true && !rootMeta.openedBy;
+  const trigger = await listingMessage(ctx.db, ctx.orgId, ctx.triggerMessageId);
+  if (trigger?.meta.fromBrowser !== true || typeof trigger.meta.tabLink !== "string" || !trigger.meta.tabLink.trim())
+    return false;
+  const root = trigger.threadId ? await listingMessage(ctx.db, ctx.orgId, trigger.threadId) : trigger;
+  return root?.meta.panelSession === true && !root.meta.openedBy;
 }

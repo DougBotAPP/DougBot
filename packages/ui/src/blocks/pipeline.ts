@@ -5,6 +5,7 @@
  * and shared state, with no Node or DOM, so the server, the web and the phone read a block the same way.
  */
 
+import { clipWhole as cut } from "../clip";
 import { SHEET_RULE, sheetCopy, sheetGroup, sheetHook, sheetNote, sheetScript, sheetSlides } from "./card-sheet";
 import type { BlockPart, BlockSpec, BlockViewPart, DraftChannel, MarkedText } from "./spec";
 import { compileBlock, splitSupport, viewBlock } from "./spec";
@@ -433,7 +434,6 @@ function captionOf(copies: readonly { label: string; text: string }[]): string {
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const marked = (t: MarkedText) => `${t.before}${t.mark}${t.after}`;
-const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 const opt = (v: string | undefined | null) => (v?.trim() ? v.trim() : undefined);
 
 /** Every part a block shows now, depth first, inside rows, cards and "more" sections. */
@@ -573,6 +573,11 @@ export function compileBlockForPortalCard(
         break;
       }
       case "channel_draft": {
+        // A post can share a block with private replies. Carry neither the reply nor its heading onto the card.
+        if (!POST_CHANNELS.has(p.channel)) {
+          head = "";
+          break;
+        }
         takeTitle(p.subject);
         if (p.subject.trim()) put(`${w.subject}: ${oneLine(p.subject)}`);
         const text = p.text.trim();

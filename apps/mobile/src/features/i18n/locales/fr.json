@@ -1152,6 +1152,9 @@
       "issue_assigned_one": "Une tâche pour vous",
       "issue_assigned_many": "Des tâches pour vous",
       "issue_assigned_other": "Des tâches pour vous",
+      "task_reminder_one": "Votre tâche approche",
+      "task_reminder_many": "Vos tâches approchent",
+      "task_reminder_other": "Vos tâches approchent",
       "kanban_assigned_one": "Une carte pour vous",
       "kanban_assigned_many": "Cartes pour vous",
       "kanban_assigned_other": "Cartes pour vous",
@@ -1295,10 +1298,7 @@
       "computer_no_chrome_other": "Des ordinateurs ont besoin de Google Chrome. Téléchargez-le sur google.com/chrome",
       "app_created_one": "Une app d'IA a créé des choses pour vous",
       "app_created_many": "Une app d'IA a créé des choses pour vous",
-      "app_created_other": "Une app d'IA a créé des choses pour vous",
-      "task_reminder_one": "Votre tâche approche",
-      "task_reminder_many": "Vos tâches approchent",
-      "task_reminder_other": "Vos tâches approchent"
+      "app_created_other": "Une app d'IA a créé des choses pour vous"
     },
     "markRead": "Marquer comme lu",
     "markUnread": "Marquer comme non lu",
@@ -1538,6 +1538,18 @@
     "downloaded": "Fichier enregistré",
     "downloadedAndroid": "Enregistré dans Téléchargements",
     "downloadFailed": "Impossible de télécharger le fichier.",
+    "notKept": "Impossible d’enregistrer directement sur le téléphone",
+    "notKeptSub": "Choisissez où garder le fichier.",
+    "downloadProblem": {
+      "signIn": "Vous n’y avez plus accès. Reconnectez-vous ou demandez l’accès.",
+      "gone": "Le fichier n’est plus sur le serveur.",
+      "server": "Le serveur n’a pas pu l’envoyer. Réessayez dans un instant.",
+      "slow": "Le serveur a mis trop de temps à répondre. Réessayez.",
+      "offline": "La connexion a été interrompue. Vérifiez internet et réessayez.",
+      "space": "Le téléphone n’a plus d’espace.",
+      "sheetOpen": "Le téléphone partage encore un autre fichier. Fermez-le et réessayez.",
+      "unknown": "Le téléphone a répondu : {{detail}}"
+    },
     "pageOf": "Page {{index}} sur {{count}}",
     "savePhotos": "Enregistrer dans Photos",
     "drive": "Voir dans Fichiers",
@@ -1726,10 +1738,12 @@
     "more": "Afficher plus",
     "you": "Vous",
     "anyone": "N'importe qui",
+    "anyChat": "Toutes les conversations",
     "filter": {
       "type": "Type",
       "people": "Personnes",
-      "modified": "Modifié"
+      "modified": "Modifié",
+      "chat": "Conversation"
     },
     "when": {
       "any": "À tout moment",
@@ -1745,12 +1759,6 @@
     },
     "suggested": "Suggestions",
     "list": "Fichiers",
-    "folder_one": "conversation avec {{count}} fichier",
-    "folder_many": "conversation avec {{count}} fichiers",
-    "folder_other": "conversation avec {{count}} fichiers",
-    "moreFolders_one": "{{count}} autre conversation",
-    "moreFolders_many": "{{count}} autres conversations",
-    "moreFolders_other": "{{count}} autres conversations",
     "menu": "Options pour {{name}}",
     "more2": "Plus d'options",
     "open": "Ouvrir",

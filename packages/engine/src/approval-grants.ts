@@ -149,6 +149,16 @@ const strings = (v: unknown, max: number) =>
     ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length > 0))].slice(0, max)
     : [];
 
+/** Whether a card waits in this conversation: a bare "sim" may then be the answer to it. */
+export async function approvalWaits(db: Database, orgId: string, channelId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: approvals.id })
+    .from(approvals)
+    .where(and(eq(approvals.orgId, orgId), eq(approvals.status, "pending"), eq(approvals.channelId, channelId)))
+    .limit(1);
+  return rows.length > 0;
+}
+
 /**
  * `decide_approvals`: the person said yes or no in their own words; the agent decides the cards waiting in this
  * conversation (or the ones it names) as that person, and with `next_too` keeps the yes for the next calls of the same
@@ -211,6 +221,7 @@ export function createApprovalGrantToolSource(deps: { pubsub: PubSub; now?: () =
           channelId: approvals.channelId,
           connectionId: approvals.connectionId,
           approveAlways: approvals.approveAlways,
+          preview: approvals.preview,
         })
         .from(approvals)
         .where(
@@ -258,7 +269,8 @@ export function createApprovalGrantToolSource(deps: { pubsub: PubSub; now?: () =
       if (nextToo) {
         const seen = new Set<string>();
         for (const w of waiting) {
-          if (!decidedIds.has(w.id)) continue;
+          // A change shown before and after waits for its own card, or for a rule made on it: no yes ahead covers it.
+          if (!decidedIds.has(w.id) || w.preview) continue;
           const kind = rememberedKindOf(w.approveAlways);
           if (!kind || kind.routineId) continue;
           const key = JSON.stringify([w.agentId, w.channelId, w.connectionId, kind.tool, kind.actions]);

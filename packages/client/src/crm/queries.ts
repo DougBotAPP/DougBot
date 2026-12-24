@@ -1,5 +1,6 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useApi } from "../api/context";
+import type { QueryClient } from "@tanstack/react-query";
+import { useApiMutation, useApiQuery } from "../api/api-hooks";
+import type { ApiClient } from "../api/client";
 import type {
   CreateCrmCompanyInput,
   CreateCrmContactInput,
@@ -29,60 +30,48 @@ export function useCrmCompanies(
   query: { q?: string; archived?: boolean; limit?: number; offset?: number } = {},
   enabled = true,
 ) {
-  const api = useApi();
-  return useQuery({
-    queryKey: crmKeys.companies(orgId, query),
-    queryFn: () => api.crm.listCompanies(orgId, query),
+  return useApiQuery(crmKeys.companies(orgId, query), (api) => api.crm.listCompanies(orgId, query), {
     enabled,
     staleTime: 15_000,
   });
 }
 
 export function useCrmCompany(orgId: string, companyId: string | null | undefined) {
-  const api = useApi();
-  return useQuery({
-    queryKey: crmKeys.company(orgId, companyId ?? ""),
-    queryFn: () => api.crm.company(orgId, companyId ?? ""),
+  return useApiQuery(crmKeys.company(orgId, companyId ?? ""), (api) => api.crm.company(orgId, companyId ?? ""), {
     enabled: Boolean(companyId),
     staleTime: 15_000,
   });
 }
 
 export function useCreateCrmCompany(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (input: CreateCrmCompanyInput) => api.crm.createCompany(orgId, input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  });
+  }));
 }
 
 export function useUpdateCrmCompany(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ companyId, ...patch }: { companyId: string } & UpdateCrmCompanyInput) =>
       api.crm.updateCompany(orgId, companyId, patch),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  });
+  }));
 }
 
 export function useDeleteCrmCompany(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (companyId: string) => api.crm.removeCompany(orgId, companyId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  });
+  }));
 }
 
 export function useCrmContacts(
@@ -98,41 +87,31 @@ export function useCrmContacts(
   } = {},
   enabled = true,
 ) {
-  const api = useApi();
-  return useQuery({
-    queryKey: crmKeys.contacts(orgId, query),
-    queryFn: () => api.crm.listContacts(orgId, query),
+  return useApiQuery(crmKeys.contacts(orgId, query), (api) => api.crm.listContacts(orgId, query), {
     enabled,
     staleTime: 15_000,
   });
 }
 
 export function useCrmContact(orgId: string, contactId: string | null | undefined) {
-  const api = useApi();
-  return useQuery({
-    queryKey: crmKeys.contact(orgId, contactId ?? ""),
-    queryFn: () => api.crm.contact(orgId, contactId ?? ""),
+  return useApiQuery(crmKeys.contact(orgId, contactId ?? ""), (api) => api.crm.contact(orgId, contactId ?? ""), {
     enabled: Boolean(contactId),
     staleTime: 15_000,
   });
 }
 
 export function useCreateCrmContact(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (input: CreateCrmContactInput) => api.crm.createContact(orgId, input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  });
+  }));
 }
 
 export function useUpdateCrmContact(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ contactId, ...patch }: { contactId: string } & UpdateCrmContactInput) =>
       api.crm.updateContact(orgId, contactId, patch),
@@ -140,25 +119,21 @@ export function useUpdateCrmContact(orgId: string) {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
       void qc.invalidateQueries({ queryKey: ["org", orgId, "kanban"] });
     },
-  });
+  }));
 }
 
 export function useDeleteCrmContact(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (contactId: string) => api.crm.removeContact(orgId, contactId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  });
+  }));
 }
 
 export function useMergeCrmContacts(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ contactId, targetId }: { contactId: string; targetId: string }) =>
       api.crm.mergeContact(orgId, contactId, targetId),
@@ -166,35 +141,28 @@ export function useMergeCrmContacts(orgId: string) {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
       void qc.invalidateQueries({ queryKey: ["org", orgId, "kanban"] });
     },
-  });
+  }));
 }
 
 export function useImportCrmContactsCsv(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (input: { csv: string; dedupe?: CrmDedupeMode }) => api.crm.importContactsCsv(orgId, input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  });
+  }));
 }
 
 export function useWhatsAppCrm(orgId: string, chatId: string | null | undefined) {
-  const api = useApi();
-  return useQuery({
-    queryKey: crmKeys.whatsapp(orgId, chatId ?? ""),
-    queryFn: () => api.crm.whatsappContext(orgId, chatId ?? ""),
+  return useApiQuery(crmKeys.whatsapp(orgId, chatId ?? ""), (api) => api.crm.whatsappContext(orgId, chatId ?? ""), {
     enabled: Boolean(chatId),
     staleTime: 10_000,
   });
 }
 
 export function useLinkWhatsAppContact(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ chatId, contactId }: { chatId: string; contactId: string | null }) =>
       api.crm.linkWhatsApp(orgId, chatId, contactId),
@@ -202,5 +170,5 @@ export function useLinkWhatsAppContact(orgId: string) {
       void qc.invalidateQueries({ queryKey: crmKeys.whatsapp(orgId, chatId) });
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  });
+  }));
 }

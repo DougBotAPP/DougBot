@@ -104,6 +104,14 @@ export const sheetPlain = (text: string) =>
 export const sheetTag = (id: string) => `[Bloco: ${id}]`;
 const TAG_LINE = /^[ \t]*\[Bloco: ([0-9a-f-]{8,40})\][ \t]*$/gim;
 const TAG_SPLIT = /^[ \t]*\[Bloco: [0-9a-f-]{8,40}\][ \t]*$/im;
+/** Only a line of its own ends the work. A person may also cite the block inside a sentence. */
+export function afterSheetTag(text: string, id: string): string | undefined {
+  for (const match of text.matchAll(TAG_LINE)) {
+    if (match[1] === id) return text.slice(match.index + match[0].length).trim();
+  }
+  return undefined;
+}
+
 /** A card's words without that line, which is for the server and the agents. */
 export const withoutSheetTag = (text: string) =>
   text.includes("[Bloco:")

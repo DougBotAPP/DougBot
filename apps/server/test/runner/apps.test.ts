@@ -415,6 +415,33 @@ describe("the person's apps through agent-desktop (ADR 0258)", () => {
     expect((await identity.read("Mail", window, nativeControls(tree), new AbortController().signal)).size).toBe(0);
     identity.dispose();
   });
+  test("Windows confirms the original control again after approval, even under the same title", async () => {
+    const window = { id: "w-1", title: "Inbox" };
+    const button = {
+      role: "button",
+      name: "Send",
+      ref_id: "@s1:e1",
+      native_id: { kind: "automation_id", value: "submit" },
+      bounds: { x: 20, y: 40, width: 80, height: 20 },
+    };
+    for (const change of [
+      {},
+      { bounds: { ...button.bounds, x: 90 } },
+      { enabled: false },
+      { name: "Delete" },
+      { native_id: { ...button.native_id, value: "other" } },
+    ]) {
+      const fixture = setup({}, { platform: "win32" });
+      const data = { app: "Mail", window, snapshot_id: "s1", complete: true, tree: button };
+      fixture.setState({ reply: { ok: true, data } });
+      ok(await fixture.apps.run(dev, { command: "snapshot", args: ["--app", "Mail"] }));
+      fixture.setState({ snapshot: "s1", recheck: { ...data, tree: { ...button, ref_id: "@s1:e9", ...change } } });
+      const result = await fixture.apps.run(dev, { command: "click", args: ["@s1:e1"] });
+      const same = Object.keys(change).length === 0;
+      expect(result.ok).toBe(same);
+      expect(fixture.calls().filter((c) => c.args[0] === "click")).toHaveLength(same ? 1 : 0);
+    }
+  });
   test("the protocol carries apps.run and hello.apps", () => {
     expect(MACHINE_OPS).toContain("apps.run");
     const hello = parseRunnerFrame(
@@ -811,6 +838,20 @@ describe("the person's apps through agent-desktop (ADR 0258)", () => {
     expect(seen.AGENT_DESKTOP_HOME).toBe(path.join(t.home, "apps", dev.id));
   });
 
+  test("Windows lets the driver create a private leaf per agent and leaves existing files alone", async () => {
+    const fixture = setup({}, { platform: "win32" });
+    const legacy = path.join(fixture.home, "apps", dev.id);
+    mkdirSync(legacy, { recursive: true });
+    writeFileSync(path.join(legacy, "keep"), "unchanged");
+    for (const agent of [dev, dev, { ...dev, id: "another" }])
+      ok(await fixture.apps.run(agent, { command: "snapshot", args: ["--app", "Mail"] }));
+    const homes = fixture.calls().map((c) => c.home);
+    const leaf = path.join(legacy, "private-refs-v1");
+    expect(homes).toEqual([leaf, leaf, path.join(fixture.home, "apps", "another", "private-refs-v1")]);
+    // The fake driver does not create directories. A pre-created leaf would inherit the parent ACL.
+    expect(existsSync(leaf)).toBe(false);
+    expect(readFileSync(path.join(legacy, "keep"), "utf8")).toBe("unchanged");
+  });
   test("a ref acts only from the same agent's snapshot", async () => {
     const t = setup();
     expect(await errorCode(() => t.apps.run(dev, { command: "click", args: ["@s1abc:e1"] }))).toBe("not_allowed");

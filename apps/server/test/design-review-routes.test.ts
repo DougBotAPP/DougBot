@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
-import { createFileArtifact, sendDesignForReview } from "@dougbot/engine";
+import { createFileArtifact, inflateZipEntry, listZip, sendDesignForReview } from "@dougbot/engine";
 import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
 
 /** Design review over HTTP (docs/adr/doug-0010-design-review.md): slides, the page, notes on a slide, a saved edit. */
@@ -249,8 +249,71 @@ test("pages.zip packs every slide of a version for download with a safe filename
   const text = new TextDecoder("latin1").decode(zipBytes);
   expect(text).toContain("01.png");
   expect(text).toContain("02.png");
+  expect(listZip(zipBytes).map((f) => [f.path, inflateZipEntry(zipBytes, f)])).toEqual([
+    ["01.png", slideBytes(11)],
+    ["02.png", slideBytes(22)],
+  ]);
 
   expect((await b(`${base}/versions/0/pages.zip`)).status).toBe(400);
   const stranger = browser(t);
   expect((await stranger(`${base}/versions/1/pages.zip`)).status).toBe(401);
 });
+
+test("pages.zip sends the first slide while the next is still being read, and never ends short as if it were whole", async () => {
+  t = await createTestServer();
+  const b = browser(t);
+  await signUp(b, "ana@example.com");
+  const { orgId, channelId, agentId } = await seedOrg(b);
+  const deps = t.engine.videoReviews;
+  const actor = { type: "agent" as const, agentId, channelId, runId: null };
+  const upload = (name: string, tag: number) =>
+    createFileArtifact(deps.artifacts, actor, orgId, {
+      title: name,
+      name,
+      bytes: new Uint8Array([...PNG, tag]),
+      contentType: "image/png",
+      channelId,
+    });
+  const s1 = await upload("01.png", 11);
+  const s2 = await upload("02.png", 22);
+  const { review } = await sendDesignForReview(
+    deps,
+    { orgId, agentId, runId: crypto.randomUUID(), channelId, threadRootId: "", triggerMessageId: "" },
+    { pages: [s1.id, s2.id], title: "Carrossel" },
+  );
+  const path = `/api/app/organizations/${orgId}/video-reviews/${review.id}/versions/1/pages.zip`;
+
+  const store = await deps.artifacts.blobs.forConfig(orgId, null);
+  const get = store.get.bind(store);
+  let reads = 0;
+  let slow = Promise.withResolvers<"kept" | "lost">();
+  // The second slide's file waits, as a slow store does.
+  store.get = async (key) => {
+    if (++reads !== 2) return get(key);
+    return (await slow.promise) === "lost" ? null : get(key);
+  };
+  try {
+    const ask = async () => {
+      reads = 0;
+      slow = Promise.withResolvers();
+      const res = await Promise.race([b(path), Bun.sleep(5000).then(() => null)]);
+      if (!res?.body) throw new Error("nothing came before the last slide was read");
+      const reader = res.body.getReader();
+      const first = await reader.read();
+      expect(first.value?.slice(0, 4)).toEqual(new Uint8Array([0x50, 0x4b, 0x03, 0x04]));
+      return reader;
+    };
+    const whole = await ask();
+    slow.resolve("kept");
+    while (!(await whole.read()).done);
+    const cut = await ask();
+    slow.resolve("lost");
+    await expect(
+      (async () => {
+        while (!(await cut.read()).done);
+      })(),
+    ).rejects.toThrow("removed");
+  } finally {
+    store.get = get;
+  }
+}, 20_000);

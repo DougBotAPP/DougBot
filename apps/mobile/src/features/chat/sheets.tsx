@@ -59,6 +59,7 @@ import { TextArea } from "../shared/TextArea";
 
 import { QUICK_REACTIONS, reactionName, reactionPills } from "./logic";
 import type { MenuSymbol } from "./MessageMenu";
+import { PassageSheet } from "./PassageSheet";
 import { ReportSheet } from "./ReportSheet";
 
 // ── Long press on a message ──────────────────────────────────────────────────
@@ -76,6 +77,8 @@ export interface MessageActionsContext {
   onRemind?: ((m: Message) => void) | undefined;
   /** "Responder": the next message answers this one, in the conversation (a quote). Absent where nothing can be written. */
   onReply?: ((m: Message) => void) | undefined;
+  /** "Citar trecho": the passages picked in this message go into the field as quotes. Absent where nothing can be written. */
+  onPassage?: ((passages: string[]) => void) | undefined;
   /**
    * "Refazer com este enquadramento" (the camera's guide, ADR 0100's addendum of 2026-12-15): the camera opens with this
    * message's photo or video faded over it. Absent where nothing can be written, or the message has neither.
@@ -95,7 +98,7 @@ export interface MessageAction extends ActionItem {
  * an action that opens something else (the sheet closes; the system's menu closes itself).
  */
 export function useMessageActions(context: MessageActionsContext, close: () => void) {
-  const { message: m, canMission, inThread, thread, onMission, onRemind, onReply, onRetake } = context;
+  const { message: m, canMission, inThread, thread, onMission, onRemind, onReply, onPassage, onRetake } = context;
   const { t } = useTranslation();
   const orgId = useOrgId();
   const meId = useMeId();
@@ -180,6 +183,18 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
               close();
               onReply(m);
             },
+          },
+        ]
+      : []),
+    // The passages' sheet takes this menu's place (no close in between).
+    ...(text && onPassage
+      ? [
+          {
+            key: "passage",
+            icon: "quote" as const,
+            symbol: "text.quote" as const,
+            label: t("channel.passage.title"),
+            onPress: () => sheetHost.open(<PassageSheet body={listedText(m.body, m.meta)} onQuote={onPassage} />),
           },
         ]
       : []),

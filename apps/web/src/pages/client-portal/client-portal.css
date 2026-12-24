@@ -553,18 +553,18 @@
   align-items: stretch;
   gap: var(--space-2);
 }
-.cp-actions > .ac-btn {
-  max-width: 100%;
-  white-space: normal;
-  text-align: center;
-  height: auto;
-  min-height: var(--control-h);
-  padding-block: 8px;
+.cp-actions .cp-pinhint {
+  align-self: center;
 }
+/* Halves of one row, or one under the other where the words don't fit (320, another language). */
 .cp-actions__row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
+}
+.cp-actions__row > .ac-btn {
+  flex: 1 1 0;
+  min-width: max-content;
 }
 .cp-dock {
   position: fixed;
@@ -576,14 +576,18 @@
 .cp[data-compact] .cp-post {
   padding-bottom: 96px;
 }
+/* One more row over the decision: the video's "here", another point, the hint. */
+.cp[data-compact] .cp-post:has(.cp-actions > :nth-child(2)) {
+  padding-bottom: 152px;
+}
+.cp[data-compact] .cp-post:has(.cp-actions > :nth-child(3)) {
+  padding-bottom: 200px;
+}
 .cp-done {
   margin: 0;
   padding: var(--space-3);
   border-radius: var(--radius-lg);
   background: var(--vd-pill, var(--plate));
-}
-.cp-general {
-  align-self: center;
 }
 .cp-box {
   display: flex;
@@ -745,6 +749,8 @@
   color: var(--vd-on-accent, var(--on-action));
 }
 .cp-voice__wave {
+  min-width: 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -756,6 +762,7 @@
   background: var(--ink2, var(--ink));
 }
 .cp-voice__time {
+  flex: none;
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -1311,6 +1318,10 @@
   flex: 1;
   min-height: 0;
 }
+/* A short phone scrolls the sheet: its buttons never shrink to fit. */
+.cp-sheet__body > * {
+  flex: none;
+}
 .cp-recording {
   display: flex;
   align-items: center;
@@ -1346,12 +1357,19 @@
   border-radius: var(--radius-md);
   background: var(--vd-pill, var(--plate));
 }
-.cp-voicekept span,
+.cp-voicekept .cp-voice,
 .cp-chosen li span,
 .cp-linkchip {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.cp-voicekept {
+  padding-left: var(--space-1);
+}
+.cp-voicekept .cp-voice {
+  padding: 0;
+  background: none;
 }
 .cp-chosen {
   display: flex;

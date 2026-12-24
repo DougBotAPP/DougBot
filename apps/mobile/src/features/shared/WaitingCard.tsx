@@ -154,20 +154,6 @@ export function WaitingCard({
   );
 }
 
-/** What a waiting card's request goes through, on one quiet line as the chat's card says it: its mark, its details. */
-export function WaitingSource({ mark, text }: { mark?: ReactNode; text: string }) {
-  const c = useColors();
-  return (
-    <View style={[styles.source, { backgroundColor: c.plateSoft }]}>
-      {mark ? <View style={styles.sourceMark}>{mark}</View> : null}
-      {/* An email's address and subject: the subject is the point, so it gets a second line before "…". */}
-      <Text variant="footnote" tone="muted" numberOfLines={2} style={styles.grow}>
-        {text}
-      </Text>
-    </View>
-  );
-}
-
 /** The cut corner: square-ish bottom left, the rest round (the chat's blocks, the web's cards). */
 const RADIUS = 20;
 const CUT = 6;

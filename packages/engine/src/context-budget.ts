@@ -73,8 +73,8 @@ const blockChars = (b: ContentBlock) =>
         ? resultChars(b)
         : JSON.stringify(b.data).length;
 
-/** Input tokens of a request, estimated: characters of the system blocks, messages and tool schemas over `CHARS_PER_TOKEN`. */
-export function estimateRequestTokens(request: {
+/** Size before rounding to tokens. Compaction needs the exact excess in characters. */
+function requestChars(request: {
   system: SystemBlock[];
   messages: ModelMessage[];
   tools?: Pick<ToolSpec, "name" | "description" | "inputSchema">[];
@@ -88,7 +88,11 @@ export function estimateRequestTokens(request: {
   }
   for (const t of request.tools ?? [])
     chars += OVERHEAD_CHARS + t.name.length + t.description.length + JSON.stringify(t.inputSchema).length;
-  return Math.ceil(chars / CHARS_PER_TOKEN);
+  return chars;
+}
+
+export function estimateRequestTokens(request: Parameters<typeof requestChars>[0]): number {
+  return Math.ceil(requestChars(request) / CHARS_PER_TOKEN);
 }
 
 /**
@@ -107,6 +111,8 @@ export interface ToolResultCandidate {
   name: string;
   input: Record<string, unknown>;
   chars: number;
+  /** A result already cut for expand keeps its displayed text when its images go. */
+  keepChars?: number;
   excerpt: string;
   position: number;
 }
@@ -125,36 +131,48 @@ const lastIndexOf = (messages: ModelMessage[], match: (m: ModelMessage) => boole
  * latest message with results (the latest turn's), not removed already, and
  * long enough to be worth it.
  */
-export function removableToolResults(messages: ModelMessage[]): ToolResultCandidate[] {
+export function removableToolResults(
+  messages: ModelMessage[],
+  keepText = cutResultIds(messages),
+): ToolResultCandidate[] {
   const latest = lastIndexOf(messages, hasToolResult);
   const calls = new Map<string, { name: string; input: Record<string, unknown> }>();
-  const out: ToolResultCandidate[] = [];
+  // Compaction addresses every result by id. A repeated id could also erase the latest turn.
+  const byId = new Map<string, ToolResultCandidate | null>();
   messages.forEach((m, i) => {
     if (typeof m.content === "string") return;
     for (const b of m.content) {
       if (b.type === "tool_use") calls.set(b.id, { name: b.name, input: b.input });
-      else if (
-        b.type === "tool_result" &&
-        i < latest &&
-        resultChars(b) >= MIN_REMOVABLE_CHARS &&
-        !b.content.startsWith(REMOVED_PREFIX)
+      if (b.type !== "tool_result") continue;
+      const id = b.toolUseId;
+      const keep = keepText.has(id);
+      const chars = resultChars(b);
+      if (
+        byId.has(id) ||
+        i >= latest ||
+        chars < MIN_REMOVABLE_CHARS ||
+        b.content.startsWith(REMOVED_PREFIX) ||
+        (keep && !b.images?.length)
       ) {
-        const call = calls.get(b.toolUseId);
-        out.push({
-          toolUseId: b.toolUseId,
-          name: call?.name ?? "unknown",
-          input: call?.input ?? {},
-          chars: resultChars(b),
-          excerpt: cutText(b.content, EXCERPT_CHARS),
-          position: out.length,
-        });
+        byId.set(id, null);
+        continue;
       }
+      const call = calls.get(id);
+      byId.set(id, {
+        toolUseId: id,
+        name: call?.name ?? "unknown",
+        input: call?.input ?? {},
+        chars,
+        ...(keep ? { keepChars: b.content.length } : {}),
+        excerpt: cutText(b.content, EXCERPT_CHARS),
+        position: byId.size,
+      });
     }
   });
-  return out;
+  return [...byId.values()].filter((c) => c !== null);
 }
 
-const savedChars = (c: ToolResultCandidate) => c.chars - removedPlaceholder(c.chars).length;
+const savedChars = (c: ToolResultCandidate) => c.chars - (c.keepChars ?? removedPlaceholder(c.chars).length);
 
 /**
  * Which results to remove to save `needChars`: lowest probability first
@@ -206,8 +224,8 @@ export function compactToolResults(
 
 /** Recent whole tool steps for ordinary results. Oversized logs have a smaller tail. */
 export const KEEP_TOOL_STEPS = 4;
-/** The cut moves this many steps at a time: the history a model already cached changes once per move, not per step. */
-const TOOL_STEP_ANCHOR = 4;
+/** How many steps at a time the cut moves in a history no cache holds. */
+const COLD_STEP_ANCHOR = 4;
 /** An older result longer than this reads as its start and end, with the id `expand` reopens it by. */
 export const LONG_OLD_RESULT = 1500;
 const OLD_RESULT_HEAD = 500;
@@ -247,6 +265,12 @@ const cutStrings = (value: unknown, id: string): unknown =>
         : value;
 
 const reopensWhole = (id: string) => `expand ${id} reopens it whole]`;
+
+/**
+ * The least a cut takes out, in characters: less saves a few hundred cached tokens per turn, and an agent that still
+ * needs what went (a folder's list, a file it is changing) reads it all again at full price.
+ */
+const WORTH_CUTTING = 20_000;
 
 /** The tool results `view` (`cutOldToolSteps`) shows cut. */
 export const cutResultIds = (view: ModelMessage[]) =>
@@ -297,17 +321,32 @@ export function cutToolResultOnEntry(
   return `${cutText(content, head)}${ENTRY_CUT_MARK} ${omitted} of ${content.length} characters omitted; full result kept on this run; call expand ${id} to reopen it whole]\n${cutTextEnd(content, tail)}`;
 }
 
+/** A result's length before a compaction took it, so what the cut decided then it still decides after. */
+const REMOVED_LENGTH = new RegExp(`^${REMOVED_PREFIX.replace("[", "\\[")} (\\d+) chars`);
+const lengthBefore = (content: string) => Number(REMOVED_LENGTH.exec(content)?.[1] ?? content.length);
+
 /**
  * The view of a run's messages a model reads when it can `expand` (`tools`): tool calls and results older than the
- * last `KEEP_TOOL_STEPS` steps (to `TOOL_STEP_ANCHOR - 1` more) read cut, each with the call's id `expand` reopens
- * it whole by (`toolCallText`). Never cut: errors, answers and skills (`keptWhole`), short ones, the
- * text people and the agent wrote, images. A function of the messages alone: the same history gives the same bytes.
+ * last `KEEP_TOOL_STEPS` steps read cut, each with the call's id `expand` reopens it whole by (`toolCallText`). Never
+ * cut: errors, answers and skills (`keptWhole`), short ones, the text people and the agent wrote, images.
+ *
+ * The cut moves only when it pays (docs/adr/0043, addendum of 2026-12-23): changing an old message makes the provider
+ * read everything after it again at full price, about ten times the cached one, so it waits until what it takes out is
+ * at least as long as what has to be read again, and never less than `WORTH_CUTTING`. A short run is never cut, and a long one moves a few times. It is a
+ * function of the messages alone, decided step by step and never taken back: the same history gives the same bytes.
+ *
+ * `cold`: nothing before this was sent (a computer's session reads the conversation once, in its first message), so
+ * there is no cache to lose and the cut moves every `COLD_STEP_ANCHOR` steps.
  *
  * Results already cut once on entry (`cutToolResultsForModel`, doug-0226) are never rewritten here, so the cached
  * prefix stays the same from step to step. Call `cutToolResultsForModel` before this one so large results are marked
  * before the view looks at them.
  */
-export function cutOldToolSteps(messages: ModelMessage[], tools: readonly { name: string }[]): ModelMessage[] {
+export function cutOldToolSteps(
+  messages: ModelMessage[],
+  tools: readonly { name: string }[],
+  options: { cold?: boolean } = {},
+): ModelMessage[] {
   if (!tools.some((t) => t.name === EXPAND_TOOL)) return messages;
   const largeResultIds = new Set(
     messages.flatMap((m) =>
@@ -322,20 +361,63 @@ export function cutOldToolSteps(messages: ModelMessage[], tools: readonly { name
     m.role === "assistant" && typeof m.content !== "string" && m.content.some((b) => b.type === "tool_use") ? [i] : [],
   );
   if (steps.length <= 2) return messages;
-  // Count large payloads only. Cumulative pressure never decreases as the transcript
-  // grows. Keep moving in batches even under pressure to retain a stable prefix.
-  let largeChars = 0;
-  for (const m of messages) {
-    if (typeof m.content === "string") continue;
-    for (const block of m.content) {
-      if (block.type === "tool_result" && !block.isError && block.content.length >= 12_000) {
-        largeChars += block.content.length;
+
+  // Each step's length whole and cut, and the characters of its large results.
+  const whole: number[] = [];
+  const short: number[] = [];
+  const large: number[] = [];
+  const names = new Map<string, string>();
+  for (const [n, start] of steps.entries()) {
+    let full = 0;
+    let saved = 0;
+    let big = 0;
+    for (const m of messages.slice(start, steps[n + 1] ?? messages.length)) {
+      if (typeof m.content === "string") continue;
+      for (const b of m.content) {
+        if (b.type === "tool_use") {
+          names.set(b.id, b.name);
+          const input = JSON.stringify(b.input);
+          full += input.length;
+          if (!largeResultIds.has(b.id) && !keptWhole(b.name) && input.length > LONG_OLD_INPUT)
+            saved += input.length - JSON.stringify(cutStrings(b.input, b.id)).length;
+        } else if (b.type === "tool_result") {
+          const length = lengthBefore(b.content);
+          full += length;
+          const name = names.get(b.toolUseId);
+          if (b.isError) continue;
+          if (length >= 12_000) big += length;
+          if (!largeResultIds.has(b.toolUseId) && name !== undefined && !keptWhole(name) && length > LONG_OLD_RESULT)
+            saved += length - OLD_RESULT_HEAD - OLD_RESULT_TAIL;
+        } else if (m.role === "assistant" && b.type === "text") full += b.text.length;
       }
     }
+    whole.push(full);
+    short.push(full - saved);
+    large.push(big);
   }
-  const keep = largeChars >= 128_000 ? 2 : largeChars >= 48_000 ? 3 : KEEP_TOOL_STEPS;
-  const anchor = keep === KEEP_TOOL_STEPS ? TOOL_STEP_ANCHOR : 2;
-  const cutSteps = Math.floor(Math.max(0, steps.length - keep) / anchor) * anchor;
+  const sum = (sizes: number[], from: number, to: number) => {
+    let total = 0;
+    for (let i = from; i < to; i++) total += sizes[i] ?? 0;
+    return total;
+  };
+  let cutSteps = 0;
+  let largeChars = 0;
+  for (let n = 1; n <= steps.length; n++) {
+    largeChars += large[n - 1] ?? 0;
+    // Large payloads leave a smaller tail. Their sum never decreases as the transcript grows.
+    const keep = largeChars >= 128_000 ? 2 : largeChars >= 48_000 ? 3 : KEEP_TOOL_STEPS;
+    const to = options.cold ? Math.floor(Math.max(0, n - keep) / COLD_STEP_ANCHOR) * COLD_STEP_ANCHOR : n - keep;
+    // The first step that changes: what comes before it stays cached.
+    let from = cutSteps;
+    while (from < to && whole[from] === short[from]) from++;
+    if (from >= to) continue;
+    if (options.cold) {
+      cutSteps = to;
+      continue;
+    }
+    const readAgain = sum(short, from, to) + sum(whole, to, n);
+    if (sum(whole, from, to) - sum(short, from, to) >= Math.max(readAgain, WORTH_CUTTING)) cutSteps = to;
+  }
   if (cutSteps === 0) return messages;
   const end = steps[cutSteps] as number;
   const calls = new Map<string, { name: string; cut: boolean }>();
@@ -484,7 +566,7 @@ async function scoreToolResults(
       timeout,
     ]);
     if (answers === "timeout") return { scores: null, source: "timeout" };
-    const scores: Record<string, number> = {};
+    const scores: Record<string, number> = Object.create(null);
     judged.forEach((c, i) => {
       // Unanswered: kept, like an unscored result in `pickRemovals` (never removed ahead of one judged unneeded).
       scores[c.toolUseId] = Math.round((answers[`r${i}`]?.noul ?? 1) * 1000) / 1000;
@@ -539,18 +621,25 @@ export async function fitContextWindow(
     task?: string;
     timeoutMs?: number;
   },
-): Promise<{ messages: ModelMessage[]; removed: Set<string>; report: ContextBudgetReport } | null> {
+): Promise<{
+  messages: ModelMessage[];
+  removed: Set<string>;
+  keepText: Set<string>;
+  report: ContextBudgetReport;
+} | null> {
   const windowTokens = contextWindowWithin(input.windowTokens ?? contextWindowOf(input.model), input.limitTokens);
   const budgetTokens = contextBudgetTokens(
     windowTokens,
     input.maxOutputTokens,
     input.limitTokens ? Number.POSITIVE_INFINITY : MAX_CONTEXT_TOKENS,
   );
-  const estimatedTokens = estimateRequestTokens(input);
+  const chars = requestChars(input);
+  const estimatedTokens = Math.ceil(chars / CHARS_PER_TOKEN);
   if (estimatedTokens <= budgetTokens) return null;
-  const candidates = removableToolResults(input.messages);
+  const keepText = cutResultIds(input.messages);
+  const candidates = removableToolResults(input.messages, keepText);
   if (candidates.length === 0) return null;
-  const needChars = (estimatedTokens - budgetTokens) * CHARS_PER_TOKEN;
+  const needChars = chars - budgetTokens * CHARS_PER_TOKEN;
   let scores: Record<string, number> | null = null;
   let source: ContextBudgetReport["source"];
   if (candidates.reduce((n, c) => n + savedChars(c), 0) <= needChars) source = "all";
@@ -572,18 +661,21 @@ export async function fitContextWindow(
   const ids = pickRemovals(candidates, needChars, scores);
   const finalScores = scores;
   const removed = new Set(ids);
-  const messages = compactToolResults(input.messages, removed);
+  const messages = compactToolResults(input.messages, removed, keepText);
   const afterTokens = estimateRequestTokens({ ...input, messages });
   return {
     messages,
     removed,
+    keepText,
     report: {
       windowTokens,
       budgetTokens,
       estimatedTokens,
       afterTokens,
       removed: ids.length,
-      removedChars: candidates.filter((c) => removed.has(c.toolUseId)).reduce((n, c) => n + c.chars, 0),
+      removedChars: candidates
+        .filter((c) => removed.has(c.toolUseId))
+        .reduce((n, c) => n + c.chars - (c.keepChars ?? 0), 0),
       source,
       ...(finalScores ? { scores: Object.fromEntries(ids.map((id) => [id, finalScores[id] ?? 1])) } : {}),
       fits: afterTokens <= budgetTokens,

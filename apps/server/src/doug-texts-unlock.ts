@@ -5,6 +5,7 @@ import {
   WalletRelayError,
   WalletRelayIdentityError,
   WalletRelayUnreachableError,
+  walletRelayRetryAfterMs,
 } from "@dougbot/adapters";
 import { asc, type Database, schema } from "@dougbot/db";
 import {
@@ -29,7 +30,7 @@ export const dougTextsCounts = (texts: DougTeamTexts) => ({
 
 /** The first wait after a try the relay didn't answer; each one after is twice the one before. */
 export const DOUG_TEXTS_RETRY_MS = 15_000;
-/** The longest wait: a relay still away is asked this often, for as long as the server runs. */
+/** The longest automatic backoff. An explicit Retry-After may require a longer wait. */
 export const DOUG_TEXTS_MAX_RETRY_MS = 5 * 60_000;
 /** A person's "try again" asks at once, no oftener than this. */
 const ASK_NOW_MS = 15_000;
@@ -149,7 +150,7 @@ function failureOf(error: unknown): { cause: DougTeamTrouble; final: boolean } {
 export function unlockDougTextsThroughRelay(o: {
   /** The sealed texts: this server's file or address, or the relay's bundle (doug-0136 addendum 2026-12-06). */
   source: string | DougTextsFromRelay;
-  relay: Pick<WalletRelayClient, "request"> & Partial<Pick<WalletRelayClient, "services">>;
+  relay: Pick<WalletRelayClient, "request"> & Partial<Pick<WalletRelayClient, "services" | "registrationWaitMs">>;
   /** One of this server's workspaces, the one the relay is asked for; null while there is none. Default: the oldest. */
   org?: () => Promise<string | null>;
   token?: string;
@@ -167,6 +168,8 @@ export function unlockDougTextsThroughRelay(o: {
   let saidNoWorkspace = false;
   let over = false;
   let askedAt = 0;
+  let heldUntil = 0;
+  const heldFor = () => Math.max(0, heldUntil - Date.now(), o.relay.registrationWaitMs?.() ?? 0);
   let running: Promise<void> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let nextTryAt: Date | null = null;
@@ -203,6 +206,7 @@ export function unlockDougTextsThroughRelay(o: {
       headers: { accept: "application/octet-stream" },
     });
     if (!res.ok) {
+      heldUntil = Date.now() + walletRelayRetryAfterMs(res);
       const body = (await res.json().catch(() => null)) as { error?: { code?: unknown } } | null;
       throw new DougTextsNoKey(
         res.status,
@@ -247,6 +251,7 @@ export function unlockDougTextsThroughRelay(o: {
     const org = await orgNow();
     // Asked even while the wallet remembers the relay as away: these tries are paced here, and a person's must dial.
     const res = await o.relay.request("craft/unlock", { method: "POST", org, timeoutMs: 15_000, evenIfAway: true });
+    if (!res.ok) heldUntil = Date.now() + walletRelayRetryAfterMs(res);
     const body = (await res.json().catch(() => null)) as { key?: unknown; error?: { code?: unknown } } | null;
     const key = res.ok && typeof body?.key === "string" ? body.key.trim() : "";
     if (key) {
@@ -260,7 +265,11 @@ export function unlockDougTextsThroughRelay(o: {
     if (timer) clearTimeout(timer);
     nextTryAt = new Date(Date.now() + wait);
     setDougTeamTrouble(cause, { retry: now, nextTryAt });
-    timer = setTimeout(() => void attempt(true), wait);
+    timer = setTimeout(() => {
+      // The timer may join a manual attempt. Its failure must then arm the next timer.
+      timer = null;
+      void attempt(true);
+    }, wait);
     timer.unref?.();
   };
   /** The texts are in memory: rows made before they were kept by reference are turned into references. */
@@ -352,18 +361,21 @@ export function unlockDougTextsThroughRelay(o: {
       if (error instanceof NoWorkspaceYet) {
         // Not the relay's doing: nothing counts towards a longer wait, and the next ask goes at once.
         askedAt = 0;
-        if (!scheduled) return void setDougTeamTrouble(cause, { retry: now, nextTryAt });
+        if (!scheduled && timer) return void setDougTeamTrouble(cause, { retry: now, nextTryAt });
         if (!saidNoWorkspace) o.log.info("the Doug team opens once this server has a workspace", { cause });
         saidNoWorkspace = true;
         schedule(o.retryMs ?? DOUG_TEXTS_RETRY_MS, cause);
         return;
       }
-      if (!scheduled) {
+      const hold = heldFor();
+      if (!scheduled && timer) {
+        if (hold && nextTryAt && nextTryAt.getTime() < Date.now() + hold) return schedule(hold, cause);
         setDougTeamTrouble(cause, { retry: now, nextTryAt });
         return;
       }
       failures++;
-      const wait = dougTextsRetryDelay(failures, o.retryMs, maxRetryMs);
+      const delay = dougTextsRetryDelay(failures, o.retryMs, maxRetryMs);
+      const wait = Math.max(delay, hold);
       schedule(wait, cause);
       const standing = onKept ? "open on its kept key" : "unavailable for now";
       o.log.warn(`the Doug team is ${standing}: asking the wallet relay again`, {
@@ -372,9 +384,12 @@ export function unlockDougTextsThroughRelay(o: {
         nextTryInMs: wait,
       });
       // An outage that lasted this long is worth a report, once.
-      if (wait >= maxRetryMs && !saidLasting && !onKept) {
+      if (delay >= maxRetryMs && !saidLasting && !onKept) {
         saidLasting = true;
-        o.log.error("the Doug team is still unavailable: the wallet relay is asked every few minutes", detail);
+        o.log.error("the Doug team is still unavailable: the server will keep trying", {
+          ...detail,
+          nextTryInMs: wait,
+        });
       }
       return;
     }
@@ -389,7 +404,7 @@ export function unlockDougTextsThroughRelay(o: {
   /** A person tries again: asked now, unless it was asked a moment ago. */
   const now = async () => {
     if (running) return running;
-    if (!over && Date.now() - askedAt >= (o.askNowMs ?? ASK_NOW_MS)) await attempt(false);
+    if (!over && !heldFor() && Date.now() - askedAt >= (o.askNowMs ?? ASK_NOW_MS)) await attempt(false);
   };
   setDougTeamTrouble("opening", { retry: now });
   return { first: attempt(true), retryNow: now, stop };

@@ -10,9 +10,9 @@ import {
   setAgentMergeRepositories,
   setAgentRepositories,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { OthersQuery } from "./connectors-custom";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Agents"];
 const State = z.enum(["granted", "inherited", "denied", "off"]);
@@ -62,19 +62,17 @@ const ToolRef = z.object({ connectionId: z.uuid().nullable(), name: z.string().m
 export function accessRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const AgentParams = OrgParams.extend({ agentId: z.uuid() });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/access",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/access",
+    {
       summary: "Effective access as a tree: built-ins, then connectors, scopes and tools",
       request: { params: AgentParams, query: OthersQuery },
       responses: { 200: json(AccessTree), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const others = c.req.valid("query").others === "1";
@@ -82,12 +80,9 @@ export function accessRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/access",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/access",
+    {
       summary: "Replace an agent's access (admins; its owner may only narrow it); every change is audited",
       description:
         "Someone else's personal connection keeps what the agent holds of it unless `connectors[id]` is `false` (taken off); only its person gives it. A person's own personal connection is theirs to give, on an agent they may change. The answer's tree has others' personal connections only with `others=1`.",
@@ -108,7 +103,7 @@ export function accessRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(AccessTree), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const tree = await setAgentAccess(db, c.get("user").id, orgId, agentId, c.req.valid("json"), {
@@ -129,35 +124,29 @@ export function accessRoutes(deps: AppDeps) {
     })
     .openapi("AgentRepositories");
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/repositories",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/repositories",
+    {
       summary: "The GitHub repositories the agent may use, in order (empty = every repository)",
       request: { params: AgentParams },
       responses: { 200: json(Repositories), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json({ repositories: await getAgentRepositories(db, c.get("user").id, orgId, agentId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/repositories",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/repositories",
+    {
       summary: "Replace the agent's GitHub repositories (admins; its owner may only narrow them); audited",
       request: {
         params: AgentParams,
         body: body(z.object({ repositories: z.array(z.string().max(220)).max(MAX_AGENT_REPOSITORIES) })),
       },
       responses: { 200: json(Repositories), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const repositories = await setAgentRepositories(
@@ -180,35 +169,29 @@ export function accessRoutes(deps: AppDeps) {
     })
     .openapi("AgentMergeRepositories");
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/merge-repositories",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/merge-repositories",
+    {
       summary: "Where the agent merges without asking (Pode fazer merge sem perguntar)",
       request: { params: AgentParams },
       responses: { 200: json(MergeRepositories), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json({ repositories: await getAgentMergeRepositories(db, c.get("user").id, orgId, agentId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/merge-repositories",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/merge-repositories",
+    {
       summary: "Replace where the agent merges without asking (its owner or an admin); audited",
       request: {
         params: AgentParams,
         body: body(z.object({ repositories: z.array(z.string().max(220)).max(MAX_AGENT_REPOSITORIES) })),
       },
       responses: { 200: json(MergeRepositories), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const repositories = await setAgentMergeRepositories(
@@ -222,12 +205,9 @@ export function accessRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/access-matrix",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/access-matrix",
+    {
       summary: "Agents × tools with the effective state (admins)",
       request: { params: OrgParams },
       responses: {
@@ -240,7 +220,7 @@ export function accessRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => c.json(await accessMatrix(db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 

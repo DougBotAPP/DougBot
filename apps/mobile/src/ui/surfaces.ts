@@ -102,14 +102,6 @@ export const chosenSurface = (scheme: Scheme): Surface => (scheme === "dark" ? D
  */
 export const chosenBorder = (scheme: Scheme, radius: number): ViewStyle => surfaceStyle(chosenSurface(scheme), radius);
 
-/** The lime's wash over a chosen card, from its top left corner (the site's radial light, as a gradient). */
-export const chosenWash = (scheme: Scheme): readonly [string, string] =>
-  scheme === "dark"
-    ? ["rgba(156, 250, 5, 0.16)", "rgba(156, 250, 5, 0)"]
-    : ["rgba(124, 200, 4, 0.14)", "rgba(124, 200, 4, 0)"];
-
-/** A panel's corner: rows and figures 24, small cards 20 (the site's `--db-r-4` and up). */
-export const PANEL_RADIUS = 24;
 export const CARD_RADIUS = 20;
 
 /** The style of a surface, for a `View`: its fill and a 1 px directional specular border as its rim. */

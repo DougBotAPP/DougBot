@@ -60,6 +60,7 @@ import { DB_FONTES } from "@/brand/tokens";
 import { readValueSync, STORED, writeValue } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import {
+  CONVO_INSET,
   FILTER_MARK,
   Filters,
   GroupedRow,
@@ -110,6 +111,7 @@ import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/quer
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { useTabHeader } from "../shared/tabHeader";
+import { useReconnectRoom } from "../shell/HeaderStatusPill";
 import { searchTabShown } from "../shell/places";
 import { LendBlur, TabScreen, TabTop, TitleRow, tabHeaderHeight, tabRootEnd } from "../shell/TabScreen";
 import { useTabPlaces } from "../shell/useTabPlaces";
@@ -117,12 +119,18 @@ import { usePresenceOf } from "../status/hooks";
 import { AndroidAppUpdateNotice } from "../updates/AndroidAppUpdateNotice";
 import { useAndroidUpdateWatcher } from "../updates/useAndroidAppUpdate";
 import { ConversationRowView, UnreadPill } from "./ConversationRowView";
-import { buildChatsVirtualItems, type ChatsVirtualItem, chatsItemKey, getChatsItemType } from "./chats-list-items";
+import {
+  buildChatsVirtualItems,
+  CHATS_DIRECT_SIZE,
+  type ChatsVirtualItem,
+  chatsItemKey,
+  getChatsItemType,
+} from "./chats-list-items";
 import { DeletingNotice } from "./DeletingNotice";
 import { FirstAgentEmpty } from "./Greeting";
-import { CollapsibleSection, SeeAllRow, useCollapsedSections, useHomeCollapsed } from "./HomeSection";
+import { CollapsibleSection, HalfLine, SeeAllRow, useCollapsedSections, useHomeCollapsed } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
-import { type LabRow, labHome, splitUnreadLab, unreadSectionWords, withoutPinnedLab } from "./lab-list";
+import { type LabRow, labHalves, labHome, splitUnreadLab, unreadSectionWords, withoutPinnedLab } from "./lab-list";
 import { categoryHref, useLabMenus } from "./lab-menus";
 import {
   agentStarters,
@@ -420,13 +428,12 @@ function Home() {
   const holdActions = stableRowActions;
   const holdLabel = t("sidebarPins.pin");
   // Every visible row joins the shared mobile live-avatar budget (working agents first, capped at MOBILE_ALIVE_MAX).
-  const rowOf = (r: ConversationRow, shown: boolean, pinned: boolean, divider = false) => {
+  const rowOf = (r: ConversationRow, shown: boolean, pinned: boolean) => {
     const view = (
       <ConversationRowView
         key={r.key}
         row={r}
         live={shown}
-        divider={divider}
         agent={agentStates.get(r.key)}
         pinned={pinned}
         onHold={openRowMenu}
@@ -437,7 +444,7 @@ function Home() {
       />
     );
     // Swiped left: Fixar no topo (or Desafixar), the menu's first action, and on a channel Silenciar (or
-    // Reativar) beside it, on panes; the row stays opaque over them (the hairline and the sky never show).
+    // Reativar) beside it, on panes; the row stays opaque over them (the sky never shows).
     const pin = rowMenus.rowActionsOf(r).find((a) => a.key === "pin");
     if (!pin) return view;
     const pinPane = {
@@ -465,20 +472,30 @@ function Home() {
     );
   };
   // The lab's list (the owner's passes of 4 December 2026): one list, the unread conversations grouped on top when
-  // viewing Todas, the pinned rows, and the rest by latest message, a thin line between rows. Over it, the web's tabs
+  // viewing Todas, the pinned rows, and the rest by latest message, a thin line where one stretch ends. Over it, the web's tabs
   // as the kit's chips from the first day: Todas, Não lidas, the person's categories (held: Editar, Excluir) and the
   // round "+" that makes one, choosing its conversations as it is made (or from a conversation's long press, "Mover
   // para categoria").
   // A chip shows its first screen of conversations at once and the rest right after, and stays drawn once seen.
   const keptTabs = useKeptTabs(chosenTab);
   let room = keptTabs.includes(chosenTab) ? Number.POSITIVE_INFINITY : FIRST_ROWS;
-  const labRowsOf = (rows: readonly LabRow[], pinned: boolean, after: boolean) => {
+  const labRowsOf = (rows: readonly LabRow[], pinned: boolean) => {
     const now = rows.slice(0, room);
     room -= now.length;
-    return now.map((r, i) =>
-      rowOf(r.row, true, pinned && !(r.row.kind === "dm" && r.row.with.id === pinnedId), after || i > 0),
-    );
+    return now.map((r) => rowOf(r.row, true, pinned && !(r.row.kind === "dm" && r.row.with.id === pinnedId)));
   };
+  // The pinned, the groups, then the agents and people, a hairline between them (addendum 2026-12-24).
+  // `marked`: the pinned rows carry the pin; under "Fixadas" the head says it once for all of them.
+  const labHalvesOf = (list: { pinned: readonly LabRow[]; rest: readonly LabRow[] }, mixed: boolean, marked = true) =>
+    labHalves(list, mixed).map((half, i) => {
+      const drawn = labRowsOf(half.rows, marked && half.pinned && pins.chosen);
+      return drawn.length > 0 ? (
+        <View key={half.pinned ? "pinned" : (half.rows[0]?.row.kind ?? "rest")}>
+          {i > 0 ? <HalfLine /> : null}
+          {drawn}
+        </View>
+      ) : null;
+    });
   const unreadWords = unreadSectionWords(i18n.language);
   // Todas in parts as the person chose (the web's, docs/adr/doug-0045-simple-mode.md addendum 2026-12-18): "Fixadas",
   // then by category the person's categories, the team's sectors and "Outras conversas", or by kind Agentes, Pessoas
@@ -504,7 +521,9 @@ function Home() {
   const partIds = (parts ?? []).map((p) => p.id);
   const setAllOpen = (open: boolean) => partState.change((list) => setAllParts(list, partIds, open));
   const atWork = useMemo(() => new Set(work.map((w) => w.agentId)), [work]);
-  const partOf = (part: TodasPart<AgentGroup>) => {
+  const isOpen = (part: TodasPart<AgentGroup>) =>
+    partOpen(partState.collapsed, part.id, part.kind === "sector" ? sectorsOpen : true);
+  const partOf = (part: TodasPart<AgentGroup>, children: ReactNode) => {
     const { id, rows } = part;
     const sector = part.kind === "sector" ? part.sector : undefined;
     const title =
@@ -524,7 +543,7 @@ function Home() {
         <Icon name={PART_ICON[part.kind === "kind" ? part.of : part.kind]} />
       );
     const byDefault = sector ? sectorsOpen : true;
-    const open = partOpen(partState.collapsed, id, byDefault);
+    const open = isOpen(part);
     const sum = partSummary(rows, atWork);
     const said = [
       sum.working.length > 0 ? t("sidebarAgents.working", { count: sum.working.length }) : null,
@@ -559,7 +578,7 @@ function Home() {
             : null
         }
       >
-        {labRowsOf(rows, part.kind === "pinned" && pins.chosen, false)}
+        {children}
       </CollapsibleSection>
     );
   };
@@ -632,22 +651,29 @@ function Home() {
                 </RNText>
               </View>
             </View>
-            {labRowsOf(unreadSplit.unread, false, false)}
+            {labRowsOf(unreadSplit.unread, false)}
             {unreadSplit.pinned.length > 0 || unreadSplit.rest.length > 0 ? (
               <SectionLabel text={unreadWords.all} />
             ) : null}
-            {unreadSplit.pinned.length > 0 ? <View>{labRowsOf(unreadSplit.pinned, pins.chosen, false)}</View> : null}
-            {unreadSplit.rest.length > 0 ? (
-              <View>{labRowsOf(unreadSplit.rest, false, unreadSplit.pinned.length > 0)}</View>
-            ) : null}
+            {labHalvesOf(unreadSplit, true)}
           </View>
         ) : parts ? (
-          <>{parts.map(partOf)}</>
-        ) : (
           <>
-            {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen, false)}</View> : null}
-            {labList.rest.length > 0 ? <View>{labRowsOf(labList.rest, false, labList.pinned.length > 0)}</View> : null}
+            {parts.map((part) =>
+              partOf(
+                part,
+                isOpen(part)
+                  ? labHalvesOf(
+                      part.kind === "pinned" ? { pinned: part.rows, rest: [] } : { pinned: [], rest: part.rows },
+                      false,
+                      false,
+                    )
+                  : null,
+              ),
+            )}
           </>
+        ) : (
+          labHalvesOf(labList, !(openFolder || openSector))
         )}
         {labNothing && (openFolder || unreadOnly) ? (
           <Text variant="small" tone="faint" style={styles.folderEmpty}>
@@ -656,7 +682,11 @@ function Home() {
         ) : null}
         {/* An empty category's way to fill it, as the web's: the screen that made it. */}
         {labNothing && openFolder ? (
-          <SeeAllRow label={t("lab.folders.edit")} onPress={() => router.push(categoryHref({ id: openFolder.id }))} />
+          <SeeAllRow
+            inset={CONVO_INSET}
+            label={t("lab.folders.edit")}
+            onPress={() => router.push(categoryHref({ id: openFolder.id }))}
+          />
         ) : null}
       </>
     ) : null;
@@ -785,7 +815,7 @@ function Home() {
                 onToggle={() => {}}
                 panel
               >
-                <SkeletonList rows={4} />
+                <SkeletonList convo rows={4} />
               </CollapsibleSection>
               {/* A personal workspace's person alone in it rarely has a group conversation: no rows stand in for one. */}
               {hideGeneral ? null : (
@@ -796,7 +826,7 @@ function Home() {
                   onToggle={() => {}}
                   panel
                 >
-                  <SkeletonList rows={2} />
+                  <SkeletonList convo rows={2} />
                 </CollapsibleSection>
               )}
             </>
@@ -828,6 +858,7 @@ function Home() {
                   {s.rows.map((r, i) => row(r, i, !off))}
                   {s.more ? (
                     <SeeAllRow
+                      inset={CONVO_INSET}
                       label={seeAllLabel(s)}
                       onPress={() => openKindList(s.categoryId ? categoryListKind(s.categoryId) : (s.key as ListKind))}
                     />
@@ -850,6 +881,7 @@ function Home() {
           ) : null}
           {archived > 0 && !failed && !list.loading ? (
             <SeeAllRow
+              inset={CONVO_INSET}
               label={t("channel.archivedCount", { count: archived })}
               onPress={() => router.push("/archived-channels")}
             />
@@ -867,6 +899,8 @@ function Home() {
   const safe = useSafeAreaInsets();
   const foot = useContext(TabFoot);
   const scrollY = useSharedValue(0);
+  // The list goes down with the reconnect banner, which covers nothing of it (as `TabScreen`'s page).
+  const reconnect = useReconnectRoom();
   const listRef = useRef<LegendListRef>(null);
   // A press on the tab already on show takes the list back to the top, as the tab's page does.
   useScrollToTop(listRef as never);
@@ -894,11 +928,16 @@ function Home() {
     [scrollY, scrollCap, scrollFloor],
   );
   const searching = Boolean(query.trim());
+  const listParts =
+    parts?.map((part) => ({ id: part.id, pinned: part.kind === "pinned", open: isOpen(part), rows: part.rows })) ??
+    null;
   const virtualItems: ChatsVirtualItem[] = useMemo(
     () =>
       androidList && !searching
         ? buildChatsVirtualItems({
             unreadSplit,
+            parts: listParts,
+            halves: Boolean(openFolder || openSector),
             labList,
             sections,
             others,
@@ -916,6 +955,8 @@ function Home() {
       androidList,
       searching,
       unreadSplit,
+      listParts,
+      openSector,
       labList,
       sections,
       others,
@@ -937,11 +978,30 @@ function Home() {
     sectionTitle,
     seeAllLabel,
     openFolder,
+    parts,
+    partOf,
   });
-  virtualActionsRef.current = { toggle, categoryMenu: menus.categoryMenu, sectionTitle, seeAllLabel, openFolder };
+  virtualActionsRef.current = {
+    toggle,
+    categoryMenu: menus.categoryMenu,
+    sectionTitle,
+    seeAllLabel,
+    openFolder,
+    parts,
+    partOf,
+  };
   const listExtraData = useMemo(
-    () => ({ agentStates, collapsed, clientsHere, folders: labMenus.folders }),
-    [agentStates, collapsed, clientsHere, labMenus.folders],
+    // A part's head says who of it works and how much waits in it while closed.
+    () => ({
+      agentStates,
+      collapsed,
+      clientsHere,
+      folders: labMenus.folders,
+      parts: partState.collapsed,
+      atWork,
+      rows,
+    }),
+    [agentStates, collapsed, clientsHere, labMenus.folders, partState.collapsed, atWork, rows],
   );
   const renderVirtualItem = useCallback(
     ({ item }: LegendListRenderItemProps<ChatsVirtualItem>) => {
@@ -996,13 +1056,20 @@ function Home() {
             </CollapsibleSection>
           );
         }
+        case "part-header": {
+          const { parts: now, partOf: headOf } = virtualActionsRef.current;
+          const part = now?.find((p) => p.id === item.id);
+          // The part's head alone: its rows follow as items of their own.
+          return part ? headOf(part, null) : null;
+        }
+        case "half-line":
+          return <HalfLine />;
         case "row":
           // No key and no SwipeRow on Android recycled rows: LegendList pools native row views; long press holds Pin/Mute.
           return (
             <ConversationRowView
               row={item.row}
               live={item.live}
-              divider={item.divider}
               agent={agentStatesRef.current.get(item.row.key)}
               pinned={item.pinned}
               onHold={openRowMenu}
@@ -1018,6 +1085,7 @@ function Home() {
           if (item.kind === "section" && s)
             return (
               <SeeAllRow
+                inset={CONVO_INSET}
                 label={seeAllOf(s)}
                 onPress={() => openKindList(s.categoryId ? categoryListKind(s.categoryId) : (s.key as ListKind))}
               />
@@ -1025,12 +1093,17 @@ function Home() {
           if (item.kind === "archived")
             return (
               <SeeAllRow
+                inset={CONVO_INSET}
                 label={t("channel.archivedCount", { count: item.count ?? 0 })}
                 onPress={() => router.push("/archived-channels")}
               />
             );
           return folder ? (
-            <SeeAllRow label={t("lab.folders.edit")} onPress={() => router.push(categoryHref({ id: folder.id }))} />
+            <SeeAllRow
+              inset={CONVO_INSET}
+              label={t("lab.folders.edit")}
+              onPress={() => router.push(categoryHref({ id: folder.id }))}
+            />
           ) : null;
         }
         case "other-channel":
@@ -1179,25 +1252,27 @@ function Home() {
       <LivePause paused={!focused}>
         <ChatsRowEnvProvider org={org ?? null} orgId={orgId} dir={dir} allChannels={allChannels} aiLimits={aiLimits}>
           <SectionErrorBoundary component="ChatsList" screen="/">
-            <LegendList
-              ref={listRef}
-              data={virtualItems}
-              renderItem={renderVirtualItem}
-              keyExtractor={chatsItemKey}
-              getItemType={getChatsItemType}
-              estimatedItemSize={76}
-              drawDistance={450}
-              recycleItems
-              maintainVisibleContentPosition={false}
-              extraData={listExtraData}
-              ListHeaderComponent={androidHeader}
-              onScroll={onListScroll}
-              scrollEventThrottle={16}
-              refreshControl={androidPull.refreshControl}
-              keyboardDismissMode="on-drag"
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={listContentStyle}
-            />
+            <Animated.View style={[styles.root, reconnect.style]}>
+              <LegendList
+                ref={listRef}
+                data={virtualItems}
+                renderItem={renderVirtualItem}
+                keyExtractor={chatsItemKey}
+                getItemType={getChatsItemType}
+                estimatedItemSize={CHATS_DIRECT_SIZE}
+                drawDistance={450}
+                recycleItems
+                maintainVisibleContentPosition={false}
+                extraData={listExtraData}
+                ListHeaderComponent={androidHeader}
+                onScroll={onListScroll}
+                scrollEventThrottle={16}
+                refreshControl={androidPull.refreshControl}
+                keyboardDismissMode="on-drag"
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={listContentStyle}
+              />
+            </Animated.View>
           </SectionErrorBoundary>
         </ChatsRowEnvProvider>
       </LivePause>
@@ -1227,7 +1302,7 @@ function Home() {
             />
           </SectionErrorBoundary>
         )}
-        <TabTop y={scrollY} paused={!focused} />
+        <TabTop y={scrollY} paused={!focused} room={reconnect.room} />
         {foot?.node}
       </AndroidBlurTargetProvider>
     </View>
@@ -1237,7 +1312,7 @@ function Home() {
   return (
     <View style={styles.root}>
       <WhileOnShow orgId={orgId} />
-      {/* Under the open release notes the page rests: its loops stop (its own reconnect banner too, one is enough) and
+      {/* Under the open release notes the page rests: its loops stop and
           a screen reader stays in the notes. */}
       <LivePause paused={notesShown}>
         <View

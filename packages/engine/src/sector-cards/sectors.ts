@@ -57,6 +57,8 @@ export interface SectorInput {
   now: Date;
   /** What "arrived" means: after this. */
   since: Date;
+  /** The person turned their WhatsApp notices off: only conversations handed to a person count. */
+  whatsappQuiet?: boolean;
   calendar: CalendarReader | null;
   portal: ApprovalPortal | null;
 }
@@ -102,6 +104,7 @@ async function whatsapp(q: SectorInput): Promise<SectorCard | null> {
         ),
         gt(chats.unread, 0),
         eq(chats.ignored, false),
+        q.whatsappQuiet ? eq(chats.needsPerson, true) : undefined,
       ),
     )
     .orderBy(desc(chats.lastAt))

@@ -168,14 +168,15 @@ export const DriveRow = memo(function DriveRow({
   title: string;
   sub: string;
   label: string;
-  menuLabel: string;
+  menuLabel?: string;
   highlighted?: boolean;
   onPress: () => void;
-  onMenu: () => void;
+  /** Its three dots; without it the row only opens (a folder). */
+  onMenu?: () => void;
 }) {
   const look = useDriveLook();
   return (
-    <View style={[styles.row, highlighted && { backgroundColor: look.chipOn }]}>
+    <View style={[styles.row, !onMenu && styles.rowAlone, highlighted && { backgroundColor: look.chipOn }]}>
       <PressScale
         to={0.98}
         haptic={false}
@@ -183,12 +184,15 @@ export const DriveRow = memo(function DriveRow({
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={label}
-        style={styles.rowMain}
+        style={onMenu ? styles.rowMain : [styles.rowMain, styles.rowAloneMain]}
         contentStyle={styles.rowMainIn}
       >
         <View style={styles.rowTile}>{tile}</View>
         <View style={styles.rowText}>
-          <RNText numberOfLines={1} style={[styles.rowTitle, { color: highlighted ? look.chipOnInk : look.ink }]}>
+          <RNText
+            numberOfLines={onMenu ? 1 : undefined}
+            style={[styles.rowTitle, { color: highlighted ? look.chipOnInk : look.ink }]}
+          >
             {title}
           </RNText>
           <RNText numberOfLines={1} style={[styles.rowSub, { color: highlighted ? look.chipOnInk : look.sub }]}>
@@ -196,17 +200,19 @@ export const DriveRow = memo(function DriveRow({
           </RNText>
         </View>
       </PressScale>
-      <PressScale
-        to={0.85}
-        onPress={onMenu}
-        accessibilityRole="button"
-        accessibilityLabel={menuLabel}
-        hitSlop={4}
-        style={styles.dots}
-        contentStyle={styles.centered}
-      >
-        <DotsGlyph color={look.sub} />
-      </PressScale>
+      {onMenu ? (
+        <PressScale
+          to={0.85}
+          onPress={onMenu}
+          accessibilityRole="button"
+          accessibilityLabel={menuLabel}
+          hitSlop={4}
+          style={styles.dots}
+          contentStyle={styles.centered}
+        >
+          <DotsGlyph color={look.sub} />
+        </PressScale>
+      ) : null}
     </View>
   );
 });
@@ -284,7 +290,10 @@ export const driveText = {
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", height: 60, paddingRight: 10 },
-  rowMain: { flex: 1, minWidth: 0, height: 60 },
+  /** No menu at its end: the words stop at the page's edge, and a folder's name is said whole. */
+  rowAlone: { height: "auto", paddingRight: 16 },
+  rowAloneMain: { height: "auto", minHeight: 60, paddingVertical: 8 },
+  rowMain: { flex: 1, minWidth: 0, height: 60, justifyContent: "center" },
   rowMainIn: { flexDirection: "row", alignItems: "center", gap: 16, paddingLeft: 20 },
   centered: { alignItems: "center", justifyContent: "center" },
   rowTile: { width: 24, alignItems: "center" },

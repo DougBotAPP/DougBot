@@ -91,6 +91,7 @@ describe("one-off times", () => {
   test("the model's fields: relative minutes count from now, absolute ones are checked", () => {
     expect(momentFromFields({ status: "ok", in_minutes: 120, local_date_time: "" }, sp, now)).toEqual({
       localDateTime: "2026-10-15T14:00",
+      at: new Date("2026-10-15T17:00:00Z"),
     });
     expect(momentFromFields({ status: "ok", in_minutes: 0, local_date_time: "2026-10-16T09:00" }, sp, now)).toEqual({
       localDateTime: "2026-10-16T09:00",

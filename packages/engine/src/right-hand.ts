@@ -333,13 +333,6 @@ export async function soleReader(db: Executor, channelId: string, agentId?: stri
 export const readsAlone = async (db: Executor, channelId: string, person: string, agentId?: string) =>
   (await soleReader(db, channelId, agentId)) === person;
 
-/** The right hand anywhere but a person's own DM with it: what only reads or writes for that person stays out. */
-export async function rightHandAway(
-  ctx: Pick<ToolContext, "orgId" | "agentId" | "channelId" | "runId" | "triggerMessageId"> & { db: Executor },
-) {
-  return (await isRightHandId(ctx.db, ctx.orgId, ctx.agentId)) && !(await rightHandReader(ctx));
-}
-
 /** `rightHandAway` for a caller that holds only the run's id (the Vault): a run that is gone reads as away. */
 export async function rightHandAwayRun(db: Executor, run: { orgId: string; agentId: string; runId: string }) {
   if (!(await isRightHandId(db, run.orgId, run.agentId))) return false;

@@ -130,7 +130,7 @@ describe("wiring", () => {
     expect(scene).toContain("<Animated.ScrollView");
     expect(scene).not.toContain("<TabTop");
     const chrome = tab.slice(tab.indexOf("const chrome = ("), tab.indexOf("if (gpuBlur)"));
-    expect(chrome).toContain("<TabTop y={y} paused={!focused} />");
+    expect(chrome).toContain("<TabTop y={y} paused={!focused} room={reconnect.room} />");
     expect(chrome).toContain("{foot?.node}");
     expect(tab).toContain('solid={Platform.OS === "ios" ? reducedTransparency : false}');
     expect(tab).toContain("export function useTabScroll()");

@@ -10,13 +10,16 @@ export const GOOGLE_GMAIL_COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail
 export const GOOGLE_GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 
 const CONSUMER_GOOGLE_DOMAINS = new Set(["gmail.com", "googlemail.com"]);
-const RATE_LIMIT_REASONS = new Set([
+export const RATE_LIMIT_REASONS: ReadonlySet<string> = new Set([
   "rateLimitExceeded",
   "userRateLimitExceeded",
   "quotaExceeded",
   "dailyLimitExceeded",
 ]);
-const SCOPE_REASONS = new Set(["insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"]);
+export const SCOPE_REASONS: ReadonlySet<string> = new Set([
+  "insufficientPermissions",
+  "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+]);
 
 export interface GoogleApiErrorBody {
   error?: {
@@ -41,9 +44,23 @@ function retryDate(res: Response): Date {
   return new Date(Date.now() + 60_000);
 }
 
-/** Interprets a non-ok Google REST API response as an engine `NativeError`. */
-export async function toGoogleNativeError(res: Response, writes = false): Promise<NativeError> {
-  const raw = await res.text().catch(() => "");
+/**
+ * An API turned off in the Google Cloud project of this server's OAuth app: Google answers 403 `SERVICE_DISABLED`
+ * ("Google Docs API has not been used in project 123 before or it is disabled"). Whoever runs the server turns it on;
+ * reconnecting changes nothing.
+ */
+export function googleApiDisabled(status: number, reasons: string[], said: string): NativeError | null {
+  if (status !== 403) return null;
+  if (!reasons.includes("SERVICE_DISABLED") && !/has not been used in project|it is disabled/i.test(said)) return null;
+  const api = said.match(/^(.+? API) has not been used/i)?.[1]?.trim() || "This Google API";
+  return new NativeError(
+    "connector.refused",
+    `${api} is turned off in the Google Cloud project of this DougBot server's Google sign-in. Whoever runs DougBot turns it on (Google Cloud console › APIs & Services › Library › ${api} › Enable), waits a few minutes and tries again. Reconnecting Google Workspace doesn't help. Nothing was changed.`,
+  );
+}
+
+/** A Google error body's reasons and its message, one line, short. */
+export function googleErrorOf(raw: string, status: number): { reasons: string[]; said: string } {
   let body: GoogleApiErrorBody = {};
   try {
     body = JSON.parse(raw) as GoogleApiErrorBody;
@@ -56,8 +73,30 @@ export async function toGoogleNativeError(res: Response, writes = false): Promis
     ...(err?.details?.map((d) => d.reason).filter((r): r is string => !!r) ?? []),
     ...(err?.status ? [err.status] : []),
   ];
-  const said = (err?.message ?? raw ?? `HTTP ${res.status}`).replace(/\s+/g, " ").trim().slice(0, 300);
+  const said = (err?.message ?? (raw || `HTTP ${status}`)).replace(/\s+/g, " ").trim().slice(0, 300);
+  return { reasons, said };
+}
 
+/**
+ * Google can't open this file with this account: not found (404) or no access (403 that isn't a missing permission
+ * bundle, a rate limit or an API turned off).
+ */
+export function googleNoAccess(status: number, reasons: string[], said: string): boolean {
+  if (status === 404) return true;
+  return (
+    status === 403 &&
+    !reasons.some((r) => SCOPE_REASONS.has(r) || RATE_LIMIT_REASONS.has(r)) &&
+    !googleApiDisabled(status, reasons, said)
+  );
+}
+
+/** Interprets a non-ok Google REST API response as an engine `NativeError`. */
+export async function toGoogleNativeError(res: Response, writes = false): Promise<NativeError> {
+  const raw = await res.text().catch(() => "");
+  const { reasons, said } = googleErrorOf(raw, res.status);
+
+  const disabled = googleApiDisabled(res.status, reasons, said);
+  if (disabled) return disabled;
   if (res.status === 401 || reasons.includes("UNAUTHENTICATED")) {
     return new NativeError(
       "connector.needs_reconnect",

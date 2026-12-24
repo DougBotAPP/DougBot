@@ -334,7 +334,7 @@ function AgentRow({
       subLines={1}
       unread={Boolean(unread)}
       divider={divider}
-      compact={compact}
+      {...(compact ? { convo: "group" as const } : {})}
       trailing={unread ? <Count value={unread} size={13} inverted /> : undefined}
     />
   );
@@ -363,7 +363,7 @@ function GroupRow({
       sub={sub}
       subLines={1}
       divider={divider}
-      compact={compact}
+      {...(compact ? { convo: "group" as const } : {})}
     />
   );
 }
@@ -427,7 +427,7 @@ export function Inicio({
           titleLines={2}
           time="5,4 h"
           chevron
-          compact
+          convo="group"
         />
         <ListRow
           leading={<AgentAvatar agent={ROSA} size={40} name={ROSA.name} />}
@@ -436,7 +436,7 @@ export function Inicio({
           time="12 min"
           chevron
           divider
-          compact
+          convo="group"
         />
       </CollapsibleSection>
       <CollapsibleSection title="Agentes" count={5} collapsed={false} onToggle={noop} panel>

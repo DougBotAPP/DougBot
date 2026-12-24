@@ -56,6 +56,8 @@ import {
   pickerModels,
   publishWorkspaceMode,
   queueInvitationEmail,
+  RAIL_LOOKS,
+  RAIL_SIDES,
   requirePermission,
   resendInvitation,
   retryRun,
@@ -103,7 +105,7 @@ import {
   WORKSPACE_TOOLS,
 } from "@dougbot/engine";
 import { contextWindowOf, nanoUsdToUsd, PROVIDERS, pricesAt, usdToNanoUsd } from "@dougbot/providers";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
@@ -114,7 +116,7 @@ import {
   keyTester,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { credentialOut } from "./credential-view";
 import { emailStates, emailStatesAfterSending, InvitationEmail } from "./email-delivery";
@@ -256,6 +258,10 @@ const Settings = z
     }),
     hiddenTools: z.array(z.string()).openapi({
       description: "The sidebar's tools an admin took out of this workspace for everyone; empty: all of them.",
+    }),
+    projectManagement: z.boolean().openapi({
+      description:
+        "Gestão de projetos: the clients, the board, and the client's Portal. On by default; off, nobody and no agent has it here and nothing is deleted.",
     }),
     approvalsLevel: ApprovalsLevel.openapi({
       description:
@@ -655,6 +661,10 @@ const TaskManagerView = z
 export function managementRoutes(deps: AppDeps) {
   const { db, adapters, config } = deps;
   const app = createAppRouter(deps);
+  const organizationEndpoints = sessionRoutes(app, ["Organization"]);
+  const memberEndpoints = sessionRoutes(app, ["Members"]);
+  const agentEndpoints = sessionRoutes(app, ["Agents"]);
+  const usageEndpoints = sessionRoutes(app, ["Usage"]);
   app.use("/organizations/*", requireSession(deps.auth));
   const AgentParams = OrgParams.extend({ agentId: z.uuid() });
   /** What this server can do for GIFs and agents' stickers (ADR 0091 §5), so no switch does nothing. */
@@ -677,16 +687,13 @@ export function managementRoutes(deps: AppDeps) {
   });
 
   // ── Organization ──────────────────────────────────────────────────────────
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/settings",
-      tags: ["Organization"],
-      security,
+  organizationEndpoints.get(
+    "/organizations/{orgId}/settings",
+    {
       summary: "Organization settings and context",
       request: { params: OrgParams },
       responses: { 200: json(Settings), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -699,12 +706,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/settings",
-      tags: ["Organization"],
-      security,
+  organizationEndpoints.patch(
+    "/organizations/{orgId}/settings",
+    {
       summary: "Change settings or the organization context (admins)",
       request: {
         params: OrgParams,
@@ -745,11 +749,15 @@ export function managementRoutes(deps: AppDeps) {
               .max(WORKSPACE_TOOLS.length)
               .optional()
               .openapi({ description: "The sidebar's tools to take out of the workspace for everyone." }),
+            projectManagement: z
+              .boolean()
+              .optional()
+              .openapi({ description: "Gestão de projetos and the clients' Portal on (default) or off." }),
           }),
         ),
       },
       responses: { 200: json(Settings), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -762,7 +770,8 @@ export function managementRoutes(deps: AppDeps) {
       });
       // Every member's apps reshape at once (ADR 0159): the mode is in `GET /me`, which they read again.
       // Taking tools out of the sidebar reshapes it the same way: `hiddenTools` is in `GET /me` too.
-      if (input.mode !== undefined || input.hiddenTools !== undefined)
+      // So does turning Gestão off or on (docs/adr/doug-0228-project-management-switch.md).
+      if (input.mode !== undefined || input.hiddenTools !== undefined || input.projectManagement !== undefined)
         await publishWorkspaceMode(adapters.pubsub, orgId, settings.mode);
       const seesCost = await canViewCost(db, actor, orgId);
       // Only who configures the workspace gets here (`updateOrgSettings`).
@@ -770,12 +779,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/approvals-level",
-      tags: ["Organization"],
-      security,
+  organizationEndpoints.put(
+    "/organizations/{orgId}/approvals-level",
+    {
       summary: "Set how much the workspace's agents ask before acting (owners and administrators)",
       description:
         "Every agent that follows the workspace takes the level at once; an agent with its own choice keeps it unless `everyAgent` is true, which clears every agent's own choice.",
@@ -801,7 +807,7 @@ export function managementRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { level, everyAgent, neverAskReason } = c.req.valid("json");
@@ -814,12 +820,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/busy-message-mode",
-      tags: ["Organization"],
-      security,
+  organizationEndpoints.put(
+    "/organizations/{orgId}/busy-message-mode",
+    {
       summary: "Set the workspace default busy-message mode (owners and administrators)",
       description:
         "Controls whether messages arriving while an agent is mid-turn are steered into the active turn (`steer`) or queued for a new turn (`queue`) for every agent without its own override (docs/adr/doug-0091-steer-like-lab.md).",
@@ -831,7 +834,7 @@ export function managementRoutes(deps: AppDeps) {
         200: json(z.object({ mode: BusyMessageMode })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { mode } = c.req.valid("json");
@@ -840,12 +843,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/overview",
-      tags: ["Organization"],
-      security,
+  organizationEndpoints.get(
+    "/organizations/{orgId}/overview",
+    {
       summary: "Sidebar counts: people, agents, the workspace's budget use this month, approvals waiting for me",
       request: { params: OrgParams },
       responses: {
@@ -866,21 +866,18 @@ export function managementRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => c.json(await orgOverview(db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
   // ── People and invitations ────────────────────────────────────────────────
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/people",
-      tags: ["Members"],
-      security,
+  memberEndpoints.get(
+    "/organizations/{orgId}/people",
+    {
       summary: "Members with presence (online now, last seen)",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ people: z.array(Person) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -890,12 +887,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/me",
-      tags: ["Members"],
-      security,
+  memberEndpoints.patch(
+    "/organizations/{orgId}/me",
+    {
       summary: "Change your handle or time zone in this organization",
       request: {
         params: OrgParams,
@@ -907,7 +901,7 @@ export function managementRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Person), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const me = await updateMyProfile(db, c.get("user").id, orgId, c.req.valid("json"));
@@ -917,12 +911,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/me/status",
-      tags: ["Members"],
-      security,
+  memberEndpoints.put(
+    "/organizations/{orgId}/me/status",
+    {
       summary: "Set your availability (auto, away, busy, out of office, hidden) and what you are doing",
       request: {
         params: OrgParams,
@@ -945,7 +936,7 @@ export function managementRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Person), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -956,12 +947,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/me/start",
-      tags: ["Members"],
-      security,
+  memberEndpoints.put(
+    "/organizations/{orgId}/me/start",
+    {
       summary: "Choose what opens when the app starts in this organization",
       description:
         "Yours, on every device (ADR 0108): `home` (Início, Conversas on the phone), `last` (where you were, which each device keeps) or `channel` (`channelId`, one of this organization's channels you are in, not archived: else 400 `start.channel_unknown`). `GET /me` sends it with each organization (`start`).",
@@ -975,25 +963,22 @@ export function managementRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(StartChoice), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await setStartPage(db, c.get("user").id, orgId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/me/activity",
-      tags: ["Members"],
-      security,
+  memberEndpoints.put(
+    "/organizations/{orgId}/me/activity",
+    {
       summary: "Show or hide what agents did under each reply in this organization",
       description:
         'Yours, on every device, off by default: on, each agent reply shows its tools ("Used 4 tools"); off, only the live step line while it works and the cards that carry content or wait for a person. `GET /me` sends it with each organization (`showActivity`).',
       request: { params: OrgParams, body: body(z.object({ show: z.boolean() })) },
       responses: { 200: json(z.object({ show: z.boolean() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const show = await setShowActivity(db, c.get("user").id, orgId, c.req.valid("json").show);
@@ -1001,18 +986,15 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/me/agent-style",
-      tags: ["Members"],
-      security,
+  memberEndpoints.put(
+    "/organizations/{orgId}/me/agent-style",
+    {
       summary: "Choose how agents talk to you in this organization",
       description:
         "Yours, for every agent here (ADR 0147): `simple` (plain words, what to do first) or `technical` (paths, codes and ids welcome). Until you pick, agents talk simply. `GET /me` sends it with each organization (`agentStyle`).",
       request: { params: OrgParams, body: body(z.object({ style: z.enum(AGENT_STYLES) })) },
       responses: { 200: json(z.object({ style: z.enum(AGENT_STYLES) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const style = await setAgentStyle(db, c.get("user").id, orgId, c.req.valid("json").style);
@@ -1020,47 +1002,38 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/me/chat",
-      tags: ["Members"],
-      security,
+  memberEndpoints.put(
+    "/organizations/{orgId}/me/chat",
+    {
       summary: "Choose how conversations look to you in this organization",
       description:
         "Yours, on every device. Only the keys you send change. `GET /me` sends what you chose with each organization (`chatPrefs`); a key not there keeps the app's default.",
       request: { params: OrgParams, body: body(ChatPrefs) },
       responses: { 200: json(ChatPrefs), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await setChatPrefs(db, c.get("user").id, orgId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/me/sidebar",
-      tags: ["Members"],
-      security,
+  memberEndpoints.get(
+    "/organizations/{orgId}/me/sidebar",
+    {
       summary: "Where you put the tools at the top of your sidebar in this workspace",
       description: "Only the tools you moved. Yours alone, on every device you sign in on.",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ items: SidebarItems })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ items: await mySidebarItems(db, orgId, c.get("user").id) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/me/sidebar",
-      tags: ["Members"],
-      security,
+  memberEndpoints.patch(
+    "/organizations/{orgId}/me/sidebar",
+    {
       summary: "Put one tool at the top of your sidebar where you want it in this workspace",
       description:
         "Your other choices stay as the server has them, so one made on another device in the meantime is kept. `place: null` puts the tool back on the app's default.",
@@ -1075,7 +1048,7 @@ export function managementRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ items: SidebarItems })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { item, place } = c.req.valid("json");
@@ -1083,54 +1056,45 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/me/sidebar",
-      tags: ["Members"],
-      security,
+  memberEndpoints.put(
+    "/organizations/{orgId}/me/sidebar",
+    {
       summary: "Put the tools at the top of your sidebar where you want them in this workspace",
       description:
         "Replaces your choices: `{}` puts every tool back on the app's default. To move one tool, `PATCH` keeps the others as the server has them.",
       request: { params: OrgParams, body: body(z.object({ items: SidebarItems })) },
       responses: { 200: json(z.object({ items: SidebarItems })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ items: await setMySidebarItems(db, orgId, c.get("user").id, c.req.valid("json").items) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/me/issues-view",
-      tags: ["Members"],
-      security,
+  memberEndpoints.get(
+    "/organizations/{orgId}/me/issues-view",
+    {
       summary: "How you look at Tarefas in this workspace",
       description:
         "Yours alone, on every device you sign in on; the default until you change it. The search is never kept.",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ view: IssuesView })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ view: await myIssuesView(db, orgId, c.get("user").id) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/me/issues-view",
-      tags: ["Members"],
-      security,
+  memberEndpoints.put(
+    "/organizations/{orgId}/me/issues-view",
+    {
       summary: "Keep how you look at Tarefas in this workspace",
       description:
         "Replaces your view with this one. Answers with what was kept: an assignee filter repeated is kept once.",
       request: { params: OrgParams, body: body(z.object({ view: IssuesView })) },
       responses: { 200: json(z.object({ view: IssuesView })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ view: await setMyIssuesView(db, orgId, c.get("user").id, c.req.valid("json").view) }, 200);
@@ -1146,12 +1110,9 @@ export function managementRoutes(deps: AppDeps) {
         "The sidebar's sections in your order: `tools` (the tools on top), `channels`, `agents`, `people` (direct messages).",
     });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/me/sidebar/order",
-      tags: ["Members"],
-      security,
+  memberEndpoints.get(
+    "/organizations/{orgId}/me/sidebar/order",
+    {
       summary: "The order of the sections in your sidebar in this workspace",
       request: { params: OrgParams },
       responses: {
@@ -1165,24 +1126,21 @@ export function managementRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await mySidebarOrderState(db, orgId, c.get("user").id), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/me/sidebar/order",
-      tags: ["Members"],
-      security,
+  memberEndpoints.put(
+    "/organizations/{orgId}/me/sidebar/order",
+    {
       summary: "Order the sections of your sidebar in this workspace",
       description: "Yours alone, on every device. `order: null` goes back to the default; the tools' places stay.",
       request: { params: OrgParams, body: body(z.object({ order: SidebarOrder.nullable() })) },
       responses: { 200: json(z.object({ order: SidebarOrder })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ order: await setMySidebarOrder(db, orgId, c.get("user").id, c.req.valid("json").order) }, 200);
@@ -1198,34 +1156,28 @@ export function managementRoutes(deps: AppDeps) {
         "The tools at the top of the sidebar in your order, every tool once. Where each shows (the list or More) is its place in `SidebarItems`.",
     });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/me/sidebar/tools",
-      tags: ["Members"],
-      security,
+  memberEndpoints.get(
+    "/organizations/{orgId}/me/sidebar/tools",
+    {
       summary: "The order of the tools at the top of your sidebar in this workspace",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ order: SidebarToolOrder })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ order: await mySidebarToolOrder(db, orgId, c.get("user").id) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/me/sidebar/tools",
-      tags: ["Members"],
-      security,
+  memberEndpoints.put(
+    "/organizations/{orgId}/me/sidebar/tools",
+    {
       summary: "Order the tools at the top of your sidebar in this workspace",
       description:
         "Yours alone, on every device. `order: null` goes back to the default; the tools' places and the sections' order stay.",
       request: { params: OrgParams, body: body(z.object({ order: z.array(z.string().max(40)).max(100).nullable() })) },
       responses: { 200: json(z.object({ order: SidebarToolOrder })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(
@@ -1282,36 +1234,42 @@ export function managementRoutes(deps: AppDeps) {
           description:
             "Your pinned conversations in your own order, whatever their kind: `a:<agent id>`, `p:<user id>` or `c:<channel id>`, only of what `pins` holds. One with no place here stands before the others, agents then people then groups. Left out, what you saved stays.",
         }),
+      railLook: z.enum(RAIL_LOOKS).optional().openapi({
+        description:
+          "The rail of pages as icons alone, or each with its name under it and how many wait in it. Left out, what you saved stays.",
+      }),
+      railSide: z.enum(RAIL_SIDES).optional().openapi({
+        description:
+          "Where the rail of pages stands: right of the page, or at the window's left edge, before the conversations. Left out, what you saved stays.",
+      }),
+      whatsapp: z.boolean().optional().openapi({
+        description:
+          "Each WhatsApp number you are on as a part of your conversations, its unread ones among the unread. Left out, what you saved stays.",
+      }),
     })
     .openapi("SidebarView");
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/me/sidebar/view",
-      tags: ["Members"],
-      security,
+  memberEndpoints.get(
+    "/organizations/{orgId}/me/sidebar/view",
+    {
       summary: "How your sidebar shows the agents, and what you pinned, in this workspace",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ view: SidebarView })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ view: await mySidebarView(db, orgId, c.get("user").id) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/me/sidebar/view",
-      tags: ["Members"],
-      security,
+  memberEndpoints.put(
+    "/organizations/{orgId}/me/sidebar/view",
+    {
       summary: "Keep how your sidebar shows the agents, and what you pinned, in this workspace",
       description: "Yours alone, on every device. Replaces the view; the tools' places and the orders stay.",
       request: { params: OrgParams, body: body(z.object({ view: SidebarView })) },
       responses: { 200: json(z.object({ view: SidebarView })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ view: await setMySidebarView(db, orgId, c.get("user").id, c.req.valid("json").view) }, 200);
@@ -1320,16 +1278,13 @@ export function managementRoutes(deps: AppDeps) {
 
   const inviteUrl = (token: string) => `${config.PUBLIC_URL.replace(/\/$/, "")}/invite/${token}`;
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/invitations/all",
-      tags: ["Members"],
-      security,
+  memberEndpoints.get(
+    "/organizations/{orgId}/invitations/all",
+    {
       summary: "Invitations not accepted yet, with status (pending or expired)",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ invitations: z.array(InvitationWithStatus) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const rows = await listInvitationsWithStatus(db, c.get("user").id, orgId, new Date(), config.DOUGBOT_SECRET);
@@ -1356,12 +1311,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/invitations/batch",
-      tags: ["Members"],
-      security,
+  memberEndpoints.post(
+    "/organizations/{orgId}/invitations/batch",
+    {
       summary: "Invite several emails at once",
       description:
         "One outcome per email: exactly one of `emails`, all with `roleIds` (ADR 0184), or `invites`, each address " +
@@ -1437,7 +1389,7 @@ export function managementRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const results = await inviteMany(db, c.get("user").id, orgId, {
@@ -1478,12 +1430,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/invitations/{invitationId}/resend",
-      tags: ["Members"],
-      security,
+  memberEndpoints.post(
+    "/organizations/{orgId}/invitations/{invitationId}/resend",
+    {
       summary: "Resend: the same link, a new 7-day expiry (ADR 0090)",
       description: "An invitation sent before links could be shown again gets a new link: the old one stops working.",
       request: { params: OrgParams.extend({ invitationId: z.uuid() }), body: body(z.object({})) },
@@ -1491,7 +1440,7 @@ export function managementRoutes(deps: AppDeps) {
         200: json(z.object({ url: z.string(), expiresAt: z.string(), delivery: InvitationEmail.optional() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, invitationId } = c.req.valid("param");
       const { invitation, token } = await resendInvitation(
@@ -1519,12 +1468,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/invitations/{invitationId}",
-      tags: ["Members"],
-      security,
+  memberEndpoints.patch(
+    "/organizations/{orgId}/invitations/{invitationId}",
+    {
       summary: "Change what a pending invitation gives (ADR 0090, 0184): the same link, nothing is sent",
       description:
         "Its cargos, channels and agents, each checked as when sending it; an omitted one stays. Only while it still " +
@@ -1549,7 +1495,7 @@ export function managementRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, invitationId } = c.req.valid("param");
       const result = await updateInvitation(db, c.get("user").id, orgId, invitationId, c.req.valid("json"));
@@ -1558,12 +1504,9 @@ export function managementRoutes(deps: AppDeps) {
   );
 
   // ── Credentials ───────────────────────────────────────────────────────────
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/credentials/{credentialId}/rotate",
-      tags: ["Agents"],
-      security,
+  agentEndpoints.post(
+    "/organizations/{orgId}/credentials/{credentialId}/rotate",
+    {
       summary: "Replace a provider key, keeping the same credential (agents keep using it)",
       request: {
         params: OrgParams.extend({ credentialId: z.uuid() }),
@@ -1578,7 +1521,7 @@ export function managementRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Credential), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, credentialId } = c.req.valid("param");
       const row = await rotateCredential(
@@ -1594,16 +1537,13 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/credentials/{credentialId}/make-default",
-      tags: ["Agents"],
-      security,
+  agentEndpoints.post(
+    "/organizations/{orgId}/credentials/{credentialId}/make-default",
+    {
       summary: 'Make this key its provider\'s default for the workspace ("Make default")',
       request: { params: OrgParams.extend({ credentialId: z.uuid() }), body: body(z.object({})) },
       responses: { 200: json(Credential), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, credentialId } = c.req.valid("param");
       const row = await makeDefaultCredential(db, c.get("user").id, orgId, credentialId);
@@ -1611,16 +1551,13 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/credentials/platform",
-      tags: ["Agents"],
-      security,
+  agentEndpoints.get(
+    "/organizations/{orgId}/credentials/platform",
+    {
       summary: "Whether this server offers a platform key (agents without their own key use it)",
       request: { params: OrgParams, query: z.object({ provider: z.string().default("anthropic") }) },
       responses: { 200: json(z.object({ available: z.boolean() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -1633,12 +1570,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/models",
-      tags: ["Agents"],
-      security,
+  agentEndpoints.get(
+    "/organizations/{orgId}/models",
+    {
       summary: "Models, with whether this workspace can use them (it has a key for the provider, or the platform does)",
       request: { params: OrgParams },
       responses: {
@@ -1673,7 +1607,7 @@ export function managementRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -1709,16 +1643,13 @@ export function managementRoutes(deps: AppDeps) {
   );
 
   // ── Agents ────────────────────────────────────────────────────────────────
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}",
-      tags: ["Agents"],
-      security,
+  agentEndpoints.get(
+    "/organizations/{orgId}/agents/{agentId}",
+    {
       summary: "An agent with its budget use (%), runs and channels this month",
       request: { params: AgentParams },
       responses: { 200: json(AgentDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -1770,16 +1701,13 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/channels",
-      tags: ["Agents"],
-      security,
+  agentEndpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/channels",
+    {
       summary: "Where the agent works",
       request: { params: AgentParams },
       responses: { 200: json(z.object({ channels: z.array(AgentChannel) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -1787,12 +1715,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/channels",
-      tags: ["Agents"],
-      security,
+  agentEndpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/channels",
+    {
       summary: "Set the agent's channels (and whether it answers without a mention in each)",
       description:
         "Its owner, or who may manage agents, in the channels they're in and may post in, or that they manage (its creator, `manage_channels`). The list replaces the channels `GET` shows the caller: private channels they can't see, DMs and archived channels stay.",
@@ -1805,7 +1730,7 @@ export function managementRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ channels: z.array(AgentChannel) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const channels = await setAgentChannels(db, c.get("user").id, orgId, agentId, c.req.valid("json").channels, {
@@ -1816,12 +1741,9 @@ export function managementRoutes(deps: AppDeps) {
   );
 
   // ── Runs and usage ────────────────────────────────────────────────────────
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/runs",
-      tags: ["Usage"],
-      security,
+  usageEndpoints.get(
+    "/organizations/{orgId}/runs",
+    {
       summary: "Run history with tokens (admins; owners for their agents). Cost is in the usage report",
       request: {
         params: OrgParams,
@@ -1836,7 +1758,7 @@ export function managementRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(z.object({ runs: z.array(Run) })), ...errors },
-    }),
+    },
     async (c) => {
       const q = c.req.valid("query");
       const runs = await listRuns(db, c.get("user").id, c.req.valid("param").orgId, {
@@ -1850,12 +1772,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/runs/{runId}",
-      tags: ["Usage"],
-      security,
+  usageEndpoints.get(
+    "/organizations/{orgId}/runs/{runId}",
+    {
       summary: "One run and its steps (context, model calls, tool calls, approvals, messages)",
       request: { params: OrgParams.extend({ runId: z.uuid() }) },
       responses: {
@@ -1874,7 +1793,7 @@ export function managementRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, runId } = c.req.valid("param");
       const { run, steps } = await getRun(db, c.get("user").id, orgId, runId);
@@ -1889,12 +1808,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/runs/{runId}/cancel",
-      tags: ["Usage"],
-      security,
+  usageEndpoints.post(
+    "/organizations/{orgId}/runs/{runId}/cancel",
+    {
       summary:
         "Stop an agent's run (the person who asked, the agent's owner or an admin). Its text so far is kept; a queued run never starts",
       description:
@@ -1928,7 +1844,7 @@ export function managementRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, runId } = c.req.valid("param");
       const { reason, chain } = (c.req.valid("json") ?? {}) as { reason?: string; chain?: boolean };
@@ -1947,12 +1863,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/runs/{runId}/stop-reason",
-      tags: ["Usage"],
-      security,
+  usageEndpoints.post(
+    "/organizations/{orgId}/runs/{runId}/stop-reason",
+    {
       summary: "Say why you stopped an agent's task (ADR 0128): the agent reads it",
       description:
         "Only who stopped it, once. The notice in that conversation (`meta.notice.kind = run_stopped`) gets the reason; 404 when the task wasn't stopped by a person.",
@@ -1961,7 +1874,7 @@ export function managementRoutes(deps: AppDeps) {
         body: body(z.object({ reason: z.string().min(1).max(STOP_REASON_MAX) })),
       },
       responses: { 200: json(z.object({ messageId: z.uuid() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, runId } = c.req.valid("param");
       const { reason } = c.req.valid("json");
@@ -1970,12 +1883,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/task-manager/{runId}/steps",
-      tags: ["Usage"],
-      security,
+  usageEndpoints.get(
+    "/organizations/{orgId}/task-manager/{runId}/steps",
+    {
       summary: "A task's steps for the task manager (ADR 0128): what each call was and how it ended",
       description:
         "To whoever sees the task in the task manager. Never a connector's input or a tool's output (only a permission check's answer); the full trail (`GET …/runs/{runId}`) needs usage access. 404 when you don't see it.",
@@ -1996,19 +1906,16 @@ export function managementRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, runId } = c.req.valid("param");
       return c.json(await taskSteps(db, c.get("user").id, orgId, runId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/task-manager",
-      tags: ["Usage"],
-      security,
+  usageEndpoints.get(
+    "/organizations/{orgId}/task-manager",
+    {
       summary: "The task manager (ADR 0128): what the agents are doing now, what each uses, and what ended",
       description:
         "Tasks in the conversations you are in (the `active-runs` rule), plus routines' background runs and agents' private conversations for admins and the agent's owner; the rest only as counts (`hidden`). Each task carries its tokens, and its cost only for who may see money. `since` (default: the last 24 h) bounds `ended`.",
@@ -2023,7 +1930,7 @@ export function managementRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(TaskManagerView), ...errors },
-    }),
+    },
     async (c) => {
       const { since, doneToday } = c.req.valid("query");
       const view = await taskManager(db, c.get("user").id, c.req.valid("param").orgId, {
@@ -2034,12 +1941,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/task-manager/continue",
-      tags: ["Usage"],
-      security,
+  usageEndpoints.post(
+    "/organizations/{orgId}/task-manager/continue",
+    {
       summary: "Continuar agora on several runs paused near a limit (ADR 0118): each goes on until that window resets",
       description:
         "For who may press it on each run's card or routine (`wait.canContinue`). Runs that moved on are skipped. Refused for every run, the first refusal comes back: 403 `run.answer_forbidden`, or 409 `run.continue_extra_off` / `run.continue_extra_used_up` when going on would pass the plan without paid extra usage.",
@@ -2051,7 +1955,7 @@ export function managementRoutes(deps: AppDeps) {
         },
       },
       responses: { 200: json(z.object({ continued: z.number().int() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { runIds } = c.req.valid("json");
@@ -2061,19 +1965,16 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/runs/{runId}/continue",
-      tags: ["Usage"],
-      security,
+  usageEndpoints.post(
+    "/organizations/{orgId}/runs/{runId}/continue",
+    {
       summary:
         "Continue a run a person stopped, or one that reached its step limit or stopped because it got stuck (same people as stopping it): a new run of the agent picks up where it stopped",
       description:
         "Only for a run stopped by a person while it worked, one that ended at its step limit (its reply has `meta.stepLimit`, with `stuck: true` when it stopped because it went in circles), or a catch-up skipped as already handled (\"Responder mesmo assim\" on its note, `meta.usageWait.closed`, ADR 0136: also anyone who asked in it, for 7 days; the new run reads the catch-up and can't pass, and that conversation isn't skipped again for 7 days); once per reply (`meta.canceled.continuedRunId`, `meta.stepLimit.continuedRunId`, `meta.usageWait.continuedRunId`). 409 `run.not_continuable` otherwise, 409 `run.agent_busy` while the agent already works in that conversation. The channel hears `run.continued`.",
       request: { params: OrgParams.extend({ runId: z.uuid() }) },
       responses: { 200: json(z.object({ runId: z.uuid() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, runId } = c.req.valid("param");
       const result = await continueRun({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, runId);
@@ -2083,12 +1984,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/runs/{runId}/retry",
-      tags: ["Usage"],
-      security,
+  usageEndpoints.post(
+    "/organizations/{orgId}/runs/{runId}/retry",
+    {
       summary: "Try a failed run again (same people as stopping it), optionally on another model or AI account",
       description:
         "Only a run that failed (`status: failed`) with a transcript, once (409 `run.not_retryable` otherwise), never while the agent already works in that conversation (409 `run.agent_busy`). `model` or `accountId` (a computer brain's AI account on its computer) holds for the new run only and is for the agent's owner or managers (403 `run.retry_choice_forbidden`). The Model Gateway's checks run first: the workspace may work, the person's limit, the usage cap, the agent's budget, and for an API model a key that answers it (409 `run.retry_no_key`). A quiet `run_retried` notice says who asked; the channel hears `agent.thinking`. Audited (`run.retried`).",
@@ -2102,7 +2000,7 @@ export function managementRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ runId: z.uuid() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, runId } = c.req.valid("param");
       const choice = c.req.valid("json");
@@ -2122,12 +2020,9 @@ export function managementRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/report",
-      tags: ["Usage"],
-      security,
+  usageEndpoints.get(
+    "/organizations/{orgId}/usage/report",
+    {
       summary: "Spend by kind (agent, router, embedding, summary) and per agent with budgets (admins)",
       request: { params: OrgParams, query: z.object({ since: z.iso.datetime().optional() }) },
       responses: {
@@ -2167,7 +2062,7 @@ export function managementRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const q = c.req.valid("query");
       const r = await usageReport(db, c.get("user").id, c.req.valid("param").orgId, {

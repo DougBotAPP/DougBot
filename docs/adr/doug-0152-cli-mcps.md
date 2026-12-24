@@ -75,3 +75,31 @@ Adding and removing write a person's own files: only the person who connected th
 - An older runner keeps loading what it loaded before, and nothing about it is listed: the apps say to update it.
 - A server turned off in the apps still works when the person uses the CLI themselves.
 - A new CLI joins by adding its engine to `CLI_MCP_ENGINES`, a reader, a writer and its per-turn switch.
+
+## Addendum of 2026-12-22: the first turn doesn't wait for them
+
+Claude Code holds a session's first turn until every server that isn't in `--mcp-config` has answered or refused, up to
+`MCP_TIMEOUT` (30 s), when `--mcp-config` names one that runs as a process, as our bridge does. Once a computer had
+been listed, its work turns loaded the owner's own servers, the account's plugins among them, and waited for all of
+them: on one computer whose account has 24 plugins, a cold start went from a median of 0.44 s to 2.8 s, and one in four
+took 4.8 s or more. Agents used those servers in 0.6% of the runs.
+
+- The runner starts Claude Code with `CLAUDE_CODE_MCP_STARTUP_WAIT_MS=0` whenever it loads the computer's own servers
+  (no `--strict-mcp-config`). They go on connecting behind the turn, and `ToolSearch` waits for the one a call needs.
+  A value the computer's owner set stays. Claude Code before 2.1.274 ignores the variable and waits as it did.
+- Our bridge is waited for in every case: Claude Code never skips the server that answers the permission prompts.
+
+Measured with the CLI itself (2.1.354) and those 24 plugins, four sessions each way: ready after 2.5 s before and 0.16 s
+now, first words after 3.1 s and 0.8 s, and a first prompt of 52,200 tokens and 30,800, since tools that haven't
+connected yet aren't listed. With a server that takes four seconds and a question only its tool answers, the answer was
+right in all 12 sessions, six each way; the whole turn took 6.7 s before and 5.8 s now on Opus, 6.0 s and 8.0 s on
+Sonnet, the one case measured where waiting first was faster.
+
+## Addendum 2026-12-23: a tool of the person's own server that wanted a confirmation
+
+Codex asks before running a tool its server doesn't mark as only reading, unless its settings allow it. It asks by `mcpServer/elicitation/request`, which no screen of DougBot shows, and once that is refused it tells the model "user rejected MCP tool call": agents told people they had refused what nobody had asked them.
+
+- The runner still refuses it, and first tells the running turn what happened (`turn/steer`): the call didn't run, nobody rejected it, and what the person can do (connect the server to DougBot as a connector, which asks in the chat, or allow its tools with `default_tools_approval_mode`). `unaskedElicitation` and `unaskedToolCall` in `brain-codex-app.ts`; Claude Code's turns were told the same already.
+- Where Codex asks nothing (`never`) and fails the call itself, the model is told the same.
+- Nothing is allowed on its own: which of a person's own tools run unasked stays their choice, made in their settings.
+- DougBot's own bridge isn't touched by this: its tools reach the server's rules and the approval card.

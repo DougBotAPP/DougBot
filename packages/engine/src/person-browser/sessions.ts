@@ -170,13 +170,3 @@ export async function panelSessions(
     };
   });
 }
-
-/** The run's session was opened by an agent (it opens none itself), read from its thread's root. */
-export async function openedByAgent(db: Executor, input: { orgId: string; rootId: string }): Promise<boolean> {
-  const [row] = await db
-    .select({ meta: schema.messages.meta })
-    .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, input.orgId), eq(schema.messages.id, input.rootId)))
-    .limit(1);
-  return Boolean((row?.meta as Record<string, unknown> | null | undefined)?.openedBy);
-}

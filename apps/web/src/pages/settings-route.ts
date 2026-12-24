@@ -7,6 +7,7 @@ export type SettingsSection =
   | "developer"
   | "account"
   | "notifications"
+  | "proactivity"
   | "download"
   | "approvals"
   | "apps"
@@ -39,6 +40,7 @@ export const SETTINGS_SECTION_IDS: readonly SettingsSection[] = [
   "developer",
   "account",
   "notifications",
+  "proactivity",
   "download",
   "approvals",
   "apps",
@@ -91,7 +93,8 @@ export const RIGHT_HAND_SECTION = "right_hand";
  * `?delete=1` (the dialog that deletes the workspace, from Geral or Sua conta), `?create=1` (Cargos' Criar cargo, from ⌘K), `?install={link}` (Skills, back from connecting GitHub
  * in Instalar skill: the link to read again, with `agent` when an agent's card opened it) and `?agent={id}`
  * (Auditoria filtered to that agent), `?tab=` (Governança's tab), `?machine={id}` (the computer whose CLIs' MCP servers
- * open, docs/adr/doug-0152-cli-mcps.md).
+ * open, docs/adr/doug-0152-cli-mcps.md), `?setting={id}` (a setting of `settings-index.ts`: the section scrolls to it,
+ * lights it up and takes it out of the address).
  */
 export const settingsSearch = (
   search: Record<string, unknown>,
@@ -115,6 +118,8 @@ export const settingsSearch = (
   tab?: string;
   /** MCPs das CLIs: the computer it opens on. */
   machine?: string;
+  /** The setting the section opens at (the settings' search, ⌘K). */
+  setting?: string;
 } => ({
   connected: typeof search.connected === "string" ? search.connected : undefined,
   outcome: typeof search.outcome === "string" ? search.outcome : undefined,
@@ -131,4 +136,5 @@ export const settingsSearch = (
   create: search.create === undefined ? undefined : 1,
   tab: typeof search.tab === "string" ? search.tab : undefined,
   machine: typeof search.machine === "string" ? search.machine : undefined,
+  setting: typeof search.setting === "string" ? search.setting : undefined,
 });

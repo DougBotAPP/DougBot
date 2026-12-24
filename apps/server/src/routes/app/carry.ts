@@ -15,9 +15,9 @@ import {
   setSeparateOperation,
   withComposio,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { endpointNet } from "./agents";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Connectors"];
 
@@ -133,6 +133,8 @@ export function carryDepsOf(input: {
 export function carryRoutes(deps: AppDeps) {
   const { db, config, adapters } = deps;
   const app = createAppRouter(deps);
+  const agentEndpoints = sessionRoutes(app, ["Agents"]);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const carry = carryDepsOf({
     db,
@@ -145,27 +147,21 @@ export function carryRoutes(deps: AppDeps) {
     net: endpointNet(deps),
   });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/carry",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/carry",
+    {
       summary: "What you can bring here from your other workspaces",
       description:
         "Your other workspaces that have something to bring: the connections you made there (every one where you are the owner) while you still manage connectors there, and the agents you manage or own, each with its skills and the connections that come with it. No secrets. For who manages connectors or creates agents here.",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ sources: z.array(Source) })), ...errors },
-    }),
+    },
     async (c) => c.json({ sources: await carrySources(db, c.get("user").id, c.req.valid("param").orgId) }, 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/carry",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/carry",
+    {
       summary: "Bring connections and agents from your other workspaces",
       description:
         "A key gets a copy of its own here. An OAuth sign-in becomes one sign-in the two workspaces share: renewed once, for both, and disconnecting one leaves the other working. A connection is every agent's here, like any new one. An agent comes as its profile, its skills and its access to its connections, which come with it; never its conversations, model key, computer or routines. From then on it is one agent in both workspaces: what trains one copy (profile, memory, skills, access) reaches the other (`/agents/{agentId}/twins`); one of its handle already here is joined the same way. What can't come is in `skipped` with why (`not_yours`, `github_app`, `needs_reconnect`, `here`, `gone`, `connector.busy`); the rest still comes. Connections need `manage_connectors` here; agents `manage_agents` and `create_agents`.",
@@ -180,7 +176,7 @@ export function carryRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Result), ...errors },
-    }),
+    },
     async (c) => c.json(await carryOver(carry, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 200),
   );
 
@@ -208,36 +204,30 @@ export function carryRoutes(deps: AppDeps) {
   const TwinParams = OrgParams.extend({ agentId: z.uuid() });
   const twinDeps = { db, pubsub: adapters.pubsub, carry };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/twins",
-      tags: ["Agents"],
-      security,
+  agentEndpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/twins",
+    {
       summary: "The same agent in your other workspaces",
       description:
         "One agent in several workspaces is trained as one (ADR doug-0013): its name, role, instructions, memory, skills and what it may use are the same in every copy, kept so within a minute. Its model, key, computer, budget, routines and conversations are each workspace's.",
       request: { params: TwinParams },
       responses: { 200: json(TwinView), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await agentTwinView(db, c.get("user").id, orgId, agentId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/twins",
-      tags: ["Agents"],
-      security,
+  agentEndpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/twins",
+    {
       summary: "Train this agent as one with the same agent in another of your workspaces",
       description:
         "Joins it with `agentId` of the body (its copy in another workspace where you manage agents): what each knows is joined, nothing is lost, and from then on what trains one trains both.",
       request: { params: TwinParams, body: body(z.object({ agentId: z.uuid() })) },
       responses: { 200: json(TwinView), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const view = await joinTwin(twinDeps, c.get("user").id, orgId, agentId, c.req.valid("json").agentId);
@@ -245,18 +235,15 @@ export function carryRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/agents/{agentId}/twins",
-      tags: ["Agents"],
-      security,
+  agentEndpoints.delete(
+    "/organizations/{orgId}/agents/{agentId}/twins",
+    {
       summary: "Train this agent here alone",
       description:
         "Takes this copy out: it keeps what it knows, and from then on is trained in this workspace alone. It isn't joined on its own again.",
       request: { params: TwinParams },
       responses: { 200: json(TwinView), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await leaveTwin(db, c.get("user").id, orgId, agentId), 200);
@@ -275,30 +262,24 @@ export function carryRoutes(deps: AppDeps) {
     })
     .openapi("SeparateOperation");
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/separate-operation",
-      tags: ["Agents"],
-      security,
+  agentEndpoints.get(
+    "/organizations/{orgId}/separate-operation",
+    {
       summary: "Whether this workspace is a separate operation",
       description:
         "A separate operation (ADR doug-0035): the copies of its agents in your other workspaces carry only their craft (instructions, skills, lessons, rules, preferences that name nothing of the other company), both ways; facts, decisions, notes, clients and connections stay in each. Needs `configure`.",
       request: { params: OrgParams },
       responses: { 200: json(SeparateOperation), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await getSeparateOperation(db, c.get("user").id, orgId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/separate-operation",
-      tags: ["Agents"],
-      security,
+  agentEndpoints.put(
+    "/organizations/{orgId}/separate-operation",
+    {
       summary: "Make this workspace a separate operation, or change the names it keeps",
       description:
         "Owners only. Turned on, what already crossed from the other companies since the copies were joined goes back within a minute (the originals stay where they were learned).",
@@ -315,7 +296,7 @@ export function carryRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(SeparateOperation), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await setSeparateOperation(db, c.get("user").id, orgId, c.req.valid("json")), 200);

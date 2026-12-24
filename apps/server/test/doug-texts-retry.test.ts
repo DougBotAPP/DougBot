@@ -151,6 +151,26 @@ test("the log says it from the first try, and again with each wait", async () =>
   expect(lines.filter((l) => l.level === "warn").map((l) => l.fields?.nextTryInMs)).toEqual([1, 2, 4]);
 });
 
+test.each([429, 503])("4ef8970d08: a %i unlock deadline still applies when a person asks again", async (status) => {
+  const refusal = relaySays(status, "wait");
+  refusal.headers.set("retry-after", "600");
+  const r = relay(refusal);
+  const before = Date.now();
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    relay: r,
+    org: async () => ORG,
+    db: database.db,
+    log: logged().log,
+    askNowMs: 0,
+  });
+  await unlock.first;
+  await unlock.retryNow();
+  expect(r.at.calls).toBe(1);
+  const state = dougTextsState();
+  expect(state?.state === "waiting" && state.nextTryAt?.getTime()).toBeGreaterThanOrEqual(before + 600_000);
+});
+
 test("trying again dials the relay even while its client still remembers it as away", async () => {
   let up = false;
   let unlocks = 0;

@@ -1,19 +1,12 @@
 import type { Database } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { activeConnections, type ConnectorDeps } from "../connectors/connections";
 import { NotFoundError } from "../errors";
 import { requirePermission } from "../organizations";
 import { connectionToken } from "./branches";
 import { boundInstallations, type GitHubAppConfig, type GitHubHttp, installationToken } from "./github-app";
 
-export interface GitHubRepositoryView {
-  /** `owner/name`, as GitHub spells it. */
-  fullName: string;
-  owner: string;
-  name: string;
-  private: boolean;
-  /** Last push (or update), ISO; null when GitHub didn't say. */
-  updatedAt: string | null;
-}
+export type GitHubRepositoryView = AppApi.GitHubRepository;
 
 export interface GitHubAccountView {
   login: string;

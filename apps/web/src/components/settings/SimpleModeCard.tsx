@@ -17,7 +17,7 @@ export function SimpleModeCard() {
   const title = t("places.settings.simpleMode");
   return (
     <div className="vd-menu vd-card">
-      <label className="vd-menu__row" data-row="simple-mode" htmlFor={id}>
+      <label className="vd-menu__row" data-row="simple-mode" data-setting="simple-mode" htmlFor={id}>
         <span className="vd-menu__text">
           <span className="vd-menu__title">{title}</span>
           <small className="vd-menu__sub" id={`${id}-help`}>

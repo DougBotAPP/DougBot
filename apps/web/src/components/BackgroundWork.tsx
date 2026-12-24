@@ -11,7 +11,13 @@ import {
   useTaskSteps,
   type WorkView,
 } from "@dougbot/client";
-import { approvalCardItems, asOfNow, cardDeadline, workApproval } from "@dougbot/client/lib/approval-card";
+import {
+  approvalCardItems,
+  approvalCardSettled,
+  asOfNow,
+  cardDeadline,
+  workApproval,
+} from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { heldBack } from "@dougbot/client/lib/issues";
@@ -156,7 +162,8 @@ function WorkApproval({ work, excludeMessageIds }: { work: WorkView; excludeMess
   if (approval && approval.id !== shownId) setShownId(approval.id);
   const items = approval?.messageId ? approvalCardItems(approvals.data, approval.messageId, approval) : [];
   useExpired(cardDeadline(items));
-  if (!approval) return null;
+  // Settled, it leaves as the conversation's own cards do.
+  if (!approval || (calmChat(org) && approvalCardSettled(items))) return null;
   const members = new Map((people ?? []).map((m) => [m.userId, m]));
   const agent = dir.anyAgent(approval.agentId);
   if (items.length > 1)

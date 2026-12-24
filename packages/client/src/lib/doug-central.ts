@@ -1,9 +1,16 @@
 import type { DougColor } from "@dougbot/ui/brand/doug-colors";
-import {
-  compareDougCentralDecisions,
-  type DougCentralDecisionKind,
-  type DougCentralRisk,
+import type {
+  DougCentralActivity,
+  DougCentralBriefing,
+  DougCentralDecideInput,
+  DougCentralDecision,
+  DougCentralOverview,
+  DougCentralPrefs,
+  DougCentralRoute,
+  DougCentralSendResult,
+  DougCentralWorkspace,
 } from "@dougbot/ui/doug-central";
+import { compareDougCentralDecisions, type DougCentralDecisionKind } from "@dougbot/ui/doug-central";
 
 /**
  * Doug Central (docs/adr/doug-0212-doug-central.md): one person's command center over every workspace they are in,
@@ -11,6 +18,22 @@ import {
  * to them; the order, the urgency and the offer are `@dougbot/ui/doug-central`'s, the same the server applies.
  */
 
+export type {
+  DougCentralAction,
+  DougCentralActivity,
+  DougCentralBriefing,
+  DougCentralChapter,
+  DougCentralDecideInput,
+  DougCentralDecision,
+  DougCentralOverview,
+  DougCentralPrefs,
+  DougCentralPrefsView,
+  DougCentralRoute,
+  DougCentralSendResult,
+  DougCentralStanding,
+  DougCentralTask,
+  DougCentralWorkspace,
+} from "@dougbot/ui/doug-central";
 export {
   compareDougCentralDecisions,
   DOUG_CENTRAL_DECISION_KINDS,
@@ -23,147 +46,6 @@ export {
   dougCentralUrgency,
   shouldOfferDougCentral,
 } from "@dougbot/ui/doug-central";
-
-/** Only `active` workspaces are acted on; `suspended` ones are not read. */
-export type DougCentralStanding = "active" | "hold" | "suspended" | "deleting";
-
-export interface DougCentralPrefs {
-  enabled: boolean;
-  /** The person said no to the offer: the apps don't offer it again. */
-  offerDismissed: boolean;
-  /** The apps open in Doug Central (only while it is on). */
-  startHere: boolean;
-}
-
-/** `GET /me`'s `dougCentral` and the overview's `prefs`. */
-export interface DougCentralPrefsView extends DougCentralPrefs {
-  /** Offer Doug Central now: two or more workspaces the person can work in, not on, never said no. */
-  shouldOffer: boolean;
-}
-
-export interface DougCentralWorkspace {
-  orgId: string;
-  name: string;
-  logo: string | null;
-  color: DougColor;
-  colorChosen: boolean;
-  standing: DougCentralStanding;
-  /** `unavailable`: its read failed or was slow; the other workspaces are unaffected. */
-  state: "ok" | "unavailable";
-  /** The person may write to its Doug from Doug Central now. */
-  canTalk: boolean;
-  doug: { agentId: string; name: string; handle: string; dmChannelId: string | null } | null;
-  activity: { working: number; open: number; dougWorking: boolean };
-  decisions: number;
-  unread: number;
-  waiting: number;
-  lastMessage: { id: string; text: string; at: string; fromDoug: boolean } | null;
-}
-
-export type DougCentralAction = "approve" | "adjust" | "refuse" | "delegate";
-
-export interface DougCentralDecision {
-  /** `${kind}:${targetId}`: unique within one server's answer. */
-  key: string;
-  kind: DougCentralDecisionKind;
-  targetId: string;
-  orgId: string;
-  title: string;
-  detail: string | null;
-  /** `detail` is outside text (a client's words): show it as such. */
-  outside: boolean;
-  agent: { id: string; name: string } | null;
-  client: string | null;
-  createdAt: string;
-  dueAt: string | null;
-  risk: DougCentralRisk;
-  actions: DougCentralAction[];
-  /** It carries a draft to read before approving: open it first. */
-  review: boolean;
-  open: {
-    place: "conversation" | "proposals" | "portal";
-    channelId: string | null;
-    threadId: string | null;
-    messageId: string | null;
-    link: string | null;
-  };
-}
-
-export interface DougCentralOverview {
-  workspaces: DougCentralWorkspace[];
-  decisions: DougCentralDecision[];
-  prefs: DougCentralPrefsView;
-  generatedAt: string;
-}
-
-export interface DougCentralTask {
-  runId: string;
-  orgId: string;
-  agent: { id: string; name: string } | null;
-  label: string | null;
-  status: string;
-  routine: string | null;
-  background: boolean;
-  betweenAgents: boolean;
-  channelId: string;
-  threadId: string | null;
-  at: string;
-  tool: string | null;
-}
-
-export interface DougCentralActivity {
-  workspaces: {
-    orgId: string;
-    standing: DougCentralStanding;
-    state: "ok" | "unavailable";
-    inProgress: DougCentralTask[];
-    done: DougCentralTask[];
-    /** Work there the person may not see: how much, never what. */
-    hidden: number;
-  }[];
-  generatedAt: string;
-}
-
-export interface DougCentralChapter {
-  orgId: string;
-  name: string;
-  color: DougColor;
-  standing: DougCentralStanding;
-  state: "ok" | "unavailable";
-  facts: { decisions: number; inProgress: number; done: number; unread: number };
-  /** The transcript, and what its audio says. */
-  text: string;
-  /** Its audio can be asked for (`DougCentralApi.audioUrl`). */
-  audio: boolean;
-}
-
-export interface DougCentralBriefing {
-  lang: "pt" | "en";
-  chapters: DougCentralChapter[];
-  /** False: the server has no voice; show the chapters' text. */
-  audioAvailable: boolean;
-  generatedAt: string;
-}
-
-export type DougCentralSendResult =
-  | { orgId: string; ok: true; channelId: string; messageId: string }
-  | { orgId: string; ok: false; code: string; message: string };
-
-export interface DougCentralRoute {
-  /** `none`: nothing points anywhere; the person picks. */
-  mode: "one" | "several" | "all" | "none";
-  orgIds: string[];
-  candidates: { orgId: string; score: number; reasons: ("name" | "agent" | "decision" | "all")[] }[];
-}
-
-export interface DougCentralDecideInput {
-  orgId: string;
-  kind: DougCentralDecisionKind;
-  targetId: string;
-  decision: "approve" | "adjust" | "refuse";
-  /** Required for `adjust`: the words the agent gets. */
-  reason?: string;
-}
 
 export interface DougCentralDelegateInput {
   items: { orgId: string; kind: DougCentralDecisionKind; targetId: string }[];

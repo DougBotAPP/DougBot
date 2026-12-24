@@ -1,4 +1,4 @@
-import { OutboundAddressError } from "@dougbot/adapters";
+import { OutboundAddressError, readCappedStream } from "@dougbot/adapters";
 import { sniffModelImage } from "../avatars";
 import { ValidationError } from "../errors";
 import { imageSize } from "../image-size";
@@ -99,7 +99,8 @@ export async function fetchWebPicture(
       await res.body?.cancel().catch(() => undefined);
       throw refuse(tooLarge(at.host));
     }
-    const bytes = await readCapped(res, at.host);
+    const bytes = await readCappedStream(res.body, WEB_PICTURE_LIMITS.bytes);
+    if (!bytes) throw refuse(tooLarge(at.host));
     const contentType = sniffModelImage(bytes) ?? (looksLikeSvg(bytes) ? SVG_TYPE : null);
     if (!contentType) {
       throw refuse(
@@ -116,28 +117,3 @@ export async function fetchWebPicture(
 
 const tooLarge = (host: string) =>
   `The picture at ${host} is over ${WEB_PICTURE_LIMITS.bytes / 1024 / 1024} MB: pick a smaller one (a thumbnail or another size).`;
-
-/** A body as bytes, refused past the limit while it streams: a body with no length can't run us out of memory. */
-async function readCapped(res: Response, host: string): Promise<Uint8Array> {
-  if (!res.body) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  const reader = res.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > WEB_PICTURE_LIMITS.bytes) {
-      await reader.cancel().catch(() => undefined);
-      throw refuse(tooLarge(host));
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return out;
-}

@@ -1,5 +1,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useApiMutation, useApiQuery } from "../api/api-hooks";
+import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
 import type { Agent, AgentBrowserSettings, BrowserHandoff, DesktopStatus, PageTarget, ScreenKind } from "../api/types";
@@ -228,25 +230,19 @@ export function desktopWithHandoff(status: DesktopStatus, handoff: BrowserHandof
   return { ...status, handoff, controllerUserId: handoff.status === "active" ? handoff.controllerUserId : null };
 }
 
-export const useAgentBrowserSettings = (orgId: string, agentId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.agentBrowser(orgId, agentId),
-    queryFn: () => api.browser.settings(orgId, agentId),
+export const useAgentBrowserSettings = (orgId: string, agentId: string, enabled = true) =>
+  useApiQuery(keys.agentBrowser(orgId, agentId), (api) => api.browser.settings(orgId, agentId), {
     enabled,
     retry: false,
   });
-};
 
 /** Saves the sites an agent's browser may open (null: any site). */
 export function useUpdateAgentBrowserSettings(orgId: string, agentId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (allowedDomains: string[] | null) => api.browser.setDomains(orgId, agentId, allowedDomains),
     meta: { silent: true },
     onSuccess: (saved: AgentBrowserSettings) => qc.setQueryData(keys.agentBrowser(orgId, agentId), saved),
-  });
+  }));
 }
 
 /**
@@ -292,15 +288,11 @@ export const useAgentScreenControl = (
   });
 };
 
-export const useBrowserHandoff = (orgId: string, handoffId: string | null | undefined) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.browserHandoff(orgId, handoffId ?? ""),
-    queryFn: () => api.browser.handoff(orgId, handoffId ?? ""),
+export const useBrowserHandoff = (orgId: string, handoffId: string | null | undefined) =>
+  useApiQuery(keys.browserHandoff(orgId, handoffId ?? ""), (api) => api.browser.handoff(orgId, handoffId ?? ""), {
     enabled: Boolean(handoffId),
     retry: false,
   });
-};
 
 /** "Assumir" from a run's card: the run it is bound to (its card stays in that conversation); `screen`: the browser by default. */
 export interface TakeoverInput {

@@ -91,6 +91,7 @@ describe("permissions", () => {
         chatPrefs: {},
         // The tools an admin took out of the sidebar for everyone: none yet.
         hiddenTools: [],
+        projectManagement: true,
         mode: "team",
         orgCreatedAt: expect.any(Date),
       },

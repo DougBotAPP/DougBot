@@ -84,11 +84,20 @@ function ruleReading(input: ScheduleRule, now: Date): ScheduleReading {
   return { ok: true, type: "rule", rule, cron: ruleToCron(rule), description: describeRule(rule), next };
 }
 
+function checkMoment(at: Date | null, now: Date) {
+  if (!at || !Number.isFinite(at.getTime()))
+    return { ok: false as const, error: "That time doesn't exist in this time zone.", code: "when.nonexistent" };
+  if (at.getTime() <= now.getTime())
+    return { ok: false as const, error: "That time has already passed.", code: "when.past" };
+  return { ok: true as const, at };
+}
+
 /** The instant of a local "YYYY-MM-DDTHH:mm" in `timezone`, refused when invalid, skipped by DST or past. */
 function momentReading(
   local: string,
   timezone: string,
   now: Date,
+  withinMinute = 0,
 ): { ok: true; at: Date } | { ok: false; error: string; code: string } {
   const parts = splitLocalDateTime(local);
   if (!parts) {
@@ -99,9 +108,8 @@ function momentReading(
     };
   }
   const at = zonedTime(parts.year, parts.month, parts.day, parts.hour, parts.minute, timezone);
-  if (!at) return { ok: false, error: "That time doesn't exist in this time zone.", code: "when.nonexistent" };
-  if (at.getTime() <= now.getTime()) return { ok: false, error: "That time has already passed.", code: "when.past" };
-  return { ok: true, at };
+  if (at) at.setTime(at.getTime() + withinMinute);
+  return checkMoment(at, now);
 }
 
 /**
@@ -220,7 +228,7 @@ export function describeWhen(at: Date, timezone: string, now = new Date()) {
   return `${day}, ${date}, at ${hhmm([p.hour, p.minute])} (${timezoneName(timezone)})`;
 }
 
-const ISO = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
+const ISO = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})?$/;
 
 /**
  * A one-off time in `timezone`: ISO 8601 as it is (with an offset or Z:
@@ -240,15 +248,14 @@ export async function parseWhen(
       : moment;
   const iso = ISO.exec(raw);
   if (iso) {
-    if (iso[6]) {
-      const at = new Date(raw);
-      if (Number.isNaN(at.getTime()))
-        return { ok: false, error: "That time doesn't exist in this time zone.", code: "when.nonexistent" };
-      if (at.getTime() <= now.getTime())
-        return { ok: false, error: "That time has already passed.", code: "when.past" };
-      return done({ ok: true, at });
-    }
-    return done(momentReading(`${iso[1]}-${iso[2]}-${iso[3]}T${iso[4]}:${iso[5]}`, input.timezone, now));
+    const [, date, time, seconds = "0", fraction = "", offset] = iso;
+    const local = `${date}T${time}`;
+    // Date silently rolls February 30 into March. Check the written fields even with an explicit offset.
+    if (Number(seconds) > 59 || (offset && !splitLocalDateTime(local))) return done(checkMoment(null, now));
+    if (offset) return done(checkMoment(new Date(raw.replace(" ", "T")), now));
+    return done(
+      momentReading(local, input.timezone, now, Number(seconds) * 1000 + Number(fraction.slice(0, 3).padEnd(3, "0"))),
+    );
   }
   const reading = reader
     ? await reader
@@ -264,5 +271,5 @@ export async function parseWhen(
           code: "when.unreadable",
         };
   }
-  return done(momentReading(reading.localDateTime, input.timezone, now));
+  return done(reading.at ? checkMoment(reading.at, now) : momentReading(reading.localDateTime, input.timezone, now));
 }

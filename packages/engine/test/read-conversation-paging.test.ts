@@ -191,7 +191,7 @@ describe("read_conversation pagination, cursor and bounds", () => {
     expect(new Set(seen)).toEqual(new Set(ids));
   });
 
-  test("accepts a channel id as well as a name and gives the same not-found answer for missing or forbidden", async () => {
+  test("accepts a channel id as well as a name and keeps forbidden ids indistinguishable from missing ones", async () => {
     f = await setup({ contextTools: true });
     const m = await insertMessage(f.db, {
       orgId: f.org.id,
@@ -208,7 +208,6 @@ describe("read_conversation pagination, cursor and bounds", () => {
     const allowed = await readConversation(ctx, { channel: f.general.id });
     expect(allowed.isError).toBeUndefined();
     expect(allowed.content).toContain("mensagem do canal permitido");
-    const notFound = "Not found, or not a conversation you can read.";
     for (const input of [
       { channel: "fechado" },
       { channel: closed.id },
@@ -217,8 +216,12 @@ describe("read_conversation pagination, cursor and bounds", () => {
     ]) {
       const res = await readConversation(ctx, input);
       expect(res.isError).toBe(true);
-      expect(res.content).toBe(notFound);
+      expect(res.content).toStartWith("Not found, or not a conversation you can read");
     }
+    // The two ids answer exactly alike, whether forbidden or missing.
+    expect((await readConversation(ctx, { channel: closed.id })).content).toBe(
+      (await readConversation(ctx, { channel: crypto.randomUUID() })).content,
+    );
   });
 
   test("filters an agents' DM before deciding the page and older notice, never revealing hidden messages", async () => {

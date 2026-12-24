@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { OutboundAddressError } from "@dougbot/adapters";
 import { schema } from "@dougbot/db";
 import {
@@ -7,6 +8,7 @@ import {
   connectionHeaders,
   connectOverHttp,
   createWebToolSource,
+  publicHttpsFetch,
   storeCustomConnection,
   type ToolContext,
   testStorage,
@@ -159,4 +161,29 @@ test("an MCP session is never opened to an address on this server's network", as
     expect(opened).toBeNull();
   }
   expect(plainFetches).toEqual([]);
+});
+
+test("a body left halfway: what still arrives is dropped, never an error nobody can catch", async () => {
+  const incoming = Object.assign(new EventEmitter(), {
+    statusCode: 200,
+    headers: { "content-type": "text/html" },
+    pause: () => {},
+    resume: () => {},
+    destroy: () => {},
+  });
+  const request = ((_options: unknown, answer: (res: unknown) => void) => {
+    queueMicrotask(() => answer(incoming));
+    return Object.assign(new EventEmitter(), { end: () => {}, destroy: () => {} });
+  }) as never;
+  const get = publicHttpsFetch({ resolve: async () => [{ address: PUBLIC, family: 4 }], request });
+  const reader = (await get("https://site.example.com/long")).body?.getReader();
+  incoming.emit("data", Buffer.from("the part wanted"));
+  await reader?.read();
+  await reader?.cancel();
+  // The socket's last bytes were on their way when the reader left.
+  expect(() => {
+    incoming.emit("data", Buffer.from("late"));
+    incoming.emit("end");
+    incoming.emit("error", new Error("reset"));
+  }).not.toThrow();
 });

@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { appLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
+import { withoutQuotes } from "@dougbot/ui/quote";
 import { approvalActionTitle } from "./approval-action-title";
 import { approvalCardThreads, approvalOriginOf, notifiedIds } from "./approvals";
 import { agentManagerIds } from "./audience";
@@ -82,7 +83,7 @@ const agent = (id: string | null | undefined): NotificationActor | null => (id ?
 /** `@handle` tokens (same rule as chat mentions), lower-cased. */
 function handlesIn(text: string): string[] {
   const found = new Set<string>();
-  for (const m of text.matchAll(/(^|[^\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})(?![\w@-])/g)) {
+  for (const m of withoutQuotes(text).matchAll(/(^|[^\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})(?![\w@-])/g)) {
     if (m[2]) found.add(m[2].toLowerCase());
   }
   return [...found];
@@ -1101,6 +1102,7 @@ export async function notifyRoutineAlerts(
     routineId: string;
     routineRunId?: string;
     alerts: readonly RoutineAlert[];
+    silent?: boolean;
     said?: { channelId: string; threadId: string | null; messageId: string } | null;
   },
 ): Promise<{ raised: number; resolved: number }> {
@@ -1174,6 +1176,7 @@ export async function notifyRoutineAlerts(
       orgId: input.orgId,
       userIds: [to],
       kind: "routine_alert",
+      silent: input.silent,
       groupKey,
       waiting: true,
       actor: agent(r.agentId),

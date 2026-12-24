@@ -99,8 +99,9 @@ describe("the trades' triggers", () => {
 
   test("a long text is matched in linear time", () => {
     const long = `${"a".repeat(200_000)} ${"cl ".repeat(100_000)}`;
+    const commands = "`bun ".repeat(60_000);
     const started = performance.now();
-    for (const k of TRADE_KNOWLEDGE) k.matches(long);
+    for (const k of TRADE_KNOWLEDGE) for (const text of [long, commands]) k.matches(text);
     expect(performance.now() - started).toBeLessThan(500);
   });
 });

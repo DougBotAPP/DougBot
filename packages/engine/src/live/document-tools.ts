@@ -251,6 +251,8 @@ async function pictures(
   return out;
 }
 
+const withoutMarks = (text: string) => text.replace(/\*\*|__|`|(?<![\w*])\*(?=\S)|(?<=\S)\*(?![\w*])/g, "");
+
 const UUID_LIKE = /^[0-9a-f-]{36}$/i;
 
 async function ownAssets(db: Database, orgId: string, fileId: string, ids: string[]): Promise<string[]> {
@@ -326,13 +328,12 @@ async function applyOps(doc: Y.Doc, ops: readonly Json[], batch: Batch): Promise
         }
         case "replace_text": {
           const block = op.block === undefined ? undefined : blockRef(op.block);
-          const n = replaceText(
-            doc,
-            str(op.find),
-            str(op.replace),
-            { all: op.all === true, ignoreCase: op.ignore_case === true, ...(block ? { block } : {}) },
-            origin,
-          );
+          const how = { all: op.all === true, ignoreCase: op.ignore_case === true, ...(block ? { block } : {}) };
+          let n = replaceText(doc, str(op.find), str(op.replace), how, origin);
+          // Quoted from its own Markdown: the document holds the words, and their bold or code apart from them.
+          const plain = withoutMarks(str(op.find));
+          if (n === 0 && plain && plain !== str(op.find))
+            n = replaceText(doc, plain, withoutMarks(str(op.replace)), how, origin);
           if (n === 0) throw new ValidationError(`"${named(str(op.find), 60)}" isn't in the document`);
           done.push(`replaced ${plural(n, "occurrence")} of "${named(str(op.find), 40)}"`);
           break;
@@ -571,4 +572,15 @@ export function documentTools(deps: LiveFileToolDeps): ToolDefinition[] {
   };
 
   return [readDocumentTool, editDocumentTool];
+}
+
+/** A document's whole new Markdown put in place (`update_artifact`): `edit_document`'s `rewrite`, versions and all. */
+export async function saveWholeDocument(
+  deps: LiveFileToolDeps,
+  ctx: ToolContext,
+  file: string,
+  markdown: string,
+): Promise<ToolOutput> {
+  const edit = documentTools(deps).find((t) => t.name === "edit_document") as ToolDefinition;
+  return edit.execute({ file, ops: [{ op: "rewrite", markdown }] }, ctx);
 }

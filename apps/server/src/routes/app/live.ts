@@ -19,7 +19,7 @@ import {
   requireLiveFile,
   withPersonFacts,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { apiError, errorResponse } from "../../http/errors";
 import { Artifact } from "./artifacts";
@@ -32,7 +32,7 @@ import {
   MULTIPART_SLACK_BYTES,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { askAgentAbout, officePreview, openAsLive } from "./live-engine";
 import { LiveSelection } from "./schemas";
@@ -108,6 +108,7 @@ const fileField = z
 export function liveRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   // The picture's bytes are counted as they arrive, so a request that states no length is held to the same size.
   app.use(
@@ -155,12 +156,9 @@ export function liveRoutes(deps: AppDeps) {
     return out;
   };
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-files",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/live-files",
+    {
       summary: "Make a spreadsheet, a presentation or a canvas (in the Drive, or in a conversation you're in)",
       request: {
         params: OrgParams,
@@ -178,7 +176,7 @@ export function liveRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Artifact, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -198,12 +196,9 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/live",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/artifacts/{artifactId}/live",
+    {
       summary: "A live file's document as it stands now, to open it with (the socket catches up from it)",
       request: {
         params: ArtifactParams,
@@ -214,7 +209,7 @@ export function liveRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(LiveState), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const { version } = c.req.valid("query");
@@ -228,16 +223,13 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/live/rename",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/live/rename",
+    {
       summary: "Rename a live file from its page (its title only: no version is written)",
       request: { params: ArtifactParams, body: body(z.object({ title: z.string().trim().min(1).max(200) })) },
       responses: { 200: json(Artifact), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -246,19 +238,16 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/live/duplicate",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/live/duplicate",
+    {
       summary: "Duplicate a live file: a copy at its head, with its pictures, beside it",
       request: {
         params: ArtifactParams,
         body: body(z.object({ title: z.string().trim().max(200).optional() })),
       },
       responses: { 201: json(Artifact, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -267,12 +256,9 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/live/versions",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/live/versions",
+    {
       summary: "Save a version of a live file now, with a name (ADR 0196 §7)",
       request: {
         params: ArtifactParams,
@@ -286,7 +272,7 @@ export function liveRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -301,19 +287,16 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/live/restore",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/live/restore",
+    {
       summary: "Bring a live file back to a version: everyone in it sees it go back, and a version says so",
       request: { params: ArtifactParams, body: body(z.object({ version: z.number().int().min(1) })) },
       responses: {
         200: json(z.object({ version: z.number().int().openapi({ description: "The version that records it." }) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -326,12 +309,9 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/live/presence",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/live/presence",
+    {
       summary: "Who is in each of these live files now (the Drive's and messages' cards)",
       description: "Files the person can't read are left out, as are people who hide their presence.",
       request: {
@@ -360,7 +340,7 @@ export function liveRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { ids } = c.req.valid("query");
@@ -416,12 +396,9 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/assets",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/assets",
+    {
       summary: `Add a picture to a live file (≤ ${LIVE_ASSET_MB} MB; PNG, JPEG, WebP or GIF)`,
       description: "Its type is read from its bytes. Whoever reads the file sees it, and it goes with the file.",
       request: {
@@ -429,7 +406,7 @@ export function liveRoutes(deps: AppDeps) {
         body: { required: true, content: { "multipart/form-data": { schema: z.object({ file: fileField }) } } },
       },
       responses: { 201: json(LiveAsset, "Added"), 413: errorResponse("The picture is too large"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const { file } = c.req.valid("form");
@@ -452,19 +429,16 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/assets/copy",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/assets/copy",
+    {
       summary: "Copy a picture into a live file: from the Drive (a file you read) or from another live file",
       request: {
         params: ArtifactParams,
         body: body(z.union([AssetSource, z.object({ from: AssetSource })])),
       },
       responses: { 201: json(LiveAsset, "Copied"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -510,12 +484,9 @@ export function liveRoutes(deps: AppDeps) {
     });
   });
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/live/ask",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/live/ask",
+    {
       summary: "Ask an agent about a live file, from inside it (Ask an agent)",
       description:
         "Sends the person's message to the agent in the file's own conversation (ADR 0199; a DM carrying the file when " +
@@ -543,7 +514,7 @@ export function liveRoutes(deps: AppDeps) {
         ...errors,
         429: errorResponse("Too many messages (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const user = c.get("user");
@@ -566,12 +537,9 @@ export function liveRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/preview",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/artifacts/{artifactId}/preview",
+    {
       summary: "An uploaded Office file as the apps draw it (ADR 0198): a workbook, a deck or a document's HTML",
       description:
         "Read by the server, never run: the apps draw a workbook with their spreadsheet view, a deck with their " +
@@ -589,7 +557,7 @@ export function liveRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const { version } = c.req.valid("query");
@@ -623,19 +591,16 @@ export function liveRoutes(deps: AppDeps) {
     });
   });
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/open-as",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/open-as",
+    {
       summary: "Edit an uploaded Office file as a live file (ADR 0198): a new spreadsheet, presentation or document",
       description:
         "Made beside the upload (same conversation, same sharing) with a note saying where it came from; the upload " +
         "stays as it was.",
       request: { params: ArtifactParams, body: body(z.object({}).passthrough()) },
       responses: { 201: json(Artifact, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const userId = c.get("user").id;

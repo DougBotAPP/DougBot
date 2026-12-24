@@ -28,6 +28,7 @@ describe("composer skill mentions and currency guard", () => {
       "~~~",
       "$tilde-ignored",
       "~~~",
+      "> quoted: run $quoted-ignored",
       "Repeat $seo-audit once more.",
     ].join("\n");
 

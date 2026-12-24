@@ -95,3 +95,10 @@ to that confirmation. Changing the destination requires a new preview.
 
 Before sending, recheck the expected person's messages. Any attachment from that person satisfies
 an attachment condition. This check makes no claim about the file's contents.
+
+## Addendum 2026-12-23: a recurring routine sends on its own terms
+
+§4 said the run policy "keeps routines from sending" on WhatsApp. A recurring routine now sends with a card
+(docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-12-23). A one-off to a WhatsApp recipient is as before: only
+`run_approved_action` of the message approved for it goes, and other words are refused (`otherOneOffSend` in the
+gateway), never asked at its time.

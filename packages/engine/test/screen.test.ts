@@ -590,6 +590,55 @@ const PAGES = {
 };
 
 describe("plans", () => {
+  test("desktop waits for one required control and refuses ambiguous matches or a window change", async () => {
+    for (const scenario of ["late", "ambiguous", "changed", "absent", "cancel"]) {
+      const base = fakeSurface(PAGES, "login");
+      const first = await base.observe();
+      let n = 0;
+      const cancel = new AbortController();
+      const surface = {
+        ...base,
+        kind: "desktop" as const,
+        observe: async () => {
+          n++;
+          if (scenario === "cancel") cancel.abort();
+          return {
+            ...first,
+            title: scenario === "changed" && n > 1 ? "Other" : "Login",
+            elements:
+              scenario === "ambiguous"
+                ? first.elements.concat(first.elements)
+                : n === 1 || scenario === "absent"
+                  ? []
+                  : first.elements,
+          };
+        },
+      };
+      const report = await runPlan(
+        { judge: createFakeJudge(() => undefined), ...ids, surface, scope: "a", signal: cancel.signal },
+        [{ do: "click", target: "e5", window_title: "Login", require_control: "Email" }],
+      );
+      expect(base.actions.filter((a) => a.kind === "click").length).toBe(scenario === "late" ? 1 : 0);
+      expect(Boolean(report.steps[0]?.ran)).toBe(scenario === "late");
+      expect(n).toBeLessThan(10);
+    }
+  });
+  test("desktop checks the fresh foreground title before acting, including after a cached match", async () => {
+    for (const title of [undefined, "Other", "Login"]) {
+      const base = fakeSurface(PAGES, "login");
+      const last = { ...(await base.observe()), title: "Login" };
+      const surface = {
+        ...base,
+        kind: "desktop" as const,
+        observe: async () => ({ ...(await base.observe()), title }),
+      };
+      const report = await runPlan({ judge: createFakeJudge(() => undefined), ...ids, surface, scope: "a", last }, [
+        { do: "click", target: "e5", window_title: "Login" },
+      ]);
+      expect(base.actions.length).toBe(title === "Login" ? 1 : 0);
+      expect(Boolean(report.steps[0]?.ran)).toBe(title === "Login");
+    }
+  });
   test("a sign-in across two pages in one call; each target found on the page as it is then", async () => {
     const judge = createFakeJudge((kind, _id, state) => {
       if (kind !== "screen_check") return undefined;
@@ -820,6 +869,65 @@ describe("plans", () => {
     expect(ticks).toBe(3);
     // First look, then only the change: two judgments for four looks.
     expect(checks).toBe(2);
+  });
+
+  test("a pause on a surface that knows when its page is done ends there, in one call, and says so", async () => {
+    const judge = createFakeJudge(() => undefined);
+    const surface = fakeSurface(PAGES, "home");
+    const rests: number[] = [];
+    let looks = 0;
+    const observe = surface.observe.bind(surface);
+    surface.observe = async () => {
+      looks++;
+      return observe();
+    };
+    surface.rest = async (ms) => {
+      rests.push(ms);
+      return { observation: await observe(), stillAfterMs: ms === 2000 ? 540 : null };
+    };
+    const report = await runPlan({ judge, ...ids, surface, scope: "a" }, [
+      { do: "wait", seconds: 2 },
+      { do: "wait", seconds: 600 },
+    ]);
+    expect(rests).toEqual([2000, 30_000]);
+    expect(looks).toBe(0);
+    expect(surface.actions).toEqual([]);
+    const { summary } = formatPlanReport(report);
+    expect(summary).toContain("1. Waited 0.5 s: the page had nothing left to load.");
+    // One that ran whole says nothing more.
+    expect(summary).toContain("2. Waited.");
+  });
+
+  test("on any other surface a pause runs whole, then it is looked at", async () => {
+    const surface = fakeSurface(PAGES, "home");
+    await runPlan({ judge: createFakeJudge(() => undefined), ...ids, surface, scope: "a" }, [
+      { do: "wait", seconds: 2 },
+    ]);
+    expect(surface.actions).toEqual([{ kind: "pause", ms: 2000 }]);
+  });
+
+  test("a read right after a step uses that step's own look; a later one looks again", async () => {
+    const surface = fakeSurface(PAGES, "login");
+    let looks = 0;
+    const observe = surface.observe.bind(surface);
+    surface.observe = async () => {
+      looks++;
+      return observe();
+    };
+    const run = (now: () => number) =>
+      runPlan({ judge: createFakeJudge(() => undefined), ...ids, surface, scope: "a", now }, [
+        { do: "open", url: "https://app.acme.example/home" },
+        { do: "read" },
+      ]);
+    const report = await run(() => 0);
+    expect(looks).toBe(0);
+    expect(report.after?.url).toBe("https://app.acme.example/home");
+    let t = 0;
+    await run(() => {
+      t += 1000;
+      return t;
+    });
+    expect(looks).toBe(1);
   });
 
   test("a read step at the end brings what the page says, with the page text kept apart", async () => {

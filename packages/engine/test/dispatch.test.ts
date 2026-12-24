@@ -14,6 +14,7 @@ import {
   parseMentionHandles,
   postPersonMessage,
   startOrJoinRun,
+  transitionRun,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
@@ -28,7 +29,7 @@ describe("parseMentionHandles", () => {
 describe("dispatchMentions", () => {
   let f: Fixture;
   beforeEach(async () => {
-    f = await setup();
+    f = await setup({ askAgent: true });
   });
   afterEach(() => f.close());
 
@@ -36,6 +37,30 @@ describe("dispatchMentions", () => {
     postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
   const qa = () =>
     createAgent(f.db, f.owner.id, f.org.id, { name: "QA", handle: "qa" }, { model: "claude-sonnet-5-5" });
+
+  test("parallel routing workers start one run for the channel and one per separate thread, keeping every message", async () => {
+    const place = { orgId: f.org.id, channelId: f.general.id, author: { type: "person" as const, userId: f.owner.id } };
+    const postHere = (body: string, threadId?: string) =>
+      insertMessage(f.db, { ...place, body, ...(threadId ? { threadId } : {}) });
+    const roots = [undefined, (await postHere("First topic")).id, (await postHere("Second topic")).id];
+    for (const [i, root] of roots.entries()) {
+      const batch = [];
+      for (let j = 0; j < 3; j++) batch.push(await postHere("Question " + j, root));
+      const created = (
+        await Promise.all(
+          batch.map((m) =>
+            f.db.transaction((tx) => createAgentRuns(tx, m, [f.agent.id], "router", { joinChannelRun: true })),
+          ),
+        )
+      ).flat();
+      expect(created).toHaveLength(1);
+      const all = await f.db.select().from(schema.agentRuns);
+      expect(all).toHaveLength(i + 1);
+      const run = all.find((r) => r.id === created[0]?.id);
+      if (!run) throw Error("Missing run");
+      expect([run.triggerMessageId, ...run.pendingMessageIds].sort()).toEqual(batch.map((m) => m.id).sort());
+    }
+  });
 
   test("one statement: message, its jobs and the mentioned member's run; non-members are not resolved", async () => {
     await createAgent(f.db, f.owner.id, f.org.id, { name: "QA", handle: "qa" }, { model: "claude-sonnet-5-5" }); // not in #general
@@ -302,35 +327,57 @@ describe("dispatchMentions", () => {
 
   test("per-agent task_limit parks overflow delegations in INBOX_JOB, exempts main person DM, and wakes when a slot frees", async () => {
     expect(AGENT_TASK_LIMIT_DEFAULT).toBe(4);
-    const infra = await qa();
+    const infra = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "QA", handle: "qa", credentialId: f.credential.id },
+      { model: f.agent.model },
+    );
     await f.db.update(schema.agents).set({ taskLimit: 2 }).where(eq(schema.agents.id, infra.id));
-    const dm = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
-
+    // The wake needs an open consultation. A message with just the metadata is deliberately ignored.
     const makeAsk = async (n: number) => {
-      const m = await insertMessage(f.db, {
+      const trigger = await insertMessage(f.db, {
         orgId: f.org.id,
-        channelId: dm.id,
-        author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
-        body: `Task ${n}`,
-        meta: { consultation: { id: Bun.randomUUIDv7(), laneKey: `lane:${n}` } },
+        channelId: f.general.id,
+        author: { type: "person", userId: f.owner.id },
+        body: `@dev Task ${n}`,
       });
-      return { m, res: await startOrJoinRun(f.db, m, infra.id, "dm") };
+      const [run] = await f.db.transaction((tx) => createAgentRuns(tx, trigger, [f.agent.id], "mention"));
+      if (!run || !f.tools) throw new Error("Missing requester");
+      const asker = await transitionRun(f.db, run.id, "queued", "running");
+      if (!asker) throw new Error("Expected a queued request");
+      const result = await f.tools.invoke(
+        { ...asker, db: f.db, runId: run.id },
+        {
+          toolUseId: Bun.randomUUIDv7(),
+          name: "ask_agent",
+          input: { agent: infra.handle, question: `Task ${n}` },
+        },
+      );
+      if (result.type !== "result" || result.output.isError) throw new Error(JSON.stringify(result));
+      const [ask] = await f.db
+        .select()
+        .from(schema.agentConsultations)
+        .where(eq(schema.agentConsultations.askerRunId, run.id));
+      if (!ask) throw new Error("Missing consultation");
+      return ask;
     };
 
     const a1 = await makeAsk(1);
     const a2 = await makeAsk(2);
     const a3 = await makeAsk(3);
 
-    expect(a1.res && "created" in a1.res).toBe(true);
-    expect(a2.res && "created" in a2.res).toBe(true);
-    // 3rd delegation exceeds taskLimit=2 -> parked in outbox with parkReason: "task_limit".
-    expect(a3.res).toBeNull();
+    if (!a1.targetRunId) throw new Error("Missing first delegation");
+    expect(a2.targetRunId).toBeTruthy();
+    expect(a2.targetRunId).not.toBe(a1.targetRunId);
+    expect(a3.targetRunId).toBeNull();
     const parked = await f.db
       .select()
       .from(schema.outbox)
       .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, INBOX_JOB)));
     expect(parked).toHaveLength(1);
-    expect(parked[0]?.payload).toMatchObject({ messageId: a3.m.id, agentId: infra.id, parkReason: "task_limit" });
+    expect(parked[0]?.payload).toMatchObject({ messageId: a3.messageId, agentId: infra.id, parkReason: "task_limit" });
 
     // Main person DM bypasses task_limit even while all 2 slots are full!
     const personDm = await openDm(f.db, f.owner.id, f.org.id, { agentId: infra.id });
@@ -344,8 +391,10 @@ describe("dispatchMentions", () => {
     expect(personStart && "created" in personStart).toBe(true);
 
     // Pausing one delegation on `waiting_approval` frees a slot; kickParkedWakes + deliverParked starts the 3rd!
-    const run1Id = a1.res && "created" in a1.res ? a1.res.created.id : "";
-    await f.db.update(schema.agentRuns).set({ status: "waiting_approval" }).where(eq(schema.agentRuns.id, run1Id));
+    await f.db
+      .update(schema.agentRuns)
+      .set({ status: "waiting_approval" })
+      .where(eq(schema.agentRuns.id, a1.targetRunId));
     await kickParkedWakes(f.db, f.org.id, infra.id);
     const parkedJob = parked[0];
     if (!parkedJob) throw new Error("expected parked job");
@@ -353,12 +402,20 @@ describe("dispatchMentions", () => {
     expect(kicked?.nextAttemptAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
 
     await deliverParked(f.db, f.org.id, {
-      messageId: a3.m.id,
+      messageId: a3.messageId,
       agentId: infra.id,
       trigger: "dm",
       look: 1,
     });
-    const [started3] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, a3.m.id));
+    const [started3] = await f.db
+      .select()
+      .from(schema.agentRuns)
+      .where(eq(schema.agentRuns.triggerMessageId, a3.messageId));
     expect(started3?.status).toBe("queued");
+    const [resumed] = await f.db
+      .select()
+      .from(schema.agentConsultations)
+      .where(eq(schema.agentConsultations.id, a3.id));
+    expect(resumed?.targetRunId).toBe(started3?.id);
   });
 });

@@ -1,6 +1,11 @@
 import { useDecideDougCentral } from "@dougbot/client";
 import { type DougCentralUrgency, dougCentralUrgency } from "@dougbot/client/lib/doug-central";
-import { approveNeedsConfirm, decisionPlace, delegateGroups } from "@dougbot/client/lib/doug-central-view";
+import {
+  approveNeedsConfirm,
+  type CentralFollowUpGroup,
+  decisionPlace,
+  delegateGroups,
+} from "@dougbot/client/lib/doug-central-view";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, DougTileLogo, Icon, type IconName, Menu, MenuItem, TabPanel, Tabs } from "@dougbot/ui";
 import { DOUG_COLOR_HEX } from "@dougbot/ui/brand/doug-colors";
@@ -10,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
 import { ActivityList, type ActivityTab } from "./Activity";
 import { DecisionDialogs, type DecisionSheet } from "./DecisionDialogs";
+import { FollowUps } from "./FollowUps";
 import { type CentralDecision, type CentralWorkspace, dougName, useOpenPlace } from "./model";
 import { DougId } from "./Roster";
 
@@ -53,6 +59,7 @@ function DueBadge({ dueAt }: { dueAt: string | null }) {
  * brings one up; ← and → move through them. "Selecionar" hands several to their Dougs at once.
  */
 export function Triage({
+  followUps,
   decisions,
   workspaces,
   unavailable,
@@ -61,6 +68,7 @@ export function Triage({
   activityCounts,
   onTalk,
 }: {
+  followUps: CentralFollowUpGroup[];
   decisions: CentralDecision[];
   workspaces: CentralWorkspace[];
   unavailable: number;
@@ -195,7 +203,9 @@ export function Triage({
           {tab !== "decisions" ? (
             <ActivityList tab={tab} workspaces={workspaces} />
           ) : decisions.length === 0 ? (
-            <CaughtUp working={activityCounts?.inProgress ?? 0} onTab={onTab} />
+            followUps.length ? null : (
+              <CaughtUp working={activityCounts?.inProgress ?? 0} onTab={onTab} />
+            )
           ) : selecting ? (
             <>
               <ul className="dgc-queue" aria-label={t("dougCentral.triage.queue")}>
@@ -271,6 +281,9 @@ export function Triage({
                 )}
               </>
             )
+          )}
+          {tab === "decisions" && (!selecting || !decisions.length) && followUps.length > 0 && (
+            <FollowUps groups={followUps} />
           )}
         </TabPanel>
       </Tabs>

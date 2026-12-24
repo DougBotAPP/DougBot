@@ -268,6 +268,17 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     ).toBe(`/org/${ORG_ID}/settings/devices`);
   });
 
+  test("a workspace that turned Gestão off keeps three tabs, in order", async () => {
+    onPhone();
+    const state = withChatPrefs(seedState({ authConfig: { approvalPortal: true } }), {});
+    const org = state.me?.organizations[0];
+    if (org) Object.assign(org, { projectManagement: false, portal: false });
+    await renderApp(`/org/${ORG_ID}/tools`, { api: createFakeApi(state) });
+    await settle(10);
+    const labels = [...document.querySelectorAll(".vd-tabbar .ac-tabbar__label")].map((el) => el.textContent?.trim());
+    expect(labels).toEqual(["Conversas", "Revisão", "Ferramentas"]);
+  });
+
   test("ToolsPage primary grid matches the iPhone app tools in order", () => {
     expect(PRIMARY_TOOLS).toEqual([
       "issues",

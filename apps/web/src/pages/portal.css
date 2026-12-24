@@ -459,9 +459,6 @@ html:not([data-pointer]) .portal-files__open:focus-visible {
   padding: 0;
   border: 0;
 }
-.portal-tab__short {
-  display: none;
-}
 /* A phone gives the board the room (ADR 9001 §8): the header's buttons are their icons beside the title (their words
    stay their names and tooltips), and the tabs, under their short names, share one row with the schedule's views. */
 @media (max-width: 640px) {
@@ -486,12 +483,6 @@ html:not([data-pointer]) .portal-files__open:focus-visible {
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
-  }
-  .portal-tab__long {
-    display: none;
-  }
-  .portal-tab__short {
-    display: inline;
   }
   .portal-tabs > .ac-seg {
     display: flex;

@@ -1,6 +1,7 @@
 import type { ApprovalPortal, ApprovalPortals, PortalProvider } from "@dougbot/adapters";
 import { asc, type Database, eq, schema, sql } from "@dougbot/db";
 import { withoutFinance } from "./approval-portal-private";
+import { projectManagementOn } from "./project-management";
 
 const { instancePortalBridge, issues, organizations, portalCards, portalClients } = schema;
 
@@ -87,13 +88,16 @@ export function createWorkspacePortals(deps: {
   };
 }
 
-/** The workspace's portal; null: it has none. A module's single portal is `portalWorkspace`'s alone. */
+/**
+ * The workspace's portal; null: it has none, or its Gestão is off (docs/adr/doug-0228-project-management-switch.md). A
+ * module's single portal is `portalWorkspace`'s alone, and the bridge stays its workspace's while that one is off.
+ */
 export async function portalOf(
   db: Database,
   source: PortalProvider | null | undefined,
   orgId: string,
 ): Promise<ApprovalPortal | null> {
-  if (!source) return null;
+  if (!source || !(await projectManagementOn(db, orgId))) return null;
   if (perWorkspace(source)) return source.forOrg(orgId);
   return (await portalWorkspace(db)) === orgId ? source : null;
 }
@@ -126,7 +130,7 @@ export function portalsWithoutFinance(source: PortalProvider): PortalProvider {
 }
 
 /**
- * Whether the workspace's portal is this server's own, with its clients and their links. `single` answers for a
+ * Whether the workspace's portal is this server's own, with its clients and their links; false while its Gestão is off. `single` answers for a
  * module's one portal (`Adapters.approvalPortalEmbedded`).
  */
 export async function portalEmbeddedOf(
@@ -135,7 +139,7 @@ export async function portalEmbeddedOf(
   orgId: string,
   single = false,
 ): Promise<boolean> {
-  if (!source) return false;
+  if (!source || !(await projectManagementOn(db, orgId))) return false;
   if (perWorkspace(source)) return source.embedded(orgId);
   return single && (await portalWorkspace(db)) === orgId;
 }

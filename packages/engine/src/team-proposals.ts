@@ -2,6 +2,7 @@ import { holdEvents, type PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
+import type * as AppApi from "@dougbot/ui/app-api";
 import {
   agentsLike,
   agentsLikeText,
@@ -117,16 +118,7 @@ export interface TeamAgent {
   goal?: RunGoal | null;
 }
 
-export interface TeamSkill {
-  /** Its kebab-case name (`SKILL_NAME`). */
-  name: string;
-  /** As the card shows it ("Tom de voz da Acme"). */
-  title: string;
-  description: string;
-  body: string;
-  /** Handles of the team's agents that get it. */
-  agents: string[];
-}
+export type TeamSkill = AppApi.TeamSkillDraft;
 
 export interface TeamParams {
   /** The card's first line ("3 agentes para a Acme, cada um no seu canal."). */
@@ -190,12 +182,7 @@ export interface TeamProposalCard {
 type TeamFailureParams = Record<string, string | number | boolean | string[] | null>;
 
 /** `meta.replyChips` of a right hand's question: answers to tap, each sent as the person's message. */
-export interface ReplyChips {
-  choices: string[];
-  multiple: boolean;
-  step: number;
-  of: number;
-}
+export type ReplyChips = AppApi.ReplyChips;
 
 export const teamProposalOf = (meta: Record<string, unknown> | null | undefined): TeamProposalCard | null => {
   const card = meta?.actionCard as Partial<TeamProposalCard> | undefined;

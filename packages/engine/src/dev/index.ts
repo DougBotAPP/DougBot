@@ -4,8 +4,6 @@ export {
   cachedLiveExternalSession,
   clearExternalSessionsCache,
   connectDevOrca,
-  DEV_BRIDGE_EVENT_KINDS,
-  type DevBridgeEventKind,
   type DevBridgeView,
   type DevComputerToolsView,
   devBridgeBriefLine,

@@ -26,6 +26,7 @@ import {
   updateCard,
   updateList,
 } from "./kanban";
+import { projectManagementOn } from "./project-management";
 import { stepOutcomeOf } from "./step-outcome";
 import type { ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
@@ -263,7 +264,7 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
         try {
           card = await getCard(ctx.db, actor, ctx.orgId, cardId);
         } catch (error) {
-          if (/^(c|up)-[a-z0-9_-]+$/i.test(cardId)) {
+          if (/^(c|up)-[a-z0-9_-]+$/i.test(cardId) && (await projectManagementOn(ctx.db, ctx.orgId))) {
             return {
               content: `Card ${cardId} is a card or post of Gestão de projetos, not a Kanban board card. Read it in full (with all attachments) using portal_board(card="${cardId}") or portal_work(card="${cardId}").`,
               isError: true,

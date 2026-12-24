@@ -2,14 +2,13 @@
 // bot (v0.12, 2026-11-14): a bot's head with his quiff and two eyes stands where his portrait stood, inside the same
 // piece of green glass. The other bots are the package's, untouched; the package takes the same change.
 // The last lines differ from the package's: the module exports the API (ESM) instead of setting window.DougBot or
-// module.exports. packages/ui and apps/mobile each keep a copy: a change to one is a change to both.
+// module.exports. The phone’s app icons and CarPlay frames keep their static gaze and darker sleeping palette.
 // Biome skips this file (biome.json), so it keeps the package's own hand.
-const __alvo = {};
 /* DougBot: bots 2D desenhados por código (SVG). Sem imagem e sem dependência.
    Cada bot = casca de vidro colorido (a forma diz a função) + tela de vidro fosco + olhos em tinta.
    O Doug é a peça de vidro verde com a cabeça de bot dentro: preta e brilhante, um quadrado macio com o topete em onda (de longe se lê um D) e dois olhos brancos. Nele só os olhos mudam: é com eles que ele diz o estado.
    Uso: DougBot.avatar({ bot: 'doug' }) devolve um SVG; DougBot.montar() preenche [data-dougbot]. */
-(function (raiz) {
+function drawer(icon) {
   'use strict';
   var conta = 0;
   var VERDE = '#9CFA05', TINTA = '#0A0A0A', BRANCO = '#F4F6F2';
@@ -108,6 +107,7 @@ const __alvo = {};
 
   function olho(x, y, estilo, estado, tinta, e) {
     e = e || 1;
+    if (icon && estado === 'trabalhando') return traco('M' + n(x - 6 * e) + ' ' + n(y + 1) + 'H' + n(x + 6 * e), tinta, n(4.4 * e));
     // Trabalhando: olhos abertos, um pouco apertados de concentração, que varrem de um lado a outro (doug.css
     // anima `.db-varre`): não pode ler como dormindo.
     if (estado === 'trabalhando') return '<g class="db-varre"><rect x="' + n(x - 4 * e) + '" y="' + n(y - 5 * e) + '" width="' + n(8 * e) + '" height="' + n(10 * e) + '" rx="' + n(4 * e) + '" fill="' + tinta + '"/></g>';
@@ -173,8 +173,8 @@ const __alvo = {};
       if (rosto === 'pedindo' || rosto === 'pra-cima') return pilula(x, y - 4.4, 11, 20.8);
       // Trabalhando: abertos, um pouco apertados, varrendo de um lado a outro (doug.css anima `.db-varre`). De lado:
       // os mesmos olhos parados, olhando o trabalho.
-      if (rosto === 'trabalhando') return '<g class="db-varre">' + pilula(x, y + 1.2, 11, 14.6) + '</g>';
-      if (rosto === 'de-lado') return pilula(x + 4.4, y + 1.2, 11, 14.6);
+      if (rosto === 'trabalhando' && !icon) return '<g class="db-varre">' + pilula(x, y + 1.2, 11, 14.6) + '</g>';
+      if (rosto === 'trabalhando' || rosto === 'de-lado') return pilula(x + 4.4, y + 1.2, 11, 14.6);
       // Piscando: um olho aberto, o outro sorri.
       if (rosto === 'piscando') return i ? sorri(x) : pilula(x, y, 11, 20.8, -5);
       if (rosto === 'rindo') return aperta(x, lado);
@@ -237,8 +237,9 @@ const __alvo = {};
     var rosto = p.olhar || estado;
     var ap = estado === 'dormindo';
     var corBase = p.cor || VERDE;
-    var cor = ap ? mix(corBase, '#2E3136', .42) : corBase;
-    var tinta = ap ? mix(TINTA, '#2E3136', .2) : TINTA;
+    var cor = !ap ? corBase : icon ? mix(corBase, '#1A1A1A', .84) : mix(corBase, '#2E3136', .42);
+    var tinta = !ap ? TINTA : icon ? mix(corBase, '#1A1A1A', .42) : mix(TINTA, '#2E3136', .2);
+    var olhos = !ap ? '#fff' : icon ? tinta : cor;
     var nome = p.titulo || p.nome || 'Bot';
     var eDoug = p.forma === 'cabeca';
     // peca: false = a cabeça solta, sem a peça em volta, para quem monta o próprio chão. material diz do que ela é:
@@ -247,7 +248,7 @@ const __alvo = {};
     var d = eDoug ? QUADRO : (CORPOS[p.forma] || CORPOS.squircle);
     var cy = p.y || ALTURA[p.forma] || 66, dx = p.dx || (p.acessorio === 'chaves' ? 10.5 : 14.5);
     var dv = VISORES[p.forma] || VISORES.squircle;
-    var c = { cor: cor, id: id, ap: ap, cy: cy, tinta: tinta, branco: ap ? '#9CA0A6' : BRANCO };
+    var c = { cor: cor, id: id, ap: ap, cy: cy, tinta: tinta, branco: !ap ? BRANCO : icon ? '#5F6367' : '#9CA0A6' };
     var ac = (!eDoug && p.acessorio && ACESSORIOS[p.acessorio]) ? ACESSORIOS[p.acessorio](c) : {};
     // Em tamanho pequeno a cabeça enche a peça.
     var perto = p.perto === undefined ? (+o.tamanho > 0 && +o.tamanho < 60) : !!p.perto;
@@ -257,7 +258,7 @@ const __alvo = {};
     // A peça chapada: as mesmas formas em cores cheias, sem luz nem filtro. Para onde o peso conta (uma página que
     // viaja inteira dentro de outro arquivo): algumas centenas de bytes no lugar de alguns milhares.
     if (eDoug && !solto && p.material === 'chapado') {
-      return abre + '<path d="' + QUADRO + '" fill="' + cor + '"/><g transform="' + lugar(perto) + '"><path d="' + CABECA + '" fill="' + TINTA + '"/>' + olhosDoDoug(rosto, ap ? cor : '#fff') + '</g>' + chama + '</svg>';
+      return abre + '<path d="' + QUADRO + '" fill="' + cor + '"/><g transform="' + lugar(perto) + '"><path d="' + CABECA + '" fill="' + TINTA + '"/>' + olhosDoDoug(rosto, olhos) + '</g>' + chama + '</svg>';
     }
 
     var s = abre + '<defs>' +
@@ -271,11 +272,11 @@ const __alvo = {};
     if (p.brilho !== false && !ap && p.material !== 'chapado') s += '<path d="' + (solto ? CABECA : d) + '" transform="translate(6 15) scale(.9)' + (solto ? ' ' + SOLTA : '') + '" fill="' + cor + '" opacity=".36" filter="url(#' + id + 'g)"/>';
 
     if (solto) {
-      s += '<g transform="' + SOLTA + '">' + (p.material === 'preto' ? cabecaPreta(id, ap, rosto, corBase, ap ? cor : '#fff')
+      s += '<g transform="' + SOLTA + '">' + (p.material === 'preto' ? cabecaPreta(id, ap, rosto, corBase, olhos)
         : p.material === 'chapado' ? '<defs><mask id="' + id + 'hm" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120"><path d="' + CABECA + '" fill="#fff"/>' + olhosDoDoug(rosto, '#000') + '</mask></defs><rect width="120" height="120" fill="' + corBase + '" mask="url(#' + id + 'hm)"/>'
         : vidro(CABECA, cor, id + 'k', id, ap) + olhosDoDoug(rosto, tinta)) + '</g>';
     } else if (eDoug) {
-      s += vidro(d, cor, id + 'k', id, ap) + naPeca(id, ap, rosto, perto, corBase, ap ? cor : '#fff');
+      s += vidro(d, cor, id + 'k', id, ap) + naPeca(id, ap, rosto, perto, corBase, olhos);
     } else {
       s += (ac.atras || '') + vidro(d, cor, id + 'k', id, ap) + (ac.meio || '') + visor(dv, cor, id + 'v', id, ap, id + 'ka');
       var ey = p.sorriso ? cy - 5 : cy;
@@ -303,7 +304,8 @@ const __alvo = {};
     });
   }
 
-  var api = { avatar: avatar, montar: montar, ficha: ficha, mix: mix, TIME: TIME, ORDEM: ORDEM, CORPOS: CORPOS, VISORES: VISORES, QUADRO: QUADRO, CABECA: CABECA, ACESSORIOS: ACESSORIOS, versao: '0.13' };
-  raiz.DougBot = api;
-})(__alvo);
-export default __alvo.DougBot;
+  return { avatar: avatar, montar: montar, ficha: ficha, mix: mix, TIME: TIME, ORDEM: ORDEM, CORPOS: CORPOS, VISORES: VISORES, QUADRO: QUADRO, CABECA: CABECA, ACESSORIOS: ACESSORIOS, versao: '0.13' };
+}
+
+export function createIconDrawer() { return drawer(true); }
+export default /* @__PURE__ */ drawer(false);

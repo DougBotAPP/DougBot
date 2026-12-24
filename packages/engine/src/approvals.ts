@@ -19,6 +19,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { approvalActionTitle } from "./approval-action-title";
 import { type ActiveCover, activeCoversFrom, activeCoversTo } from "./approval-covers";
 import {
@@ -38,7 +39,9 @@ import { connectorEmail, mailboxFiles, namedFiles, type ReadEmail } from "./conn
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { toolPrefixOfConnection } from "./connectors/connections";
 import { isCustom } from "./connectors/custom";
+import { isDocEdit, replacesDocEdit } from "./connectors/google-doc-round";
 import { exposedToolName } from "./connectors/mcp";
+import { isSlidesEdit, replacesSlidesEdit } from "./connectors/native/google/slides-plan";
 import { auditLabel } from "./connectors/personal";
 import { learnFromRefusal } from "./context/feedback";
 import type { MemoryJudging } from "./context/items";
@@ -99,14 +102,7 @@ export interface ApprovalEmail extends MailPreview {
   scheduledAt?: string;
 }
 
-export interface ApprovalEmailFile {
-  /** Empty: nothing says it. */
-  name: string;
-  contentType: string | null;
-  bytes: number | null;
-  /** The Drive file it is, when it is one. */
-  artifactId: string | null;
-}
+export type ApprovalEmailFile = AppApi.ApprovalEmailFile;
 
 export interface ApprovalView {
   id: string;
@@ -148,7 +144,7 @@ export interface ApprovalView {
    * What the action returned once it ran (raw tool output, short). `notRunAfter`: it didn't run, because the request
    * asked before it on its card (that id) was refused or expired after it was approved (`approval-order.ts`).
    */
-  result: { ok: boolean; text: string; notRunAfter?: string } | null;
+  result: { ok: boolean; text: string; notRunAfter?: string; code?: string } | null;
   /** The connector the action goes through (`github`), and its account (`acme`); null for built-in tools. */
   connector: string | null;
   connectorAccount: string | null;
@@ -189,6 +185,13 @@ export interface ApprovalView {
    * docs/adr/doug-0140-post-draft-cards.md); null for any other request.
    */
   post: PostDraft | null;
+  /**
+   * What the call will change, read by the server when it asked (a Google Doc's text before and after,
+   * docs/adr/doug-0233-google-docs-edits.md); null for a tool that shows none.
+   */
+  preview: schema.ApprovalPreview | null;
+  /** It ran without waiting: the "Aprovar sempre neste documento" rule that covered it (maybe removed since). */
+  ruleId: string | null;
 }
 
 /** What the approval row alone doesn't say: the connector, the issue (and, for one, the trail). */
@@ -219,12 +222,12 @@ export function approvalOriginOf(value: Approval["origin"]): ApprovalOrigin | nu
 export const APPROVAL_REASON_MAX = 1000;
 
 const resultOf = (a: Approval): ApprovalView["result"] => {
-  const r = a.result as { content?: unknown; isError?: unknown; notRunAfter?: unknown } | null;
+  const r = a.result as { content?: unknown; isError?: unknown; notRunAfter?: unknown; code?: unknown } | null;
   if (!r) return null;
   const text = typeof r.content === "string" ? r.content.slice(0, 600) : "";
   return typeof r.notRunAfter === "string"
     ? { ok: false, text, notRunAfter: r.notRunAfter }
-    : { ok: r.isError !== true, text };
+    : { ok: r.isError !== true, text, ...(typeof r.code === "string" ? { code: r.code } : {}) };
 };
 
 /** Batched: connections, the runs' narration up to each approval step, the runs' issues. */
@@ -450,7 +453,7 @@ export async function approvalCardThreads(db: Executor, rows: Pick<Approval, "id
  * asked in the main timeline is its trigger, so a reply under it lands on its card), or the main timeline for a card
  * posted there. Each approval keeps its own row, hash and audit; only the card is shared. Never another run's card:
  * a card holds its own task (docs/adr/doug-0152-task-scoped-cards.md), so deciding one task's requests never touches
- * another's.
+ * another's. Nor a round of a Google Doc's edits (`openDocRound`), which holds several agents' and nothing else.
  */
 export async function openApprovalCard(
   db: Executor,
@@ -467,8 +470,13 @@ export async function openApprovalCard(
   },
   now = new Date(),
 ): Promise<string | null> {
-  const [open] = await db
-    .select({ messageId: approvals.messageId })
+  const open = await db
+    .select({
+      messageId: approvals.messageId,
+      tool: approvals.tool,
+      params: approvals.params,
+      preview: approvals.preview,
+    })
     .from(approvals)
     .innerJoin(messages, and(eq(messages.orgId, approvals.orgId), eq(messages.id, approvals.messageId)))
     .where(
@@ -488,9 +496,8 @@ export async function openApprovalCard(
         isNull(messages.deletedAt),
       ),
     )
-    .orderBy(asc(approvals.createdAt))
-    .limit(1);
-  return open?.messageId ?? null;
+    .orderBy(asc(approvals.createdAt));
+  return open.find((a) => !isDocEdit(a))?.messageId ?? null;
 }
 
 /**
@@ -694,6 +701,8 @@ export const approvalView = (a: Approval, canDecide = false, routine = false): A
   routine,
   editableDraft: null,
   post: null,
+  preview: a.preview ?? null,
+  ruleId: a.ruleId ?? null,
 });
 
 /** What "Aprovar sempre" would keep for an approval: the kind the gateway offered on it (`rememberKinds`). */
@@ -836,7 +845,7 @@ type Askable = Pick<Approval, "orgId" | "ownerUserId"> &
  * without the person whose request it was unless they approve by role (ADR 0126). Nobody left: the admins. One that
  * `required` its people: only them. `notified`: who is told (inbox, push, email), `notifiedIds`.
  */
-export async function approverIds(db: Database, approval: Askable, notified = false) {
+export async function approverIds(db: Executor, approval: Askable, notified = false) {
   // For a personal device only its named owner can decide. Checking every member's
   // role twice (card and notification) would put the whole workspace on the voice path.
   const required = approval.approvers;
@@ -1082,7 +1091,13 @@ export async function supersedeApprovals(tx: Executor, newer: Approval): Promise
         ),
       )
   ).map((r) => r.row);
-  const ids = older.filter((r) => approvalTarget(r.params) === target).map((r) => r.id);
+  // An edit of a Google Doc or presentation is about what its card shows, not about the revision its params name.
+  const same = isDocEdit(newer)
+    ? (r: Approval) => replacesDocEdit(newer, r)
+    : isSlidesEdit(newer)
+      ? (r: Approval) => replacesSlidesEdit(newer, r)
+      : (r: Approval) => approvalTarget(r.params) === target;
+  const ids = older.filter(same).map((r) => r.id);
   if (ids.length === 0) return [];
   const rows = await tx
     .update(approvals)
@@ -1133,7 +1148,7 @@ export async function publishApproval(
       approval: {
         ...theirs,
         editableDraft,
-        canDecide: true,
+        canDecide: approval.status === "pending",
         canCancel: approval.status === "approved" && aheadLive(approval),
       },
     });
@@ -1811,6 +1826,54 @@ export async function getApproval(db: Database, actorId: string, orgId: string, 
   const [visible] = await listApprovals(db, actorId, orgId, { ids: [approvalId], limit: 1 });
   if (!visible) throw new NotFoundError("Approval not found");
   return { ...visible, trail: visible.trail ?? [] };
+}
+
+/**
+ * Whether this person could decide this approval, whatever its status now (a Google Doc edit's "Desfazer" beside the
+ * conversation, doug-0233: who could approve the edit may put it back). Never more than `listApprovals` shows.
+ */
+export async function couldDecideApproval(db: Database, actorId: string, orgId: string, approvalId: string) {
+  const membership = await requirePermission(db, actorId, orgId, "read");
+  const [row] = await db
+    .select()
+    .from(approvals)
+    .where(and(eq(approvals.id, approvalId), eq(approvals.orgId, orgId)));
+  if (!row) return false;
+  const [covers, asking] = await Promise.all([activeCoversTo(db, orgId, actorId), askingAgents(db, orgId, [row])]);
+  return (
+    decides(row, actorId, membership, asking.get(row.agentId) ?? null) || coveredFor(row, actorId, covers) !== null
+  );
+}
+
+/**
+ * Of these approvals, the ones this person sees (`listApprovals`' own rule), each with whether they could decide it
+ * whatever its status now: a Google Doc's requests beside the conversation (doug-0233).
+ */
+export async function approvalsSeen(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  ids: string[],
+): Promise<{ row: Approval; couldDecide: boolean }[]> {
+  if (ids.length === 0) return [];
+  const membership = await requirePermission(db, actorId, orgId, "read");
+  const rows = await db
+    .select()
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.orgId, orgId),
+        inArray(approvals.id, ids),
+        can(membership, "approve_actions") ? undefined : seenBy(db, orgId, actorId),
+        personalSeenBy(db, orgId, actorId),
+      ),
+    );
+  const [covers, asking] = await Promise.all([activeCoversTo(db, orgId, actorId), askingAgents(db, orgId, rows)]);
+  return rows.map((row) => ({
+    row,
+    couldDecide:
+      decides(row, actorId, membership, asking.get(row.agentId) ?? null) || coveredFor(row, actorId, covers) !== null,
+  }));
 }
 
 /** Pending approvals per agent, for badges. */

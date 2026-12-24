@@ -1,5 +1,6 @@
 import type { MailAdapters } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { ValidationError } from "../errors";
 import { isRightHandId } from "../right-hand";
 import { hasScope } from "../tools/scopes";
@@ -9,11 +10,7 @@ import { normalizeAddressRule } from "./text";
 const { mailWatches, mailAccounts, routines } = schema;
 
 /** A routine's mail filter: from addresses or `@domains`, words in the subject, words anywhere. */
-export interface MailFilter {
-  from?: string[];
-  subject?: string;
-  text?: string;
-}
+export type MailFilter = AppApi.RoutineEmailFilter;
 
 export type MailWatchRow = typeof mailWatches.$inferSelect;
 

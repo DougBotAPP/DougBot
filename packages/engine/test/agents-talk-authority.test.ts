@@ -216,9 +216,17 @@ describe("on-behalf-of authority and reading across agents", () => {
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev pede pro Infra pedir análise à dev quando entrar erro",
     });
-    await drainOutbox(f.db, f.handlers);
+    // The requester tries the same question on every wake. The reply must end the exchange,
+    // even if the model ignores the tool's instruction never to repeat a request.
+    await drainOutbox(f.db, f.handlers, { maxBatches: 8 });
 
-    const [c] = await consultations();
+    const sent = await consultations();
+    expect(sent).toHaveLength(1);
+    const [c] = sent;
+    const all = await runs();
+    expect(all.filter((r) => r.agentId === infra.id)).toHaveLength(1);
+    expect(all.filter((r) => r.agentId === f.agent.id)).toHaveLength(2);
+    expect(all.every((r) => r.status === "done")).toBe(true);
     expect(c).toMatchObject({ status: "answered", answer: "Ajustei a rotina." });
     const [routine] = await f.db.select().from(schema.routines).where(eq(schema.routines.id, routineId));
     expect(routine?.prompt).toBe("Monitore erros novos e peça à @dev uma análise na issue.");

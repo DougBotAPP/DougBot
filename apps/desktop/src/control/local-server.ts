@@ -5,91 +5,33 @@
  */
 
 import { CLOUD_SERVER } from "@dougbot/client/lib/server";
-import type { ReachChoice, ServeError as ServeProblem, TunnelFailure, TunnelStatus } from "../../electron/shared/types";
+import type {
+  LocalServerStatus,
+  ReachChoice,
+  StepState as ReportedStepState,
+  ServeError as ServeProblem,
+  SetupStep,
+  StepChange,
+  Tailnet,
+  TunnelFailure,
+} from "../../electron/shared/types";
 import type { Platform } from "./platform";
 
 export type {
+  KeepRunning,
+  LocalBackups,
+  LocalPhase,
+  LocalServerStatus,
   ReachChoice,
   ReachResult,
   ReachStage,
   ServeError as ServeProblem,
+  SetupStep,
+  StepChange,
+  Tailnet,
   TunnelStatus,
 } from "../../electron/shared/types";
 
-/** `restarting`: it stopped by itself and starts again in a moment (nobody has to start it). */
-export type LocalPhase = "off" | "starting" | "updating" | "running" | "stopped" | "restarting" | "failing";
-
-export interface LocalServerStatus {
-  /** This build carries the server (Mac and Linux builds do). */
-  bundled: boolean;
-  /** What `~/.dougbot` holds: the app's own server, or one installed from the terminal. */
-  installed: "none" | "app" | "terminal";
-  /** The app runs it (it starts with the app). */
-  run: boolean;
-  /** Its owner's account exists. */
-  owner: boolean;
-  phase: LocalPhase;
-  /** Its loopback address. */
-  url: string | null;
-  publicUrl: string | null;
-  reach: boolean;
-  publicTunnel: TunnelStatus | null;
-  /** Usage statistics on (`TELEMETRY`). */
-  usage: boolean;
-  /** The installed bundle's version, even while the server is stopped or restarting. */
-  installedVersion: string | null;
-  /** The package version reported by the running local server. */
-  serverVersion: string | null;
-  dir: string;
-  /** The person's name on this computer (the welcome window only). */
-  systemName: string | null;
-  /** A terminal install's server runs now (the welcome window only). */
-  serving: boolean;
-  /** A terminal install still waiting for its owner, and running: its claim (the welcome window only). */
-  claim: string | null;
-  /** An update didn't start and it went back to this version. */
-  backTo: string | null;
-  /** Stopped by the person to stay stopped: it doesn't start with the app until Start, or until `heldUntil`. */
-  held: boolean;
-  /** When a stop for a while ends and it starts again by itself (milliseconds since 1970); null: until Start. */
-  heldUntil: number | null;
-  /** Reach is on, but Tailscale isn't connected on this computer: nobody else reaches it now. */
-  tailnetDown: boolean;
-  backups: LocalBackups;
-  /** This Mac doesn't sleep while it runs (`caffeinate`). */
-  awake: boolean;
-  /** Where "Erase and start over" moves its folder today (the app's own install only). */
-  eraseTo: string | null;
-  /** Where an erase moved its folder, until a new setup makes one again. */
-  erased: string | null;
-  /**
-   * Another build (agentes.chat, a fork) migrated the folder's database, so DougBot can't open it: the welcome window
-   * asks whether DougBot starts with a new database or the other app keeps this one.
-   */
-  otherBuild: boolean;
-  /** Where "Start DougBot with a new database" kept the other build's database. */
-  keptDb: string | null;
-}
-
-export interface LocalBackups {
-  /** "Back up every night" (at 3:00, local time). */
-  nightly: boolean;
-  /** "Copy to": each new backup is copied to this folder too. */
-  copyTo: string | null;
-  /** Its backups, newest first; `at` in milliseconds since 1970. */
-  files: { path: string; at: number }[];
-  /** The last backup didn't finish, or didn't reach the "Copy to" folder. */
-  problem: "backup" | "copy" | null;
-}
-
-/** What keeps the server here up after a restart or a power cut; null where the app can't tell (not a Mac, a laptop). */
-export interface KeepRunning {
-  autoLogin: boolean | null;
-  autoRestart: boolean | null;
-}
-
-/** `app`: Tailscale's Mac app is there to open, not only its command-line tool (Homebrew's). */
-export type Tailnet = { state: "missing" } | { state: "off"; app: boolean } | { state: "on"; device: string };
 /**
  * Where Tailscale gets connected on this system: its app, which the app opens (a Mac with that app), its icon by the
  * clock (Windows: tailscale.com/kb/1022/install-windows), or `sudo tailscale up` in the terminal (Linux, and a Mac
@@ -133,13 +75,7 @@ export interface LocalChoice {
   usage: boolean;
 }
 
-export type SetupStep = "database" | "start" | "account" | "computer" | "reach";
-export type StepState = "todo" | "active" | "done" | "failed" | "warn";
-export interface StepChange {
-  step: SetupStep;
-  state: Exclude<StepState, "todo">;
-  reason?: ServeProblem;
-}
+export type StepState = "todo" | ReportedStepState;
 
 /** Nothing set up yet, not running: how the windows start before the app answers. */
 export const NO_SERVER: LocalServerStatus = {

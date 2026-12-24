@@ -22,7 +22,7 @@ The Drive was one flat list. Agents save a lot (reports, tests, intermediate exp
 
 - The tables are this instance's own, outside the numbered migrations, like the others in `EXTRA_COLUMNS`.
 - A folder's name is seen by the whole workspace even when it only holds private files: people and agents are told folders are shared names.
-- The phone app reads the same list unchanged (no `folderId`: every file, as before); folders there are later work.
+- The phone app read the same list unchanged at first (no `folderId`: every file); its folders came with the addendum of 2026-12-23.
 - Agents decide what is a project and what is a draft. A wrong guess costs a move or a restore, never a file: removing folders deletes nothing, and the trash keeps what an agent cleared for 30 days.
 
 ## Addendum 2026-12-11: a like folder named, and who reads spreadsheets
@@ -32,3 +32,15 @@ A team found the same project under two folder names an agent had made a day apa
 - When filing makes a new folder, the agent is told of folders already there whose name is like the new one (`likeFolders` in `drive-folders.ts`: the words of the names, accents and case ignored, at least half shared and one of them not a number), with the way to move the file and remove the new folder. Nothing is moved by itself.
 - A folder stays a shared name, never a private place: a file's audience is its conversation's, as before. An agent asked for a private folder says so.
 - What an agent can do with files reads "Files (Drive), spreadsheets and documents included" when it may read them, else "Files (Drive), without reading them" (`summarizeScopes` in `capabilities.ts`), the line `find_agent` and the teammates' list show, so a coordinator hands a spreadsheet to one that reads it.
+
+## Addendum 2026-12-23: the folders on the phone
+
+The phone drew each conversation files came from as a folder. A person who had organized the Drive on the web found other folders there, and none of their own.
+
+- The phone's Drive shows the same folders as the web (`useDriveFolders`), with the files of the one open and nothing else. While searching or filtering, the list reaches that folder and every one under it.
+- A folder is a page of its own (`/drive?folder=<id>`, with the order and the view), so the system's back, the swipe included, goes up one.
+- "Novo" and "Enviar arquivo" put the file in the folder open.
+- The conversations are a filter, "Conversa", beside Tipo, Pessoas and Modificado. A folder never stands for a conversation.
+- The type filter asks the server for the kinds it may be among (`kindsOfType`), and the next page is read by itself while nothing was found, so a type is never "empty" because its files are on another page.
+- A folder that holds only folders says their names, not "0 arquivos".
+- Making, renaming, moving and removing folders stay on the web for now. A server with no folders lists every file, as before.

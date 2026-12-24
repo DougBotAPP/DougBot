@@ -49,6 +49,10 @@ export async function withEffectiveBudget<A extends { orgId: string; monthlyBudg
 export const budgetPercent = (spentNanoUsd: number, budgetNanoUsd: number) =>
   budgetNanoUsd <= 0 ? (spentNanoUsd > 0 ? 100 : 0) : Math.round((spentNanoUsd / budgetNanoUsd) * 1000) / 10;
 
+/** Web tools have agent usage rows for their payer's statement, outside the agent's model budget (ADR 0109). */
+export const nonWebUsage = () => sql`${usageRecords.provider} <> ${WEB_USAGE_PROVIDER}`;
+export const agentModelUsage = () => sql`(${usageRecords.kind} = 'agent' and ${nonWebUsage()})`;
+
 /**
  * This month's spend and effective budget of every active agent, in
  * nano-USD, keyed by agent id. The workspace's 100% is the sum of the budgets.
@@ -69,7 +73,7 @@ export async function agentBudgetsThisMonth(db: Database, orgId: string, now = n
       and(
         eq(usageRecords.orgId, orgId),
         eq(usageRecords.agentId, agents.id),
-        eq(usageRecords.kind, "agent"),
+        agentModelUsage(),
         gte(usageRecords.createdAt, monthStartUtc(now)),
       ),
     )
@@ -94,7 +98,6 @@ export async function workspaceBudgetPercent(db: Database, orgId: string, now = 
   return budgetPercent(spent, budget);
 }
 
-/** Start of the calendar month (UTC) containing `now`: budgets reset then. */
 /**
  * The usage rows that are the workspace's own spend, for the sums a screen shows it (the Usage page, a widget's cost,
  * a stretch's spend against an agent's budget): what its keys paid (`org`) and what its Doug Wallet paid (`wallet`,
@@ -103,7 +106,28 @@ export async function workspaceBudgetPercent(db: Database, orgId: string, now = 
  */
 export const WORKSPACE_SPEND = ["org", "wallet"] as const;
 
+/** Start of the calendar month (UTC) containing `now`: budgets reset then. */
 export const monthStartUtc = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+export const periodOf = (now: Date) => monthStartUtc(now).toISOString().slice(0, 10);
+
+/** One snapshot for the requested UTC month. A crashed worker's hold can expire
+ * before the next gateway call cleans it up. Leave the counter untouched here. */
+export async function agentBudgetState(db: Database, orgId: string, agentId: string, at = new Date()) {
+  const { agentBudgetPeriods: periods, budgetReservations: holds } = schema;
+  const period = periodOf(at);
+  const [row] = await db
+    .select({
+      spentNanoUsd: periods.spentNanoUsd,
+      reservedNanoUsd: sql<number>`greatest(0, ${periods.reservedNanoUsd} - coalesce((
+        select sum(${holds.amountNanoUsd}) from ${holds}
+        where ${holds.orgId} = ${orgId} and ${holds.agentId} = ${agentId}
+          and ${holds.periodStart} = ${period} and ${holds.expiresAt} < ${at.toISOString()}::timestamptz
+      ), 0))`.mapWith(Number),
+    })
+    .from(periods)
+    .where(and(eq(periods.orgId, orgId), eq(periods.agentId, agentId), eq(periods.periodStart, period)));
+  return row ?? { spentNanoUsd: 0, reservedNanoUsd: 0 };
+}
 
 /** What an agent's own calls spent this month, in nano-USD: what its budget pays (`agentBudgetsThisMonth`). */
 export async function agentSpendThisMonth(db: Database, orgId: string, agentId: string, now = new Date()) {
@@ -114,7 +138,7 @@ export async function agentSpendThisMonth(db: Database, orgId: string, agentId: 
       and(
         eq(usageRecords.orgId, orgId),
         eq(usageRecords.agentId, agentId),
-        eq(usageRecords.kind, "agent"),
+        agentModelUsage(),
         gte(usageRecords.createdAt, monthStartUtc(now)),
       ),
     );
@@ -136,13 +160,7 @@ export async function usageSummary(db: Database, actorId: string, orgId: string,
     })
     .from(usageRecords)
     .innerJoin(agents, eq(agents.id, usageRecords.agentId))
-    .where(
-      and(
-        eq(usageRecords.orgId, orgId),
-        gte(usageRecords.createdAt, since),
-        sql`${usageRecords.provider} <> ${WEB_USAGE_PROVIDER}`,
-      ),
-    )
+    .where(and(eq(usageRecords.orgId, orgId), gte(usageRecords.createdAt, since), nonWebUsage()))
     .groupBy(usageRecords.agentId, agents.handle);
   return rows.map((r) => ({
     agentId: r.agentId ?? "",
@@ -163,7 +181,7 @@ export async function resyncBudgetCounter(db: Database, orgId: string, agentId: 
   const spent = await agentSpendThisMonth(db, orgId, agentId, now);
   await db
     .insert(schema.agentBudgetPeriods)
-    .values({ orgId, agentId, periodStart: monthStartUtc(now).toISOString().slice(0, 10), spentNanoUsd: spent })
+    .values({ orgId, agentId, periodStart: periodOf(now), spentNanoUsd: spent })
     .onConflictDoUpdate({
       target: [schema.agentBudgetPeriods.agentId, schema.agentBudgetPeriods.periodStart],
       set: { spentNanoUsd: spent, updatedAt: now },

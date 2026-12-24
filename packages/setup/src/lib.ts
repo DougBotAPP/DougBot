@@ -648,6 +648,8 @@ const COMPOSE_MEMORY = {
   SPEECH_MEMORY: 4096,
   EMBEDDINGS_MEMORY: 3072,
 } as const;
+/** `EMBEDDINGS_MEMORY` when unset, under the `embeddings-fast` profile, in MiB. */
+const FAST_EMBEDDINGS_MEMORY = 2048;
 /** The updater's and meeting-egress's limits, fixed in docker-compose.yml (256m each), in MiB. */
 const FIXED_MEMORY = 512;
 /** The WhatsApp gateway and the meeting bot on a machine with little room: still enough for one call or a few numbers. */
@@ -684,7 +686,8 @@ export function memoryEntries(content: string | null, memory: number): Record<st
   const profiles = list(envValue(content, "COMPOSE_PROFILES"));
   const optional =
     (profiles.includes("speech") ? (set("SPEECH_MEMORY") ?? COMPOSE_MEMORY.SPEECH_MEMORY) : 0) +
-    (profiles.includes("embeddings") ? (set("EMBEDDINGS_MEMORY") ?? COMPOSE_MEMORY.EMBEDDINGS_MEMORY) : 0);
+    (profiles.includes("embeddings") ? (set("EMBEDDINGS_MEMORY") ?? COMPOSE_MEMORY.EMBEDDINGS_MEMORY) : 0) +
+    (profiles.includes("embeddings-fast") ? (set("EMBEDDINGS_MEMORY") ?? FAST_EMBEDDINGS_MEMORY) : 0);
   const chosen: Record<keyof typeof COMPOSE_MEMORY, number> = { ...COMPOSE_MEMORY };
   chosen.POSTGRES_MEMORY = set("POSTGRES_MEMORY") ?? Math.min(2048, Math.max(512, Math.floor(machine / 8)));
   chosen.WHATSAPP_MEMORY = set("WHATSAPP_MEMORY") ?? COMPOSE_MEMORY.WHATSAPP_MEMORY;

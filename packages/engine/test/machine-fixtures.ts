@@ -126,6 +126,8 @@ export interface FakeRunnerOptions {
   onSecretActivated?: (requestId: string) => Promise<void>;
   /** Keeps a site's password for its browser alone, as runners do from then on (`keypair` says `sites`). */
   sites?: boolean;
+  /** How long it keeps an unanswered request's key, as runners say from then on (`keypair` says `keepsMs`). */
+  keepsMs?: number;
   /** `keep.start` / `keep.end` (ADR 0176): a refusal; otherwise each is held or ended. */
   keep?: (
     req: Extract<Request, { op: "keep.start" | "keep.end" }>,
@@ -164,7 +166,11 @@ export function fakeRunner(hub: MachineHub, options: FakeRunnerOptions = {}) {
         if (req.action === "keypair") {
           const pair = await generateSecretKeyPair();
           keys.set(req.requestId, pair.privateKey);
-          return ok({ publicKey: pair.publicKey, ...(options.sites ? { sites: true } : {}) });
+          return ok({
+            publicKey: pair.publicKey,
+            ...(options.sites ? { sites: true } : {}),
+            ...(options.keepsMs ? { keepsMs: options.keepsMs } : {}),
+          });
         }
         if (req.action === "deliver") {
           const key = keys.get(req.requestId);

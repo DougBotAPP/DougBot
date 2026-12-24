@@ -209,6 +209,17 @@ export const CONVERSATION_KINDS: readonly ConversationKind[] = ["agents", "peopl
 export const kindOfKey = (key: ConversationKey): ConversationKind =>
   key.startsWith("a:") ? "agents" : key.startsWith("p:") ? "people" : "groups";
 
+/**
+ * A category's conversations in its two halves (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-24): its groups on
+ * top, then the agents and the people together, each half in the order the rows came (the list's, newest first).
+ */
+export function groupsFirst<T extends Listed>(rows: readonly T[]): { groups: T[]; direct: T[] } {
+  return {
+    groups: rows.filter((r) => kindOfKey(r.key) === "groups"),
+    direct: rows.filter((r) => kindOfKey(r.key) !== "groups"),
+  };
+}
+
 /** Todas by kind: agents, people, then groups, each in the order the rows came; a kind with none left out. */
 export function byKind<T extends Listed>(rows: readonly T[]): { kind: ConversationKind; rows: T[] }[] {
   return CONVERSATION_KINDS.map((kind) => ({ kind, rows: rows.filter((r) => kindOfKey(r.key) === kind) })).filter(

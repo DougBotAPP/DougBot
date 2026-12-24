@@ -83,7 +83,7 @@ export function SearchField({
           borderWidth: look.rimWidth,
         }}
       >
-        <Icon name="search" size={18} color={focused ? colors.ink : colors.faint} />
+        <Icon name="search" size={20} color={focused ? colors.ink : colors.faint} />
         <TextInput
           {...rest}
           ref={input}

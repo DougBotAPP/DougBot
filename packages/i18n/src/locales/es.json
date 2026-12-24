@@ -334,6 +334,18 @@
       "auto": "Cuando hay algo",
       "autoHint": "Aparece cuando algo te espera",
       "reset": "Restablecer",
+      "look": "Formato",
+      "looks": {
+        "icons": "Solo iconos",
+        "names": "Iconos con nombres"
+      },
+      "side": "Posición",
+      "sides": {
+        "right": "Derecha",
+        "left": "Izquierda"
+      },
+      "whatsapp": "WhatsApp en las conversaciones",
+      "whatsappHint": "Cada número que atiendes tiene su propia sección, y sus conversaciones no leídas cuentan en No leído",
       "tools": "Herramientas",
       "toolsTitle": "Arriba",
       "order": "Orden de las secciones",
@@ -570,6 +582,14 @@
     "working_other": "{{count}} agentes trabajando"
   },
   "channel": {
+    "passage": {
+      "title": "Citar un fragmento",
+      "hint": "Toca lo que quieras citar",
+      "selected": "Texto seleccionado",
+      "quote": "Citar",
+      "remove": "Quitar cita: {{text}}",
+      "removeShort": "Quitar cita"
+    },
     "settingsNav": {
       "label": "Configuración del grupo",
       "overview": "General",
@@ -981,6 +1001,10 @@
     "new": "Nuevo",
     "show": "Mostrar",
     "all": "Todas",
+    "whatsapp": {
+      "all": "Ver todas las conversaciones de WhatsApp",
+      "hide": "Ocultar WhatsApp de las conversaciones"
+    },
     "unread": "No leídas",
     "noUnread": "Nada sin leer.",
     "pinned": "Fijadas",
@@ -2759,6 +2783,9 @@
       "noGemini": "Gemini Live no está disponible aquí.",
       "noGeminiKey": "Gemini Live necesita una clave de Gemini en este workspace.",
       "geminiApp": "Las llamadas aquí usan Gemini Live. Llama desde la web o la app de escritorio.",
+      "invalidApp": "Di solo el nombre de la aplicación, sin leer el texto de la pantalla.",
+      "invalidCommand": "Pide al agente que señale o haga clic, una acción a la vez.",
+      "pointerUnavailable": "No se puede controlar el puntero en esta llamada.",
       "badLimit": "El límite es un número entero de créditos.",
       "agentForbidden": "No puedes hablar con este agente aquí.",
       "tooManyAgents": "Una llamada puede tener como máximo 5 agentes."
@@ -4696,7 +4723,8 @@
       "keysPersonal": "IA y apps",
       "membersPersonal": "Personas",
       "governance": "Límites y gobernanza",
-      "mcps": "Servidores MCP de las CLI"
+      "mcps": "Servidores MCP de las CLI",
+      "proactivity": "Proactividad"
     },
     "notOpen": "Tu rol en este espacio de trabajo no abre {{section}}. Quien administra los roles puede habilitarlo para ti.",
     "nav": "Secciones de la configuración",
@@ -4742,7 +4770,8 @@
       "membersPersonal": "Quién está aquí contigo.",
       "rolesPersonal": "Lo que cada persona de aquí puede hacer. Quien es propietario puede hacerlo todo.",
       "governance": "Qué pueden hacer los agentes, un botón para detenerlos y lo que intentaron.",
-      "mcps": "Los servidores MCP que cada CLI carga en un ordenador, y de dónde vienen. Apagarlos aquí solo vale en los turnos de DougBot."
+      "mcps": "Los servidores MCP que cada CLI carga en un ordenador, y de dónde vienen. Apagarlos aquí solo vale en los turnos de DougBot.",
+      "proactivity": "Elige cuándo pueden iniciar una conversación contigo los agentes."
     },
     "support": {
       "title": "Contactar al soporte",
@@ -9685,6 +9714,16 @@
     "purchaseLimitExample": "Ej.: 200",
     "purchaseLimitOff": "Toda compra pide"
   },
+  "projectManagement": {
+    "title": "Gestión de proyectos",
+    "help": "Si la desactivas, sale del menú, los agentes dejan de usarla y los enlaces de los clientes dejan de abrirse, y todo vuelve cuando la actives.",
+    "switch": "Clientes, piezas y el Portal del cliente",
+    "failed": "No se pudo guardar. Inténtalo de nuevo.",
+    "offTitle": "La Gestión de proyectos está desactivada aquí",
+    "offText": "No se borró nada. Actívala en Configuración y todo seguirá donde estaba.",
+    "offViewer": "Quien gestiona la configuración de este espacio de trabajo puede activarla.",
+    "openSettings": "Abrir Configuración"
+  },
   "commonInstructions": {
     "title": "Instrucciones comunes (todos los agentes)",
     "shortTitle": "Instrucciones comunes",
@@ -9936,6 +9975,14 @@
       "connector": "Conector"
     },
     "sign_document": {
+      "noSuggestion": "No pude generar una sugerencia para este nombre. Dibuja tu firma o elige una imagen.",
+      "method": "¿Cómo quieres firmar?",
+      "draw": "Dibujar",
+      "upload": "Imagen",
+      "suggest": "Sugerencia",
+      "choose": "Elegir imagen",
+      "invalidImage": "Usa un PNG o JPG de hasta 10 MB con la firma visible.",
+      "notice": "Al firmar, autorizas a DougBot a incluir tu nombre, IP, fecha, hora e ID de firma en el PDF.",
       "title": "Firmar {{name}}",
       "sign": "Firmar",
       "decline": "No firmar",
@@ -10175,7 +10222,8 @@
       "active": "el estado",
       "access": "lo que puede hacer por su cuenta",
       "report": "cuándo publica",
-      "brain": "la IA"
+      "brain": "la IA",
+      "agent": "el agente que lo hace"
     },
     "someFields": "algunos campos",
     "someone": "alguien",
@@ -10481,7 +10529,12 @@
       "pull_merged": "Fusionó un pull request",
       "pull_updated": "Actualizó el branch de un pull request",
       "check_rerun": "Ejecutó un check de nuevo",
-      "landed": "Trajo el trabajo a la carpeta del proyecto"
+      "landed": "Trajo el trabajo a la carpeta del proyecto",
+      "orca_linked": "Vinculó el proyecto en Orca",
+      "bridge_started": "Inició una sesión en Orca o T3 Code",
+      "bridge_sent": "Envió instrucciones a una sesión de Orca o T3 Code",
+      "bridge_stopped": "Interrumpió una sesión de Orca o T3 Code",
+      "bridge_posted": "Compartió un resumen de la sesión en la conversación"
     },
     "errors": {
       "notAllowed": "Solo ve el código quien trabaja con este agente.",
@@ -10513,7 +10566,11 @@
       "notYourComputer": "Solo quien conectó esta computadora, o un administrador, trabaja en sus carpetas.",
       "notLocal": "Este proyecto no está en una carpeta tuya.",
       "folderNotAllowed": "{{folder}} no es un proyecto con git en una carpeta permitida para este agente en {{computer}}.",
-      "folderOutdated": "{{computer}} necesita la actualización de DougBot para trabajar en una carpeta tuya."
+      "folderOutdated": "{{computer}} necesita la actualización de DougBot para trabajar en una carpeta tuya.",
+      "bridge": "No se pudo completar la acción en Orca / T3: {{why}}",
+      "sessionNotFound": "Esa sesión ya no está en la carpeta de esta misión.",
+      "commandsOff": "Los comandos están desactivados en esta computadora. Activa Comandos en Preferencias.",
+      "t3AccountNotAllowed": "Tu usuario de T3 Code no tiene acceso a la cuenta de IA de esta misión."
     },
     "home": {
       "title": "¿Qué vamos a construir?",
@@ -10558,7 +10615,8 @@
         "test": "Prueba",
         "review": "Revisa el código",
         "risks": "Busca riesgos",
-        "design": "Cuida las pantallas"
+        "design": "Cuida las pantallas",
+        "reproduce": "Primero reproduce el error"
       },
       "delivers": "Qué entrega",
       "advice": "Opinión",
@@ -10571,7 +10629,9 @@
       "addRisks": "Buscar riesgos",
       "addOther": "Otro agente",
       "newAgent": "Crear otro agente para ayudar",
-      "does": "{{name}}: {{job}} ({{delivers}})"
+      "does": "{{name}}: {{job}} ({{delivers}})",
+      "addReproduce": "Reproducir primero el error",
+      "addReproduceRecording": "Enviar la grabación para reproducir primero el error"
     },
     "links": {
       "title": "Conexiones",
@@ -10579,6 +10639,113 @@
       "connect": "Conectar {{name}}",
       "reconnect": "Reconectar {{name}}",
       "ask": "Lo conecta un administrador"
+    },
+    "bridge": {
+      "tab": "Orca & T3",
+      "title": "Orca y T3 Code",
+      "subtitle": "Usa Orca y T3 Code vía MCP en la misma carpeta de este branch.",
+      "refresh": "Actualizar",
+      "checking": "Comprobando la computadora…",
+      "computer": "En {{name}}",
+      "orca": "Orca",
+      "t3": "T3 Code (MCP)",
+      "toolState": {
+        "ready": "Listo",
+        "running": "En ejecución",
+        "standby": "Instalado",
+        "not_installed": "Sin instalar",
+        "not_running": "Cerrado",
+        "unreachable_boxed": "Runner aislado",
+        "system_mode": "Modo de agente aislado",
+        "error": "No disponible"
+      },
+      "computerState": {
+        "no_computer": "Este agente aún no tiene computadora.",
+        "offline": "{{name}} está sin conexión.",
+        "outdated": "Actualiza la app de DougBot en {{name}} para usar Orca y T3 Code en la pestaña DEV.",
+        "unreadable": "No se pudieron leer las herramientas de {{name}}."
+      },
+      "orcaHint": {
+        "not_installed": "Instala Orca en esta computadora para gestionar los worktrees y los agentes locales desde la pestaña DEV.",
+        "not_running": "Para conectarte, abre Orca o ejecuta orca serve en esta computadora.",
+        "unreachable_boxed": "Este runner funciona en un entorno aislado y no puede conectarse a tu instancia personal de Orca.",
+        "system_mode": "En modo sistema, cada agente trabaja con su propio usuario y no tiene acceso a tu instancia personal de Orca.",
+        "pairerOnly": "Solo quien conectó esta computadora puede iniciar sesiones de Orca o enviarles instrucciones desde aquí."
+      },
+      "t3Hint": {
+        "not_installed": "T3 Code se instalará automáticamente la primera vez que lo abras.",
+        "standby": "Listo para iniciarse vía MCP cuando abras un hilo.",
+        "accounts": "{{count}} cuenta de IA sincronizada",
+        "accounts_plural": "{{count}} cuentas de IA sincronizadas"
+      },
+      "worktreeLinked": "Worktree vinculado en Orca",
+      "worktreeUnlinked": "Aún sin vincular en Orca",
+      "projectLinked": "Proyecto vinculado en T3",
+      "projectUnlinked": "El proyecto se vinculará en T3 al iniciar la sesión",
+      "connectOrca": "Vincular a Orca",
+      "openOrca": "Abrir en Orca",
+      "orcaConnected": "Repositorio vinculado en Orca",
+      "orcaOpened": "Abierto en Orca",
+      "startT3": "Iniciar en T3 (MCP)",
+      "startT3Title": "Ejecutar con T3 Code vía MCP",
+      "startT3Placeholder": "Describe qué debe crear, corregir o revisar T3 Code en esta carpeta…",
+      "startT3Button": "Iniciar un hilo en T3",
+      "t3Started": "Hilo iniciado en T3 Code",
+      "handoffBadge": "Desde Orca: {{title}}",
+      "clearHandoff": "Quitar vínculo",
+      "sendToT3": "Enviar a T3",
+      "startOrca": "Iniciar en Orca",
+      "startOrcaPlaceholder": "Instrucciones para el agente de Orca en esta carpeta…",
+      "startOrcaButton": "Iniciar en Orca",
+      "orcaStarted": "Agente iniciado en Orca",
+      "sessionsTitle": "Sesiones en esta carpeta",
+      "noSessions": "Aún no hay sesiones de Orca ni de T3 Code en esta carpeta.",
+      "sessionState": {
+        "working": "Trabajando",
+        "waiting": "En espera",
+        "idle": "Inactiva",
+        "done": "Terminada",
+        "failed": "Falló",
+        "unknown": "Desconocida"
+      },
+      "sessionKind": {
+        "thread": "Hilo de T3",
+        "agent": "Agente de Orca",
+        "worker": "Worker de Orca"
+      },
+      "read": "Leer",
+      "closeRead": "Cerrar",
+      "steer": "Dar instrucciones",
+      "steerPlaceholder": "Envía una nueva instrucción…",
+      "send": "Enviar",
+      "sent": "Instrucción enviada",
+      "stop": "Interrumpir",
+      "stopped": "Sesión interrumpida",
+      "bringToChat": "Enviar al chat",
+      "broughtToChat": "Resumen enviado a la conversación de la misión",
+      "transcriptTitle": "Transcripción",
+      "transcriptTruncated": "Solo se muestra el fragmento más reciente.",
+      "transcriptEmpty": "Aún no se ha registrado ninguna salida.",
+      "busyNotice": "{{tool}} está trabajando en esta carpeta ({{title}}). Interrumpe la sesión o espera antes de editar.",
+      "busyWorking": "{{tool}} está trabajando · {{title}}",
+      "busyWaiting": "{{tool}} espera una respuesta · {{title}}",
+      "viewSession": "Ver sesión",
+      "newThread": "Nuevo hilo",
+      "newAgent": "Nuevo agente",
+      "agentLabel": "Agente",
+      "needsYou": "Te necesita",
+      "handoffDefaultPrompt": "Continúa a partir de esta sesión y verifica el resultado.",
+      "handoffStillBusy": "{{tool}} sigue trabajando en esta carpeta.",
+      "presets": {
+        "fixCheck": "Corregir el check",
+        "fixCheckPrompt": "Investiga por qué falla el check, corrige la causa y verifica el resultado.",
+        "reviewDiff": "Revisar el diff",
+        "reviewDiffPrompt": "Revisa el diff de este branch. Señala las regresiones y los riesgos sin modificar archivos.",
+        "runTests": "Ejecutar pruebas",
+        "runTestsPrompt": "Ejecuta las pruebas pertinentes y resume los fallos que encuentres.",
+        "reproduceBug": "Reproducir el error",
+        "reproduceBugPrompt": "Reproduce el error e indica los pasos y la causa probable."
+      }
     }
   },
   "inlineProposal": {
@@ -10701,8 +10868,8 @@
     "endedPersonLeft": "{{person}} salió del workspace antes de responder.",
     "endedClosed": "Esta solicitud se cerró antes de que alguien respondiera. Vuelve a pedírselo a {{agent}} si aún lo necesitas.",
     "seeNewer": "Ver la solicitud más reciente",
-    "computerAway": "La computadora de {{agent}} no responde ahora. Esta solicitud sigue abierta hasta las {{time}}. Inténtalo de nuevo en un momento.",
-    "computerPaused": "Su dueño pausó la computadora de {{agent}}. Esta solicitud sigue abierta hasta las {{time}}.",
+    "computerAway": "La computadora de {{agent}} no responde ahora. Esta solicitud sigue abierta hasta {{time}}. Inténtalo de nuevo en un momento.",
+    "computerPaused": "Su dueño pausó la computadora de {{agent}}. Esta solicitud sigue abierta hasta {{time}}.",
     "insecureContext": "Esta página no está abierta por https, así que el navegador no cifra la clave. Ábrela en https:// (o localhost).",
     "failed": "No se pudo entregar. ¿La computadora del agente está encendida?",
     "changed": "Esta solicitud cambió mientras respondías. No se envió nada. Envíala de nuevo.",
@@ -11262,7 +11429,12 @@
       "thisRoutine": "Esta rutina",
       "noteRoutine": "{{routine}} hace {{actions}} por su cuenta a partir de ahora, con cualquier valor. Fuera de esta rutina sigue preguntando. Para deshacerlo: la configuración de la rutina.",
       "doneRoutine": "Aprobado. {{routine}} no volverá a pedir esto.",
-      "undoRoutine": "Para deshacerlo, ve a la configuración de la rutina."
+      "undoRoutine": "Para deshacerlo, ve a la configuración de la rutina.",
+      "document": "Aprobar siempre en este documento",
+      "noteDocument": "{{name}} cambia este documento sin pedir de ahora en adelante, y solo este. Cada cambio sigue apareciendo aquí, con el antes, el después y Deshacer. Para desactivarlo: en el panel del documento, o en Herramientas y acceso, en la página de {{name}}.",
+      "repeatDocument": "Puede cambiar este documento sin pedir aprobación.",
+      "documentRule": "Cambiar un documento de Google",
+      "documentRuleNamed": "Cambiar el documento “{{title}}”"
     },
     "email": {
       "from": "De",
@@ -11421,6 +11593,220 @@
         "pull_request_review_write": "Revisar el PR #{{number}} en {{repo}}",
         "actions_run_trigger": "Ejecutar {{method}} en {{repo}}",
         "delete_repository": "Eliminar el repositorio {{repo}}"
+      }
+    },
+    "deckAlways": {
+      "button": "Aprobar siempre en esta presentación",
+      "note": "{{name}} cambia esta presentación sin pedir de ahora en adelante, y solo esta. Cada cambio sigue apareciendo aquí, con el antes y el después. Sigue pidiendo: quitar una diapositiva o un elemento, e imágenes de internet. Para desactivarlo: en el panel de la presentación, o en Herramientas y acceso, en la página de {{name}}.",
+      "repeat": "Puede cambiar esta presentación sin pedir aprobación.",
+      "rule": "Cambiar una presentación de Google",
+      "ruleNamed": "Cambiar la presentación “{{title}}”",
+      "outcome": "Aprobado siempre en esta presentación",
+      "on": "{{name}} cambia esta presentación sin pedir",
+      "done": "{{name}} vuelve a pedir antes de cambiar esta presentación.",
+      "fileRuleOn": "Aprobar siempre en este archivo",
+      "fileRuleOff": "Volver a pedir aprobación",
+      "fileRuleAccount": "Cuenta de Hojas de cálculo de Google",
+      "fileRuleHint": "Se aplica a todos los agentes con permiso de edición, incluso para imágenes y eliminaciones.",
+      "imageButton": "Aprobar siempre las imágenes",
+      "imageNote": "{{name}} puede importar imágenes de la web a esta presentación sin preguntar. Eliminar elementos aún requiere aprobación.",
+      "imageRule": "Insertar imágenes de la web en la presentación",
+      "imageOn": "{{name}} añade imágenes de la web a esta presentación sin preguntar"
+    },
+    "outcomeByRule": "Aprobado siempre en este documento",
+    "googleDoc": {
+      "tabs": {
+        "label": "Archivos abiertos",
+        "pending": "Hay una solicitud pendiente",
+        "close": "Cerrar {{title}}",
+        "see": "Ver los cambios",
+        "backToChat": "Volver a la conversación",
+        "openBeside": "Abierto al lado",
+        "openBesideDrop": "No hacer referencia a este archivo en el mensaje",
+        "openBesideOpen": "Abrir {{title}} al lado"
+      },
+      "passage": {
+        "title": "Editar fragmento",
+        "paste": "Pega aquí el fragmento copiado",
+        "asking": "Si el navegador pide ver lo que copiaste, haz clic en Permitir. O pega el fragmento abajo.",
+        "find": "Buscar fragmento",
+        "missing": "No encontré ese fragmento en el documento. Cópialo de nuevo o pégalo abajo.",
+        "choose": "Elige el fragmento que quieres editar.",
+        "more": "Ver más coincidencias",
+        "agent": "Elegir agente",
+        "noEditor": "Ningún agente de esta conversación puede editar este documento."
+      },
+      "see": "Ver en el documento",
+      "undo": "Deshacer",
+      "expand": "Ampliar",
+      "shrink": "Volver al lado de la conversación",
+      "label": "Documento: {{title}}",
+      "account": "Con la cuenta {{account}}",
+      "live": "En vivo · leído a las {{time}}",
+      "reading": "Abriendo el documento…",
+      "truncated": "El documento es largo: el panel muestra el principio. El resto está en Google Docs.",
+      "empty": "El documento está vacío.",
+      "state": {
+        "pending": "Espera tu aprobación: el fragmento en amarillo es lo que va a cambiar.",
+        "applied": "Editado: el fragmento en verde es lo que escribió el agente.",
+        "changed_since": "Se editó y después alguien cambió lo que escribió el agente. En verde está la parte que sigue igual.",
+        "undone": "Esta edición se deshizo.",
+        "stale": "Alguien cambió este fragmento después de la solicitud. Aprobar no escribe nada: pide al agente que lo proponga de nuevo.",
+        "not_written": "No se escribió nada: alguien cambió este fragmento mientras la solicitud esperaba.",
+        "open": "El documento está abierto aquí al lado. Lo que escriba cualquier persona o agente aparece solo.",
+        "closed": "Esta edición no se hizo."
+      },
+      "removed": "Texto eliminado",
+      "toExcerpt": "Ver el fragmento",
+      "excerptChanged": "No se escribió nada: alguien cambió este fragmento mientras la solicitud esperaba. El agente lo lee de nuevo y vuelve a proponerlo.",
+      "documentMoving": "No se escribió nada: el documento no dejó de cambiar mientras el agente lo intentaba. Puede proponerlo de nuevo.",
+      "kind": {
+        "document": "Documento de Google Docs",
+        "spreadsheets": "Hoja de cálculo de Google Sheets",
+        "presentation": "Presentación de Google Slides"
+      },
+      "openIn": {
+        "document": "Abrir en Google Docs",
+        "spreadsheets": "Abrir en Google Sheets",
+        "presentation": "Abrir en Google Slides"
+      },
+      "editor": {
+        "frame": "Editor de Google: {{title}}",
+        "account": "Cuenta de Google que abre el archivo",
+        "accountN": "Cuenta de Google {{n}}",
+        "reload": "Cargar el editor de nuevo",
+        "help": "¿Google te pidió iniciar sesión o no abrió? Elige otra cuenta aquí, o inicia sesión en Google y después cárgalo de nuevo.",
+        "signIn": "Iniciar sesión en Google",
+        "signInHint": "Se abre en otra pestaña. Cuando hayas iniciado sesión, carga el editor de nuevo aquí.",
+        "pending": "Hay un cambio que espera tu aprobación.",
+        "applied": "El cambio aprobado ya está en el documento.",
+        "backToEditor": "Volver al editor de Google",
+        "text": "Ver solo el texto",
+        "textHint": "Si el editor de Google no se abre: el texto del documento, tal como lo lee DougBot.",
+        "seeChanges": "Ver los cambios",
+        "seeCard": "Ver la tarjeta"
+      },
+      "round": {
+        "title": "Cambios en “{{title}}”",
+        "lead": "Aprueba todo o rechaza solo uno: cada cambio se aplica por separado."
+      },
+      "changes": {
+        "title": "Cambios",
+        "close": "Cerrar los cambios",
+        "loading": "Reuniendo lo que se hizo…",
+        "empty": "Todavía no se pidió nada sobre este documento en esta conversación. Pídele un cambio al agente y aparecerá aquí.",
+        "unread": "Ahora no se puede leer el documento, así que no se puede retirar nada. Inténtalo de nuevo en un momento.",
+        "noWords": "Pedido sin mensaje en esta conversación",
+        "did": {
+          "replace": "Cambió “{{was}}” por “{{now}}”",
+          "insert": "Agregó “{{now}}”",
+          "delete": "Quitó “{{was}}”",
+          "format": "Cambió el formato de “{{was}}”: {{style}}",
+          "restore": "Devolvió el formato de “{{was}}”",
+          "picture": "Puso la imagen “{{name}}”",
+          "pictureOut": "Quitó la imagen “{{name}}”"
+        },
+        "asks": {
+          "replace": "Cambiar “{{was}}” por “{{now}}”",
+          "insert": "Agregar “{{now}}”",
+          "delete": "Quitar “{{was}}”",
+          "format": "Cambiar el formato de “{{was}}”: {{style}}",
+          "restore": "Devolver el formato de “{{was}}”",
+          "picture": "Poner la imagen “{{name}}”",
+          "pictureOut": "Quitar la imagen “{{name}}”"
+        },
+        "state": {
+          "waiting": "Esperando aprobación",
+          "done": "Hecha",
+          "redone": "Rehecha",
+          "withdrawn": "Retirada",
+          "changed": "Modificada después",
+          "not_applied": "No aplicada"
+        },
+        "why": {
+          "waiting": "Su tarjeta en la conversación espera tu decisión.",
+          "withdrawn": "El fragmento volvió a ser como antes de esta acción.",
+          "changed": "Alguien cambió este fragmento después. Retirarla borraría lo que escribió, así que queda como está.",
+          "not_applied": "Nada de esto se escribió en el documento."
+        },
+        "redo": "Rehacer",
+        "note": "¿Qué hay que cambiar?",
+        "follow": "Ver el nuevo cambio",
+        "sent": "Solicitud enviada",
+        "withdraw": "Retirar",
+        "withdrawAll": "Retirar las {{n}} juntas",
+        "together": "Esta acción toca otra del mismo pedido. Solo se retiran juntas:",
+        "withdrawn": "Acción retirada. El resto del documento quedó como estaba.",
+        "withdrawnAll": "{{n}} acciones retiradas. El resto del documento quedó como estaba.",
+        "notYours": "Solo quien podía aprobar esta edición puede retirarla."
+      },
+      "rule": {
+        "on": "{{name}} cambia este documento sin pedir",
+        "off": "Volver a pedir",
+        "done": "{{name}} vuelve a pedir antes de cambiar este documento."
+      },
+      "link": {
+        "hint": "Sigue lo que escriben tú y el agente, sin salir de la conversación.",
+        "open": "Abrir al lado"
+      },
+      "slides": {
+        "see": "Ver en la presentación",
+        "place": "Diapositiva {{n}}",
+        "notes": "notas del orador",
+        "what": {
+          "slide_added": "diapositiva nueva",
+          "slide_removed": "diapositiva quitada",
+          "slide_moved": "diapositiva movida",
+          "item_added": "elemento nuevo",
+          "item_removed": "elemento quitado",
+          "look": "cambio de aspecto"
+        },
+        "empty": "Todavía no se pidió nada sobre esta presentación en esta conversación. Pídele un cambio al agente y aparecerá aquí.",
+        "noWayBack": "Este cambio no se puede deshacer desde aquí. Lo que había antes está en el historial de versiones de Presentaciones de Google."
+      },
+      "confirm": {
+        "title": "¿Deshacer esta edición?",
+        "lead": "Solo lo que escribió el agente vuelve a como estaba. El resto del documento no cambia. Revisa qué cambia:",
+        "go": "Deshacer ahora",
+        "cancel": "Volver",
+        "loading": "Revisando qué cambia…",
+        "done": "Edición deshecha."
+      }
+    },
+    "preview": {
+      "before": "Antes",
+      "after": "Después",
+      "account": "Con {{account}}",
+      "open": "Abrir el documento",
+      "nothing": "(nada)",
+      "kind": {
+        "replace": "Reemplazar",
+        "insert": "Insertar",
+        "delete": "Eliminar",
+        "format": "Dar formato",
+        "restore": "Restaurar el formato",
+        "picture": "Insertar imagen",
+        "pictureOut": "Quitar imagen"
+      },
+      "format": {
+        "bold": "negrita",
+        "notBold": "sin negrita",
+        "italic": "cursiva",
+        "notItalic": "sin cursiva",
+        "bullets": "lista con viñetas",
+        "noBullets": "sin viñetas",
+        "HEADING_1": "Título 1",
+        "HEADING_2": "Título 2",
+        "HEADING_3": "Título 3",
+        "NORMAL_TEXT": "Texto normal",
+        "START": "alineado a la izquierda",
+        "CENTER": "centrado",
+        "END": "alineado a la derecha",
+        "JUSTIFIED": "justificado",
+        "spaceBefore": "{{pt}} pt de espacio antes",
+        "spaceAfter": "{{pt}} pt de espacio después",
+        "spaceBeforeStyle": "espacio antes como en el estilo del documento",
+        "spaceAfterStyle": "espacio después como en el estilo del documento"
       }
     }
   },
@@ -11748,6 +12134,7 @@
     "computerFilter": "Computadora",
     "allComputers": "Todas las computadoras",
     "primaryBadge": "Cuenta #1 · Principal",
+    "primaryShort": "Principal",
     "reserveBadge": "Reserva #{{n}}",
     "isolatedBadge": "Aislada · Dedicada",
     "pausedBadge": "Pausada",
@@ -11757,6 +12144,18 @@
     "makePrimary": "Elegir como Cuenta #1",
     "roleLabel": "Rol de la cuenta",
     "roleQueue": "Cola de respaldo",
+    "unplaced": "Fuera de la cola",
+    "joinQueue": "Añadir a la cola",
+    "queueFull": "La cola admite 12 cuentas, incluida la principal. Aísla o pausa una para hacer espacio.",
+    "signInNeeded": "Vuelve a iniciar sesión para usar esta cuenta.",
+    "antigravityQuota": "Antigravity tiene cuotas por grupo de modelos independientes de la aplicación Gemini.",
+    "queueState": {
+      "active": "Siguiente en la cola",
+      "ceiling": "Tope alcanzado",
+      "near": "Cerca del límite",
+      "limited": "En el límite",
+      "signed_out": "Sesión cerrada"
+    },
     "roleIsolated": "Solo aislada",
     "rolePaused": "Pausada aquí",
     "ceilingLabel": "Tope de uso en la app",
@@ -18584,6 +18983,10 @@
         "1": "Ver voces, agentes y sus conversaciones",
         "2": "Generar voz y configurar agentes de voz",
         "ask": "Eliminar un agente siempre pide tu aprobación"
+      },
+      "google_slides": {
+        "1": "Leer presentaciones y ver sus diapositivas",
+        "2": "Crear y cambiar diapositivas"
       }
     },
     "connectedList": "Conectados",
@@ -18767,7 +19170,8 @@
       "x": "Publicaciones en tu cuenta de X: escribir, leer menciones y buscar.",
       "threads": "Publicaciones y respuestas en tu cuenta de Threads.",
       "tiktok": "Tu perfil y videos de TikTok, y videos enviados a tus borradores.",
-      "elevenlabs": "Voces, habla y agentes de voz, pagados con créditos de ElevenLabs."
+      "elevenlabs": "Voces, habla y agentes de voz, pagados con créditos de ElevenLabs.",
+      "google_slides": "Presentaciones de Google Slides: leer, crear y cambiar diapositivas."
     },
     "needsApp": "Este servidor aún no tiene una app de {{name}}: quien lo administra registra una en {{name}} y define sus variables (docs/social-apps-checklist.md)."
   },
@@ -19687,7 +20091,14 @@
       "get_post_status": "Ver estado de la subida",
       "upload_draft": "Enviar a borradores",
       "list_domains": "Ver los dominios",
-      "redeploy": "Repetir el despliegue"
+      "redeploy": "Repetir el despliegue",
+      "docs_read": "Leer documento de Google",
+      "docs_view": "Ver las páginas de Google Docs",
+      "docs_edit": "Editar parte de un documento de Google",
+      "docs_undo": "Deshacer edición en documento de Google",
+      "slides_read": "Leer una presentación de Google",
+      "slides_edit": "Editar una presentación de Google",
+      "slides_undo": "Deshacer un cambio en una presentación de Google"
     }
   },
   "toolReview": {
@@ -20550,7 +20961,16 @@
       "headerAndKey": "La clave de API ya se envía como Authorization. Borra la clave o quita este encabezado.",
       "headersTooMany": "Un servidor admite como máximo {{max}} encabezados. Quita uno para agregar otro.",
       "headersWithSignIn": "Este servidor pide iniciar sesión, y un inicio de sesión todavía no puede llevar encabezados. Quita los encabezados para iniciar sesión, o conéctalo con una clave de API.",
-      "headersUnreadable": "No se pudieron leer los encabezados guardados. Escríbelos de nuevo o quítalos."
+      "headersUnreadable": "No se pudieron leer los encabezados guardados. Escríbelos de nuevo o quítalos.",
+      "excerptChanged": "Alguien cambió este fragmento del documento después de la edición. No se escribió nada.",
+      "documentMoving": "El documento no deja de cambiar en este momento. No se escribió nada: prueba de nuevo en un momento.",
+      "goesTogether": "Esta acción toca otra del mismo pedido: solo se retiran juntas. No se cambió nada.",
+      "googleDocNoAccount": "Conecta una cuenta de Google Docs para abrir documentos aquí.",
+      "googleDocNone": "Esta solicitud no tiene ningún documento para abrir aquí.",
+      "googleDocNoUndo": "Esta edición no se puede deshacer desde aquí.",
+      "googleDocNoEditor": "Ningún agente de esta conversación puede editar este documento.",
+      "googleDocNotYours": "Solo quien podía aprobar esta edición puede deshacerla.",
+      "googleDocUndone": "Esta edición ya se había deshecho."
     },
     "wiki": {
       "githubNoNotes": "No hay notas en Markdown en este enlace.",
@@ -20753,6 +21173,7 @@
     "approval": {
       "alwaysUnavailable": "Este pedido no se puede aprobar para siempre. Aprueba solo este.",
       "notEditable": "Esta solicitud no tiene texto que puedas cambiar.",
+      "pointChanged": "El objetivo cambió o caducó. Pide al agente que vuelva a señalarlo.",
       "editsOnRefuse": "Un rechazo no puede cambiar el mensaje. Di en el motivo qué cambiar.",
       "fieldNotEditable": "Esa parte de la solicitud no se puede cambiar.",
       "editInvalid": "La app no acepta ese texto. Revísalo e inténtalo de nuevo.",
@@ -20872,6 +21293,7 @@
       "actTakeOver": "Hazte cargo de la rutina antes de cambiar sus instrucciones o su agente.",
       "takeOverNoAccess": "Únete a la conversación de la rutina antes de hacerte cargo de ella.",
       "agentNotInChannel": "Primero agrega el agente a la conversación.",
+      "actionOnCard": "Esto se aprueba en la tarjeta del primer envío, no en los ajustes de la tarea que se repite.",
       "webhookPaused": "Activa la rutina para probarla.",
       "continueExtraOff": "La ventana de este plan se agotó y el trabajo largo de este agente no usa el uso extra pagado del plan. Seguirá después del reinicio.",
       "continueExtraUsedUp": "La ventana de este plan se agotó y su uso extra pagado se agotó o no está disponible. Seguirá después del reinicio.",
@@ -21019,6 +21441,7 @@
       "connectionGone": "La conexión de GitHub que leyó {{repo}} ya no existe. Conecta GitHub de nuevo para actualizar esta habilidad.",
       "linkHoldsSeveral": "Su enlace ahora tiene varias habilidades. Instala esta de nuevo desde su propia carpeta.",
       "linkRenamed": "Su enlace ahora tiene la habilidad {{name}}.",
+      "nameMismatch": "El enlace apunta a otra habilidad. Revisa la carpeta del enlace.",
       "noLink": "Solo una habilidad instalada desde un enlace se actualiza desde él.",
       "noPendingUpdate": "No hay ninguna actualización de esta habilidad en espera.",
       "fileTooLarge": "{{name}} es demasiado grande para el .zip de una habilidad.",
@@ -22770,6 +23193,18 @@
       "title": "Ejecución",
       "calls": "Llamadas al modelo: {{n}}",
       "noCalls": "Ninguna llamada al modelo con tokens.",
+      "newSession": "Nueva sesión",
+      "resume": "Sesión reanudada",
+      "route": {
+        "limit": "Cambio por límite del plan",
+        "ceiling": "Cambio por el tope de DougBot",
+        "near": "Cambio al acercarse al límite",
+        "extra": "Cambio para evitar cargos extra",
+        "provider": "Cambio por fallo del proveedor",
+        "reserve": "Cuenta de respaldo",
+        "restart": "Continuación tras reiniciar",
+        "afterWait": "Continuación tras la espera"
+      },
       "tools": "Herramientas: {{n}}",
       "noTools": "No se llamó ninguna herramienta.",
       "tool": "Herramienta",
@@ -23880,9 +24315,9 @@
       "title": "Reiniciar espacio de trabajo",
       "text": "Borra todo lo que se hizo en él y empieza de cero, con las mismas personas."
     },
-    "goes": "Agentes, conversaciones, mensajes directos, archivos, tareas, rutinas y memoria",
+    "goes": "Doug y los demás agentes, conversaciones, mensajes directos, archivos, tareas, rutinas y memoria",
     "stays": "Personas, roles, invitaciones, cuentas de IA, computadoras y conectores",
-    "fresh": "Después se abre como un espacio de trabajo nuevo, con la configuración inicial",
+    "fresh": "Después se abre la configuración inicial. Un Doug nuevo, sin historial, aparece cuando la terminas",
     "plan": "El plan sigue igual, sin cobros nuevos",
     "now": "Ocurre al instante y no se puede deshacer.",
     "title": "¿Reiniciar {{name}}?",
@@ -29011,13 +29446,16 @@
       "brain_interrupted": "{{brain}} se detuvo antes de terminar. Ya hecho, no se repite: {{tools}}.",
       "plan_limit_cut": "Me detuve en el límite del plan {{plan}}. Retomaré donde lo dejé {{when}}, cuando se renueve.",
       "plan_limit_cut_unknown": "Me detuve en el límite del plan {{plan}}. Retomaré donde lo dejé en cuanto se renueve.",
+      "plan_ceiling_wait": "La cuenta {{plan}} alcanzó el tope del {{percent}}% {{window}} fijado en DougBot. Volveré a intentarlo {{when}}.",
+      "plan_ceiling_wait_unknown": "La cuenta {{plan}} alcanzó el tope del {{percent}}% {{window}} fijado en DougBot. Aún no se sabe cuándo se renovará.",
       "plan_limit_wait": "El plan {{plan}} llegó a su límite. Responderé {{when}}, cuando se renueve. Si se libera antes en {{plan}}, lo noto y respondo enseguida.",
       "plan_limit_wait_unknown": "El plan {{plan}} llegó a su límite. Responderé en cuanto se renueve.",
       "plan_account_moved": "La cuenta {{from}} llegó a su límite. Sigo con la cuenta {{to}}.",
+      "plan_account_moved_ceiling": "La cuenta {{from}} alcanzó el tope fijado en DougBot. Sigo con {{to}}.",
       "plan_account_moved_line": "La cuenta {{from}} está cerca de su límite. Sigo con la cuenta {{to}}.",
       "plan_account_moved_extra": "La cuenta {{from}} pasaría al uso extra de pago. Sigo con la cuenta {{to}}.",
       "plan_limit_all_wait": "Las {{accounts}} cuentas de {{plan}} llegaron a su límite. Responderé {{when}}, cuando se renueve la primera.",
-      "plan_limit_all_wait_unknown": "Las {{accounts}} cuentas de {{plan}} llegaron a su límite. Responderé en cuanto se renueve una.",
+      "plan_limit_all_wait_unknown": "Las {{accounts}} cuentas alcanzaron su límite. Volveré a intentarlo cuando haya una disponible.",
       "plan_model_limit_wait": "{{model}} llegó a su propio límite en {{plan}}. Los demás modelos del plan siguen funcionando: cambia el modelo de {{agent}} o espera a que se renueve {{when}}.",
       "plan_model_limit_wait_unknown": "{{model}} llegó a su propio límite en {{plan}}. Los demás modelos del plan siguen funcionando: cambia el modelo de {{agent}} o espera a que se renueve.",
       "plan_model_region_wait": "Este modelo ({{model}}) necesita la región Global activada en OpenCode (Settings › Privacy).",
@@ -29123,7 +29561,10 @@
       },
       "interrupted": "Interrumpido por un reinicio del servidor. Vuelve a pedirlo para continuar.",
       "step_limit": "Me quedé sin pasos antes de terminar.",
-      "stuck": "Me trabé y me detuve antes de terminar."
+      "stuck": "Me trabé y me detuve antes de terminar.",
+      "dev_bridge_posted": "Resumen de {{tool}}: «{{title}}».",
+      "approval_by_rule": "Aprobado siempre en este documento: {{title}}",
+      "approval_by_deck_rule": "Aprobado siempre en esta presentación: {{title}}"
     }
   },
   "contextMenu": {
@@ -31596,6 +32037,179 @@
       "write": "Escribe la primera tarea aquí arriba, tal como la dirías.",
       "calendar": "Tus reuniones aparecen aquí cuando conectas tu calendario.",
       "connect": "Conectar el calendario"
+    }
+  },
+  "proactivity": {
+    "enabled": "Permitir que los agentes me escriban",
+    "frequency": "Frecuencia de las rondas de {{name}}",
+    "follow": "Seguimientos",
+    "empty": "No hay nada pendiente por ahora.",
+    "subjects": "Temas",
+    "alerts": "Alertas",
+    "sources": "Fuentes",
+    "startHour": "Desde las",
+    "endHour": "Hasta las",
+    "dailyLimit": "Límite diario de mensajes",
+    "allowUrgent": "Permitir interrupciones urgentes",
+    "quietMeetings": "Silenciar durante reuniones",
+    "learning": "Aprender de mis respuestas",
+    "reset": "Reiniciar aprendizaje",
+    "resetHelp": "Los agentes dejarán de usar tus respuestas anteriores para ajustar las sugerencias. Se conservarán tus ajustes.",
+    "topics": {
+      "deadlines": "Plazos y entregas",
+      "conflicts": "Conflictos de agenda",
+      "replies": "Mensajes sin respuesta",
+      "commitments": "Compromisos pendientes",
+      "blocked": "Trabajo bloqueado",
+      "next": "Próximos pasos",
+      "opportunities": "Oportunidades de negocio",
+      "ideas": "Ideas y sugerencias"
+    },
+    "mode": {
+      "instant": "Al instante",
+      "digest": "Resumen diario",
+      "off": "Desactivado"
+    },
+    "status": {
+      "open": "Pendiente",
+      "paused": "En pausa",
+      "snoozed": "Pospuesto",
+      "digest": "En el resumen"
+    },
+    "until": "Pospuesto hasta {{when}}",
+    "resolve": "Resuelto",
+    "snooze": "Posponer",
+    "accept": "Marcar como útil",
+    "tomorrow": "Mañana a las 9",
+    "custom": "Elegir fecha y hora",
+    "future": "Elige una hora futura en los próximos 365 días.",
+    "stats": {
+      "sent": "Enviadas",
+      "costPerAcceptance": "Costo por sugerencia aceptada",
+      "accepted": "Aceptadas",
+      "dismissed": "Descartadas",
+      "ignored": "Ignoradas",
+      "snoozed": "Pospuestas"
+    }
+  },
+  "settingsFinder": {
+    "label": "Buscar en la configuración",
+    "results": "Ajustes encontrados",
+    "count_one": "{{count}} ajuste encontrado",
+    "count_many": "{{count}} ajustes encontrados",
+    "count_other": "{{count}} ajustes encontrados",
+    "empty": "No se encontraron ajustes para “{{query}}”",
+    "tools": "Herramientas en la barra lateral",
+    "terms": {
+      "start": "preferencias básico inicio",
+      "developer": "técnico avanzado desarrollador programador",
+      "account": "perfil yo mi nombre foto personal usuario",
+      "notifications": "avisos alertas push celular móvil sonido silenciar",
+      "proactivity": "iniciativa interrumpir proponer",
+      "download": "instalar descargar bajar aplicación app mac windows iphone android celular computadora",
+      "approvals": "aprobar aprobación autorización delegar vacaciones ausencia cubrir",
+      "apps": "conectar Claude cursor chatgpt Codex token mcp",
+      "support": "ayuda contacto hablar soporte atención",
+      "general": "empresa negocio espacio nombre logo",
+      "media": "gif gifs giphy sticker pegatina meme",
+      "voice": "audio voz hablar llamada teléfono micrófono",
+      "members": "personas equipo compañeros usuarios quitar miembro",
+      "invites": "invitar invitación enlace agregar personas unirse",
+      "roles": "permiso permisos cargo rol acceso admin administrador",
+      "governance": "reglas seguridad límites cumplimiento guardrails",
+      "usage": "gasto gastar gasté costo coste consumo créditos saldo tokens presupuesto plan suscripción ia modelo",
+      "billing": "factura pago pagar tarjeta suscripción precio plan mensualidad recibo",
+      "connectors": "integración integraciones gmail google drive agenda calendario slack notion github conectar correo mcp conector",
+      "integrations": "bot webhook api integración",
+      "skills": "skill skills habilidad habilidades biblioteca instalar",
+      "vault": "contraseña clave login credencial caja fuerte bóveda secreto",
+      "access": "permiso permisos herramientas agentes nivel",
+      "portal": "clientes aprobar publicaciones enlace",
+      "devices": "computadora ordenador máquina mac windows servidor vps celular vincular conectar",
+      "mcps": "mcp cli servidor Claude Codex terminal",
+      "storage": "archivos disco espacio bucket s3 r2 nube",
+      "import": "exportar migrar respaldo traer llevar descargar datos",
+      "audit": "auditoría registro log logs historial quién hizo",
+      "companies": "solicitudes prospectos leads contactos",
+      "about": "versión licencia actualización código legal",
+      "simpleMode": "ligero efectos animación visual simple",
+      "palette": "color colores fondo",
+      "accent": "color resaltado acento",
+      "brand": "marca colores tono identidad",
+      "devMode": "desarrollador dev opciones avanzadas técnico webhooks logs mcp",
+      "logo": "logotipo imagen icono empresa marca",
+      "orgName": "nombre empresa renombrar cambiar",
+      "orgTimezone": "horario hora reloj zona",
+      "actionCheck": "repetir duplicado dos veces",
+      "approvalsLevel": "aprobar aprobaciones autorización permiso preguntar antes nivel nunca",
+      "orgMode": "personal equipo",
+      "context": "sobre empresa descripción negocio contexto",
+      "commonInstructions": "reglas prompt todos agentes instrucciones",
+      "instinct": "autonomía solo compra comprar límite",
+      "memoryReview": "aprender aprendizaje recordar memoria",
+      "channelLead": "responder canal primero",
+      "tools": "ocultar esconder menú barra lateral",
+      "projectManagement": "clientes piezas portal agencia desactivar ocultar",
+      "teamMemory": "recordar reglas datos memoria",
+      "separateOperation": "aislar separar cliente datos compartir",
+      "telemetry": "privacidad anónimo telemetría estadísticas datos",
+      "deleteOrg": "eliminar borrar quitar cerrar cancelar",
+      "profile": "foto imagen avatar nombre",
+      "email": "correo mail email dirección login",
+      "timezone": "horario hora reloj",
+      "activity": "pasos detalles técnico",
+      "agentStyle": "simple técnico lenguaje tono",
+      "startPage": "inicio primera pantalla abrir",
+      "phone": "teléfono celular iphone android qr vincular",
+      "password": "contraseña clave cambiar olvidé entrar iniciar sesión seguridad",
+      "theme": "oscuro claro nocturno modo apariencia color",
+      "appIcon": "logo imagen",
+      "language": "idioma lengua traducción inglés portugués español",
+      "sounds": "audio ruido silencio tono volumen",
+      "menuLook": "clic derecho contexto",
+      "fullMessages": "ver más plegar completo",
+      "textSize": "letra fuente más grande pequeño zoom accesibilidad",
+      "openAt": "último no leído",
+      "legal": "términos privacidad política",
+      "deleteAccount": "eliminar borrar cerrar cancelar reiniciar empezar de cero",
+      "noticeWhere": "celular navegador correo push computadora",
+      "noticeWhat": "menciones tareas respuestas reacciones desactivar silenciar",
+      "proactivityOn": "desactivar parar apagar",
+      "proactivityTopics": "temas asuntos",
+      "proactivityAlerts": "silencio horario noche urgente no molestar",
+      "proactivitySources": "agenda calendario correo",
+      "cover": "delegar vacaciones ausencia reemplazo suplente",
+      "tokens": "token api clave",
+      "gifs": "giphy imagen meme",
+      "gifRating": "adulto filtro",
+      "stickers": "sticker pegatina emoji",
+      "agentMedia": "gif sticker solo",
+      "liveVoice": "llamada voz conversar hablar gpt OpenAI",
+      "phoneLine": "teléfono número llamar llamada twilio",
+      "voiceMessages": "audio grabar transcribir",
+      "pause": "parar emergencia apagar pausar detener",
+      "aiSources": "pago gratis gratuito suscripción api bloquear",
+      "dlp": "datos personales rgpd cpf tarjeta filtración privacidad ocultar",
+      "mandatory": "aprobar autorización siempre preguntar",
+      "domains": "sitio sitios web bloquear permitir url dominio",
+      "outbound": "correo whatsapp destinatario enviar",
+      "agentApprovals": "nivel pausar aprobar preguntar",
+      "alwaysRules": "siempre aprobar permitido",
+      "isolation": "separar contenedor",
+      "dataCatalog": "datos clasificación rgpd retención",
+      "evidence": "iso 42001 informe exportar auditoría",
+      "plans": "Claude chatgpt Gemini Codex cuenta suscripción conectar ia clave",
+      "slots": "reserva respaldo orden segunda cuenta",
+      "usageCaps": "gasto gastar límite máximo tope costo presupuesto",
+      "keys": "api key clave OpenAI Anthropic OpenRouter Gemini token",
+      "houseAi": "reserva respaldo créditos",
+      "fixedIp": "ip proxy brasil dirección",
+      "spend": "gasto costo dinero dólares",
+      "defaultBudget": "límite mes gasto costo",
+      "routing": "jev enrutador quién responde",
+      "mcpServers": "servidor dirección",
+      "importIn": "traer migrar chatgpt Claude",
+      "exportOut": "respaldo descargar copia datos"
     }
   }
 }

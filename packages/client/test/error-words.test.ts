@@ -813,6 +813,8 @@ const PLAIN_LINE = new Set([
   "widget.failed_why",
   "widget.not_this_run",
   "wiki.no_free_slug",
+  // The panel sends only a link it opened itself, which the server reads the same way.
+  "message.google_file",
   // Codes that came with features and syncs with no words yet in KNOWN: the app shows the
   // server's own line for them, as before. Each one leaves this list when it gets its words.
   "browser.closed",
@@ -948,6 +950,23 @@ describe("a message past the length limit", () => {
 
 describe("every refusal has words", () => {
   const codes = serverCodes();
+
+  test("1b8676187a: a mismatched skill folder names neither the remote skill nor a missing placeholder", () => {
+    for (const [lng, strings] of [
+      ["en", enStrings],
+      ["pt-BR", ptBR],
+    ] as const) {
+      const t = i18next.createInstance();
+      void t.init({ lng, resources, initAsync: false, interpolation: { escapeValue: false } });
+      for (const params of [undefined, { name: "untrusted-name" }]) {
+        const error = new ApiError(400, "skill.name_mismatch", "untrusted-name", params);
+        const message = errorText(t.t, error, lng);
+        expect(message).toBe(strings.errors.skill.nameMismatch);
+        expect(message).not.toContain("{{");
+        expect(message).not.toContain("untrusted-name");
+      }
+    }
+  });
 
   test("the scan finds the server's codes", () => {
     expect(codes.length).toBeGreaterThan(300);

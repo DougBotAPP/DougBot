@@ -10,7 +10,7 @@ import {
   tabCallFor,
   tabLinkOf,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { apiError } from "../../http/errors";
 import {
   type AppDeps,
@@ -21,7 +21,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Realtime"];
@@ -37,6 +37,7 @@ export function tabLinkRoutes(deps: AppDeps) {
   const { db } = deps;
   const pubsub = deps.adapters.pubsub;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
   const member = async (userId: string, orgId: string) => {
@@ -44,12 +45,9 @@ export function tabLinkRoutes(deps: AppDeps) {
     return Boolean(m && !readRefusal(m.standing));
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/tab-link",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/tab-link",
+    {
       summary: "Whether this person's Chrome extension side panel is currently connected in this workspace",
       request: { params: OrgParams },
       responses: {
@@ -62,7 +60,7 @@ export function tabLinkRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const user = c.get("user");
@@ -80,12 +78,9 @@ export function tabLinkRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/tab-link",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/tab-link",
+    {
       summary: "The DougBot panel is open in this person's browser",
       description: `Sent by the app in the browser extension's panel every ${TAB_LINK_BEAT_MS / 1000} seconds while it is open; a link lives ${TAB_LINK_MS / 1000} seconds after its last beat. \`allowed\`: the person lets agents act in that window now.`,
       request: {
@@ -101,7 +96,7 @@ export function tabLinkRoutes(deps: AppDeps) {
         ),
       },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const user = c.get("user");
@@ -112,16 +107,13 @@ export function tabLinkRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/tab-link",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/tab-link",
+    {
       summary: "The DougBot panel closed",
       request: { params: OrgParams, body: body(z.object({ linkId: LinkId })) },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await dropTabLink(db, { orgId, userId: c.get("user").id, linkId: c.req.valid("json").linkId });
@@ -129,12 +121,9 @@ export function tabLinkRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/panel-sessions",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/panel-sessions",
+    {
       summary: "The person's latest sessions of the DougBot panel",
       description:
         "Each session is the thread under the first message typed in a panel (docs/adr/doug-0079-person-browser.md, addendum 2026-12-11): who answers it, whether its agent works (`working`) or waits on the person (`waiting`), and the panel it was typed in (`tabLink`). Newest activity first; only the caller's own.",
@@ -159,7 +148,7 @@ export function tabLinkRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const user = c.get("user");
@@ -169,16 +158,13 @@ export function tabLinkRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/tab-calls/{callId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/tab-calls/{callId}",
+    {
       summary: "An agent's call to this person's browser, too big to come with its event",
       request: { params: CallParams },
       responses: { 200: json(z.object({ linkId: z.string(), call: z.record(z.string(), z.unknown()) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, callId } = c.req.valid("param");
       const found = await tabCallFor(db, { orgId, userId: c.get("user").id, id: callId });
@@ -187,16 +173,13 @@ export function tabLinkRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/tab-calls/{callId}",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/tab-calls/{callId}",
+    {
       summary: "The panel's answer to an agent's call",
       request: { params: CallParams, body: body(z.object({ reply: z.unknown() })) },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, callId } = c.req.valid("param");
       if (!pubsub) return apiError(c, 404, "tab_call.not_found", "No such call");

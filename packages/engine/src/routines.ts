@@ -17,6 +17,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent } from "./agents";
 import { type AiStatusDeps, rightHandWorkAi } from "./ai-status";
 import { decidesAgentApprovals, MAX_OWN_ACTIONS, OWN_ACTION_NAME } from "./approval-rules";
@@ -38,7 +39,7 @@ import { type BrainEffortSetting, brainOf } from "./brain-settings";
 import { BRAIN_PLAN_NAMES, type BrainKind, isComputerBrain } from "./brains/types";
 import { caches, markOrgResource, type TtlCache } from "./cache";
 import { canceledBy } from "./cancel";
-import { requireChannelAccess } from "./channels";
+import { addChannelMember, requireChannelAccess, requirePlacesAgent } from "./channels";
 import {
   type ConnectorEventId,
   type ConnectorTriggerDeps,
@@ -51,11 +52,11 @@ import {
   syncConnectorTrigger,
 } from "./connector-triggers";
 import { type ContextDeps, judgeOf, schedulesOf } from "./context/summaries";
-import { nextCronTime, zonedTimeForward } from "./cron";
+import { cronTimes, nextCronTime, zonedTimeForward } from "./cron";
 import { dashboardRights, viewerOf } from "./dashboards/access";
 import { isWidgetChangeRun, widgetFiring, widgetRunStarting } from "./dashboards/refresh-fire";
 import { widgetChangeOf, widgetRoutineGone, widgetRoutineHeld } from "./dashboards/refresh-ledger";
-import { openDm } from "./dms";
+import { isPersonAgentDmKey, openDm, openPersonAgentDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged, publishMessageCreated, publishRoutineRuns, publishUserEvent } from "./events";
 import { checkGuardrailPause } from "./guardrails";
@@ -131,9 +132,10 @@ import {
   describeRule,
   nextOccurrence,
   normalizeRule,
-  ruleOccurrences,
+  ruleTimes,
   ruleToCron,
   type ScheduleRule,
+  takeTimes,
 } from "./rrule";
 import { providerFailure } from "./runs";
 import { describeWhen, parseSchedule, parseScheduleOrOnce, readSchedule, type ScheduleOrOnceParse } from "./schedule";
@@ -141,6 +143,7 @@ import { deliverSectorCards, type SectorCardDeps } from "./sector-cards/cards";
 import { calendarReader } from "./sector-cards/google-calendar";
 import { assertCanWork, closedRefusal, deletionPending, orgStanding, standingRefusal } from "./standing";
 import { alwaysAsks } from "./tools/gateway";
+import { isRoutineSend } from "./tools/run-policy";
 import { checkUsageCap } from "./usage-caps";
 import {
   assertMayContinuePause,
@@ -335,17 +338,7 @@ export type RoutineTrigger =
  * A routine run as Rotinas shows it (ADR 0053 §5): the open ledger states read with its agent run
  * (`queued`, `running`, `waiting` for a person or a computer), then its one end as stored.
  */
-export type RoutineRunStatus =
-  | "queued"
-  | "running"
-  | "waiting"
-  | "reported"
-  | "silent"
-  | "failed"
-  | "canceled"
-  | "superseded"
-  | "missed"
-  | "skipped";
+export type RoutineRunStatus = AppApi.RoutineRunStatus;
 
 export interface RoutineRunView {
   id: string;
@@ -377,15 +370,7 @@ export const RECENT_RUNS = 14;
 export const ROUTINE_WEEK_MS = 7 * 86_400_000;
 
 /** What a routine is doing now, for its line in Rotinas (`needs_webhook`: its event has no way in, `EVENT_WEBHOOK`). */
-export type RoutineState =
-  | "active"
-  | "paused"
-  | "running"
-  | "waiting_computer"
-  | "waiting_person"
-  | "usage_paused"
-  | "failing"
-  | "needs_webhook";
+export type RoutineState = AppApi.RoutineState;
 
 export interface RoutineView {
   id: string;
@@ -559,16 +544,14 @@ export function nextRoutineTime(r: Pick<RoutineRow, "rule" | "cron" | "timezone"
   return r.cron ? nextCronTime(r.cron, r.timezone ?? "UTC", after) : null;
 }
 
+function scheduledTimes(r: Pick<RoutineRow, "rule" | "cron" | "timezone">, from: Date, to: Date) {
+  if (r.rule) return ruleTimes(r.rule as unknown as ScheduleRule, from, to);
+  return r.cron ? cronTimes(r.cron, r.timezone ?? "UTC", new Date(from.getTime() - 1), to) : [];
+}
+
 /** Slots of a scheduled routine in [from, to) (the calendar). */
 export function routineSlots(r: Pick<RoutineRow, "rule" | "cron" | "timezone">, from: Date, to: Date, limit = 200) {
-  if (r.rule) return ruleOccurrences(r.rule as unknown as ScheduleRule, from, to, limit);
-  const out: Date[] = [];
-  let at = r.cron ? nextCronTime(r.cron, r.timezone ?? "UTC", new Date(from.getTime() - 1)) : null;
-  while (at && at < to && out.length < limit) {
-    out.push(at);
-    at = nextCronTime(r.cron as string, r.timezone ?? "UTC", at);
-  }
-  return out;
+  return takeTimes(scheduledTimes(r, from, to), limit);
 }
 
 function triggerOf(
@@ -1473,17 +1456,57 @@ export async function checkTarget(
     .where(and(eq(channels.id, target.channelId), eq(channels.orgId, orgId), eq(channelMembers.agentId, agentId)));
   if (!row)
     throw new ValidationError(
-      "Add the agent to the channel before creating the routine",
+      "The agent isn't in the conversation the routine reports to: add it there first, or choose another place",
       "routine.agent_not_in_channel",
     );
+  await checkCreatorPosts(db, orgId, target.channelId, creatorId);
+}
+
+/** Who created a routine must be able to post where it reports. */
+async function checkCreatorPosts(db: Database, orgId: string, channelId: string, creatorId: string | null) {
   if (!creatorId) return;
-  const access = await requireChannelAccess(db, creatorId, orgId, target.channelId).catch(() => null);
+  const access = await requireChannelAccess(db, creatorId, orgId, channelId).catch(() => null);
   if (!access || !can(access.membership, "post")) {
     throw new ValidationError(
       "Who created the routine must be in that conversation and able to post there",
       "routine.creator_cannot_post",
     );
   }
+}
+
+/**
+ * What a routine handed to another agent needs to keep reporting where it does: its creator's DM with the old agent
+ * becomes theirs with the new one, and a channel gets the new agent when `actorId` may put it there. Null: nothing (the
+ * agent is there already, or the routine reports to no conversation). Refuses like `checkTarget`; changes nothing.
+ */
+async function followTarget(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  move: { from: string; to: string; target: RoutineTarget; creatorId: string | null },
+): Promise<{ dmWith: string } | { join: string } | null> {
+  const { target, creatorId } = move;
+  if (target.type !== "channel" && target.type !== "conversation") return null;
+  const [row] = await db
+    .select({ channel: channels, member: channelMembers.id })
+    .from(channels)
+    .leftJoin(channelMembers, and(eq(channelMembers.channelId, channels.id), eq(channelMembers.agentId, move.to)))
+    .where(and(eq(channels.id, target.channelId), eq(channels.orgId, orgId)));
+  const channel = row?.channel;
+  if (!channel || row.member) {
+    await checkTarget(db, orgId, move.to, target, creatorId);
+    return null;
+  }
+  if (channel.kind === "dm" && creatorId && isPersonAgentDmKey(channel.dmKey, creatorId, move.from)) {
+    return { dmWith: creatorId };
+  }
+  if (channel.kind !== "channel" || channel.archivedAt) {
+    await checkTarget(db, orgId, move.to, target, creatorId);
+    return null;
+  }
+  await checkCreatorPosts(db, orgId, channel.id, creatorId);
+  await requirePlacesAgent(db, await requirePermission(db, actorId, orgId, "read"), actorId, channel, move.to);
+  return { join: channel.id };
 }
 
 /** The shortest time between two runs of a routine that starts agent runs (ADR 0053 §6.5). */
@@ -1516,16 +1539,17 @@ const startsRuns = (triggerType: string, target: RoutineTarget) =>
 export function checkFrequency(
   r: Pick<RoutineRow, "triggerType" | "rule" | "cron" | "timezone">,
   target: RoutineTarget,
+  now = new Date(),
 ) {
   if (r.triggerType !== "schedule" || !startsRuns(r.triggerType, target)) return;
-  const now = new Date();
-  const slots = routineSlots(r, now, new Date(now.getTime() + FREQUENCY_WINDOW_MS), 300);
-  for (let i = 1; i < slots.length; i++) {
-    if ((slots[i] as Date).getTime() - (slots[i - 1] as Date).getTime() < MIN_ROUTINE_INTERVAL_MS) {
+  let previous = Number.NEGATIVE_INFINITY;
+  for (const at of scheduledTimes(r, now, new Date(now.getTime() + FREQUENCY_WINDOW_MS))) {
+    if (at.getTime() - previous < MIN_ROUTINE_INTERVAL_MS) {
       throw new ValidationError("A routine can run at most every 15 minutes", "routine.too_frequent", {
         minutes: MIN_ROUTINE_INTERVAL_MS / 60_000,
       });
     }
+    previous = at.getTime();
   }
 }
 
@@ -1582,6 +1606,18 @@ export function ownActionsOf(list: readonly string[]): string[] {
   return out;
 }
 
+/** A send to someone outside is allowed for good on its first card, read in full, never as the routine is set up. */
+function refuseSendsAhead(added: readonly string[]) {
+  const send = added.find((name) => isRoutineSend({ name: name.toLowerCase() }));
+  if (send) {
+    throw new ValidationError(
+      `${send} can't be one of a routine's own actions here: leave it out. Its first send asks on a card, whose "Sempre nesta tarefa que se repete" ("Always in this recurring task") lets the next ones go.`,
+      "routine.action_on_card",
+      { action: send },
+    );
+  }
+}
+
 /** A routine acts on its own only by the word of someone who could approve those actions themselves. */
 async function requireActionApprover(db: Database, actorId: string, orgId: string, ownerUserId: string | null) {
   if (await decidesAgentApprovals(db, orgId, actorId, ownerUserId)) return;
@@ -1635,6 +1671,7 @@ export async function createRoutine(
   if (input.trigger.type === "connector") await checkConnectorTrigger(db, orgId, agent.id, input.trigger, actorId);
   const hooks = input.trigger.type === "webhook" || input.trigger.type === "connector" ? hooksOf(deps) : null;
   const ownActions = ownActionsOf(input.ownActions ?? []);
+  refuseSendsAhead(ownActions);
   if (ownActions.length > 0) await requireActionApprover(db, actorId, orgId, agent.ownerUserId);
   const cooldownMinutes = cooldownOf(input.cooldownMinutes, trigger.triggerType);
   const brain = input.brain
@@ -1985,8 +2022,16 @@ export async function updateRoutine(
     throw new ValidationError("Cancel this reminder and confirm a new one to change its destination");
   }
   const target = patch.target ?? targetOf(current);
+  const follow = set.agentId
+    ? await followTarget(db, actorId, orgId, {
+        from: current.agentId,
+        to: agentId,
+        target,
+        creatorId: current.createdByUserId,
+      })
+    : null;
   if (patch.target !== undefined || set.agentId) {
-    await checkTarget(db, orgId, agentId, target, current.createdByUserId);
+    if (!set.agentId) await checkTarget(db, orgId, agentId, target, current.createdByUserId);
     if (patch.target !== undefined) set.target = target as unknown as Record<string, unknown>;
   }
   if (patch.access !== undefined) set.access = routineAccessOf(patch.access);
@@ -1994,6 +2039,7 @@ export async function updateRoutine(
   if (patch.ownActions !== undefined) {
     const ownActions = ownActionsOf(patch.ownActions);
     if (JSON.stringify(ownActions) !== JSON.stringify(current.ownActions)) {
+      refuseSendsAhead(ownActions.filter((a) => !current.ownActions.includes(a)));
       // Taking actions away only makes it ask more, so any of its editors may; adding one is its creator's word.
       if (ownActions.some((a) => !current.ownActions.includes(a))) {
         if (actorId !== current.createdByUserId) {
@@ -2091,6 +2137,13 @@ export async function updateRoutine(
     }
   }
   const hooks = patch.trigger?.type === "webhook" || patch.trigger?.type === "connector" ? hooksOf(deps) : null;
+  // Everything was checked: the new agent takes its place where the routine reports.
+  if (follow && "join" in follow) {
+    await addChannelMember(db, actorId, orgId, follow.join, { agentId }, { pubsub: deps.pubsub });
+  } else if (follow && target.type !== "artifact" && target.type !== "dm") {
+    const dm = await openPersonAgentDm(db, orgId, follow.dmWith, agentId);
+    set.target = { ...target, channelId: dm.id, ...("threadId" in target ? { threadId: null } : {}) };
+  }
   const changed = Object.keys(set).filter((k) => k !== "nextRunAt") as (keyof typeof set)[];
   if (changed.length === 0 && set.nextRunAt === undefined) {
     const [view] = await views(db, [current], actorId, deps.hooks);
@@ -3045,10 +3098,10 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
       },
       { routine, run, agent, personId: creator },
     );
-    // The right hand's cards (docs/adr/doug-0020-doug-sector-cards.md): the day's brief at the opening, else what
-    // arrived and needs the person. In code, before the gate's verdict: a quiet slot still brings a lead that came in.
+    // The scheduled briefing and manual runs can include sector cards. Later interruptions go through
+    // the same personal limit and deduplication as other agents' initiatives.
     const shown =
-      deps.sectorCards && isRightHand(agent) && !("skip" in ronda && ronda.disabled)
+      deps.sectorCards && isRightHand(agent) && !ronda.hideCards && !("skip" in ronda && ronda.disabled)
         ? await deliverSectorCards(deps.sectorCards, {
             orgId: routine.orgId,
             agentId: agent.id,
@@ -3234,18 +3287,7 @@ export async function takeOverRoutine(
 
 // ── Reminders from the chat (agents' `schedule_reminder`) ────────────────────
 
-export interface ReminderView {
-  id: string;
-  message: string;
-  at: string | null;
-  timezone: string;
-  description: string;
-  /** The person it reminds (default: whoever asked). */
-  forUserId: string;
-  channelId: string;
-  threadId: string | null;
-  done: boolean;
-}
+export type ReminderView = AppApi.Reminder;
 
 const reminderView = (r: RoutineRow): ReminderView => {
   // Any one-off: a reminder or ask in a conversation, or a task made in Rotinas that reports in a channel or a DM.

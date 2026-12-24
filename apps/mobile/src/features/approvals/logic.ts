@@ -37,7 +37,7 @@ export function approveAlwaysToast(
     return { title: t("approval.always.doneRoutine", { routine }), subtitle: t("approval.always.undoRoutine") };
   }
   const look = agentLook(agent);
-  const { title, subtitle, label } = approvalGranted(t, look.name ?? "");
+  const { title, subtitle, label } = approvalGranted(t, look.name ?? "", approval);
   return {
     title,
     subtitle,

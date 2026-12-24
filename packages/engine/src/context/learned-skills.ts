@@ -1,5 +1,6 @@
 import type { BlobStoreResolver, PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, inArray, isNull, lt, or, rowsOf, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAgentActions } from "../agent-actions";
 import { markOrgResource } from "../cache";
 import { runCalls } from "../continuation";
@@ -10,6 +11,7 @@ import { enqueueLearnedLine } from "../learned-words";
 import { notifySkillUpdate } from "../notification-producers";
 import { requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
+import { skillWords } from "../skill-name";
 import { restoreSkillSnapshot, type SkillSnapshot } from "../skill-updates";
 import {
   agentSkillByName,
@@ -140,10 +142,8 @@ const snapshotOf = (s: SkillRow) => ({
 async function readsInRun(ctx: RunCtx & { db: Database }, name: string) {
   const calls = (await runCalls(ctx.db, { id: ctx.runId, orgId: ctx.orgId })).filter((c) => !c.result?.isError);
   const of = (c: { input: unknown }) => c.input as { name?: unknown; path?: unknown } | null;
-  const named = (c: { input: unknown }) =>
-    String(of(c)?.name ?? "")
-      .trim()
-      .toLowerCase() === name;
+  const words = skillWords(name);
+  const named = (c: { input: unknown }) => skillWords(String(of(c)?.name ?? "")) === words;
   return {
     loaded: calls.some((c) => c.name === "load_skill" && named(c)),
     read: new Set(
@@ -1023,13 +1023,7 @@ export type ReviewedSkillInput =
       createdById?: string | null;
     };
 
-export interface SavedReviewedSkill {
-  action: "created" | "updated";
-  skillId: string;
-  slug: string;
-  name: string;
-  revision: number;
-}
+export type SavedReviewedSkill = AppApi.SkillEventMeta;
 
 /**
  * Saves a skill created or revised by the background reviewer or the Ask-first Save button

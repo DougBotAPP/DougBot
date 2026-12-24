@@ -1,13 +1,23 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, eq, isNull, or, schema } from "@dougbot/db";
+import { and, type Database, eq, isNull, or, schema, sql } from "@dougbot/db";
+import type {
+  DevCheck,
+  DevCheckStatus,
+  DevIssue,
+  DevMergeMethod,
+  DevPreview,
+  DevPullRequest,
+  DevPullView,
+  DevReview,
+} from "@dougbot/ui/dev-pull";
 import { getAgent } from "../agents";
 import { canTalkTo, speakerOf, talkError } from "../audience";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
+import { cutText, cutTextEnd, pgSafeText } from "../format";
 import { branchPath } from "../git/branches";
 import { parseRepo } from "../git/repos";
 import { signatureLine, signedBody } from "../git/signature";
 import {
-  getMissionRow,
   latestPlan,
   MISSION_LIMITS,
   type MissionRow,
@@ -25,7 +35,6 @@ import {
   type DevAct,
   type DevGitHub,
   DevGitHubError,
-  type DevGitHubMiss,
   devAbilities,
   devGitHub,
   githubConnection,
@@ -39,90 +48,17 @@ const { githubAppInstallations, githubItems, missions } = schema;
  * previews in one read, and what a person does about them from the DEV area. A merge is the person's own decision,
  * pressed on the exact commit they were shown: GitHub refuses it when the branch moved since.
  */
-
-export type DevCheckStatus = "queued" | "running" | "passed" | "failed" | "skipped" | "canceled";
-
-export interface DevCheck {
-  /** A check run's id, or `status:<context>` for an older commit status. */
-  id: string;
-  name: string;
-  status: DevCheckStatus;
-  /** What its service said in a line. */
-  summary: string | null;
-  url: string | null;
-  startedAt: string | null;
-  completedAt: string | null;
-  /** It ran on GitHub Actions: its log can be read and it can run again from here. */
-  actions: boolean;
-}
-
-export interface DevReview {
-  id: number;
-  login: string;
-  state: "approved" | "changes_requested" | "commented" | "dismissed";
-  body: string;
-  url: string;
-  at: string;
-}
-
-/** A comment on a line of the pull request. */
-export interface DevComment {
-  id: number;
-  login: string;
-  path: string;
-  line: number | null;
-  body: string;
-  url: string;
-  at: string;
-}
-
-/** Where the branch is published to look at (Vercel, Netlify, Cloudflare, Render…: GitHub's deployments). */
-export interface DevPreview {
-  name: string;
-  url: string | null;
-  state: "ready" | "building" | "failed";
-}
-
-export type DevMergeMethod = "squash" | "merge" | "rebase";
-
-export interface DevPullRequest {
-  number: number;
-  url: string;
-  title: string;
-  state: "open" | "closed" | "merged";
-  draft: boolean;
-  author: string;
-  headSha: string;
-  baseBranch: string;
-  /** What stands between it and the merge, as GitHub says; `checking` while GitHub still works it out. */
-  merge: "ready" | "conflict" | "behind" | "blocked" | "checking";
-  additions: number;
-  deletions: number;
-  files: number;
-  commits: number;
-  methods: DevMergeMethod[];
-  reviews: DevReview[];
-  comments: DevComment[];
-}
-
-export interface DevPullView {
-  /** `ready`: GitHub answered. Else why there is nothing to show (`miss`). */
-  state: "ready" | "no_branch" | "no_repo" | "no_github";
-  miss: DevGitHubMiss | null;
-  repo: string | null;
-  branch: string | null;
-  baseBranch: string | null;
-  /** The branch's tip on GitHub; null until it is pushed. */
-  remoteSha: string | null;
-  /** The commits the branch has on GitHub past its base; null when GitHub didn't list them all. */
-  remoteCommits: string[] | null;
-  compareUrl: string | null;
-  pull: DevPullRequest | null;
-  checks: DevCheck[];
-  previews: DevPreview[];
-  /** What the mission's agent holds on GitHub: what the buttons may do. */
-  can: Record<DevAct, boolean>;
-}
+export type {
+  DevCheck,
+  DevCheckStatus,
+  DevComment,
+  DevIssue,
+  DevMergeMethod,
+  DevPreview,
+  DevPullRequest,
+  DevPullView,
+  DevReview,
+} from "@dougbot/ui/dev-pull";
 
 const NOTHING: Record<DevAct, boolean> = {
   read: false,
@@ -136,9 +72,9 @@ const NOTHING: Record<DevAct, boolean> = {
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-const cut = (v: unknown, n: number) => str(v).slice(0, n);
+const cut = (v: unknown, n: number) => cutText(pgSafeText(str(v)), n);
 /** An address GitHub sent that the apps may open: https alone. */
-const link = (v: unknown) => (/^https:\/\//i.test(str(v)) ? str(v).slice(0, 2000) : null);
+const link = (v: unknown) => (/^https:\/\//i.test(str(v)) ? cut(v, 2000) : null);
 const when = (v: unknown) => (v && !Number.isNaN(Date.parse(str(v))) ? str(v) : null);
 
 const ACTIONS_JOB = /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+\/job\/(\d+)/;
@@ -375,7 +311,7 @@ async function repoOf(deps: DevDeps, mission: MissionRow) {
 
 /** Keeps what the lists show of the pull request, and tells the conversation when it changed. */
 async function keepPull(deps: { db: Database; pubsub?: PubSub }, mission: MissionRow, pull: schema.MissionPull | null) {
-  if (JSON.stringify(sorted(pull)) === JSON.stringify(sorted(mission.devPull))) return;
+  if (samePull(pull, mission.devPull)) return;
   mission.devPull = pull;
   await deps.db.update(missions).set({ devPull: pull }).where(eq(missions.id, mission.id));
   await publishMissionEvent(deps, mission, "pull");
@@ -383,6 +319,9 @@ async function keepPull(deps: { db: Database; pubsub?: PubSub }, mission: Missio
 /** jsonb gives keys back in an order of its own. */
 const sorted = (p: schema.MissionPull | null) =>
   p && [p.number, p.title, p.url, p.state, p.draft, p.checks, p.merge ?? null];
+
+const samePull = (a: schema.MissionPull | null, b: schema.MissionPull | null) =>
+  JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
 const reads = new Map<string, Promise<DevPullView>>();
 
@@ -517,8 +456,8 @@ export async function openDevPull(
   }
   const db = deps.missions.db;
   const base = mission.baseBranch ?? (await gh.get<{ default_branch?: string }>(""))?.default_branch ?? "main";
-  const title = (input.title ?? "").replace(/\s+/g, " ").trim().slice(0, 250) || mission.title;
-  const words = (input.body ?? "").trim().slice(0, 20_000) || (await pullBody(db, mission));
+  const title = cut((input.title ?? "").replace(/\s+/g, " ").trim(), 250) || mission.title;
+  const words = cut(input.body?.trim(), 20_000) || (await pullBody(db, mission));
   const body = signedBody(words, await signatureLine(db, { orgId, agentId: mission.agentId }));
   const res = await gh.call("/pulls", {
     method: "POST",
@@ -619,34 +558,57 @@ export async function updateDevPull(
 const LOG_LINES = 160;
 const LOG_BYTES = 8_000_000;
 
-/**
- * What a person (and the agent) needs of a job's log: without GitHub's timestamps and color codes, the lines up to
- * its last error, or its end.
- */
-export function logExcerpt(raw: string, lines = LOG_LINES) {
-  const clean = raw
-    .split(/\r?\n/)
-    .map((l) =>
-      l
-        .replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "")
-        // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal color codes
-        .replace(/\u001b\[[0-9;]*[A-Za-z]/g, ""),
-    )
-    .filter((l) => !/^##\[(?:endgroup|debug)\]/.test(l))
-    .map((l) => l.replace(/^##\[(?:group|error|warning|command)\]/, ""));
-  while (clean.at(-1)?.trim() === "") clean.pop();
-  let end = clean.length;
-  const errors = raw.split(/\r?\n/).filter((l) => /##\[error\]/.test(l));
-  const last = errors.at(-1)?.replace(/^.*##\[error\]/, "");
-  // The steps after the failure (clean up, caches) say nothing about it.
-  if (last) {
-    const at = clean.lastIndexOf(last);
-    if (at >= 0) end = Math.min(clean.length, at + 4);
+const logLine = (line: string) =>
+  line
+    .replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "")
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal color codes
+    .replace(/\u001b\[[0-9;]*[A-Za-z]/g, "");
+
+/** Locate the annotation itself. Cleanup can repeat its text, or the message can contain color codes. */
+function errorLine(raw: string) {
+  for (let end = raw.length; end > 0; ) {
+    const at = raw.lastIndexOf("##[error]", end - 1);
+    if (at < 0) break;
+    const start = at ? raw.lastIndexOf("\n", at - 1) + 1 : 0;
+    if (logLine(raw.slice(start, at + "##[error]".length)).startsWith("##[error]")) return start;
+    end = start;
   }
-  return clean
-    .slice(Math.max(0, end - lines), end)
-    .join("\n")
-    .slice(-24_000);
+  return -1;
+}
+
+/** The last error and its context, or the end of the job. Only clean lines within reach of the excerpt. */
+export function logExcerpt(raw: string, lines = LOG_LINES) {
+  const error = errorLine(raw);
+  let end = raw.length;
+  if (error >= 0) {
+    const stop = raw.indexOf("\n", error);
+    if (stop >= 0) {
+      end = stop;
+      // Leave room for the error itself even in the smaller message sent to the agent.
+      let context = 0;
+      for (let i = stop + 1; i < raw.length && context < Math.min(3, lines - 1); ) {
+        const next = raw.indexOf("\n", i);
+        const until = next < 0 ? raw.length : next;
+        if (until - stop > 2000) break;
+        if (!/^##\[(?:endgroup|debug)\]/.test(logLine(raw.slice(i, until)))) context++;
+        end = until;
+        i = until + 1;
+      }
+    }
+  }
+  const out: string[] = [];
+  let size = 0;
+  while (end >= 0 && out.length < lines && size <= 24_000) {
+    const start = end ? raw.lastIndexOf("\n", end - 1) + 1 : 0;
+    const line = logLine(raw.slice(start, end).replace(/\r$/, ""));
+    end = start - 1;
+    if (/^##\[(?:endgroup|debug)\]/.test(line)) continue;
+    const text = line.replace(/^##\[(?:group|error|warning|command)\]/, "");
+    if (!out.length && !text.trim()) continue;
+    out.push(text);
+    size += text.length + 1;
+  }
+  return pgSafeText(cutTextEnd(out.reverse().join("\n"), 24_000));
 }
 
 async function readCheck(deps: DevDeps, gh: DevGitHub, id: string) {
@@ -664,19 +626,21 @@ async function readCheck(deps: DevDeps, gh: DevGitHub, id: string) {
       : res?.ok
         ? res
         : null;
-    if (file?.ok) log = logExcerpt((await file.text()).slice(-LOG_BYTES));
+    if (file?.ok) log = logExcerpt(cutTextEnd(await file.text(), LOG_BYTES));
   }
   if (!log) {
     const notes = await gh.get<{ path?: string; start_line?: number; message?: string }[]>(
       `/check-runs/${id}/annotations?per_page=30`,
     );
-    log = [
-      str(run.output?.summary),
-      ...(Array.isArray(notes) ? notes.map((n) => `${str(n.path)}:${num(n.start_line)} ${str(n.message)}`) : []),
-    ]
-      .filter((l) => l.trim())
-      .join("\n")
-      .slice(0, 24_000);
+    log = cut(
+      [
+        str(run.output?.summary),
+        ...(Array.isArray(notes) ? notes.map((n) => `${str(n.path)}:${num(n.start_line)} ${str(n.message)}`) : []),
+      ]
+        .filter((l) => l.trim())
+        .join("\n"),
+      24_000,
+    );
   }
   return { check, job, log };
 }
@@ -744,23 +708,13 @@ export async function fixDevCheck(deps: DevDeps, userId: string, orgId: string, 
     userId,
     orgId,
     missionId,
-    log ? `${head}\n\n${untrustedBlock("github check log", log.slice(-Math.max(0, room)), room)}` : head,
+    log ? `${head}\n\n${untrustedBlock("github check log", cutTextEnd(log, room), room)}` : head,
   );
   await postMissionMessage(deps.missions, mission, `Asked to fix the check ${check.name}`, {
     bodyCode: "dev_check_fix",
     bodyParams: { name: check.name },
   });
   return { delivered: out.delivered };
-}
-
-export interface DevIssue {
-  number: number;
-  title: string;
-  body: string;
-  url: string;
-  labels: string[];
-  login: string;
-  updatedAt: string | null;
 }
 
 /**
@@ -843,42 +797,56 @@ export async function noteDevGitHubEvent(
   const repo = str(obj(payload.repository).full_name);
   const branches = branchesOf(event, payload).filter((b) => b.startsWith("agentes/"));
   if (typeof installationId !== "number" || !repo || branches.length === 0) return 0;
-  const [bound] = await deps.db
-    .select({ orgId: githubAppInstallations.orgId })
-    .from(githubAppInstallations)
-    .where(eq(githubAppInstallations.installationId, installationId));
-  if (!bound) return 0;
+  const p = obj(payload.pull_request);
+  const source = str(obj(obj(p.head).repo).full_name);
+  // A fork can name its branch exactly like ours. Only its base repository receives the webhook.
+  if (source && source.toLowerCase() !== repo.toLowerCase()) return 0;
+  const sameRepo = or(isNull(missions.devRepo), sql`lower(${missions.devRepo}) = ${repo.toLowerCase()}`);
+  const rows = await deps.db
+    .select({
+      id: missions.id,
+      channelId: missions.channelId,
+      threadRootId: missions.threadRootId,
+      status: missions.status,
+      devRepo: missions.devRepo,
+      devPull: missions.devPull,
+      branch: missions.branch,
+    })
+    .from(missions)
+    .innerJoin(githubAppInstallations, eq(githubAppInstallations.orgId, missions.orgId))
+    .where(
+      and(
+        eq(githubAppInstallations.installationId, installationId),
+        sameRepo,
+        sql`${missions.branch} in (select jsonb_array_elements_text(${JSON.stringify(branches)}::jsonb))`,
+      ),
+    );
   let told = 0;
-  for (const branch of new Set(branches)) {
-    const rows = await deps.db
-      .select({ id: missions.id, devRepo: missions.devRepo })
-      .from(missions)
-      .where(
-        and(
-          eq(missions.orgId, bound.orgId),
-          eq(missions.branch, branch),
-          or(isNull(missions.devRepo), eq(missions.devRepo, repo)),
-        ),
-      );
-    for (const { id, devRepo } of rows) {
-      const mission = await getMissionRow(deps.db, id);
-      if (!mission) continue;
-      if (!devRepo) await deps.db.update(missions).set({ devRepo: repo }).where(eq(missions.id, id));
-      const p = obj(payload.pull_request);
-      if (event === "pull_request" && typeof p.number === "number") {
-        await keepPull({ db: deps.db }, mission, {
-          number: p.number,
-          title: cut(p.title, 300),
-          url: link(p.html_url) ?? "",
-          state: p.merged === true ? "merged" : p.state === "closed" ? "closed" : "open",
-          draft: p.draft === true,
-          checks: mission.devPull?.number === p.number ? mission.devPull.checks : "none",
-          merge: mergeWord(p as RawPull),
-        });
-      }
-      await publishMissionEvent(deps, mission, "pull");
-      told++;
+  for (const mission of rows) {
+    const pull: schema.MissionPull | null =
+      event === "pull_request" && typeof p.number === "number"
+        ? {
+            number: p.number,
+            title: cut(p.title, 300),
+            url: link(p.html_url) ?? "",
+            state: p.merged === true ? "merged" : p.state === "closed" ? "closed" : "open",
+            draft: p.draft === true,
+            checks: mission.devPull?.number === p.number ? mission.devPull.checks : "none",
+            merge: mergeWord(p as RawPull),
+          }
+        : null;
+    const changed = pull && !samePull(pull, mission.devPull);
+    if (!mission.devRepo || changed) {
+      // A folder read or a different webhook may have identified the repository in the meantime.
+      const [updated] = await deps.db
+        .update(missions)
+        .set({ devRepo: mission.devRepo ? undefined : repo, devPull: changed ? pull : undefined })
+        .where(and(eq(missions.id, mission.id), eq(missions.branch, mission.branch ?? ""), sameRepo))
+        .returning({ id: missions.id });
+      if (!updated) continue;
     }
+    await publishMissionEvent(deps, mission, "pull");
+    told++;
   }
   return told;
 }

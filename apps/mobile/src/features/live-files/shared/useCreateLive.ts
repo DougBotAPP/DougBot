@@ -1,4 +1,4 @@
-import { type LiveKind, useCreateLiveFile } from "@dougbot/client";
+import { type CreateLiveFileInput, type LiveKind, useCreateLiveFile } from "@dougbot/client";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { router } from "@/ui/navigation";
@@ -7,7 +7,7 @@ import { liveRoute } from "../routes";
 
 /**
  * "Novo" › Planilha, Apresentação, Quadro on the phone (ADR 0196 §9): an empty file named "Planilha sem título" in the
- * Drive (or in a conversation, with `where`), opened on its own screen once the server made it. One at a time: a
+ * Drive (in a folder, or in a conversation, with `where`), opened on its own screen once the server made it. One at a time: a
  * second tap while one is being made does nothing. A failure says why in a toast.
  */
 export function useCreateLive() {
@@ -18,7 +18,7 @@ export function useCreateLive() {
   const [busy, setBusy] = useState<LiveKind | null>(null);
   const making = useRef(false);
   const make = useCallback(
-    async (kind: LiveKind, where: { channelId?: string | null; threadId?: string | null } = {}) => {
+    async (kind: LiveKind, where: Pick<CreateLiveFileInput, "channelId" | "threadId" | "folderId"> = {}) => {
       if (making.current) return;
       making.current = true;
       setBusy(kind);

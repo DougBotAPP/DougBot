@@ -8,16 +8,33 @@ import type { ResolveHost } from "../../net-guard";
 export const MEDIA_LINK_SECONDS = 3600;
 export const MEDIA_LINK_PATH = "/api/connector-media/";
 
+export interface MediaLinkOptions {
+  seconds?: number;
+  version?: number;
+}
+export type MediaLinks = (orgId: string, artifactId: string, options?: MediaLinkOptions) => Promise<string | null>;
+
 /**
  * Links a vendor fetches a Drive file from (Threads' and TikTok's media come by URL): `{PUBLIC_URL}/api/connector-media/
  * {payload}.{signature}`, good for an hour, only on a server the internet reaches (null elsewhere). The tool makes one
  * only for a file the agent may read (`NativeCall.file` first).
  */
 export function connectorMediaLinks(deps: { secret: string; publicUrl: string; resolveHost?: ResolveHost }) {
-  return async (orgId: string, artifactId: string, seconds = MEDIA_LINK_SECONDS, now = Date.now()) => {
+  return async (
+    orgId: string,
+    artifactId: string,
+    /** `version`: that one of the file; none: the latest when the link is opened. */
+    { seconds = MEDIA_LINK_SECONDS, version }: MediaLinkOptions = {},
+    now = Date.now(),
+  ) => {
     if (!(await reachableFromInternet(deps.publicUrl, deps.resolveHost).catch(() => false))) return null;
     const payload = Buffer.from(
-      JSON.stringify({ o: orgId, a: artifactId, e: Math.floor(now / 1000) + seconds }),
+      JSON.stringify({
+        o: orgId,
+        a: artifactId,
+        e: Math.floor(now / 1000) + seconds,
+        ...(version ? { v: version } : {}),
+      }),
     ).toString("base64url");
     return `${deps.publicUrl.replace(/\/$/, "")}${MEDIA_LINK_PATH}${payload}.${connectorMediaSignature(deps.secret, payload)}`;
   };
@@ -30,7 +47,7 @@ export async function openConnectorMedia(deps: ArtifactDeps & { secret: string }
   if (signature.length !== expected.length || !timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
     return null;
   }
-  let claims: { o?: unknown; a?: unknown; e?: unknown };
+  let claims: { o?: unknown; a?: unknown; e?: unknown; v?: unknown };
   try {
     claims = JSON.parse(Buffer.from(payload, "base64url").toString());
   } catch {
@@ -38,5 +55,5 @@ export async function openConnectorMedia(deps: ArtifactDeps & { secret: string }
   }
   if (typeof claims.o !== "string" || typeof claims.a !== "string" || typeof claims.e !== "number") return null;
   if (claims.e * 1000 < now) return null;
-  return fileBytesById(deps, claims.o, claims.a);
+  return fileBytesById(deps, claims.o, claims.a, typeof claims.v === "number" ? claims.v : undefined);
 }

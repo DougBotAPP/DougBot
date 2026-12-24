@@ -87,22 +87,26 @@ describe("photo bytes", () => {
     expect(has(png, "IDAT")).toBe(true);
     expect(has(png, "IEND")).toBe(true);
 
-    const webp = stripImageMetadata(
-      bytes(
-        "RIFF",
-        [0, 0, 0, 0],
-        "WEBP",
-        "VP8X",
-        [10, 0, 0, 0, 0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        "EXIF",
-        [4, 0, 0, 0],
-        "GPS!",
-        "VP8 ",
-        [2, 0, 0, 0],
-        "px",
-      ),
-      "image/webp",
+    const source = bytes(
+      "RIFF",
+      [0, 0, 0, 0],
+      "WEBP",
+      "VP8X",
+      [10, 0, 0, 0, 0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "EXIF",
+      [4, 0, 0, 0],
+      "GPS!",
+      "VP8 ",
+      [2, 0, 0, 0],
+      "px",
     );
+    const webp = stripImageMetadata(source, "image/webp");
+    for (const flags of [0, 4, 8, 12]) {
+      const input = Buffer.from(source);
+      input[20] = flags;
+      expect(stripImageMetadata(input, "image/webp")).toEqual(webp);
+      expect(input[20]).toBe(flags);
+    }
     expect(has(webp, "GPS!")).toBe(false);
     expect(has(webp, "VP8 ")).toBe(true);
     expect(webp[20]).toBe(0); // EXIF/XMP flags cleared

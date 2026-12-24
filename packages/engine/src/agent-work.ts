@@ -1,7 +1,8 @@
 import { type Executor, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { decidableBySql } from "./approvals";
 import { maySql } from "./permissions";
-import { replyThreadOf } from "./runs";
+import { outageIn, outageQuotaIn, replyThreadOf } from "./runs";
+import { secretHoldsRunIn } from "./secret-hold";
 import { MAX_HANDOFF_LINKS } from "./stretch";
 import { channelReaderSql } from "./task-access";
 
@@ -90,14 +91,7 @@ export function agentsOnlyIn(c: string) {
   return sql.raw(`(${c}.kind = 'dm' and ${c}.dm_key is not null and ${c}.dm_key not like '%u:%')`);
 }
 
-/** Parked on its AI provider's outage (`outageParkedSql`), over the run alias `r`. */
-export const outageIn = (r: string) =>
-  sql.raw(`(${r}.status = 'waiting_input' and ${r}.transcript -> 'outage' is not null
-    and ${r}.waiting_machine_id is null and ${r}.transcript -> 'waitingForBrain' is null)`);
-
-/** For a run parked on a spent quota (`outageQuotaSql`), over the run alias `r`: what `quotaWaitOf` reads. */
-export const outageQuotaIn = (r: string) =>
-  sql`case when ${outageIn(r)} then ${sql.raw(`${r}.transcript -> 'outage' -> 'quota'`)} end`;
+export { outageIn, outageQuotaIn };
 
 /** The stored quota of a parked outage (JSON, as text from some drivers); null when the wait is no spent quota. */
 export function quotaWaitOf(value: unknown): QuotaWait | null {
@@ -122,7 +116,7 @@ export const waitSinceIn = (r: string) =>
         (select min(pq.created_at) from agent_questions pq
           where pq.org_id = ${r}.org_id and pq.run_id = ${r}.id and pq.status = 'open'),
         (select min(ps.created_at) from secret_requests ps
-          where ps.org_id = ${r}.org_id and ps.run_id = ${r}.id and ps.status = 'pending'),
+          where ps.org_id = ${r}.org_id and ps.run_id = ${r}.id and ${secretHoldsRunIn("ps")}),
         (select min(bh.created_at) from browser_handoffs bh
           where bh.org_id = ${r}.org_id and bh.run_id = ${r}.id and bh.kind = 'ask'
             and bh.status in ('pending', 'active')))
@@ -146,7 +140,7 @@ export const waitsOnViewerIn = (r: string, viewerId: string) => {
         where q.org_id = ${run}.org_id and q.run_id = ${run}.id and q.status = 'open' and q.expires_at > now()
           and q.requested_for_user_id = ${viewer})
       or exists (select 1 from secret_requests s
-        where s.org_id = ${run}.org_id and s.run_id = ${run}.id and s.status = 'pending'
+        where s.org_id = ${run}.org_id and s.run_id = ${run}.id and ${sql.raw(secretHoldsRunIn("s"))}
           and s.requested_for_user_id = ${viewer})
       or exists (select 1 from browser_handoffs bh
         where bh.org_id = ${run}.org_id and bh.run_id = ${run}.id and bh.kind = 'ask'

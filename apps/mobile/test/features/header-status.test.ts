@@ -4,12 +4,17 @@ import { join } from "node:path";
 import {
   formatReconnectElapsed,
   headerStatusWords,
+  RECONNECT_BANNER_BOTTOM_GAP,
   RECONNECT_BANNER_COLORS,
   RECONNECT_BANNER_HEIGHT,
+  RECONNECT_BANNER_TOP_GAP,
   RECONNECT_DOUG_SIZE,
+  RECONNECT_GRACE_MS,
+  RECONNECT_ROOM,
   RECONNECT_SLIDE_DISTANCE,
   reconnectBannerTransform,
   reconnectDougPose,
+  reconnectRoom,
   reconnectShimmerOffset,
   shouldShowReconnectPill,
 } from "../../src/features/shell/header-status";
@@ -26,6 +31,30 @@ describe("reconnect status visibility, formatting, and copy", () => {
     expect(shouldShowReconnectPill("reconnecting", false)).toBe(true);
     expect(shouldShowReconnectPill("reconnecting", true)).toBe(true);
     expect(shouldShowReconnectPill("open", true)).toBe(false);
+  });
+
+  test("a socket back in under the grace says nothing: the app closes it in the background, and every return read as a failure", () => {
+    expect(RECONNECT_GRACE_MS).toBeGreaterThanOrEqual(2000);
+    const pill = src("features/shell/HeaderStatusPill.tsx");
+    expect(pill).toContain("setTimeout(() => setLate(true), RECONNECT_GRACE_MS)");
+    expect(pill).toContain("const visible = away && late;");
+  });
+
+  test("the banner covers nothing: the page goes down by its room, on every tab and on Android's own list", () => {
+    expect(reconnectRoom(0)).toBe(0);
+    expect(reconnectRoom(1)).toBe(RECONNECT_BANNER_TOP_GAP + RECONNECT_BANNER_HEIGHT + RECONNECT_BANNER_BOTTOM_GAP);
+    // The spring goes a little past its end: the page doesn't bounce with it.
+    expect(reconnectRoom(1.1)).toBe(RECONNECT_ROOM);
+    expect(reconnectRoom(-0.1)).toBe(0);
+    expect(reconnectRoom(Number.NaN)).toBe(0);
+    const tab = src("features/shell/TabScreen.tsx");
+    expect(tab).toContain("style={reconnect.style}");
+    expect(tab).toContain("room={reconnect.room}");
+    // A bar whose page can't go down draws no banner over it.
+    expect(tab).toMatch(/\{room \? \(\s*<View pointerEvents="none" style=\{\[styles\.statusBannerSlot/);
+    const chats = src("features/chats/ChatsScreen.tsx");
+    expect(chats).toMatch(/<Animated\.View style=\{\[styles\.root, reconnect\.style\]\}>\s*<LegendList/);
+    expect(chats).toContain("room={reconnect.room}");
   });
 
   test("formats elapsed seconds as m:ss and guards invalid numbers", () => {
@@ -139,7 +168,7 @@ describe("TabTop layout & HeaderStatusPill lifecycle guards", () => {
     expect(topFn).toContain("top: tabHeaderHeight(safe.top)");
     expect(topFn).toContain('<View pointerEvents="none" style={[styles.statusBannerSlot');
     expect(topFn).toMatch(
-      /<SectionErrorBoundary component="HeaderStatusPill" silent>\s*<HeaderStatusPill paused=\{paused\} \/>\s*<\/SectionErrorBoundary>/,
+      /<SectionErrorBoundary component="HeaderStatusPill" silent>\s*<HeaderStatusPill paused=\{paused\} room=\{room\} \/>\s*<\/SectionErrorBoundary>/,
     );
     expect(tab).toMatch(/statusBannerSlot:\s*\{[^}]*position:\s*"absolute"[^}]*overflow:\s*"hidden"/);
   });

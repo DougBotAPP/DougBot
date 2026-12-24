@@ -328,6 +328,18 @@
       "auto": "有内容时显示",
       "autoHint": "有事等你处理时显示",
       "reset": "恢复默认",
+      "look": "样式",
+      "looks": {
+        "icons": "仅图标",
+        "names": "图标加名称"
+      },
+      "side": "位置",
+      "sides": {
+        "right": "右侧",
+        "left": "左侧"
+      },
+      "whatsapp": "对话中的 WhatsApp",
+      "whatsappHint": "你接待的每个号码都有自己的分区，其中的未读对话计入未读",
       "tools": "工具",
       "toolsTitle": "顶部",
       "order": "分区顺序",
@@ -534,6 +546,14 @@
     "working_other": "{{count}} 个智能体正在工作"
   },
   "channel": {
+    "passage": {
+      "title": "引用片段",
+      "hint": "点按你想引用的内容",
+      "selected": "选中的文字",
+      "quote": "引用",
+      "remove": "移除引用：{{text}}",
+      "removeShort": "移除引用"
+    },
     "settingsNav": {
       "label": "频道设置",
       "overview": "概览",
@@ -927,6 +947,10 @@
     "new": "新建",
     "show": "显示",
     "all": "全部",
+    "whatsapp": {
+      "all": "查看所有 WhatsApp 对话",
+      "hide": "在对话中隐藏 WhatsApp"
+    },
     "unread": "未读",
     "noUnread": "没有未读。",
     "pinned": "已置顶",
@@ -2599,6 +2623,9 @@
       "noGemini": "此处无法使用 Gemini Live。",
       "noGeminiKey": "Gemini Live 需要此工作区的 Gemini 密钥。",
       "geminiApp": "这里的通话使用 Gemini Live。请在网页或桌面应用中通话。",
+      "invalidApp": "只说应用名称，无需读出屏幕上的文字。",
+      "invalidCommand": "请让智能体指向目标或点击目标，每次只要求一个操作。",
+      "pointerUnavailable": "本次通话中无法控制指针。",
       "badLimit": "上限须为整数点数。",
       "agentForbidden": "你无法在此与该智能体对话。",
       "tooManyAgents": "一次通话最多只能有 5 个智能体。"
@@ -4313,7 +4340,8 @@
       "keysPersonal": "AI 和应用",
       "membersPersonal": "成员",
       "governance": "护栏与治理",
-      "mcps": "CLI 的 MCP 服务器"
+      "mcps": "CLI 的 MCP 服务器",
+      "proactivity": "主动提醒"
     },
     "notOpen": "你在这个工作区的角色打不开 {{section}}。管理角色的人可以为你开放。",
     "nav": "设置分区",
@@ -4359,7 +4387,8 @@
       "membersPersonal": "谁和你一起在这里。",
       "rolesPersonal": "这里每个人可以做什么。所有者可以做任何事。",
       "governance": "智能体可以做什么、让它们停下的开关，以及它们尝试过的事。",
-      "mcps": "每个 CLI 在电脑上加载的 MCP 服务器，以及它们的来源。在这里关闭只对 DougBot 的轮次生效。"
+      "mcps": "每个 CLI 在电脑上加载的 MCP 服务器，以及它们的来源。在这里关闭只对 DougBot 的轮次生效。",
+      "proactivity": "选择智能体何时可以主动与你交谈。"
     },
     "support": {
       "title": "联系支持",
@@ -8994,6 +9023,16 @@
     "purchaseLimitExample": "例如 200",
     "purchaseLimitOff": "每次购买都询问"
   },
+  "projectManagement": {
+    "title": "项目管理",
+    "help": "关闭后，它会从菜单中消失，智能体停止使用它，客户链接也无法打开。重新开启后一切都会恢复。",
+    "switch": "客户、内容和客户门户",
+    "failed": "无法保存。请重试。",
+    "offTitle": "此处的项目管理已关闭",
+    "offText": "没有删除任何内容。在设置中开启后，一切都在原处。",
+    "offViewer": "负责此工作区设置的人可以开启它。",
+    "openSettings": "打开设置"
+  },
   "commonInstructions": {
     "title": "通用指令（所有智能体）",
     "shortTitle": "通用指令",
@@ -9235,6 +9274,14 @@
       "connector": "连接器"
     },
     "sign_document": {
+      "noSuggestion": "无法为此姓名生成签名建议。请手写签名或选择图片。",
+      "method": "你想用哪种方式签名？",
+      "draw": "手写",
+      "upload": "图片",
+      "suggest": "推荐签名",
+      "choose": "选择图片",
+      "invalidImage": "请使用签名清晰可见且不超过 10 MB 的 PNG 或 JPG 图片。",
+      "notice": "签名即表示你允许 DougBot 在 PDF 中加入你的姓名、IP 地址、日期、时间和签名 ID。",
       "title": "签署 {{name}}",
       "sign": "签署",
       "decline": "不签署",
@@ -9466,7 +9513,8 @@
       "active": "状态",
       "access": "可自行执行的操作",
       "report": "发布时机",
-      "brain": "AI"
+      "brain": "AI",
+      "agent": "负责执行的智能体"
     },
     "someFields": "部分字段",
     "someone": "某人",
@@ -9756,7 +9804,12 @@
       "pull_merged": "合并了拉取请求",
       "pull_updated": "更新了拉取请求的分支",
       "check_rerun": "重新运行了检查",
-      "landed": "已把工作合入项目文件夹"
+      "landed": "已把工作合入项目文件夹",
+      "orca_linked": "已在 Orca 中关联项目",
+      "bridge_started": "在 Orca 或 T3 Code 中启动了会话",
+      "bridge_sent": "向 Orca 或 T3 Code 会话发送了指令",
+      "bridge_stopped": "中断了 Orca 或 T3 Code 会话",
+      "bridge_posted": "将会话摘要发到了对话中"
     },
     "errors": {
       "notAllowed": "只有与这个智能体协作的人才能看到它的代码。",
@@ -9788,7 +9841,11 @@
       "notYourComputer": "只有连接这台电脑的人或管理员才能在它的文件夹中工作。",
       "notLocal": "这个项目不在你的文件夹里。",
       "folderNotAllowed": "{{folder}} 不是 {{computer}} 上允许此智能体使用的文件夹中的 git 项目。",
-      "folderOutdated": "{{computer}} 需要更新 DougBot 才能在你的文件夹中工作。"
+      "folderOutdated": "{{computer}} 需要更新 DougBot 才能在你的文件夹中工作。",
+      "bridge": "无法完成 Orca / T3 操作（{{why}}）",
+      "sessionNotFound": "该会话已不在此专项任务的文件夹中。",
+      "commandsOff": "这台电脑已关闭命令功能。请在偏好设置中开启“命令”。",
+      "t3AccountNotAllowed": "你的 T3 Code 用户账号无法使用此专项任务的 AI 账号。"
     },
     "home": {
       "title": "我们要做什么？",
@@ -9831,7 +9888,8 @@
         "test": "测试",
         "review": "审查代码",
         "risks": "查找风险",
-        "design": "负责界面"
+        "design": "负责界面",
+        "reproduce": "先复现问题"
       },
       "delivers": "交付什么",
       "advice": "意见",
@@ -9844,7 +9902,9 @@
       "addRisks": "查找风险",
       "addOther": "其他智能体",
       "newAgent": "再创建一个智能体来帮忙",
-      "does": "{{name}}：{{job}}（{{delivers}}）"
+      "does": "{{name}}：{{job}}（{{delivers}}）",
+      "addReproduce": "先复现问题",
+      "addReproduceRecording": "发送录屏，先复现问题"
     },
     "links": {
       "title": "连接",
@@ -9852,6 +9912,113 @@
       "connect": "连接 {{name}}",
       "reconnect": "重新连接 {{name}}",
       "ask": "由管理员连接"
+    },
+    "bridge": {
+      "tab": "Orca 与 T3",
+      "title": "Orca 与 T3 Code",
+      "subtitle": "通过 MCP 在当前分支的同一文件夹中运行 Orca 和 T3 Code。",
+      "refresh": "刷新",
+      "checking": "正在检查电脑…",
+      "computer": "{{name}} 上的工具",
+      "orca": "Orca",
+      "t3": "T3 Code（MCP）",
+      "toolState": {
+        "ready": "就绪",
+        "running": "运行中",
+        "standby": "已安装",
+        "not_installed": "未安装",
+        "not_running": "未打开",
+        "unreachable_boxed": "已隔离的 runner",
+        "system_mode": "智能体隔离模式",
+        "error": "不可用"
+      },
+      "computerState": {
+        "no_computer": "这个智能体还没有电脑。",
+        "offline": "{{name}} 已离线。",
+        "outdated": "要在 DEV 选项卡中使用 Orca 和 T3 Code，请更新 {{name}} 上的 DougBot 应用。",
+        "unreadable": "无法读取 {{name}} 上的工具信息。"
+      },
+      "orcaHint": {
+        "not_installed": "在这台电脑上安装 Orca 后，就能在 DEV 选项卡中管理 worktree 和本地智能体。",
+        "not_running": "请在这台电脑上打开 Orca 或运行 orca serve 命令以连接。",
+        "unreachable_boxed": "这个 runner 在隔离环境中运行，无法连接到你个人使用的 Orca。",
+        "system_mode": "在系统模式下，每个智能体都以独立用户身份运行，无法访问你个人使用的 Orca。",
+        "pairerOnly": "只有连接这台电脑的人才能在这里启动 Orca 会话或向会话发送指令。"
+      },
+      "t3Hint": {
+        "not_installed": "首次启动时会自动安装 T3 Code。",
+        "standby": "新建话题时会通过 MCP 启动。",
+        "accounts": "已同步 {{count}} 个 AI 账号",
+        "accounts_plural": "已同步 {{count}} 个 AI 账号"
+      },
+      "worktreeLinked": "已在 Orca 中关联 worktree",
+      "worktreeUnlinked": "尚未在 Orca 中关联",
+      "projectLinked": "已关联 T3 项目",
+      "projectUnlinked": "启动时会关联 T3 项目",
+      "connectOrca": "在 Orca 中关联",
+      "openOrca": "在 Orca 中打开",
+      "orcaConnected": "已在 Orca 中关联仓库",
+      "orcaOpened": "已在 Orca 中打开",
+      "startT3": "在 T3 中启动（MCP）",
+      "startT3Title": "通过 MCP 运行 T3 Code",
+      "startT3Placeholder": "描述你希望 T3 Code 在这个文件夹中开发、修复或审查的内容…",
+      "startT3Button": "新建 T3 话题",
+      "t3Started": "已新建 T3 Code 话题",
+      "handoffBadge": "从 Orca 接手的工作“{{title}}”",
+      "clearHandoff": "取消交接",
+      "sendToT3": "发送到 T3",
+      "startOrca": "在 Orca 中启动",
+      "startOrcaPlaceholder": "告诉 Orca 智能体要在这个文件夹中做什么…",
+      "startOrcaButton": "在 Orca 中启动",
+      "orcaStarted": "已在 Orca 中启动智能体",
+      "sessionsTitle": "此文件夹中的会话",
+      "noSessions": "此文件夹中还没有 Orca 或 T3 Code 会话。",
+      "sessionState": {
+        "working": "工作中",
+        "waiting": "等待中",
+        "idle": "空闲",
+        "done": "已完成",
+        "failed": "失败",
+        "unknown": "未知"
+      },
+      "sessionKind": {
+        "thread": "T3 话题",
+        "agent": "Orca 智能体",
+        "worker": "Orca 工作进程"
+      },
+      "read": "查看",
+      "closeRead": "关闭",
+      "steer": "追加指令",
+      "steerPlaceholder": "输入后续指令…",
+      "send": "发送",
+      "sent": "指令已发送",
+      "stop": "中断",
+      "stopped": "会话已中断",
+      "bringToChat": "将摘要发到对话",
+      "broughtToChat": "已将摘要发到专项任务的对话中",
+      "transcriptTitle": "会话记录",
+      "transcriptTruncated": "仅显示最新片段。",
+      "transcriptEmpty": "还没有输出记录。",
+      "busyNotice": "{{tool}} 正在此文件夹中工作（{{title}}）。请先中断会话或等待工作结束，再进行编辑。",
+      "busyWorking": "{{tool}} 工作中 · {{title}}",
+      "busyWaiting": "{{tool}} 等待输入 · {{title}}",
+      "viewSession": "查看会话",
+      "newThread": "新建话题",
+      "newAgent": "新智能体",
+      "agentLabel": "智能体",
+      "needsYou": "需要你处理",
+      "handoffDefaultPrompt": "请继续这个会话中的工作，并验证结果。",
+      "handoffStillBusy": "{{tool}} 仍在此文件夹中工作。",
+      "presets": {
+        "fixCheck": "修复检查失败的问题",
+        "fixCheckPrompt": "请排查检查失败的原因，修复问题并验证结果。",
+        "reviewDiff": "审查差异",
+        "reviewDiffPrompt": "请审查这个分支的代码差异，指出回归问题和风险，不要修改文件。",
+        "runTests": "运行测试",
+        "runTestsPrompt": "请运行相关测试，并汇总未通过的测试。",
+        "reproduceBug": "复现问题",
+        "reproduceBugPrompt": "请复现问题，说明复现步骤和可能的原因。"
+      }
     }
   },
   "inlineProposal": {
@@ -10506,7 +10673,12 @@
       "thisRoutine": "此例行工作",
       "noteRoutine": "从现在起，{{routine}}会自行执行{{actions}}，不限参数值。在此例行工作之外仍会询问。如需撤销：前往例行工作的设置。",
       "doneRoutine": "已批准。{{routine}}不会再询问此操作。",
-      "undoRoutine": "如需撤销，请前往例行工作的设置。"
+      "undoRoutine": "如需撤销，请前往例行工作的设置。",
+      "document": "在此文档中始终批准",
+      "noteDocument": "从现在起，{{name}} 可直接更改此文档，无需询问，且仅限此文档。每次更改仍会显示在这里，包括更改前、更改后和“撤销”。如需关闭：前往文档面板，或 {{name}} 页面的“工具和权限”。",
+      "repeatDocument": "可以更改此文档，无需请求批准。",
+      "documentRule": "更改 Google 文档",
+      "documentRuleNamed": "更改文档“{{title}}”"
     },
     "email": {
       "from": "发件人",
@@ -10663,6 +10835,220 @@
         "pull_request_review_write": "审查 {{repo}} 的 PR #{{number}}",
         "actions_run_trigger": "在 {{repo}} 中运行 {{method}}",
         "delete_repository": "删除仓库 {{repo}}"
+      }
+    },
+    "deckAlways": {
+      "button": "在此演示文稿中始终批准",
+      "note": "从现在起，{{name}} 可直接更改此演示文稿，无需询问，且仅限此演示文稿。每次更改仍会显示在这里，包括更改前和更改后。删除幻灯片或元素、插入网络图片时仍会询问。如需关闭：前往演示文稿面板，或 {{name}} 页面的“工具和权限”。",
+      "repeat": "可以更改此演示文稿，无需请求批准。",
+      "rule": "更改 Google 演示文稿",
+      "ruleNamed": "更改演示文稿“{{title}}”",
+      "outcome": "在此演示文稿中始终批准",
+      "on": "{{name}} 更改此演示文稿时无需询问",
+      "done": "{{name}} 更改此演示文稿前会再次询问。",
+      "fileRuleOn": "始终批准此文件的更改",
+      "fileRuleOff": "重新请求批准",
+      "fileRuleAccount": "Google 表格账号",
+      "fileRuleHint": "适用于已有编辑权限的所有智能体，包括图片和删除操作。",
+      "imageButton": "始终批准图片",
+      "imageNote": "{{name}} 可以直接将网络图片导入此演示文稿。删除元素仍需批准。",
+      "imageRule": "将网络图片插入演示文稿",
+      "imageOn": "{{name}} 无需询问即可将网络图片添加到此演示文稿"
+    },
+    "outcomeByRule": "在此文档中始终批准",
+    "googleDoc": {
+      "tabs": {
+        "label": "已打开的文件",
+        "pending": "有一项请求等待您处理",
+        "close": "关闭{{title}}",
+        "see": "查看更改",
+        "backToChat": "返回对话",
+        "openBeside": "已在旁边打开",
+        "openBesideDrop": "此消息不引用该文件",
+        "openBesideOpen": "在旁边打开 {{title}}"
+      },
+      "passage": {
+        "title": "修改选段",
+        "paste": "在此粘贴复制的文字",
+        "asking": "如果浏览器询问是否可以查看你复制的内容，请点击“允许”。也可以将文字粘贴到下方。",
+        "find": "查找选段",
+        "missing": "文档中没有找到这段文字。请重新复制或粘贴到下方。",
+        "choose": "请选择要修改的段落。",
+        "more": "显示更多匹配项",
+        "agent": "选择智能体",
+        "noEditor": "此对话中没有能编辑此文档的智能体。"
+      },
+      "see": "在文档中查看",
+      "undo": "撤销",
+      "expand": "展开",
+      "shrink": "回到对话旁边",
+      "label": "文档：{{title}}",
+      "account": "通过 {{account}}",
+      "live": "实时 · {{time}} 读取",
+      "reading": "正在打开文档…",
+      "truncated": "文档较长，面板只显示开头，其余内容在 Google Docs 中。",
+      "empty": "文档是空的。",
+      "state": {
+        "pending": "等待你批准：黄色部分是将要更改的内容。",
+        "applied": "已编辑：绿色部分是智能体写入的内容。",
+        "changed_since": "编辑之后，有人改动了智能体写入的内容。绿色标出的是仍未变的部分。",
+        "undone": "这次编辑已撤销。",
+        "stale": "提出请求后，有人改动了这一段。批准也不会写入任何内容：请让智能体重新提议。",
+        "not_written": "没有写入任何内容：请求等待期间，有人改动了这一段。",
+        "open": "文档已在旁边打开。任何人或智能体写入的内容都会自动显示。",
+        "closed": "这次编辑没有进行。"
+      },
+      "removed": "已删除的文字",
+      "toExcerpt": "查看这一段",
+      "excerptChanged": "没有写入任何内容：请求等待期间，有人更改了这段内容。智能体会重新读取并再次提出。",
+      "documentMoving": "没有写入任何内容：智能体尝试期间文档一直在变化。它可以再次提出。",
+      "kind": {
+        "document": "Google Docs 文档",
+        "spreadsheets": "Google Sheets 表格",
+        "presentation": "Google Slides 演示文稿"
+      },
+      "openIn": {
+        "document": "在 Google Docs 中打开",
+        "spreadsheets": "在 Google Sheets 中打开",
+        "presentation": "在 Google Slides 中打开"
+      },
+      "editor": {
+        "frame": "Google 编辑器：{{title}}",
+        "account": "用来打开文件的 Google 账号",
+        "accountN": "Google 账号 {{n}}",
+        "reload": "重新加载编辑器",
+        "help": "Google 要求你登录，或者没有打开？在这里换一个账号，或者先登录 Google，然后重新加载。",
+        "signIn": "登录 Google",
+        "signInHint": "将在另一个标签页中打开。登录后，请在这里重新加载编辑器。",
+        "pending": "有一处更改等待你批准。",
+        "applied": "已批准的更改已写入文档。",
+        "backToEditor": "返回 Google 编辑器",
+        "text": "仅查看文本",
+        "textHint": "如果 Google 编辑器打不开：这里是 DougBot 读取的文档文本。",
+        "seeChanges": "查看更改",
+        "seeCard": "查看卡片"
+      },
+      "round": {
+        "title": "“{{title}}”的更改",
+        "lead": "可以全部批准，也可以只拒绝其中一项：每项更改单独生效。"
+      },
+      "changes": {
+        "title": "更改",
+        "close": "关闭更改",
+        "loading": "正在汇总已完成的操作…",
+        "empty": "此对话中还没有针对该文档的请求。向智能体提出修改，就会显示在这里。",
+        "unread": "目前无法读取文档，因此无法撤回任何内容。请稍后再试。",
+        "noWords": "此对话中没有消息的请求",
+        "did": {
+          "replace": "已将“{{was}}”改为“{{now}}”",
+          "insert": "已添加“{{now}}”",
+          "delete": "已删除“{{was}}”",
+          "format": "已更改“{{was}}”的格式：{{style}}",
+          "restore": "已恢复“{{was}}”的格式",
+          "picture": "插入了图片“{{name}}”",
+          "pictureOut": "移除了图片“{{name}}”"
+        },
+        "asks": {
+          "replace": "将“{{was}}”改为“{{now}}”",
+          "insert": "添加“{{now}}”",
+          "delete": "删除“{{was}}”",
+          "format": "更改“{{was}}”的格式：{{style}}",
+          "restore": "恢复“{{was}}”的格式",
+          "picture": "插入图片“{{name}}”",
+          "pictureOut": "移除图片“{{name}}”"
+        },
+        "state": {
+          "waiting": "等待批准",
+          "done": "已完成",
+          "redone": "已重做",
+          "withdrawn": "已撤回",
+          "changed": "之后被修改",
+          "not_applied": "未应用"
+        },
+        "why": {
+          "waiting": "对话中的卡片正在等待你的决定。",
+          "withdrawn": "该片段已恢复到此操作之前的样子。",
+          "changed": "之后有人修改了该片段。撤回会删除对方写的内容，因此保持原样。",
+          "not_applied": "这些内容都没有写入文档。"
+        },
+        "redo": "重做",
+        "note": "想改什么？",
+        "follow": "查看新修改",
+        "sent": "请求已发送",
+        "withdraw": "撤回",
+        "withdrawAll": "一起撤回这 {{n}} 项",
+        "together": "此操作与同一请求中的另一项操作相连，只能一起撤回：",
+        "withdrawn": "操作已撤回。文档其余部分保持原样。",
+        "withdrawnAll": "已撤回 {{n}} 项操作。文档其余部分保持原样。",
+        "notYours": "只有能批准此编辑的人才能撤回。"
+      },
+      "rule": {
+        "on": "{{name}} 更改此文档时无需询问",
+        "off": "恢复询问",
+        "done": "{{name}} 更改此文档前会再次询问。"
+      },
+      "link": {
+        "hint": "不用离开对话，就能看到你和智能体写的内容。",
+        "open": "在旁边打开"
+      },
+      "slides": {
+        "see": "在演示文稿中查看",
+        "place": "幻灯片 {{n}}",
+        "notes": "演讲者备注",
+        "what": {
+          "slide_added": "新幻灯片",
+          "slide_removed": "已移除幻灯片",
+          "slide_moved": "幻灯片已移动",
+          "item_added": "新元素",
+          "item_removed": "已移除元素",
+          "look": "外观更改"
+        },
+        "empty": "此对话中还没有人对这份演示文稿提出请求。让智能体做一处更改，它就会显示在这里。",
+        "noWayBack": "这项更改无法在此处撤回。之前的内容在 Google 幻灯片的版本记录中。"
+      },
+      "confirm": {
+        "title": "撤销这次编辑？",
+        "lead": "只有智能体写入的内容会恢复原样，文档其余部分不变。请查看会有哪些更改：",
+        "go": "立即撤销",
+        "cancel": "返回",
+        "loading": "正在检查会有哪些更改…",
+        "done": "编辑已撤销。"
+      }
+    },
+    "preview": {
+      "before": "更改前",
+      "after": "更改后",
+      "account": "使用 {{account}}",
+      "open": "打开文档",
+      "nothing": "（无）",
+      "kind": {
+        "replace": "替换",
+        "insert": "插入",
+        "delete": "删除",
+        "format": "设置格式",
+        "restore": "恢复格式",
+        "picture": "插入图片",
+        "pictureOut": "移除图片"
+      },
+      "format": {
+        "bold": "加粗",
+        "notBold": "取消加粗",
+        "italic": "斜体",
+        "notItalic": "取消斜体",
+        "bullets": "项目符号列表",
+        "noBullets": "无项目符号",
+        "HEADING_1": "标题 1",
+        "HEADING_2": "标题 2",
+        "HEADING_3": "标题 3",
+        "NORMAL_TEXT": "正文",
+        "START": "左对齐",
+        "CENTER": "居中",
+        "END": "右对齐",
+        "JUSTIFIED": "两端对齐",
+        "spaceBefore": "段前间距 {{pt}} 磅",
+        "spaceAfter": "段后间距 {{pt}} 磅",
+        "spaceBeforeStyle": "段前间距沿用文档样式",
+        "spaceAfterStyle": "段后间距沿用文档样式"
       }
     }
   },
@@ -10972,6 +11358,7 @@
     "computerFilter": "电脑",
     "allComputers": "全部电脑",
     "primaryBadge": "账号 #1 · 主账号",
+    "primaryShort": "主账号",
     "reserveBadge": "备用 #{{n}}",
     "isolatedBadge": "隔离 · 专用",
     "pausedBadge": "已暂停",
@@ -10981,6 +11368,18 @@
     "makePrimary": "设为主账号 #1",
     "roleLabel": "账号角色",
     "roleQueue": "加入备用队列",
+    "unplaced": "未加入队列",
+    "joinQueue": "加入队列",
+    "queueFull": "队列最多容纳 12 个账号，含主账号。请隔离或暂停一个账号以腾出位置。",
+    "signInNeeded": "请重新登录以使用此账号。",
+    "antigravityQuota": "Antigravity 为每个模型组单独分配配额，与 Gemini 应用的配额相互独立。",
+    "queueState": {
+      "active": "下一个",
+      "ceiling": "已达设定上限",
+      "near": "接近限额",
+      "limited": "已达限额",
+      "signed_out": "已退出登录"
+    },
     "roleIsolated": "仅限专用",
     "rolePaused": "在此暂停",
     "ceilingLabel": "应用内使用上限",
@@ -17527,6 +17926,10 @@
         "1": "查看语音、智能体及其对话",
         "2": "生成语音并配置语音智能体",
         "ask": "删除智能体始终需要你的批准"
+      },
+      "google_slides": {
+        "1": "读取演示文稿并查看幻灯片",
+        "2": "创建和修改幻灯片"
       }
     },
     "connectedList": "已连接",
@@ -17700,7 +18103,8 @@
       "x": "你的 X 账号上的帖子：发帖、查看提及和搜索。",
       "threads": "你的 Threads 账号上的帖子和回复。",
       "tiktok": "你的 TikTok 资料和视频，以及发到草稿的视频。",
-      "elevenlabs": "语音、朗读与语音智能体，使用 ElevenLabs 积分计费。"
+      "elevenlabs": "语音、朗读与语音智能体，使用 ElevenLabs 积分计费。",
+      "google_slides": "Google Slides 演示文稿：读取、创建和修改幻灯片。"
     },
     "needsApp": "此服务器还没有 {{name}} 应用：运维者需在 {{name}} 注册一个应用并设置其变量（docs/social-apps-checklist.md）。"
   },
@@ -18620,7 +19024,14 @@
       "get_post_status": "查看上传状态",
       "upload_draft": "发到草稿",
       "list_domains": "查看域名",
-      "redeploy": "重新部署"
+      "redeploy": "重新部署",
+      "docs_read": "读取 Google 文档",
+      "docs_view": "查看 Google 文档页面",
+      "docs_edit": "编辑 Google 文档的一部分",
+      "docs_undo": "撤销 Google 文档的编辑",
+      "slides_read": "读取 Google 幻灯片",
+      "slides_edit": "编辑 Google 幻灯片",
+      "slides_undo": "撤消 Google 幻灯片的编辑"
     }
   },
   "toolReview": {
@@ -19423,7 +19834,16 @@
       "headerAndKey": "API 密钥已作为 Authorization 发送。请清空密钥，或移除这个标头。",
       "headersTooMany": "一个服务器最多可设置 {{max}} 个标头。请先移除一个再添加。",
       "headersWithSignIn": "此服务器要求登录，而登录暂时无法携带标头。请移除标头后登录，或用 API 密钥连接。",
-      "headersUnreadable": "无法读取已保存的标头。请重新输入，或将其移除。"
+      "headersUnreadable": "无法读取已保存的标头。请重新输入，或将其移除。",
+      "excerptChanged": "编辑之后，有人改动了文档的这一段。没有写入任何内容。",
+      "documentMoving": "文档现在一直在变化。没有写入任何内容：请稍后再试。",
+      "goesTogether": "此操作与同一请求中的另一项操作相连，只能一起撤回。未做任何更改。",
+      "googleDocNoAccount": "连接 Google Docs 账号，就能在这里打开文档。",
+      "googleDocNone": "这个请求没有可在这里打开的文档。",
+      "googleDocNoUndo": "这次编辑无法从这里撤销。",
+      "googleDocNoEditor": "此对话中没有可以编辑此文档的智能体。",
+      "googleDocNotYours": "只有能批准这次编辑的人才能撤销它。",
+      "googleDocUndone": "这次编辑之前已经撤销。"
     },
     "wiki": {
       "githubNoNotes": "此链接中没有 Markdown 笔记。",
@@ -19626,6 +20046,7 @@
     "approval": {
       "alwaysUnavailable": "这个请求不能永久批准，只能批准这一次。",
       "notEditable": "这个请求没有可以修改的文字。",
+      "pointChanged": "目标已更改或过期。请让智能体重新指向目标。",
       "editsOnRefuse": "拒绝时不能修改消息。请在理由里说明要改什么。",
       "fieldNotEditable": "请求的这一部分不能修改。",
       "editInvalid": "应用不接受这段文字。请检查后重试。",
@@ -19745,6 +20166,7 @@
       "actTakeOver": "修改例行工作的指令或智能体之前，请先接手它。",
       "takeOverNoAccess": "接手例行工作之前，请先加入它所在的对话。",
       "agentNotInChannel": "请先把智能体添加到对话中。",
+      "actionOnCard": "这需要在首次发送的卡片上批准，而不是在重复任务的设置里。",
       "webhookPaused": "请开启例行工作后再测试。",
       "continueExtraOff": "这个套餐的时间窗口额度已用完，而这个智能体的长时间工作不使用套餐的付费额外用量。会在额度重置后继续。",
       "continueExtraUsedUp": "这个套餐的时间窗口额度已用完，付费额外用量也已用完或不可用。它会在额度重置后继续。",
@@ -19890,6 +20312,7 @@
       "connectionGone": "读取 {{repo}} 的 GitHub 连接已失效。请重新连接 GitHub 以更新这个技能。",
       "linkHoldsSeveral": "链接里现在有多个技能。请从这个技能自己的文件夹重新安装。",
       "linkRenamed": "链接里现在是技能 {{name}}。",
+      "nameMismatch": "链接指向了其他技能。请检查链接中的文件夹。",
       "noLink": "只有从链接安装的技能才会从链接更新。",
       "noPendingUpdate": "这个技能没有待处理的更新。",
       "fileTooLarge": "{{name}} 太大，放不进技能的 .zip。",
@@ -21616,6 +22039,18 @@
       "title": "运行",
       "calls": "模型调用: {{n}}",
       "noCalls": "没有带 token 的模型调用。",
+      "newSession": "新会话",
+      "resume": "已恢复会话",
+      "route": {
+        "limit": "达到套餐限额后切换",
+        "ceiling": "达到 DougBot 设定的上限后切换",
+        "near": "接近限额时切换",
+        "extra": "为避免额外费用而切换",
+        "provider": "服务商出现故障后切换",
+        "reserve": "备用账号",
+        "restart": "重启后继续",
+        "afterWait": "等待后继续"
+      },
       "tools": "工具: {{n}}",
       "noTools": "没有调用工具。",
       "tool": "工具",
@@ -22749,9 +23184,9 @@
       "title": "重置工作区",
       "text": "清除其中创建的所有内容，并以同样的成员重新开始。"
     },
-    "goes": "智能体、对话、私信、文件、任务、例行任务和记忆",
+    "goes": "Doug 和其他智能体、对话、私信、文件、任务、例行任务和记忆",
     "stays": "成员、角色、邀请、AI 账号、电脑和连接器",
-    "fresh": "之后它会像新工作区一样打开，带有初始设置",
+    "fresh": "之后会打开初始设置。完成后会出现一个没有历史记录的新 Doug",
     "plan": "套餐保持不变，不会再次收费",
     "now": "立即生效，无法撤销。",
     "title": "重置 {{name}}？",
@@ -27712,13 +28147,16 @@
       "brain_interrupted": "{{brain}} 在完成前停止了。已完成的不会重复：{{tools}}。",
       "plan_limit_cut": "我在 {{plan}} 套餐的限额处停了下来。{{when}}重置后，我会从停下的地方继续。",
       "plan_limit_cut_unknown": "我在 {{plan}} 套餐的限额处停了下来。重置后我会立即从停下的地方继续。",
+      "plan_ceiling_wait": "账号 {{plan}} 已达到 DougBot 中设置的 {{window}} 上限 {{percent}}%。我会在{{when}}重试。",
+      "plan_ceiling_wait_unknown": "账号 {{plan}} 已达到 DougBot 中设置的 {{window}} 上限 {{percent}}%。重置时间尚未确定。",
       "plan_limit_wait": "{{plan}} 套餐已达限额。{{when}}重置后我会回复。如果在 {{plan}} 中提前解除，我会察觉并立即回复。",
       "plan_limit_wait_unknown": "{{plan}} 套餐已达限额。重置后我会立即回复。",
       "plan_account_moved": "{{from}} 账号已达限额。我改用 {{to}} 账号继续。",
+      "plan_account_moved_ceiling": "账号 {{from}} 已达到 DougBot 中设置的上限。我将使用 {{to}} 继续。",
       "plan_account_moved_line": "{{from}} 账号快到上限了。我改用 {{to}} 账号继续。",
       "plan_account_moved_extra": "{{from}} 账号会进入付费额外用量。我改用 {{to}} 账号继续。",
       "plan_limit_all_wait": "{{plan}} 的 {{accounts}} 个账号都已达限额。{{when}}第一个重置后我会回复。",
-      "plan_limit_all_wait_unknown": "{{plan}} 的 {{accounts}} 个账号都已达限额。任意一个重置后我会立即回复。",
+      "plan_limit_all_wait_unknown": "全部 {{accounts}} 个账号都已达到限额。任一账号可用时我会重试。",
       "plan_model_limit_wait": "{{model}} 在 {{plan}} 中达到了自身的限额。套餐里的其他模型仍可正常使用：更换 {{agent}} 的模型，或等它{{when}}重置。",
       "plan_model_limit_wait_unknown": "{{model}} 在 {{plan}} 中达到了自身的限额。套餐里的其他模型仍可正常使用：更换 {{agent}} 的模型，或等它重置。",
       "plan_model_region_wait": "这个模型（{{model}}）需要在 OpenCode 的 设置 › 隐私 中开启 Global 区域。",
@@ -27818,7 +28256,10 @@
       },
       "interrupted": "因服务器重启而中断。请再问一次以继续。",
       "step_limit": "完成前步骤已用完。",
-      "stuck": "我卡住了，在完成前停了下来。"
+      "stuck": "我卡住了，在完成前停了下来。",
+      "dev_bridge_posted": "已从 {{tool}} 获取“{{title}}”的摘要。",
+      "approval_by_rule": "在此文档中始终批准：{{title}}",
+      "approval_by_deck_rule": "在此演示文稿中始终批准：{{title}}"
     }
   },
   "contextMenu": {
@@ -30218,6 +30659,177 @@
       "write": "在上面写下第一个任务，就像你平时说话那样。",
       "calendar": "连接日历后，你的会议会显示在这里。",
       "connect": "连接日历"
+    }
+  },
+  "proactivity": {
+    "enabled": "允许智能体主动联系我",
+    "frequency": "{{name}} 的检查频率",
+    "follow": "跟进事项",
+    "empty": "目前没有需要跟进的事项。",
+    "subjects": "主题",
+    "alerts": "提醒",
+    "sources": "来源",
+    "startHour": "开始时间",
+    "endHour": "结束时间",
+    "dailyLimit": "每日消息上限",
+    "allowUrgent": "允许紧急打扰",
+    "quietMeetings": "会议期间静音",
+    "learning": "从我的回复中学习",
+    "reset": "重置学习记录",
+    "resetHelp": "智能体将不再使用你以前的回复来调整建议。你的设置将保留。",
+    "topics": {
+      "deadlines": "截止日期和交付",
+      "conflicts": "日程冲突",
+      "replies": "未回复的消息",
+      "commitments": "待履行的承诺",
+      "blocked": "受阻的工作",
+      "next": "后续步骤",
+      "opportunities": "商机",
+      "ideas": "想法和建议"
+    },
+    "mode": {
+      "instant": "立即",
+      "digest": "每日摘要",
+      "off": "关闭"
+    },
+    "status": {
+      "open": "待处理",
+      "paused": "已暂停",
+      "snoozed": "已推迟",
+      "digest": "摘要中"
+    },
+    "until": "推迟至 {{when}}",
+    "resolve": "已解决",
+    "snooze": "推迟",
+    "accept": "标为有用",
+    "tomorrow": "明天上午 9 点",
+    "custom": "选择日期和时间",
+    "future": "请选择未来 365 天内的时间。",
+    "stats": {
+      "sent": "已发送",
+      "costPerAcceptance": "每条已采纳建议的费用",
+      "accepted": "已接受",
+      "dismissed": "已忽略",
+      "ignored": "未回应",
+      "snoozed": "已推迟"
+    }
+  },
+  "settingsFinder": {
+    "label": "搜索设置",
+    "results": "找到的设置",
+    "count_other": "找到 {{count}} 项设置",
+    "empty": "没有找到与“{{query}}”相关的设置",
+    "tools": "侧边栏中的工具",
+    "terms": {
+      "start": "偏好 基本 首页",
+      "developer": "技术 高级 开发者 开发",
+      "account": "个人资料 我 我的 名字 照片 个人 用户",
+      "notifications": "提醒 通知 推送 手机 声音 静音 免打扰",
+      "proactivity": "主动 打扰 插话",
+      "download": "安装 下载 应用 软件 mac windows iphone android 手机 电脑",
+      "approvals": "批准 审批 授权 委托 休假 请假 代班",
+      "apps": "连接 Claude cursor chatgpt Codex 令牌 mcp",
+      "support": "帮助 联系 咨询 客服",
+      "general": "公司 企业 工作区 名称 标志",
+      "media": "gif 动图 giphy 贴纸 表情包 梗图",
+      "voice": "音频 语音 通话 电话 麦克风",
+      "members": "成员 团队 同事 用户 移除 删除",
+      "invites": "邀请 邀请链接 添加 加入",
+      "roles": "权限 角色 访问 管理员 admin",
+      "governance": "规则 安全 限制 合规 护栏",
+      "usage": "花费 支出 费用 成本 用量 点数 余额 token 预算 套餐 订阅 ai 模型",
+      "billing": "发票 账单 付款 支付 银行卡 订阅 价格 套餐 月费",
+      "connectors": "集成 gmail google drive 日历 slack notion github 连接 邮箱 mcp 连接器",
+      "integrations": "机器人 webhook api 集成",
+      "skills": "skill 技能 技能库 能力 安装",
+      "vault": "密码 登录 密钥 凭证 保险箱 机密",
+      "access": "权限 工具 智能体 级别",
+      "portal": "客户 批准 帖子 链接",
+      "devices": "电脑 计算机 主机 mac windows 服务器 vps 手机 配对 连接",
+      "mcps": "mcp cli 服务器 Claude Codex 终端",
+      "storage": "文件 磁盘 空间 存储 bucket s3 r2 云",
+      "import": "导出 迁移 备份 导入 搬家 下载 数据",
+      "audit": "审计 日志 记录 历史 谁做的",
+      "companies": "申请 线索 联系人",
+      "about": "版本 许可证 更新 源代码 法律",
+      "simpleMode": "轻量 特效 动画 外观 简洁",
+      "palette": "颜色 配色 背景",
+      "accent": "颜色 高亮 强调色",
+      "brand": "品牌 颜色 语气 形象",
+      "devMode": "开发者 dev 高级选项 技术 webhooks 日志 mcp",
+      "logo": "标志 图片 图标 公司 品牌",
+      "orgName": "公司名称 改名 重命名",
+      "orgTimezone": "时区 时间 时钟",
+      "actionCheck": "重复 两次",
+      "approvalsLevel": "批准 审批 授权 权限 询问 事先 级别 从不",
+      "orgMode": "个人 团队",
+      "context": "关于 公司 简介 业务 背景",
+      "commonInstructions": "规则 提示词 所有人 全部智能体 指令",
+      "instinct": "自主 自己 购买 买 限额",
+      "memoryReview": "学习 记住 记忆",
+      "channelLead": "回复 频道 优先",
+      "tools": "隐藏 菜单 侧边栏",
+      "projectManagement": "客户 作品 门户 代理商 关闭 隐藏",
+      "teamMemory": "记住 规则 事实 知识",
+      "separateOperation": "隔离 客户 数据 共享",
+      "telemetry": "隐私 匿名 遥测 统计 数据",
+      "deleteOrg": "删除 移除 关闭 注销 取消",
+      "profile": "照片 图片 头像 名字",
+      "email": "邮件 邮箱 地址 登录",
+      "timezone": "时间 时钟",
+      "activity": "步骤 详情 技术",
+      "agentStyle": "简单 技术 用语 语气",
+      "startPage": "首页 主页 首屏 打开",
+      "phone": "手机 电话 iphone android 二维码 配对",
+      "password": "密码 修改 忘记 登录 安全",
+      "theme": "深色 浅色 夜间 模式 外观 颜色",
+      "appIcon": "图标 图片",
+      "language": "语言 翻译 英语 葡萄牙语 西班牙语",
+      "sounds": "声音 噪音 静音 铃声 音量",
+      "menuLook": "右键 快捷菜单",
+      "fullMessages": "查看更多 折叠 全文",
+      "textSize": "字体 字号 放大 缩小 缩放 无障碍",
+      "openAt": "上次 未读",
+      "legal": "条款 隐私 政策",
+      "deleteAccount": "删除 移除 注销 关闭 重置 重新开始",
+      "noticeWhere": "手机 浏览器 邮件 推送 电脑",
+      "noticeWhat": "提及 任务 回复 回应 关闭 静音",
+      "proactivityOn": "关闭 停止",
+      "proactivityTopics": "话题 主题",
+      "proactivityAlerts": "安静时段 夜间 紧急 勿扰",
+      "proactivitySources": "日历 邮件",
+      "cover": "代理 休假 请假 替班 委托",
+      "tokens": "token 令牌 api 密钥",
+      "gifs": "giphy 图片 梗图",
+      "gifRating": "成人 过滤",
+      "stickers": "贴纸 表情",
+      "agentMedia": "gif 贴纸 自动",
+      "liveVoice": "通话 语音 聊天 说话 gpt OpenAI",
+      "phoneLine": "电话 号码 拨打 通话 twilio",
+      "voiceMessages": "语音 录音 转写",
+      "pause": "停止 紧急 关闭 暂停",
+      "aiSources": "付费 免费 订阅 api 屏蔽",
+      "dlp": "个人数据 gdpr cpf 银行卡 泄露 隐私 打码",
+      "mandatory": "批准 授权 总是 询问",
+      "domains": "网站 网页 屏蔽 允许 网址 域名",
+      "outbound": "邮件 whatsapp 收件人 发送",
+      "agentApprovals": "级别 暂停 批准 询问",
+      "alwaysRules": "始终批准 已允许",
+      "isolation": "隔离 容器",
+      "dataCatalog": "数据 分类 gdpr 保留",
+      "evidence": "iso 42001 报告 导出 审计",
+      "plans": "Claude chatgpt Gemini Codex 账号 订阅 连接 ai 密钥",
+      "slots": "备用 后备 顺序 第二个账号",
+      "usageCaps": "花费 限额 最高 上限 成本 预算",
+      "keys": "api key 密钥 OpenAI Anthropic OpenRouter Gemini token",
+      "houseAi": "备用 后备 点数",
+      "fixedIp": "ip 代理 巴西 地址",
+      "spend": "花费 费用 钱 美元",
+      "defaultBudget": "限额 每月 花费 成本",
+      "routing": "jev 路由 谁来回复",
+      "mcpServers": "服务器 地址",
+      "importIn": "导入 迁移 chatgpt Claude",
+      "exportOut": "备份 下载 副本 数据"
     }
   }
 }

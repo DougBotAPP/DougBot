@@ -1947,6 +1947,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "limit_connector_nano_usd" bigint`,
   // Instinct mode (docs/adr/doug-0080-instinct-mode.md): on by default, a workspace's owners may turn it off.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "instinct_mode" boolean NOT NULL DEFAULT true`,
+  // Gestão de projetos per workspace, on by default (docs/adr/doug-0228-project-management-switch.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "project_management" boolean NOT NULL DEFAULT true`,
   // Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the workspace's X agent, null until set up.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "x_replies_agent_id" uuid`,
   // The owner's purchase rule (docs/adr/doug-0080-instinct-mode.md): the limit of one purchase an agent makes alone, in
@@ -1975,6 +1977,37 @@ export const EXTRA_COLUMNS = [
   // proactivity level and watched sources.
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "proactivity" jsonb NOT NULL DEFAULT '{}'::jsonb`,
   `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "proactivity" jsonb`,
+  // The key belongs to a person across agents. A retry or a second agent cannot publish the same event twice.
+  `CREATE TABLE IF NOT EXISTS proactive_initiatives (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id uuid NOT NULL, user_id text NOT NULL,
+    FOREIGN KEY (org_id, user_id) REFERENCES organization_members(org_id, user_id) ON DELETE CASCADE,
+    agent_id uuid NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    routine_id uuid NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+    run_id uuid NOT NULL,
+    event_key text NOT NULL,
+    topic text NOT NULL,
+    source text,
+    source_channel_id uuid,
+    source_ref jsonb,
+    plan_at timestamptz,
+    task_id uuid,
+    channel_id uuid NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    message_id uuid,
+    body text NOT NULL,
+    status text NOT NULL DEFAULT 'open',
+    until_at timestamptz,
+    expires_at timestamptz,
+    digest_at timestamptz,
+    sent_at timestamptz,
+    snoozed_at timestamptz,
+    acted_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(org_id, user_id, event_key)
+  )`,
+  `CREATE INDEX IF NOT EXISTS proactive_recent ON proactive_initiatives (org_id, user_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS proactive_due ON proactive_initiatives (until_at) WHERE status = 'snoozed'`,
+  `CREATE INDEX IF NOT EXISTS proactive_by_message ON proactive_initiatives (org_id, message_id)`,
   // Flexible internal CRM & extended Boards (docs/adr/doug-0088-flexible-crm-boards.md): companies, contacts,
   // typed board fields, stage metadata, per-board audience, card links/values/archival, immutable card activity,
   // and WhatsApp chat contact link.
@@ -3493,10 +3526,64 @@ export const EXTRA_COLUMNS = [
        WHEN NOT EXISTS (SELECT 1 FROM "channels" o
          WHERE o."org_id" = d."org_id" AND o."dm_key" = replace(d."dm_key", '|x:desktop', ''))
        THEN replace(d."dm_key", '|x:desktop', '')
-       ELSE split_part(d."dm_key", '|x:desktop', 1) || '|x:tab:' || d."id"
+       -- A client may already have used the channel id as a tab id, even on a desktop tab moving in this update.
+       ELSE split_part(d."dm_key", '|x:desktop', 1) || '|x:tab:' ||
+         CASE WHEN EXISTS (SELECT 1 FROM "channels" t WHERE t."org_id" = d."org_id" AND t."dm_key" IN (
+           split_part(d."dm_key", '|x:desktop', 1) || '|x:tab:' || d."id",
+           split_part(d."dm_key", '|x:desktop', 1) || '|x:desktop|x:tab:' || d."id"
+         )) THEN gen_random_uuid() ELSE d."id" END
      END,
      "name" = 'dm-' || left(replace(d."id"::text, '-', ''), 20)
    WHERE d."kind" = 'dm' AND d."dm_key" LIKE '%|x:desktop%'`,
+  // What a call will change, shown on its card before anyone decides, and the Google Docs edits an agent made, kept to
+  // undo them (docs/adr/doug-0233-google-docs-edits.md).
+  `ALTER TABLE "approvals" ADD COLUMN IF NOT EXISTS "preview" jsonb`,
+  `ALTER TABLE "approvals" ADD COLUMN IF NOT EXISTS "rule_id" uuid`,
+  `CREATE TABLE IF NOT EXISTS "google_doc_edits" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL,
+    "agent_id" uuid,
+    "run_id" uuid,
+    "document_id" text NOT NULL,
+    "tab_id" text,
+    "title" text NOT NULL,
+    "account" text,
+    "revision_before" text NOT NULL,
+    "revision_after" text NOT NULL,
+    "changes" jsonb NOT NULL,
+    "inverse" jsonb NOT NULL,
+    "undone_at" timestamp with time zone,
+    "undo_revision" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `ALTER TABLE "google_doc_edits" ADD COLUMN IF NOT EXISTS "settled" jsonb DEFAULT '[]'::jsonb NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "google_doc_edits_org_id_document_id_created_at_index" ON "google_doc_edits" ("org_id", "document_id", "created_at")`,
+  `CREATE TABLE IF NOT EXISTS "google_file_edit_rules" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "kind" text NOT NULL,
+    "file_id" text NOT NULL,
+    "created_by_user_id" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    UNIQUE ("org_id", "kind", "file_id")
+  )`,
+  // The Google Slides edits an agent made, kept the same way (docs/adr/doug-0234-google-slides-edits.md).
+  `CREATE TABLE IF NOT EXISTS "google_slide_edits" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL,
+    "agent_id" uuid,
+    "run_id" uuid,
+    "presentation_id" text NOT NULL,
+    "title" text NOT NULL,
+    "account" text,
+    "changes" jsonb NOT NULL,
+    "settled" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "redo_of" jsonb,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

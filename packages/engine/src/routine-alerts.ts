@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Executor, eq, isNull, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { readableChannelIds } from "./channels";
 import { openDm } from "./dms";
 import { NotFoundError, ValidationError } from "./errors";
@@ -121,20 +122,10 @@ export type RoutineAlertCard =
   | RoutineAlertCardMedia;
 
 /** The person's latest reply to a routine alert, kept on the notification row and fed into the next run's brief. */
-export interface RoutineAlertReply {
-  text: string;
-  at: string;
-  messageId: string;
-  channelId: string;
-}
+export type RoutineAlertReply = AppApi.RoutineAlertReply;
 
 /** Carried on `message.meta.alertRef` when a person replies to a `routine_alert` in the agent's DM. */
-export interface AlertMessageRef {
-  routineId?: string;
-  key: string;
-  title: string;
-  routineName?: string;
-}
+export type AlertMessageRef = AppApi.AlertMessageRef;
 
 const cleanStr = (v: unknown, max: number): string =>
   typeof v === "string" ? maskCredentials(v.trim()).slice(0, max) : "";

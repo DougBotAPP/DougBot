@@ -248,6 +248,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   person_browser: "browsing",
   person_browser_read: "browsing",
   person_browser_devtools: "browsing",
+  person_browser_listen: "browsing",
   person_browser_do: "browsing",
   person_browser_task: "browsing",
   person_browser_hand_over: "browsing",
@@ -320,6 +321,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   upload_file: "exportingFile",
   import_file: "importingFile",
   share_artifact: "fetchingFile",
+  share_call_screen: "usingScreen",
+  show_call_file: "fetchingFile",
   // Scheduling from the chat.
   schedule_reminder: "schedulingReminder",
   schedule_once: "schedulingAction",
@@ -562,6 +565,9 @@ function withoutParensAtEnd(label: string): string {
 /** One of the org's mailboxes' tools (`mail_<slug>_<verb>`, ADR 0038), also through the executor's MCP. */
 const MAILBOX_TOOL = /^(?:mcp__agentes__)?mail_[a-z0-9]+_[a-z]+$/;
 
+// Names come from the tool event. Only entries in the catalog itself name a service or an action.
+const own = <T>(catalog: Record<string, T>, name: string) => (Object.hasOwn(catalog, name) ? catalog[name] : undefined);
+
 /**
  * The friendly activity of a tool call. `connector` is the app label when the
  * event carries it; without it, only a catalog connector's prefix names an app.
@@ -577,7 +583,7 @@ export function toolActivity(
   const a = activityOf(tool, connector, detail);
   const service = where?.service?.trim() || undefined;
   if (a.kind === "consulting" && MAILBOX_TOOL.test((tool ?? "").trim().toLowerCase())) {
-    const brand = service ? MAIL_BRANDS[service] : undefined;
+    const brand = service ? own(MAIL_BRANDS, service) : undefined;
     return brand ? { kind: "consulting", app: brand.name, service } : { ...a, service: "mail" };
   }
   return { ...a, ...(service ? { service } : {}), ...(where?.serviceIcon ? { icon: where.serviceIcon } : {}) };
@@ -590,7 +596,8 @@ function activityOf(tool: string | null | undefined, connector?: string | null, 
   const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/.exec(name);
   if (mcp) {
     const [, server = "", rest = ""] = mcp;
-    if (server !== "agentes" && !BUILTIN[rest]) return { kind: "consulting", app: CONNECTORS[server] ?? server };
+    if (server !== "agentes" && !own(BUILTIN, rest))
+      return { kind: "consulting", app: own(CONNECTORS, server) ?? server };
     name = rest;
   }
   // "Theo está abrindo a skill Revisão de PR…", or "consultando uma skill" without the name.
@@ -602,12 +609,13 @@ function activityOf(tool: string | null | undefined, connector?: string | null, 
   // "Rodou: Rerun the tests": the command it checked, by the engine's label (`toolDetail`).
   if (name === PERMISSION_TOOL)
     return detail?.trim() ? { kind: "runningCommand", app: detail.trim() } : { kind: "runningCommandAny" };
-  const builtin = BUILTIN[name] ?? OWN_TOOLS[name];
+  const builtin = own(BUILTIN, name) ?? own(OWN_TOOLS, name);
   if (builtin) return { kind: builtin };
   // The tools on demand: looking one up (a big connector's own directory too) is ours, not an app.
   if (name === "find_tools" || name.endsWith("_find_tools")) return { kind: "findingTools" };
   // The agent's own browser (ADR 0040) and screen (ADR 0062): not apps called "browser" and "desktop".
   if (name.startsWith("browser_")) return { kind: "browsing" };
+  if (name === "apps_list" || name === "apps_read" || name === "apps_act") return { kind: "usingScreen" };
   if (name.startsWith("desktop_") || name.startsWith("mac_")) return { kind: "usingScreen" };
   if (name.startsWith("phone_")) return { kind: "testingOnPhone" };
   const label = connector?.trim();
@@ -619,7 +627,7 @@ function activityOf(tool: string | null | undefined, connector?: string | null, 
   if (name.startsWith("pg_")) return { kind: "queryingDatabase" };
   const prefix = name.split(/[_.:]/)[0] ?? "";
   if (isDrive(prefix) || name.startsWith("google_drive_")) return { kind: "readingDrive" };
-  const known = CONNECTORS[prefix];
+  const known = own(CONNECTORS, prefix);
   // Only a catalog connector's own prefix names an app: any other first word is a word of the tool's name.
   return known ? { kind: "consulting", app: known } : { kind: "usingTool" };
 }

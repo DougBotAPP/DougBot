@@ -1,12 +1,13 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
 import { isCustomModel, isKnownModel } from "@dougbot/providers";
+import { PROACTIVE_SOURCES, PROACTIVE_TOPICS } from "@dougbot/ui/proactivity";
 import { canTalkTo, managesRoutinesOf, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { accessSql, howToSql } from "./context/items";
 import { memoryReferences, memoryTerms, recallRank, referenceMatch, referenceOrder } from "./context/second-brain";
-import { nextCronTime } from "./cron";
+import { nextCronTime, zonedParts } from "./cron";
 import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged, publishRoutineRuns } from "./events";
@@ -15,6 +16,9 @@ import { judgmentErrorOf } from "./jev-outcomes";
 import { type Judge, judgeWasTried } from "./judge";
 import type { MailDeps } from "./mail/accounts";
 import { requireActiveMembership } from "./organizations";
+import { agendaSignals, inMeeting } from "./proactive-agenda";
+import { inProactiveWindow, planInitiatives } from "./proactive-delivery";
+import { proactiveSettings } from "./proactivity";
 import { isRightHand, RIGHT_HAND } from "./right-hand";
 import {
   type GoogleCalendarReader,
@@ -25,7 +29,8 @@ import {
   rondaChanges,
   rondaEvent,
 } from "./ronda-changes";
-import { reviewChecks } from "./ronda-checks";
+import { checkStates, reviewChecks } from "./ronda-checks";
+import { dayBounds } from "./sector-cards/google-calendar";
 import { maskCredentials } from "./tool-detail";
 import { neutralizeUntrusted } from "./untrusted";
 import { notAgentsOwnSql, workingsOpenFor } from "./workings";
@@ -122,6 +127,14 @@ export const RONDA_JUDGE_DOWN = "ronda_judge_down";
  * mutes the ronda for good (ADR 9004 addendum 2026-12-17).
  */
 export const RONDA_JUDGE_DOWN_HOLD_MS = 24 * 3_600_000;
+
+/**
+ * How often an ordinary change may start a ronda in a workspace with no judge at all (every agent on a plan, no key a
+ * small model could answer with; ADR 9004 addendum 2026-12-23). There every hour with any change was a whole run on
+ * the person's plan. What can't wait (the day's opening, an urgent change, a commitment due) still runs at once, and
+ * a slot held here spends no window: the next one reads its changes too.
+ */
+export const RONDA_NO_JUDGE_EVERY_MS = 4 * 3_600_000;
 
 /** The judge's bar for spending a run on what changed (§3): below it, the slot passes quietly. */
 export const RONDA_WORTH_THRESHOLD = 0.5;
@@ -699,8 +712,9 @@ export type RondaGate =
       since: Date;
       sources?: RondaSources;
       disabled?: boolean;
+      hideCards?: boolean;
     }
-  | { event: Record<string, unknown>; opening: boolean; since: Date; sources: RondaSources };
+  | { event: Record<string, unknown>; opening: boolean; since: Date; sources: RondaSources; hideCards?: boolean };
 
 /** The calendar day of `at` in `zone` (`2026-11-17`). */
 const dayIn = (at: Date, zone: string) => {
@@ -793,27 +807,133 @@ export async function rondaGate(
   if (proactivity.level === "off" && input.run.trigger !== "manual") {
     return { skip: RONDA_NOTHING, since, disabled: true };
   }
+  const settings = await proactiveSettings(deps.db, input.routine.orgId, input.personId);
+  const { prefs, zone } = settings;
+  const manual = input.run.trigger === "manual";
+  const disabledTopics = PROACTIVE_TOPICS.filter((t) => prefs.topics[t] === "off");
+  if (!manual && (!prefs.enabled || !prefs.sources.length || disabledTopics.length === PROACTIVE_TOPICS.length)) {
+    return { skip: RONDA_NOTHING, since, disabled: true };
+  }
   const threshold = worthThresholdOf(proactivity.level);
   // The right hand's first ronda of the day always runs (ADR 9005 §4): it opens the person's day.
-  const opening =
+  const inWindow = inProactiveWindow(prefs, zonedParts(now, zone).hour);
+  let opening =
     isRightHand(input.agent) &&
+    (!settings.configured || inWindow) &&
+    (!prefs.quietMeetings || !(await inMeeting(deps.db, input.routine.orgId, input.personId, now))) &&
     (await opensTheDay(deps.db, { id: input.routine.id, timezone: input.routine.timezone ?? null }, input.run, now));
-  const checkScope = sha256(JSON.stringify([input.agent.id, input.personId, proactivity.sources]));
+  const checkScope = sha256(
+    JSON.stringify([
+      input.agent.id,
+      input.personId,
+      proactivity.sources,
+      ...(prefs.sources.length === PROACTIVE_SOURCES.length && !disabledTopics.length
+        ? []
+        : [[...prefs.sources].sort(), disabledTopics]),
+    ]),
+  );
+  const watches = (...names: string[]) =>
+    !proactivity.sources.sectors?.length || proactivity.sources.sectors.some((s) => names.includes(s.toLowerCase()));
+  const calendar = prefs.sources.includes("calendar") && watches("calendar", "agenda");
+  const tasks = prefs.sources.includes("tasks") && watches("tasks", "issues");
+  const personalAgenda = calendar && (prefs.topics.next !== "off" || (tasks && prefs.topics.conflicts !== "off"));
   const sameScope = previous.event?.checkScope === checkScope;
-  const changes = await rondaChanges(deps.db, {
+  // Both detectors consume the same snapshot. Each filters events to its own time window.
+  const reader = deps.googleCalendar;
+  let snapshot: ReturnType<GoogleCalendarReader> | undefined;
+  const googleCalendar: GoogleCalendarReader | undefined =
+    reader && calendar
+      ? (db, org, person) =>
+          (snapshot ??= reader(
+            db,
+            org,
+            person,
+            new Date(Math.max(+since, +now - 7200000)).toISOString(),
+            new Date(Math.max(+dayBounds(now, zone).to, +now + 86400000)).toISOString(),
+            zone,
+          ))
+      : reader;
+  const [changes, agenda] = await Promise.all([
+    rondaChanges(deps.db, {
+      allowedSources: prefs.sources,
+      disabledTopics,
+      orgId: input.routine.orgId,
+      agentId: input.agent.id,
+      personId: input.personId,
+      since,
+      lastCompletedAt: previous.at,
+      now,
+      opening,
+      googleCalendar,
+      previousMeetings: sameScope ? previous.event?.meetings : undefined,
+      mail: deps.mail,
+      sources: proactivity.sources,
+    }),
+    personalAgenda
+      ? agendaSignals(deps.db, {
+          orgId: input.routine.orgId,
+          personId: input.personId,
+          now,
+          since,
+          timezone: zone,
+          includeTasks: tasks,
+          googleCalendar,
+        })
+      : [],
+  ]);
+  // A freshly connected calendar can know about a meeting before the hub has synced it.
+  const google = snapshot ? await snapshot.catch(() => null) : null;
+  const busyUntil = google?.connected
+    ? google.events.reduce((until, e) => {
+        const end = Date.parse(e.endAt ?? "");
+        return e.startAt.includes("T") && Date.parse(e.startAt) <= +now && end > until ? end : until;
+      }, +now)
+    : +now;
+  if (prefs.quietMeetings && busyUntil > +now) opening = false;
+  const agendaItems = agenda.filter((s) => prefs.topics[s.topic] !== "off");
+  if (agendaItems.length) {
+    const details = agendaItems
+      .slice(0, 6)
+      .map((s) => s.text)
+      .join("\n");
+    changes.text = cutText(`${details}\n${changes.text}`, 12000);
+    changes.judgeText = cutText(`${details}\n${changes.judgeText ?? ""}`, 6000);
+    changes.count += agendaItems.length;
+    changes.headline.push(`${agendaItems.length} schedule changes`);
+    if (agendaItems.some((s) => s.urgent)) changes.urgent = true;
+  }
+  const signals = [...agendaItems.map((s) => ({ ...s, source: "calendar" as const })), ...(changes.signals ?? [])];
+  const proactive = await planInitiatives(deps.db, {
     orgId: input.routine.orgId,
+    userId: input.personId,
     agentId: input.agent.id,
-    personId: input.personId,
-    since,
-    lastCompletedAt: previous.at,
+    role: input.agent.role,
     now,
+    settings,
+    signals,
+    scoped: Object.values(proactivity.sources).some((s) => s?.length),
     opening,
-    googleCalendar: deps.googleCalendar,
-    previousMeetings: sameScope ? previous.event?.meetings : undefined,
-    mail: deps.mail,
-    sources: proactivity.sources,
   });
-  const review = reviewChecks(sameScope ? previous.event?.checks : [], now, changes.evidence ?? changes.text);
+  const previousChecks = sameScope && prefs.topics.commitments !== "off" ? previous.event?.checks : [];
+  const review = reviewChecks(
+    previousChecks,
+    now,
+    changes.evidence ?? changes.text,
+    await checkStates(deps.db, input.routine.orgId, input.routine.id, input.personId, previousChecks, now),
+  );
+  // An unchanged conflict can be detected on every scan. Do not spend a turn to rediscover the same event.
+  if (
+    !manual &&
+    !opening &&
+    signals.length &&
+    !proactive.picks.length &&
+    !review.due.length &&
+    !review.hits.length &&
+    !changes.matchedWork
+  ) {
+    changes.count = 0;
+    changes.urgent = false;
+  }
   const scheduled =
     input.run.trigger === "manual" ||
     opening ||
@@ -822,7 +942,7 @@ export async function rondaGate(
       (review.hits.length > 0 ||
         ((changes.urgent || changes.matchedWork) && (isRightHand(input.agent) || proactivity.level === "autonomous"))));
   const { text: commitments, matched } =
-    scheduled || changes.count
+    prefs.topics.commitments !== "off" && (scheduled || changes.count)
       ? await openCommitments(
           deps.db,
           input.routine.orgId,
@@ -838,16 +958,20 @@ export async function rondaGate(
       proactivity.level !== "conservative" &&
       (isRightHand(input.agent) || proactivity.level === "autonomous"));
   const worth =
-    forced || changes.count === 0 || !deps.judge
+    forced || changes.count === 0
       ? "worth"
-      : await worthARun(
-          deps.judge,
-          input,
-          changes,
-          sameScope ? previous.summary : "",
-          [review.text, commitments].filter(Boolean).join("\n"),
-          threshold,
-        );
+      : deps.judge
+        ? await worthARun(
+            deps.judge,
+            input,
+            changes,
+            sameScope ? previous.summary : "",
+            [review.text, commitments].filter(Boolean).join("\n"),
+            threshold,
+          )
+        : "absent";
+  const waitsForMore =
+    worth === "absent" && previous.at !== null && now.getTime() - previous.at.getTime() < RONDA_NO_JUDGE_EVERY_MS;
   const heldTooLong =
     worth === "down" &&
     now.getTime() - (await judgeDownSince(deps.db, input.routine.id, input.run.id, now)).getTime() >=
@@ -858,7 +982,7 @@ export async function rondaGate(
       ? RONDA_NOTHING
       : worth === "quiet"
         ? RONDA_QUIET
-        : worth === "down" && !heldTooLong
+        : waitsForMore || (worth === "down" && !heldTooLong)
           ? RONDA_JUDGE_DOWN
           : null;
   // Kept on the slot either way: the run reads it, and the next ronda's window starts at `until` (but after a judge
@@ -872,6 +996,8 @@ export async function rondaGate(
       ? {}
       : {
           checkScope,
+          proactive: { ...proactive, allowed: prefs.sources, disabledTopics },
+          ...(busyUntil > +now ? { busyUntil } : {}),
           checks: review.checks,
           ...(review.text ? { review: review.text } : {}),
           ...(commitments ? { commitments } : {}),
@@ -882,14 +1008,28 @@ export async function rondaGate(
     ...(opening ? { opening: true } : {}),
   };
   await deps.db.update(routineRuns).set({ event }).where(eq(routineRuns.id, input.run.id));
-  return quiet
-    ? { skip: quiet, since, sources: proactivity.sources }
-    : { event, opening, since, sources: proactivity.sources };
+  // An immediate report owns its subject. Do not send an additional push from a sector card.
+  const cards = [
+    ...(calendar && prefs.topics.next === "instant" ? ["calendar"] : []),
+    ...(tasks && prefs.topics.deadlines === "instant" && prefs.topics.blocked === "instant" ? ["tasks"] : []),
+    ...(prefs.sources.includes("whatsapp") && watches("whatsapp") && prefs.topics.replies === "instant"
+      ? ["whatsapp"]
+      : []),
+    ...(prefs.sources.includes("approvals") && watches("approvals", "proposals") && prefs.topics.blocked === "instant"
+      ? ["approvals", "proposals"]
+      : []),
+    ...(prefs.sources.includes("portal") && watches("portal", "review") && prefs.topics.replies === "instant"
+      ? ["portal", "review"]
+      : []),
+  ];
+  const sources = { ...proactivity.sources, sectors: cards.length ? cards : ["none"] };
+  const hideCards = !manual && (!opening || !inWindow);
+  return quiet ? { skip: quiet, since, sources, hideCards } : { event, opening, since, sources, hideCards };
 }
 
 /**
  * The judge's read (§3): is there something here this agent should act on or bring to the person? `down` when it was
- * asked and failed or gave no readable answer; `worth` when the workspace has no judge to ask (`absentJudge`).
+ * asked and failed or gave no readable answer; `absent` when the workspace has no judge to ask (`absentJudge`).
  */
 async function worthARun(
   judge: Judge,
@@ -901,7 +1041,7 @@ async function worthARun(
   record: string,
   commitments: string,
   threshold = RONDA_WORTH_THRESHOLD,
-): Promise<"worth" | "quiet" | "down"> {
+): Promise<"worth" | "quiet" | "down" | "absent"> {
   try {
     const answers = await judge.ask({
       orgId: input.routine.orgId,
@@ -935,22 +1075,19 @@ async function worthARun(
     if (answers.worth?.unread || typeof p !== "number" || !Number.isFinite(p)) return "down";
     return p >= threshold ? "worth" : "quiet";
   } catch (error) {
-    return absentJudge(error) ? "worth" : "down";
+    return absentJudge(error) ? "absent" : "down";
   }
 }
 
 /**
  * The workspace has no judge to ask at all (no Jev key now and no small model on its keys), as opposed to a judge that
- * failed: §3's rule for an absent judge holds, the run starts.
+ * failed: the run starts, at most every `RONDA_NO_JUDGE_EVERY_MS`.
  */
 const absentJudge = (error: unknown) => {
   if (judgeWasTried(error)) return false;
   const why = judgmentErrorOf(error);
   return why === "off" || why === "no_model";
 };
-
-/** Whether a routine row is a ronda (its target marked, ADR 9004 §1). */
-export const isRonda = (row: { target: unknown }) => isRondaTarget(row.target);
 
 export {
   isRondaTarget,

@@ -14,8 +14,10 @@ import {
   insertMessage,
   postPersonMessage,
   queueOnRun,
+  runRequester,
   type ToolSource,
   type Transcript,
+  triggerRequester,
   WRAP_UP_REPLY_NOTE,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -248,6 +250,15 @@ describe("a conversation run that reaches its step limit mid-work", () => {
     await drainOutbox(f.db, handlers(2));
     expect((await agentMessages(second))[0]?.meta.bodyCode).toBe("step_limit");
     const { runId: third } = await continueRun(deps(), bia.id, f.org.id, second);
+    for (const runId of [second, third]) {
+      const [trigger] = await f.db
+        .select({ requester: runRequester, meta: schema.messages.meta, authorUserId: schema.messages.authorUserId })
+        .from(schema.agentRuns)
+        .innerJoin(schema.messages, eq(schema.agentRuns.triggerMessageId, schema.messages.id))
+        .where(eq(schema.agentRuns.id, runId));
+      expect(trigger?.requester).toBe(bia.id);
+      expect(triggerRequester(trigger ?? null)).toBe(bia.id);
+    }
     await expect(cancelRun(deps(), bia.id, f.org.id, third)).resolves.toMatchObject({ status: "canceled" });
   });
 
@@ -335,4 +346,44 @@ test("Continuar keeps the tools and the model the run chose: the same request, s
   const next = continuedTranscript(stopped, "[ana asked you to continue from where you stopped.]");
   expect(next.toolGroups).toEqual(["drive"]);
   expect(next.autoModel).toEqual(stopped.autoModel);
+});
+
+// fc222ce5de: requester identity is observed directly, even when the original message author
+// can stop the run by a separate path. All four marks written by startContinuation must agree.
+test("every continuation mark identifies the same requester in SQL and in automatic continuation", async () => {
+  f = await setup();
+  const bia = await addMember(f.db, f.org.id, "member", "bia");
+  const rows: (typeof schema.messages.$inferInsert)[] = [];
+  const expected = new Map<string, string | null>();
+  for (const author of [null, f.owner.id, bia.id]) {
+    for (const ending of ["canceled", "stepLimit", "usageWait", "workEnd"]) {
+      for (const by of [f.owner.id, bia.id, undefined, null, false, 1, [], {}]) {
+        const id = Bun.randomUUIDv7();
+        rows.push({
+          id,
+          orgId: f.org.id,
+          channelId: f.general.id,
+          body: ending,
+          authorType: author ? "person" : "agent",
+          authorUserId: author,
+          authorAgentId: author ? null : f.agent.id,
+          meta: { [ending]: { continuedByUserId: by, continuedRunId: Bun.randomUUIDv7() } },
+        });
+        expected.set(id, author ?? (typeof by === "string" ? by : null));
+      }
+    }
+  }
+  const inserted = await f.db.insert(schema.messages).values(rows).returning({
+    id: schema.messages.id,
+    authorUserId: schema.messages.authorUserId,
+    meta: schema.messages.meta,
+    requester: runRequester,
+  });
+  expect(inserted).toHaveLength(expected.size);
+  for (const row of inserted) {
+    const by = expected.get(row.id);
+    if (by === undefined) throw new Error("unexpected message");
+    expect(row.requester).toBe(by);
+    expect(triggerRequester(row)).toBe(by);
+  }
 });

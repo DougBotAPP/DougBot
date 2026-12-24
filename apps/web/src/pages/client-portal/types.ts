@@ -126,7 +126,7 @@ export interface PortalActions {
   mark: (postId: string, input: MarkInput) => Promise<void>;
   unmark: (noteId: string) => Promise<void>;
   send: (postId: string) => Promise<void>;
-  request: (postId: string, input: { version: number; text: string; files: File[]; links: string[] }) => Promise<void>;
+  request: (postId: string, input: Omit<MarkInput, "page" | "x" | "y" | "atSeconds">) => Promise<void>;
   approve: (postId: string, version: number) => Promise<void>;
   readNotices: (ids: string[] | "all") => Promise<void>;
 }

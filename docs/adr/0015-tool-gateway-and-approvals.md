@@ -121,3 +121,14 @@ new, so the repetition signs never fired. Claude, asked the same 30 times, used 
   run ends the stuck way** (`STUCK_END_REPLY_NOTE` or `STUCK_END_NOTE`, two more calls, Continuar), without asking the
   judge: six searches that led nowhere are the evidence. Each is a `context` step (`toolHunt`: the count and what
   followed).
+
+## Addendum 2026-12-24: a call that only misses a formality runs
+
+Eight days of one server had 142 calls refused as `tool.invalid_input`, 120 of them of our own tools: a filter the tool doesn't have, a label a little too long, `portal_card` with a card and what to change and no `action`. Each cost the agent a turn to say the same thing again.
+
+1. **Made whole, in code, and said** (`madeWhole` in `packages/engine/src/tools/own-input.ts`, called by the gateway where `repairInput` can't help). A tool that only reads goes without an option or filter it lacks, and is told the answer is NOT filtered by it; a number over its maximum goes as the maximum. The server's own short lines (a label, a line of news, an alert) are cut at a sentence or a word. `portal_card` with no `action` reads or changes the card, by what else the call holds; `browser_tabs` lists; a how-to's title stands for its `key`. What changed comes on top of the answer, outside what is wrapped as outside text.
+2. **Never where the meaning isn't sure**: nothing here deletes, picks who receives something, touches an amount, shortens a message or a document a person asked for, or touches a connected service's tool. Those are refused with what the tool takes, as before. Scopes, approvals and the rest of the checks read the call as it will run.
+3. **`repairInput` reaches the tools with a `why` of their own** (`run_code` and its siblings), which it skipped: a timeout sent as text was refused there and nowhere else.
+4. **The same in the tools' own refusals.** `hand_off` with a `report` and no `message` hands off quietly and keeps the report's lines in the run's record, except where people wait to read that run (`report: "always"`, or started by hand). `portal_work` with nobody behind the run reads the work of whoever set the routine up and says so. `load_skill` finds the one skill whose name says the same words. `upload_file` over an image or a video, which has no versions, shares a new file beside it.
+
+The 120 calls, replayed: `main` takes none, this takes 85 (71%), in 70 runs.

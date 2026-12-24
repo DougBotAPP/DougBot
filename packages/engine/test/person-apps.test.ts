@@ -166,6 +166,27 @@ async function approve(id: string) {
   return approvalRow(id);
 }
 
+test("an uncertain send cannot be replayed by a second approval for the identical action", async () => {
+  const apps = await appsSetup();
+  const original = apps.s.respond;
+  let sent = 0;
+  apps.s.respond = (r) => {
+    if (r.op === "apps.run" && r.command === "click") {
+      sent++;
+      throw new Error("lost connection");
+    }
+    return original?.(r);
+  };
+  await apps.invoke("apps_read", { app: "Mail" });
+  for (let i = 0; i < 2; i++) {
+    const card = await apps.invoke("apps_act", { do: "click", ref: "@s1abc:e1", why });
+    if (card.type !== "approval") throw Error("expected approval");
+    const out = await apps.tools.executeApproved(apps.ctx, await approve(card.approval.id));
+    expect(out.data).toMatchObject({ appDelivery: "unknown" });
+    expect(out.content).toContain("apps_read");
+  }
+  expect(sent).toBe(1);
+});
 test("off by default: no apps_* tools are offered and calls are refused unless enabled", async () => {
   const a = await appsSetup({ enabled: false });
   expect(await a.names()).toEqual([]);

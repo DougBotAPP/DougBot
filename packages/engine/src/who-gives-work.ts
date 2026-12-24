@@ -44,7 +44,7 @@ const REPLY_TURNS_AWAY = [
   /\b(?:ask|have)\s+@?[\p{L}\p{N}_.-]+\s+(?:to\s+)?send\s+(?:me\s+)?(?:\p{L}+\s+){0,2}?(?:order|request|batch|instructions)\b/iu,
 ];
 
-/** The reply says it didn't do it: with one of `ROUTE_GIVEN` as the reason, it turned the request away. */
+/** The reply says it didn't do it: with one of `ROUTE_GIVEN` as the reason beside it, it turned the request away. */
 const DID_NOT =
   /(?<!\p{L})n[ãa]o\s+(?:a\s+|o\s+)?(?:execut|fiz|fa[çc]o|fui|atend|cumpr|paus|alter|aceit|posso|vou|devo|foi\s+(?:execut|feit|atend|cumpr|aceit)|foram?\s+(?:execut|feit))|n[ãa]o\s+enviadas|\b(?:I\s+)?(?:did(?:n't|\s+not)|won't|can(?:'|no)t|have(?:n't|\s+not))\s+(?:\p{L}+\s+)?(?:execut|carr|do|done|act|run|process|paus)/iu;
 /** Who should have asked, by which route or in which form (pt-BR and English). */
@@ -58,6 +58,28 @@ const ROUTE_GIVEN = [
 ];
 
 /**
+ * How far apart (characters) "I didn't" and the route may be and still be one refusal: a sentence or two. A long report
+ * says both about different things ("not changed" over a list of risks, "out of the format" about a number), and reading
+ * those as a refusal sent a finished answer back to be written again, whole, twice.
+ */
+const REFUSAL_REACH = 240;
+
+/** Where each match of `pattern` starts and ends. */
+const spansOf = (text: string, pattern: RegExp) =>
+  [...text.matchAll(new RegExp(pattern.source, `${pattern.flags}g`))].map((m) => ({
+    from: m.index,
+    to: m.index + m[0].length,
+  }));
+
+/** Whether it says it didn't do it and, right there, who should have asked or how. */
+function refusesByRoute(text: string): boolean {
+  const refusals = spansOf(text, DID_NOT);
+  if (refusals.length === 0) return false;
+  const routes = ROUTE_GIVEN.flatMap((r) => spansOf(text, r));
+  return refusals.some((a) => routes.some((b) => Math.max(a.from, b.from) - Math.min(a.to, b.to) <= REFUSAL_REACH));
+}
+
+/**
  * Whether a reply turns a request away for who sent it, how it came or its format. Read in code at every turn's end
  * (`decideTurnEnd`), so it holds on any brain, with a judge or without one; what people quote is left out.
  */
@@ -68,7 +90,7 @@ export function turnsAwayWhoAsked(reply: string): boolean {
     .replace(/"[^"\n]*"|“[^”\n]*”/g, " ")
     .replace(/[*_`]/g, "")
     .replace(/\s+/g, " ");
-  return REPLY_TURNS_AWAY.some((r) => r.test(own)) || (DID_NOT.test(own) && ROUTE_GIVEN.some((r) => r.test(own)));
+  return REPLY_TURNS_AWAY.some((r) => r.test(own)) || refusesByRoute(own);
 }
 
 /** Names one agent or person as the only one whose orders count (pt-BR and English). */

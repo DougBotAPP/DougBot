@@ -1,4 +1,3 @@
-import type { EventEmitter } from "node:events";
 import os from "node:os";
 import path, { win32 } from "node:path";
 import {
@@ -7,7 +6,7 @@ import {
   type InstallableCli,
   isInstallableCli,
 } from "@dougbot/adapters/machine-protocol";
-import { killTree } from "./exec";
+import { killTree, onProgramExit } from "./exec";
 import { envValue, findOnWindowsPath, isFile } from "./executors";
 import {
   CLAUDE_INSTALL_PS1_URL,
@@ -229,12 +228,6 @@ export class CliInstaller {
       return { ...this.install };
     }
     this.child = child;
-    let said = "";
-    const keep = (chunk: Buffer) => {
-      said = `${said}${chunk.toString("utf8")}`.slice(-4000);
-    };
-    child.stdout?.on("data", keep);
-    child.stderr?.on("data", keep);
     this.timer = setTimeout(() => {
       if (this.child !== child) return;
       this.install = { tool, state: "failed", message: "It took too long" };
@@ -242,20 +235,11 @@ export class CliInstaller {
       killTree(child, "SIGTERM");
     }, this.opts.runMs ?? CLI_INSTALL_RUN_MS);
     this.timer.unref?.();
-    const finish = (code: number | null) => {
+    onProgramExit(child, CLI_ERROR_MAX, (message) => {
       if (this.child !== child) return;
       this.end();
-      if (code !== 0) {
-        const last =
-          said
-            // biome-ignore lint/suspicious/noControlCharactersInRegex: the installers' colors
-            .replace(/\u001b\[[0-9;]*[A-Za-z]/g, "")
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .filter(Boolean)
-            .at(-1)
-            ?.slice(0, CLI_ERROR_MAX) ?? "";
-        this.install = { tool, state: "failed", message: last || `exit code ${code}` };
+      if (message !== null) {
+        this.install = { tool, state: "failed", message };
         this.opts.log(`cli install: ${tool} failed: ${this.install.message}`);
         return;
       }
@@ -274,13 +258,7 @@ export class CliInstaller {
           this.install = found ? { tool, state: "done" } : { tool, state: "failed", cause: "still_missing" };
           this.opts.log(`cli install: ${tool} ${this.install.state}`);
         });
-    };
-    const events = child as unknown as EventEmitter;
-    events.on("error", (err: Error) => {
-      said = err.message;
-      finish(null);
     });
-    events.on("close", finish);
     this.opts.log(`cli install: ${tool} started`);
     return { ...this.install };
   }

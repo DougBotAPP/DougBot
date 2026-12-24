@@ -105,7 +105,14 @@ export const WORKSPACE_TOOLS = [
 ] as const;
 export type WorkspaceTool = SidebarItem | "whatsapp" | "review" | "marketplace" | "localApps" | "widgets";
 
-type ToolsOf = { hiddenTools?: string[]; portal?: boolean; portalEmbedded?: boolean };
+type ToolsOf = { hiddenTools?: string[]; portal?: boolean; portalEmbedded?: boolean; projectManagement?: boolean };
+
+/**
+ * Whether the workspace turned Gestão de projetos off (docs/adr/doug-0228-project-management-switch.md): its place
+ * leaves the menus, and its address says it is off instead of "Em breve". `portalHere` is false there too.
+ */
+export const projectManagementOff = (org: ToolsOf | null | undefined) => org?.projectManagement === false;
+
 /**
  * Whether the workspace has a portal: every one does (docs/adr/doug-0214-every-workspace-has-gestao.md), unless the
  * server has none (`AuthConfig.approvalPortal`) or is an older one, which kept a single portal for one workspace. The

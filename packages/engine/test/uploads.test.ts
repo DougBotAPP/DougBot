@@ -430,17 +430,20 @@ describe("upload_file", () => {
     const [a] = await f.db.select().from(schema.artifacts);
     expect(a).toMatchObject({ kind: "file", title: "Gráfico", channelId: f.general.id, untrusted: true });
     expect(out.content).toBe(
-      `Uploaded out/chart.png as "Gráfico" (file, ${PNG.byteLength} bytes), artifact ${a?.id}, version 1. It is in the shared Drive, from #general: everyone in the workspace sees it.`,
+      `Uploaded out/chart.png as "Gráfico" (file, ${PNG.byteLength} bytes), artifact ${a?.id}, version 1. It is in the shared Drive, from #general: everyone in the workspace sees it. Its link, if you write one: http://localhost:3000/org/${f.org.id}/drive?artifact=${a?.id} (never another address).`,
     );
     expect(out.data).toEqual({ artifact: { id: a?.id, version: 1, title: "Gráfico" } });
     const [up] = await f.db.select().from(schema.artifactUploads);
     expect(up).toMatchObject({ status: "done", path: "out/chart.png", runId: ctx.runId, artifactId: a?.id });
     expect(up?.computer).toBe(`machine:${paired.machineId}`);
 
-    // A picture has no versions: said before anything moves, so the agent shares it again as a new file.
+    // A picture has no versions: sent over the one before, it goes as a file of its own, and the answer says so.
     const v2 = await call(ctx, "upload_file", { path: "out/chart.png", artifact_id: a?.id, note: "cores" });
-    expect(v2).toMatchObject({ isError: true });
-    expect(v2.content).toContain("without artifact_id");
+    expect(v2.isError).toBeFalsy();
+    const again = (v2.data as { artifact: { id: string; version: number } }).artifact;
+    expect(again).toMatchObject({ version: 1 });
+    expect(again.id).not.toBe(a?.id as string);
+    expect(v2.content).toContain(`so this is a new file: ${a?.id} is still there as it was.`);
     runner.files.set("out/dados.csv", bytesOf("a,b\n"));
     const csv = await call(ctx, "upload_file", { path: "out/dados.csv" });
     const csvId = (csv.data as { artifact: { id: string } }).artifact.id;

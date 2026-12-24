@@ -7,15 +7,18 @@ import {
 import type { Database } from "@dougbot/db";
 import { and, desc, eq, gt, inArray, isNull, ne, schema, sql } from "@dougbot/db";
 import { ACCESS_COLUMNS, canTalkTo, speakerOf, workingsOpenTo } from "./audience";
+import { autoApplied, pinnedPlanChoice, READ_ANSWER_EFFORT, rightHandOnSmallPlan } from "./auto-model";
 import { contextFields } from "./brains/claude-code";
 import {
   brainEffortFor,
   brainModelFor,
+  brainSpeedFor,
   computerBrainUnavailable,
   ownSignInProven,
   planThinksFor,
 } from "./brains/select";
 import { requireChannelAccess } from "./channels";
+import { fullTextAtHand } from "./cli-session/bindings";
 import { reserveFirstTurn } from "./cli-session/first-turn";
 import type { MachineHub } from "./machine-hub";
 import { cliMcpPolicyForTurn } from "./machine-mcps";
@@ -205,9 +208,11 @@ export function createCliPrewarm(deps: {
             ownerUserId: a.ownerUserId,
             machineId: a.machineId,
             builtin: a.builtin,
+            model: a.model,
             brain: a.brain,
             brainModel: a.brainModel,
             brainEffort: a.brainEffort,
+            brainSpeed: a.brainSpeed,
             contextTokens: a.contextTokens,
             autoCompact: a.autoCompact,
             cliAccess: a.cliAccess,
@@ -246,13 +251,27 @@ export function createCliPrewarm(deps: {
           return 0;
         const chat = isRightHand(agent);
         if (!chat && (await cliMcpPolicyForTurn(deps.db, orgId, machineId, "claude"))?.enabled) return 0;
+        // As the turn itself will be: the short toolbox only while the agent's full text isn't at hand.
+        const readAnswer =
+          !chat &&
+          deps.toolsOnDemand &&
+          !isT3CoderAgent(agent) &&
+          !(await fullTextAtHand(deps.db, { orgId, agentId, conversations: [conversation, channelId] }, new Date(at)));
+        // What the turn itself will ask for: the runner keeps an empty process only for the same model, effort and
+        // speed, and "Automático" is none of them until it is resolved.
+        const own = { kind: "claude_code" as const, model: brainModelFor("claude_code", agent) };
+        const smallPlan = await rightHandOnSmallPlan(deps.db, agent, { kind: own.kind, machineId });
+        const auto = autoApplied(agent, own, pinnedPlanChoice(own.kind, smallPlan), "anthropic");
+        const model = auto.brainModel ?? own.model;
+        const speed = brainSpeedFor(agent, { ...own, model }, { background: false, workId: null }, false);
         const first: FirstTurnPrewarm = {
           mode: chat ? "chat" : "work",
           // A workspace default, independent of anything typed. The real request must match at dispatch.
-          ...(!chat && deps.toolsOnDemand && !isT3CoderAgent(agent) ? { readAnswer: true } : {}),
+          ...(readAnswer ? { readAnswer: true } : {}),
           ...(chat ? {} : asksOf(cliApprovalsLevel(agent.approvalsLevel, true, agent.cliAccess))),
-          model: brainModelFor("claude_code", agent),
-          effort: brainEffortFor(agent, "claude_code"),
+          model,
+          effort: auto.effort && readAnswer ? READ_ANSWER_EFFORT : (auto.effort ?? brainEffortFor(agent, own.kind)),
+          ...(speed ? { speed } : {}),
           ...contextFields(status.protocol, { contextTokens: agent.contextTokens ?? undefined }, "claude_code"),
           ...(agent.autoCompact === false ? { autoCompact: false } : {}),
         };

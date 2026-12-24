@@ -2089,6 +2089,7 @@ const STEP_TOOLS = new Set([
   "person_browser_task",
   "person_browser_read",
   "person_browser_devtools",
+  "person_browser_listen",
   "person_browser_do",
   "person_browser_hand_over",
   "web_search",
@@ -2307,7 +2308,7 @@ async function pageOfTab(): Promise<Record<string, unknown> | null> {
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
   const info = tabInfo(tab);
   if (!info) return null;
-  const page: Record<string, unknown> = { url: info.url, title: info.title.slice(0, PAGE_MAX.title) };
+  const page: Record<string, unknown> = { ...info };
   // What the person asks here is about this page: its words go with the request, so the agent starts from them
   // instead of spending its first turns reading the tab (docs/adr/doug-0079-person-browser.md).
   const read = cleanRead(await readTab(tabId));

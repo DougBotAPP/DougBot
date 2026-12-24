@@ -71,20 +71,6 @@ html:not([data-pointer]) .tp-chip:focus-visible {
     inset: calc((var(--tp-chip-h) - var(--touch-target)) / 2) 0;
   }
 }
-/* The start card's other ways in, under a hairline like the request card's footer. */
-.tp-start__write {
-  margin: 10px 0 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-/* Text links, no padding of their own: a wrapped line starts at the same left edge as the first. */
-.tp-start__foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px 16px;
-  font-size: 14px;
-}
 
 .tp-body {
   display: flex;

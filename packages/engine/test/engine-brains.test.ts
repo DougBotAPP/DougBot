@@ -82,7 +82,6 @@ import {
   SESSION_IDLE_MS,
   SESSION_MAX_INPUT_TOKENS,
   sessionLostNote,
-  setAgentBrain,
   storeMachineAccess,
   type ToolSource,
   taskManager,
@@ -2615,43 +2614,39 @@ test("drops after the turn ran something still count: past the limit the run end
   expect((await timeline(f)).at(-1)?.meta.brainInterrupted).toMatchObject({ code: "machine_offline" });
 });
 
-test("a computer that keeps dropping every turn before it starts: the run ends after the early drops' limit", async () => {
-  f = await setup();
-  await computerAgent(f);
-  // No key the API could answer with: nothing can stand in.
-  await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
-  const { brain, seen } = scriptedComputerBrain(() => [offline]);
-  const handlers = createJobHandlers({
-    ...f.jobDeps,
-    brains: { claude_code: () => brain },
-    machines: { status: async (id) => statusOf(id) },
-  });
-  await post(f, "@dev oi");
-  await drainOutbox(f.db, handlers);
-  const [run] = await f.db.select().from(schema.agentRuns);
-  expect(run?.status).toBe("failed");
-  expect(run?.error).toStartWith("brain_unavailable:");
-  expect(seen.length).toBe(MAX_EARLY_COMPUTER_DROPS + 1);
-});
-
-test("past the early drops' limit with a workspace key: the run ends, the API never standing in", async () => {
-  f = await setup({ reply: () => ({ chunks: ["Respondi pela API."] }) });
-  await computerAgent(f);
-  const { brain, seen } = scriptedComputerBrain(() => [offline]);
-  const handlers = createJobHandlers({
-    ...f.jobDeps,
-    brains: { claude_code: () => brain },
-    machines: { status: async (id) => statusOf(id) },
-  });
-  await post(f, "@dev oi");
-  await drainOutbox(f.db, handlers);
-  const [run] = await f.db.select().from(schema.agentRuns);
-  expect(run?.status).toBe("failed");
-  expect(run?.error).toStartWith("brain_unavailable:");
-  expect(seen.length).toBe(MAX_EARLY_COMPUTER_DROPS + 1);
-  expect(f.provider.calls).toHaveLength(0);
-  expect((await timeline(f)).some((m) => m.meta.brainFallback)).toBe(false);
-});
+// 70219ef104 superseded the API fallback. A workspace key must not affect recovery on a single plan.
+test.each([false, true])(
+  "bfebc98f90 1d1b7c5e4a: early drops stop only past the limit (workspace key %s)",
+  async (key) => {
+    f = await setup();
+    await computerAgent(f);
+    if (!key) await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
+    for (const drops of [MAX_EARLY_COMPUTER_DROPS, MAX_EARLY_COMPUTER_DROPS + 1]) {
+      const { brain, seen } = scriptedComputerBrain((n) =>
+        n < drops ? [offline] : [{ type: "done", text: "Pronto." }],
+      );
+      const handlers = createJobHandlers({
+        ...f.jobDeps,
+        brains: { claude_code: () => brain },
+        machines: { status: async (id) => statusOf(id) },
+      });
+      const question = await post(f, `@dev oi ${drops}`);
+      await drainOutbox(f.db, handlers);
+      const runs = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, question.id));
+      expect(runs).toHaveLength(1);
+      expect(seen).toHaveLength(MAX_EARLY_COMPUTER_DROPS + 1);
+      if (drops === MAX_EARLY_COMPUTER_DROPS) {
+        expect(runs[0]?.status).toBe("done");
+        expect((await timeline(f)).at(-1)?.body).toBe("Pronto.");
+      } else {
+        expect(runs[0]?.status).toBe("failed");
+        expect(runs[0]?.error).toStartWith("brain_unavailable:");
+      }
+      expect(f.provider.calls).toHaveLength(0);
+      expect((await timeline(f)).some((m) => m.meta.brainFallback)).toBe(false);
+    }
+  },
+);
 
 test("a message to a run parked for its computer: looked at again now; resumes with it, or parks again quietly", async () => {
   f = await setup();

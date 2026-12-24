@@ -13,6 +13,7 @@ import {
   viewport,
 } from "./page-scripts";
 import { webUrl } from "./protocol";
+import { armSound, disarmSound, type Sound, type SoundTake, soundOf, takeSound } from "./sound-scripts";
 
 /*
  * An agent's actions in a tab of the person's Chrome (docs/adr/doug-0079-person-browser.md), through Chrome's
@@ -408,6 +409,68 @@ export async function perform(tabId: number, action: TabAction, settleAfter: boo
     await settle(tabId, 0, performance.now());
   }
   return look(tabId);
+}
+
+/** The most sound one call brings: its base64 fits the server's cap on an answer (about 15 minutes of a voice message). */
+const SOUND_MAX_BYTES = 2_800_000;
+/** How long the page gets to ask for its sound after the click. */
+const SOUND_WAIT_MS = 8_000;
+
+/** Runs one of `sound-scripts.ts`'s functions in the page's own world, where its player is. */
+async function runInPage<A extends unknown[], T>(tabId: number, fn: (...args: A) => T, ...args: A) {
+  const out = await send<{ result: { value?: unknown }; exceptionDetails?: { text?: string } }>(
+    tabId,
+    "Runtime.evaluate",
+    {
+      expression: `(${fn.toString()})(...${JSON.stringify(args)})`,
+      returnByValue: true,
+      awaitPromise: true,
+    },
+  );
+  if (out.exceptionDetails) throw new Error("the page didn't let its sound be read");
+  return out.result.value as Awaited<T>;
+}
+
+/** Another site's sound, which the page may play and not read (a messenger's file server). Never with its cookies. */
+async function fetchSound(url: string): Promise<Sound> {
+  const res = await fetch(url, { credentials: "omit" });
+  const type = res.headers.get("content-type") ?? "";
+  if (!res.ok || !/^(audio|video)\//i.test(type)) throw new Error("the page's sound couldn't be read from its address");
+  if (Number(res.headers.get("content-length") ?? 0) > SOUND_MAX_BYTES) throw new Error("it is too long to hear here");
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length > SOUND_MAX_BYTES) throw new Error("it is too long to hear here");
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { data: btoa(text), type };
+}
+
+/**
+ * The sound behind a control of the page (a voice message's play button) or an `<audio>`, without playing it: the page
+ * is asked to play as a person would ask it, and what it was about to play is kept instead (`armSound`).
+ */
+export async function listen(tabId: number, ref: string): Promise<Sound> {
+  const id = ref.replace(/^@/, "");
+  const own = await run(tabId, soundOf, id);
+  if ("error" in own) throw new Error(own.error);
+  let take: SoundTake;
+  if (own.url) take = await runInPage(tabId, takeSound, own.url, 0, SOUND_MAX_BYTES);
+  else {
+    const at = await aim(tabId, { ref: id }, "click");
+    await runInPage(tabId, armSound);
+    try {
+      await mouse(tabId, at);
+      take = await runInPage(tabId, takeSound, null, SOUND_WAIT_MS, SOUND_MAX_BYTES);
+    } finally {
+      await runInPage(tabId, disarmSound).catch(() => undefined);
+    }
+  }
+  if (!take) {
+    throw new Error(
+      `${ref} started no sound: if it was a download button the sound may be ready now, so read the page again and use its new number`,
+    );
+  }
+  if ("error" in take) throw new Error(take.error);
+  return "url" in take ? fetchSound(take.url) : take;
 }
 
 /** The tab as a JPEG in CSS pixels, for the judge's eyes. */

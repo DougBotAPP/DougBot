@@ -168,6 +168,25 @@ export async function runOriginOf(
 }
 
 /**
+ * Whether the run is a routine's own, or work a routine's run asked a colleague for. Nobody waits for either, so at its
+ * plan's limit it waits for that plan and never spends a backup one, which people's messages may need (ADR doug-0003,
+ * addendum 2026-12-23).
+ */
+export async function waitsForItsPlan(
+  db: Executor,
+  run: { orgId: string; id: string; background?: boolean },
+  origin: AccountRunOrigin,
+): Promise<boolean> {
+  if (origin !== "handoff") return origin === "routine";
+  const { runAuthorityById } = await import("./authority");
+  const authority = await runAuthorityById(db, run.orgId, run.id).catch(() => null);
+  return (
+    authority?.kind === "routine" ||
+    (authority?.kind === "unattended" && (authority.reason === "routine" || authority.reason === "routine_report"))
+  );
+}
+
+/**
  * Resolves the effective thinker for a run:
  * - A run in an open mission's thread applies the AI picked for it (`missions.ai`, docs/adr/doug-0217-dev-area.md);
  * - Bot-to-bot consultations (`agent_consultations.target_run_id`) apply `agent.handoffBrain` when configured;

@@ -180,7 +180,7 @@ jobs:
       - name: Every test file has a job, and the other scripts' own tests
         if: success() || failure()
         run: |
-          bun test scripts/check-ci-tests.test.ts scripts/doug-texts-from-image.test.ts scripts/i18n.test.ts \
+          bun test scripts/check-ci-tests.test.ts scripts/doug-texts-from-image.test.ts scripts/i18n*.test.ts \
             scripts/source-offer.test.ts
       - name: Invariants verifier and dead-code auditor
         if: success() || failure()
@@ -354,10 +354,14 @@ jobs:
       PATHS: >-
         packages/db packages/adapters/test/pubsub-postgres.test.ts packages/engine/test/postgres-concurrency.test.ts
         packages/engine/test/audit-chain.test.ts packages/engine/test/outbox.test.ts
+        packages/engine/test/live-voice-stage.test.ts packages/engine/test/usage-cap-race.test.ts
         packages/engine/test/gateway.test.ts packages/engine/test/limits.test.ts packages/engine/test/runs.test.ts
         packages/engine/test/dispatch.test.ts packages/engine/test/routine-firing.test.ts
         packages/engine/test/routine-events.test.ts packages/engine/test/approve-always.test.ts
         packages/engine/test/issues.test.ts packages/engine/test/kanban.test.ts packages/engine/test/standing.test.ts
+        packages/engine/test/artifact-audit-properties.test.ts
+        packages/engine/test/consultation-lifecycle-properties.test.ts
+        packages/engine/test/interrupt-ownership-properties.test.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun

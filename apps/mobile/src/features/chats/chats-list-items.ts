@@ -1,4 +1,4 @@
-import type { LabRow } from "./lab-list";
+import { type LabRow, labHalves } from "./lab-list";
 import type { ConversationRow, HomeBlock } from "./logic";
 
 /**
@@ -21,8 +21,12 @@ export type ChatsVirtualItem =
       collapsed: boolean;
       count: number;
     }
-  /** One conversation: whether its agent moves, its pin mark, the line over it. */
-  | { type: "row"; key: string; row: ConversationRow; live: boolean; pinned: boolean; divider: boolean }
+  /** A part of Todas ("Fixadas", a category, a sector…): its head alone, its rows follow while it is open. */
+  | { type: "part-header"; key: string; id: string; collapsed: boolean }
+  /** The hairline between two halves (the pinned, the groups, the agents and people). Drawn, never said. */
+  | { type: "half-line"; key: string }
+  /** One conversation: whether its agent moves, its pin mark. */
+  | { type: "row"; key: string; row: ConversationRow; live: boolean; pinned: boolean }
   /** A section's "Ver todos", the archived channels' link, or an empty category's way to fill it. */
   | { type: "see-all"; key: string; kind: "section" | "archived" | "folder-edit"; block?: HomeBlock; count?: number }
   /** A channel an administrator reads without being in it (ADR 0151). */
@@ -35,6 +39,8 @@ export type ChatsVirtualItemType = ChatsVirtualItem["type"];
 export interface ChatsVirtualInput {
   /** The lab's list split for Todas (`splitUnreadLab`), or null where it doesn't split. */
   unreadSplit: { unread: readonly LabRow[]; pinned: readonly LabRow[]; rest: readonly LabRow[] } | null;
+  /** Todas in parts, each closed or open, or null where it stays one list. */
+  parts?: readonly { id: string; pinned: boolean; open: boolean; rows: readonly LabRow[] }[] | null;
   /** The lab's list (pinned and the rest), or null on the sections' home. */
   labList: { pinned: readonly LabRow[]; rest: readonly LabRow[] } | null;
   /** The sections' home (Modo Dev, a personal workspace). */
@@ -51,6 +57,8 @@ export interface ChatsVirtualInput {
   pinsChosen: boolean;
   /** The Doug's agent id, pinned above the list: never marked as pinned in it. */
   pinnedId: string | undefined;
+  /** A category or a sector chosen over the list: its groups stand on top, as in its part of Todas. */
+  halves?: boolean;
   /** The category chosen over the list, if any. */
   openFolder: { id: string } | null;
   /** Não lidas chosen over the list. */
@@ -62,8 +70,11 @@ export interface ChatsVirtualInput {
 /** The key the admin's other channels' section is remembered by (as `useHomeCollapsed` keeps it). */
 export const OTHER_CHANNELS_KEY = "otherChannels";
 
-/** A row's height (`ListRow`'s 76) and a header's or a link's, the list's guesses before it measures. */
-export const CHATS_ROW_SIZE = 76;
+/** A group's row, an agent's or a person's (`ListRow` `convo`), the hairline with its air, and a header or a link: the
+ * list's guesses before it measures. */
+export const CHATS_ROW_SIZE = 62;
+export const CHATS_DIRECT_SIZE = 50;
+export const CHATS_LINE_SIZE = 17;
 export const CHATS_HEADER_SIZE = 38;
 
 /** The home's items in the order the screen draws them. */
@@ -84,31 +95,47 @@ export function buildChatsVirtualItems(input: ChatsVirtualInput): ChatsVirtualIt
   const isDoug = (r: ConversationRow) =>
     input.pinnedId !== undefined && r.kind === "dm" && r.with.type === "agent" && r.with.id === input.pinnedId;
   // The lab's rows preserve `row:${r.row.key}` across unread/pinned/rest transitions so LegendList recycles in place.
-  const labRows = (rows: readonly LabRow[], pinned: boolean, after: boolean, group: string) => {
-    rows.forEach((r, i) => {
+  const labRows = (rows: readonly LabRow[], pinned: boolean, group: string) => {
+    for (const r of rows) {
       items.push({
         type: "row",
         key: nextRowKey(`row:${r.row.key}`, `${group}:${r.row.key}`),
         row: r.row,
         live: true,
         pinned: pinned && !isDoug(r.row),
-        divider: after || i > 0,
       });
+    }
+  };
+  // `marked`: the pinned rows carry the pin; under "Fixadas" the head says it once for all of them.
+  const labStretch = (
+    list: { pinned: readonly LabRow[]; rest: readonly LabRow[] },
+    mixed: boolean,
+    group: string,
+    marked = true,
+  ) => {
+    labHalves(list, mixed).forEach((half, i) => {
+      if (i > 0) items.push({ type: "half-line", key: `line:${group}:${i}` });
+      labRows(half.rows, marked && half.pinned && input.pinsChosen, group);
     });
   };
 
   if (input.lab && input.labList) {
     const split = input.unreadSplit;
-    if (split && split.unread.length > 0) {
+    if (input.parts) {
+      for (const part of input.parts) {
+        items.push({ type: "part-header", key: `part:${part.id}`, id: part.id, collapsed: !part.open });
+        if (!part.open) continue;
+        const rows = part.pinned ? { pinned: part.rows, rest: [] } : { pinned: [], rest: part.rows };
+        labStretch(rows, false, part.id, false);
+      }
+    } else if (split && split.unread.length > 0) {
       items.push({ type: "unread-header", key: "unread-header", count: split.unread.length });
-      labRows(split.unread, false, false, "unread");
+      labRows(split.unread, false, "unread");
       if (split.pinned.length > 0 || split.rest.length > 0)
         items.push({ type: "section-header", key: "all-header", kind: "all", collapsed: false, count: 0 });
-      labRows(split.pinned, input.pinsChosen, false, "pinned");
-      labRows(split.rest, false, split.pinned.length > 0, "rest");
+      labStretch(split, true, "all");
     } else {
-      labRows(input.labList.pinned, input.pinsChosen, false, "pinned");
-      labRows(input.labList.rest, false, input.labList.pinned.length > 0, "rest");
+      labStretch(input.labList, !input.halves, "all");
     }
     const nothing = !input.showPinnedDoug && input.labList.pinned.length === 0 && input.labList.rest.length === 0;
     if (nothing && (input.openFolder || input.unreadOnly))
@@ -133,7 +160,6 @@ export function buildChatsVirtualItems(input: ChatsVirtualInput): ChatsVirtualIt
           row: r,
           live,
           pinned: allowPin && input.pinsChosen && i < (s.pinned ?? 0) && !isDoug(r),
-          divider: false,
         });
       };
       if (off) {
@@ -168,12 +194,19 @@ export function buildChatsVirtualItems(input: ChatsVirtualInput): ChatsVirtualIt
   return items;
 }
 
-/** The item's type, for `LegendList`'s recycling: a row is only reused as a row. */
-export const getChatsItemType = (item: ChatsVirtualItem): ChatsVirtualItemType => item.type;
+/** The item's type, for `LegendList`'s recycling: a row is only reused as one of its own size. */
+export const getChatsItemType = (item: ChatsVirtualItem): ChatsVirtualItemType | "direct" =>
+  item.type === "row" && item.row.kind === "dm" ? "direct" : item.type;
 
 /** The item's guessed height before it is measured. */
 export const estimatedChatsItemSize = (item: ChatsVirtualItem): number =>
-  item.type === "row" ? CHATS_ROW_SIZE : CHATS_HEADER_SIZE;
+  item.type === "row"
+    ? item.row.kind === "dm"
+      ? CHATS_DIRECT_SIZE
+      : CHATS_ROW_SIZE
+    : item.type === "half-line"
+      ? CHATS_LINE_SIZE
+      : CHATS_HEADER_SIZE;
 
 /** The item's key, stable across renders. */
 export const chatsItemKey = (item: ChatsVirtualItem): string => item.key;

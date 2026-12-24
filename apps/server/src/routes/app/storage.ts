@@ -11,9 +11,9 @@ import {
   storedBytes,
   testStorage,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { installMode } from "../../telemetry";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Storage"];
 
@@ -129,6 +129,7 @@ const TestResult = z
 export function storageRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const storage = (): StorageDeps => {
     const s = deps.extras?.storage;
@@ -146,16 +147,13 @@ export function storageRoutes(deps: AppDeps) {
     return { ...bytes, disk };
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/storage",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/storage",
+    {
       summary: "Current file storage (keys as hints only) and what the workspace's files take",
       request: { params: OrgParams },
       responses: { 200: json(StorageConfig), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const view = await getStorage(db, c.get("user").id, orgId);
@@ -163,28 +161,22 @@ export function storageRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/storage/test",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/storage/test",
+    {
       summary: "Check a bucket: write, read, list and delete a small test object",
       request: { params: OrgParams, body: body(S3Input) },
       responses: { 200: json(TestResult), ...errors },
-    }),
+    },
     async (c) => {
       const result = await testStorage(storage(), c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"));
       return c.json(result, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/storage",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/storage",
+    {
       summary:
         "Switch storage: back to agentes, to a bucket that passed the test, or to the workspace's bucket on the storage server",
       request: {
@@ -198,7 +190,7 @@ export function storageRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(StorageConfig), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -210,16 +202,13 @@ export function storageRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/storage/migrate",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/storage/migrate",
+    {
       summary: "Copy existing files to the current storage (starts or resumes)",
       request: { params: OrgParams },
       responses: { 200: json(Migration), ...errors },
-    }),
+    },
     async (c) => {
       const migration = await startMigration(storage(), c.get("user").id, c.req.valid("param").orgId);
       deps.wakeWorkers?.();
@@ -227,16 +216,13 @@ export function storageRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/storage/migration",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/storage/migration",
+    {
       summary: "Progress of the latest copy (null if none)",
       request: { params: OrgParams },
       responses: { 200: json(Migration.nullable()), ...errors },
-    }),
+    },
     async (c) => c.json(await getMigration(db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 

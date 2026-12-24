@@ -8,6 +8,9 @@ import { renderPlanToMp4 } from "../eval/sony-qa-fixtures";
 import { extractJsonValue, parseTimelineDraftFromModel } from "../eval/sony-qa-models";
 import { formatSonyQaMarkdown, type SonyQaCaseVerdict, summarizeDeterministicEval } from "../eval/sony-qa-report";
 
+// A machine without FFmpeg skips the tests that render a real video, as the other FFmpeg tests do.
+const ffmpeg = Bun.which("ffmpeg") && Bun.which("ffprobe");
+
 describe("SONY QA standalone evaluation helpers", () => {
   test("generateSonyQaSyntheticCases produces 560 balanced deterministic cases (435 defective + 125 valid)", () => {
     const cases = generateSonyQaSyntheticCases();
@@ -542,81 +545,84 @@ describe("SONY QA standalone evaluation helpers", () => {
     }
   }, 15_000);
 
-  test("renderPlanToMp4 renders literal percent strings like SALE 50% cleanly without drawtext expansion loss", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sony-qa-percent-"));
-    try {
-      const mp4 = join(dir, "sale_50.mp4");
-      renderPlanToMp4(
-        {
-          timeline: {
-            style: "calm_steady",
-            totalDurationMs: 6000,
-            clips: [
-              {
-                id: "c0",
-                track: "aroll",
-                assetId: "aroll-main",
-                assetKind: "talking_head",
-                startMs: 0,
-                endMs: 3000,
-                sourceInMs: 0,
-                sourceOutMs: 3000,
-                scale: 1,
-              },
-              {
-                id: "c1",
-                track: "broll",
-                assetId: "broll-1",
-                assetKind: "broll_video",
-                startMs: 3000,
-                endMs: 6000,
-                sourceInMs: 0,
-                sourceOutMs: 3000,
-                scale: 1,
-              },
-            ],
-            captions: [
-              {
-                id: "cap-pct-1",
-                startMs: 0,
-                endMs: 3000,
-                text: "SALE 50% OFF",
-                lineCount: 1,
-                wcagContrast: 8.5,
-                overlapsFace: false,
-                overlapsPlatformUi: false,
-                hasDarkScrim: true,
-              },
-              {
-                id: "cap-pct-2",
-                startMs: 3000,
-                endMs: 6000,
-                text: "SAVE 100% NOW",
-                lineCount: 1,
-                wcagContrast: 8.5,
-                overlapsFace: false,
-                overlapsPlatformUi: false,
-                hasDarkScrim: true,
-              },
-            ],
+  test.skipIf(!ffmpeg)(
+    "renderPlanToMp4 renders literal percent strings like SALE 50% cleanly without drawtext expansion loss",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "sony-qa-percent-"));
+      try {
+        const mp4 = join(dir, "sale_50.mp4");
+        renderPlanToMp4(
+          {
+            timeline: {
+              style: "calm_steady",
+              totalDurationMs: 6000,
+              clips: [
+                {
+                  id: "c0",
+                  track: "aroll",
+                  assetId: "aroll-main",
+                  assetKind: "talking_head",
+                  startMs: 0,
+                  endMs: 3000,
+                  sourceInMs: 0,
+                  sourceOutMs: 3000,
+                  scale: 1,
+                },
+                {
+                  id: "c1",
+                  track: "broll",
+                  assetId: "broll-1",
+                  assetKind: "broll_video",
+                  startMs: 3000,
+                  endMs: 6000,
+                  sourceInMs: 0,
+                  sourceOutMs: 3000,
+                  scale: 1,
+                },
+              ],
+              captions: [
+                {
+                  id: "cap-pct-1",
+                  startMs: 0,
+                  endMs: 3000,
+                  text: "SALE 50% OFF",
+                  lineCount: 1,
+                  wcagContrast: 8.5,
+                  overlapsFace: false,
+                  overlapsPlatformUi: false,
+                  hasDarkScrim: true,
+                },
+                {
+                  id: "cap-pct-2",
+                  startMs: 3000,
+                  endMs: 6000,
+                  text: "SAVE 100% NOW",
+                  lineCount: 1,
+                  wcagContrast: 8.5,
+                  overlapsFace: false,
+                  overlapsPlatformUi: false,
+                  hasDarkScrim: true,
+                },
+              ],
+            },
+            mediaTargets: {
+              integratedLufs: -14,
+              truePeakDbtp: -1.5,
+              pauseNoiseFloorDbfs: -49,
+              estimatedSnrDb: 26,
+            },
           },
-          mediaTargets: {
-            integratedLufs: -14,
-            truePeakDbtp: -1.5,
-            pauseNoiseFloorDbfs: -49,
-            estimatedSnrDb: 26,
-          },
-        },
-        mp4,
-      );
-      const measurer = createFfmpegVideoMeasurer();
-      const measured = await measurer(mp4, { evidence: false });
-      expect(measured.coverage).toBe("full");
-      expect(measured.captionBand?.band.textFrac ?? 0).toBeGreaterThan(0.5);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+          mp4,
+        );
+        const measurer = createFfmpegVideoMeasurer();
+        const measured = await measurer(mp4, { evidence: false });
+        expect(measured.coverage).toBe("full");
+        expect(measured.captionBand?.band.textFrac ?? 0).toBeGreaterThan(0.5);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("summarizeDeterministicEval measures 100x gate pass/fail thresholds, uniqueness, and formats markdown", () => {
     const cases = generateSonyQaSyntheticCases();
@@ -682,261 +688,265 @@ describe("SONY QA standalone evaluation helpers", () => {
   });
 
   // Encoding and measuring all 200 clips shares the runner's CPU with the other backend tests.
-  test("Round 5 regressions: direct renderPlanToMp4 enforces bounds, B-roll zoom, exact 9ms-gap frames, and CLI validates paths", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sony-qa-r5-"));
-    try {
-      const baseClip = {
-        id: "c0",
-        track: "aroll" as const,
-        assetId: "aroll-main",
-        assetKind: "talking_head" as const,
-        startMs: 0,
-        endMs: 3000,
-        sourceInMs: 0,
-        sourceOutMs: 3000,
-        scale: 1.0,
-      };
-      const baseCap = {
-        id: "cap0",
-        startMs: 0,
-        endMs: 3000,
-        text: "Visible caption",
-        lineCount: 1,
-        wcagContrast: 8.5,
-        overlapsFace: false,
-        overlapsPlatformUi: false,
-        hasDarkScrim: true,
-      };
-      const mediaTargets = { integratedLufs: -14, truePeakDbtp: -1.5, pauseNoiseFloorDbfs: -49, estimatedSnrDb: 26 };
-
-      const badPlans = [
-        {
-          timeline: {
-            style: "calm_steady" as const,
-            totalDurationMs: 3000,
-            clips: [baseClip],
-            captions: [{ ...baseCap, text: `${"\\".repeat(48)}OK` }],
-          },
-          mediaTargets,
-        },
-        {
-          timeline: {
-            style: "calm_steady" as const,
-            totalDurationMs: 3000,
-            clips: [baseClip],
-            captions: [{ ...baseCap, text: `${"\u2800".repeat(48)}OK` }],
-          },
-          mediaTargets,
-        },
-        {
-          timeline: {
-            style: "calm_steady" as const,
-            totalDurationMs: 3000,
-            clips: [baseClip, { ...baseClip, id: "c1", startMs: 1500, endMs: 3000 }],
-            captions: [baseCap],
-          },
-          mediaTargets,
-        },
-        {
-          timeline: {
-            style: "calm_steady" as const,
-            totalDurationMs: 3000,
-            clips: [{ ...baseClip, id: "x".repeat(57) }],
-            captions: [baseCap],
-          },
-          mediaTargets,
-        },
-        {
-          timeline: {
-            style: "calm_steady" as const,
-            totalDurationMs: 3000,
-            clips: [
-              {
-                ...baseClip,
-                track: "broll" as const,
-                assetId: "broll-1",
-                assetKind: "broll_video" as const,
-                scale: 50_000,
-              },
-            ],
-            captions: [baseCap],
-          },
-          mediaTargets,
-        },
-        {
-          timeline: {
-            style: "calm_steady" as const,
-            totalDurationMs: 3000,
-            clips: [{ ...baseClip, scale: 0.5 }],
-            captions: [baseCap],
-          },
-          mediaTargets,
-        },
-        {
-          timeline: {
-            style: "calm_steady" as const,
-            totalDurationMs: 3000,
-            clips: [baseClip],
-            captions: [baseCap],
-            authorizedZoomReason: "z".repeat(201),
-          },
-          mediaTargets,
-        },
-      ];
-      for (const [idx, plan] of badPlans.entries()) {
-        expect(() => renderPlanToMp4(plan, join(dir, `bad_${idx}.mp4`))).toThrow();
-      }
-
-      // B-roll scale 1.0 vs 1.4 produces genuinely different rendered video streams.
-      const broll1 = join(dir, "broll_10.mp4");
-      const broll14 = join(dir, "broll_14.mp4");
-      renderPlanToMp4(
-        {
-          timeline: {
-            style: "calm_steady",
-            totalDurationMs: 1200,
-            clips: [
-              {
-                ...baseClip,
-                track: "broll",
-                assetId: "broll-1",
-                assetKind: "broll_video",
-                endMs: 1200,
-                sourceOutMs: 1200,
-                scale: 1.0,
-              },
-            ],
-            captions: [{ ...baseCap, endMs: 1200 }],
-          },
-          mediaTargets,
-        },
-        broll1,
-      );
-      renderPlanToMp4(
-        {
-          timeline: {
-            style: "calm_steady",
-            totalDurationMs: 1200,
-            clips: [
-              {
-                ...baseClip,
-                track: "broll",
-                assetId: "broll-1",
-                assetKind: "broll_video",
-                endMs: 1200,
-                sourceOutMs: 1200,
-                scale: 1.4,
-              },
-            ],
-            captions: [{ ...baseCap, endMs: 1200 }],
-          },
-          mediaTargets,
-        },
-        broll14,
-      );
-      expect(Buffer.compare(readFileSync(broll1), readFileSync(broll14))).not.toBe(0);
-
-      // Twelve 1,001 ms clips with 9 ms gaps (totalDurationMs = 12,111 ms) render exact 363 frames (12,100 ms), never 12,000 ms.
-      const gappedClips = Array.from({ length: 12 }, (_, idx) => {
-        const startMs = idx * 1010;
-        return {
-          id: `g-${idx}`,
-          track: idx % 2 === 0 ? ("aroll" as const) : ("broll" as const),
-          assetId: idx % 2 === 0 ? "aroll-main" : `broll-${(idx % 4) + 1}`,
-          assetKind: idx % 2 === 0 ? ("talking_head" as const) : ("broll_video" as const),
-          startMs,
-          endMs: startMs + 1001,
+  test.skipIf(!ffmpeg)(
+    "Round 5 regressions: direct renderPlanToMp4 enforces bounds, B-roll zoom, exact 9ms-gap frames, and CLI validates paths",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "sony-qa-r5-"));
+      try {
+        const baseClip = {
+          id: "c0",
+          track: "aroll" as const,
+          assetId: "aroll-main",
+          assetKind: "talking_head" as const,
+          startMs: 0,
+          endMs: 3000,
           sourceInMs: 0,
-          sourceOutMs: 1001,
+          sourceOutMs: 3000,
           scale: 1.0,
         };
-      });
-      const gappedMp4 = join(dir, "gapped_9ms.mp4");
-      renderPlanToMp4(
-        {
-          timeline: {
-            style: "calm_steady",
-            totalDurationMs: 12_111,
-            clips: gappedClips,
-            captions: [{ ...baseCap, endMs: 12_000 }],
-          },
-          mediaTargets,
-        },
-        gappedMp4,
-      );
-      const measurer = createFfmpegVideoMeasurer();
-      const gappedMeasure = await measurer(gappedMp4, { evidence: false });
-      expect(gappedMeasure.picture?.frames).toBe(363);
-      expect(gappedMeasure.durationMs).toBeGreaterThanOrEqual(12_066);
+        const baseCap = {
+          id: "cap0",
+          startMs: 0,
+          endMs: 3000,
+          text: "Visible caption",
+          lineCount: 1,
+          wcagContrast: 8.5,
+          overlapsFace: false,
+          overlapsPlatformUi: false,
+          hasDarkScrim: true,
+        };
+        const mediaTargets = { integratedLufs: -14, truePeakDbtp: -1.5, pauseNoiseFloorDbfs: -49, estimatedSnrDb: 26 };
 
-      const repoRoot = join(import.meta.dir, "../../..");
-      const dummyJson = join(dir, "ref.json");
-      Bun.write(dummyJson, "{}");
-      for (const cliArgs of [
-        ["bun", "packages/engine/eval/sony-qa.ts", "--media", "--local-review", ""],
-        ["bun", "packages/engine/eval/sony-qa.ts", "--local-review", join(dir, "missing.mp4")],
-        ["bun", "packages/engine/eval/sony-qa.ts", "--media", "--local-ref", ""],
-        ["bun", "packages/engine/eval/sony-qa.ts", "--media", "--local-ref", dummyJson],
-      ]) {
-        const run = Bun.spawnSync(cliArgs, { cwd: repoRoot, stdout: "pipe", stderr: "pipe" });
-        expect(run.exitCode).not.toBe(0);
+        const badPlans = [
+          {
+            timeline: {
+              style: "calm_steady" as const,
+              totalDurationMs: 3000,
+              clips: [baseClip],
+              captions: [{ ...baseCap, text: `${"\\".repeat(48)}OK` }],
+            },
+            mediaTargets,
+          },
+          {
+            timeline: {
+              style: "calm_steady" as const,
+              totalDurationMs: 3000,
+              clips: [baseClip],
+              captions: [{ ...baseCap, text: `${"\u2800".repeat(48)}OK` }],
+            },
+            mediaTargets,
+          },
+          {
+            timeline: {
+              style: "calm_steady" as const,
+              totalDurationMs: 3000,
+              clips: [baseClip, { ...baseClip, id: "c1", startMs: 1500, endMs: 3000 }],
+              captions: [baseCap],
+            },
+            mediaTargets,
+          },
+          {
+            timeline: {
+              style: "calm_steady" as const,
+              totalDurationMs: 3000,
+              clips: [{ ...baseClip, id: "x".repeat(57) }],
+              captions: [baseCap],
+            },
+            mediaTargets,
+          },
+          {
+            timeline: {
+              style: "calm_steady" as const,
+              totalDurationMs: 3000,
+              clips: [
+                {
+                  ...baseClip,
+                  track: "broll" as const,
+                  assetId: "broll-1",
+                  assetKind: "broll_video" as const,
+                  scale: 50_000,
+                },
+              ],
+              captions: [baseCap],
+            },
+            mediaTargets,
+          },
+          {
+            timeline: {
+              style: "calm_steady" as const,
+              totalDurationMs: 3000,
+              clips: [{ ...baseClip, scale: 0.5 }],
+              captions: [baseCap],
+            },
+            mediaTargets,
+          },
+          {
+            timeline: {
+              style: "calm_steady" as const,
+              totalDurationMs: 3000,
+              clips: [baseClip],
+              captions: [baseCap],
+              authorizedZoomReason: "z".repeat(201),
+            },
+            mediaTargets,
+          },
+        ];
+        for (const [idx, plan] of badPlans.entries()) {
+          expect(() => renderPlanToMp4(plan, join(dir, `bad_${idx}.mp4`))).toThrow();
+        }
+
+        // B-roll scale 1.0 vs 1.4 produces genuinely different rendered video streams.
+        const broll1 = join(dir, "broll_10.mp4");
+        const broll14 = join(dir, "broll_14.mp4");
+        renderPlanToMp4(
+          {
+            timeline: {
+              style: "calm_steady",
+              totalDurationMs: 1200,
+              clips: [
+                {
+                  ...baseClip,
+                  track: "broll",
+                  assetId: "broll-1",
+                  assetKind: "broll_video",
+                  endMs: 1200,
+                  sourceOutMs: 1200,
+                  scale: 1.0,
+                },
+              ],
+              captions: [{ ...baseCap, endMs: 1200 }],
+            },
+            mediaTargets,
+          },
+          broll1,
+        );
+        renderPlanToMp4(
+          {
+            timeline: {
+              style: "calm_steady",
+              totalDurationMs: 1200,
+              clips: [
+                {
+                  ...baseClip,
+                  track: "broll",
+                  assetId: "broll-1",
+                  assetKind: "broll_video",
+                  endMs: 1200,
+                  sourceOutMs: 1200,
+                  scale: 1.4,
+                },
+              ],
+              captions: [{ ...baseCap, endMs: 1200 }],
+            },
+            mediaTargets,
+          },
+          broll14,
+        );
+        expect(Buffer.compare(readFileSync(broll1), readFileSync(broll14))).not.toBe(0);
+
+        // Twelve 1,001 ms clips with 9 ms gaps (totalDurationMs = 12,111 ms) render exact 363 frames (12,100 ms), never 12,000 ms.
+        const gappedClips = Array.from({ length: 12 }, (_, idx) => {
+          const startMs = idx * 1010;
+          return {
+            id: `g-${idx}`,
+            track: idx % 2 === 0 ? ("aroll" as const) : ("broll" as const),
+            assetId: idx % 2 === 0 ? "aroll-main" : `broll-${(idx % 4) + 1}`,
+            assetKind: idx % 2 === 0 ? ("talking_head" as const) : ("broll_video" as const),
+            startMs,
+            endMs: startMs + 1001,
+            sourceInMs: 0,
+            sourceOutMs: 1001,
+            scale: 1.0,
+          };
+        });
+        const gappedMp4 = join(dir, "gapped_9ms.mp4");
+        renderPlanToMp4(
+          {
+            timeline: {
+              style: "calm_steady",
+              totalDurationMs: 12_111,
+              clips: gappedClips,
+              captions: [{ ...baseCap, endMs: 12_000 }],
+            },
+            mediaTargets,
+          },
+          gappedMp4,
+        );
+        const measurer = createFfmpegVideoMeasurer();
+        const gappedMeasure = await measurer(gappedMp4, { evidence: false });
+        expect(gappedMeasure.picture?.frames).toBe(363);
+        expect(gappedMeasure.durationMs).toBeGreaterThanOrEqual(12_066);
+
+        const repoRoot = join(import.meta.dir, "../../..");
+        const dummyJson = join(dir, "ref.json");
+        Bun.write(dummyJson, "{}");
+        for (const cliArgs of [
+          ["bun", "packages/engine/eval/sony-qa.ts", "--media", "--local-review", ""],
+          ["bun", "packages/engine/eval/sony-qa.ts", "--local-review", join(dir, "missing.mp4")],
+          ["bun", "packages/engine/eval/sony-qa.ts", "--media", "--local-ref", ""],
+          ["bun", "packages/engine/eval/sony-qa.ts", "--media", "--local-ref", dummyJson],
+        ]) {
+          const run = Bun.spawnSync(cliArgs, { cwd: repoRoot, stdout: "pipe", stderr: "pipe" });
+          expect(run.exitCode).not.toBe(0);
+        }
+
+        // broll-0 renders cleanly without uBias crash.
+        const broll0Mp4 = join(dir, "broll0.mp4");
+        renderPlanToMp4(
+          {
+            timeline: {
+              style: "calm_steady",
+              totalDurationMs: 1200,
+              clips: [
+                {
+                  ...baseClip,
+                  track: "broll",
+                  assetId: "broll-0",
+                  assetKind: "broll_video",
+                  endMs: 1200,
+                  sourceOutMs: 1200,
+                },
+              ],
+              captions: [{ ...baseCap, endMs: 1200 }],
+            },
+            mediaTargets,
+          },
+          broll0Mp4,
+        );
+        const broll0Measure = await measurer(broll0Mp4, { evidence: false });
+        expect(broll0Measure.picture?.frames).toBe(36);
+
+        // 200-clip valid plan renders cleanly via -filter_complex_script without E2BIG.
+        const twoHundredClips = Array.from({ length: 200 }, (_, idx) => ({
+          id: `m-${idx}`,
+          track: idx % 2 === 0 ? ("aroll" as const) : ("broll" as const),
+          assetId: idx % 2 === 0 ? "aroll-main" : `broll-${idx % 5}`,
+          assetKind: idx % 2 === 0 ? ("talking_head" as const) : ("broll_video" as const),
+          startMs: idx * 100,
+          endMs: (idx + 1) * 100,
+          sourceInMs: 0,
+          sourceOutMs: 100,
+          scale: 1.0,
+        }));
+        const twoHundredMp4 = join(dir, "clips_200.mp4");
+        renderPlanToMp4(
+          {
+            timeline: {
+              style: "calm_steady",
+              totalDurationMs: 20_000,
+              clips: twoHundredClips,
+              captions: [{ ...baseCap, endMs: 12_000 }],
+            },
+            mediaTargets,
+          },
+          twoHundredMp4,
+        );
+        const twoHundredMeasure = await measurer(twoHundredMp4, { evidence: false });
+        expect(twoHundredMeasure.picture?.frames).toBe(600);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
       }
-
-      // broll-0 renders cleanly without uBias crash.
-      const broll0Mp4 = join(dir, "broll0.mp4");
-      renderPlanToMp4(
-        {
-          timeline: {
-            style: "calm_steady",
-            totalDurationMs: 1200,
-            clips: [
-              {
-                ...baseClip,
-                track: "broll",
-                assetId: "broll-0",
-                assetKind: "broll_video",
-                endMs: 1200,
-                sourceOutMs: 1200,
-              },
-            ],
-            captions: [{ ...baseCap, endMs: 1200 }],
-          },
-          mediaTargets,
-        },
-        broll0Mp4,
-      );
-      const broll0Measure = await measurer(broll0Mp4, { evidence: false });
-      expect(broll0Measure.picture?.frames).toBe(36);
-
-      // 200-clip valid plan renders cleanly via -filter_complex_script without E2BIG.
-      const twoHundredClips = Array.from({ length: 200 }, (_, idx) => ({
-        id: `m-${idx}`,
-        track: idx % 2 === 0 ? ("aroll" as const) : ("broll" as const),
-        assetId: idx % 2 === 0 ? "aroll-main" : `broll-${idx % 5}`,
-        assetKind: idx % 2 === 0 ? ("talking_head" as const) : ("broll_video" as const),
-        startMs: idx * 100,
-        endMs: (idx + 1) * 100,
-        sourceInMs: 0,
-        sourceOutMs: 100,
-        scale: 1.0,
-      }));
-      const twoHundredMp4 = join(dir, "clips_200.mp4");
-      renderPlanToMp4(
-        {
-          timeline: {
-            style: "calm_steady",
-            totalDurationMs: 20_000,
-            clips: twoHundredClips,
-            captions: [{ ...baseCap, endMs: 12_000 }],
-          },
-          mediaTargets,
-        },
-        twoHundredMp4,
-      );
-      const twoHundredMeasure = await measurer(twoHundredMp4, { evidence: false });
-      expect(twoHundredMeasure.picture?.frames).toBe(600);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }, 120_000);
+    },
+    120_000,
+  );
 });

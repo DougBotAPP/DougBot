@@ -1,13 +1,13 @@
 import type { ComponentType } from "react";
 import { Platform, type ViewProps } from "react-native";
+import type { ConvoShape } from "../ListRow";
 
 export interface NativeChatRowProps extends ViewProps {
+  /** How the row is laid, `ListRow`'s `convo`. */
+  shape: ConvoShape;
   title: string;
   titleColor: number;
   unread: boolean;
-  roleText?: string | null;
-  roleColor?: number;
-  roleBgColor?: number;
   timeText?: string | null;
   timeColor?: number;
   pinned?: boolean;
@@ -47,8 +47,7 @@ export interface NativeChatRowProps extends ViewProps {
   presenceRingColor?: number;
   presenceInset?: number;
   presenceTopCorner?: boolean;
-  divider?: boolean;
-  dividerColor?: number;
+  trackColor?: number;
   rippleColor?: number;
   isLight?: boolean;
   convoTextScale?: number;

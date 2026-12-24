@@ -347,3 +347,22 @@ schedule, so such builds stay in people's hands for days.
   `apps/server/src/routes/app/context.ts`, read by the messages and voice routes) with or without the panel's
   `fromBrowser` and `tabLink`; without a `tabLink` the run acts in the person's panel whose tab is in front
   (`tabLinkOf`).
+
+## Addendum 2026-12-22: the agent hears the page
+
+Asked in the panel, beside WhatsApp Web, to listen to six voice messages and sum them up, the agent found the six play
+buttons, had no tool that hears, and offered to forward the messages to another number. The server already turns
+recordings into words (ADR 0100); what was missing was the recording.
+
+- **`person_browser_listen {targets}`** takes the numbers of play buttons or of `audio` elements (now in the page's
+  text), up to 12, and answers with the words of each, in order, as outside data. It is offered only while a speech
+  engine hears for the workspace. The recording passes through and is not kept.
+- **The panel's `listen` op brings one sound** (`listen` in `apps/extension/src/tab-driver.ts`, the page's side in
+  `sound-scripts.ts`). A messenger's player is an `Audio` that never enters the document, so the panel clicks the play
+  button and, for that moment, `HTMLMediaElement.prototype.play` in the page's own world keeps the address instead of
+  playing it. The bytes are read from there. A sound on another site's server that the page may not read is asked by
+  the extension, over https and without cookies.
+- **Nothing plays.** The person hears nothing, and no `playing` event fires, which is what WhatsApp Web marks a message
+  as listened to by (read in its own code, `WAWebPttAudioPlaybackController`). The sender isn't told.
+- Not heard: a recording past 2.8 MB (about 15 minutes of a voice message), and sound a page streams in pieces
+  (Media Source).

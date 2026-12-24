@@ -1,3 +1,4 @@
+import type * as AppApi from "@dougbot/ui/app-api";
 /**
  * How much of what agents sent to their models came from the provider's prompt cache, for the usage screens
  * (Configurações › Uso, an agent's Uso, people's usage). Read from `usage_records` as it is: `input_tokens` already
@@ -12,16 +13,7 @@ export interface PromptTokens {
   cacheWrite: number;
 }
 
-export interface PromptCacheStats {
-  /** Fresh input tokens, outside the cache. */
-  inputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  /** `inputTokens + cacheReadTokens + cacheWriteTokens`. */
-  totalPromptTokens: number;
-  /** `cacheReadTokens / totalPromptTokens`, 0–1; null with no prompt tokens at all. */
-  cacheHitRate: number | null;
-}
+export type PromptCacheStats = AppApi.PromptCache;
 
 const count = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0);
 

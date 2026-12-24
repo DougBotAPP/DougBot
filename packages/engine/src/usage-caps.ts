@@ -14,7 +14,7 @@ import { actingFor } from "./audit-chain";
  */
 
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, gte, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, gte, inArray, isNull, lt, schema, sql } from "@dougbot/db";
 import { z } from "zod";
 import { getAgent } from "./agents";
 import { recordAudit } from "./audit";
@@ -418,21 +418,25 @@ export async function orgUsageCaps(db: Executor, orgId: string): Promise<UsageCa
 
 /** Aggregates today's & this month's UTC usage across `usage_records` for the org and every agent in one query. */
 export async function orgUsageCapTotals(db: Executor, orgId: string, now = new Date()): Promise<OrgUsageCapTotals> {
-  const dayStartIso = dayStartUtc(now).toISOString();
-  const monthStart = monthStartUtc(now);
+  // A read begun before midnight can already see calls recorded after the reset.
+  const today = and(
+    gte(usageRecords.createdAt, dayStartUtc(now)),
+    lt(usageRecords.createdAt, capPeriodEnd("day", now)),
+  );
   const rows = await db
     .select({
       agentId: usageRecords.agentId,
-      dayNano: sql<string>`coalesce(sum(case when ${usageRecords.createdAt} >= ${dayStartIso}::timestamptz then ${usageRecords.costNanoUsd} else 0 end), 0)`,
+      dayNano: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}) filter (where ${today}), 0)`,
       monthNano: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
-      dayTokens: sql<string>`coalesce(sum(case when ${usageRecords.createdAt} >= ${dayStartIso}::timestamptz then ${usageRecords.inputTokens} + ${usageRecords.outputTokens} else 0 end), 0)`,
+      dayTokens: sql<string>`coalesce(sum(${usageRecords.inputTokens} + ${usageRecords.outputTokens}) filter (where ${today}), 0)`,
       monthTokens: sql<string>`coalesce(sum(${usageRecords.inputTokens} + ${usageRecords.outputTokens}), 0)`,
     })
     .from(usageRecords)
     .where(
       and(
         eq(usageRecords.orgId, orgId),
-        gte(usageRecords.createdAt, monthStart),
+        gte(usageRecords.createdAt, monthStartUtc(now)),
+        lt(usageRecords.createdAt, capPeriodEnd("month", now)),
         sql`${usageRecords.provider} <> ${WEB_USAGE_PROVIDER}`,
       ),
     )
