@@ -107,6 +107,10 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+/* Marks are inline parts of one sentence, not separate rows of the MediaRow column. */
+.search-hit .ac-mediarow__body {
+  display: block;
+}
 .search-hit:not(.ac-mediarow) {
   display: flex;
   align-items: flex-start;

@@ -592,6 +592,16 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
   }
 }
 
+/* Leave the file type readable beside the author, age and selection controls on small phones. */
+@media (max-width: 390px) {
+  .drive-row__name {
+    gap: var(--space-2);
+  }
+  .drive-row__name > .drive-pv--sm {
+    width: var(--control-h-md);
+  }
+}
+
 /* ---------- Folders (docs/adr/doug-0036-drive-folders.md) ----------
  * The way down to the folder open, the folders in it as cards with a folder's tab (below),
  * each a drop target for files dragged onto it, and a draft's quiet mark. */
