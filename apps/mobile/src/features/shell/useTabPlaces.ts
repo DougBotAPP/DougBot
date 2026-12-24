@@ -1,4 +1,5 @@
 import { reviewFeedRows, useVideoReviews } from "@dougbot/client";
+import { projectManagementOff } from "@dougbot/client/lib/sidebar-items";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { useTranslation } from "react-i18next";
 import { usePortalOn, useToSchedule } from "@/features/portal/hooks";
@@ -18,10 +19,12 @@ export function useTabPlaces(): ResolvedPlace[] {
   const unread = useUnreadConversations() + useUnreadThreads();
   const toSchedule = useToSchedule().items.length;
   const id = useMeId();
-  const reviews = useVideoReviews(useOrg().orgId).data;
+  const { orgId, org } = useOrg();
+  const reviews = useVideoReviews(orgId).data;
   const toReview = id ? reviewFeedRows(reviews ?? [], id, "all", false).length : 0;
   const portalOn = usePortalOn();
-  return resolvedPlaces(t, { chats: unread, portal: toSchedule, review: toReview, tools: 0 }, portalOn);
+  const counts = { chats: unread, portal: toSchedule, review: toReview, tools: 0 };
+  return resolvedPlaces(t, counts, portalOn, projectManagementOff(org));
 }
 
 /**

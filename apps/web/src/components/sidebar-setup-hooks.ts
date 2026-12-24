@@ -1,6 +1,6 @@
 import type { SidebarItem } from "@dougbot/client";
 import { useAuthConfig, usePortalOverview } from "@dougbot/client";
-import { portalHere } from "@dougbot/client/lib/sidebar-items";
+import { portalHere, projectManagementOff } from "@dougbot/client/lib/sidebar-items";
 import type { IconName } from "@dougbot/ui";
 import { useOrgIfAny } from "./org-context";
 
@@ -27,6 +27,9 @@ export const TOOL_PAIR: readonly SidebarItem[] = ["waiting", "portal"];
 
 /** Whether the workspace has a portal, as every one does on a server that has it (`portalHere`). */
 export const usePortalOn = () => portalHere(useOrgIfAny()?.org, useAuthConfig().data?.approvalPortal);
+
+/** Whether this workspace turned Gestão de projetos off: its place leaves the menus (`projectManagementOff`). */
+export const useProjectManagementOff = () => projectManagementOff(useOrgIfAny()?.org);
 
 /**
  * A team with no client of the portal (its groups are #general and its HQs: a new workspace) shows its Time before its

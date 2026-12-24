@@ -1362,6 +1362,18 @@
     "downloaded": "File disimpan",
     "downloadedAndroid": "Disimpan ke Download",
     "downloadFailed": "File tidak dapat diunduh.",
+    "notKept": "Tidak bisa menyimpannya langsung ke ponsel",
+    "notKeptSub": "Pilih tempat menyimpan berkas.",
+    "downloadProblem": {
+      "signIn": "Kamu tidak punya akses lagi. Masuk lagi atau minta akses.",
+      "gone": "Berkasnya sudah tidak ada di server.",
+      "server": "Server tidak bisa mengirimnya. Coba lagi sebentar lagi.",
+      "slow": "Server terlalu lama menjawab. Coba lagi.",
+      "offline": "Koneksi terputus. Periksa internet lalu coba lagi.",
+      "space": "Penyimpanan ponsel penuh.",
+      "sheetOpen": "Ponsel masih membagikan berkas lain. Tutup dulu lalu coba lagi.",
+      "unknown": "Ponsel menjawab: {{detail}}"
+    },
     "pageOf": "Halaman {{index}} dari {{count}}",
     "savePhotos": "Simpan ke Foto",
     "drive": "Lihat di File",

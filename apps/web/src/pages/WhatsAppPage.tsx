@@ -104,7 +104,7 @@ import { ConnectDialog, NewChatDialog, NumberDialog } from "@/components/whatsap
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import { WhatsAppVoice } from "@/components/whatsapp/WhatsAppVoice";
 import { useWhatsAppError } from "@/components/whatsapp/whatsapp-errors";
-import { showPhone, useWords, type WhatsAppWords } from "@/components/whatsapp/words";
+import { chatTitle, preview, showPhone, useWords, type WhatsAppWords } from "@/components/whatsapp/words";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePageVisible } from "@/hooks/useWindowActive";
 import { copyText } from "@/lib/context-menu";
@@ -112,14 +112,6 @@ import { holdOnScreen } from "@/lib/island";
 import { useToast } from "@/lib/toast";
 import { voiceLabels } from "@/lib/voice-labels";
 import "./whatsapp.css";
-
-/** What a conversation is called: the name WhatsApp told, else its number, else what kind it is. */
-const chatTitle = (chat: WhatsAppChat, w: WhatsAppWords) =>
-  chat.name || showPhone(chat.phone) || (chat.group ? w.group : w.unknown);
-
-/** A message's words for the list: its text, or its kind's name when it has none. */
-const preview = (kind: string, text: string, w: WhatsAppWords) =>
-  text || (kind in w.kind ? w.kind[kind as keyof WhatsAppWords["kind"]] : kind === "text" ? "" : w.kind.other);
 
 const KIND_ICONS = {
   image: "image",

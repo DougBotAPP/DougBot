@@ -2635,6 +2635,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         ...mediaSettings(state),
         mode: personalOrg(orgId) ? "personal" : "team",
         hiddenTools: state.me?.organizations.find((o) => o.id === orgId)?.hiddenTools ?? [],
+        projectManagement: state.me?.organizations.find((o) => o.id === orgId)?.projectManagement ?? true,
         // Money: admins only, like the backend.
         ...(seesCost() ? { defaultAgentBudgetUsd: state.defaultAgentBudgetUsd ?? 50 } : {}),
       }),
@@ -2726,6 +2727,16 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             organizations: state.me.organizations.map((o) => (o.id === orgId ? { ...o, hiddenTools: nextHidden } : o)),
           };
         }
+        if (input.projectManagement !== undefined && state.me) {
+          const { projectManagement } = input;
+          state.me = {
+            ...state.me,
+            // The server's rule: with Gestão off the workspace has no portal.
+            organizations: state.me.organizations.map((o) =>
+              o.id === orgId ? { ...o, projectManagement, portal: projectManagement } : o,
+            ),
+          };
+        }
         if (input.context !== undefined) state.context = input.context;
         if (input.defaultCredentialId !== undefined) state.defaultCredentialId = input.defaultCredentialId;
         if (input.defaultAgentBudgetUsd !== undefined) state.defaultAgentBudgetUsd = input.defaultAgentBudgetUsd;
@@ -2766,6 +2777,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           ...mediaSettings(state),
           mode: personalOrg(orgId) ? "personal" : "team",
           hiddenTools: state.me?.organizations.find((o) => o.id === orgId)?.hiddenTools ?? [],
+          projectManagement: state.me?.organizations.find((o) => o.id === orgId)?.projectManagement ?? true,
           // As the server's answer: the same settings a read gives, money included for who sees it.
           ...(seesCost() ? { defaultAgentBudgetUsd: state.defaultAgentBudgetUsd ?? 50 } : {}),
         };

@@ -144,6 +144,8 @@ export interface Membership {
   mode?: WorkspaceMode;
   /** The sidebar's tools an admin took out of the workspace for everyone (listMemberships). */
   hiddenTools?: WorkspaceTool[];
+  /** The workspace has Gestão de projetos on (listMemberships, docs/adr/doug-0228-project-management-switch.md). */
+  projectManagement?: boolean;
 }
 
 /** What opens when the app starts in a workspace (ADR 0108), the person's own. */
@@ -215,6 +217,7 @@ export async function listMemberships(
       chatPrefs: organizationMembers.chatPrefs,
       mode: schema.organizationSettings.mode,
       hiddenTools: schema.organizationSettings.hiddenTools,
+      projectManagement: schema.organizationSettings.projectManagement,
       ...ROLE_COLUMNS,
     })
     .from(organizationMembers)
@@ -223,9 +226,10 @@ export async function listMemberships(
     .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.orgId, organizations.id))
     .where(and(eq(organizationMembers.userId, userId), accountInUse))
     .orderBy(...sort);
-  return rows.map(({ startPage, startChannelId, chatPrefs, mode, hiddenTools, ...row }) => ({
+  return rows.map(({ startPage, startChannelId, chatPrefs, mode, hiddenTools, projectManagement, ...row }) => ({
     ...withPermissions(row),
     hiddenTools: hiddenToolsOf(hiddenTools),
+    projectManagement: projectManagement ?? true,
     chatPrefs: chatPrefsOf(chatPrefs),
     mode: isWorkspaceMode(mode) ? mode : "team",
     start: { page: startPage, channelId: startPage === "channel" ? startChannelId : null },
@@ -330,7 +334,13 @@ export async function createOrganization(
   db: Database,
   userId: string,
   input: { name: string; context?: string; mode?: WorkspaceMode },
-  options: { holdForPayment?: boolean; needsAllowance?: boolean; onboarding?: boolean } = {},
+  options: {
+    holdForPayment?: boolean;
+    needsAllowance?: boolean;
+    onboarding?: boolean;
+    /** False: it starts with Gestão off (`DOUG_PROJECT_MANAGEMENT`, docs/adr/doug-0228-project-management-switch.md). */
+    projectManagement?: boolean;
+  } = {},
 ) {
   if (input.mode !== undefined && !isWorkspaceMode(input.mode))
     throw new ValidationError(`mode must be one of ${WORKSPACE_MODES.join(", ")}`);
@@ -381,8 +391,12 @@ export async function createOrganization(
     await recordFirstWorkspace(tx, userId, organization.id);
     await tx.insert(organizationMembers).values({ orgId: organization.id, userId, role: "owner" });
     // A personal workspace (ADR 0159) is one from the start: its first screens are already shaped for one person.
-    if (input.mode === "personal")
-      await tx.insert(schema.organizationSettings).values({ orgId: organization.id, mode: "personal" });
+    const settings = {
+      ...(input.mode === "personal" ? { mode: input.mode } : {}),
+      ...(options.projectManagement === false ? { projectManagement: false } : {}),
+    };
+    if (Object.keys(settings).length > 0)
+      await tx.insert(schema.organizationSettings).values({ orgId: organization.id, ...settings });
     await createDefaultRoles(tx, organization.id);
     await assignHandle(tx, organization.id, userId);
     // The team's right hand comes with the workspace (ADR 0137), after the owner's handle so `@lodi` stays theirs if

@@ -1485,6 +1485,9 @@ function Chat({
     setQuote(m);
     setReplyAt(Date.now());
   }, []);
+  // "Citar trecho": the passages for the field, once each (`ComposerProps.quote`).
+  const [passages, setPassages] = useState<{ passages: string[]; at: number } | null>(null);
+  const onPassage = useCallback((picked: string[]) => setPassages({ passages: picked, at: Date.now() }), []);
   // The open offer (an agent's options nobody answered yet, `openPickOf`): "Usar a 1ª" answers it with the pick, as a
   // reply to it; "Mudar algo" puts it in the field as the message being answered. Through a ref: the rows keep the
   // same value while the conversation streams.
@@ -2319,9 +2322,10 @@ function Chat({
       onMission: (goal, rootId) => openNewMission(goal, rootId),
       onRemind: controls.agentActions ? (message) => openRemind({ message }) : undefined,
       onReply: canReply ? onReply : undefined,
+      onPassage: canReply ? onPassage : undefined,
       onRetake: canReply ? retakeOf(m) : undefined,
     }),
-    [canMission, controls.agentActions, isThread, linkThreads, canReply, onReply],
+    [canMission, controls.agentActions, isThread, linkThreads, canReply, onReply, onPassage],
   );
   // The app's own sheet only where the platform has no menu of its own: on iOS a hold is the system's.
   const sheetMenu = useCallback((m: Message) => sheet.open(<MessageActions {...menuOf(m)} />), [sheet, menuOf]);
@@ -4510,6 +4514,7 @@ function Chat({
                             insertMention={insertRef}
                             prefill={prefill ?? captionBack}
                             focusAt={replyAt}
+                            quote={passages}
                             banner={composerBanner}
                             sendEmpty={pending.length > 0}
                             {...(canAttach ? { onLongAsFile: longFromField } : {})}

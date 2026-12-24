@@ -219,7 +219,7 @@ export function WorkspaceApprovalsRow() {
   const level = (set.isPending ? set.variables?.level : undefined) ?? settings.data?.approvalsLevel ?? "risky";
   const own = ownApprovalsCount(agents);
   return (
-    <div className="settings-row ac-actrow">
+    <div className="settings-row ac-actrow" data-setting="approvals-level">
       <div className="settings-row__text ac-actrow__text">
         <span className="ac-hintline">
           <span className="settings-row__label">{title}</span>

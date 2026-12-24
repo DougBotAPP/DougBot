@@ -7,8 +7,56 @@
     "shell.moreWhat.calendarPersonal": {
       "value": "Your day: tasks and appointments"
     },
+    "shell.sidebarSetup.look": {
+      "value": "Look"
+    },
+    "shell.sidebarSetup.looks.icons": {
+      "value": "Icons only"
+    },
+    "shell.sidebarSetup.looks.names": {
+      "value": "Icons with names"
+    },
+    "shell.sidebarSetup.side": {
+      "value": "Position"
+    },
+    "shell.sidebarSetup.sides.right": {
+      "value": "Right"
+    },
+    "shell.sidebarSetup.sides.left": {
+      "value": "Left"
+    },
+    "shell.sidebarSetup.whatsapp": {
+      "value": "WhatsApp in conversations"
+    },
+    "shell.sidebarSetup.whatsappHint": {
+      "value": "Each number you answer gets a section, and its unread conversations count in Unread"
+    },
     "shell.calendar": {
       "value": "Agenda"
+    },
+    "channel.passage.title": {
+      "value": "Quote a passage"
+    },
+    "channel.passage.hint": {
+      "value": "Tap what you want to quote"
+    },
+    "channel.passage.selected": {
+      "value": "Selected text"
+    },
+    "channel.passage.quote": {
+      "value": "Quote"
+    },
+    "channel.passage.remove": {
+      "value": "Remove quote: {{text}}"
+    },
+    "channel.passage.removeShort": {
+      "value": "Remove quote"
+    },
+    "lab.whatsapp.all": {
+      "value": "See all WhatsApp conversations"
+    },
+    "lab.whatsapp.hide": {
+      "value": "Hide WhatsApp from conversations"
     },
     "places.tiles.calendar": {
       "value": "Agenda"
@@ -36,6 +84,33 @@
     },
     "openOnPhone.stepApp": {
       "value": "Install the DougBot app on your phone."
+    },
+    "projectManagement.title": {
+      "value": "Project management"
+    },
+    "projectManagement.help": {
+      "value": "Turned off, it leaves the menu, the agents stop using it and the clients' links stop opening, and everything comes back when you turn it on."
+    },
+    "projectManagement.switch": {
+      "value": "Clients, pieces and the client Portal"
+    },
+    "projectManagement.failed": {
+      "value": "Couldn't save. Try again."
+    },
+    "projectManagement.offTitle": {
+      "value": "Project management is off here"
+    },
+    "projectManagement.offText": {
+      "value": "Nothing was deleted. Turn it on in Settings and everything is where it was."
+    },
+    "projectManagement.offViewer": {
+      "value": "Whoever looks after this workspace's settings can turn it on."
+    },
+    "projectManagement.openSettings": {
+      "value": "Open Settings"
+    },
+    "agentActions.routineFields.agent": {
+      "value": "the agent that does it"
     },
     "agentPage.work.steps.menuOpen": {
       "value": "Open DougBot"
@@ -261,6 +336,9 @@
     },
     "errors.approval.pointChanged": {
       "value": "The target changed or expired. Ask the agent to point again."
+    },
+    "errors.routine.actionOnCard": {
+      "value": "This is approved on the first send's card, not in the settings of the recurring task."
     },
     "agenda.view": {
       "value": "What to show"
@@ -690,6 +768,351 @@
     },
     "proactivity.stats.snoozed": {
       "value": "Snoozed"
+    },
+    "settingsFinder.label": {
+      "value": "Search settings"
+    },
+    "settingsFinder.results": {
+      "value": "Settings found"
+    },
+    "settingsFinder.count": {
+      "value": {
+        "one": "{{count}} setting found",
+        "other": "{{count}} settings found"
+      }
+    },
+    "settingsFinder.empty": {
+      "value": "No settings found for “{{query}}”"
+    },
+    "settingsFinder.tools": {
+      "value": "Tools in the sidebar"
+    },
+    "settingsFinder.terms.start": {
+      "value": "preferences basics home"
+    },
+    "settingsFinder.terms.developer": {
+      "value": "technical advanced tech developer"
+    },
+    "settingsFinder.terms.account": {
+      "value": "profile me my name photo personal user"
+    },
+    "settingsFinder.terms.notifications": {
+      "value": "alerts notices push phone sound mute silence"
+    },
+    "settingsFinder.terms.proactivity": {
+      "value": "initiative initiate interrupt"
+    },
+    "settingsFinder.terms.download": {
+      "value": "install app mac windows iphone android phone computer"
+    },
+    "settingsFinder.terms.approvals": {
+      "value": "approve authorization delegate vacation away cover"
+    },
+    "settingsFinder.terms.apps": {
+      "value": "Claude cursor chatgpt Codex token mcp"
+    },
+    "settingsFinder.terms.support": {
+      "value": "help contact talk assistance"
+    },
+    "settingsFinder.terms.general": {
+      "value": "company business workspace name logo"
+    },
+    "settingsFinder.terms.media": {
+      "value": "gif gifs giphy stickers meme"
+    },
+    "settingsFinder.terms.voice": {
+      "value": "audio speech call phone microphone"
+    },
+    "settingsFinder.terms.members": {
+      "value": "people team colleagues users remove member"
+    },
+    "settingsFinder.terms.invites": {
+      "value": "invite invitation link add people join"
+    },
+    "settingsFinder.terms.roles": {
+      "value": "permission permissions role access admin administrator"
+    },
+    "settingsFinder.terms.governance": {
+      "value": "rules security limits compliance guardrails"
+    },
+    "settingsFinder.terms.usage": {
+      "value": "spend spending cost expenses consumption credits balance tokens budget plan subscription ai model"
+    },
+    "settingsFinder.terms.billing": {
+      "value": "invoice payment card subscription price plan pay"
+    },
+    "settingsFinder.terms.connectors": {
+      "value": "integration integrations gmail google drive calendar slack notion github connect email mcp"
+    },
+    "settingsFinder.terms.integrations": {
+      "value": "bot webhook api"
+    },
+    "settingsFinder.terms.skills": {
+      "value": "skill skills library abilities install"
+    },
+    "settingsFinder.terms.vault": {
+      "value": "password passwords login keys credentials safe secrets"
+    },
+    "settingsFinder.terms.access": {
+      "value": "permission permissions tools agents level"
+    },
+    "settingsFinder.terms.portal": {
+      "value": "clients approve posts link"
+    },
+    "settingsFinder.terms.devices": {
+      "value": "computer computers machine mac windows server vps phone pair connect"
+    },
+    "settingsFinder.terms.mcps": {
+      "value": "mcp cli server Claude Codex terminal"
+    },
+    "settingsFinder.terms.storage": {
+      "value": "files disk space bucket s3 r2 cloud"
+    },
+    "settingsFinder.terms.import": {
+      "value": "export migrate backup bring move download data"
+    },
+    "settingsFinder.terms.audit": {
+      "value": "log logs history record who did"
+    },
+    "settingsFinder.terms.companies": {
+      "value": "requests leads contacts"
+    },
+    "settingsFinder.terms.about": {
+      "value": "version license update source code legal"
+    },
+    "settingsFinder.terms.simpleMode": {
+      "value": "light effects animation visual"
+    },
+    "settingsFinder.terms.palette": {
+      "value": "color colors background"
+    },
+    "settingsFinder.terms.accent": {
+      "value": "color highlight accent"
+    },
+    "settingsFinder.terms.brand": {
+      "value": "brand colors tone identity"
+    },
+    "settingsFinder.terms.devMode": {
+      "value": "developer advanced options technical webhooks logs mcp"
+    },
+    "settingsFinder.terms.logo": {
+      "value": "image picture icon company"
+    },
+    "settingsFinder.terms.orgName": {
+      "value": "company name rename"
+    },
+    "settingsFinder.terms.orgTimezone": {
+      "value": "time zone hour clock schedule"
+    },
+    "settingsFinder.terms.actionCheck": {
+      "value": "repeat duplicate twice"
+    },
+    "settingsFinder.terms.approvalsLevel": {
+      "value": "approve approvals authorization permission ask before level never"
+    },
+    "settingsFinder.terms.orgMode": {
+      "value": "personal team"
+    },
+    "settingsFinder.terms.context": {
+      "value": "about company description business knowledge"
+    },
+    "settingsFinder.terms.commonInstructions": {
+      "value": "rules prompt everyone all agents"
+    },
+    "settingsFinder.terms.instinct": {
+      "value": "autonomy alone purchase buy limit"
+    },
+    "settingsFinder.terms.memoryReview": {
+      "value": "learn learning remember"
+    },
+    "settingsFinder.terms.channelLead": {
+      "value": "answer channel first"
+    },
+    "settingsFinder.terms.tools": {
+      "value": "hide menu sidebar"
+    },
+    "settingsFinder.terms.projectManagement": {
+      "value": "clients pieces portal agency turn off hide"
+    },
+    "settingsFinder.terms.teamMemory": {
+      "value": "remember rules facts knowledge"
+    },
+    "settingsFinder.terms.separateOperation": {
+      "value": "isolate client data share"
+    },
+    "settingsFinder.terms.telemetry": {
+      "value": "privacy anonymous telemetry statistics data"
+    },
+    "settingsFinder.terms.deleteOrg": {
+      "value": "delete remove close cancel workspace"
+    },
+    "settingsFinder.terms.profile": {
+      "value": "photo picture avatar name"
+    },
+    "settingsFinder.terms.email": {
+      "value": "mail address login"
+    },
+    "settingsFinder.terms.timezone": {
+      "value": "time hour clock"
+    },
+    "settingsFinder.terms.activity": {
+      "value": "steps details technical"
+    },
+    "settingsFinder.terms.agentStyle": {
+      "value": "simple technical language tone"
+    },
+    "settingsFinder.terms.startPage": {
+      "value": "home first screen open"
+    },
+    "settingsFinder.terms.phone": {
+      "value": "phone iphone android qr pair"
+    },
+    "settingsFinder.terms.password": {
+      "value": "password sign in login security"
+    },
+    "settingsFinder.terms.theme": {
+      "value": "dark light night mode appearance color"
+    },
+    "settingsFinder.terms.appIcon": {
+      "value": "logo picture"
+    },
+    "settingsFinder.terms.language": {
+      "value": "translation english portuguese spanish idiom"
+    },
+    "settingsFinder.terms.sounds": {
+      "value": "audio noise mute ring volume"
+    },
+    "settingsFinder.terms.menuLook": {
+      "value": "right click context"
+    },
+    "settingsFinder.terms.fullMessages": {
+      "value": "see more fold whole"
+    },
+    "settingsFinder.terms.textSize": {
+      "value": "font letter bigger smaller zoom accessibility"
+    },
+    "settingsFinder.terms.openAt": {
+      "value": "last unread"
+    },
+    "settingsFinder.terms.legal": {
+      "value": "terms privacy policy"
+    },
+    "settingsFinder.terms.deleteAccount": {
+      "value": "delete remove close cancel reset start over"
+    },
+    "settingsFinder.terms.noticeWhere": {
+      "value": "phone browser email push desktop"
+    },
+    "settingsFinder.terms.noticeWhat": {
+      "value": "mentions tasks replies reactions turn off mute"
+    },
+    "settingsFinder.terms.proactivityOn": {
+      "value": "turn off stop"
+    },
+    "settingsFinder.terms.proactivityTopics": {
+      "value": "topics subject"
+    },
+    "settingsFinder.terms.proactivityAlerts": {
+      "value": "quiet hours time night urgent do not disturb"
+    },
+    "settingsFinder.terms.proactivitySources": {
+      "value": "calendar email"
+    },
+    "settingsFinder.terms.cover": {
+      "value": "delegate vacation away replacement"
+    },
+    "settingsFinder.terms.tokens": {
+      "value": "token api key"
+    },
+    "settingsFinder.terms.gifs": {
+      "value": "giphy image meme"
+    },
+    "settingsFinder.terms.gifRating": {
+      "value": "adult filter"
+    },
+    "settingsFinder.terms.stickers": {
+      "value": "sticker emoji"
+    },
+    "settingsFinder.terms.agentMedia": {
+      "value": "gif sticker alone"
+    },
+    "settingsFinder.terms.liveVoice": {
+      "value": "call talk voice gpt OpenAI"
+    },
+    "settingsFinder.terms.phoneLine": {
+      "value": "phone number telephone dial twilio"
+    },
+    "settingsFinder.terms.voiceMessages": {
+      "value": "audio record transcribe"
+    },
+    "settingsFinder.terms.pause": {
+      "value": "stop emergency turn off kill"
+    },
+    "settingsFinder.terms.aiSources": {
+      "value": "paid free subscription api block"
+    },
+    "settingsFinder.terms.dlp": {
+      "value": "personal data cpf card leak privacy mask gdpr"
+    },
+    "settingsFinder.terms.mandatory": {
+      "value": "approve authorization always ask"
+    },
+    "settingsFinder.terms.domains": {
+      "value": "site website block allow url"
+    },
+    "settingsFinder.terms.outbound": {
+      "value": "email whatsapp recipient send"
+    },
+    "settingsFinder.terms.agentApprovals": {
+      "value": "level pause approve ask"
+    },
+    "settingsFinder.terms.alwaysRules": {
+      "value": "always approve allowed"
+    },
+    "settingsFinder.terms.isolation": {
+      "value": "separate container"
+    },
+    "settingsFinder.terms.dataCatalog": {
+      "value": "data classification lgpd retention"
+    },
+    "settingsFinder.terms.evidence": {
+      "value": "iso 42001 report export"
+    },
+    "settingsFinder.terms.plans": {
+      "value": "Claude chatgpt Gemini Codex account subscription connect ai key"
+    },
+    "settingsFinder.terms.slots": {
+      "value": "reserve backup order second account"
+    },
+    "settingsFinder.terms.usageCaps": {
+      "value": "spend spending limit maximum ceiling cost budget"
+    },
+    "settingsFinder.terms.keys": {
+      "value": "api key OpenAI Anthropic OpenRouter Gemini token"
+    },
+    "settingsFinder.terms.houseAi": {
+      "value": "reserve backup credits"
+    },
+    "settingsFinder.terms.fixedIp": {
+      "value": "ip proxy brazil address"
+    },
+    "settingsFinder.terms.spend": {
+      "value": "spend cost money dollars expenses"
+    },
+    "settingsFinder.terms.defaultBudget": {
+      "value": "limit month spend cost"
+    },
+    "settingsFinder.terms.routing": {
+      "value": "jev router who answers"
+    },
+    "settingsFinder.terms.mcpServers": {
+      "value": "server address"
+    },
+    "settingsFinder.terms.importIn": {
+      "value": "bring migrate chatgpt Claude"
+    },
+    "settingsFinder.terms.exportOut": {
+      "value": "backup download copy data"
     },
     "connectAi.chat.told": null,
     "agentPage.work.brain.accountWho": null

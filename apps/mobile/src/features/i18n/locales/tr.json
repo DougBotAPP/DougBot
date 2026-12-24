@@ -1452,6 +1452,18 @@
     "downloaded": "Dosya kaydedildi",
     "downloadedAndroid": "İndirilenler klasörüne kaydedildi",
     "downloadFailed": "Dosya indirilemedi.",
+    "notKept": "Doğrudan telefona kaydedilemedi",
+    "notKeptSub": "Dosyanın nerede saklanacağını seçin.",
+    "downloadProblem": {
+      "signIn": "Artık erişiminiz yok. Yeniden giriş yapın veya erişim isteyin.",
+      "gone": "Dosya artık sunucuda değil.",
+      "server": "Sunucu gönderemedi. Birazdan tekrar deneyin.",
+      "slow": "Sunucunun yanıtı çok uzun sürdü. Tekrar deneyin.",
+      "offline": "Bağlantı koptu. İnterneti kontrol edip tekrar deneyin.",
+      "space": "Telefonda yer kalmadı.",
+      "sheetOpen": "Telefon hâlâ başka bir dosyayı paylaşıyor. Kapatıp tekrar deneyin.",
+      "unknown": "Telefon şu yanıtı verdi: {{detail}}"
+    },
     "pageOf": "{{count}} sayfadan {{index}}.",
     "savePhotos": "Fotoğraflar'a kaydet",
     "drive": "Dosyalarda gör",

@@ -1,3 +1,4 @@
+import { projectManagementOff } from "@dougbot/client/lib/sidebar-items";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { MobileTabBar } from "@dougbot/ui";
 import { Link, useRouterState } from "@tanstack/react-router";
@@ -78,7 +79,11 @@ export function PlacesTabBar() {
 
   if (!shown) return null;
 
-  const items = mobileTabItems(t, org.id, pathname, counts, { portalOn, lab });
+  const items = mobileTabItems(t, org.id, pathname, counts, {
+    portalOn,
+    lab,
+    portalOff: projectManagementOff(org),
+  });
 
   return (
     <>

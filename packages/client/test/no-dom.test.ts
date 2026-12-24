@@ -24,7 +24,7 @@ const files = (dir: string): string[] =>
 
 // Only these UI exports are available to both clients. Check their sources and every internal dependency below.
 const SHARED: [string, string[]][] = [
-  ["markdown.ts", ["@dougbot/i18n/everyone", "./answer/cards", "./code-words-parts"]],
+  ["markdown.ts", ["@dougbot/i18n/everyone", "./answer/cards", "./code-words-parts", "./quote"]],
   ["agent-talk.ts", ["./markdown", "./widgets/spec"]],
   ["widgets/contracts.ts", ["./spec"]],
   ["recurrence.ts", []],
@@ -51,6 +51,8 @@ const SHARED: [string, string[]][] = [
 ];
 const INTERNAL: [string, string[]][] = [
   ["code-words-parts.ts", []],
+  ["quote.ts", ["./format"]],
+  ["format.ts", []],
   ["widgets/spec.ts", []],
   ["blocks/expr.ts", []],
   ["blocks/creative-review.ts", ["./expr", "./spec"]],

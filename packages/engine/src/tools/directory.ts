@@ -1242,6 +1242,8 @@ export const HOW_TO_GET: Record<MissingConnector["state"], (label: string) => st
     `Not connected in this workspace: an admin connects it in Settings › Connected apps › Connect an app › ${label} (in Portuguese, Configurações › Apps conectados › Conectar um app › ${label}).`,
   not_given: () =>
     "Connected in this workspace but not given to you: an admin gives you access on your page, in Tools and access (in Portuguese, Ferramentas e acesso).",
+  own_numbers: () =>
+    "Connected: the workspace has its own WhatsApp numbers on its WhatsApp page, never through a connector, but none is yours nor of the person this work is for. Say that clearly: someone who manages the number makes you its agent or adds that person to its people there. Don't send it another way (a browser, another WhatsApp service, someone's computer) nor pass it to another agent.",
   unavailable: () =>
     "Not available on this installation: whoever runs the server has to turn it on (apps through Composio: its own COMPOSIO_API_KEY, or DougBot's connector relay, COMPOSIO_RELAY_URL, on unless turned off). apps_catalog says exactly why.",
   soon: () =>

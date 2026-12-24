@@ -1,5 +1,6 @@
 import { type Database, eq, schema, sql } from "@dougbot/db";
 import { caches } from "./cache";
+import { projectManagementOnSql } from "./project-management";
 
 const { issues, organizations, portalClients, portalClientSettings } = schema;
 
@@ -15,7 +16,7 @@ export const PORTAL_NAMES_BLOCK = `# Gestão and Portal
 - "Revisão" ("Review") is the team's own look at a video or design piece before the client: each piece has its page in this app. When someone asks for a piece (to see it again, its link, how it stands), find it with \`find_reviews\` and put its link in your reply: it shows as the piece's card. That needs neither Gestão nor the Portal.
 - Use these names when you write. Gestão used to be called Portal: an older message, skill, instruction or memory that says "portal interno", or "Portal" about the schedule, cards, tasks or materials, means Gestão. When a request is about what the client sees or approves, it is the Portal. A tool's name starting with \`portal_\` says nothing about which of the two is meant.`;
 
-/** The block above for an agent of a workspace that uses the board (a client, or a card's task), else nothing. */
+/** The block above for an agent of a workspace that uses the board (a client, or a card's task) and has it on. */
 export async function portalNamesBlock(db: Database, orgId: string): Promise<string> {
   // One small read, kept for a minute: it runs on every run and almost never changes.
   const here = await caches.portalInUse.getOrLoad(`${orgId}:portal`, () => portalInUse(db, orgId));
@@ -23,13 +24,14 @@ export async function portalNamesBlock(db: Database, orgId: string): Promise<str
 }
 
 async function portalInUse(db: Database, orgId: string): Promise<boolean> {
+  // The workspace by its value: a column of the outer query loses its table inside these subqueries.
   const [row] = await db
     .select({
       here: sql<boolean>`(
-        exists (select 1 from ${portalClients} where ${portalClients.orgId} = ${organizations.id})
-        or exists (select 1 from ${portalClientSettings} where ${portalClientSettings.orgId} = ${organizations.id})
-        or exists (select 1 from ${issues} where ${issues.orgId} = ${organizations.id} and ${issues.source}->>'type' = 'portal')
-      )`,
+        exists (select 1 from ${portalClients} where ${portalClients.orgId} = ${orgId})
+        or exists (select 1 from ${portalClientSettings} where ${portalClientSettings.orgId} = ${orgId})
+        or exists (select 1 from ${issues} where ${issues.orgId} = ${orgId} and ${issues.source}->>'type' = 'portal')
+      ) and ${projectManagementOnSql(orgId)}`,
     })
     .from(organizations)
     .where(eq(organizations.id, orgId));

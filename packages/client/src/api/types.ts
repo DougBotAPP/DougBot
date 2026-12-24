@@ -706,6 +706,11 @@ export interface OrgSummary {
    * links here (`GET …/portal-clients`). Absent from an older server: read it with `portalEmbeddedHere`.
    */
   portalEmbedded?: boolean;
+  /**
+   * From `GET /me`: whether the workspace uses Gestão de projetos (docs/adr/doug-0228-project-management-switch.md);
+   * `portal` is false with it. Absent from an older server: on. Read it with `projectManagementOff`.
+   */
+  projectManagement?: boolean;
 }
 
 /** Who a workspace is for (ADR 0159): the server's `WORKSPACE_MODES`. */
@@ -3417,6 +3422,11 @@ export interface OrgSettings {
   welcomePeople?: boolean;
   /** The sidebar's tools an admin took out of this workspace for everyone. Absent from an older server: none. */
   hiddenTools?: string[];
+  /**
+   * Gestão de projetos: clients, pieces and the client's Portal (docs/adr/doug-0228-project-management-switch.md).
+   * Absent from an older server, which can't turn it off.
+   */
+  projectManagement?: boolean;
   /** Read only: this server has a speech engine. */
   voiceAvailable: boolean;
   /** Read only: voice messages wait only for Doug Wallet credits. Absent from an older server: no. */
@@ -9183,6 +9193,15 @@ export interface SidebarView {
    * (lib/sidebar-view.ts). Absent (an older server, or a view sent without it): the server keeps what was saved.
    */
   pinOrder?: string[];
+  /**
+   * The rail's pages as icons alone, or each with its name under it and its count
+   * (docs/adr/doug-0227-sidebar-choices.md). Absent: the icons alone.
+   */
+  railLook?: "icons" | "names";
+  /** Where the rail stands: right of the page, or the window's left edge, before the conversations. Absent: right. */
+  railSide?: "right" | "left";
+  /** Each of my WhatsApp numbers as a part of the conversations, what is unread there among the unread. Absent: no. */
+  whatsapp?: boolean;
 }
 
 export type SidebarFolder = AppApi.SidebarFolder;

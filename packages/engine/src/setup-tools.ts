@@ -1095,6 +1095,7 @@ function rightHandInvites(deps: { pubsub?: PubSub; server?: ServerLinks }): Tool
         if (!person || !a) return ONLY_A_PERSON_INVITES;
         const resolved = await a.resolve(ctx, person, { emails: asked.emails, roles: input.roles ?? [] });
         if (typeof resolved === "string") return { content: resolved, isError: true };
+        if ("already" in resolved) return { content: resolved.already };
         const out = await offerWorkspaceAction({ ...deps, cardsLeft, hopOf }, ctx, person, a, resolved, asked.why);
         return { ...out, content: out.content.replace(`Posted a card to ${INVITE_ACTION}`, "Posted the invite card") };
       } catch (error) {

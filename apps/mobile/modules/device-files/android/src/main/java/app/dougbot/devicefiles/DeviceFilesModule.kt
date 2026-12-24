@@ -76,7 +76,8 @@ class DeviceFilesModule : Module() {
         val out = resolver.openOutputStream(target) ?: throw IOException("Downloads refused the file")
         out.use { sink -> fileOf(uri).inputStream().use { it.copyTo(sink) } }
         val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-        resolver.update(target, done, null, null)
+        // Still pending, no one would find it: not saved.
+        if (resolver.update(target, done, null, null) < 1) throw IOException("Downloads did not take the file")
       } catch (e: Exception) {
         resolver.delete(target, null, null)
         throw e

@@ -445,7 +445,17 @@ export function videoReviewRoutes(deps: AppDeps) {
         .replace(/-+/g, "-")
         .replace(/^-|-$/g, "")
         .slice(0, 80) || "carousel";
-    return c.body(archive as Uint8Array<ArrayBuffer>, 200, {
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const part = await archive.next();
+        if (part.done) controller.close();
+        else controller.enqueue(part.value);
+      },
+      async cancel() {
+        await archive.return(undefined);
+      },
+    });
+    return c.body(body, 200, {
       "content-type": "application/zip",
       "content-disposition": `attachment; filename="${name}.zip"`,
       "x-content-type-options": "nosniff",

@@ -207,12 +207,15 @@ export interface WorkspaceAction {
    * one that doesn't know the action reads "a change in the workspace", so its click is refused (`knows`).
    */
   mustBeRead?: true;
-  /** Names read as ids for `person`, or why not (English). What a card keeps and its click runs. */
+  /**
+   * Names read as ids for `person`, or why not (English). What a card keeps and its click runs. `already`: it is like
+   * that now, so nothing is changed or asked.
+   */
   resolve(
     ctx: ToolContext,
     person: string,
     input: Input,
-  ): Promise<{ input: Input; words: Record<string, string> } | string>;
+  ): Promise<{ input: Input; words: Record<string, string> } | { already: string } | string>;
   /** The engine call its screen makes, as `actorId`. */
   run(deps: ActionDeps, actorId: string, orgId: string, input: Input): Promise<ActionDone>;
   /** Undo (back to `before`) or Redo, as `actorId`; throws `changedSince()` when it moved since. The state to keep. */
@@ -905,6 +908,9 @@ const setStatusAction: WorkspaceAction = {
   },
 };
 
+const noticeCategoryNow = async (db: Database, orgId: string, userId: string, category: NoticeCategory) =>
+  (await noticePrefsView(db, orgId, userId)).categories.find((c) => c.id === category)?.on;
+
 const notificationsAction: WorkspaceAction = {
   id: "set_notifications",
   does: "Turn one kind of their notifications in this workspace on or off (the inbox keeps everything).",
@@ -914,7 +920,7 @@ const notificationsAction: WorkspaceAction = {
       category: {
         enum: [...NOTICE_CATEGORIES],
         description:
-          "waiting: approvals and questions for them; replies: agents' answers; mentions: mentions and DMs; threads: threads they follow; tasks; routines: routines and missions; computers; reactions.",
+          "waiting: approvals and questions for them; replies: agents' answers; mentions: mentions and DMs; whatsapp: messages people write to their WhatsApp numbers (also left out of your digests); threads: threads they follow; tasks; routines: routines and missions; computers; reactions.",
       },
       on: { type: "boolean" },
     },
@@ -924,14 +930,27 @@ const notificationsAction: WorkspaceAction = {
   mode: "now",
   needs: null,
   self: true,
-  async resolve(_ctx, _person, input) {
-    return { input, words: { category: str(input.category), variant: input.on === true ? "on" : "off" } };
+  async resolve(ctx, person, input) {
+    const category = str(input.category) as NoticeCategory;
+    const variant = input.on === true ? "on" : "off";
+    if ((await noticeCategoryNow(ctx.db, ctx.orgId, person, category)) === (input.on === true)) {
+      return { already: `Their ${category} notifications are already ${variant}: nothing to change. Tell them so.` };
+    }
+    return { input, words: { category, variant } };
   },
   async run(deps, actorId, orgId, input) {
     const category = str(input.category) as NoticeCategory;
     const on = input.on === true;
-    const before = (await noticePrefsView(deps.db, orgId, actorId)).categories.find((c) => c.id === category)?.on;
-    if (before === on) throw new ValidationError("Their notifications are already like that");
+    // Already like that (changed meanwhile in the settings): what they asked for is true, so the card is done.
+    if ((await noticeCategoryNow(deps.db, orgId, actorId, category)) === on) {
+      return {
+        target: { type: "person", id: actorId },
+        words: { category, variant: on ? "on" : "off" },
+        before: { category, on },
+        after: { category, on },
+        final: true,
+      };
+    }
     await setNoticePref(deps.db, orgId, actorId, category, on);
     return {
       target: { type: "person", id: actorId },
@@ -944,8 +963,7 @@ const notificationsAction: WorkspaceAction = {
     const [from, to] = direction === "undo" ? [obj(a.after), obj(a.before)] : [obj(a.before), obj(a.after)];
     if (actorId !== a.targetId) throw new ForbiddenError("Only they change their notifications", "action.not_allowed");
     const category = str(from.category) as NoticeCategory;
-    const now = (await noticePrefsView(deps.db, a.orgId, actorId)).categories.find((c) => c.id === category)?.on;
-    if (now !== from.on) throw changedSince();
+    if ((await noticeCategoryNow(deps.db, a.orgId, actorId, category)) !== from.on) throw changedSince();
     await setNoticePref(deps.db, a.orgId, actorId, category, to.on === true);
     return undefined;
   },
@@ -2494,6 +2512,7 @@ export function workspaceActionTool(deps: { pubsub?: PubSub; server?: ServerLink
           return { content: `Wrong input: ${errors.join("; ")}. Input: ${JSON.stringify(a.input)}`, isError: true };
         const resolved = await a.resolve(ctx, person, given);
         if (typeof resolved === "string") return { content: resolved, isError: true };
+        if ("already" in resolved) return { content: resolved.already };
         let refused = "";
         // Tried even without the key: the screen's own rules decide (a channel's creator manages it too).
         if (a.mode === "now" && (await ownWords(ctx)) === person) {

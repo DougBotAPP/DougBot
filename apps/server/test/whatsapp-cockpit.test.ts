@@ -19,7 +19,9 @@ type Account = {
   id: string;
   provider: string;
   agentMode?: string;
+  mine: boolean;
   unreadCount: number;
+  unreadChats: number;
   needsPersonCount: number;
   suggestionsCount?: number;
   autoReply: { keywords: unknown[] } | null;
@@ -429,7 +431,39 @@ describe("the conversations' list", () => {
     expect(await names("?q=boa&filter=groups")).toEqual([]);
 
     const list = await f.read<{ accounts: Account[] }>("");
-    expect(list.accounts[0]).toMatchObject({ unreadCount: 2, needsPersonCount: 1, provider: "evolution" });
+    expect(list.accounts[0]).toMatchObject({
+      unreadCount: 2,
+      unreadChats: 2,
+      needsPersonCount: 1,
+      provider: "evolution",
+    });
+  });
+
+  test("only a number's people read its conversations and what waits in them, whoever manages it", async () => {
+    const f = await start();
+    const n = await number(f);
+    await n.hears("oi");
+    await n.hears("tudo bem?");
+    await n.hears("boa tarde", "5521988887777", "Beto");
+    const member = await joinByInvitation(f.server, f.owner, f.orgId, "clara@example.com");
+    const theirs = `/api/app/organizations/${f.orgId}/whatsapp`;
+    const chatsOf = (b: Browser) => b(`${theirs}/accounts/${n.account.id}/chats?filter=unread`);
+    const waits = async (b: Browser) =>
+      ((await (await b(theirs)).json()) as { accounts: Account[] }).accounts.map((a) => [
+        a.mine,
+        a.unreadCount,
+        a.unreadChats,
+      ]);
+    expect(await waits(f.owner)).toEqual([[true, 3, 2]]);
+    expect((await chatsOf(member)).status).toBe(404);
+    expect(await waits(member)).toEqual([]);
+
+    const [clara] = await f.server.db.select().from(schema.users).where(eq(schema.users.email, "clara@example.com"));
+    await n.patch({ people: [clara?.id] });
+    expect((await chatsOf(member)).status).toBe(200);
+    expect(await waits(member)).toEqual([[true, 3, 2]]);
+    expect((await chatsOf(f.owner)).status).toBe(404);
+    expect(await waits(f.owner)).toEqual([[false, 0, 0]]);
   });
 
   test("the agent paused for a while, off, and back on", async () => {

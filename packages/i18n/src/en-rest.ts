@@ -7,6 +7,7 @@ import { devAreaEn } from "./dev-area";
 import { impactReviewEn } from "./impact-review";
 import { proactivityEn } from "./proactivity";
 import { scrollTestEn } from "./scroll-test";
+import { settingsFinderEn } from "./settings-finder";
 import { strategyCardEn } from "./strategy-card";
 
 export const enRest = {
@@ -5100,6 +5101,17 @@ export const enRest = {
     purchaseLimitExample: "E.g. 200",
     purchaseLimitOff: "Every purchase asks",
   },
+  /** Gestão de projetos on or off for a workspace (docs/adr/doug-0228-project-management-switch.md). */
+  projectManagement: {
+    title: "Project management",
+    help: "Turned off, it leaves the menu, the agents stop using it and the clients' links stop opening, and everything comes back when you turn it on.",
+    switch: "Clients, pieces and the client Portal",
+    failed: "Couldn't save. Try again.",
+    offTitle: "Project management is off here",
+    offText: "Nothing was deleted. Turn it on in Settings and everything is where it was.",
+    offViewer: "Whoever looks after this workspace's settings can turn it on.",
+    openSettings: "Open Settings",
+  },
   commonInstructions: {
     title: "Common instructions (all agents)",
     shortTitle: "Common instructions",
@@ -5641,6 +5653,7 @@ export const enRest = {
       access: "what it may do on its own",
       report: "when it posts",
       brain: "the AI",
+      agent: "the agent that does it",
     },
     someFields: "some fields",
     someone: "someone",
@@ -5704,6 +5717,7 @@ export const enRest = {
   },
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
   proactivity: proactivityEn as unknown as LooseWords,
+  settingsFinder: settingsFinderEn as unknown as LooseWords,
   strategyCard: strategyCardEn as LooseWords,
   devArea: devAreaEn as unknown as LooseWords,
   /** docs/adr/doug-0222-agenda.md. */
@@ -17685,6 +17699,7 @@ export const enRest = {
       actTakeOver: "Take the recurring task over before changing what it asks or its agent.",
       takeOverNoAccess: "Join the recurring task's conversation before taking it over.",
       agentNotInChannel: "Add the agent to the conversation first.",
+      actionOnCard: "This is approved on the first send's card, not in the settings of the recurring task.",
       webhookPaused: "Turn the recurring task on to test it.",
       continueExtraOff:
         "This plan's window is used up and this agent's long work doesn't use the plan's paid extra usage. It picks up after the reset.",

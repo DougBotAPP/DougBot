@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { createIssue, ensureRightHand, rondaChanges, setIssueAudience } from "../src";
+import { setNoticePref } from "../src/notice-prefs";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { giveMail, imapAccount, mailSetup } from "./mail-fixtures";
 import { minutesFromNow } from "./routine-fixtures";
@@ -226,4 +227,38 @@ test("calendar conflict keys survive reversed input and expire at the end of the
   expect(quiet.urgent).toBeUndefined();
   expect(quiet.signals).toBeUndefined();
   expect(quiet.text).not.toContain("overlap");
+});
+
+test("WhatsApp notices off: a ronda leaves its messages out, but not a handover nor a number chosen for it", async () => {
+  f = await setup();
+  const orgId = f.org.id;
+  const [account] = await f.db
+    .insert(schema.whatsappAccounts)
+    .values({
+      orgId,
+      label: "Support",
+      people: [f.owner.id],
+      status: "connected",
+      instanceId: "test",
+      tokenCiphertext: "c",
+      wrappedDataKey: "w",
+      kekId: "k",
+      hookHash: "test",
+      createdBy: f.owner.id,
+    })
+    .returning();
+  if (!account) throw Error("No account");
+  const message = { orgId, accountId: account.id, lastText: "Can you help?", lastAt: minutesFromNow(-40) };
+  await f.db.insert(schema.whatsappChats).values([
+    { ...message, jid: "1@s.whatsapp.net", name: "Plain" },
+    { ...message, jid: "2@s.whatsapp.net", name: "Handed", needsPerson: true },
+  ]);
+  const input = { ...query(), allowedSources: ["whatsapp"] as const };
+  expect((await rondaChanges(f.db, input)).signals).toHaveLength(2);
+  await setNoticePref(f.db, orgId, f.owner.id, "whatsapp", false);
+  const quiet = await rondaChanges(f.db, input);
+  expect(quiet.signals).toHaveLength(1);
+  expect(quiet.text).not.toContain("Plain");
+  const chosen = { ...input, sources: { sectors: ["whatsapp"], whatsappAccounts: [account.id] } };
+  expect((await rondaChanges(f.db, chosen)).signals).toHaveLength(2);
 });

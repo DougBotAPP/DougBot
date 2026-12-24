@@ -342,7 +342,7 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
     expect(byName.get("whatsapp_send")?.sensitive).toBe(true);
   });
 
-  test("another agent sees nothing without a person on the number behind its run, and a routine only reads or suggests", async () => {
+  test("another agent sees nothing without a person on the number behind its run, and a routine has its number's tools", async () => {
     f = await setup({ reply });
     const { deps, gateway, account, hears } = await number();
     const [other] = await f.db
@@ -351,7 +351,8 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
       .returning();
     expect(await toolsFor(deps, ctxFor({ agentId: other?.id ?? "", runId: Bun.randomUUIDv7() }))).toEqual([]);
     const background = await toolsFor(deps, ctxFor({ runId: Bun.randomUUIDv7(), background: true }));
-    expect(background.map((t) => t.name)).not.toContain("whatsapp_send");
+    // Its send always asks a person first (whatsapp-routine-send.test.ts).
+    expect(background.find((t) => t.name === "whatsapp_send")?.sensitive).toBe(true);
     expect(background.map((t) => t.name)).toContain("whatsapp_suggest");
 
     // In a background routine or interactive run, `whatsapp_suggest` persists the suggestion without calling the gateway.

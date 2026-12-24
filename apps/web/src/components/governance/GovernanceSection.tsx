@@ -1,11 +1,13 @@
 import { useGovernanceOverview } from "@dougbot/client";
 import { Card, TabPanel, Tabs } from "@dougbot/ui";
 import { useSearch } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AuditSection } from "@/components/Audit";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { SETTING_PARAM } from "@/components/settings/setting-landing";
+import { useOpenParam } from "@/lib/open-param";
 import { AccessAndLimitsTab } from "./AccessAndLimitsTab";
 import { ApprovalsTab } from "./ApprovalsTab";
 import { AuditPackTab } from "./AuditPackTab";
@@ -47,6 +49,11 @@ export function GovernanceSection() {
   const search = useSearch({ strict: false }) as { tab?: unknown };
   const [tab, setTab] = useState<GovernanceTab>(isGovernanceTab(search.tab) ? search.tab : "overview");
   const overview = useGovernanceOverview(org.id);
+  // The settings' search leads to a card of another tab while this one is open.
+  const [wanted] = useOpenParam(SETTING_PARAM);
+  useEffect(() => {
+    if (wanted && isGovernanceTab(search.tab)) setTab(search.tab);
+  }, [wanted, search.tab]);
 
   if (overview.isPending) return <LoadingList count={4} avatar={false} />;
   if (!overview.data) {
