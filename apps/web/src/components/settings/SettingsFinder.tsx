@@ -109,9 +109,9 @@ export function SettingsFinder({ children }: { children: ReactNode }) {
               }}
             >
               <Icon name={p.icon} size={18} />
-              <span className="settings-find__text">
+              <span className="settings-find__text ac-menu__label">
                 <span className="settings-find__title">{p.title}</span>
-                <span className="settings-find__path">{p.path}</span>
+                <span className="settings-find__path ac-menu__desc">{p.path}</span>
               </span>
             </Link>
           ))}

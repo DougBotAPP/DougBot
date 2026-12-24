@@ -12,7 +12,8 @@
   -webkit-user-select: none;
   user-select: none;
 }
-/* The words scrolled out of the list. */
+/* Not placed yet, or the words scrolled out of the list. */
+.quote-selection:not([style]),
 .quote-selection[data-away] {
   visibility: hidden;
 }

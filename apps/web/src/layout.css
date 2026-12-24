@@ -14502,7 +14502,7 @@ html:not([data-pointer]) .sidebar__bell:focus-visible {
   border-bottom: 1px solid var(--line);
 }
 .sidebar-setup__looks > .settings-row {
-  padding-inline: 0;
+  padding: var(--row-py) 0;
 }
 .sidebar-setup__row {
   display: grid;
