@@ -78,6 +78,7 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".nac-band__path": "strip",
   ".ac-formatbar__row": "strip",
   ".cnv-dock": "strip",
+  ".gdoc-tabs": "strip",
   ".sheet-tabs__strip": "strip",
   ".sheet-tools": "strip",
   ".sl-tools": "strip",
