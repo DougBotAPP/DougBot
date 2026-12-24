@@ -272,6 +272,7 @@ const KNOWN_RESEARCH_CATEGORY: Readonly<Record<string, ResearchCategory>> = {
   search_board_cards: "search",
   find_reviews: "search",
   whatsapp_search: "search",
+  whatsapp_ad_leads: "search",
   query_app_data: "search",
   crm_search_contacts: "search",
   crm_search_companies: "search",
