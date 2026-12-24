@@ -1,6 +1,7 @@
 import { EVERYONE_WORDS } from "@dougbot/i18n/everyone";
 import { type AnswerDirective, parseAnswerDirective, withoutStrayDirectives } from "./answer/cards";
 import { codeAndBoldParts } from "./code-words-parts";
+import { withoutQuotes } from "./quote";
 
 export { codeAndBoldParts };
 
@@ -311,9 +312,9 @@ export const MENTION = new RegExp(
   "giu",
 );
 
-/** The first of `agents` a text @mentions, ignoring case as the backend does; undefined when it names none of them. */
+/** The first of `agents` a text @mentions, as the backend reads it (any case, never in a quote); undefined for none. */
 export function firstMentioned<A extends { handle: string }>(text: string, agents: readonly A[]): A | undefined {
-  for (const m of text.matchAll(MENTION)) {
+  for (const m of withoutQuotes(text).matchAll(MENTION)) {
     const handle = m[2]?.toLowerCase();
     const agent = agents.find((a) => a.handle.toLowerCase() === handle);
     if (agent) return agent;
@@ -321,10 +322,10 @@ export function firstMentioned<A extends { handle: string }>(text: string, agent
   return undefined;
 }
 
-/** Whether a text @mentions `handle`, ignoring case as the backend does. */
+/** Whether a text @mentions `handle`, as the backend reads it (any case, never in a quote). */
 export function mentionsHandle(text: string, handle: string): boolean {
   const wanted = handle.toLowerCase();
-  for (const m of text.matchAll(MENTION)) if (m[2]?.toLowerCase() === wanted) return true;
+  for (const m of withoutQuotes(text).matchAll(MENTION)) if (m[2]?.toLowerCase() === wanted) return true;
   return false;
 }
 

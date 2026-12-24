@@ -100,6 +100,7 @@
     "./names": "./src/names.ts",
     "./plan-state": "./src/plan-state.ts",
     "./proactivity": "./src/proactivity.ts",
+    "./quote": "./src/quote.ts",
     "./recurrence": "./src/recurrence.ts",
     "./search": "./src/search.ts",
     "./timezones": "./src/timezones.ts",
