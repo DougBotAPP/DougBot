@@ -24,6 +24,21 @@ export type WhatsAppMessageKind =
   | "reaction"
   | "other";
 
+/**
+ * The ad (or post) a contact tapped to write to the number, as WhatsApp tells it on the message they sent from it: the
+ * identifiers alone, never the ad's words or addresses. Null where WhatsApp told none.
+ */
+export interface WhatsAppAdOrigin {
+  /** What was tapped, in Meta's word: `ad` or `post`. */
+  sourceType: string | null;
+  /** The ad's (or post's) id at Meta. */
+  sourceId: string | null;
+  /** The click's own id, which Meta's Conversions API takes back. */
+  ctwaClid: string | null;
+  /** Rarely told: Meta names the ad, and the ad's id leads to its campaign. */
+  campaignId: string | null;
+}
+
 /** One message as the gateway tells it, whoever sent it. */
 export interface WhatsAppMessage {
   /** WhatsApp's own id: the same message never has two. */
@@ -58,6 +73,8 @@ export interface WhatsAppMessage {
    * decrypts votes tells the choices; empty: the vote came but couldn't be read.
    */
   pollVote?: { pollId: string; selected: string[] };
+  /** The ad it was written from. Absent: none told. */
+  adOrigin?: WhatsAppAdOrigin;
   /** A file's type and name, when it is one. */
   media: { mimeType: string; fileName: string | null; seconds: number | null } | null;
   /**
@@ -658,6 +675,40 @@ export function whatsappWaveOf(raw: unknown): number[] | null {
   return [...bytes].map((b) => Math.min(100, b));
 }
 
+/**
+ * An ad's identifiers out of what carries them: WhatsApp's `externalAdReply` (`sourceID`, or `sourceId` from a proxy) or
+ * the Cloud API's `referral` (`source_id`). Any sender can write these fields, so only what looks like an identifier is
+ * kept, never words; a number too large to be exact is left out, since a wrong id is worse than none. Null: neither a
+ * click nor a source is named, as in a plain link's preview.
+ */
+export function whatsappAdOrigin(told: unknown): WhatsAppAdOrigin | null {
+  const part = rec(told);
+  const id = (max: number, ...names: string[]) => {
+    for (const name of names) {
+      const value = part[name];
+      const text = Number.isSafeInteger(value) ? String(value) : str(value).trim();
+      if (text.length <= max && /^[\w.:=+/-]+$/.test(text)) return text;
+    }
+    return null;
+  };
+  const origin = {
+    sourceType: id(32, "sourceType", "source_type")?.toLowerCase() ?? null,
+    sourceId: id(128, "sourceID", "sourceId", "source_id"),
+    ctwaClid: id(1024, "ctwaClid", "ctwa_clid"),
+    campaignId: id(128, "campaignID", "campaignId", "campaign_id"),
+  };
+  return origin.sourceId || origin.ctwaClid ? origin : null;
+}
+
+/** The ad a message was written from, wherever its kind keeps its `contextInfo`. */
+function adOriginIn(message: Record<string, unknown>): Pick<WhatsAppMessage, "adOrigin"> {
+  for (const part of Object.values(unwrap(message))) {
+    const adOrigin = whatsappAdOrigin(rec(rec(part).contextInfo).externalAdReply);
+    if (adOrigin) return { adOrigin };
+  }
+  return {};
+}
+
 /** What kind of message it is, its words and the id of the one it answers. */
 function contentOf(
   message: Record<string, unknown>,
@@ -765,6 +816,7 @@ function message(data: Record<string, unknown>): WhatsAppMessage | null {
     groupName: group ? str(rec(data.groupData).Name) : "",
     at: date(info.Timestamp),
     ...parsed,
+    ...adOriginIn(body),
     // The file itself is fetched later from what WhatsApp sent, never from the event: the gateway's inline copy
     // (`base64`) would make an event as large as the file.
     raw: parsed.media ? withoutInline(body) : null,
@@ -822,6 +874,7 @@ function history(data: Record<string, unknown>): Pick<Extract<WhatsAppEvent, { k
         groupName: "",
         at: new Date(seconds * 1000),
         ...parsed,
+        ...adOriginIn(content),
         raw: parsed.media ? withoutInline(content) : null,
         status: historyStatus(fromMe, info.status),
       });

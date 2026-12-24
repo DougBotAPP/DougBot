@@ -690,6 +690,37 @@ describe("parseMetaWebhookEvents", () => {
     });
   });
 
+  test("a message written from an ad keeps the ad's identifiers, whatever its kind", () => {
+    const from = { from: "5511999990000", timestamp: "1700000100" };
+    const referral = {
+      source_url: "https://fb.me/abc",
+      source_type: "ad",
+      source_id: "120210000000000001",
+      headline: "Oferta",
+      body: "Fale com a gente",
+      media_type: "image",
+      image_url: "https://example.com/a.jpg",
+      ctwa_clid: "ARAkLkA8rmlFeiCktEJQ",
+    };
+    const messages = [
+      { ...from, id: "wamid.AD1", type: "text", text: { body: "oi" }, referral },
+      { ...from, id: "wamid.AD2", type: "image", image: { id: "m1", mime_type: "image/jpeg" }, referral },
+      { ...from, id: "wamid.AD3", type: "text", text: { body: "oi" }, referral: { ...referral, campaign_id: "77" } },
+      { ...from, id: "wamid.T1", type: "text", text: { body: "oi" } },
+    ];
+    const events = parseMetaWebhookEvents(
+      { entry: [{ changes: [{ field: "messages", value: { messages } }] }] },
+      "inst-meta-1",
+    );
+    const origin = { sourceType: "ad", sourceId: "120210000000000001", ctwaClid: "ARAkLkA8rmlFeiCktEJQ" };
+    expect(events.map((e) => (e.kind === "message" ? e.message.adOrigin : e.kind))).toEqual([
+      { ...origin, campaignId: null },
+      { ...origin, campaignId: null },
+      { ...origin, campaignId: "77" },
+      undefined,
+    ]);
+  });
+
   test("parses reactions and delivery, read and failure receipts while ignoring `sent`", () => {
     const events = parseMetaWebhookEvents(
       webhookPayload({

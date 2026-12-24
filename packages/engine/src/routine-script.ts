@@ -34,6 +34,7 @@ const READS = new Set([
   "crm_search_companies",
   "whatsapp_conversations",
   "whatsapp_search",
+  "whatsapp_ad_leads",
   "team_usage",
   "get_my_usage",
   "portal_board",

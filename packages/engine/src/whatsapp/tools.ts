@@ -1,5 +1,5 @@
 import { bareJid, type VoiceOutOption, WHATSAPP_POLL_OPTIONS_MAX, type WhatsAppMessage } from "@dougbot/adapters";
-import { and, desc, eq, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
+import { and, desc, eq, gte, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { getAgent } from "../agents";
 import { type ArtifactDeps, createFileArtifact, fileForModel } from "../artifacts";
 import { fedByRoutine, runAuthorityById, runPerson } from "../authority";
@@ -54,6 +54,7 @@ export type WhatsAppToolDeps = WhatsAppDeps & {
 const LIST_MAX = 40;
 const READ_MAX = 80;
 const SEARCH_MAX = 30;
+const AD_LEADS_MAX = 100;
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const int = (v: unknown, fallback: number, max: number) =>
@@ -462,6 +463,106 @@ function searchTool(): ToolDefinition {
             `- conversation ${r.message.chatId} (${r.chatName || phoneOf(r.jid) || "no name"}): ${messageLine(r.message, names, ctx, r.group)}`,
         );
         return { content: untrustedBlock("whatsapp", lines.join("\n"), 20_000) };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
+/** A time as a model writes it; null: none given. Refused when it isn't one, never quietly ignored. */
+function timeOf(value: unknown, field: string) {
+  const text = str(value);
+  if (!text) return null;
+  const at = new Date(text);
+  if (Number.isNaN(at.getTime())) throw new Error(`Write \`${field}\` as an ISO date or time.`);
+  return at;
+}
+
+/**
+ * Which ads brought people to a number (docs/adr/doug-0236-whatsapp-ad-origin.md): identifiers alone. It selects neither
+ * a message's words nor a contact's name, so an agent that only feeds a CRM never reads a conversation.
+ */
+function adLeadsTool(): ToolDefinition {
+  return {
+    name: "whatsapp_ad_leads",
+    description: `List the leads that came to the workspace's WhatsApp numbers from a click-to-WhatsApp ad (Meta: Facebook, Instagram): for each, the conversation, the phone, when they wrote, and the ad's source_type, source_id, ctwa_clid and campaign_id, for a CRM or a campaign report. Never the messages or the contact's name. "not told" means WhatsApp didn't say: never guess it. source_id is the ad's own id: its campaign is found by it in Meta Ads. ${NUMBERS_LINE}`,
+    scope: "",
+    readsOutside: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        conversation: { type: "string", description: "Only this conversation (its id)." },
+        number: { type: "string", description: "A number's name or id; omitted: all you may see." },
+        since: { type: "string", description: "Only leads from this time on (ISO)." },
+        before: { type: "string", description: "Only leads before this time (ISO), for older ones." },
+        limit: { type: "integer", minimum: 1, maximum: AD_LEADS_MAX, description: "Default 30." },
+      },
+      additionalProperties: false,
+    },
+    async execute(input, ctx) {
+      try {
+        const numbers = pickNumber(await whatsappNumbersFor(ctx), str(input.number));
+        if (numbers.length === 0) return { content: "No WhatsApp number you may see here." };
+        const conversation = str(input.conversation);
+        if (conversation && !(await chatIn(ctx, numbers, conversation))) {
+          return { content: "No such conversation on a number you may see.", isError: true };
+        }
+        const since = timeOf(input.since, "since");
+        const before = timeOf(input.before, "before");
+        const limit = int(input.limit, 30, AD_LEADS_MAX);
+        const messages = schema.whatsappMessages;
+        const chats = schema.whatsappChats;
+        const found = await ctx.db
+          .select({
+            chatId: messages.chatId,
+            accountId: messages.accountId,
+            at: messages.at,
+            origin: messages.adOrigin,
+            jid: chats.jid,
+          })
+          .from(messages)
+          .innerJoin(chats, eq(chats.id, messages.chatId))
+          .where(
+            and(
+              inArray(
+                messages.accountId,
+                numbers.map((n) => n.id),
+              ),
+              isNotNull(messages.adOrigin),
+              eq(chats.ignored, false),
+              conversation ? eq(messages.chatId, conversation) : undefined,
+              since ? gte(messages.at, since) : undefined,
+              before ? lt(messages.at, before) : undefined,
+            ),
+          )
+          .orderBy(desc(messages.at), desc(messages.id))
+          .limit(limit + 1);
+        if (found.length === 0) {
+          return {
+            content:
+              "No lead from an ad here. That doesn't prove nobody came from one: WhatsApp doesn't always say, and messages kept before this was recorded have no origin.",
+          };
+        }
+        const rows = found.slice(0, limit);
+        const label = new Map(numbers.map((n) => [n.id, n.label]));
+        const lines = rows.map(({ chatId, accountId, at, origin, jid }) =>
+          [
+            `- conversation ${chatId}`,
+            ...(numbers.length > 1 ? [`number "${label.get(accountId)}"`] : []),
+            `phone ${phoneOf(jid) ?? "not told"}`,
+            `at ${at.toISOString()}`,
+            `source_type ${origin?.sourceType ?? "not told"}`,
+            `source_id ${origin?.sourceId ?? "not told"}`,
+            `ctwa_clid ${origin?.ctwaClid ?? "not told"}`,
+            `campaign_id ${origin?.campaignId ?? "not told"}`,
+          ].join(" | "),
+        );
+        const oldest = rows.at(-1);
+        // A millisecond on: two leads of the same second never fall between two pages, one is only listed twice.
+        const next = found.length > limit && oldest ? new Date(oldest.at.getTime() + 1).toISOString() : null;
+        const more = next ? `\n\nThere are older ones: ask again with \`before\` ${next}.` : "";
+        return { content: `${untrustedBlock("whatsapp", lines.join("\n"), 80_000)}${more}` };
       } catch (error) {
         return failed(error);
       }
@@ -1368,7 +1469,15 @@ export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSou
         const membership = await getMembership(ctx.db, person, ctx.orgId).catch(() => null);
         return can(membership, "manage_connectors") ? [linkMeTool(), numberRulesTool(deps)] : [];
       }
-      const base = [listTool(), readTool(), searchTool(), openFileTool(deps), suggestTool(deps), groupInfoTool(deps)];
+      const base = [
+        listTool(),
+        readTool(),
+        searchTool(),
+        adLeadsTool(),
+        openFileTool(deps),
+        suggestTool(deps),
+        groupInfoTool(deps),
+      ];
       return ctx.background
         ? [...base, sendTool(deps), pollTool(deps)]
         : [

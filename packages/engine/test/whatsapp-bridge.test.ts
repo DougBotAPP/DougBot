@@ -313,6 +313,7 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
       "whatsapp_conversations",
       "whatsapp_read",
       "whatsapp_search",
+      "whatsapp_ad_leads",
       "whatsapp_open_file",
       "whatsapp_suggest",
       "whatsapp_group_info",
