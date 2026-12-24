@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import {
+  createAgent,
   createChannel,
   createContextToolSource,
+  createWikiPage,
   drainOutbox,
   postPersonMessage,
   searchForUser,
   searchVisible,
+  setWikiPageAudience,
   type ToolContext,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -128,6 +131,35 @@ describe("search_context falls back to any word only when all words find nothing
       content: expect.stringContaining("Note: approximate search:"),
       data: { hits: 3 },
     });
+  });
+
+  test("a hidden wiki hit dropped after the search keeps the limit notice without leaking it", async () => {
+    f = await setup({ contextTools: true });
+    const other = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Infra", handle: "infra", role: "Infra", credentialId: f.credential.id },
+      { model: "claude-sonnet-5-5" },
+    );
+    const deps = { db: f.db, pubsub: f.pubsub, search: f.context, artifacts: f.artifactDeps };
+    const page = await createWikiPage(deps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Margens secretas",
+      body: "Responsável: Dora. Decisão: segredo do conselho.",
+    });
+    await setWikiPageAudience(deps, f.owner.id, f.org.id, page.slug, null, [other.id]);
+    await post(f, f.general.id, "Decisão: adotar PostgreSQL no projeto público. Responsável: Carla.");
+    await post(f, f.general.id, "Mensagem do canal: rotina sem decisão nova sobre o projeto.");
+    await drainOutbox(f.db, f.handlers);
+    const call = await searchTool(f);
+    const found = await call("decisões tomadas no canal #general responsável", { limit: 3 });
+    expect(found.data?.hits).toBe(2);
+    expect(found.content).toStartWith("Note: approximate search:");
+    expect(found.content).toContain("showing up to 3 matches");
+    expect(found.content).toContain("More matches may exist: narrow the query or raise `limit` (maximum 20)");
+    expect(found.content).not.toContain("segredo do conselho");
+    expect(found.content).not.toContain("Margens secretas");
+    expect(found.content).not.toMatch(/restrit|permiss|hidden|oculto|vis[ií]vel/i);
   });
 
   test("a query with genuinely no matching word still says No results.", async () => {

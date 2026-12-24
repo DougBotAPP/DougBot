@@ -294,17 +294,21 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
                 limit,
                 ...(match ? { match } : {}),
               });
-          return wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), hits);
+          // Keep the raw count for the limit notice: a wiki hit the run may not read is filtered out below, and the
+          // caller shouldn't see the notice vanish (nor learn that restricted content exists).
+          const raw = hits.length;
+          const visible = await wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), hits);
+          return { visible, raw };
         };
         let approximate = false;
         let approximateAtLimit = false;
         const searchFound = async () => {
           const all = await searchOnce();
-          if (all.length > 0) return all;
+          if (all.visible.length > 0) return all.visible;
           const near = await searchOnce("any");
-          approximate = near.length > 0;
-          approximateAtLimit = near.length >= limit;
-          return near;
+          approximate = near.visible.length > 0;
+          approximateAtLimit = near.raw >= limit;
+          return near.visible;
         };
         const [found, steps] = await Promise.all([
           searchFound(),
