@@ -19841,6 +19841,7 @@
       "googleDocNoAccount": "连接 Google Docs 账号，就能在这里打开文档。",
       "googleDocNone": "这个请求没有可在这里打开的文档。",
       "googleDocNoUndo": "这次编辑无法从这里撤销。",
+      "googleDocNoEditor": "此对话中没有可以编辑此文档的智能体。",
       "googleDocNotYours": "只有能批准这次编辑的人才能撤销它。",
       "googleDocUndone": "这次编辑之前已经撤销。"
     },

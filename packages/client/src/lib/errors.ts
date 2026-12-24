@@ -400,6 +400,7 @@ const KNOWN = {
   "google_doc.no_account": "errors.connector.googleDocNoAccount",
   "google_doc.no_document": "errors.connector.googleDocNone",
   "google_doc.not_a_doc": "errors.connector.googleDocNone",
+  "google_doc.no_editor": "errors.connector.googleDocNoEditor",
   "google_doc.no_edit": "errors.connector.googleDocNoUndo",
   "google_doc.not_undoable": "errors.connector.googleDocNoUndo",
   "google_doc.not_yours": "errors.connector.googleDocNotYours",

@@ -21021,6 +21021,7 @@
       "googleDocNoAccount": "Connectez un compte Google Docs pour ouvrir des documents ici.",
       "googleDocNone": "Cette demande n'a aucun document à ouvrir ici.",
       "googleDocNoUndo": "Cette modification ne peut pas être annulée d'ici.",
+      "googleDocNoEditor": "Aucun agent de cette conversation ne peut modifier ce document.",
       "googleDocNotYours": "Seules les personnes qui pouvaient approuver cette modification peuvent l'annuler.",
       "googleDocUndone": "Cette modification a déjà été annulée."
     },

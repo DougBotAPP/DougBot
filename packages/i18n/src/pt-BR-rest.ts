@@ -17545,6 +17545,7 @@ export const ptBRRest = {
       googleDocNoAccount: "Conecte uma conta do Google Docs para abrir documentos aqui.",
       googleDocNone: "Este pedido não tem um documento para abrir aqui.",
       googleDocNoUndo: "Não dá para desfazer esta edição por aqui.",
+      googleDocNoEditor: "Nenhum agente desta conversa pode editar este documento.",
       googleDocNotYours: "Só quem podia aprovar esta edição pode desfazê-la.",
       googleDocUndone: "Esta edição já foi desfeita.",
       /** Pediram a IA do agente de um número do WhatsApp que ainda não tem agente (`whatsapp.no_agent`). */

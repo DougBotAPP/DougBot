@@ -17593,6 +17593,7 @@ export const enRest = {
       googleDocNoAccount: "Connect a Google Docs account to open documents here.",
       googleDocNone: "This request has no document to open here.",
       googleDocNoUndo: "This edit can't be undone from here.",
+      googleDocNoEditor: "No agent in this conversation can edit this document.",
       googleDocNotYours: "Only who could approve this edit can undo it.",
       googleDocUndone: "This edit was already undone.",
       /** A WhatsApp number whose agent's AI is asked for before the number has an agent (`whatsapp.no_agent`). */

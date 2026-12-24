@@ -19748,6 +19748,7 @@
       "googleDocNoAccount": "ここでドキュメントを開くには、Google Docsのアカウントを連携してください。",
       "googleDocNone": "このリクエストには、ここで開けるドキュメントがありません。",
       "googleDocNoUndo": "この編集はここから元に戻せません。",
+      "googleDocNoEditor": "この会話には、このドキュメントを編集できるエージェントがいません。",
       "googleDocNotYours": "この編集を元に戻せるのは、承認できた人だけです。",
       "googleDocUndone": "この編集はすでに元に戻されています。"
     },

@@ -20968,6 +20968,7 @@
       "googleDocNoAccount": "Conecta una cuenta de Google Docs para abrir documentos aquí.",
       "googleDocNone": "Esta solicitud no tiene ningún documento para abrir aquí.",
       "googleDocNoUndo": "Esta edición no se puede deshacer desde aquí.",
+      "googleDocNoEditor": "Ningún agente de esta conversación puede editar este documento.",
       "googleDocNotYours": "Solo quien podía aprobar esta edición puede deshacerla.",
       "googleDocUndone": "Esta edición ya se había deshecho."
     },

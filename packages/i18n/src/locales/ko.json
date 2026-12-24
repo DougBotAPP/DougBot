@@ -19743,6 +19743,7 @@
       "googleDocNoAccount": "여기서 문서를 열려면 Google Docs 계정을 연결하세요.",
       "googleDocNone": "이 요청에는 여기서 열 문서가 없어요.",
       "googleDocNoUndo": "이 수정은 여기서 되돌릴 수 없어요.",
+      "googleDocNoEditor": "이 대화에는 이 문서를 편집할 수 있는 에이전트가 없습니다.",
       "googleDocNotYours": "이 수정을 승인할 수 있던 사람만 되돌릴 수 있어요.",
       "googleDocUndone": "이 수정은 이미 되돌렸어요."
     },

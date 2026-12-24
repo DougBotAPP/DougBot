@@ -20488,6 +20488,7 @@
       "googleDocNoAccount": "Koppel een Google Docs-account om hier documenten te openen.",
       "googleDocNone": "Deze aanvraag heeft geen document om hier te openen.",
       "googleDocNoUndo": "Deze bewerking kan hier niet ongedaan worden gemaakt.",
+      "googleDocNoEditor": "Geen enkele agent in dit gesprek kan dit document bewerken.",
       "googleDocNotYours": "Alleen wie deze bewerking mocht goedkeuren, kan haar ongedaan maken.",
       "googleDocUndone": "Deze bewerking was al ongedaan gemaakt."
     },

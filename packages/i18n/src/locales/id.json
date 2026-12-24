@@ -19848,6 +19848,7 @@
       "googleDocNoAccount": "Hubungkan akun Google Docs untuk membuka dokumen di sini.",
       "googleDocNone": "Permintaan ini tidak punya dokumen untuk dibuka di sini.",
       "googleDocNoUndo": "Editan ini tidak bisa diurungkan dari sini.",
+      "googleDocNoEditor": "Tidak ada agen di percakapan ini yang bisa mengedit dokumen ini.",
       "googleDocNotYours": "Hanya orang yang bisa menyetujui editan ini yang bisa mengurungkannya.",
       "googleDocUndone": "Editan ini sudah pernah diurungkan."
     },

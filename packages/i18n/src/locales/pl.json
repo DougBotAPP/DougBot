@@ -21620,6 +21620,7 @@
       "googleDocNoAccount": "Połącz konto Google Docs, żeby otwierać tu dokumenty.",
       "googleDocNone": "Ta prośba nie ma dokumentu, który można tu otworzyć.",
       "googleDocNoUndo": "Tej zmiany nie można stąd cofnąć.",
+      "googleDocNoEditor": "Żaden agent w tej rozmowie nie może edytować tego dokumentu.",
       "googleDocNotYours": "Cofnąć tę zmianę mogą tylko osoby, które mogły ją zatwierdzić.",
       "googleDocUndone": "Ta zmiana była już cofnięta."
     },

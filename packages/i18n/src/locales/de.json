@@ -20395,6 +20395,7 @@
       "googleDocNoAccount": "Verbinde ein Google-Docs-Konto, um Dokumente hier zu öffnen.",
       "googleDocNone": "Zu dieser Anfrage gibt es hier kein Dokument zum Öffnen.",
       "googleDocNoUndo": "Diese Bearbeitung lässt sich von hier aus nicht rückgängig machen.",
+      "googleDocNoEditor": "Kein Agent in dieser Unterhaltung kann dieses Dokument bearbeiten.",
       "googleDocNotYours": "Nur wer diese Bearbeitung freigeben durfte, kann sie rückgängig machen.",
       "googleDocUndone": "Diese Bearbeitung wurde schon rückgängig gemacht."
     },

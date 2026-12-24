@@ -20335,6 +20335,7 @@
       "googleDocNoAccount": "Belgeleri burada açmak için bir Google Docs hesabı bağlayın.",
       "googleDocNone": "Bu isteğin burada açılacak bir belgesi yok.",
       "googleDocNoUndo": "Bu düzenleme buradan geri alınamaz.",
+      "googleDocNoEditor": "Bu sohbetteki hiçbir ajan bu belgeyi düzenleyemiyor.",
       "googleDocNotYours": "Bu düzenlemeyi yalnızca onaylayabilecek kişiler geri alabilir.",
       "googleDocUndone": "Bu düzenleme zaten geri alınmıştı."
     },
