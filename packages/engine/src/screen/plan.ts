@@ -95,6 +95,9 @@ export interface ScreenStep {
   /** `read`: what to get from the screen ("the order total"): only the lines that answer it. */
   find?: string;
   /** After the step, this should be true on the screen; the plan stops when it isn't. */
+  /** Optional exact title checked on a fresh desktop observation before the action. */
+  window_title?: string;
+  require_control?: string;
   expect?: string;
 }
 
@@ -115,6 +118,8 @@ const STEP_TEXT = [
   "contact",
   "until",
   "find",
+  "window_title",
+  "require_control",
   "expect",
 ] as const;
 
@@ -970,6 +975,37 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
       if (deps.signal?.aborted) throw new Stop("stopped");
       const held = await deps.hold?.();
       if (held) throw new Stop(held);
+      if (kind === "desktop" && (step.window_title !== undefined || step.require_control !== undefined)) {
+        if (!step.window_title?.trim()) throw new Stop("Give the exact window title for a guarded desktop step.");
+        // Bound by both time and attempts, including when a remote surface returns immediately.
+        const deadline = now() + EXPECT_GRACE_MS;
+        for (let attempt = 0; ; attempt++) {
+          const fresh = await look();
+          if (!step.window_title.trim() || fresh.title !== step.window_title) {
+            throw new Stop(
+              "The active window no longer matches the requested title. Read the desktop before continuing.",
+            );
+          }
+          if (deps.signal?.aborted) throw new Stop("stopped");
+          const takeover = await deps.hold?.();
+          if (takeover) throw new Stop(takeover);
+          if (step.require_control === undefined) break;
+          if (!step.require_control.trim()) throw new Stop("Give a nonempty control name.");
+          const matches = fresh.elements.filter((el) => el.name === step.require_control);
+          if (matches.length > 1)
+            throw new Stop("Multiple controls match. Read the desktop and choose a unique target.");
+          if (matches.length === 1) break;
+          if (attempt >= 6 || now() >= deadline)
+            throw new Stop(
+              fresh.elements.length
+                ? "The required control did not appear."
+                : "No controls were readable. Read the desktop again.",
+            );
+          const paused = await deps.surface.perform({ kind: "pause", ms: EXPECT_POLL_MS }, { settle: false });
+          if (!paused.ok) throw new Stop(paused.error);
+          if (deps.signal?.aborted) throw new Stop("stopped");
+        }
+      }
       const prior: ScreenObservation | null = screen;
       await runStep(step, report);
       // The action went through; what follows only checks it.

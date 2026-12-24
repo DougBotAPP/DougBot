@@ -262,6 +262,7 @@ const KNOWN_RESEARCH_CATEGORY: Readonly<Record<string, ResearchCategory>> = {
   t3_read_thread: "document",
   browser_read: "document",
   person_browser_read: "document",
+  person_browser_listen: "document",
   // Search & web retrieval
   search_wiki: "search",
   web_search: "search",

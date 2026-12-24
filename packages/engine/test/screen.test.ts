@@ -590,6 +590,55 @@ const PAGES = {
 };
 
 describe("plans", () => {
+  test("desktop waits for one required control and refuses ambiguous matches or a window change", async () => {
+    for (const scenario of ["late", "ambiguous", "changed", "absent", "cancel"]) {
+      const base = fakeSurface(PAGES, "login");
+      const first = await base.observe();
+      let n = 0;
+      const cancel = new AbortController();
+      const surface = {
+        ...base,
+        kind: "desktop" as const,
+        observe: async () => {
+          n++;
+          if (scenario === "cancel") cancel.abort();
+          return {
+            ...first,
+            title: scenario === "changed" && n > 1 ? "Other" : "Login",
+            elements:
+              scenario === "ambiguous"
+                ? first.elements.concat(first.elements)
+                : n === 1 || scenario === "absent"
+                  ? []
+                  : first.elements,
+          };
+        },
+      };
+      const report = await runPlan(
+        { judge: createFakeJudge(() => undefined), ...ids, surface, scope: "a", signal: cancel.signal },
+        [{ do: "click", target: "e5", window_title: "Login", require_control: "Email" }],
+      );
+      expect(base.actions.filter((a) => a.kind === "click").length).toBe(scenario === "late" ? 1 : 0);
+      expect(Boolean(report.steps[0]?.ran)).toBe(scenario === "late");
+      expect(n).toBeLessThan(10);
+    }
+  });
+  test("desktop checks the fresh foreground title before acting, including after a cached match", async () => {
+    for (const title of [undefined, "Other", "Login"]) {
+      const base = fakeSurface(PAGES, "login");
+      const last = { ...(await base.observe()), title: "Login" };
+      const surface = {
+        ...base,
+        kind: "desktop" as const,
+        observe: async () => ({ ...(await base.observe()), title }),
+      };
+      const report = await runPlan({ judge: createFakeJudge(() => undefined), ...ids, surface, scope: "a", last }, [
+        { do: "click", target: "e5", window_title: "Login" },
+      ]);
+      expect(base.actions.length).toBe(title === "Login" ? 1 : 0);
+      expect(Boolean(report.steps[0]?.ran)).toBe(title === "Login");
+    }
+  });
   test("a sign-in across two pages in one call; each target found on the page as it is then", async () => {
     const judge = createFakeJudge((kind, _id, state) => {
       if (kind !== "screen_check") return undefined;

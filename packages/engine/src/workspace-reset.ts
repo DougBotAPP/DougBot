@@ -11,7 +11,7 @@ import { transcriptKey } from "./file-reader";
 import { publishMachineAgentsChanged } from "./machines";
 import { lockOrgMembers } from "./organizations";
 import { enqueue } from "./outbox";
-import { ensureRightHand } from "./right-hand";
+import { ensureRightHand, RIGHT_HAND } from "./right-hand";
 import { closedRefusal, STANDING_COLUMNS } from "./standing";
 import { keptFromDeletion, keptOrg } from "./workspace-deletion";
 
@@ -485,14 +485,28 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
   if (!actorId) return false;
 
   const live = await db
-    .select({ id: agents.id, twinId: agents.twinId })
+    .select({
+      id: agents.id,
+      twinId: agents.twinId,
+      builtin: agents.builtin,
+      // The right hand an earlier try of this reset made and nobody talked to: it needs no erasing of its own.
+      unused: sql<boolean>`${agents.createdAt} > ${organizations.resetRequestedAt}
+        and not exists (select 1 from agent_runs r where r.agent_id = ${agents.id})`,
+    })
     .from(agents)
-    .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt)));
+    .innerJoin(organizations, eq(organizations.id, agents.orgId))
+    .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt)))
+    // The right hand last: one agent that can't be erased leaves it in its place.
+    .orderBy(sql`${agents.builtin} is not null`);
   for (const agent of live) {
+    const rightHand = agent.builtin === RIGHT_HAND;
+    if (rightHand && agent.unused) continue;
     // Its copies in other workspaces stay as they are: it only leaves their group (ADR doug-0013), so nothing of theirs
     // syncs from a tombstone, and a group left with one copy is gone.
     if (agent.twinId) await unlinkTwin(db, actorId, agent.id);
-    await eraseAgent(deps, actorId, orgId, agent.id);
+    // A new right hand takes its place in the same transaction: a reset that fails after this never leaves the
+    // workspace without one.
+    await eraseAgent(deps, actorId, orgId, agent.id, rightHand ? (tx) => ensureRightHand(tx, orgId) : undefined);
   }
 
   const files = deps.blobs ? await storedFiles(db, orgId) : [];

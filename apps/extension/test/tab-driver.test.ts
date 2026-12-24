@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { callOf } from "../src/agents";
 import { siteMessage, TAG } from "../src/protocol";
 import { keyOf } from "../src/tab-driver";
 
@@ -24,4 +25,11 @@ test("an agent's call from the site is taken only with a call id", () => {
   expect(siteMessage({ [TAG]: 1, type: "tab-call", id: "nope", call: {} })).toBeNull();
   expect(siteMessage({ [TAG]: 1, type: "tab-link?" })).toEqual({ type: "tab-link?" });
   expect(siteMessage({ type: "tab-call", id, call: {} })).toBeNull();
+});
+
+test("a call to hear the page names one control by its number", () => {
+  const agent = { id: "a1", name: "Doug" };
+  expect(callOf({ agent, op: "listen", ref: "e36" })).toEqual({ agent, op: "listen", ref: "e36" });
+  expect(callOf({ agent, op: "listen", ref: "document.cookie" })).toBeNull();
+  expect(callOf({ agent, op: "listen" })).toBeNull();
 });

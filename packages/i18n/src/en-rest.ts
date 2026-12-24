@@ -21223,9 +21223,9 @@ export const enRest = {
       title: "Reset workspace",
       text: "Erases everything made in it and starts over, with the same people.",
     },
-    goes: "Agents, conversations, DMs, files, tasks, recurring tasks and memory",
+    goes: "Doug and the other agents, conversations, DMs, files, tasks, recurring tasks and memory",
     stays: "People, roles, invitations, AIs, computers and connected apps",
-    fresh: "Then it opens like a new workspace, with the first setup",
+    fresh: "Then the first setup opens. A new Doug, with no history, appears when you finish it",
     /** Only where plans are billed. */
     plan: "The plan stays the same, with no new charge",
     now: "It happens at once and can't be undone.",

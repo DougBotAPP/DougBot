@@ -23444,9 +23444,9 @@
       "title": "Workspace zurücksetzen",
       "text": "Löscht alles, was darin entstanden ist, und beginnt neu, mit denselben Personen."
     },
-    "goes": "Agenten, Unterhaltungen, DMs, Dateien, Aufgaben, Routinen und Gedächtnis",
+    "goes": "Doug und die anderen Agenten, Unterhaltungen, DMs, Dateien, Aufgaben, Routinen und Gedächtnis",
     "stays": "Personen, Rollen, Einladungen, KI-Konten, Computer und Konnektoren",
-    "fresh": "Danach öffnet er sich wie ein neuer Workspace, mit der ersten Einrichtung",
+    "fresh": "Danach öffnet sich die erste Einrichtung. Ein neuer Doug ohne Verlauf erscheint, sobald sie abgeschlossen ist",
     "plan": "Der Plan bleibt gleich, ohne neue Abbuchung",
     "now": "Das passiert sofort und lässt sich nicht rückgängig machen.",
     "title": "{{name}} zurücksetzen?",
