@@ -9,7 +9,7 @@ import {
   useChannels,
   type WorkView,
 } from "@dougbot/client";
-import { workApproval } from "@dougbot/client/lib/approval-card";
+import { approvalCardItems, approvalCardSettled, workApproval } from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
 import {
@@ -445,11 +445,16 @@ function AnchorWorkLine({
  * conversation.
  */
 function WorkApproval({ work, excludeMessageIds }: { work: WorkView; excludeMessageIds?: ReadonlySet<string> }) {
-  const approvals = useApprovals(useOrgId());
+  const orgId = useOrgId();
+  const { org } = useOrg();
+  const approvals = useApprovals(orgId);
   const [shownId, setShownId] = useState<string | null>(null);
   const approval = workApproval(approvals.data, work.runId, shownId, undefined, excludeMessageIds);
   if (approval && approval.id !== shownId) setShownId(approval.id);
   if (!approval?.messageId) return null;
+  // Settled, it leaves as the conversation's own cards do.
+  if (calmChat(org) && approvalCardSettled(approvalCardItems(approvals.data, approval.messageId, approval)))
+    return null;
   return <ApprovalInline approvalId={approval.id} messageId={approval.messageId} />;
 }
 

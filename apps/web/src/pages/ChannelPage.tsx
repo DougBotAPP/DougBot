@@ -68,6 +68,7 @@ import {
   useDms,
   useFollowUps,
   useHeldPlaces,
+  useHiddenApprovals,
   useJoinChannel,
   useMarkChannelRead,
   useMarkThreadRead,
@@ -1787,6 +1788,12 @@ function ChannelView({
     () => (thread ? NO_MARKS : contextMarks(threadList, [...older, ...(channelMessages.data ?? [])], channel.id)),
     [thread, threadList, older, channelMessages.data, channel.id],
   );
+  // Approvals with nothing left to see or do leave the conversation (doug-0046, addendum 2026-12-24).
+  const hiddenApprovals = useHiddenApprovals(
+    org.id,
+    org,
+    thread ? (threadMessages.data ?? NO_MESSAGES) : (channelList?.visible ?? NO_MESSAGES),
+  );
   const timeline = useMemo(() => {
     if (thread) {
       // The thread's conversation. One made from a range: not its root (the channel's marker) nor the
@@ -1802,7 +1809,9 @@ function ChannelView({
       );
       const passed = supersededBrainNotices(list);
       return buildTimeline(
-        list.filter((m) => !passed.has(m.id) && !silentWorkAnchor(org, m)),
+        list.filter(
+          (m) => !passed.has(m.id) && !silentWorkAnchor(org, m) && (m.id === thread.id || !hiddenApprovals.has(m.id)),
+        ),
         [],
         [],
       );
@@ -1810,9 +1819,12 @@ function ChannelView({
     const visible = channelList?.visible ?? [];
     const passed = supersededBrainNotices(visible);
     const items = buildTimeline(
-      // A background work's own anchor with nothing left to say (`silentWorkAnchor`) is not a row, unless its thread
-      // line hangs from it.
-      visible.filter((m) => !passed.has(m.id) && !(silentWorkAnchor(org, m) && !threadLines.has(m.id))),
+      // A background work's own anchor with nothing left to say (`silentWorkAnchor`) or a settled approval is not a
+      // row, unless its thread line hangs from it.
+      visible.filter(
+        (m) =>
+          !passed.has(m.id) && ((!silentWorkAnchor(org, m) && !hiddenApprovals.has(m.id)) || threadLines.has(m.id)),
+      ),
       [],
       [],
     );
@@ -1822,7 +1834,7 @@ function ChannelView({
       threadsView?.byId.get(m.id)?.state === "closed" ||
       Boolean(channelList?.lines.has(m.id));
     return ungroupAfter(items, special);
-  }, [thread, channelList, channelMessages.data, threadMessages.data, threadsView, org, threadLines]);
+  }, [thread, channelList, channelMessages.data, threadMessages.data, threadsView, org, threadLines, hiddenApprovals]);
 
   // The agents' blocks (one per run, from "pensando" to its final message: `chat/run-slots.ts`), at the end. They
   // change when runs start or end, never on another of a run's events.
@@ -3082,6 +3094,21 @@ function ChannelView({
       highlightMessage(scroller.current, focusTarget);
       return;
     }
+    // An approval that left the conversation (`useHiddenApprovals`) opens in Aprovações, where it stays.
+    const left = hiddenApprovals.get(focusTarget);
+    if (left?.reading) return;
+    if (left) {
+      setFocusDone(true);
+      void navigateTo({
+        to: "/org/$orgId/approvals",
+        params: { orgId: org.id },
+        search: { open: left.approvalId },
+        // Opened by its link, the conversation isn't a step to come back through.
+        replace: !jumping.current,
+      });
+      jumping.current = false;
+      return;
+    }
     // A thread view holds all it can show: nothing to page in.
     if (thread || olderState === "done" || olderState === "error" || focusPages.current >= FOCUS_MAX_PAGES) {
       // A cached page refreshing may still bring it.
@@ -3110,7 +3137,7 @@ function ChannelView({
       focusPages.current += 1;
       loadOlder(FOCUS_PAGE);
     }
-  }, [found, focusDone, focusTarget, serverRead, olderState, older.length, messages.isFetching]);
+  }, [found, focusDone, focusTarget, serverRead, olderState, older.length, messages.isFetching, hiddenApprovals]);
   /** A quote was clicked: the original on screen, or paged in like `?m=`. */
   const jumpTo = (messageId: string) => {
     if (highlightMessage(scroller.current, messageId)) {
@@ -5551,6 +5578,7 @@ const HELD_RECENT_MS = 12 * 60 * 60_000;
 /** Model names for the rows of "Ajustar trecho" (no usage line is shown there). */
 const NO_LABELS = new Map<string, string>();
 const NO_MARKS: ReadonlySet<string> = new Set();
+const NO_MESSAGES: MessageType[] = [];
 
 /** The live run as a message, while it has none (the block's header comes from the run): from when it started. */
 function liveMessageOf(r: LiveRun): MessageType {
