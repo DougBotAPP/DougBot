@@ -115,5 +115,5 @@ export function defaultKnowledgeTurnHint(entries: readonly DefaultKnowledge[], f
     guide.matches(firstQuestion)
   )
     return `# Built-in knowledge\nAlready loaded for this question: ${guide.slug}.\n\n${guide.body}`;
-  return `# Built-in knowledge\nRelevant default knowledge for this task: load ${entries.map((e) => `\`${e.slug}\``).join(", ")} with \`load_skill\` before acting.`;
+  return `# Built-in knowledge\nRelevant default knowledge for this task: load ${entries.map((e) => `\`${e.slug}\``).join(", ")} with \`load_skill\` before acting. Skip it for a question or a sum this conversation already answers.`;
 }

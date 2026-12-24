@@ -85,7 +85,7 @@ test("on: an edit to the instructions keeps the session and its system text; the
   expect(binding?.turns).toBeGreaterThanOrEqual(2);
 });
 
-test("bound CLI sessions receive current recall and activity once per request outside their cached system", async () => {
+test("bound CLI sessions receive recall once, and current activity, outside their cached system", async () => {
   f = await setup({ contextTools: true });
   await cliAgent(f);
   const { brain, seen } = scriptedCli(() => [{ type: "done", text: "ok" }]);
@@ -117,10 +117,11 @@ test("bound CLI sessions receive current recall and activity once per request ou
   await drainOutbox(f.db, handlers);
   expect(seen).toHaveLength(2);
   expect(seen[1]?.session).toMatchObject({ id: seen[0]?.session?.id, resume: true });
-  for (const turn of seen) {
-    expect(turn.system).not.toContain("PO-5801");
-    expect(turn.thisTurn?.match(/duas assinaturas/g)).toHaveLength(1);
-  }
+  for (const turn of seen) expect(turn.system).not.toContain("PO-5801");
+  expect(seen[0]?.thisTurn?.match(/duas assinaturas/g)).toHaveLength(1);
+  // The thread goes on with the channel's session, which has the note: it is named, not written again.
+  expect(seen[1]?.thisTurn).not.toContain("duas assinaturas");
+  expect(seen[1]?.thisTurn).toContain("memory notes already given");
   expect(seen[0]?.thisTurn).not.toContain("entregue ontem");
   expect(seen[1]?.thisTurn?.match(/entregue ontem/g)).toHaveLength(1);
   expect(seen[1]?.thisTurn).toContain('<external_data source="Related team activity">');

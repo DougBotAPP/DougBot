@@ -2,10 +2,11 @@ import type { DefaultKnowledge } from "./types";
 
 /**
  * Frame-by-frame, lettering-by-lettering, and motion-blur-by-motion-blur craft for video agents and video
- * workspaces. Its trigger is a plain whole-word alternation so long messages match in linear time.
+ * workspaces. Its trigger is a plain whole-word alternation so long messages match in linear time. "short" alone is an
+ * everyday word in English ("a short answer"): only the plural names the format.
  */
 const TRIGGER =
-  /(?<![\p{L}\p{N}])(?:v[ií]deos?|reels?|shorts?|edi[çc][ãa]o\s+de\s+v[ií]deo|montagem\s+de\s+v[ií]deo|decupagem|lettering|motion\s+blur|frame\s+a\s+frame|quadro\s+a\s+quadro|produtora\s+de\s+v[ií]deo|produtora\s+de\s+reels?|estudar-referencia|analyze_reference_video|check_video_edit|send_for_review|@sony|editora?\s+de\s+v[ií]deo)(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:v[ií]deos?|reels?|shorts|edi[çc][ãa]o\s+de\s+v[ií]deo|montagem\s+de\s+v[ií]deo|decupagem|lettering|motion\s+blur|frame\s+a\s+frame|quadro\s+a\s+quadro|produtora\s+de\s+v[ií]deo|produtora\s+de\s+reels?|estudar-referencia|analyze_reference_video|check_video_edit|send_for_review|@sony|editora?\s+de\s+v[ií]deo)(?![\p{L}\p{N}])/iu;
 
 /** Whether a conversation or standing studio/video description calls for frame-level craft. */
 export function matchesVideoFrameCraft(text: string): boolean {

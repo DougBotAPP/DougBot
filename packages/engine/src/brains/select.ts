@@ -1626,6 +1626,7 @@ async function sessionFor(
     standingKey?: string;
     asker?: string | null;
     triggerMeta?: Record<string, unknown> | null;
+    fullTurn?: boolean;
   },
   now: Date,
 ): Promise<{ id: string; resume: boolean; startReason?: SessionStartReason; replacedFrom?: SessionReplacement }> {
@@ -1669,9 +1670,17 @@ async function sessionFor(
       !firing &&
       conversationCapped(kind) &&
       !conversationResumes(await sessionSize(db, key.orgId, key.agentId, found.sessionId));
-    const binding = capped ? null : found;
-    if (capped && found) {
-      startReason = "session-cap";
+    // A session opened with the short prompt of a quick answer never takes the work that follows (doug-0068 addendum
+    // 2026-12-24): resumed, the whole difference is written uncached after it, while a new one starts on the full
+    // prompt the agent's other conversations keep warm.
+    const outgrown =
+      found !== null &&
+      !capped &&
+      options.fullTurn === true &&
+      Boolean(found.delivered?.shortText || found.delivered?.readAnswer);
+    const binding = capped || outgrown ? null : found;
+    if (found && !binding) {
+      startReason = capped ? "session-cap" : "configuration-change";
       replacedFrom = { sessionId: found.sessionId, reason: startReason };
     } else if (!binding && !firing) {
       // Classify why no existing binding could be resumed (docs/adr/doug-0093-stable-cli-session.md §4).
@@ -1711,7 +1720,9 @@ async function sessionFor(
       (binding.accountId ?? null) === accountId &&
       binding.state === "live";
     const [boundRow] = await Promise.all([
-      keepLive ? Promise.resolve(binding) : bindSession(db, key, { sessionId, machineId, accountId }, now),
+      keepLive
+        ? Promise.resolve(binding)
+        : bindSession(db, key, { sessionId, machineId, accountId, delivered: binding?.delivered }, now),
       db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id)),
     ]);
     seedRunReadMemo(`cliBinding:${run.orgId}:${agent.id}:${sessionId}`, boundRow);
@@ -1894,6 +1905,7 @@ export async function resolveBrain(
   /**
    * `fresh`: a new computer session whatever the conversation had (routine runs). `promptKey`: the run's
    * (`Transcript.promptKey`); the conversation's session is picked up only when it started with the same.
+   * `fullTurn`: the run reads the full prompt, so a session opened with a quick answer's short one is replaced.
    */
   options: {
     fresh?: boolean;
@@ -1903,6 +1915,7 @@ export async function resolveBrain(
     thinker?: Agent;
     asker?: string | null;
     triggerMeta?: Record<string, unknown> | null;
+    fullTurn?: boolean;
   } = {},
 ): Promise<BrainPlan> {
   const mission: MissionTurn | null = await missionTurnFor(deps.db, run).catch(() => null);

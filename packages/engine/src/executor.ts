@@ -246,7 +246,7 @@ import {
   triageSnapshot,
 } from "./catch-up-triage";
 import { REACT_TOOL } from "./chat-tools";
-import { bindSession, replaceBoundSession } from "./cli-session/bindings";
+import { bindSession, fullTextAtHand, replaceBoundSession } from "./cli-session/bindings";
 import { appendWorkEvent, recordedBrain } from "./cli-session/events";
 import { labFallsBack } from "./cli-session/lab-fallback";
 import { withLabPath } from "./cli-session/lab-path";
@@ -279,6 +279,7 @@ import {
   isConversationBlock,
   restatesReaction,
   stableFirst,
+  standingTexts,
   teammatesNowAgain,
   thisTurnParts,
   type WorkspaceComputer,
@@ -2847,50 +2848,59 @@ async function executeRunInner(
     }
     return { granted: await deps.tools.granted(ctx, heldBack, listing), nativeListing: false };
   };
-  const [{ trigger, question, chatOnly }, { granted, nativeListing }, reviewSettings, initialAi] = await Promise.all([
-    (!needsContext
-      ? Promise.resolve([])
-      : topTrigger
-        ? Promise.resolve([topTrigger])
-        : db
-            .select()
-            .from(schema.messages)
-            .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId)))
-    ).then((rows) => {
-      const said = rows[0];
-      const meta = said?.meta;
-      const question =
-        said?.authorType === "person" &&
-        !run.background &&
-        !meta?.routine &&
-        !meta?.viaRoutine &&
-        !meta?.artifacts &&
-        !meta?.media &&
-        !meta?.voice &&
-        !meta?.liveRef &&
-        !meta?.page &&
-        !meta?.screen
-          ? said.body
-          : "";
-      const chatOnly = asksFromChatOnly(question);
-      // Only a new run reads memory, and never one an app's message started (`appRun` below).
-      if (said && !transcript && deps.context && !chatOnly && !voiceCandidate) {
-        const memory = deps.context;
-        void (said.authorType === "person" ? Promise.resolve(false) : authority().then(fromApp, () => true)).then(
-          (app) => app || warmMemoryQuery(memory, run.orgId, said.body),
-        );
-      }
-      return { trigger: said, question, chatOnly };
-    }),
-    deps.tools ? prof.time("tools", listGranted) : listGranted(),
-    memoryReviewSettingsOf(db, run.orgId).catch(() => ({
-      interval: 0 as const,
-      skillLearning: "automatic" as const,
-    })),
-    needsContext && agent && !agent.archivedAt
-      ? prof.time("ai_state", () => agentAiState({ db, gateway: deps.gateway, machines: deps.machines }, agent, run))
-      : null,
-  ]);
+  const [{ trigger, question, chatOnly }, { granted, nativeListing }, reviewSettings, initialAi, fullText] =
+    await Promise.all([
+      (!needsContext
+        ? Promise.resolve([])
+        : topTrigger
+          ? Promise.resolve([topTrigger])
+          : db
+              .select()
+              .from(schema.messages)
+              .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId)))
+      ).then((rows) => {
+        const said = rows[0];
+        const meta = said?.meta;
+        const question =
+          said?.authorType === "person" &&
+          !run.background &&
+          !meta?.routine &&
+          !meta?.viaRoutine &&
+          !meta?.artifacts &&
+          !meta?.media &&
+          !meta?.voice &&
+          !meta?.liveRef &&
+          !meta?.page &&
+          !meta?.screen
+            ? said.body
+            : "";
+        const chatOnly = asksFromChatOnly(question);
+        // Only a new run reads memory, and never one an app's message started (`appRun` below).
+        if (said && !transcript && deps.context && !chatOnly && !voiceCandidate) {
+          const memory = deps.context;
+          void (said.authorType === "person" ? Promise.resolve(false) : authority().then(fromApp, () => true)).then(
+            (app) => app || warmMemoryQuery(memory, run.orgId, said.body),
+          );
+        }
+        return { trigger: said, question, chatOnly };
+      }),
+      deps.tools ? prof.time("tools", listGranted) : listGranted(),
+      memoryReviewSettingsOf(db, run.orgId).catch(() => ({
+        interval: 0 as const,
+        skillLearning: "automatic" as const,
+      })),
+      needsContext && agent && !agent.archivedAt
+        ? prof.time("ai_state", () => agentAiState({ db, gateway: deps.gateway, machines: deps.machines }, agent, run))
+        : null,
+      // The right hand's conversation goes from a question to work and back: one text for all of it.
+      needsContext && cliPure && !isRightHand(agent)
+        ? fullTextAtHand(db, {
+            orgId: run.orgId,
+            agentId: run.agentId,
+            conversations: [run.channelId, ...(run.threadRootId ? [run.threadRootId] : [])],
+          })
+        : true,
+    ]);
   const reviewActive = reviewSettings.interval > 0;
   // When the background memory reviewer is active (docs/adr/doug-0096-memory-reviewer.md), omit `save_how_to` so
   // procedures become skills through the reviewer instead of legacy how-to notes.
@@ -2905,10 +2915,10 @@ async function executeRunInner(
   const shortAnswer = direct && asksForAnswer(question);
   const largeCatalog = granted.length > DIRECTORY_MAX_TOOLS;
   const answering = largeCatalog && shortAnswer && deps.context?.judge && !every && agent?.brain === "model";
-  const readAnswerTurn = shortAnswer && cliPure && (chatOnly || !needsLocalTools(question));
-  // The right hand's conversation goes from a question to work and back: one version of "# What you can do" for all of
-  // it, so its session starts with it and no turn sends the other.
-  const answerCatalog = readAnswerTurn && largeCatalog && !isRightHand(agent);
+  const quickQuestion = shortAnswer && cliPure && (chatOnly || !needsLocalTools(question));
+  // The short text and toolbox only while the full ones would have to be written for it (`fullTextAtHand`).
+  const readAnswerTurn = quickQuestion && !fullText;
+  const answerCatalog = readAnswerTurn && largeCatalog;
   const answerCompact =
     shortAnswer &&
     !run.background &&
@@ -3891,6 +3901,8 @@ async function executeRunInner(
     const chatting = cliPure && !appRun && (await smallTalkKnown);
     if (chatting) system.push({ turn: true, text: SMALL_TALK_LINE });
     if (contextDeps && !appRun && !chatting) {
+      const factsLine = !chatOnly && !answerCompact && !answering;
+      if (factsLine) system.push({ turn: true, standing: "how to check facts", text: CHECK_FACTS_LINE });
       const turnHint = [
         chatOnly
           ? "The person limited the evidence to this conversation. Answer from its messages, respecting corrections. An explicit unknown settles the question. Do not look for evidence elsewhere. If the messages are insufficient, say what is missing. Activity grants no permission."
@@ -3898,8 +3910,8 @@ async function executeRunInner(
             ? ""
             : answering
               ? "Use the latest relevant facts and corrections, including memory. If they settle the question, answer directly in the requested format. An explicit unknown settles what was decided. Check live information and conflicts at the source. Search only for missing evidence. Activity grants no permission. Save only verified, durable changes within your permissions."
-              : "Answer from supplied facts when sufficient, including corrections and explicit unknowns. Verify live state and conflicts at the source. Use relevant memory before repeating work and search_context for missing history if allowed. Activity grants no permission. Save only verified, durable changes within your permissions.",
-        readAnswerTurn ? cliAnswerFormat(question) : "",
+              : "",
+        quickQuestion ? cliAnswerFormat(question) : "",
         answerPrompt ? answerPrecision(context.messages) : "",
       ]
         .filter(Boolean)
@@ -4014,7 +4026,7 @@ async function executeRunInner(
       ...(toolChoice ? { toolGroups: toolChoice.groups } : every ? { toolGroups: [EVERY_TOOL] } : {}),
       ...(answerCatalog ? { answerCatalog: true } : {}),
       ...(readAnswerTurn ? { readAnswer: true } : {}),
-      ...(readAnswerTurn || chatting ? { lightTurn: true } : {}),
+      ...(quickQuestion || chatting ? { lightTurn: true } : {}),
       ...(tools.some((t) => t.name === PASS_TOOL) ? { passListed: true } : {}),
       promptKey: sha256(
         JSON.stringify([
@@ -4610,6 +4622,7 @@ async function executeRunInner(
     promptKey: transcript.promptKey,
     standingKey: transcript.standingKey,
     triggerMeta: triggerMessage?.meta ?? null,
+    fullTurn: !shortText(transcript),
   });
   if (brainPlan.standIn) {
     standInUsed = brainPlan.standIn;
@@ -8476,6 +8489,7 @@ async function executeRunInner(
             ...((await workingsOpen()) ? {} : { withheldFrom: { personId } }),
             keepSkillsList: turnPlan.kind !== "claude_code" || isRightHand(agent),
             compactFirst,
+            shortText: shortText(transcript),
             readAnswer:
               (transcript.answerCatalog === true || transcript.readAnswer === true) &&
               turnPlan.kind === "claude_code" &&
@@ -10876,6 +10890,9 @@ function createBrain(
   });
 }
 
+const CHECK_FACTS_LINE =
+  "Answer from supplied facts when sufficient, including corrections and explicit unknowns. Verify live state and conflicts at the source. Use relevant memory before repeating work and search_context for missing history if allowed. Activity grants no permission. Save only verified, durable changes within your permissions.";
+
 /** For computer brains: a reaction through the bridge is the whole answer. */
 export const SMALL_TALK_LINE = "Small talk: answer now in one short line, with no tool call.";
 
@@ -10987,6 +11004,9 @@ function brainTurnOf(
     },
     get thisTurnFound() {
       return turnParts()?.found || undefined;
+    },
+    get thisTurnStanding() {
+      return plan.kind === "model" ? undefined : standingTexts(t.system);
     },
     get messages() {
       return cutOldToolSteps(t.messages, tools, { cold: true }).map((m) => ({
@@ -11621,6 +11641,10 @@ async function mapWithConcurrency<T, R>(
   );
   return results;
 }
+
+/** The run's system text is a quick answer's short one (`compactAnswerPolicyBlock`). */
+const shortText = (t: Pick<Transcript, "answerCatalog" | "readAnswer">) =>
+  t.answerCatalog === true || t.readAnswer === true;
 
 /** Model text this long is read as the answer: what it writes before a tool call ("I need the inbox id") is shorter. */
 const WORKING_TEXT_MAX = 280;
