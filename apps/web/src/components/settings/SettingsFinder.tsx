@@ -101,7 +101,7 @@ export function SettingsFinder({ children }: { children: ReactNode }) {
               role="option"
               tabIndex={-1}
               aria-selected={p === current}
-              className="settings-find__row"
+              className="settings-find__row ac-iconline"
               {...place(p)}
               onClick={(e) => {
                 // A new tab leaves the search as it is here.
