@@ -2,7 +2,7 @@ import { useRoster } from "@dougbot/client";
 import { groupFaces } from "@dougbot/client/lib/group-faces";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { memo, useMemo } from "react";
-import { COMPACT_AVATAR } from "@/ui";
+import { CONVO_AVATAR, DIRECT_AVATAR } from "@/ui";
 import { AgentFace, Face } from "../shared/Face";
 import { GroupPhoto } from "../shared/GroupPhoto";
 import { type Directory, useDirectory, useOrgId } from "../shared/hooks";
@@ -19,7 +19,6 @@ export const RowFace = memo(function RowFace({
   live,
   mode,
   asking,
-  presence = true,
 }: {
   row: ConversationRow;
   live: boolean;
@@ -27,27 +26,23 @@ export const RowFace = memo(function RowFace({
   mode: "idle" | "run" | "sleep";
   /** It waits on you: its face asks. */
   asking: boolean;
-  /** Its presence badge; off while the unread count sits on the face's corner (`ListRow` `avatarBadge`). */
-  presence?: boolean;
 }) {
   if (row.kind === "dm" && row.with.type === "agent")
     return (
       <AgentFace
         agentId={row.with.id}
         channelId={row.channelId || undefined}
-        size={COMPACT_AVATAR}
+        size={DIRECT_AVATAR}
         framed={false}
         mode={mode}
         {...(asking ? { estado: "pedindo" as const } : {})}
         live={live}
-        presence={presence}
+        presence
       />
     );
   if (row.kind === "dm")
-    return (
-      <Face who={{ type: row.with.type, id: row.with.id }} size={COMPACT_AVATAR} live={false} presence={presence} />
-    );
-  if (row.kind === "channel") return <ChannelFace channelId={row.channelId} icon={row.icon} size={COMPACT_AVATAR} />;
+    return <Face who={{ type: row.with.type, id: row.with.id }} size={DIRECT_AVATAR} live={false} presence />;
+  if (row.kind === "channel") return <ChannelFace channelId={row.channelId} icon={row.icon} size={CONVO_AVATAR} />;
   return null;
 });
 

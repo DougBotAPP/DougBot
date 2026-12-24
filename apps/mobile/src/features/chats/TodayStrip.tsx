@@ -141,6 +141,7 @@ export function TodayStrip() {
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
+                style={styles.scroller}
                 contentContainerStyle={styles.row}
                 keyboardShouldPersistTaps="handled"
               >
@@ -211,6 +212,8 @@ const styles = StyleSheet.create({
   words: { flex: 1, minWidth: 0, fontFamily: DB_FONTES.texto500, fontSize: 15, lineHeight: 20 },
   // What it holds, 8 from the card's sides and bottom, 8 apart (rule 8).
   inside: { paddingHorizontal: 8, paddingBottom: 8, gap: 8 },
-  row: { gap: 8, alignItems: "center" },
+  // The widgets run to the card's own edges, whose round corners cut them, never a line inside it.
+  scroller: { marginHorizontal: -8 },
+  row: { gap: 8, alignItems: "center", paddingHorizontal: 8 },
   add: { width: ADD, height: ADD, alignItems: "center", justifyContent: "center" },
 });

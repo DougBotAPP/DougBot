@@ -123,7 +123,7 @@ export function FoldList({
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>
       {list.loading ? (
-        <SkeletonList rows={3} />
+        <SkeletonList convo rows={3} />
       ) : list.failed ? (
         <RetryLine onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (

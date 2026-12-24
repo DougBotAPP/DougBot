@@ -59,7 +59,7 @@ import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { OrgAvatar } from "../shared/OrgAvatar";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { useMyFace } from "../shared/tabHeader";
-import { HeaderStatusPill } from "./HeaderStatusPill";
+import { HeaderStatusPill, useReconnectRoom } from "./HeaderStatusPill";
 import { HeaderUsageRing } from "./HeaderUsageRing";
 import { NOTICES_ROUTE, PLACES, searchTabShown, tabRootEnd } from "./places";
 import { useNoticesButton } from "./useTabPlaces";
@@ -79,10 +79,13 @@ export { TOP_BOTTOM, TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
 export function TabTop({
   y,
   paused = false,
+  room,
 }: {
   y?: SharedValue<number>;
   /** The tab isn't on show: the reconnect pill's timer and spinner stop. */
   paused?: boolean;
+  /** How far down the reconnect banner asks the page under this bar to go (`useReconnectRoom`). Without it, no banner. */
+  room?: SharedValue<number>;
 }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
@@ -170,11 +173,14 @@ export function TabTop({
           </View>
         </View>
       </View>
-      <View pointerEvents="none" style={[styles.statusBannerSlot, { top: tabHeaderHeight(safe.top) }]}>
-        <SectionErrorBoundary component="HeaderStatusPill" silent>
-          <HeaderStatusPill paused={paused} />
-        </SectionErrorBoundary>
-      </View>
+      {/* No room, no banner: it never stands over a page that can't go down for it. */}
+      {room ? (
+        <View pointerEvents="none" style={[styles.statusBannerSlot, { top: tabHeaderHeight(safe.top) }]}>
+          <SectionErrorBoundary component="HeaderStatusPill" silent>
+            <HeaderStatusPill paused={paused} room={room} />
+          </SectionErrorBoundary>
+        </View>
+      ) : null}
     </>
   );
 }
@@ -640,6 +646,8 @@ export function TabScreen({
   const focused = useSettledFocus();
   const foot = useContext(TabFoot);
   const { y, onScroll } = useTabScroll();
+  // The page goes down with the reconnect banner, which covers nothing of it.
+  const reconnect = useReconnectRoom();
   // Pull to refresh with the Doug (docs/adr/doug-0060-animations.md): he rises in the gap under the top bar.
   const pull = useDougRefresh(refreshControl);
   // A press on the tab already on show takes its list back to the top, as the system's bar did.
@@ -670,6 +678,7 @@ export function TabScreen({
       <LivePause paused={!focused}>
         <Animated.ScrollView
           ref={list}
+          style={reconnect.style}
           onScroll={onScroll}
           onScrollBeginDrag={() => {
             onScrollBeginDrag?.();
@@ -732,7 +741,7 @@ export function TabScreen({
   );
   const chrome = (
     <>
-      <TabTop y={y} paused={!focused} />
+      <TabTop y={y} paused={!focused} room={reconnect.room} />
       {foot?.node}
     </>
   );

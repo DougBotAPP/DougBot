@@ -137,6 +137,58 @@ describe("the team's sectors in the conversations", () => {
     expect(all(".lab-side__part .lab-side__row-name").map((n) => n.textContent)).not.toContain("Doug");
   });
 
+  test("in a category the groups stand on top, then agents and people by their last message, a hairline between", async () => {
+    const state = scene();
+    const group = state.channels[0] as State["channels"][number];
+    const ana = state.members[1] as State["members"][number];
+    const dm = "dm-ana";
+    state.dms.push({
+      channelId: dm,
+      with: { type: "person", id: ana.userId, name: ana.name, handle: null },
+      unread: 0,
+    });
+    state.channelMembers[dm] = [
+      { type: "person", id: state.members[0]?.userId ?? "" },
+      { type: "person", id: ana.userId },
+    ];
+    state.messages.push({
+      id: "m-ana",
+      channelId: dm,
+      threadId: null,
+      author: { type: "person", id: ana.userId },
+      body: "Revisei",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: ago(7),
+    });
+    if (state.sidebarView)
+      state.sidebarView.folders = [
+        { id: "f1", name: "Minha pasta", items: [`a:${ROSA}`, `p:${ana.userId}`, `a:${SONY}`, `c:${group.id}`] },
+      ];
+    await go(state);
+    const kinds = () => {
+      const list = all(".lab-side__part-body, .lab-side__list--all")[0];
+      return [...(list?.children ?? [])].map((li) =>
+        li.matches(".lab-side__sep") ? "-" : (li.getAttribute("data-row-key")?.slice(0, 2) ?? ""),
+      );
+    };
+    // Sony 5 minutes ago, the person 7, Rosa 30; the group never spoke and is on top all the same.
+    expect(kinds()).toEqual(["c:", "-", "a:", "p:", "a:"]);
+    expect(namesIn("Minha pasta").slice(1)).toEqual(["Sony", ana.name, "Rosa"]);
+    expect(part("Minha pasta").querySelector(".lab-side__sep")?.getAttribute("aria-hidden")).toBe("true");
+    // Agents and people in one line, smaller; the group in two.
+    expect(all(".lab-side__part .lab-side__row--one").length).toBeGreaterThan(3);
+    expect(
+      part("Minha pasta")
+        .querySelector('[data-row-key^="c:"] .lab-side__row')
+        ?.classList.contains("lab-side__row--one"),
+    ).toBe(false);
+    // Its own tab stands the same way; a sector with no group has no hairline.
+    expect(part("Criação").querySelector(".lab-side__sep")).toBeNull();
+    await click(all('[role="tab"]').find((b) => b.textContent?.includes("Minha pasta")) as HTMLElement);
+    expect(kinds()).toEqual(["c:", "-", "a:", "p:", "a:"]);
+  });
+
   test("a part closes and stays closed, its head saying who works and what is unread in it", async () => {
     await go(scene());
     const toggle = part("Criação").querySelector(".lab-side__part-toggle") as HTMLElement;

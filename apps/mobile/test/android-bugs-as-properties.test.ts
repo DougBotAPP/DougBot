@@ -278,7 +278,8 @@ describe("property tests for fixed Android bugs & runtime invariants", () => {
       expect(new Set(items.map(chatsItemKey)).size).toBe(items.length);
       for (const item of items) {
         expect(estimatedChatsItemSize(item)).toBeGreaterThan(0);
-        expect(getChatsItemType(item)).toBe(item.type);
+        // An agent's or a person's row is one line, recycled only among its own.
+        expect(getChatsItemType(item)).toBe(item.type === "row" && item.row.kind === "dm" ? "direct" : item.type);
         if (
           item.type === "row" &&
           item.row.kind === "dm" &&

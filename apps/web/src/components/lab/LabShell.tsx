@@ -45,6 +45,7 @@ import {
   deleteFolder,
   FOLDER_NAME_MAX,
   folderOf,
+  groupsFirst,
   kindOfKey,
   LIST_GROUPINGS,
   type ListArrangement,
@@ -882,6 +883,18 @@ export function LabSidebar() {
   const rowOf = (r: Row) => (
     <ConversationRow key={r.key} row={r} onPrefetch={prefetch} menu={renderMenu} entries={renderEntries} />
   );
+  // In a category or a sector the groups stand on top, then the agents and the people by their last message, a hairline
+  // between the two (addendum 2026-12-24). Drawn, never said (ui-polish rule 77).
+  const inHalves = (rows: readonly Row[]) => {
+    const { groups: top, direct } = groupsFirst(rows);
+    return [
+      ...top.map(rowOf),
+      ...(top.length > 0 && direct.length > 0
+        ? [<li key="groups-end" aria-hidden="true" className="lab-side__sep" />]
+        : []),
+      ...direct.map(rowOf),
+    ];
+  };
   const pinnedParts = shownParts[0]?.id === PINNED_PART ? 1 : 0;
   const partOf = (p: ListPartOf) => (
     <ListPart
@@ -895,7 +908,8 @@ export function LabSidebar() {
       atWork={atWork}
       entries={p.entries}
     >
-      {p.rows.map(rowOf)}
+      {/* The pinned keep the order the person gave them. */}
+      {p.id === PINNED_PART ? p.rows.map(rowOf) : inHalves(p.rows)}
     </ListPart>
   );
   const createItems = [
@@ -1167,11 +1181,13 @@ export function LabSidebar() {
         {shownParts.slice(pinnedParts).map(partOf)}
         {!inParts && inList.length > 0 && (
           <ul className="lab-side__list lab-side__list--all">
-            {inList.flatMap((r, i) =>
-              i === pinnedOnTop && i > 0
-                ? [<li key="pinned-end" aria-hidden="true" className="lab-side__sep" />, rowOf(r)]
-                : [rowOf(r)],
-            )}
+            {inList.slice(0, pinnedOnTop).map(rowOf)}
+            {pinnedOnTop > 0 && <li key="pinned-end" aria-hidden="true" className="lab-side__sep" />}
+            {/* A category's own tab stands as its part does; a search, Não lidas and one list keep the last message's
+                order alone. */}
+            {(openFolder || openSector) && !q && !unreadOnly && kind === "all"
+              ? inHalves(inList.slice(pinnedOnTop))
+              : inList.slice(pinnedOnTop).map(rowOf)}
           </ul>
         )}
         {!atRest && whatsappParts}
@@ -1639,6 +1655,32 @@ export function RowWords({
 }
 
 /**
+ * An agent's or a person's words, in one line under the groups of two (addendum 2026-12-24): the name, whole while it
+ * fits, what was last said in the room it leaves (none of it when that is only a scrap), how much waits, and when.
+ */
+function RowLine({ row: r, line }: { row: Pick<Row, "name" | "at" | "unread" | "calls">; line: string | null }) {
+  const { i18n } = useTranslation();
+  return (
+    <span className="lab-side__row-text lab-side__row-text--one">
+      <span className="lab-side__row-said">
+        <span className="lab-side__row-name">{r.name}</span>
+        {line && <span className="lab-side__row-line">{line}</span>}
+      </span>
+      {r.unread > 0 && (
+        <CountBadge className={cx("lab-side__count", !r.calls && "lab-side__count--quiet")}>
+          {badgeCount(r.unread)}
+        </CountBadge>
+      )}
+      {r.at && (
+        <time className="lab-side__row-time" dateTime={r.at}>
+          {rowTime(i18n.language, r.at)}
+        </time>
+      )}
+    </span>
+  );
+}
+
+/**
  * The Doug, alone and large on top of the list (the owner, 29 November 2026), in a line as the rows under it (the
  * owner, 8 December 2026): its face, its name, when and what it last said, how much waits. With nothing said yet, the
  * line is its role.
@@ -1673,13 +1715,13 @@ type PersonShown = NonNullable<ReturnType<typeof usePersonPresence>>["presence"]
  * face doesn't (the owner, 8 December 2026): an agent's bot shows its own state, so it carries none, and a person's
  * shows while they are around (online, away, busy, out of office), never a hollow ring for being offline.
  */
-function rowFace(r: Row, person: PersonShown | null): ReactNode {
+function rowFace(r: Row, person: PersonShown | null, size: "sm" | "md" = "md"): ReactNode {
   return r.agent ? (
-    <AgentAvatar agentId={r.agent.id} name={r.name} size="md" />
+    <AgentAvatar agentId={r.agent.id} name={r.name} size={size} />
   ) : r.member ? (
     <Avatar
       name={r.name}
-      size="md"
+      size={size}
       imageUrl={r.member.image}
       presence={person === "offline" || person === "hidden" ? null : person}
     />
@@ -2004,8 +2046,10 @@ function ConversationRowView({
   const presence = r.agent ? agentShown?.presence : r.member ? personShown?.presence : undefined;
   // With nothing said yet: an agent's role, whole (no tag beside its name), else how they are.
   const line = r.line ?? (r.agent?.role?.trim() || (presence ? t(`presence.${presence}`) : null));
+  // A group is a face and two lines; an agent or a person, smaller, in one.
+  const one = kindOfKey(r.key) !== "groups";
   const common = {
-    className: "lab-side__row",
+    className: cx("lab-side__row", one && "lab-side__row--one"),
     "data-unread": r.unread > 0,
     onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
     onFocus: () => r.channelId && onPrefetch(r.channelId),
@@ -2014,8 +2058,8 @@ function ConversationRowView({
   };
   const body = (
     <>
-      <span className="lab-side__face">{rowFace(r, personShown?.presence ?? null)}</span>
-      <RowWords row={r} line={line} />
+      <span className="lab-side__face">{rowFace(r, personShown?.presence ?? null, one ? "sm" : "md")}</span>
+      {one ? <RowLine row={r} line={line} /> : <RowWords row={r} line={line} />}
     </>
   );
   const link = r.agent ? (

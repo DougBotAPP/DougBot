@@ -69,7 +69,7 @@
   },
   "patchedDependencies": {
     "react-native-screens@4.31.0": "patches/react-native-screens@4.31.0.patch",
-    "expo-router@58.1.1": "patches/expo-router@58.1.1.patch"
+    "expo-router@58.1.2": "patches/expo-router@58.1.2.patch"
   },
   "packageManager": "bun@1.4.4",
   "license": "AGPL-3.0-only",

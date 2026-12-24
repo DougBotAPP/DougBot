@@ -6,6 +6,8 @@ import { Text as RNText, StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
+  type SharedValue,
+  useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -18,12 +20,13 @@ import { scheduleOnRN } from "react-native-worklets";
 import { DB_FONTES } from "@/brand/tokens";
 import { useAppActive } from "@/lib/useAppActive";
 import { useRealtime } from "@/providers/realtime";
-import { SCREEN_X, useReducedMotion, useTheme } from "@/ui";
+import { useReducedMotion, useTheme } from "@/ui";
 import { scopeSvgIds } from "@/ui/DougLogo";
 import { specularGlassBox } from "@/ui/glass-look";
 import { type DougDrive, DougEyes, useDougEyes } from "@/ui/motion/DougFace";
 import { eyeInk, headArt } from "@/ui/motion/doug-art";
 import { useStillMotion } from "@/ui/motion/still";
+import { PAGE_X } from "@/ui/rhythm";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import {
@@ -38,26 +41,42 @@ import {
   RECONNECT_DOUG_SIZE,
   RECONNECT_ENTER_SPRING,
   RECONNECT_EXIT_MS,
+  RECONNECT_GRACE_MS,
   RECONNECT_SHIMMER_MS,
   reconnectBannerTransform,
   reconnectDougPose,
+  reconnectRoom,
   reconnectShimmerOffset,
   shouldShowReconnectPill,
 } from "./header-status";
 
+/** The seconds already gone when the banner shows. */
+const AWAY_AT_FIRST = Math.round(RECONNECT_GRACE_MS / 1000);
 const EASE_EXIT = Easing.in(Easing.cubic);
 const SHIMMER_START = { x: 0, y: 0.5 } as const;
 const SHIMMER_END = { x: 1, y: 0.5 } as const;
 
 /**
- * Animated lime-green drop-down banner revealed beneath the header when the realtime socket is actively reconnecting
- * (`Reconectando · 0:01`). Stays unmounted while connected so idle screens pay zero Skia/Reanimated cost.
+ * Animated lime-green drop-down banner revealed beneath the header once the realtime socket has been away for
+ * `RECONNECT_GRACE_MS` (`Reconectando · 0:03`). Stays unmounted while connected so idle screens pay zero Skia/Reanimated
+ * cost. `room`: how far down it asks the page to go (`useReconnectRoom`), so it never covers what is under it.
  */
-export function HeaderStatusPill({ paused = false }: { paused?: boolean }) {
+export function HeaderStatusPill({ paused = false, room }: { paused?: boolean; room: SharedValue<number> }) {
   const { status } = useRealtime();
-  const everOpened = useRef(false);
-  if (status === "open") everOpened.current = true;
-  const visible = shouldShowReconnectPill(status, everOpened.current);
+  // Open once, or refused once: from there a new try is a reconnect.
+  const known = useRef(false);
+  if (status === "open" || status === "reconnecting") known.current = true;
+  const away = shouldShowReconnectPill(status, known.current);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!away) {
+      setLate(false);
+      return;
+    }
+    const timer = setTimeout(() => setLate(true), RECONNECT_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [away]);
+  const visible = away && late;
 
   const [rendered, setRendered] = useState(visible);
   useEffect(() => {
@@ -67,10 +86,27 @@ export function HeaderStatusPill({ paused = false }: { paused?: boolean }) {
   const handleHidden = useCallback(() => setRendered(false), []);
 
   if (!visible && !rendered) return null;
-  return <ReconnectBanner visible={visible} paused={paused} onHidden={handleHidden} />;
+  return <ReconnectBanner visible={visible} paused={paused} onHidden={handleHidden} room={room} />;
 }
 
-function ReconnectBanner({ visible, paused, onHidden }: { visible: boolean; paused: boolean; onHidden: () => void }) {
+/** The room the banner asks for and the style of the page that gives it: a transform on the UI thread, no layout. */
+export function useReconnectRoom() {
+  const room = useSharedValue(0);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: room.value }] }));
+  return { room, style };
+}
+
+function ReconnectBanner({
+  visible,
+  paused,
+  onHidden,
+  room,
+}: {
+  visible: boolean;
+  paused: boolean;
+  onHidden: () => void;
+  room: SharedValue<number>;
+}) {
   const { i18n } = useTranslation();
   const simple = useSimpleMode();
   const { scheme, colors } = useTheme();
@@ -88,10 +124,10 @@ function ReconnectBanner({ visible, paused, onHidden }: { visible: boolean; paus
     if (!visibleRef.current) onHiddenRef.current();
   }, []);
 
-  const [elapsed, setElapsed] = useState(1);
+  const [elapsed, setElapsed] = useState(AWAY_AT_FIRST);
   useEffect(() => {
     if (!visible) return;
-    setElapsed(1);
+    setElapsed(AWAY_AT_FIRST);
     if (!appActive) return;
     const timer = setInterval(() => setElapsed((s) => s + 1), 1000);
     return () => clearInterval(timer);
@@ -112,6 +148,20 @@ function ReconnectBanner({ visible, paused, onHidden }: { visible: boolean; paus
     }
     return () => cancelAnimation(reveal);
   }, [visible, reduced, reveal, finishExit]);
+
+  useAnimatedReaction(
+    () => reconnectRoom(reveal.value),
+    (points) => {
+      room.value = points;
+    },
+  );
+  // Gone for any reason (its tab, a failure), it leaves the page in its place.
+  useEffect(
+    () => () => {
+      room.value = 0;
+    },
+    [room],
+  );
 
   const bannerRevealStyle = useAnimatedStyle(() => {
     const frame = reconnectBannerTransform(reveal.value);
@@ -246,7 +296,8 @@ function ReconnectBanner({ visible, paused, onHidden }: { visible: boolean; paus
 
 const styles = StyleSheet.create({
   host: {
-    paddingHorizontal: SCREEN_X,
+    // The page's own edges, the card's under it.
+    paddingHorizontal: PAGE_X,
     paddingTop: RECONNECT_BANNER_TOP_GAP,
     paddingBottom: RECONNECT_BANNER_BOTTOM_GAP,
   },
