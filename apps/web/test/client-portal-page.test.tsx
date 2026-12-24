@@ -142,6 +142,122 @@ describe("the client's page", () => {
     const sent = (path: string) => calls.find((c) => c.url === `/p/api/tok-123/posts/p1/${path}`)?.body as FormData;
     return { view, press, sent, calls };
   };
+  const adjusted = () => {
+    const first = post({}).versions[0];
+    const v2 = {
+      ...first,
+      version: 2,
+      media: [
+        { id: "g1", kind: "image", name: "3.png" },
+        { id: "g2", kind: "image", name: "4.png" },
+      ],
+    };
+    const pin = {
+      id: "m1",
+      version: 1,
+      page: 2,
+      x: 0.6,
+      y: 0.42,
+      atSeconds: null,
+      text: "Abrimos às 8h.",
+      voice: null,
+      attachments: [],
+      links: [],
+      sentAt: "2026-12-01T14:00:00Z",
+      at: "2026-12-01T14:00:00Z",
+      by: "client",
+    };
+    return {
+      status: "adjusted",
+      version: 2,
+      versions: [first, v2],
+      marks: [
+        pin,
+        { ...pin, id: "m2", page: 1, text: "Clarear o fundo." },
+        { ...pin, id: "m3", sentAt: null, text: "Rascunho antigo" },
+      ],
+    };
+  };
+
+  test("compares the requested slide, zooms both images and only approves the current version", async () => {
+    const { view, press, calls } = await open(adjusted());
+    const pictures = () =>
+      [...view.container.querySelectorAll(".cp-pair__frame img")].map((el) => el.getAttribute("alt"));
+    expect(pictures()).toEqual(["2.png", "4.png"]);
+    expect(view.getByText("Abrimos às 8h.")).toBeTruthy();
+    expect(view.container.querySelectorAll(".cp-pair__detail img")).toHaveLength(2);
+    await press(/Próximo pedido|Next request/);
+    expect(view.getByText("Clarear o fundo.")).toBeTruthy();
+    expect(pictures()).toEqual(["1.png", "3.png"]);
+    await press(/Próximo pedido|Next request/);
+    expect(pictures()).toEqual(["2.png", "4.png"]);
+    const select = async (name: RegExp) => {
+      await act(async () => fireEvent.click(view.getByRole("radio", { name })));
+      await settle(3);
+    };
+    await select(/^V1$/);
+    expect(view.container.querySelector(".cp-pair")).toBeNull();
+    expect(view.queryByRole("button", { name: /^(Aprovar|Approve) V/ })).toBeNull();
+    await select(/^V2$/);
+    expect(view.container.querySelectorAll(".ig-slide img")).toHaveLength(2);
+    await select(/Comparar|Compare/);
+    await press(/^(Aprovar|Approve) V2$/);
+    const approved = calls.find((c) => c.url.endsWith("/approve"));
+    expect(JSON.parse(String(approved?.body))).toMatchObject({ version: 2 });
+  });
+
+  test("keeps comparison on reopening a seen post, including missing slides and read-only access", async () => {
+    const a = adjusted();
+    const { view, press } = await open({
+      ...a,
+      status: "seen",
+      versions: [a.versions[0], { ...a.versions[1], media: [{ id: "g1", kind: "image", name: "3.png" }] }],
+      can: { approve: false, mark: false },
+    });
+    expect(view.getByText(/Sem este slide|Slide not present/)).toBeTruthy();
+    expect(view.queryByRole("button", { name: /^(Aprovar|Approve) V/ })).toBeNull();
+    await press(/Slide anterior|Previous slide/);
+    expect(view.container.querySelectorAll(".cp-pair__frame img")).toHaveLength(2);
+  });
+
+  test("in the phone layout, comparing keeps the request over the two pieces and the decision in the dock", async () => {
+    const real = window.matchMedia;
+    window.matchMedia = (query) => {
+      const result = real.call(window, query);
+      return query === "(max-width: 767px)" ? Object.defineProperty(result, "matches", { value: true }) : result;
+    };
+    try {
+      const { view } = await open(adjusted());
+      expect(view.container.querySelector(".cp-stage .cp-compare")?.textContent).toContain("Abrimos às 8h.");
+      expect(view.container.querySelectorAll(".cp-stage .cp-pair__frame")).toHaveLength(2);
+      expect(view.container.querySelector(".cp-dock")?.textContent).toMatch(/(Aprovar|Approve) V2/);
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
+  test("a video request shows both cuts at the requested second without playing either", async () => {
+    const a = adjusted();
+    const versions = a.versions.map((v) => ({
+      ...v,
+      media: [{ id: `movie-${v?.version}`, kind: "video", name: "motion.mp4" }],
+    }));
+    const { view } = await open({
+      ...a,
+      type: "reel",
+      versions,
+      marks: [{ ...a.marks[0], page: null, x: null, y: null, atSeconds: 8 }],
+    });
+    const videos = view.container.querySelectorAll(".cp-pair video");
+    expect(videos).toHaveLength(2);
+    for (const video of videos) {
+      Object.defineProperty(video, "duration", { value: 12 });
+      fireEvent.loadedMetadata(video);
+      expect((video as HTMLVideoElement).currentTime).toBe(8);
+      expect(video.hasAttribute("autoplay")).toBe(false);
+    }
+  });
+
   const ASK = /^(Pedir ajuste|Ask for a change)$/;
   const SEND = /^(Enviar pedido|Send request)$/;
 

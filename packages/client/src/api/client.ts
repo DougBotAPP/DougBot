@@ -1830,8 +1830,8 @@ export interface ApiClient {
         attachments?: string[];
         /** Sent from the thread panel ("Responder"), with `threadId`: the thread gets `openedByReplyAt`. */
         openThread?: boolean;
-        /** "Parar e mandar": an agent working here stops its current step and reads this now. */
-        steer?: "now";
+        /** One message only. Without a choice each recipient follows its own default. */
+        steer?: BusyMessageMode | "now";
         /**
          * A GIF or a sticker (ADR 0091): `body` may then be empty. The server stores `meta.media`. 422
          * `message.media_off` (GIFs or stickers off here) or `message.media_not_found`.
@@ -2921,6 +2921,7 @@ export interface ApiClient {
     create(orgId: string, input: RoutineInput): Promise<Routine>;
     setActive(orgId: string, id: string, active: boolean): Promise<Routine>;
     runNow(orgId: string, id: string): Promise<Routine>;
+    skip(orgId: string, id: string, at: string, undo: boolean): Promise<Routine>;
     /** Stops the run in progress quietly (it ends `canceled`, `stopped` by me). */
     stop(orgId: string, id: string): Promise<Routine>;
     /** An admin or the agent's owner becomes its creator (a routine paused because its creator left). */

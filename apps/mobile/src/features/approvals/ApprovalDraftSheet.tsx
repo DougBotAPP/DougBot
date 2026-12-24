@@ -11,10 +11,12 @@ import {
   useApprovalDraft,
 } from "@dougbot/client/lib/approval-draft";
 import { approvalLetter, approvalLetterTo } from "@dougbot/client/lib/approval-words";
+import { draftReview } from "@dougbot/client/lib/draft-review";
+import type { DiffLine } from "@dougbot/ui/diff";
 import type { TFunction } from "i18next";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, Text as RNText, StyleSheet, TextInput, View } from "react-native";
 import { Button, Chip, IconButton, Locked, Sheet, Text, useFieldText, useTheme } from "@/ui";
 import { useColors, useOrgId } from "../shared/hooks";
 import { TextArea } from "../shared/TextArea";
@@ -75,6 +77,26 @@ function problemText(t: TFunction, problem: DraftProblem | undefined, entry: Dra
   }
 }
 
+function Changes({ parts }: { parts: DiffLine[] }) {
+  const c = useColors();
+  const { t } = useTranslation();
+  return parts.map(({ kind, text }, i) => {
+    if (kind === "same") return text;
+    const added = kind === "add";
+    return (
+      <RNText
+        // biome-ignore lint/suspicious/noArrayIndexKey: ordered, read-only runs within this field
+        key={i}
+        accessibilityLabel={`${t(added ? "approval.draft.added" : "approval.draft.removed")} ${text}`}
+        style={{ color: added ? c.ok : c.danger, textDecorationLine: added ? "underline" : "line-through" }}
+      >
+        {added && parts[i - 1]?.kind === "del" ? " " : ""}
+        {text}
+      </RNText>
+    );
+  });
+}
+
 /**
  * Editable preview + native solid bottom sheet for outbound approvals on mobile.
  * Keeping edits in the shared `approvalDrafts` store ensures Approve / SlideButton automatically submits them.
@@ -95,9 +117,14 @@ export function ApprovalDraftPreview({
   const deciding = useApprovalsDeciding(orgId, [approval.id]);
   const singleLineStyle = useFieldText("body");
   const [open, setOpen] = useState(false);
+  const [compare, setCompare] = useState(true);
 
   const editable = editableOf(approval);
   const entry = useApprovalDraft(approval.id);
+  const review = useMemo(
+    () => (entry && approval.email && !open ? draftReview(entry, compare, approval.email) : null),
+    [entry, approval.email, open, compare],
+  );
   if (!editable) return <>{read}</>;
 
   const edits = entry ? draftEdits(entry.editable, entry.values) : undefined;
@@ -110,6 +137,7 @@ export function ApprovalDraftPreview({
 
   const openEditor = () => {
     approvalDrafts.open(approval.id, editable);
+    setCompare(true);
     setOpen(true);
   };
 
@@ -122,14 +150,29 @@ export function ApprovalDraftPreview({
           <View style={styles.editedHead}>
             <Chip icon="pen" label={t("approval.draft.edited")} tone="wait" />
           </View>
-          {entry.values.subject ? (
-            <Text variant="subhead" tone="ink" style={styles.bold} numberOfLines={2}>
-              {entry.values.subject}
+          {entry.values.subject || (review && (entry.editable.subject || approval.email?.subject)) ? (
+            <Text variant="subhead" tone="ink" style={styles.bold} numberOfLines={review ? undefined : 2}>
+              {review ? <Changes parts={review.subject} /> : entry.values.subject}
             </Text>
           ) : null}
+          {review?.from && (
+            <Text variant="footnote" tone="ink2">
+              {t("approval.draft.from")} <Changes parts={review.from} />
+            </Text>
+          )}
+          {review && to ? (
+            <Text variant="footnote" tone="ink2">
+              {to}
+            </Text>
+          ) : null}
+          {review?.bcc && (
+            <Text variant="footnote" tone="ink2">
+              {t("approval.draft.bcc")} <Changes parts={review.bcc} />
+            </Text>
+          )}
           {approval.email ? <EmailFiles email={{ ...approval.email, body: entry.values.body }} /> : null}
-          <Text variant="small" tone="ink2" numberOfLines={4}>
-            {entry.values.body}
+          <Text variant="small" tone="ink2" numberOfLines={review ? undefined : 4}>
+            {review ? <Changes parts={review.body} /> : entry.values.body}
           </Text>
         </View>
       ) : (
@@ -137,6 +180,14 @@ export function ApprovalDraftPreview({
       )}
 
       <View style={styles.actionsRow}>
+        {review && edits ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            label={t(compare ? "approval.draft.finalText" : "approval.draft.compare")}
+            onPress={() => setCompare(!compare)}
+          />
+        ) : null}
         <Button
           variant="secondary"
           size="sm"

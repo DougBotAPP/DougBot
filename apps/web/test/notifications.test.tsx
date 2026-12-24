@@ -408,6 +408,55 @@ describe("Notificações", () => {
     expect(state.calls.find((c) => c.method === "notifications.done")?.args[1]).toBe("n-thread");
   });
 
+  test("an approval expiring in 20 minutes offers only earlier reminders and saves the exact time shown", async () => {
+    const deadline = Date.now() + 20 * 60_000;
+    const asked = notification({
+      id: "n-ap",
+      kind: "approval",
+      waiting: true,
+      actors: [{ type: "agent", id: ATLAS_ID }],
+      source: { approvalId: "ap-deploy", channelId: ENG_ID },
+      latest: { title: "Run deploy workflow", expiresAt: new Date(deadline).toISOString() },
+    });
+    const { state } = await go(seedState({ notifications: [asked] }));
+    const trigger = screen().getByRole("button", { name: "Lembrar depois" });
+    await key(trigger, "Enter");
+    await settle(2);
+    const menu = within(screen().getByRole("menu"));
+    expect(menu.getAllByRole("menuitem")).toHaveLength(3);
+    expect(menu.getByText("Em 5 minutos")).toBeTruthy();
+    expect(menu.getByText("Revisar agora")).toBeTruthy();
+    await click(menu.getByRole("menuitem", { name: /10 min antes do prazo/ }));
+    await settle(4);
+    const call = state.calls.find((c) => c.method === "notifications.snooze");
+    expect(call?.args[2]).toBe(new Date(deadline - 10 * 60_000).toISOString());
+    expect(document.body.textContent).toContain("Lembrete às");
+    expect(document.body.textContent).toContain("Você terá 10 minutos para decidir.");
+    await click(screen().getByRole("button", { name: "Desfazer" }));
+    await settle(4);
+    expect(state.calls.filter((c) => c.method === "notifications.snooze").at(-1)?.args[2]).toBeNull();
+  });
+
+  test("when there is no time for a reminder, review opens the request without snoozing it", async () => {
+    const ask = notification({
+      id: "n-review",
+      kind: "secret_request",
+      waiting: true,
+      actors: [{ type: "agent", id: ADA_ID }],
+      source: { channelId: ENG_ID, messageId: "msg-s" },
+      latest: { title: "Código", expiresAt: new Date(Date.now() + 4 * 60_000).toISOString() },
+    });
+    const { state, router } = await go(seedState({ notifications: [ask] }));
+    await key(screen().getByRole("button", { name: "Lembrar depois" }), "Enter");
+    await settle(2);
+    const menu = within(screen().getByRole("menu"));
+    expect(menu.getAllByRole("menuitem")).toHaveLength(1);
+    await click(menu.getByRole("menuitem", { name: "Revisar agora" }));
+    await settle(4);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
+    expect(state.calls.some((c) => c.method === "notifications.snooze")).toBe(false);
+  });
+
   test("keys: J moves, E marks done; Lembrar depois snoozes until a local time", async () => {
     const { state } = await go();
     await key(window, "j");

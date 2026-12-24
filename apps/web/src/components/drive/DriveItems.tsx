@@ -1,9 +1,10 @@
 import type { Artifact, ArtifactKind } from "@dougbot/client";
 import { isLiveFileKind } from "@dougbot/client";
 import { KIND_ICON } from "@dougbot/client/lib/artifacts";
+import { draftDeadline } from "@dougbot/client/lib/drive";
 import { fileIcon } from "@dougbot/client/lib/files";
 import { relativeTime } from "@dougbot/client/lib/format";
-import { Checkbox, cx, Icon, type IconName } from "@dougbot/ui";
+import { Button, Checkbox, cx, Icon, type IconName } from "@dougbot/ui";
 import type { DragEvent, MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
@@ -37,18 +38,25 @@ export interface ItemProps {
   onMove?: (a: Artifact) => void;
   /** "Manter" a draft. */
   onKeep?: (a: Artifact) => void;
+  keeping?: boolean;
   /** A drag starts: the page says what it carries (this file, or the selection it is in). */
   onDragStart?: (a: Artifact, e: DragEvent) => void;
 }
 
 /** "Rascunho": it goes to the trash on its own unless worked on again or kept. */
-function DraftMark({ a }: { a: Artifact }) {
+function DraftMark({ artifact: a, onKeep, keeping }: Pick<ItemProps, "artifact" | "onKeep" | "keeping">) {
   const { t, i18n } = useTranslation();
   if (!a.expiresAt) return null;
-  const day = new Date(a.expiresAt).toLocaleDateString(i18n.language, { day: "numeric", month: "short" });
   return (
-    <span className="drive-draft" title={t("drive.draftUntil", { date: day })}>
-      {t("drive.draft")}
+    <span className="drive-draft">
+      <time dateTime={a.expiresAt}>
+        <Icon inline name="clock" size={14} /> {draftDeadline(t, i18n.language, a.expiresAt)}
+      </time>
+      {onKeep && (
+        <Button size="sm" icon="pin" loading={keeping} onClick={() => onKeep(a)}>
+          {t("drive.keepDraft")}
+        </Button>
+      )}
     </span>
   );
 }
@@ -69,6 +77,7 @@ export function DriveCard({
   onDelete,
   onMove,
   onKeep,
+  keeping,
   onDragStart,
 }: ItemProps & { onDelete: (a: Artifact) => void }) {
   const { t, i18n } = useTranslation();
@@ -113,7 +122,6 @@ export function DriveCard({
               />
             </span>
           </div>
-          <DraftMark a={a} />
           <span className="drive-card__meta">
             <ActorAvatar size="xs" actor={a.createdBy} name={name} />
             <span className="drive-card__name">{name}</span>
@@ -122,6 +130,7 @@ export function DriveCard({
               {relativeTime(t, i18n.language, a.updatedAt)}
             </time>
           </span>
+          <DraftMark artifact={a} onKeep={onKeep} keeping={keeping} />
         </div>
         <Checkbox
           className="drive-check"
@@ -172,6 +181,7 @@ export function DriveRow({
   onDelete,
   onMove,
   onKeep,
+  keeping,
   onDragStart,
 }: ItemProps & { onDelete: (a: Artifact) => void }) {
   const { t, i18n } = useTranslation();
@@ -213,8 +223,7 @@ export function DriveRow({
                 {a.version > 1 && !isLiveFileKind(a.kind) && ` · ${t("artifacts.version", { version: a.version })}`}
                 <span className="drive-row__mobile">{` · ${name}`}</span>
               </span>
-              <span className="drive-row__mobile">· {when}</span>
-              <DraftMark a={a} />
+              <span className="drive-row__mobile">{when}</span>
             </span>
           </span>
         </span>
@@ -235,6 +244,7 @@ export function DriveRow({
             onKeep={onKeep && (() => onKeep(a))}
           />
         </span>
+        <DraftMark artifact={a} onKeep={onKeep} keeping={keeping} />
       </li>
       {menu.dialog}
     </>

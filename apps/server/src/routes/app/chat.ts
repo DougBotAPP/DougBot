@@ -774,9 +774,9 @@ export function chatRoutes(deps: AppDeps) {
               description:
                 'Sent from the thread panel ("Responder"), with `threadId`: the thread gets `openedByReplyAt`, so from this reply on the channel shows one line instead of its replies.',
             }),
-            steer: z.literal("now").optional().openapi({
+            steer: z.enum(["steer", "queue", "now"]).optional().openapi({
               description:
-                "Sent while an agent works here (it goes into its task): stop its current model call and read this message now. Without it, the agent reads it at its next step.",
+                "For this message only, join ongoing work (steer), wait for it to finish (queue), or interrupt the current step (now, requires permission to stop the run). Omit to use each agent's default. Does not select recipients.",
             }),
             liveRef: z
               .object({ artifactId: z.uuid(), selection: LiveSelection.optional() })

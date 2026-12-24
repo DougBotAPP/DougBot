@@ -10,8 +10,10 @@ import {
   drainOutbox,
   expireApprovals,
   forComputerBrain,
+  notify,
   postPersonMessage,
   REQUEST_PERMISSION_TOOL,
+  snoozeNotification,
   type ToolSource,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -88,6 +90,33 @@ test("four approvals asked in one turn: one card lists all four, each its own ro
   expect(inbox).toHaveLength(1);
   expect(inbox[0]?.count).toBe(4);
   expect((inbox[0]?.source as { approvalId?: string } | undefined)?.approvalId).toBe(rows[0]?.id);
+  expect(inbox[0]?.latest.expiresAt).toBe(rows[0]?.expiresAt.toISOString());
+});
+
+test("a shared snooze can never hide the card through the first pending approval's expiry", async () => {
+  f = await setup({ toolSources: [goals], reply: fourAtOnce });
+  const { rows } = await askFour();
+  const [first] = rows;
+  const [item] = await f.db.select().from(schema.notifications).where(eq(schema.notifications.kind, "approval"));
+  if (!item || !first) throw new Error("no pending approval card");
+  const deps = { db: f.db, pubsub: f.pubsub };
+  const remind = (at: Date) => snoozeNotification(deps, f.owner.id, f.org.id, item.id, at);
+  await expect(remind(first.expiresAt)).rejects.toMatchObject({ code: "notifications.snooze_after_expiry" });
+  const until = new Date(Date.now() + 10 * 60_000);
+  expect((await remind(until)).snoozedUntil).toBe(until.toISOString());
+  const earlier = new Date(Date.now() + 5 * 60_000).toISOString();
+  const [merged] = await notify(deps, {
+    kind: "approval",
+    orgId: f.org.id,
+    userIds: [f.owner.id],
+    waiting: true,
+    groupKey: item.groupKey,
+    source: { approvalId: first.id },
+    latest: { title: "Decidir antes", expiresAt: earlier },
+  });
+  expect(merged?.latest.expiresAt).toBe(earlier);
+  expect(merged?.snoozedUntil).toBeNull();
+  await expect(remind(until)).rejects.toMatchObject({ code: "notifications.snooze_after_expiry" });
 });
 
 test("'Aprovar tudo' approves the four rows, resumes the run once, and the card's notification goes away", async () => {

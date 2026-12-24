@@ -451,6 +451,38 @@ describe("a task's conversation (ADR 0145)", () => {
 });
 
 describe("a task made from a conversation keeps its thread (ADR doug-0018)", () => {
+  test("assigning and dating a task from a reply keeps the original thread, including after undo", async () => {
+    f = await setup();
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const { owner, org, general, agent } = f;
+    const root = await postPersonMessage(deps, owner.id, org.id, general.id, { body: "Campanha" });
+    const reply = await postPersonMessage(deps, owner.id, org.id, general.id, {
+      body: "Revisar a capa",
+      threadId: root.id,
+    });
+    const task = await issueFromMessage(deps, owner.id, org.id, reply.id);
+    const conversation = { channelId: general.id, rootId: root.id };
+    const source = { type: "message", channelId: general.id, messageId: reply.id };
+    expect(task).toMatchObject({ created: true, conversation, source, assignees: [], dueDate: null });
+    const patch = { assignees: [{ type: "agent" as const, id: agent.id }], dueDate: "2027-01-02" };
+    await updateIssue(deps, person(owner.id), org.id, task.id, patch);
+    expect(await issueFromMessage(deps, owner.id, org.id, root.id)).toMatchObject({
+      ...patch,
+      id: task.id,
+      created: false,
+      status: "todo",
+      conversation,
+      source,
+    });
+    await updateIssue(deps, person(owner.id), org.id, task.id, { assignees: [], dueDate: null });
+    expect(await getIssue(f.db, person(owner.id), org.id, { id: task.id })).toMatchObject({
+      conversation,
+      source,
+      assignees: [],
+      dueDate: null,
+    });
+  });
+
   test("the message's thread is the task's conversation; asked again from the thread, the same task comes back", async () => {
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };

@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import type { Artifact, ArtifactKind, ArtifactSharing } from "../api/types";
 import { ARTIFACT_KINDS } from "./artifacts";
 import {
@@ -9,8 +10,17 @@ import {
   type DriveWho,
   isDriveView,
 } from "./drive-constants";
-import { daysBetween } from "./format";
+import { daysBetween, formatShortDate, formatTime } from "./format";
 import type { OpenTarget } from "./notifications";
+
+/** A fixed local date and time also stay accurate when the Drive stays open overnight. */
+export function draftDeadline(t: TFunction, locale: string, expiresAt: string) {
+  const deadline = t("drive.draftTrash", {
+    date: formatShortDate(locale, expiresAt, new Date(expiresAt).getFullYear() !== new Date().getFullYear()),
+    time: formatTime(locale, expiresAt),
+  });
+  return `${t("drive.draft")} · ${deadline}`;
+}
 
 /** The Drive's arrangement. */
 export { DRIVE_GROUPS, DRIVE_SORTS, type DriveGroup, type DriveSort, type DriveView, type DriveWho, isDriveView };

@@ -4,6 +4,7 @@ import {
   agendaDay,
   agendaNow,
   atMinutes,
+  captureTime,
   clashAt,
   dayEnd,
   dayLoad,
@@ -124,6 +125,37 @@ describe("the Agenda's days (docs/adr/doug-0222-agenda.md)", () => {
     expect(dropTime([810, 1140], 0, 30)).toBe(810);
     expect(dropTime([810, 1140], 1, 30)).toBe(1110);
     expect(dropTime([720, 750], 1, 60)).toBe(720);
+  });
+
+  test("a timed task can reach in from yesterday, but a suggestion must finish on the requested day", () => {
+    const tomorrow = "2026-12-22";
+    const data = agenda({
+      tasks: [task("overnight", { at: at(23, 45), minutes: 45 })],
+      events: [event("late", at(23, 0, tomorrow), at(23, 45, tomorrow))],
+    });
+    expect(captureTime(data, tomorrow, 0, 30)).toMatchObject({ clash: { id: "overnight" }, offer: 30 });
+    expect(captureTime(data, tomorrow, 30, 30)).toEqual({ clash: null, offer: null });
+    expect(captureTime(data, tomorrow, 23 * 60, 30)).toMatchObject({ clash: { id: "late" }, offer: null });
+  });
+
+  test("the same instants can be on another local date, and a clock change never shifts a suggested time", () => {
+    const was = process.env.TZ;
+    try {
+      process.env.TZ = "America/Sao_Paulo";
+      const data = agenda({ events: [event("meeting", "2026-12-22T00:00:00Z", "2026-12-22T00:30:00Z")] });
+      expect(captureTime(data, TODAY, 21 * 60, 30).offer).toBe(21 * 60 + 30);
+      process.env.TZ = "Asia/Tokyo";
+      expect(captureTime(data, TODAY, 21 * 60, 30).clash).toBeNull();
+      expect(captureTime(data, "2026-12-22", 9 * 60, 30).offer).toBe(9 * 60 + 30);
+      process.env.TZ = "America/New_York";
+      const spring = agenda({ events: [event("spring", "2026-03-08T06:30:00Z", "2026-03-08T07:00:00Z")] });
+      expect(captureTime(spring, "2026-03-08", 90, 30).offer).toBe(180);
+      const fall = agenda({ events: [event("fall", "2026-11-01T05:30:00Z", "2026-11-01T06:00:00Z")] });
+      expect(captureTime(fall, "2026-11-01", 90, 30).offer).toBe(120);
+    } finally {
+      if (was === undefined) delete process.env.TZ;
+      else process.env.TZ = was;
+    }
   });
 
   test("now: the meeting going on, else a task that fits before the next thing", () => {

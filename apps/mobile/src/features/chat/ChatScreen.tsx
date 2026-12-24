@@ -67,6 +67,7 @@ import { artifactRefs } from "@dougbot/client/lib/artifacts";
 import type { RecallItem } from "@dougbot/client/lib/attach-recall";
 import { canTalk, managesAgent } from "@dougbot/client/lib/audience";
 import { viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
+import { busyTargets } from "@dougbot/client/lib/busy-send";
 import { runPosition, screenAboveEnd } from "@dougbot/client/lib/chat";
 import { CHAT_RHYTHM, firstUnreadId, opensAtLastRead, unreadThreadRootId } from "@dougbot/client/lib/chat-look";
 import { type ConversationWait, conversationWaits } from "@dougbot/client/lib/computer-queue";
@@ -77,6 +78,7 @@ import {
   relayedAnswers,
 } from "@dougbot/client/lib/consult-group";
 import type { ContextLimit } from "@dougbot/client/lib/context-limits";
+import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import { dmOfChannel, frontOf } from "@dougbot/client/lib/dm-tabs";
 import { errorText, sendNeedsEdit } from "@dougbot/client/lib/errors";
 import { mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
@@ -111,7 +113,7 @@ import { MESSAGE_IN_MS, MESSAGE_RISE } from "@dougbot/ui/motion/micro";
 import { isIdHandle } from "@dougbot/ui/names";
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import type { LegendListRef, OnViewableItemsChanged } from "@legendapp/list/react-native";
-import { useQueryClient } from "@tanstack/react-query";
+import { replaceEqualDeep, useQueryClient } from "@tanstack/react-query";
 import { BlurTargetView } from "expo-blur";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
@@ -813,14 +815,8 @@ function Chat({
     [live.typing, channelId, meId, threadId],
   );
   const { sendTyping } = live;
-  // While an agent works here, a tap on send reaches it at its next pause and holding send stops it and sends (the
-  // server takes a steer). "Parar" itself is a word at the end of the line above the composer (and of the live row
-  // while it shows): the composer keeps only its send, the one ink circle.
-  const busyRuns = useMemo(() => stoppableInLine(runs).filter((r) => !r.stopping), [runs]);
+  // "Parar" itself stays on the working line. A draft can also interrupt the work its author may stop.
   const stoppable = useMemo(() => stoppableInLine(runs).filter((r) => canStop(r)), [runs, canStop]);
-  // The same object while someone works: the field isn't redrawn by each step of that work.
-  const busy = busyRuns.length > 0;
-  const working = useMemo<ComposerWorking | null>(() => (busy ? {} : null), [busy]);
   // What each run was asked: two runs of one agent here (doug-0038) are told apart by it when stopping one.
   const aboutRun = useCallback((r: LiveRun) => runRequest(r, list), [list]);
   const lineStop = useMemo(
@@ -1549,10 +1545,11 @@ function Chat({
   const startSession = useStartSession(orgId, baseId);
   const soleAgent = dmAgentId ?? (channelAgents.length === 1 ? (channelAgents[0] ?? null) : null);
   // An empty channel says hi through one of its agents that answers me, by a handle people can read (as the web).
-  const talkable = useMemo(
-    () => channelAgents.map((id) => dir.agentById.get(id)).filter((a): a is Agent => Boolean(a) && canTalk(a)),
+  const rosterAgents = useMemo(
+    () => channelAgents.map((id) => dir.agentById.get(id)).filter((a): a is Agent => Boolean(a)),
     [channelAgents, dir.agentById],
   );
+  const talkable = useMemo(() => rosterAgents.filter(canTalk), [rosterAgents]);
   const helloAgent = talkable.find((a) => !isIdHandle(a.handle)) ?? talkable[0];
   // What the conversation's start shows: empty in a new session, else its greeting, checklist or first day.
   const start = conversationStart({
@@ -1604,13 +1601,13 @@ function Chat({
         void askForgotten(text, how).then((asked) => {
           if (asked) return;
           const meta = takeQuote();
-          send(text, threadId, how === "now" ? { ...meta, steer: "now" } : meta);
+          send(text, threadId, meta, how === "join" ? undefined : { steer: how });
           toEnd();
         });
         return;
       }
       const meta = takeQuote();
-      send(text, threadId, how === "now" ? { ...meta, steer: "now" } : meta);
+      send(text, threadId, meta, how === "join" ? undefined : { steer: how });
       toEnd();
       return;
     }
@@ -1769,7 +1766,7 @@ function Chat({
           return;
         }
         if (cmd.arg) {
-          send(cmd.arg, threadId, how === "now" ? { steer: "now" } : undefined);
+          send(cmd.arg, threadId, undefined, how === "join" ? undefined : { steer: how });
           toEnd();
           return;
         }
@@ -1917,6 +1914,23 @@ function Chat({
   // GIFs and stickers (ADR 0091): the button only where one can go; one tap in the sheet sends it like any message of
   // mine, once the sheet is gone (`sendMedia`); going to the end lets go of the place the sheet gave back.
   const settings = useSettings(orgId).data;
+  const quotedAgent = quote?.author.type === "agent" ? quote.author.id : null;
+  // Keep the field stable across the many unrelated updates to an agent's work.
+  const targetsRef = useRef<ComposerWorking["targets"]>([]);
+  const targets = useMemo(() => {
+    const next = busyTargets(
+      channel?.can?.callAgents === false ? [] : runs,
+      dir.agentById,
+      settings?.busyMessageMode,
+      canStop,
+    );
+    targetsRef.current = replaceEqualDeep(targetsRef.current, next);
+    return targetsRef.current;
+  }, [runs, dir.agentById, settings?.busyMessageMode, canStop, channel?.can?.callAgents]);
+  const working = useMemo<ComposerWorking | null>(
+    () => (targets.length ? { targets, quotedAgent, byHandle: agentsByAnyHandle(rosterAgents) } : null),
+    [targets, quotedAgent, rosterAgents],
+  );
   const mediaTabs = mediaTabsOf(settings, dir.agents.length, Boolean(api.gifs));
   const voiceOn = Boolean(meId && settings?.voiceAvailable && settings.voiceMessages);
   // "gravando áudio…" goes on for the others while a voice message recorded here before dictation (still in the
@@ -2102,7 +2116,7 @@ function Chat({
         return;
       }
       const meta = takeQuote(refs);
-      send(text, threadId, how === "now" ? { ...meta, steer: "now" } : meta);
+      send(text, threadId, meta, how === "join" ? undefined : { steer: how });
       // Only what went: one picked while these uploaded waits for the next send.
       const sent = new Set(files.map((f) => f.id));
       setPending((now) => now.filter((f) => !sent.has(f.id)));

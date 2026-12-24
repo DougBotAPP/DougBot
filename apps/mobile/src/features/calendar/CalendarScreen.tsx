@@ -415,7 +415,7 @@ function MyAgenda({ org }: { org: Organization }) {
                 />
               </View>
               {mayPost && view !== "calendar" ? (
-                <AgendaWrite now={now} today={day} agents={agents} fits={mine.fits} onAdd={mine.add} />
+                <AgendaWrite now={now} planning={mine.planning} agents={agents} onAdd={mine.add} />
               ) : null}
             </>
           }

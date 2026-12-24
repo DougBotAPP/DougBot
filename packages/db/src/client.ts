@@ -2088,6 +2088,7 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "cooldown_minutes" integer`,
   // A one-off task's moment, kept through a pause (docs/adr/doug-0153-one-off-scheduled-tasks.md).
   `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "once_at" timestamptz`,
+  `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "skipped_run_at" timestamptz`,
   // Common instructions across all agents and agent groups (docs/adr/doug-0086-common-agent-instructions.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "common_instructions" text NOT NULL DEFAULT ''`,
   `ALTER TABLE "agent_groups" ADD COLUMN IF NOT EXISTS "instructions" text NOT NULL DEFAULT ''`,

@@ -392,6 +392,7 @@ export function DrivePage({
     onToggle: toggle,
     onOpen: openViewer,
     onKeep: keepDraft,
+    keeping: organize.keepDraft.isPending && organize.keepDraft.variables === a.id,
     ...(canFile ? { onMove: (x: Artifact) => moveFiles([x.id]), onDragStart: dragStart } : {}),
   });
 

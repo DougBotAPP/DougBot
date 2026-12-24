@@ -9,13 +9,14 @@ import {
   type SearchSort,
   searchTerms,
 } from "@dougbot/client/lib/search-filters";
-import { Button, DougSearch, EmptyState, List, PageHeader, Select, TabPanel, Tabs } from "@dougbot/ui";
+import { Button, EmptyState, List, PageHeader, Select, TabPanel, Tabs } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { EmptySearch } from "@/components/search/EmptySearch";
 import { SearchBox } from "@/components/search/SearchBox";
 import { groupHits, hitLink, type SearchFilter, useWorkspaceSearch } from "@/hooks/useWorkspaceSearch";
 
@@ -97,15 +98,7 @@ export function SearchPage({
       {active && search.isError && !search.data && (
         <ErrorState error={search.error} onRetry={() => void search.refetch()} />
       )}
-      {active && search.isSuccess && hits.length === 0 && (
-        <EmptyState
-          size="panel"
-          art={<DougSearch />}
-          actions={<Button onClick={ws.clear}>{t("filters.clearSearch")}</Button>}
-        >
-          {t("searchPage.empty", { q: formatSearch(chips, q) })}
-        </EmptyState>
-      )}
+      {active && search.isSuccess && hits.length === 0 && <EmptySearch search={ws} what={formatSearch(chips, q)} />}
       {active && hits.length > 0 && (
         <div className="search-results__bar">
           <p className="small muted" style={{ margin: 0 }} role="status">

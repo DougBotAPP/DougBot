@@ -23,6 +23,7 @@ import {
   sendWhatsAppSuggestion,
   sendWhatsAppText,
   setWhatsAppChatAgent,
+  suggestWhatsAppReply,
   updateWhatsAppAccount,
   updateWhatsAppChatMeta,
   voicesFor,
@@ -1074,6 +1075,89 @@ describe("model failover and empty-turn retry (ADR doug-0094)", () => {
 });
 
 describe("suggest mode (ADR doug-0141)", () => {
+  test("a follow-up being drafted cannot claim a first inbound the model never saw", async () => {
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    f = await setup({
+      reply: () => {
+        started.resolve();
+        return { before: finish.promise, chunks: [JSON.stringify({ text: "Ainda tem interesse?" })] };
+      },
+    });
+    const { gateway, deps, account, hears } = await answering();
+    const args = [deps, f.owner.id, f.org.id, account.id] as const;
+    const { chatId } = await sendWhatsAppText(...args, { phone: "5511999990000", text: "Segue a proposta." });
+    const drafting = suggestWhatsAppReply(...args, chatId, { kind: "followup", save: true });
+    await started.promise;
+    await hears("Sim!");
+    finish.resolve();
+    const { suggestion } = await drafting;
+    expect(suggestion?.forMessageId).toBeNull();
+    await expect(sendWhatsAppSuggestion(...args, chatId, { suggestionId: suggestion?.id })).rejects.toMatchObject({
+      code: "whatsapp.suggestion_stale",
+    });
+    expect(gateway.calls.filter((c) => c.op === "send")).toHaveLength(1);
+  });
+
+  test("a new inbound blocks the saved reply for text and voice, retaining it for edits until refreshed", async () => {
+    f = await setup({
+      reply: (_request, call) =>
+        call === 1 ? answerOf({ messages: ["Às 14h."] })() : { chunks: [JSON.stringify({ text: "Às 16h." })] },
+    });
+    const { gateway, deps, account, hears, chat } = await answering();
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { agentMode: "suggest" });
+    const Timestamp = new Date().toISOString();
+    const first = await hears("Pode ser às 14h?", { Timestamp });
+    if (!first) throw new Error("no job queued");
+    expect(await answerWhatsAppChat(deps, first)).toBe("suggested");
+    const saved = (await chat())?.suggestion;
+    const next = await hears("Melhor às 16h.", { Timestamp });
+    if (!saved || !next) throw new Error("no suggestion or new inbound");
+    const voiceOut = createFakeVoiceOut();
+    const args = [{ ...deps, voiceOut }, f.owner.id, f.org.id, account.id, first.chatId] as const;
+    for (const asVoice of [false, true]) {
+      await expect(
+        sendWhatsAppSuggestion(...args, { suggestionId: saved.id, asVoice, keepFailed: true }),
+      ).rejects.toMatchObject({ code: "whatsapp.suggestion_stale" });
+    }
+    expect(voiceOut.spoken).toEqual([]);
+    expect(gateway.calls.filter((c) => c.op === "send" || c.op === "file")).toEqual([]);
+    expect((await chat())?.suggestion).toEqual(saved);
+    const fresh = await suggestWhatsAppReply(...args, { kind: "reply", save: true });
+    expect(fresh.suggestion?.forMessageId).toBe(next.messageId);
+    await sendWhatsAppSuggestion(...args, { suggestionId: fresh.suggestion?.id });
+    expect(gateway.last("send")?.text).toBe("Às 16h.");
+  });
+
+  for (const asVoice of [false, true]) {
+    test(`an inbound during the ${asVoice ? "voice" : "text"} send queue prevents dispatch`, async () => {
+      f = await setup({ reply: answerOf({ messages: ["Às 14h."] }) });
+      const { gateway, deps, account, hears, chat } = await answering();
+      await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { agentMode: "suggest" });
+      const first = await hears("Às 14h?");
+      if (!first) throw new Error("no job queued");
+      await answerWhatsAppChat(deps, first);
+      const saved = (await chat())?.suggestion;
+      if (!saved) throw new Error("no suggestion");
+      deps.voiceOut = createFakeVoiceOut();
+      deps.sendQueue = {
+        size: 0,
+        async enqueue(_key, task) {
+          await hears("Mudei para as 16h.");
+          return task();
+        },
+      };
+      await expect(
+        sendWhatsAppSuggestion(deps, f.owner.id, f.org.id, account.id, first.chatId, {
+          suggestionId: saved.id,
+          asVoice,
+        }),
+      ).rejects.toMatchObject({ code: "whatsapp.suggestion_stale" });
+      expect(gateway.calls.filter((c) => c.op === "send" || c.op === "file")).toEqual([]);
+      expect((await chat())?.suggestion).toEqual(saved);
+    });
+  }
+
   test("inbound message saves full-knowledge suggestion with zero gateway calls and bypasses personAt cooldown", async () => {
     let replySeq = 0;
     f = await setup({

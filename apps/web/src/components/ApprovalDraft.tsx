@@ -12,9 +12,11 @@ import {
   useApprovalDraft,
 } from "@dougbot/client/lib/approval-draft";
 import { approvalLetter, approvalLetterTo, draftContext } from "@dougbot/client/lib/approval-words";
+import { draftReview } from "@dougbot/client/lib/draft-review";
 import { Button, Field, FormStack, Icon, Input, Locked, Select, Textarea } from "@dougbot/ui";
+import type { DiffLine } from "@dougbot/ui/diff";
 import type { TFunction } from "i18next";
-import { Fragment, type ReactNode, useRef, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EmailFiles } from "@/components/EmailFiles";
 import { useOrg } from "@/components/org-context";
@@ -96,6 +98,23 @@ export function MailWords({ text }: { text: string }) {
   );
 }
 
+function Changes({ parts }: { parts: DiffLine[] }) {
+  const { t } = useTranslation();
+  return parts.map(({ kind, text }, i) => {
+    if (kind === "same") return text;
+    const Tag = kind === "add" ? "ins" : "del";
+    return (
+      // biome-ignore lint/suspicious/noArrayIndexKey: ordered, read-only runs within this field
+      <Tag key={i}>
+        <span className="ac-visually-hidden">
+          {t(kind === "add" ? "approval.draft.added" : "approval.draft.removed")}{" "}
+        </span>
+        {text}
+      </Tag>
+    );
+  });
+}
+
 /** A saved edit: the message as it will go, said as the reader's own and not approved yet, with the way back in. */
 function SavedDraft({
   approval,
@@ -110,6 +129,11 @@ function SavedDraft({
   const { org } = useOrg();
   const deciding = useApprovalsDeciding(org.id, [approval.id]);
   const to = recipients(t, approval);
+  const [compare, setCompare] = useState(true);
+  const review = useMemo(
+    () => draftReview(entry, !!approval.email && compare, approval.email),
+    [entry, approval.email, compare],
+  );
   const edited = (
     <span className="rq-draft__edited ac-iconline">
       <Icon name="edit" size={14} />
@@ -126,13 +150,38 @@ function SavedDraft({
       ) : (
         <div className="rq-mail">
           {edited}
-          {entry.editable.subject && entry.values.subject && <b className="rq-mail__subject">{entry.values.subject}</b>}
+          {(entry.editable.subject || approval.email?.subject) && (
+            <b className="rq-mail__subject">
+              <Changes parts={review.subject} />
+            </b>
+          )}
+          {review.from && (
+            <span className="rq-mail__to">
+              {t("approval.draft.from")} <Changes parts={review.from} />
+            </span>
+          )}
           {to && <span className="rq-mail__to">{to}</span>}
+          {review.bcc && (
+            <span className="rq-mail__to">
+              {t("approval.draft.bcc")} <Changes parts={review.bcc} />
+            </span>
+          )}
           {approval.email && <EmailFiles email={{ ...approval.email, body: entry.values.body }} />}
-          <MailWords text={entry.values.body} />
+          {approval.email ? (
+            <p className="rq-mail__body">
+              <Changes parts={review.body} />
+            </p>
+          ) : (
+            <MailWords text={entry.values.body} />
+          )}
         </div>
       )}
       <div className="rq-draft__tool">
+        {approval.email && !shown && (
+          <Button size="sm" onClick={() => setCompare(!compare)}>
+            {t(compare ? "approval.draft.finalText" : "approval.draft.compare")}
+          </Button>
+        )}
         <Button
           size="sm"
           icon="edit"

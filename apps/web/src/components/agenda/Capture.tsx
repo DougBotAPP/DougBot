@@ -1,7 +1,14 @@
-import { type AgendaTaskInput, useAgendaWrite, useChannels, useIssueProjects, useSettings } from "@dougbot/client";
-import { type AgendaDay, atMinutes, shortLength } from "@dougbot/client/lib/agenda";
+import {
+  type AgendaPlanning,
+  type AgendaTaskInput,
+  useAgendaWrite,
+  useChannels,
+  useIssueProjects,
+  useSettings,
+} from "@dougbot/client";
+import { shortLength } from "@dougbot/client/lib/agenda";
 import type { Phrase, PhraseMark } from "@dougbot/client/lib/agenda-phrase";
-import { formatTime, toYmd } from "@dougbot/client/lib/format";
+import { formatTime } from "@dougbot/client/lib/format";
 import { Button, Icon, type IconName } from "@dougbot/ui";
 import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,18 +34,14 @@ export interface Draft {
  */
 export function Capture({
   now,
-  today,
+  planning,
   agents,
-  fits,
   onDraft,
   onAdd,
 }: {
   now: Date;
-  /** Today, for what is already there at a time. */
-  today: AgendaDay;
+  planning: AgendaPlanning;
   agents: { id: string; name: string; handle?: string }[];
-  /** The next free time today for so many minutes, or null. */
-  fits: (minutes: number) => number | null;
   onDraft: (draft: Draft | null) => void;
   onAdd: (input: AgendaTaskInput, agentId: string | null) => Promise<boolean>;
 }) {
@@ -53,8 +56,8 @@ export function Capture({
   // The workspace's voice writes a recording down for a conversation the person reads; nothing is posted there.
   const channelId = useChannels(org.id).data?.[0]?.id ?? "";
 
-  const line = useAgendaWrite({ now, today, fits, onAdd, language: i18n.language, projects, agents });
-  const { text, phrase, day, time, minutes, noDay, past, clash, offer, saving, change, submit, drop } = line;
+  const line = useAgendaWrite({ now, planning, onAdd, language: i18n.language, projects, agents });
+  const { text, phrase, day, time, minutes, noDay, past, clash, offerAt, saving, change, submit, drop } = line;
 
   // Once sent, the task itself takes its place.
   const draftKey = text.trim() && !saving ? JSON.stringify([phrase.title, day, time, minutes, phrase.agentId]) : "";
@@ -189,10 +192,19 @@ export function Capture({
               </Piece>
             )}
             {past && <span className="agenda-fact agenda-late">{t("agenda.write.past")}</span>}
+            {line.checking && <span className="agenda-fact">{t("agenda.write.checking")}</span>}
+            {line.checkAgain && (
+              <>
+                <span className="agenda-fact agenda-late">{t("agenda.write.checkFailed")}</span>
+                <button type="button" className="agenda-fact agenda-fact--offer" onClick={line.checkAgain}>
+                  {t("common.retry")}
+                </button>
+              </>
+            )}
             {clash && (
               <span className="agenda-fact agenda-late">{t("agenda.write.clash", { title: clash.title })}</span>
             )}
-            {offer !== null && (
+            {offerAt !== null && (
               <button
                 type="button"
                 className="agenda-fact agenda-fact--offer"
@@ -202,7 +214,7 @@ export function Capture({
                 }}
               >
                 {t(time === null ? "agenda.write.fits" : "agenda.write.use", {
-                  time: formatTime(i18n.language, atMinutes(toYmd(now), offer).toISOString()),
+                  time: formatTime(i18n.language, offerAt),
                 })}
               </button>
             )}

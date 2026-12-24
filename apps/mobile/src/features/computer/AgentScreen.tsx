@@ -13,9 +13,12 @@ import {
   screenSteps,
   useApi,
   useBrowserHandoffActions,
+  useChannels,
+  useSettings,
 } from "@dougbot/client";
 import { liveSubLine } from "@dougbot/client/lib/agent-computer";
 import { managesAgent } from "@dougbot/client/lib/audience";
+import { busyTargets } from "@dougbot/client/lib/busy-send";
 import { computerName } from "@dougbot/client/lib/computer";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
@@ -1497,13 +1500,21 @@ function Watching({
   const toast = useToast();
   const now = useNow(1000);
   const channelId = useActiveWork().find((w) => w.agentId === agentId)?.channelId ?? null;
+  const can = useChannels(orgId).data?.find((c) => c.id === channelId)?.can;
+  const settings = useSettings(orgId).data;
   const failed = () => toast({ title: t("mobile.app.failed"), icon: "x" });
   const send = (body: string, how: SendHow) => {
     if (!body.trim() || !channelId) return;
-    const steer = how === "now" ? { steer: "now" as const } : {};
-    api.chat.post(orgId, channelId, { body: body.trim(), ...steer }).catch(failed);
+    const steer = how === "join" ? {} : { steer: how };
+    const threadId = run?.channelId === channelId ? run.threadId : null;
+    api.chat.post(orgId, channelId, { body: body.trim(), threadId, ...steer }).catch(failed);
   };
-  const atWork = run !== null && (run.status === "thinking" || run.status === "queued" || run.status === "running");
+  const atWork =
+    run !== null &&
+    !run.stopping &&
+    !run.provisional &&
+    run.channelId === channelId &&
+    (run.status === "thinking" || run.status === "queued" || run.status === "running");
   // Who may stop it here: its owner and who manages it (the server's `canManage`; the conversation's own rule also
   // lets its asker).
   const mayStop =
@@ -1522,7 +1533,7 @@ function Watching({
     <View style={[styles.under, { paddingBottom: bottom + 8 }]}>
       {request ? <View style={styles.request}>{request}</View> : null}
       <LiveTrail steps={steps} color={color} now={now} />
-      {channelId ? (
+      {channelId && can?.post !== false ? (
         <View style={styles.composer}>
           {org?.deletion ? (
             // Being deleted, it reads as ever and takes no message (ADR 0088 §7).
@@ -1533,7 +1544,17 @@ function Watching({
             <Composer
               placeholder={t("agentComputer.phone.message", { name })}
               working={
-                atWork ? (mayStop ? { stop: { label: t("mobile.chat.stopAgent", { name }), onStop: stop } } : {}) : null
+                atWork
+                  ? {
+                      targets: busyTargets(
+                        can?.callAgents === false ? [] : [run],
+                        dir.agentById,
+                        settings?.busyMessageMode,
+                        () => mayStop,
+                      ),
+                      ...(mayStop ? { stop: { label: t("mobile.chat.stopAgent", { name }), onStop: stop } } : {}),
+                    }
+                  : null
               }
               onSend={send}
             />

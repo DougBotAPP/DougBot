@@ -220,6 +220,13 @@ export const inDmOnly = (chips: readonly SearchChip[], place: SearchPlace): Sear
   ...chips.filter((c) => c.op !== "in" && chipFitsDm(c, place.id)),
 ];
 
+/** Widen a group search without losing the words, dates, authors or attachments. A DM stays private. */
+export function withoutGroupScope(chips: readonly SearchChip[], text: string): SearchChip[] | null {
+  if (chips.some((chip) => chip.op === "in" && chip.place.dm)) return null;
+  const rest = chips.filter((chip) => chip.op !== "in");
+  return rest.length !== chips.length && (rest.length || text.trim()) ? rest : null;
+}
+
 /** Each chip once; for a date operator and `author:` the last one wins. */
 export function dedupe(chips: SearchChip[]): SearchChip[] {
   const byKey = new Map<string, SearchChip>();

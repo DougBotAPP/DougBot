@@ -6,17 +6,20 @@ import {
   useArtifact,
   useArtifacts,
   useDriveFolders,
+  useDriveOrganize,
 } from "@dougbot/client";
+import { draftDeadline } from "@dougbot/client/lib/drive";
 import { folderChain, folderPathOf, foldersIn } from "@dougbot/client/lib/drive-folders";
+import { errorText } from "@dougbot/client/lib/errors";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, Text as RNText, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { useOrg } from "@/providers/org";
-import { Button, EmptyState, Icon, IconButton, PressScale, SkeletonList, useTheme } from "@/ui";
+import { Button, EmptyState, Icon, IconButton, PressScale, SkeletonList, Text, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useDownload } from "../files/actions";
 import { chatHref } from "../links/logic";
@@ -96,6 +99,28 @@ export function DriveScreen({
   const search = useDeferredValue(q.trim());
   const filtered = Boolean(search) || type !== "all" || who !== null || when !== "any" || chat !== null;
   const tree = useDriveFolders(orgId);
+  const { keepDraft } = useDriveOrganize(orgId);
+  const toast = useToast();
+  const draft = (a: Artifact, row = false) =>
+    a.expiresAt ? (
+      <View style={[styles.draft, row && styles.draftRow]}>
+        <Text variant="footnote" tone="muted">
+          {draftDeadline(t, i18n.language, a.expiresAt)}
+        </Text>
+        <Button
+          size="sm"
+          variant="secondary"
+          label={t("drive.keepDraft")}
+          loading={keepDraft.isPending && keepDraft.variables === a.id}
+          onPress={() =>
+            keepDraft.mutate(a.id, {
+              onSuccess: () => toast({ title: t("drive.kept", { title: a.title }), icon: "check" }),
+              onError: (e) => toast({ title: errorText(t, e), icon: "x" }),
+            })
+          }
+        />
+      </View>
+    ) : null;
   const allFolders = useMemo(() => tree.data?.folders ?? [], [tree.data]);
   const marked = useArtifact(orgId, folderId ? null : highlightId);
   // The folder open; one gone meanwhile is the top.
@@ -385,14 +410,16 @@ export function DriveScreen({
                 </RNText>
                 <View style={styles.suggested}>
                   {suggested.map((a) => (
-                    <SuggestedCard
-                      key={a.id}
-                      artifact={a}
-                      mark={fileMark(a)}
-                      sub={`${t(`mobile.drive.change.${changeKey(a)}`, { name: nameOf(a.updatedBy) })} ${ago(a.updatedAt)}`}
-                      label={`${a.title}, ${fileLine(a)}`}
-                      onPress={() => openDriveItem(a)}
-                    />
+                    <View key={a.id} style={styles.fill}>
+                      <SuggestedCard
+                        artifact={a}
+                        mark={fileMark(a)}
+                        sub={`${t(`mobile.drive.change.${changeKey(a)}`, { name: nameOf(a.updatedBy) })} ${ago(a.updatedAt)}`}
+                        label={`${a.title}, ${fileLine(a)}`}
+                        onPress={() => openDriveItem(a)}
+                      />
+                      {draft(a)}
+                    </View>
                   ))}
                   {suggested.length === 1 ? <View style={styles.fill} /> : null}
                 </View>
@@ -455,7 +482,10 @@ export function DriveScreen({
                 {gridRows(files).map((row) => (
                   <View key={row.map((a) => a.id).join(":")} style={styles.gridRow}>
                     {row.map((a) => (
-                      <DriveCard key={a.id} artifact={a} highlighted={a.id === highlightId} />
+                      <View key={a.id} style={styles.fill}>
+                        <DriveCard artifact={a} highlighted={a.id === highlightId} />
+                        {draft(a)}
+                      </View>
                     ))}
                     {row.length === 1 ? <View style={styles.fill} /> : null}
                   </View>
@@ -463,17 +493,19 @@ export function DriveScreen({
               </View>
             ) : (
               files.map((a) => (
-                <DriveRow
-                  key={a.id}
-                  tile={<FileTile mark={fileMark(a)} />}
-                  title={a.title}
-                  sub={fileLine(a)}
-                  label={`${a.title}, ${fileLine(a)}`}
-                  menuLabel={t("mobile.drive.menu", { name: a.title })}
-                  highlighted={a.id === highlightId}
-                  onPress={() => openDriveItem(a)}
-                  onMenu={() => fileMenu(a)}
-                />
+                <Fragment key={a.id}>
+                  <DriveRow
+                    tile={<FileTile mark={fileMark(a)} />}
+                    title={a.title}
+                    sub={fileLine(a)}
+                    label={`${a.title}, ${fileLine(a)}`}
+                    menuLabel={t("mobile.drive.menu", { name: a.title })}
+                    highlighted={a.id === highlightId}
+                    onPress={() => openDriveItem(a)}
+                    onMenu={() => fileMenu(a)}
+                  />
+                  {draft(a, true)}
+                </Fragment>
               ))
             )}
             {files.length < total || list.hasNextPage ? (
@@ -521,7 +553,15 @@ function openable(a: Artifact): boolean {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
+  fill: { flex: 1, minWidth: 0 },
+  draft: { gap: 8, paddingVertical: 8 },
+  draftRow: {
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+  },
   title: { flexDirection: "row", alignItems: "center", gap: 8, height: 40 },
   titleText: { fontFamily: driveText.semibold, fontSize: 17, flexShrink: 1 },
   search: {

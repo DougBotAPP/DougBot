@@ -860,23 +860,35 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.routine-details__schedule {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+.routine-details__skip {
+  align-items: center;
+}
 .routine-details__nexts {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
 }
 .routine-details__nexts span {
   display: inline-flex;
   align-items: center;
-  height: 26px;
-  padding: 0 10px;
+  min-height: var(--space-6);
+  padding: var(--space-1) var(--space-2);
   border-radius: 8px;
   background: var(--sunken);
   font-size: 12.5px;
   color: var(--ink2);
-  font-variant-numeric: tabular-nums;
 }
-.routine-details__nexts span:first-child {
+.routine-details__nexts .routine-details__skipped {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  color: var(--muted);
+}
+.routine-details__nexts .is-next {
   background: var(--ink);
   color: var(--on-ink, var(--bg));
   font-weight: 600;

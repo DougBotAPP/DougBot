@@ -444,6 +444,8 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   if (event.type === "agents.changed") {
     // Under `agents`: the former ones. The DMs name each agent as the server knows it.
     readList(qc, `${orgId}:agents`, { queryKey: keys.agents(orgId) });
+    // The workspace's busy-message default changes with this event too.
+    readList(qc, `${orgId}:settings`, { queryKey: keys.settings(orgId) });
     readList(qc, `${orgId}:dms`, { queryKey: keys.dms(orgId) });
     readList(qc, `${orgId}:team`, { queryKey: keys.team(orgId) });
     readList(qc, `${orgId}:overview`, { queryKey: keys.overview(orgId) });
@@ -575,6 +577,7 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   // A routine's run was queued, started or ended, or a routine was made, changed or deleted: Rotinas follows.
   if (event.type === "routine.runs" || event.type === "routines.changed") {
     invalidate(qc, keys.routines(orgId));
+    if (event.type === "routines.changed") invalidate(qc, keys.calendar(orgId));
     return true;
   }
   // Someone changed a board (docs/adr/doug-0050-boards.md) or CRM entity (doug-0088).

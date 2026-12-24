@@ -1,9 +1,10 @@
 import { draftWithRecalled } from "@dougbot/client/lib/attach-recall";
+import { type BusyTarget, busySend } from "@dougbot/client/lib/busy-send";
 import { joinDrafts, tooLongText, tooLongToSend } from "@dougbot/client/lib/message-length";
 import { clipWhole } from "@dougbot/ui/clip";
 import { applyFormat, FORMAT_KINDS, type FormatKind } from "@dougbot/ui/format";
-import { plainLine } from "@dougbot/ui/markdown";
-import { insertQuotes, quotesIn, removeQuote } from "@dougbot/ui/quote";
+import { MENTION, plainLine } from "@dougbot/ui/markdown";
+import { insertQuotes, quotesIn, removeQuote, withoutQuotes } from "@dougbot/ui/quote";
 import { Canvas, Circle, Group, Path, Skia, vec } from "@shopify/react-native-skia";
 import { GlassView } from "expo-glass-effect";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -42,7 +43,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { PixelStop } from "@/agent/PixelMarks";
 import { showCaught } from "@/lib/caught";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
-import type { FloatingMenuGroup } from "./FloatingMenu";
+import { FloatingMenu, type FloatingMenuGroup } from "./FloatingMenu";
 import { Glass } from "./Glass";
 import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
@@ -77,17 +78,17 @@ export interface ComposerMentionState {
   pick: (handle: string) => void;
 }
 
-/**
- * How a message goes while an agent works: "join" reaches it at its next pause (a tap on send), "now"
- * makes it stop what it is doing and read the message at once (the send button held). Without an agent at work it is "join".
- */
-export type SendHow = "join" | "now";
+/** "join" keeps the server's default, the menu can override delivery for this draft. */
+export type SendHow = "join" | "steer" | "queue" | "now";
 
 /**
  * An agent at work in the conversation: with text, the choice shows (to anyone who writes there); the empty
  * field's button stops it, only for who may stop it (`stop` is left out otherwise).
  */
 export interface ComposerWorking {
+  targets: BusyTarget[];
+  quotedAgent?: string | null;
+  byHandle?: ReadonlyMap<string, { id: string }>;
   stop?: {
     /** The stop button's label ("Parar o Theo"). */
     label: string;
@@ -450,6 +451,17 @@ export function Composer({
   // Dictating: the field is the recording, nothing else shows around it but its own buttons.
   const dictating = Boolean(dictation?.active);
   const holding = Boolean(dictation?.overlay);
+  const choices = useMemo(() => {
+    if (!working || !has || dictating || holding || tooLong) return undefined;
+    const mentions: string[] = [];
+    if (working.byHandle && text.includes("@")) {
+      for (const match of withoutQuotes(text).matchAll(MENTION)) {
+        const agent = working.byHandle.get(match[2]?.toLowerCase() ?? "");
+        if (agent) mentions.push(agent.id);
+      }
+    }
+    return busySend(t, working.targets, mentions, working.quotedAgent);
+  }, [working, has, dictating, holding, tooLong, text, t]);
   const token = focused && mention && mentionAt ? mentionAt(text, caret) : null;
   const stopMode = Boolean(working?.stop) && !has && !dictating;
   // After a send the button stays for its pop (`SendPop`), then gives way.
@@ -504,7 +516,7 @@ export function Composer({
     setTaught(true);
     writeValueSync(STORED.stopSendTaught, "1");
   };
-  const hold = working && has && !tooLong ? { hint: t("mobile.composer.holdToStop"), onHold: holdSend } : null;
+  const hold = choices?.now ? { hint: t("mobile.composer.holdToStop"), onHold: holdSend } : null;
 
   const formatting = focused && range.end > range.start && !holding;
   const format = (kind: FormatKind) => {
@@ -862,7 +874,7 @@ export function Composer({
               <Icon name="send" size={17} color={colors.faint} />
             </View>
           ) : null}
-          {button ? (
+          {button && !choices ? (
             <SendButton
               popped={sendPop.count}
               stop={stopMode}
@@ -875,18 +887,59 @@ export function Composer({
           {dictation?.overlay ?? null}
         </View>
       </View>
-      {hold && !taught && !token ? (
-        <Animated.View entering={shows.in} exiting={shows.out} style={styles.holdHint} pointerEvents="none">
-          <RNText
-            numberOfLines={1}
-            maxFontSizeMultiplier={CHROME_MAX_SCALE}
-            style={[systemText("footnote"), { color: colors.faint }]}
-          >
-            {hold.hint}
+      {choices ? (
+        <Animated.View entering={shows.in} style={styles.delivery}>
+          <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[systemText("footnote"), { color: colors.muted }]}>
+            {choices.caption}
+            {hold && !taught && !token ? ` ${hold.hint}.` : ""}
           </RNText>
+          <View style={styles.deliveryButtons}>
+            <SendButton wide popped={sendPop.count} stop={false} label={choices.label} onPress={press} hold={hold} />
+            <DeliveryMenu choices={choices} send={send} />
+          </View>
         </Animated.View>
       ) : null}
     </View>
+  );
+}
+
+function DeliveryMenu({
+  choices,
+  send,
+}: {
+  choices: NonNullable<ReturnType<typeof busySend>>;
+  send: (how: SendHow) => void;
+}) {
+  const { colors } = useTheme();
+  const [open, setOpen] = useState(false);
+  // The native menu has one line per action. SystemMenu puts a badge after its title.
+  const hint = (text: string) => (Platform.OS === "ios" ? { badge: text } : { sub: text });
+  const groups: FloatingMenuGroup[] = [
+    {
+      key: "delivery",
+      items: [
+        { key: "steer", label: choices.steer, icon: "plus", ...hint(choices.steerHint), onPress: () => send("steer") },
+        { key: "queue", label: choices.queue, icon: "clock", ...hint(choices.queueHint), onPress: () => send("queue") },
+        ...(choices.now ? [{ key: "now", label: choices.now, icon: "stop" as const, onPress: () => send("now") }] : []),
+      ],
+    },
+  ];
+  return (
+    <>
+      <SystemMenu groups={groups} style={styles.plusMenu} label={choices.options} fallback={() => setOpen(true)}>
+        <View
+          accessible={Platform.OS === "ios"}
+          accessibilityRole="button"
+          accessibilityLabel={choices.options}
+          style={[styles.plus, styles.idle]}
+        >
+          <Icon name="chev" size={18} color={colors.ink} />
+        </View>
+      </SystemMenu>
+      {Platform.OS !== "ios" && (
+        <FloatingMenu groups={groups} anchor="bottom-left" open={open} onClose={() => setOpen(false)} />
+      )}
+    </>
   );
 }
 
@@ -923,6 +976,7 @@ function GreenCircleButton({ label, icon, onPress }: { label: string; icon: "mic
 
 function SendButton({
   stop,
+  wide = false,
   label,
   onPress,
   hold = null,
@@ -931,6 +985,7 @@ function SendButton({
 }: {
   /** Changes on every send: the button pops. */
   popped: number;
+  wide?: boolean;
   stop: boolean;
   label: string;
   onPress: () => void;
@@ -1012,7 +1067,19 @@ function SendButton({
     opacity: mode.value,
     transform: [{ scale: 0.4 + 0.6 * mode.value }, { rotate: `${-45 * (1 - mode.value)}deg` }],
   }));
-  const glyphs = (
+  const glyphs = wide ? (
+    <View style={styles.deliveryLabel}>
+      <RNText
+        maxFontSizeMultiplier={CHROME_MAX_SCALE}
+        style={[systemText("subhead", weights.semibold), { color: look.ink, flexShrink: 1 }]}
+      >
+        {label}
+      </RNText>
+      <View style={[styles.sendBox, styles.idle]}>
+        <Icon name="send" size={17} color={look.ink} />
+      </View>
+    </View>
+  ) : (
     <>
       <Animated.View style={[styles.glyph, sendGlyph]}>
         <Icon name="send" size={17} color={look.ink} />
@@ -1022,6 +1089,69 @@ function SendButton({
       </Animated.View>
     </>
   );
+  const control = hold ? (
+    <>
+      <Canvas style={wide ? styles.deliveryRing : styles.ring} pointerEvents="none">
+        <Group origin={vec(RING / 2, RING / 2)} transform={[{ rotate: -Math.PI / 2 }]}>
+          <Path path={RING_PATH} style="stroke" strokeWidth={2} color={colors.line2} opacity={trackOpacity} />
+          <Path
+            path={RING_PATH}
+            style="stroke"
+            strokeWidth={5.5}
+            strokeCap="round"
+            color={scheme === "dark" ? "rgba(156, 250, 5, 0.30)" : "rgba(93, 190, 0, 0.25)"}
+            start={0}
+            end={ring}
+            opacity={trackOpacity}
+          />
+          <Path
+            path={RING_PATH}
+            style="stroke"
+            strokeWidth={2.5}
+            strokeCap="round"
+            color={colors.greenText}
+            start={0}
+            end={ring}
+          />
+          <Circle cx={tipX} cy={tipY} r={3} color={scheme === "dark" ? "#E2FF98" : "#5DBE00"} opacity={tipOpacity} />
+        </Group>
+      </Canvas>
+      <GestureDetector gesture={gesture}>
+        <Animated.View
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityHint={hold.hint}
+          onAccessibilityTap={onPress}
+          style={
+            wide
+              ? [styles.deliveryMain, { backgroundColor: look.solid }, pressStyle]
+              : [styles.send, simple && styles.simpleButton, { backgroundColor: look.solid }, pressStyle]
+          }
+        >
+          {glyphs}
+        </Animated.View>
+      </GestureDetector>
+    </>
+  ) : (
+    <PressScale
+      to={0.9}
+      haptic={false}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={BUTTON_HIT_SLOP}
+      style={
+        wide
+          ? [styles.deliveryMain, { backgroundColor: look.solid }]
+          : [styles.send, simple && styles.simpleButton, { backgroundColor: look.solid }]
+      }
+      contentStyle={styles.center}
+    >
+      {glyphs}
+    </PressScale>
+  );
+  if (wide) return <View style={styles.deliveryBox}>{control}</View>;
   return (
     <Animated.View
       entering={light ? SEND_IN : undefined}
@@ -1035,64 +1165,7 @@ function SendButton({
         radius={simple ? SIMPLE_LAYOUT.buttonRadius : BUTTON_RADIUS}
         reduced={!light}
       >
-        {hold ? (
-          <>
-            <Canvas style={styles.ring} pointerEvents="none">
-              <Group origin={vec(RING / 2, RING / 2)} transform={[{ rotate: -Math.PI / 2 }]}>
-                <Path path={RING_PATH} style="stroke" strokeWidth={2} color={colors.line2} opacity={trackOpacity} />
-                <Path
-                  path={RING_PATH}
-                  style="stroke"
-                  strokeWidth={5.5}
-                  strokeCap="round"
-                  color={scheme === "dark" ? "rgba(156, 250, 5, 0.30)" : "rgba(93, 190, 0, 0.25)"}
-                  start={0}
-                  end={ring}
-                  opacity={trackOpacity}
-                />
-                <Path
-                  path={RING_PATH}
-                  style="stroke"
-                  strokeWidth={2.5}
-                  strokeCap="round"
-                  color={colors.greenText}
-                  start={0}
-                  end={ring}
-                />
-                <Circle
-                  cx={tipX}
-                  cy={tipY}
-                  r={3}
-                  color={scheme === "dark" ? "#E2FF98" : "#5DBE00"}
-                  opacity={tipOpacity}
-                />
-              </Group>
-            </Canvas>
-            <GestureDetector gesture={gesture}>
-              <Animated.View
-                accessible
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                accessibilityHint={hold.hint}
-                style={[styles.send, simple && styles.simpleButton, { backgroundColor: look.solid }, pressStyle]}
-              >
-                {glyphs}
-              </Animated.View>
-            </GestureDetector>
-          </>
-        ) : (
-          <PressScale
-            to={0.9}
-            haptic={false}
-            onPress={onPress}
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            hitSlop={BUTTON_HIT_SLOP}
-            style={[styles.send, simple && styles.simpleButton, { backgroundColor: look.solid }]}
-          >
-            {glyphs}
-          </PressScale>
-        )}
+        {control}
       </SendPop>
     </Animated.View>
   );
@@ -1214,7 +1287,19 @@ const styles = StyleSheet.create({
   simpleFill: { ...StyleSheet.absoluteFill, borderRadius: SIMPLE_LAYOUT.fieldRadius - EDGE_BORDER },
   fieldGlow: { position: "absolute", left: 0, right: 0, bottom: -BOTTOM_GLOW_HALO_H },
   idle: { alignItems: "center", justifyContent: "center" },
-  holdHint: { paddingTop: 8, minHeight: 20, alignItems: "center" },
+  delivery: { paddingTop: 8, paddingHorizontal: 8, gap: 8 },
+  deliveryButtons: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: GAP },
+  deliveryBox: { flexShrink: 1 },
+  deliveryMain: { minHeight: SEND, borderRadius: BUTTON_RADIUS, paddingLeft: 16, justifyContent: "center" },
+  deliveryLabel: { flexDirection: "row", alignItems: "center", gap: 4 },
+  deliveryRing: {
+    position: "absolute",
+    right: (SEND - RING) / 2,
+    top: (SEND - RING) / 2,
+    width: RING,
+    height: RING,
+    zIndex: 1,
+  },
   sendBox: { width: SEND, height: SEND },
   // Around the button, 4 past it on every side.
   ring: { position: "absolute", left: (SEND - RING) / 2, top: (SEND - RING) / 2, width: RING, height: RING },

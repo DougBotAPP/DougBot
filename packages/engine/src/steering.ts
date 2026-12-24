@@ -1,15 +1,18 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, schema } from "@dougbot/db";
 import { getAgentCached } from "./agents";
+import { REACH_COLUMNS } from "./audience";
 import { runBrainOf } from "./brains/select";
-import { effectiveBusyMessageMode } from "./busy-mode";
-import { cancelRun, interruptRun } from "./cancel";
+import { effectiveBusyMessageMode, messageBusyMode } from "./busy-mode";
+import { cancelRun, interruptRun, mayStopRun, runRequester } from "./cancel";
 import { frontOfLine } from "./computer-queue";
+import { ForbiddenError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { isMessageForSomeoneElse, type Judge } from "./judge";
 import { deliverLiveResult } from "./live-steer";
 import type { Message } from "./messages";
 import { missionOfThread } from "./missions";
+import type { Membership } from "./organizations";
 import { wakeParkedOnMessage } from "./outage-wake";
 import { enqueue } from "./outbox";
 import { moveToSibling, quotedRunId, siblingRuns, taskOf } from "./parallel-work";
@@ -19,7 +22,33 @@ import { type AgentRun, computerWaitOf, outageParkedOf, replyThreadOf } from "./
 import { onMessageWhileWaiting } from "./waits";
 import { sharesWorkings } from "./workings";
 
-const { agentRuns, channels, messages } = schema;
+const { agentRuns, agents, channels, messages } = schema;
+
+/** Check the same right for interrupting a model or a live turn as for stopping a computer run. */
+export async function requireInterruptAccess(
+  tx: Executor,
+  userId: string,
+  membership: Membership,
+  orgId: string,
+  runIds: string[],
+) {
+  if (!runIds.length) return;
+  const targets = await tx
+    .select({
+      run: { orgId: agentRuns.orgId, agentId: agentRuns.agentId, triggerMessageId: agentRuns.triggerMessageId },
+      agent: REACH_COLUMNS,
+      ownerUserId: agents.ownerUserId,
+      requester: runRequester,
+    })
+    .from(agentRuns)
+    .innerJoin(agents, eq(agents.id, agentRuns.agentId))
+    .leftJoin(messages, and(eq(messages.id, agentRuns.triggerMessageId), eq(messages.orgId, agentRuns.orgId)))
+    .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, runIds)));
+  for (const target of targets) {
+    if (!(await mayStopRun(tx, userId, membership, target)))
+      throw new ForbiddenError("You cannot stop this run", "run.cancel_forbidden");
+  }
+}
 
 /**
  * Routes a message that went into an agent's task but was for someone else (`isMessageForSomeoneElse`,
@@ -121,7 +150,7 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
     if (!now && (await toQuotedSibling(deps, active, message, quotedRun))) continue;
 
     const agent = await getAgentCached(deps.db, orgId, active.agentId);
-    const mode = message.meta?.queueAfter === true ? "queue" : await effectiveBusyMessageMode(deps.db, orgId, agent);
+    const mode = messageBusyMode(message.meta) ?? (await effectiveBusyMessageMode(deps.db, orgId, agent));
     const computer = active.status === "running" && !!agent && runBrainOf(active, agent) !== "model";
     const waiting =
       !active.waitingMachineId &&
@@ -280,7 +309,7 @@ async function handToSibling(deps: SteeringDeps, run: AgentRun, message: Message
   if (run.status !== "running") return;
   const agent = await getAgentCached(deps.db, run.orgId, run.agentId);
   if (!agent || runBrainOf(run, agent) === "model") return;
-  const mode = message.meta?.queueAfter === true ? "queue" : await effectiveBusyMessageMode(deps.db, run.orgId, agent);
+  const mode = messageBusyMode(message.meta) ?? (await effectiveBusyMessageMode(deps.db, run.orgId, agent));
   if (mode === "steer") await deliverLiveResult(deps, run, { messageId: message.id, urgent: false }).catch(() => false);
 }
 

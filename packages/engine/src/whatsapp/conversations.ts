@@ -26,6 +26,7 @@ import {
   gatewayForAccount,
   gatewayOrNull,
   inSendTurn,
+  latestWhatsAppInbound,
   publishWhatsAppChanged,
   requireWhatsAppAccountForOrg,
   requireWhatsAppUse,
@@ -779,7 +780,7 @@ export async function deliverWhatsAppText(
     raw?: Record<string, unknown>;
   },
   by: { userId?: string | null; agentId?: string | null } = {},
-  options: { personSent?: boolean; timings?: WhatsAppSendTimings } = {},
+  options: { personSent?: boolean; timings?: WhatsAppSendTimings; beforeSend?: () => Promise<void> } = {},
 ) {
   const gateway = gatewayForAccount(deps, account);
   const replyTo = input.replyTo ?? null;
@@ -794,10 +795,12 @@ export async function deliverWhatsAppText(
       const gatewayStart = performance.now();
       if (options.timings) options.timings.queueMs = gatewayStart - queueStart;
       try {
+        const quote = await whatsappQuoteOf(deps.db, account, input.to, replyTo);
+        if (options.beforeSend) await options.beforeSend();
         return await gateway.sendText(token, {
           to: input.to,
           text: input.text,
-          replyTo: await whatsappQuoteOf(deps.db, account, input.to, replyTo),
+          replyTo: quote,
           ...(mentions.length > 0 ? { mentions } : {}),
         });
       } finally {
@@ -2220,6 +2223,7 @@ export async function sendWhatsAppVoiceText(
   orgId: string,
   accountId: string,
   input: { chatId: string; text: string; voice?: string | null },
+  beforeSend?: () => Promise<void>,
 ) {
   const { account, chat } = await sendingFrom(deps, userId, orgId, accountId, input.chatId);
   const voiceOut = deps.voiceOut;
@@ -2244,7 +2248,7 @@ export async function sendWhatsAppVoiceText(
     { ...deps, voiceOut: spoken },
     account,
     chat,
-    { userId },
+    { userId, beforeSend },
     text,
     input.voice ?? account.agentVoice,
   );
@@ -2326,13 +2330,10 @@ export async function sendWhatsAppSuggestion(
   } = {},
 ): Promise<{ chatId: string; sentCount: number; messageIds: string[]; failed?: boolean; error?: string }> {
   const { account, chat } = await sendingFrom(deps, userId, orgId, accountId, chatId);
-  if (input.suggestionId && chat.suggestion?.id !== input.suggestionId) {
-    throw new ConflictError("This suggestion was already sent or changed", "whatsapp.suggestion_stale");
-  }
-  if (!chat.suggestion && (!input.messages || input.messages.length === 0)) {
-    throw new ConflictError("This suggestion was already sent or changed", "whatsapp.suggestion_stale");
-  }
-  const texts = (input.messages ?? chat.suggestion?.messages ?? [])
+  const previous = chat.suggestion;
+  const stale = () => new ConflictError("The suggestion is no longer current", "whatsapp.suggestion_stale");
+  if (!previous || (input.suggestionId !== undefined && previous.id !== input.suggestionId)) throw stale();
+  const texts = (input.messages ?? previous.messages)
     .map((t) => t.trim())
     .filter(Boolean)
     .slice(0, 3);
@@ -2352,19 +2353,27 @@ export async function sendWhatsAppSuggestion(
       throw new ValidationError("Not a voice");
     }
   }
-  const previous = chat.suggestion;
-  if (previous) {
-    const claimed = await deps.db
-      .update(schema.whatsappChats)
-      .set({ suggestion: null })
-      .where(and(eq(schema.whatsappChats.id, chatId), sql`${schema.whatsappChats.suggestion}->>'id' = ${previous.id}`))
-      .returning({ id: schema.whatsappChats.id });
-    if (claimed.length === 0) {
-      throw new ConflictError("This suggestion was already sent or changed", "whatsapp.suggestion_stale");
-    }
-  }
+  const chats = schema.whatsappChats;
+  // Check in the claim itself. A follow-up drafted before the first inbound has a null reference.
+  const current = and(
+    eq(chats.id, chatId),
+    sql`${latestWhatsAppInbound(chatId)} is not distinct from ${previous.forMessageId}::text`,
+  );
+  const [claimed] = await deps.db
+    .update(chats)
+    .set({ suggestion: null })
+    .where(and(current, sql`${chats.suggestion}->>'id' = ${previous.id}`))
+    .returning({ id: chats.id });
+  if (!claimed) throw stale();
+  // A message may arrive during voice synthesis, in the queue, or between parts of a reply.
+  const beforeSend = async () => {
+    const [stillCurrent] = await deps.db
+      .select({ id: chats.id })
+      .from(chats)
+      .where(and(current, sql`${chats.suggestion} is null`));
+    if (!stillCurrent) throw stale();
+  };
   const restoreIfEmpty = async () => {
-    if (!previous) return;
     await deps.db
       .update(schema.whatsappChats)
       .set({ suggestion: previous })
@@ -2373,11 +2382,14 @@ export async function sendWhatsAppSuggestion(
   };
   if (input.asVoice) {
     try {
-      const res = await sendWhatsAppVoiceText(deps, userId, orgId, accountId, {
-        chatId,
-        text: texts.join(" "),
-        voice: input.voice,
-      });
+      const res = await sendWhatsAppVoiceText(
+        deps,
+        userId,
+        orgId,
+        accountId,
+        { chatId, text: texts.join(" "), voice: input.voice },
+        beforeSend,
+      );
       return { chatId, sentCount: 1, messageIds: res.messageId ? [res.messageId] : [] };
     } catch (error) {
       await restoreIfEmpty();
@@ -2393,7 +2405,7 @@ export async function sendWhatsAppSuggestion(
         account,
         { to: chat.jid, chatId: chat.id, text },
         { userId },
-        { personSent: true },
+        { personSent: true, beforeSend },
       );
       personUpdated = personUpdated || stored.personUpdated;
       if (!stored.fresh) {

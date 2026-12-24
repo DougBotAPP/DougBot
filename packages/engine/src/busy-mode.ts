@@ -22,6 +22,12 @@ export const DEFAULT_BUSY_MESSAGE_MODE: BusyMessageMode = "steer";
 
 export const isBusyMessageMode = (value: unknown): value is BusyMessageMode => value === "steer" || value === "queue";
 
+/** Per-message choice. An absent queueAfter inherits each recipient's default, false explicitly joins its work. */
+export function messageBusyMode(meta?: Record<string, unknown>): BusyMessageMode | null {
+  if (meta?.steerNow === true || meta?.queueAfter === false) return "steer";
+  return meta?.queueAfter === true ? "queue" : null;
+}
+
 /** The workspace's default busy-message mode; workspaces with no settings row default to `steer`. */
 export async function workspaceBusyMessageMode(db: Executor, orgId: string): Promise<BusyMessageMode> {
   const [row] = await db

@@ -13,6 +13,7 @@ import {
   useRetryWhatsAppMessage,
   useSendWhatsApp,
   useSendWhatsAppSuggestion,
+  useSuggestWhatsAppReply,
   useUpdateWhatsAppChatMeta,
   useWhatsApp,
   useWhatsAppChatAgent,
@@ -30,6 +31,7 @@ import {
 } from "@dougbot/client";
 import { formatClock } from "@dougbot/client/lib/format";
 import { mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
+import { staleWhatsAppSuggestion } from "@dougbot/client/lib/whatsapp-suggestion";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
@@ -178,6 +180,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const send = useSendWhatsApp(orgId, accountId, { formatError: say });
   const retryLocal = useRetryLocalWhatsAppMessage(orgId, accountId, { formatError: say });
   const sendSuggestion = useSendWhatsAppSuggestion(orgId, accountId);
+  const regenerate = useSuggestWhatsAppReply(orgId, accountId);
   const dismissSuggestion = useDismissWhatsAppSuggestion(orgId, accountId);
   const retry = useRetryWhatsAppMessage(orgId, accountId);
   const upload = useWhatsAppUpload(orgId, accountId);
@@ -495,11 +498,11 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
     [messages],
   );
   const suggestion = chat?.suggestion ?? null;
-  const suggestionBusy = sendSuggestion.isPending || dismissSuggestion.isPending;
+  const suggestionBusy = sendSuggestion.isPending || dismissSuggestion.isPending || regenerate.isPending;
   const suggestionAuthor = suggestion?.agentId ? dir.nameOf({ type: "agent", id: suggestion.agentId }) : "";
-  const suggestionStale = Boolean(
-    suggestion?.forMessageId && latestInboundId && latestInboundId !== suggestion.forMessageId,
-  );
+  const suggestionStale = staleWhatsAppSuggestion(suggestion, latestInboundId);
+  const suggestionAction = suggestionStale ? w.suggestion.refresh : w.suggestion.send;
+  const actionDisabled = !connected || suggestionBusy || (suggestionStale && !api.whatsapp?.suggestReply);
 
   // Reading further up: where the person stopped is remembered, so what arrives below is counted.
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -801,7 +804,9 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
                     {suggestionAuthor ? w.suggestion.titleFrom(suggestionAuthor) : w.suggestion.title}
                   </RNText>
                   {suggestionStale ? (
-                    <RNText style={[styles.suggestionStale, { color: wa.danger }]}>{w.suggestion.stale}</RNText>
+                    <RNText accessibilityLiveRegion="polite" style={[styles.suggestionStale, { color: wa.danger }]}>
+                      {w.suggestion.stale}
+                    </RNText>
                   ) : null}
                 </View>
                 <Pressable
@@ -825,8 +830,13 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
               ) : null}
               <View style={styles.suggestionActions}>
                 <Pressable
+                  key={suggestion.id}
                   onPress={() => {
-                    if (!connected || suggestionBusy) return;
+                    if (actionDisabled) return;
+                    if (suggestionStale) {
+                      regenerate.mutate({ chatId, kind: "reply", save: true }, { onError: failed });
+                      return;
+                    }
                     sendSuggestion.mutate(
                       { chatId, suggestionId: suggestion.id },
                       {
@@ -842,16 +852,21 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
                       },
                     );
                   }}
-                  disabled={!connected || suggestionBusy}
+                  disabled={actionDisabled}
                   accessibilityRole="button"
-                  accessibilityLabel={w.suggestion.send}
+                  accessibilityLabel={suggestionAction}
+                  accessibilityState={{ busy: suggestionBusy, disabled: actionDisabled }}
                   style={({ pressed }) => [
                     styles.stripButton,
-                    { backgroundColor: wa.green, opacity: !connected || suggestionBusy ? 0.5 : pressed ? 0.85 : 1 },
+                    { backgroundColor: wa.green, opacity: actionDisabled ? 0.5 : pressed ? 0.85 : 1 },
                   ]}
                 >
                   <RNText style={[styles.stripButtonText, { color: wa.onGreen }]}>
-                    {sendSuggestion.isPending ? w.suggestion.sending : w.suggestion.send}
+                    {regenerate.isPending
+                      ? w.suggestion.refreshing
+                      : sendSuggestion.isPending
+                        ? w.suggestion.sending
+                        : suggestionAction}
                   </RNText>
                 </Pressable>
                 <Pressable
@@ -1544,7 +1559,7 @@ const styles = StyleSheet.create({
   suggestionClose: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
   suggestionText: { fontFamily: WA_FONT.r, fontSize: 14.5, lineHeight: 20 },
   suggestionNote: { fontFamily: WA_FONT.r, fontSize: 12, lineHeight: 16 },
-  suggestionActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  suggestionActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   pill: {
     minHeight: 56,
     borderRadius: 28,

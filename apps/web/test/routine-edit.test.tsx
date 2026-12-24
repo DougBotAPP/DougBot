@@ -3,6 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import { nextLabel, routineZone } from "@dougbot/client/lib/format";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { hintOf, shownText } from "./hint";
@@ -48,6 +49,35 @@ const menu = async (name: string, item: string) => {
 };
 
 describe("Rotinas: editar, duplicar, apagar", () => {
+  test("skip shows the exact date and next delivery on the routine's clock, survives reopening and can be undone", async () => {
+    const { state, api } = await open();
+    const name = "Resumo da semana";
+    const weekly = (await api.routines.list(ORG_ID)).find((r) => r.name === name);
+    if (!weekly?.nextRunAt || !weekly.nextRuns?.[1]) throw new Error("Missing recurring schedule");
+    const first = nextLabel("pt-BR", weekly.nextRunAt, routineZone(weekly.trigger));
+    const second = nextLabel("pt-BR", weekly.nextRuns[1], routineZone(weekly.trigger));
+    const dates = () => within(screen().getByRole("region", { name: "Próximas" }));
+    await menu(name, "Editar");
+    expect(dates().getByText(`Se pular, o próximo envio fica para ${second}.`)).toBeTruthy();
+    await click(dates().getByRole("button", { name: `Pular só ${first}` }));
+    await settle(5);
+    expect(dates().getByText("Pulada").querySelector("s")?.textContent).toBe(first);
+    expect(dates().getByText(`Próximo envio · ${second}`)).toBeTruthy();
+    expect(dates().queryByRole("button", { name: /^Pular/ })).toBeNull();
+    await click(screen().getByRole("button", { name: "Fechar detalhes" }));
+    await settle(4);
+    await menu(name, "Editar");
+    await click(dates().getByRole("button", { name: "Desfazer" }));
+    await settle(5);
+    expect(dates().queryByText("Pulada")).toBeNull();
+    expect(dates().getByRole("button", { name: `Pular só ${first}` })).toBeTruthy();
+    expect(state.calls.filter((c) => c.method === "routines.skip").map((c) => c.args)).toEqual([
+      [weekly.id, weekly.nextRunAt, false],
+      [weekly.id, weekly.nextRunAt, true],
+    ]);
+    expect(state.calls.some((c) => c.method === "routines.setActive")).toBe(false);
+  });
+
   test("Ver execuções opens the history tab directly", async () => {
     await open();
     await menu("Resumo da semana", "Ver execuções");

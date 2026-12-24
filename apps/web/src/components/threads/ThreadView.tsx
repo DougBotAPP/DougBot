@@ -1,5 +1,5 @@
 import type { ThreadInfo } from "@dougbot/client";
-import { useChannels, useDms, useTaskFromMessage, useThreadMutation, useThreadRange } from "@dougbot/client";
+import { useChannels, useDms, useThreadMutation, useThreadRange } from "@dougbot/client";
 import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatTime, joinNames, relativeTime } from "@dougbot/client/lib/format";
@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
+import { useMessageTask } from "@/components/MessageTask";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -173,13 +174,7 @@ export function ThreadHeader({
   const more = t("threads.view.more");
   // A thread is a conversation, never a to-do of its own (ADR doug-0018): what has to be done is a task, and the
   // conversation becomes that task's without moving.
-  const toTask = useTaskFromMessage(org.id);
-  const makeTask = () =>
-    toTask.mutate(thread.id, {
-      onSuccess: (task) =>
-        toast.show(t(task.created ? "contextMenu.taskMade" : "contextMenu.taskHeld", { number: task.number })),
-      onError: (error) => toast.show(errorText(t, error), "error"),
-    });
+  const task = useMessageTask(thread.id);
   return (
     <header className={onClose ? "channel__header thread-head thread-head--panel" : "channel__header thread-head"}>
       {!onClose && (
@@ -232,6 +227,7 @@ export function ThreadHeader({
       </div>
       {archived && <ThreadStatusChip thread={thread} />}
       <ThreadTaskButton thread={thread} />
+      {task.dialog}
       <Menu
         align="end"
         label={more}
@@ -249,7 +245,7 @@ export function ThreadHeader({
             : t("threads.view.seeInChannel", { channel: thread.channelName })}
         </MenuItem>
         {thread.task === null && !archived && can(org, "post") && (
-          <MenuItem icon="issues" description={t("threads.task.makeHint")} onSelect={makeTask}>
+          <MenuItem icon="issues" description={t("threads.task.makeHint")} onSelect={task.make}>
             {t("threads.task.make")}
           </MenuItem>
         )}

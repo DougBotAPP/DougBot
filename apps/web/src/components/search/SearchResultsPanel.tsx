@@ -9,18 +9,7 @@ import {
   searchChipLabel,
   searchTerms,
 } from "@dougbot/client/lib/search-filters";
-import {
-  Button,
-  CountChip,
-  DougSearch,
-  EmptyState,
-  Icon,
-  Menu,
-  MenuRadioGroup,
-  Message,
-  MessageText,
-  Select,
-} from "@dougbot/ui";
+import { Button, CountChip, EmptyState, Icon, Menu, MenuRadioGroup, Message, MessageText, Select } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,6 +21,7 @@ import { useOrg } from "@/components/org-context";
 import { useEscClose } from "@/hooks/useEscClose";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { groupHits, hitLink, useHeaderSearch } from "@/hooks/useWorkspaceSearch";
+import { EmptySearch } from "./EmptySearch";
 import "./search.css";
 
 /**
@@ -236,15 +226,7 @@ export function SearchResultsPanel({
         {ws.active && search.isError && !search.data && (
           <ErrorState error={search.error} onRetry={() => void search.refetch()} />
         )}
-        {ws.active && search.isSuccess && hits.length === 0 && (
-          <EmptyState
-            size="panel"
-            art={<DougSearch />}
-            actions={<Button onClick={ws.clear}>{t("filters.clearSearch")}</Button>}
-          >
-            {t("searchPage.empty", { q: what })}
-          </EmptyState>
-        )}
+        {ws.active && search.isSuccess && hits.length === 0 && <EmptySearch search={ws} what={what} />}
         {groupHits(hits).map(([kind, list]) =>
           kind === "message" ? (
             groupHitsByPlace(list).map((g) => {

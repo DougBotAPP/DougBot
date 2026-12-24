@@ -1762,7 +1762,7 @@ export function whatsappRoutes(deps: AppDeps) {
     {
       summary: "Send the conversation's pending reply suggestion as the person (the number's people)",
       description:
-        "Sends the saved suggestion (or edited texts) through WhatsApp as the logged-in user and clears it atomically. 409 `whatsapp.suggestion_stale` if already sent or changed.",
+        "Sends the saved suggestion (or edited texts) through WhatsApp as the logged-in user and clears it atomically. 409 `whatsapp.suggestion_stale` if already sent, changed, or superseded by a new incoming message.",
       request: {
         params: ChatParams,
         body: body(

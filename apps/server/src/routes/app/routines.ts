@@ -43,6 +43,7 @@ import {
   schedulesOf,
   sendRoutineHookTest,
   setRoutineBrain,
+  setRoutineSkip,
   stopRoutineRun,
   takeOverRoutine,
   updateMcpEventSubscription,
@@ -284,6 +285,15 @@ const Routine = z
       description:
         "Null while paused, for an event's routine, and while the workspace is being deleted (its slots pass).",
     }),
+    nextRuns: z
+      .array(z.string())
+      .optional()
+      .openapi({ description: "Up to four scheduled runs, starting with nextRunAt." }),
+    skippedRunAt: z
+      .string()
+      .nullable()
+      .optional()
+      .openapi({ description: "The upcoming slot skipped by an editor, while it can be restored." }),
     createdAt: z.string(),
     access: Access,
     report: Report,
@@ -895,6 +905,24 @@ export function routineRoutes(deps: AppDeps) {
       const routine = await runRoutineNow(routines, actor, orgId, routineId);
       deps.wakeWorkers?.();
       return c.json(routine, 200);
+    },
+  );
+
+  endpoints.post(
+    "/organizations/{orgId}/routines/{routineId}/skip",
+    {
+      summary: "Skip the next recurring run or restore it before its scheduled time",
+      description:
+        "Only the routine's editors. A stale date or a schedule without a following slot returns routine.slot_changed (409).",
+      request: {
+        params: RoutineParams,
+        body: body(z.object({ at: z.iso.datetime({ offset: true }), undo: z.boolean() })),
+      },
+      responses: { 200: json(Routine), ...errors },
+    },
+    async (c) => {
+      const { orgId, routineId } = c.req.valid("param");
+      return c.json(await setRoutineSkip(routines, c.get("user").id, orgId, routineId, c.req.valid("json")), 200);
     },
   );
 

@@ -119,6 +119,7 @@ import { approvalCardItems, asOfNow, cardDeadline } from "@dougbot/client/lib/ap
 import { artifactRefs } from "@dougbot/client/lib/artifacts";
 import { canTalk, seesDetails, unavailableNotice } from "@dougbot/client/lib/audience";
 import { viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
+import { type BusyTarget, busySend, busyTargets } from "@dougbot/client/lib/busy-send";
 import { accessInput, accessOf, accessValid, type ChannelAccess } from "@dougbot/client/lib/channel-access";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { channelRefsOf } from "@dougbot/client/lib/channel-refs";
@@ -1206,21 +1207,12 @@ function ChannelView({
   const stoppableKey = useStreamsStructural((s) =>
     scopedRuns(s)
       .filter((r) => isStoppable(r) && !r.stopping)
-      .map((r) => r.runId)
+      .map((r) => `${r.runId}:${r.status}:${r.triggerMessageId ?? ""}`)
       .join(" "),
   );
-  /** The most recent run at work here (anyone writing chooses "Juntar" or "Parar e mandar" for it). */
-  const busyTarget = stoppableKey
-    ? scopedRuns(live.get().streams)
-        .filter((r) => isStoppable(r) && !r.stopping)
-        .at(-1)
-    : undefined;
+  const busyRuns = stoppableKey ? scopedRuns(live.get().streams).filter((r) => isStoppable(r) && !r.stopping) : [];
   /** The most recent run here that I may stop. */
-  const stopTarget = stoppableKey
-    ? scopedRuns(live.get().streams)
-        .filter((r) => isStoppable(r) && !r.stopping && mayStop(r))
-        .at(-1)
-    : undefined;
+  const stopTarget = busyRuns.filter(mayStop).at(-1);
   // "Ir para" from another conversation's results: they stay open here.
   const headerSearch = useHeaderSearch();
   useEffect(() => {
@@ -3521,10 +3513,11 @@ function ChannelView({
     },
   });
   // The message speaks of a file it doesn't carry: one question before it goes (`lib/forgotten-attachment.ts`).
+  type DraftSend = { interrupt?: boolean; delivery?: "steer" | "queue"; keyChecked?: boolean; attachChecked?: boolean };
   const [forgotten, setForgotten] = useState<null | {
     kind: NonNullable<ReturnType<typeof forgottenAttachment>>;
     text: string;
-    interrupt?: boolean;
+    opts?: DraftSend;
   }>(null);
   const uploading = files.some((f) => f.status === "uploading");
   const failedFiles = files.filter((f) => f.status === "failed");
@@ -3532,10 +3525,10 @@ function ChannelView({
   const hasRetryableFailedFiles = failedFiles.some((f) => Boolean(f.file));
 
   // A key pasted in the message: nothing goes out until the person chooses (`KeyGuardDialog`).
-  const [keyAsk, setKeyAsk] = useState<{ text: string; key: string; interrupt?: boolean } | null>(null);
+  const [keyAsk, setKeyAsk] = useState<{ text: string; key: string; opts?: DraftSend } | null>(null);
   // The voice eraser (ADR 0100, addendum 2026-12-15): a take being read back before it goes.
   const [reviewTake, setReviewTake] = useState<VoiceTake | null>(null);
-  const onSend = (text: string, opts?: { interrupt?: boolean; keyChecked?: boolean; attachChecked?: boolean }) => {
+  const onSend = (text: string, opts?: DraftSend) => {
     const hasAnnotatedShot = Boolean(pendingAnnotated?.screenshot);
     if (uploading || sendingAnnotated || hasFailedFiles || (!text && attached.length === 0 && !hasAnnotatedShot))
       return;
@@ -3552,13 +3545,13 @@ function ChannelView({
       });
       if (kind) {
         recall.want();
-        setForgotten({ kind, text, interrupt: opts?.interrupt });
+        setForgotten({ kind, text, opts });
         return;
       }
     }
     const key = opts?.keyChecked ? null : looksLikeApiKey(text);
     if (key) {
-      setKeyAsk({ text, key, interrupt: opts?.interrupt });
+      setKeyAsk({ text, key, opts });
       return;
     }
     const chatCmd = attached.length === 0 && !pendingAnnotated ? parseChatCommand(text) : null;
@@ -3623,8 +3616,7 @@ function ChannelView({
       }
       // From the thread panel or page: the reply makes it a "Responder" thread (out of the channel's timeline).
       if (thread && chrome?.openThread) meta[OPEN_THREAD] = true;
-      // "Parar e mandar" (⌘↵): the agent drops the step it is on and reads this now.
-      send(text, thread ? thread.id : null, meta, opts?.interrupt ? { steer: "now" } : undefined);
+      send(text, thread ? thread.id : null, meta, { steer: opts?.interrupt ? "now" : opts?.delivery });
       dropFiles(() => false);
     };
 
@@ -3739,8 +3731,7 @@ function ChannelView({
           onReview: (take) => setReviewTake(take),
         }
       : undefined;
-  // While an agent works here: the send button turns into stop (box empty); a message sent with ↵ joins what it does,
-  // with ⌘↵ stops it to be read now (anyone who writes, the stop button only for who may stop it).
+  // The empty box keeps its stop. A draft follows each recipient's default unless sent from the menu.
   const stopName = stopTarget ? (dir.agentById.get(stopTarget.agentId)?.name ?? t("channel.unknownAgent")) : "";
   const stopGrammar = agentGrammar(stopName);
   const working = stopTarget
@@ -4504,6 +4495,14 @@ function ChannelView({
                                     dmPerson={Boolean(chrome?.dmPersonId)}
                                     agentByHandle={dir.agentByHandle}
                                     agentById={dir.agentById}
+                                    channelAgents={channelAgents}
+                                    targets={busyTargets(
+                                      channel.can?.callAgents === false ? [] : busyRuns,
+                                      dir.agentById,
+                                      voiceSettings.data?.busyMessageMode,
+                                      mayStop,
+                                    )}
+                                    quotedAgent={quote?.author.type === "agent" ? quote.author.id : null}
                                     missionReply={missionReply}
                                     onCancelMissionReply={() => setMissionReply(null)}
                                     uploading={uploading || sendingAnnotated}
@@ -4613,7 +4612,6 @@ function ChannelView({
                                       textareaRef: composer,
                                       onSend,
                                       working: chrome?.locked ? null : working,
-                                      agentBusy: Boolean(busyTarget),
                                       voice,
                                       dictation: chrome?.locked || missionReply || voice ? undefined : dictation,
                                       disabled: Boolean(chrome?.locked),
@@ -4745,7 +4743,7 @@ function ChannelView({
                                         setKeyAsk(null);
                                         if (keyAsk)
                                           onSend(keyAsk.text, {
-                                            interrupt: keyAsk.interrupt,
+                                            ...keyAsk.opts,
                                             keyChecked: true,
                                             attachChecked: true,
                                           });
@@ -4777,7 +4775,7 @@ function ChannelView({
                                   onSendAnyway={() => {
                                     const ask = forgotten;
                                     setForgotten(null);
-                                    if (ask) onSend(ask.text, { interrupt: ask.interrupt, attachChecked: true });
+                                    if (ask) onSend(ask.text, { ...ask.opts, attachChecked: true });
                                   }}
                                 />
                                 {chrome?.composerNote && !chrome.locked && (
@@ -5093,6 +5091,9 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   dmPerson,
   agentByHandle,
   agentById,
+  channelAgents,
+  targets,
+  quotedAgent,
   missionReply,
   onCancelMissionReply,
   uploading,
@@ -5119,6 +5120,9 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   dmPerson?: boolean;
   agentByHandle: Map<string, Agent>;
   agentById: Map<string, Agent>;
+  channelAgents: readonly Agent[];
+  targets: BusyTarget[];
+  quotedAgent: string | null;
   missionReply: { missionId: string; label: string } | null;
   onCancelMissionReply: () => void;
   uploading: boolean;
@@ -5241,6 +5245,16 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   return (
     <Composer
       {...composerProps}
+      delivery={
+        missionReply || locked
+          ? undefined
+          : busySend(
+              t,
+              targets,
+              draftAgents.filter((a) => channelAgents.some((member) => member.id === a.id)).map((a) => a.id),
+              quotedAgent,
+            )
+      }
       header={
         checks ? (
           <>

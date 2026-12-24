@@ -68,6 +68,21 @@ describe("search filters (ADR 0123)", () => {
     expect(router.state.location.search).toEqual({ m: "m-2" });
   });
 
+  test("empty search widens the group scope, keeping the words, author and order", async () => {
+    const state = seedState();
+    const { router } = await renderApp(`/org/${ORG_ID}/search?in=${ENG_ID}&sort=oldest`, { api: createFakeApi(state) });
+    await settle(6);
+    await typeIn("de:@ada ");
+    await typeIn("varanda");
+    const widen = () => screen().queryByRole("button", { name: "Buscar em todo o workspace" });
+    await act(async () => fireEvent.click(widen() as HTMLElement));
+    await settle(6);
+    expect(box().value).toBe("varanda");
+    expect(lastSearch(state).filters).toEqual({ fromAgents: [ADA_ID], sort: "oldest" });
+    expect(router.state.location.search.in).toBeUndefined();
+    expect(widen()).toBeNull();
+  });
+
   test("opened from a conversation it starts scoped to it; recent searches come back and clear", async () => {
     const state = seedState();
     const api = createFakeApi(state);

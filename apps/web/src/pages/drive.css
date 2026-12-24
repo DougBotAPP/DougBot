@@ -583,6 +583,23 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
   .drive-row__mobile {
     display: inline;
   }
+  .drive-row__sub > .drive-row__mobile::before {
+    content: "· ";
+  }
+  @media (max-width: 390px) {
+    .drive-row__sub {
+      display: grid;
+      grid-template-columns: 14px minmax(0, 1fr);
+      row-gap: 0;
+    }
+    .drive-row__sub > .drive-row__mobile {
+      grid-column: 2;
+      white-space: normal;
+    }
+    .drive-row__sub > .drive-row__mobile::before {
+      content: none;
+    }
+  }
   .drive-uploads {
     left: 12px;
     right: 12px;
@@ -1011,15 +1028,36 @@ html:not([data-pointer]) .drive-folder:has(.drive-hit:focus-visible) {
 }
 
 .drive-draft {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  margin-top: var(--space-1);
+  gap: var(--space-2);
+  margin-top: var(--space-2);
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
-.drive-row__sub .drive-draft {
-  margin: 0 0 0 var(--space-2);
+.drive-row > .drive-draft {
+  grid-column: 2 / -2;
+  margin-top: 0;
+}
+@media (max-width: 720px) {
+  .drive-row > .drive-draft {
+    grid-column: 1 / -1;
+  }
+  .drive-row > .drive-draft time {
+    flex: 1 1 200px;
+  }
+}
+.drive-draft time {
+  text-wrap: pretty;
+}
+.drive-draft .ac-btn {
+  position: relative;
+  z-index: var(--z-lifted);
+}
+.drive-card .drive-draft .ac-btn {
+  width: 100%;
 }
 
 .drive-move .ac-optrow__title .drive-move__name {

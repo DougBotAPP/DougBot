@@ -149,6 +149,7 @@ function SearchBody({ s }: { s: SearchState }) {
           sort={searchSortFor(s.sort, s.text)}
           onSort={s.setSort}
           onClear={() => s.setChips([])}
+          onWiden={s.setChips}
           onOpen={s.remember}
         />
       ) : s.words ? (

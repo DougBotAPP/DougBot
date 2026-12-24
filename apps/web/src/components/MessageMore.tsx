@@ -1,13 +1,11 @@
-import { type Message, useMe, usePinMessage, useTaskFromMessage } from "@dougbot/client";
+import { type Message, useMe, usePinMessage } from "@dougbot/client";
 import { deliveryOf } from "@dougbot/client/lib/copy-craft";
-import { errorText } from "@dougbot/client/lib/errors";
 import { messagePath } from "@dougbot/client/lib/message-links";
 import { can } from "@dougbot/client/lib/permissions";
 import { canReport } from "@dougbot/client/lib/safety";
 import { listedText } from "@dougbot/client/lib/voice";
 import { Button, Menu } from "@dougbot/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@dougbot/ui/widgets/spec";
-import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { conversationOf, selectedPassages } from "@/chat/passages";
@@ -24,6 +22,7 @@ import {
 } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { useLiveVoiceActions } from "@/live-voice/LiveVoice";
+import { useMessageTask } from "./MessageTask";
 import { DOWN, ReactButton, reactionOf, UP, useMessageReactions } from "./Reactions";
 
 const LazyReactionsPopover = lazy(() => import("./ReactionsPopover").then((m) => ({ default: m.ReactionsPopover })));
@@ -124,8 +123,7 @@ export function useMessageMenu(
   const meId = useMe().data?.user.id ?? null;
   const pin = usePinMessage(org.id);
   // "Criar tarefa" (ADR doug-0018): the message's thread becomes the task's conversation, nothing moves.
-  const toTask = useTaskFromMessage(org.id);
-  const navigate = useNavigate();
+  const task = useMessageTask(message.id);
   // An agent's chart can go on a board as a widget (ADR 0135): the first one the message has that reads as one.
   const chart = useMemo(
     () =>
@@ -226,25 +224,7 @@ export function useMessageMenu(
             id: "task",
             label: t("contextMenu.makeTask"),
             icon: "issues",
-            run: () =>
-              toTask.mutate(message.id, {
-                onSuccess: (task) => {
-                  toast.show(
-                    t(task.created ? "contextMenu.taskMade" : "contextMenu.taskHeld", { number: task.number }),
-                    "success",
-                    {
-                      label: t("contextMenu.openTask"),
-                      run: () =>
-                        void navigate({
-                          to: "/org/$orgId/issues",
-                          params: { orgId: org.id },
-                          search: { open: String(task.number) } as never,
-                        }),
-                    },
-                  );
-                },
-                onError: (error) => toast.show(errorText(t, error), "error"),
-              }),
+            run: task.make,
           };
     return [
       {
@@ -349,6 +329,7 @@ export function useMessageMenu(
   const touch = more;
   const dialog = (
     <>
+      {task.dialog}
       {saving !== null && (
         <Suspense fallback={null}>
           <LazySaveToWikiDialog

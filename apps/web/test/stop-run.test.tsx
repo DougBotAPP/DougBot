@@ -10,7 +10,7 @@ import { HOVER_OPEN_MS } from "@/components/ProfileCard";
 import { runContext } from "@/components/StopRun";
 import { createI18n } from "@/i18n";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, type seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, type seedState } from "./fake-api";
 import { headerSearchBox, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -144,13 +144,13 @@ describe("Parar is immediate", () => {
     expect(screen().getByRole("complementary", { name: "Perfil da Ada" })).toBeTruthy();
   });
 
-  test("typing while it works: ↵ joins, ⌘↵ / Ctrl↵ stops and sends, with no row of options above the box", async () => {
+  test("typing while it works: ↵ uses the default and ⌘↵ / Ctrl↵ stops and sends", async () => {
     const { state, ev } = await open();
     await ev({ type: "agent.run", ...ids, status: "running" });
     await settle(2);
     const box = screen().getByRole("combobox", { name: /Mensagem para/ });
     await act(async () => fireEvent.change(box, { target: { value: "olha o refresh" } }));
-    expect(screen().queryByRole("radiogroup", { name: /Como mandar/ })).toBeNull();
+    expect(screen().getByRole("button", { name: "Adicionar agora" })).toBeTruthy();
     await act(async () => fireEvent.keyDown(box, { key: "Enter", ctrlKey: true }));
     await settle(3);
     const posts = state.calls.filter((c) => c.method === "chat.post").map((c) => c.args[2] as { steer?: string });
@@ -162,7 +162,51 @@ describe("Parar is immediate", () => {
     expect(again.at(-1)?.steer).toBeUndefined();
   });
 
-  test("a member who may not stop it still stops and sends with ⌘↵ / Ctrl↵; there is no stop button", async () => {
+  test("the workspace queues by default and a menu choice sends only that draft during the task", async () => {
+    const { state, ev } = await open((s) => {
+      s.busyMessageMode = "queue";
+    });
+    await ev({ type: "agent.run", ...ids, status: "running" });
+    await settle(2);
+    const box = screen().getByRole("combobox", { name: /Mensagem para/ });
+    await act(async () => fireEvent.change(box, { target: { value: "inclui setembro" } }));
+    expect(screen().getByRole("button", { name: "Enviar depois" })).toBeTruthy();
+    const options = screen().getByRole("button", { name: "Opções de envio" });
+    await act(async () => fireEvent.keyDown(options, { key: "ArrowDown" }));
+    await act(async () => fireEvent.click(screen().getByRole("menuitem", { name: /Adicionar agora/ })));
+    await settle(3);
+    const posts = () => state.calls.filter((c) => c.method === "chat.post").map((c) => c.args[2] as { steer?: string });
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]).toMatchObject({ body: "inclui setembro", steer: "steer" });
+    await act(async () => fireEvent.change(box, { target: { value: "abre outro relatório" } }));
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Enviar depois" })));
+    await settle(3);
+    expect(posts()).toHaveLength(2);
+    expect(posts()[1]?.steer).toBeUndefined();
+  });
+
+  test("the channel follows the mentioned agent's own delivery mode and drops the menu when its work ends", async () => {
+    const { ev } = await open((s) => {
+      const ada = s.agents.find((a) => a.id === ADA_ID);
+      if (ada) ada.busyMessageMode = "queue";
+    });
+    const atlas = { ...ids, agentId: ATLAS_ID, runId: "r-atlas" };
+    await ev({ type: "agent.run", ...ids, status: "running" });
+    await ev({ type: "agent.run", ...atlas, status: "running" });
+    await settle(2);
+    const box = screen().getByRole("combobox", { name: /Mensagem para/ });
+    const draft = (value: string) => act(async () => fireEvent.change(box, { target: { value } }));
+    await draft("@ada inclui setembro");
+    expect(screen().getByRole("button", { name: "Enviar depois" })).toBeTruthy();
+    await draft("@atlas inclui setembro");
+    expect(screen().getByRole("button", { name: "Adicionar agora" })).toBeTruthy();
+    await ev({ type: "agent.run", ...atlas, status: "done" });
+    await settle(2);
+    expect(screen().queryByRole("button", { name: "Opções de envio" })).toBeNull();
+    expect((box as HTMLTextAreaElement).value).toBe("@atlas inclui setembro");
+  });
+
+  test("a member without stop access can send, but cannot interrupt with ⌘↵ / Ctrl↵", async () => {
     const { state, ev } = await open((s) => {
       const o = s.me?.organizations[0];
       if (o) o.role = "member";
@@ -176,10 +220,28 @@ describe("Parar is immediate", () => {
     await act(async () => fireEvent.keyDown(box, { key: "Enter", ctrlKey: true }));
     await settle(3);
     const posts = state.calls.filter((c) => c.method === "chat.post").map((c) => c.args[2] as { steer?: string });
-    expect(posts.at(-1)?.steer).toBe("now");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.steer).toBeUndefined();
     await esc();
     await settle(2);
     expect(cancels(state)).toHaveLength(0);
+  });
+
+  test("a channel allowing posts but blocking calls to agents keeps the ordinary send", async () => {
+    const { state, ev } = await open((s) => {
+      const channel = s.channels.find((c) => c.id === ENG_ID);
+      if (channel) channel.can = { post: true, callAgents: false, manage: false };
+    });
+    await ev({ type: "agent.run", ...ids, status: "running" });
+    await settle(2);
+    const box = screen().getByRole("combobox", { name: /Mensagem para/ });
+    await act(async () => fireEvent.change(box, { target: { value: "bom dia" } }));
+    expect(screen().queryByRole("button", { name: "Opções de envio" })).toBeNull();
+    await act(async () => fireEvent.keyDown(box, { key: "Enter", ctrlKey: true }));
+    await settle(3);
+    const posts = state.calls.filter((c) => c.method === "chat.post").map((c) => c.args[2] as { steer?: string });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.steer).toBeUndefined();
   });
 
   test("the context line: code for N min, a tool, writing, thinking", () => {

@@ -173,6 +173,48 @@ export const firstFit = (blocks: AgendaBlock[], minutes: number, from: number, t
 export const clashAt = (blocks: AgendaBlock[], start: number, minutes: number, except?: string) =>
   blocks.find((b) => b.id !== except && !b.done && start < b.end && start + minutes > b.start) ?? null;
 
+/**
+ * Check the requested instant and fit the whole task after it, before the next local midnight. Work in elapsed
+ * minutes here: the clock can skip or repeat an hour, and a timed task can reach in from the previous day.
+ */
+export function captureTime(data: Pick<Agenda, "events" | "tasks">, day: string, time: number, minutes: number) {
+  const midnight = atMinutes(day, 0).getTime();
+  const elapsed = (at: Date) => (at.getTime() - midnight) / 60_000;
+  const until = elapsed(addDays(dateOnly(day), 1));
+  const start = elapsed(atMinutes(day, time));
+  const blocks: AgendaBlock[] = [];
+  for (const event of data.events) {
+    if (event.allDay) continue;
+    const a = elapsed(new Date(event.start));
+    const b = elapsed(new Date(event.end));
+    // As on the day itself, a whole-day event is a heading, not a timed commitment.
+    if (b <= start || a >= until || (a <= 0 && b >= until)) continue;
+    blocks.push({ id: event.id, title: event.title, start: a, end: b, event });
+  }
+  for (const task of data.tasks) {
+    if (!task.at) continue;
+    const a = elapsed(new Date(task.at));
+    const b = a + taskMinutes(task);
+    if (b > start && a < until) blocks.push({ id: task.id, title: task.title, start: a, end: b, task });
+  }
+  blocks.sort((a, b) => a.start - b.start);
+  const clash = clashAt(blocks, start, minutes);
+  let offer: number | null = null;
+  if (clash) {
+    let fit = firstFit(blocks, minutes, clash.end, until);
+    while (fit !== null) {
+      const clock = minutesOf(new Date(midnight + fit * 60_000));
+      // The repeated hour cannot be written unambiguously. Only offer a time the input will save as this instant.
+      if (elapsed(atMinutes(day, clock)) === fit) {
+        offer = clock;
+        break;
+      }
+      fit = firstFit(blocks, minutes, fit + AGENDA_STEP, until);
+    }
+  }
+  return { clash, offer };
+}
+
 /** Where a drop lands in a hole: `share` of the way down it, on a step, and always whole inside when it fits. */
 export function dropTime([start, end]: Span, share: number, minutes: number) {
   const room = Math.max(0, end - start - minutes);

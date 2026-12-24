@@ -1139,7 +1139,109 @@
       "value": "backup download copy data"
     },
     "connectAi.chat.told": null,
-    "agentPage.work.brain.accountWho": null
+    "agentPage.work.brain.accountWho": null,
+    "searchPage.widen": {
+      "value": "Search the whole workspace"
+    },
+    "approval.draft.compare": {
+      "value": "Compare changes"
+    },
+    "approval.draft.finalText": {
+      "value": "View final text"
+    },
+    "approval.draft.removed": {
+      "value": "Removed"
+    },
+    "approval.draft.added": {
+      "value": "Added"
+    },
+    "drive.draftTrash": {
+      "value": "Moves to trash on {{date}} at {{time}}"
+    },
+    "notifications.snoozeMenu.expires": {
+      "value": "Expires {{when}}"
+    },
+    "notifications.snoozeMenu.fiveMinutes": {
+      "value": "In 5 minutes"
+    },
+    "notifications.snoozeMenu.beforeDeadline": {
+      "value": "10 min before expiry"
+    },
+    "notifications.snoozeMenu.reviewNow": {
+      "value": "Review now"
+    },
+    "notifications.snoozeMenu.toastAt": {
+      "value": "Reminder at {{time}}"
+    },
+    "errors.said.beforeExpiry": {
+      "value": "Pick a time before the request expires."
+    },
+    "errors.whatsapp.suggestionStale": {
+      "value": "This suggestion is out of date. Check the conversation."
+    },
+    "routines.panel.skip": {
+      "value": "Skip only {{when}}"
+    },
+    "routines.panel.skipPreview": {
+      "value": "If you skip this run, the next delivery will be {{when}}."
+    },
+    "routines.panel.skipped": {
+      "value": "Skipped"
+    },
+    "routines.panel.nextDelivery": {
+      "value": "Next delivery · {{when}}"
+    },
+    "routines.panel.undoSkip": {
+      "value": "Undo"
+    },
+    "errors.routine.slotChanged": {
+      "value": "This run has changed or already passed. Check the upcoming dates."
+    },
+    "contextMenu.assignTask": {
+      "value": "Assign"
+    },
+    "contextMenu.taskUpdated": {
+      "value": "Task #{{number}} updated"
+    },
+    "composer.delivery.options": {
+      "value": "Send options"
+    },
+    "composer.delivery.steer": {
+      "value": "Add now"
+    },
+    "composer.delivery.steerHint": {
+      "value": "Without stopping"
+    },
+    "composer.delivery.steerCaption": {
+      "value": "The agent reads this while working."
+    },
+    "composer.delivery.queue": {
+      "value": "Send later"
+    },
+    "composer.delivery.queueHint": {
+      "value": "In the queue"
+    },
+    "composer.delivery.queueCaption": {
+      "value": "The agent reads this after finishing the current task."
+    },
+    "composer.delivery.mixedCaption": {
+      "value": "Each agent uses its own delivery mode."
+    },
+    "composer.delivery.now": {
+      "value": "Stop and send"
+    },
+    "notifications.snoozeMenu.timeLeft": {
+      "value": {
+        "one": "You'll have {{count}} minute to decide.",
+        "other": "You'll have {{count}} minutes to decide."
+      }
+    },
+    "agenda.write.checking": {
+      "value": "Checking availability…"
+    },
+    "agenda.write.checkFailed": {
+      "value": "Couldn't check availability"
+    }
   },
   "approval.deckAlways.button": {
     "value": "Always approve in this presentation"

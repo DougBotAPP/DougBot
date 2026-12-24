@@ -658,6 +658,33 @@ test("a merged request-to-join notice keeps the first two names, each once, and 
   expect([row?.count, row?.latest]).toEqual([4, { title: "Carla Dias", names: ["Ana Souza", "Bruno Lima"] }]);
 });
 
+test("snooze refuses the expiry instant and later, allows earlier reminders and undo, and ignores usage resets", async () => {
+  f = await setup();
+  const now = Date.now();
+  const at = (minutes: number) => new Date(now + minutes * 60_000);
+  const base = { orgId: f.org.id, userIds: [f.owner.id], waiting: true, source: {} };
+  for (const kind of ["secret_request", "browser_handoff", "usage_limit"] as const) {
+    const [item] = await notify(deps(), { ...base, kind, groupKey: kind, latest: { expiresAt: at(20).toISOString() } });
+    if (!item) throw new Error("no notification");
+    const remind = (when: Date | null) => snoozeNotification(deps(), f.owner.id, f.org.id, item.id, when);
+    if (kind === "usage_limit") {
+      expect((await remind(at(60))).snoozedUntil).toBe(at(60).toISOString());
+      continue;
+    }
+    for (const when of [at(20), at(60)]) {
+      await expect(remind(when)).rejects.toMatchObject({ code: "notifications.snooze_after_expiry" });
+    }
+    expect((await inbox(f.owner.id)).items.some((n) => n.id === item.id)).toBe(true);
+    expect((await remind(at(5))).snoozedUntil).toBe(at(5).toISOString());
+    expect((await remind(null)).snoozedUntil).toBeNull();
+    await remind(at(10));
+    expect(await wakeSnoozedNotifications({ ...deps(), now: () => at(10.5) })).toBe(1);
+    const back = (await inbox(f.owner.id)).items.find((n) => n.id === item.id);
+    expect(back?.snoozedUntil).toBeNull();
+    expect(back?.latest.expiresAt).toBe(at(20).toISOString());
+  }
+});
+
 test("snoozed notifications leave the inbox and come back on top when their time comes", async () => {
   f = await setup();
   const { bia } = await people();

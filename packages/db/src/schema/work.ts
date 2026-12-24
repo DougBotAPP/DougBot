@@ -317,6 +317,8 @@ export const routines = pgTable(
      * Created by `EXTRA_COLUMNS`.
      */
     onceAt: timestamp({ withTimezone: true }),
+    /** One omitted occurrence, kept independently of the recurring rule and the next actual run. */
+    skippedRunAt: timestamp({ withTimezone: true }),
     nextRunAt: timestamp({ withTimezone: true }),
     lastRunAt: timestamp({ withTimezone: true }),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),

@@ -52,7 +52,7 @@ import {
   syncConnectorTrigger,
 } from "./connector-triggers";
 import { type ContextDeps, judgeOf, schedulesOf } from "./context/summaries";
-import { cronTimes, nextCronTime, zonedTimeForward } from "./cron";
+import { cronTimes, zonedTimeForward } from "./cron";
 import { dashboardRights, viewerOf } from "./dashboards/access";
 import { isWidgetChangeRun, widgetFiring, widgetRunStarting } from "./dashboards/refresh-fire";
 import { widgetChangeOf, widgetRoutineGone, widgetRoutineHeld } from "./dashboards/refresh-ledger";
@@ -126,6 +126,8 @@ import {
   ROUTINE_CATCH_UP_MS,
   type RoutinePausedReason,
   retireSpentOnce,
+  sameRoutineSkip,
+  slotChanged,
 } from "./routine-state";
 import {
   cronToRule,
@@ -382,6 +384,8 @@ export interface RoutineView {
   trigger: RoutineTrigger;
   active: boolean;
   nextRunAt: string | null;
+  nextRuns?: string[];
+  skippedRunAt?: string | null;
   createdAt: string;
   access: RoutineAccess;
   report: RoutineReport;
@@ -538,20 +542,36 @@ const widgetBoardOf = (r: RoutineRow) => {
  */
 const listedInRoutines = (r: RoutineRow) => targetOf(r).type !== "widget" || Boolean(r.cron);
 
-/** The next slot of a scheduled routine after `after`: its rule, else its cron (older routines). */
-export function nextRoutineTime(r: Pick<RoutineRow, "rule" | "cron" | "timezone">, after: Date): Date | null {
-  if (r.rule) return nextOccurrence(r.rule as unknown as ScheduleRule, after);
-  return r.cron ? nextCronTime(r.cron, r.timezone ?? "UTC", after) : null;
-}
+type RoutineSchedule = Pick<RoutineRow, "rule" | "cron" | "timezone"> & { skippedRunAt?: Date | null };
 
-function scheduledTimes(r: Pick<RoutineRow, "rule" | "cron" | "timezone">, from: Date, to: Date) {
+function scheduledTimes(r: RoutineSchedule, from: Date, to?: Date) {
   if (r.rule) return ruleTimes(r.rule as unknown as ScheduleRule, from, to);
   return r.cron ? cronTimes(r.cron, r.timezone ?? "UTC", new Date(from.getTime() - 1), to) : [];
 }
 
+/** An exception removes just that instant, even on a day with several runs. It still counts in a finite rule. */
+function* plannedTimes(r: RoutineSchedule, from: Date, to?: Date) {
+  for (const at of scheduledTimes(r, from, to)) {
+    if (at.getTime() !== r.skippedRunAt?.getTime()) yield at;
+  }
+}
+
+/** The next slot strictly after `after`, including when resuming or catching up after downtime. */
+export function nextRoutineTime(r: RoutineSchedule, after: Date): Date | null {
+  return plannedTimes(r, new Date(after.getTime() + 1)).next().value ?? null;
+}
+
+/** A new schedule retains a skip only if the same instant still comes first and the series continues. */
+export function routineSkipAfterEdit(r: RoutineSchedule & { triggerType: string }, now: Date) {
+  const at = r.skippedRunAt;
+  if (!at || at <= now || r.triggerType !== "schedule") return null;
+  const [first, second] = takeTimes(scheduledTimes(r, new Date(now.getTime() + 1)), 2);
+  return first?.getTime() === at.getTime() && second ? at : null;
+}
+
 /** Slots of a scheduled routine in [from, to) (the calendar). */
-export function routineSlots(r: Pick<RoutineRow, "rule" | "cron" | "timezone">, from: Date, to: Date, limit = 200) {
-  return takeTimes(scheduledTimes(r, from, to), limit);
+export function routineSlots(r: RoutineSchedule, from: Date, to: Date, limit = 200) {
+  return takeTimes(plannedTimes(r, from, to), limit);
 }
 
 function triggerOf(
@@ -1200,6 +1220,7 @@ async function views(
     const theirs = !personal || personal === viewerId;
     const blank = source && !(personal ? theirs : right.reads);
     const hidden = source && !theirs && (model || !right.readsServices);
+    const next = r.active && !closed ? r.nextRunAt : null;
     return {
       id: r.id,
       name: r.name,
@@ -1222,7 +1243,15 @@ async function views(
         },
       ),
       active: r.active,
-      nextRunAt: r.active && r.nextRunAt && !closed ? r.nextRunAt.toISOString() : null,
+      nextRunAt: next?.toISOString() ?? null,
+      ...(next && r.triggerType === "schedule" && viewerId && !model
+        ? {
+            nextRuns: [next, ...takeTimes(plannedTimes(r, new Date(next.getTime() + 1)), 3)].map((at) =>
+              at.toISOString(),
+            ),
+            skippedRunAt: r.skippedRunAt && r.skippedRunAt > now ? r.skippedRunAt.toISOString() : null,
+          }
+        : {}),
       createdAt: r.createdAt.toISOString(),
       access: routineAccessOf(r.access),
       report: routineReportOf(r.report),
@@ -1935,6 +1964,62 @@ export interface RoutinePatch {
   cooldownMinutes?: number | null;
 }
 
+/** Skip (or restore) the exact occurrence the person saw. The scheduler locks the same row before queuing work. */
+export async function setRoutineSkip(
+  deps: RoutineDeps,
+  actorId: string,
+  orgId: string,
+  id: string,
+  input: { at: string; undo: boolean },
+): Promise<RoutineView> {
+  const saved = await deps.db.transaction(async (tx) => {
+    const [r] = await tx
+      .select()
+      .from(routines)
+      .where(and(eq(routines.id, id), eq(routines.orgId, orgId), isNull(routines.deletedAt)))
+      .for("update");
+    if (!r) throw new NotFoundError("Routine not found");
+    const member = await requireRoutineEditor(tx, actorId, orgId, r);
+    const closed = closedRefusal(member.standing);
+    if (closed) throw closed;
+    if (targetOf(r).type === "widget") throw new ForbiddenError(WIDGET_ROUTINE_FIXED, "routine.widget_fixed");
+    const now = new Date();
+    const pending = r.skippedRunAt && r.skippedRunAt > now ? r.skippedRunAt : null;
+    const at = pending ?? r.nextRunAt;
+    if (
+      !r.active ||
+      r.triggerType !== "schedule" ||
+      !at ||
+      at <= now ||
+      Boolean(pending) !== input.undo ||
+      at.getTime() !== Date.parse(input.at)
+    ) {
+      throw slotChanged();
+    }
+    // Keep approvals tied to their own slots: undo can restore this one, none moves to the following run.
+    const following = nextRoutineTime(r, at);
+    if (!following || (pending && following.getTime() !== r.nextRunAt?.getTime())) throw slotChanged();
+    const change = { skippedRunAt: input.undo ? null : at, nextRunAt: input.undo ? at : following };
+    const [row] = await tx
+      .update(routines)
+      .set({ ...change, updatedAt: now })
+      .where(eq(routines.id, id))
+      .returning();
+    if (!row) throw slotChanged();
+    await recordAudit(tx, {
+      orgId,
+      ...actingFor(actorId),
+      action: "routine.updated",
+      target: { type: "routine", id },
+      details: { before: { skippedRunAt: pending, nextRunAt: r.nextRunAt }, after: change },
+    });
+    return row;
+  });
+  await publishListChanged(deps.pubsub, orgId, "routines");
+  const [view] = await views(deps.db, [saved], actorId, deps.hooks);
+  return view as RoutineView;
+}
+
 /**
  * Edits a routine (`PATCH …/routines/{id}`), validated like create: a new
  * agent must be one the person manages and can talk to; the target is
@@ -2063,6 +2148,9 @@ export async function updateRoutine(
   }
   if (patch.trigger !== undefined) {
     Object.assign(set, await resolveTrigger(deps, actorId, orgId, patch.trigger, current.timezone));
+    if (current.skippedRunAt && !routineSkipAfterEdit({ ...current, ...set }, new Date())) {
+      set.skippedRunAt = null;
+    }
   }
   if (patch.cooldownMinutes !== undefined) {
     const cooldown = cooldownOf(patch.cooldownMinutes, set.triggerType ?? current.triggerType);
@@ -2152,12 +2240,18 @@ export async function updateRoutine(
   const [row] = await db
     .update(routines)
     .set({ ...set, updatedAt: new Date() })
-    .where(and(eq(routines.id, current.id), eq(routines.orgId, orgId)))
+    .where(
+      and(
+        eq(routines.id, current.id),
+        eq(routines.orgId, orgId),
+        set.nextRunAt !== undefined ? sameRoutineSkip(current) : undefined,
+      ),
+    )
     .returning();
-  if (!row) throw new NotFoundError("Routine not found");
+  if (!row) throw slotChanged();
   // What was approved ahead covered its next run at that time, for that agent: a run moved or gone (paused: a
   // one-off resumed never fires again) or another agent needs a new approval.
-  const moved = current.nextRunAt?.getTime() !== row.nextRunAt?.getTime();
+  const moved = set.nextRunAt !== undefined && current.nextRunAt?.getTime() !== row.nextRunAt?.getTime();
   if (moved || row.agentId !== current.agentId) {
     await cancelRoutineAhead(deps, orgId, row.id, actorId);
   }
@@ -2401,6 +2495,7 @@ export async function duplicateRoutine(
     .insert(routines)
     .values({
       ...copy,
+      skippedRunAt: null,
       brain: copiedBrain,
       name: (options.name?.trim() || `${current.name} (copy)`).slice(0, 120),
       active: false,
@@ -2468,8 +2563,9 @@ export async function setRoutineActive(
       updatedAt: new Date(),
       ...(active ? { pausedReason: null, failuresInRow: 0 } : {}),
     })
-    .where(eq(routines.id, id))
+    .where(and(eq(routines.id, id), sameRoutineSkip(current)))
     .returning();
+  if (!row) throw slotChanged();
   if (!active) {
     await haltRoutineRuns(deps, orgId, id, { code: "paused", byUserId: actorId });
     await cancelRoutineAhead(deps, orgId, id, actorId);
@@ -2703,8 +2799,14 @@ export async function fireDueRoutines(deps: RoutineDeps, now = new Date()) {
       );
       if (lock[0]?.ok === false) continue;
       const slot = r.nextRunAt as Date;
-      const next = r.triggerType === "schedule" ? nextRoutineTime(r, now) : null;
-      await tx.update(routines).set({ nextRunAt: next, updatedAt: now }).where(eq(routines.id, r.id));
+      // If an older writer recalculated the raw slot, restore the actual next run, including after downtime.
+      const omitted = slot.getTime() === r.skippedRunAt?.getTime();
+      const next = r.triggerType === "schedule" ? nextRoutineTime(r, omitted ? slot : now) : null;
+      await tx
+        .update(routines)
+        .set({ nextRunAt: next, skippedRunAt: null, updatedAt: now })
+        .where(eq(routines.id, r.id));
+      if (omitted) continue;
       const late = tooLate(slot, now);
       const at = late ? latestSlotInTime(r, now) : slot;
       if (late) {

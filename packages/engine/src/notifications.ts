@@ -837,16 +837,28 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
     if (open) {
       try {
         // Optimistic: only if nobody merged into it meanwhile (else read it again).
+        // All approvals on the card share one reminder. Keep the earliest outstanding deadline.
+        const approvalDeadline =
+          input.kind === "approval" && typeof latest.expiresAt === "string"
+            ? typeof open.latest.expiresAt === "string" && open.latest.expiresAt < latest.expiresAt
+              ? open.latest.expiresAt
+              : latest.expiresAt
+            : null;
         const [row] = await db
           .update(notifications)
           .set({
             actors: mergeActors(input.actor, open.actors),
             count: sql`${notifications.count} + 1`,
-            latest: whatsapp
-              ? { ...latest, rangAt: rangAt(open.latest, now) }
-              : Object.keys(latest).length
-                ? mergeLatest(latest, open.latest)
-                : open.latest,
+            latest: approvalDeadline
+              ? { ...latest, expiresAt: approvalDeadline }
+              : whatsapp
+                ? { ...latest, rangAt: rangAt(open.latest, now) }
+                : Object.keys(latest).length
+                  ? mergeLatest(latest, open.latest)
+                  : open.latest,
+            snoozedUntil: approvalDeadline
+              ? sql`case when ${notifications.snoozedUntil} >= ${approvalDeadline}::timestamptz then null else ${notifications.snoozedUntil} end`
+              : undefined,
             // A routine's alert opens the message of the run that found it: new words never keep the last run's message.
             source: input.kind === "routine_alert" ? source : { ...open.source, ...source },
             readAt: null,
@@ -1823,7 +1835,24 @@ export async function snoozeNotification(
   if (until.getTime() - now.getTime() > MAX_SNOOZE_MS)
     throw new ValidationError("At most a year ahead", "notifications.snooze_too_far");
   const row = await mine(deps, userId, orgId, id);
-  const updated = await change(deps, row, { snoozedUntil: until });
+  // Check in the write: a card may have gained a request with an earlier expiry while its menu was open.
+  // Other kinds use expiresAt for information such as a usage reset, not a deadline to act.
+  const [updated] = await deps.db
+    .update(notifications)
+    .set({ snoozedUntil: until })
+    .where(
+      and(
+        eq(notifications.id, row.id),
+        or(
+          notInArray(notifications.kind, ["approval", "secret_request", "browser_handoff"]),
+          sql`${notifications.latest}->>'expiresAt' is null`,
+          sql`(${notifications.latest}->>'expiresAt')::timestamptz > ${until.toISOString()}::timestamptz`,
+        ),
+      ),
+    )
+    .returning();
+  if (!updated)
+    throw new ValidationError("Pick a time before the request expires", "notifications.snooze_after_expiry");
   await publishUserEvent(deps.pubsub, orgId, userId, { type: "notification.removed", id: row.id });
   await publishCounts(deps, orgId, userId);
   return notificationView(updated);

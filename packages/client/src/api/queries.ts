@@ -120,6 +120,7 @@ import type {
   BlockPipelineExecuteInput,
   BlockPipelinePlan,
   BlockState,
+  BusyMessageMode,
   Channel,
   ChannelEvent,
   ChannelInput,
@@ -2337,6 +2338,8 @@ export const newClientId = (): string => {
  * names it (ADR 0091), from which the server builds the real meta (it checks them).
  */
 function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
+  // Retries keep an explicit delivery choice, but never interrupt a later task.
+  if (!steer && (meta?.busyDelivery === "steer" || meta?.busyDelivery === "queue")) steer = meta.busyDelivery;
   const replyTo = replyOf(meta)?.messageId;
   const attachments = artifactRefs(meta).map((r) => r.id);
   const media = messageMediaOf(meta);
@@ -2424,7 +2427,7 @@ export function postMessageMutation(
     // A POST a dead connection holds would keep it "enviando…" for good: past `SEND_ANSWER_MS` it waits in the outbox
     // and goes again with the same `clientId` (written once), unless its copy comes over the socket first.
     mutationFn: (input: PostInput) => answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS),
-    onMutate: ({ body, clientId, threadId, meta }) => {
+    onMutate: ({ body, clientId, threadId, meta, steer }) => {
       const local: Message = {
         id: `local-${clientId}`,
         channelId,
@@ -2433,7 +2436,7 @@ export function postMessageMutation(
         body,
         mentionedAgentIds: options.mentioned?.(body) ?? [],
         agentRunId: null,
-        meta: meta ?? {},
+        meta: steer && steer !== "now" ? { ...meta, busyDelivery: steer } : (meta ?? {}),
         clientId,
         local: "pending",
         createdAt: new Date().toISOString(),
@@ -2600,31 +2603,30 @@ export const OPEN_THREAD = "openThread";
  * A message to post. `meta` is the optimistic copy's (`replyTo`, `artifacts`, `media`): only the quoted
  * message id, the file ids and what names a GIF or a sticker go to the server, which writes the real meta.
  */
-interface PostInput {
+interface PostInput extends SendOptions {
   body: string;
   clientId: string;
   threadId?: string | null;
   meta?: Record<string, unknown>;
-  /** "Parar e mandar": an agent working here stops its current step and reads it now. */
-  steer?: "now";
 }
 
-/** How a message goes out while an agent works: joins its task (default) or stops it to read now. */
+/** Override the agent's default for this message only. */
 export interface SendOptions {
-  steer?: "now";
+  steer?: BusyMessageMode | "now";
 }
 
 /**
  * `send(body)` for a new message; `retry(local)` for one that failed (same quote and files).
  * `send(body, threadId, { steer: "now" })` ("Parar e mandar"): `steer` may come in the third
- * argument (it never reaches the optimistic copy's meta) or in `options`. A retry joins the task.
+ * argument or in `options`. A retry never interrupts a task.
  */
 export function sendHelpers(mutation: ReturnType<typeof usePostMessage>) {
   return {
     send: (body: string, threadId?: string | null, meta?: Record<string, unknown>, options: SendOptions = {}) => {
       const given: Record<string, unknown> = meta ?? {};
       const { steer: inMeta, ...rest } = given;
-      const steer = options.steer ?? (inMeta === "now" ? "now" : undefined);
+      const steer =
+        options.steer ?? (inMeta === "now" || inMeta === "steer" || inMeta === "queue" ? inMeta : undefined);
       mutation.mutate({
         body,
         clientId: newClientId(),

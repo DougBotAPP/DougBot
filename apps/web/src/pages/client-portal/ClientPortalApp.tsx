@@ -36,6 +36,7 @@ import type {
   PostStatus,
   PostType,
 } from "./types";
+import { VersionPair } from "./VersionPair";
 import {
   ago,
   capitalize,
@@ -488,7 +489,20 @@ function PostScreen({
   const { w, compact, actions } = ctx;
   const [version, setVersion] = useState(start.version ?? post.version);
   const [marking, setMarking] = useState(Boolean(start.marking));
-  const [page, setPage] = useState(1);
+  // Opening the new version changes "adjusted" to "seen". It is still the same review.
+  const before = post.versions.find((v) => v.version === post.version - 1);
+  const after = post.versions.find((v) => v.version === post.version);
+  const compare = WAITING.includes(post.status) && !!before && !!after;
+  const requests = post.marks.filter((m) => m.version === before?.version && m.by === "client" && m.sentAt);
+  const [pair, setPair] = useState(
+    compare &&
+      !start.version &&
+      !start.marking &&
+      !start.compose &&
+      !post.marks.some((m) => m.version === post.version && !m.sentAt),
+  );
+  const [page, setPage] = useState(pair ? (requests[0]?.page ?? 1) : 1);
+  const [requestId, setRequestId] = useState(requests[0]?.id);
   const [compose, setCompose] = useState<Where | null>(
     start.compose ? { page: 1, x: 0.58, y: 0.42, atSeconds: null } : null,
   );
@@ -506,7 +520,22 @@ function PostScreen({
   const marks = post.marks.filter((m) => m.version === version);
   const drafts = marks.filter((m) => !m.sentAt);
   const canMark = post.can.mark && current;
-  const compare = post.status === "adjusted" && post.versions.length > 1;
+  const comparing = compare && pair && current && !marking;
+  const request =
+    requests.find((m) => m.id === requestId && (!m.page || m.page === page)) ??
+    requests.find((m) => m.page === page) ??
+    requests.find((m) => !m.page);
+  const chooseVersion = (choice: string) => {
+    const both = choice === "pair";
+    const next = both ? post.version : Number(choice);
+    const count = versionOf(post, next)?.media.length ?? 1;
+    setVersion(next);
+    setPair(both);
+    setMarking(false);
+    setPage(Math.max(1, Math.min(page, both ? Math.max(count, before?.media.length ?? 0) : count)));
+    setTime(0);
+    setDuration(0);
+  };
   const isVideo = media[0]?.kind === "video";
 
   // Opening a post is the client seeing it: once, as the page opens it.
@@ -547,7 +576,10 @@ function PostScreen({
   const mark = (withSaid: boolean) => {
     setGeneral(false);
     setSaidGoes(withSaid);
-    if (!isVideo) return setMarking(true);
+    if (!isVideo) {
+      chooseVersion(String(post.version));
+      return setMarking(true);
+    }
     const el = video.current;
     el?.pause();
     setCompose({ page: null, x: null, y: null, atSeconds: el ? Math.round(el.currentTime * 100) / 100 : 0 });
@@ -583,7 +615,7 @@ function PostScreen({
         ) : (
           post.can.approve && (
             <Button variant="primary" icon="check" loading={busy === "approve"} onClick={() => void approve()}>
-              {w.approve}
+              {compare ? w.approveVersion(post.version) : w.approve}
             </Button>
           )
         )}
@@ -596,15 +628,44 @@ function PostScreen({
     <Card className="cp-compare">
       <div className="cp-compare__words">
         <strong>{w.adjustedTitle}</strong>
-        <span>{w.adjustedText(post.version)}</span>
+        {!comparing || !request ? <span>{w.adjustedText(post.version)}</span> : null}
       </div>
       <Segmented
         block
         label={w.versionLabel}
-        value={String(version)}
-        onValueChange={(v) => setVersion(Number(v))}
-        options={post.versions.map((v) => ({ value: String(v.version), label: `V${v.version}` }))}
+        value={comparing ? "pair" : String(version)}
+        onValueChange={chooseVersion}
+        options={[
+          { value: "pair", label: w.compare },
+          ...post.versions
+            .filter((v) => v.version >= post.version - 1 || v.version === version)
+            .map((v) => ({ value: String(v.version), label: `V${v.version}` })),
+        ]}
       />
+      {comparing && requests.length > 0 && (
+        <div className="cp-compare__request">
+          <div className="cp-compare__head">
+            <strong>
+              {w.yourRequest} · V{before.version}
+            </strong>
+            {(requests.length > 1 || !request) && (
+              <Button
+                size="sm"
+                icon="chevronRight"
+                onClick={() => {
+                  const next = requests[(requests.findIndex((m) => m.id === request?.id) + 1) % requests.length];
+                  if (!next) return;
+                  setPage(next.page ?? 1);
+                  setRequestId(next.id);
+                }}
+              >
+                {w.otherRequest}
+              </Button>
+            )}
+          </div>
+          {request && <MarkContent ctx={ctx} m={request} />}
+        </div>
+      )}
     </Card>
   );
   const when = post.publishedAt ?? post.scheduledFor;
@@ -620,27 +681,42 @@ function PostScreen({
       <div className="cp-post__cols">
         <div className="cp-stage">
           {compact && banner}
-          <InstaFrame
-            ctx={ctx}
-            post={post}
-            media={media}
-            cover={shown?.cover ?? null}
-            marks={marks}
-            page={page}
-            onPage={setPage}
-            marking={marking && canMark}
-            video={video}
-            onTime={(t, d) => {
-              setTime(t);
-              if (d) setDuration(d);
-            }}
-            onPin={(x, y) => {
-              setMarking(false);
-              setCompose({ page, x, y, atSeconds: null });
-            }}
-          />
+          {comparing ? (
+            <VersionPair
+              before={before}
+              after={after}
+              page={page}
+              onPage={setPage}
+              mark={request}
+              tall={tall(post.type)}
+              files={ctx.files}
+              w={w}
+              video={video}
+            />
+          ) : (
+            <InstaFrame
+              key={version}
+              ctx={ctx}
+              post={post}
+              media={media}
+              cover={shown?.cover ?? null}
+              marks={marks}
+              page={page}
+              onPage={setPage}
+              marking={marking && canMark}
+              video={video}
+              onTime={(t, d) => {
+                setTime(t);
+                if (d) setDuration(d);
+              }}
+              onPin={(x, y) => {
+                setMarking(false);
+                setCompose({ page, x, y, atSeconds: null });
+              }}
+            />
+          )}
           {!compact && marking && <p className="cp-pinhint">{w.tapPoint}</p>}
-          {isVideo && (
+          {isVideo && !comparing && (
             <Timeline
               marks={marks}
               time={time}
@@ -673,7 +749,7 @@ function PostScreen({
               <p className="cp-fact">
                 <Icon name="clock" size={16} />
                 {w.olderVersion(version)}
-                <Button variant="link" onClick={() => setVersion(post.version)}>
+                <Button variant="link" onClick={() => chooseVersion(String(post.version))}>
                   {w.seeVersion(post.version)}
                 </Button>
               </p>
@@ -687,6 +763,7 @@ function PostScreen({
               ctx={ctx}
               marks={marks}
               onSeek={(m) => {
+                if (m.page) setPair(false);
                 if (m.atSeconds !== null && video.current) video.current.currentTime = m.atSeconds;
                 if (m.page) setPage(m.page);
               }}
@@ -703,7 +780,7 @@ function PostScreen({
                       type="button"
                       className="cp-line"
                       aria-current={v.version === version ? "true" : undefined}
-                      onClick={() => setVersion(v.version)}
+                      onClick={() => chooseVersion(String(v.version))}
                     >
                       <span className="cp-vtag">V{v.version}</span>
                       <span className="cp-line__words">
@@ -1005,6 +1082,59 @@ function Voice({ src, seconds, wave, w }: { src: string | undefined; seconds: nu
   );
 }
 
+function MarkContent({ ctx, m }: { ctx: Ctx; m: PostMark }) {
+  const { w } = ctx;
+  return (
+    <span className="cp-line__words">
+      <span className="cp-where">
+        {m.atSeconds !== null ? (
+          <>
+            <Icon name="clock" size={14} />
+            {clock(m.atSeconds)}
+          </>
+        ) : m.page !== null ? (
+          <>
+            <Icon name="pin" size={14} />
+            {w.slide(m.page)}
+          </>
+        ) : (
+          w.wholePost
+        )}
+      </span>
+      {m.voice && <Voice w={w} src={ctx.files.mark(m.id, "voice")} seconds={m.voice.seconds} wave={m.voice.wave} />}
+      {m.text ? (
+        <span className="cp-markrow__text">
+          {m.voice && <small className="cp-tag">{w.transcription}</small>}
+          {m.text}
+        </span>
+      ) : (
+        m.voice && (
+          <small className="cp-quiet">{m.voice.transcription === "pending" ? w.transcribing : w.notTranscribed}</small>
+        )
+      )}
+      {m.attachments.length > 0 && (
+        <span className="cp-files">
+          {m.attachments.map((a) => (
+            <a key={a.id} href={ctx.files.mark(m.id, a.id)} target="_blank" rel="noreferrer" className="cp-file">
+              {a.contentType.startsWith("image/") ? (
+                <img src={ctx.files.mark(m.id, a.id)} alt={a.name} />
+              ) : (
+                <Icon name="file" size={16} />
+              )}
+            </a>
+          ))}
+        </span>
+      )}
+      {m.links.map((l) => (
+        <a key={l} href={l} target="_blank" rel="noreferrer" className="cp-link">
+          {l.replace(/^https?:\/\//, "")}
+        </a>
+      ))}
+      <small>{m.sentAt ? `${w.youSent} ${ago(w, m.sentAt, ctx.now)}` : w.youDraft}</small>
+    </span>
+  );
+}
+
 function Marks({ ctx, marks, onSeek }: { ctx: Ctx; marks: PostMark[]; onSeek: (mark: PostMark) => void }) {
   const { w } = ctx;
   const drafts = marks.filter((m) => !m.sentAt).length;
@@ -1018,63 +1148,7 @@ function Marks({ ctx, marks, onSeek }: { ctx: Ctx; marks: PostMark[]; onSeek: (m
             <button type="button" className="cp-markrow__n" onClick={() => onSeek(m)} aria-label={String(i + 1)}>
               {i + 1}
             </button>
-            <span className="cp-line__words">
-              <span className="cp-where">
-                {m.atSeconds !== null ? (
-                  <>
-                    <Icon name="clock" size={14} />
-                    {clock(m.atSeconds)}
-                  </>
-                ) : m.page !== null ? (
-                  <>
-                    <Icon name="pin" size={14} />
-                    {w.slide(m.page)}
-                  </>
-                ) : (
-                  w.wholePost
-                )}
-              </span>
-              {m.voice && (
-                <Voice w={w} src={ctx.files.mark(m.id, "voice")} seconds={m.voice.seconds} wave={m.voice.wave} />
-              )}
-              {m.text ? (
-                <span className="cp-markrow__text">
-                  {m.voice && <small className="cp-tag">{w.transcription}</small>}
-                  {m.text}
-                </span>
-              ) : (
-                m.voice && (
-                  <small className="cp-quiet">
-                    {m.voice.transcription === "pending" ? w.transcribing : w.notTranscribed}
-                  </small>
-                )
-              )}
-              {m.attachments.length > 0 && (
-                <span className="cp-files">
-                  {m.attachments.map((a) => (
-                    <a
-                      key={a.id}
-                      href={ctx.files.mark(m.id, a.id)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="cp-file"
-                    >
-                      {a.contentType.startsWith("image/") ? (
-                        <img src={ctx.files.mark(m.id, a.id)} alt={a.name} />
-                      ) : (
-                        <Icon name="file" size={16} />
-                      )}
-                    </a>
-                  ))}
-                </span>
-              )}
-              {m.links.map((l) => (
-                <a key={l} href={l} target="_blank" rel="noreferrer" className="cp-link">
-                  {l.replace(/^https?:\/\//, "")}
-                </a>
-              ))}
-              <small>{m.sentAt ? `${w.youSent} ${ago(w, m.sentAt, ctx.now)}` : w.youDraft}</small>
-            </span>
+            <MarkContent ctx={ctx} m={m} />
             {!m.sentAt && (
               <Button
                 variant="ghost"

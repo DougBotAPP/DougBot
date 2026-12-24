@@ -1,9 +1,9 @@
-import type { AgendaTaskInput } from "@dougbot/client";
+import type { AgendaPlanning, AgendaTaskInput } from "@dougbot/client";
 import { useAgendaWrite, useIssueProjects } from "@dougbot/client";
-import { type AgendaDay, atMinutes, shortLength } from "@dougbot/client/lib/agenda";
+import { shortLength } from "@dougbot/client/lib/agenda";
 import type { PhraseKind } from "@dougbot/client/lib/agenda-phrase";
 import { whenWords } from "@dougbot/client/lib/agenda-words";
-import { formatTime, toYmd } from "@dougbot/client/lib/format";
+import { formatTime } from "@dougbot/client/lib/format";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Button, PAGE_X, Text, TOUCH, Token, TokenWrap } from "@/ui";
@@ -19,21 +19,19 @@ const TITLE_MAX = 300;
  */
 export function AgendaWrite({
   now,
-  today,
+  planning,
   agents,
-  fits,
   onAdd,
 }: {
   now: Date;
-  today: AgendaDay;
+  planning: AgendaPlanning;
   agents: { id: string; name: string; handle?: string }[];
-  fits: (minutes: number) => number | null;
   onAdd: (input: AgendaTaskInput, agentId: string | null) => Promise<boolean>;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const projects = useIssueProjects(useOrgId()).data?.projects ?? [];
-  const line = useAgendaWrite({ now, today, fits, onAdd, language: lang, projects, agents });
+  const line = useAgendaWrite({ now, planning, onAdd, language: lang, projects, agents });
   const { text, phrase, day, time } = line;
 
   /** A piece that came from the words: its × gives them back to the title. */
@@ -66,11 +64,15 @@ export function AgendaWrite({
     phrase.agentId &&
       piece(["agent"], t("agenda.write.agent", { name: agents.find((a) => a.id === phrase.agentId)?.name ?? "" })),
   ].filter(Boolean);
-  const warn = line.past
-    ? t("agenda.write.past")
-    : line.clash
-      ? t("agenda.write.clash", { title: line.clash.title })
-      : null;
+  const warn = line.checking
+    ? t("agenda.write.checking")
+    : line.checkAgain
+      ? t("agenda.write.checkFailed")
+      : line.past
+        ? t("agenda.write.past")
+        : line.clash
+          ? t("agenda.write.clash", { title: line.clash.title })
+          : null;
 
   return (
     <View style={styles.box}>
@@ -103,12 +105,15 @@ export function AgendaWrite({
               loading={line.saving}
               onPress={() => void line.submit()}
             />
-            {line.offer !== null ? (
+            {line.checkAgain ? (
+              <Button variant="secondary" size="sm" label={t("common.retry")} onPress={line.checkAgain} />
+            ) : null}
+            {line.offerAt !== null ? (
               <Button
                 variant="secondary"
                 size="sm"
                 label={t(time === null ? "agenda.write.fits" : "agenda.write.use", {
-                  time: formatTime(lang, atMinutes(toYmd(now), line.offer).toISOString()),
+                  time: formatTime(lang, line.offerAt),
                 })}
                 onPress={line.takeOffer}
               />

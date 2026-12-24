@@ -16,7 +16,7 @@ import {
 } from "@dougbot/db";
 import { audienceSql } from "./audience";
 import { messageRoot, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
-import { effectiveBusyMessageModeInTx } from "./busy-mode";
+import { effectiveBusyMessageModeInTx, messageBusyMode } from "./busy-mode";
 import { caches, cachesEnabled } from "./cache";
 import { agentLineRank, frontOfLine } from "./computer-queue";
 import { holdForMessage, sessionRunOfMeta } from "./conversation-sessions";
@@ -263,9 +263,7 @@ export async function startOrJoinRun(
         continue;
       const after =
         run.status === "running" &&
-        message.meta?.steerNow !== true &&
-        (message.meta?.queueAfter === true ||
-          (await effectiveBusyMessageModeInTx(tx, message.orgId, agentId)) === "queue");
+        (messageBusyMode(message.meta) ?? (await effectiveBusyMessageModeInTx(tx, message.orgId, agentId))) === "queue";
       if (!(await queueOnRun(tx, run.id, message.id, { after }))) break;
       if (run.waitingForComputer && message.hop >= 1) {
         // An agent's message keeps its depth: the run's replies carry its hop, so the hop limit still holds.

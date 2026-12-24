@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 
 const deps = () => ({ db: f.db, pubsub: f.pubsub });
-const ask = (body: string, extra: { threadId?: string; steer?: "now" } = {}) =>
+const ask = (body: string, extra: { threadId?: string; steer?: "now" | "steer" | "queue" } = {}) =>
   postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body, ...extra });
 const runs = () => f.db.select().from(schema.agentRuns);
 const runById = async (id: string) => (await runs()).find((r) => r.id === id);
@@ -96,6 +96,27 @@ describe('"Leu": a message sent while it works', () => {
 });
 
 describe('"Parar e mandar" (steer: "now") and busyMessageMode', () => {
+  test("a member may add to someone else's work or queue, but cannot interrupt it or leave a partial send", async () => {
+    f = await setup();
+    const member = await addMember(f.db, f.org.id, "member", "caio");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: member.id });
+    await ask("@dev monta o relatório");
+    const [run] = await runs();
+    if (!run) throw new Error("no run");
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
+    const send = (steer: "steer" | "queue" | "now") =>
+      postPersonMessage(deps(), member.id, f.org.id, f.general.id, { body: `@dev teste ${steer}`, steer });
+    const later = await send("queue");
+    const added = await send("steer");
+    await expect(send("now")).rejects.toMatchObject({ code: "run.cancel_forbidden" });
+    expect(await runById(run.id)).toMatchObject({
+      status: "running",
+      pendingMessageIds: [added.id],
+      afterMessageIds: [later.id],
+    });
+    expect(await f.db.select().from(schema.messages).where(eq(schema.messages.body, "@dev teste now"))).toEqual([]);
+  });
+
   test("steer mode (default) delivers live to a computer brain immediately with zero judge calls", async () => {
     f = await setup();
     const question = await ask("@dev analisa os logs");
@@ -209,10 +230,16 @@ describe('"Parar e mandar" (steer: "now") and busyMessageMode', () => {
       const listed = (await activeRunsIn(f.db, f.org.id, f.general.id)).find((r) => r.runId === run.id);
       expect(listed?.pendingMessageIds).toContain(queued.id);
 
+      const added = await ask("@dev usa setembro", { threadId: question.id, steer: "steer" });
+      await stopChecksSettled();
+      expect(liveCalled).toBe(1);
+      expect(added.meta.steerNow).toBeUndefined();
+      expect((await runById(run.id))?.afterMessageIds).toEqual([queued.id]);
+
       // steer: "now" pierces queue mode and lands in pendingMessageIds + delivers live urgent!
       const urgent = await ask("@dev urgente: para e muda pra prod", { threadId: question.id, steer: "now" });
       await stopChecksSettled();
-      expect(liveCalled).toBe(1);
+      expect(liveCalled).toBe(2);
       expect((await runById(run.id))?.afterMessageIds).toEqual([queued.id]);
       expect((await runById(run.id))?.pendingMessageIds).not.toContain(urgent.id);
     } finally {

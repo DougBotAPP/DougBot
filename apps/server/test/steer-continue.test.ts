@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { eq, schema } from "@dougbot/db";
 import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
 
 /** "Parar e mandar", what agents haven't read yet, and "Continuar" over HTTP. */
@@ -34,6 +35,19 @@ test('steer "now" is accepted; active runs list what is unread; continue answers
   expect(active.runs).toEqual([expect.objectContaining({ runId, pendingMessageIds: [steer.id] })]);
   const working = (await (await owner(`${org}/active-runs`)).json()) as { runs: { pendingMessageIds: string[] }[] };
   expect(working.runs[0]?.pendingMessageIds).toEqual([steer.id]);
+
+  await t.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, runId));
+  const queued = await post({ body: "@dev outro pedido", steer: "queue" });
+  expect((await owner(`${org}/busy-message-mode`, { method: "PUT", json: { mode: "queue" } })).status).toBe(200);
+  const added = await post({ body: "@dev inclui os testes", steer: "steer" });
+  const inherited = await post({ body: "@dev mais um pedido" });
+  const [run] = await t.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, runId));
+  expect(run?.pendingMessageIds).toEqual([steer.id, added.id]);
+  expect(run?.afterMessageIds).toEqual([queued.id, inherited.id]);
+  expect((await owner(`${org}/channels/${channelId}/messages`, { json: { body: "test", steer: "oops" } })).status).toBe(
+    400,
+  );
+  await t.db.update(schema.agentRuns).set({ status: "queued" }).where(eq(schema.agentRuns.id, runId));
 
   const unknown = await owner(`${org}/runs/${crypto.randomUUID()}/continue`, { json: {} });
   expect(unknown.status).toBe(404);

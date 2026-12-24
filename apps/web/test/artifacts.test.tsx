@@ -685,6 +685,37 @@ describe("Drive", () => {
     );
   });
 
+  test("the trash date and Keep are visible on both layouts and keeping leaves the file closed", async () => {
+    const api = createFakeApi(seedLegacyState());
+    const page = api.artifacts.page;
+    const keep = api.artifacts.keepDraft;
+    const kept: string[] = [];
+    let draft = "";
+    api.artifacts.page = async (...args) => {
+      const result = await page(...args);
+      const first = result.artifacts[0];
+      if (first && !kept.length) {
+        draft = first.id;
+        result.artifacts[0] = { ...first, expiresAt: new Date(2030, 4, 17, 15, 30).toISOString() };
+      }
+      return result;
+    };
+    api.artifacts.keepDraft = async (orgId, id) => {
+      kept.push(id);
+      return keep(orgId, id);
+    };
+    await goDrive({ api });
+    const notice = () => screen().getByText(/Vai para a lixeira em 17 mai 2030 às 15:30/);
+    expect(notice().closest(".drive-card")).toBeTruthy();
+    await click(screen().getByRole("radio", { name: "Lista" }));
+    await settle(2);
+    const row = notice().closest(".drive-row") as HTMLElement;
+    await click(within(row).getByRole("button", { name: "Manter" }));
+    await waitFor(() => expect(screen().queryByText(/Vai para a lixeira em/)).toBeNull());
+    expect(kept).toEqual([draft]);
+    expect(screen().queryByRole("dialog")).toBeNull();
+  });
+
   test("grid or list, remembered", async () => {
     await goDrive();
     const view = screen().getByRole("radiogroup", { name: "Visualização" });

@@ -1,6 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, ne, or, schema, sql } from "@dougbot/db";
-import { effectiveBusyMessageModeInTx } from "./busy-mode";
+import { effectiveBusyMessageModeInTx, messageBusyMode } from "./busy-mode";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import type { Message, ReplyRef } from "./messages";
@@ -151,9 +151,7 @@ export async function moveToSibling(
         .limit(1);
       const after =
         target?.status === "running" &&
-        message.meta?.steerNow !== true &&
-        (message.meta?.queueAfter === true ||
-          (await effectiveBusyMessageModeInTx(tx, to.orgId, to.agentId)) === "queue");
+        (messageBusyMode(message.meta) ?? (await effectiveBusyMessageModeInTx(tx, to.orgId, to.agentId))) === "queue";
       if (!(await queueOnRun(tx, to.id, message.id, { after }))) throw new NotMoved();
       await steeredInto(tx, message, from.id, to.id);
       return true;

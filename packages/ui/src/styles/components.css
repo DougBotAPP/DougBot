@@ -7704,6 +7704,40 @@ html:not([data-pointer]) .ac-react:focus-visible {
 .ac-composer__tools:empty {
   display: none;
 }
+/* Give the draft its full line, then the tools and send choices, and the caption below them. */
+.ac-composer[data-delivery] .ac-composer__row {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
+.ac-composer[data-delivery] .ac-composer__text {
+  order: -1;
+  flex-basis: 100%;
+}
+.ac-composer__caption {
+  order: 1;
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.ac-composer[data-delivery] .ac-composer__tools:last-child {
+  margin-inline-start: auto;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.ac-composer__delivery {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ac-composer[data-delivery] .ac-composer__delivery .ac-btn.ac-composer__submit {
+  width: auto;
+  padding-inline: var(--space-3);
+}
 /* The box's own tool (a menu of what an AI writes here): its button is one of the bar's, the span around it draws
    nothing. */
 .ac-composer__tool {

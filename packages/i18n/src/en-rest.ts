@@ -1292,6 +1292,7 @@ export const enRest = {
   },
   searchPage: {
     title: "Search the workspace",
+    widen: "Search the whole workspace",
     subtitle: "Messages, context and team actions in the groups you're in.",
     placeholder: "Messages, decisions, summaries…",
     filter: "Type",
@@ -6355,6 +6356,10 @@ export const enRest = {
     draft: {
       edit: "Edit",
       cancel: "Cancel editing",
+      compare: "Compare changes",
+      finalText: "View final text",
+      removed: "Removed",
+      added: "Added",
       from: "From",
       bcc: "Bcc",
       bccExample: "ana@example.com, ben@example.com",
@@ -7146,6 +7151,13 @@ export const enRest = {
     },
     snoozeMenu: {
       heading: "Remind me again",
+      expires: "Expires {{when}}",
+      fiveMinutes: "In 5 minutes",
+      beforeDeadline: "10 min before expiry",
+      reviewNow: "Review now",
+      toastAt: "Reminder at {{time}}",
+      timeLeft_one: "You'll have {{count}} minute to decide.",
+      timeLeft_other: "You'll have {{count}} minutes to decide.",
       hour: "In 1 hour",
       tomorrow: "Tomorrow at 9",
       nextWeek: "Next week",
@@ -11133,6 +11145,11 @@ export const enRest = {
       editWhat: "Edit what it does",
       tabs: { label: "Parts of the recurring task", details: "Details", runs: "Runs" },
       nexts: "Next runs",
+      skip: "Skip only {{when}}",
+      skipPreview: "If you skip this run, the next delivery will be {{when}}.",
+      skipped: "Skipped",
+      nextDelivery: "Next delivery · {{when}}",
+      undoSkip: "Undo",
       who: "Who does it",
       /** Under "No ar" / "Pausada" on the aside's switch. */
       onAirLine: "Runs by itself when it's time",
@@ -14671,6 +14688,7 @@ export const enRest = {
   },
   drive: {
     draft: "Draft",
+    draftTrash: "Moves to trash on {{date}} at {{time}}",
     draftUntil: "Goes to the trash on its own on {{date}}, unless it changes or someone keeps it.",
     keepDraft: "Keep it",
     kept: "{{title}} is kept.",
@@ -17497,6 +17515,7 @@ export const enRest = {
       changed: "This changed in the meantime. Refresh and try again.",
       tooLateUndo: "This can't be undone anymore. Change it by hand.",
       futureTime: "Pick a time in the future.",
+      beforeExpiry: "Pick a time before the request expires.",
       tooFar: "Pick a date within a year.",
       checkDate: "Check the date and time.",
       notInWorkspace: "That person isn't in this workspace.",
@@ -17757,7 +17776,7 @@ export const enRest = {
       noPix: "Add a Pix key in the number's settings first.",
       shortcutTaken: "Another quick reply already uses this shortcut.",
       voiceUnavailable: "Voice isn't available right now. Try again in a moment.",
-      suggestionStale: "This suggestion was already sent or changed.",
+      suggestionStale: "This suggestion is out of date. Check the conversation.",
     },
     /** An agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md). */
     agentMail: {
@@ -17975,6 +17994,7 @@ export const enRest = {
       editorOnly:
         "Only who created the recurring task, the agent's owner, whoever can edit the agent or an admin can change it.",
       widgetFixed: "This recurring task keeps a widget up to date. Change it from its widget.",
+      slotChanged: "This run has changed or already passed. Check the upcoming dates.",
       modelUnavailable: "That API model does not have a key configured in this workspace yet.",
       invalidKey: "Choose a valid API key for that model in this workspace.",
       onceInPast: "That time has passed. Pick a new time before turning it back on.",
@@ -27803,6 +27823,8 @@ export const enRest = {
     /** A message's menu: a task made from it keeps this conversation as its own (ADR doug-0018). */
     makeTask: "Create task",
     taskMade: "Task #{{number}} created. The conversation stays here and shows on the task.",
+    assignTask: "Assign",
+    taskUpdated: "Task #{{number}} updated",
     taskHeld: "This conversation already is task #{{number}}.",
     openTask: "Open task",
     pin: "Pin message",
@@ -28421,6 +28443,17 @@ export const enRest = {
   },
   composer: {
     plus: "Attach and more",
+    delivery: {
+      options: "Send options",
+      steer: "Add now",
+      steerHint: "Without stopping",
+      steerCaption: "The agent reads this while working.",
+      queue: "Send later",
+      queueHint: "In the queue",
+      queueCaption: "The agent reads this after finishing the current task.",
+      mixedCaption: "Each agent uses its own delivery mode.",
+      now: "Stop and send",
+    },
     /** The composer's microphone dictates into the box (docs/adr/doug-0055-redesign-vidro.md). */
     dictation: {
       start: "Dictate",
