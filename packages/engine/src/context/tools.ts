@@ -264,21 +264,37 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const kinds = Array.isArray(input.kinds) ? (input.kinds as never[]) : undefined;
         const limit = typeof input.limit === "number" ? input.limit : 8;
         const reachable = theirDm && !channels.includes(theirDm) ? [...channels, theirDm] : channels;
-        const [found, steps] = await Promise.all([
-          (reader
-            ? searchForUser(deps, reader, ctx.orgId, { text: str(input.query), kinds, limit, reach: channels })
-            : searchVisible(deps, {
+        const query = str(input.query);
+        const searchOnce = async (match?: "all" | "any") => {
+          const hits = reader
+            ? await searchForUser(deps, reader, ctx.orgId, {
+                text: query,
+                kinds,
+                limit,
+                reach: channels,
+                ...(match ? { match } : {}),
+              })
+            : await searchVisible(deps, {
                 orgId: ctx.orgId,
-                text: str(input.query),
+                text: query,
                 visibleChannelIds: reachable,
                 kinds,
                 limit,
-              })
-          ).then(async (found) => wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), found)),
+                ...(match ? { match } : {}),
+              });
+          return wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), hits);
+        };
+        const searchFound = async () => {
+          const all = await searchOnce();
+          if (all.length > 0) return all;
+          return searchOnce("any");
+        };
+        const [found, steps] = await Promise.all([
+          searchFound(),
           // What it did for its owner is as private as what it keeps for them.
           kinds || !workingsOpen
             ? []
-            : ownPastSteps(ctx.db, ctx.orgId, ctx.agentId, ctx.runId, ownScope ?? channels, str(input.query), dm),
+            : ownPastSteps(ctx.db, ctx.orgId, ctx.agentId, ctx.runId, ownScope ?? channels, query, dm),
         ]);
         if (found.length === 0 && steps.length === 0) return { content: "No results." };
         const items = new Map(
