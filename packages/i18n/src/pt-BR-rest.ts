@@ -8,6 +8,7 @@ import { impactReviewPtBR } from "./impact-review";
 import type { LocaleStrings } from "./plurals";
 import { proactivityPtBR } from "./proactivity";
 import { scrollTestPtBR } from "./scroll-test";
+import { settingsFinderPtBR } from "./settings-finder";
 import { strategyCardPtBR } from "./strategy-card";
 
 export const ptBRRest = {
@@ -5603,6 +5604,7 @@ export const ptBRRest = {
   },
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
   proactivity: proactivityPtBR as LocaleStrings,
+  settingsFinder: settingsFinderPtBR as LocaleStrings,
   strategyCard: strategyCardPtBR as LocaleStrings,
   devArea: devAreaPtBR as LocaleStrings,
   agenda: agendaPtBR as LocaleStrings,

@@ -172,7 +172,7 @@ export function ChatLookSettings() {
     <Card aria-labelledby="account-chat">
       <CardHeader id="account-chat" title={t("settings.account.chat.title")} />
       <div className="settings-rows">
-        <div className="settings-row ac-actrow">
+        <div className="settings-row ac-actrow" data-setting="chat-full-messages">
           <span className="settings-row__text ac-actrow__text">
             <span className="settings-row__label">{t("settings.account.chat.fullMessages")}</span>
             <span className="settings-row__status">{t("settings.account.chat.fullMessagesHelp")}</span>
@@ -183,7 +183,7 @@ export function ChatLookSettings() {
             aria-label={t("settings.account.chat.fullMessages")}
           />
         </div>
-        <div className="chat-look__group">
+        <div className="chat-look__group" data-setting="chat-text-size">
           <span className="settings-row__text ac-actrow__text">
             <span className="ac-hintline">
               <span className="settings-row__label">{t("settings.account.chat.textSize")}</span>
@@ -218,7 +218,7 @@ export function ChatLookSettings() {
             </Mini>
           </MessageLookContext.Provider>
         </div>
-        <div className="chat-look__group">
+        <div className="chat-look__group" data-setting="chat-open-at">
           <span className="settings-row__text ac-actrow__text">
             <span className="settings-row__label">{t("settings.account.chat.openAt")}</span>
           </span>

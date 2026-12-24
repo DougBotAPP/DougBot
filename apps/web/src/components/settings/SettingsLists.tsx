@@ -19,13 +19,15 @@ import { DEV_ROWS, devModeOn } from "@dougbot/client/lib/simple-mode";
 import { Dialog, DialogBody, Icon, type IconName, Menu, MenuRadioGroup, Switch } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useId, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useOpenParam } from "@/lib/open-param";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { useOrg } from "../org-context";
 import { SimpleModeCard } from "./SimpleModeCard";
+import { SETTING_PARAM } from "./setting-landing";
 
 /*
  * The settings' two lists (docs/adr/doug-0055-redesign-vidro.md): Geral, the mock's six rows (the company, its text,
@@ -87,14 +89,21 @@ function MenuCard({ rows }: { rows: Row[] }) {
         const inner = rowInner(r);
         if (r.control) {
           return (
-            <div key={r.id} className="vd-menu__row" data-row={r.id}>
+            <div key={r.id} className="vd-menu__row" data-row={r.id} data-setting={`start-${r.id}`}>
               {inner}
             </div>
           );
         }
         if (r.menu || r.onClick) {
           const button = (
-            <button key={r.id} type="button" className="vd-menu__row" data-row={r.id} onClick={r.onClick}>
+            <button
+              key={r.id}
+              type="button"
+              className="vd-menu__row"
+              data-row={r.id}
+              data-setting={`start-${r.id}`}
+              onClick={r.onClick}
+            >
               {inner}
             </button>
           );
@@ -107,6 +116,7 @@ function MenuCard({ rows }: { rows: Row[] }) {
             params={{ orgId: org.id }}
             className="vd-menu__row"
             data-row={r.id}
+            data-setting={`start-${r.id}`}
           >
             {inner}
           </Link>
@@ -118,6 +128,7 @@ function MenuCard({ rows }: { rows: Row[] }) {
             search={r.search}
             className="vd-menu__row"
             data-row={r.id}
+            data-setting={`start-${r.id}`}
           >
             {inner}
           </Link>
@@ -509,6 +520,11 @@ function GeneralFold() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const id = useId();
+  // The settings' search leads to a row in here: the fold opens for it.
+  const [wanted] = useOpenParam(SETTING_PARAM);
+  useEffect(() => {
+    if (wanted) setOpen(true);
+  }, [wanted]);
   return (
     <>
       <div className="vd-menu vd-card">
