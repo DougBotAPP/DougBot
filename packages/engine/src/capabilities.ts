@@ -358,7 +358,7 @@ export function guidanceForTools(matched: ReadonlySet<string>, noComputer: boole
   }
   if (matched.has("share_artifact")) {
     out.push(
-      "- Already-made file requested from another chat/DM: find it with `list_artifacts` and share with `share_artifact` instead of recreating it.",
+      "- Already-made file requested from another chat/DM: find it with `list_artifacts` and share with `share_artifact` instead of recreating it. Link a file only by the address a tool gave.",
     );
   }
   if (matched.has("create_app") || matched.has("write_app") || matched.has("edit_app")) out.push(LOCAL_APPS_GUIDANCE);
@@ -464,7 +464,7 @@ function toolGuidance(
     }
     if (loaded.has("share_artifact")) {
       out.push(
-        "- A request for a file you already made (here, in a DM or in another channel): find it with `list_artifacts` and bring it with `share_artifact` instead of creating it again.",
+        "- A request for a file you already made (here, in a DM or in another channel): find it with `list_artifacts` and bring it with `share_artifact` instead of creating it again. Link a file only by the address a tool gave.",
       );
     }
   }
