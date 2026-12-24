@@ -657,6 +657,12 @@
     "uploading": "mengunggah…",
     "uploadFailed": "tidak terunggah",
     "removeFile": "Hapus {{name}}",
+    "fileOrder": {
+      "select": "Pilih {{name}}, lampiran {{position}} dari {{total}}",
+      "position": "{{position}} dari {{total}}",
+      "left": "Pindahkan ke kiri",
+      "right": "Pindahkan ke kanan"
+    },
     "tooManyFiles": "Maksimal {{max}} file per pesan.",
     "reminder": "Pengingat",
     "reactions": "Reaksi",

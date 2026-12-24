@@ -657,6 +657,12 @@
     "uploading": "上传中…",
     "uploadFailed": "未上传",
     "removeFile": "移除 {{name}}",
+    "fileOrder": {
+      "select": "选择 {{name}}，共 {{total}} 个附件中的第 {{position}} 个",
+      "position": "第 {{position}} 个，共 {{total}} 个",
+      "left": "向左移动",
+      "right": "向右移动"
+    },
     "tooManyFiles": "每条消息最多 {{max}} 个文件。",
     "reminder": "提醒",
     "reactions": "回应",

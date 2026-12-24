@@ -720,6 +720,12 @@
     "uploading": "przesyłanie…",
     "uploadFailed": "nie został przesłany",
     "removeFile": "Usuń {{name}}",
+    "fileOrder": {
+      "select": "Wybierz {{name}}, załącznik {{position}} z {{total}}",
+      "position": "{{position}} z {{total}}",
+      "left": "Przesuń w lewo",
+      "right": "Przesuń w prawo"
+    },
     "tooManyFiles": "Do {{max}} plików na wiadomość.",
     "reminder": "Przypomnienie",
     "reactions": "Reakcje",

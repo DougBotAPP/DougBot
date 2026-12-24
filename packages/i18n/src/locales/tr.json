@@ -678,6 +678,12 @@
     "uploading": "yükleniyor…",
     "uploadFailed": "yüklenmedi",
     "removeFile": "{{name}} kaldır",
+    "fileOrder": {
+      "select": "{{name}} dosyasını seç, {{total}} ekten {{position}}. ek",
+      "position": "{{position}} / {{total}}",
+      "left": "Sola taşı",
+      "right": "Sağa taşı"
+    },
     "tooManyFiles": "Mesaj başına en fazla {{max}} dosya.",
     "reminder": "Hatırlatıcı",
     "reactions": "Tepkiler",

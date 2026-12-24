@@ -728,6 +728,12 @@ export const enBoot = {
     uploading: "uploading…",
     uploadFailed: "was not uploaded",
     removeFile: "Remove {{name}}",
+    fileOrder: {
+      select: "Select {{name}}, attachment {{position}} of {{total}}",
+      position: "{{position}} of {{total}}",
+      left: "Move left",
+      right: "Move right",
+    },
     tooManyFiles: "Up to {{max}} files per message.",
     reminder: "Reminder",
     reactions: "Reactions",

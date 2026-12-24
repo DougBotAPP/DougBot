@@ -678,6 +678,12 @@
     "uploading": "uploaden…",
     "uploadFailed": "is niet geüpload",
     "removeFile": "{{name}} verwijderen",
+    "fileOrder": {
+      "select": "{{name}} selecteren, bijlage {{position}} van {{total}}",
+      "position": "{{position}} van {{total}}",
+      "left": "Naar links verplaatsen",
+      "right": "Naar rechts verplaatsen"
+    },
     "tooManyFiles": "Maximaal {{max}} bestanden per bericht.",
     "reminder": "Herinnering",
     "reactions": "Reacties",

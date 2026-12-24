@@ -52,6 +52,18 @@
     "channel.passage.removeShort": {
       "value": "Remove quote"
     },
+    "channel.fileOrder.select": {
+      "value": "Select {{name}}, attachment {{position}} of {{total}}"
+    },
+    "channel.fileOrder.position": {
+      "value": "{{position}} of {{total}}"
+    },
+    "channel.fileOrder.left": {
+      "value": "Move left"
+    },
+    "channel.fileOrder.right": {
+      "value": "Move right"
+    },
     "lab.whatsapp.all": {
       "value": "See all WhatsApp conversations"
     },

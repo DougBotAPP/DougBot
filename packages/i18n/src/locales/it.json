@@ -698,6 +698,12 @@
     "uploading": "caricamento…",
     "uploadFailed": "non è stato caricato",
     "removeFile": "Rimuovi {{name}}",
+    "fileOrder": {
+      "select": "Seleziona {{name}}, allegato {{position}} di {{total}}",
+      "position": "{{position}} di {{total}}",
+      "left": "Sposta a sinistra",
+      "right": "Sposta a destra"
+    },
     "tooManyFiles": "Fino a {{max}} file per messaggio.",
     "reminder": "Promemoria",
     "reactions": "Reazioni",

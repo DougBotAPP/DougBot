@@ -33,6 +33,23 @@ export type UploadSend = (
   upload: { signal: AbortSignal; onProgress: (sent: number) => void },
 ) => Promise<WhatsAppFileSent>;
 
+/** Each upload sends a message. Keep one selection in order even when a small photo follows a long video. */
+export function orderedUploads(send: UploadSend): UploadSend {
+  let tail = Promise.resolve();
+  return (input, options) => {
+    const job = tail.then(() => {
+      if (options.signal.aborted) throw new Error("Canceled");
+      return send(input, options);
+    });
+    // A canceled or failed item leaves the rest of the selection free to go.
+    tail = job.then(
+      () => undefined,
+      () => undefined,
+    );
+    return job;
+  };
+}
+
 const uploads = new Map<string, Upload>();
 const controllers = new Map<string, AbortController>();
 const sends = new Map<string, UploadSend>();

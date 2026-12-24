@@ -720,6 +720,12 @@
     "uploading": "загружается…",
     "uploadFailed": "не загрузился",
     "removeFile": "Убрать {{name}}",
+    "fileOrder": {
+      "select": "Выбрать {{name}}, вложение {{position}} из {{total}}",
+      "position": "{{position}} из {{total}}",
+      "left": "Переместить влево",
+      "right": "Переместить вправо"
+    },
     "tooManyFiles": "Не больше {{max}} файлов в сообщении.",
     "reminder": "Напоминание",
     "reactions": "Реакции",

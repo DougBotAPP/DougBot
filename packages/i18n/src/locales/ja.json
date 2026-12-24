@@ -657,6 +657,12 @@
     "uploading": "アップロード中…",
     "uploadFailed": "アップロードされませんでした",
     "removeFile": "{{name}}を削除",
+    "fileOrder": {
+      "select": "{{name}}を選択、添付ファイル{{total}}件中{{position}}件目",
+      "position": "{{total}}件中{{position}}件目",
+      "left": "左へ移動",
+      "right": "右へ移動"
+    },
     "tooManyFiles": "1つのメッセージに添付できるファイルは{{max}}個までです。",
     "reminder": "リマインダー",
     "reactions": "リアクション",

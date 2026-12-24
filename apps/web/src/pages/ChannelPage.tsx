@@ -6,7 +6,6 @@ import type {
   Agent,
   AgentQuestion,
   Approval,
-  ArtifactRef,
   Channel,
   DirectMessage,
   HeldPlace,
@@ -155,7 +154,7 @@ import {
 } from "@dougbot/client/lib/errors";
 import { everyoneWord, isEveryoneMention, mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
 import { openPickOf } from "@dougbot/client/lib/file-pick";
-import { droppedLink, fileIcon, fitsUpload, formatBytes, MAX_UPLOAD_MB, previewKind } from "@dougbot/client/lib/files";
+import { droppedLink, fileIcon, fitsUpload, MAX_UPLOAD_MB, previewKind } from "@dougbot/client/lib/files";
 import { forgottenAttachment } from "@dougbot/client/lib/forgotten-attachment";
 import { dayLabel, formatClock, formatFullDate, formatTime } from "@dougbot/client/lib/format";
 import { googleFileLinkOf, openGoogleFileOf } from "@dougbot/client/lib/google-docs-links";
@@ -265,7 +264,6 @@ import {
   Button,
   Composer,
   type ComposerCommand,
-  ComposerFile,
   type ComposerFormatLabels,
   type ComposerVoice,
   cx,
@@ -399,6 +397,7 @@ import {
   useStopMovedOn,
   useStopNotice,
 } from "@/components/ChatNotices";
+import { PendingAttachments } from "@/components/ComposerAttachments";
 import {
   ConsultAnswerLine,
   type ConsultGroups,
@@ -521,6 +520,7 @@ import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import { requestHeaderSearch } from "@/hooks/header-search-context";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { readDraftAttachments, useComposerDraft, writeDraftAttachments } from "@/hooks/useComposerDraft";
+import type { PendingFile } from "@/hooks/useComposerFiles";
 import { useDictation } from "@/hooks/useDictation";
 import { useDirectory } from "@/hooks/useDirectory";
 import { frontDmTab } from "@/hooks/useDmTabs";
@@ -899,19 +899,6 @@ const OPEN_DECIDE_MS = 6000;
 const OLDER_PAGE = 50;
 /** Same limit as the server (`MAX_MESSAGE_ATTACHMENTS`). */
 const MAX_ATTACHMENTS = 10;
-
-/** A file picked for the next message: uploading, uploaded (with its Drive ref) or failed. */
-interface PendingFile {
-  key: string;
-  name: string;
-  icon: IconName;
-  size: number;
-  /** An image's local thumbnail (an object URL, revoked when the file leaves the composer). */
-  preview?: string;
-  status: "uploading" | "done" | "failed";
-  ref?: ArtifactRef;
-  file?: File;
-}
 
 /** The person's own rows, in either look (`Message`: a bubble's class, the compact row's mark). */
 const OWN_ROW = ".ac-msg--own, [data-own]";
@@ -3269,8 +3256,8 @@ function ChannelView({
   const filesDraftKey = draftKeyOf(channel.id, thread?.id);
   const prints = usePrintQueue<File>(filesDraftKey);
   const [files, setFiles] = useState<PendingFile[]>(() =>
-    readDraftAttachments(me.user.id, filesDraftKey).map((a) => ({
-      key: `draft-${a.id}`,
+    readDraftAttachments(me.user.id, filesDraftKey).map((a, i) => ({
+      key: `draft-${a.id}-${i}`,
       name: a.title || a.id,
       icon: fileIcon(a.title || a.id),
       size: a.size ?? 0,
@@ -4576,29 +4563,15 @@ function ChannelView({
                                           />
                                         ) : undefined,
                                       attachments:
-                                        files.length > 0
-                                          ? files.map((f) => (
-                                              <ComposerFile
-                                                key={f.key}
-                                                name={f.name}
-                                                icon={f.icon}
-                                                preview={f.preview}
-                                                detail={f.size > 0 ? formatBytes(i18n.language, f.size) : undefined}
-                                                status={f.status}
-                                                statusLabel={
-                                                  f.status === "uploading"
-                                                    ? t("channel.uploading")
-                                                    : f.status === "failed"
-                                                      ? t("channel.uploadFailed")
-                                                      : undefined
-                                                }
-                                                removeLabel={t("channel.removeFile", { name: f.name })}
-                                                retryLabel={t("common.retry")}
-                                                onRetry={f.file ? () => retryFile(f.key) : undefined}
-                                                onRemove={() => dropFiles((x) => x.key !== f.key)}
-                                              />
-                                            ))
-                                          : undefined,
+                                        files.length > 0 ? (
+                                          <PendingAttachments
+                                            files={files}
+                                            setFiles={setFiles}
+                                            retry={retryFile}
+                                            remove={(key) => dropFiles((x) => x.key !== key)}
+                                            disabled={sendingAnnotated || Boolean(chrome?.locked)}
+                                          />
+                                        ) : undefined,
                                       onFiles: chrome?.locked ? undefined : addFiles,
                                       canSendEmpty: attached.length > 0 || Boolean(pendingAnnotated?.screenshot),
                                       format: formatLabels,

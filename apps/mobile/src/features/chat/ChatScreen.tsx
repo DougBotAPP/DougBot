@@ -65,6 +65,7 @@ import { activityVerb, consultDetails, lineStep, listNames } from "@dougbot/clie
 import { handoffAsk } from "@dougbot/client/lib/agent-work";
 import { artifactRefs } from "@dougbot/client/lib/artifacts";
 import type { RecallItem } from "@dougbot/client/lib/attach-recall";
+import { moveAttachment } from "@dougbot/client/lib/attachment-order";
 import { canTalk, managesAgent } from "@dougbot/client/lib/audience";
 import { viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
 import { runPosition, screenAboveEnd } from "@dougbot/client/lib/chat";
@@ -2041,6 +2042,9 @@ function Chat({
   };
   /** Uploads what waits above the field; null when one failed (they stay, the failed ones marked). */
   const uploadPending = async (files: PendingFile[]): Promise<ArtifactRef[] | null> => {
+    // The send has taken its snapshot, including while a screenshot is being reviewed.
+    const sending = new Set(files.map((file) => file.id));
+    setPending((now) => now.map((f) => (sending.has(f.id) ? { ...f, state: "sending" } : f)));
     const approved: PendingFile[] = [];
     const discardCopies = () => {
       approved.forEach((item, index) => {
@@ -2054,14 +2058,11 @@ function Chat({
       const checked = !file.ref && printCandidate(file) ? await prints.review(file) : file;
       if (!checked) {
         discardCopies();
-        setPending((now) =>
-          now.map((item) => (files.some((picked) => picked.id === item.id) ? { ...item, state: "waiting" } : item)),
-        );
+        setPending((now) => now.map((f) => (sending.has(f.id) ? { ...f, state: "waiting" } : f)));
         return null;
       }
       approved.push(checked);
     }
-    setPending((now) => now.map((f): PendingFile => ({ ...f, state: "sending" })));
     const results = await Promise.allSettled(approved.map(uploadOne));
     discardCopies();
     const failed = new Set(files.filter((_, i) => results[i]?.status === "rejected").map((f) => f.id));
@@ -3433,6 +3434,7 @@ function Chat({
           <AttachmentStrip
             files={pending}
             onRemove={removeFromStrip}
+            onMove={(id, by) => setPending((now) => moveAttachment(now, id, by, (file) => file.id))}
             onAdd={canAttach ? plusFromField : undefined}
             addMenu={plusMenuGroups}
           />

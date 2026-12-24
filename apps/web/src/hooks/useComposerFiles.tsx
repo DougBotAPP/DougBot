@@ -1,10 +1,11 @@
 import type { ArtifactRef } from "@dougbot/client";
-import { fileIcon, fitsUpload, formatBytes, MAX_UPLOAD_MB, previewKind } from "@dougbot/client/lib/files";
-import { ComposerFile, type IconName } from "@dougbot/ui";
+import { fileIcon, fitsUpload, MAX_UPLOAD_MB, previewKind } from "@dougbot/client/lib/files";
+import type { IconName } from "@dougbot/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { objectUrls } from "@/components/artifacts/FileView";
+import { PendingAttachments } from "@/components/ComposerAttachments";
 import { useUploadFailed } from "@/components/Limits";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
@@ -30,7 +31,7 @@ export interface PendingFile {
  * for them. Gives the composer its `attachments` and `onFiles`.
  */
 export function useComposerFiles(channelId: string | null, focus?: () => void) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
   const toast = useToast();
@@ -130,39 +131,20 @@ export function useComposerFiles(channelId: string | null, focus?: () => void) {
     focus?.();
   };
   const attached = files.flatMap((f) => (f.status === "done" && f.ref ? [f.ref] : []));
+  const remove = (key: string) => drop((x) => x.key !== key);
   return {
     attached,
     /** The files as they are now, for a box that draws them its own way (the new-issue form's grid). */
     items: files,
-    remove: (key: string) => drop((x) => x.key !== key),
+    remove,
     uploading: files.some((f) => f.status === "uploading"),
     failed: files.some((f) => f.status === "failed"),
     retry,
     onFiles: add,
     clear: () => drop(() => false),
     attachments:
-      files.length > 0
-        ? files.map((f) => (
-            <ComposerFile
-              key={f.key}
-              name={f.name}
-              icon={f.icon}
-              preview={f.preview}
-              detail={f.size > 0 ? formatBytes(i18n.language, f.size) : undefined}
-              status={f.status}
-              statusLabel={
-                f.status === "uploading"
-                  ? t("channel.uploading")
-                  : f.status === "failed"
-                    ? t("channel.uploadFailed")
-                    : undefined
-              }
-              removeLabel={t("channel.removeFile", { name: f.name })}
-              retryLabel={t("common.retry")}
-              onRetry={f.file ? () => retry(f.key) : undefined}
-              onRemove={() => drop((x) => x.key !== f.key)}
-            />
-          ))
-        : undefined,
+      files.length > 0 ? (
+        <PendingAttachments files={files} setFiles={setFiles} retry={retry} remove={remove} />
+      ) : undefined,
   };
 }

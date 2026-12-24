@@ -657,6 +657,12 @@
     "uploading": "업로드 중…",
     "uploadFailed": "업로드되지 않았어요",
     "removeFile": "{{name}} 삭제",
+    "fileOrder": {
+      "select": "{{name}} 선택, 첨부 파일 {{total}}개 중 {{position}}번째",
+      "position": "{{total}}개 중 {{position}}번째",
+      "left": "왼쪽으로 이동",
+      "right": "오른쪽으로 이동"
+    },
     "tooManyFiles": "메시지당 파일은 최대 {{max}}개예요.",
     "reminder": "리마인더",
     "reactions": "반응",

@@ -17,7 +17,6 @@ import {
   Alert,
   Button,
   Composer,
-  ComposerFile,
   type ComposerVoice,
   DougMark,
   EmptyState,
@@ -32,6 +31,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
 import { CenteredLayout } from "@/components/AuthLayout";
+import { composerAttachments } from "@/components/ComposerAttachments";
 import { LoadingLine } from "@/components/Loading";
 import { dropPreviews, type Picked, pickFiles, useDropAnywhere } from "@/hooks/usePickedFiles";
 import { canRecordScreen, clock, useScreenRecorder } from "@/hooks/useScreenRecorder";
@@ -544,21 +544,21 @@ export function ReportBugPage() {
         labels: voiceLabels(t),
       }
     : undefined;
-  const chips =
-    files.length > 0
-      ? files.map((f) => (
-          <ComposerFile
-            key={f.key}
-            name={f.file.name}
-            icon="video"
-            preview={f.preview ?? undefined}
-            detail={formatBytes(i18n.language, f.file.size)}
-            status={busy ? "uploading" : "done"}
-            removeLabel={t("bugReport.remove", { name: f.file.name })}
-            onRemove={() => remove(f)}
-          />
-        ))
-      : undefined;
+  const chips = composerAttachments(
+    t,
+    files,
+    setFiles,
+    (f) => ({
+      name: f.file.name,
+      icon: "video",
+      preview: f.preview ?? undefined,
+      detail: formatBytes(i18n.language, f.file.size),
+      status: busy ? "uploading" : "done",
+      removeLabel: t("bugReport.remove", { name: f.file.name }),
+      onRemove: () => remove(f),
+    }),
+    busy,
+  );
   // What the session is about: its summary's title or its first words; a fresh one is a new session.
   const fresh0 = current !== null && current.messages === 0 && !earlier;
   const title =

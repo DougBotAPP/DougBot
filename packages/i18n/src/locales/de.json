@@ -678,6 +678,12 @@
     "uploading": "wird hochgeladen…",
     "uploadFailed": "wurde nicht hochgeladen",
     "removeFile": "{{name}} entfernen",
+    "fileOrder": {
+      "select": "{{name}} auswählen, Anhang {{position}} von {{total}}",
+      "position": "{{position}} von {{total}}",
+      "left": "Nach links verschieben",
+      "right": "Nach rechts verschieben"
+    },
     "tooManyFiles": "Bis zu {{max}} Dateien pro Nachricht.",
     "reminder": "Erinnerung",
     "reactions": "Reaktionen",

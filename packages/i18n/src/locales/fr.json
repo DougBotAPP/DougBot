@@ -698,6 +698,12 @@
     "uploading": "envoi…",
     "uploadFailed": "n'a pas été envoyé",
     "removeFile": "Retirer {{name}}",
+    "fileOrder": {
+      "select": "Sélectionner {{name}}, pièce jointe {{position}} sur {{total}}",
+      "position": "{{position}} sur {{total}}",
+      "left": "Déplacer vers la gauche",
+      "right": "Déplacer vers la droite"
+    },
     "tooManyFiles": "Jusqu'à {{max}} fichiers par message.",
     "reminder": "Rappel",
     "reactions": "Réactions",
