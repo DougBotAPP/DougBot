@@ -107,7 +107,7 @@ test("a batch is independent of query order, prior lookups and connector listing
 });
 
 test("a new listing never reuses a removed tool's schema and discovery cannot invoke itself", () => {
-  const hidden = discoveryTools(all);
+  const hidden = discoveryTools();
   const listed: BrainTool[] = [...all, ...hidden];
   for (const { tools } of groups) {
     const rest = listed.filter((t) => !tools.includes(t));
@@ -480,6 +480,11 @@ test("the capability count is independent of directories, order and the answerin
       for (const list of [shown, [...shown].reverse()]) {
         for (const compact of [false, true]) {
           const prompt = describeCapabilities(list, [], false, { answering: true, compact });
+          // A CLI session's text names the apps alone (doug-0068 addendum 2026-12-24 (2)).
+          if (compact) {
+            expect(prompt).toContain("- Connected apps: first, second\n");
+            continue;
+          }
           expect(
             prompt
               .split("\n")

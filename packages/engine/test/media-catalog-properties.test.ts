@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createFakeZimMedia, type ZimMedia } from "@dougbot/adapters";
+import { schema } from "@dougbot/db";
 import {
   ANSWER_TOOLS,
   createMediaGenerationToolSource,
@@ -135,6 +136,7 @@ const context = (): ToolContext => ({
 });
 
 test("cold wallet discovery never pins the prompt or an unrelated exact read to the network", async () => {
+  await f.db.delete(schema.instanceMediaCatalog);
   for (const width of [1, 2, 19]) {
     const gate = Promise.withResolvers<void>();
     let reads = 0;
@@ -165,7 +167,11 @@ test("cold wallet discovery never pins the prompt or an unrelated exact read to 
       expect(reads).toBe(0);
       const shown = await Promise.all(prompts.map((p) => gateway.list(ctx, p)));
       expect(released).toBe(false);
-      for (const tools of shown) expect(tools.map((t) => t.name)).toEqual(["find_tools", "use_tool"]);
+      // With a catalog kept from before, the prompt says the same tools as when the service answers.
+      const kept = width > 1;
+      for (const tools of shown)
+        expect(tools.map((t) => t.name)).toEqual([...(kept ? [GENERATE_VIDEO_TOOL] : []), "find_tools", "use_tool"]);
+      expect((await source.tools(ctx, {})).map((t) => t.name)).toEqual(kept ? media : []);
       expect(prompts.every((p) => p.deferred)).toBe(true);
       expect(reads).toBe(1);
       const requested = [undefined, { queries: ["generate a video"] }, ...media.map((name) => ({ names: [name] }))];

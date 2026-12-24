@@ -878,19 +878,13 @@ test("MCP JSON-RPC with the bridge's list: tools/list is the run's; a name it la
     "work_in_background",
     "web_search",
     "find_tools",
-    // A routine's report: never one ToolSearch round away, whatever the session's window.
+    // A routine's report and its tasks: never one ToolSearch round away, whatever the session's window.
     "hand_off",
-  ])
-    expect(ALWAYS_LOADED.has(name)).toBe(true);
-  for (const name of [
-    "send_sticker",
-    "set_status",
-    "github_get_pr",
     "create_issue",
     "update_issue",
-    "image_search",
-    "request_approval",
   ])
+    expect(ALWAYS_LOADED.has(name)).toBe(true);
+  for (const name of ["send_sticker", "set_status", "github_get_pr", "image_search", "request_approval"])
     expect(ALWAYS_LOADED.has(name)).toBe(false);
   const ran = await handleMcpMessage(
     { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "github_get_pr", arguments: {} } },

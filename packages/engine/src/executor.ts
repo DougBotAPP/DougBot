@@ -3737,6 +3737,7 @@ async function executeRunInner(
                 // A CLI session reads the same rules in fewer words (doug-0068 addendum 2026-12-05).
                 compact: agent.cliSession === true,
                 answering: answerPrompt,
+                personalApps: listing?.personalApps,
               }),
               browsers,
               repositories,
