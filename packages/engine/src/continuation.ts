@@ -374,6 +374,20 @@ export const verdictRecord = (v: ContinuationVerdict) =>
       : v;
 
 /**
+ * Whether a judge call failed because it ran out of time (a slow model or an aborted stream), not because the provider
+ * refused the question's wording. A timed out judge is not asked again: a retry would only wait out its deadline twice.
+ */
+const judgeTimedOut = (error: unknown) => {
+  const name = (error as { name?: unknown } | null)?.name;
+  if (name === "TimeoutError" || name === "AbortError") return true;
+  const message = error instanceof Error ? error.message : String(error);
+  if (/answer with JSON/i.test(message)) return false;
+  if (/\brequest aborted\b|\babort(?:ed)?\b|\btimed? ?out\b|\btimeout\b|didn't answer/i.test(message)) return true;
+  const status = Number((error as { status?: unknown } | null)?.status);
+  return status === 408 || status === 504 || status === 524;
+};
+
+/**
  * One judge call on a turn's end (kind `follow_through`, recorded on the agent's and the workspace's usage like
  * every judgment, not billed to the agent's budget). `continue` at p ≥ 0.45 and at least p(ask); `untried` at
  * p ≥ 0.45, above p(done) and at least p(continue) and p(ask); `ask` at p ≥ 0.45; otherwise done. A missed
@@ -490,8 +504,9 @@ export async function continuationVerdict(
     answers = await ask(learned);
   } catch (error) {
     // Some providers' filters refuse a wording (a Claude subscription sign-in's misleading 400): the follow-through
-    // verdict must never fail because of the extra question, so it is asked again alone.
-    if (!learned) throw error;
+    // verdict must never fail because of the extra question, so it is asked again alone. A judge that ran out of time
+    // is not a refusal: asking it again would only wait out the deadline twice.
+    if (!learned || judgeTimedOut(error)) throw error;
     learned = false;
     input.onLearnFailed?.(error);
     answers = await ask(false);
