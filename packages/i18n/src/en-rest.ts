@@ -1347,6 +1347,13 @@ export const enRest = {
       jumpLabel: "Jump to {{name}}'s message",
       threadIn: "thread in #{{channel}}",
     },
+    context: {
+      show: "Show context",
+      hide: "Hide context",
+      empty: "This is the only message in the conversation.",
+      unavailable: "Context is unavailable for this message.",
+      failed: "Couldn’t load the context.",
+    },
     dm: "DM with {{name}}",
   },
   outage: {

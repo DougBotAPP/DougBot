@@ -1389,6 +1389,13 @@ export const ptBRRest = {
       jumpLabel: "Ir para a mensagem de {{name}}",
       threadIn: "thread em #{{channel}}",
     },
+    context: {
+      show: "Ver contexto",
+      hide: "Ocultar contexto",
+      empty: "Esta é a única mensagem da conversa.",
+      unavailable: "O contexto desta mensagem não está disponível.",
+      failed: "Não foi possível carregar o contexto.",
+    },
     dm: "DM com {{name}}",
   },
   outage: {

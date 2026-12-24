@@ -4099,6 +4099,8 @@ export type SearchSort = "relevance" | "newest" | "oldest";
 /** Search filters as the API takes them (ADR 0123; `lib/search-filters.ts` builds them from chips). */
 export interface SearchFilterInput {
   in?: string[];
+  /** With one place in `in`: this message and its neighbours, oldest first. */
+  around?: string;
   fromUsers?: string[];
   fromAgents?: string[];
   mentionsUsers?: string[];
