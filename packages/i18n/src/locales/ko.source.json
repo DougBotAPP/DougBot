@@ -1140,5 +1140,578 @@
     },
     "connectAi.chat.told": null,
     "agentPage.work.brain.accountWho": null
+  },
+  "approval.deckAlways.button": {
+    "value": "Always approve in this presentation"
+  },
+  "approval.deckAlways.note": {
+    "value": "{{name}} changes this presentation without asking from now on, and only this one. Each change still shows here, with its before and its after. Still asks: taking out a slide or an element, and pictures from the internet. To turn it off: in the presentation's panel, or in Tools and access, on {{name}}'s page."
+  },
+  "approval.deckAlways.repeat": {
+    "value": "They can change this presentation without asking."
+  },
+  "approval.deckAlways.rule": {
+    "value": "Change a Google presentation"
+  },
+  "approval.deckAlways.ruleNamed": {
+    "value": "Change the presentation “{{title}}”"
+  },
+  "approval.deckAlways.outcome": {
+    "value": "Always approved in this presentation"
+  },
+  "approval.deckAlways.on": {
+    "value": "{{name}} changes this presentation without asking"
+  },
+  "approval.deckAlways.done": {
+    "value": "{{name}} asks again before changing this presentation."
+  },
+  "approval.always.document": {
+    "value": "Always approve in this document"
+  },
+  "approval.always.noteDocument": {
+    "value": "{{name}} changes this document without asking from now on, and only this one. Each change still shows here, with its before, its after and Undo. To turn it off: in the document's panel, or in Tools and access, on {{name}}'s page."
+  },
+  "approval.always.repeatDocument": {
+    "value": "They can change this document without asking."
+  },
+  "approval.always.documentRule": {
+    "value": "Change a Google document"
+  },
+  "approval.always.documentRuleNamed": {
+    "value": "Change the document “{{title}}”"
+  },
+  "approval.outcomeByRule": {
+    "value": "Always approved in this document"
+  },
+  "approval.googleDoc.passage.title": {
+    "value": "Edit passage"
+  },
+  "approval.googleDoc.passage.paste": {
+    "value": "Paste the copied passage here"
+  },
+  "approval.googleDoc.passage.asking": {
+    "value": "If the browser asks to see what you copied, click Allow. Or paste the passage below."
+  },
+  "approval.googleDoc.passage.find": {
+    "value": "Find passage"
+  },
+  "approval.googleDoc.passage.missing": {
+    "value": "I couldn't find that passage in this document. Copy it again or paste it below."
+  },
+  "approval.googleDoc.passage.choose": {
+    "value": "Choose the passage to edit."
+  },
+  "approval.googleDoc.passage.more": {
+    "value": "Show more matches"
+  },
+  "approval.googleDoc.passage.agent": {
+    "value": "Choose an agent"
+  },
+  "approval.googleDoc.passage.noEditor": {
+    "value": "No agent in this conversation can edit this document."
+  },
+  "approval.googleDoc.see": {
+    "value": "See in the document"
+  },
+  "approval.googleDoc.undo": {
+    "value": "Undo"
+  },
+  "approval.googleDoc.expand": {
+    "value": "Expand"
+  },
+  "approval.googleDoc.shrink": {
+    "value": "Back beside the conversation"
+  },
+  "approval.googleDoc.label": {
+    "value": "Document: {{title}}"
+  },
+  "approval.googleDoc.account": {
+    "value": "Through {{account}}"
+  },
+  "approval.googleDoc.live": {
+    "value": "Live · read at {{time}}"
+  },
+  "approval.googleDoc.reading": {
+    "value": "Opening the document…"
+  },
+  "approval.googleDoc.truncated": {
+    "value": "The document is long: the panel shows its beginning. The rest is in Google Docs."
+  },
+  "approval.googleDoc.empty": {
+    "value": "The document is empty."
+  },
+  "approval.googleDoc.state.pending": {
+    "value": "Waiting for your approval: the excerpt in yellow is what will change."
+  },
+  "approval.googleDoc.state.applied": {
+    "value": "Edited: the excerpt in green is what the agent wrote."
+  },
+  "approval.googleDoc.state.changed_since": {
+    "value": "Edited, then someone changed what the agent wrote. Green marks the part that is still the same."
+  },
+  "approval.googleDoc.state.undone": {
+    "value": "This edit was undone."
+  },
+  "approval.googleDoc.state.stale": {
+    "value": "Someone changed this excerpt after it was asked. Approving writes nothing: ask the agent to propose it again."
+  },
+  "approval.googleDoc.state.not_written": {
+    "value": "Nothing was written: someone changed this excerpt while the request waited."
+  },
+  "approval.googleDoc.state.open": {
+    "value": "The document is open here beside. What any person or agent writes in it shows by itself."
+  },
+  "approval.googleDoc.state.closed": {
+    "value": "This edit wasn't made."
+  },
+  "approval.googleDoc.removed": {
+    "value": "Deleted text"
+  },
+  "approval.googleDoc.toExcerpt": {
+    "value": "See the excerpt"
+  },
+  "approval.googleDoc.excerptChanged": {
+    "value": "Nothing was written: someone changed this excerpt while the request waited. The agent reads it again and proposes it again."
+  },
+  "approval.googleDoc.documentMoving": {
+    "value": "Nothing was written: the document kept changing while the agent tried. It can propose it again."
+  },
+  "approval.googleDoc.kind.document": {
+    "value": "Google Docs document"
+  },
+  "approval.googleDoc.kind.spreadsheets": {
+    "value": "Google Sheets spreadsheet"
+  },
+  "approval.googleDoc.kind.presentation": {
+    "value": "Google Slides presentation"
+  },
+  "approval.googleDoc.openIn.document": {
+    "value": "Open in Google Docs"
+  },
+  "approval.googleDoc.openIn.spreadsheets": {
+    "value": "Open in Google Sheets"
+  },
+  "approval.googleDoc.openIn.presentation": {
+    "value": "Open in Google Slides"
+  },
+  "approval.googleDoc.editor.frame": {
+    "value": "Google editor: {{title}}"
+  },
+  "approval.googleDoc.editor.account": {
+    "value": "Google account that opens the file"
+  },
+  "approval.googleDoc.editor.accountN": {
+    "value": "Google account {{n}}"
+  },
+  "approval.googleDoc.editor.reload": {
+    "value": "Load the editor again"
+  },
+  "approval.googleDoc.editor.help": {
+    "value": "Google asked you to sign in, or didn't open? Choose another account here, or sign in on Google and then load it again."
+  },
+  "approval.googleDoc.editor.signIn": {
+    "value": "Sign in on Google"
+  },
+  "approval.googleDoc.editor.signInHint": {
+    "value": "Opens in another tab. Once signed in, load the editor again here."
+  },
+  "approval.googleDoc.editor.pending": {
+    "value": "A change waits for your approval."
+  },
+  "approval.googleDoc.editor.applied": {
+    "value": "The approved change is in the document."
+  },
+  "approval.googleDoc.editor.backToEditor": {
+    "value": "Back to the Google editor"
+  },
+  "approval.googleDoc.editor.text": {
+    "value": "See the text only"
+  },
+  "approval.googleDoc.editor.textHint": {
+    "value": "If the Google editor doesn't open: the document's text, as DougBot reads it."
+  },
+  "approval.googleDoc.editor.seeChanges": {
+    "value": "See the changes"
+  },
+  "approval.googleDoc.editor.seeCard": {
+    "value": "See the card"
+  },
+  "approval.googleDoc.round.title": {
+    "value": "Changes to “{{title}}”"
+  },
+  "approval.googleDoc.round.lead": {
+    "value": "Approve everything or refuse just one: each change goes in on its own."
+  },
+  "approval.googleDoc.changes.title": {
+    "value": "Changes"
+  },
+  "approval.googleDoc.changes.close": {
+    "value": "Close the changes"
+  },
+  "approval.googleDoc.changes.loading": {
+    "value": "Gathering what was done…"
+  },
+  "approval.googleDoc.changes.empty": {
+    "value": "Nothing asked on this document in this conversation yet. Ask the agent for a change and it shows here."
+  },
+  "approval.googleDoc.changes.unread": {
+    "value": "The document can't be read right now, so nothing can be taken back. Try again in a moment."
+  },
+  "approval.googleDoc.changes.noWords": {
+    "value": "A request with no message in this conversation"
+  },
+  "approval.googleDoc.changes.did.replace": {
+    "value": "Changed “{{was}}” to “{{now}}”"
+  },
+  "approval.googleDoc.changes.did.insert": {
+    "value": "Added “{{now}}”"
+  },
+  "approval.googleDoc.changes.did.delete": {
+    "value": "Removed “{{was}}”"
+  },
+  "approval.googleDoc.changes.did.format": {
+    "value": "Restyled “{{was}}”: {{style}}"
+  },
+  "approval.googleDoc.changes.did.restore": {
+    "value": "Put back the style of “{{was}}”"
+  },
+  "approval.googleDoc.changes.did.picture": {
+    "value": "Put in the picture “{{name}}”"
+  },
+  "approval.googleDoc.changes.did.pictureOut": {
+    "value": "Took out the picture “{{name}}”"
+  },
+  "approval.googleDoc.changes.asks.replace": {
+    "value": "Change “{{was}}” to “{{now}}”"
+  },
+  "approval.googleDoc.changes.asks.insert": {
+    "value": "Add “{{now}}”"
+  },
+  "approval.googleDoc.changes.asks.delete": {
+    "value": "Remove “{{was}}”"
+  },
+  "approval.googleDoc.changes.asks.format": {
+    "value": "Restyle “{{was}}”: {{style}}"
+  },
+  "approval.googleDoc.changes.asks.restore": {
+    "value": "Put back the style of “{{was}}”"
+  },
+  "approval.googleDoc.changes.asks.picture": {
+    "value": "Put in the picture “{{name}}”"
+  },
+  "approval.googleDoc.changes.asks.pictureOut": {
+    "value": "Take out the picture “{{name}}”"
+  },
+  "approval.googleDoc.changes.state.waiting": {
+    "value": "Waiting for approval"
+  },
+  "approval.googleDoc.changes.state.done": {
+    "value": "Done"
+  },
+  "approval.googleDoc.changes.state.redone": {
+    "value": "Redone"
+  },
+  "approval.googleDoc.changes.state.withdrawn": {
+    "value": "Taken back"
+  },
+  "approval.googleDoc.changes.state.changed": {
+    "value": "Changed since"
+  },
+  "approval.googleDoc.changes.state.not_applied": {
+    "value": "Not applied"
+  },
+  "approval.googleDoc.changes.why.waiting": {
+    "value": "Its card in the conversation waits for your decision."
+  },
+  "approval.googleDoc.changes.why.withdrawn": {
+    "value": "The excerpt went back to what it was before this action."
+  },
+  "approval.googleDoc.changes.why.changed": {
+    "value": "Someone changed this excerpt since. Taking it back would erase their words, so it stays as it is."
+  },
+  "approval.googleDoc.changes.why.not_applied": {
+    "value": "None of this was written in the document."
+  },
+  "approval.googleDoc.changes.redo": {
+    "value": "Redo"
+  },
+  "approval.googleDoc.changes.note": {
+    "value": "What should change?"
+  },
+  "approval.googleDoc.changes.follow": {
+    "value": "View new edit"
+  },
+  "approval.googleDoc.changes.sent": {
+    "value": "Request sent"
+  },
+  "approval.googleDoc.changes.withdraw": {
+    "value": "Take back"
+  },
+  "approval.googleDoc.changes.withdrawAll": {
+    "value": "Take back all {{n}}"
+  },
+  "approval.googleDoc.changes.together": {
+    "value": "This action touches another one of the same request. They only go back together:"
+  },
+  "approval.googleDoc.changes.withdrawn": {
+    "value": "Action taken back. The rest of the document stayed as it was."
+  },
+  "approval.googleDoc.changes.withdrawnAll": {
+    "value": "{{n}} actions taken back. The rest of the document stayed as it was."
+  },
+  "approval.googleDoc.changes.notYours": {
+    "value": "Only who could approve this edit can take it back."
+  },
+  "approval.googleDoc.rule.on": {
+    "value": "{{name}} changes this document without asking"
+  },
+  "approval.googleDoc.rule.off": {
+    "value": "Ask again"
+  },
+  "approval.googleDoc.rule.done": {
+    "value": "{{name}} asks again before changing this document."
+  },
+  "approval.googleDoc.link.hint": {
+    "value": "Follow what you and the agent write, without leaving the conversation."
+  },
+  "approval.googleDoc.link.open": {
+    "value": "Open beside"
+  },
+  "approval.googleDoc.slides.see": {
+    "value": "See in the presentation"
+  },
+  "approval.googleDoc.slides.place": {
+    "value": "Slide {{n}}"
+  },
+  "approval.googleDoc.slides.notes": {
+    "value": "speaker notes"
+  },
+  "approval.googleDoc.slides.what.slide_added": {
+    "value": "new slide"
+  },
+  "approval.googleDoc.slides.what.slide_removed": {
+    "value": "slide taken out"
+  },
+  "approval.googleDoc.slides.what.slide_moved": {
+    "value": "slide moved"
+  },
+  "approval.googleDoc.slides.what.item_added": {
+    "value": "new element"
+  },
+  "approval.googleDoc.slides.what.item_removed": {
+    "value": "element taken out"
+  },
+  "approval.googleDoc.slides.what.look": {
+    "value": "change of looks"
+  },
+  "approval.googleDoc.slides.empty": {
+    "value": "Nothing asked on this presentation in this conversation yet. Ask the agent for a change and it shows here."
+  },
+  "approval.googleDoc.slides.noWayBack": {
+    "value": "Google can't bring this one back from here. The presentation's version history in Google Slides has what was there before."
+  },
+  "approval.googleDoc.confirm.title": {
+    "value": "Undo this edit?"
+  },
+  "approval.googleDoc.confirm.lead": {
+    "value": "Only what the agent wrote goes back to what it was. The rest of the document stays. Check what changes:"
+  },
+  "approval.googleDoc.confirm.go": {
+    "value": "Undo now"
+  },
+  "approval.googleDoc.confirm.cancel": {
+    "value": "Back"
+  },
+  "approval.googleDoc.confirm.loading": {
+    "value": "Checking what changes…"
+  },
+  "approval.googleDoc.confirm.done": {
+    "value": "Edit undone."
+  },
+  "approval.preview.before": {
+    "value": "Before"
+  },
+  "approval.preview.after": {
+    "value": "After"
+  },
+  "approval.preview.account": {
+    "value": "With {{account}}"
+  },
+  "approval.preview.open": {
+    "value": "Open the document"
+  },
+  "approval.preview.nothing": {
+    "value": "(nothing)"
+  },
+  "approval.preview.kind.replace": {
+    "value": "Replace"
+  },
+  "approval.preview.kind.insert": {
+    "value": "Insert"
+  },
+  "approval.preview.kind.delete": {
+    "value": "Delete"
+  },
+  "approval.preview.kind.format": {
+    "value": "Format"
+  },
+  "approval.preview.kind.restore": {
+    "value": "Put the formatting back"
+  },
+  "approval.preview.kind.picture": {
+    "value": "Insert picture"
+  },
+  "approval.preview.kind.pictureOut": {
+    "value": "Take picture out"
+  },
+  "approval.preview.format.bold": {
+    "value": "bold"
+  },
+  "approval.preview.format.notBold": {
+    "value": "not bold"
+  },
+  "approval.preview.format.italic": {
+    "value": "italic"
+  },
+  "approval.preview.format.notItalic": {
+    "value": "not italic"
+  },
+  "approval.preview.format.bullets": {
+    "value": "bulleted list"
+  },
+  "approval.preview.format.noBullets": {
+    "value": "no bullets"
+  },
+  "approval.preview.format.HEADING_1": {
+    "value": "Heading 1"
+  },
+  "approval.preview.format.HEADING_2": {
+    "value": "Heading 2"
+  },
+  "approval.preview.format.HEADING_3": {
+    "value": "Heading 3"
+  },
+  "approval.preview.format.NORMAL_TEXT": {
+    "value": "Normal text"
+  },
+  "approval.preview.format.START": {
+    "value": "aligned left"
+  },
+  "approval.preview.format.CENTER": {
+    "value": "centered"
+  },
+  "approval.preview.format.END": {
+    "value": "aligned right"
+  },
+  "approval.preview.format.JUSTIFIED": {
+    "value": "justified"
+  },
+  "approval.preview.format.spaceBefore": {
+    "value": "{{pt}} pt of space before"
+  },
+  "approval.preview.format.spaceAfter": {
+    "value": "{{pt}} pt of space after"
+  },
+  "approval.preview.format.spaceBeforeStyle": {
+    "value": "space before as in the document's style"
+  },
+  "approval.preview.format.spaceAfterStyle": {
+    "value": "space after as in the document's style"
+  },
+  "connectors.can.google_slides.1": {
+    "value": "Read presentations and see their slides"
+  },
+  "connectors.can.google_slides.2": {
+    "value": "Create and change slides"
+  },
+  "connectors.descriptions.google_slides": {
+    "value": "Google Slides presentations: read, create and change slides."
+  },
+  "toolNames.label.docs_read": {
+    "value": "Read Google Doc"
+  },
+  "toolNames.label.docs_view": {
+    "value": "See Google Doc pages"
+  },
+  "toolNames.label.docs_edit": {
+    "value": "Edit part of a Google Doc"
+  },
+  "toolNames.label.docs_undo": {
+    "value": "Undo Google Doc edit"
+  },
+  "toolNames.label.slides_read": {
+    "value": "Read Google Slides"
+  },
+  "toolNames.label.slides_edit": {
+    "value": "Edit Google Slides"
+  },
+  "toolNames.label.slides_undo": {
+    "value": "Undo Google Slides edit"
+  },
+  "errors.connector.excerptChanged": {
+    "value": "Someone changed this excerpt of the document after the edit. Nothing was written."
+  },
+  "errors.connector.documentMoving": {
+    "value": "The document keeps changing right now. Nothing was written: try again in a moment."
+  },
+  "errors.connector.goesTogether": {
+    "value": "This action touches another one of the same request: they only go back together. Nothing was changed."
+  },
+  "errors.connector.googleDocNoAccount": {
+    "value": "Connect a Google Docs account to open documents here."
+  },
+  "errors.connector.googleDocNone": {
+    "value": "This request has no document to open here."
+  },
+  "errors.connector.googleDocNoUndo": {
+    "value": "This edit can't be undone from here."
+  },
+  "errors.connector.googleDocNoEditor": {
+    "value": "No agent in this conversation can edit this document."
+  },
+  "errors.connector.googleDocNotYours": {
+    "value": "Only who could approve this edit can undo it."
+  },
+  "errors.connector.googleDocUndone": {
+    "value": "This edit was already undone."
+  },
+  "chat.body.approval_by_rule": {
+    "value": "Always approved in this document: {{title}}"
+  },
+  "chat.body.approval_by_deck_rule": {
+    "value": "Always approved in this presentation: {{title}}"
+  },
+  "approval.deckAlways.fileRuleOn": {
+    "value": "Always approve in this file"
+  },
+  "approval.deckAlways.fileRuleOff": {
+    "value": "Ask for approval again"
+  },
+  "approval.deckAlways.fileRuleAccount": {
+    "value": "Google Sheets account"
+  },
+  "approval.deckAlways.fileRuleHint": {
+    "value": "Applies to all agents already allowed to edit this file, including images and deletions."
+  },
+  "approval.deckAlways.imageButton": {
+    "value": "Always approve images"
+  },
+  "approval.deckAlways.imageNote": {
+    "value": "{{name}} can import images from the web into this presentation without asking. Removing elements still requires approval."
+  },
+  "approval.deckAlways.imageRule": {
+    "value": "Insert web images in the presentation"
+  },
+  "approval.deckAlways.imageOn": {
+    "value": "{{name}} adds web images to this presentation without asking"
+  },
+  "approval.googleDoc.tabs.openBeside": {
+    "value": "Open beside:"
+  },
+  "approval.googleDoc.tabs.openBesideDrop": {
+    "value": "Don't reference this file in this message"
+  },
+  "approval.googleDoc.tabs.openBesideOpen": {
+    "value": "Open {{title}} beside"
   }
 }

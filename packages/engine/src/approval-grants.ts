@@ -221,6 +221,7 @@ export function createApprovalGrantToolSource(deps: { pubsub: PubSub; now?: () =
           channelId: approvals.channelId,
           connectionId: approvals.connectionId,
           approveAlways: approvals.approveAlways,
+          preview: approvals.preview,
         })
         .from(approvals)
         .where(
@@ -268,7 +269,8 @@ export function createApprovalGrantToolSource(deps: { pubsub: PubSub; now?: () =
       if (nextToo) {
         const seen = new Set<string>();
         for (const w of waiting) {
-          if (!decidedIds.has(w.id)) continue;
+          // A change shown before and after waits for its own card, or for a rule made on it: no yes ahead covers it.
+          if (!decidedIds.has(w.id) || w.preview) continue;
           const kind = rememberedKindOf(w.approveAlways);
           if (!kind || kind.routineId) continue;
           const key = JSON.stringify([w.agentId, w.channelId, w.connectionId, kind.tool, kind.actions]);

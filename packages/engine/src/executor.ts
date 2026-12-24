@@ -257,6 +257,7 @@ import { answerDirect, catalogBrain } from "./cli-session/tool-catalog";
 import { type CliSessionTurn, cliSessionTurn } from "./cli-session/turn-context";
 import { closingReplyOf, FINAL_REPLY_UNSAID } from "./closing-reply";
 import { kickRoomQueue, publishQueueChanged, roomGate, roomHead } from "./computer-queue";
+import { lockDocRounds } from "./connectors/google-doc-round";
 import {
   announceConsultationChange,
   answersHandOffs,
@@ -9835,6 +9836,7 @@ async function executeRunInner(
         // Its cards are its next step: a reply held for its wording no longer stands in for an answer.
         delete t.heldWording;
         const posted = await db.transaction(async (tx) => {
+          await lockDocRounds(tx, waiting);
           const lead = takeover
             ? await takeover(tx)
             : said

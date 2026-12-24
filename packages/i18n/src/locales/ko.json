@@ -10617,7 +10617,12 @@
       "thisRoutine": "이 루틴",
       "noteRoutine": "이제부터 {{routine}}은 값에 상관없이 {{actions}}을 알아서 해요. 이 루틴 밖에서는 계속 물어봐요. 되돌리기: 루틴 설정.",
       "doneRoutine": "승인했어요. {{routine}}은 이제 이걸 묻지 않아요.",
-      "undoRoutine": "되돌리려면 루틴 설정으로 가세요."
+      "undoRoutine": "되돌리려면 루틴 설정으로 가세요.",
+      "document": "이 문서에서 항상 승인",
+      "noteDocument": "이제부터 {{name}}님은 이 문서만 묻지 않고 바꿔요. 바꿀 때마다 변경 전과 후, 되돌리기가 여기에 계속 표시돼요. 끄려면 문서 패널이나 {{name}} 페이지의 도구 및 접근 권한으로 가세요.",
+      "repeatDocument": "승인을 요청하지 않고 이 문서를 바꿀 수 있어요.",
+      "documentRule": "Google 문서 바꾸기",
+      "documentRuleNamed": "‘{{title}}’ 문서 바꾸기"
     },
     "email": {
       "from": "보낸 사람",
@@ -10774,6 +10779,220 @@
         "pull_request_review_write": "{{repo}}의 PR #{{number}} 검토",
         "actions_run_trigger": "{{repo}}에서 {{method}} 실행",
         "delete_repository": "저장소 {{repo}} 삭제"
+      }
+    },
+    "deckAlways": {
+      "button": "이 프레젠테이션에서 항상 승인",
+      "note": "이제부터 {{name}}님은 이 프레젠테이션만 묻지 않고 바꿔요. 바꿀 때마다 변경 전과 후가 여기에 계속 표시돼요. 슬라이드나 요소를 삭제할 때와 인터넷 이미지를 넣을 때는 계속 물어봐요. 끄려면 프레젠테이션 패널이나 {{name}} 페이지의 도구 및 접근 권한으로 가세요.",
+      "repeat": "승인을 요청하지 않고 이 프레젠테이션을 바꿀 수 있어요.",
+      "rule": "Google 프레젠테이션 바꾸기",
+      "ruleNamed": "‘{{title}}’ 프레젠테이션 바꾸기",
+      "outcome": "이 프레젠테이션에서 항상 승인됨",
+      "on": "{{name}}님이 이 프레젠테이션을 묻지 않고 바꿔요",
+      "done": "이제 {{name}}님이 이 프레젠테이션을 바꾸기 전에 다시 물어봐요.",
+      "fileRuleOn": "이 파일에서 항상 승인",
+      "fileRuleOff": "다시 승인 요청",
+      "fileRuleAccount": "Google 스프레드시트 계정",
+      "fileRuleHint": "편집 권한이 있는 모든 에이전트에 적용되며 이미지와 삭제도 포함됩니다.",
+      "imageButton": "이미지 항상 승인",
+      "imageNote": "{{name}} 님이 묻지 않고 이 프레젠테이션에 웹 이미지를 가져올 수 있습니다. 요소 삭제에는 여전히 승인이 필요합니다.",
+      "imageRule": "프레젠테이션에 웹 이미지 삽입",
+      "imageOn": "{{name}} 님이 묻지 않고 이 프레젠테이션에 웹 이미지를 추가합니다"
+    },
+    "outcomeByRule": "이 문서에서 항상 승인됨",
+    "googleDoc": {
+      "tabs": {
+        "label": "열린 파일",
+        "pending": "대기 중인 요청이 있습니다",
+        "close": "{{title}} 닫기",
+        "see": "변경 사항 보기",
+        "backToChat": "대화로 돌아가기",
+        "openBeside": "옆에 열림",
+        "openBesideDrop": "이 메시지에서 이 파일 참조 안 함",
+        "openBesideOpen": "옆에 {{title}} 열기"
+      },
+      "passage": {
+        "title": "구절 수정",
+        "paste": "복사한 구절을 여기에 붙여 넣으세요",
+        "asking": "브라우저에서 복사한 내용을 보도록 허용할지 물으면 ‘허용’을 클릭하세요. 또는 아래에 붙여넣으세요.",
+        "find": "구절 찾기",
+        "missing": "문서에서 해당 구절을 찾지 못했습니다. 다시 복사하거나 아래에 붙여 넣으세요.",
+        "choose": "수정할 구절을 선택하세요.",
+        "more": "결과 더 보기",
+        "agent": "에이전트 선택",
+        "noEditor": "이 대화에는 문서를 수정할 수 있는 에이전트가 없습니다."
+      },
+      "see": "문서에서 보기",
+      "undo": "되돌리기",
+      "expand": "넓히기",
+      "shrink": "대화 옆으로 되돌리기",
+      "label": "문서: {{title}}",
+      "account": "{{account}} 계정 사용",
+      "live": "실시간 · {{time}}에 읽음",
+      "reading": "문서를 여는 중…",
+      "truncated": "문서가 길어서 패널에는 앞부분만 보여요. 나머지는 Google Docs에 있어요.",
+      "empty": "문서가 비어 있어요.",
+      "state": {
+        "pending": "승인을 기다리고 있어요. 노란색 부분이 바뀔 내용이에요.",
+        "applied": "수정했어요. 초록색 부분은 에이전트가 쓴 내용이에요.",
+        "changed_since": "수정한 뒤에 누군가 에이전트가 쓴 내용을 바꿨어요. 초록색은 그대로 남아 있는 부분이에요.",
+        "undone": "이 수정은 되돌렸어요.",
+        "stale": "요청한 뒤에 누군가 이 부분을 바꿨어요. 승인해도 아무것도 쓰지 않아요. 에이전트에게 다시 제안해 달라고 하세요.",
+        "not_written": "아무것도 쓰지 않았어요. 요청이 기다리는 동안 누군가 이 부분을 바꿨어요.",
+        "open": "문서가 바로 옆에 열려 있어요. 사람이나 에이전트가 쓰는 내용이 저절로 보여요.",
+        "closed": "이 수정은 하지 않았어요."
+      },
+      "removed": "삭제된 텍스트",
+      "toExcerpt": "해당 부분 보기",
+      "excerptChanged": "아무것도 쓰지 않았습니다. 요청을 기다리는 동안 누군가 이 부분을 변경했습니다. 에이전트가 다시 읽고 다시 제안합니다.",
+      "documentMoving": "아무것도 쓰지 않았습니다. 에이전트가 시도하는 동안 문서가 계속 바뀌었습니다. 다시 제안할 수 있습니다.",
+      "kind": {
+        "document": "Google Docs 문서",
+        "spreadsheets": "Google Sheets 스프레드시트",
+        "presentation": "Google Slides 프레젠테이션"
+      },
+      "openIn": {
+        "document": "Google Docs에서 열기",
+        "spreadsheets": "Google Sheets에서 열기",
+        "presentation": "Google Slides에서 열기"
+      },
+      "editor": {
+        "frame": "Google 편집기: {{title}}",
+        "account": "파일을 여는 Google 계정",
+        "accountN": "Google 계정 {{n}}",
+        "reload": "편집기 다시 불러오기",
+        "help": "Google에서 로그인하라고 하거나 열리지 않나요? 여기서 다른 계정을 고르거나, Google에 로그인한 다음 다시 불러오세요.",
+        "signIn": "Google에 로그인",
+        "signInHint": "다른 탭에서 열려요. 로그인한 다음 여기서 편집기를 다시 불러오세요.",
+        "pending": "승인을 기다리는 변경이 있어요.",
+        "applied": "승인한 변경이 문서에 들어갔어요.",
+        "backToEditor": "Google 편집기로 돌아가기",
+        "text": "텍스트만 보기",
+        "textHint": "Google 편집기가 열리지 않을 때: DougBot이 읽은 문서 텍스트입니다.",
+        "seeChanges": "변경 내용 보기",
+        "seeCard": "카드 보기"
+      },
+      "round": {
+        "title": "“{{title}}” 변경",
+        "lead": "모두 승인하거나 하나만 거절할 수 있습니다. 각 변경은 따로 적용됩니다."
+      },
+      "changes": {
+        "title": "변경 내용",
+        "close": "변경 내용 닫기",
+        "loading": "지금까지 한 작업을 모으는 중…",
+        "empty": "이 대화에서는 아직 이 문서에 대한 요청이 없습니다. 에이전트에게 변경을 요청하면 여기에 표시됩니다.",
+        "unread": "지금은 문서를 읽을 수 없어 되돌릴 수 없습니다. 잠시 후 다시 시도하세요.",
+        "noWords": "이 대화에 메시지가 없는 요청",
+        "did": {
+          "replace": "“{{was}}”을(를) “{{now}}”(으)로 바꿈",
+          "insert": "“{{now}}” 추가함",
+          "delete": "“{{was}}” 삭제함",
+          "format": "“{{was}}” 서식 변경함: {{style}}",
+          "restore": "“{{was}}” 서식을 원래대로 돌림",
+          "picture": "“{{name}}” 이미지를 넣음",
+          "pictureOut": "“{{name}}” 이미지를 뺌"
+        },
+        "asks": {
+          "replace": "“{{was}}”을(를) “{{now}}”(으)로 바꾸기",
+          "insert": "“{{now}}” 추가",
+          "delete": "“{{was}}” 삭제",
+          "format": "“{{was}}” 서식 변경: {{style}}",
+          "restore": "“{{was}}” 서식을 원래대로 돌리기",
+          "picture": "“{{name}}” 이미지 넣기",
+          "pictureOut": "“{{name}}” 이미지 빼기"
+        },
+        "state": {
+          "waiting": "승인 대기 중",
+          "done": "완료",
+          "redone": "다시 완료됨",
+          "withdrawn": "되돌림",
+          "changed": "이후 변경됨",
+          "not_applied": "적용되지 않음"
+        },
+        "why": {
+          "waiting": "대화의 카드가 결정을 기다리고 있습니다.",
+          "withdrawn": "이 부분이 이 작업 이전 상태로 돌아갔습니다.",
+          "changed": "이후 누군가 이 부분을 바꿨습니다. 되돌리면 그 사람이 쓴 내용이 지워지므로 그대로 둡니다.",
+          "not_applied": "이 내용은 문서에 기록되지 않았습니다."
+        },
+        "redo": "다시 하기",
+        "note": "무엇을 바꿀까요?",
+        "follow": "새 변경 사항 보기",
+        "sent": "요청을 보냈습니다",
+        "withdraw": "되돌리기",
+        "withdrawAll": "{{n}}개 함께 되돌리기",
+        "together": "이 작업은 같은 요청의 다른 작업과 맞닿아 있습니다. 함께만 되돌릴 수 있습니다:",
+        "withdrawn": "작업을 되돌렸습니다. 문서의 나머지는 그대로입니다.",
+        "withdrawnAll": "작업 {{n}}개를 되돌렸습니다. 문서의 나머지는 그대로입니다.",
+        "notYours": "이 편집을 승인할 수 있던 사람만 되돌릴 수 있습니다."
+      },
+      "rule": {
+        "on": "{{name}}님이 이 문서를 묻지 않고 바꿔요",
+        "off": "다시 묻기",
+        "done": "이제 {{name}}님이 이 문서를 바꾸기 전에 다시 물어봐요."
+      },
+      "link": {
+        "hint": "대화를 벗어나지 않고 나와 에이전트가 쓰는 내용을 볼 수 있어요.",
+        "open": "옆에 열기"
+      },
+      "slides": {
+        "see": "프레젠테이션에서 보기",
+        "place": "슬라이드 {{n}}",
+        "notes": "발표자 노트",
+        "what": {
+          "slide_added": "새 슬라이드",
+          "slide_removed": "슬라이드 삭제됨",
+          "slide_moved": "슬라이드 이동",
+          "item_added": "새 요소",
+          "item_removed": "요소 삭제됨",
+          "look": "모양 변경"
+        },
+        "empty": "이 대화에서 이 프레젠테이션에 요청한 것이 아직 없습니다. 에이전트에게 변경을 요청하면 여기에 표시됩니다.",
+        "noWayBack": "이 변경은 여기서 되돌릴 수 없습니다. 이전 내용은 Google 프레젠테이션의 버전 기록에 있습니다."
+      },
+      "confirm": {
+        "title": "이 수정을 되돌릴까요?",
+        "lead": "에이전트가 쓴 내용만 원래대로 돌아가요. 문서의 나머지는 그대로예요. 무엇이 바뀌는지 확인하세요:",
+        "go": "지금 되돌리기",
+        "cancel": "뒤로",
+        "loading": "바뀌는 내용을 확인하는 중…",
+        "done": "수정을 되돌렸어요."
+      }
+    },
+    "preview": {
+      "before": "변경 전",
+      "after": "변경 후",
+      "account": "{{account}} 사용",
+      "open": "문서 열기",
+      "nothing": "(없음)",
+      "kind": {
+        "replace": "바꾸기",
+        "insert": "삽입",
+        "delete": "삭제",
+        "format": "서식",
+        "restore": "서식 되돌리기",
+        "picture": "이미지 넣기",
+        "pictureOut": "이미지 빼기"
+      },
+      "format": {
+        "bold": "굵게",
+        "notBold": "굵게 해제",
+        "italic": "기울임",
+        "notItalic": "기울임 해제",
+        "bullets": "글머리 기호 목록",
+        "noBullets": "글머리 기호 없음",
+        "HEADING_1": "제목 1",
+        "HEADING_2": "제목 2",
+        "HEADING_3": "제목 3",
+        "NORMAL_TEXT": "일반 텍스트",
+        "START": "왼쪽 정렬",
+        "CENTER": "가운데 정렬",
+        "END": "오른쪽 정렬",
+        "JUSTIFIED": "양쪽 정렬",
+        "spaceBefore": "앞 간격 {{pt}} pt",
+        "spaceAfter": "뒤 간격 {{pt}} pt",
+        "spaceBeforeStyle": "앞 간격은 문서 스타일대로",
+        "spaceAfterStyle": "뒤 간격은 문서 스타일대로"
       }
     }
   },
@@ -17609,6 +17828,10 @@
         "1": "음성, 에이전트 및 대화 보기",
         "2": "음성 생성 및 음성 에이전트 설정",
         "ask": "에이전트 삭제는 항상 승인을 요청합니다"
+      },
+      "google_slides": {
+        "1": "프레젠테이션 읽기 및 슬라이드 보기",
+        "2": "슬라이드 만들기 및 변경"
       }
     },
     "connectedList": "연결됨",
@@ -17782,7 +18005,8 @@
       "x": "내 X 계정의 게시물: 작성, 멘션 읽기, 검색.",
       "threads": "내 Threads 계정의 게시물과 답글.",
       "tiktok": "내 TikTok 프로필과 동영상, 임시 보관함에 보낸 동영상.",
-      "elevenlabs": "ElevenLabs 크레딧으로 결제하는 음성, 음성 합성 및 음성 에이전트."
+      "elevenlabs": "ElevenLabs 크레딧으로 결제하는 음성, 음성 합성 및 음성 에이전트.",
+      "google_slides": "Google Slides 프레젠테이션: 슬라이드 읽기, 만들기, 변경."
     },
     "needsApp": "이 서버에는 아직 {{name}} 앱이 없습니다. 서버 운영자가 {{name}}에 앱을 등록하고 변수를 설정해야 합니다(docs/social-apps-checklist.md)."
   },
@@ -18702,7 +18926,14 @@
       "get_post_status": "업로드 상태 보기",
       "upload_draft": "임시 보관함에 보내기",
       "list_domains": "도메인 보기",
-      "redeploy": "다시 배포"
+      "redeploy": "다시 배포",
+      "docs_read": "Google 문서 읽기",
+      "docs_view": "Google 문서 페이지 보기",
+      "docs_edit": "Google 문서 일부 편집",
+      "docs_undo": "Google 문서 편집 되돌리기",
+      "slides_read": "Google 프레젠테이션 읽기",
+      "slides_edit": "Google 프레젠테이션 수정",
+      "slides_undo": "Google 프레젠테이션 수정 취소"
     }
   },
   "toolReview": {
@@ -19505,7 +19736,16 @@
       "headerAndKey": "API 키는 이미 Authorization으로 보내져요. 키를 지우거나 이 헤더를 삭제하세요.",
       "headersTooMany": "서버 하나에 헤더는 {{max}}개까지예요. 추가하려면 하나를 삭제하세요.",
       "headersWithSignIn": "이 서버는 로그인을 요구하는데, 로그인으로는 아직 헤더를 보낼 수 없어요. 헤더를 삭제하고 로그인하거나 API 키로 연결하세요.",
-      "headersUnreadable": "저장된 헤더를 읽지 못했어요. 다시 입력하거나 삭제하세요."
+      "headersUnreadable": "저장된 헤더를 읽지 못했어요. 다시 입력하거나 삭제하세요.",
+      "excerptChanged": "수정한 뒤에 누군가 문서의 이 부분을 바꿨어요. 아무것도 쓰지 않았어요.",
+      "documentMoving": "지금 문서가 계속 바뀌고 있어요. 아무것도 쓰지 않았어요. 잠시 후 다시 시도하세요.",
+      "goesTogether": "이 작업은 같은 요청의 다른 작업과 맞닿아 있어 함께만 되돌릴 수 있습니다. 변경된 것은 없습니다.",
+      "googleDocNoAccount": "여기서 문서를 열려면 Google Docs 계정을 연결하세요.",
+      "googleDocNone": "이 요청에는 여기서 열 문서가 없어요.",
+      "googleDocNoUndo": "이 수정은 여기서 되돌릴 수 없어요.",
+      "googleDocNoEditor": "이 대화에는 이 문서를 편집할 수 있는 에이전트가 없습니다.",
+      "googleDocNotYours": "이 수정을 승인할 수 있던 사람만 되돌릴 수 있어요.",
+      "googleDocUndone": "이 수정은 이미 되돌렸어요."
     },
     "wiki": {
       "githubNoNotes": "이 링크에는 Markdown 노트가 없어요.",
@@ -27847,7 +28087,9 @@
       "interrupted": "서버 재시작으로 중단됐어요. 계속하려면 다시 요청하세요.",
       "step_limit": "끝내기 전에 단계를 모두 썼어요.",
       "stuck": "막혀서 끝내기 전에 멈췄어요.",
-      "dev_bridge_posted": "{{tool}}에서 “{{title}}”의 요약을 가져왔어요."
+      "dev_bridge_posted": "{{tool}}에서 “{{title}}”의 요약을 가져왔어요.",
+      "approval_by_rule": "이 문서에서 항상 승인됨: {{title}}",
+      "approval_by_deck_rule": "이 프레젠테이션에서 항상 승인됨: {{title}}"
     }
   },
   "contextMenu": {

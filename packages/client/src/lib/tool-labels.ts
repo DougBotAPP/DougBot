@@ -20,6 +20,7 @@ const APPS = new Map(
     gdrive: "Google Drive",
     googledocs: "Google Docs",
     googlesheets: "Google Sheets",
+    googleslides: "Google Slides",
     googlecalendar: "Google Calendar",
     gcal: "Google Calendar",
     googlegmail: "Gmail",

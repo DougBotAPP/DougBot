@@ -813,6 +813,8 @@ const PLAIN_LINE = new Set([
   "widget.failed_why",
   "widget.not_this_run",
   "wiki.no_free_slug",
+  // The panel sends only a link it opened itself, which the server reads the same way.
+  "message.google_file",
   // Codes that came with features and syncs with no words yet in KNOWN: the app shows the
   // server's own line for them, as before. Each one leaves this list when it gets its words.
   "browser.closed",

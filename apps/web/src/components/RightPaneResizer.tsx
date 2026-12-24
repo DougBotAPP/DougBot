@@ -1,6 +1,13 @@
 import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { dragRightPane, keyRightPane, paneLimits, setPaneWidth, useRightPaneWidth } from "@/lib/right-pane-width";
+import {
+  dragRightPane,
+  keyRightPane,
+  type PaneKind,
+  paneLimits,
+  setPaneWidth,
+  useRightPaneWidth,
+} from "@/lib/right-pane-width";
 
 /** The conversation the pane stands beside: it carries the width for every rule that sizes a docked pane. */
 const conversationOf = (el: HTMLElement | null) =>
@@ -14,10 +21,10 @@ const conversationOf = (el: HTMLElement | null) =>
  * the layout as `--right-pane-w` on the conversation, written once a frame while dragging and kept when let go. It
  * shows only where the pane is docked and a mouse or a trackpad points (the CSS: `.right-resize`).
  */
-export function RightPaneResizer() {
+export function RightPaneResizer({ kind = "side" }: { kind?: PaneKind }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
-  const width = useRightPaneWidth();
+  const width = useRightPaneWidth(kind);
   const [dragging, setDragging] = useState(false);
   const drag = useRef<{ x: number; from: number; raw: number; frame: number } | null>(null);
 
@@ -32,7 +39,7 @@ export function RightPaneResizer() {
     };
   }, [width]);
 
-  const limits = () => paneLimits(window.innerWidth);
+  const limits = () => paneLimits(window.innerWidth, kind, conversationOf(ref.current)?.clientWidth || undefined);
   const paneWidth = () => ref.current?.parentElement?.getBoundingClientRect().width || limits().def;
   const show = (px: number) => conversationOf(ref.current)?.style.setProperty("--right-pane-w", `${px}px`);
 
@@ -67,17 +74,17 @@ export function RightPaneResizer() {
     if (d.raw === d.from) return;
     const to = dragRightPane(d.raw, limits());
     show(to);
-    setPaneWidth(to);
+    setPaneWidth(to, kind);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const to = keyRightPane(e.key, e.shiftKey, Math.round(paneWidth()), limits());
     if (to === null) return;
     e.preventDefault();
     show(to);
-    setPaneWidth(to);
+    setPaneWidth(to, kind);
   };
 
-  const l = paneLimits(typeof window === "undefined" ? 1280 : window.innerWidth);
+  const l = typeof window === "undefined" ? paneLimits(1280, kind) : limits();
   return (
     // biome-ignore lint/a11y/useSemanticElements: a focusable separator that resizes has no element of its own (WAI-ARIA window splitter)
     <div
@@ -88,7 +95,7 @@ export function RightPaneResizer() {
       aria-label={t("shell.resizePanel")}
       aria-valuemin={l.min}
       aria-valuemax={l.max}
-      aria-valuenow={width ?? l.def}
+      aria-valuenow={Math.min(width ?? l.def, l.max)}
       tabIndex={0}
       data-dragging={dragging || undefined}
       onPointerDown={onPointerDown}
@@ -97,7 +104,7 @@ export function RightPaneResizer() {
       onPointerCancel={end}
       onLostPointerCapture={end}
       onKeyDown={onKeyDown}
-      onDoubleClick={() => setPaneWidth(null)}
+      onDoubleClick={() => setPaneWidth(null, kind)}
     />
   );
 }

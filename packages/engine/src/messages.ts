@@ -38,6 +38,7 @@ import {
 } from "./cache";
 import { resolveChannelLead } from "./channel-lead";
 import { postRefusal, requireChannelAccess } from "./channels";
+import { cleanGoogleFileRef, type OpenGoogleFileInput } from "./connectors/google-doc-ref";
 import { localDesktopCommand } from "./desktop/spoken-control";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import {
@@ -1642,6 +1643,11 @@ export async function postPersonMessage(
      */
     page?: PageRefInput | null;
     /**
+     * The Google Docs, Sheets or Slides file currently open in the side panel beside the conversation:
+     * validated by `cleanGoogleFileRef`, stored as `meta.googleFile`.
+     */
+    googleFile?: OpenGoogleFileInput | null;
+    /**
      * An element or region pointed at on the person's screen from the desktop floating overlay:
      * checked and cut by `cleanScreenRef`, stored as `meta.screen`.
      */
@@ -1722,6 +1728,7 @@ export async function postPersonMessage(
   }
   const comment = input.comment && liveRef ? OPEN_COMMENT : null;
   const page = input.page ? cleanPageRef(input.page) : null;
+  const googleFile = input.googleFile ? cleanGoogleFileRef(input.googleFile) : null;
   const screen = input.screen ? cleanScreenRef(input.screen) : null;
   // Only what the person typed in DougBot's own apps can say it came from their browser.
   const fromBrowser = input.fromBrowser === true && (input.origin ?? "app") === "app";
@@ -1757,12 +1764,22 @@ export async function postPersonMessage(
       : null;
   const referencedIds = [...new Set([...(addressees?.referenced ?? []), ...(everyone?.referenced ?? [])])];
   const meta =
-    replyTo || files || media || referencedIds.length > 0 || everyone || liveRef || page || screen || fromBrowser
+    replyTo ||
+    files ||
+    media ||
+    referencedIds.length > 0 ||
+    everyone ||
+    liveRef ||
+    page ||
+    googleFile ||
+    screen ||
+    fromBrowser
       ? {
           ...(input.meta ?? {}),
           ...(liveRef ? { liveRef } : {}),
           ...(comment ? { comment } : {}),
           ...(page ? { page } : {}),
+          ...(googleFile ? { googleFile } : {}),
           ...(screen ? { screen } : {}),
           ...(fromBrowser ? { fromBrowser: true } : {}),
           ...(tabLink ? { tabLink } : {}),
@@ -1798,7 +1815,8 @@ export async function postPersonMessage(
             }
           : undefined,
     },
-    { startRuns: true, kind: channel.kind },
+    // Panel requests need their own trigger, even with a question or another run open.
+    { startRuns: true, kind: channel.kind, deliver: !input.meta?.googleDoc && !input.meta?.googleSlides },
   );
   if (duplicate) return resendView(deps, orgId, message);
   markRunsStarted(message.id);

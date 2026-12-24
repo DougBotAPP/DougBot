@@ -2,6 +2,7 @@ import type { ArtifactDeps } from "../artifacts";
 import { zonedTimeForward } from "../cron";
 import { driveFileFor } from "../drive-file";
 import type { ToolContext } from "../tools/types";
+import type { MediaLinks } from "./native/media";
 
 /** How a Drive file is named where a server's tool takes an address. */
 const DRIVE_REF = /^drive:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
@@ -38,7 +39,7 @@ export function takesFileUrl(schema: unknown, depth = 0): boolean {
 export async function withFileLinks(
   deps: {
     artifacts?: ArtifactDeps;
-    media?: (orgId: string, artifactId: string, seconds?: number) => Promise<string | null>;
+    media?: MediaLinks;
   },
   ctx: ToolContext,
   input: Record<string, unknown>,
@@ -52,7 +53,7 @@ export async function withFileLinks(
     await driveFileFor(deps.artifacts, ctx, id).catch((error: unknown) => {
       throw new Refused(`Can't send file ${id}: ${error instanceof Error ? error.message : String(error)}`);
     });
-    const url = await deps.media(ctx.orgId, id, SENT_FILE_SECONDS);
+    const url = await deps.media(ctx.orgId, id, { seconds: SENT_FILE_SECONDS });
     if (!url) throw new Refused("This server has no public address, so a service can't fetch a file from it.");
     links.set(id, url);
     return url;
