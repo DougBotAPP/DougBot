@@ -33,12 +33,13 @@ could stop at "I can't".
    version, the link and what changed. Its person is the agent's owner, else the person its run works for, else the
    workspace's owner. The line is written by code as the agent, outside any run, so it wakes nobody, and nothing is
    written when the run already is in that conversation.
-4. **The client's page takes the team portal's structure** in this app's kit and look: Aprovar (posts waiting by
-   kind, search, filters, then what is in adjustment and what is approved), a post's screen (its Instagram preview by
-   kind, V1 and V2 compared, marks pinned on a slide or a second and kept as drafts until "Enviar N ajustes", a
-   general request with prints and links, approve, the caption, the versions with the team's note, the history),
-   Calendário (read only), Postados (downloads of the final files) and its notices. The link stays the whole access
-   (doug-0031 §4): no account, no password. The team's own name and mark sign it, never this product's.
+4. **The client's page takes the team portal's structure** in this app's kit and look: Aprovar (posts waiting by kind,
+   search, filters, then what is in adjustment and what is approved), a post's screen (its Instagram preview by kind,
+   V1 and V2 compared, marks pinned on a slide or a second and kept as drafts until "Enviar N ajustes", a general
+   request in words or by voice with prints and links (addendum 2026-12-23), approve, the caption, the versions with
+   the team's note, the history), Calendário (read only), Postados (downloads of the final files) and its notices. The
+   link stays the whole access (doug-0031 §4): no account, no password. The team's own name and mark sign it, never
+   this product's.
 5. **The team reads all of it too, for the record.** Every post on the workspace's board opens "Pedido e histórico"
    (`PostHistoryDialog`): each version, newest first, its events (sent, seen, a change asked, a new version with the
    team's note, approved, scheduled, published) and every point the client sent, with where it is, its words, the
@@ -53,3 +54,19 @@ could stop at "I can't".
   (20 s), and back to the client with no person in between.
 - An agent that sends work it didn't make (a person's upload) names nobody, and the post keeps going to the right
   hand to hand on, as before.
+
+## Addendum, 2026-12-23: asking for a change comes before marking a point
+
+Clients read "Marcar ajuste" as the only way to ask, and the request with no point was a small link that took no
+voice.
+
+- "Pedir ajuste" is the button beside "Aprovar", the same size, and opens a box to write in or to speak: words alone
+  or a recording alone are enough. The recording is heard and deleted before it goes, on a marked point as well.
+- Marking a point is an option inside that box, and what was already said goes along to the point. A video keeps
+  "Ajuste aqui" over the two buttons, and a post with points not sent yet keeps "Marcar outro" there.
+- `POST …/posts/{id}/request` takes `voice`, `seconds` and `wave` as `…/marks` does, with the same limits (6 MB, 120 s
+  kept as its length) and the same rate limit, and transcribes it the same way. A general request now keeps its own
+  limits (10 files, 5,000 characters): it was cut to a marked point's.
+- With a bridge, the client's page is the bridge's own, outside this repository. The contract already tells a note
+  that was spoken (`clientNotes[].voice`, its words in `text`), so a bridge that records a general request needs no
+  change here.

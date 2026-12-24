@@ -1947,6 +1947,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "limit_connector_nano_usd" bigint`,
   // Instinct mode (docs/adr/doug-0080-instinct-mode.md): on by default, a workspace's owners may turn it off.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "instinct_mode" boolean NOT NULL DEFAULT true`,
+  // Gestão de projetos per workspace, on by default (docs/adr/doug-0228-project-management-switch.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "project_management" boolean NOT NULL DEFAULT true`,
   // Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the workspace's X agent, null until set up.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "x_replies_agent_id" uuid`,
   // The owner's purchase rule (docs/adr/doug-0080-instinct-mode.md): the limit of one purchase an agent makes alone, in

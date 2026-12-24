@@ -31,8 +31,8 @@ import { renderApp, screen, settle } from "./render";
 afterEach(() => cleanup());
 
 type State = ReturnType<typeof seedState>;
-const go = async (path: string, state: State = seedState()) => {
-  const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
+const go = async (path: string, state: State = seedState(), over: object = {}) => {
+  const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: Object.assign(createFakeApi(state), over) });
   await settle(8);
   return r;
 };
@@ -196,6 +196,83 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     await settle(4);
     expect(state.sidebarView?.rail).toBeNull();
     expect(railNames().slice(0, 5)).toEqual(["Início", "Tarefas", "Marketplace", "Apps", "Mais"]);
+  });
+
+  test("Ícones com nomes: a name under each icon and the count of what waits, saved for the person", async () => {
+    const state = seedState();
+    const account = { id: "n1", label: "Comercial", status: "connected", mine: true, unreadCount: 4 };
+    await go("home", state, {
+      whatsapp: { overview: async () => ({ on: true, manage: false, accounts: [account] }) },
+    });
+    // By its element: the dialog over the rail hides it from the accessibility tree.
+    const names = () => [...document.querySelectorAll("nav.lab-rail .lab-rail__name")].map((n) => n.textContent);
+    const button = () => document.querySelector<HTMLElement>('nav.lab-rail a[href$="/whatsapp"]');
+    // The icons alone until asked: a dot, no words.
+    expect(names()).toEqual([]);
+    expect(button()?.querySelector(".lab-rail__dot")).toBeTruthy();
+    const before = railNames();
+    await act(async () =>
+      fireEvent.click(within(await more()).getByRole("menuitem", { name: "Personalizar a barra lateral" })),
+    );
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Personalizar a barra lateral" });
+    const reset = () => within(dialog).getByRole("button", { name: "Restaurar o padrão" }) as HTMLButtonElement;
+    expect(reset().disabled).toBe(true);
+    const look = within(dialog).getByRole("radiogroup", { name: "Formato" });
+    await act(async () => fireEvent.click(within(look).getByRole("radio", { name: "Ícones com nomes" })));
+    await settle(4);
+    expect(state.sidebarView?.railLook).toBe("names");
+    expect(names()).toEqual([
+      "Início",
+      "Tarefas",
+      "WhatsApp",
+      "Marketplace",
+      "Apps",
+      "Mais",
+      "Uso",
+      "Configurações",
+      "Notificações",
+      "Conta",
+    ]);
+    expect(button()?.querySelector(".lab-rail__dot")).toBeNull();
+    expect(button()?.querySelector(".lab-rail__count")?.textContent).toBe("4");
+    // The screen reader hears what it always did.
+    expect(railNames()).toEqual(before);
+    await act(async () => fireEvent.click(reset()));
+    await settle(4);
+    expect(state.sidebarView?.railLook).toBe("icons");
+    expect(names()).toEqual([]);
+  });
+
+  test("Posição do trilho: Esquerda puts the pages before the conversations, and what the rail opens to its right", async () => {
+    const state = seedState();
+    await go("home", state);
+    /** The shell's columns in the order the eye and the keyboard meet them. */
+    const columns = () =>
+      [...(document.querySelector(".shell")?.children ?? [])]
+        .map((c) => ["lab-rail", "lab-side", "shell__work"].find((name) => c.classList.contains(name)))
+        .filter(Boolean);
+    expect(columns()).toEqual(["lab-side", "shell__work", "lab-rail"]);
+    const page = document.querySelector(".shell__work");
+    await act(async () =>
+      fireEvent.click(within(await more()).getByRole("menuitem", { name: "Personalizar a barra lateral" })),
+    );
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Personalizar a barra lateral" });
+    const side = within(dialog).getByRole("radiogroup", { name: "Posição do trilho" });
+    await act(async () => fireEvent.click(within(side).getByRole("radio", { name: "Esquerda" })));
+    await settle(6);
+    expect(state.sidebarView?.railSide).toBe("left");
+    expect(columns()).toEqual(["lab-rail", "lab-side", "shell__work"]);
+    // The page is never taken down for it, nor the dialog, and closing it leaves the focus on the new rail's "…".
+    expect(document.querySelector(".shell__work")).toBe(page);
+    expect(dialog.isConnected).toBe(true);
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" })));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 60))));
+    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Mais");
+    expect(document.querySelector(".lab-rail-label[data-side='right']")).toBeTruthy();
+    expect((await more()).getAttribute("data-side") ?? "right").toBe("right");
   });
 
   test("a saved choice opens as it was, a page under … still one click away", async () => {

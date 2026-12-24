@@ -40,6 +40,10 @@ describe("shared tab places for native and web layouts", () => {
     const off = resolvedPlaces(t, { chats: 2, portal: 3, review: 0, tools: 0 }, false);
     expect(off.map((p) => p.route)).toEqual(PLACES.map((p) => p.route));
     expect(off[1]?.badge).toBeUndefined();
+    // Gestão turned off in the workspace: its tab goes, the others keep their order and badges.
+    const without = resolvedPlaces(t, { chats: 2, portal: 3, review: 1, tools: 0 }, false, true);
+    expect(without.map((p) => p.route)).toEqual(["(chats)", "reviews", "tools"]);
+    expect(without.map((p) => p.badge)).toEqual(["2", "1", undefined]);
   });
 
   test("hidden legacy routes and active colors are shared constants", () => {

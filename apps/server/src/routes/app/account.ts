@@ -387,6 +387,7 @@ export function accountRoutes(deps: AppDeps) {
             chatPrefs: m.chatPrefs ?? {},
             mode: m.mode ?? "team",
             hiddenTools: m.hiddenTools ?? [],
+            projectManagement: m.projectManagement ?? true,
             portal: portals.get(m.orgId)?.here ?? false,
             portalEmbedded: portals.get(m.orgId)?.embedded ?? false,
             ...(m.standing
@@ -1616,6 +1617,7 @@ export function accountRoutes(deps: AppDeps) {
         holdForPayment: config.BILLING_HOLD_NEW_WORKSPACES,
         needsAllowance: await needsWorkspaceAllowance(db, userId, workspacePolicy(config)),
         onboarding: true,
+        projectManagement: config.DOUG_PROJECT_MANAGEMENT === "on",
       });
       if (!existing && config.HOST_COMPUTER_TOKEN) await addHostComputer(db, organization.id);
       if (teamSize || (timezone && isValidTimeZone(timezone))) {

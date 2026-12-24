@@ -9,6 +9,7 @@ import {
 import { agentMailRelayServing, connectorOAuthApps } from "@dougbot/config";
 import {
   addGitHubRepoHook,
+  bridgeWorkspace,
   ConflictError,
   createWebhookEndpoint,
   enqueueRelayedAgentMail,
@@ -36,6 +37,7 @@ import {
   pollGoogleMailboxByAddress,
   portalNoticeRecipients,
   portalTasksNow,
+  projectManagementOn,
   receiveAgentMail,
   receiveRoutineHook,
   sendPortalWhatsApp,
@@ -472,6 +474,11 @@ export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
       return c.json({ error: "invalid body" }, 400);
     }
     if (!allowed.includes(notice.to)) return c.json({ error: "recipient not allowed" }, 403);
+    // The bridge's workspace turned Gestão off (docs/adr/doug-0228-project-management-switch.md): its portal says nothing.
+    const holder = deps.config.APPROVAL_PORTAL_URL ? await bridgeWorkspace(deps.db) : null;
+    if (holder && !(await projectManagementOn(deps.db, holder))) {
+      return c.json({ error: "off", code: "portal.off" }, 409);
+    }
     try {
       const sent = await sendPortalWhatsApp(whatsappDeps(deps), {
         from,

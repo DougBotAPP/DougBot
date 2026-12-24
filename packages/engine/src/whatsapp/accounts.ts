@@ -147,6 +147,8 @@ export interface WhatsAppAccountView {
   kanbanBoardId: string | null;
   /** Messages nobody opened, conversations waiting for a person, and chats with a pending suggestion; 0 for someone not on its list. */
   unreadCount: number;
+  /** The conversations those unread messages are in. */
+  unreadChats: number;
   needsPersonCount: number;
   suggestionsCount: number;
   ignoredCount: number;
@@ -320,7 +322,7 @@ export function accountToken(deps: Pick<WhatsAppDeps, "keyWrappers">, row: Whats
   );
 }
 
-type Waiting = { unread: number; needsPerson: number; suggestions: number; ignored: number };
+type Waiting = { unread: number; unreadChats: number; needsPerson: number; suggestions: number; ignored: number };
 
 /** What waits in each number's conversations. */
 async function waitingOf(db: Database, accountIds: string[]) {
@@ -330,6 +332,7 @@ async function waitingOf(db: Database, accountIds: string[]) {
         .select({
           accountId: chats.accountId,
           unread: sql<number>`coalesce(sum(${chats.unread}) filter (where not ${chats.ignored}), 0)::int`,
+          unreadChats: sql<number>`(count(*) filter (where not ${chats.ignored} and ${chats.unread} > 0))::int`,
           needsPerson: sql<number>`(count(*) filter (where not ${chats.ignored} and ${chats.needsPerson}))::int`,
           suggestions: sql<number>`(count(*) filter (where not ${chats.ignored} and ${chats.suggestion} is not null))::int`,
           ignored: sql<number>`(count(*) filter (where ${chats.ignored}))::int`,
@@ -381,6 +384,7 @@ function view(
     pixConfig: isShared ? null : (row.pixConfig ?? null),
     kanbanBoardId: isShared ? null : (row.kanbanBoardId ?? null),
     unreadCount: !isShared && mine ? (waiting?.unread ?? 0) : 0,
+    unreadChats: !isShared && mine ? (waiting?.unreadChats ?? 0) : 0,
     needsPersonCount: !isShared && mine ? (waiting?.needsPerson ?? 0) : 0,
     ignoredCount: !isShared && mine ? (waiting?.ignored ?? 0) : 0,
     suggestionsCount: !isShared && mine ? (waiting?.suggestions ?? 0) : 0,

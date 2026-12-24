@@ -33,9 +33,10 @@ import { useTabHeader } from "../shared/tabHeader";
 import { TabScreen } from "../shell/TabScreen";
 import { ClientEditSheet } from "./ClientEditSheet";
 import { GlassChips, GlassLabel, ProgressRing } from "./glass-parts";
-import { usePortalKnown, usePortalOn, usePortalRights, usePortalWords } from "./hooks";
+import { usePortalKnown, usePortalOn, usePortalRights, usePortalTurnedOff, usePortalWords } from "./hooks";
 import { approvedShare, gestaoBoards, latestAnswers, statusLine, summaryStatus } from "./model";
 import { NewBoardSheet } from "./NewBoardSheet";
+import { PortalTurnedOff } from "./PortalTurnedOff";
 import { openCard, openClient, openPost, PortalNotice } from "./parts";
 import { shortWhen } from "./short-when";
 
@@ -64,6 +65,7 @@ function Clients() {
   const orgId = useOrgId();
   const on = usePortalOn();
   const known = usePortalKnown();
+  const turnedOff = usePortalTurnedOff();
   const overview = usePortalOverview(orgId, on);
   const pipeline = usePortalPipeline(orgId, on);
   const pull = usePullRefresh(() => Promise.all([overview.refetch(), pipeline.refetch()]));
@@ -113,6 +115,12 @@ function Clients() {
   };
   const answers = query.trim() ? allAnswers.filter(told) : allAnswers;
   const scheduled = query.trim() ? allScheduled.filter(told) : allScheduled;
+  if (turnedOff)
+    return (
+      <TabScreen title={w.title} noSearch>
+        <PortalTurnedOff />
+      </TabScreen>
+    );
   if (off) return <PortalSoon title={w.title} />;
   const ready = !off && known && !overview.isLoading && Boolean(overview.data) && clients.length > 0;
   const chips = (

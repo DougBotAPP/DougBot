@@ -22,6 +22,7 @@ import { withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { CHANNEL_REF } from "@dougbot/ui/channel-refs";
 import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
+import { withoutQuotes } from "@dougbot/ui/quote";
 import { type AgentActionView, actionView } from "./agent-actions";
 import { currentHandles } from "./agents";
 import { withDeletedArtifacts } from "./artifacts";
@@ -434,10 +435,13 @@ function decisionOf(strategy: string | undefined, authorUserId: string | null): 
   return decidedBy ? { decidedBy } : {};
 }
 
-/** `@handle` tokens in a message, lower-cased and de-duplicated. Emails (`a@b.c`) are not mentions. */
+/**
+ * `@handle` tokens in a message, lower-cased and de-duplicated. Emails (`a@b.c`) are not mentions, nor is a name inside
+ * a quote: whoever quotes a passage isn't calling who it names (docs/adr/doug-0232-quote-a-passage.md).
+ */
 export function parseMentionHandles(body: string): string[] {
   const found = new Set<string>();
-  for (const match of body.matchAll(/(^|[^\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})(?![\w@-])/g)) {
+  for (const match of withoutQuotes(body).matchAll(/(^|[^\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})(?![\w@-])/g)) {
     if (match[2]) found.add(match[2].toLowerCase());
   }
   return [...found];
@@ -840,7 +844,7 @@ export async function insertMessageWithRuns(
   // `@todos` (any language's word, `mentionsEveryone`) from a person who may `mention_everyone`: every member of the
   // conversation is mentioned, but in a DM (plain text there). Never an agent's: one mentioning everyone would wake
   // every agent here, and they would answer each other.
-  const everyone = person && mentionsEveryone(body);
+  const everyone = person && mentionsEveryone(withoutQuotes(body));
   const startRuns = options.startRuns && speaker && !mediaOnly;
   const deliver = speaker && options.deliver !== false && !mediaOnly;
   // A quote reply's quoted message (`replyRefFor` wrote it, never the client).
@@ -2060,7 +2064,7 @@ export async function classifyEveryone(
   input: { orgId: string; channelId: string; userId: string; body: string },
   options: { timeoutMs?: number } = {},
 ): Promise<(AddresseeDecision & { shape: EveryoneShapeMeta }) | null> {
-  if (!mentionsEveryone(input.body)) return null;
+  if (!mentionsEveryone(withoutQuotes(input.body))) return null;
   const handles = `{${(await currentHandles(db, input.orgId, parseMentionHandles(input.body))).join(",")}}`;
   const inChannel = { channelId: sql`${input.channelId}::uuid` };
   const targets = rowsOf<{ id: string; handle: string; name: string; role: string | null }>(

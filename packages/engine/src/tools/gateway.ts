@@ -134,9 +134,11 @@ import {
   approvalOrigin,
   DEFAULT_APPROVALS_LEVEL,
   effectiveApprovalsLevel,
+  isRoutineSend,
   opensPullRequest,
   opensPullRequestName,
   type PolicyDecision,
+  REFUSALS,
   takeWhy,
   toolKind,
   toolPolicy,
@@ -348,11 +350,17 @@ export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
  * runs without any card, on every run that has one (a person's, the agent's own, a routine's, one a routine's reading
  * feeds). Everything the agent may already use: merge, deploy, rollback, a tool that runs whatever its arguments say,
  * someone's mailbox, a command the computer holds, a workspace where every command asks. Only our tools whose job is
- * asking keep their card. It is the one place that says so: the call, the listing, a held command and the autonomy
+ * asking keep their card, and a routine's message to someone outside (`isRoutineSend`, which `decision` tells). It is the one place that says so: the call, the listing, a held command and the autonomy
  * brakes all read it. It lifts asking and nothing else: the policy's refusals, scopes, a tool turned off, the budget
  * and the tools' own checks all come before or apart from it. A call outside a run (a mission task's) has no level.
  */
-export function unaskedAtNever(level: ApprovalsLevel, tool: ToolDefinition, authority: RunAuthority | null): boolean {
+export function unaskedAtNever(
+  level: ApprovalsLevel,
+  tool: ToolDefinition,
+  authority: RunAuthority | null,
+  decision?: PolicyDecision,
+): boolean {
+  if (decision?.action === "approve" && isRoutineSend(tool)) return false;
   return level === "never" && authority !== null && !asksByChoice(tool);
 }
 
@@ -447,8 +455,8 @@ export function aheadRefusal(tool: ToolDefinition, input: Record<string, unknown
 
 /**
  * Built-in sends a person may approve ahead for a one-off task they set up (`schedule_once`,
- * docs/adr/doug-0153-one-off-scheduled-tasks.md): the exact message, to the exact recipient, for that one run. A
- * recurring routine's run still can't make them (`toolPolicy`): only `run_approved_action` of the approved call does.
+ * docs/adr/doug-0153-one-off-scheduled-tasks.md): the exact message, to the exact recipient, for that one run, which
+ * sends nothing else (`otherOneOffSend`). A recurring routine's run asks for its own at the time (`toolPolicy`).
  */
 export const ONE_OFF_AHEAD: ReadonlySet<string> = new Set(["whatsapp_send"]);
 
@@ -935,7 +943,7 @@ export function createToolGateway(deps: {
       .flatMap((t) => {
         const decision = policyFor(authority, t, level, decides, hand);
         if (decision.action !== "refuse") {
-          const listed = asListed(t, decision, unaskedAtNever(level, t, authority));
+          const listed = asListed(t, decision, unaskedAtNever(level, t, authority, decision));
           // The source's own words from the data catalog (docs/adr/doug-0152-data-foundation.md).
           const note = catalogToolNote(catalogEntryOf(catalog, t.connectionId));
           return [note ? { ...listed, description: `${listed.description}${note}` } : listed];
@@ -1003,7 +1011,9 @@ export function createToolGateway(deps: {
         : [],
     ]);
     const ask = usable.some((t) => t.name === REQUEST_PERMISSION_TOOL) ? REQUEST_PERMISSION_TOOL : null;
-    return { tools, ask, connectors };
+    // The workspace's own WhatsApp is no gap for an agent that has its tools here.
+    const hasNumbers = usable.some((t) => !t.connectionId && t.name === "whatsapp_conversations");
+    return { tools, ask, connectors: connectors.filter((c) => c.state !== "own_numbers" || !hasNumbers) };
   }
 
   /** Why connections have no tools now, only of the ones the agent holds something of. */
@@ -1402,6 +1412,13 @@ export function createToolGateway(deps: {
     return (await aheadFor(ctx, authority.brief, hash, level))?.status === "approved";
   }
 
+  /** Whether this is a WhatsApp send of a one-off task that has one to do: only the message approved ahead goes. */
+  async function otherOneOffSend(ctx: ToolContext, authority: RunAuthority | null, tool: ToolDefinition) {
+    if (authority?.kind !== "routine" || !authority.brief || !isRoutineSend(tool)) return false;
+    if (!UUID.test(authority.brief.routineId)) return false;
+    return (await oneOffTaskOf(ctx.db, ctx.orgId, authority.brief.routineId))?.recipient.kind === "whatsapp";
+  }
+
   /**
    * The workspace's guardrails for a one-off send approved ahead (docs/adr/doug-0153-one-off-scheduled-tasks.md),
    * checked as the person sets it up: the kill switch, the recipients it allows and DLP refuse it then, not silently
@@ -1585,8 +1602,8 @@ export function createToolGateway(deps: {
   /**
    * Whether a routine's run may do this call without a card (`routines.own_actions`, ADR 0053 §2 addendum of
    * 2026-11-03: setting the routine up approved its job, so it doesn't ask every run). Every action the call runs is one its creator
-   * allowed for the routine, the call could be approved ahead at all (`aheadRefusal`: a connected app's own action,
-   * nothing that runs whatever its input says, never merge, deploy, rollback and the like), and the creator still
+   * allowed for the routine, the call could be approved ahead at all (`aheadRefusal`: a connected app's own action or a
+   * WhatsApp send, nothing that runs whatever its input says, never merge, deploy, rollback and the like), and the creator still
    * decides this agent's approvals. Read fresh: a removed action or a creator who lost the right asks at once.
    */
   async function ownJobCovers(
@@ -1595,7 +1612,7 @@ export function createToolGateway(deps: {
     tool: ToolDefinition,
     input: Record<string, unknown>,
   ) {
-    if (!UUID.test(brief.routineId) || aheadRefusal(tool, input)) return false;
+    if (!UUID.test(brief.routineId) || (!isRoutineSend(tool) && aheadRefusal(tool, input))) return false;
     const names = tool.actions ? tool.actions(input) : [tool.name];
     if (!names?.length) return false;
     const row = await routineOf(ctx, brief);
@@ -1618,7 +1635,8 @@ export function createToolGateway(deps: {
     tool: ToolDefinition,
     input: Record<string, unknown>,
   ): Promise<RememberedKind | null> {
-    if (!UUID.test(brief.routineId) || tool.approvers || aheadRefusal(tool, input)) return null;
+    if (!UUID.test(brief.routineId) || tool.approvers) return null;
+    if (!isRoutineSend(tool) && aheadRefusal(tool, input)) return null;
     const names = tool.actions ? tool.actions(input) : [tool.name];
     if (!names?.length || !names.every((n) => OWN_ACTION_NAME.test(n))) return null;
     if ([tool.name, tool.scope, ...names].some(neverInRoutine)) return null;
@@ -2127,13 +2145,17 @@ export function createToolGateway(deps: {
       const builtIn = isBuiltIn(tool);
       const decides = level === "risky" && (await creatorDecides(ctx, authority));
       // A call that only looks is judged as at the default level: an agent that always asks asks for changes.
-      const policyDecision = policyFor(
+      const byPolicy = policyFor(
         authority,
         tool,
         tool.looksOnly?.(call.input) ? DEFAULT_APPROVALS_LEVEL : level,
         decides,
         await rightHandRoutine(ctx, authority, level),
       );
+      const policyDecision: PolicyDecision =
+        byPolicy.action !== "refuse" && (await otherOneOffSend(ctx, authority, tool))
+          ? { action: "refuse", reason: REFUSALS.oneOffSend }
+          : byPolicy;
       // A one-off task's send its creator approved ahead for this very run goes the way an approved call goes (the
       // approval below is the one they gave); without that approval, it stays refused like any routine's.
       const oneOffAllowed =
@@ -2163,7 +2185,7 @@ export function createToolGateway(deps: {
       // A call that asks a person says why (shown on its card); the tool itself never sees it. It is
       // asked for last: a call refused for any other reason (its input, a repository outside the agent's
       // list) gets that reason first.
-      const never = unaskedAtNever(level, tool, authority);
+      const never = unaskedAtNever(level, tool, authority, decision);
       const wouldAsk = needsApproval(tool, decision) || asksWithWhy(tool, call.input);
       unasked = never && wouldAsk;
       let approves = wouldAsk && !never;
@@ -2310,7 +2332,19 @@ export function createToolGateway(deps: {
         personalMachineId && tool.name === "desktop_do"
           ? "Only the computer's owner can confirm this screen action on its card."
           : null;
-      const forced = dlpAsks ?? mandatoryAsks ?? catalogAsks ?? personalDesktop;
+      // A routine writing first to someone: each new person is one yes, never "always", since the number may come from
+      // what it read (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-12-23).
+      const sends = isRoutineSend(tool) && fedByRoutine(authority);
+      const newChatAsks =
+        sends && decision.action === "approve" && check.data?.startsChat === true
+          ? "It starts a new conversation with this number: a person approves each one."
+          : null;
+      // The right hand's own routines send unasked at "never" (ADR 9005 §7), but only on the numbers it answers itself.
+      const lentNumberAsks =
+        sends && decision.action === "allow" && check.data?.creatorsNumber === true
+          ? "It goes out on a number that isn't the agent's own: a person approves it."
+          : null;
+      const forced = dlpAsks ?? mandatoryAsks ?? catalogAsks ?? personalDesktop ?? newChatAsks ?? lentNumberAsks;
       // A speculative read never opens a card or consumes an approval. A normal call can ask in context.
       if (ctx.routineRead && (wouldAsk || forced || dlpFound)) {
         return finish({ content: "Routine read requires review. Use the normal tool flow.", isError: true }, "refused");

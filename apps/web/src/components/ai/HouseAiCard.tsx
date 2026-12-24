@@ -24,7 +24,7 @@ export function HouseAiCard() {
   const view = house.data;
   if (!view?.available) return null;
   return (
-    <Card aria-labelledby={`${id}-title`}>
+    <Card aria-labelledby={`${id}-title`} data-setting="house-ai">
       <CardHeader id={`${id}-title`} icon="sparkle" title={t("houseAi.title")} subtitle={t("houseAi.lead")} />
       <List>
         <PrefRow

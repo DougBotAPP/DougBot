@@ -1,0 +1,29 @@
+/* "Citar" beside the words selected in the conversation (`QuoteSelection` places it). It floats over words, so its
+   ground is opaque (ui-polish rule 46). */
+.quote-selection {
+  position: absolute;
+  z-index: var(--z-floating);
+  width: max-content;
+  padding: var(--space-1);
+  border-radius: calc(var(--control-r-sm) + var(--space-1));
+  background: linear-gradient(var(--raised), var(--raised)), var(--vd-base, var(--bg));
+  box-shadow: var(--e3), var(--top);
+  animation: quote-selection-in 0.12s ease;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Not placed yet, or the words scrolled out of the list. */
+.quote-selection:not([style]),
+.quote-selection[data-away] {
+  visibility: hidden;
+}
+@keyframes quote-selection-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quote-selection {
+    animation: none;
+  }
+}

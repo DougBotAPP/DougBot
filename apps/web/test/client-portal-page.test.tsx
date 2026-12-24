@@ -128,6 +128,128 @@ describe("the client's page", () => {
     expect(calls.some((c) => c.url === "/p/api/tok-123/posts/p1/send" && c.method === "POST")).toBe(true);
   });
 
+  const open = async (over: Record<string, unknown> = {}) => {
+    const calls = serve([post(over)]);
+    const view = render(<ClientPortalPage token="tok-123" />);
+    await settle(4);
+    const press = async (name: RegExp) => {
+      await act(async () => {
+        fireEvent.click(view.getAllByRole("button", { name })[0] as HTMLElement);
+      });
+      await settle(3);
+    };
+    await press(/(Revisar|Review) Campanha de Verão/);
+    const sent = (path: string) => calls.find((c) => c.url === `/p/api/tok-123/posts/p1/${path}`)?.body as FormData;
+    return { view, press, sent, calls };
+  };
+  const ASK = /^(Pedir ajuste|Ask for a change)$/;
+  const SEND = /^(Enviar pedido|Send request)$/;
+
+  test("asking for a change is a button beside the approval that opens a box to write in: words alone are enough", async () => {
+    const { view, press, sent, calls } = await open();
+    const ask = view.getByRole("button", { name: ASK });
+    expect(ask.className).not.toContain("link");
+    expect(ask.parentElement).toBe(view.getByRole("button", { name: /^(Aprovar|Approve)$/ }).parentElement);
+    await press(ASK);
+    // Nothing said: refused here, in words.
+    await press(SEND);
+    expect(view.getByRole("alert").textContent).toMatch(/(grave um áudio|record it)/);
+    expect(calls.some((c) => c.url.endsWith("/request"))).toBe(false);
+    fireEvent.change(view.getByRole("textbox", { name: /(O que precisa mudar|What needs to change)/ }), {
+      target: { value: "Fundo mais claro" },
+    });
+    await press(SEND);
+    expect(sent("request").get("text")).toBe("Fundo mais claro");
+    expect(sent("request").get("voice")).toBeNull();
+    expect(view.queryByRole("dialog")).toBeNull();
+  });
+
+  test("marking a point is an option of the request, and takes along what was already said", async () => {
+    const { view, press, sent } = await open();
+    await press(ASK);
+    fireEvent.change(view.getByRole("textbox", { name: /(O que precisa mudar|What needs to change)/ }), {
+      target: { value: "Título maior" },
+    });
+    await press(/(Marcar um ponto na arte|Mark a point on the art)/);
+    expect(view.getByText(/(Toque no ponto|Tap the point)/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(view.container.querySelector(".ig-slide img") as HTMLElement);
+    });
+    const box = view.getByRole("textbox", { name: /(neste ponto|change here)/ }) as HTMLTextAreaElement;
+    expect(box.value).toBe("Título maior");
+    await press(/^(Salvar ajuste|Save change)$/);
+    expect(sent("marks").get("text")).toBe("Título maior");
+    expect(sent("marks").get("page")).toBe("1");
+  });
+
+  test("a video keeps marking its moment, beside the request", async () => {
+    const media = [{ id: "v1", kind: "video", name: "a.mp4" }];
+    const { view, press } = await open({ type: "reel", versions: [{ ...post({}).versions[0], media }] });
+    expect(view.getByRole("button", { name: ASK })).toBeTruthy();
+    await press(/^(Ajuste aqui|Change here)$/);
+    expect(view.getByRole("textbox", { name: /(neste momento|this moment)/ })).toBeTruthy();
+  });
+
+  test("a general request takes a recording: kept to hear or delete, and enough alone", async () => {
+    const w = window as unknown as Record<string, unknown>;
+    const g = globalThis as unknown as Record<string, unknown>;
+    const before = { MediaRecorder: g.MediaRecorder, AudioContext: g.AudioContext };
+    const mic = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+    class FakeRecorder {
+      static isTypeSupported = (type: string) => type === "audio/webm";
+      state = "inactive";
+      mimeType = "audio/webm";
+      ondataavailable: ((e: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable?.({ data: new Blob(["som"], { type: "audio/webm" }) });
+        this.onstop?.();
+      }
+    }
+    class FakeAudio {
+      resume = async () => undefined;
+      close = async () => undefined;
+      createAnalyser = () => ({ fftSize: 0, getFloatTimeDomainData: (b: Float32Array) => b.fill(0.5) });
+      createMediaStreamSource = () => ({ connect: () => undefined });
+    }
+    g.MediaRecorder = w.MediaRecorder = FakeRecorder;
+    g.AudioContext = w.AudioContext = FakeAudio;
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: async () => ({ getTracks: () => [] }) },
+    });
+    try {
+      const { view, press, sent } = await open();
+      await press(ASK);
+      const record = async () => {
+        await press(/^(Gravar áudio|Record audio)$/);
+        expect(view.getByRole("button", { name: SEND }).hasAttribute("disabled")).toBe(true);
+        await act(() => Bun.sleep(900));
+        await press(/^(Parar e guardar o áudio|Stop and keep the audio)$/);
+      };
+      await record();
+      expect(view.getByRole("button", { name: /^(Ouvir|Listen)$/ })).toBeTruthy();
+      await press(/^(Apagar o áudio|Delete the audio)$/);
+      expect(view.queryByRole("button", { name: /^(Ouvir|Listen)$/ })).toBeNull();
+      await record();
+      await press(SEND);
+      const form = sent("request");
+      expect(form.get("text")).toBe("");
+      expect((form.get("voice") as File).name).toBe("nota.webm");
+      expect(Number(form.get("seconds"))).toBeGreaterThan(0.7);
+      expect(String(form.get("wave")).split(",").length).toBeGreaterThan(1);
+    } finally {
+      Object.assign(g, before);
+      Object.assign(w, before);
+      if (mic) Object.defineProperty(navigator, "mediaDevices", mic);
+      else Reflect.deleteProperty(navigator, "mediaDevices");
+    }
+  });
+
   test("offers the server's source in one quiet link, where the server offers it", async () => {
     const source = "https://doug.example.com/source/dougbot-source-abc.tar.gz";
     const name = /^(Código-fonte|Source code)$/;
@@ -147,5 +269,18 @@ describe("the client's page", () => {
     const view = render(<ClientPortalPage token="tok-gone" />);
     await settle(4);
     expect(view.getByText(/(Este link não abre nada|This link doesn't open anything)/)).toBeTruthy();
+  });
+
+  test("a team that turned Gestão off: a neutral page, not a dead link, and it opens again when they turn it on", async () => {
+    globalThis.fetch = (async () =>
+      Response.json({ error: { code: "portal.paused", message: "" } }, { status: 404 })) as unknown as typeof fetch;
+    const view = render(<ClientPortalPage token="tok-123" />);
+    await settle(4);
+    expect(view.getByText(/(Esta página não está disponível agora|This page isn't available right now)/)).toBeTruthy();
+    expect(view.queryByRole("button")).toBeNull();
+    serve([post({})]);
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    await settle(4);
+    expect(view.getAllByText(/Café Aurora/).length).toBeGreaterThan(0);
   });
 });

@@ -2235,6 +2235,12 @@ export const envVars = {
     section: "Operator",
     example: "+55 11 99999-0000",
   },
+  DOUG_PROJECT_MANAGEMENT: {
+    schema: z.enum(["on", "off"]).default("on"),
+    description:
+      "Whether new workspaces start with Gestão de projetos (the clients, the board, and the client's Portal). `off`: they start without it, and whoever configures one turns it on in Settings › General. Workspaces that already exist keep what they have.",
+    section: "Operator",
+  },
   DOUG_CLIENT_CODE: {
     schema: z
       .string()

@@ -1362,6 +1362,18 @@
     "downloaded": "文件已保存",
     "downloadedAndroid": "已保存到“下载”",
     "downloadFailed": "无法下载文件。",
+    "notKept": "无法直接保存到手机",
+    "notKeptSub": "请选择文件保存位置。",
+    "downloadProblem": {
+      "signIn": "你已无权访问它。请重新登录或申请访问权限。",
+      "gone": "服务器上已没有该文件。",
+      "server": "服务器未能发送。请稍后重试。",
+      "slow": "服务器响应时间过长。请重试。",
+      "offline": "连接已中断。请检查网络后重试。",
+      "space": "手机存储空间不足。",
+      "sheetOpen": "手机仍在分享另一个文件。请关闭后重试。",
+      "unknown": "手机返回：{{detail}}"
+    },
     "pageOf": "第 {{index}} 页，共 {{count}} 页",
     "savePhotos": "保存到相册",
     "drive": "在文件中查看",

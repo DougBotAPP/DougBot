@@ -331,6 +331,10 @@ const Account = z
     pixConfig: PixConfig.nullable(),
     kanbanBoardId: z.string().nullable().openapi({ description: "The board its conversations become cards on." }),
     unreadCount: z.number().int().openapi({ description: "Unread messages; 0 for someone not on its list." }),
+    unreadChats: z
+      .number()
+      .int()
+      .openapi({ description: "Conversations with something unread; 0 for someone not on its list." }),
     needsPersonCount: z.number().int().openapi({ description: "Conversations waiting for a person." }),
     ignoredCount: z.number().int(),
     suggestionsCount: z.number().int().openapi({ description: "Conversations with a pending reply suggestion." }),

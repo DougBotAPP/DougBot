@@ -1,6 +1,7 @@
 import { reviewFeedRows, usePortalOverview, useTasksUnread, useVideoReviews, useWhatsApp } from "@dougbot/client";
 import { type PLACE_PATHS, PLACES, type Place, placeOfPath } from "@dougbot/client/lib/places";
 import { portalTotals } from "@dougbot/client/lib/portal";
+import { projectManagementOff } from "@dougbot/client/lib/sidebar-items";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { badgeCount } from "@dougbot/client/lib/unread";
 import { whatsappShown, whatsappWaiting } from "@dougbot/client/lib/whatsapp-shown";
@@ -82,7 +83,7 @@ export function PlacesNav({ waiting }: { waiting: number }) {
     : places;
   const shown = source.filter(
     (p) =>
-      (p !== "portal" || !hidden.includes("portal")) &&
+      (p !== "portal" || !(hidden.includes("portal") || projectManagementOff(org))) &&
       (p !== "issues" || !hidden.includes("issues")) &&
       (p !== "review" || (!hidden.includes("review") && (reviews.isSuccess || (lab && waiting > 0)))),
   );

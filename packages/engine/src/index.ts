@@ -574,6 +574,7 @@ export * from "./proactive-events";
 export { actOnInitiative, getProactivity, remindInitiatives, updateProactivity } from "./proactivity";
 export * from "./product-help";
 export * from "./profile";
+export * from "./project-management";
 export * from "./promise-check";
 export * from "./prompt-cache-usage";
 export * from "./purchases";

@@ -10,8 +10,8 @@ import { Platform } from "react-native";
 import { appHeaders, lastCookie, readCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
 import { router } from "@/ui/navigation";
-import { canSaveToDevice, saveToDevice } from "./device-files";
 import { resolveDownloadUrl, type ShareSource, safeFileName, shareSource } from "./logic";
+import { type LocalCopy, openShareSheet } from "./saving";
 
 /**
  * Getting at a file's bytes: the short-lived download link (with the session when the link is ours),
@@ -175,31 +175,14 @@ export async function localCopy(
 
 /** The system share sheet with the real file (Salvar imagem, Salvar em Arquivos, other apps). */
 export async function shareFile(api: ApiClient, orgId: string, a: ArtifactDetail): Promise<void> {
-  if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
   const { uri, source } = await localCopy(api, orgId, a);
-  // On iOS the name already carries the extension; a MIME type there would add a second one.
-  await Sharing.shareAsync(
-    uri,
-    Platform.OS === "android" && source.mime ? { mimeType: source.mime, dialogTitle: source.name } : {},
-  );
+  await openShareSheet({ uri, name: source.name, mime: source.mime ?? "" });
 }
 
-/**
- * Baixar: a copy kept on the phone. Android: in Downloads. iOS: the system's "Salvar em Arquivos". Where the phone
- * can't (a build from before the module, Android 9), the share sheet, which saves too and tells no outcome.
- */
-export async function downloadFile(
-  api: ApiClient,
-  orgId: string,
-  a: ArtifactDetail,
-): Promise<"saved" | "canceled" | "shared"> {
-  if (!canSaveToDevice()) {
-    await shareFile(api, orgId, a);
-    return "shared";
-  }
+/** The copy Baixar keeps on the phone (`useKeepOnPhone`), named as the share sheet names it. */
+export async function downloadFile(api: ApiClient, orgId: string, a: ArtifactDetail): Promise<LocalCopy> {
   const { uri, source } = await localCopy(api, orgId, a);
-  const saved = await saveToDevice(uri, safeFileName(source.name), source.mime || "application/octet-stream");
-  return saved ? "saved" : "canceled";
+  return { uri, name: safeFileName(source.name), mime: source.mime || "application/octet-stream" };
 }
 
 /** The app's logo from this server, through the system's share sheet (which saves it too): GitHub takes it by hand. */

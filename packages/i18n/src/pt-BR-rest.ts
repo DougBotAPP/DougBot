@@ -8,6 +8,7 @@ import { impactReviewPtBR } from "./impact-review";
 import type { LocaleStrings } from "./plurals";
 import { proactivityPtBR } from "./proactivity";
 import { scrollTestPtBR } from "./scroll-test";
+import { settingsFinderPtBR } from "./settings-finder";
 import { strategyCardPtBR } from "./strategy-card";
 
 export const ptBRRest = {
@@ -5011,6 +5012,16 @@ export const ptBRRest = {
     purchaseLimitExample: "Ex.: 200",
     purchaseLimitOff: "Toda compra pede",
   },
+  projectManagement: {
+    title: "Gestão de projetos",
+    help: "Desligada, ela sai do menu, os agentes param de usar e os links dos clientes param de abrir, e tudo volta quando você ligar.",
+    switch: "Clientes, peças e Portal do cliente",
+    failed: "Não deu para salvar. Tente de novo.",
+    offTitle: "A Gestão de projetos está desligada aqui",
+    offText: "Nada foi apagado. Ligue nas Configurações e tudo volta como estava.",
+    offViewer: "Quem cuida das configurações deste workspace pode ligar.",
+    openSettings: "Abrir Configurações",
+  },
   commonInstructions: {
     title: "Instruções comuns (todos os agentes)",
     shortTitle: "Instruções comuns",
@@ -5528,6 +5539,7 @@ export const ptBRRest = {
       access: "o que pode fazer sozinha",
       report: "quando posta",
       brain: "a IA",
+      agent: "o agente que faz",
     },
     someFields: "alguns campos",
     someone: "alguém",
@@ -5592,6 +5604,7 @@ export const ptBRRest = {
   },
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
   proactivity: proactivityPtBR as LocaleStrings,
+  settingsFinder: settingsFinderPtBR as LocaleStrings,
   strategyCard: strategyCardPtBR as LocaleStrings,
   devArea: devAreaPtBR as LocaleStrings,
   agenda: agendaPtBR as LocaleStrings,
@@ -17626,6 +17639,7 @@ export const ptBRRest = {
       actTakeOver: "Assuma a tarefa que se repete antes de mudar o que ela pede ou o agente dela.",
       takeOverNoAccess: "Entre na conversa da tarefa que se repete antes de assumi-la.",
       agentNotInChannel: "Adicione o agente à conversa antes.",
+      actionOnCard: "Isso é aprovado no cartão do primeiro envio, não nos ajustes da tarefa que se repete.",
       webhookPaused: "Ligue a tarefa que se repete para testar.",
       continueExtraOff:
         "A janela deste plano acabou e o trabalho longo deste agente não usa o uso extra pago do plano. Ele retoma depois que o limite renovar.",

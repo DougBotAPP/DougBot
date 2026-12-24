@@ -120,65 +120,97 @@ export function crc32(data: Uint8Array) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+/** One file of a zip: what goes before the directory, and its line in the directory. */
+function zipFile(path: string, content: string | Uint8Array, store: boolean, offset: number) {
+  const enc = new TextEncoder();
+  const name = enc.encode(path);
+  const raw = typeof content === "string" ? enc.encode(content) : content;
+  const data = store ? raw : new Uint8Array(deflateRawSync(raw));
+  const method = store ? 0 : 8;
+  const crc = crc32(raw);
+  const local = new Uint8Array(30 + name.length + data.length);
+  const lv = new DataView(local.buffer);
+  lv.setUint32(0, 0x04034b50, true);
+  lv.setUint16(4, 20, true);
+  lv.setUint16(6, 0x0800, true); // UTF-8 names
+  lv.setUint16(8, method, true);
+  lv.setUint32(14, crc, true);
+  lv.setUint32(18, data.length, true);
+  lv.setUint32(22, raw.length, true);
+  lv.setUint16(26, name.length, true);
+  local.set(name, 30);
+  local.set(data, 30 + name.length);
+  const central = new Uint8Array(46 + name.length);
+  const cv = new DataView(central.buffer);
+  cv.setUint32(0, 0x02014b50, true);
+  cv.setUint16(4, 20, true);
+  cv.setUint16(6, 20, true);
+  cv.setUint16(8, 0x0800, true);
+  cv.setUint16(10, method, true);
+  cv.setUint32(16, crc, true);
+  cv.setUint32(20, data.length, true);
+  cv.setUint32(24, raw.length, true);
+  cv.setUint16(28, name.length, true);
+  cv.setUint32(42, offset, true);
+  central.set(name, 46);
+  return { local, central };
+}
+
+/** The directory that closes a zip whose files take the first `offset` bytes. */
+function zipDirectory(centrals: Uint8Array[], offset: number) {
+  const size = centrals.reduce((n, c) => n + c.length, 0);
+  const out = new Uint8Array(size + 22);
+  let at = 0;
+  for (const c of centrals) {
+    out.set(c, at);
+    at += c.length;
+  }
+  const ev = new DataView(out.buffer, size);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, centrals.length, true);
+  ev.setUint16(10, centrals.length, true);
+  ev.setUint32(12, size, true);
+  ev.setUint32(16, offset, true);
+  return out;
+}
+
 /**
  * A zip of files (UTF-8 names; text as UTF-8 or bytes as they are), the one writer of Word, Excel and PowerPoint files
  * here. Each entry is deflated, unless `store` keeps it as it is (pictures, already compressed). No zip64: at most
  * 65,535 files and 4 GiB.
  */
 export function zip(files: [string, string | Uint8Array][], options: { store?: (path: string) => boolean } = {}) {
-  const enc = new TextEncoder();
-  const locals: Uint8Array[] = [];
+  const parts: Uint8Array[] = [];
   const centrals: Uint8Array[] = [];
   let offset = 0;
   for (const [path, content] of files) {
-    const name = enc.encode(path);
-    const raw = typeof content === "string" ? enc.encode(content) : content;
-    const stored = options.store?.(path) === true;
-    const data = stored ? raw : new Uint8Array(deflateRawSync(raw));
-    const method = stored ? 0 : 8;
-    const crc = crc32(raw);
-    const local = new Uint8Array(30 + name.length + data.length);
-    const lv = new DataView(local.buffer);
-    lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true);
-    lv.setUint16(6, 0x0800, true); // UTF-8 names
-    lv.setUint16(8, method, true);
-    lv.setUint32(14, crc, true);
-    lv.setUint32(18, data.length, true);
-    lv.setUint32(22, raw.length, true);
-    lv.setUint16(26, name.length, true);
-    local.set(name, 30);
-    local.set(data, 30 + name.length);
-    const central = new Uint8Array(46 + name.length);
-    const cv = new DataView(central.buffer);
-    cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 20, true);
-    cv.setUint16(6, 20, true);
-    cv.setUint16(8, 0x0800, true);
-    cv.setUint16(10, method, true);
-    cv.setUint32(16, crc, true);
-    cv.setUint32(20, data.length, true);
-    cv.setUint32(24, raw.length, true);
-    cv.setUint16(28, name.length, true);
-    cv.setUint32(42, offset, true);
-    central.set(name, 46);
-    locals.push(local);
+    const { local, central } = zipFile(path, content, options.store?.(path) === true, offset);
+    parts.push(local);
     centrals.push(central);
     offset += local.length;
   }
-  const size = centrals.reduce((n, c) => n + c.length, 0);
-  const end = new Uint8Array(22);
-  const ev = new DataView(end.buffer);
-  ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(8, centrals.length, true);
-  ev.setUint16(10, centrals.length, true);
-  ev.setUint32(12, size, true);
-  ev.setUint32(16, offset, true);
-  const out = new Uint8Array(offset + size + 22);
+  parts.push(zipDirectory(centrals, offset));
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
-  for (const part of [...locals, ...centrals, end]) {
+  for (const part of parts) {
     out.set(part, at);
     at += part.length;
   }
   return out;
+}
+
+/**
+ * The same zip written as its files arrive, each kept as it is: whoever downloads it gets the first file while the
+ * next is still being read. A phone gives up on an answer that says nothing for ten seconds.
+ */
+export async function* zipAsRead(files: AsyncIterable<[string, Uint8Array]>): AsyncGenerator<Uint8Array> {
+  const centrals: Uint8Array[] = [];
+  let offset = 0;
+  for await (const [path, content] of files) {
+    const { local, central } = zipFile(path, content, true, offset);
+    centrals.push(central);
+    offset += local.length;
+    yield local;
+  }
+  yield zipDirectory(centrals, offset);
 }

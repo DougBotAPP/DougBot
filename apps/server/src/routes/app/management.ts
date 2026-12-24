@@ -56,6 +56,8 @@ import {
   pickerModels,
   publishWorkspaceMode,
   queueInvitationEmail,
+  RAIL_LOOKS,
+  RAIL_SIDES,
   requirePermission,
   resendInvitation,
   retryRun,
@@ -256,6 +258,10 @@ const Settings = z
     }),
     hiddenTools: z.array(z.string()).openapi({
       description: "The sidebar's tools an admin took out of this workspace for everyone; empty: all of them.",
+    }),
+    projectManagement: z.boolean().openapi({
+      description:
+        "Gestão de projetos: the clients, the board, and the client's Portal. On by default; off, nobody and no agent has it here and nothing is deleted.",
     }),
     approvalsLevel: ApprovalsLevel.openapi({
       description:
@@ -743,6 +749,10 @@ export function managementRoutes(deps: AppDeps) {
               .max(WORKSPACE_TOOLS.length)
               .optional()
               .openapi({ description: "The sidebar's tools to take out of the workspace for everyone." }),
+            projectManagement: z
+              .boolean()
+              .optional()
+              .openapi({ description: "Gestão de projetos and the clients' Portal on (default) or off." }),
           }),
         ),
       },
@@ -760,7 +770,8 @@ export function managementRoutes(deps: AppDeps) {
       });
       // Every member's apps reshape at once (ADR 0159): the mode is in `GET /me`, which they read again.
       // Taking tools out of the sidebar reshapes it the same way: `hiddenTools` is in `GET /me` too.
-      if (input.mode !== undefined || input.hiddenTools !== undefined)
+      // So does turning Gestão off or on (docs/adr/doug-0228-project-management-switch.md).
+      if (input.mode !== undefined || input.hiddenTools !== undefined || input.projectManagement !== undefined)
         await publishWorkspaceMode(adapters.pubsub, orgId, settings.mode);
       const seesCost = await canViewCost(db, actor, orgId);
       // Only who configures the workspace gets here (`updateOrgSettings`).
@@ -1223,6 +1234,18 @@ export function managementRoutes(deps: AppDeps) {
           description:
             "Your pinned conversations in your own order, whatever their kind: `a:<agent id>`, `p:<user id>` or `c:<channel id>`, only of what `pins` holds. One with no place here stands before the others, agents then people then groups. Left out, what you saved stays.",
         }),
+      railLook: z.enum(RAIL_LOOKS).optional().openapi({
+        description:
+          "The rail of pages as icons alone, or each with its name under it and how many wait in it. Left out, what you saved stays.",
+      }),
+      railSide: z.enum(RAIL_SIDES).optional().openapi({
+        description:
+          "Where the rail of pages stands: right of the page, or at the window's left edge, before the conversations. Left out, what you saved stays.",
+      }),
+      whatsapp: z.boolean().optional().openapi({
+        description:
+          "Each WhatsApp number you are on as a part of your conversations, its unread ones among the unread. Left out, what you saved stays.",
+      }),
     })
     .openapi("SidebarView");
 

@@ -11,6 +11,7 @@ import {
   listRoutineRuns,
   listRoutines,
   NotFoundError,
+  openPersonAgentDm,
   runRoutineNow,
   updateRoutine,
   ValidationError,
@@ -104,9 +105,67 @@ describe("editing routines", () => {
     await expect(updateRoutine(deps(), bia.id, f.org.id, routine.id, { agentId: other.id })).rejects.toBeInstanceOf(
       ForbiddenError,
     );
-    // The admin may, if the new agent is in the target channel.
-    await expect(updateRoutine(deps(), f.owner.id, f.org.id, routine.id, { agentId: other.id })).rejects.toBeInstanceOf(
-      ValidationError,
+    // The admin may.
+    expect((await updateRoutine(deps(), f.owner.id, f.org.id, routine.id, { agentId: other.id })).agentId).toBe(
+      other.id,
+    );
+  });
+
+  test("moved to another agent, it keeps reporting where it does: the agent joins the channel, or the DM follows", async () => {
+    f = await setup();
+    const other = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Ops", handle: "ops" },
+      { model: "claude-sonnet-5-5" },
+    );
+    const inGeneral = async () =>
+      f.db
+        .select({ id: schema.channelMembers.id })
+        .from(schema.channelMembers)
+        .where(and(eq(schema.channelMembers.channelId, f.general.id), eq(schema.channelMembers.agentId, other.id)));
+    const routine = await daily();
+    // Something else wrong with the change: nobody joins anything.
+    await expect(
+      updateRoutine(deps(), f.owner.id, f.org.id, routine.id, { agentId: other.id, cooldownMinutes: 30 }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(await inGeneral()).toEqual([]);
+    const moved = await updateRoutine(deps(), f.owner.id, f.org.id, routine.id, { agentId: other.id });
+    expect(moved).toMatchObject({ agentId: other.id, target: { type: "channel", channelId: f.general.id } });
+    expect(await inGeneral()).toHaveLength(1);
+
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const inDm = await createRoutine(deps(), f.owner.id, f.org.id, {
+      name: "Na conversa",
+      agentId: f.agent.id,
+      prompt: "Resuma o dia.",
+      target: { type: "conversation", channelId: dm.id, threadId: null },
+      trigger: { type: "schedule", phrase: "todo dia às 9h", timezone: "UTC" },
+    });
+    const followed = await updateRoutine(deps(), f.owner.id, f.org.id, inDm.id, { agentId: other.id });
+    const theirs = await openPersonAgentDm(f.db, f.org.id, f.owner.id, other.id);
+    expect(followed.target).toMatchObject({ type: "conversation", channelId: theirs.id });
+  });
+
+  test("who may not put the agent in the channel can't move the routine into it either", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const routine = await daily();
+    const other = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Ops", handle: "ops" },
+      { model: "claude-sonnet-5-5" },
+    );
+    await f.db.update(schema.agents).set({ ownerUserId: bia.id }).where(eq(schema.agents.orgId, f.org.id));
+    await f.db
+      .delete(schema.channelMembers)
+      .where(and(eq(schema.channelMembers.channelId, f.general.id), eq(schema.channelMembers.userId, bia.id)));
+    await f.db.update(schema.channels).set({ visibility: "private" }).where(eq(schema.channels.id, f.general.id));
+    await expect(updateRoutine(deps(), bia.id, f.org.id, routine.id, { agentId: other.id })).rejects.toBeInstanceOf(
+      ForbiddenError,
     );
   });
 
