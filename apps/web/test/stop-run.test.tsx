@@ -389,7 +389,7 @@ describe("one Stop per run: the line never duplicates the composer's (doug-0226 
       longWork,
     }) as Message;
 
-  test("same run in the thread panel: its composer Stop is the only one, the channel strip hides its duplicate", async () => {
+  test("same run in the thread panel: its work-strip Stop is the only one, the channel strip hides its duplicate", async () => {
     const state = seedState();
     const org = state.me?.organizations[0];
     if (org) org.showActivity = false;
@@ -405,16 +405,113 @@ describe("one Stop per run: the line never duplicates the composer's (doug-0226 
       startedAt: new Date(Date.now() - 5000).toISOString(),
     });
     await settle(5);
-    const strip = document.querySelector(".active-work-strip") as HTMLElement;
-    expect(strip).toBeTruthy();
-    expect(strip.querySelector(".stop-run")).toBeNull();
+    const panelStrip = document.querySelector(".thread-panel .active-work-strip") as HTMLElement;
+    expect(panelStrip).toBeTruthy();
+    const channelStrip = document.querySelector("main .active-work-strip") as HTMLElement;
+    expect(channelStrip).toBeTruthy();
+    expect(channelStrip.querySelector(".stop-run")).toBeNull();
     const stops = document.querySelectorAll(".ac-composer__stop, .stop-run");
     expect(stops).toHaveLength(1);
-    const composerStop = document.querySelector(".ac-composer__stop") as HTMLButtonElement;
-    expect(composerStop.getAttribute("aria-label")).toBe("Parar a Ada");
-    await act(async () => fireEvent.click(composerStop));
+    const workStop = panelStrip.querySelector(".stop-run") as HTMLButtonElement;
+    expect(workStop.getAttribute("aria-label")).toBe("Parar trabalho: Pesquisa QA Stop");
+    await act(async () => fireEvent.click(workStop));
     await settle(2);
     expect(state.calls.filter((c) => c.method === "agents.cancelRun").map((c) => c.args[1])).toEqual(["r1"]);
+  });
+
+  test("work born in the channel (home thread null), opened by its anchor: one Stop inside the panel and none repeated in the channel", async () => {
+    const state = seedState();
+    state.me!.organizations[0]!.showActivity = false;
+    state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
+    state.messages.push(anchorMessage(backgroundWork("r1")));
+    await openWithState(state, `/org/${ORG_ID}/c/${ENG_ID}?thread=anchor`);
+    await settle(5);
+    const panel = document.querySelector(".thread-panel") as HTMLElement;
+    expect(panel).toBeTruthy();
+    const panelStops = panel.querySelectorAll(".stop-run");
+    expect(panelStops).toHaveLength(1);
+    expect(document.querySelectorAll(".stop-run")).toHaveLength(1);
+    expect(panel.querySelector(".active-work-strip")?.textContent).toContain("Pesquisa QA Stop");
+    await act(async () => fireEvent.click(panelStops[0] as HTMLElement));
+    await settle(2);
+    expect(cancels(state).map((c) => c.args[1])).toEqual(["r1"]);
+  });
+
+  test("closing the panel returns the channel Stop, one for the work", async () => {
+    const state = seedState();
+    state.me!.organizations[0]!.showActivity = false;
+    state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
+    state.messages.push(anchorMessage(backgroundWork("r1")));
+    await openWithState(state, `/org/${ORG_ID}/c/${ENG_ID}?thread=anchor`);
+    await settle(5);
+    expect(document.querySelectorAll(".stop-run")).toHaveLength(1);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Fechar a thread" })));
+    await settle(5);
+    expect(document.querySelector(".thread-panel")).toBeNull();
+    const stops = document.querySelectorAll(".stop-run");
+    expect(stops).toHaveLength(1);
+    expect(document.querySelector("main .active-work-strip .stop-run")).toBeTruthy();
+  });
+
+  test("technical view keeps one Stop per work: the panel's strip owns it and the channel keeps no duplicate", async () => {
+    const state = seedState();
+    state.me!.organizations[0]!.showActivity = true;
+    state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
+    state.messages.push(anchorMessage(backgroundWork("r1")));
+    await openWithState(state, `/org/${ORG_ID}/c/${ENG_ID}?thread=anchor`);
+    await settle(5);
+    const panel = document.querySelector(".thread-panel") as HTMLElement;
+    expect(panel.querySelectorAll(".stop-run")).toHaveLength(1);
+    expect(document.querySelectorAll(".stop-run")).toHaveLength(1);
+  });
+
+  test("an unrelated side conversation does not show the work and the channel keeps its own Stop", async () => {
+    const state = seedState();
+    state.me!.organizations[0]!.showActivity = false;
+    state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
+    state.messages.push(
+      {
+        id: "other",
+        channelId: ENG_ID,
+        threadId: null,
+        author: { type: "person", id: "u-joao" },
+        body: "Assunto separado",
+        mentionedAgentIds: [],
+        agentRunId: null,
+        createdAt: new Date().toISOString(),
+      } as Message,
+      anchorMessage(backgroundWork("r1")),
+    );
+    await openWithState(state, `/org/${ORG_ID}/c/${ENG_ID}?thread=other`);
+    await settle(5);
+    const panel = document.querySelector(".thread-panel") as HTMLElement;
+    expect(panel.querySelectorAll(".stop-run")).toHaveLength(0);
+    const channelStops = document.querySelectorAll(
+      "main .stop-run, .shell__main .stop-run:not(.thread-panel .stop-run)",
+    );
+    expect(channelStops.length).toBeGreaterThanOrEqual(1);
+  });
+
+  test("archived panel cannot stop: the channel keeps its Stop instead of losing it", async () => {
+    const state = seedState();
+    state.me!.organizations[0]!.showActivity = false;
+    state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
+    state.messages.push(anchorMessage(backgroundWork("r1")));
+    const api = createFakeApi(state);
+    const getThread = api.threads.get.bind(api.threads);
+    api.threads.get = async (orgId, threadId) => ({
+      ...(await getThread(orgId, threadId)),
+      state: "archived" as const,
+      archivedAt: new Date().toISOString(),
+    });
+    const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}?thread=anchor`, { api });
+    await settle(5);
+    const socket = r.sockets.last();
+    await act(async () => socket.open());
+    await settle(2);
+    const panel = document.querySelector(".thread-panel") as HTMLElement;
+    expect(panel.querySelectorAll(".stop-run")).toHaveLength(0);
+    expect(document.querySelectorAll(".stop-run")).toHaveLength(1);
   });
 
   test("two different runs in channel strip and thread panel: both Stops stay and each cancels its own run", async () => {

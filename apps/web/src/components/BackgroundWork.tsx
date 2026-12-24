@@ -45,7 +45,7 @@ import { TaskStepsBlock } from "@/components/ToolCalls";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { useExpired } from "./RequestCard";
-import { ComposerStopContext, StopControl } from "./StopRun";
+import { ComposerStopContext, StopControl, WorkStopAllowedContext, WorkStripStopContext } from "./StopRun";
 
 export { SeenMessagesContext };
 
@@ -205,6 +205,8 @@ function AnchorWorkLine({
     );
   const { t, stop, ctx } = useWorkActions(work, hasUpdateReplies);
   const composerStopsRunIds = useContext(ComposerStopContext);
+  const stripStopsRunIds = useContext(WorkStripStopContext);
+  const workStopsAllowed = useContext(WorkStopAllowedContext);
   const openTask = useOpenTask(work);
   const view = workChatLine(t, work, ctx);
   const over = workIsOver(work);
@@ -248,15 +250,18 @@ function AnchorWorkLine({
               {t("threads.line.replies", { count: replyCount })}
             </button>
           )}
-          {view.stop && !composerStopsRunIds.includes(view.stop.runId) && (
-            <StopControl
-              stopping={stop.isPending}
-              label={t("run.stopAgent", agentGrammar(ctx.agentName))}
-              stoppingLabel={t("run.stopping")}
-              onStop={() => stop.mutate(view.stop?.runId as string)}
-              place="work-line"
-            />
-          )}
+          {workStopsAllowed &&
+            view.stop &&
+            !composerStopsRunIds.includes(view.stop.runId) &&
+            !stripStopsRunIds.includes(view.stop.runId) && (
+              <StopControl
+                stopping={stop.isPending}
+                label={t("run.stopAgent", agentGrammar(ctx.agentName))}
+                stoppingLabel={t("run.stopping")}
+                onStop={() => stop.mutate(view.stop?.runId as string)}
+                place="work-line"
+              />
+            )}
           {view.result && (
             <button
               type="button"
@@ -340,6 +345,7 @@ function ActiveWorkStripRow({
   const actions = useWorkActions(work);
   const { t, stop, ctx } = actions;
   const composerStopsRunIds = useContext(ComposerStopContext);
+  const workStopsAllowed = useContext(WorkStopAllowedContext);
   const openTask = useOpenTask(work);
   if (ctx.calm) {
     return (
@@ -380,7 +386,7 @@ function ActiveWorkStripRow({
             {view.task.label}
           </button>
         )}
-        {view.stop && !composerStopsRunIds.includes(view.stop.runId) && (
+        {workStopsAllowed && view.stop && !composerStopsRunIds.includes(view.stop.runId) && (
           <StopControl
             stopping={stop.isPending}
             label={t("run.stopAgent", agentGrammar(ctx.agentName))}
@@ -415,6 +421,7 @@ function CompactWorkRow({
   children: React.ReactNode;
 }) {
   const { t, stop, ctx, org, agent } = actions;
+  const workStopsAllowed = useContext(WorkStopAllowedContext);
   const [open, setOpen] = useState(false);
   const view = compactWork(t, work, ctx);
   const running = workKeepsBusy(work);
@@ -454,7 +461,7 @@ function CompactWorkRow({
         </button>
       </Tip>
       {children}
-      {stopId && !composerStopsRunIds.includes(stopId) && (
+      {workStopsAllowed && stopId && !composerStopsRunIds.includes(stopId) && (
         <StopControl
           stopping={stop.isPending}
           label={`${t("taskManager.actions.stopTask")}: ${view.title}`}

@@ -23,6 +23,12 @@ export const isStoppable = (r: LiveRun) =>
 /** The runs whose stop the conversation's composer already shows (none when no composer has a stop here). */
 export const ComposerStopContext = createContext<readonly string[]>([]);
 
+/** Whether this conversation shows a long work's own Stop (false in an archived or read-only panel thread). */
+export const WorkStopAllowedContext = createContext(true);
+
+/** Work run ids whose Stop the conversation's active work strip already shows (the anchor line hides its duplicate). */
+export const WorkStripStopContext = createContext<readonly string[]>([]);
+
 /** What decides who may stop (or continue) a run: its agent and the message that started it. */
 type RunOwner = Pick<LiveRun, "agentId" | "channelId"> & {
   threadId?: string | null;

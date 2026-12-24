@@ -19,6 +19,7 @@ import type {
   ScreenKind,
   SecretRequest,
   ThreadInfo,
+  WorkView,
 } from "@dougbot/client";
 import {
   ApiError,
@@ -116,7 +117,7 @@ import { answerCardsOf, answerSourcesOf } from "@dougbot/client/lib/answers";
 import { looksLikeApiKey } from "@dougbot/client/lib/api-key-text";
 import { approvalCardItems, asOfNow, cardDeadline } from "@dougbot/client/lib/approval-card";
 import { artifactRefs } from "@dougbot/client/lib/artifacts";
-import { canTalk, seesDetails, unavailableNotice } from "@dougbot/client/lib/audience";
+import { canTalk, managesAgent, seesDetails, unavailableNotice } from "@dougbot/client/lib/audience";
 import { viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
 import { accessInput, accessOf, accessValid, type ChannelAccess } from "@dougbot/client/lib/channel-access";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
@@ -470,7 +471,15 @@ import { AlertRefLine } from "@/components/RoutineAlertCard";
 import { SidePanel } from "@/components/SidePanel";
 import { ActivitySky, ChannelWelcome, chartColorOf, colorOf } from "@/components/Sky";
 import type { SlashEphemeralState } from "@/components/SlashCommandCard";
-import { ComposerStopContext, isStoppable, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
+import {
+  ComposerStopContext,
+  isStoppable,
+  useContinueRun,
+  useStopRun,
+  useWasContinued,
+  WorkStopAllowedContext,
+  WorkStripStopContext,
+} from "@/components/StopRun";
 import { StrategyCards } from "@/components/StrategyCards";
 import { SeenMessagesContext } from "@/components/seen-messages-context";
 import { ToLatest } from "@/components/ToLatest";
@@ -1227,6 +1236,14 @@ function ChannelView({
   const [panel, setPanel] = useThreadPanel(!thread);
   const openPanelId = panel?.id;
   const panelInfo = useThreadInfo(org.id, openPanelId);
+  // A work born in the channel lives in its anchor's thread: opening that thread in the panel shows the work, with
+  // its own Stop. Read the panel's thread messages here too so the channel's covered Stop hides when the panel shows
+  // the same run's Stop, without hiding it when the panel cannot stop it (archived, read-only).
+  const panelMessages = useThreadMessages(org.id, openPanelId && readable ? channel.id : undefined, openPanelId ?? "");
+  const workMayStop = (w: Pick<WorkView, "agentId" | "requestedByUserId">) => {
+    const agent = dir.agentById.get(w.agentId);
+    return managesAgent(agent) || agent?.ownerUserId === me.user.id || w.requestedByUserId === me.user.id;
+  };
   // The panel is another mounted conversation: its composer can show a Stop for a run of the thread while this
   // channel's strip still lists the same run as background work. Include the run the panel composer stops in the
   // context read by the strips/work lines, so one run never gets two Stops across the channel and its panel.
@@ -1251,7 +1268,14 @@ function ChannelView({
       !org.deletion &&
       channel.can?.post !== false,
   );
+  const panelWorks = useMemo(
+    () => (openPanelId ? conversationWorks(panelMessages.data ?? [], openPanelId).active : []),
+    [openPanelId, panelMessages.data],
+  );
   const panelStopRunId = panelPageOpen ? panelStopTarget?.runId : undefined;
+  const panelWorkStopRunIds = panelPageOpen
+    ? panelWorks.flatMap((w) => (w.runId && workMayStop(w) ? [w.runId] : []))
+    : [];
   // "Responder" in a thread view: the next message from here answers this one (`meta.replyTo`).
   const [quote, setQuote] = useState<MessageType | null>(null);
   // Before the panel's Esc, whose close the bar holds back (`data-esc-layer`): spent here, it sees it taken.
@@ -2542,6 +2566,10 @@ function ChannelView({
     () => (thread ? background.active : conversationWorks(channelList?.visible ?? [], null).active),
     [thread, background, channelList?.visible],
   );
+  // Archived or read-only thread: the panel shows its works but cannot stop them; the channel keeps its Stop.
+  const workStopsAllowed = !thread || (thread.state !== "archived" && !org.deletion && channel.can?.post !== false);
+  // In a thread's conversation the active work strip owns the work's Stop; the line under the anchor hides its copy.
+  const stripStopRunIds = thread ? activeLongWorks.flatMap((w) => (w.runId && workMayStop(w) ? [w.runId] : [])) : [];
   // Safety net for background works left showing after a missed WebSocket event while the tab stayed visible:
   // reconcile against `/active-runs` once a minute while any active work strip is mounted (zero traffic when none).
   const activeWorkKey = activeLongWorks.map((w) => `${w.id}:${w.runId ?? ""}`).join(",");
@@ -4863,9 +4891,15 @@ function ChannelView({
     </SecondaryReadyContext.Provider>
   );
   const composerStopRunIds = [
-    ...new Set([composerStopRunId, panelStopRunId].filter((id): id is string => Boolean(id))),
+    ...new Set([composerStopRunId, panelStopRunId, ...panelWorkStopRunIds].filter((id): id is string => Boolean(id))),
   ];
-  return <ComposerStopContext.Provider value={composerStopRunIds}>{viewTree}</ComposerStopContext.Provider>;
+  return (
+    <WorkStopAllowedContext.Provider value={workStopsAllowed}>
+      <WorkStripStopContext.Provider value={stripStopRunIds}>
+        <ComposerStopContext.Provider value={composerStopRunIds}>{viewTree}</ComposerStopContext.Provider>
+      </WorkStripStopContext.Provider>
+    </WorkStopAllowedContext.Provider>
+  );
 }
 
 /** Rows right after a thread marker or a closed thread's line keep their own header. */
