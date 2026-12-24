@@ -2,31 +2,27 @@ import { type ArtifactDetail, scrollTestMediaOf, useApi } from "@dougbot/client"
 import { relativeDay } from "@dougbot/client/lib/format";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Platform } from "react-native";
+import { Linking } from "react-native";
 import { useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chooseAction } from "../settings/parts";
 import { useOrgId, useWhen } from "../shared/hooks";
 import { whenKind } from "../shared/logic";
 import { successHaptic } from "../shared/parts";
+import { useDownloadFailed, useKeepOnPhone } from "./saving";
 import { downloadFile, openInDrive, saveToPhotos, shareFile } from "./source";
 
 /** Baixar with its toasts, for a file on screen or one a list only names (`get` brings it first). */
 export function useDownload() {
-  const { t } = useTranslation();
   const api = useApi();
   const orgId = useOrgId();
-  const toast = useToast();
-  return async (get: () => Promise<ArtifactDetail>): Promise<void> => {
+  const keep = useKeepOnPhone();
+  const failed = useDownloadFailed();
+  return async (get: () => Promise<ArtifactDetail>, onSheet?: () => void): Promise<void> => {
     try {
-      if ((await downloadFile(api, orgId, await get())) !== "saved") return;
-      successHaptic();
-      toast({
-        title: t(Platform.OS === "android" ? "mobile.files.downloadedAndroid" : "mobile.files.downloaded"),
-        icon: "download",
-      });
-    } catch {
-      toast({ title: t("mobile.files.downloadFailed"), icon: "x" });
+      await keep(await downloadFile(api, orgId, await get()), onSheet);
+    } catch (error) {
+      failed(error);
     }
   };
 }
@@ -59,7 +55,10 @@ export function useFileActions(detail: ArtifactDetail | undefined) {
   const download = async () => {
     if (!detail || busy) return;
     setBusy("download");
-    await save(() => Promise.resolve(detail));
+    await save(
+      () => Promise.resolve(detail),
+      () => setBusy(null),
+    );
     setBusy(null);
   };
 

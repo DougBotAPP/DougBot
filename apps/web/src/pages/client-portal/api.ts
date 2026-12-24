@@ -103,8 +103,7 @@ export function portalActions(token: string, refresh: () => Promise<void>): Port
     mark: (id, input) => then(call(`${post(id)}/marks`, { method: "POST", body: markForm(input) })),
     unmark: (noteId) => then(call(`${base}/marks/${encodeURIComponent(noteId)}`, { method: "DELETE" })),
     send: (id) => then(call(`${post(id)}/send`, json({ by: by() }))),
-    request: (id, input) =>
-      then(call(`${post(id)}/request`, { method: "POST", body: markForm({ ...input, voice: null }) })),
+    request: (id, input) => then(call(`${post(id)}/request`, { method: "POST", body: markForm(input) })),
     approve: (id, version) => then(call(`${post(id)}/approve`, json({ version, by: by() }))),
     readNotices: (ids) => then(call(`${base}/notices/read`, json(ids === "all" ? { all: true } : { ids }))),
   };
