@@ -9,7 +9,14 @@ import { organizations } from "./tenancy";
  */
 export interface CliSessionDelivered {
   system: string;
+  /**
+   * The sections that are a person's or a conversation's own: read at the start of the conversation, never in `system`,
+   * so every session of the agent opens on the same text and reads it from the provider's cache.
+   */
+  opening?: string;
   sections: Record<string, string>;
+  /** The numbered context updates sent since the system text, and the sections (heading, then hash) each one gave. */
+  updates?: { count: number; sections: Record<string, Record<string, number>> };
   /** Once a task has opened the full native toolbox, never restart it for a follow-up question. */
   readAnswer?: true;
 }

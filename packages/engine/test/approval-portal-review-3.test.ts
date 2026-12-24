@@ -5,7 +5,7 @@ import {
   createMemoryBlobStore,
   StorageError,
 } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, countQueries, eq, schema } from "@dougbot/db";
 import {
   announcePortalPost,
   createEmbeddedApprovalPortal,
@@ -334,5 +334,114 @@ describe("a store that refuses the part answers 416 (review 4, item 4)", () => {
     );
     expect(error.code).toBe("range_not_satisfiable");
     expect(error.status).toBe(416);
+  });
+});
+
+describe("notice delivery across competing jobs", () => {
+  for (const change of ["nothing", "new post", "new version"] as const) {
+    test(`713675c7bd 97335cab13: two deliveries of a partial retry after ${change} reach only the owed contact and versions`, async () => {
+      const client = "padaria-aurora";
+      await makeClient(client, "Padaria Aurora", [
+        { name: "Ana", email: "ana@example.com", whatsapp: "5511999990001" },
+        { name: "Bia", whatsapp: "5511999990002" },
+      ]);
+      const number = await connectedNumber("DOUG", [f.owner.id]);
+      await setPortalNoticeNumber(f.db, f.org.id, number.id, { userId: f.owner.id, manages: true });
+      const gateway = createFakeWhatsAppGateway();
+      const handler = createJobHandlers({
+        ...f.jobDeps,
+        portalNotify: {
+          ...deps(),
+          email,
+          whatsapp: { gateway, keyWrappers: [f.keyWrapper], pubsub: f.pubsub, hookBase: PUBLIC_URL },
+        },
+      })[PORTAL_NOTIFY_JOB];
+      const upload = (title: string) => portal.upload(`${title}.mp4`, new Uint8Array([1]));
+      const post = async (title: string) =>
+        (await portal.send({ client, type: "reel", files: [await upload(title)], title })).item as string;
+      const first = await post("Um");
+      const second = await post("Dois");
+      const initial = (await jobs()).find((j) => j.payload.postId === first);
+      if (!handler || !initial) throw new Error("Missing notice");
+      gateway.failNext = "offline";
+      await handler(initial, { finalAttempt: false });
+      const retry = (await jobs()).find((j) => Array.isArray(j.payload.contacts));
+      if (!retry) throw new Error("Missing partial retry");
+      const notices = async () =>
+        f.db.select().from(schema.portalNotices).where(eq(schema.portalNotices.orgId, f.org.id));
+      const before = await notices();
+      expect(before).toHaveLength(4);
+      if (change === "new post") await post("Três");
+      if (change === "new version")
+        await portal.newVersion(client, first, { files: [await upload("Outra")], replace: true });
+      const deliver = () => handler(retry, { finalAttempt: false });
+      await Promise.all([deliver(), deliver()]);
+      await deliver();
+      const added = (await notices()).filter((r) => !before.some((b) => b.id === r.id));
+      const expected = change === "new version" ? [second] : [first, second];
+      expect(added.map((r) => r.postId).sort()).toEqual(expected.sort());
+      for (const row of added) {
+        expect(row.channel).toBe("whatsapp");
+        expect(row.version).toBe(1);
+        expect(retry.payload.contacts).toEqual([row.contactId]);
+      }
+      expect(gateway.calls.filter((call) => call.op === "send")).toHaveLength(2);
+      const emails = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "email.send"));
+      expect(emails).toHaveLength(1);
+    });
+  }
+
+  test("7d5c13bc2a 97335cab13: checking and recording an hour of posts costs the same SQL trips as one post", async () => {
+    const client = "padaria-aurora";
+    await makeClient(client, "Padaria Aurora", [{ name: "Ana", email: "ana@example.com" }]);
+    const costs = [];
+    for (const n of [1, 3, 12]) {
+      let id = "";
+      for (let i = 0; i < n; i++) {
+        const upload = await portal.upload(`post-${n}-${i}.mp4`, new Uint8Array([1]));
+        id = (await portal.send({ client, type: "reel", files: [upload], title: `Post ${n}.${i}` })).item as string;
+      }
+      const now = () => new Date(2026, 11, 21, n, 0, 0);
+      const { queries, result } = await countQueries(() =>
+        announcePortalPost({ ...deps(), email, now }, f.org.id, id, 1, client),
+      );
+      expect(result.sent).toBe(1);
+      costs.push(queries);
+    }
+    const notices = await f.db.select().from(schema.portalNotices).where(eq(schema.portalNotices.orgId, f.org.id));
+    expect(new Set(notices.map((r) => r.postId)).size).toBe(16);
+    expect(notices).toHaveLength(16);
+    expect(new Set(costs).size).toBe(1);
+  });
+});
+
+test("713675c7bd: a backlog after a hold still fits one email job and every version receives a receipt", async () => {
+  const client = "padaria-aurora";
+  const orgId = f.org.id;
+  await makeClient(client, "Padaria Aurora", [{ name: "Ana", email: "ana@example.com" }]);
+  const posts = await f.db
+    .insert(schema.portalPosts)
+    .values(
+      Array.from({ length: 256 }, (_, i) => ({
+        orgId,
+        client,
+        status: "sent" as const,
+        title: `Post ${i}`,
+        version: 1 + (i % 4),
+      })),
+    )
+    .returning();
+  const first = posts[0];
+  if (!first) throw new Error("Missing posts");
+  const out = await announcePortalPost({ ...deps(), email }, orgId, first.id, first.version, client);
+  expect(out.sent).toBe(1);
+  const receipts = await f.db.select().from(schema.portalNotices).where(eq(schema.portalNotices.orgId, orgId));
+  expect(receipts.map((r) => `${r.postId}:${r.version}`).sort()).toEqual(
+    posts.map((p) => `${p.id}:${p.version}`).sort(),
+  );
+  const emails = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "email.send"));
+  expect(emails).toHaveLength(1);
+  expect(emails[0]?.payload.template).toMatchObject({
+    posts: expect.arrayContaining(posts.map(({ title, version }) => ({ title, version }))),
   });
 });

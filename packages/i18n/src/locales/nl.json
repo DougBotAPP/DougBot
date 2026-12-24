@@ -2138,60 +2138,6 @@
       "confirm": "Goedkeuren",
       "done": "“{{title}}” goedgekeurd namens de klant."
     },
-    "policy": {
-      "label": "Klantportaal",
-      "optional": "Optioneel (vrij verplaatsen)",
-      "required": "Verplicht (alleen via Portaal)",
-      "optionalShort": "Optioneel",
-      "requiredShort": "Verplicht",
-      "optionalHint": "Kaarten kunnen door alle fasen bewegen, externe goedkeuringen vastleggen en handmatig als geleverd worden gemarkeerd.",
-      "requiredHint": "Kaarten zonder portaalpost blijven in productie tot ze naar het goedkeuringsportaal worden gestuurd.",
-      "saved": "Instelling voor klantportaal bijgewerkt.",
-      "requiredError": "Deze klant vereist verzending via het goedkeuringsportaal voordat kaarten verder kunnen na productie. Stuur via het Portaal of zet de klantinstelling op optioneel.",
-      "gatedHint": "Portaal verplicht voor deze klant. Stuur via het Portaal of wijzig de klantinstelling om handmatig te verplaatsen."
-    },
-    "externalApproval": {
-      "action": "Externe goedkeuring vastleggen",
-      "title": "Externe goedkeuring vastleggen",
-      "text": "Leg een goedkeuring vast die buiten het portaal is gegeven en verplaats de kaart naar Goedgekeurd.",
-      "channel": "Goedkeuringskanaal",
-      "channelOptional": "Goedkeuringskanaal (optioneel)",
-      "channelNone": "Niet opgegeven",
-      "channels": {
-        "whatsapp": "WhatsApp",
-        "email": "E-mail",
-        "in_person": "Persoonlijk",
-        "phone": "Telefoon",
-        "other": "Anders"
-      },
-      "note": "Notitie (optioneel)",
-      "notePlaceholder": "Goedgekeurd door de klant via WhatsApp na het bekijken van het ontwerp",
-      "confirm": "Goedkeuring opslaan",
-      "done": "Externe goedkeuring opgeslagen voor “{{title}}”.",
-      "badge": "Goedgekeurd via {{channel}}",
-      "approvedManually": "Handmatig goedgekeurd"
-    },
-    "manualStage": {
-      "moveHeading": "Verplaats naar fase",
-      "markDelivered": "Markeer als geleverd",
-      "deliveredBadge": "Handmatig geleverd",
-      "deliveredDone": "“{{title}}” gemarkeerd als geleverd.",
-      "movedDone": "“{{title}}” verplaatst naar {{column}}.",
-      "deliveredBy": "Geleverd door {{name}}",
-      "approvedBy": "Goedgekeurd door {{name}}",
-      "postedTitle": "Geplaatst en geleverd"
-    },
-    "cardHistory": {
-      "title": "Verplaatsingsgeschiedenis",
-      "empty": "Nog geen fasewijzigingen vastgelegd.",
-      "stageChanged": "Verplaatst van {{from}} naar {{to}}",
-      "stageSet": "Verplaatst naar {{to}}",
-      "externalApproved": "Externe goedkeuring vastgelegd",
-      "externalApprovedVia": "Externe goedkeuring vastgelegd via {{channel}}",
-      "delivered": "Gemarkeerd als geleverd",
-      "sentToPortal": "Verzonden naar het klantportaal",
-      "by": "door {{name}}"
-    },
     "form": {
       "client": "Klant",
       "title": "Titel",
@@ -2431,6 +2377,60 @@
       "more": "Meer tonen",
       "add_one": "{{count}} bestand toevoegen",
       "add_other": "{{count}} bestanden toevoegen"
+    },
+    "policy": {
+      "label": "Klantportaal",
+      "optional": "Optioneel (vrij verplaatsen)",
+      "required": "Verplicht (alleen via Portaal)",
+      "optionalShort": "Optioneel",
+      "requiredShort": "Verplicht",
+      "optionalHint": "Kaarten kunnen door alle fasen bewegen, externe goedkeuringen vastleggen en handmatig als geleverd worden gemarkeerd.",
+      "requiredHint": "Kaarten zonder portaalpost blijven in productie tot ze naar het goedkeuringsportaal worden gestuurd.",
+      "saved": "Instelling voor klantportaal bijgewerkt.",
+      "requiredError": "Deze klant vereist verzending via het goedkeuringsportaal voordat kaarten verder kunnen na productie. Stuur via het Portaal of zet de klantinstelling op optioneel.",
+      "gatedHint": "Portaal verplicht voor deze klant. Stuur via het Portaal of wijzig de klantinstelling om handmatig te verplaatsen."
+    },
+    "externalApproval": {
+      "action": "Externe goedkeuring vastleggen",
+      "title": "Externe goedkeuring vastleggen",
+      "text": "Leg een goedkeuring vast die buiten het portaal is gegeven en verplaats de kaart naar Goedgekeurd.",
+      "channel": "Goedkeuringskanaal",
+      "channelOptional": "Goedkeuringskanaal (optioneel)",
+      "channelNone": "Niet opgegeven",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "E-mail",
+        "in_person": "Persoonlijk",
+        "phone": "Telefoon",
+        "other": "Anders"
+      },
+      "note": "Notitie (optioneel)",
+      "notePlaceholder": "Goedgekeurd door de klant via WhatsApp na het bekijken van het ontwerp",
+      "confirm": "Goedkeuring opslaan",
+      "done": "Externe goedkeuring opgeslagen voor “{{title}}”.",
+      "badge": "Goedgekeurd via {{channel}}",
+      "approvedManually": "Handmatig goedgekeurd"
+    },
+    "manualStage": {
+      "moveHeading": "Verplaats naar fase",
+      "markDelivered": "Markeer als geleverd",
+      "deliveredBadge": "Handmatig geleverd",
+      "deliveredDone": "“{{title}}” gemarkeerd als geleverd.",
+      "movedDone": "“{{title}}” verplaatst naar {{column}}.",
+      "deliveredBy": "Geleverd door {{name}}",
+      "approvedBy": "Goedgekeurd door {{name}}",
+      "postedTitle": "Geplaatst en geleverd"
+    },
+    "cardHistory": {
+      "title": "Verplaatsingsgeschiedenis",
+      "empty": "Nog geen fasewijzigingen vastgelegd.",
+      "stageChanged": "Verplaatst van {{from}} naar {{to}}",
+      "stageSet": "Verplaatst naar {{to}}",
+      "externalApproved": "Externe goedkeuring vastgelegd",
+      "externalApprovedVia": "Externe goedkeuring vastgelegd via {{channel}}",
+      "delivered": "Gemarkeerd als geleverd",
+      "sentToPortal": "Verzonden naar het klantportaal",
+      "by": "door {{name}}"
     }
   },
   "liveVoice": {
@@ -2684,6 +2684,9 @@
       "noGemini": "Gemini Live is hier niet beschikbaar.",
       "noGeminiKey": "Gemini Live heeft een Gemini-sleutel nodig in deze workspace.",
       "geminiApp": "Gesprekken hier gaan via Gemini Live. Bel vanaf de website of de desktopapp.",
+      "invalidApp": "Zeg alleen de naam van de app. Lees de tekst op het scherm niet voor.",
+      "invalidCommand": "Vraag de agent om iets aan te wijzen of erop te klikken, één actie tegelijk.",
+      "pointerUnavailable": "Je kunt de aanwijzer tijdens dit gesprek niet bedienen.",
       "badLimit": "Een limiet is een heel aantal credits.",
       "agentForbidden": "Je kunt hier niet met deze agent praten.",
       "tooManyAgents": "Een gesprek kan hoogstens 5 agents hebben."
@@ -4322,7 +4325,6 @@
       "answeredIn": "<b>{{name}}</b> heeft geantwoord in <b>{{label}}</b>",
       "dm": "<b>{{name}}</b> heeft je een bericht gestuurd",
       "question": "<b>{{name}}</b> heeft een vraag gesteld",
-      "taskReminder": "Je taak is om {{time}}",
       "issueAssigned": "<b>{{name}}</b> heeft je een taak toegewezen",
       "kanbanAssigned": "<b>{{name}}</b> heeft je aan een kaart toegewezen",
       "issueComment_one": "<b>{{names}}</b> heeft gereageerd op een taak die je volgt",
@@ -4390,7 +4392,8 @@
       "usageLimitReached": "<b>{{name}}</b> heeft de limiet van {{amount}} bereikt",
       "usageLimitRequest": "<b>{{name}}</b> heeft de limiet van {{amount}} bereikt en vraagt om meer",
       "usageLimitRaised": "<b>{{name}}</b> heeft je limiet voor deze maand verhoogd",
-      "usageLimitRefused": "<b>{{name}}</b> heeft je verzoek om meer gebruik afgewezen"
+      "usageLimitRefused": "<b>{{name}}</b> heeft je verzoek om meer gebruik afgewezen",
+      "taskReminder": "Je taak is om {{time}}"
     },
     "usageLimit": {
       "runs_one": "{{count}} verzoek deze maand",
@@ -5449,6 +5452,12 @@
       "agent": "{{name}} kan nog geen apps op zijn scherm gebruiken op {{computer}}.",
       "agent_female": "{{name}} kan nog geen apps op haar scherm gebruiken op {{computer}}."
     },
+    "browserOnly": {
+      "title": "Je zit in de browser, niet op de hele computer",
+      "plan": "{{name}} denkt met het abonnement van de eigenaar, dus alleen die en beheerders die agents beheren bedienen de hele computer",
+      "other": "Je kunt de browser van {{name}} bedienen, niet de hele computer",
+      "role": "Je rol geeft je de browser van {{name}}, niet de hele computer"
+    },
     "controls": {
       "title": "Wat agenten hier kunnen bedienen",
       "about": "Laat zien wat deze computer ondersteunt, welke serverinstelling of machtiging nog ontbreekt en hoe agenten je persoonlijke Chrome-tabbladen bereiken.",
@@ -5479,12 +5488,6 @@
         "disconnected": "Je zijpaneel van de DougBot Chrome-extensie is niet verbonden. Open het DougBot-zijpaneel via de werkbalk van Chrome naast je tabblad zodat agenten daar kunnen lezen of handelen. De agentbrowser op deze computer gebruikt een apart profiel.",
         "guidance": "Open het zijpaneel van de DougBot Chrome-extensie naast het tabblad om agenten in je eigen Chrome-tabbladen te laten lezen of handelen. De agentbrowser op deze computer gebruikt een apart profiel."
       }
-    },
-    "browserOnly": {
-      "title": "Je zit in de browser, niet op de hele computer",
-      "plan": "{{name}} denkt met het abonnement van de eigenaar, dus alleen die en beheerders die agents beheren bedienen de hele computer",
-      "other": "Je kunt de browser van {{name}} bedienen, niet de hele computer",
-      "role": "Je rol geeft je de browser van {{name}}, niet de hele computer"
     }
   },
   "wallet": {
@@ -9625,14 +9628,14 @@
       "connector": "Koppeling"
     },
     "sign_document": {
-      "noSuggestion": "Kon geen suggestie maken voor deze naam. Teken of kies een afbeelding.",
+      "noSuggestion": "Voor deze naam kon ik geen voorstel maken. Teken je handtekening of kies een afbeelding.",
       "method": "Hoe wil je ondertekenen?",
       "draw": "Tekenen",
       "upload": "Afbeelding",
-      "suggest": "Suggestie",
+      "suggest": "Voorstel",
       "choose": "Afbeelding kiezen",
-      "invalidImage": "Gebruik een PNG of JPG tot 10 MB met een zichtbare handtekening.",
-      "notice": "Door te ondertekenen geef je DougBot toestemming om je naam, IP, datum, tijd en handtekening-ID in de PDF op te nemen.",
+      "invalidImage": "Gebruik een PNG of JPG van maximaal 10 MB met een zichtbare handtekening.",
+      "notice": "Door te ondertekenen geef je DougBot toestemming om je naam, IP-adres, datum, tijd en handtekening-ID in de pdf op te nemen.",
       "title": "{{name}} ondertekenen",
       "sign": "Ondertekenen",
       "decline": "Niet ondertekenen",
@@ -9979,73 +9982,6 @@
     "emptyText": "Elk verzoek krijgt een eigen branch, gesprek, checks en pull request.",
     "emptyViewer": "Als iemand een agent om code vraagt, verschijnt dat hier.",
     "gone": "Dit verzoek is er niet meer",
-    "home": {
-      "title": "Wat gaan we bouwen?",
-      "drop": "Zet het hier neer",
-      "issue": "Een issue ophalen",
-      "sending": "Bestanden worden verstuurd…",
-      "sendingOf": "Bestand {{at}} van {{total}} wordt verstuurd…",
-      "tooMany": "Tot {{max}} bestanden per verzoek."
-    },
-    "local": {
-      "group": "Mappen op {{computer}}",
-      "another": "Een map van de computer…",
-      "copy": "Het werk gebeurt in een kopie. Je map verandert pas als je het erin zet.",
-      "loose_one": "De kopie begint bij de laatste commit. {{count}} bestand zonder commit blijft erbuiten.",
-      "loose_other": "De kopie begint bij de laatste commit. {{count}} bestanden zonder commit blijven erbuiten.",
-      "allowTitle": "Sta de map toe voor {{name}}",
-      "allowHere": "Kies hem in de Voorkeuren van de app en hij verschijnt in de lijst.",
-      "allowApp": "Open op {{computer}} in DougBot Voorkeuren › Mappen en sta hem toe. Hij verschijnt in de lijst.",
-      "allowTerminal": "In de terminal van {{computer}}, met het pad van het project:",
-      "allowOpen": "De map kiezen",
-      "path": "~/projecten/site",
-      "noGit": "De toegestane mappen op {{computer}} hebben geen project met git.",
-      "outdated": "{{computer}} heeft de update van DougBot nodig om in een map van jou te werken.",
-      "pick": "Kies een map, of een ander project, om te beginnen.",
-      "land": "In mijn map zetten",
-      "landText": "Het komt in {{branch}}, in de map van het project.",
-      "landed": "Het staat in je map, op {{branch}}.",
-      "conflict": "Conflict met {{branch}} in je map: {{files}}",
-      "resolveAsk": "Deze branch heeft een conflict met {{branch}} in de map van het project. Merge {{branch}} hier in je kopie in deze branch, los de conflicten op en maak een commit.",
-      "localChanges": "Je hebt deze bestanden daar gewijzigd zonder commit: {{files}}. Commit ze of maak het ongedaan en probeer het opnieuw.",
-      "inProgress": "Je map zit midden in een merge of rebase. Rond die af en probeer het opnieuw.",
-      "noBranch": "Je map staat op geen enkele branch. Ga naar een branch en probeer het opnieuw."
-    },
-    "team": {
-      "title": "Team",
-      "hint": "Wie leidt vraagt ieder om een deel en gebruikt wat overtuigt. Niemand anders wijzigt het project.",
-      "agent": "Agent",
-      "job": "Wat die doet",
-      "jobs": {
-        "reproduce": "Reproduceert eerst de bug",
-        "build": "Bouwt een deel",
-        "test": "Test",
-        "review": "Beoordeelt de code",
-        "risks": "Zoekt risico's",
-        "design": "Zorgt voor de schermen"
-      },
-      "delivers": "Wat die levert",
-      "advice": "Advies",
-      "code": "Code",
-      "note": "Instructies voor {{name}}",
-      "notePlaceholder": "Bijv.: test ook op een telefoon.",
-      "remove": "{{name}} uit het team halen",
-      "addReproduce": "Eerst reproduceren",
-      "addReproduceRecording": "Opname sturen om eerst te reproduceren",
-      "addTest": "Testen",
-      "addReview": "Beoordelen",
-      "addRisks": "Risico's zoeken",
-      "addOther": "Nog een agent",
-      "newAgent": "Nog een agent maken om te helpen",
-      "does": "{{name}}: {{job}} ({{delivers}})"
-    },
-    "links": {
-      "title": "Verbindingen",
-      "connected": "Verbonden",
-      "connect": "{{name}} verbinden",
-      "reconnect": "{{name}} opnieuw verbinden",
-      "ask": "Een beheerder verbindt dit"
-    },
     "word": {
       "plan": "Plan klaar",
       "needsYou": "Jij bent aan de beurt",
@@ -10229,131 +10165,20 @@
       "discarded": "Wijzigingen in de code verworpen",
       "committed": "Een commit gemaakt",
       "pushed": "Een branch naar GitHub gepusht",
-      "landed": "Heeft het werk in de map van het project gezet",
       "pull_opened": "Een pull request geopend",
       "pull_merged": "Een pull request gemerged",
       "pull_updated": "De branch van een pull request bijgewerkt",
       "check_rerun": "Een check opnieuw uitgevoerd",
-      "orca_linked": "Project gekoppeld in Orca",
-      "bridge_started": "Orca- of T3 Code-sessie gestart",
-      "bridge_sent": "Instructies naar een Orca- of T3 Code-sessie gestuurd",
-      "bridge_stopped": "Orca- of T3 Code-sessie gestopt",
-      "bridge_posted": "Sessie-update in het gesprek gebracht"
-    },
-    "bridge": {
-      "tab": "Orca + T3",
-      "title": "Orca en T3 Code",
-      "subtitle": "Draai Orca en T3 Code via MCP in dezelfde branchmap.",
-      "refresh": "Vernieuwen",
-      "checking": "Computer controleren…",
-      "computer": "Op {{name}}",
-      "orca": "Orca (app)",
-      "t3": "T3 Code via MCP",
-      "toolState": {
-        "ready": "Gereed",
-        "running": "Bezig",
-        "standby": "Geïnstalleerd",
-        "not_installed": "Niet geïnstalleerd",
-        "not_running": "Niet geopend",
-        "unreachable_boxed": "Geïsoleerde runner",
-        "system_mode": "Geïsoleerde agentmodus",
-        "error": "Niet beschikbaar"
-      },
-      "computerState": {
-        "no_computer": "Deze agent heeft nog geen computer.",
-        "offline": "{{name}} is niet online.",
-        "outdated": "Werk de DougBot-app op {{name}} bij om Orca en T3 Code in DEV te gebruiken.",
-        "unreadable": "Kon de tools op {{name}} niet lezen."
-      },
-      "orcaHint": {
-        "not_installed": "Installeer Orca op deze computer om worktrees en lokale agenten vanuit DEV te beheren.",
-        "not_running": "Open Orca of voer orca serve uit op deze computer om te verbinden.",
-        "unreachable_boxed": "Deze runner is geïsoleerd en kan niet verbinden met een persoonlijke Orca-runtime.",
-        "system_mode": "Systeemmodus isoleert elke agent onder een eigen gebruiker, dus persoonlijke Orca is niet beschikbaar.",
-        "pairerOnly": "Alleen de persoon die deze computer heeft verbonden, kan Orca hier starten of aansturen."
-      },
-      "t3Hint": {
-        "not_installed": "T3 Code wordt bij de eerste start automatisch geïnstalleerd.",
-        "standby": "Klaar om via MCP te starten wanneer je een thread opent.",
-        "accounts": "{{count}} AI-account gesynchroniseerd",
-        "accounts_plural": "{{count}} AI-accounts gesynchroniseerd"
-      },
-      "worktreeLinked": "Worktree gekoppeld in Orca",
-      "worktreeUnlinked": "Nog niet gekoppeld in Orca",
-      "projectLinked": "T3-project gekoppeld",
-      "projectUnlinked": "T3-project koppelt bij de start",
-      "connectOrca": "Koppelen in Orca",
-      "openOrca": "Openen in Orca",
-      "orcaConnected": "Repository gekoppeld in Orca",
-      "orcaOpened": "Geopend in Orca",
-      "startT3": "Starten in T3 (MCP)",
-      "startT3Title": "Uitvoeren met T3 Code via MCP",
-      "startT3Placeholder": "Beschrijf wat T3 Code in deze map moet bouwen, repareren of beoordelen…",
-      "startT3Button": "T3-thread starten",
-      "t3Started": "T3 Code-thread gestart",
-      "handoffBadge": "Overdracht van Orca: {{title}}",
-      "clearHandoff": "Overdracht wissen",
-      "sendToT3": "Naar T3 sturen",
-      "startOrca": "Starten in Orca",
-      "startOrcaPlaceholder": "Prompt voor de Orca-agent in deze map…",
-      "startOrcaButton": "Starten in Orca",
-      "orcaStarted": "Orca-agent gestart",
-      "sessionsTitle": "Sessies in deze map",
-      "noSessions": "Nog geen Orca- of T3 Code-sessies in deze map.",
-      "sessionState": {
-        "working": "Bezig",
-        "waiting": "Wachten",
-        "idle": "Inactief",
-        "done": "Klaar",
-        "failed": "Mislukt",
-        "unknown": "Onbekend"
-      },
-      "sessionKind": {
-        "thread": "T3-thread",
-        "agent": "Orca-agent",
-        "worker": "Orca-worker"
-      },
-      "read": "Lezen",
-      "closeRead": "Sluiten",
-      "steer": "Bijsturen",
-      "steerPlaceholder": "Stuur een vervolginstructie…",
-      "send": "Sturen",
-      "sent": "Instructie verzonden",
-      "stop": "Onderbreken",
-      "stopped": "Sessie onderbroken",
-      "bringToChat": "Naar chat halen",
-      "broughtToChat": "Samenvatting naar het missiegesprek gestuurd",
-      "transcriptTitle": "Transcriptie",
-      "transcriptTruncated": "Toont het nieuwste begrensde fragment.",
-      "transcriptEmpty": "Nog geen uitvoer vastgelegd.",
-      "busyNotice": "{{tool}} werkt nu in deze map ({{title}}). Onderbreek het of wacht voordat je bewerkt.",
-      "busyWorking": "{{tool}} bezig · {{title}}",
-      "busyWaiting": "{{tool}} wacht op invoer · {{title}}",
-      "viewSession": "Sessie bekijken",
-      "newThread": "Nieuwe thread",
-      "newAgent": "Nieuwe agent",
-      "agentLabel": "AI-agent",
-      "needsYou": "Heeft je nodig",
-      "handoffDefaultPrompt": "Ga verder vanuit deze sessie en controleer het resultaat.",
-      "handoffStillBusy": "{{tool}} is nog bezig in deze map.",
-      "presets": {
-        "fixCheck": "Check oplossen",
-        "fixCheckPrompt": "Onderzoek de mislukte check, los de oorzaak op en controleer het resultaat.",
-        "reviewDiff": "Diff beoordelen",
-        "reviewDiffPrompt": "Beoordeel de diff van deze branch. Meld regressies en risico's zonder bestanden te bewerken.",
-        "runTests": "Tests uitvoeren",
-        "runTestsPrompt": "Voer de relevante tests uit en vat eventuele fouten samen.",
-        "reproduceBug": "Bug reproduceren",
-        "reproduceBugPrompt": "Reproduceer de bug en meld de stappen en waarschijnlijke oorzaak."
-      }
+      "landed": "Heeft het werk in de map van het project gezet",
+      "orca_linked": "Het project in Orca gekoppeld",
+      "bridge_started": "Een sessie in Orca of T3 Code gestart",
+      "bridge_sent": "Instructies naar een sessie in Orca of T3 Code gestuurd",
+      "bridge_stopped": "Een sessie in Orca of T3 Code gestopt",
+      "bridge_posted": "Een samenvatting van de sessie in het gesprek gedeeld"
     },
     "errors": {
       "notAllowed": "Alleen wie met deze agent werkt, ziet de code.",
       "busy": "De agent schrijft nu. Probeer opnieuw als hij klaar is.",
-      "notYourComputer": "Alleen wie deze computer heeft verbonden, of een beheerder, werkt in de mappen ervan.",
-      "notLocal": "Dit project staat niet in een map van jou.",
-      "folderNotAllowed": "{{folder}} is geen git-project in een map die voor deze agent is toegestaan op {{computer}}.",
-      "folderOutdated": "{{computer}} heeft de update van DougBot nodig om in een map van jou te werken.",
       "stale": "Dit is ondertussen gewijzigd. Kijk opnieuw en herhaal.",
       "timeout": "De computer deed te lang over het antwoord.",
       "folder": "De computer kon het niet doen: {{why}}",
@@ -10378,10 +10203,188 @@
       "teamGone": "Een agent van het team is er niet meer.",
       "teamNotCallable": "Wie leidt mag {{name}} niet roepen. Wijzig dat op de pagina van de agent of kies een andere.",
       "teamInvalid": "Kies wat elke agent doet en levert.",
-      "bridge": "Kon de Orca / T3-actie niet voltooien: {{why}}",
+      "notYourComputer": "Alleen wie deze computer heeft verbonden, of een beheerder, werkt in de mappen ervan.",
+      "notLocal": "Dit project staat niet in een map van jou.",
+      "folderNotAllowed": "{{folder}} is geen git-project in een map die voor deze agent is toegestaan op {{computer}}.",
+      "folderOutdated": "{{computer}} heeft de update van DougBot nodig om in een map van jou te werken.",
+      "bridge": "De actie in Orca / T3 kon niet worden voltooid: {{why}}",
       "sessionNotFound": "Die sessie staat niet meer in de map van deze missie.",
-      "commandsOff": "Opdrachten staan uit op deze computer. Schakel Opdrachten in bij Voorkeuren.",
-      "t3AccountNotAllowed": "Het AI-account van deze missie is niet beschikbaar voor je gebruiker in T3 Code."
+      "commandsOff": "Opdrachten zijn uitgeschakeld op deze computer. Schakel ‘Opdrachten’ in bij Voorkeuren.",
+      "t3AccountNotAllowed": "Het AI-account van deze missie is in T3 Code niet beschikbaar voor je gebruikersaccount."
+    },
+    "home": {
+      "title": "Wat gaan we bouwen?",
+      "drop": "Zet het hier neer",
+      "issue": "Een issue ophalen",
+      "sending": "Bestanden worden verstuurd…",
+      "sendingOf": "Bestand {{at}} van {{total}} wordt verstuurd…",
+      "tooMany": "Tot {{max}} bestanden per verzoek."
+    },
+    "local": {
+      "group": "Mappen op {{computer}}",
+      "another": "Een map van de computer…",
+      "copy": "Het werk gebeurt in een kopie. Je map verandert pas als je het erin zet.",
+      "loose_one": "De kopie begint bij de laatste commit. {{count}} bestand zonder commit blijft erbuiten.",
+      "loose_other": "De kopie begint bij de laatste commit. {{count}} bestanden zonder commit blijven erbuiten.",
+      "allowTitle": "Sta de map toe voor {{name}}",
+      "allowHere": "Kies hem in de Voorkeuren van de app en hij verschijnt in de lijst.",
+      "allowApp": "Open op {{computer}} in DougBot Voorkeuren › Mappen en sta hem toe. Hij verschijnt in de lijst.",
+      "allowTerminal": "In de terminal van {{computer}}, met het pad van het project:",
+      "allowOpen": "De map kiezen",
+      "path": "~/projecten/site",
+      "noGit": "De toegestane mappen op {{computer}} hebben geen project met git.",
+      "outdated": "{{computer}} heeft de update van DougBot nodig om in een map van jou te werken.",
+      "pick": "Kies een map, of een ander project, om te beginnen.",
+      "land": "In mijn map zetten",
+      "landText": "Het komt in {{branch}}, in de map van het project.",
+      "landed": "Het staat in je map, op {{branch}}.",
+      "conflict": "Conflict met {{branch}} in je map: {{files}}",
+      "resolveAsk": "Deze branch heeft een conflict met {{branch}} in de map van het project. Merge {{branch}} hier in je kopie in deze branch, los de conflicten op en maak een commit.",
+      "localChanges": "Je hebt deze bestanden daar gewijzigd zonder commit: {{files}}. Commit ze of maak het ongedaan en probeer het opnieuw.",
+      "inProgress": "Je map zit midden in een merge of rebase. Rond die af en probeer het opnieuw.",
+      "noBranch": "Je map staat op geen enkele branch. Ga naar een branch en probeer het opnieuw."
+    },
+    "team": {
+      "title": "Team",
+      "hint": "Wie leidt vraagt ieder om een deel en gebruikt wat overtuigt. Niemand anders wijzigt het project.",
+      "agent": "Agent",
+      "job": "Wat die doet",
+      "jobs": {
+        "build": "Bouwt een deel",
+        "test": "Test",
+        "review": "Beoordeelt de code",
+        "risks": "Zoekt risico's",
+        "design": "Zorgt voor de schermen",
+        "reproduce": "Reproduceert eerst de fout"
+      },
+      "delivers": "Wat die levert",
+      "advice": "Advies",
+      "code": "Code",
+      "note": "Instructies voor {{name}}",
+      "notePlaceholder": "Bijv.: test ook op een telefoon.",
+      "remove": "{{name}} uit het team halen",
+      "addTest": "Testen",
+      "addReview": "Beoordelen",
+      "addRisks": "Risico's zoeken",
+      "addOther": "Nog een agent",
+      "newAgent": "Nog een agent maken om te helpen",
+      "does": "{{name}}: {{job}} ({{delivers}})",
+      "addReproduce": "Eerst reproduceren",
+      "addReproduceRecording": "Opname versturen om de fout eerst te reproduceren"
+    },
+    "links": {
+      "title": "Verbindingen",
+      "connected": "Verbonden",
+      "connect": "{{name}} verbinden",
+      "reconnect": "{{name}} opnieuw verbinden",
+      "ask": "Een beheerder verbindt dit"
+    },
+    "bridge": {
+      "tab": "Orca & T3",
+      "title": "Orca en T3 Code",
+      "subtitle": "Gebruik Orca en T3 Code via MCP in dezelfde map van deze branch.",
+      "refresh": "Vernieuwen",
+      "checking": "Computer controleren…",
+      "computer": "Op {{name}}",
+      "orca": "Orca",
+      "t3": "T3 Code (MCP)",
+      "toolState": {
+        "ready": "Klaar",
+        "running": "Draait",
+        "standby": "Geïnstalleerd",
+        "not_installed": "Niet geïnstalleerd",
+        "not_running": "Niet geopend",
+        "unreachable_boxed": "Geïsoleerde runner",
+        "system_mode": "Geïsoleerde agentmodus",
+        "error": "Niet beschikbaar"
+      },
+      "computerState": {
+        "no_computer": "Deze agent heeft nog geen computer.",
+        "offline": "{{name}} is nu offline.",
+        "outdated": "Werk de DougBot-app op {{name}} bij om Orca en T3 Code op het tabblad DEV te gebruiken.",
+        "unreadable": "De tools op {{name}} konden niet worden uitgelezen."
+      },
+      "orcaHint": {
+        "not_installed": "Installeer Orca op deze computer om worktrees en lokale agents te beheren via het tabblad DEV.",
+        "not_running": "Open Orca of voer ‘orca serve’ uit op deze computer om verbinding te maken.",
+        "unreachable_boxed": "Deze runner draait geïsoleerd en kan geen verbinding maken met je eigen Orca-instantie.",
+        "system_mode": "In de systeemmodus heeft elke agent een eigen gebruikersaccount. Daardoor is je persoonlijke Orca-instantie niet beschikbaar.",
+        "pairerOnly": "Alleen wie deze computer heeft gekoppeld, kan hier Orca-sessies starten of bijsturen."
+      },
+      "t3Hint": {
+        "not_installed": "T3 Code wordt bij de eerste start automatisch geïnstalleerd.",
+        "standby": "Klaar om via MCP te starten zodra je een thread opent.",
+        "accounts": "{{count}} AI-account gesynchroniseerd",
+        "accounts_plural": "{{count}} AI-accounts gesynchroniseerd"
+      },
+      "worktreeLinked": "Worktree gekoppeld in Orca",
+      "worktreeUnlinked": "Nog niet gekoppeld in Orca",
+      "projectLinked": "T3-project gekoppeld",
+      "projectUnlinked": "Het T3-project wordt bij het starten gekoppeld",
+      "connectOrca": "Koppelen in Orca",
+      "openOrca": "Openen in Orca",
+      "orcaConnected": "Repository gekoppeld in Orca",
+      "orcaOpened": "Geopend in Orca",
+      "startT3": "Starten in T3 (MCP)",
+      "startT3Title": "Uitvoeren met T3 Code via MCP",
+      "startT3Placeholder": "Beschrijf wat T3 Code in deze map moet bouwen, oplossen of beoordelen…",
+      "startT3Button": "T3-thread starten",
+      "t3Started": "Thread gestart in T3 Code",
+      "handoffBadge": "Overdracht vanuit Orca: {{title}}",
+      "clearHandoff": "Overdracht verwijderen",
+      "sendToT3": "Naar T3 sturen",
+      "startOrca": "Starten in Orca",
+      "startOrcaPlaceholder": "Instructie voor de Orca-agent in deze map…",
+      "startOrcaButton": "Starten in Orca",
+      "orcaStarted": "Orca-agent gestart",
+      "sessionsTitle": "Sessies in deze map",
+      "noSessions": "Er zijn nog geen sessies van Orca of T3 Code in deze map.",
+      "sessionState": {
+        "working": "Aan het werk",
+        "waiting": "Wacht",
+        "idle": "Inactief",
+        "done": "Afgerond",
+        "failed": "Mislukt",
+        "unknown": "Onbekend"
+      },
+      "sessionKind": {
+        "thread": "T3-thread",
+        "agent": "Orca-agent",
+        "worker": "Orca-worker"
+      },
+      "read": "Lezen",
+      "closeRead": "Sluiten",
+      "steer": "Bijsturen",
+      "steerPlaceholder": "Stuur een aanvullende instructie…",
+      "send": "Versturen",
+      "sent": "Instructie verstuurd",
+      "stop": "Onderbreken",
+      "stopped": "Sessie onderbroken",
+      "bringToChat": "Delen in de chat",
+      "broughtToChat": "Samenvatting naar het gesprek van de missie gestuurd",
+      "transcriptTitle": "Sessielogboek",
+      "transcriptTruncated": "Je ziet alleen het meest recente fragment.",
+      "transcriptEmpty": "Er is nog geen uitvoer vastgelegd.",
+      "busyNotice": "{{tool}} werkt nu in deze map ({{title}}). Onderbreek de sessie of wacht even voordat je iets bewerkt.",
+      "busyWorking": "{{tool}} is aan het werk · {{title}}",
+      "busyWaiting": "{{tool}} wacht op invoer · {{title}}",
+      "viewSession": "Sessie bekijken",
+      "newThread": "Nieuwe thread",
+      "newAgent": "Nieuwe agent",
+      "agentLabel": "Agent",
+      "needsYou": "Heeft jou nodig",
+      "handoffDefaultPrompt": "Ga verder waar deze sessie is gebleven en controleer het resultaat.",
+      "handoffStillBusy": "{{tool}} werkt nog in deze map.",
+      "presets": {
+        "fixCheck": "Check herstellen",
+        "fixCheckPrompt": "Onderzoek waarom de check mislukt, verhelp de oorzaak en controleer het resultaat.",
+        "reviewDiff": "Diff beoordelen",
+        "reviewDiffPrompt": "Beoordeel de diff van deze branch. Benoem regressies en risico’s zonder bestanden te wijzigen.",
+        "runTests": "Tests uitvoeren",
+        "runTestsPrompt": "Voer de relevante tests uit en vat eventuele fouten samen.",
+        "reproduceBug": "Fout reproduceren",
+        "reproduceBugPrompt": "Reproduceer de fout en beschrijf de stappen en de vermoedelijke oorzaak."
+      }
     }
   },
   "inlineProposal": {
@@ -11537,7 +11540,7 @@
     "computerFilter": "Werkstation",
     "allComputers": "Alle computers",
     "primaryBadge": "Account #1 · Primair",
-    "primaryShort": "Primair",
+    "primaryShort": "Hoofdaccount",
     "reserveBadge": "Reserveaccount #{{n}}",
     "isolatedBadge": "Geïsoleerd · Toegewijd",
     "pausedBadge": "Gepauzeerd",
@@ -11548,15 +11551,15 @@
     "roleLabel": "Accountrol",
     "roleQueue": "Reservewachtrij",
     "unplaced": "Buiten de wachtrij",
-    "joinQueue": "Aan wachtrij toevoegen",
-    "queueFull": "De wachtrij bevat 12 accounts inclusief het primaire. Isoleer of pauzeer er een om ruimte te maken.",
-    "signInNeeded": "Log opnieuw in om dit account te gebruiken.",
-    "antigravityQuota": "Antigravity heeft aparte quota per modelgroep, los van de Gemini-app.",
+    "joinQueue": "Toevoegen aan wachtrij",
+    "queueFull": "In de wachtrij passen 12 accounts, inclusief het hoofdaccount. Isoleer of pauzeer er een om ruimte te maken.",
+    "signInNeeded": "Meld je opnieuw aan om dit account te gebruiken.",
+    "antigravityQuota": "Antigravity heeft voor elke modelgroep eigen quota, los van de Gemini-app.",
     "queueState": {
       "active": "Volgende in de rij",
-      "ceiling": "Maximum bereikt",
+      "ceiling": "Plafond bereikt",
       "near": "Bijna aan de limiet",
-      "limited": "Aan de limiet",
+      "limited": "Limiet bereikt",
       "signed_out": "Afgemeld"
     },
     "roleIsolated": "Alleen geïsoleerd",
@@ -13964,14 +13967,6 @@
       "label": "Berichten sturen",
       "description": "Berichten en bestanden als de bot sturen, bewerken en vastzetten. Berichten verwijderen, mensen verbannen en uitnodigingslinks vragen om goedkeuring."
     },
-    "vercel_projects_read": {
-      "label": "Projecten lezen",
-      "description": "De projecten, hun deployments, buildlogs en domeinen bekijken."
-    },
-    "vercel_deploys_write": {
-      "label": "Deployen",
-      "description": "Een deployment herhalen en een deployment in productie zetten. Elke keer is goedkeuring nodig."
-    },
     "x_posts_read": {
       "label": "Posts lezen",
       "description": "De posts en vermeldingen van het account lezen, posts op id en recente posts via zoeken."
@@ -14031,6 +14026,14 @@
     "google_workspace_gmail_write": {
       "label": "Schrijven in Gmail",
       "description": "Concepten maken, labels ordenen en mail verzenden, beantwoorden of doorsturen volgens de regels."
+    },
+    "vercel_projects_read": {
+      "label": "Projecten lezen",
+      "description": "De projecten, hun deployments, buildlogs en domeinen bekijken."
+    },
+    "vercel_deploys_write": {
+      "label": "Deployen",
+      "description": "Een deployment herhalen en een deployment in productie zetten. Elke keer is goedkeuring nodig."
     }
   },
   "issues": {
@@ -18159,11 +18162,6 @@
         "2": "Afbeeldingen, video's, stemmen en marketingmateriaal maken",
         "ask": "Alles wat credits kost, vraagt eerst om je goedkeuring"
       },
-      "elevenlabs": {
-        "1": "Stemmen, agents en hun gesprekken bekijken",
-        "2": "Spraak maken en spraakagents instellen",
-        "ask": "Een agent verwijderen vraagt altijd om je goedkeuring"
-      },
       "semrush": {
         "1": "Zoekwoorden, domeinen en backlinks onderzoeken"
       },
@@ -18280,6 +18278,11 @@
         "2": "Google Drive-bestanden zoeken, lezen, exporteren, uploaden en bewerken",
         "3": "Gmail lezen, ontwerpen, ordenen en beantwoorden mits opgenomen en per agent ingeschakeld",
         "ask": "Externe gasten uitnodigen, verwijderen, Drive-bestanden delen en mail sturen vraagt toestemming"
+      },
+      "elevenlabs": {
+        "1": "Stemmen, agents en hun gesprekken bekijken",
+        "2": "Spraak maken en spraakagents instellen",
+        "ask": "Een agent verwijderen vraagt altijd om je goedkeuring"
       }
     },
     "connectedList": "Gekoppeld",
@@ -18435,7 +18438,6 @@
       "millionsend": "E-mailcampagnes, lijsten en contacten.",
       "frameio": "Bestanden, versies, reacties en reviewlinks.",
       "zimstudio": "Afbeeldingen, video's, stemmen en marketingmateriaal, betaald met Zim Studio-credits.",
-      "elevenlabs": "Stemmen, spraak en spraakagents, betaald met ElevenLabs-credits.",
       "semrush": "Data over zoekwoorden, domeinen en backlinks.",
       "ahrefs": "Data over zoekwoorden, backlinks en sites.",
       "wix": "Sites, CMS, winkels en boekingen.",
@@ -18458,7 +18460,8 @@
       "telegram": "Een eigen Telegram-bot: zijn chats, groepen en kanalen.",
       "x": "Posts op je X-account: schrijven, vermeldingen lezen en zoeken.",
       "threads": "Posts en reacties op je Threads-account.",
-      "tiktok": "Je TikTok-profiel en video's, en video's naar je concepten."
+      "tiktok": "Je TikTok-profiel en video's, en video's naar je concepten.",
+      "elevenlabs": "Stemmen, spraak en spraakagents, betaald met ElevenLabs-credits."
     },
     "needsApp": "Deze server heeft nog geen {{name}}-app: wie hem beheert registreert er een bij {{name}} en zet de variabelen (docs/social-apps-checklist.md)."
   },
@@ -18785,8 +18788,6 @@
       "create_pipeline": "Pipeline uitvoeren",
       "retry_pipeline": "Pipeline opnieuw uitvoeren",
       "cancel_pipeline": "Pipeline annuleren",
-      "list_domains": "Domeinen bekijken",
-      "redeploy": "Opnieuw deployen",
       "list_deployments": "Deploys weergeven",
       "get_deployment": "Deploy bekijken",
       "get_deployment_build_logs": "Buildlogs lezen",
@@ -19378,7 +19379,9 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen"
+      "upload_draft": "Naar concepten sturen",
+      "list_domains": "Domeinen bekijken",
+      "redeploy": "Opnieuw deployen"
     }
   },
   "toolReview": {
@@ -19636,16 +19639,16 @@
       "notCreated": "De routine kon niet worden gemaakt. Je kunt hem maken bij Routines.",
       "mailboxOnly": "Alleen de mailbox {{address}}."
     },
-    "vercel": {
-      "token": "Vercel-token",
-      "steps": "Open in Vercel vercel.com/account/tokens, maak een token voor je team en plak het hier."
-    },
     "telegram": {
       "token": "Bottoken",
       "steps": "Open in Telegram @BotFather, stuur /newbot, kies een naam en een gebruikersnaam die op “bot” eindigt en plak hier de token die je krijgt. Om een groep te lezen, voeg je de bot toe. Om in een kanaal te posten, maak je hem daar admin."
     },
     "x": {
       "consent": "Agents met toegang tot X posten zelf op dit account. Een post verwijderen vraagt eerst, en de pagina van elke agent beperkt wat hij mag. Een X-account werkt in één workspace tegelijk."
+    },
+    "vercel": {
+      "token": "Vercel-token",
+      "steps": "Open in Vercel vercel.com/account/tokens, maak een token voor je team en plak het hier."
     }
   },
   "database": {
@@ -20415,6 +20418,7 @@
     "approval": {
       "alwaysUnavailable": "Dit verzoek kan niet voorgoed goedgekeurd worden. Keur alleen dit verzoek goed.",
       "notEditable": "Dit verzoek heeft geen tekst die je kunt wijzigen.",
+      "pointChanged": "Het doel is gewijzigd of verlopen. Vraag de agent het opnieuw aan te wijzen.",
       "editsOnRefuse": "Een weigering kan het bericht niet wijzigen. Zet in de reden wat er anders moet.",
       "fieldNotEditable": "Dat deel van het verzoek kan niet worden gewijzigd.",
       "editInvalid": "De app accepteert die tekst niet. Controleer hem en probeer het opnieuw.",
@@ -20680,6 +20684,7 @@
       "connectionGone": "De GitHub-koppeling die {{repo}} las, bestaat niet meer. Koppel GitHub opnieuw om deze skill bij te werken.",
       "linkHoldsSeveral": "De link bevat nu meerdere skills. Installeer deze opnieuw vanuit de eigen map.",
       "linkRenamed": "De link bevat nu de skill {{name}}.",
+      "nameMismatch": "De link verwijst naar een andere skill. Controleer de map in de link.",
       "noLink": "Alleen een skill die vanaf een link is geïnstalleerd, werkt daarvandaan bij.",
       "noPendingUpdate": "Er wacht geen update van deze skill.",
       "fileTooLarge": "{{name}} is te groot voor de .zip van een skill.",
@@ -22422,14 +22427,14 @@
       "newSession": "Nieuwe sessie",
       "resume": "Sessie hervat",
       "route": {
-        "limit": "Gewisseld bij de limiet van het plan",
-        "ceiling": "Gewisseld bij het DougBot-maximum",
-        "near": "Gewisseld dicht bij de limiet",
-        "extra": "Gewisseld om betaald extra gebruik te vermijden",
-        "provider": "Gewisseld na een storing van de aanbieder",
+        "limit": "Gewisseld bij de abonnementslimiet",
+        "ceiling": "Gewisseld bij het plafond van DougBot",
+        "near": "Gewisseld vlak voor de limiet",
+        "extra": "Gewisseld om extra kosten te voorkomen",
+        "provider": "Gewisseld na een fout bij de aanbieder",
         "reserve": "Reserveaccount",
-        "restart": "Vervolgd na een herstart",
-        "afterWait": "Vervolgd na het wachten"
+        "restart": "Hervat na opnieuw opstarten",
+        "afterWait": "Hervat na het wachten"
       },
       "tools": "Hulpmiddelen: {{n}}",
       "noTools": "Geen hulpmiddel aangeroepen.",
@@ -23573,9 +23578,9 @@
       "title": "Werkruimte resetten",
       "text": "Wist alles wat erin is gemaakt en begint opnieuw, met dezelfde mensen."
     },
-    "goes": "Agents, gesprekken, privéberichten, bestanden, taken, routines en geheugen",
+    "goes": "Doug en de andere agents, gesprekken, privéberichten, bestanden, taken, routines en geheugen",
     "stays": "Mensen, rollen, uitnodigingen, AI-accounts, computers en connectors",
-    "fresh": "Daarna opent hij als een nieuwe werkruimte, met de eerste inrichting",
+    "fresh": "Daarna opent de eerste inrichting. Een nieuwe Doug, zonder geschiedenis, verschijnt als je die afrondt",
     "plan": "Het abonnement blijft hetzelfde, zonder nieuwe afschrijving",
     "now": "Dit gebeurt meteen en kan niet ongedaan worden gemaakt.",
     "title": "{{name}} resetten?",
@@ -28583,7 +28588,6 @@
       "team_day": "Hoe de dag van het team ging, tot {{day}}",
       "autonomy_loop": "Ik ben er uit mezelf mee gestopt. Het kwam {{count}} keer op een dag terug ({{title}}). Zeg me hoe je wilt dat ik ermee omga.",
       "dev_check_fix": "De check „{{name}}” is mislukt op de pull request. Los het alsjeblieft op.",
-      "dev_bridge_posted": "Samenvatting overgenomen uit {{tool}}: “{{title}}”.",
       "mission_plan": "Plan voor “{{title}}” op {{computer}}",
       "mission_planNoComputer": "Plan voor “{{title}}”",
       "mission_decision": "Besluit: {{question}}",
@@ -28631,16 +28635,16 @@
       "brain_interrupted": "{{brain}} stopte voordat het klaar was. Al gedaan, niet herhaald: {{tools}}.",
       "plan_limit_cut": "Ik ben gestopt bij de limiet van het {{plan}}-abonnement. Ik ga {{when}} verder waar ik was, als de limiet reset.",
       "plan_limit_cut_unknown": "Ik ben gestopt bij de limiet van het {{plan}}-abonnement. Ik ga verder waar ik was zodra de limiet reset.",
-      "plan_ceiling_wait": "Het {{plan}}-account heeft het in DougBot ingestelde maximum van {{percent}}% {{window}} bereikt. Ik probeer het {{when}} opnieuw.",
-      "plan_ceiling_wait_unknown": "Het {{plan}}-account heeft het in DougBot ingestelde maximum van {{percent}}% {{window}} bereikt. Er is nog geen bevestigde resettijd.",
+      "plan_ceiling_wait": "Het account {{plan}} heeft het in DougBot ingestelde plafond van {{percent}}% {{window}} bereikt. Ik probeer het {{when}} opnieuw.",
+      "plan_ceiling_wait_unknown": "Het account {{plan}} heeft het in DougBot ingestelde plafond van {{percent}}% {{window}} bereikt. Het tijdstip van de reset is nog niet bevestigd.",
       "plan_limit_wait": "Het {{plan}}-abonnement heeft de limiet bereikt. Ik antwoord {{when}}, als de limiet is gereset. Wordt het eerder vrijgegeven in {{plan}}, dan merk ik dat en antwoord ik meteen.",
       "plan_limit_wait_unknown": "Het {{plan}}-abonnement heeft de limiet bereikt. Ik antwoord zodra de limiet reset.",
       "plan_account_moved": "Het account {{from}} heeft de limiet bereikt. Ik ga verder met het account {{to}}.",
-      "plan_account_moved_ceiling": "Het {{from}}-account heeft het in DougBot ingestelde maximum bereikt. Ik ga verder op {{to}}.",
+      "plan_account_moved_ceiling": "Het account {{from}} heeft het in DougBot ingestelde plafond bereikt. Ik ga verder met {{to}}.",
       "plan_account_moved_line": "Het account {{from}} zit bijna aan zijn limiet. Ik ga verder met het account {{to}}.",
       "plan_account_moved_extra": "Het account {{from}} zou betaald extra gebruik aanspreken. Ik ga verder met het account {{to}}.",
       "plan_limit_all_wait": "Alle {{accounts}} {{plan}}-accounts hebben de limiet bereikt. Ik antwoord {{when}}, als de eerste is gereset.",
-      "plan_limit_all_wait_unknown": "Alle {{accounts}} accounts hebben de limiet bereikt. Ik probeer het opnieuw zodra er een beschikbaar is.",
+      "plan_limit_all_wait_unknown": "Alle {{accounts}} accounts hebben hun limiet bereikt. Ik probeer het opnieuw zodra er een beschikbaar is.",
       "plan_model_limit_wait": "{{model}} heeft zijn eigen limiet bij {{plan}} bereikt. De andere modellen van het abonnement blijven werken: kies een ander model voor {{agent}} of wacht tot het {{when}} wordt gereset.",
       "plan_model_limit_wait_unknown": "{{model}} heeft zijn eigen limiet bij {{plan}} bereikt. De andere modellen van het abonnement blijven werken: kies een ander model voor {{agent}} of wacht tot het wordt gereset.",
       "plan_model_region_wait": "Dit model ({{model}}) heeft de regio Global nodig in OpenCode (Settings › Privacy).",
@@ -28743,7 +28747,8 @@
       },
       "interrupted": "Onderbroken door een herstart van de server. Vraag het opnieuw om verder te gaan.",
       "step_limit": "Mijn stappen waren op voordat ik klaar was.",
-      "stuck": "Ik liep vast en stopte voordat ik klaar was."
+      "stuck": "Ik liep vast en stopte voordat ik klaar was.",
+      "dev_bridge_posted": "Samenvatting uit {{tool}}: ‘{{title}}’."
     }
   },
   "contextMenu": {

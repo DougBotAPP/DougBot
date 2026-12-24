@@ -46,7 +46,6 @@ export {
   fileConversationOf,
   fileConversationSummaries,
   fileOfConversation,
-  fileReadersAmong,
   type LiveRef,
   liveRefFor,
   liveRefLine,
@@ -66,7 +65,7 @@ export {
   type LiveSession,
   type LiveTiming,
 } from "./docs";
-export { DOCUMENT_TOOL_LIMITS, documentTools } from "./document-tools";
+export { DOCUMENT_TOOL_LIMITS, documentTools, saveWholeDocument } from "./document-tools";
 export {
   announceVersion,
   armIdleCheckpoint,
@@ -98,7 +97,6 @@ export {
 } from "./pictures";
 export {
   documentFromMarkdown,
-  kindOfDoc,
   LIVE_SNAPSHOT_TYPE,
   type LiveContent,
   liveContentOf,

@@ -20,7 +20,17 @@ import {
   viewerSeat,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import {
+  type AppDeps,
+  body,
+  createAppRouter,
+  errors,
+  json,
+  OrgParams,
+  requireSession,
+  security,
+  sessionRoutes,
+} from "./context";
 
 const tags = ["Agent browser"];
 
@@ -73,18 +83,16 @@ export function browserRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const handoffDeps: HandoffDeps = deps.extras?.browserLive?.handoffDeps ?? { db, pubsub: adapters.pubsub };
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/browser/handoffs/{handoffId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/browser/handoffs/{handoffId}",
+    {
       summary: "A person's turn in an agent's browser",
       request: { params: HandoffParams },
       responses: { 200: json(BrowserHandoff), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, handoffId } = c.req.valid("param");
       return c.json(await getHandoff(db, c.get("user").id, orgId, handoffId), 200);
@@ -164,17 +172,14 @@ export function browserRoutes(deps: AppDeps) {
   }
 
   // Only the browser stops: the agent's screen stays on (ADR 0058 §1).
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/browser/stop",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/browser/stop",
+    {
       summary: "Close the agent's browser now (its logins stay); its next browser call opens a fresh one",
       description: SEAT_NOTE,
       request: { params: AgentParams, query: SeatQuery },
       responses: { 204: { description: "Stopped" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const hub = deps.extras?.sandbox?.machines?.hub;
@@ -184,18 +189,15 @@ export function browserRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/browser/restart",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/browser/restart",
+    {
       summary: "Restart the agent's browser on the page it showed (its logins stay); every live view gets it again",
       description:
         "Try again on a view whose page never came. Only who may drive the agent's browser (403 otherwise): someone who only watches watches again instead. Answers once the browser closed; it opens again in the background.",
       request: { params: AgentParams },
       responses: { 204: { description: "Closed, opening again" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const live = deps.extras?.browserLive;
@@ -205,33 +207,27 @@ export function browserRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/browser/handoffs/{handoffId}/control",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/browser/handoffs/{handoffId}/control",
+    {
       summary: "Take control of an agent's request (one person at a time)",
       request: { params: HandoffParams },
       responses: { 200: json(BrowserHandoff), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, handoffId } = c.req.valid("param");
       return c.json(await claimHandoff(handoffDeps, c.get("user").id, orgId, handoffId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/browser/handoffs/{handoffId}/done",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/browser/handoffs/{handoffId}/done",
+    {
       summary: "Done (or hand back a take over): the agent reads the page again and goes on",
       description: "`note`: what the person wants the agent to know; it reads it as their own words.",
       request: { params: HandoffParams, body: body(z.object({ note: z.string().max(MAX_MESSAGE_LENGTH).optional() })) },
       responses: { 200: json(BrowserHandoff), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, handoffId } = c.req.valid("param");
       const { note } = c.req.valid("json");
@@ -242,16 +238,13 @@ export function browserRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/browser/handoffs/{handoffId}/failed",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/browser/handoffs/{handoffId}/failed",
+    {
       summary: "Couldn't do it, with an optional note the agent reads",
       request: { params: HandoffParams, body: body(z.object({ note: z.string().max(MAX_MESSAGE_LENGTH).optional() })) },
       responses: { 200: json(BrowserHandoff), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, handoffId } = c.req.valid("param");
       const { note } = c.req.valid("json");
@@ -262,35 +255,29 @@ export function browserRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/browser/handoffs/{handoffId}/cancel",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/browser/handoffs/{handoffId}/cancel",
+    {
       summary: "Cancel an agent's request; it goes on without it",
       request: { params: HandoffParams },
       responses: { 200: json(BrowserHandoff), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, handoffId } = c.req.valid("param");
       return c.json(await cancelHandoff(handoffDeps, c.get("user").id, orgId, handoffId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/browser/open",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/browser/open",
+    {
       summary:
         "Open a site in the agent's browser (the person in control), or go back, forward or reload; a closed browser opens",
       description:
         "Only the person in control (409 `browser.not_in_control` otherwise), and only while the agent may use its browser (`browser:use`) and its computer serves it (403 otherwise). `url`: http(s), a bare host gets https (anything else is 400 `browser.bad_address`); or `go`: the address bar's arrows and reload. A site outside the agent's list is 403 `browser.not_allowed`; a page that fails to load is 400 `browser.open_failed`.",
       request: { params: AgentParams, body: body(PageTarget) },
       responses: { 204: { description: "Opened" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const to = pageTarget(c.req.valid("json"));
@@ -299,12 +286,9 @@ export function browserRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/browser/inspect",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/browser/inspect",
+    {
       summary: "Inspect the DOM element at viewport coordinates (x, y) in the agent's browser for visual annotation",
       description:
         "Read-only CDP inspection outside the daemon lock (docs/adr/doug-0087-browser-annotation-mode.md). Refuses while another person holds private control (`browser.hidden`). Never returns password or sensitive input values.",
@@ -365,7 +349,7 @@ export function browserRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const { x, y } = c.req.valid("json");

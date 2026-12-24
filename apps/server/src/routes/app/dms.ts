@@ -21,6 +21,7 @@ import {
   OrgParams,
   requireSession,
   security,
+  sessionRoutes,
 } from "./context";
 import { MediaKind, PreviewMeta } from "./schemas";
 
@@ -103,18 +104,16 @@ const surfaceOf = (headers: Headers, asked?: "chrome" | "desktop"): DmSurface | 
 export function dmRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/dms",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/dms",
+    {
       summary: "My direct conversations, with unread counts",
       request: { params: OrgParams, query: z.object({ surface: DmSurfaceParam }) },
       responses: { 200: json(z.object({ dms: z.array(Dm) })), ...errors },
-    }),
+    },
     async (c) => {
       const { surface } = c.req.valid("query");
       const dms = await listDms(
@@ -128,12 +127,9 @@ export function dmRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/dms/{agentId}/tabs",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/dms/{agentId}/tabs",
+    {
       summary: "List independent conversations with an agent",
       request: { params: OrgParams.extend({ agentId: z.uuid() }), query: z.object({ surface: DmSurfaceParam }) },
       responses: {
@@ -153,7 +149,7 @@ export function dmRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const surface = surfaceOf(c.req.raw.headers, c.req.valid("query").surface);
@@ -161,29 +157,23 @@ export function dmRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/me/most-talked-agents",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/me/most-talked-agents",
+    {
       summary: "The agents I write to: the most, and the latest",
       description:
         "`talked`: first the one I write to most; `recent`: first the one I wrote to last. From my own messages of the last 30 days: in an agent's direct conversation, or naming it anywhere else. An agent I never wrote to isn't in it.",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ talked: z.array(z.uuid()), recent: z.array(z.uuid()) })), ...errors },
-    }),
+    },
     async (c) => {
       return c.json(await mostTalkedAgents(db, c.get("user").id, c.req.valid("param").orgId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/dms",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/dms",
+    {
       summary: "Open (or create) a direct conversation with a person or an agent",
       description:
         "`dm`: the conversation as `GET …/dms` lists it, so an app shows it there without asking again; none while it isn't in that list yet (an empty one the other person opened). While the workspace is being deleted, a conversation it has opens as it is and a new one is refused (`org.deleting`).",
@@ -197,7 +187,7 @@ export function dmRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ channelId: z.uuid(), dm: Dm.optional() })), ...errors },
-    }),
+    },
     async (c) => {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
@@ -214,16 +204,13 @@ export function dmRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/read",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/read",
+    {
       summary: "Mark a channel or DM read up to now",
       request: { params: OrgParams.extend({ channelId: z.uuid() }), body: body(z.object({})) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       await markChannelRead(db, c.get("user").id, orgId, channelId, new Date(), adapters.pubsub);
@@ -257,19 +244,16 @@ export function dmRoutes(deps: AppDeps) {
     );
   }
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/reads",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/reads",
+    {
       summary: 'Where the other people of a DM stopped reading ("Visto"); empty for any other channel',
       request: { params: OrgParams.extend({ channelId: z.uuid() }) },
       responses: {
         200: json(z.object({ reads: z.array(z.object({ userId: z.string(), lastReadAt: z.string() })) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       return c.json({ reads: await dmReads(db, c.get("user").id, orgId, channelId) }, 200);

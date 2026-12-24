@@ -3,12 +3,23 @@ import {
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  type RefObject,
-  useEffect,
   useLayoutEffect,
-  useRef,
-  useState,
 } from "react";
+import {
+  animate,
+  bounce,
+  type CardGesture,
+  type DragContext,
+  dragInput,
+  EASE,
+  fly,
+  frame,
+  KEYS,
+  lift,
+  reduced,
+  useDragEngine,
+  withDropSpot,
+} from "@/lib/card-drag";
 
 /**
  * Moving cards on a grid of spans (a board's widgets, ADR 0135) with a mouse, a finger or the keyboard. The card lifts
@@ -16,8 +27,7 @@ import {
  * where it lands, and the drop is handed to the page (`onDrop`), which saves it. The browser's own drag only greys the
  * card out (WebKit often never fires its drop), works on no phone and has no keyboard way, hence pointer events.
  *
- * It has the shape and the feel of the task board's drag (`pages/issue-drag.ts`): the same press, lift, lean, flight,
- * landing and keys, for one grid instead of columns. The two are meant to become one module (ADR 0135).
+ * The grid and the task board share their input and card motion in `card-drag.ts` (ADR 0135).
  *
  * The cards slide (FLIP) on every move under the pointer or the keys, and on a change the page announces with
  * `animateNext` before making it (a resize, a removal): the next render whose order or sizes differ slides from there.
@@ -76,14 +86,7 @@ type Move =
 
 type PickMove = Extract<Move, { kind: "pick" }>;
 
-const HOLD_MS = 260;
-const MOUSE_SLOP = 5;
-const TOUCH_SLOP = 8;
 const FLIP_MS = 240;
-const EASE = "cubic-bezier(.2,.8,.2,1)";
-const LAND_EASE = "cubic-bezier(.2,.9,.25,1.15)";
-/** A move the data never caught up with (a refused save) goes back to what the data says after this. */
-const HELD_MS = 4000;
 /** A change announced with `animateNext` that never came stops waiting after this. */
 const FLIP_WAIT_MS = 3000;
 /** After the well moves, the pointer goes this far before it moves again: a wide card doesn't swap back and forth. */
@@ -94,20 +97,6 @@ const SCROLL_STEP = 14;
 /** A card leans up to this many degrees with its speed; a wide one less, the same angle sweeps more. */
 const CARD_LEAN = 6;
 const LEAN_WIDTH = 280;
-const DRAGGING = "wb-dragging";
-const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
-
-const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-function animate(el: Element | null | undefined, frames: Keyframe[], options: KeyframeAnimationOptions) {
-  const target = el as HTMLElement | null | undefined;
-  return target && typeof target.animate === "function" ? target.animate(frames, options) : null;
-}
-
-const frame = (run: () => void) =>
-  typeof requestAnimationFrame === "function" ? requestAnimationFrame(run) : window.setTimeout(run, 16);
-const cancelFrame = (id: number) =>
-  typeof cancelAnimationFrame === "function" ? cancelAnimationFrame(id) : window.clearTimeout(id);
 
 const inside = (r: DOMRect, x: number, y: number) => x >= r.left && x < r.right && y >= r.top && y < r.bottom;
 
@@ -144,29 +133,11 @@ function scrollerOf(el: HTMLElement | null): HTMLElement | null {
 interface Press {
   id: string;
   slot: HTMLElement;
-  x: number;
-  y: number;
-  /** A finger off the grip: it waits for a hold, so a swipe still scrolls. */
-  hold: boolean;
-  timer: number;
 }
 
-interface Gesture {
-  id: string;
+interface Gesture extends CardGesture {
   base: string[];
-  fromIndex: number;
-  ghost: HTMLElement;
-  /** Where the pointer holds the card, from its corner. */
-  ox: number;
-  oy: number;
-  x: number;
-  y: number;
-  vx: number;
-  last: number;
   lean: number;
-  still: boolean;
-  raf: number;
-  index: number;
   /** The cell the pointer was last over when the well moved, and where the pointer was then. */
   over: string | null;
   atX: number;
@@ -174,70 +145,8 @@ interface Gesture {
   scroller: HTMLElement | null;
 }
 
-/** The card's copy that follows the pointer, its size kept (a grid cell stretches it). */
-function lift(card: HTMLElement) {
-  const rect = card.getBoundingClientRect();
-  const ghost = document.createElement("div");
-  ghost.className = "wb-ghost";
-  ghost.setAttribute("aria-hidden", "true");
-  ghost.inert = true;
-  ghost.style.width = `${rect.width}px`;
-  const clone = card.cloneNode(true) as HTMLElement;
-  clone.style.height = `${rect.height}px`;
-  clone.style.margin = "0";
-  // Canvases don't copy their pixels: each one is drawn again.
-  const from = card.querySelectorAll("canvas");
-  clone.querySelectorAll("canvas").forEach((canvas, i) => {
-    const source = from[i];
-    try {
-      if (source) canvas.getContext("2d")?.drawImage(source, 0, 0);
-    } catch {
-      return;
-    }
-  });
-  ghost.append(clone);
-  document.body.append(ghost);
-  return { ghost, rect };
-}
-
-/** The copy flies to `to` and then `done` runs (at once without motion or a place to go). */
-function fly(ghost: HTMLElement, to: DOMRect | undefined, ms: number, done: () => void) {
-  let finished = false;
-  const finish = () => {
-    if (finished) return;
-    finished = true;
-    done();
-  };
-  const flight =
-    to && !reduced()
-      ? animate(
-          ghost,
-          [
-            { transform: ghost.style.transform },
-            { transform: `translate(${to.left}px, ${to.top}px) rotate(0deg) scale(1)` },
-          ],
-          { duration: ms, easing: LAND_EASE, fill: "forwards" },
-        )
-      : null;
-  if (!flight) return finish();
-  flight.onfinish = finish;
-  flight.oncancel = finish;
-  // A tab in the background runs no animation: the drop still lands.
-  window.setTimeout(finish, ms + 250);
-}
-
-interface EngineContext<T extends GridItem> {
-  root: RefObject<HTMLDivElement | null>;
-  options: () => GridDragOptions<T>;
-  move: () => Move | null;
-  setMove: (next: Move | null | ((m: Move | null) => Move | null)) => void;
-  say: (text: string) => void;
-}
-
 /** Everything that happens outside React's renders: the press, the copy, the page's listeners, the motion. */
-function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
-  let press: Press | null = null;
-  let gesture: Gesture | null = null;
+function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, Move>) {
   /** Where the cells were before a change, to slide them from there once a render shows it (`key` is the last one). */
   let flip: { rects: Map<string, DOMRect>; key: string; at: number } | null = null;
   /** The order and sizes on screen at the last render. */
@@ -246,12 +155,6 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
   let after: (() => void) | null = null;
   /** The slide each cell is in, so a new one starts from where it is. */
   const slides = new WeakMap<Element, Animation>();
-  /** The click that ends a drag opens nothing; taken off when it comes, shortly after, or when the screen goes. */
-  let swallow: ((e: MouseEvent) => void) | null = null;
-  const unswallow = () => {
-    if (swallow) document.removeEventListener("click", swallow, true);
-    swallow = null;
-  };
 
   const items = () => ctx.options().items;
   const itemOf = (id: string) => items().find((i) => i.id === id);
@@ -283,30 +186,21 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
     const fromIndex = base.indexOf(p.id);
     const card = cardIn(p.slot);
     if (!card || !p.slot.isConnected || fromIndex < 0) return;
-    const { ghost, rect } = lift(card);
+    const { gesture, rect } = lift(card, "widget", x, y);
     const most = CARD_LEAN * Math.min(1, LEAN_WIDTH / Math.max(1, rect.width));
     const g: Gesture = {
       id: p.id,
       base,
       fromIndex,
-      ghost,
-      ox: x - rect.left,
-      oy: y - rect.top,
-      x,
-      y,
-      vx: 0,
-      last: x,
+      ...gesture,
       lean: most,
-      still: reduced(),
-      raf: 0,
       index: fromIndex,
       over: p.id,
       atX: x,
       atY: y,
       scroller: scrollerOf(ctx.root.current),
     };
-    gesture = g;
-    document.body.classList.add(DRAGGING);
+    input.lift(g);
     const radius = getComputedStyle(card).borderRadius;
     remember();
     ctx.setMove({
@@ -323,7 +217,7 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
 
   /** A little weight: the card leans into the way it moves and settles when it stops. */
   function lean() {
-    const g = gesture;
+    const g = input.gesture;
     if (!g) return;
     g.vx = g.vx * 0.8 + (g.x - g.last) * 0.2;
     g.last = g.x;
@@ -334,7 +228,7 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
   }
 
   function tick() {
-    const g = gesture;
+    const g = input.gesture;
     if (!g) return;
     lean();
     // Near the top or the bottom the page scrolls under the card, faster the closer it gets.
@@ -361,7 +255,7 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
    * on); past the last card, the end; over the well or a gap, where it is.
    */
   function place() {
-    const g = gesture;
+    const g = input.gesture;
     const el = ctx.root.current;
     if (!g || !el) return;
     const spot = el.querySelector<HTMLElement>("[data-spot]");
@@ -404,15 +298,10 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
     ctx.setMove((m) => (m?.kind === "drag" && m.id === g.id ? { ...m, index } : m));
   }
 
-  function end(cancel: boolean) {
-    const g = gesture;
-    if (!g) return;
-    gesture = null;
-    cancelFrame(g.raf);
-    document.body.classList.remove(DRAGGING);
+  function end(g: Gesture, cancel: boolean) {
     if (cancel || g.index === g.fromIndex) return home(g);
     const spot = ctx.root.current?.querySelector<HTMLElement>("[data-spot]")?.getBoundingClientRect();
-    fly(g.ghost, spot, 220, () => commit(g, spot));
+    fly(g.ghost, spot, "widget", 220, () => commit(g, spot));
   }
 
   /** Back where it was: the others close the gap, the copy flies home, the card shows once it lands. */
@@ -427,7 +316,7 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
     after = () => {
       const slot = slotOf(g.id);
       const card = slot ? cardIn(slot) : null;
-      fly(g.ghost, card?.getBoundingClientRect(), 260, () => {
+      fly(g.ghost, card?.getBoundingClientRect(), "widget", 260, () => {
         g.ghost.remove();
         ctx.setMove((m) => (m?.kind === "home" && m.id === g.id ? null : m));
       });
@@ -451,10 +340,7 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
     const slot = slotOf(id);
     const card = slot ? cardIn(slot) : null;
     if (!card || reduced()) return;
-    animate(card, [{ transform: "scale(1.03)" }, { transform: "scale(.99)" }, { transform: "none" }], {
-      duration: 380,
-      easing: EASE,
-    });
+    bounce(card);
   }
 
   // ── Keyboard: the grip's arrows move the card; Space or Enter picks it up, the arrows carry it, Space or Enter
@@ -525,39 +411,46 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
     if (item) ctx.say(ctx.options().words.canceled(item));
   }
 
+  const input = dragInput<Press, Gesture, PickMove>({
+    dragging: "wb-dragging",
+    start,
+    lean,
+    place,
+    end,
+    cancelPick,
+    step,
+    picked: () => {
+      const m = ctx.move();
+      return m?.kind === "pick" ? m : null;
+    },
+    pickedElement: (m) => slotOf(m.id),
+    onBoard: (target) => target instanceof Node && !!ctx.root.current?.contains(target),
+    dropPick: (m, e) => {
+      if (!e.repeat) dropPick(m);
+    },
+    detach: () => {
+      const m = ctx.move();
+      if (m && m.kind !== "held") ctx.setMove(null);
+    },
+  });
+
   return {
     remember,
+    attach: input.attach,
 
     pointerDown(e: ReactPointerEvent<HTMLElement>, item: T) {
       const m = ctx.move();
-      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || gesture) return;
+      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || input.gesture) return;
       if (m && m.kind !== "held") return;
       const target = e.target instanceof Element ? e.target : null;
       const onGrip = Boolean(target?.closest("[data-grip]"));
       if (!onGrip && target?.closest("button, a, input, textarea, select, [role='menuitem']")) return;
-      if (press) window.clearTimeout(press.timer);
-      const p: Press = {
-        id: item.id,
-        slot: e.currentTarget,
-        x: e.clientX,
-        y: e.clientY,
-        hold: e.pointerType === "touch" && !onGrip,
-        timer: 0,
-      };
-      press = p;
-      // On a finger, a hold picks the card up; a quick swipe still scrolls the page. The grip lifts at once.
-      if (p.hold)
-        p.timer = window.setTimeout(() => {
-          if (press !== p) return;
-          press = null;
-          navigator.vibrate?.(8);
-          start(p, p.x, p.y);
-        }, HOLD_MS);
+      input.pressAt(e, { id: item.id, slot: e.currentTarget }, onGrip);
     },
 
     keyDown(e: ReactKeyboardEvent<HTMLElement>, item: T) {
       if (e.repeat && !KEYS.includes(e.key)) return;
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || gesture) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || input.gesture) return;
       const m = ctx.move();
       if (m && m.kind !== "held") return;
       const base = current();
@@ -580,120 +473,6 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
       ctx.setMove({ kind: "held", id: item.id, order });
       after = refocus(item.id);
       say(item.id, "moved", order);
-    },
-
-    /** The page's listeners while Organize is on; the returned function takes them off. */
-    attach() {
-      const onMove = (e: PointerEvent) => {
-        if (gesture) {
-          gesture.x = e.clientX;
-          gesture.y = e.clientY;
-          lean();
-          place();
-          return;
-        }
-        const p = press;
-        if (!p) return;
-        const distance = Math.hypot(e.clientX - p.x, e.clientY - p.y);
-        if (p.hold) {
-          if (distance > TOUCH_SLOP) {
-            window.clearTimeout(p.timer);
-            press = null;
-          }
-          return;
-        }
-        if (distance > MOUSE_SLOP) {
-          press = null;
-          // The card lifts where the pointer is now: start places the gesture at these coordinates.
-          start(p, e.clientX, e.clientY);
-        }
-      };
-      const onUp = () => {
-        if (press) window.clearTimeout(press.timer);
-        press = null;
-        if (!gesture) return;
-        end(false);
-        unswallow();
-        // Only the click that ends the drag, on the board: a click elsewhere goes through.
-        const stop = (e: MouseEvent) => {
-          const on = e.target instanceof Node && ctx.root.current?.contains(e.target);
-          unswallow();
-          if (!on) return;
-          e.preventDefault();
-          e.stopPropagation();
-        };
-        swallow = stop;
-        document.addEventListener("click", stop, true);
-        window.setTimeout(() => {
-          if (swallow === stop) unswallow();
-        }, 60);
-      };
-      const onCancel = () => {
-        if (press) window.clearTimeout(press.timer);
-        press = null;
-        if (gesture) end(true);
-      };
-      // A press anywhere but on the picked card puts it back.
-      const onDown = (e: PointerEvent) => {
-        const m = ctx.move();
-        if (m?.kind !== "pick") return;
-        if (!(e.target instanceof Node && slotOf(m.id)?.contains(e.target))) cancelPick(m, false);
-      };
-      const onKey = (e: KeyboardEvent) => {
-        if (gesture) {
-          if (e.key !== "Escape") return;
-          e.preventDefault();
-          e.stopPropagation();
-          return end(true);
-        }
-        const m = ctx.move();
-        if (m?.kind !== "pick") return;
-        if (e.key === "Tab") return cancelPick(m, false);
-        if (![...KEYS, " ", "Enter", "Escape"].includes(e.key)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.key === "Escape") cancelPick(m, true);
-        else if (e.key === " " || e.key === "Enter") {
-          if (!e.repeat) dropPick(m);
-        } else step(m, e.key);
-      };
-      // While a card is held, a finger moves it instead of the page, and a long press opens no menu.
-      const onTouch = (e: TouchEvent) => {
-        if (gesture) e.preventDefault();
-      };
-      const onMenu = (e: Event) => {
-        if (gesture || press?.hold) e.preventDefault();
-      };
-      document.addEventListener("pointermove", onMove);
-      document.addEventListener("pointerup", onUp);
-      document.addEventListener("pointercancel", onCancel);
-      document.addEventListener("pointerdown", onDown, true);
-      document.addEventListener("keydown", onKey, true);
-      document.addEventListener("touchmove", onTouch, { passive: false });
-      document.addEventListener("contextmenu", onMenu, true);
-      window.addEventListener("blur", onCancel);
-      return () => {
-        document.removeEventListener("pointermove", onMove);
-        document.removeEventListener("pointerup", onUp);
-        document.removeEventListener("pointercancel", onCancel);
-        document.removeEventListener("pointerdown", onDown, true);
-        document.removeEventListener("keydown", onKey, true);
-        document.removeEventListener("touchmove", onTouch);
-        document.removeEventListener("contextmenu", onMenu, true);
-        window.removeEventListener("blur", onCancel);
-        unswallow();
-        if (press) window.clearTimeout(press.timer);
-        press = null;
-        const g = gesture;
-        gesture = null;
-        if (g) {
-          cancelFrame(g.raf);
-          g.ghost.remove();
-          document.body.classList.remove(DRAGGING);
-        }
-        const m = ctx.move();
-        if (m && m.kind !== "held") ctx.setMove(null);
-      };
     },
 
     /**
@@ -742,16 +521,6 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
           ctx.setMove((m) => (m === move ? null : m));
       }
     },
-
-    /** A move the data never takes (a refused save) stops waiting, and the cards slide back. */
-    hold(move: Move | null) {
-      if (move?.kind !== "held") return;
-      const timer = window.setTimeout(() => {
-        remember();
-        ctx.setMove((m) => (m === move ? null : m));
-      }, HELD_MS);
-      return () => window.clearTimeout(timer);
-    },
   };
 }
 
@@ -760,30 +529,8 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
  * (`grip`), the line a screen reader hears (`live`), and `animateNext` before a change of the page's own.
  */
 export function useGridDrag<T extends GridItem>(options: GridDragOptions<T>) {
-  const root = useRef<HTMLDivElement>(null);
-  const [move, setMove] = useState<Move | null>(null);
-  const [live, setLive] = useState("");
-  const moveRef = useRef(move);
-  moveRef.current = move;
-  const optionsRef = useRef(options);
-  optionsRef.current = options;
-  const [engine] = useState(() =>
-    createEngine<T>({
-      root,
-      options: () => optionsRef.current,
-      move: () => moveRef.current,
-      // Known at once, before React renders it: two quick keys or a press right after a pick see the latest move.
-      setMove: (next) => {
-        const value = typeof next === "function" ? next(moveRef.current) : next;
-        moveRef.current = value;
-        setMove(value);
-      },
-      say: setLive,
-    }),
-  );
   const { enabled, items } = options;
-  useEffect(() => (enabled ? engine.attach() : undefined), [engine, enabled]);
-
+  const { root, move, live, engine } = useDragEngine(options, createEngine<T>, enabled);
   const byId = new Map(items.map((i) => [i.id, i]));
   const ordered = (ids: readonly string[]) => [
     ...ids.flatMap((id) => byId.get(id) ?? []),
@@ -806,19 +553,7 @@ export function useGridDrag<T extends GridItem>(options: GridDragOptions<T>) {
       h: dragged?.h ?? 1,
       style: m.style,
     };
-    const out: GridEntry<T>[] = [];
-    let k = 0;
-    for (const i of ordered(m.base)) {
-      if (i.id === m.id) {
-        out.push(card(i, "hidden"));
-        continue;
-      }
-      if (k === m.index) out.push(spot);
-      out.push(card(i));
-      k++;
-    }
-    if (m.index >= k) out.push(spot);
-    return out;
+    return withDropSpot(ordered(m.base), (i) => i.id === m.id, card, spot, m.index);
   })();
   const key = entries
     .map((e) =>
@@ -826,7 +561,6 @@ export function useGridDrag<T extends GridItem>(options: GridDragOptions<T>) {
     )
     .join(",");
   useLayoutEffect(() => engine.settle(move, key));
-  useEffect(() => engine.hold(move), [engine, move]);
 
   const moving = move?.kind === "drag" || move?.kind === "pick" ? move : null;
   return {

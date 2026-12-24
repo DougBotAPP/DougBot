@@ -24,7 +24,14 @@ import { replyThreadOf } from "../runs";
 import { maskValues } from "../tool-detail";
 import { queryNames } from "../tools/directory";
 import { MAX_RESULT_CHARS } from "../tools/gateway";
-import type { ToolContext, ToolDefinition, ToolListing, ToolReload, ToolSource } from "../tools/types";
+import {
+  PROMPT_LIST_GRACE_MS,
+  type ToolContext,
+  type ToolDefinition,
+  type ToolListing,
+  type ToolReload,
+  type ToolSource,
+} from "../tools/types";
 import { CONNECTOR_CATALOG, type ConnectorTool, connectorScope, fillTitle } from "./catalog";
 import { sqlArgOf } from "./classify";
 import { composioFailure, composioServiceOf } from "./composio";
@@ -586,8 +593,6 @@ const believedFor = (misses: number) => Math.min(EMPTY_RETRY_MS * 3 ** (misses -
 export const LIST_TIMEOUT_MS = 8000;
 /** Longer first-listing budget so cold OAuth refresh, initialize and paginated tools/list don't fail at 8 s. */
 export const FIRST_LIST_TIMEOUT_MS = 15_000;
-/** Share one cold discovery with any subsequent search or call, without holding the model for its whole deadline. */
-export const PROMPT_LIST_GRACE_MS = 40;
 /** How long a Cloudflare account probe that failed or ran out of time waits before a listing asks again. */
 export const CLOUDFLARE_PROBE_RETRY_MS = 10 * 60_000;
 /** How old the last good list may be and still stand in for a listing that failed or came back empty. */

@@ -92,7 +92,6 @@ export { LogoMark } from "./LogoMark";
 export { MediaRow, type MediaRowProps } from "./MediaRow";
 export { MEDIA_ROW, type MediaRowSize } from "./media-row";
 export {
-  CoverTabStack,
   coverBarOptions,
   HeaderSlot,
   type HeaderSlotStore,
@@ -101,7 +100,6 @@ export {
   useFormSheetOptions,
   useGlassPushedOptions,
   useHeaderSlot,
-  useLargeTitleOptions,
   useNavigationTheme,
   usePushedOptions,
   useScrollUnderPushedOptions,
@@ -111,7 +109,7 @@ export { OPTION_ROW } from "./option-row";
 export { PictureEdge } from "./PictureEdge";
 export { PresenceBadge, type PresenceBadgeProps, WithPresence } from "./PresenceBadge";
 export { PressScale, type PressScaleProps } from "./PressScale";
-export { ProviderLogo, type ProviderLogoProps, ProviderQuad, ProviderStack } from "./ProviderLogo";
+export { ProviderLogo, type ProviderLogoProps, ProviderStack } from "./ProviderLogo";
 export { PULL_TINT, PullOrbit } from "./PullOrbit";
 export { type BadgePresence, badgeCell } from "./presence-badge";
 export { RoleMark } from "./RoleMark";

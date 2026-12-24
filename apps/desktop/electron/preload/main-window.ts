@@ -11,12 +11,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { CHANNELS, MAIN_COMMANDS } from "../shared/commands";
 
-interface BootInfo {
-  version: string;
-  platform: "mac" | "windows" | "linux";
-  renderer: "gpu" | "cpu";
-  system: Record<string, string> | null;
-}
+import type { BootInfo } from "../shared/types";
 
 type Answer = { ok: true; value: unknown } | { ok: false; error: string };
 

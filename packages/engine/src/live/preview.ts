@@ -32,9 +32,6 @@ export function newLiveDoc(kind: LiveKind, opts: { sheetName?: string } = {}): Y
   return doc;
 }
 
-/** The kind a document says it is (its `meta`), or null for one that isn't a live document. */
-export const kindOfDoc = (doc: Y.Doc): LiveKind | null => live.liveKindOf(doc);
-
 /** The preview of a document of `kind` (the file's kind, whatever the document says of itself). */
 export function liveContentOf(doc: Y.Doc, kind: LiveKind): LiveContent {
   if (kind === "document") {

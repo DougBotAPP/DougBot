@@ -46,7 +46,12 @@ export function urlsIn(text: string): string[] {
     // A walk back, not `/[…]+$/`: that pattern is quadratic on a long run of punctuation that does not end the text.
     let end = m[0].length;
     while (end > 0 && TRAILING_PUNCTUATION.includes(m[0][end - 1] as string)) end--;
-    const n = normalizeUrl(m[0].slice(0, end));
+    let n = normalizeUrl(m[0].slice(0, end));
+    // A bare IPv6 host lost its closing bracket and possibly the final "::". Restore just through that bracket.
+    if (!n) {
+      const bracket = m[0].indexOf("]", end);
+      if (bracket >= 0) n = normalizeUrl(m[0].slice(0, bracket + 1));
+    }
     if (n) out.push(n);
   }
   return out;
@@ -73,26 +78,39 @@ export function outboundUrlProblem(
   url: string,
   opts: { seen?: (normalized: string) => boolean; privateText?: string[] } = {},
 ): { code: OutboundCode; message: string } | null {
+  if (opts.seen) {
+    const normalized = normalizeUrl(url);
+    if (normalized && opts.seen(normalized)) return null;
+  }
+  return outboundUrlReview(url, !!opts.privateText)?.(opts.privateText ?? []) ?? null;
+}
+
+/** Null when no history can affect the decision. Otherwise check the run's reads before allowing a seen link. */
+export function outboundUrlReview(url: string, checkPrivate = true) {
   let u: URL;
   try {
     u = new URL(url.trim());
   } catch {
     return null;
   }
-  const normalized = normalizeUrl(url);
-  if (normalized && opts.seen?.(normalized)) return null;
   const problem = (code: OutboundCode) => ({ code, message: OUTBOUND_MESSAGES[code] });
   const decoded = carried(u);
   const whole = `${decode(u.href)} ${decoded}`;
-  if (new RegExp(KEY_SHAPES.source).test(whole) || PRIVATE_KEY.test(whole)) return problem("outbound.credential");
-  if (opts.privateText && new RegExp(SIGNED_SHAPES.source).test(whole)) return problem("outbound.credential");
+  if (
+    new RegExp(KEY_SHAPES.source).test(whole) ||
+    PRIVATE_KEY.test(whole) ||
+    (checkPrivate && new RegExp(SIGNED_SHAPES.source).test(whole))
+  ) {
+    return () => problem("outbound.credential");
+  }
   if (decoded.length > MAX_QUERY || u.pathname.split("/").some((s) => s.length > MAX_SEGMENT)) {
-    return problem("outbound.long");
+    return () => problem("outbound.long");
   }
-  if (opts.privateText?.length && copiesPrivateText(foldText(decoded), opts.privateText)) {
-    return problem("outbound.private_text");
-  }
-  return null;
+  if (!checkPrivate) return null;
+  const query = foldText(decoded);
+  if (query.length < WINDOW) return null;
+  return (texts: string[]) =>
+    texts.length && copiesPrivateText(query, texts) ? problem("outbound.private_text") : null;
 }
 
 /** The text an address carries for its server: its query values and fragment, decoded. */

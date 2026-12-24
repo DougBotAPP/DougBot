@@ -65,9 +65,6 @@ export const accountBlockKind = (reason: string | null) =>
  * membership anywhere): ADR 0056 §9.
  */
 export const STANDING_STATES = ["active", "hold", "suspended"] as const;
-/** Whether a standing state (or a derived Doug Central standing) is one of `wanted`; absent reads `active`. */
-export const standingIs = (state: string | undefined, ...wanted: string[]): boolean =>
-  wanted.includes(state ?? "active");
 export type StandingState = (typeof STANDING_STATES)[number];
 export const STANDING_NOTICES = ["shown", "silent"] as const;
 export type StandingNotice = (typeof STANDING_NOTICES)[number];
@@ -100,6 +97,13 @@ export const OPERATOR_STANDING_COLUMNS = {
 
 /** What the workspace may know of its standing (never the operator's note), and when it goes while being deleted. */
 export type WorkspaceStanding = Pick<OrgStanding, "state" | "reason" | "notice"> & { deletionDueAt: Date | null };
+
+/** Public status for Doug Central. Suspension overrides deletion, which in turn overrides a hold. */
+export function workspaceStatus(standing: WorkspaceStanding | undefined): StandingState | "deleting" {
+  if (standing?.state === "suspended") return "suspended";
+  if (standing?.deletionDueAt) return "deleting";
+  return standing?.state ?? "active";
+}
 
 /**
  * Holds a billing service sets (ADR 0079): a shown hold whose reason is one of these codes, which the apps say in

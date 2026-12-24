@@ -108,7 +108,6 @@ export function waitingStack(items: WaitingItem[]) {
 /** The i18n keys of an item's verb ("precisa do seu ok") and its chip ("Aprovar", "Pergunta", "Missão"). */
 export const waitingVerbKey = (kind: WaitingKind) => `mobile.chats.wait.verb.${kind}` as const;
 export const waitingChipKey = (kind: WaitingKind) => `mobile.chats.wait.chip.${kind}` as const;
-export const WAITING_ICON = { approval: "shield", question: "help", mission: "target" } as const;
 
 /** One agent waiting on the person: who, on what, since when and where it shows. */
 export interface WaitingAgent {

@@ -253,25 +253,26 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
         async upsert(docs) {
           for (const d of docs) {
             if (d.orgId !== orgId) throw new Error("document belongs to another organization");
-            const values = {
-              orgId,
-              kind: d.kind,
-              sourceId: d.sourceId,
-              channelIds: d.channelIds,
-              // Keywords ride on the title's second line: indexed and ranked as the title, cut off every hit.
-              title: d.keywords?.trim()
-                ? `${(d.title ?? "").replace(/\n/g, " ")}\n${d.keywords.trim()}`
-                : (d.title ?? ""),
-              body: d.body,
-              embedding: d.embedding ?? null,
-              embeddingModel: d.embedding ? (d.embeddingModel ?? null) : null,
-              sourceCreatedAt: d.createdAt,
-              updatedAt: new Date(),
-            };
-            await db
-              .insert(t)
-              .values(values)
-              .onConflictDoUpdate({ target: [t.kind, t.sourceId], set: values });
+            // Keywords ride on the title's second line: indexed and ranked as the title, cut off every hit.
+            const title = d.keywords?.trim()
+              ? `${(d.title ?? "").replace(/\n/g, " ")}\n${d.keywords.trim()}`
+              : (d.title ?? "");
+            // The channel may have been purged while the message was being embedded. FOR SHARE makes deletion
+            // wait for this write (so its purge sees it), or rechecks deleted_at after a concurrent deletion.
+            const messageChannel =
+              d.kind === "message"
+                ? sql`from ${schema.channels} c where c.org_id = ${orgId} and c.id = ${d.channelIds[0] ?? null}
+                    and c.deleted_at is null for share`
+                : sql``;
+            await db.execute(sql`insert into ${t}
+              (org_id, kind, source_id, channel_ids, title, body, embedding, embedding_model, source_created_at)
+              select ${orgId}, ${d.kind}, ${d.sourceId}, ${uuids(d.channelIds)}, ${title}, ${d.body},
+                ${d.embedding ? sql.param(d.embedding, t.embedding) : null}, ${d.embedding ? (d.embeddingModel ?? null) : null},
+                ${d.createdAt.toISOString()}::timestamptz ${messageChannel}
+              on conflict (kind, source_id) do update set
+                org_id = excluded.org_id, channel_ids = excluded.channel_ids, title = excluded.title,
+                body = excluded.body, embedding = excluded.embedding, embedding_model = excluded.embedding_model,
+                source_created_at = excluded.source_created_at, updated_at = now()`);
           }
         },
         async delete(refs) {

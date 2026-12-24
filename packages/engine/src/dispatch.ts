@@ -18,10 +18,10 @@ import { audienceSql } from "./audience";
 import { messageRoot, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
 import { effectiveBusyMessageModeInTx } from "./busy-mode";
 import { caches, cachesEnabled } from "./cache";
-import { getChannelCached } from "./channel-cache";
 import { agentLineRank, frontOfLine } from "./computer-queue";
 import { holdForMessage, sessionRunOfMeta } from "./conversation-sessions";
 import { dmAgents, isAgentOnlyDm } from "./dms";
+import { messageAt } from "./message-place";
 import { getMessage, type Message } from "./messages";
 import { enqueue } from "./outbox";
 import { quotedRunId } from "./parallel-work";
@@ -79,7 +79,7 @@ export interface DispatchResult {
 type Trigger = Pick<
   Message,
   "id" | "orgId" | "channelId" | "threadId" | "hop" | "stretchId" | "authorAgentId" | "authorUserId" | "agentRunId"
-> & { meta?: Message["meta"] };
+> & { meta?: Message["meta"]; createdAt?: Date };
 
 /**
  * Creates one `agent_run` per agent for a trigger message and enqueues its
@@ -97,9 +97,18 @@ export async function createAgentRuns(
   trigger: RunTrigger,
   options: StartRunOptions = {},
 ): Promise<AgentRun[]> {
+  // Separate router workers can both find no active run before either inserts one. Serialize the
+  // decision to start or join in this channel, before reading its runs (ADR 0029). A single lock also
+  // covers workers that picked the same teammates in different orders.
+  if (options.joinChannelRun && agentIds.length > 0) {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`route:${message.channelId}`}))`);
+  }
   const created: AgentRun[] = [];
   for (const agentId of agentIds) {
-    const started = await startOrJoinRun(tx, message, agentId, trigger, { ...options, several: agentIds.length > 1 });
+    const started = await startOrJoinRun(tx, message, agentId, trigger, {
+      ...options,
+      several: options.several || agentIds.length > 1,
+    });
     if (started && "created" in started) created.push(started.created);
   }
   return created;
@@ -192,18 +201,22 @@ export async function startOrJoinRun(
     // (`holdsMessages`): the agent answers this in a run of its own meanwhile.
     // Its run in the channel waiting for its computer, its plan or its budget takes the message: one turn per agent
     // there, not one per mention, each waiting for the same thing. Not a Continuar's: that starts a fresh stretch.
+    const dm = sql`exists (select 1 from ${channels} c where c.id = ${message.channelId}::uuid and c.kind = 'dm')`;
     const waitingForComputer =
       !main || options.granted
-        ? sql<boolean>`false`
-        : sql<boolean>`(${agentRuns.status} = 'waiting_input' and (${agentRuns.waitingMachineId} is not null or ${waitsOnUsage(sql`${agentRuns}`)}) and ${joinsRun(sql`${agentRuns}`, main)}
-          and not exists (select 1 from ${channels} c where c.id = ${message.channelId}::uuid and c.kind = 'dm'))`;
+        ? sql`false`
+        : sql`(${agentRuns.status} = 'waiting_input' and (${agentRuns.waitingMachineId} is not null or ${waitsOnUsage(sql`${agentRuns}`)}) and not ${dm})`;
+    // Each copy of joinsRun can require two partitioned message lookups. Test it once across
+    // all reasons for joining the main timeline. Only an agent's hop needs the extra projection.
+    const onMain = main && joinsRun(sql`${agentRuns}`, main);
     const active = await tx
       .select({
         id: agentRuns.id,
         orgId: agentRuns.orgId,
         status: agentRuns.status,
         triggerMessageId: agentRuns.triggerMessageId,
-        waitingForComputer,
+        waitingForComputer:
+          onMain && message.hop >= 1 ? sql<boolean>`(${onMain} and ${waitingForComputer})` : sql<boolean>`false`,
         inLine: sql<boolean>`coalesce(${agentRuns.transcript}->'waitingForBrain'->>'code' = 'busy', false)`,
       })
       .from(agentRuns)
@@ -221,18 +234,19 @@ export async function startOrJoinRun(
             ? workTakesPersonMessage(sql`${agentRuns}`, message.authorUserId)
             : workKeepsThread(sql`${agentRuns}`),
           // In a DM the main timeline is one conversation; each thread (a mission's) is its own.
-          sql`(${joinsRun(sql`${agentRuns}`, { thread: threadRootId })} or ${
-            !main
-              ? sql`false`
-              : sql`(${joinsRun(sql`${agentRuns}`, main)} and exists (
-            select 1 from channels c where c.id = ${message.channelId}::uuid and c.kind = 'dm'))`
-          }
-            or ${
-              options.joinChannelRun && main
-                ? sql`(${agentRuns.status} in ('queued', 'running') and ${joinsRun(sql`${agentRuns}`, main)})`
-                : sql`false`
-            }
-            or ${waitingForComputer})`,
+          or(
+            joinsRun(sql`${agentRuns}`, { thread: threadRootId }),
+            onMain
+              ? and(
+                  onMain,
+                  or(
+                    dm,
+                    options.joinChannelRun ? inArray(agentRuns.status, ["queued", "running"]) : undefined,
+                    waitingForComputer,
+                  ),
+                )
+              : undefined,
+          ),
         ),
       )
       .orderBy(sql`${agentRuns.createdAt} desc`)
@@ -404,6 +418,8 @@ export async function deliverParked(
   if (!still) return;
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`inbox:${input.agentId}`}))`);
+    if ((await deliveredAgents(tx, message)).has(input.agentId)) return;
+    if (!(await mayWakeConsultation(tx, message, input.agentId))) return;
     // A portal task waits behind the agent's portal tasks with an earlier production day
     // (docs/adr/doug-0104-portal-agent-queue.md): it looks again later, its place in line kept.
     if (await portalTaskWaitsBehind(tx, orgId, input.agentId, message.id)) {
@@ -474,15 +490,33 @@ export async function kickParkedWakes(db: Executor, orgId: string, agentId: stri
     );
 }
 
+type WaitingAsk = { orgId: string; messageId: string; agentId?: string };
+
+const waitingAsk = (where: WaitingAsk) =>
+  and(
+    eq(agentConsultations.orgId, where.orgId),
+    eq(agentConsultations.messageId, where.messageId),
+    where.agentId !== undefined ? eq(agentConsultations.targetAgentId, where.agentId) : undefined,
+    eq(agentConsultations.status, "open"),
+    isNull(agentConsultations.targetRunId),
+  );
+
+/** A claimed job or a pause card can outlive its question. Lock it until the new run takes it. */
+export async function mayWakeConsultation(tx: Executor, message: Message, agentId: string) {
+  if (!message.meta.consultation) return true;
+  const query = tx
+    .select({ id: agentConsultations.id })
+    .from(agentConsultations)
+    .where(waitingAsk({ orgId: message.orgId, messageId: message.id, agentId }));
+  const [waiting] = await ("rollback" in tx ? query.for("update") : query);
+  return Boolean(waiting);
+}
+
 /**
  * The question or note posted as `messageId` that no run took yet now waits on `runId`; with none, it waits on, its
  * deadline moved on (a parked wake's look).
  */
-export async function takeConsultation(
-  tx: Executor,
-  where: { orgId: string; messageId: string; agentId?: string },
-  runId: string | null,
-) {
+export async function takeConsultation(tx: Executor, where: WaitingAsk, runId: string | null) {
   await tx
     .update(agentConsultations)
     .set(
@@ -492,15 +526,7 @@ export async function takeConsultation(
             expiresAt: sql`greatest(${agentConsultations.expiresAt}, ${new Date(Date.now() + INBOX_KEEP_OPEN_MS).toISOString()}::timestamptz)`,
           },
     )
-    .where(
-      and(
-        eq(agentConsultations.orgId, where.orgId),
-        eq(agentConsultations.messageId, where.messageId),
-        where.agentId ? eq(agentConsultations.targetAgentId, where.agentId) : undefined,
-        eq(agentConsultations.status, "open"),
-        isNull(agentConsultations.targetRunId),
-      ),
-    );
+    .where(waitingAsk(where));
 }
 
 /** The outbox job that wakes an agent once for the replies to its message that woke several agents. */
@@ -655,25 +681,36 @@ const byPerson = async (tx: Executor, message: Pick<Message, "id" | "orgId">) =>
  */
 export async function mayJoin(
   tx: Executor,
-  message: Pick<Message, "id" | "orgId" | "channelId">,
+  message: Pick<Message, "id" | "orgId" | "channelId"> & { createdAt?: Date },
   runId: string,
 ): Promise<boolean> {
-  const channel =
-    cachesEnabled() && !("rollback" in tx)
-      ? await getChannelCached(tx as Database, message.orgId, message.channelId)
-      : (
-          await tx
-            .select({ kind: channels.kind, dmKey: channels.dmKey })
-            .from(channels)
-            .where(and(eq(channels.orgId, message.orgId), eq(channels.id, message.channelId)))
-        )[0];
-  const agentsDm = !!channel && isAgentOnlyDm(channel);
+  // Read the author, channel and target together. A known timestamp lets Postgres prune the other
+  // partitions. Missing or mismatched messages must not borrow a run's authority.
   const [author] = await tx
-    .select({ type: messages.authorType, userId: messages.authorUserId, meta: messages.meta })
+    .select({
+      type: messages.authorType,
+      userId: messages.authorUserId,
+      meta: messages.meta,
+      workId: agentRuns.workId,
+      asker: agentWorks.requestedByUserId,
+      kind: channels.kind,
+      dmKey: channels.dmKey,
+    })
     .from(messages)
-    .where(and(eq(messages.orgId, message.orgId), eq(messages.id, message.id)));
+    .innerJoin(channels, and(eq(channels.orgId, messages.orgId), eq(channels.id, messages.channelId)))
+    .innerJoin(agentRuns, and(eq(agentRuns.orgId, messages.orgId), eq(agentRuns.id, runId)))
+    .leftJoin(agentWorks, and(eq(agentWorks.orgId, agentRuns.orgId), eq(agentWorks.id, agentRuns.workId)))
+    .where(
+      and(
+        eq(messages.orgId, message.orgId),
+        eq(messages.channelId, message.channelId),
+        message.createdAt ? messageAt(message.id, message.createdAt) : eq(messages.id, message.id),
+      ),
+    );
+  if (!author) return false;
+  const agentsDm = isAgentOnlyDm(author);
   if (agentsDm) {
-    const incomingLane = (author?.meta?.consultation as { laneKey?: unknown } | undefined)?.laneKey;
+    const incomingLane = (author.meta?.consultation as { laneKey?: unknown } | undefined)?.laneKey;
     const msgLane = typeof incomingLane === "string" && incomingLane ? incomingLane : null;
     const [targetTrigger] = await tx
       .select({ meta: messages.meta })
@@ -684,14 +721,9 @@ export async function mayJoin(
     const runLane = typeof targetLaneRaw === "string" && targetLaneRaw ? targetLaneRaw : null;
     if ((msgLane || runLane) && msgLane !== runLane) return false;
   }
-  if (!agentsDm && author?.type === "person") {
+  if (!agentsDm && author.type === "person") {
     // Background work acts on its asker's access: another person's own words never join it (`steerWork`).
-    const [work] = await tx
-      .select({ asker: agentWorks.requestedByUserId })
-      .from(agentRuns)
-      .innerJoin(agentWorks, eq(agentWorks.id, agentRuns.workId))
-      .where(eq(agentRuns.id, runId));
-    if (work) return work.asker === author.userId;
+    if (author.workId) return author.asker !== null && author.asker === author.userId;
     return author.userId ? sharesWorkings(tx, message.orgId, runId, author.userId) : true;
   }
   const root = await messageRoot(tx, message.orgId, message.id);
@@ -751,6 +783,35 @@ async function mentionRequester(db: Executor, message: Message) {
   );
 }
 
+// A replay must not join an unrelated run or park behind its own task slot. The unique
+// constraint on insertion comes too late for either. Serialize deliveries of the same
+// message and read its triggers in a fresh statement, including runs that already ended.
+async function deliveredAgents(tx: Executor, message: Message) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`posted:${message.id}`}))`);
+  const previous = await tx
+    .select({ agentId: agentRuns.agentId })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.triggerMessageId, message.id)));
+  return new Set(previous.map((r) => r.agentId));
+}
+
+async function dispatchPosted(db: Database, message: Message, agentIds: string[], trigger: "dm" | "mention") {
+  if (!agentIds.length) return [];
+  return db.transaction(async (tx) => {
+    const seen = await deliveredAgents(tx, message);
+    return createAgentRuns(
+      tx,
+      message,
+      agentIds.filter((id) => !seen.has(id)),
+      trigger,
+      {
+        several: agentIds.length > 1,
+        ...(message.authorAgentId ? { park: 1 } : {}),
+      },
+    );
+  });
+}
+
 /**
  * Handles `message.posted` for messages with mentions: starts one run per
  * explicitly @mentioned agent. A message whose hop already reached `maxHops`
@@ -775,14 +836,11 @@ export async function dispatchMentions(
     eligibleChannelAgents(db, message.orgId, message.channelId, candidates, { requesterUserId: requester }),
     eligibleChannelAgents(db, message.orgId, message.channelId, candidates),
   ]);
-  const runs = await db.transaction((tx) =>
-    createAgentRuns(
-      tx,
-      message,
-      eligible.map((a) => a.id),
-      "mention",
-      message.authorAgentId ? { park: 1 } : {},
-    ),
+  const runs = await dispatchPosted(
+    db,
+    message,
+    eligible.map((a) => a.id),
+    "mention",
   );
   const woken = new Set(eligible.map((a) => a.id));
   const present = new Map(here.map((a) => [a.id, a.handle]));
@@ -824,6 +882,6 @@ export async function dispatchDm(
     { requesterUserId: message.authorUserId },
   );
   const agentIds = allowed.map((a) => a.id);
-  const runs = await db.transaction((tx) => createAgentRuns(tx, message, agentIds, "dm"));
+  const runs = await dispatchPosted(db, message, agentIds, "dm");
   return { runs, agentIds };
 }

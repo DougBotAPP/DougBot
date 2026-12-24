@@ -327,11 +327,20 @@ describe("the entries", () => {
       via: "composio",
       serverUrl: composioToolkitUrl("asana"),
     });
-    // Still Em breve: Composio has no toolkit for Mercado Pago.
     expect(entry(withKey, "mercadopago")).toMatchObject({ available: false, soon: true });
     expect(entry(withKey, "mercadopago")?.via).toBeUndefined();
-    // Vercel is a native catalog connector now, no longer one of the Em breve one-click presets.
-    expect(entry(withKey, "vercel")).toMatchObject({ available: true, soon: false });
+    // 15e6662481: enabling Composio cannot replace a built-in connector or change its grants or approvals.
+    for (const native of without.filter((e) => e.kind === "catalog")) {
+      expect(entry(withKey, native.id)).toEqual(native);
+    }
+    const vercel = entry(withKey, "vercel");
+    expect(vercel).toMatchObject({ available: true, soon: false, kind: "catalog", auth: ["api_key"] });
+    for (const name of ["redeploy", "promote_deployment"]) {
+      expect(vercel?.tools.find((t) => t.name === name)).toMatchObject({
+        scope: "vercel:deploys.write",
+        sensitive: true,
+      });
+    }
     // Each service once, and every entry has its mark.
     expect(new Set(withKey.map((e) => e.id)).size).toBe(withKey.length);
     expect(withKey.filter((e) => !e.iconUrl).map((e) => e.id)).toEqual([]);

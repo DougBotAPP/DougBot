@@ -15,6 +15,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { plainLine } from "@dougbot/ui/markdown";
 import { getAgent } from "./agents";
 import { ARTIFACT_TRASH_DAYS } from "./artifacts";
@@ -1698,12 +1699,7 @@ export async function restoreWikiPage(deps: WikiDeps, actor: WikiActor, orgId: s
 export { ARTIFACT_TRASH_DAYS as WIKI_TRASH_DAYS } from "./artifacts";
 
 /** What "Apagar" reaches: chosen pages, a folder with its subfolders, or one import. */
-export type WikiBulkTarget =
-  | { ids: string[] }
-  | { folder: string }
-  | { importId: string }
-  /** An import made before imports had ids: every page from that vault without one. */
-  | { source: { type: string; name: string } };
+export type WikiBulkTarget = AppApi.WikiBulkTarget;
 
 const inTrashWindow = () => sql`${wikiPages.deletedAt} > ${since(ARTIFACT_TRASH_DAYS).toISOString()}::timestamptz`;
 

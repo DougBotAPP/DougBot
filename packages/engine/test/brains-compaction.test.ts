@@ -270,6 +270,7 @@ describe("compaction ownership matrix and pure budget state", () => {
   });
 });
 
+// A window of 80k: every size here stays under `CONVERSATION_SESSION_CAP`, past which a conversation starts afresh.
 describe("executor integration with PGlite", () => {
   test("Codex protocol 73 compacts at 80%, fires quiet context_compaction_stopped notice after 2 failures without waking a new run", async () => {
     f = await setup();
@@ -282,8 +283,8 @@ describe("executor integration with PGlite", () => {
             input: 1000,
             output: 100,
             source: "plan",
-            lastContextTokens: 170_000,
-            contextWindow: 200_000,
+            lastContextTokens: 68_000,
+            contextWindow: 80_000,
           },
           { type: "done", text: "turno 1" },
         ];
@@ -297,14 +298,14 @@ describe("executor integration with PGlite", () => {
             input: 1000,
             output: 100,
             source: "plan",
-            lastContextTokens: n === 1 ? 182_000 : 194_000,
-            contextWindow: 200_000,
+            lastContextTokens: n === 1 ? 72_800 : 77_600,
+            contextWindow: 80_000,
           },
           { type: "done", text: `turno ${n + 1}` },
         ];
       }
       return [
-        { type: "usage", input: 1000, output: 100, source: "plan", lastContextTokens: 194_000, contextWindow: 200_000 },
+        { type: "usage", input: 1000, output: 100, source: "plan", lastContextTokens: 77_600, contextWindow: 80_000 },
         { type: "done", text: `turno ${n + 1}` },
       ];
     });
@@ -320,7 +321,7 @@ describe("executor integration with PGlite", () => {
     await drainOutbox(f.db, handlers);
     expect(seen[0]?.compactFirst).toBeUndefined();
 
-    // Turn 2: 170k/200k >= 80% → sends compactFirst, fails once (no brake yet).
+    // Turn 2: 68k/80k >= 80% → sends compactFirst, fails once (no brake yet).
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev segundo",
       threadId: q.id,
@@ -365,8 +366,8 @@ describe("executor integration with PGlite", () => {
             input: 500,
             output: 100,
             source: "plan",
-            lastContextTokens: 120_000,
-            contextWindow: 200_000,
+            lastContextTokens: 48_000,
+            contextWindow: 80_000,
           },
           { type: "done", text: "ok 1" },
         ];
@@ -382,15 +383,15 @@ describe("executor integration with PGlite", () => {
             input: 500,
             output: 100,
             source: "plan",
-            lastContextTokens: 125_000,
-            contextWindow: 200_000,
+            lastContextTokens: 50_000,
+            contextWindow: 80_000,
           },
           { type: "done", text: "ok 2" },
         ];
       }
       return [
         { type: "compaction", status: "completed", trigger: "requested" },
-        { type: "usage", input: 500, output: 100, source: "plan", lastContextTokens: 40_000, contextWindow: 200_000 },
+        { type: "usage", input: 500, output: 100, source: "plan", lastContextTokens: 16_000, contextWindow: 80_000 },
         { type: "done", text: "ok 3" },
       ];
     });
@@ -417,7 +418,7 @@ describe("executor integration with PGlite", () => {
     expect(retryNotices.length).toBe(1);
     expect((retryNotices[0]?.meta?.notice as { refs?: Record<string, string> })?.refs?.largeContext).toBe("1");
 
-    // Turn 3: still below 80% (125k/200k = 62.5%), but compactionPending forces compactFirst!
+    // Turn 3: still below 80% (50k/80k = 62.5%), but compactionPending forces compactFirst!
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev terceiro",
       threadId: q.id,
@@ -433,7 +434,7 @@ describe("executor integration with PGlite", () => {
     f = await setup();
     await setupComputerAgent(f, "codex");
     const { brain, seen } = scriptedBrain("codex", () => [
-      { type: "usage", input: 500, output: 100, source: "plan", lastContextTokens: 180_000, contextWindow: 200_000 },
+      { type: "usage", input: 500, output: 100, source: "plan", lastContextTokens: 72_000, contextWindow: 80_000 },
       { type: "done", text: "ok" },
     ]);
     const handlers = createJobHandlers({
@@ -463,8 +464,8 @@ describe("executor integration with PGlite", () => {
         input: 500,
         output: 100,
         source: "plan",
-        lastContextTokens: n === 0 ? 170_000 : 20_000,
-        contextWindow: 200_000,
+        lastContextTokens: n === 0 ? 68_000 : 8_000,
+        contextWindow: 80_000,
       },
       { type: "done", text: `ok ${n + 1}` },
     ]);
@@ -513,12 +514,12 @@ describe("executor integration with PGlite", () => {
       if (n === 2) {
         return [
           { type: "compaction", status: "completed", trigger: "requested" },
-          { type: "usage", input: 500, output: 100, source: "plan", lastContextTokens: 30_000, contextWindow: 200_000 },
+          { type: "usage", input: 500, output: 100, source: "plan", lastContextTokens: 12_000, contextWindow: 80_000 },
           { type: "done", text: "ok 3" },
         ];
       }
       return [
-        { type: "usage", input: 500, output: 100, source: "plan", lastContextTokens: 180_000, contextWindow: 200_000 },
+        { type: "usage", input: 500, output: 100, source: "plan", lastContextTokens: 72_000, contextWindow: 80_000 },
         { type: "done", text: `ok ${n + 1}` },
       ];
     });
@@ -582,8 +583,8 @@ describe("executor integration with PGlite", () => {
               input: 400,
               output: 80,
               source: "plan",
-              lastContextTokens: 25_000,
-              contextWindow: 200_000,
+              lastContextTokens: 10_000,
+              contextWindow: 80_000,
             },
             { type: "done", text: "compacted" },
           ]
@@ -593,8 +594,8 @@ describe("executor integration with PGlite", () => {
               input: 400,
               output: 80,
               source: "plan",
-              lastContextTokens: 40_000,
-              contextWindow: 200_000,
+              lastContextTokens: 16_000,
+              contextWindow: 80_000,
             },
             { type: "done", text: "ok" },
           ],

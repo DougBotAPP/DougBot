@@ -1,4 +1,5 @@
 import { and, asc, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent } from "./agents";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
@@ -207,21 +208,7 @@ export async function dropAgentRules(
   }
 }
 
-export interface ApprovalRuleView {
-  id: string;
-  /** Null: a command on the agent's computer (`COMMAND_RULE_TOOL`). */
-  connectionId: string | null;
-  /** The connection's name ("Composio"); null for a command. */
-  server: string | null;
-  /** The server's own tool name. */
-  tool: string;
-  /** How the workspace labelled that tool (its review), else the tool's name. */
-  toolLabel: string;
-  /** The wrapped action; `''`: the tool itself. */
-  action: string;
-  createdByUserId: string | null;
-  createdAt: string;
-}
+export type ApprovalRuleView = AppApi.ApprovalRule;
 
 /** An agent's rules, oldest first, for anyone in the workspace (its page lists them). */
 export async function listApprovalRules(

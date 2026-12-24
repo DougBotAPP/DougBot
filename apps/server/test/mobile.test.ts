@@ -162,8 +162,9 @@ describe("app sessions: CSRF without an Origin", () => {
     expect(await upgrade({ ...MOBILE, cookie: owner.cookie() })).toBe("upgraded");
     expect(await upgrade({ ...LEGACY_MOBILE, cookie: owner.cookie() })).toBe("upgraded");
     expect(await upgrade({ cookie: owner.cookie() })).toBe(403);
-    expect(await upgrade({ origin: "https://evil.example", ...MOBILE, cookie: owner.cookie() })).toBe("upgraded");
+    // Another site's page can't send the app's header, and React Native adds an Origin of its own (ADR 0035).
     expect(await upgrade({ origin: "https://evil.example", cookie: owner.cookie() })).toBe(403);
+    expect(await upgrade({ origin: "http://100.64.0.7:3000", ...MOBILE, cookie: owner.cookie() })).toBe("upgraded");
     expect(await upgrade({ ...MOBILE })).toBe(401);
   });
 });

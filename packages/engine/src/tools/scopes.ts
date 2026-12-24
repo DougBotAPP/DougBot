@@ -13,10 +13,12 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgentCached } from "../agents";
 import { managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
+import { batchById } from "../batch-by-id";
 import { caches, cachesEnabled } from "../cache";
 import { queueConnectionCheck } from "../connection-check";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -95,12 +97,7 @@ export async function dropForeignMailGrants(
 const notKeepers = (keeperId: string | null) => sql`${mailAccounts.createdByUserId} is distinct from ${keeperId}`;
 
 /** A mailbox someone else gave the agent: what `dropForeignMailGrants` would take, with whose it is. */
-export interface ForeignMailbox {
-  accountId: string;
-  address: string;
-  ownerUserId: string | null;
-  ownerName: string | null;
-}
+export type ForeignMailbox = AppApi.ForeignMailbox;
 
 /** The mailboxes `dropForeignMailGrants` would take from the agent, taking nothing. */
 export async function foreignMailboxes(
@@ -354,9 +351,11 @@ export const holdsConnection = (granted: Set<string>, connectionId: string | nul
   !!connectionId &&
   [...granted].some((k) => k.startsWith(grantKey(connectionId, "")) && !k.startsWith(grantKey(connectionId, "deny:")));
 
+const currentGrants = batchById(loadScopeKeys);
+
 /** The agent's grants straight from the database (no cache): for checks right before a call runs. */
 export async function freshGrantedKeys(db: Executor, orgId: string, agentId: string) {
-  return loadScopeKeys(db, orgId, agentId);
+  return new Set(await currentGrants(db, orgId, agentId));
 }
 
 async function loadScopeKeys(db: Executor, orgId: string, agentId: string): Promise<Set<string>> {

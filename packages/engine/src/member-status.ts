@@ -1,5 +1,6 @@
 import type { Presence, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { rerouteApprovals } from "./notification-producers";
@@ -22,12 +23,7 @@ export type MemberPresence = "online" | "away" | "busy" | "out" | "hidden" | "of
 export const STATUS_TEXT_MAX = 100;
 export const STATUS_EMOJI_MAX = 16;
 
-export interface MemberStatus {
-  text: string;
-  emoji: string | null;
-  /** ISO; null = until changed. */
-  until: string | null;
-}
+export type MemberStatus = AppApi.MemberStatus;
 
 export interface StatusColumns {
   availability: Availability;

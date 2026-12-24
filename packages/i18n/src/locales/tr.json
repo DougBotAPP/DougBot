@@ -2132,60 +2132,6 @@
       "confirm": "Onayla",
       "done": "“{{title}}” müşteri adına onaylandı."
     },
-    "policy": {
-      "label": "Müşteri portalı",
-      "optional": "İsteğe bağlı (serbest taşıma)",
-      "required": "Zorunlu (yalnızca Portal üzerinden)",
-      "optionalShort": "İsteğe bağlı",
-      "requiredShort": "Zorunlu",
-      "optionalHint": "Kartlar tüm aşamalarda taşınabilir, harici onay kaydedilebilir ve manuel olarak teslim edildi işaretlenebilir.",
-      "requiredHint": "Portal gönderisi olmayan kartlar müşteri onay portalına gönderilene kadar üretim aşamasında kalır.",
-      "saved": "Müşteri portalı ayarı güncellendi.",
-      "requiredError": "Bu müşteri için üretimden sonraki aşamalara geçmeden önce onay portalına gönderim zorunludur. Portal üzerinden gönderin veya ayarı isteğe bağlı yapın.",
-      "gatedHint": "Bu müşteri için portal zorunludur. Manuel taşımak için Portal üzerinden gönderin veya müşteri ayarını değiştirin."
-    },
-    "externalApproval": {
-      "action": "Harici onay kaydet",
-      "title": "Harici onay kaydet",
-      "text": "Portal dışında alınan müşteri onayını kaydedin ve kartı Onaylandı aşamasına taşıyın.",
-      "channel": "Onay kanalı",
-      "channelOptional": "Onay kanalı (isteğe bağlı)",
-      "channelNone": "Belirtilmedi",
-      "channels": {
-        "whatsapp": "WhatsApp",
-        "email": "E-posta",
-        "in_person": "Yüz yüze",
-        "phone": "Telefon",
-        "other": "Diğer"
-      },
-      "note": "Not (isteğe bağlı)",
-      "notePlaceholder": "Son tasarım incelendikten sonra müşteri WhatsApp üzerinden onayladı",
-      "confirm": "Onayı kaydet",
-      "done": "“{{title}}” için harici onay kaydedildi.",
-      "badge": "{{channel}} üzerinden onaylandı",
-      "approvedManually": "Manuel onaylandı"
-    },
-    "manualStage": {
-      "moveHeading": "Aşamaya taşı",
-      "markDelivered": "Teslim edildi olarak işaretle",
-      "deliveredBadge": "Manuel teslim edildi",
-      "deliveredDone": "“{{title}}” teslim edildi olarak işaretlendi.",
-      "movedDone": "“{{title}}” {{column}} aşamasına taşındı.",
-      "deliveredBy": "Teslim eden: {{name}}",
-      "approvedBy": "Onaylayan: {{name}}",
-      "postedTitle": "Yayınlanan ve teslim edilen"
-    },
-    "cardHistory": {
-      "title": "Hareket geçmişi",
-      "empty": "Henüz kayıtlı aşama değişikliği yok.",
-      "stageChanged": "{{from}} aşamasından {{to}} aşamasına taşındı",
-      "stageSet": "{{to}} aşamasına taşındı",
-      "externalApproved": "Harici onay kaydedildi",
-      "externalApprovedVia": "{{channel}} üzerinden harici onay kaydedildi",
-      "delivered": "Teslim edildi olarak işaretlendi",
-      "sentToPortal": "Müşteri portalına gönderildi",
-      "by": "{{name}} tarafından"
-    },
     "form": {
       "client": "Müşteri",
       "title": "Başlık",
@@ -2425,6 +2371,60 @@
       "more": "Daha fazla göster",
       "add_one": "{{count}} dosya ekle",
       "add_other": "{{count}} dosya ekle"
+    },
+    "policy": {
+      "label": "Müşteri portalı",
+      "optional": "İsteğe bağlı (serbest taşıma)",
+      "required": "Zorunlu (yalnızca Portal üzerinden)",
+      "optionalShort": "İsteğe bağlı",
+      "requiredShort": "Zorunlu",
+      "optionalHint": "Kartlar tüm aşamalarda taşınabilir, harici onay kaydedilebilir ve manuel olarak teslim edildi işaretlenebilir.",
+      "requiredHint": "Portal gönderisi olmayan kartlar müşteri onay portalına gönderilene kadar üretim aşamasında kalır.",
+      "saved": "Müşteri portalı ayarı güncellendi.",
+      "requiredError": "Bu müşteri için üretimden sonraki aşamalara geçmeden önce onay portalına gönderim zorunludur. Portal üzerinden gönderin veya ayarı isteğe bağlı yapın.",
+      "gatedHint": "Bu müşteri için portal zorunludur. Manuel taşımak için Portal üzerinden gönderin veya müşteri ayarını değiştirin."
+    },
+    "externalApproval": {
+      "action": "Harici onay kaydet",
+      "title": "Harici onay kaydet",
+      "text": "Portal dışında alınan müşteri onayını kaydedin ve kartı Onaylandı aşamasına taşıyın.",
+      "channel": "Onay kanalı",
+      "channelOptional": "Onay kanalı (isteğe bağlı)",
+      "channelNone": "Belirtilmedi",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "E-posta",
+        "in_person": "Yüz yüze",
+        "phone": "Telefon",
+        "other": "Diğer"
+      },
+      "note": "Not (isteğe bağlı)",
+      "notePlaceholder": "Son tasarım incelendikten sonra müşteri WhatsApp üzerinden onayladı",
+      "confirm": "Onayı kaydet",
+      "done": "“{{title}}” için harici onay kaydedildi.",
+      "badge": "{{channel}} üzerinden onaylandı",
+      "approvedManually": "Manuel onaylandı"
+    },
+    "manualStage": {
+      "moveHeading": "Aşamaya taşı",
+      "markDelivered": "Teslim edildi olarak işaretle",
+      "deliveredBadge": "Manuel teslim edildi",
+      "deliveredDone": "“{{title}}” teslim edildi olarak işaretlendi.",
+      "movedDone": "“{{title}}” {{column}} aşamasına taşındı.",
+      "deliveredBy": "Teslim eden: {{name}}",
+      "approvedBy": "Onaylayan: {{name}}",
+      "postedTitle": "Yayınlanan ve teslim edilen"
+    },
+    "cardHistory": {
+      "title": "Hareket geçmişi",
+      "empty": "Henüz kayıtlı aşama değişikliği yok.",
+      "stageChanged": "{{from}} aşamasından {{to}} aşamasına taşındı",
+      "stageSet": "{{to}} aşamasına taşındı",
+      "externalApproved": "Harici onay kaydedildi",
+      "externalApprovedVia": "{{channel}} üzerinden harici onay kaydedildi",
+      "delivered": "Teslim edildi olarak işaretlendi",
+      "sentToPortal": "Müşteri portalına gönderildi",
+      "by": "{{name}} tarafından"
     }
   },
   "liveVoice": {
@@ -2678,6 +2678,9 @@
       "noGemini": "Gemini Live burada kullanılamıyor.",
       "noGeminiKey": "Gemini Live bu çalışma alanında bir Gemini anahtarı gerektirir.",
       "geminiApp": "Buradaki aramalar Gemini Live kullanır. Web sitesinden veya masaüstü uygulamasından arayın.",
+      "invalidApp": "Ekrandaki metni okumadan yalnızca uygulamanın adını söyleyin.",
+      "invalidCommand": "Ajandan işaret etmesini veya tıklamasını isteyin. Her seferinde tek bir komut verin.",
+      "pointerUnavailable": "Bu görüşmede işaretçiyi kontrol edemezsiniz.",
       "badLimit": "Sınır tam sayı olarak kredi cinsindendir.",
       "agentForbidden": "Burada bu ajanla konuşamazsınız.",
       "tooManyAgents": "Bir aramada en fazla 5 ajan olabilir."
@@ -4296,7 +4299,6 @@
       "answeredIn": "<b>{{name}}</b>, <b>{{label}}</b> içinde yanıt verdi",
       "dm": "<b>{{name}}</b> size bir mesaj gönderdi",
       "question": "<b>{{name}}</b> bir soru sordu",
-      "taskReminder": "Göreviniz saat {{time}}",
       "issueAssigned": "<b>{{name}}</b> size bir görev atadı",
       "kanbanAssigned": "<b>{{name}}</b> size bir kart atadı",
       "issueComment_one": "<b>{{names}}</b> takip ettiğiniz bir göreve yorum yaptı",
@@ -4364,7 +4366,8 @@
       "usageLimitReached": "<b>{{name}}</b> {{amount}} limitine ulaştı",
       "usageLimitRequest": "<b>{{name}}</b> {{amount}} limitine ulaştı ve daha fazlasını istiyor",
       "usageLimitRaised": "<b>{{name}}</b> bu ayki limitini artırdı",
-      "usageLimitRefused": "<b>{{name}}</b> daha fazla kullanım isteğini reddetti"
+      "usageLimitRefused": "<b>{{name}}</b> daha fazla kullanım isteğini reddetti",
+      "taskReminder": "Göreviniz saat {{time}}"
     },
     "usageLimit": {
       "runs_one": "Bu ay {{count}} istek",
@@ -5374,6 +5377,12 @@
       "agent": "{{name}}, {{computer}} üzerinde kendi ekranındaki uygulamaları henüz kullanamıyor.",
       "agent_female": "{{name}}, {{computer}} üzerinde kendi ekranındaki uygulamaları henüz kullanamıyor."
     },
+    "browserOnly": {
+      "title": "Tüm bilgisayarda değil, tarayıcıdasınız",
+      "plan": "{{name}} sahibinin planıyla düşünüyor, bu yüzden tüm bilgisayarı yalnızca sahibi ve ajanları yöneten yöneticiler kontrol eder",
+      "other": "{{name}} adlı ajanın tarayıcısını kontrol edebilirsiniz, tüm bilgisayarı değil",
+      "role": "Rolünüz size {{name}} adlı ajanın tarayıcısını verir, tüm bilgisayarı değil"
+    },
     "controls": {
       "title": "Ajanların burada kontrol edebilecekleri",
       "about": "Bu bilgisayarın neleri desteklediğini, hangi sunucu ayarının veya iznin eksik olduğunu ve ajanların kişisel Chrome sekmelerinize nasıl ulaştığını gösterir.",
@@ -5404,12 +5413,6 @@
         "disconnected": "DougBot Chrome uzantısı yan paneliniz bağlı değil. Ajanların orada okuma veya işlem yapabilmesi için sekmenizin yanında Chrome araç çubuğundan DougBot yan panelini açın. Bu bilgisayardaki ajan tarayıcısı ayrı bir profil kullanır.",
         "guidance": "Ajanların kendi Chrome sekmelerinizi okuması veya kullanması için sekmenin yanında DougBot Chrome uzantısı yan panelini açın. Bu bilgisayardaki ajan tarayıcısı ayrı bir profil kullanır."
       }
-    },
-    "browserOnly": {
-      "title": "Tüm bilgisayarda değil, tarayıcıdasınız",
-      "plan": "{{name}} sahibinin planıyla düşünüyor, bu yüzden tüm bilgisayarı yalnızca sahibi ve ajanları yöneten yöneticiler kontrol eder",
-      "other": "{{name}} adlı ajanın tarayıcısını kontrol edebilirsiniz, tüm bilgisayarı değil",
-      "role": "Rolünüz size {{name}} adlı ajanın tarayıcısını verir, tüm bilgisayarı değil"
     }
   },
   "wallet": {
@@ -9546,14 +9549,14 @@
       "connector": "Bağlayıcı"
     },
     "sign_document": {
-      "noSuggestion": "Bu ad için öneri oluşturulamadı. Bir imza çizin veya görsel seçin.",
-      "method": "Nasıl imzalamak istersiniz?",
+      "noSuggestion": "Bu ad için imza önerisi oluşturamadım. İmzanı çiz veya bir görsel seç.",
+      "method": "Nasıl imzalamak istersin?",
       "draw": "Çiz",
       "upload": "Görsel",
       "suggest": "Öneri",
       "choose": "Görsel seç",
-      "invalidImage": "Görünür bir imzayla 10 MB'a kadar PNG veya JPG kullanın.",
-      "notice": "İmzalayarak DougBot'un adınızı, IP'nizi, tarih, saat ve imza kimliğinizi PDF'ye eklemesine izin verirsiniz.",
+      "invalidImage": "İmzanın açıkça göründüğü en fazla 10 MB boyutunda bir PNG veya JPG kullan.",
+      "notice": "İmzalayarak DougBot’un adını, IP adresini, tarihi, saati ve imza kimliğini PDF’ye eklemesine izin verirsin.",
       "title": "{{name}} imzala",
       "sign": "İmzala",
       "decline": "İmzalama",
@@ -9899,73 +9902,6 @@
     "emptyText": "Her isteğin kendi branch'i, sohbeti, kontrolleri ve pull request'i olur.",
     "emptyViewer": "Biri bir ajandan kod istediğinde burada görünür.",
     "gone": "Bu istek artık burada değil",
-    "home": {
-      "title": "Ne yapıyoruz?",
-      "drop": "Buraya bırak",
-      "issue": "Bir issue getir",
-      "sending": "Dosyalar gönderiliyor…",
-      "sendingOf": "{{total}} dosyadan {{at}}. gönderiliyor…",
-      "tooMany": "İstek başına en fazla {{max}} dosya."
-    },
-    "local": {
-      "group": "{{computer}} üzerindeki klasörler",
-      "another": "Bilgisayardan bir klasör…",
-      "copy": "İş bir kopyada yapılır. Klasörün ancak sen içeri aldığında değişir.",
-      "loose_one": "Kopya son commit'ten başlar. Commit'siz {{count}} dosya dışarıda kalır.",
-      "loose_other": "Kopya son commit'ten başlar. Commit'siz {{count}} dosya dışarıda kalır.",
-      "allowTitle": "{{name}} için klasöre izin ver",
-      "allowHere": "Uygulamanın Tercihler bölümünde seç, listede görünür.",
-      "allowApp": "{{computer}} üzerinde DougBot'ta Tercihler › Klasörler bölümünü aç ve izin ver. Listede görünür.",
-      "allowTerminal": "{{computer}} terminalinde, projenin yoluyla:",
-      "allowOpen": "Klasörü seç",
-      "path": "~/projeler/site",
-      "noGit": "{{computer}} üzerinde izin verilen klasörlerde git'li proje yok.",
-      "outdated": "Senin bir klasöründe çalışmak için {{computer}} DougBot güncellemesi gerektiriyor.",
-      "pick": "Başlamak için bir klasör ya da başka bir proje seç.",
-      "land": "Klasörüme al",
-      "landText": "Projenin klasöründe {{branch}} içine girer.",
-      "landed": "Klasöründe, {{branch}} üzerinde.",
-      "conflict": "Klasöründeki {{branch}} ile çakışıyor: {{files}}",
-      "resolveAsk": "Bu branch projenin klasöründeki {{branch}} ile çakışıyor. {{branch}} branch'ini burada, kendi kopyanda bu branch'e birleştir, çakışmaları çöz ve commit at.",
-      "localChanges": "Orada bu dosyaları commit atmadan değiştirdin: {{files}}. Commit at ya da geri al ve tekrar dene.",
-      "inProgress": "Klasörün bir merge ya da rebase'in ortasında. Bitir ve tekrar dene.",
-      "noBranch": "Klasörün hiçbir branch'te değil. Birine geç ve tekrar dene."
-    },
-    "team": {
-      "title": "Ekip",
-      "hint": "Yöneten herkesten kendi payını ister ve uygun bulduğunu uygular. Projeyi başka kimse değiştirmez.",
-      "agent": "Ajan",
-      "job": "Ne yapar",
-      "jobs": {
-        "reproduce": "Önce hatayı yeniden üretir",
-        "build": "Bir kısmını yapar",
-        "test": "Test eder",
-        "review": "Kodu inceler",
-        "risks": "Riskleri arar",
-        "design": "Ekranlarla ilgilenir"
-      },
-      "delivers": "Ne teslim eder",
-      "advice": "Görüş",
-      "code": "Kod",
-      "note": "{{name}} için talimatlar",
-      "notePlaceholder": "Örn.: telefonda da test et.",
-      "remove": "{{name}} ekipten çıkarılsın",
-      "addReproduce": "Önce yeniden üret",
-      "addReproduceRecording": "Önce yeniden üretmek için kaydı gönder",
-      "addTest": "Test et",
-      "addReview": "İncele",
-      "addRisks": "Riskleri ara",
-      "addOther": "Başka ajan",
-      "newAgent": "Yardım için başka bir ajan oluştur",
-      "does": "{{name}}: {{job}} ({{delivers}})"
-    },
-    "links": {
-      "title": "Bağlantılar",
-      "connected": "Bağlı",
-      "connect": "{{name}} bağla",
-      "reconnect": "{{name}} yeniden bağla",
-      "ask": "Bir yönetici bağlar"
-    },
     "word": {
       "plan": "Plan hazır",
       "needsYou": "Sizi bekliyor",
@@ -10149,131 +10085,20 @@
       "discarded": "Koddaki değişiklikleri attı",
       "committed": "Commit yaptı",
       "pushed": "Bir branch'i GitHub'a push'ladı",
-      "landed": "İşi projenin klasörüne aldı",
       "pull_opened": "Pull request açtı",
       "pull_merged": "Pull request'i birleştirdi",
       "pull_updated": "Pull request'in branch'ini güncelledi",
       "check_rerun": "Bir kontrolü yeniden çalıştırdı",
-      "orca_linked": "Proje Orca'da bağlandı",
-      "bridge_started": "Orca veya T3 Code oturumu başlatıldı",
-      "bridge_sent": "Orca veya T3 Code oturumuna talimat gönderildi",
-      "bridge_stopped": "Orca veya T3 Code oturumu durduruldu",
-      "bridge_posted": "Oturum güncellemesi konuşmaya getirildi"
-    },
-    "bridge": {
-      "tab": "Orca ve T3",
-      "title": "Orca ve T3 Code",
-      "subtitle": "Orca ve T3 Code'u aynı dal klasöründe MCP üzerinden çalıştırın.",
-      "refresh": "Yenile",
-      "checking": "Bilgisayar denetleniyor…",
-      "computer": "{{name}} üzerinde",
-      "orca": "Orca (uygulama)",
-      "t3": "MCP ile T3 Code",
-      "toolState": {
-        "ready": "Hazır",
-        "running": "Çalışıyor",
-        "standby": "Kurulu",
-        "not_installed": "Kurulu değil",
-        "not_running": "Açık değil",
-        "unreachable_boxed": "Yalıtılmış çalıştırıcı",
-        "system_mode": "Yalıtılmış ajan modu",
-        "error": "Kullanılamıyor"
-      },
-      "computerState": {
-        "no_computer": "Bu ajanın henüz bir bilgisayarı yok.",
-        "offline": "{{name}} çevrimdışı.",
-        "outdated": "DEV'de Orca ve T3 Code kullanmak için {{name}} üzerindeki DougBot uygulamasını güncelleyin.",
-        "unreadable": "{{name}} üzerindeki araçlar okunamadı."
-      },
-      "orcaHint": {
-        "not_installed": "DEV'den worktree ve yerel ajanları yönetmek için bu bilgisayara Orca kurun.",
-        "not_running": "Bağlanmak için bu bilgisayarda Orca'yı açın veya orca serve çalıştırın.",
-        "unreachable_boxed": "Bu çalıştırıcı yalıtılmıştır ve kişisel bir Orca çalışma zamanına bağlanamaz.",
-        "system_mode": "Sistem modu her ajanı kendi kullanıcısı altında yalıtır, bu yüzden kişisel Orca kullanılamaz.",
-        "pairerOnly": "Bu bilgisayarı bağlayan kişi burada Orca'yı başlatabilir veya yönlendirebilir."
-      },
-      "t3Hint": {
-        "not_installed": "T3 Code ilk açılışta otomatik olarak kurulacak.",
-        "standby": "Bir ileti dizisi başlattığınızda MCP ile başlamaya hazır.",
-        "accounts": "{{count}} AI hesabı eşitlendi",
-        "accounts_plural": "{{count}} AI hesabı eşitlendi"
-      },
-      "worktreeLinked": "Worktree Orca'da bağlandı",
-      "worktreeUnlinked": "Henüz Orca'da bağlanmadı",
-      "projectLinked": "T3 projesi bağlandı",
-      "projectUnlinked": "T3 projesi başlangıçta bağlanacak",
-      "connectOrca": "Orca'da bağla",
-      "openOrca": "Orca'da aç",
-      "orcaConnected": "Depo Orca'da bağlandı",
-      "orcaOpened": "Orca'da açıldı",
-      "startT3": "T3 (MCP) ile başlat",
-      "startT3Title": "MCP ile T3 Code kullanarak çalıştır",
-      "startT3Placeholder": "T3 Code'un bu klasörde ne oluşturması, düzeltmesi veya incelemesi gerektiğini yazın…",
-      "startT3Button": "T3 ileti dizisini başlat",
-      "t3Started": "T3 Code ileti dizisi başlatıldı",
-      "handoffBadge": "Orca'dan devir: {{title}}",
-      "clearHandoff": "Devri temizle",
-      "sendToT3": "T3'e gönder",
-      "startOrca": "Orca'da başlat",
-      "startOrcaPlaceholder": "Bu klasördeki Orca ajanı için istem…",
-      "startOrcaButton": "Orca'da başlat",
-      "orcaStarted": "Orca ajanı başlatıldı",
-      "sessionsTitle": "Bu klasördeki oturumlar",
-      "noSessions": "Bu klasörde henüz Orca veya T3 Code oturumu yok.",
-      "sessionState": {
-        "working": "Çalışıyor",
-        "waiting": "Bekliyor",
-        "idle": "Boşta",
-        "done": "Bitti",
-        "failed": "Başarısız",
-        "unknown": "Bilinmiyor"
-      },
-      "sessionKind": {
-        "thread": "T3 ileti dizisi",
-        "agent": "Orca ajanı",
-        "worker": "Orca çalışanı"
-      },
-      "read": "Oku",
-      "closeRead": "Kapat",
-      "steer": "Yönlendir",
-      "steerPlaceholder": "Takip talimatı gönderin…",
-      "send": "Gönder",
-      "sent": "Talimat gönderildi",
-      "stop": "Kes",
-      "stopped": "Oturum kesildi",
-      "bringToChat": "Sohbete getir",
-      "broughtToChat": "Özet misyon konuşmasına gönderildi",
-      "transcriptTitle": "Döküm",
-      "transcriptTruncated": "En yeni sınırlı alıntı gösteriliyor.",
-      "transcriptEmpty": "Henüz kayıtlı çıktı yok.",
-      "busyNotice": "{{tool}} şu anda bu klasörde çalışıyor ({{title}}). Düzenlemeden önce kesin veya bekleyin.",
-      "busyWorking": "{{tool}} çalışıyor · {{title}}",
-      "busyWaiting": "{{tool}} girdi bekliyor · {{title}}",
-      "viewSession": "Oturumu gör",
-      "newThread": "Yeni ileti dizisi",
-      "newAgent": "Yeni ajan",
-      "agentLabel": "Ajan",
-      "needsYou": "Size ihtiyacı var",
-      "handoffDefaultPrompt": "Bu oturumdan devam edin ve sonucu doğrulayın.",
-      "handoffStillBusy": "{{tool}} bu klasörde hâlâ çalışıyor.",
-      "presets": {
-        "fixCheck": "Denetimi düzelt",
-        "fixCheckPrompt": "Başarısız denetimi inceleyin, nedeni düzeltin ve sonucu doğrulayın.",
-        "reviewDiff": "Farkı incele",
-        "reviewDiffPrompt": "Bu dalın farkını inceleyin. Dosyaları düzenlemeden gerilemeleri ve riskleri işaretleyin.",
-        "runTests": "Testleri çalıştır",
-        "runTestsPrompt": "İlgili testleri çalıştırın ve başarısızlıkları özetleyin.",
-        "reproduceBug": "Hatayı yeniden üret",
-        "reproduceBugPrompt": "Hatayı yeniden üretin ve adımları ve olası nedeni bildirin."
-      }
+      "landed": "İşi projenin klasörüne aldı",
+      "orca_linked": "Projeyi Orca'ya bağladı",
+      "bridge_started": "Orca veya T3 Code'da bir oturum başlattı",
+      "bridge_sent": "Orca veya T3 Code oturumuna talimat gönderdi",
+      "bridge_stopped": "Orca veya T3 Code oturumunu kesti",
+      "bridge_posted": "Oturum özetini sohbete gönderdi"
     },
     "errors": {
       "notAllowed": "Kodu yalnızca bu ajanla çalışanlar görebilir.",
       "busy": "Ajan şu an yazıyor. Bitince tekrar deneyin.",
-      "notYourComputer": "Bu bilgisayarın klasörlerinde yalnızca onu bağlayan kişi ya da bir yönetici çalışır.",
-      "notLocal": "Bu proje senin bir klasöründe değil.",
-      "folderNotAllowed": "{{folder}}, {{computer}} üzerinde bu ajana izin verilen bir klasördeki git projesi değil.",
-      "folderOutdated": "Senin bir klasöründe çalışmak için {{computer}} DougBot güncellemesi gerektiriyor.",
       "stale": "Bu arada değişti. Yeniden bakıp tekrarlayın.",
       "timeout": "Bilgisayar yanıt vermekte çok gecikti.",
       "folder": "Bilgisayar bunu yapamadı: {{why}}",
@@ -10298,10 +10123,188 @@
       "teamGone": "Ekipteki bir ajan artık burada değil.",
       "teamNotCallable": "Yöneten {{name}} ajanını çağıramaz. Bunu ajanın sayfasında değiştir ya da başka ajan seç.",
       "teamInvalid": "Her ajanın ne yapacağını ve ne teslim edeceğini seç.",
-      "bridge": "Orca / T3 eylemi tamamlanamadı: {{why}}",
-      "sessionNotFound": "O oturum artık bu misyonun klasöründe değil.",
-      "commandsOff": "Bu bilgisayarda komutlar kapalı. Tercihler'de Komutlar'ı etkinleştirin.",
-      "t3AccountNotAllowed": "Bu misyonun AI hesabı T3 Code'da kullanıcınız için kullanılamıyor."
+      "notYourComputer": "Bu bilgisayarın klasörlerinde yalnızca onu bağlayan kişi ya da bir yönetici çalışır.",
+      "notLocal": "Bu proje senin bir klasöründe değil.",
+      "folderNotAllowed": "{{folder}}, {{computer}} üzerinde bu ajana izin verilen bir klasördeki git projesi değil.",
+      "folderOutdated": "Senin bir klasöründe çalışmak için {{computer}} DougBot güncellemesi gerektiriyor.",
+      "bridge": "Orca / T3 işlemi tamamlanamadı: {{why}}",
+      "sessionNotFound": "Bu oturum artık bu misyonun klasöründe değil.",
+      "commandsOff": "Bu bilgisayarda komutlar kapalı. Tercihler'de Komutlar seçeneğini açın.",
+      "t3AccountNotAllowed": "T3 Code'da bu misyonun yapay zekâ hesabına erişiminiz yok."
+    },
+    "home": {
+      "title": "Ne yapıyoruz?",
+      "drop": "Buraya bırak",
+      "issue": "Bir issue getir",
+      "sending": "Dosyalar gönderiliyor…",
+      "sendingOf": "{{total}} dosyadan {{at}}. gönderiliyor…",
+      "tooMany": "İstek başına en fazla {{max}} dosya."
+    },
+    "local": {
+      "group": "{{computer}} üzerindeki klasörler",
+      "another": "Bilgisayardan bir klasör…",
+      "copy": "İş bir kopyada yapılır. Klasörün ancak sen içeri aldığında değişir.",
+      "loose_one": "Kopya son commit'ten başlar. Commit'siz {{count}} dosya dışarıda kalır.",
+      "loose_other": "Kopya son commit'ten başlar. Commit'siz {{count}} dosya dışarıda kalır.",
+      "allowTitle": "{{name}} için klasöre izin ver",
+      "allowHere": "Uygulamanın Tercihler bölümünde seç, listede görünür.",
+      "allowApp": "{{computer}} üzerinde DougBot'ta Tercihler › Klasörler bölümünü aç ve izin ver. Listede görünür.",
+      "allowTerminal": "{{computer}} terminalinde, projenin yoluyla:",
+      "allowOpen": "Klasörü seç",
+      "path": "~/projeler/site",
+      "noGit": "{{computer}} üzerinde izin verilen klasörlerde git'li proje yok.",
+      "outdated": "Senin bir klasöründe çalışmak için {{computer}} DougBot güncellemesi gerektiriyor.",
+      "pick": "Başlamak için bir klasör ya da başka bir proje seç.",
+      "land": "Klasörüme al",
+      "landText": "Projenin klasöründe {{branch}} içine girer.",
+      "landed": "Klasöründe, {{branch}} üzerinde.",
+      "conflict": "Klasöründeki {{branch}} ile çakışıyor: {{files}}",
+      "resolveAsk": "Bu branch projenin klasöründeki {{branch}} ile çakışıyor. {{branch}} branch'ini burada, kendi kopyanda bu branch'e birleştir, çakışmaları çöz ve commit at.",
+      "localChanges": "Orada bu dosyaları commit atmadan değiştirdin: {{files}}. Commit at ya da geri al ve tekrar dene.",
+      "inProgress": "Klasörün bir merge ya da rebase'in ortasında. Bitir ve tekrar dene.",
+      "noBranch": "Klasörün hiçbir branch'te değil. Birine geç ve tekrar dene."
+    },
+    "team": {
+      "title": "Ekip",
+      "hint": "Yöneten herkesten kendi payını ister ve uygun bulduğunu uygular. Projeyi başka kimse değiştirmez.",
+      "agent": "Ajan",
+      "job": "Ne yapar",
+      "jobs": {
+        "build": "Bir kısmını yapar",
+        "test": "Test eder",
+        "review": "Kodu inceler",
+        "risks": "Riskleri arar",
+        "design": "Ekranlarla ilgilenir",
+        "reproduce": "Önce hatayı yeniden üretir"
+      },
+      "delivers": "Ne teslim eder",
+      "advice": "Görüş",
+      "code": "Kod",
+      "note": "{{name}} için talimatlar",
+      "notePlaceholder": "Örn.: telefonda da test et.",
+      "remove": "{{name}} ekipten çıkarılsın",
+      "addTest": "Test et",
+      "addReview": "İncele",
+      "addRisks": "Riskleri ara",
+      "addOther": "Başka ajan",
+      "newAgent": "Yardım için başka bir ajan oluştur",
+      "does": "{{name}}: {{job}} ({{delivers}})",
+      "addReproduce": "Önce hatayı yeniden üret",
+      "addReproduceRecording": "Önce hatayı yeniden üretmek için kaydı gönder"
+    },
+    "links": {
+      "title": "Bağlantılar",
+      "connected": "Bağlı",
+      "connect": "{{name}} bağla",
+      "reconnect": "{{name}} yeniden bağla",
+      "ask": "Bir yönetici bağlar"
+    },
+    "bridge": {
+      "tab": "Orca & T3",
+      "title": "Orca ve T3 Code",
+      "subtitle": "Orca ve T3 Code'u MCP üzerinden aynı branch klasöründe çalıştırın.",
+      "refresh": "Yenile",
+      "checking": "Bilgisayar kontrol ediliyor…",
+      "computer": "{{name}} bilgisayarında",
+      "orca": "Orca",
+      "t3": "T3 Code (MCP)",
+      "toolState": {
+        "ready": "Hazır",
+        "running": "Çalışıyor",
+        "standby": "Kurulu",
+        "not_installed": "Kurulu değil",
+        "not_running": "Kapalı",
+        "unreachable_boxed": "Yalıtılmış runner",
+        "system_mode": "Yalıtılmış ajan modu",
+        "error": "Kullanılamıyor"
+      },
+      "computerState": {
+        "no_computer": "Bu ajanın henüz bilgisayarı yok.",
+        "offline": "{{name}} çevrimdışı.",
+        "outdated": "DEV sekmesinde Orca ve T3 Code'u kullanmak için {{name}} bilgisayarındaki DougBot uygulamasını güncelleyin.",
+        "unreadable": "{{name}} bilgisayarındaki araçlar okunamadı."
+      },
+      "orcaHint": {
+        "not_installed": "Worktree'leri ve yerel ajanları DEV sekmesinden yönetmek için bu bilgisayara Orca'yı kurun.",
+        "not_running": "Bağlanmak için bu bilgisayarda Orca'yı açın veya orca serve komutunu çalıştırın.",
+        "unreachable_boxed": "Bu runner yalıtılmış bir ortamda çalıştığı için kişisel Orca ortamınıza bağlanamıyor.",
+        "system_mode": "Sistem modunda her ajan ayrı bir kullanıcı hesabıyla çalışır ve kişisel Orca ortamınıza erişemez.",
+        "pairerOnly": "Buradan yalnızca bu bilgisayarı bağlayan kişi Orca oturumu başlatabilir veya oturuma talimat gönderebilir."
+      },
+      "t3Hint": {
+        "not_installed": "T3 Code ilk çalıştırmada otomatik olarak kurulur.",
+        "standby": "Yeni bir yazışma başlattığınızda MCP üzerinden çalışmaya hazır.",
+        "accounts": "{{count}} yapay zekâ hesabı eşitlendi",
+        "accounts_plural": "{{count}} yapay zekâ hesabı eşitlendi"
+      },
+      "worktreeLinked": "Worktree Orca'ya bağlandı",
+      "worktreeUnlinked": "Henüz Orca'ya bağlı değil",
+      "projectLinked": "Proje T3'e bağlandı",
+      "projectUnlinked": "Proje başlatıldığında T3'e bağlanır",
+      "connectOrca": "Orca'ya bağla",
+      "openOrca": "Orca'da aç",
+      "orcaConnected": "Depo Orca'ya bağlandı",
+      "orcaOpened": "Orca'da açıldı",
+      "startT3": "T3'te başlat (MCP)",
+      "startT3Title": "MCP üzerinden T3 Code ile çalıştır",
+      "startT3Placeholder": "T3 Code'un bu klasörde ne oluşturmasını, düzeltmesini veya incelemesini istediğinizi yazın…",
+      "startT3Button": "T3'te yazışma başlat",
+      "t3Started": "T3 Code'da yazışma başlatıldı",
+      "handoffBadge": "Orca'dan aktarıldı: {{title}}",
+      "clearHandoff": "Bağlantıyı kaldır",
+      "sendToT3": "T3'e gönder",
+      "startOrca": "Orca'da başlat",
+      "startOrcaPlaceholder": "Bu klasördeki Orca ajanı için talimatlar…",
+      "startOrcaButton": "Orca'da başlat",
+      "orcaStarted": "Orca ajanı başlatıldı",
+      "sessionsTitle": "Bu klasördeki oturumlar",
+      "noSessions": "Bu klasörde henüz Orca veya T3 Code oturumu yok.",
+      "sessionState": {
+        "working": "Çalışıyor",
+        "waiting": "Bekliyor",
+        "idle": "Boşta",
+        "done": "Tamamlandı",
+        "failed": "Başarısız",
+        "unknown": "Bilinmiyor"
+      },
+      "sessionKind": {
+        "thread": "T3 yazışması",
+        "agent": "Orca ajanı",
+        "worker": "Orca işçisi"
+      },
+      "read": "Oku",
+      "closeRead": "Kapat",
+      "steer": "Yönlendir",
+      "steerPlaceholder": "Yeni bir talimat gönderin…",
+      "send": "Gönder",
+      "sent": "Talimat gönderildi",
+      "stop": "Oturumu kes",
+      "stopped": "Oturum kesildi",
+      "bringToChat": "Sohbete gönder",
+      "broughtToChat": "Özet misyon sohbetine gönderildi",
+      "transcriptTitle": "Oturum dökümü",
+      "transcriptTruncated": "Yalnızca son bölüm gösteriliyor.",
+      "transcriptEmpty": "Henüz çıktı kaydedilmedi.",
+      "busyNotice": "{{tool}} şu anda bu klasörde çalışıyor ({{title}}). Düzenleme yapmadan önce oturumu kesin veya bitmesini bekleyin.",
+      "busyWorking": "{{tool}} çalışıyor · {{title}}",
+      "busyWaiting": "{{tool}} yanıt bekliyor · {{title}}",
+      "viewSession": "Oturumu görüntüle",
+      "newThread": "Yeni yazışma",
+      "newAgent": "Yeni ajan",
+      "agentLabel": "Ajan",
+      "needsYou": "Yanıtınızı bekliyor",
+      "handoffDefaultPrompt": "Bu oturumda kalınan yerden devam et ve sonucu doğrula.",
+      "handoffStillBusy": "{{tool}} hâlâ bu klasörde çalışıyor.",
+      "presets": {
+        "fixCheck": "Kontrol hatasını düzelt",
+        "fixCheckPrompt": "Kontrolün neden başarısız olduğunu araştır, sorunu gider ve sonucu doğrula.",
+        "reviewDiff": "Diff'i incele",
+        "reviewDiffPrompt": "Bu branch'in diff'ini incele. Dosyaları değiştirmeden regresyonları ve riskleri belirt.",
+        "runTests": "Testleri çalıştır",
+        "runTestsPrompt": "İlgili testleri çalıştır ve varsa hataları özetle.",
+        "reproduceBug": "Hatayı yeniden üret",
+        "reproduceBugPrompt": "Hatayı yeniden üret, izlediğin adımları ve olası nedeni bildir."
+      }
     }
   },
   "inlineProposal": {
@@ -11463,17 +11466,17 @@
     "makePrimary": "Hesap #1 olarak ayarla",
     "roleLabel": "Hesap rolü",
     "roleQueue": "Yedek kuyruğu",
-    "unplaced": "Sıra dışında",
-    "joinQueue": "Sıraya ekle",
-    "queueFull": "Sıra, birincil dahil 12 hesap tutar. Yer açmak için birini yalıtın veya duraklatın.",
-    "signInNeeded": "Bu hesabı kullanmak için yeniden giriş yapın.",
-    "antigravityQuota": "Antigravity, Gemini uygulamasından bağımsız olarak her model grubu için ayrı kotalara sahiptir.",
+    "unplaced": "Kuyruk dışında",
+    "joinQueue": "Kuyruğa ekle",
+    "queueFull": "Kuyruğa birincil hesap dahil 12 hesap sığar. Yer açmak için birini ayır veya duraklat.",
+    "signInNeeded": "Bu hesabı kullanmak için tekrar oturum aç.",
+    "antigravityQuota": "Antigravity’nin her model grubu için Gemini uygulamasından bağımsız kotaları vardır.",
     "queueState": {
       "active": "Sıradaki",
-      "ceiling": "Üst sınır doldu",
+      "ceiling": "Belirlenen sınıra ulaşıldı",
       "near": "Sınıra yakın",
-      "limited": "Sınıra ulaşıldı",
-      "signed_out": "Oturum kapatıldı"
+      "limited": "Sınırda",
+      "signed_out": "Oturum kapalı"
     },
     "roleIsolated": "Yalnızca yalıtılmış",
     "rolePaused": "Burada duraklatıldı",
@@ -13831,14 +13834,6 @@
       "label": "Mesaj gönderme",
       "description": "Bot olarak mesaj ve dosya gönderir, düzenler ve sabitler. Mesaj silme, kişi yasaklama ve davet bağlantıları onay ister."
     },
-    "vercel_projects_read": {
-      "label": "Projeleri oku",
-      "description": "Projeleri, dağıtımlarını, derleme günlüklerini ve alan adlarını gör."
-    },
-    "vercel_deploys_write": {
-      "label": "Dağıtım yap",
-      "description": "Bir dağıtımı yineler ve bir dağıtımı canlıya alır. Her biri her zaman onay ister."
-    },
     "x_posts_read": {
       "label": "Gönderileri okuma",
       "description": "Hesabın gönderilerini ve bahsetmelerini, kimliğe göre gönderileri ve aramayla son gönderileri okur."
@@ -13898,6 +13893,14 @@
     "google_workspace_gmail_write": {
       "label": "Gmail'de yaz",
       "description": "Taslak oluştur, etiketleri düzenle ve posta kutusu kurallarına göre e-posta gönder, yanıtla veya ilet."
+    },
+    "vercel_projects_read": {
+      "label": "Projeleri oku",
+      "description": "Projeleri, dağıtımlarını, derleme günlüklerini ve alan adlarını gör."
+    },
+    "vercel_deploys_write": {
+      "label": "Dağıtım yap",
+      "description": "Bir dağıtımı yineler ve bir dağıtımı canlıya alır. Her biri her zaman onay ister."
     }
   },
   "issues": {
@@ -18006,11 +18009,6 @@
         "2": "Görsel, video, ses ve pazarlama içeriği üret",
         "ask": "Kredi harcayan her şey önce onayını ister"
       },
-      "elevenlabs": {
-        "1": "Sesleri, ajanları ve konuşmalarını gör",
-        "2": "Konuşma üret ve sesli ajanları ayarla",
-        "ask": "Bir ajanı silmek her zaman onayını ister"
-      },
       "semrush": {
         "1": "Anahtar kelime, alan adı ve geri bağlantı araştırır"
       },
@@ -18127,6 +18125,11 @@
         "2": "Google Drive dosyalarını ara, oku, dışa aktar, yükle ve düzenle",
         "3": "Dahil edilip ajan başına açıldığında Gmail'de oku, taslak oluştur, düzenle ve yanıtla",
         "ask": "Dış davetler, etkinlik silme, Drive paylaşımı ve e-posta gönderimi onay ister"
+      },
+      "elevenlabs": {
+        "1": "Sesleri, ajanları ve konuşmalarını gör",
+        "2": "Konuşma üret ve sesli ajanları ayarla",
+        "ask": "Bir ajanı silmek her zaman onayını ister"
       }
     },
     "connectedList": "Bağlı",
@@ -18282,7 +18285,6 @@
       "millionsend": "E-posta kampanyaları, listeler ve kişiler.",
       "frameio": "Dosyalar, sürümler, yorumlar ve inceleme bağlantıları.",
       "zimstudio": "Zim Studio kredisiyle ödenen görseller, videolar, sesler ve pazarlama içerikleri.",
-      "elevenlabs": "ElevenLabs kredisiyle ödenen sesler, konuşma ve sesli ajanlar.",
       "semrush": "Anahtar kelime, alan adı ve geri bağlantı verileri.",
       "ahrefs": "Anahtar kelime, geri bağlantı ve site verileri.",
       "wix": "Siteler, CMS, mağazalar ve rezervasyonlar.",
@@ -18305,7 +18307,8 @@
       "telegram": "Size ait bir Telegram botu: sohbetleri, grupları ve kanalları.",
       "x": "X hesabınızdaki gönderiler: yazma, bahsetmeleri okuma ve arama.",
       "threads": "Threads hesabınızdaki gönderiler ve yanıtlar.",
-      "tiktok": "TikTok profiliniz ve videolarınız, taslaklarınıza gönderilen videolar."
+      "tiktok": "TikTok profiliniz ve videolarınız, taslaklarınıza gönderilen videolar.",
+      "elevenlabs": "ElevenLabs kredisiyle ödenen sesler, konuşma ve sesli ajanlar."
     },
     "needsApp": "Bu sunucunun henüz bir {{name}} uygulaması yok: sunucuyu yöneten kişi {{name}}'de bir uygulama kaydeder ve değişkenlerini ayarlar (docs/social-apps-checklist.md)."
   },
@@ -18632,8 +18635,6 @@
       "create_pipeline": "Pipeline çalıştır",
       "retry_pipeline": "Pipeline'ı yeniden çalıştır",
       "cancel_pipeline": "Pipeline'ı iptal et",
-      "list_domains": "Alan adlarını gör",
-      "redeploy": "Yeniden dağıt",
       "list_deployments": "Deploy'ları listele",
       "get_deployment": "Deploy'u görüntüle",
       "get_deployment_build_logs": "Derleme loglarını oku",
@@ -19225,7 +19226,9 @@
       "list_videos": "Videoları listele",
       "get_creator_info": "Paylaşım seçeneklerini gör",
       "get_post_status": "Yükleme durumunu gör",
-      "upload_draft": "Taslaklara gönder"
+      "upload_draft": "Taslaklara gönder",
+      "list_domains": "Alan adlarını gör",
+      "redeploy": "Yeniden dağıt"
     }
   },
   "toolReview": {
@@ -19483,16 +19486,16 @@
       "notCreated": "Rutin oluşturulamadı. Rutinler'den oluşturabilirsiniz.",
       "mailboxOnly": "Yalnızca {{address}} posta kutusu."
     },
-    "vercel": {
-      "token": "Vercel belirteci",
-      "steps": "Vercel'de vercel.com/account/tokens sayfasını aç, ekibin için bir belirteç oluştur ve buraya yapıştır."
-    },
     "telegram": {
       "token": "Bot token'ı",
       "steps": "Telegram'da @BotFather'ı açın, /newbot gönderin, bir ad ve “bot” ile biten bir kullanıcı adı seçin, sonra verdiği token'ı buraya yapıştırın. Bir grubu okumak için botu gruba ekleyin. Bir kanalda paylaşmak için orada yönetici yapın."
     },
     "x": {
       "consent": "X verilen ajanlar bu hesapta kendi başına paylaşım yapar. Gönderi silmek önce sorar ve her ajanın sayfası neler yapabileceğini daraltır. Bir X hesabı aynı anda tek bir çalışma alanında çalışır."
+    },
+    "vercel": {
+      "token": "Vercel belirteci",
+      "steps": "Vercel'de vercel.com/account/tokens sayfasını aç, ekibin için bir belirteç oluştur ve buraya yapıştır."
     }
   },
   "database": {
@@ -20262,6 +20265,7 @@
     "approval": {
       "alwaysUnavailable": "Bu istek kalıcı olarak onaylanamaz. Yalnızca bunu onaylayın.",
       "notEditable": "Bu istekte değiştirebileceğin bir metin yok.",
+      "pointChanged": "Hedef değişti veya süresi doldu. Ajandan yeniden işaret etmesini isteyin.",
       "editsOnRefuse": "Ret mesajı değiştiremez. Neyin değişeceğini gerekçeye yaz.",
       "fieldNotEditable": "İsteğin o kısmı değiştirilemez.",
       "editInvalid": "Uygulama bu metni kabul etmiyor. Kontrol edip tekrar dene.",
@@ -20527,6 +20531,7 @@
       "connectionGone": "{{repo}} deposunu okuyan GitHub bağlantısı artık yok. Bu beceriyi güncellemek için GitHub'ı yeniden bağlayın.",
       "linkHoldsSeveral": "Bağlantısında artık birden fazla beceri var. Bunu kendi klasöründen yeniden yükleyin.",
       "linkRenamed": "Bağlantısında artık {{name}} becerisi var.",
+      "nameMismatch": "Bağlantı başka bir beceriye yönlendiriyor. Bağlantıdaki klasörü kontrol edin.",
       "noLink": "Yalnızca bağlantıdan yüklenen bir beceri oradan güncellenir.",
       "noPendingUpdate": "Bu beceri için bekleyen güncelleme yok.",
       "fileTooLarge": "{{name}}, bir becerinin .zip dosyası için çok büyük.",
@@ -22267,15 +22272,15 @@
       "calls": "Model çağrıları: {{n}}",
       "noCalls": "Tokenlı model çağrısı yok.",
       "newSession": "Yeni oturum",
-      "resume": "Oturum sürdürüldü",
+      "resume": "Oturuma devam edildi",
       "route": {
-        "limit": "Plan sınırında değiştirildi",
-        "ceiling": "DougBot üst sınırında değiştirildi",
-        "near": "Sınıra yakınken değiştirildi",
-        "extra": "Ücretli ek kullanımdan kaçınmak için değiştirildi",
-        "provider": "Sağlayıcı hatasından sonra değiştirildi",
+        "limit": "Plan sınırına ulaşınca geçiş yapıldı",
+        "ceiling": "DougBot sınırına ulaşınca geçiş yapıldı",
+        "near": "Sınıra yaklaşınca geçiş yapıldı",
+        "extra": "Ek ücret ödememek için geçiş yapıldı",
+        "provider": "Sağlayıcı hatasından sonra geçiş yapıldı",
         "reserve": "Yedek hesap",
-        "restart": "Yeniden başlatmadan sonra devam edildi",
+        "restart": "Yeniden başlatıldıktan sonra devam edildi",
         "afterWait": "Bekledikten sonra devam edildi"
       },
       "tools": "Araçlar: {{n}}",
@@ -23373,9 +23378,9 @@
       "title": "Çalışma alanını sıfırla",
       "text": "İçinde yapılan her şeyi siler ve aynı kişilerle baştan başlar."
     },
-    "goes": "Ajanlar, konuşmalar, özel mesajlar, dosyalar, görevler, rutinler ve bellek",
+    "goes": "Doug ve diğer ajanlar, konuşmalar, özel mesajlar, dosyalar, görevler, rutinler ve bellek",
     "stays": "Kişiler, roller, davetler, yapay zekâ hesapları, bilgisayarlar ve bağlayıcılar",
-    "fresh": "Sonra ilk kurulumla yeni bir çalışma alanı gibi açılır",
+    "fresh": "Sonra ilk kurulum açılır. Kurulum bitince geçmişi olmayan yeni bir Doug görünür",
     "plan": "Plan aynı kalır, yeni ücret alınmaz",
     "now": "Hemen olur ve geri alınamaz.",
     "title": "{{name}} sıfırlansın mı?",
@@ -28356,7 +28361,6 @@
       "team_day": "Ekibin günü nasıl geçti, {{day}} itibarıyla",
       "autonomy_loop": "Bu konuda kendi başıma çalışmayı bıraktım. Bir günde {{count}} kez geri geldi ({{title}}). Nasıl ele almamı istediğini söyle.",
       "dev_check_fix": "Pull request'te “{{name}}” kontrolü başarısız oldu. Lütfen düzelt.",
-      "dev_bridge_posted": "{{tool}} özeti getirildi: “{{title}}”.",
       "mission_plan": "{{computer}} üzerinde “{{title}}” için plan",
       "mission_planNoComputer": "“{{title}}” için plan",
       "mission_decision": "Karar: {{question}}",
@@ -28404,16 +28408,16 @@
       "brain_interrupted": "{{brain}} bitirmeden durdu. Zaten yapılanlar tekrarlanmadı: {{tools}}.",
       "plan_limit_cut": "{{plan}} planının sınırında durdum. Sıfırlandığında, {{when}}, kaldığım yerden devam edeceğim.",
       "plan_limit_cut_unknown": "{{plan}} planının sınırında durdum. Sıfırlanır sıfırlanmaz kaldığım yerden devam edeceğim.",
-      "plan_ceiling_wait": "{{plan}} hesabı DougBot'ta ayarlanan %{{percent}} üst sınırına {{window}} ulaştı. {{when}} yeniden deneyeceğim.",
-      "plan_ceiling_wait_unknown": "{{plan}} hesabı DougBot'ta ayarlanan %{{percent}} üst sınırına {{window}} ulaştı. Henüz onaylanmış sıfırlama zamanı yok.",
+      "plan_ceiling_wait": "{{plan}} hesabı DougBot’ta {{window}} için belirlenen %{{percent}} sınırına ulaştı. {{when}} tekrar deneyeceğim.",
+      "plan_ceiling_wait_unknown": "{{plan}} hesabı DougBot’ta {{window}} için belirlenen %{{percent}} sınırına ulaştı. Sıfırlanma saati henüz kesinleşmedi.",
       "plan_limit_wait": "{{plan}} planı sınırına ulaştı. Sıfırlandığında, {{when}}, yanıt vereceğim. {{plan}} tarafında daha önce açılırsa fark eder ve hemen yanıt veririm.",
       "plan_limit_wait_unknown": "{{plan}} planı sınırına ulaştı. Sıfırlanır sıfırlanmaz yanıt vereceğim.",
       "plan_account_moved": "{{from}} hesabı sınırına ulaştı. {{to}} hesabıyla devam ediyorum.",
-      "plan_account_moved_ceiling": "{{from}} hesabı DougBot'ta ayarlanan üst sınıra ulaştı. {{to}} hesabında devam ediyorum.",
+      "plan_account_moved_ceiling": "{{from}} hesabı DougBot’ta belirlenen sınıra ulaştı. {{to}} ile devam ediyorum.",
       "plan_account_moved_line": "{{from}} hesabı sınırına yaklaştı. {{to}} hesabıyla devam ediyorum.",
       "plan_account_moved_extra": "{{from}} hesabı ücretli ek kullanıma geçecekti. {{to}} hesabıyla devam ediyorum.",
       "plan_limit_all_wait": "{{accounts}} {{plan}} hesabının hepsi sınırına ulaştı. İlki sıfırlandığında, {{when}}, yanıt vereceğim.",
-      "plan_limit_all_wait_unknown": "{{accounts}} hesabın hepsi sınıra ulaştı. Biri kullanılabilir olur olmaz yeniden deneyeceğim.",
+      "plan_limit_all_wait_unknown": "{{accounts}} hesabın tümü sınırına ulaştı. Biri kullanılabilir olduğunda tekrar deneyeceğim.",
       "plan_model_limit_wait": "{{model}}, {{plan}} üzerinde kendi sınırına ulaştı. Planın diğer modelleri çalışmaya devam ediyor: {{agent}} için modeli değiştirin veya sıfırlanmasını bekleyin ({{when}}).",
       "plan_model_limit_wait_unknown": "{{model}}, {{plan}} üzerinde kendi sınırına ulaştı. Planın diğer modelleri çalışmaya devam ediyor: {{agent}} için modeli değiştirin veya sıfırlanmasını bekleyin.",
       "plan_model_region_wait": "Bu model ({{model}}) için OpenCode'da Global bölgesinin açık olması gerekiyor (Settings › Privacy).",
@@ -28516,7 +28520,8 @@
       },
       "interrupted": "Sunucu yeniden başlatıldığı için kesildi. Devam etmek için yeniden sorun.",
       "step_limit": "Bitirmeden adımlarım tükendi.",
-      "stuck": "Takıldım ve bitirmeden durdum."
+      "stuck": "Takıldım ve bitirmeden durdum.",
+      "dev_bridge_posted": "{{tool}} üzerinden aktarılan özet: “{{title}}”."
     }
   },
   "contextMenu": {

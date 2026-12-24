@@ -9,6 +9,7 @@ import {
   type RouterStrategy,
   type RoutingInput,
   type RoutingResult,
+  routingChoice,
   SOCIAL_REACTIONS,
   SPOKEN_TO,
   socialChoice,
@@ -96,7 +97,6 @@ export function createJevRouterStrategy(options: {
     on: (orgId) =>
       orgId === undefined ? typeof options.key === "string" || options.key.usable() : jevUsableFor(options.key, orgId),
     async decide(input: RoutingInput): Promise<RoutingResult> {
-      const handles = input.candidates.map((c) => c.handle);
       const state = {
         channel: { name: input.channel.name, topic: input.channel.topic || null, direct_message: false },
         recent_messages: input.thread.map((m) => ({ from: m.author, names: m.names ?? [], text: m.body })),
@@ -169,7 +169,7 @@ export function createJevRouterStrategy(options: {
         };
         const criteria: Record<string, string> = {};
         for (const c of input.candidates)
-          criteria[c.handle] =
+          criteria[routingChoice(c)] =
             `${c.name}${c.role ? `, ${c.role}` : ""}${c.about ? `: ${cutText(c.about, 200)}` : ""}${c.can ? ` (can use: ${c.can})` : ""}${c.machine ? ` (works on ${c.machine})` : ""}`;
         criteria[NONE] = "No agent should reply.";
         questions.best_agent = {
@@ -191,7 +191,8 @@ export function createJevRouterStrategy(options: {
       }
       if (asksAddressee(input)) {
         const spoken: Record<string, string> = {};
-        for (const c of input.candidates) spoken[c.handle] = `${c.name} (@${c.handle})${c.role ? `, ${c.role}` : ""}`;
+        for (const c of input.candidates)
+          spoken[routingChoice(c)] = `${c.name} (@${c.handle})${c.role ? `, ${c.role}` : ""}`;
         spoken[NONE] = "No agent in particular.";
         questions.addressee = {
           type: "choice",
@@ -238,25 +239,28 @@ export function createJevRouterStrategy(options: {
           agents: input.candidates.map((c, i) => {
             const noul = clamp(answers[`agent_${i}`]?.noul);
             // The Choice only breaks near-ties: a small nudge toward the agent it prefers.
-            const nudge = input.candidates.length >= 2 ? 0.1 * ((best[c.handle] ?? 0) - 1 / (handles.length + 1)) : 0;
+            const nudge =
+              input.candidates.length >= 2
+                ? 0.1 * (clamp(best[routingChoice(c)]) - 1 / (input.candidates.length + 1))
+                : 0;
             return { agentId: c.agentId, score: clamp(noul + nudge) };
           }),
           needsAgent: clamp(answers.needs_agent?.noul),
           ...(answers.for_everyone ? { forEveryone: clamp(answers.for_everyone.noul) } : {}),
         },
-        new Map(input.candidates.map((c) => [c.agentId, clamp(to[c.handle])])),
+        new Map(input.candidates.map((c) => [c.agentId, clamp(to[routingChoice(c)])])),
       );
       const social = answers.social?.choice;
       const reaction = social ? socialChoice(social) : null;
       const choice = answers.best_agent?.choice;
-      const bestPlaced = input.candidates.find((c) => c.handle === choice);
+      const bestPlaced = input.candidates.find((c) => routingChoice(c) === choice);
       const spokenTo = input.candidates.find((c) => c.agentId === scored.addressee);
       const reason = [
-        spokenTo ? `to @${spokenTo.handle} (${clamp(to[spokenTo.handle]).toFixed(2)})` : null,
+        spokenTo ? `to @${spokenTo.handle} (${clamp(to[routingChoice(spokenTo)]).toFixed(2)})` : null,
         choice
           ? choice === NONE
             ? "no agent should reply"
-            : `best @${choice} (confidence ${(answers.best_agent?.confidence ?? 0).toFixed(2)})`
+            : `best @${bestPlaced?.handle ?? choice} (confidence ${(answers.best_agent?.confidence ?? 0).toFixed(2)})`
           : null,
       ]
         .filter(Boolean)

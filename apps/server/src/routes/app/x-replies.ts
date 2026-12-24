@@ -1,6 +1,6 @@
 import { getXReplies, setUpXReplies, turnOffXReplies } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Agents"];
 
@@ -22,34 +22,29 @@ const View = z
  */
 export function xRepliesRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/x-replies",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/x-replies",
+    {
       summary: "Whether this workspace answers replies on X, and with which agent",
       description: "Any member.",
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) => c.json(await getXReplies(deps.db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/x-replies",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/x-replies",
+    {
       summary: "Set up replies on X",
       description:
         "Makes the X agent (or keeps the one the workspace has) and answers replies on X with it. Needs `create_agents`. Recorded in the audit log.",
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) =>
       c.json(
         await setUpXReplies(deps.db, c.get("user").id, c.req.valid("param").orgId, { pubsub: deps.adapters.pubsub }),
@@ -57,18 +52,15 @@ export function xRepliesRoutes(deps: AppDeps) {
       ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/x-replies",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/x-replies",
+    {
       summary: "Turn replies on X off",
       description:
         "The extension stops sending replies here; the agent and its conversations stay. Needs `create_agents`.",
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) => c.json(await turnOffXReplies(deps.db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 

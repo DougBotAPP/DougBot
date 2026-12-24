@@ -43,10 +43,6 @@ export interface GlassLook {
   ink: string;
 }
 
-/** The fill runs at about 160°: from the top left, a little past vertical. */
-export const GLASS_START = { x: 0.2, y: 0 } as const;
-export const GLASS_END = { x: 0.8, y: 1 } as const;
-
 const rim = (top: string, left: string, right: string, bottom: string): GlassRim => ({
   borderTopColor: top,
   borderLeftColor: left,
@@ -245,12 +241,6 @@ export function specularGlassBox(scheme: Scheme, kind: GlassKind, radius: number
   };
 }
 
-/** The lit corner of a card that leads the screen (`.g.lit`): white in dark, a touch of lime in light. */
-export const litCorner = (scheme: Scheme): readonly [string, string] =>
-  scheme === "dark"
-    ? ["rgba(225, 230, 236, 0.14)", "rgba(225, 230, 236, 0)"]
-    : ["rgba(156, 250, 5, 0.16)", "rgba(156, 250, 5, 0)"];
-
 /**
  * The stage behind every screen (rule 9): near black with an ambient lime-green focal glow at the top-left and a
  * subtle cool silver glow at the bottom-right in dark, ice with restrained green and crisp silver in light.
@@ -425,16 +415,6 @@ export const barTint = (scheme: Scheme, blurred: boolean): string =>
 /** Translucent bar surface on Android, where native header blur is unavailable over scroll-under content. */
 export const androidGlassBarTint = (scheme: Scheme): string =>
   scheme === "dark" ? "rgba(18, 20, 20, 0.88)" : "rgba(244, 246, 242, 0.9)";
-
-/** A sheet's fill, top to bottom (`.sheet`): over the blur on iOS, nearly opaque elsewhere. */
-export const sheetFill = (scheme: Scheme): readonly [string, string] =>
-  scheme === "dark"
-    ? ["rgba(44, 46, 48, 0.9)", "rgba(14, 15, 14, 0.97)"]
-    : ["rgba(255, 255, 255, 0.97)", "rgba(244, 246, 242, 0.98)"];
-
-/** A small count or dot that says something waits (`.n`, the tab's dot). */
-export const pendingDot = (scheme: Scheme) =>
-  scheme === "dark" ? { color: "#9CFA05", edge: "rgba(156, 250, 5, 0.45)" } : { color: "#7FD800", edge: "#FFFFFF" };
 
 /**
  * The quiet words' colors of the redesign (`--t2`, `--t3`), and the green that reads as words (`--accT`). On the light

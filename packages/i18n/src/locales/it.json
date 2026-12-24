@@ -2208,60 +2208,6 @@
       "confirm": "Approva",
       "done": "“{{title}}” approvato per conto del cliente."
     },
-    "policy": {
-      "label": "Portale cliente",
-      "optional": "Facoltativo (spostamento libero)",
-      "required": "Obbligatorio (solo tramite Portale)",
-      "optionalShort": "Facoltativo",
-      "requiredShort": "Obbligatorio",
-      "optionalHint": "Le schede possono avanzare in tutte le fasi, registrare approvazioni esterne ed essere segnate come consegnate manualmente.",
-      "requiredHint": "Le schede senza post sul portale restano in produzione finché non vengono inviate al portale di approvazione del cliente.",
-      "saved": "Impostazione del portale cliente aggiornata.",
-      "requiredError": "Questo cliente richiede l’invio al portale di approvazione prima di avanzare oltre la produzione. Invia tramite Portale o imposta il cliente su facoltativo.",
-      "gatedHint": "Portale obbligatorio per questo cliente. Invia tramite Portale o cambia l’impostazione del cliente per spostare manualmente."
-    },
-    "externalApproval": {
-      "action": "Registra approvazione esterna",
-      "title": "Registra approvazione esterna",
-      "text": "Salva un’approvazione ricevuta fuori dal portale e sposta la scheda in Approvato.",
-      "channel": "Canale di approvazione",
-      "channelOptional": "Canale di approvazione (facoltativo)",
-      "channelNone": "Non specificato",
-      "channels": {
-        "whatsapp": "WhatsApp",
-        "email": "E-mail",
-        "in_person": "Di persona",
-        "phone": "Telefono",
-        "other": "Altro"
-      },
-      "note": "Nota (facoltativa)",
-      "notePlaceholder": "Approvato dal cliente su WhatsApp dopo aver visto la bozza finale",
-      "confirm": "Salva approvazione",
-      "done": "Approvazione esterna salvata per «{{title}}».",
-      "badge": "Approvato tramite {{channel}}",
-      "approvedManually": "Approvato manualmente"
-    },
-    "manualStage": {
-      "moveHeading": "Sposta nella fase",
-      "markDelivered": "Segna come consegnato",
-      "deliveredBadge": "Consegnato manualmente",
-      "deliveredDone": "«{{title}}» segnato come consegnato.",
-      "movedDone": "«{{title}}» spostato in {{column}}.",
-      "deliveredBy": "Consegnato da {{name}}",
-      "approvedBy": "Approvato da {{name}}",
-      "postedTitle": "Pubblicati e consegnati"
-    },
-    "cardHistory": {
-      "title": "Cronologia spostamenti",
-      "empty": "Nessun cambio di fase registrato finora.",
-      "stageChanged": "Spostato da {{from}} a {{to}}",
-      "stageSet": "Spostato in {{to}}",
-      "externalApproved": "Approvazione esterna registrata",
-      "externalApprovedVia": "Approvazione esterna registrata tramite {{channel}}",
-      "delivered": "Segnato come consegnato",
-      "sentToPortal": "Inviato al portale cliente",
-      "by": "da {{name}}"
-    },
     "form": {
       "client": "Cliente",
       "title": "Titolo",
@@ -2508,6 +2454,60 @@
       "add_one": "Aggiungi {{count}} file",
       "add_many": "Aggiungi {{count}} file",
       "add_other": "Aggiungi {{count}} file"
+    },
+    "policy": {
+      "label": "Portale cliente",
+      "optional": "Facoltativo (spostamento libero)",
+      "required": "Obbligatorio (solo tramite Portale)",
+      "optionalShort": "Facoltativo",
+      "requiredShort": "Obbligatorio",
+      "optionalHint": "Le schede possono avanzare in tutte le fasi, registrare approvazioni esterne ed essere segnate come consegnate manualmente.",
+      "requiredHint": "Le schede senza post sul portale restano in produzione finché non vengono inviate al portale di approvazione del cliente.",
+      "saved": "Impostazione del portale cliente aggiornata.",
+      "requiredError": "Questo cliente richiede l’invio al portale di approvazione prima di avanzare oltre la produzione. Invia tramite Portale o imposta il cliente su facoltativo.",
+      "gatedHint": "Portale obbligatorio per questo cliente. Invia tramite Portale o cambia l’impostazione del cliente per spostare manualmente."
+    },
+    "externalApproval": {
+      "action": "Registra approvazione esterna",
+      "title": "Registra approvazione esterna",
+      "text": "Salva un’approvazione ricevuta fuori dal portale e sposta la scheda in Approvato.",
+      "channel": "Canale di approvazione",
+      "channelOptional": "Canale di approvazione (facoltativo)",
+      "channelNone": "Non specificato",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "E-mail",
+        "in_person": "Di persona",
+        "phone": "Telefono",
+        "other": "Altro"
+      },
+      "note": "Nota (facoltativa)",
+      "notePlaceholder": "Approvato dal cliente su WhatsApp dopo aver visto la bozza finale",
+      "confirm": "Salva approvazione",
+      "done": "Approvazione esterna salvata per «{{title}}».",
+      "badge": "Approvato tramite {{channel}}",
+      "approvedManually": "Approvato manualmente"
+    },
+    "manualStage": {
+      "moveHeading": "Sposta nella fase",
+      "markDelivered": "Segna come consegnato",
+      "deliveredBadge": "Consegnato manualmente",
+      "deliveredDone": "«{{title}}» segnato come consegnato.",
+      "movedDone": "«{{title}}» spostato in {{column}}.",
+      "deliveredBy": "Consegnato da {{name}}",
+      "approvedBy": "Approvato da {{name}}",
+      "postedTitle": "Pubblicati e consegnati"
+    },
+    "cardHistory": {
+      "title": "Cronologia spostamenti",
+      "empty": "Nessun cambio di fase registrato finora.",
+      "stageChanged": "Spostato da {{from}} a {{to}}",
+      "stageSet": "Spostato in {{to}}",
+      "externalApproved": "Approvazione esterna registrata",
+      "externalApprovedVia": "Approvazione esterna registrata tramite {{channel}}",
+      "delivered": "Segnato come consegnato",
+      "sentToPortal": "Inviato al portale cliente",
+      "by": "da {{name}}"
     }
   },
   "liveVoice": {
@@ -2763,6 +2763,9 @@
       "noGemini": "Gemini Live non è disponibile qui.",
       "noGeminiKey": "Gemini Live ha bisogno di una chiave Gemini in questo workspace.",
       "geminiApp": "Le chiamate qui usano Gemini Live. Chiama dal sito o dall'app desktop.",
+      "invalidApp": "Di’ solo il nome dell’app, senza leggere il testo sullo schermo.",
+      "invalidCommand": "Chiedi all’agente di indicare un elemento o di fare clic, un’azione alla volta.",
+      "pointerUnavailable": "Non puoi controllare il puntatore durante questa chiamata.",
       "badLimit": "Un limite è un numero intero di crediti.",
       "agentForbidden": "Non puoi parlare con questo agente qui.",
       "tooManyAgents": "Una chiamata può avere al massimo 5 agenti."
@@ -4489,7 +4492,6 @@
       "answeredIn": "<b>{{name}}</b> ha risposto in <b>{{label}}</b>",
       "dm": "<b>{{name}}</b> ti ha mandato un messaggio",
       "question": "<b>{{name}}</b> ha fatto una domanda",
-      "taskReminder": "La tua attività è alle {{time}}",
       "issueAssigned": "<b>{{name}}</b> ti ha assegnato un'attività",
       "kanbanAssigned": "<b>{{name}}</b> ti ha assegnato a una scheda",
       "issueComment_one": "<b>{{names}}</b> ha commentato un'attività che segui",
@@ -4562,7 +4564,8 @@
       "usageLimitReached": "<b>{{name}}</b> ha raggiunto il limite di {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> ha raggiunto il limite di {{amount}} e chiede di più",
       "usageLimitRaised": "<b>{{name}}</b> ha alzato il tuo limite di questo mese",
-      "usageLimitRefused": "<b>{{name}}</b> ha rifiutato la tua richiesta di più utilizzo"
+      "usageLimitRefused": "<b>{{name}}</b> ha rifiutato la tua richiesta di più utilizzo",
+      "taskReminder": "La tua attività è alle {{time}}"
     },
     "usageLimit": {
       "runs_one": "{{count}} richiesta questo mese",
@@ -5639,6 +5642,12 @@
       "agent": "{{name}} non può ancora usare app sul suo schermo sul {{computer}}.",
       "agent_female": "{{name}} non può ancora usare app sul suo schermo sul {{computer}}."
     },
+    "browserOnly": {
+      "title": "Sei nel browser, non in tutto il computer",
+      "plan": "{{name}} ragiona con il piano di chi lo possiede, quindi solo quella persona e gli admin che gestiscono gli agenti controllano tutto il computer",
+      "other": "Puoi controllare il browser di {{name}}, non tutto il computer",
+      "role": "Il tuo ruolo ti dà il browser di {{name}}, non tutto il computer"
+    },
     "controls": {
       "title": "Cosa possono controllare gli agenti qui",
       "about": "Mostra cosa supporta questo computer, quale impostazione del server o autorizzazione manca e come gli agenti accedono alle tue schede personali di Chrome.",
@@ -5669,12 +5678,6 @@
         "disconnected": "Il pannello laterale dell’estensione Chrome di DougBot è disconnesso. Apri il pannello laterale di DougBot dalla barra di Chrome accanto alla tua scheda affinché gli agenti possano leggere o agire lì. Il browser dell’agente su questo computer usa un profilo separato.",
         "guidance": "Per permettere agli agenti di leggere o agire nelle tue schede di Chrome, apri il pannello laterale dell’estensione Chrome di DougBot accanto alla scheda. Il browser dell’agente su questo computer usa un profilo separato."
       }
-    },
-    "browserOnly": {
-      "title": "Sei nel browser, non in tutto il computer",
-      "plan": "{{name}} ragiona con il piano di chi lo possiede, quindi solo quella persona e gli admin che gestiscono gli agenti controllano tutto il computer",
-      "other": "Puoi controllare il browser di {{name}}, non tutto il computer",
-      "role": "Il tuo ruolo ti dà il browser di {{name}}, non tutto il computer"
     }
   },
   "wallet": {
@@ -9960,14 +9963,14 @@
       "connector": "Connettore"
     },
     "sign_document": {
-      "noSuggestion": "Impossibile generare un suggerimento per questo nome. Disegna o scegli un'immagine.",
+      "noSuggestion": "Non riesco a generare un suggerimento per questo nome. Disegna la firma o scegli un’immagine.",
       "method": "Come vuoi firmare?",
       "draw": "Disegna",
       "upload": "Immagine",
       "suggest": "Suggerimento",
       "choose": "Scegli immagine",
-      "invalidImage": "Usa un PNG o JPG fino a 10 MB con una firma visibile.",
-      "notice": "Firmando, permetti a DougBot di includere nome, IP, data, ora e ID firma nel PDF.",
+      "invalidImage": "Usa un PNG o JPG fino a 10 MB con la firma visibile.",
+      "notice": "Firmando, autorizzi DougBot a includere nome, indirizzo IP, data, ora e ID della firma nel PDF.",
       "title": "Firma {{name}}",
       "sign": "Firma",
       "decline": "Non firmare",
@@ -10318,74 +10321,6 @@
     "emptyText": "Ogni richiesta ha il suo branch, la sua conversazione, i suoi controlli e la sua pull request.",
     "emptyViewer": "Quando qualcuno chiede codice a un agente, compare qui.",
     "gone": "Questa richiesta non c'è più",
-    "home": {
-      "title": "Cosa costruiamo?",
-      "drop": "Rilascia qui",
-      "issue": "Porta una issue",
-      "sending": "Invio dei file…",
-      "sendingOf": "Invio del file {{at}} di {{total}}…",
-      "tooMany": "Fino a {{max}} file per richiesta."
-    },
-    "local": {
-      "group": "Cartelle su {{computer}}",
-      "another": "Una cartella del computer…",
-      "copy": "Il lavoro avviene in una copia. La tua cartella cambia solo quando lo porti dentro.",
-      "loose_one": "La copia parte dall'ultimo commit. {{count}} file senza commit resta fuori.",
-      "loose_many": "La copia parte dall'ultimo commit. {{count}} di file senza commit restano fuori.",
-      "loose_other": "La copia parte dall'ultimo commit. {{count}} file senza commit restano fuori.",
-      "allowTitle": "Consenti la cartella per {{name}}",
-      "allowHere": "Sceglila nelle Preferenze dell'app e compare nell'elenco.",
-      "allowApp": "Su {{computer}}, apri DougBot in Preferenze › Cartelle e consentila. Compare nell'elenco.",
-      "allowTerminal": "Nel terminale di {{computer}}, con il percorso del progetto:",
-      "allowOpen": "Scegli la cartella",
-      "path": "~/progetti/sito",
-      "noGit": "Le cartelle consentite su {{computer}} non hanno progetti con git.",
-      "outdated": "{{computer}} ha bisogno dell'aggiornamento di DougBot per lavorare in una tua cartella.",
-      "pick": "Scegli una cartella, o un altro progetto, per iniziare.",
-      "land": "Porta nella mia cartella",
-      "landText": "Entra in {{branch}}, nella cartella del progetto.",
-      "landed": "È già nella tua cartella, su {{branch}}.",
-      "conflict": "È in conflitto con {{branch}} nella tua cartella: {{files}}",
-      "resolveAsk": "Questo branch è in conflitto con {{branch}} nella cartella del progetto. Unisci {{branch}} a questo branch qui nella tua copia, risolvi i conflitti e fai un commit.",
-      "localChanges": "Hai modificato questi file lì senza fare commit: {{files}}. Fai un commit o annullali e riprova.",
-      "inProgress": "La tua cartella è nel mezzo di un merge o di un rebase. Finiscilo e riprova.",
-      "noBranch": "La tua cartella non è su nessun branch. Passa a uno e riprova."
-    },
-    "team": {
-      "title": "Squadra",
-      "hint": "Chi guida chiede a ciascuno la sua parte e applica ciò che lo convince. Nessun altro modifica il progetto.",
-      "agent": "Agente",
-      "job": "Cosa fa",
-      "jobs": {
-        "reproduce": "Riproduce prima il bug",
-        "build": "Fa una parte",
-        "test": "Testa",
-        "review": "Rivede il codice",
-        "risks": "Cerca i rischi",
-        "design": "Cura le schermate"
-      },
-      "delivers": "Cosa consegna",
-      "advice": "Parere",
-      "code": "Codice",
-      "note": "Istruzioni per {{name}}",
-      "notePlaceholder": "Es.: prova anche sul telefono.",
-      "remove": "Togli {{name}} dalla squadra",
-      "addReproduce": "Riproduci prima",
-      "addReproduceRecording": "Invia registrazione per riprodurre prima",
-      "addTest": "Testare",
-      "addReview": "Rivedere",
-      "addRisks": "Cercare i rischi",
-      "addOther": "Un altro agente",
-      "newAgent": "Crea un altro agente che aiuti",
-      "does": "{{name}}: {{job}} ({{delivers}})"
-    },
-    "links": {
-      "title": "Connessioni",
-      "connected": "Connesso",
-      "connect": "Connetti {{name}}",
-      "reconnect": "Riconnetti {{name}}",
-      "ask": "Lo connette un amministratore"
-    },
     "word": {
       "plan": "Piano pronto",
       "needsYou": "Serve te",
@@ -10576,131 +10511,20 @@
       "discarded": "Ha scartato modifiche nel codice",
       "committed": "Ha fatto un commit",
       "pushed": "Ha fatto il push di un branch su GitHub",
-      "landed": "Ha portato il lavoro nella cartella del progetto",
       "pull_opened": "Ha aperto una pull request",
       "pull_merged": "Ha fatto il merge di una pull request",
       "pull_updated": "Ha aggiornato il branch di una pull request",
       "check_rerun": "Ha rieseguito un controllo",
-      "orca_linked": "Progetto collegato in Orca",
-      "bridge_started": "Avviata una sessione Orca o T3 Code",
-      "bridge_sent": "Istruzioni inviate a una sessione Orca o T3 Code",
-      "bridge_stopped": "Sessione Orca o T3 Code fermata",
-      "bridge_posted": "Aggiornamento della sessione portato nella conversazione"
-    },
-    "bridge": {
-      "tab": "Orca e T3",
-      "title": "Orca e T3 Code",
-      "subtitle": "Esegui Orca e T3 Code via MCP in questa stessa cartella del branch.",
-      "refresh": "Aggiorna",
-      "checking": "Controllo del computer…",
-      "computer": "Su {{name}}",
-      "orca": "Orca (app)",
-      "t3": "T3 Code via MCP",
-      "toolState": {
-        "ready": "Pronto",
-        "running": "In esecuzione",
-        "standby": "Installato",
-        "not_installed": "Non installato",
-        "not_running": "Non aperto",
-        "unreachable_boxed": "Runner isolato",
-        "system_mode": "Modalità agente isolato",
-        "error": "Non disponibile"
-      },
-      "computerState": {
-        "no_computer": "Questo agente non ha ancora un computer.",
-        "offline": "{{name}} è offline.",
-        "outdated": "Aggiorna l'app DougBot su {{name}} per usare Orca e T3 Code in DEV.",
-        "unreadable": "Impossibile leggere gli strumenti su {{name}}."
-      },
-      "orcaHint": {
-        "not_installed": "Installa Orca su questo computer per gestire worktree e agenti locali da DEV.",
-        "not_running": "Apri Orca o esegui orca serve su questo computer per connetterti.",
-        "unreachable_boxed": "Questo runner è isolato e non può collegarsi a un runtime Orca personale.",
-        "system_mode": "La modalità sistema isola ogni agente sotto il proprio utente, quindi Orca personale non è disponibile.",
-        "pairerOnly": "Solo la persona che ha collegato questo computer può avviare o guidare Orca qui."
-      },
-      "t3Hint": {
-        "not_installed": "T3 Code verrà installato automaticamente al primo avvio.",
-        "standby": "Pronto per partire via MCP quando avvii un thread.",
-        "accounts": "{{count}} account IA sincronizzato",
-        "accounts_plural": "{{count}} account IA sincronizzati"
-      },
-      "worktreeLinked": "Worktree collegato in Orca",
-      "worktreeUnlinked": "Non ancora collegato in Orca",
-      "projectLinked": "Progetto T3 collegato",
-      "projectUnlinked": "Il progetto T3 si collegherà all'avvio",
-      "connectOrca": "Collega in Orca",
-      "openOrca": "Apri in Orca",
-      "orcaConnected": "Repository collegato in Orca",
-      "orcaOpened": "Aperto in Orca",
-      "startT3": "Avvia in T3 (MCP)",
-      "startT3Title": "Esegui con T3 Code via MCP",
-      "startT3Placeholder": "Descrivi cosa deve costruire, correggere o rivedere T3 Code in questa cartella…",
-      "startT3Button": "Avvia thread T3",
-      "t3Started": "Thread T3 Code avviato",
-      "handoffBadge": "Passaggio da Orca: {{title}}",
-      "clearHandoff": "Cancella passaggio",
-      "sendToT3": "Invia a T3",
-      "startOrca": "Avvia in Orca",
-      "startOrcaPlaceholder": "Prompt per l'agente Orca in questa cartella…",
-      "startOrcaButton": "Avvia in Orca",
-      "orcaStarted": "Agente Orca avviato",
-      "sessionsTitle": "Sessioni in questa cartella",
-      "noSessions": "Ancora nessuna sessione Orca o T3 Code in questa cartella.",
-      "sessionState": {
-        "working": "Al lavoro",
-        "waiting": "In attesa",
-        "idle": "Inattivo",
-        "done": "Fatto",
-        "failed": "Non riuscito",
-        "unknown": "Sconosciuto"
-      },
-      "sessionKind": {
-        "thread": "Thread T3",
-        "agent": "Agente Orca",
-        "worker": "Worker Orca"
-      },
-      "read": "Leggi",
-      "closeRead": "Chiudi",
-      "steer": "Guida",
-      "steerPlaceholder": "Invia un'istruzione di seguito…",
-      "send": "Invia",
-      "sent": "Istruzione inviata",
-      "stop": "Interrompi",
-      "stopped": "Sessione interrotta",
-      "bringToChat": "Porta in chat",
-      "broughtToChat": "Riepilogo inviato alla conversazione della missione",
-      "transcriptTitle": "Trascrizione",
-      "transcriptTruncated": "Mostra il più recente estratto limitato.",
-      "transcriptEmpty": "Nessun output registrato finora.",
-      "busyNotice": "{{tool}} sta lavorando in questa cartella ({{title}}). Interrompilo o attendi prima di modificare.",
-      "busyWorking": "{{tool}} al lavoro · {{title}}",
-      "busyWaiting": "{{tool}} in attesa di input · {{title}}",
-      "viewSession": "Vedi sessione",
-      "newThread": "Nuovo thread",
-      "newAgent": "Nuovo agente",
-      "agentLabel": "Agente",
-      "needsYou": "Ha bisogno di te",
-      "handoffDefaultPrompt": "Continua da questa sessione e verifica il risultato.",
-      "handoffStillBusy": "{{tool}} sta ancora lavorando in questa cartella.",
-      "presets": {
-        "fixCheck": "Sistema il check",
-        "fixCheckPrompt": "Analizza il check fallito, correggi la causa e verifica il risultato.",
-        "reviewDiff": "Rivedi diff",
-        "reviewDiffPrompt": "Rivedi il diff di questo branch. Segnala regressioni e rischi senza modificare file.",
-        "runTests": "Esegui test",
-        "runTestsPrompt": "Esegui i test pertinenti e riepiloga eventuali errori.",
-        "reproduceBug": "Riproduci bug",
-        "reproduceBugPrompt": "Riproduci il bug e riporta i passaggi e la probabile causa."
-      }
+      "landed": "Ha portato il lavoro nella cartella del progetto",
+      "orca_linked": "Ha collegato il progetto in Orca",
+      "bridge_started": "Ha avviato una sessione in Orca o T3 Code",
+      "bridge_sent": "Ha inviato istruzioni a una sessione di Orca o T3 Code",
+      "bridge_stopped": "Ha interrotto una sessione di Orca o T3 Code",
+      "bridge_posted": "Ha condiviso un riepilogo della sessione nella conversazione"
     },
     "errors": {
       "notAllowed": "Solo chi lavora con questo agente vede il suo codice.",
       "busy": "L'agente sta scrivendo ora. Riprova quando finisce.",
-      "notYourComputer": "Solo chi ha collegato questo computer, o un amministratore, lavora nelle sue cartelle.",
-      "notLocal": "Questo progetto non è in una tua cartella.",
-      "folderNotAllowed": "{{folder}} non è un progetto git in una cartella consentita per questo agente su {{computer}}.",
-      "folderOutdated": "{{computer}} ha bisogno dell'aggiornamento di DougBot per lavorare in una tua cartella.",
       "stale": "Nel frattempo è cambiato. Guarda di nuovo e ripeti.",
       "timeout": "Il computer ci ha messo troppo a rispondere.",
       "folder": "Il computer non ci è riuscito: {{why}}",
@@ -10725,10 +10549,189 @@
       "teamGone": "Un agente della squadra non c'è più.",
       "teamNotCallable": "Chi guida non può chiamare {{name}}. Cambialo nella sua pagina o scegli un altro agente.",
       "teamInvalid": "Scegli cosa fa e cosa consegna ogni agente.",
-      "bridge": "Impossibile completare l'azione Orca / T3: {{why}}",
+      "notYourComputer": "Solo chi ha collegato questo computer, o un amministratore, lavora nelle sue cartelle.",
+      "notLocal": "Questo progetto non è in una tua cartella.",
+      "folderNotAllowed": "{{folder}} non è un progetto git in una cartella consentita per questo agente su {{computer}}.",
+      "folderOutdated": "{{computer}} ha bisogno dell'aggiornamento di DougBot per lavorare in una tua cartella.",
+      "bridge": "Impossibile completare l'azione in Orca / T3: {{why}}",
       "sessionNotFound": "Quella sessione non è più nella cartella di questa missione.",
       "commandsOff": "I comandi sono disattivati su questo computer. Attiva Comandi nelle Preferenze.",
-      "t3AccountNotAllowed": "L'account IA di questa missione non è disponibile per il tuo utente in T3 Code."
+      "t3AccountNotAllowed": "L'account IA di questa missione non è disponibile per il tuo profilo T3 Code."
+    },
+    "home": {
+      "title": "Cosa costruiamo?",
+      "drop": "Rilascia qui",
+      "issue": "Porta una issue",
+      "sending": "Invio dei file…",
+      "sendingOf": "Invio del file {{at}} di {{total}}…",
+      "tooMany": "Fino a {{max}} file per richiesta."
+    },
+    "local": {
+      "group": "Cartelle su {{computer}}",
+      "another": "Una cartella del computer…",
+      "copy": "Il lavoro avviene in una copia. La tua cartella cambia solo quando lo porti dentro.",
+      "loose_one": "La copia parte dall'ultimo commit. {{count}} file senza commit resta fuori.",
+      "loose_many": "La copia parte dall'ultimo commit. {{count}} di file senza commit restano fuori.",
+      "loose_other": "La copia parte dall'ultimo commit. {{count}} file senza commit restano fuori.",
+      "allowTitle": "Consenti la cartella per {{name}}",
+      "allowHere": "Sceglila nelle Preferenze dell'app e compare nell'elenco.",
+      "allowApp": "Su {{computer}}, apri DougBot in Preferenze › Cartelle e consentila. Compare nell'elenco.",
+      "allowTerminal": "Nel terminale di {{computer}}, con il percorso del progetto:",
+      "allowOpen": "Scegli la cartella",
+      "path": "~/progetti/sito",
+      "noGit": "Le cartelle consentite su {{computer}} non hanno progetti con git.",
+      "outdated": "{{computer}} ha bisogno dell'aggiornamento di DougBot per lavorare in una tua cartella.",
+      "pick": "Scegli una cartella, o un altro progetto, per iniziare.",
+      "land": "Porta nella mia cartella",
+      "landText": "Entra in {{branch}}, nella cartella del progetto.",
+      "landed": "È già nella tua cartella, su {{branch}}.",
+      "conflict": "È in conflitto con {{branch}} nella tua cartella: {{files}}",
+      "resolveAsk": "Questo branch è in conflitto con {{branch}} nella cartella del progetto. Unisci {{branch}} a questo branch qui nella tua copia, risolvi i conflitti e fai un commit.",
+      "localChanges": "Hai modificato questi file lì senza fare commit: {{files}}. Fai un commit o annullali e riprova.",
+      "inProgress": "La tua cartella è nel mezzo di un merge o di un rebase. Finiscilo e riprova.",
+      "noBranch": "La tua cartella non è su nessun branch. Passa a uno e riprova."
+    },
+    "team": {
+      "title": "Squadra",
+      "hint": "Chi guida chiede a ciascuno la sua parte e applica ciò che lo convince. Nessun altro modifica il progetto.",
+      "agent": "Agente",
+      "job": "Cosa fa",
+      "jobs": {
+        "build": "Fa una parte",
+        "test": "Testa",
+        "review": "Rivede il codice",
+        "risks": "Cerca i rischi",
+        "design": "Cura le schermate",
+        "reproduce": "Prima riproduce il bug"
+      },
+      "delivers": "Cosa consegna",
+      "advice": "Parere",
+      "code": "Codice",
+      "note": "Istruzioni per {{name}}",
+      "notePlaceholder": "Es.: prova anche sul telefono.",
+      "remove": "Togli {{name}} dalla squadra",
+      "addTest": "Testare",
+      "addReview": "Rivedere",
+      "addRisks": "Cercare i rischi",
+      "addOther": "Un altro agente",
+      "newAgent": "Crea un altro agente che aiuti",
+      "does": "{{name}}: {{job}} ({{delivers}})",
+      "addReproduce": "Riprodurre prima il bug",
+      "addReproduceRecording": "Invia la registrazione per riprodurre prima il bug"
+    },
+    "links": {
+      "title": "Connessioni",
+      "connected": "Connesso",
+      "connect": "Connetti {{name}}",
+      "reconnect": "Riconnetti {{name}}",
+      "ask": "Lo connette un amministratore"
+    },
+    "bridge": {
+      "tab": "Orca & T3",
+      "title": "Orca e T3 Code",
+      "subtitle": "Usa Orca e T3 Code tramite MCP nella stessa cartella di questo branch.",
+      "refresh": "Aggiorna",
+      "checking": "Verifica del computer in corso…",
+      "computer": "Su {{name}}",
+      "orca": "Orca",
+      "t3": "T3 Code (MCP)",
+      "toolState": {
+        "ready": "Pronto",
+        "running": "In esecuzione",
+        "standby": "Installato",
+        "not_installed": "Non installato",
+        "not_running": "Chiuso",
+        "unreachable_boxed": "Runner isolato",
+        "system_mode": "Modalità agente isolato",
+        "error": "Non disponibile"
+      },
+      "computerState": {
+        "no_computer": "Questo agente non ha ancora un computer.",
+        "offline": "{{name}} è offline.",
+        "outdated": "Aggiorna l'app di DougBot su {{name}} per usare Orca e T3 Code nella scheda DEV.",
+        "unreadable": "Impossibile leggere l'elenco degli strumenti su {{name}}."
+      },
+      "orcaHint": {
+        "not_installed": "Installa Orca su questo computer per gestire i worktree e gli agenti locali dalla scheda DEV.",
+        "not_running": "Per connetterti, apri Orca o esegui orca serve su questo computer.",
+        "unreachable_boxed": "Questo runner opera in un ambiente isolato e non può collegarsi alla tua istanza personale di Orca.",
+        "system_mode": "In modalità sistema, ogni agente usa un proprio account utente e non può accedere alla tua istanza personale di Orca.",
+        "pairerOnly": "Solo chi ha collegato questo computer può avviare sessioni di Orca o inviare istruzioni da qui."
+      },
+      "t3Hint": {
+        "not_installed": "T3 Code si installerà automaticamente al primo avvio.",
+        "standby": "Pronto ad avviarsi tramite MCP quando apri un thread.",
+        "accounts": "{{count}} account IA sincronizzato",
+        "accounts_plural": "{{count}} account IA sincronizzati"
+      },
+      "worktreeLinked": "Worktree collegato in Orca",
+      "worktreeUnlinked": "Non ancora collegato in Orca",
+      "projectLinked": "Progetto collegato in T3",
+      "projectUnlinked": "Il progetto verrà collegato in T3 all'avvio",
+      "connectOrca": "Collega a Orca",
+      "openOrca": "Apri in Orca",
+      "orcaConnected": "Repository collegato in Orca",
+      "orcaOpened": "Aperto in Orca",
+      "startT3": "Avvia in T3 (MCP)",
+      "startT3Title": "Esegui con T3 Code tramite MCP",
+      "startT3Placeholder": "Descrivi cosa deve creare, correggere o rivedere T3 Code in questa cartella…",
+      "startT3Button": "Avvia un thread in T3",
+      "t3Started": "Thread avviato in T3 Code",
+      "handoffBadge": "Da Orca: {{title}}",
+      "clearHandoff": "Rimuovi collegamento",
+      "sendToT3": "Invia a T3",
+      "startOrca": "Avvia in Orca",
+      "startOrcaPlaceholder": "Istruzioni per l'agente di Orca in questa cartella…",
+      "startOrcaButton": "Avvia in Orca",
+      "orcaStarted": "Agente avviato in Orca",
+      "sessionsTitle": "Sessioni in questa cartella",
+      "noSessions": "In questa cartella non ci sono ancora sessioni di Orca o T3 Code.",
+      "sessionState": {
+        "working": "Al lavoro",
+        "waiting": "In attesa",
+        "idle": "Inattiva",
+        "done": "Completata",
+        "failed": "Fallita",
+        "unknown": "Sconosciuta"
+      },
+      "sessionKind": {
+        "thread": "Thread di T3",
+        "agent": "Agente di Orca",
+        "worker": "Worker di Orca"
+      },
+      "read": "Leggi",
+      "closeRead": "Chiudi",
+      "steer": "Dai istruzioni",
+      "steerPlaceholder": "Invia una nuova istruzione…",
+      "send": "Invia",
+      "sent": "Istruzione inviata",
+      "stop": "Interrompi",
+      "stopped": "Sessione interrotta",
+      "bringToChat": "Invia in chat",
+      "broughtToChat": "Riepilogo inviato nella conversazione della missione",
+      "transcriptTitle": "Trascrizione",
+      "transcriptTruncated": "Viene mostrato solo l'estratto più recente.",
+      "transcriptEmpty": "Nessun output registrato finora.",
+      "busyNotice": "{{tool}} sta lavorando in questa cartella ({{title}}). Interrompi la sessione o attendi prima di modificare i file.",
+      "busyWorking": "{{tool}} è al lavoro · {{title}}",
+      "busyWaiting": "{{tool}} attende una risposta · {{title}}",
+      "viewSession": "Vedi sessione",
+      "newThread": "Nuovo thread",
+      "newAgent": "Nuovo agente",
+      "agentLabel": "Agente",
+      "needsYou": "Serve il tuo aiuto",
+      "handoffDefaultPrompt": "Riprendi il lavoro da questa sessione e verifica il risultato.",
+      "handoffStillBusy": "{{tool}} sta ancora lavorando in questa cartella.",
+      "presets": {
+        "fixCheck": "Correggi il controllo",
+        "fixCheckPrompt": "Scopri perché il controllo fallisce, risolvi il problema alla radice e verifica il risultato.",
+        "reviewDiff": "Rivedi il diff",
+        "reviewDiffPrompt": "Rivedi il diff di questo branch. Segnala regressioni e rischi senza modificare i file.",
+        "runTests": "Esegui i test",
+        "runTestsPrompt": "Esegui i test pertinenti e riassumi gli eventuali errori.",
+        "reproduceBug": "Riproduci il bug",
+        "reproduceBugPrompt": "Riproduci il bug e indica i passaggi seguiti e la probabile causa."
+      }
     }
   },
   "inlineProposal": {
@@ -11913,14 +11916,14 @@
     "roleQueue": "Coda di riserva",
     "unplaced": "Fuori dalla coda",
     "joinQueue": "Aggiungi alla coda",
-    "queueFull": "La coda contiene 12 account, incluso il principale. Isola o metti in pausa uno per fare spazio.",
+    "queueFull": "La coda può contenere 12 account, incluso il principale. Isolane o sospendine uno per fare spazio.",
     "signInNeeded": "Accedi di nuovo per usare questo account.",
-    "antigravityQuota": "Antigravity ha quote separate per ogni gruppo di modelli, indipendenti dall'app Gemini.",
+    "antigravityQuota": "Antigravity ha quote distinte per ciascun gruppo di modelli, indipendenti dall’app Gemini.",
     "queueState": {
-      "active": "Il prossimo in coda",
-      "ceiling": "Tetto raggiunto",
+      "active": "Prossimo in coda",
+      "ceiling": "Soglia raggiunta",
       "near": "Vicino al limite",
-      "limited": "Al limite",
+      "limited": "Limite raggiunto",
       "signed_out": "Disconnesso"
     },
     "roleIsolated": "Solo isolato",
@@ -14398,14 +14401,6 @@
       "label": "Inviare messaggi",
       "description": "Inviare, modificare e fissare messaggi e file come bot. Eliminare messaggi, bannare persone e i link di invito chiedono l'approvazione."
     },
-    "vercel_projects_read": {
-      "label": "Leggere i progetti",
-      "description": "Vedere i progetti, i loro deploy, i log di build e i domini."
-    },
-    "vercel_deploys_write": {
-      "label": "Fare deploy",
-      "description": "Ripetere un deploy e mettere un deploy in produzione. Ognuno chiede sempre l'approvazione."
-    },
     "x_posts_read": {
       "label": "Leggere i post",
       "description": "Leggere i post e le menzioni dell'account, i post per id e quelli recenti tramite ricerca."
@@ -14465,6 +14460,14 @@
     "google_workspace_gmail_write": {
       "label": "Scrivi in Gmail",
       "description": "Crea bozze, organizza etichette e invia, rispondi o inoltra email secondo le regole della casella."
+    },
+    "vercel_projects_read": {
+      "label": "Leggere i progetti",
+      "description": "Vedere i progetti, i loro deploy, i log di build e i domini."
+    },
+    "vercel_deploys_write": {
+      "label": "Fare deploy",
+      "description": "Ripetere un deploy e mettere un deploy in produzione. Ognuno chiede sempre l'approvazione."
     }
   },
   "issues": {
@@ -18672,11 +18675,6 @@
         "2": "Creare immagini, video, voci e contenuti di marketing",
         "ask": "Tutto ciò che consuma crediti chiede prima la tua approvazione"
       },
-      "elevenlabs": {
-        "1": "Vedere voci, agenti e le loro conversazioni",
-        "2": "Generare voce e configurare agenti vocali",
-        "ask": "Eliminare un agente richiede sempre la tua approvazione"
-      },
       "semrush": {
         "1": "Analizzare parole chiave, domini e backlink"
       },
@@ -18793,6 +18791,11 @@
         "2": "Cerca, leggi, esporta, carica e modifica file di Google Drive",
         "3": "Leggi, prepara bozze, organizza e rispondi in Gmail quando incluso e abilitato per agente",
         "ask": "Invitare esterni, eliminare eventi, condividere file su Drive e inviare email chiede approvazione"
+      },
+      "elevenlabs": {
+        "1": "Vedere voci, agenti e le loro conversazioni",
+        "2": "Generare voce e configurare agenti vocali",
+        "ask": "Eliminare un agente richiede sempre la tua approvazione"
       }
     },
     "connectedList": "Collegati",
@@ -18953,7 +18956,6 @@
       "millionsend": "Campagne email, liste e contatti.",
       "frameio": "File, versioni, commenti e link di revisione.",
       "zimstudio": "Immagini, video, voci e contenuti di marketing, pagati con i crediti di Zim Studio.",
-      "elevenlabs": "Voci, sintesi vocale e agenti vocali, pagati con crediti ElevenLabs.",
       "semrush": "Dati su parole chiave, domini e backlink.",
       "ahrefs": "Dati su parole chiave, backlink e siti.",
       "wix": "Siti, CMS, negozi e prenotazioni.",
@@ -18976,7 +18978,8 @@
       "telegram": "Un tuo bot di Telegram: le sue chat, i gruppi e i canali.",
       "x": "I post del tuo account X: scrivere, leggere le menzioni e cercare.",
       "threads": "Post e risposte sul tuo account Threads.",
-      "tiktok": "Il tuo profilo e i tuoi video TikTok, e video inviati alle bozze."
+      "tiktok": "Il tuo profilo e i tuoi video TikTok, e video inviati alle bozze.",
+      "elevenlabs": "Voci, sintesi vocale e agenti vocali, pagati con crediti ElevenLabs."
     },
     "needsApp": "Questo server non ha ancora un'app {{name}}: chi lo gestisce ne registra una su {{name}} e imposta le sue variabili (docs/social-apps-checklist.md)."
   },
@@ -19303,8 +19306,6 @@
       "create_pipeline": "Esegui pipeline",
       "retry_pipeline": "Esegui di nuovo la pipeline",
       "cancel_pipeline": "Annulla pipeline",
-      "list_domains": "Vedere i domini",
-      "redeploy": "Ripetere il deploy",
       "list_deployments": "Elenca deploy",
       "get_deployment": "Vedi deploy",
       "get_deployment_build_logs": "Leggi log di build",
@@ -19896,7 +19897,9 @@
       "list_videos": "Elencare i video",
       "get_creator_info": "Vedere le opzioni di pubblicazione",
       "get_post_status": "Vedere lo stato del caricamento",
-      "upload_draft": "Inviare alle bozze"
+      "upload_draft": "Inviare alle bozze",
+      "list_domains": "Vedere i domini",
+      "redeploy": "Ripetere il deploy"
     }
   },
   "toolReview": {
@@ -20173,16 +20176,16 @@
       "notCreated": "Non è stato possibile creare la routine. Puoi crearla in Routine.",
       "mailboxOnly": "Solo la casella {{address}}."
     },
-    "vercel": {
-      "token": "Token di Vercel",
-      "steps": "Su Vercel, apri vercel.com/account/tokens, crea un token per il tuo team e incollalo qui."
-    },
     "telegram": {
       "token": "Token del bot",
       "steps": "In Telegram apri @BotFather, invia /newbot, scegli un nome e un username che finisca con “bot”, poi incolla qui il token che ti dà. Per leggere un gruppo aggiungi il bot. Per pubblicare in un canale rendilo admin."
     },
     "x": {
       "consent": "Gli agenti con accesso a X pubblicano da soli su questo account. Eliminare un post chiede prima, e la pagina di ogni agente limita cosa può fare. Un account X funziona in un solo workspace alla volta."
+    },
+    "vercel": {
+      "token": "Token di Vercel",
+      "steps": "Su Vercel, apri vercel.com/account/tokens, crea un token per il tuo team e incollalo qui."
     }
   },
   "database": {
@@ -20962,6 +20965,7 @@
     "approval": {
       "alwaysUnavailable": "Questa richiesta non può essere approvata per sempre. Approva solo questa.",
       "notEditable": "Questa richiesta non ha un testo che puoi cambiare.",
+      "pointChanged": "Il punto indicato è cambiato o è scaduto. Chiedi all’agente di indicarlo di nuovo.",
       "editsOnRefuse": "Un rifiuto non può cambiare il messaggio. Scrivi nel motivo cosa cambiare.",
       "fieldNotEditable": "Quella parte della richiesta non si può cambiare.",
       "editInvalid": "L’app non accetta quel testo. Controllalo e riprova.",
@@ -21228,6 +21232,7 @@
       "connectionGone": "Il collegamento GitHub che ha letto {{repo}} non c'è più. Ricollega GitHub per aggiornare questa skill.",
       "linkHoldsSeveral": "Il suo link ora contiene più skill. Installa di nuovo questa dalla sua cartella.",
       "linkRenamed": "Il suo link ora contiene la skill {{name}}.",
+      "nameMismatch": "Il link rimanda a un’altra skill. Controlla la cartella nel link.",
       "noLink": "Solo una skill installata da un link si aggiorna da lì.",
       "noPendingUpdate": "Nessun aggiornamento di questa skill è in attesa.",
       "fileTooLarge": "{{name}} è troppo grande per lo .zip di una skill.",
@@ -22982,14 +22987,14 @@
       "newSession": "Nuova sessione",
       "resume": "Sessione ripresa",
       "route": {
-        "limit": "Cambiato al limite del piano",
-        "ceiling": "Cambiato al tetto DougBot",
-        "near": "Cambiato vicino al limite",
-        "extra": "Cambiato per evitare l'uso extra a pagamento",
-        "provider": "Cambiato dopo un errore del fornitore",
+        "limit": "Cambio al limite del piano",
+        "ceiling": "Cambio alla soglia di DougBot",
+        "near": "Cambio in prossimità del limite",
+        "extra": "Cambio per evitare costi aggiuntivi",
+        "provider": "Cambio dopo un errore del fornitore",
         "reserve": "Account di riserva",
-        "restart": "Continuato dopo un riavvio",
-        "afterWait": "Continuato dopo l'attesa"
+        "restart": "Ripresa dopo il riavvio",
+        "afterWait": "Ripresa dopo l’attesa"
       },
       "tools": "Strumenti: {{n}}",
       "noTools": "Nessuno strumento chiamato.",
@@ -24142,9 +24147,9 @@
       "title": "Reimposta lo spazio di lavoro",
       "text": "Cancella tutto ciò che è stato fatto al suo interno e riparte da zero, con le stesse persone."
     },
-    "goes": "Agenti, conversazioni, messaggi diretti, file, attività, routine e memoria",
+    "goes": "Doug e gli altri agenti, conversazioni, messaggi diretti, file, attività, routine e memoria",
     "stays": "Persone, ruoli, inviti, account IA, computer e connettori",
-    "fresh": "Poi si apre come uno spazio di lavoro nuovo, con la configurazione iniziale",
+    "fresh": "Poi si apre la configurazione iniziale. Un nuovo Doug, senza cronologia, appare quando la completi",
     "plan": "Il piano resta lo stesso, senza nuovi addebiti",
     "now": "Succede subito e non si può annullare.",
     "title": "Reimpostare {{name}}?",
@@ -29247,7 +29252,6 @@
       "team_day": "Com'è andata la giornata del team, fino al {{day}}",
       "autonomy_loop": "Ho smesso di lavorarci di mia iniziativa. È tornato {{count}} volte in un giorno ({{title}}). Dimmi come vuoi che lo gestisca.",
       "dev_check_fix": "Il controllo “{{name}}” è fallito sulla pull request. Sistemalo, per favore.",
-      "dev_bridge_posted": "Riepilogo portato da {{tool}}: “{{title}}”.",
       "mission_plan": "Piano per “{{title}}” su {{computer}}",
       "mission_planNoComputer": "Piano per “{{title}}”",
       "mission_decision": "Decisione: {{question}}",
@@ -29295,16 +29299,16 @@
       "brain_interrupted": "{{brain}} si è fermato prima di finire. Già fatto, non ripetuto: {{tools}}.",
       "plan_limit_cut": "Mi sono fermato al limite del piano {{plan}}. Riprenderò da dove ho lasciato {{when}}, quando si azzera.",
       "plan_limit_cut_unknown": "Mi sono fermato al limite del piano {{plan}}. Riprenderò da dove ho lasciato appena si azzera.",
-      "plan_ceiling_wait": "L'account {{plan}} ha raggiunto il tetto del {{percent}}% {{window}} impostato in DougBot. Riproverò {{when}}.",
-      "plan_ceiling_wait_unknown": "L'account {{plan}} ha raggiunto il tetto del {{percent}}% {{window}} impostato in DougBot. Non c'è ancora un orario di ripristino confermato.",
+      "plan_ceiling_wait": "L’account {{plan}} ha raggiunto la soglia del {{percent}}% {{window}} impostata in DougBot. Riproverò {{when}}.",
+      "plan_ceiling_wait_unknown": "L’account {{plan}} ha raggiunto la soglia del {{percent}}% {{window}} impostata in DougBot. L’orario di ripristino non è ancora confermato.",
       "plan_limit_wait": "Il piano {{plan}} ha raggiunto il limite. Risponderò {{when}}, quando si azzera. Se viene sbloccato prima in {{plan}}, me ne accorgo e rispondo subito.",
       "plan_limit_wait_unknown": "Il piano {{plan}} ha raggiunto il limite. Risponderò appena si azzera.",
       "plan_account_moved": "L'account {{from}} ha raggiunto il limite. Continuo con l'account {{to}}.",
-      "plan_account_moved_ceiling": "L'account {{from}} ha raggiunto il tetto impostato in DougBot. Continuo su {{to}}.",
+      "plan_account_moved_ceiling": "L’account {{from}} ha raggiunto la soglia impostata in DougBot. Continuo con {{to}}.",
       "plan_account_moved_line": "L'account {{from}} è vicino al limite. Continuo con l'account {{to}}.",
       "plan_account_moved_extra": "L'account {{from}} passerebbe all'uso extra a pagamento. Continuo con l'account {{to}}.",
       "plan_limit_all_wait": "Tutti i {{accounts}} account {{plan}} hanno raggiunto il limite. Risponderò {{when}}, quando si azzera il primo.",
-      "plan_limit_all_wait_unknown": "Tutti i {{accounts}} account hanno raggiunto il limite. Riproverò appena uno sarà disponibile.",
+      "plan_limit_all_wait_unknown": "Tutti e {{accounts}} gli account hanno raggiunto il limite. Riproverò appena uno sarà disponibile.",
       "plan_model_limit_wait": "{{model}} ha raggiunto il suo limite su {{plan}}. Gli altri modelli del piano continuano a funzionare: cambia il modello di {{agent}} o aspetta che si azzeri {{when}}.",
       "plan_model_limit_wait_unknown": "{{model}} ha raggiunto il suo limite su {{plan}}. Gli altri modelli del piano continuano a funzionare: cambia il modello di {{agent}} o aspetta che si azzeri.",
       "plan_model_region_wait": "Questo modello ({{model}}) ha bisogno della regione Global attiva in OpenCode (Settings › Privacy).",
@@ -29410,7 +29414,8 @@
       },
       "interrupted": "Interrotto da un riavvio del server. Chiedi di nuovo per continuare.",
       "step_limit": "Ho esaurito i passaggi prima di finire.",
-      "stuck": "Mi sono bloccato e mi sono fermato prima di finire."
+      "stuck": "Mi sono bloccato e mi sono fermato prima di finire.",
+      "dev_bridge_posted": "Riepilogo da {{tool}}: “{{title}}”."
     }
   },
   "contextMenu": {

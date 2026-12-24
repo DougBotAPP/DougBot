@@ -186,14 +186,13 @@ test("a person takes control of their own seat's desktop, and nothing of it reac
   expect((await openHandoffOf(f.db, f.org.id, lodi.id, "desktop", bia.id))?.id).toBe(taken.id);
 
   // Her handoff is never the owner's (an admin) to read, take or end.
-  for (const attempt of [
+  const attempts = [
     getHandoff(f.db, f.owner.id, f.org.id, taken.id),
     claimHandoff(deps, f.owner.id, f.org.id, taken.id),
     finishHandoff(deps, f.owner.id, f.org.id, taken.id, { result: "done" }),
     cancelHandoff(deps, f.owner.id, f.org.id, taken.id),
-  ]) {
-    expect(await refusal(attempt)).toBeInstanceOf(ForbiddenError);
-  }
+  ];
+  for (const error of await Promise.all(attempts.map(refusal))) expect(error).toBeInstanceOf(ForbiddenError);
 
   // Only her own conversation's run waits for her; the owner's goes on, and her handoff stays hers.
   const mine = await lodiRun(lodi.id, f.owner.id);

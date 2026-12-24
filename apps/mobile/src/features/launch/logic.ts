@@ -31,8 +31,6 @@ export const LAUNCH = {
 export const NATIVE_IMAGE = 120;
 /** So the agent's body there is this wide, centered on the screen: the splash starts exactly on it. */
 export const LOGO = (NATIVE_IMAGE * 400) / 512;
-/** The agent in the logo (the same as the app icon). */
-export const LOGO_LOOK = { color: "sky", eyes: "round" } as const;
 
 /** The line under the name while it waits: none at first, then why (no network, or just slow). */
 export function waitLine(late: boolean, offline: boolean): "offline" | "slow" | null {
@@ -90,9 +88,6 @@ export function spriteBlinks(sprite: (typeof SPRITES)[number], t: number): boole
   "worklet";
   return (t + sprite.blink) % 3.6 < 0.12;
 }
-
-/** The sprites' body color (deep navy, white eyes: the sky's agents). */
-export const SPRITE_BODY = "#04203f";
 
 /**
  * The sky's tones, deep to light from the screen's background. `dusk`: the sky of a team's own server (lilac, as

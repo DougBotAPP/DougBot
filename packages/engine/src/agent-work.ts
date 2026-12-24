@@ -1,7 +1,7 @@
 import { type Executor, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { decidableBySql } from "./approvals";
 import { maySql } from "./permissions";
-import { replyThreadOf } from "./runs";
+import { outageIn, outageQuotaIn, replyThreadOf } from "./runs";
 import { MAX_HANDOFF_LINKS } from "./stretch";
 import { channelReaderSql } from "./task-access";
 
@@ -90,14 +90,7 @@ export function agentsOnlyIn(c: string) {
   return sql.raw(`(${c}.kind = 'dm' and ${c}.dm_key is not null and ${c}.dm_key not like '%u:%')`);
 }
 
-/** Parked on its AI provider's outage (`outageParkedSql`), over the run alias `r`. */
-export const outageIn = (r: string) =>
-  sql.raw(`(${r}.status = 'waiting_input' and ${r}.transcript -> 'outage' is not null
-    and ${r}.waiting_machine_id is null and ${r}.transcript -> 'waitingForBrain' is null)`);
-
-/** For a run parked on a spent quota (`outageQuotaSql`), over the run alias `r`: what `quotaWaitOf` reads. */
-export const outageQuotaIn = (r: string) =>
-  sql`case when ${outageIn(r)} then ${sql.raw(`${r}.transcript -> 'outage' -> 'quota'`)} end`;
+export { outageIn, outageQuotaIn };
 
 /** The stored quota of a parked outage (JSON, as text from some drivers); null when the wait is no spent quota. */
 export function quotaWaitOf(value: unknown): QuotaWait | null {

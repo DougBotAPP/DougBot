@@ -19,7 +19,7 @@ import {
   type VaultDeps,
   VaultRefusal,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { apiError, errorResponse } from "../../http/errors";
@@ -32,7 +32,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Vault"];
@@ -409,6 +409,7 @@ const noStore = (c: Context) => c.header("Cache-Control", "no-store");
  */
 export function vaultRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   app.use(
     "/organizations/:orgId/vault/keys",
@@ -431,18 +432,15 @@ export function vaultRoutes(deps: AppDeps) {
     }
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/vault",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/vault",
+    {
       summary: "The Vault as this person sees it: items, connections, sources to connect",
       description:
         "Every member: their personal items, the team items whose audience they are in (all of them with `manage_credentials`), and the connections they may see. Never a password or a key.",
       request: { params: OrgParams },
       responses: { 200: json(VaultOverview), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const overview = await listVault(vaultDepsOf(deps), c.get("user").id, orgId);
@@ -451,17 +449,14 @@ export function vaultRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/vault/items/{itemId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/vault/items/{itemId}",
+    {
       summary: "One item with its recent uses",
       description: "404 for an item this person can't see, as for one that doesn't exist.",
       request: { params: ItemParams },
       responses: { 200: json(VaultItemDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
       const item = await getVaultItem(vaultDepsOf(deps), c.get("user").id, orgId, itemId);
@@ -470,36 +465,30 @@ export function vaultRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/vault/items",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/vault/items",
+    {
       summary: "Save a login, a key or a contact",
       description:
         "Any member saves personal items; team items take `manage_credentials` (403 `vault.team_needs_permission`). 400 `vault.not_https` for a website that isn't HTTPS, `vault.key_name_reserved`, `vault.audience_invalid`, `vault.agents_invalid`; 409 `vault.key_name_taken`, `vault.too_many_items`.",
       request: { params: OrgParams, body: body(ItemInput) },
       responses: { 201: json(VaultItem), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await createVaultItem(vaultDepsOf(deps), c.get("user").id, orgId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/vault/items/{itemId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/vault/items/{itemId}",
+    {
       summary: "Change an item, its value or who has access",
       description:
         "Its owner for a personal item; `manage_credentials` for a team one (403 otherwise). An external item's fields from its source are read-only (400 `vault.external_read_only`): only its access, variable name and description change here.",
       request: { params: ItemParams, body: body(ItemPatch) },
       responses: { 200: json(VaultItem), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
       const patch = c.req.valid("json");
@@ -507,16 +496,13 @@ export function vaultRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/vault/items/{itemId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/vault/items/{itemId}",
+    {
       summary: "Delete an item (an external one only leaves the Vault; its source keeps it)",
       request: { params: ItemParams },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
       await deleteVaultItem(vaultDepsOf(deps), c.get("user").id, orgId, itemId);
@@ -524,12 +510,9 @@ export function vaultRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/vault/import",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/vault/import",
+    {
       summary: "Import logins from a passwords file (CSV), or count what an import would do",
       description:
         "Chrome, 1Password, Bitwarden or any CSV with url and password columns, up to 2 MB and 5000 rows; the file is never kept. Only HTTPS addresses. A team import takes `manage_credentials`. 400 `vault.csv_unrecognized`, `vault.csv_too_many_rows`; 413 `vault.csv_too_large`.",
@@ -540,7 +523,7 @@ export function vaultRoutes(deps: AppDeps) {
         413: errorResponse("The file is too large (`vault.csv_too_large`)"),
         ...tooMany,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -549,18 +532,15 @@ export function vaultRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/vault/keys",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/vault/keys",
+    {
       summary: "Save several keys at once (what an imported .env file becomes)",
       description:
         "All or none, each checked as a single key is: personal for any member, the team's with `manage_credentials` (403 `vault.team_needs_permission`). A name already saved in the scope is left unless `replace`, and then only its value changes. 400 `vault.key_name_invalid`, `vault.key_name_reserved`, `vault.too_many_keys`, `vault.agents_invalid`; 409 `vault.too_many_items`. 10 a minute per person.",
       request: { params: OrgParams, body: body(KeysImportInput) },
       responses: { 200: json(KeysImportResult), ...errors, ...tooMany },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -569,18 +549,15 @@ export function vaultRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/vault/items/{itemId}/move",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/vault/items/{itemId}/move",
+    {
       summary: "Move an item between Personal and Team",
       description:
         "Only an item kept here (400 `vault.external_read_only` for a password manager's), by who edits it and holds `manage_credentials` (403 otherwise). To `personal` it becomes the mover's own. Its agents stay; a team item starts seen by everyone. 409 `vault.key_name_taken` when a key of that name is already there, `vault.unreadable` when its saved value doesn't open on this server.",
       request: { params: ItemParams, body: body(MoveInput) },
       responses: { 200: json(VaultItem), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
       const { scope } = c.req.valid("json");
@@ -588,18 +565,15 @@ export function vaultRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/vault/connections",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/vault/connections",
+    {
       summary: "Connect a password manager: checked now, then its items are read",
       description:
         "A personal connection for any member; a team one takes `manage_credentials`. 400 `vault.source_unknown` for a source this server doesn't have, `vault.source.<code>` when the password manager refuses (`auth_failed`, `locked`, `many_vaults`, `no_vault`, `folder_missing`, `unreachable`, `unsupported`, `invalid_input`); 429 `vault.source.rate_limited`. The credentials are sealed and never come back. 10 tries a minute per person.",
       request: { params: OrgParams, body: body(ConnectInput) },
       responses: { 201: json(VaultConnection), ...errors, ...tooMany },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -609,18 +583,15 @@ export function vaultRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/vault/connections/{connectionId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/vault/connections/{connectionId}",
+    {
       summary: "Change a connection's default access, or reconnect it with new credentials",
       description:
         "Its owner for a personal one; `manage_credentials` for a team one. New credentials are checked first.",
       request: { params: ConnectionParams, body: body(ConnectionPatch) },
       responses: { 200: json(VaultConnection), ...errors, ...tooMany },
-    }),
+    },
     async (c) => {
       const { orgId, connectionId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -631,16 +602,13 @@ export function vaultRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/vault/connections/{connectionId}/sync",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/vault/connections/{connectionId}/sync",
+    {
       summary: "Read the password manager's items again now",
       request: { params: ConnectionParams },
       responses: { 200: json(VaultConnection), ...errors, ...tooMany },
-    }),
+    },
     async (c) => {
       const { orgId, connectionId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -650,16 +618,13 @@ export function vaultRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/vault/connections/{connectionId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/vault/connections/{connectionId}",
+    {
       summary: "Disconnect a password manager: its items leave the Vault (the password manager keeps them)",
       request: { params: ConnectionParams },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, connectionId } = c.req.valid("param");
       await deleteVaultConnection(vaultDepsOf(deps), c.get("user").id, orgId, connectionId);

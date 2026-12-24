@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useApiMutation, useApiQuery } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import type { UploadOptions } from "../api/http";
@@ -281,15 +282,13 @@ export function useDismissLocalWhatsAppMessage(orgId: string, accountId: string)
 
 /** The person opened the conversation: nothing in it is unread, and the other side sees it read. */
 export function useReadWhatsAppChat(orgId: string, accountId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (chatId: string) => whatsappOf(api).read(orgId, accountId, chatId),
     meta: { silent: true },
     onSuccess: (done, chatId) => {
       if (done.read > 0) invalidateWhatsAppChat(qc, orgId, accountId, chatId, "message");
     },
-  });
+  }));
 }
 
 /** Sends a file or a recording into a conversation. */
@@ -357,10 +356,7 @@ export function useForwardWhatsApp(orgId: string, accountId: string) {
 
 /** The number's latest stickers, read when the picker's tab opens (`enabled`). */
 export function useWhatsAppStickers(orgId: string, accountId: string, enabled: boolean) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.whatsappStickers(orgId, accountId),
-    queryFn: () => whatsappOf(api).stickers(orgId, accountId),
+  return useApiQuery(keys.whatsappStickers(orgId, accountId), (api) => whatsappOf(api).stickers(orgId, accountId), {
     enabled,
   });
 }
@@ -451,9 +447,7 @@ export function useWhatsAppGroupConfig(orgId: string, chatId: string | null, ena
 
 /** Sets a group's autopilot (who manages connectors). */
 export function useSetWhatsAppGroupConfig(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { chatId: string } & WhatsAppGroupConfigInput) => {
       const { chatId, ...rest } = input;
       return whatsappMethod(api, "setGroupConfig")(orgId, chatId, rest);
@@ -462,15 +456,12 @@ export function useSetWhatsAppGroupConfig(orgId: string) {
       qc.setQueryData(keys.whatsappGroupConfig(orgId, config.chatId), config);
       void qc.invalidateQueries({ queryKey: keys.whatsappGroupInfo(orgId, config.chatId) });
     },
-  });
+  }));
 }
 
 /** The approval portal's clients a contact may be. */
 export function useWhatsAppVoices(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.whatsappVoices(orgId),
-    queryFn: () => whatsappOf(api).voices(orgId),
+  return useApiQuery(keys.whatsappVoices(orgId), (api) => whatsappOf(api).voices(orgId), {
     enabled,
     staleTime: 10 * 60_000,
   });
@@ -478,12 +469,7 @@ export function useWhatsAppVoices(orgId: string, enabled = true) {
 
 /** The approval portal's clients a contact may be. */
 export function useWhatsAppClients(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.whatsappClients(orgId),
-    queryFn: () => whatsappOf(api).clients(orgId),
-    enabled,
-  });
+  return useApiQuery(keys.whatsappClients(orgId), (api) => whatsappOf(api).clients(orgId), { enabled });
 }
 
 /** How often "typing…" is told again while the person keeps writing: WhatsApp drops it after about 10 s. */

@@ -18,10 +18,6 @@
   width: 24px;
   height: 24px;
 }
-.nt-av30 {
-  width: 30px;
-  height: 30px;
-}
 .nt-av22 {
   width: 22px;
   height: 22px;
@@ -164,9 +160,6 @@ html:not([data-pointer]) .nt-item:focus-visible {
   .nt-wr:hover .nt-wr__open:not(:focus-visible) {
     box-shadow: var(--e2), var(--top);
   }
-}
-.nt-ok {
-  color: var(--ok);
 }
 .nt-quote {
   display: flex;
@@ -778,8 +771,7 @@ html:not([data-pointer]) .nt-nb:focus-visible {
   .nt-cmp,
   .nt-reps,
   .nt-resolved,
-  .nt-more .ac-icon,
-  .nt-faces > * {
+  .nt-more .ac-icon {
     animation: none;
     transition: none;
   }
@@ -835,7 +827,15 @@ html:not([data-pointer]) .nt-fails .nt-rep:focus-visible {
   cursor: auto;
 }
 
-/* The first decisions section (Review Home collapses its cards inside .rh; every other page only marks it). */
-.dc-section--first {
-  --dc-first-section: 1;
+/* The first group when the decisions list is embedded in Review. */
+.rh .dc-section--first .dc-grid:has(> .dc-item):not(:has(.is-open)) {
+  gap: 0;
+}
+.rh .dc-section--first .dc-grid:not(:has(.is-open)) > .dc-item:not(:last-child) > .dc-row {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.rh .dc-section--first .dc-grid:not(:has(.is-open)) > .dc-item + .dc-item > .dc-row {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }

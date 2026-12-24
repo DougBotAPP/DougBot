@@ -1,7 +1,8 @@
-import { and, desc, type Executor, eq, gt, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
+import { and, desc, type Executor, eq, gt, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { ownTyped } from "./message-origin";
+import { messagePosition, messagePositionOf } from "./message-place";
 import type { Message } from "./messages";
 import type { AgentRun } from "./runs";
 import { type WorkView, workView } from "./works";
@@ -71,6 +72,7 @@ export async function workStatusReply(db: Executor, run: AgentRun, trigger: Mess
   const { language, kind } = question;
   const pt = language === "pt-BR";
   const session = await sessionWindowAt(db, run.orgId, run.channelId, run.createdAt, run.id);
+  const at = messagePositionOf(run.orgId, run.channelId, trigger.id);
   const live = inArray(agentWorks.status, ["queued", "live"]);
   const recent =
     kind !== "progress"
@@ -78,7 +80,7 @@ export async function workStatusReply(db: Executor, run: AgentRun, trigger: Mess
           gte(agentWorks.finishedAt, new Date(trigger.createdAt.getTime() - 15 * 60_000)),
           sql`not exists (select 1 from ${messages} intervening where intervening.org_id = ${run.orgId}
       and intervening.channel_id = ${run.channelId} and intervening.thread_id is null and intervening.author_type = 'person'
-      and intervening.created_at > ${agentWorks.finishedAt} and intervening.created_at < ${trigger.createdAt}
+      and intervening.created_at > ${agentWorks.finishedAt} and (intervening.created_at, intervening.id) < ${at}
       and not exists (select 1 from ${schema.agentRuns} previous join ${messages} answer on answer.id = previous.reply_message_id
         where previous.trigger_message_id = intervening.id and previous.org_id = ${run.orgId}
         and previous.agent_id = ${run.agentId} and answer.meta ? 'workStatusMs'))`,
@@ -98,7 +100,7 @@ export async function workStatusReply(db: Executor, run: AgentRun, trigger: Mess
         eq(messages.orgId, run.orgId),
         eq(messages.channelId, run.channelId),
         isNull(messages.deletedAt),
-        lte(messages.createdAt, trigger.createdAt),
+        sql`${messagePosition} <= ${at}`,
         session ? inSessionSql(session) : undefined,
         or(live, recent),
       ),

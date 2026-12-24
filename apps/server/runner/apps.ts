@@ -200,6 +200,7 @@ interface AgentState {
       app: string;
       refs: Map<string, string | undefined>;
       controls?: Map<string, NativeIdentity>;
+      clickTargets?: Map<string, string>;
       windowKey?: string;
       window?: { id: string; title: string };
     }
@@ -390,10 +391,11 @@ export class AppControl {
     // Linux retrieves only the matching button through AT-SPI when its name is known.
     if (
       command === "snapshot" &&
-      (req.buttonLookup !== true ||
+      (this.platform === "win32" ||
+        req.buttonLookup !== true ||
         (this.platform !== "linux" && !!(acted || this.opts.aim)) ||
         (this.opts.aim && !req.buttonName)) &&
-      (this.opts.onPointed || acted || this.opts.aim) &&
+      (this.platform === "win32" || this.opts.onPointed || acted || this.opts.aim) &&
       !this.wayland
     )
       argv.push("--include-bounds");
@@ -414,6 +416,8 @@ export class AppControl {
       const isClick = command === "click" || command === "double-click" || command === "right-click";
       if (isClick && this.opts.aim && !frame && !this.wayland)
         throw new RunnerError("not_allowed", "Read the button position before clicking.");
+      if (this.platform === "win32" && isClick && (!saved.window || !saved.clickTargets?.has(args[0] ?? "")))
+        throw new RunnerError("not_allowed", "Read the full app again to verify this control before clicking.");
       const aimed = isClick && frame && this.opts.aim ? rounded(frame) : undefined;
       if (aimed && this.opts.aim) {
         const arrived = await interruptible(this.opts.aim(args[0] ?? "", aimed, false), active);
@@ -488,13 +492,50 @@ export class AppControl {
             this.matchesTarget(current, app) &&
             current.title === expected.title;
         }
+        if (
+          verified &&
+          isClick &&
+          this.platform === "win32" &&
+          revision === s.revision &&
+          saved === s.snapshots.get(snapshot)
+        ) {
+          // A stable window title is insufficient when controls move during approval.
+          // Re-read the original ref, never substitute a new target from the probe.
+          const ref = args[0] ?? "";
+          const probe = await this.spawn(
+            [...bin, "snapshot", "--app", app, "--root", ref, "--include-bounds"],
+            { AGENT_DESKTOP_HOME: state },
+            undefined,
+            ACT_TIMEOUT_MS,
+            active,
+          );
+          checkActive(active);
+          const response = parseEnvelope(probe.stdout, probe.code, "snapshot");
+          const data = response.ok ? response.data : null;
+          const previous = saved.clickTargets?.get(ref);
+          verified =
+            !!previous &&
+            isRecord(data) &&
+            data.complete === true &&
+            data.snapshot_id === snapshot &&
+            this.matchesTarget(data, app) &&
+            typeof data.app === "string" &&
+            isRecord(data.window) &&
+            data.window.id === expected.id &&
+            data.window.title === expected.title &&
+            isRecord(data.tree) &&
+            windowsClickTarget(data.tree) === previous;
+        }
         if (!verified || revision !== s.revision || saved !== s.snapshots.get(snapshot)) {
           if (saved === s.snapshots.get(snapshot)) s.snapshots.delete(snapshot);
           return {
             ok: false,
             error: {
               code: "STALE_REF",
-              message: "The original window could not be verified. Read the app again.",
+              message:
+                this.platform === "win32" && isClick
+                  ? "The window or control changed. Read the app again before clicking."
+                  : "The original window could not be verified. Read the app again.",
               retry: "unsafe",
             },
           };
@@ -713,7 +754,8 @@ export class AppControl {
       buttonName.length <= 100
         ? { name: buttonName.normalize("NFC").toLowerCase(), refs: [] as string[] }
         : undefined;
-    const issued = snapshotRefs(data, command, id, frames, root, lookup);
+    const clickTargets = this.platform === "win32" && command === "snapshot" ? new Map<string, string>() : undefined;
+    const issued = snapshotRefs(data, command, id, frames, root, lookup, clickTargets);
     if (
       !issued ||
       !this.matchesTarget(data, app) ||
@@ -791,6 +833,7 @@ export class AppControl {
       state.snapshots.set(id, {
         app,
         refs,
+        clickTargets,
         controls,
         windowKey,
         window: window ?? (root ? previous?.window : undefined),
@@ -835,6 +878,10 @@ export class AppControl {
     }
     const directory = path.join(this.opts.home, "apps", agentId);
     await mkdir(directory, { recursive: true, mode: 0o700 });
+    // POSIX mode bits do not make a Windows ACL private. Let the driver create
+    // and validate its own leaf, including on upgrades with a pre-existing parent.
+    // Never relax its ACL checks or move old references between stores.
+    if (this.platform === "win32") return path.join(directory, "private-refs-v1");
     return directory;
   }
 
@@ -1095,6 +1142,31 @@ function filterOwnEntries(
   return { ok: true, data: { [key]: allowed } };
 }
 
+function windowsClickTarget(node: Record<string, unknown>) {
+  const b = node.bounds;
+  if (
+    !isRecord(b) ||
+    ![b.x, b.y, b.width, b.height].every(Number.isFinite) ||
+    Number(b.width) <= 0 ||
+    Number(b.height) <= 0 ||
+    isProtectedAppElement(node) ||
+    blockedApp(node) ||
+    node.disabled === true ||
+    node.enabled === false ||
+    node.visible === false ||
+    node.hidden === true ||
+    (Array.isArray(node.states) &&
+      node.states.some(
+        (s) => typeof s === "string" && /^(disabled|unavailable|hidden|invisible|insensitive)$/i.test(s),
+      ))
+  )
+    return;
+  const native = isRecord(node.native_id) ? node.native_id : null;
+  return createHash("sha256")
+    .update(JSON.stringify([native?.kind, native?.value, node.role, node.name, b.x, b.y, b.width, b.height]))
+    .digest("hex");
+}
+
 function snapshotRefs(
   data: Record<string, unknown>,
   command: "snapshot" | "find",
@@ -1102,6 +1174,7 @@ function snapshotRefs(
   frames: PointFrames,
   root?: string,
   lookup?: { name: string; refs: string[] },
+  clickTargets?: Map<string, string>,
 ) {
   const refs = new Map<string, string | undefined>();
   const pending: { node: unknown; parent?: string }[] = [];
@@ -1128,6 +1201,10 @@ function snapshotRefs(
     }
     let parent = item.parent;
     const ref = node.ref_id;
+    if (clickTargets && typeof ref === "string") {
+      const target = windowsClickTarget(node);
+      if (target) clickTargets.set(ref, target);
+    }
     const rect = node.bounds;
     delete node.bounds;
     if (ref != null) {

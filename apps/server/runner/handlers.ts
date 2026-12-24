@@ -560,7 +560,7 @@ async function refuseHeld(req: MachineRequest, command: string, cwd: string) {
   if (!named) return;
   throw new RunnerError(
     "not_allowed",
-    `${named} is the person's own folder: this mission works in its own copy of the project, and the person brings the work into theirs with one press. Do it in the copy, whatever was asked, read_file and list_files still read the person's.`,
+    `${named} is the person's own folder: this mission works in its own copy of the project, and the person brings the work into theirs with one press. Do it in the copy, whatever was asked. read_file and list_files still read the person's.`,
   );
 }
 

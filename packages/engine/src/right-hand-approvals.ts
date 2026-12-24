@@ -1,6 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { isAutoModel } from "@dougbot/providers";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { type AgentProposalCard, agentProposalOf, createProposedAgent } from "./agent-proposals";
 import { type Agent, archiveAgent, getAgent } from "./agents";
 import { editsAgentSql, managesAgent } from "./audience";
@@ -60,16 +61,7 @@ export type RightHandKind = "agent_new" | "agent_settings";
  * `undoUntil`), passed with its reason, out of reach (`outside`), its own chain (`own`), the day's or the month's cap
  * reached (`limit`), or undone.
  */
-export interface CardDelegate {
-  agentId: string;
-  forUserId: string;
-  state: "deciding" | "approved" | "passed" | "outside" | "own" | "limit" | "undone";
-  reason?: string;
-  decisionId?: string;
-  at: string;
-  undoUntil?: string;
-  undoneByUserId?: string;
-}
+export type CardDelegate = AppApi.CardDelegate;
 
 export interface RightHandApprovalsInput {
   enabled?: boolean;
@@ -79,22 +71,7 @@ export interface RightHandApprovalsInput {
   guidance?: string;
 }
 
-export interface RightHandApprovalsView {
-  enabled: boolean;
-  newAgents: boolean;
-  agentChanges: boolean;
-  budgetCapNanoUsd: number;
-  guidance: string;
-  /** Three decisions undone in a week stopped it until it is turned back on. */
-  pausedAt: string | null;
-  /** The workspace's right hand, by the name it has here. */
-  rightHand: { id: string; name: string } | null;
-  /** What the person may decide themselves now: a kind they can't is greyed. */
-  mayDecide: { newAgents: boolean; agentChanges: boolean };
-  caps: { decisionsPerDay: number; newAgentsPerDay: number; monthNanoUsd: number };
-  /** Approved in the last 24 hours, and the budget it added this month. */
-  used: { decisionsToday: number; newAgentsToday: number; monthNanoUsd: number };
-}
+export type RightHandApprovalsView = AppApi.RightHandApprovals;
 
 type Settings = typeof rightHandApprovals.$inferSelect;
 

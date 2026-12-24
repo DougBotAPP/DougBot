@@ -66,7 +66,6 @@ export interface WidgetSnapshot {
   questionLimit?: number;
 }
 
-export type WidgetPhase = "active" | "unauthorized" | "inactive" | "deleted" | "error";
 export type WidgetDisplayStatus = "loading" | "ready" | "offline" | "unauthorized" | "inactive" | "error";
 
 export interface WidgetSurfaceState {

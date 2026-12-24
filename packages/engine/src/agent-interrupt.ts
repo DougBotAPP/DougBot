@@ -1,23 +1,21 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
+import { pgTextPrefix } from "@dougbot/tokens/text";
 import { currentHandles } from "./agents";
-import { LATER_JOB } from "./brakes";
 import { stopRun } from "./cancel";
-import { INBOX_JOB } from "./dispatch";
+import { interruptConsultation } from "./consultations";
 import { agentDmKey, isAgentOnlyDm, openAgentDm } from "./dms";
 import { ConflictError } from "./errors";
 import { insertMessage } from "./messages";
 import { isRoutineRoomKey } from "./routine-brief";
-import type { AgentRun } from "./runs";
+import { ACTIVE_RUN_STATUSES } from "./run-inbox";
+import { type AgentRun, steeredMessageIds } from "./runs";
 import { noAgentText } from "./team";
 import type { ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 
-const { agentConsultations, agentRunSteps, agentRuns, agents, channels, messages, outbox } = schema;
+const { agentConsultations, agentRuns, agents, channels, messages } = schema;
 
 export const INTERRUPT_AGENT_TOOL = "interrupt_agent";
-
-const ACTIVE_RUN_STATUSES = ["running", "waiting_approval", "waiting_input"] as const;
-const WAKE_JOBS = [INBOX_JOB, LATER_JOB] as const;
 
 export type OwnershipRefusal =
   | "channel_or_person_turn"
@@ -99,24 +97,11 @@ export async function isRunOwnedSolelyBy(
     return { owned: false, reason: "shared_run" };
   }
 
-  const steeredSteps = await db
-    .select({ data: agentRunSteps.data })
-    .from(agentRunSteps)
-    .where(
-      and(
-        eq(agentRunSteps.orgId, run.orgId),
-        eq(agentRunSteps.runId, run.id),
-        eq(agentRunSteps.kind, "context"),
-        sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
-      ),
-    );
-  const inspectedIds = new Set<string>([...(run.pendingMessageIds ?? []), ...(run.afterMessageIds ?? [])]);
-  for (const s of steeredSteps) {
-    const ids = (s.data as { steeredMessageIds?: unknown }).steeredMessageIds;
-    if (Array.isArray(ids)) {
-      for (const id of ids) if (typeof id === "string") inspectedIds.add(id);
-    }
-  }
+  const inspectedIds = new Set([
+    ...(run.pendingMessageIds ?? []),
+    ...(run.afterMessageIds ?? []),
+    ...(await steeredMessageIds(db, run.orgId, [run.id])),
+  ]);
   inspectedIds.delete(run.triggerMessageId);
 
   if (inspectedIds.size > 0) {
@@ -128,10 +113,11 @@ export async function isRunOwnedSolelyBy(
       })
       .from(messages)
       .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, [...inspectedIds])));
+    if (extra.length !== inspectedIds.size) return { owned: false, reason: "shared_run" };
     for (const m of extra) {
       if (m.meta?.routine) return { owned: false, reason: "routine_turn" };
       if (m.authorType === "person") return { owned: false, reason: "person_turn" };
-      if (m.authorType === "agent" && m.authorAgentId !== callerAgentId && m.authorAgentId !== run.agentId) {
+      if (m.authorType !== "agent" || (m.authorAgentId !== callerAgentId && m.authorAgentId !== run.agentId)) {
         return { owned: false, reason: "shared_run" };
       }
     }
@@ -192,192 +178,117 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
       if (!target) return refuse(await noAgentText(ctx, [handle]));
       if (target.id === ctx.agentId) return refuse("You cannot interrupt yourself.");
 
-      const [caller] = await db
-        .select({ handle: agents.handle })
-        .from(agents)
-        .where(and(eq(agents.orgId, ctx.orgId), eq(agents.id, ctx.agentId)));
-      const callerHandle = caller?.handle ?? "agent";
-      const [callerRun] = await db
-        .select({ hop: agentRuns.hop })
-        .from(agentRuns)
-        .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)));
-
-      const reasonText = typeof input.reason === "string" ? input.reason.trim().slice(0, 500) : "";
-      const now = new Date();
+      const services = { db, pubsub: deps.pubsub };
       let cancelledQueued = 0;
       const stoppedRunIds: string[] = [];
+      const refusedReasons = new Set<OwnershipRefusal>();
+      const mine = and(
+        eq(agentConsultations.orgId, ctx.orgId),
+        eq(agentConsultations.askerAgentId, ctx.agentId),
+        eq(agentConsultations.targetAgentId, target.id),
+        eq(agentConsultations.status, "open"),
+      );
 
-      // Step 1: Cancel queued asks from this caller to target FIRST (never touching consult_reply notices).
-      const openAsks = await db
-        .select()
-        .from(agentConsultations)
-        .where(
-          and(
-            eq(agentConsultations.orgId, ctx.orgId),
-            eq(agentConsultations.askerAgentId, ctx.agentId),
-            eq(agentConsultations.targetAgentId, target.id),
-            eq(agentConsultations.status, "open"),
-          ),
-        );
-
-      for (const c of openAsks) {
-        if (!c.targetRunId) {
-          // Parked in outbox (`INBOX_JOB` / `LATER_JOB`) or not yet started.
-          await db
-            .delete(outbox)
-            .where(
-              and(
-                eq(outbox.orgId, ctx.orgId),
-                inArray(outbox.kind, [...WAKE_JOBS]),
-                eq(outbox.status, "pending"),
-                sql`${outbox.payload} ->> 'messageId' = ${c.messageId}`,
-                sql`${outbox.payload} ->> 'agentId' = ${target.id}`,
-              ),
-            );
-          await db
-            .update(agentConsultations)
-            .set({
-              status: "failed",
-              answer: "interrupted by requester",
-              answeredAt: now,
-              reportedAt: now,
-            })
-            .where(and(eq(agentConsultations.id, c.id), eq(agentConsultations.status, "open")));
-          cancelledQueued++;
-          continue;
-        }
-
-        const [targetRun] = await db
-          .select()
-          .from(agentRuns)
-          .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, c.targetRunId)));
-        if (!targetRun) continue;
-
-        const inPending = targetRun.pendingMessageIds.includes(c.messageId);
-        const inAfter = targetRun.afterMessageIds.includes(c.messageId);
-
-        if (targetRun.status === "queued") {
-          if (targetRun.triggerMessageId === c.messageId) {
-            const ownership = await isRunOwnedSolelyBy(db, targetRun, ctx.agentId);
-            if (ownership.owned) {
-              // Close caller's open consultations on this queued run BEFORE stopping so no error bounces back.
-              await db
-                .update(agentConsultations)
-                .set({
-                  status: "failed",
-                  answer: "interrupted by requester",
-                  answeredAt: now,
-                  reportedAt: now,
-                })
-                .where(
-                  and(
-                    eq(agentConsultations.orgId, ctx.orgId),
-                    eq(agentConsultations.targetRunId, targetRun.id),
-                    eq(agentConsultations.askerAgentId, ctx.agentId),
-                    eq(agentConsultations.status, "open"),
-                  ),
-                );
-              try {
-                await stopRun({ db, pubsub: deps.pubsub }, ctx.orgId, targetRun, "dm", {
-                  type: "system",
-                  reason: "delegator_interrupted",
-                });
-              } catch (err) {
-                if (!(err instanceof ConflictError)) throw err;
-              }
-              cancelledQueued++;
-            }
-          } else if (inPending || inAfter) {
-            await db
-              .update(agentRuns)
-              .set({
-                pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${c.messageId}::uuid)`,
-                afterMessageIds: sql`array_remove(${agentRuns.afterMessageIds}, ${c.messageId}::uuid)`,
-                updatedAt: now,
-              })
-              .where(eq(agentRuns.id, targetRun.id));
-            await db
-              .update(agentConsultations)
-              .set({
-                status: "failed",
-                answer: "interrupted by requester",
-                answeredAt: now,
-                reportedAt: now,
-              })
-              .where(and(eq(agentConsultations.id, c.id), eq(agentConsultations.status, "open")));
-            cancelledQueued++;
-          }
-        } else if ((ACTIVE_RUN_STATUSES as readonly string[]).includes(targetRun.status) && (inPending || inAfter)) {
-          await db
-            .update(agentRuns)
-            .set({
-              pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${c.messageId}::uuid)`,
-              afterMessageIds: sql`array_remove(${agentRuns.afterMessageIds}, ${c.messageId}::uuid)`,
-              updatedAt: now,
-            })
-            .where(eq(agentRuns.id, targetRun.id));
-          await db
-            .update(agentConsultations)
-            .set({
-              status: "failed",
-              answer: "interrupted by requester",
-              answeredAt: now,
-              reportedAt: now,
-            })
-            .where(and(eq(agentConsultations.id, c.id), eq(agentConsultations.status, "open")));
-          cancelledQueued++;
-        }
-      }
-
-      // Step 2: Inspect active runs (`running`, `waiting_approval`, `waiting_input`) of target and stop only solely-owned ones.
-      const activeRuns = await db
+      const open = await db.select().from(agentConsultations).where(mine);
+      const runs = await db
         .select()
         .from(agentRuns)
         .where(
           and(
             eq(agentRuns.orgId, ctx.orgId),
             eq(agentRuns.agentId, target.id),
-            inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
+            inArray(agentRuns.status, ACTIVE_RUN_STATUSES),
           ),
         );
-
-      const refusedReasons = new Set<OwnershipRefusal>();
-      for (const r of activeRuns) {
-        const ownership = await isRunOwnedSolelyBy(db, r, ctx.agentId);
-        if (!ownership.owned) {
-          refusedReasons.add(ownership.reason);
-          continue;
-        }
-        // Close caller's open consultations on this run BEFORE stopping so `onConsultedRunStopped` never bounces a failure note back.
-        await db
-          .update(agentConsultations)
-          .set({
-            status: "failed",
-            answer: "interrupted by requester",
-            answeredAt: now,
-            reportedAt: now,
-          })
-          .where(
-            and(
-              eq(agentConsultations.orgId, ctx.orgId),
-              eq(agentConsultations.targetRunId, r.id),
-              eq(agentConsultations.askerAgentId, ctx.agentId),
-              eq(agentConsultations.status, "open"),
-            ),
-          );
-        try {
-          await stopRun({ db, pubsub: deps.pubsub }, ctx.orgId, r, "dm", {
-            type: "system",
-            reason: "delegator_interrupted",
-          });
-          stoppedRunIds.push(r.id);
-        } catch (err) {
-          if (!(err instanceof ConflictError)) throw err;
-        }
+      // Withdraw only our unread asks from shared turns. Recheck under the row lock,
+      // in case the worker took its inbox since the list above. Never take a consult_reply.
+      const byId = new Map(runs.map((r) => [r.id, r]));
+      const unread = (r: AgentRun, id: string) => r.pendingMessageIds.includes(id) || r.afterMessageIds.includes(id);
+      const triggers = new Set<string>();
+      for (const ask of open) {
+        const run = ask.targetRunId ? byId.get(ask.targetRunId) : null;
+        if (ask.targetRunId && !run) continue;
+        if (run?.triggerMessageId === ask.messageId) triggers.add(run.id);
+        if (run && !unread(run, ask.messageId)) continue;
+        const report = await db.transaction(async (tx) => {
+          if (run) {
+            const [current] = await tx
+              .select()
+              .from(agentRuns)
+              .where(
+                and(
+                  eq(agentRuns.id, run.id),
+                  eq(agentRuns.orgId, ctx.orgId),
+                  inArray(agentRuns.status, ACTIVE_RUN_STATUSES),
+                ),
+              )
+              .for("update");
+            if (!current || !unread(current, ask.messageId)) return null;
+          }
+          return interruptConsultation(tx, ask);
+        });
+        if (!report) continue;
+        cancelledQueued++;
+        await report(services);
       }
 
-      // Step 3: Record silent `agent_interrupted` notice in the agents' DM (no wake / no new run).
+      for (const run of runs) {
+        if (run.status === "queued" && !triggers.has(run.id)) continue;
+        const reports: Array<(deps: typeof services) => Promise<unknown>> = [];
+        let queued = 0;
+        try {
+          const stopped = await stopRun(
+            services,
+            ctx.orgId,
+            run,
+            "dm",
+            {
+              type: "system",
+              reason: "delegator_interrupted",
+            },
+            {
+              async beforeStop(tx, current) {
+                const ownership = await isRunOwnedSolelyBy(tx, current, ctx.agentId);
+                if (!ownership.owned) {
+                  if (current.status !== "queued") refusedReasons.add(ownership.reason);
+                  throw new ConflictError("The turn is not exclusively delegated", "run.state_changed");
+                }
+                const asks = await tx
+                  .select()
+                  .from(agentConsultations)
+                  .where(and(mine, eq(agentConsultations.targetRunId, current.id)));
+                for (const ask of asks) {
+                  const report = await interruptConsultation(tx, ask);
+                  if (!report) continue;
+                  if (current.status === "queued" || unread(current, ask.messageId)) queued++;
+                  reports.push(report);
+                }
+                if (current.status === "queued" && !reports.length)
+                  throw new ConflictError("The queued request already ended", "run.state_changed");
+              },
+            },
+          );
+          cancelledQueued += queued;
+          if (stopped.previousStatus !== "queued") stoppedRunIds.push(run.id);
+        } catch (err) {
+          if (!(err instanceof ConflictError)) throw err;
+          continue;
+        }
+        for (const report of reports) await report(services);
+      }
+
+      // Record silent `agent_interrupted` notice in the agents' DM (no wake / no new run).
       if (stoppedRunIds.length > 0 || cancelledQueued > 0) {
+        const [caller] = await db
+          .select({ handle: agents.handle, hop: agentRuns.hop })
+          .from(agents)
+          .leftJoin(
+            agentRuns,
+            and(eq(agentRuns.agentId, agents.id), eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)),
+          )
+          .where(and(eq(agents.orgId, ctx.orgId), eq(agents.id, ctx.agentId)));
+        const callerHandle = caller?.handle ?? "agent";
+        const reasonText = typeof input.reason === "string" ? pgTextPrefix(input.reason, 500) : "";
         const dm = await openAgentDm(db, ctx.orgId, ctx.agentId, target.id);
         await insertMessage(db, {
           orgId: ctx.orgId,
@@ -386,7 +297,7 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
             type: "agent",
             agentId: ctx.agentId,
             runId: ctx.runId,
-            hop: callerRun?.hop ?? 1,
+            hop: caller?.hop ?? 1,
           },
           body: reasonText ? `Interrupted by @${callerHandle}: ${reasonText}` : `Interrupted by @${callerHandle}.`,
           meta: {

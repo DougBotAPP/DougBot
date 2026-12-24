@@ -109,11 +109,6 @@ export async function asRunWork<T>(db: Executor, runId: string, fn: () => Promis
   return runAutomatically({ ...work, cause: { type: "run", id: runId }, actor }, fn);
 }
 
-/** The automatic work this code runs in, if any. */
-export function automaticWork(): AutomaticWork | undefined {
-  return automatic.getStore();
-}
-
 /**
  * The actor of a row written for `userId`: the person when they did it by hand; inside automatic work, its actor
  * (the system, a routine or an agent) with the person as `onBehalfOfUserId`.

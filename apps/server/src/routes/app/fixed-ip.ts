@@ -1,6 +1,16 @@
 import { type FixedIpView, ForbiddenError, getMembership, ValidationError } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import {
+  type AppDeps,
+  body,
+  createAppRouter,
+  errors,
+  json,
+  OrgParams,
+  requireSession,
+  security,
+  sessionRoutes,
+} from "./context";
 
 const tags = ["Fixed IP"];
 
@@ -26,6 +36,7 @@ const View = z
  */
 export function fixedIpRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const fixed = () => deps.extras?.fixedIp ?? null;
   /** A server built without it: off, for anyone in the workspace. */
@@ -42,16 +53,13 @@ export function fixedIpRoutes(deps: AppDeps) {
     };
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/fixed-ip",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/fixed-ip",
+    {
       summary: "Whether the workspace's fixed Brazilian IP is on, and what the wallet said",
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) => {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");

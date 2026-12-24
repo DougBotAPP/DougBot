@@ -22,6 +22,44 @@ const files = (dir: string): string[] =>
     return /\.(ts|tsx|js|jsx)$/.test(path) ? [path] : [];
   });
 
+// Only these UI exports are available to both clients. Check their sources and every internal dependency below.
+const SHARED: [string, string[]][] = [
+  ["markdown.ts", ["@dougbot/i18n/everyone", "./answer/cards", "./code-words-parts"]],
+  ["agent-talk.ts", ["./markdown", "./widgets/spec"]],
+  ["widgets/contracts.ts", ["./spec"]],
+  ["recurrence.ts", []],
+  ["answer/cards.ts", []],
+  ["answer/origins.ts", ["@dougbot/tokens/text"]],
+  ["search.ts", []],
+  ["voice-facts.ts", []],
+  ["blocks/spec.ts", ["./expr", "./creative-review", "./impact-review", "./pipeline"]],
+  ["blocks/contracts.ts", ["./pipeline"]],
+  ["blocks/pipeline.ts", ["../clip", "./card-sheet", "./spec"]],
+  ["clip.ts", []],
+  ["doug-central.ts", ["./brand/doug-colors", "./proactivity"]],
+  ["proactivity.ts", []],
+  ["dev-pull.ts", []],
+  ["kanban.ts", []],
+  ["tool-names.ts", []],
+  ["approval-title.ts", ["@dougbot/tokens/text"]],
+  ["meeting-insights.ts", []],
+  ["app-api.ts", []],
+  ["brand/doug-colors.ts", ["./doug-logos.gen"]],
+  ["plan-state.ts", []],
+  ["mcp-apps/index.ts", []],
+  ["message-file.ts", []],
+];
+const INTERNAL: [string, string[]][] = [
+  ["code-words-parts.ts", []],
+  ["widgets/spec.ts", []],
+  ["blocks/expr.ts", []],
+  ["blocks/creative-review.ts", ["./expr", "./spec"]],
+  ["blocks/impact-review.ts", ["./expr", "./spec"]],
+  ["blocks/card-sheet.ts", ["./spec"]],
+  ["brand/doug-logos.gen.ts", []],
+];
+const uiModules = new Set(SHARED.map(([file]) => file.replace(/(?:\/index)?\.ts$/, "")));
+
 const FORBIDDEN: [RegExp, string][] = [
   // After a dot it is a property path ("aiAccounts.usage.window.five_hour"), never the global.
   [/(?<!\.)\bwindow\s*[.[]/, "window"],
@@ -35,11 +73,6 @@ const FORBIDDEN: [RegExp, string][] = [
   [/\bimport\.meta\.env\b/, "import.meta.env (Vite)"],
   [/\b(HTMLElement|HTMLCanvasElement|HTMLInputElement|FileList|MutationObserver|IntersectionObserver)\b/, "DOM type"],
   [/from\s+["']react-dom(\/[^"']*)?["']/, "react-dom"],
-  // Only these plain TypeScript modules may be shared. Check their imports and browser globals below too.
-  [
-    /from\s+["']@dougbot\/ui(?!\/(?:markdown|agent-talk|answer\/cards|answer\/origins|blocks\/pipeline|blocks\/spec|clip|plan-state|proactivity|mcp-apps|message-file|search|voice-facts|brand\/doug-colors|doug-central)["'])(\/[^"']*)?["']/,
-    "@dougbot/ui",
-  ],
   [/from\s+["']@tanstack\/react-router["']/, "@tanstack/react-router (web routing)"],
   [/from\s+["']react-i18next["']/, "react-i18next (each app sets up i18n)"],
   [/from\s+["']@\//, "the web app's @/ alias"],
@@ -54,6 +87,9 @@ describe("@dougbot/client stays platform-neutral", () => {
     for (const f of files(SRC)) {
       if (PAGE_TEXT.has(relative(SRC, f))) continue;
       const source = code(readFileSync(f, "utf8"));
+      for (const match of source.matchAll(/from\s+["']@dougbot\/ui(?:\/([^"']*))?["']/g)) {
+        if (!uiModules.has(match[1] ?? "")) offenders.push(`${relative(SRC, f)}: ${match[0]}`);
+      }
       for (const [re, what] of FORBIDDEN) {
         const m = re.exec(source);
         if (m) offenders.push(`${relative(SRC, f)}:${source.slice(0, m.index).split("\n").length} ${what}`);
@@ -62,31 +98,17 @@ describe("@dougbot/client stays platform-neutral", () => {
     expect(offenders).toEqual([]);
   });
 
-  test.each([
-    ["markdown.ts", ["@dougbot/i18n/everyone", "./answer/cards", "./code-words-parts"]],
-    ["code-words-parts.ts", []],
-    ["agent-talk.ts", ["./markdown", "./widgets/spec"]],
-    ["widgets/spec.ts", []],
-    ["answer/cards.ts", []],
-    ["answer/origins.ts", []],
-    ["search.ts", []],
-    ["voice-facts.ts", []],
-    ["blocks/spec.ts", ["./expr", "./creative-review", "./impact-review", "./pipeline"]],
-    ["blocks/expr.ts", []],
-    ["blocks/creative-review.ts", ["./expr", "./spec"]],
-    ["blocks/impact-review.ts", ["./expr", "./spec"]],
-    ["blocks/pipeline.ts", ["./card-sheet", "./spec"]],
-    ["blocks/card-sheet.ts", ["./spec"]],
-    ["clip.ts", []],
-    ["plan-state.ts", []],
-    ["proactivity.ts", []],
-    ["mcp-apps/index.ts", []],
-    ["message-file.ts", []],
-  ])("@dougbot/ui's %s, shared with it, holds to the same rules", (file, imports) => {
+  test.each([...SHARED, ...INTERNAL])("@dougbot/ui's %s, shared with it, holds to the same rules", (file, imports) => {
     const source = code(readFileSync(join(SRC, "..", "..", "ui", "src", file), "utf8"));
     expect(FORBIDDEN.filter(([re]) => re.test(source)).map(([, what]) => what)).toEqual([]);
     const dependencies = [...source.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]);
     expect([...new Set(dependencies)]).toEqual(imports);
+  });
+
+  test("the text primitives shared by approval titles are platform neutral and self-contained", () => {
+    const source = code(readFileSync(join(SRC, "..", "..", "tokens", "src", "text.ts"), "utf8"));
+    expect(FORBIDDEN.filter(([re]) => re.test(source))).toEqual([]);
+    expect(new Bun.Transpiler({ loader: "ts" }).scanImports(source)).toEqual([]);
   });
 
   test("no .tsx: shared code builds elements without JSX", () => {

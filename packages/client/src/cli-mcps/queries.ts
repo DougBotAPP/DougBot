@@ -1,4 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useApiMutation, useApiQuery } from "../api/api-hooks";
+import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
 import type { AddCliMcpInput, CliMcpEngineId, CliMcpWriteView, MachineMcpsView, SyncCliMcpInput } from "./types";
@@ -16,23 +18,18 @@ export function withToggle(
 
 /** A computer's CLI servers (the files and the last check, at once). Errors are the caller's to say. */
 export function useMachineMcps(orgId: string, machineId: string | null | undefined) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.machineMcps(orgId, machineId ?? ""),
-    queryFn: () => api.cliMcps.get(orgId, machineId as string),
+  return useApiQuery(keys.machineMcps(orgId, machineId ?? ""), (api) => api.cliMcps.get(orgId, machineId as string), {
     enabled: Boolean(machineId),
   });
 }
 
 /** "Verificar estado": each CLI's own list run on the computer now. */
 export function useCheckMachineMcps(orgId: string, machineId: string | null | undefined) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: () => api.cliMcps.check(orgId, machineId as string),
     meta: { silent: true },
     onSuccess: (view) => qc.setQueryData(keys.machineMcps(orgId, machineId ?? ""), view),
-  });
+  }));
 }
 
 /** A server on or off for the workspace's turns, shown at once and put back if the server refuses. */

@@ -11,6 +11,7 @@ import {
   jevRelayRequest,
   ValidationError,
 } from "@dougbot/engine";
+import { imageSize } from "@dougbot/tokens/images";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
@@ -277,35 +278,7 @@ export function jevRequestMostTokens(request: Record<string, unknown>): number {
 
 /** An image's dimensions from its own header (PNG's IHDR, a JPEG's start of frame); null when it has none. */
 export function imageSizeOf(bytes: Uint8Array, format: "jpeg" | "png"): { width: number; height: number } | null {
-  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (format === "png") {
-    if (b.length < 24 || b.readUInt32BE(0) !== 0x89504e47 || b.toString("latin1", 12, 16) !== "IHDR") return null;
-    return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
-  }
-  if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null;
-  let at = 2;
-  while (at + 4 <= b.length) {
-    if (b[at] !== 0xff) return null;
-    const marker = b[at + 1] as number;
-    // Fill bytes, and markers without a length.
-    if (marker === 0xff) {
-      at += 1;
-      continue;
-    }
-    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-      at += 2;
-      continue;
-    }
-    const length = b.readUInt16BE(at + 2);
-    // Every start of frame but DHT (C4), JPG (C8) and DAC (CC).
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      if (at + 9 > b.length) return null;
-      return { height: b.readUInt16BE(at + 5), width: b.readUInt16BE(at + 7) };
-    }
-    if (marker === 0xda || marker === 0xd9) return null;
-    at += 2 + length;
-  }
-  return null;
+  return imageSize(bytes, format === "png" ? "image/png" : "image/jpeg");
 }
 
 function limited(c: Context<WalletRelayEnv>, resetAt: Date) {

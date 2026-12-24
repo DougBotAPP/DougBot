@@ -49,16 +49,15 @@ export function canEditCommonInstructions(membership: Membership | null | undefi
  * (`${orgId}:org`) so prompt building across channels shares a single cached prefix.
  */
 export async function commonInstructionsForOrg(db: Executor, orgId: string): Promise<string> {
-  const key = `${orgId}:org`;
-  const hit = caches.commonInstructions.get(key);
-  if (typeof hit === "string") return hit;
-  const [row] = await db
-    .select({ instructions: organizationSettings.commonInstructions })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  const value = (row?.instructions ?? "").trim();
-  caches.commonInstructions.set(key, value);
-  return value;
+  const load = async () => {
+    const [row] = await db
+      .select({ instructions: organizationSettings.commonInstructions })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId));
+    return (row?.instructions ?? "").trim();
+  };
+  if ("rollback" in db) return load();
+  return caches.commonInstructions.getOrLoad(`${orgId}:org`, load) as Promise<string>;
 }
 
 /**
@@ -71,16 +70,17 @@ export async function groupInstructionsForAgent(
   groupId: string | null | undefined,
 ): Promise<GroupInstructionsInfo | null> {
   if (!groupId) return null;
-  const key = `${orgId}:groups`;
-  let byId = caches.commonInstructions.get(key) as Map<string, GroupInstructionsInfo> | undefined;
-  if (!(byId instanceof Map)) {
+  const load = async () => {
     const rows = await db
       .select({ id: agentGroups.id, name: agentGroups.name, instructions: agentGroups.instructions })
       .from(agentGroups)
       .where(eq(agentGroups.orgId, orgId));
-    byId = new Map(rows.map((r) => [r.id, { id: r.id, name: r.name, instructions: r.instructions.trim() }]));
-    caches.commonInstructions.set(key, byId);
-  }
+    return new Map(rows.map((r) => [r.id, { ...r, instructions: r.instructions.trim() }]));
+  };
+  const byId =
+    "rollback" in db
+      ? await load()
+      : ((await caches.commonInstructions.getOrLoad(`${orgId}:groups`, load)) as Map<string, GroupInstructionsInfo>);
   const info = byId.get(groupId);
   if (!info?.instructions) return null;
   return info;

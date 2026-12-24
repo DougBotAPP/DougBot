@@ -11,7 +11,7 @@ import {
   startAgentMoods,
   startAgentPortrait,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { apiError, errorResponse } from "../../http/errors";
@@ -24,7 +24,7 @@ import {
   MULTIPART_SLACK_BYTES,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 /**
@@ -71,6 +71,7 @@ const MoodParams = AgentParams.extend({ mood: Mood.openapi({ param: { name: "moo
 export function agentPictureRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
   const avatarGif = createFfmpegAvatarGif();
@@ -96,29 +97,23 @@ export function agentPictureRoutes(deps: AppDeps) {
     return limit.allowed ? null : apiError(c, 429, "rate_limited", "Muitas gerações de uma vez. Espere um minuto.");
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/pictures",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/pictures",
+    {
       summary:
         "The agent's picture studio: prices, portraits to pick from and its animated states (who edits its look)",
       request: { params: AgentParams },
       responses: { 200: json(Studio), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await agentPictureStudio(pictures(), c.get("user").id, orgId, agentId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/pictures/portrait",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/pictures/portrait",
+    {
       summary:
         "Draw a portrait of the agent in a look, from its name and role, on Muse Images, paid from the wallet (who edits its look)",
       request: {
@@ -138,7 +133,7 @@ export function agentPictureRoutes(deps: AppDeps) {
         502: errorResponse("The media service didn't answer"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const user = c.get("user");
@@ -160,28 +155,22 @@ export function agentPictureRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/pictures/{pictureId}/use",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/pictures/{pictureId}/use",
+    {
       summary: "Make a finished portrait the agent's photo (who edits its look)",
       request: { params: PictureParams },
       responses: { 200: json(z.object({ photo: z.string() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId, pictureId } = c.req.valid("param");
       return c.json(await pickAgentPortrait(pictures(), c.get("user").id, orgId, agentId, pictureId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/pictures/moods",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/pictures/moods",
+    {
       summary:
         "Animate the agent's photo in each state asked, one clip each, paid from the wallet (who edits its look)",
       request: {
@@ -195,7 +184,7 @@ export function agentPictureRoutes(deps: AppDeps) {
         502: errorResponse("The media service didn't answer"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const user = c.get("user");
@@ -223,12 +212,9 @@ export function agentPictureRoutes(deps: AppDeps) {
       ? bodyLimit({ maxSize: MOOD_UPLOAD_MAX_BYTES + MULTIPART_SLACK_BYTES, onError: fileTooLarge })(c, next)
       : next(),
   );
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/pictures/moods/{mood}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/pictures/moods/{mood}",
+    {
       summary:
         "The person's own picture, GIF or short video for one state, made small on the server (who edits its look)",
       request: {
@@ -248,7 +234,7 @@ export function agentPictureRoutes(deps: AppDeps) {
         429: errorResponse("Too many"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, agentId, mood } = c.req.valid("param");
       const user = c.get("user");
@@ -262,16 +248,13 @@ export function agentPictureRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/agents/{agentId}/pictures/moods",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/agents/{agentId}/pictures/moods",
+    {
       summary: "Back to the still photo in every state (who edits its look)",
       request: { params: AgentParams },
       responses: { 204: { description: "Done" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       await clearAgentMoods(pictures(), c.get("user").id, orgId, agentId);

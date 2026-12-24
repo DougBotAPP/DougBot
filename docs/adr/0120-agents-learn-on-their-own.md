@@ -39,7 +39,9 @@ The model proposes items (`fact | preference | decision | lesson | how_to | term
 5. It only adds: `consolidateItem` runs with `mayReplace(old) = old.createdByKind !== "person"`. A contradiction with something a person wrote keeps both, linked and `disputed`, until a person decides (Hermes's silent supersede, avoided).
 6. Each new item is a `memory.saved` receipt with Undo; nothing is posted. Learned items are the agent's own writing (`created_by_kind agent`), so no memory mark shows on the person's message.
 7. A skill fix applies only to a skill this run loaded: the agent's own unlocked skill gets a new version (`skill.updated` receipt, its `before` holding the old body); a person's skill becomes a proposal.
-8. Bounds: `agent_learning_days` counts jobs per agent and UTC day against `LEARN_MAX_PER_AGENT_DAY` (0 turns learning off). While the agent has another run active in the same conversation the job is skipped; the next turn end queues it again. Learning never waits on or blocks a live turn.
+8. The daily allowance counts ordinary jobs per agent and UTC day. A person's corrections use no slots. A zero allowance disables both, including jobs already queued. A live run in the same conversation defers learning until the next turn ends.
+
+The learning job sees only titles visible in the conversation. The same tool records determine trust and supply the numbered evidence. Credential checks include the subject before normalization. Inline and daily merges preserve source channels, tab boundaries and the holder and service of each access fact. A proposal that would share the item needs every source channel to be public, active and free of isolation.
 
 ### 3. The memory tools
 

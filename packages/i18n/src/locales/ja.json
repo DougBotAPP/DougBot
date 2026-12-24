@@ -2056,60 +2056,6 @@
       "confirm": "承認",
       "done": "クライアントの代わりに「{{title}}」を承認しました。"
     },
-    "policy": {
-      "label": "クライアントポータル",
-      "optional": "任意（自由に移動）",
-      "required": "必須（ポータル経由のみ）",
-      "optionalShort": "任意",
-      "requiredShort": "必須",
-      "optionalHint": "カードはすべてのステージへ移動でき、外部承認の記録や手動での納品完了ができます。",
-      "requiredHint": "ポータルへ送信していないカードは、クライアント承認ポータルへ送るまで制作段階に留まります。",
-      "saved": "クライアントポータル設定を更新しました。",
-      "requiredError": "このクライアントでは制作以降へ進む前に承認ポータルへの送信が必要です。ポータルから送信するか設定を任意に変更してください。",
-      "gatedHint": "このクライアントはポータル必須です。ポータルから送信するか、クライアント設定を変更して手動移動してください。"
-    },
-    "externalApproval": {
-      "action": "外部承認を記録",
-      "title": "外部承認を記録",
-      "text": "ポータル外で受けたクライアントの承認を保存し、カードを承認済みへ移動します。",
-      "channel": "承認チャネル",
-      "channelOptional": "承認チャネル（任意）",
-      "channelNone": "指定なし",
-      "channels": {
-        "whatsapp": "WhatsApp",
-        "email": "メール",
-        "in_person": "対面",
-        "phone": "電話",
-        "other": "その他"
-      },
-      "note": "メモ（任意）",
-      "notePlaceholder": "最終レイアウト確認後にWhatsAppで承認されました",
-      "confirm": "承認を保存",
-      "done": "「{{title}}」の外部承認を保存しました。",
-      "badge": "{{channel}}で承認",
-      "approvedManually": "手動で承認"
-    },
-    "manualStage": {
-      "moveHeading": "ステージへ移動",
-      "markDelivered": "納品済みにする",
-      "deliveredBadge": "手動納品",
-      "deliveredDone": "「{{title}}」を納品済みにしました。",
-      "movedDone": "「{{title}}」を{{column}}へ移動しました。",
-      "deliveredBy": "納品担当: {{name}}",
-      "approvedBy": "承認記録: {{name}}",
-      "postedTitle": "公開・納品済み"
-    },
-    "cardHistory": {
-      "title": "移動履歴",
-      "empty": "ステージの変更履歴はまだありません。",
-      "stageChanged": "{{from}}から{{to}}へ移動",
-      "stageSet": "{{to}}へ移動",
-      "externalApproved": "外部承認を記録",
-      "externalApprovedVia": "{{channel}}経由の外部承認を記録",
-      "delivered": "納品済みに設定",
-      "sentToPortal": "クライアントポータルへ送信",
-      "by": "{{name}}による操作"
-    },
     "form": {
       "client": "クライアント",
       "title": "タイトル",
@@ -2342,6 +2288,60 @@
       "empty": "Driveにアップロードされたファイルはありません。",
       "more": "さらに表示",
       "add_other": "{{count}} 件のファイルを追加"
+    },
+    "policy": {
+      "label": "クライアントポータル",
+      "optional": "任意（自由に移動）",
+      "required": "必須（ポータル経由のみ）",
+      "optionalShort": "任意",
+      "requiredShort": "必須",
+      "optionalHint": "カードはすべてのステージへ移動でき、外部承認の記録や手動での納品完了ができます。",
+      "requiredHint": "ポータルへ送信していないカードは、クライアント承認ポータルへ送るまで制作段階に留まります。",
+      "saved": "クライアントポータル設定を更新しました。",
+      "requiredError": "このクライアントでは制作以降へ進む前に承認ポータルへの送信が必要です。ポータルから送信するか設定を任意に変更してください。",
+      "gatedHint": "このクライアントはポータル必須です。ポータルから送信するか、クライアント設定を変更して手動移動してください。"
+    },
+    "externalApproval": {
+      "action": "外部承認を記録",
+      "title": "外部承認を記録",
+      "text": "ポータル外で受けたクライアントの承認を保存し、カードを承認済みへ移動します。",
+      "channel": "承認チャネル",
+      "channelOptional": "承認チャネル（任意）",
+      "channelNone": "指定なし",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "メール",
+        "in_person": "対面",
+        "phone": "電話",
+        "other": "その他"
+      },
+      "note": "メモ（任意）",
+      "notePlaceholder": "最終レイアウト確認後にWhatsAppで承認されました",
+      "confirm": "承認を保存",
+      "done": "「{{title}}」の外部承認を保存しました。",
+      "badge": "{{channel}}で承認",
+      "approvedManually": "手動で承認"
+    },
+    "manualStage": {
+      "moveHeading": "ステージへ移動",
+      "markDelivered": "納品済みにする",
+      "deliveredBadge": "手動納品",
+      "deliveredDone": "「{{title}}」を納品済みにしました。",
+      "movedDone": "「{{title}}」を{{column}}へ移動しました。",
+      "deliveredBy": "納品担当: {{name}}",
+      "approvedBy": "承認記録: {{name}}",
+      "postedTitle": "公開・納品済み"
+    },
+    "cardHistory": {
+      "title": "移動履歴",
+      "empty": "ステージの変更履歴はまだありません。",
+      "stageChanged": "{{from}}から{{to}}へ移動",
+      "stageSet": "{{to}}へ移動",
+      "externalApproved": "外部承認を記録",
+      "externalApprovedVia": "{{channel}}経由の外部承認を記録",
+      "delivered": "納品済みに設定",
+      "sentToPortal": "クライアントポータルへ送信",
+      "by": "{{name}}による操作"
     }
   },
   "liveVoice": {
@@ -2593,6 +2593,9 @@
       "noGemini": "ここではGemini Liveを利用できません。",
       "noGeminiKey": "Gemini Liveには、このワークスペースのGeminiキーが必要です。",
       "geminiApp": "ここでの通話はGemini Liveを使います。ウェブかデスクトップアプリから通話してください。",
+      "invalidApp": "画面のテキストは読み上げず、アプリ名だけを言ってください。",
+      "invalidCommand": "場所の指定とクリックは、エージェントに一つずつ依頼してください。",
+      "pointerUnavailable": "この通話ではポインタを操作できません。",
       "badLimit": "上限はクレジットの整数で指定します。",
       "agentForbidden": "ここではこのエージェントと話せません。",
       "tooManyAgents": "通話に参加できるエージェントは最大5人です。"
@@ -4100,7 +4103,6 @@
       "answeredIn": "<b>{{name}}</b>が<b>{{label}}</b>で返信しました",
       "dm": "<b>{{name}}</b>からメッセージが届きました",
       "question": "<b>{{name}}</b>が質問しました",
-      "taskReminder": "タスクの時刻は{{time}}です",
       "issueAssigned": "<b>{{name}}</b>があなたにタスクを割り当てました",
       "kanbanAssigned": "<b>{{name}}</b>があなたにカードを割り当てました",
       "issueComment_other": "<b>{{names}}</b>がフォロー中のタスクにコメントしました",
@@ -4163,7 +4165,8 @@
       "usageLimitReached": "<b>{{name}}</b>さんが上限{{amount}}に達しました",
       "usageLimitRequest": "<b>{{name}}</b>さんが上限{{amount}}に達し、追加を求めています",
       "usageLimitRaised": "<b>{{name}}</b>さんが今月のあなたの上限を引き上げました",
-      "usageLimitRefused": "<b>{{name}}</b>さんが追加利用のリクエストを断りました"
+      "usageLimitRefused": "<b>{{name}}</b>さんが追加利用のリクエストを断りました",
+      "taskReminder": "タスクの時刻は{{time}}です"
     },
     "usageLimit": {
       "runs_other": "今月{{count}}件のリクエスト",
@@ -5155,6 +5158,12 @@
       "agent": "{{name}}はまだ{{computer}}の自分の画面でアプリを使えません。",
       "agent_female": "{{name}}はまだ{{computer}}の自分の画面でアプリを使えません。"
     },
+    "browserOnly": {
+      "title": "操作できるのはブラウザだけで、コンピューター全体ではありません",
+      "plan": "{{name}}はオーナーのプランで思考しているため、コンピューター全体を操作できるのはオーナーとエージェントを管理する管理者だけです",
+      "other": "{{name}}のブラウザは操作できますが、コンピューター全体は操作できません",
+      "role": "あなたのロールで使えるのは{{name}}のブラウザで、コンピューター全体ではありません"
+    },
     "controls": {
       "title": "ここでエージェントが操作できること",
       "about": "このコンピューターが対応している機能、不足しているサーバー設定や権限、個人のChromeタブへのアクセス方法を表示します。",
@@ -5185,12 +5194,6 @@
         "disconnected": "ChromeのDougBot拡張機能サイドパネルが未接続です。エージェントが読み取り・操作できるよう、タブの横でChromeツールバーからDougBotサイドパネルを開いてください。このコンピューターのエージェントブラウザーは別プロファイルです。",
         "guidance": "エージェントに自分のChromeタブを読み取り・操作させるには、タブの横でDougBot Chrome拡張機能のサイドパネルを開いてください。このコンピューターのエージェントブラウザーは別プロファイルを使用します。"
       }
-    },
-    "browserOnly": {
-      "title": "操作できるのはブラウザだけで、コンピューター全体ではありません",
-      "plan": "{{name}}はオーナーのプランで思考しているため、コンピューター全体を操作できるのはオーナーとエージェントを管理する管理者だけです",
-      "other": "{{name}}のブラウザは操作できますが、コンピューター全体は操作できません",
-      "role": "あなたのロールで使えるのは{{name}}のブラウザで、コンピューター全体ではありません"
     }
   },
   "wallet": {
@@ -9183,14 +9186,14 @@
       "connector": "コネクタ"
     },
     "sign_document": {
-      "noSuggestion": "この名前の候補を生成できませんでした。署名を描くか画像を選んでください。",
+      "noSuggestion": "この名前では署名の候補を作成できません。手書きするか画像を選んでください。",
       "method": "どの方法で署名しますか？",
-      "draw": "描く",
+      "draw": "手書き",
       "upload": "画像",
       "suggest": "候補",
-      "choose": "画像を選ぶ",
-      "invalidImage": "署名がはっきり見える PNG または JPG（10 MB まで）を使ってください。",
-      "notice": "署名すると、あなたの名前、IP、日付、時刻、署名 ID を PDF に含めることを DougBot に許可します。",
+      "choose": "画像を選択",
+      "invalidImage": "署名がはっきり見える10 MB以下のPNGまたはJPGを使用してください。",
+      "notice": "署名すると、DougBotが氏名、IPアドレス、日付、時刻、署名IDをPDFに記載することに同意したことになります。",
       "title": "{{name}} に署名",
       "sign": "署名する",
       "decline": "署名しない",
@@ -9534,72 +9537,6 @@
     "emptyText": "依頼ごとに専用のブランチ、会話、チェック、プルリクエストが作られます。",
     "emptyViewer": "誰かがエージェントにコードを頼むと、ここに表示されます。",
     "gone": "この依頼はもう存在しません",
-    "home": {
-      "title": "何を作りますか？",
-      "drop": "ここにドロップ",
-      "issue": "Issueを取り込む",
-      "sending": "ファイルを送信中…",
-      "sendingOf": "{{total}}件中{{at}}件目のファイルを送信中…",
-      "tooMany": "1件の依頼につきファイルは{{max}}個までです。"
-    },
-    "local": {
-      "group": "{{computer}}のフォルダー",
-      "another": "コンピューターのフォルダー…",
-      "copy": "作業はコピーの中で行われます。取り込むまで、あなたのフォルダーは変わりません。",
-      "loose_other": "コピーは最後のコミットから始まります。コミットしていない{{count}}件のファイルは含まれません。",
-      "allowTitle": "{{name}}にフォルダーを許可",
-      "allowHere": "アプリの環境設定で選ぶと、一覧に表示されます。",
-      "allowApp": "{{computer}}でDougBotの環境設定 › フォルダを開いて許可すると、一覧に表示されます。",
-      "allowTerminal": "{{computer}}のターミナルで、プロジェクトのパスを指定して実行：",
-      "allowOpen": "フォルダーを選ぶ",
-      "path": "~/projects/my-site",
-      "noGit": "{{computer}}で許可されたフォルダーにgitのプロジェクトがありません。",
-      "outdated": "あなたのフォルダーで作業するには、{{computer}}のDougBotの更新が必要です。",
-      "pick": "始めるには、フォルダーか別のプロジェクトを選んでください。",
-      "land": "自分のフォルダーに取り込む",
-      "landText": "プロジェクトのフォルダーの{{branch}}に入ります。",
-      "landed": "あなたのフォルダーの{{branch}}に入っています。",
-      "conflict": "フォルダーの{{branch}}と競合しています：{{files}}",
-      "resolveAsk": "このブランチはプロジェクトのフォルダーの{{branch}}と競合しています。あなたのコピーでこのブランチに{{branch}}をマージし、競合を解消してコミットしてください。",
-      "localChanges": "次のファイルはそこで変更されたままコミットされていません：{{files}}。コミットするか元に戻して、もう一度お試しください。",
-      "inProgress": "フォルダーでマージかリベースの途中です。終えてからもう一度お試しください。",
-      "noBranch": "フォルダーがどのブランチにもいません。ブランチに切り替えて、もう一度お試しください。"
-    },
-    "team": {
-      "title": "チーム",
-      "hint": "リーダーがそれぞれに担当を頼み、納得したものを反映します。ほかの誰もプロジェクトを変更しません。",
-      "agent": "エージェント",
-      "job": "担当",
-      "jobs": {
-        "reproduce": "先にバグを再現する",
-        "build": "一部を作る",
-        "test": "テストする",
-        "review": "コードをレビューする",
-        "risks": "リスクを探す",
-        "design": "画面を担当する"
-      },
-      "delivers": "成果物",
-      "advice": "意見",
-      "code": "コード",
-      "note": "{{name}}への指示",
-      "notePlaceholder": "例: スマートフォンでもテストして。",
-      "remove": "{{name}}をチームから外す",
-      "addReproduce": "先に再現",
-      "addReproduceRecording": "再現用の録画を先に送る",
-      "addTest": "テスト",
-      "addReview": "レビュー",
-      "addRisks": "リスクを探す",
-      "addOther": "ほかのエージェント",
-      "newAgent": "手伝うエージェントを作成",
-      "does": "{{name}}: {{job}}（{{delivers}}）"
-    },
-    "links": {
-      "title": "接続",
-      "connected": "接続済み",
-      "connect": "{{name}}を接続",
-      "reconnect": "{{name}}を再接続",
-      "ask": "管理者が接続します"
-    },
     "word": {
       "plan": "計画できました",
       "needsYou": "対応が必要",
@@ -9776,131 +9713,20 @@
       "discarded": "コードの変更を破棄しました",
       "committed": "コミットしました",
       "pushed": "ブランチをGitHubにプッシュしました",
-      "landed": "作業をプロジェクトのフォルダーに取り込みました",
       "pull_opened": "プルリクエストを作成しました",
       "pull_merged": "プルリクエストをマージしました",
       "pull_updated": "プルリクエストのブランチを更新しました",
       "check_rerun": "チェックを再実行しました",
-      "orca_linked": "プロジェクトを Orca とリンクしました",
-      "bridge_started": "Orca または T3 Code のセッションを開始しました",
-      "bridge_sent": "Orca または T3 Code のセッションに指示を送りました",
-      "bridge_stopped": "Orca または T3 Code のセッションを停止しました",
-      "bridge_posted": "セッションの更新を会話に取り込みました"
-    },
-    "bridge": {
-      "tab": "Orca と T3",
-      "title": "Orca と T3 Code",
-      "subtitle": "この同じブランチフォルダーで MCP 経由で Orca と T3 Code を実行します。",
-      "refresh": "更新",
-      "checking": "コンピューターを確認中…",
-      "computer": "{{name}} 上",
-      "orca": "Orca（アプリ）",
-      "t3": "T3 Code（MCP 経由）",
-      "toolState": {
-        "ready": "準備完了",
-        "running": "実行中",
-        "standby": "インストール済み",
-        "not_installed": "未インストール",
-        "not_running": "未起動",
-        "unreachable_boxed": "分離ランナー",
-        "system_mode": "分離エージェントモード",
-        "error": "利用不可"
-      },
-      "computerState": {
-        "no_computer": "このエージェントにはまだコンピューターがありません。",
-        "offline": "{{name}} はオフラインです。",
-        "outdated": "DEV で Orca と T3 Code を使うには、{{name}} の DougBot アプリを更新してください。",
-        "unreadable": "{{name}} のツールを読み取れませんでした。"
-      },
-      "orcaHint": {
-        "not_installed": "DEV から worktree とローカルエージェントを管理するには、このコンピューターに Orca をインストールしてください。",
-        "not_running": "接続するには、このコンピューターで Orca を開くか orca serve を実行してください。",
-        "unreachable_boxed": "このランナーは分離されているため、個人用の Orca ランタイムには接続できません。",
-        "system_mode": "システムモードでは各エージェントが専用ユーザーで分離されるため、個人用の Orca は利用できません。",
-        "pairerOnly": "ここで Orca を起動または操作できるのは、このコンピューターを接続した人だけです。"
-      },
-      "t3Hint": {
-        "not_installed": "T3 Code は初回起動時に自動でインストールされます。",
-        "standby": "スレッドを起動すると MCP 経由ですぐに開始できます。",
-        "accounts": "{{count}} 個の AI アカウントを同期済み",
-        "accounts_plural": "{{count}} 個の AI アカウントを同期済み"
-      },
-      "worktreeLinked": "Orca で worktree をリンクしました",
-      "worktreeUnlinked": "まだ Orca にリンクされていません",
-      "projectLinked": "T3 プロジェクトをリンクしました",
-      "projectUnlinked": "T3 プロジェクトは起動時にリンクされます",
-      "connectOrca": "Orca にリンク",
-      "openOrca": "Orca で開く",
-      "orcaConnected": "リポジトリを Orca にリンクしました",
-      "orcaOpened": "Orca で開きました",
-      "startT3": "T3（MCP）で開始",
-      "startT3Title": "MCP 経由の T3 Code で実行",
-      "startT3Placeholder": "このフォルダーで T3 Code に作ってほしいこと、直してほしいこと、確認してほしいことを入力…",
-      "startT3Button": "T3 スレッドを起動",
-      "t3Started": "T3 Code スレッドを開始しました",
-      "handoffBadge": "Orca からの引き継ぎ: {{title}}",
-      "clearHandoff": "引き継ぎをクリア",
-      "sendToT3": "T3 に送る",
-      "startOrca": "Orca で開始",
-      "startOrcaPlaceholder": "このフォルダーの Orca エージェントへのプロンプト…",
-      "startOrcaButton": "Orca で起動",
-      "orcaStarted": "Orca エージェントを開始しました",
-      "sessionsTitle": "このフォルダーのセッション",
-      "noSessions": "このフォルダーにはまだ Orca または T3 Code のセッションがありません。",
-      "sessionState": {
-        "working": "作業中",
-        "waiting": "待機中",
-        "idle": "アイドル",
-        "done": "完了",
-        "failed": "失敗",
-        "unknown": "不明"
-      },
-      "sessionKind": {
-        "thread": "T3 スレッド",
-        "agent": "Orca エージェント",
-        "worker": "Orca ワーカー"
-      },
-      "read": "閲覧",
-      "closeRead": "閉じる",
-      "steer": "操作",
-      "steerPlaceholder": "追加の指示を送信…",
-      "send": "送信",
-      "sent": "指示を送信しました",
-      "stop": "中断",
-      "stopped": "セッションを中断しました",
-      "bringToChat": "チャットに取り込む",
-      "broughtToChat": "要約をミッションの会話に送りました",
-      "transcriptTitle": "トランスクリプト",
-      "transcriptTruncated": "最新の範囲付き抜粋を表示しています。",
-      "transcriptEmpty": "まだ出力は記録されていません。",
-      "busyNotice": "{{tool}} はこのフォルダーで作業中です（{{title}}）。編集する前に中断するか待ってください。",
-      "busyWorking": "{{tool}} 作業中 · {{title}}",
-      "busyWaiting": "{{tool}} 入力待ち · {{title}}",
-      "viewSession": "セッションを見る",
-      "newThread": "新しいスレッド",
-      "newAgent": "新しいエージェント",
-      "agentLabel": "エージェント",
-      "needsYou": "あなたの対応待ち",
-      "handoffDefaultPrompt": "このセッションから続けて結果を確認してください。",
-      "handoffStillBusy": "{{tool}} はこのフォルダーでまだ作業中です。",
-      "presets": {
-        "fixCheck": "チェックを修正",
-        "fixCheckPrompt": "失敗したチェックを調査し、原因を直して結果を確認してください。",
-        "reviewDiff": "差分をレビュー",
-        "reviewDiffPrompt": "このブランチの差分をレビューし、ファイルを編集せずに不具合やリスクを指摘してください。",
-        "runTests": "テストを実行",
-        "runTestsPrompt": "関連するテストを実行し、失敗があればまとめてください。",
-        "reproduceBug": "バグを再現",
-        "reproduceBugPrompt": "バグを再現し、手順と原因の見込みを報告してください。"
-      }
+      "landed": "作業をプロジェクトのフォルダーに取り込みました",
+      "orca_linked": "Orcaにプロジェクトをリンクしました",
+      "bridge_started": "OrcaまたはT3 Codeでセッションを開始しました",
+      "bridge_sent": "OrcaまたはT3 Codeのセッションに指示を送りました",
+      "bridge_stopped": "OrcaまたはT3 Codeのセッションを中断しました",
+      "bridge_posted": "会話にセッションの要約を投稿しました"
     },
     "errors": {
       "notAllowed": "このエージェントと作業する人だけがコードを見られます。",
       "busy": "エージェントが書き込み中です。終わってからもう一度お試しください。",
-      "notYourComputer": "このコンピューターのフォルダーで作業できるのは、接続した人か管理者だけです。",
-      "notLocal": "このプロジェクトはあなたのフォルダーにありません。",
-      "folderNotAllowed": "{{folder}}は、{{computer}}でこのエージェントに許可されたフォルダー内のgitプロジェクトではありません。",
-      "folderOutdated": "あなたのフォルダーで作業するには、{{computer}}のDougBotの更新が必要です。",
       "stale": "その間に内容が変わりました。確認してからやり直してください。",
       "timeout": "コンピューターの応答に時間がかかりすぎました。",
       "folder": "コンピューターで実行できませんでした: {{why}}",
@@ -9925,10 +9751,187 @@
       "teamGone": "チームのエージェントがもうここにいません。",
       "teamNotCallable": "リーダーは{{name}}を呼び出せません。エージェントのページで変更するか、ほかのエージェントを選んでください。",
       "teamInvalid": "各エージェントの担当と成果物を選んでください。",
-      "bridge": "Orca / T3 の操作を完了できませんでした: {{why}}",
-      "sessionNotFound": "そのセッションはこのミッションのフォルダーにありません。",
-      "commandsOff": "このコンピューターではコマンドがオフです。設定でコマンドを有効にしてください。",
-      "t3AccountNotAllowed": "このミッションの AI アカウントは、T3 Code のあなたのユーザーでは使えません。"
+      "notYourComputer": "このコンピューターのフォルダーで作業できるのは、接続した人か管理者だけです。",
+      "notLocal": "このプロジェクトはあなたのフォルダーにありません。",
+      "folderNotAllowed": "{{folder}}は、{{computer}}でこのエージェントに許可されたフォルダー内のgitプロジェクトではありません。",
+      "folderOutdated": "あなたのフォルダーで作業するには、{{computer}}のDougBotの更新が必要です。",
+      "bridge": "Orca / T3で操作を完了できませんでした（{{why}}）",
+      "sessionNotFound": "そのセッションはもうこのミッションのフォルダーにありません。",
+      "commandsOff": "このコンピューターではコマンドがオフです。環境設定で「コマンド」をオンにしてください。",
+      "t3AccountNotAllowed": "現在のT3 Codeユーザーでは、このミッションのAIアカウントを利用できません。"
+    },
+    "home": {
+      "title": "何を作りますか？",
+      "drop": "ここにドロップ",
+      "issue": "Issueを取り込む",
+      "sending": "ファイルを送信中…",
+      "sendingOf": "{{total}}件中{{at}}件目のファイルを送信中…",
+      "tooMany": "1件の依頼につきファイルは{{max}}個までです。"
+    },
+    "local": {
+      "group": "{{computer}}のフォルダー",
+      "another": "コンピューターのフォルダー…",
+      "copy": "作業はコピーの中で行われます。取り込むまで、あなたのフォルダーは変わりません。",
+      "loose_other": "コピーは最後のコミットから始まります。コミットしていない{{count}}件のファイルは含まれません。",
+      "allowTitle": "{{name}}にフォルダーを許可",
+      "allowHere": "アプリの環境設定で選ぶと、一覧に表示されます。",
+      "allowApp": "{{computer}}でDougBotの環境設定 › フォルダを開いて許可すると、一覧に表示されます。",
+      "allowTerminal": "{{computer}}のターミナルで、プロジェクトのパスを指定して実行：",
+      "allowOpen": "フォルダーを選ぶ",
+      "path": "~/projects/my-site",
+      "noGit": "{{computer}}で許可されたフォルダーにgitのプロジェクトがありません。",
+      "outdated": "あなたのフォルダーで作業するには、{{computer}}のDougBotの更新が必要です。",
+      "pick": "始めるには、フォルダーか別のプロジェクトを選んでください。",
+      "land": "自分のフォルダーに取り込む",
+      "landText": "プロジェクトのフォルダーの{{branch}}に入ります。",
+      "landed": "あなたのフォルダーの{{branch}}に入っています。",
+      "conflict": "フォルダーの{{branch}}と競合しています：{{files}}",
+      "resolveAsk": "このブランチはプロジェクトのフォルダーの{{branch}}と競合しています。あなたのコピーでこのブランチに{{branch}}をマージし、競合を解消してコミットしてください。",
+      "localChanges": "次のファイルはそこで変更されたままコミットされていません：{{files}}。コミットするか元に戻して、もう一度お試しください。",
+      "inProgress": "フォルダーでマージかリベースの途中です。終えてからもう一度お試しください。",
+      "noBranch": "フォルダーがどのブランチにもいません。ブランチに切り替えて、もう一度お試しください。"
+    },
+    "team": {
+      "title": "チーム",
+      "hint": "リーダーがそれぞれに担当を頼み、納得したものを反映します。ほかの誰もプロジェクトを変更しません。",
+      "agent": "エージェント",
+      "job": "担当",
+      "jobs": {
+        "build": "一部を作る",
+        "test": "テストする",
+        "review": "コードをレビューする",
+        "risks": "リスクを探す",
+        "design": "画面を担当する",
+        "reproduce": "まずバグを再現する"
+      },
+      "delivers": "成果物",
+      "advice": "意見",
+      "code": "コード",
+      "note": "{{name}}への指示",
+      "notePlaceholder": "例: スマートフォンでもテストして。",
+      "remove": "{{name}}をチームから外す",
+      "addTest": "テスト",
+      "addReview": "レビュー",
+      "addRisks": "リスクを探す",
+      "addOther": "ほかのエージェント",
+      "newAgent": "手伝うエージェントを作成",
+      "does": "{{name}}: {{job}}（{{delivers}}）",
+      "addReproduce": "先にバグを再現",
+      "addReproduceRecording": "録画を送って先にバグを再現"
+    },
+    "links": {
+      "title": "接続",
+      "connected": "接続済み",
+      "connect": "{{name}}を接続",
+      "reconnect": "{{name}}を再接続",
+      "ask": "管理者が接続します"
+    },
+    "bridge": {
+      "tab": "OrcaとT3",
+      "title": "OrcaとT3 Code",
+      "subtitle": "このブランチのフォルダーで、MCPを通じてOrcaとT3 Codeを実行できます。",
+      "refresh": "更新",
+      "checking": "コンピューターを確認中…",
+      "computer": "{{name}}上のツール",
+      "orca": "Orca",
+      "t3": "T3 Code（MCP）",
+      "toolState": {
+        "ready": "準備完了",
+        "running": "実行中",
+        "standby": "インストール済み",
+        "not_installed": "未インストール",
+        "not_running": "未起動",
+        "unreachable_boxed": "隔離されたランナー",
+        "system_mode": "エージェント隔離モード",
+        "error": "利用できません"
+      },
+      "computerState": {
+        "no_computer": "このエージェントにはまだコンピューターがありません。",
+        "offline": "{{name}}はオフラインです。",
+        "outdated": "DEVタブでOrcaとT3 Codeを使うには、{{name}}のDougBotアプリを更新してください。",
+        "unreadable": "{{name}}のツール情報を読み取れませんでした。"
+      },
+      "orcaHint": {
+        "not_installed": "このコンピューターにOrcaをインストールすると、DEVタブからworktreeとローカルエージェントを管理できます。",
+        "not_running": "接続するには、このコンピューターでOrcaを開くか、「orca serve」を実行してください。",
+        "unreachable_boxed": "このランナーは隔離されているため、個人用のOrcaに接続できません。",
+        "system_mode": "システムモードでは各エージェントが別々のユーザーとして動作するため、個人用のOrcaは使えません。",
+        "pairerOnly": "ここでOrcaのセッションを開始したり指示を送ったりできるのは、このコンピューターを接続した人だけです。"
+      },
+      "t3Hint": {
+        "not_installed": "T3 Codeは初回起動時に自動でインストールされます。",
+        "standby": "スレッドを開始するとMCP経由で起動します。",
+        "accounts": "AIアカウント{{count}}件を同期済み",
+        "accounts_plural": "AIアカウント{{count}}件を同期済み"
+      },
+      "worktreeLinked": "worktreeをOrcaにリンク済み",
+      "worktreeUnlinked": "Orcaにはまだリンクされていません",
+      "projectLinked": "T3のプロジェクトをリンク済み",
+      "projectUnlinked": "開始時にT3のプロジェクトをリンクします",
+      "connectOrca": "Orcaにリンク",
+      "openOrca": "Orcaで開く",
+      "orcaConnected": "リポジトリをOrcaにリンクしました",
+      "orcaOpened": "Orcaで開きました",
+      "startT3": "T3で開始（MCP）",
+      "startT3Title": "MCP経由でT3 Codeを実行",
+      "startT3Placeholder": "このフォルダーでT3 Codeに実装、修正、レビューしてほしい内容を入力…",
+      "startT3Button": "T3でスレッドを開始",
+      "t3Started": "T3 Codeのスレッドを開始しました",
+      "handoffBadge": "Orcaからの引き継ぎ「{{title}}」",
+      "clearHandoff": "引き継ぎを解除",
+      "sendToT3": "T3に送る",
+      "startOrca": "Orcaで開始",
+      "startOrcaPlaceholder": "このフォルダーで作業するOrcaエージェントへの指示を入力…",
+      "startOrcaButton": "Orcaで起動",
+      "orcaStarted": "Orcaでエージェントを起動しました",
+      "sessionsTitle": "このフォルダーのセッション",
+      "noSessions": "このフォルダーにはまだOrcaやT3 Codeのセッションがありません。",
+      "sessionState": {
+        "working": "作業中",
+        "waiting": "待機中",
+        "idle": "アイドル",
+        "done": "完了",
+        "failed": "失敗",
+        "unknown": "不明"
+      },
+      "sessionKind": {
+        "thread": "T3スレッド",
+        "agent": "Orcaエージェント",
+        "worker": "Orcaワーカー"
+      },
+      "read": "内容を見る",
+      "closeRead": "閉じる",
+      "steer": "指示を追加",
+      "steerPlaceholder": "追加の指示を入力…",
+      "send": "送信",
+      "sent": "指示を送りました",
+      "stop": "中断",
+      "stopped": "セッションを中断しました",
+      "bringToChat": "会話に要約を送る",
+      "broughtToChat": "ミッションの会話に要約を送りました",
+      "transcriptTitle": "セッションの記録",
+      "transcriptTruncated": "最新の部分のみ表示しています。",
+      "transcriptEmpty": "まだ出力は記録されていません。",
+      "busyNotice": "{{tool}}がこのフォルダーで作業中です（{{title}}）。編集する前に、セッションを中断するか、作業が終わるまでお待ちください。",
+      "busyWorking": "{{tool}}が作業中 · {{title}}",
+      "busyWaiting": "{{tool}}が入力待ち · {{title}}",
+      "viewSession": "セッションを見る",
+      "newThread": "新しいスレッド",
+      "newAgent": "新しいエージェント",
+      "agentLabel": "エージェント",
+      "needsYou": "あなたの対応待ち",
+      "handoffDefaultPrompt": "このセッションの作業を引き継ぎ、結果を確認してください。",
+      "handoffStillBusy": "{{tool}}はまだこのフォルダーで作業中です。",
+      "presets": {
+        "fixCheck": "チェックの失敗を修正",
+        "fixCheckPrompt": "失敗したチェックを調べ、原因を修正して結果を確認してください。",
+        "reviewDiff": "差分をレビュー",
+        "reviewDiffPrompt": "このブランチの差分をレビューしてください。ファイルは変更せず、既存機能への悪影響やリスクを指摘してください。",
+        "runTests": "テストを実行",
+        "runTestsPrompt": "関連するテストを実行し、失敗があれば内容をまとめてください。",
+        "reproduceBug": "バグを再現",
+        "reproduceBugPrompt": "バグを再現し、再現手順と考えられる原因を報告してください。"
+      }
     }
   },
   "inlineProposal": {
@@ -11056,17 +11059,17 @@
     "makePrimary": "アカウント #1 に設定",
     "roleLabel": "アカウントの役割",
     "roleQueue": "予備キュー",
-    "unplaced": "キューの外",
+    "unplaced": "キュー外",
     "joinQueue": "キューに追加",
-    "queueFull": "キューはメインを含めて 12 アカウントまでです。空けるにはどれかを分離するか一時停止してください。",
-    "signInNeeded": "このアカウントを使うには、もう一度ログインしてください。",
-    "antigravityQuota": "Antigravity は Gemini アプリとは別に、モデルグループごとに独立した枠があります。",
+    "queueFull": "キューにはメインを含めて12アカウントまで登録できます。空きを作るには1つを分離するか一時停止してください。",
+    "signInNeeded": "このアカウントを使うには再度ログインしてください。",
+    "antigravityQuota": "AntigravityにはGeminiアプリとは別に、モデルグループごとの割り当てがあります。",
     "queueState": {
       "active": "次の順番",
-      "ceiling": "上限に到達",
+      "ceiling": "設定した上限に到達",
       "near": "上限間近",
-      "limited": "上限に達しました",
-      "signed_out": "ログアウト済み"
+      "limited": "上限に到達",
+      "signed_out": "ログアウト中"
     },
     "roleIsolated": "専用のみ (自動対象外)",
     "rolePaused": "ここで一時停止",
@@ -13363,14 +13366,6 @@
       "label": "メッセージを送る",
       "description": "ボットとしてメッセージやファイルを送信・編集・ピン留めします。メッセージの削除、メンバーのBAN、招待リンクは承認が必要です。"
     },
-    "vercel_projects_read": {
-      "label": "プロジェクトを読む",
-      "description": "プロジェクト、デプロイ、ビルドログ、ドメインを一覧表示します。"
-    },
-    "vercel_deploys_write": {
-      "label": "デプロイ",
-      "description": "デプロイのやり直しと本番への反映を行います。毎回必ず承認を求めます。"
-    },
     "x_posts_read": {
       "label": "ポストを読む",
       "description": "アカウントのポストとメンション、IDによるポスト、検索による最近のポストを読みます。"
@@ -13430,6 +13425,14 @@
     "google_workspace_gmail_write": {
       "label": "Gmail で作成と送信",
       "description": "下書きの作成、ラベル整理、ルールに従ったメールの送信・返信・転送を行います。"
+    },
+    "vercel_projects_read": {
+      "label": "プロジェクトを読む",
+      "description": "プロジェクト、デプロイ、ビルドログ、ドメインを一覧表示します。"
+    },
+    "vercel_deploys_write": {
+      "label": "デプロイ",
+      "description": "デプロイのやり直しと本番への反映を行います。毎回必ず承認を求めます。"
     }
   },
   "issues": {
@@ -17455,11 +17458,6 @@
         "2": "画像、動画、音声、マーケティング素材を作る",
         "ask": "クレジットを使う操作は、必ず先に承認を求めます"
       },
-      "elevenlabs": {
-        "1": "音声、エージェント、その会話を確認する",
-        "2": "音声を生成し、音声エージェントを設定する",
-        "ask": "エージェントの削除には常に承認が必要です"
-      },
       "semrush": {
         "1": "キーワード、ドメイン、被リンクを調べる"
       },
@@ -17576,6 +17574,11 @@
         "2": "Google Drive のファイルの検索・閲覧・エクスポート・アップロード・編集",
         "3": "含まれていてエージェントごとに許可されている場合、Gmail の閲覧・下書き・整理・返信",
         "ask": "外部招待、予定の削除、Drive の共有、メール送信には承認が必要です"
+      },
+      "elevenlabs": {
+        "1": "音声、エージェント、その会話を確認する",
+        "2": "音声を生成し、音声エージェントを設定する",
+        "ask": "エージェントの削除には常に承認が必要です"
       }
     },
     "connectedList": "接続済み",
@@ -17726,7 +17729,6 @@
       "millionsend": "メールキャンペーン、リスト、連絡先。",
       "frameio": "ファイル、バージョン、コメント、レビューリンク。",
       "zimstudio": "Zim Studio のクレジットで支払う画像、動画、音声、マーケティング素材。",
-      "elevenlabs": "ElevenLabs のクレジットで支払う音声、読み上げ、音声エージェント。",
       "semrush": "キーワード、ドメイン、被リンクのデータ。",
       "ahrefs": "キーワード、被リンク、サイトのデータ。",
       "wix": "サイト、CMS、ストア、予約。",
@@ -17749,7 +17751,8 @@
       "telegram": "あなたのTelegramボット：そのチャット、グループ、チャンネル。",
       "x": "Xアカウントのポスト：投稿、メンションの確認、検索。",
       "threads": "Threadsアカウントの投稿と返信。",
-      "tiktok": "TikTokのプロフィールと動画、下書きに送られた動画。"
+      "tiktok": "TikTokのプロフィールと動画、下書きに送られた動画。",
+      "elevenlabs": "ElevenLabs のクレジットで支払う音声、読み上げ、音声エージェント。"
     },
     "needsApp": "このサーバーにはまだ{{name}}のアプリがありません。運用者が{{name}}でアプリを登録し、変数を設定します（docs/social-apps-checklist.md）。"
   },
@@ -18076,8 +18079,6 @@
       "create_pipeline": "パイプラインを実行",
       "retry_pipeline": "パイプラインを再実行",
       "cancel_pipeline": "パイプラインをキャンセル",
-      "list_domains": "ドメインを一覧表示",
-      "redeploy": "もう一度デプロイ",
       "list_deployments": "デプロイを一覧表示",
       "get_deployment": "デプロイを表示",
       "get_deployment_build_logs": "ビルドログを読み取り",
@@ -18669,7 +18670,9 @@
       "list_videos": "動画を一覧",
       "get_creator_info": "投稿オプションを見る",
       "get_post_status": "アップロード状況を見る",
-      "upload_draft": "下書きに送る"
+      "upload_draft": "下書きに送る",
+      "list_domains": "ドメインを一覧表示",
+      "redeploy": "もう一度デプロイ"
     }
   },
   "toolReview": {
@@ -18906,16 +18909,16 @@
       "notCreated": "ルーティンを作成できませんでした。ルーティンから作成できます。",
       "mailboxOnly": "{{address}}のメールボックスのみ。"
     },
-    "vercel": {
-      "token": "Vercelのトークン",
-      "steps": "Vercelでvercel.com/account/tokensを開き、チーム用のトークンを作成して、ここに貼り付けてください。"
-    },
     "telegram": {
       "token": "ボットのトークン",
       "steps": "Telegramで@BotFatherを開き、/newbotを送信し、名前と「bot」で終わるユーザー名を決めて、表示されたトークンをここに貼り付けます。グループを読むにはボットを追加し、チャンネルに投稿するにはそこで管理者にします。"
     },
     "x": {
       "consent": "Xを使えるエージェントはこのアカウントに自分でポストします。ポストの削除は事前に確認し、各エージェントのページでできることを絞り込めます。Xアカウントは一度に1つのワークスペースでのみ使えます。"
+    },
+    "vercel": {
+      "token": "Vercelのトークン",
+      "steps": "Vercelでvercel.com/account/tokensを開き、チーム用のトークンを作成して、ここに貼り付けてください。"
     }
   },
   "database": {
@@ -19675,6 +19678,7 @@
     "approval": {
       "alwaysUnavailable": "このリクエストは常に承認することはできません。今回だけ承認してください。",
       "notEditable": "このリクエストには変更できるテキストがありません。",
+      "pointChanged": "対象が変わったか、有効期限が切れました。もう一度場所を示すようエージェントに依頼してください。",
       "editsOnRefuse": "却下ではメッセージを変更できません。変えてほしい点は理由に書いてください。",
       "fieldNotEditable": "リクエストのその部分は変更できません。",
       "editInvalid": "アプリはこのテキストを受け付けません。確認してもう一度お試しください。",
@@ -19939,6 +19943,7 @@
       "connectionGone": "{{repo}}を読み込んだGitHubの接続がなくなりました。このスキルを更新するには、GitHubをもう一度接続してください。",
       "linkHoldsSeveral": "リンクに複数のスキルが含まれるようになりました。このスキル専用のフォルダーからもう一度インストールしてください。",
       "linkRenamed": "リンクのスキルが{{name}}になりました。",
+      "nameMismatch": "リンク先は別のスキルです。リンク先のフォルダを確認してください。",
       "noLink": "リンクからインストールしたスキルだけが、そのリンクから更新されます。",
       "noPendingUpdate": "このスキルの更新待ちはありません。",
       "fileTooLarge": "{{name}} はスキルの .zip には大きすぎます。",
@@ -21666,16 +21671,16 @@
       "calls": "モデル呼び出し: {{n}}",
       "noCalls": "トークンのあるモデル呼び出しはありません。",
       "newSession": "新しいセッション",
-      "resume": "セッションを再開しました",
+      "resume": "セッションを再開",
       "route": {
-        "limit": "プランの上限で切り替えました",
-        "ceiling": "DougBot の上限で切り替えました",
-        "near": "上限間近で切り替えました",
-        "extra": "有料の追加利用を避けるため切り替えました",
-        "provider": "提供元の障害後に切り替えました",
+        "limit": "プランの上限で切り替え",
+        "ceiling": "DougBotの設定上限で切り替え",
+        "near": "上限間近で切り替え",
+        "extra": "追加料金を避けるために切り替え",
+        "provider": "プロバイダーの障害で切り替え",
         "reserve": "予備アカウント",
-        "restart": "再起動後に続行しました",
-        "afterWait": "待機後に続行しました"
+        "restart": "再起動後に再開",
+        "afterWait": "待機後に再開"
       },
       "tools": "ツール: {{n}}",
       "noTools": "呼び出したツールはありません。",
@@ -22769,9 +22774,9 @@
       "title": "ワークスペースをリセット",
       "text": "中で作られたものをすべて消して、同じメンバーで最初からやり直します。"
     },
-    "goes": "エージェント、会話、DM、ファイル、タスク、ルーティン、メモリ",
+    "goes": "Doug とほかのエージェント、会話、DM、ファイル、タスク、ルーティン、メモリ",
     "stays": "メンバー、ロール、招待、AI アカウント、コンピューター、コネクタ",
-    "fresh": "その後、最初のセットアップ付きの新しいワークスペースとして開きます",
+    "fresh": "その後、最初のセットアップが開きます。完了すると、履歴のない新しい Doug が表示されます",
     "plan": "プランはそのままで、新たな請求はありません",
     "now": "すぐに実行され、元に戻せません。",
     "title": "{{name}} をリセットしますか？",
@@ -27656,7 +27661,6 @@
       "team_day": "{{day}} までのチームの1日",
       "autonomy_loop": "この件は自分の判断で作業をやめました。1日に{{count}}回繰り返されました({{title}})。どう扱うか教えてください。",
       "dev_check_fix": "プルリクエストの「{{name}}」チェックが失敗しました。修正してください。",
-      "dev_bridge_posted": "{{tool}} から要約を取り込みました:「{{title}}」。",
       "mission_plan": "{{computer}}での「{{title}}」の計画",
       "mission_planNoComputer": "「{{title}}」の計画",
       "mission_decision": "判断: {{question}}",
@@ -27704,16 +27708,16 @@
       "brain_interrupted": "{{brain}}が完了前に停止しました。完了済みで繰り返さないもの: {{tools}}。",
       "plan_limit_cut": "{{plan}}プランの上限で停止しました。リセットされる{{when}}に、続きから再開します。",
       "plan_limit_cut_unknown": "{{plan}}プランの上限で停止しました。リセットされ次第、続きから再開します。",
-      "plan_ceiling_wait": "{{plan}} アカウントが DougBot で設定した {{percent}}% の上限{{window}}に達しました。{{when}}に再試行します。",
-      "plan_ceiling_wait_unknown": "{{plan}} アカウントが DougBot で設定した {{percent}}% の上限{{window}}に達しました。確定したリセット時刻はまだありません。",
+      "plan_ceiling_wait": "アカウント {{plan}} はDougBotで設定した上限（{{window}} の {{percent}}%）に達しました。{{when}}に再試行します。",
+      "plan_ceiling_wait_unknown": "アカウント {{plan}} はDougBotで設定した上限（{{window}} の {{percent}}%）に達しました。リセット時刻はまだ確定していません。",
       "plan_limit_wait": "{{plan}}プランが上限に達しました。リセットされる{{when}}に返信します。{{plan}}側で先に解除されたら、気づいてすぐに返信します。",
       "plan_limit_wait_unknown": "{{plan}}プランが上限に達しました。リセットされ次第、返信します。",
       "plan_account_moved": "{{from}} アカウントが上限に達しました。{{to}} アカウントで続けます。",
-      "plan_account_moved_ceiling": "{{from}} アカウントが DougBot で設定した上限に達しました。{{to}} で続けます。",
+      "plan_account_moved_ceiling": "アカウント {{from}} はDougBotで設定した上限に達しました。{{to}} で続けます。",
       "plan_account_moved_line": "{{from}} アカウントが上限に近づいています。{{to}} アカウントで続けます。",
       "plan_account_moved_extra": "{{from}} アカウントは有料の追加使用量に入ります。{{to}} アカウントで続けます。",
       "plan_limit_all_wait": "{{plan}} の {{accounts}} 個のアカウントがすべて上限に達しました。最初の1つがリセットされる{{when}}に返信します。",
-      "plan_limit_all_wait_unknown": "{{accounts}} 個のアカウントがすべて上限に達しました。どれかが利用可能になり次第、再試行します。",
+      "plan_limit_all_wait_unknown": "{{accounts}} 個のアカウントがすべて上限に達しました。いずれかが利用可能になり次第、再試行します。",
       "plan_model_limit_wait": "{{model}}は{{plan}}でモデル自体の上限に達しました。プランのほかのモデルはそのまま使えます。{{agent}}のモデルを変えるか、{{when}}のリセットまでお待ちください。",
       "plan_model_limit_wait_unknown": "{{model}}は{{plan}}でモデル自体の上限に達しました。プランのほかのモデルはそのまま使えます。{{agent}}のモデルを変えるか、リセットまでお待ちください。",
       "plan_model_region_wait": "このモデル（{{model}}）を使うには、OpenCodeの「Settings › Privacy」でGlobalリージョンをオンにする必要があります。",
@@ -27813,7 +27817,8 @@
       },
       "interrupted": "サーバーの再起動で中断されました。続けるにはもう一度依頼してください。",
       "step_limit": "完了する前にステップを使い切りました。",
-      "stuck": "行き詰まったため、完了前に停止しました。"
+      "stuck": "行き詰まったため、完了前に停止しました。",
+      "dev_bridge_posted": "{{tool}}から「{{title}}」の要約を取り込みました。"
     }
   },
   "contextMenu": {

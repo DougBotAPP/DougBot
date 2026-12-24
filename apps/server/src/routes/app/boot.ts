@@ -1,8 +1,8 @@
 import { getMembership } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { shareRequestSession } from "../../auth";
 import { apiError } from "../../http/errors";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 import { DmSurfaceParam } from "./dms";
 
 const tags = ["Organizations"];
@@ -42,13 +42,11 @@ const DROPPED_HEADERS = ["accept-encoding", "content-length", "content-type", "t
  */
 export function bootRoutes(deps: AppDeps, ask: (request: Request) => Promise<Response>) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/:orgId/boot", requireSession(deps.auth));
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/boot",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/boot",
+    {
       summary: "A workspace's first screen in one read",
       description: `Each part is exactly what its own route answers (status and body), read in one request (ADR 0268): ${PART_NAMES.map(
         (p) => `\`${p}\` (\`GET …${BOOT_PARTS[p]}\`)`,
@@ -82,7 +80,7 @@ export function bootRoutes(deps: AppDeps, ask: (request: Request) => Promise<Res
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const asked = c.req

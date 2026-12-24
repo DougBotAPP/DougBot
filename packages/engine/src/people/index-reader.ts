@@ -220,4 +220,3 @@ export function createCompanyIndex(deps: { url?: string | null; fetch?: Fetch; n
       }, signal),
   };
 }
-export type CompanyIndex = ReturnType<typeof createCompanyIndex>;

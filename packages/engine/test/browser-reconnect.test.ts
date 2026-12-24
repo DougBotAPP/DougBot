@@ -527,19 +527,23 @@ test("a computer whose runner is dialing again: the browser waits for it and ope
   expect(offline).toEqual(["browser.batch", "browser.batch"]);
 });
 
-test("a request whose socket closes while the hub checks it fails at once as never sent, not as a timeout", async () => {
+test("a1c2aa662b: a request whose socket closes while the hub checks it fails at once as never sent, not as a timeout", async () => {
   const { hub, paired } = await toolSetup();
   const runner = browserRunner(hub);
   await runner.hello(paired.token);
   // `hub.call` reads the workspace's standing first: the socket closes meanwhile.
-  const sent = hub.call(paired.machineId, { op: "list", path: "", depth: 1 }, { timeoutMs: 3_000 });
-  await hub.close(runner.conn);
-  const error = await sent.catch((e: unknown) => e);
-  expect(error).toBeInstanceOf(MachineOfflineError);
-  expect(error).not.toBeInstanceOf(MachineDroppedError);
-  expect((error as Error).message).toBe(
-    "The computer VPS isn't answering right now. It usually comes back within minutes.",
+  // The rejection can precede the database writes in close(). Observe it before yielding to the hub.
+  const pending = [1000, 3000, 6000].map((timeoutMs) =>
+    hub.call(paired.machineId, { op: "list", path: "", depth: 1 }, { timeoutMs }).catch((e: unknown) => e),
   );
+  await hub.close(runner.conn);
+  for (const error of await Promise.all(pending)) {
+    expect(error).toBeInstanceOf(MachineOfflineError);
+    expect(error).not.toBeInstanceOf(MachineDroppedError);
+    expect((error as Error).message).toBe(
+      "The computer VPS isn't answering right now. It usually comes back within minutes.",
+    );
+  }
 });
 
 test("a run's call on a computer just gone waits for its runner to say hello again; a person's is answered at once", async () => {

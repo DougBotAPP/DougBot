@@ -147,6 +147,73 @@ function repoOf(items: DougSkillItem[]) {
 }
 
 describe("the skills job", () => {
+  test("82b5106cc4 b660799a92: a lone or fallback link cannot write a different slug before refusing it", async () => {
+    f = await setup({ rightHand: true });
+    await useDougTeam(deps(), f.owner.id, f.org.id, { handles: ["junin"] });
+    const [job] = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, DOUG_TEAM_SKILLS_JOB));
+    if (!job) throw new Error("no job");
+    const [item] = asTheRepo(job.payload).items;
+    if (!item) throw new Error("no item");
+    const name = "already-installed";
+    await f.db.insert(schema.skills).values({
+      orgId: f.org.id,
+      slug: name,
+      name,
+      description: "A person's installation.",
+      body: "Keep this.",
+      source: "manual",
+      createdByUserId: f.owner.id,
+    });
+    const before = await skillBySlug(name);
+    for (const dir of ["", item.dir]) {
+      for (const slug of [name, "unrequested"]) {
+        const gh = fakeGithub(repoOf([{ ...item, slug }]));
+        // A missing parent makes the folder job fall back to the skill's own URL.
+        const out = await installDougSkills(skillDeps(gh.fetch), f.org.id, {
+          ...job.payload,
+          url: `${item.source}/missing`,
+          items: [{ ...item, dir }],
+        });
+        expect(out).toEqual({ installed: [], given: [], failed: [{ slug: item.slug, code: "skill.name_mismatch" }] });
+        expect(await skillBySlug(name)).toEqual(before);
+        expect(await skillBySlug("unrequested")).toBeUndefined();
+      }
+    }
+  });
+
+  test("4a68790969 82b5106cc4: each folder uses exactly the archive that supplied the names, in either order", async () => {
+    f = await setup({ rightHand: true });
+    await useDougTeam(deps(), f.owner.id, f.org.id, { handles: ["junin"] });
+    const [job] = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, DOUG_TEAM_SKILLS_JOB));
+    if (!job) throw new Error("no job");
+    const payload = asTheRepo(job.payload);
+    const [first] = payload.items;
+    if (!first) throw new Error("no item");
+    for (const size of [1, 2, 5]) {
+      for (const order of ["forward", "reverse"]) {
+        const items = Array.from({ length: size }, (_, n) => {
+          const slug = `reader-${size}-${order}-${n}`;
+          return { ...first, slug, dir: `skills/${slug}`, source: `${payload.url}/${slug}` };
+        });
+        const gh = fakeGithub(repoOf(items));
+        if (order === "reverse") items.reverse();
+        const changed = fakeGithub(repoOf(items.map((item) => ({ ...item, slug: `different-${item.slug}` }))));
+        const deps = skillDeps((url) => (gh.fetched.length < 2 ? gh : changed).fetch(url));
+        const args = { ...payload, items };
+        const out = await installDougSkills(deps, f.org.id, args);
+        expect(changed.fetched).toEqual([]);
+        expect(out.installed).toEqual(items.map((i) => i.slug));
+        for (const item of items) {
+          expect((await skillBySlug(item.slug))?.sourceUrl).toBe(item.source);
+          expect(await skillBySlug(`different-${item.slug}`)).toBeUndefined();
+        }
+        expect((await installDougSkills(deps, f.org.id, args)).installed).toEqual([]);
+        expect(gh.fetched).toHaveLength(2);
+        expect(changed.fetched).toEqual([]);
+      }
+    }
+  });
+
   test("a card still being made throws (the outbox reads it again); undone installs nothing", async () => {
     f = await setup({ rightHand: true });
     const made = await useDougTeam(deps(), f.owner.id, f.org.id, { handles: ["junin"] });

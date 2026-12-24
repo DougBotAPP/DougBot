@@ -40,32 +40,51 @@ afterEach(() => {
 
 describe("floating screen pointer", () => {
   test.skipIf(process.platform !== "linux" || !Bun.which("python3"))(
-    "AT-SPI finds elements beyond the sibling scan limit and keeps a bounded fallback",
+    "a39e8aca9e: AT-SPI finds elements beyond the scan limit and keeps adjacent bounds disjoint",
     () => {
       const fixture = `
 import sys
 from types import SimpleNamespace as Record
-def element(name, width, children=()):
+def element(name, width, children=(), left=0, top=0):
     node = Record(get_name=lambda: name, get_role_name=lambda: "label", get_process_id=lambda: 42,
         get_child_count=lambda: len(children), get_child_at_index=lambda index: children[index],
         get_text_iface=lambda: None, get_component_iface=lambda: node,
-        get_extents=lambda coord: Record(x=0, y=0, width=width, height=60))
+        get_extents=lambda coord: Record(x=left, y=top, width=width, height=60))
     return node
 event = element("Review", 160)
-calendar = element("Calendar", 640, [element("Day", 320)] + [None] * 100 + [event])
-if sys.argv[4] == "point":
+calendar = element("Calendar", 640, [element("Day", 320)] + [None] * int(sys.argv[2]) + [event])
+if sys.argv[1] == "adjacent":
+    calendar = element("Calendar", 640, [element("Left", 120), element("Right", 120, left=120)])
+if sys.argv[1] == "below":
+    calendar = element("Calendar", 640, [element("Above", 140, top=-35), element("Below", 140, top=25)])
+if sys.argv[1] == "point":
     calendar.get_accessible_at_point = lambda left, top, coord: event if (left, top) == (120, 25) else None
 desktop = element("Desktop", 1024, [element("Agenda", 800, [calendar])])
 sys.modules["gi"] = Record(require_version=lambda *args: None)
-sys.modules["gi.repository"] = Record(Atspi=Record(get_desktop=lambda index: desktop, CoordType=Record(SCREEN=0)))
+sys.modules["gi.repository"] = Record(
+    Atspi=Record(get_desktop=lambda index: desktop, CoordType=Record(SCREEN=0)),
+    GLib=Record(MainContext=Record(default=lambda: Record(pending=lambda: False))))
 `;
-      for (const [mode, label] of [
-        ["point", "Review"],
-        ["unsupported", "Day"],
+      for (const [mode, siblings, label] of [
+        ["point", 78, "Review"],
+        ["point", 79, "Review"],
+        ["point", 100, "Review"],
+        ["unsupported", 100, "Day"],
+        ["adjacent", 0, "Right"],
+        ["below", 0, "Below"],
       ] as const) {
-        const result = Bun.spawnSync(["python3", "-I", "-c", fixture + LINUX_HIT_SCRIPT, "120", "25", "99", mode]);
+        const at = { app: "Agenda", label };
+        const input = ["120 25 99", "120 25 42", "invalid", "900 400 99", "120 25 99"];
+        const result = Bun.spawnSync(["python3", "-I", "-c", fixture + LINUX_HIT_SCRIPT, mode, String(siblings)], {
+          stdin: Buffer.from(`${input.join("\n")}\n`),
+        });
         expect(result.exitCode).toBe(0);
-        expect(JSON.parse(result.stdout.toString())).toMatchObject({ app: "Agenda", label });
+        const rows = result.stdout
+          .toString()
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line));
+        expect(rows).toMatchObject([at, null, null, null, at]);
       }
     },
   );
@@ -84,7 +103,7 @@ sys.modules["gi.repository"] = Record(Atspi=Record(get_desktop=lambda index: des
       { x: -1440, y: 0, width: 1440, height: 900 },
       { width: 1440, height: 900 },
     );
-    expect(clamped).toEqual({ x: 0, y: 0, width: 400, height: 120 });
+    expect(clamped).toEqual({ x: 0, y: 0, width: 240, height: 100 });
   });
 
   test("screenRefFromHit produces a clean ScreenRefInput payload", () => {
@@ -299,7 +318,7 @@ sys.modules["gi.repository"] = Record(Atspi=Record(get_desktop=lambda index: des
     expect(APP_EVENTS).toContain("pointer://open");
   });
 
-  test("installShortcuts registers Alt+Space and Alt+Shift+Space and uninstalls cleanly", () => {
+  test("installShortcuts registers the default shortcuts and uninstalls cleanly", () => {
     const home = mkdtempSync(join(tmpdir(), "dougbot-pointer-"));
     configurePaths({ home, env: {} });
     const registered: string[] = [];

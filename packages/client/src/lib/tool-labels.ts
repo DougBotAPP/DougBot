@@ -1,3 +1,4 @@
+import { nameWords as wordsOf } from "@dougbot/ui/tool-names";
 import type { TFunction } from "i18next";
 
 /**
@@ -5,65 +6,59 @@ import type { TFunction } from "i18next";
  * or marks, and how each writes its own name. A word that is also a noun (drive, docs, teams) stays out: it starts
  * real tool names (`teams_list`).
  */
-const APPS: Record<string, string> = {
-  github: "GitHub",
-  gitlab: "GitLab",
-  linear: "Linear",
-  jira: "Jira",
-  confluence: "Confluence",
-  atlassian: "Atlassian",
-  slack: "Slack",
-  notion: "Notion",
-  googledrive: "Google Drive",
-  gdrive: "Google Drive",
-  googledocs: "Google Docs",
-  googlesheets: "Google Sheets",
-  googlecalendar: "Google Calendar",
-  gcal: "Google Calendar",
-  googlegmail: "Gmail",
-  gmail: "Gmail",
-  figma: "Figma",
-  vercel: "Vercel",
-  sentry: "Sentry",
-  stripe: "Stripe",
-  higgsfield: "Higgsfield",
-  asana: "Asana",
-  hubspot: "HubSpot",
-  salesforce: "Salesforce",
-  intercom: "Intercom",
-  zendesk: "Zendesk",
-  square: "Square",
-  dropbox: "Dropbox",
-  onedrive: "OneDrive",
-  microsoftteams: "Microsoft Teams",
-  supabase: "Supabase",
-  neon: "Neon",
-  composio: "Composio",
-  instagram: "Instagram",
-  facebook: "Facebook",
-  linkedin: "LinkedIn",
-  youtube: "YouTube",
-  pinterest: "Pinterest",
-  reddit: "Reddit",
-  whatsapp: "WhatsApp",
-  telegram: "Telegram",
-  x: "X",
-  tiktok: "TikTok",
-  metaads: "Meta Ads",
-  googleads: "Google Ads",
-};
+const APPS = new Map(
+  Object.entries({
+    github: "GitHub",
+    gitlab: "GitLab",
+    linear: "Linear",
+    jira: "Jira",
+    confluence: "Confluence",
+    atlassian: "Atlassian",
+    slack: "Slack",
+    notion: "Notion",
+    googledrive: "Google Drive",
+    gdrive: "Google Drive",
+    googledocs: "Google Docs",
+    googlesheets: "Google Sheets",
+    googlecalendar: "Google Calendar",
+    gcal: "Google Calendar",
+    googlegmail: "Gmail",
+    gmail: "Gmail",
+    figma: "Figma",
+    vercel: "Vercel",
+    sentry: "Sentry",
+    stripe: "Stripe",
+    higgsfield: "Higgsfield",
+    asana: "Asana",
+    hubspot: "HubSpot",
+    salesforce: "Salesforce",
+    intercom: "Intercom",
+    zendesk: "Zendesk",
+    square: "Square",
+    dropbox: "Dropbox",
+    onedrive: "OneDrive",
+    microsoftteams: "Microsoft Teams",
+    supabase: "Supabase",
+    neon: "Neon",
+    composio: "Composio",
+    instagram: "Instagram",
+    facebook: "Facebook",
+    linkedin: "LinkedIn",
+    youtube: "YouTube",
+    pinterest: "Pinterest",
+    reddit: "Reddit",
+    whatsapp: "WhatsApp",
+    telegram: "Telegram",
+    x: "X",
+    tiktok: "TikTok",
+    metaads: "Meta Ads",
+    googleads: "Google Ads",
+  }),
+);
 
 /** Not an app, only where a tool came from: `mcp__server__tool`, `mcp.server.ai`. */
 const SKIPPED = new Set(["mcp", "ai", "com", "io", "app", "dev"]);
 const ARTICLES = new Set(["a", "an", "the"]);
-
-/** A name's words: `mergePullRequest`, `merge-pull-request`, `github.merge_pull_request`, `SLACK_SEND_MESSAGE`. */
-const wordsOf = (name: string) =>
-  name
-    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
 
 /**
  * A tool's own name as the catalog keys it, and the app its name starts with (null: none known), however it is
@@ -71,26 +66,27 @@ const wordsOf = (name: string) =>
  * `ONE_DRIVE_ONEDRIVE_LIST_ITEMS` (`list_items`).
  */
 export function toolKey(name: string): { app: string | null; key: string } {
-  let words = wordsOf(name);
+  const words = wordsOf(name);
   let app: string | null = null;
-  for (let moved = true; moved && words.length > 1; ) {
-    moved = false;
+  let start = 0;
+  while (start + 1 < words.length) {
+    const first = words[start] ?? "";
     // A later account's tools carry its number after the app's name (`stripe_2_list_customers`).
-    if (SKIPPED.has(words[0] ?? "") || (app && /^\d+$/.test(words[0] ?? ""))) {
-      words = words.slice(1);
-      moved = true;
+    if (SKIPPED.has(first) || (app && /^\d+$/.test(first))) {
+      start++;
       continue;
     }
-    for (const n of [3, 2, 1]) {
-      const brand = words.length > n ? APPS[words.slice(0, n).join("")] : undefined;
-      if (!brand) continue;
-      app ??= brand;
-      words = words.slice(n);
-      moved = true;
-      break;
-    }
+    // wordsOf already produced lowercase alphanumerics. Prefer the longest brand and leave a tool word.
+    const left = words.length - start;
+    const twoWords = left > 2 ? first + words[start + 1] : "";
+    const threeWordApp = left > 3 ? APPS.get(twoWords + words[start + 2]) : undefined;
+    const twoWordApp = threeWordApp || !twoWords ? undefined : APPS.get(twoWords);
+    const brand = threeWordApp ?? twoWordApp ?? APPS.get(first);
+    if (!brand) break;
+    app ??= brand;
+    start += threeWordApp ? 3 : twoWordApp ? 2 : 1;
   }
-  return { app, key: words.filter((w) => !ARTICLES.has(w)).join("_") };
+  return { app, key: words.filter((w, i) => i >= start && !ARTICLES.has(w)).join("_") };
 }
 
 /**
@@ -105,7 +101,7 @@ export const labelIsName = (label: string, name: string) => !label.trim() || too
  */
 export const appNameOf = (word: string): string | null => {
   const key = word.toLowerCase().replace(/[^a-z0-9]/g, "");
-  return Object.hasOwn(APPS, key) ? (APPS[key] ?? null) : null;
+  return APPS.get(key) ?? null;
 };
 
 /**

@@ -13,6 +13,7 @@ export function readPage(maxText: number): { url: string; title: string; selecti
     .replace(/[ \t ]+/g, " ")
     .replace(/\n\s*\n\s*\n+/g, "\n\n")
     .trim()
-    .slice(0, maxText);
+    .slice(0, maxText)
+    .replace(/[\uD800-\uDBFF]$/, "");
   return { url: location.href, title: document.title, selection, text };
 }

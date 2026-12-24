@@ -1,3 +1,4 @@
+import { SCREEN_LIMITS } from "@dougbot/ui/screen-ref";
 import type { ScreenHitRect, ScreenHitTarget } from "../host/types";
 
 export type Point = Pick<ScreenHitRect, "x" | "y">;
@@ -7,7 +8,7 @@ export interface Pin {
   hit: ScreenHitTarget;
 }
 
-export const MAX_PINS = 5;
+export const MAX_PINS = SCREEN_LIMITS.maxItems;
 const EDGE = 12;
 const GAP = 12;
 

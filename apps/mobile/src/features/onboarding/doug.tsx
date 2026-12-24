@@ -7,7 +7,6 @@ import {
   useApi,
 } from "@dougbot/client";
 import { joinNames } from "@dougbot/client/lib/format";
-import { teamFailureText } from "@dougbot/client/lib/team-plan";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -274,13 +273,6 @@ export function MembersStep({
     </>
   );
 }
-
-/** The reason a Doug team that was made with a step failed, or the request's own. */
-export const dougFailure = (
-  t: Parameters<typeof teamFailureText>[0],
-  out: { state: string; error?: Parameters<typeof teamFailureText>[1] | null },
-  locale: string,
-) => (out.state !== "created" && out.error ? teamFailureText(t, out.error, locale) : null);
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },

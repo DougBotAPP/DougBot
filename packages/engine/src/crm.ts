@@ -1,5 +1,20 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, isNotNull, isNull, type SQL, schema, sql } from "@dougbot/db";
+import type {
+  CrmCompanyDetail as CrmCompanyDetailView,
+  CreateCrmCompanyInput as CrmCompanyInput,
+  CrmCompany as CrmCompanyView,
+  CrmContactDetail as CrmContactDetailView,
+  CreateCrmContactInput as CrmContactInput,
+  CrmContact as CrmContactView,
+  CrmDedupeMode,
+  CrmLinkedCard as CrmLinkedCardSummary,
+  CrmLinkedWhatsAppChat,
+  CrmTimelineItem,
+  CrmWhatsAppContext as CrmWhatsAppContextView,
+  UpdateCrmCompanyInput,
+  UpdateCrmContactInput,
+} from "@dougbot/tokens/crm";
 import { recordAudit } from "./audit";
 import { formatCsv, parseCsvRecords } from "./csv";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -42,116 +57,21 @@ export interface CrmDeps {
   pubsub?: PubSub;
 }
 
-export type CrmDedupeMode = "merge" | "error" | "allow";
-
-export interface CrmCompanyView {
-  id: string;
-  name: string;
-  domain: string | null;
-  segment: string | null;
-  notes: string;
-  values: Record<string, unknown>;
-  ownerUserId: string | null;
-  archivedAt: string | null;
-  contactCount: number;
-  cardCount: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CrmContactView {
-  id: string;
-  companyId: string | null;
-  companyName: string | null;
-  name: string;
-  email: string | null;
-  phone: string | null;
-  whatsappJid: string | null;
-  role: string | null;
-  source: string | null;
-  tags: string[];
-  values: Record<string, unknown>;
-  ownerUserId: string | null;
-  archivedAt: string | null;
-  cardCount: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CrmLinkedCardSummary {
-  id: string;
-  boardId: string;
-  boardName: string;
-  listId: string;
-  listName: string;
-  title: string;
-  done: boolean;
-  archivedAt: string | null;
-  values: Record<string, unknown>;
-  updatedAt: string;
-}
-
-export interface CrmLinkedWhatsAppChat {
-  id: string;
-  accountId: string;
-  accountLabel: string;
-  jid: string;
-  name: string;
-  lastAt: string | null;
-  lastText: string;
-}
-
-export type CrmTimelineItem =
-  | {
-      kind: "card_activity";
-      id: string;
-      at: string;
-      boardId: string;
-      boardName: string;
-      cardId: string;
-      cardTitle: string;
-      actorType: "person" | "agent" | "system";
-      actorId: string;
-      activityKind: string;
-      diff: Record<string, unknown>;
-    }
-  | {
-      kind: "whatsapp_chat";
-      id: string;
-      at: string;
-      chatId: string;
-      accountId: string;
-      accountLabel: string;
-      jid: string;
-      name: string;
-      lastText: string;
-    };
-
-export interface CrmCompanyDetailView extends CrmCompanyView {
-  contacts: CrmContactView[];
-  cards: CrmLinkedCardSummary[];
-}
-
-export interface CrmContactDetailView extends CrmContactView {
-  company: CrmCompanyView | null;
-  cards: CrmLinkedCardSummary[];
-  whatsappChats: CrmLinkedWhatsAppChat[];
-  timeline: CrmTimelineItem[];
-}
-
-export interface CrmWhatsAppContextView {
-  chat: {
-    id: string;
-    accountId: string;
-    jid: string;
-    name: string;
-    crmContactId: string | null;
-  };
-  contact: CrmContactView | null;
-  company: CrmCompanyView | null;
-  cards: CrmLinkedCardSummary[];
-  suggestedContacts: CrmContactView[];
-}
+export type {
+  CrmCompanyDetailView,
+  CrmCompanyInput,
+  CrmCompanyView,
+  CrmContactDetailView,
+  CrmContactInput,
+  CrmContactView,
+  CrmDedupeMode,
+  CrmLinkedCardSummary,
+  CrmLinkedWhatsAppChat,
+  CrmTimelineItem,
+  CrmWhatsAppContextView,
+  UpdateCrmCompanyInput,
+  UpdateCrmContactInput,
+};
 
 type CompanyRow = typeof crmCompanies.$inferSelect;
 type ContactRow = typeof crmContacts.$inferSelect;
@@ -479,15 +399,6 @@ export async function getCrmCompany(
   };
 }
 
-export interface CrmCompanyInput {
-  name: string;
-  domain?: string | null;
-  segment?: string | null;
-  notes?: string;
-  values?: Record<string, unknown>;
-  ownerUserId?: string | null;
-}
-
 export async function createCrmCompany(
   deps: CrmDeps,
   actor: CrmActor,
@@ -528,16 +439,6 @@ export async function createCrmCompany(
   });
   await publishListChanged(deps.pubsub, orgId, "crm");
   return companyView(created);
-}
-
-export interface UpdateCrmCompanyInput {
-  name?: string;
-  domain?: string | null;
-  segment?: string | null;
-  notes?: string;
-  values?: Record<string, unknown>;
-  ownerUserId?: string | null;
-  archived?: boolean;
 }
 
 export async function updateCrmCompany(
@@ -851,20 +752,6 @@ export async function getCrmContact(
   };
 }
 
-export interface CrmContactInput {
-  name: string;
-  companyId?: string | null;
-  email?: string | null;
-  phone?: string | null;
-  whatsappJid?: string | null;
-  role?: string | null;
-  source?: string | null;
-  tags?: string[];
-  values?: Record<string, unknown>;
-  ownerUserId?: string | null;
-  dedupe?: CrmDedupeMode;
-}
-
 export async function createCrmContact(
   deps: CrmDeps,
   actor: CrmActor,
@@ -944,20 +831,6 @@ export async function createCrmContact(
   await publishListChanged(deps.pubsub, orgId, "crm");
   const company = created.companyId ? await companyRow(db, orgId, created.companyId).catch(() => null) : null;
   return contactView(created, company?.name ?? null);
-}
-
-export interface UpdateCrmContactInput {
-  name?: string;
-  companyId?: string | null;
-  email?: string | null;
-  phone?: string | null;
-  whatsappJid?: string | null;
-  role?: string | null;
-  source?: string | null;
-  tags?: string[];
-  values?: Record<string, unknown>;
-  ownerUserId?: string | null;
-  archived?: boolean;
 }
 
 export async function updateCrmContact(
