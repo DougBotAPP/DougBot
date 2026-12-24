@@ -7026,7 +7026,7 @@ export const ptBRRest = {
     },
     snoozeMenu: {
       schedule: "Agendar lembrete",
-      scheduled: "Vou lembrar você em {{when}}.",
+      scheduled: "Lembrete agendado para {{when}}.",
       heading: "Lembrar de novo",
       hour: "Em 1 hora",
       tomorrow: "Amanhã às 9h",

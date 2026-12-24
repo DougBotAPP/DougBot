@@ -937,11 +937,13 @@ function TaskRow({
         {showAgent ? face : <TaskMark task={task} />}
         <RowName
           title={title}
-          sub={sub}
+          sub={conversation ? title : sub}
           tip={[sub, ...status(task, stopping)].filter(Boolean)}
           aria-pressed={selected}
           onClick={onSelect}
-        />
+        >
+          {conversation ? agentName : undefined}
+        </RowName>
       </span>
       <span className="tm-cell tm-cell--state">
         <TaskStateChip task={task} stopping={stopping} line />

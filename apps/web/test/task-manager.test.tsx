@@ -418,7 +418,9 @@ describe("the task manager page", () => {
     await choose("Por conversa");
     const group = screen().getByRole("region", { name: "#eng" });
     expect(group.querySelectorAll(".tm-row")).toHaveLength(2);
-    expect(group.textContent).toContain("Atlas");
+    expect(rowOf("Investigar a lentidão da API").querySelector(".tm-hit")?.textContent).toBe(
+      "AtlasInvestigar a lentidão da API",
+    );
     expect(group.textContent).toContain("Ada");
     expect(group.textContent).not.toContain("Backups");
     expect(screen().getByRole("region", { name: "Conversa com Ada" }).textContent).toContain("Corrigir o link");

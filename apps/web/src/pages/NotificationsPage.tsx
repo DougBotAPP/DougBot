@@ -418,7 +418,7 @@ function Composer({
   );
 }
 
-/** "Lembrar depois": in 1 hour, tomorrow at 9, next week (local time). */
+/** The date and time use the same local clock as the three shortcuts. */
 function SnoozeDialog({ onClose, onPick, busy }: { onClose: () => void; onPick: (date: Date) => void; busy: boolean }) {
   const { t, i18n } = useTranslation();
   const [values, setValues] = useState(() => snoozeFields(snoozeTimes().hour));
@@ -1878,7 +1878,6 @@ export function NotificationsPage({
       return;
     }
     const until = (choice instanceof Date ? choice : snoozeTimes()[choice]).toISOString();
-    leave(n, () => action.mutate({ type: "snooze", item: n, until }));
     const title =
       choice instanceof Date
         ? t("notifications.snoozeMenu.scheduled", { when: clockAt(i18n.language, until) })
@@ -1887,12 +1886,22 @@ export function NotificationsPage({
           : choice === "tomorrow"
             ? t("notifications.snoozeMenu.toastTomorrow")
             : t("notifications.snoozeMenu.toastNextWeek");
-    toast.show(
-      title,
-      "info",
-      { label: t("notifications.toast.undo"), run: () => action.mutate({ type: "snooze", item: n, until: null }) },
-      n.latest.title ?? latestText(t, n.latest) ?? n.latest.quote ?? "",
-    );
+    // Offer undo only once the reminder exists, even if the request outlives the exit animation.
+    leave(n, () => {
+      void action.mutateAsync({ type: "snooze", item: n, until }).then(
+        () =>
+          toast.show(
+            title,
+            "info",
+            {
+              label: t("notifications.toast.undo"),
+              run: () => action.mutate({ type: "snooze", item: n, until: null }),
+            },
+            n.latest.title ?? latestText(t, n.latest) ?? n.latest.quote ?? "",
+          ),
+        (error) => toast.show(errorText(t, error, i18n.language), "error"),
+      );
+    });
   };
 
   const connect = useConnectAi();
