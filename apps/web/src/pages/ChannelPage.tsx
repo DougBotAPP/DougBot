@@ -158,6 +158,7 @@ import { openPickOf } from "@dougbot/client/lib/file-pick";
 import { droppedLink, fileIcon, fitsUpload, formatBytes, MAX_UPLOAD_MB, previewKind } from "@dougbot/client/lib/files";
 import { forgottenAttachment } from "@dougbot/client/lib/forgotten-attachment";
 import { dayLabel, formatClock, formatFullDate, formatTime } from "@dougbot/client/lib/format";
+import { googleFileLinkOf, openGoogleFileOf } from "@dougbot/client/lib/google-docs-links";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { handoffOf } from "@dougbot/client/lib/handoff";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
@@ -345,6 +346,7 @@ import { CaptionCombine, RevisionDetails, StandingOffer } from "@/chat/CopyCraft
 import { FactSource } from "@/chat/FactSource";
 import { ForgottenAttachment } from "@/chat/ForgottenAttachment";
 import { GenerationsInReply } from "@/chat/GenerationsInReply";
+import { GoogleDocCards, GoogleFileOpenBar, GoogleFileRefLine } from "@/chat/GoogleDocCards";
 import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
@@ -417,6 +419,14 @@ import { DatePill, type DatePillHandle } from "@/components/DatePill";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { useArchiveChannelWithUndo } from "@/components/entity-menus";
 import { FeedbackOfferRow } from "@/components/FeedbackOffer";
+import {
+  type DocTab,
+  GoogleDocPanelContext,
+  type GoogleFileTarget,
+  MOST_TABS,
+  panelKeyOf,
+  useGoogleDocPanel,
+} from "@/components/google-doc/google-doc-panel";
 import { HiddenInstructionsLine } from "@/components/HiddenInstructionsLine";
 import { HouseAwayLine } from "@/components/HouseAwayLine";
 import { MessageInitiative } from "@/components/InitiativeActions";
@@ -560,6 +570,9 @@ const LazyAgentSidebar = lazy(() =>
 );
 const LazyAgentTasksPanel = lazy(() =>
   import("@/components/tasks/AgentTasksPanel").then((m) => ({ default: m.AgentTasksPanel })),
+);
+const LazyGoogleDocTabs = lazy(() =>
+  import("@/components/google-doc/GoogleDocPanel").then((m) => ({ default: m.GoogleDocTabs })),
 );
 const LazyMembersColumn = lazy(() =>
   import("@/components/members/MembersColumn").then((m) => ({ default: m.MembersColumn })),
@@ -1309,6 +1322,31 @@ function ChannelView({
   const consultId = consult?.id ?? null;
   // A DM with an agent: its tasks (ADR 0128), from the pill in the header; one panel too, any other one closes it.
   const [tasksOpen, setTasksOpen] = useState(false);
+  // A thread in the panel opens files in its channel's preview.
+  const outerDocPanel = useGoogleDocPanel();
+  // Several files stay open, one tab each (`GoogleDocTabs`): the one in sight is `docPanel`.
+  const [docTabs, setDocTabs] = useState<{ files: DocTab[]; active: string } | null>(null);
+  const [docMinimized, setDocMinimized] = useState(false);
+  const [activeGoogleFile, setActiveGoogleFile] = useState<{
+    key: string;
+    url: string;
+    kind: "document" | "spreadsheets" | "presentation";
+    title: string;
+  } | null>(null);
+  const [dismissedGoogleFileKey, setDismissedGoogleFileKey] = useState<string | null>(null);
+  const docPanel = !docMinimized ? (docTabs?.files.find((f) => f.key === docTabs.active) ?? null) : null;
+  const closeDocTab = useCallback(
+    (key: string) =>
+      setDocTabs((now) => {
+        if (!now) return now;
+        const at = now.files.findIndex((f) => f.key === key);
+        const files = now.files.filter((f) => f.key !== key);
+        if (files.length === 0) return null;
+        const active = now.active === key ? (files[Math.min(at, files.length - 1)]?.key ?? "") : now.active;
+        return { files, active };
+      }),
+    [],
+  );
   useEffect(() => {
     if (panel || profile || searchOpen) setTasksOpen(false);
   }, [panel, profile, searchOpen]);
@@ -2569,8 +2607,38 @@ function ChannelView({
   const paneHoldsPage = Boolean(paneAgent && (isRightHand(paneAgent) || seesDetails(paneAgent)));
   const profileInPane = Boolean(paneHoldsPage && profile && profile.agentId === paneAgent?.id);
   const floatingProfile = profileInPane ? null : profile;
+  const openGoogleTarget = useMemo(() => {
+    const shown = !floatingProfile && !(tasksOpen && tasksAgentId) && !panel && !searchOpen ? docPanel : null;
+    if (!shown) return null;
+    if (activeGoogleFile && activeGoogleFile.key === shown.key) return activeGoogleFile;
+    const linked = shown.target.url ? googleFileLinkOf(shown.target.url) : null;
+    if (!linked) return null;
+    return {
+      key: shown.key,
+      url: linked.url,
+      kind: linked.kind,
+      title: shown.target.title || t(`approval.googleDoc.kind.${linked.kind}`),
+    };
+  }, [floatingProfile, tasksOpen, tasksAgentId, panel, searchOpen, docPanel, activeGoogleFile, t]);
+  useEffect(() => {
+    if (!openGoogleTarget || (dismissedGoogleFileKey && dismissedGoogleFileKey !== openGoogleTarget.key)) {
+      setDismissedGoogleFileKey(null);
+    }
+  }, [openGoogleTarget, dismissedGoogleFileKey]);
+  const activeOpenGoogleFile =
+    openGoogleTarget && dismissedGoogleFileKey !== openGoogleTarget.key ? openGoogleTarget : null;
+  const googleFileBar = activeOpenGoogleFile ? (
+    <GoogleFileOpenBar
+      file={activeOpenGoogleFile}
+      onDrop={() => {
+        setDismissedGoogleFileKey(activeOpenGoogleFile.key);
+        composer.current?.focus();
+      }}
+    />
+  ) : null;
   const panelDocked =
-    useDockPanels() && Boolean(floatingProfile || (tasksOpen && tasksAgentId) || (searchOpen && !panel));
+    useDockPanels() &&
+    Boolean(floatingProfile || (tasksOpen && tasksAgentId) || (searchOpen && !panel) || (docPanel && !panel));
   // Asked every 15 s: a pill beside the conversation (its work there comes live), not the page that follows every
   // task (3 s). Each ask reads the whole workspace's tasks, and an agent's DM is the screen most often left open.
   const taskView = useTaskManager(org.id, {
@@ -3542,6 +3610,17 @@ function ChannelView({
         meta.page = besidePage.page;
         dropBesidePage();
       }
+      if (activeOpenGoogleFile) {
+        const linked = googleFileLinkOf(activeOpenGoogleFile.url);
+        if (linked) {
+          meta.googleFile = {
+            url: linked.url,
+            kind: linked.kind,
+            documentId: linked.documentId,
+            title: activeOpenGoogleFile.title,
+          };
+        }
+      }
       // From the thread panel or page: the reply makes it a "Responder" thread (out of the channel's timeline).
       if (thread && chrome?.openThread) meta[OPEN_THREAD] = true;
       // "Parar e mandar" (⌘↵): the agent drops the step it is on and reads this now.
@@ -3958,7 +4037,7 @@ function ChannelView({
     setSearchOpen(true);
   };
   // Anything open in the column's place: its toggle closes that and shows the column.
-  const paneOpen = Boolean(panel || floatingProfile || searchOpen || tasksOpen);
+  const paneOpen = Boolean(panel || floatingProfile || searchOpen || tasksOpen || docPanel);
   const toggleColumn = (column: { open: boolean; toggle: () => void }) => {
     if (!paneOpen) return column.toggle();
     if (profileKeeps()) return;
@@ -3966,6 +4045,7 @@ function ChannelView({
     setAgentPlace(null);
     setSearchOpen(false);
     setTasksOpen(false);
+    setDocMinimized(true);
     if (!column.open) column.toggle();
   };
   // Under the last message: the agents' quiet working line (ActivityBar draws it there).
@@ -4007,7 +4087,33 @@ function ChannelView({
           onClose: closeFromPane,
         }
       : undefined;
-  return (
+  const docShown = !floatingProfile && !(tasksOpen && tasksAgentId) && !panel && !searchOpen ? docPanel : null;
+  const docControl =
+    chrome?.panel && outerDocPanel
+      ? outerDocPanel
+      : {
+          current: docShown ? docShown.target : null,
+          open: (target: GoogleFileTarget, options?: { undo?: boolean }) => {
+            // An agent's page stands where the file would: left open, the file would load out of sight under it.
+            if (profileKeeps()) return;
+            if (floatingProfile) setAgentPlace(null);
+            setTasksOpen(false);
+            setSearchOpen(false);
+            setPanel(null);
+            setDocMinimized(false);
+            const at = Date.now();
+            const key = panelKeyOf(target) || `file-${at}`;
+            setDocTabs((now) => {
+              const file = { key, target, undo: Boolean(options?.undo), at };
+              const had = now?.files ?? [];
+              let files = had.some((f) => f.key === key) ? had.map((f) => (f.key === key ? file : f)) : [...had, file];
+              // The one opened longest ago goes, never the one in sight.
+              if (files.length > MOST_TABS) files = files.slice(-MOST_TABS);
+              return { files, active: key };
+            });
+          },
+        };
+  const page = (
     <SecondaryReadyContext.Provider value={secondaryReady}>
       {reviewId && <ProposalDialog asks={pendingAsks} id={reviewId} select={setReviewId} />}
       {prints.current && <PrintReview key={prints.current.id} request={prints.current} />}
@@ -4054,6 +4160,13 @@ function ChannelView({
                         if (composer.current?.contains(e.target)) wroteHere.current = true;
                       }}
                     >
+                      {docMinimized && docTabs && (
+                        <div className="gdoc-back">
+                          <Button size="sm" variant="ghost" icon="file" onClick={() => setDocMinimized(false)}>
+                            {t("approval.googleDoc.tabs.label")}
+                          </Button>
+                        </div>
+                      )}
                       {isMember && (
                         <ChannelPinnedBar
                           channelId={channel.id}
@@ -4437,7 +4550,14 @@ function ChannelView({
                                       ) : null
                                     }
                                     aboutBar={aboutBar}
-                                    pageBar={pageBar}
+                                    pageBar={
+                                      pageBar || googleFileBar ? (
+                                        <>
+                                          {pageBar}
+                                          {googleFileBar}
+                                        </>
+                                      ) : null
+                                    }
                                     composerProps={{
                                       // Call button at the bar's end: live voice for reachable agents, person-to-person
                                       // audio room elsewhere; a thread talks in its channel's.
@@ -4695,6 +4815,27 @@ function ChannelView({
                     </div>
                     {/* A thread, the search's results or an agent's page floats over the conversation (`SidePanel`), one
                   at a time; the members column stays under it. */}
+                    {docTabs && (
+                      <Suspense fallback={null}>
+                        <LazyGoogleDocTabs
+                          files={docTabs.files}
+                          active={docTabs.active}
+                          channelId={channel.id}
+                          visible={Boolean(docShown)}
+                          onShowChat={() => setDocMinimized(true)}
+                          onActivate={(key) => {
+                            setDismissedGoogleFileKey(null);
+                            setDocTabs((now) => (now ? { ...now, active: key } : now));
+                          }}
+                          onCloseTab={closeDocTab}
+                          onClose={() => {
+                            setDocTabs(null);
+                            setActiveGoogleFile(null);
+                          }}
+                          onActiveFile={setActiveGoogleFile}
+                        />
+                      </Suspense>
+                    )}
                     {floatingProfile ? (
                       <Suspense fallback={null}>
                         <LazyAgentPanel
@@ -4773,7 +4914,7 @@ function ChannelView({
                           </Suspense>
                         )}
                       </SidePanel>
-                    ) : (
+                    ) : docShown ? null : (
                       side &&
                       dmAgent &&
                       dmSidebar.sheet && (
@@ -4897,6 +5038,7 @@ function ChannelView({
       </PushAskContext.Provider>
     </SecondaryReadyContext.Provider>
   );
+  return <GoogleDocPanelContext.Provider value={docControl}>{page}</GoogleDocPanelContext.Provider>;
 }
 
 /** Rows right after a thread marker or a closed thread's line keep their own header. */
@@ -7089,6 +7231,7 @@ const TimelineRow = memo(function TimelineRow({
   const alertRef = useMemo(() => messageAlertRef(m.meta), [m.meta]);
   const comment = useMemo(() => fileCommentOf(m.meta), [m.meta]);
   const page = useMemo(() => pageRefOf(m.meta), [m]);
+  const googleFile = useMemo(() => openGoogleFileOf(m.meta), [m]);
   const screen = useMemo(() => screenRefOf(m.meta), [m]);
   // A mission's cards (ADR 0029): the plan, a decision, a review; a report says where it ran.
   const missionPlan = m.author.type === "agent" ? missionPlanOf(meta) : null;
@@ -7412,7 +7555,7 @@ const TimelineRow = memo(function TimelineRow({
         bare={waiting || !bodyShown}
         cardHead={askOnly && bubbled}
         quote={
-          quoted || liveRef || alertRef || page || screen || (!calm && relay) ? (
+          quoted || liveRef || alertRef || page || googleFile || screen || (!calm && relay) ? (
             <>
               {quoted && <QuotedMessage reply={quoted} />}
               {!calm && relay && <RelayQuote relay={relay} />}
@@ -7422,6 +7565,7 @@ const TimelineRow = memo(function TimelineRow({
               )}
               {alertRef && <AlertRefLine alertRef={alertRef} />}
               {page && <PageRefLine page={page} />}
+              {googleFile && <GoogleFileRefLine file={googleFile} />}
               {screen && <ScreenRefLine screen={screen} />}
             </>
           ) : undefined
@@ -7708,6 +7852,7 @@ const TimelineRow = memo(function TimelineRow({
                 <AnswerSources sources={sources} words={{ sources: t("channel.answers.sources") }} />
               )}
               {bodyShown && <YouTubeCards orgId={org.id} body={body} />}
+              {bodyShown && <GoogleDocCards orgId={org.id} body={body} />}
               {choiceReply && (
                 <p className="choice-reply">
                   <Icon name="check" size={14} />

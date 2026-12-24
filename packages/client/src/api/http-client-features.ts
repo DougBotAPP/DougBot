@@ -1363,6 +1363,37 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           json: { ...(reason ? { reason } : {}), ...(via ? { via } : {}) },
         }),
       cancel: (orgId, id) => request(`${org(orgId)}/approvals/${enc(id)}/cancel`, { json: {} }),
+      googleDoc: (orgId, id) => request(`${org(orgId)}/approvals/${enc(id)}/google-doc`),
+      googleDocPictureUrl: (orgId, id, artifactId) =>
+        `${base}${org(orgId)}/approvals/${enc(id)}/google-doc/pictures/${enc(artifactId)}`,
+      googleDocsAvailable: (orgId) => request<{ available: boolean }>(`${org(orgId)}/google-docs`),
+      googleDocByLink: (orgId, documentId, tabId, channelId) =>
+        request(
+          `${org(orgId)}/google-docs/${enc(documentId)}?channel=${enc(channelId)}${tabId ? `&tab=${enc(tabId)}` : ""}`,
+        ),
+      googleDocUndoPreview: (orgId, id) => request(`${org(orgId)}/approvals/${enc(id)}/google-doc/undo`),
+      undoGoogleDoc: (orgId, id) => request(`${org(orgId)}/approvals/${enc(id)}/google-doc/undo`, { json: {} }),
+      googleFileEditRule: (orgId, fileId, channel, kind, enabled, connectionId) =>
+        request<{ enabled: boolean; canChange: boolean; accounts?: { id: string; label: string }[] }>(
+          `${org(orgId)}/google-docs/${enc(fileId)}/edit-rule?channel=${enc(channel)}&kind=${kind}${connectionId ? `&connectionId=${enc(connectionId)}` : ""}`,
+          enabled === undefined ? undefined : { method: "PUT", json: { enabled } },
+        ),
+      googleDocRequests: (orgId, documentId, channelId, kind = "document") =>
+        request(`${org(orgId)}/google-docs/${enc(documentId)}/requests?channel=${enc(channelId)}&kind=${kind}`),
+      googleDocPassages: (orgId, documentId, channel) =>
+        request(`${org(orgId)}/google-docs/${enc(documentId)}/passages?channel=${enc(channel)}`),
+      askGoogleDocPassage: (orgId, documentId, channel, input) =>
+        request<{ messageId: string }>(`${org(orgId)}/google-docs/${enc(documentId)}/passages`, {
+          json: { channel, ...input },
+        }),
+      redoGoogleDocAction: (orgId, documentId, channel, input) =>
+        request<{ messageId: string }>(`${org(orgId)}/google-docs/${enc(documentId)}/requests/redo`, {
+          json: { channel, ...input },
+        }),
+      withdrawGoogleDocActions: (orgId, documentId, channel, withdrawn) =>
+        request(`${org(orgId)}/google-docs/${enc(documentId)}/requests/withdraw`, {
+          json: { channel, ...withdrawn },
+        }),
       decideMany: (orgId, input) => request(`${org(orgId)}/approvals/decide`, { json: input }),
       rules: (orgId, agentId) => field("rules", `${org(orgId)}/agents/${enc(agentId)}/approval-rules`),
       removeRule: (orgId, agentId, ruleId) =>

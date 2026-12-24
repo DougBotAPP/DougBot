@@ -211,6 +211,8 @@ export interface ApprovalRule {
   toolLabel: string;
   /** The wrapped action (`GITHUB_CREATE_AN_ISSUE_COMMENT`); empty: the tool itself. */
   action: string;
+  /** "Aprovar sempre neste documento" (or "nesta apresentação"): its title, to who decides the agent's approvals; else null. */
+  document?: string | null;
   createdByUserId: string | null;
   createdAt: string;
 }

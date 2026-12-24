@@ -224,7 +224,9 @@ export function ConnectorsSection({
   const googleDef = defs.find((d) => d.id === "google-workspace" && d.available);
   const composioGmail = listedMail.filter((a) => a.via === "composio" && a.provider === "gmail");
   const composioGoogleApps = apps.filter(
-    (a) => a.viaComposio && ["drive", "google-docs", "google-sheets", "google-calendar"].includes(a.def?.id ?? ""),
+    (a) =>
+      a.viaComposio &&
+      ["drive", "google-docs", "google-sheets", "google-slides", "google-calendar"].includes(a.def?.id ?? ""),
   );
   const nativeGoogleMailConns = everything.filter(
     (i) =>

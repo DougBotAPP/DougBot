@@ -11449,7 +11449,12 @@
       "thisRoutine": "Questa routine",
       "noteRoutine": "{{routine}} lo fa da sola d'ora in poi, con qualsiasi valore: {{actions}}. Fuori da questa routine continua a chiedere. Per annullare: le impostazioni della routine.",
       "doneRoutine": "Approvato. {{routine}} non lo chiederà più.",
-      "undoRoutine": "Per annullarlo, vai nelle impostazioni della routine."
+      "undoRoutine": "Per annullarlo, vai nelle impostazioni della routine.",
+      "document": "Approva sempre in questo documento",
+      "noteDocument": "{{name}} modifica questo documento senza chiedere da ora in poi, e solo questo. Ogni modifica continua ad apparire qui, con il prima, il dopo e Annulla. Per disattivarlo: nel pannello del documento, oppure in Strumenti e accesso, nella pagina di {{name}}.",
+      "repeatDocument": "Può modificare questo documento senza chiedere l'approvazione.",
+      "documentRule": "Modificare un documento Google",
+      "documentRuleNamed": "Modificare il documento “{{title}}”"
     },
     "email": {
       "from": "Da",
@@ -11608,6 +11613,220 @@
         "pull_request_review_write": "Rivedi la PR #{{number}} in {{repo}}",
         "actions_run_trigger": "Esegui {{method}} in {{repo}}",
         "delete_repository": "Elimina il repository {{repo}}"
+      }
+    },
+    "deckAlways": {
+      "button": "Approva sempre in questa presentazione",
+      "note": "{{name}} modifica questa presentazione senza chiedere da ora in poi, e solo questa. Ogni modifica continua ad apparire qui, con il prima e il dopo. Chiede ancora per togliere una diapositiva o un elemento e per le immagini da internet. Per disattivarlo: nel pannello della presentazione, oppure in Strumenti e accesso, nella pagina di {{name}}.",
+      "repeat": "Può modificare questa presentazione senza chiedere l'approvazione.",
+      "rule": "Modificare una presentazione Google",
+      "ruleNamed": "Modificare la presentazione “{{title}}”",
+      "outcome": "Sempre approvato in questa presentazione",
+      "on": "{{name}} modifica questa presentazione senza chiedere",
+      "done": "{{name}} torna a chiedere prima di modificare questa presentazione.",
+      "fileRuleOn": "Approva sempre in questo file",
+      "fileRuleOff": "Chiedi di nuovo l’approvazione",
+      "fileRuleAccount": "Account Fogli Google",
+      "fileRuleHint": "Vale per tutti gli agenti autorizzati a modificare il file, anche per immagini ed eliminazioni.",
+      "imageButton": "Approva sempre le immagini",
+      "imageNote": "{{name}} può importare immagini dal web in questa presentazione senza chiedere. La rimozione di elementi richiede ancora l’approvazione.",
+      "imageRule": "Inserisci immagini dal web nella presentazione",
+      "imageOn": "{{name}} aggiunge immagini dal web a questa presentazione senza chiedere"
+    },
+    "outcomeByRule": "Sempre approvato in questo documento",
+    "googleDoc": {
+      "tabs": {
+        "label": "File aperti",
+        "pending": "Hai una richiesta in attesa",
+        "close": "Chiudi {{title}}",
+        "see": "Vedi le modifiche",
+        "backToChat": "Torna alla conversazione",
+        "openBeside": "Aperto a fianco",
+        "openBesideDrop": "Non fare riferimento a questo file nel messaggio",
+        "openBesideOpen": "Apri {{title}} a fianco"
+      },
+      "passage": {
+        "title": "Modifica brano",
+        "paste": "Incolla qui il brano copiato",
+        "asking": "Se il browser chiede di vedere ciò che hai copiato, fai clic su Consenti. Oppure incolla il brano qui sotto.",
+        "find": "Cerca brano",
+        "missing": "Non ho trovato questo brano nel documento. Copialo di nuovo o incollalo qui sotto.",
+        "choose": "Scegli il brano da modificare.",
+        "more": "Mostra altri risultati",
+        "agent": "Scegli un agente",
+        "noEditor": "Nessun agente di questa conversazione può modificare il documento."
+      },
+      "see": "Vedi nel documento",
+      "undo": "Annulla modifica",
+      "expand": "Espandi",
+      "shrink": "Torna accanto alla conversazione",
+      "label": "Documento: {{title}}",
+      "account": "Con l'account {{account}}",
+      "live": "In diretta · letto alle {{time}}",
+      "reading": "Apertura del documento…",
+      "truncated": "Il documento è lungo: il pannello mostra l'inizio. Il resto è in Google Docs.",
+      "empty": "Il documento è vuoto.",
+      "state": {
+        "pending": "In attesa della tua approvazione: il brano in giallo è quello che cambierà.",
+        "applied": "Modificato: il brano in verde è quello che ha scritto l'agente.",
+        "changed_since": "Modificato, poi qualcuno ha cambiato quello che ha scritto l'agente. In verde c'è la parte rimasta uguale.",
+        "undone": "Questa modifica è stata annullata.",
+        "stale": "Qualcuno ha cambiato questo brano dopo la richiesta. Approvare non scrive nulla: chiedi all'agente di proporlo di nuovo.",
+        "not_written": "Non è stato scritto nulla: qualcuno ha cambiato questo brano mentre la richiesta era in attesa.",
+        "open": "Il documento è aperto qui accanto. Quello che scrive una persona o un agente appare da solo.",
+        "closed": "Questa modifica non è stata fatta."
+      },
+      "removed": "Testo eliminato",
+      "toExcerpt": "Vedi il brano",
+      "excerptChanged": "Non è stato scritto nulla: qualcuno ha modificato questo passaggio mentre la richiesta era in attesa. L’agente lo rilegge e lo propone di nuovo.",
+      "documentMoving": "Non è stato scritto nulla: il documento ha continuato a cambiare mentre l’agente ci provava. Può proporlo di nuovo.",
+      "kind": {
+        "document": "Documento Google Docs",
+        "spreadsheets": "Foglio di lavoro Google Sheets",
+        "presentation": "Presentazione Google Slides"
+      },
+      "openIn": {
+        "document": "Apri in Google Docs",
+        "spreadsheets": "Apri in Google Sheets",
+        "presentation": "Apri in Google Slides"
+      },
+      "editor": {
+        "frame": "Editor di Google: {{title}}",
+        "account": "Account Google che apre il file",
+        "accountN": "Account Google n. {{n}}",
+        "reload": "Ricarica l'editor",
+        "help": "Google ti ha chiesto di accedere o non si è aperto? Scegli un altro account qui, oppure accedi a Google e poi ricarica.",
+        "signIn": "Accedi a Google",
+        "signInHint": "Si apre in un'altra scheda. Dopo l'accesso, ricarica l'editor qui.",
+        "pending": "Una modifica attende la tua approvazione.",
+        "applied": "La modifica approvata è nel documento.",
+        "backToEditor": "Torna all'editor di Google",
+        "text": "Vedi solo il testo",
+        "textHint": "Se l'editor di Google non si apre: il testo del documento, come lo legge DougBot.",
+        "seeChanges": "Vedi le modifiche",
+        "seeCard": "Vedi la scheda"
+      },
+      "round": {
+        "title": "Modifiche a “{{title}}”",
+        "lead": "Approva tutto o rifiutane solo una: ogni modifica viene applicata da sola."
+      },
+      "changes": {
+        "title": "Modifiche",
+        "close": "Chiudi le modifiche",
+        "loading": "Raccolgo ciò che è stato fatto…",
+        "empty": "In questa conversazione non è ancora stato chiesto nulla su questo documento. Chiedi una modifica all'agente e comparirà qui.",
+        "unread": "Al momento il documento non si può leggere, quindi non si può ritirare nulla. Riprova tra poco.",
+        "noWords": "Richiesta senza messaggio in questa conversazione",
+        "did": {
+          "replace": "Ha cambiato “{{was}}” in “{{now}}”",
+          "insert": "Ha aggiunto “{{now}}”",
+          "delete": "Ha tolto “{{was}}”",
+          "format": "Ha cambiato il formato di “{{was}}”: {{style}}",
+          "restore": "Ha ripristinato il formato di “{{was}}”",
+          "picture": "Ha inserito l’immagine “{{name}}”",
+          "pictureOut": "Ha tolto l’immagine “{{name}}”"
+        },
+        "asks": {
+          "replace": "Cambiare “{{was}}” in “{{now}}”",
+          "insert": "Aggiungere “{{now}}”",
+          "delete": "Togliere “{{was}}”",
+          "format": "Cambiare il formato di “{{was}}”: {{style}}",
+          "restore": "Ripristinare il formato di “{{was}}”",
+          "picture": "Inserire l’immagine “{{name}}”",
+          "pictureOut": "Togliere l’immagine “{{name}}”"
+        },
+        "state": {
+          "waiting": "In attesa di approvazione",
+          "done": "Fatta",
+          "redone": "Rifatta",
+          "withdrawn": "Ritirata",
+          "changed": "Modificata dopo",
+          "not_applied": "Non applicata"
+        },
+        "why": {
+          "waiting": "La sua scheda nella conversazione aspetta la tua decisione.",
+          "withdrawn": "Il passaggio è tornato com'era prima di questa azione.",
+          "changed": "Qualcuno ha modificato questo passaggio dopo. Ritirarla cancellerebbe ciò che ha scritto, quindi resta com'è.",
+          "not_applied": "Niente di tutto ciò è stato scritto nel documento."
+        },
+        "redo": "Rifai",
+        "note": "Cosa vuoi cambiare?",
+        "follow": "Vedi la nuova modifica",
+        "sent": "Richiesta inviata",
+        "withdraw": "Ritira",
+        "withdrawAll": "Ritira tutte e {{n}}",
+        "together": "Questa azione ne tocca un'altra della stessa richiesta. Si ritirano solo insieme:",
+        "withdrawn": "Azione ritirata. Il resto del documento è rimasto com'era.",
+        "withdrawnAll": "{{n}} azioni ritirate. Il resto del documento è rimasto com'era.",
+        "notYours": "Solo chi poteva approvare questa modifica può ritirarla."
+      },
+      "rule": {
+        "on": "{{name}} modifica questo documento senza chiedere",
+        "off": "Torna a chiedere",
+        "done": "{{name}} torna a chiedere prima di modificare questo documento."
+      },
+      "link": {
+        "hint": "Segui quello che scrivete tu e l'agente, senza uscire dalla conversazione.",
+        "open": "Apri accanto"
+      },
+      "slides": {
+        "see": "Vedi nella presentazione",
+        "place": "Diapositiva {{n}}",
+        "notes": "note del relatore",
+        "what": {
+          "slide_added": "nuova diapositiva",
+          "slide_removed": "diapositiva rimossa",
+          "slide_moved": "diapositiva spostata",
+          "item_added": "nuovo elemento",
+          "item_removed": "elemento rimosso",
+          "look": "aspetto modificato"
+        },
+        "empty": "In questa conversazione non è ancora stato chiesto nulla su questa presentazione. Chiedi una modifica all'agente e apparirà qui.",
+        "noWayBack": "Questa modifica non si può annullare da qui. Quello che c'era prima è nella cronologia delle versioni di Presentazioni Google."
+      },
+      "confirm": {
+        "title": "Annullare questa modifica?",
+        "lead": "Solo quello che ha scritto l'agente torna com'era. Il resto del documento resta uguale. Controlla cosa cambia:",
+        "go": "Annulla ora",
+        "cancel": "Indietro",
+        "loading": "Controllo di cosa cambia…",
+        "done": "Modifica annullata."
+      }
+    },
+    "preview": {
+      "before": "Prima",
+      "after": "Dopo",
+      "account": "Con {{account}}",
+      "open": "Apri il documento",
+      "nothing": "(niente)",
+      "kind": {
+        "replace": "Sostituisci",
+        "insert": "Inserisci",
+        "delete": "Elimina",
+        "format": "Formatta",
+        "restore": "Ripristina la formattazione",
+        "picture": "Inserire immagine",
+        "pictureOut": "Togliere immagine"
+      },
+      "format": {
+        "bold": "grassetto",
+        "notBold": "senza grassetto",
+        "italic": "corsivo",
+        "notItalic": "senza corsivo",
+        "bullets": "elenco puntato",
+        "noBullets": "senza elenco puntato",
+        "HEADING_1": "Titolo 1",
+        "HEADING_2": "Titolo 2",
+        "HEADING_3": "Titolo 3",
+        "NORMAL_TEXT": "Testo normale",
+        "START": "allineato a sinistra",
+        "CENTER": "centrato",
+        "END": "allineato a destra",
+        "JUSTIFIED": "giustificato",
+        "spaceBefore": "{{pt}} pt di spazio prima",
+        "spaceAfter": "{{pt}} pt di spazio dopo",
+        "spaceBeforeStyle": "spazio prima come nello stile del documento",
+        "spaceAfterStyle": "spazio dopo come nello stile del documento"
       }
     }
   },
@@ -18831,6 +19050,10 @@
         "1": "Vedere voci, agenti e le loro conversazioni",
         "2": "Generare voce e configurare agenti vocali",
         "ask": "Eliminare un agente richiede sempre la tua approvazione"
+      },
+      "google_slides": {
+        "1": "Leggere le presentazioni e vederne le slide",
+        "2": "Creare e modificare slide"
       }
     },
     "connectedList": "Collegati",
@@ -19014,7 +19237,8 @@
       "x": "I post del tuo account X: scrivere, leggere le menzioni e cercare.",
       "threads": "Post e risposte sul tuo account Threads.",
       "tiktok": "Il tuo profilo e i tuoi video TikTok, e video inviati alle bozze.",
-      "elevenlabs": "Voci, sintesi vocale e agenti vocali, pagati con crediti ElevenLabs."
+      "elevenlabs": "Voci, sintesi vocale e agenti vocali, pagati con crediti ElevenLabs.",
+      "google_slides": "Presentazioni di Google Slides: leggere, creare e modificare slide."
     },
     "needsApp": "Questo server non ha ancora un'app {{name}}: chi lo gestisce ne registra una su {{name}} e imposta le sue variabili (docs/social-apps-checklist.md)."
   },
@@ -19934,7 +20158,14 @@
       "get_post_status": "Vedere lo stato del caricamento",
       "upload_draft": "Inviare alle bozze",
       "list_domains": "Vedere i domini",
-      "redeploy": "Ripetere il deploy"
+      "redeploy": "Ripetere il deploy",
+      "docs_read": "Leggi documento Google",
+      "docs_view": "Vedere le pagine di Google Docs",
+      "docs_edit": "Modifica parte di un documento Google",
+      "docs_undo": "Annulla modifica a un documento Google",
+      "slides_read": "Leggere una presentazione Google",
+      "slides_edit": "Modificare una presentazione Google",
+      "slides_undo": "Annullare una modifica in una presentazione Google"
     }
   },
   "toolReview": {
@@ -20797,7 +21028,16 @@
       "headerAndKey": "La chiave API viene già inviata come Authorization. Cancella la chiave, oppure rimuovi questa intestazione.",
       "headersTooMany": "Un server accetta al massimo {{max}} intestazioni. Rimuovine una per aggiungerne un'altra.",
       "headersWithSignIn": "Questo server chiede un accesso, e un accesso non può ancora portare intestazioni. Rimuovi le intestazioni per accedere, oppure collegalo con una chiave API.",
-      "headersUnreadable": "Non è stato possibile leggere le intestazioni salvate. Scrivile di nuovo oppure rimuovile."
+      "headersUnreadable": "Non è stato possibile leggere le intestazioni salvate. Scrivile di nuovo oppure rimuovile.",
+      "excerptChanged": "Qualcuno ha cambiato questo brano del documento dopo la modifica. Non è stato scritto nulla.",
+      "documentMoving": "Il documento continua a cambiare in questo momento. Non è stato scritto nulla: riprova tra poco.",
+      "goesTogether": "Questa azione ne tocca un'altra della stessa richiesta: si ritirano solo insieme. Non è stato cambiato nulla.",
+      "googleDocNoAccount": "Collega un account Google Docs per aprire i documenti qui.",
+      "googleDocNone": "Questa richiesta non ha documenti da aprire qui.",
+      "googleDocNoUndo": "Questa modifica non si può annullare da qui.",
+      "googleDocNoEditor": "Nessun agente in questa conversazione può modificare questo documento.",
+      "googleDocNotYours": "Solo chi poteva approvare questa modifica può annullarla.",
+      "googleDocUndone": "Questa modifica era già stata annullata."
     },
     "wiki": {
       "githubNoNotes": "Nessuna nota Markdown in questo link.",
@@ -29451,7 +29691,9 @@
       "interrupted": "Interrotto da un riavvio del server. Chiedi di nuovo per continuare.",
       "step_limit": "Ho esaurito i passaggi prima di finire.",
       "stuck": "Mi sono bloccato e mi sono fermato prima di finire.",
-      "dev_bridge_posted": "Riepilogo da {{tool}}: “{{title}}”."
+      "dev_bridge_posted": "Riepilogo da {{tool}}: “{{title}}”.",
+      "approval_by_rule": "Sempre approvato in questo documento: {{title}}",
+      "approval_by_deck_rule": "Sempre approvato in questa presentazione: {{title}}"
     }
   },
   "contextMenu": {

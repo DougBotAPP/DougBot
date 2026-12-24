@@ -11837,7 +11837,12 @@
       "thisRoutine": "Ta rutyna",
       "noteRoutine": "{{routine}}: od teraz {{actions}} bez pytania, z dowolnymi wartościami. Poza tą rutyną nadal pyta. Aby cofnąć: ustawienia rutyny.",
       "doneRoutine": "Zatwierdzono. {{routine}}: już nie zapyta o to.",
-      "undoRoutine": "Aby to cofnąć, przejdź do ustawień rutyny."
+      "undoRoutine": "Aby to cofnąć, przejdź do ustawień rutyny.",
+      "document": "Zawsze zatwierdzaj w tym dokumencie",
+      "noteDocument": "{{name}} od teraz zmienia ten dokument bez pytania, i tylko ten. Każda zmiana nadal pojawia się tutaj, z wersją przed, po i przyciskiem Cofnij. Aby wyłączyć: w panelu dokumentu albo w Narzędzia i dostęp na stronie agenta {{name}}.",
+      "repeatDocument": "Może zmieniać ten dokument bez pytania o zgodę.",
+      "documentRule": "Zmiana dokumentu Google",
+      "documentRuleNamed": "Zmiana dokumentu „{{title}}”"
     },
     "email": {
       "from": "Od",
@@ -11997,6 +12002,220 @@
         "pull_request_review_write": "Przejrzyj PR #{{number}} w {{repo}}",
         "actions_run_trigger": "Uruchom {{method}} w {{repo}}",
         "delete_repository": "Usuń repozytorium {{repo}}"
+      }
+    },
+    "deckAlways": {
+      "button": "Zawsze zatwierdzaj w tej prezentacji",
+      "note": "{{name}} od teraz zmienia tę prezentację bez pytania, i tylko tę. Każda zmiana nadal pojawia się tutaj, z wersją przed i po. Nadal wymaga zgody: usunięcie slajdu lub elementu oraz obrazy z internetu. Aby wyłączyć: w panelu prezentacji albo w Narzędzia i dostęp na stronie agenta {{name}}.",
+      "repeat": "Może zmieniać tę prezentację bez pytania o zgodę.",
+      "rule": "Zmiana prezentacji Google",
+      "ruleNamed": "Zmiana prezentacji „{{title}}”",
+      "outcome": "Zawsze zatwierdzane w tej prezentacji",
+      "on": "{{name}} zmienia tę prezentację bez pytania",
+      "done": "{{name}} znów pyta przed zmianą tej prezentacji.",
+      "fileRuleOn": "Zawsze zatwierdzaj w tym pliku",
+      "fileRuleOff": "Ponownie proś o zgodę",
+      "fileRuleAccount": "Konto Arkuszy Google",
+      "fileRuleHint": "Dotyczy wszystkich agentów z prawem edycji, także obrazów i usuwania.",
+      "imageButton": "Zawsze zatwierdzaj obrazy",
+      "imageNote": "{{name}} może dodawać obrazy z internetu do tej prezentacji bez pytania. Usuwanie elementów nadal wymaga zgody.",
+      "imageRule": "Wstaw obrazy z internetu do prezentacji",
+      "imageOn": "{{name}} dodaje obrazy z internetu do tej prezentacji bez pytania"
+    },
+    "outcomeByRule": "Zawsze zatwierdzane w tym dokumencie",
+    "googleDoc": {
+      "tabs": {
+        "label": "Otwarte pliki",
+        "pending": "Masz oczekującą prośbę",
+        "close": "Zamknij {{title}}",
+        "see": "Zobacz zmiany",
+        "backToChat": "Wróć do rozmowy",
+        "openBeside": "Otwarte obok",
+        "openBesideDrop": "Nie odnoś się do tego pliku w tej wiadomości",
+        "openBesideOpen": "Otwórz obok {{title}}"
+      },
+      "passage": {
+        "title": "Edytuj fragment",
+        "paste": "Wklej tutaj skopiowany fragment",
+        "asking": "Jeśli przeglądarka zapyta o dostęp do skopiowanej treści, kliknij Zezwól. Możesz też wkleić fragment poniżej.",
+        "find": "Znajdź fragment",
+        "missing": "Nie znaleziono tego fragmentu w dokumencie. Skopiuj go ponownie lub wklej poniżej.",
+        "choose": "Wybierz fragment do edycji.",
+        "more": "Pokaż więcej wyników",
+        "agent": "Wybierz agenta",
+        "noEditor": "Żaden agent w tej rozmowie nie może edytować tego dokumentu."
+      },
+      "see": "Zobacz w dokumencie",
+      "undo": "Cofnij",
+      "expand": "Rozwiń",
+      "shrink": "Wróć obok rozmowy",
+      "label": "Dokument: {{title}}",
+      "account": "Przez konto {{account}}",
+      "live": "Na żywo · odczytano o {{time}}",
+      "reading": "Otwieranie dokumentu…",
+      "truncated": "Dokument jest długi: panel pokazuje początek. Reszta jest w Google Docs.",
+      "empty": "Dokument jest pusty.",
+      "state": {
+        "pending": "Czeka na twoją zgodę: zmieni się fragment zaznaczony na żółto.",
+        "applied": "Zmieniono: fragment na zielono napisał agent.",
+        "changed_since": "Zmieniono, a potem ktoś poprawił tekst agenta. Na zielono jest część, która się nie zmieniła.",
+        "undone": "Ta zmiana została cofnięta.",
+        "stale": "Ktoś zmienił ten fragment po wysłaniu prośby. Zatwierdzenie niczego nie zapisze: poproś agenta, żeby zaproponował to jeszcze raz.",
+        "not_written": "Nic nie zapisano: ktoś zmienił ten fragment, gdy prośba czekała.",
+        "open": "Dokument jest otwarty tutaj obok. To, co piszą w nim ludzie i agenci, pojawia się samo.",
+        "closed": "Tej zmiany nie wprowadzono."
+      },
+      "removed": "Usunięty tekst",
+      "toExcerpt": "Zobacz fragment",
+      "excerptChanged": "Nic nie zostało zapisane: ktoś zmienił ten fragment, gdy prośba czekała. Agent przeczyta go ponownie i zaproponuje jeszcze raz.",
+      "documentMoving": "Nic nie zostało zapisane: dokument ciągle się zmieniał, gdy agent próbował. Może zaproponować to ponownie.",
+      "kind": {
+        "document": "Dokument Google Docs",
+        "spreadsheets": "Arkusz Google Sheets",
+        "presentation": "Prezentacja Google Slides"
+      },
+      "openIn": {
+        "document": "Otwórz w Google Docs",
+        "spreadsheets": "Otwórz w Google Sheets",
+        "presentation": "Otwórz w Google Slides"
+      },
+      "editor": {
+        "frame": "Edytor Google: {{title}}",
+        "account": "Konto Google, które otwiera plik",
+        "accountN": "Konto Google {{n}}",
+        "reload": "Wczytaj edytor ponownie",
+        "help": "Google prosi o zalogowanie albo nic się nie otwiera? Wybierz tu inne konto albo zaloguj się w Google, a potem wczytaj ponownie.",
+        "signIn": "Zaloguj się w Google",
+        "signInHint": "Otwiera się w innej karcie. Po zalogowaniu wczytaj tu edytor ponownie.",
+        "pending": "Zmiana czeka na twoją zgodę.",
+        "applied": "Zatwierdzona zmiana jest w dokumencie.",
+        "backToEditor": "Wróć do edytora Google",
+        "text": "Pokaż tylko tekst",
+        "textHint": "Jeśli edytor Google się nie otwiera: tekst dokumentu odczytany przez DougBota.",
+        "seeChanges": "Zobacz zmiany",
+        "seeCard": "Zobacz kartę"
+      },
+      "round": {
+        "title": "Zmiany w „{{title}}”",
+        "lead": "Zatwierdź wszystko albo odrzuć tylko jedną: każda zmiana wchodzi osobno."
+      },
+      "changes": {
+        "title": "Zmiany",
+        "close": "Zamknij zmiany",
+        "loading": "Zbieram to, co zrobiono…",
+        "empty": "W tej rozmowie nikt jeszcze nie prosił o nic w tym dokumencie. Poproś agenta o zmianę, a pojawi się tutaj.",
+        "unread": "Nie można teraz odczytać dokumentu, więc niczego nie da się wycofać. Spróbuj ponownie za chwilę.",
+        "noWords": "Prośba bez wiadomości w tej rozmowie",
+        "did": {
+          "replace": "Zmieniono „{{was}}” na „{{now}}”",
+          "insert": "Dodano „{{now}}”",
+          "delete": "Usunięto „{{was}}”",
+          "format": "Zmieniono format „{{was}}”: {{style}}",
+          "restore": "Przywrócono format „{{was}}”",
+          "picture": "Wstawiono obraz „{{name}}”",
+          "pictureOut": "Usunięto obraz „{{name}}”"
+        },
+        "asks": {
+          "replace": "Zmienić „{{was}}” na „{{now}}”",
+          "insert": "Dodać „{{now}}”",
+          "delete": "Usunąć „{{was}}”",
+          "format": "Zmienić format „{{was}}”: {{style}}",
+          "restore": "Przywrócić format „{{was}}”",
+          "picture": "Wstaw obraz „{{name}}”",
+          "pictureOut": "Usuń obraz „{{name}}”"
+        },
+        "state": {
+          "waiting": "Czeka na zatwierdzenie",
+          "done": "Zrobione",
+          "redone": "Ponowiono",
+          "withdrawn": "Wycofane",
+          "changed": "Zmienione później",
+          "not_applied": "Nie zastosowano"
+        },
+        "why": {
+          "waiting": "Karta w rozmowie czeka na twoją decyzję.",
+          "withdrawn": "Fragment wrócił do postaci sprzed tego działania.",
+          "changed": "Ktoś później zmienił ten fragment. Wycofanie usunęłoby jego tekst, więc zostaje bez zmian.",
+          "not_applied": "Nic z tego nie zapisano w dokumencie."
+        },
+        "redo": "Ponów",
+        "note": "Co zmienić?",
+        "follow": "Zobacz nową zmianę",
+        "sent": "Wysłano prośbę",
+        "withdraw": "Wycofaj",
+        "withdrawAll": "Wycofaj wszystkie {{n}}",
+        "together": "To działanie styka się z innym z tej samej prośby. Można je wycofać tylko razem:",
+        "withdrawn": "Działanie wycofane. Reszta dokumentu została bez zmian.",
+        "withdrawnAll": "Wycofane działania: {{n}}. Reszta dokumentu została bez zmian.",
+        "notYours": "Wycofać może tylko osoba, która mogła zatwierdzić tę edycję."
+      },
+      "rule": {
+        "on": "{{name}} zmienia ten dokument bez pytania",
+        "off": "Pytaj ponownie",
+        "done": "{{name}} znów pyta przed zmianą tego dokumentu."
+      },
+      "link": {
+        "hint": "Śledź, co piszesz ty i agent, bez wychodzenia z rozmowy.",
+        "open": "Otwórz obok"
+      },
+      "slides": {
+        "see": "Zobacz w prezentacji",
+        "place": "Slajd {{n}}",
+        "notes": "notatki prelegenta",
+        "what": {
+          "slide_added": "nowy slajd",
+          "slide_removed": "usunięty slajd",
+          "slide_moved": "slajd przeniesiony",
+          "item_added": "nowy element",
+          "item_removed": "usunięty element",
+          "look": "zmiana wyglądu"
+        },
+        "empty": "W tej rozmowie nie poproszono jeszcze o nic w tej prezentacji. Poproś agenta o zmianę, a pojawi się tutaj.",
+        "noWayBack": "Tej zmiany nie można cofnąć stąd. Poprzedni stan jest w historii wersji Prezentacji Google."
+      },
+      "confirm": {
+        "title": "Cofnąć tę zmianę?",
+        "lead": "Tylko tekst agenta wróci do poprzedniej postaci. Reszta dokumentu zostaje bez zmian. Sprawdź, co się zmieni:",
+        "go": "Cofnij teraz",
+        "cancel": "Wróć",
+        "loading": "Sprawdzanie, co się zmieni…",
+        "done": "Zmiana cofnięta."
+      }
+    },
+    "preview": {
+      "before": "Przed",
+      "after": "Po",
+      "account": "Z kontem {{account}}",
+      "open": "Otwórz dokument",
+      "nothing": "(nic)",
+      "kind": {
+        "replace": "Zamień",
+        "insert": "Wstaw",
+        "delete": "Usuń",
+        "format": "Formatuj",
+        "restore": "Przywróć formatowanie",
+        "picture": "Wstaw obraz",
+        "pictureOut": "Usuń obraz"
+      },
+      "format": {
+        "bold": "pogrubienie",
+        "notBold": "bez pogrubienia",
+        "italic": "kursywa",
+        "notItalic": "bez kursywy",
+        "bullets": "lista punktowana",
+        "noBullets": "bez punktorów",
+        "HEADING_1": "Nagłówek 1",
+        "HEADING_2": "Nagłówek 2",
+        "HEADING_3": "Nagłówek 3",
+        "NORMAL_TEXT": "Zwykły tekst",
+        "START": "wyrównanie do lewej",
+        "CENTER": "wyśrodkowanie",
+        "END": "wyrównanie do prawej",
+        "JUSTIFIED": "wyjustowanie",
+        "spaceBefore": "odstęp przed: {{pt}} pt",
+        "spaceAfter": "odstęp po: {{pt}} pt",
+        "spaceBeforeStyle": "odstęp przed jak w stylu dokumentu",
+        "spaceAfterStyle": "odstęp po jak w stylu dokumentu"
       }
     }
   },
@@ -19378,6 +19597,10 @@
         "1": "Przeglądaj głosy, agentów i ich rozmowy",
         "2": "Generuj mowę i konfiguruj agentów głosowych",
         "ask": "Usunięcie agenta zawsze wymaga Twojej zgody"
+      },
+      "google_slides": {
+        "1": "Odczytywanie prezentacji i podgląd slajdów",
+        "2": "Tworzenie i zmienianie slajdów"
       }
     },
     "connectedList": "Połączone",
@@ -19566,7 +19789,8 @@
       "x": "Posty na Twoim koncie X: pisanie, czytanie wzmianek i wyszukiwanie.",
       "threads": "Posty i odpowiedzi na Twoim koncie Threads.",
       "tiktok": "Twój profil i filmy w TikToku oraz filmy wysłane do wersji roboczych.",
-      "elevenlabs": "Głosy, mowa i agenci głosowi, opłacani kredytami ElevenLabs."
+      "elevenlabs": "Głosy, mowa i agenci głosowi, opłacani kredytami ElevenLabs.",
+      "google_slides": "Prezentacje Google Slides: odczytywanie, tworzenie i zmienianie slajdów."
     },
     "needsApp": "Ten serwer nie ma jeszcze aplikacji {{name}}: osoba, która nim zarządza, rejestruje ją w {{name}} i ustawia zmienne (docs/social-apps-checklist.md)."
   },
@@ -20486,7 +20710,14 @@
       "get_post_status": "Pokaż stan przesyłania",
       "upload_draft": "Wyślij do wersji roboczych",
       "list_domains": "Pokaż domeny",
-      "redeploy": "Wdróż ponownie"
+      "redeploy": "Wdróż ponownie",
+      "docs_read": "Czytaj dokument Google",
+      "docs_view": "Zobacz strony Dokumentu Google",
+      "docs_edit": "Edytuj część dokumentu Google",
+      "docs_undo": "Cofnij zmianę w dokumencie Google",
+      "slides_read": "Odczyt prezentacji Google",
+      "slides_edit": "Edycja prezentacji Google",
+      "slides_undo": "Cofnięcie zmiany w prezentacji Google"
     }
   },
   "toolReview": {
@@ -21382,7 +21613,16 @@
       "headerAndKey": "Klucz API jest już wysyłany jako Authorization. Wyczyść klucz albo usuń ten nagłówek.",
       "headersTooMany": "Serwer przyjmuje najwyżej {{max}} nagłówków. Usuń jeden, aby dodać kolejny.",
       "headersWithSignIn": "Ten serwer wymaga logowania, a logowanie nie może jeszcze przenosić nagłówków. Usuń nagłówki, aby się zalogować, albo połącz go kluczem API.",
-      "headersUnreadable": "Nie udało się odczytać zapisanych nagłówków. Wpisz je ponownie albo usuń."
+      "headersUnreadable": "Nie udało się odczytać zapisanych nagłówków. Wpisz je ponownie albo usuń.",
+      "excerptChanged": "Ktoś zmienił ten fragment dokumentu po edycji. Nic nie zapisano.",
+      "documentMoving": "Dokument ciągle się teraz zmienia. Nic nie zapisano: spróbuj ponownie za chwilę.",
+      "goesTogether": "To działanie styka się z innym z tej samej prośby: można je wycofać tylko razem. Niczego nie zmieniono.",
+      "googleDocNoAccount": "Połącz konto Google Docs, żeby otwierać tu dokumenty.",
+      "googleDocNone": "Ta prośba nie ma dokumentu, który można tu otworzyć.",
+      "googleDocNoUndo": "Tej zmiany nie można stąd cofnąć.",
+      "googleDocNoEditor": "Żaden agent w tej rozmowie nie może edytować tego dokumentu.",
+      "googleDocNotYours": "Cofnąć tę zmianę mogą tylko osoby, które mogły ją zatwierdzić.",
+      "googleDocUndone": "Ta zmiana była już cofnięta."
     },
     "wiki": {
       "githubNoNotes": "Pod tym linkiem nie ma notatek Markdown.",
@@ -30164,7 +30404,9 @@
       "interrupted": "Przerwane przez restart serwera. Poproś ponownie, żeby kontynuować.",
       "step_limit": "Skończył mi się limit kroków przed zakończeniem.",
       "stuck": "Praca utknęła i została przerwana przed zakończeniem.",
-      "dev_bridge_posted": "Podsumowanie z {{tool}}: „{{title}}”."
+      "dev_bridge_posted": "Podsumowanie z {{tool}}: „{{title}}”.",
+      "approval_by_rule": "Zawsze zatwierdzane w tym dokumencie: {{title}}",
+      "approval_by_deck_rule": "Zawsze zatwierdzane w tej prezentacji: {{title}}"
     }
   },
   "contextMenu": {

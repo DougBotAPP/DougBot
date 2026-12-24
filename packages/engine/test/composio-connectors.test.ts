@@ -175,6 +175,7 @@ describe("the entries", () => {
         "google-calendar",
         "google-docs",
         "google-sheets",
+        "google-slides",
         "hubspot",
         "instagram",
         "intercom",
@@ -195,7 +196,11 @@ describe("the entries", () => {
       const way = p.composio;
       if (!way) continue;
       const prefix = `${way.prefix ?? way.toolkit.toUpperCase()}_`;
-      expect([p.id, way.actions.length >= 8 && way.actions.length <= 40]).toEqual([p.id, true]);
+      // Slides exposes six actions. Its batch update goes through the preview instead.
+      expect([p.id, way.actions.length >= (p.id === "google-slides" ? 6 : 8) && way.actions.length <= 40]).toEqual([
+        p.id,
+        true,
+      ]);
       for (const action of way.actions) {
         expect([action, action.startsWith(prefix)]).toEqual([action, true]);
         expect([action, action.startsWith("COMPOSIO_") || openEnded(action)]).toEqual([action, false]);
@@ -206,6 +211,11 @@ describe("the entries", () => {
       for (const drafted of way.drafts ?? []) expect(way.actions).toContain(drafted);
       expect(way.version).toMatch(/^\d{8}_\d{2}$/);
     }
+    // Slides change only through `slides_edit`, whose card shows each change (doug-0234): never the raw batch update.
+    const slides = mcpPreset("google-slides")?.composio;
+    if (!slides) throw new Error("no Google Slides");
+    expect(slides.actions).not.toContain("GOOGLESLIDES_PRESENTATIONS_BATCH_UPDATE");
+    expect(slides.actions.filter((a) => composioMcpTool(slides, tool(a)).destructiveHint === true)).toEqual([]);
     // GitHub never goes through Composio: its actions would bypass the agent's repository list.
     expect(ways.some((p) => p.composio?.toolkit === "github")).toBe(false);
     expect(composioToolName({ toolkit: "googledrive" }, "GOOGLEDRIVE_FIND_FILE")).toBe("find_file");
