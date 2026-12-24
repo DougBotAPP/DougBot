@@ -270,10 +270,10 @@ test("a CLI session's prompt sends it to the search it has, never to a directory
     const listed = presentTools([say, ...bigApp(), write], (t) => t.sensitive === true, groups);
     expect(listed.some((t) => t.name.endsWith("find_tools"))).toBe(true);
     const text = describeCapabilities(listed, [], false, { compact: true });
-    expect(text).toContain('- Slack: 51 tools (tool_search "Slack" lists them)');
+    expect(text).toContain("- Connected apps: Slack");
     expect(text).not.toContain("find_tools");
     expect(text).not.toContain("use_tool");
-    expect(text).toContain("1 Slack tools");
+    expect(text).toContain("apps' tools taking `why`");
   }
 });
 

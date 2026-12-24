@@ -101,12 +101,10 @@ const SEARCH_MAX = 10;
 const SEARCH_DEFAULT = 8;
 /** The best matches also carry their schema, so the next call needs no `tool_describe`. */
 const SCHEMA_WITH_BEST = 2;
-/** Most groups the search tool's description names; the rest are counted together. */
-const CATALOG_GROUPS_MAX = 40;
 
 /**
  * The group each tool of a run is listed under (`toolGroupLabel`: its connector, else its scope's group), kept beside
- * the tool where the bridge builds the run's list: the search tool's description counts the catalog by group.
+ * the tool where the bridge builds the run's list: a search for a group's name finds its tools.
  */
 const toolGroups = new WeakMap<BrainTool, string>();
 export const withToolGroup = (tool: BrainTool, group: string): BrainTool => {
@@ -153,31 +151,15 @@ export const listedByName = (name: string) =>
   DIRECT_TOOLS.has(name) || MAIL_DIRECT.test(name) || isSayNow(name) || isSetGoal(name);
 
 /**
- * What the run may call through `tool_call`, in the search tool's description: how many tools, by group (doug-0068
- * addendum 2026-12-05). The names are in "# What you can do" and found by the search; listing them here too cost up
- * to 14k characters of every session's tool list.
+ * The three discovery tools, the same words in every run. The search's counted the catalog by group until 2026-12-24:
+ * the tools come before everything a provider caches, and a connected app whose listing had not come changed the count
+ * and lost all of it. "# What you can do" names the groups and the apps.
  */
-function catalogLine(all: readonly BrainTool[], deferred: boolean, answering: boolean): string {
-  const behind = all.filter((t) => !isDirect(t, answering));
-  const more = deferred ? "Search by app name to check connected apps on demand." : "";
-  if (behind.length === 0) return more || "No other tools in this run.";
-  const counts = new Map<string, number>();
-  for (const t of behind) {
-    const group = toolGroups.get(t) ?? "Other";
-    counts.set(group, (counts.get(group) ?? 0) + 1);
-  }
-  const groups = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const shown = groups.slice(0, CATALOG_GROUPS_MAX).map(([g, n]) => `${g} ${n}`);
-  const rest = groups.slice(CATALOG_GROUPS_MAX).reduce((n, [, c]) => n + c, 0);
-  return `Catalog: ${behind.length} tools (${shown.join(", ")}${rest > 0 ? `, other ${rest}` : ""}).${more ? ` ${more}` : ""}`;
-}
-
-/** The three discovery tools, the search's description naming the run's catalog. */
-export function discoveryTools(all: readonly BrainTool[], deferred = false, answering = false): BrainTool[] {
+export function discoveryTools(): BrainTool[] {
   return [
     {
       name: CATALOG_SEARCH,
-      description: `Search by keyword or app. Returns ${SEARCH_DEFAULT} matches (max ${SEARCH_MAX}) with descriptions and top schemas. Call with tool_call. ${catalogLine(all, deferred, answering)}`,
+      description: `Search by keyword or app. Returns ${SEARCH_DEFAULT} matches (max ${SEARCH_MAX}) with descriptions and top schemas. Call with tool_call. Reaches everything "# What you can do" names, connected apps included.`,
       inputSchema: {
         type: "object",
         properties: {
@@ -216,11 +198,11 @@ export const bridgeExtras = (all: readonly BrainTool[]) => [...delegationTools(a
 /** What a CLI session's bridge lists: the direct tools the run has, then the discovery tools. */
 export function catalogList(all: readonly BrainTool[], deferred = false, answering = false): BrainTool[] {
   const direct = all.filter((t) => isDirect(t, answering));
-  if (answering) return [...direct, ...discoveryTools(all, deferred, true)];
+  if (answering) return [...direct, ...discoveryTools()];
   const delegation = bridgeExtras(all);
   return direct.length === all.length && !deferred
     ? [...all, ...delegation]
-    : [...direct, ...delegation, ...discoveryTools(all, deferred, answering)];
+    : [...direct, ...delegation, ...discoveryTools()];
 }
 
 /** What a word in a tool's name and in its description weighs. */

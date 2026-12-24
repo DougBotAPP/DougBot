@@ -296,6 +296,8 @@ export interface ToolListing {
   deferred?: boolean;
   /** A pending personal account binds this session to its requester before its tools arrive (ADR 0099). */
   personalOwnerId?: string;
+  /** The requester's own apps whose tools haven't come, by name: the prompt says the same as once they have. */
+  personalApps?: string[];
 }
 
 /** Supplies tools for a run. The gateway filters them by the agent's scopes. */

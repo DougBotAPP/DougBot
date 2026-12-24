@@ -892,11 +892,14 @@ export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
   "run_code",
   "create_artifact",
   "upload_file",
-  // How a routine delivers: behind ToolSearch, every new session of a routine (one every few firings, doug-0068
-  // addendum 2026-12-06) spent its first call finding `hand_off` before it could report. The tasks' two, the
-  // picture search and `request_approval` are named there again (addendum 2026-12-24): 57 of 2,670 runs used them, and
-  // every step of all of them read their schemas.
+  // How a routine delivers, and the tasks a CLI session lists directly (`DIRECT_TOOLS`): behind ToolSearch, every new
+  // session of a routine (one every few firings, doug-0068 addendum 2026-12-06) spent its first call finding
+  // `hand_off` before it could report, and a person who asked for a task waited two more steps, 3 s, for it (measured
+  // in production, addendum 2026-12-24 (2)). The picture search and `request_approval` are named there: 7 of 2,670
+  // runs used them, and every step of all of them read their schemas.
   "hand_off",
+  "create_issue",
+  "update_issue",
   "find_tools",
   "use_tool",
   PERMISSION_TOOL,

@@ -1081,6 +1081,8 @@ export async function accessMatrix(db: Database, actorId: string, orgId: string)
 export interface PendingConnector {
   label: string;
   reason: string;
+  /** Given to the agent and only its listing hasn't come (yet): nothing is missing from the agent's access. */
+  loading?: true;
 }
 
 /**
@@ -1134,6 +1136,7 @@ export async function pendingConnectors(
         label: c.label,
         reason:
           "connected and yours, but its tools didn't load just now: search for them again when you need them, and if they still don't come, say its server isn't answering (never that it needs a permission)",
+        loading: true,
       });
     } else if (!reached) {
       out.push({
