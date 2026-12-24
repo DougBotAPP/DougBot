@@ -376,6 +376,7 @@ const READS = new Set([
   "whatsapp_conversations",
   "whatsapp_read",
   "whatsapp_search",
+  "whatsapp_ad_leads",
   "whatsapp_group_info",
   "history_search",
   "history_read",

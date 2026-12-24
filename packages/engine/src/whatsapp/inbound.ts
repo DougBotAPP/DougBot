@@ -312,6 +312,9 @@ export async function whatsappChatFor(
   return kept.id;
 }
 
+/** The ad a contact came from: only on what they wrote themselves, one to one, never on what the number sends. */
+const adOriginOf = (message: WhatsAppMessage) => (message.fromMe || message.group ? null : (message.adOrigin ?? null));
+
 /**
  * One message into its conversation: the chat is made on its first message, an event told twice changes nothing.
  * Returns the chat's id, whether the message was new, and whether `personSent` already updated the chat's human
@@ -346,6 +349,7 @@ export async function storeWhatsAppMessage(
       media: message.media,
       raw: message.raw,
       mentions: message.mentions?.length ? [...new Set(message.mentions.map(bareJid).filter(Boolean))] : null,
+      adOrigin: adOriginOf(message),
       status: message.fromMe ? "sent" : "received",
       sentByUserId: by.userId ?? null,
       sentByAgentId: by.agentId ?? null,
@@ -443,6 +447,7 @@ export async function storeWhatsAppHistory(
             media: message.media,
             raw: message.raw,
             mentions: message.mentions?.length ? [...new Set(message.mentions.map(bareJid).filter(Boolean))] : null,
+            adOrigin: adOriginOf(message),
             status: message.status,
             at: message.at,
           })),
@@ -710,6 +715,7 @@ async function apply(
       // Keep these messages available to people, but never start routines, link accounts or wake any responder.
       if (stored.ignored) return { chatId: stored.chatId, scope: messageScope };
       if (!event.message.fromMe && stored.messageId) {
+        const adOrigin = adOriginOf(event.message);
         await fireRoutineEvent(
           { db },
           account.orgId,
@@ -721,6 +727,7 @@ async function apply(
             chatId: stored.chatId,
             messageId: stored.messageId,
             group: event.message.group,
+            ...(adOrigin ? { adOrigin } : {}),
           },
           {
             dedupeKey: `whatsapp.message_received:${stored.messageId}`,

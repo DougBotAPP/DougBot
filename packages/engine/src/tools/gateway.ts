@@ -608,6 +608,7 @@ export const FIELD_ALIASES: Readonly<Record<string, Record<string, string>>> = {
   },
   whatsapp_conversations: { account: "number", query: "who" },
   whatsapp_search: { account: "number", q: "query" },
+  whatsapp_ad_leads: { conversation_id: "conversation", chat_id: "conversation", account: "number" },
   whatsapp_send: { conversation_id: "conversation", chat_id: "conversation" },
   find_agent: { need: "query" },
   comment_issue: { body: "text", comment: "text" },
