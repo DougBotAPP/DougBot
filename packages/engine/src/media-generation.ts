@@ -1499,11 +1499,15 @@ export function createMediaGenerationToolSource(deps: MediaDeps): ToolSource {
       if (listing && cold && (unrelated || (prompt && entry.pending))) {
         if (listing.exactSearch) listing.exactSearch.deferred = true;
         else listing.deferred = true;
-        return plan;
+        if (!prompt) return plan;
       }
-      const read = mediaCatalog(deps.zimMedia, deps.db).catch(() => null);
-      const catalog = prompt && cold ? await Promise.race([read, Bun.sleep(PROMPT_LIST_GRACE_MS)]) : await read;
-      if (prompt && !catalog) listing.deferred = true;
+      // A catalog read while the service is slow keeps the prompt's two tools where they were: without them the
+      // agent's text changes, and the provider's cache of it is lost. A call reads the prices again.
+      const last = prompt && cold ? (entry.value ?? (await keptCatalog(deps.db).catch(() => null))) : null;
+      const read = entry.pending && prompt ? null : mediaCatalog(deps.zimMedia, deps.db).catch(() => null);
+      const catalog =
+        (prompt && cold ? await Promise.race([read, Bun.sleep(PROMPT_LIST_GRACE_MS)]) : await read) ?? last;
+      if (prompt && cold && (!catalog || catalog === last)) listing.deferred = true;
       const models = catalog?.models;
       if (!models?.length) return plan;
       const limits = { askAbove: agent.mediaAskAbove ?? null, monthly: agent.mediaMonthlyCredits };

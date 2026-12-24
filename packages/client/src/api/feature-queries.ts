@@ -8,7 +8,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { approvalCardItems, approvalCardSettled, approvalSettled } from "../lib/approval-card";
 import { approvalDrafts, pendingDraftEdits } from "../lib/approval-draft";
 import { type ComputerBatch, newerSetup } from "../lib/computer";
 import {
@@ -21,6 +22,7 @@ import {
 } from "../lib/devices";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
 import { GIF_PAGE } from "../lib/media";
+import { calmChat } from "../lib/simple-mode";
 import { playSound } from "../lib/sounds";
 import type { WikiAccess } from "../lib/wiki";
 import { useApiMutation, useApiQuery } from "./api-hooks";
@@ -63,8 +65,10 @@ import type {
   MachineTool,
   MailAccountUpdate,
   MailImapInput,
+  Message,
   MoveAgentsInput,
   OrgChannelLeadMode,
+  OrgSummary,
   PersonalTokenInput,
   RightHandApprovals,
   RightHandApprovalsInput,
@@ -103,6 +107,77 @@ export const useApproval = (orgId: string, approvalId: string, enabled = true) =
  */
 export const useCardApprovals = (orgId: string, messageId: string, enabled = true) =>
   useApiQuery(cardApprovalsKey(orgId, messageId), (api) => api.approvals.list(orgId, { messageId }), { enabled });
+
+/** An approval's message the conversation doesn't draw. `reading`: its requests are still on their way. */
+export interface HiddenApproval {
+  approvalId: string;
+  reading: boolean;
+}
+
+/** Stable, so `useQueries` keeps the same list while nothing in it changed. */
+const readsOf = <T>(results: { data?: T; isPending: boolean }[]) =>
+  results.map((r) => ({ data: r.data, isPending: r.isPending }));
+
+/**
+ * The approval messages a calm conversation leaves out, by message id (docs/adr/doug-0046, addendum 2026-12-24): those
+ * whose every request is settled (`approvalCardSettled`), and those not read yet, whose row would be a name with nothing
+ * under it. With "Mostrar o que os agentes fizeram em cada resposta" on, none. The same map while nothing in it changes.
+ */
+export function useHiddenApprovals(
+  orgId: string,
+  org: Pick<OrgSummary, "showActivity"> | null | undefined,
+  messages: readonly Pick<Message, "id" | "meta">[],
+): ReadonlyMap<string, HiddenApproval> {
+  const api = useApi();
+  const calm = calmChat(org);
+  const approvals = useApprovals(orgId);
+  const cards = useMemo(
+    () =>
+      calm
+        ? messages.flatMap((m) =>
+            typeof m.meta?.approvalId === "string" ? [{ messageId: m.id, approvalId: m.meta.approvalId }] : [],
+          )
+        : [],
+    [calm, messages],
+  );
+  const listed = useMemo(() => new Map((approvals.data ?? []).map((a) => [a.id, a])), [approvals.data]);
+  // Older than the list reaches: its first request by id (a page of messages brings it), then, only when that one is
+  // settled, the others on its card. The same reads its card makes (`useApproval`, `useCardApprovals`).
+  const older = cards.filter((c) => !listed.has(c.approvalId));
+  const firsts = useQueries({
+    queries: older.map((c) => ({
+      queryKey: keys.approval(orgId, c.approvalId),
+      queryFn: () => api.approvals.get(orgId, c.approvalId),
+      enabled: !approvals.isPending,
+    })),
+    combine: readsOf<Approval>,
+  });
+  const rests = useQueries({
+    queries: older.map((c, i) => {
+      const first = firsts[i]?.data;
+      return {
+        queryKey: cardApprovalsKey(orgId, c.messageId),
+        queryFn: () => api.approvals.list(orgId, { messageId: c.messageId }),
+        enabled: !approvals.isPending && first !== undefined && approvalSettled(first),
+      };
+    }),
+    combine: readsOf<Approval[]>,
+  });
+  const olderAt = new Map(older.map((c, i) => [c.messageId, i]));
+  const found = cards.flatMap(({ messageId, approvalId }) => {
+    const at = olderAt.get(messageId);
+    const read = at === undefined ? undefined : firsts[at];
+    const rest = at === undefined ? undefined : rests[at];
+    const first = listed.get(approvalId) ?? read?.data;
+    if (!first) return [{ messageId, approvalId, reading: read?.isPending ?? false }];
+    const items = approvalCardItems([...(approvals.data ?? []), ...(rest?.data ?? [])], messageId, first);
+    if (!approvalCardSettled(items)) return [];
+    return [{ messageId, approvalId, reading: rest?.isPending ?? false }];
+  });
+  const key = JSON.stringify(found);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is what `found` holds
+  return useMemo(() => new Map(found.map(({ messageId, ...hidden }) => [messageId, hidden])), [key]);
+}
 
 /** Puts a fresh approval in the caches (decision responses, WebSocket events). */
 export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: string, approval: Approval) {

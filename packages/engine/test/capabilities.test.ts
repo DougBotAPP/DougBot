@@ -79,19 +79,51 @@ test("a CLI session's text: the same rules in fewer words, only the tools behind
   expect(compact).not.toContain("web_search");
   expect(compact).not.toContain("Conversation");
   expect(compact).toContain("- Files (Drive): file_artifacts, share_artifact");
-  expect(compact).toContain('- Asana: 13 tools (tool_search "Asana" lists them)');
+  expect(compact).toContain("- Connected apps: Asana");
+  expect(compact).not.toContain("asana_tool_");
   // Each rule of the long text is still said.
   for (const rule of [
     "list_routines + update_routine",
     "never say it can't",
     "list_artifacts + share_artifact",
     "Download PDF",
-    "Need a person's approval (you ask, someone approves in the chat): github_merge_pr.",
+    "Need a person's approval (you ask, someone approves in the chat): github_merge_pr, apps' tools taking `why`.",
     "write there what you found and why",
     "suggest who can",
   ])
     expect(compact).toContain(rule);
   expect(compact).not.toContain("## Your means");
+});
+
+test("a CLI session's text is the same whether its apps' servers answered in time or not", () => {
+  const own = { name: "web_search", description: "Search the web.", scope: "" };
+  const app = (id: string, label: string, count: number, sensitive = false) =>
+    Array.from({ length: count }, (_, i) => ({
+      name: `${id}_tool_${i}`,
+      description: `A ${label} tool.`,
+      scope: `custom:${id}:read`,
+      connectionId: id,
+      connectorLabel: label,
+      sensitive,
+    }));
+  const waiting = (label: string) => ({ label, reason: "its tools didn't load just now", loading: true as const });
+  const missing = { label: "Sentry", reason: "not enabled for you" };
+  const apps = { slack: app("slack", "Slack", 3, true), asana: app("asana", "Asana", 40), mine: app("m", "My CRM", 2) };
+  for (const answering of [false, true]) {
+    const say = (tools: Parameters<typeof describeCapabilities>[0], loading: string[], personalApps: string[] = []) =>
+      describeCapabilities([own, ...tools], [...loading.map(waiting), missing], false, {
+        compact: true,
+        answering,
+        personalApps,
+      });
+    const all = say([...apps.slack, ...apps.asana, ...apps.mine], []);
+    expect(all).toContain(": Asana, My CRM, Slack");
+    expect(all).toContain("Sentry: not enabled for you");
+    expect(say([...apps.asana, ...apps.mine], ["Slack"])).toBe(all);
+    expect(say([], ["Asana", "Slack"], ["My CRM"])).toBe(all);
+    // A server that lists other tools today, or one more, changes nothing either.
+    expect(say([...apps.asana.slice(5), ...apps.mine, ...apps.slack.slice(1)], [])).toBe(all);
+  }
 });
 
 test("## Your means comes last, after what needs a person and the connectors not usable yet", () => {

@@ -52,6 +52,7 @@ import {
   cliMcpOf,
   type DelegatedFrame,
   type DelegatedTurn,
+  EVERYDAY_BUILTIN_TOOLS,
   fallbackModelFor,
   neutralizeCliInput,
   neutralizeFileMentions,
@@ -1079,7 +1080,7 @@ test.if(posix)("a short answer reuses the work launch and an action resumes with
   expect(a).toContain("--system-prompt");
   expect(a).toContain("--disable-slash-commands");
   expect(b?.slice(-2)).toEqual(["--resume", SESSION(1)]);
-  expect(b?.join(" ")).toContain(`--tools ${BRAIN_BUILTIN_TOOLS.join(",")} `);
+  expect(b?.join(" ")).toContain(`--tools ${EVERYDAY_BUILTIN_TOOLS.join(",")} `);
   expect(b).toContain("--permission-prompt-tool");
   expect(b).not.toContain("--system-prompt");
 });
@@ -1113,7 +1114,7 @@ test.if(posix)(
     const task = await turn(3, "Edit the file", { session: { id: SESSION(1), resume: true }, permissions });
     expect(task.final.type).toBe("done");
     const workSpawn = spawns().find(
-      (s) => s.args.includes(`--tools`) && s.args.includes(BRAIN_BUILTIN_TOOLS.join(",")),
+      (s) => s.args.includes(`--tools`) && s.args.includes(EVERYDAY_BUILTIN_TOOLS.join(",")),
     );
     expect(workSpawn?.args.slice(-2)).toEqual(["--resume", spareSid ?? ""]);
     // Auto-replenish already prepared the next hot spare after turn 1; reclaim evicts it before any live session.
@@ -1123,6 +1124,19 @@ test.if(posix)(
     expect(await m.warmSpare({ agent: AGENT, folder }, { mode: "work", readAnswer: true })).toBe("started");
   },
 );
+
+test.if(posix)("only a turn that programs gets Claude Code's helper agents and file searches", async () => {
+  const { spawns, turn } = setup();
+  const permissions = { mode: "work", branchPrefix: "agentes/dev/" } as const;
+  const requests: Partial<BrainTurnRequest>[] = [{}, { idleTier: "default" }, { idleTier: "coding" }];
+  for (const [i, request] of requests.entries()) {
+    const r = await turn(i + 1, "work", { session: { id: SESSION(i + 1), resume: false }, permissions, ...request });
+    expect(r.final.type).toBe("done");
+  }
+  const tools = spawns().map(({ args }) => args[args.indexOf("--tools") + 1]);
+  const everyday = "Bash,Read,Edit,Write,ToolSearch,TodoWrite,Skill";
+  expect(tools).toEqual([everyday, everyday, BRAIN_BUILTIN_TOOLS.join(",")]);
+});
 
 test.if(posix)("the work hint cannot change chat, plan or a native skill's tool set", async () => {
   const { spawns, turn } = setup();
@@ -1143,7 +1157,7 @@ test.if(posix)("the work hint cannot change chat, plan or a native skill's tool 
     expect(r.final.type).toBe("done");
   }
   const tools = spawns().map(({ args }) => args[args.indexOf("--tools") + 1]);
-  expect(tools).toEqual(["ToolSearch", "Bash,Read,Glob,Grep,ToolSearch", BRAIN_BUILTIN_TOOLS.join(",")]);
+  expect(tools).toEqual(["ToolSearch", "Bash,Read,Glob,Grep,ToolSearch", EVERYDAY_BUILTIN_TOOLS.join(",")]);
 });
 
 test.if(posix)(
@@ -4112,7 +4126,7 @@ test.if(posix)(
     expect(r.final).toMatchObject({ type: "done" });
     const spawn = s.spawns()[0] as { args: string[]; pluginDirs?: string[] } | undefined;
     const tools = spawn?.args[spawn.args.indexOf("--tools") + 1]?.split(",") ?? [];
-    expect(tools).toEqual([...BRAIN_BUILTIN_TOOLS]);
+    expect(tools).toEqual([...EVERYDAY_BUILTIN_TOOLS]);
     expect(tools.filter((t) => t === "Skill")).toHaveLength(1);
     expect(spawn?.args).toContain("--plugin-dir");
     expect(spawn?.args).not.toContain("--disable-slash-commands");

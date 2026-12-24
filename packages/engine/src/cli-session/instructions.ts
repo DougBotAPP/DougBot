@@ -32,7 +32,6 @@ export const instructionsTool = (): BrainTool => ({
     },
     required: ["new_text"],
   },
-  upFront: true,
 });
 
 /** The instructions with one edit, or why it can't be made. */

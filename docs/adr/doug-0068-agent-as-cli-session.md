@@ -680,3 +680,72 @@ Read call by call against another agent product on the same plan and the same ta
 wrote a document that repeated its reply and uploaded its working script: about a third of the tokens it wrote, and the
 seconds they take. It now attaches what the person asked for or needs to have as a file; an answer that fits in the
 reply goes there alone, and working files stay on the computer. A file that was asked for is delivered as before.
+
+## Addendum 2026-12-24: say it once
+
+Read message by message on a real plan, and in what production sent, these still wrote tokens the session, or the
+provider's cache, already had:
+
+- **A quick question's short text, then work.** A session opened on the short prompt of a quick answer took the work
+  that followed by reading the whole difference uncached. `CliSessionDelivered.shortText` marks it, and the first turn
+  with the full text starts a new session with a handoff (`outgrown` in `brains/select.ts`).
+- **A short text while the full one is warm.** The full text costs a tenth when the provider still holds it, so the
+  short one saves nothing and is thrown away at the next piece of work. A quick question reads the short text only when
+  no session of the agent read the full one in the last 55 minutes and this conversation has none (`fullTextAtHand`).
+- **The agent's memory in the system text.** It changes as the agent learns, and each change made every new session
+  write the whole system text again. It opens the conversation instead (`opensConversation`), in an order that doesn't
+  follow each item's use (`essentialMemory`).
+- **"# This turn" repeating itself.** Who the person is, how they want replies, where the conversation is and how to
+  check facts went with every message, and so did the memory lines already given. A block marked `ContextBlock.standing`
+  is said once and again when its words change, and the turn's first line names what is unchanged; a memory line is given
+  once per version (`cli-session/said.ts`, kept in `CliSessionDelivered.said`). A compaction or a failed turn makes them
+  be said again, and a brain that doesn't report its compactions is always told everything. A line for one turn is
+  never standing.
+
+- **The whole memory for one new line.** Each thing the agent learned sent the full essential memory, some 8,000
+  characters, into every open conversation; in two weeks of production one turn in five carried a context update, half
+  of them about that size or more. The session now keeps which items it holds (`cli-session/held-memory.ts`,
+  `CliSessionDelivered.memory`) and is told the new lines, the ones whose words changed and the ones no longer true.
+  What it saved itself in the conversation (its receipts) isn't told back.
+- **A thread that goes on with the channel's session.** The thread's binding started with nothing delivered, so the
+  resumed session read the whole context again, in a system text that could differ from the one the provider held.
+  `bindSession` carries `delivered`, and `keepDelivered` writes it on every conversation bound to the session.
+- **Tools almost nobody uses, read on every step.** Counted over 2,670 runs of two weeks in production: Claude Code's
+  helper agents ran in 3 and its file searches in 16, for 4,400 tokens of every call. An agent that doesn't program
+  starts without them (`EVERYDAY_BUILTIN_TOOLS` in `apps/server/runner/brain.ts`); a programmer's turn, one held open
+  for code or one in a checkout keeps the full set. Of ours, `create_issue`, `update_issue`, `image_search`,
+  `request_approval`, `finish_stage`, `edit_instructions`, `send_message` and `await_event` are named and read when
+  needed (`ALWAYS_LOADED`, `upFront`). What an agent has to think of by itself stays in full: memory, skills,
+  teammates, questions to the person, reactions.
+
+Also: `run_code`'s description names the conversation's session as `$DOUGBOT_SESSION` and the server fills it in as
+the code runs, so no turn has to say what it stands for (this replaces the `<session-uuid>` of 2026-12-23); and the
+video guide is no longer called for by the word "short".
+
+Measured on a real Claude plan with Opus 5.6 against OpenBot, runs of both interleaved, both with a warm cache, means
+(cost at the API's prices; effective tokens: input, output, a tenth of cache reads, 1.25 of cache writes):
+
+| Task | Runs of each | DougBot | OpenBot |
+|---|---|---|---|
+| Nine short messages over the same files | 6 | 30 s, US$ 0.185, 42.7k | 40 s, US$ 0.211, 57.9k |
+| Memory across conversations | 4 | 45 s, US$ 0.283, 63.8k | 64 s, US$ 0.328, 91.5k |
+| A long task | 3 | 157 s (median 107), US$ 0.425, 47.1k | 194 s (median 171), US$ 0.451, 56.4k |
+| Eighteen defects in a code folder | 8 | 50 s, US$ 0.264, 33.4k | 51 s, US$ 0.269, 37.0k |
+
+Both got every check right in all of them, so the last one is a tie: it is the model's own work, three calls on each
+side. The nine messages cost US$ 0.257 before this addendum.
+
+## Addendum 2026-12-24 (2): the agent's text never depends on which apps answered
+
+After that addendum reached production, a conversation cost there what it cost before. "# What you can do" wrote each
+connected app's tools as its server had listed them by then: names, counts, or "its tools didn't load just now". A
+listing goes cold after an hour, a deploy forgets all of them, and a prompt waits 40 ms for one. So the first
+conversation wrote one text and the next another, and the provider wrote the agent's 31,000 tokens again. In two weeks
+208 of the 1,028 conversations started while the cache was warm had that section changed.
+
+- A CLI session's text names the connected apps the agent may use and nothing of their listings (`appsLine` in
+  `capabilities.ts`); `tool_search` already waits for the app it names and says when its server doesn't answer.
+- `tool_search`'s description says the same in every run: it counted the catalog by group, and the tools come before
+  everything else the provider caches.
+- The media tools stay in the text from the last catalog kept while the service is slow; a call still reads the prices again.
+- `create_issue` and `update_issue` are loaded from the start again: named only, each task took two more steps, 3 s.

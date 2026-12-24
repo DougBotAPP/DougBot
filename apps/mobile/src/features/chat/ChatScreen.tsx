@@ -38,6 +38,7 @@ import {
   useDmReads,
   useDms,
   useHeldPlaces,
+  useHiddenApprovals,
   useJoinChannel,
   useMarkChannelRead,
   useMarkThreadRead,
@@ -928,6 +929,8 @@ function Chat({
   // second while it works, touch only the live rows after them.
   const [seek, setSeek] = useState<string | null>(focusId);
   const [flashId, setFlashId] = useState<string | null>(null);
+  // Approvals with nothing left to see or do leave the conversation (doug-0046, addendum 2026-12-24).
+  const hiddenApprovals = useHiddenApprovals(orgId, org, list);
   const originalRows = useMemo<Row[]>(() => {
     const withRelays = (rows: Row[]): Row[] =>
       relays.relays.size === 0 && relays.standIns.size === 0
@@ -978,15 +981,34 @@ function Chat({
           : [];
       return withRelays([
         ...head,
-        ...buildRows(replies, (m) => superseded.has(m.id) || folded(m) || silentWorkAnchor(org, m)),
+        ...buildRows(
+          replies,
+          (m) => superseded.has(m.id) || folded(m) || silentWorkAnchor(org, m) || hiddenApprovals.has(m.id),
+        ),
       ]);
     }
     // A thread's replies live in the thread; the channel shows its link. A background work's own anchor with nothing
-    // left to say (`silentWorkAnchor`) is not a row, unless its thread's link hangs from it.
+    // left to say (`silentWorkAnchor`) or a settled approval is not a row, unless its thread's link hangs from it.
     const hidden = (m: Message) =>
-      superseded.has(m.id) || Boolean(m.threadId) || folded(m) || (silentWorkAnchor(org, m) && !linkThreads.has(m.id));
+      superseded.has(m.id) ||
+      Boolean(m.threadId) ||
+      folded(m) ||
+      ((silentWorkAnchor(org, m) || hiddenApprovals.has(m.id)) && !linkThreads.has(m.id));
     return withRelays(buildRows(list, hidden));
-  }, [isThread, threadId, list, thread.data, channel?.name, dm, superseded, relays, t, org, linkThreads]);
+  }, [
+    isThread,
+    threadId,
+    list,
+    thread.data,
+    channel?.name,
+    dm,
+    superseded,
+    relays,
+    t,
+    org,
+    linkThreads,
+    hiddenApprovals,
+  ]);
   const messageRows = useRewriteRows(originalRows, seek ?? flashId ?? focusId);
   // Replies being written here, where their messages will land (docs/adr/doug-0054-rich-answers.md). Their runs are
   // kept (`draftedRuns`): the message that ends one takes its place without rising in, nothing moves.
@@ -2329,6 +2351,15 @@ function Chat({
       setFlashId(seek);
       return;
     }
+    // An approval that left the conversation (`useHiddenApprovals`) opens on its own sheet.
+    const left = hiddenApprovals.get(seek);
+    if (left?.reading) return;
+    if (left) {
+      setSeek(null);
+      seekPressed.current = false;
+      router.push(`/approval/${left.approvalId}`);
+      return;
+    }
     // A page that failed before this search is asked for again (the search is an explicit ask); one that fails while
     // it looks ends it.
     const pageFailed = olderFailed && seekPages.current > 0;
@@ -2349,6 +2380,7 @@ function Chat({
     seekReady,
     seekRefreshing,
     shownRows,
+    hiddenApprovals,
     isThread,
     olderDone,
     olderFailed,
