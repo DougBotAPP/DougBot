@@ -38,6 +38,8 @@ export interface SettingsFacts {
   keys?: boolean;
   /** The workspace pays per use: its spend and default budget show. */
   usesApi?: boolean;
+  /** The server lets who configures the workspace turn Gestão off. */
+  projectManagement?: boolean;
   houseAi?: boolean;
   fixedIp?: boolean;
   /** The installation's owner, who has Jev's key. */
@@ -129,6 +131,12 @@ export const SETTINGS = {
     when: team,
   },
   tools: { section: "general", anchor: "sec-workspace-tools", title: (t) => t("settingsFinder.tools") },
+  projectManagement: {
+    section: "general",
+    anchor: "sec-project-management",
+    title: (t) => t("projectManagement.title"),
+    when: (w) => configures(w) && w.facts.projectManagement === true,
+  },
   teamMemory: { section: "general", anchor: "sec-team-memory", title: (t) => t("teamMemory.title") },
   separateOperation: {
     section: "general",

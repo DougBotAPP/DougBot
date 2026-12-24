@@ -40,6 +40,7 @@ const EVERYTHING: SettingsFacts = {
   houseAi: true,
   fixedIp: true,
   jev: true,
+  projectManagement: true,
 };
 function withEverything(state: State): ApiClient {
   state.telemetry = { enabled: true, envOff: false, report: { install: "docker" } } as unknown as ServerTelemetry;
@@ -268,6 +269,12 @@ describe("the field", () => {
     await type("gasto");
     expect(found()).toContainEqual(["IA e plano", "Ajustes"]);
     expect(found()).toContainEqual(["Tetos de uso", "IA e plano › IA e uso"]);
+  });
+
+  test("the switch that turns Gestão off is found by what it takes away", async () => {
+    await go();
+    await type("agência");
+    expect(found()).toContainEqual(["Gestão de projetos", "Geral › Empresa"]);
   });
 
   test("the technical sections are found without Modo técnico, and open under Geral", async () => {

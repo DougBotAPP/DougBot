@@ -6,6 +6,7 @@ import {
   useHouseAi,
   useJevKey,
   useServerTelemetry,
+  useSettings,
   useWorkspaceUsesApi,
 } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
@@ -141,8 +142,9 @@ function Facts({ onFacts }: { onFacts: (facts: SettingsFacts) => void }) {
   const houseAi = Boolean(useHouseAi(org.id).data?.available);
   const fixedIp = Boolean(useFixedIp(org.id).data?.available);
   const jev = Boolean(useJevKey().data);
+  const projectManagement = useSettings(org.id).data?.projectManagement !== undefined;
   useEffect(() => {
-    onFacts({ telemetry, keys, usesApi, houseAi, fixedIp, jev });
-  }, [onFacts, telemetry, keys, usesApi, houseAi, fixedIp, jev]);
+    onFacts({ telemetry, keys, usesApi, houseAi, fixedIp, jev, projectManagement });
+  }, [onFacts, telemetry, keys, usesApi, houseAi, fixedIp, jev, projectManagement]);
   return null;
 }

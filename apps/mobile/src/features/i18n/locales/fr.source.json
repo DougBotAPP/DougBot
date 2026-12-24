@@ -9,6 +9,36 @@
         "one": "Your task is coming up",
         "other": "Your tasks are coming up"
       }
+    },
+    "files.notKept": {
+      "value": "Couldn't save it straight to the phone"
+    },
+    "files.notKeptSub": {
+      "value": "Choose where to keep the file."
+    },
+    "files.downloadProblem.signIn": {
+      "value": "You no longer have access to it. Sign in again or ask for access."
+    },
+    "files.downloadProblem.gone": {
+      "value": "The file is no longer on the server."
+    },
+    "files.downloadProblem.server": {
+      "value": "The server couldn't send it. Try again in a moment."
+    },
+    "files.downloadProblem.slow": {
+      "value": "The server took too long to answer. Try again."
+    },
+    "files.downloadProblem.offline": {
+      "value": "The connection dropped. Check the internet and try again."
+    },
+    "files.downloadProblem.space": {
+      "value": "The phone is out of space."
+    },
+    "files.downloadProblem.sheetOpen": {
+      "value": "The phone is still sharing another file. Close it and try again."
+    },
+    "files.downloadProblem.unknown": {
+      "value": "The phone answered: {{detail}}"
     }
   }
 }

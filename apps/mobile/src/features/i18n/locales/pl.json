@@ -1632,6 +1632,18 @@
     "downloaded": "Plik zapisany",
     "downloadedAndroid": "Zapisano w Pobranych",
     "downloadFailed": "Nie udało się pobrać pliku.",
+    "notKept": "Nie udało się zapisać bezpośrednio na telefonie",
+    "notKeptSub": "Wybierz, gdzie zachować plik.",
+    "downloadProblem": {
+      "signIn": "Nie masz już do niego dostępu. Zaloguj się ponownie lub poproś o dostęp.",
+      "gone": "Pliku nie ma już na serwerze.",
+      "server": "Serwer nie mógł go wysłać. Spróbuj za chwilę.",
+      "slow": "Serwer odpowiadał zbyt długo. Spróbuj ponownie.",
+      "offline": "Połączenie zostało przerwane. Sprawdź internet i spróbuj ponownie.",
+      "space": "W telefonie brakuje miejsca.",
+      "sheetOpen": "Telefon nadal udostępnia inny plik. Zamknij go i spróbuj ponownie.",
+      "unknown": "Telefon odpowiedział: {{detail}}"
+    },
     "pageOf": "Strona {{index}} z {{count}}",
     "savePhotos": "Zapisz w Zdjęciach",
     "drive": "Zobacz w Plikach",

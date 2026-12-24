@@ -1538,6 +1538,18 @@
     "downloaded": "File salvato",
     "downloadedAndroid": "Salvato in Download",
     "downloadFailed": "Impossibile scaricare il file.",
+    "notKept": "Impossibile salvarlo direttamente sul telefono",
+    "notKeptSub": "Scegli dove conservare il file.",
+    "downloadProblem": {
+      "signIn": "Non hai più accesso. Accedi di nuovo o chiedi l’accesso.",
+      "gone": "Il file non è più sul server.",
+      "server": "Il server non è riuscito a inviarlo. Riprova tra un momento.",
+      "slow": "Il server ha impiegato troppo a rispondere. Riprova.",
+      "offline": "La connessione si è interrotta. Controlla internet e riprova.",
+      "space": "Il telefono ha esaurito lo spazio.",
+      "sheetOpen": "Il telefono sta ancora condividendo un altro file. Chiudilo e riprova.",
+      "unknown": "Il telefono ha risposto: {{detail}}"
+    },
     "pageOf": "Pagina {{index}} di {{count}}",
     "savePhotos": "Salva in Foto",
     "drive": "Vedi in File",
