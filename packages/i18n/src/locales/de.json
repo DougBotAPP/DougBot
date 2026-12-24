@@ -6051,7 +6051,11 @@
     "htmlNote": "Die Seite läuft isoliert, ohne Zugriff auf dein Konto.",
     "htmlFailed": "Die Seite ließ sich in diesem Browser nicht öffnen. Lade sie herunter, um sie anderswo zu öffnen.",
     "htmlError": "Auf der Seite ist ein Fehler aufgetreten: {{message}}",
-    "markdownSource": "Markdown-Text"
+    "markdownSource": "Markdown-Text",
+    "compareImages": "Vergleichen",
+    "imageVersion": "Version Nr. {{version}}",
+    "compareWith": "Vergleichen mit",
+    "selectedVersion": "Ausgewählte Version"
   },
   "outage": {
     "region": "Offline-Computer",

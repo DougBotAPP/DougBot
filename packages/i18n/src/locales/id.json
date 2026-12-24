@@ -5843,7 +5843,11 @@
     "htmlNote": "Halaman ini berjalan terisolasi, tanpa akses ke akunmu.",
     "htmlFailed": "Halaman tidak terbuka di browser ini. Unduh untuk membukanya di tempat lain.",
     "htmlError": "Halaman mengalami error: {{message}}",
-    "markdownSource": "Teks Markdown"
+    "markdownSource": "Teks Markdown",
+    "compareImages": "Bandingkan",
+    "imageVersion": "Versi {{version}}",
+    "compareWith": "Bandingkan dengan",
+    "selectedVersion": "Versi terpilih"
   },
   "outage": {
     "region": "Komputer offline",

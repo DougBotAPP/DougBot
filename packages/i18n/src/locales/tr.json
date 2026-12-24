@@ -6026,7 +6026,11 @@
     "htmlNote": "Sayfa, hesabınıza erişimi olmadan yalıtılmış olarak çalışır.",
     "htmlFailed": "Sayfa bu tarayıcıda açılmadı. Başka bir yerde açmak için indirin.",
     "htmlError": "Sayfada bir hata oluştu: {{message}}",
-    "markdownSource": "Markdown metni"
+    "markdownSource": "Markdown metni",
+    "compareImages": "Karşılaştır",
+    "imageVersion": "Sürüm {{version}}",
+    "compareWith": "Şununla karşılaştır",
+    "selectedVersion": "Seçilen sürüm"
   },
   "outage": {
     "region": "Çevrimdışı bilgisayarlar",

@@ -5822,7 +5822,11 @@
     "htmlNote": "页面在隔离环境中运行，无法访问你的账号。",
     "htmlFailed": "页面无法在这个浏览器中打开。下载后可在其他地方打开。",
     "htmlError": "页面出错：{{message}}",
-    "markdownSource": "Markdown 文本"
+    "markdownSource": "Markdown 文本",
+    "compareImages": "对比",
+    "imageVersion": "版本 {{version}}",
+    "compareWith": "对比版本",
+    "selectedVersion": "所选版本"
   },
   "outage": {
     "region": "离线的电脑",

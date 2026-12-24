@@ -6304,7 +6304,11 @@
     "htmlNote": "La página se ejecuta aislada, sin acceso a tu cuenta.",
     "htmlFailed": "La página no se abrió en este navegador. Descárgala para abrirla en otro lugar.",
     "htmlError": "La página tuvo un error: {{message}}",
-    "markdownSource": "Texto Markdown"
+    "markdownSource": "Texto Markdown",
+    "compareImages": "Comparar",
+    "imageVersion": "Versión {{version}}",
+    "compareWith": "Comparar con",
+    "selectedVersion": "Versión seleccionada"
   },
   "outage": {
     "region": "Computadoras desconectadas",

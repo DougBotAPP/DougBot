@@ -6308,7 +6308,11 @@
     "htmlNote": "La page s'exécute isolée, sans accès à votre compte.",
     "htmlFailed": "La page ne s'est pas ouverte dans ce navigateur. Téléchargez-la pour l'ouvrir ailleurs.",
     "htmlError": "La page a rencontré une erreur : {{message}}",
-    "markdownSource": "Texte Markdown"
+    "markdownSource": "Texte Markdown",
+    "compareImages": "Comparer",
+    "imageVersion": "Version n° {{version}}",
+    "compareWith": "Comparer avec",
+    "selectedVersion": "Version sélectionnée"
   },
   "outage": {
     "region": "Ordinateurs hors ligne",

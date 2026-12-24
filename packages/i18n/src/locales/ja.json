@@ -5772,7 +5772,11 @@
     "htmlNote": "このページは隔離された環境で動作し、あなたのアカウントにはアクセスできません。",
     "htmlFailed": "このブラウザではページを開けませんでした。ダウンロードして別の場所で開いてください。",
     "htmlError": "ページでエラーが発生しました: {{message}}",
-    "markdownSource": "Markdownテキスト"
+    "markdownSource": "Markdownテキスト",
+    "compareImages": "比較",
+    "imageVersion": "バージョン {{version}}",
+    "compareWith": "比較対象",
+    "selectedVersion": "選択したバージョン"
   },
   "outage": {
     "region": "オフラインのコンピューター",

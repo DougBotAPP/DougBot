@@ -6592,7 +6592,11 @@
     "htmlNote": "Страница работает изолированно, без доступа к вашему аккаунту.",
     "htmlFailed": "Страница не открылась в этом браузере. Скачайте её, чтобы открыть в другом месте.",
     "htmlError": "На странице произошла ошибка: {{message}}",
-    "markdownSource": "Текст Markdown"
+    "markdownSource": "Текст Markdown",
+    "compareImages": "Сравнить",
+    "imageVersion": "Версия {{version}}",
+    "compareWith": "Сравнить с",
+    "selectedVersion": "Выбранная версия"
   },
   "outage": {
     "region": "Компьютеры не в сети",

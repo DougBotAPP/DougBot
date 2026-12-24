@@ -6553,7 +6553,11 @@
     "htmlNote": "Strona działa w izolacji, bez dostępu do twojego konta.",
     "htmlFailed": "Strona nie otworzyła się w tej przeglądarce. Pobierz ją, żeby otworzyć gdzie indziej.",
     "htmlError": "Na stronie wystąpił błąd: {{message}}",
-    "markdownSource": "Tekst w Markdown"
+    "markdownSource": "Tekst w Markdown",
+    "compareImages": "Porównaj",
+    "imageVersion": "Wersja {{version}}",
+    "compareWith": "Porównaj z",
+    "selectedVersion": "Wybrana wersja"
   },
   "outage": {
     "region": "Komputery offline",

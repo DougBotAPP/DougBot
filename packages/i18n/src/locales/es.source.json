@@ -1193,6 +1193,18 @@
     },
     "searchPage.context.failed": {
       "value": "Couldn’t load the context."
+    },
+    "artifacts.compareImages": {
+      "value": "Compare"
+    },
+    "artifacts.imageVersion": {
+      "value": "Version {{version}}"
+    },
+    "artifacts.compareWith": {
+      "value": "Compare with"
+    },
+    "artifacts.selectedVersion": {
+      "value": "Selected version"
     }
   },
   "approval.deckAlways.button": {

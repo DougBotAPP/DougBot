@@ -6325,7 +6325,11 @@
     "htmlNote": "La pagina gira isolata, senza accesso al tuo account.",
     "htmlFailed": "La pagina non si è aperta in questo browser. Scaricala per aprirla altrove.",
     "htmlError": "La pagina ha avuto un errore: {{message}}",
-    "markdownSource": "Testo Markdown"
+    "markdownSource": "Testo Markdown",
+    "compareImages": "Confronta",
+    "imageVersion": "Versione {{version}}",
+    "compareWith": "Confronta con",
+    "selectedVersion": "Versione selezionata"
   },
   "outage": {
     "region": "Computer offline",

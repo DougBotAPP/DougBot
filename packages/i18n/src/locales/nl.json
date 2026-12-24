@@ -6101,7 +6101,11 @@
     "htmlNote": "De pagina draait afgeschermd, zonder toegang tot je account.",
     "htmlFailed": "De pagina opende niet in deze browser. Download hem om hem elders te openen.",
     "htmlError": "De pagina liep tegen een fout aan: {{message}}",
-    "markdownSource": "Markdown-tekst"
+    "markdownSource": "Markdown-tekst",
+    "compareImages": "Vergelijken",
+    "imageVersion": "Versie {{version}}",
+    "compareWith": "Vergelijken met",
+    "selectedVersion": "Geselecteerde versie"
   },
   "outage": {
     "region": "Offline computers",

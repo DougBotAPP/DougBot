@@ -5767,7 +5767,11 @@
     "htmlNote": "이 페이지는 격리된 상태로 실행되며 내 계정에 접근할 수 없어요.",
     "htmlFailed": "이 브라우저에서 페이지가 열리지 않았어요. 다운로드해서 다른 곳에서 여세요.",
     "htmlError": "페이지에 오류가 발생했어요: {{message}}",
-    "markdownSource": "Markdown 텍스트"
+    "markdownSource": "Markdown 텍스트",
+    "compareImages": "비교",
+    "imageVersion": "버전 {{version}}",
+    "compareWith": "비교 대상",
+    "selectedVersion": "선택한 버전"
   },
   "outage": {
     "region": "오프라인 컴퓨터",
