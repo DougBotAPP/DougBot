@@ -44,7 +44,7 @@ Stop was the Send button morphing only while the box was empty, so a draft, a re
 
 - Long runs with large tool outputs send about 8,000 characters per result instead of the full output, and the
   cached prefix stays identical as steps append (measured: 0 rewritten earlier messages and a cheaper real-model
-  tool loop in the benchmark under `packages/engine/eval/token-bench.ts`).
+  tool loop in the benchmark).
 - Medium results (below 8,000 characters) keep the older batch-anchor trimming, so existing behavior and tests stay
   valid.
 - The reasoning panel is presentation-only: the server already never persists `agent.reasoning`.
