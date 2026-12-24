@@ -1666,6 +1666,9 @@
   "errors.connector.googleDocNoUndo": {
     "value": "This edit can't be undone from here."
   },
+  "errors.connector.googleDocNoEditor": {
+    "value": "No agent in this conversation can edit this document."
+  },
   "errors.connector.googleDocNotYours": {
     "value": "Only who could approve this edit can undo it."
   },
