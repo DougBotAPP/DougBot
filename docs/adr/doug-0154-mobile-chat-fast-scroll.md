@@ -90,7 +90,7 @@ conversation the phone drew things nobody was looking at.
 
 What changed:
 
-1. The router keeps its table of routes (`patches/expo-router@58.1.1.patch`). It built the table again on every
+1. The router keeps its table of routes (`patches/expo-router@58.1.2.patch`). It built the table again on every
    navigation: about 270 routes, each with its regular expression, then sorted. It is now built once and sorted once
    for each place the person navigates from. The order is the original's.
 2. The tabs, the list and the gate no longer draw again because the address or the focus changed. A leaf that draws

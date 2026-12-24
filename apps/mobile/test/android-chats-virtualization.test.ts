@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildChatsVirtualItems,
+  CHATS_DIRECT_SIZE,
   CHATS_HEADER_SIZE,
+  CHATS_LINE_SIZE,
   CHATS_ROW_SIZE,
   type ChatsVirtualInput,
   estimatedChatsItemSize,
@@ -42,14 +44,42 @@ const base: ChatsVirtualInput = {
 };
 
 describe("Android's virtualized Conversas", () => {
-  test("the lab's list: a line between rows, the first after the pinned ones too", () => {
+  test("the lab's list: the pinned, a hairline, then the rest by their last message, no line between rows", () => {
     const pinned = [lab(channelRow("a"))];
     const rest = [lab(agentRow("b")), lab(agentRow("c"))];
     const items = buildChatsVirtualItems({ ...base, labList: { pinned, rest }, pinsChosen: true });
-    expect(items.map((i) => i.type)).toEqual(["row", "row", "row"]);
+    expect(items.map((i) => i.type)).toEqual(["row", "half-line", "row", "row"]);
     const rows = items.filter((i) => i.type === "row");
-    expect(rows.map((r) => r.divider)).toEqual([false, true, true]);
     expect(rows.map((r) => r.pinned)).toEqual([true, false, false]);
+    expect(new Set(items.map((i) => i.key)).size).toBe(items.length);
+  });
+
+  test("a part: its groups first, a hairline, then its agents and people together; a closed one is its head", () => {
+    const kiara = { ...lab(agentRow("kiara")), key: "a:kiara" } as LabRow;
+    const leo = { ...lab(agentRow("leo")), key: "p:leo" } as LabRow;
+    const aurora = { ...lab(channelRow("aurora")), key: "c:aurora" } as LabRow;
+    const items = buildChatsVirtualItems({
+      ...base,
+      pinsChosen: true,
+      labList: { pinned: [kiara], rest: [leo, aurora] },
+      parts: [
+        { id: "pinned", pinned: true, open: true, rows: [kiara] },
+        { id: "f-dev", pinned: false, open: true, rows: [leo, aurora, kiara] },
+        { id: "rest", pinned: false, open: false, rows: [leo] },
+      ],
+    });
+    expect(items.map((i) => (i.type === "row" ? i.row.key : i.type))).toEqual([
+      "part-header",
+      "dm:kiara",
+      "part-header",
+      "ch:aurora",
+      "half-line",
+      "dm:leo",
+      "dm:kiara",
+      "part-header",
+    ]);
+    // "Fixadas" says it once for all its rows: no pin on each.
+    expect(items.some((i) => i.type === "row" && i.pinned)).toBe(false);
     expect(new Set(items.map((i) => i.key)).size).toBe(items.length);
   });
 
@@ -63,11 +93,9 @@ describe("Android's virtualized Conversas", () => {
       unreadSplit: { unread, pinned, rest },
       pinsChosen: true,
     });
-    expect(items.map((i) => i.type)).toEqual(["unread-header", "row", "section-header", "row", "row"]);
+    expect(items.map((i) => i.type)).toEqual(["unread-header", "row", "section-header", "row", "half-line", "row"]);
     expect(items[0]).toMatchObject({ type: "unread-header", count: 1 });
     expect(items[2]).toMatchObject({ kind: "all" });
-    // The rest's first row after the pinned ones carries the line.
-    expect(items[4]).toMatchObject({ type: "row", divider: true });
   });
 
   test("the Doug pinned on top is never marked pinned in the list", () => {
@@ -147,9 +175,18 @@ describe("Android's virtualized Conversas", () => {
   test("types and size guesses for recycling", () => {
     const [row] = buildChatsVirtualItems({ ...base, labList: { pinned: [], rest: [lab(agentRow("a"))] } });
     if (!row) throw new Error("no row");
-    expect(getChatsItemType(row)).toBe("row");
-    expect(estimatedChatsItemSize(row)).toBe(CHATS_ROW_SIZE);
-    expect(CHATS_ROW_SIZE).toBe(76);
+    // An agent's row is one line and a group's two: neither is reused as the other.
+    expect(getChatsItemType(row)).toBe("direct");
+    expect(estimatedChatsItemSize(row)).toBe(CHATS_DIRECT_SIZE);
+    const [group, line] = buildChatsVirtualItems({
+      ...base,
+      labList: { pinned: [lab(channelRow("g"))], rest: [lab(agentRow("a"))] },
+    });
+    if (!group || !line) throw new Error("no group");
+    expect(getChatsItemType(group)).toBe("row");
+    expect(estimatedChatsItemSize(group)).toBe(CHATS_ROW_SIZE);
+    expect(estimatedChatsItemSize(line)).toBe(CHATS_LINE_SIZE);
+    expect([CHATS_ROW_SIZE, CHATS_DIRECT_SIZE, CHATS_LINE_SIZE]).toEqual([62, 50, 17]);
     const [head] = buildChatsVirtualItems({ ...base, lab: false, others: [{ id: "o", name: "s" }] });
     if (!head) throw new Error("no header");
     expect(estimatedChatsItemSize(head)).toBe(CHATS_HEADER_SIZE);
@@ -174,7 +211,9 @@ describe("Android's virtualized Conversas", () => {
     expect(rowCase).not.toContain("key={");
     expect(rowCase).not.toContain("<SwipeRow");
     // The top bar and the foot are beside what the glass blurs, never inside it.
-    expect(chats).toMatch(/<\/BlurTargetView>[\s\S]*<TabTop y=\{scrollY\} paused=\{!focused\} \/>/);
+    expect(chats).toMatch(
+      /<\/BlurTargetView>[\s\S]*<TabTop y=\{scrollY\} paused=\{!focused\} room=\{reconnect\.room\} \/>/,
+    );
     // The row reads the limits itself only when not handed them.
     const row = src("features/chats/ConversationRowView.tsx");
     expect(row).toContain("aiLimitsProp === undefined");

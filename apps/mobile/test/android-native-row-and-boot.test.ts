@@ -49,6 +49,13 @@ describe("Build 44 native boot, font bundling, disk avatar cache, and zero-alloc
     clearAvatarBitmaps();
   });
 
+  test("a row's time is in the code face, as the rows drawn in JavaScript have it", () => {
+    const view = read(
+      "modules/android-chat-row/android/src/main/java/app/dougbot/androidchatrow/AndroidChatRowView.kt",
+    );
+    expect(view).toContain("timePaint.typeface = if (unread) fontMonoMedium else fontMono");
+  });
+
   test("app.config.ts bundles all 9 DB_FONTES TTF files via expo-font and fonts.ts resolves synchronously on Android", () => {
     const config = read("app.config.ts");
     expect(config).toContain('["expo-font", { fonts: NATIVE_FONTS }]');
@@ -163,9 +170,12 @@ describe("Build 44 native boot, font bundling, disk avatar cache, and zero-alloc
     expect(scales.convoScale).toBeCloseTo(1.8, 5);
     expect(scales.chromeScale).toBeCloseTo(1.56, 5);
 
-    expect(nativeRowHeight({ hasOver: false, convoScale: 1 })).toBe(76);
-    expect(nativeRowHeight({ hasOver: true, convoScale: 1 })).toBe(88);
-    expect(nativeRowHeight({ hasOver: false, convoScale: 1.5 })).toBe(114);
+    expect(nativeRowHeight({ shape: "group", hasOver: false, convoScale: 1 })).toBe(62);
+    expect(nativeRowHeight({ shape: "group", hasOver: true, convoScale: 1 })).toBe(80);
+    expect(nativeRowHeight({ shape: "group", hasOver: false, convoScale: 1.5 })).toBe(84);
+    // An agent or a person: one line, two (as a group) once the text is too large for one.
+    expect(nativeRowHeight({ shape: "direct", hasOver: false, convoScale: 1 })).toBe(50);
+    expect(nativeRowHeight({ shape: "stacked", hasOver: false, convoScale: 1.5 })).toBe(84);
 
     expect(personInitials("Ada Lovelace")).toBe("AL");
     expect(personInitials("Doug")).toBe("DO");

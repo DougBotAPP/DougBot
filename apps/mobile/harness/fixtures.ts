@@ -153,6 +153,8 @@ export const PEOPLE = [
 // ── Conversations ────────────────────────────────────────────────────────────
 
 export const DM_DOUG = id(101);
+const DM_LEO = id(191);
+const DM_KIARA = id(192);
 export const AURORA = id(201);
 export const VENTO = id(202);
 export const IPE = id(203);
@@ -211,6 +213,32 @@ export const DMS = [
     lastReadAt: at(9, 24),
     everRead: true,
   },
+  // Conversations with a person and an agent under the groups of a category (`HARNESS_FOLDERS=1`, see server.ts).
+  ...(process.env.HARNESS_FOLDERS === "1"
+    ? [
+        {
+          channelId: DM_LEO,
+          with: { type: "person", id: "u-leo", name: "Leo Martins", handle: "leo" },
+          lastMessage: { id: "m-leo-1", body: "Subi os arquivos.", createdAt: at(9, 2), authorType: "person" },
+          unread: 1,
+          lastReadAt: at(8, 0),
+          everRead: true,
+        },
+        {
+          channelId: DM_KIARA,
+          with: { type: "agent", id: "a-kiara", name: "Kiara", handle: "kiara" },
+          lastMessage: {
+            id: "m-kiara-1",
+            body: "Cobrança do mês enviada para os três clientes.",
+            createdAt: at(8, 40),
+            authorType: "agent",
+          },
+          unread: 0,
+          lastReadAt: at(8, 41),
+          everRead: true,
+        },
+      ]
+    : []),
 ];
 
 const MEMBERS: Record<string, { type: "person" | "agent"; id: string }[]> = {

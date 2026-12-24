@@ -158,7 +158,7 @@ export const WithPresence = memo(function WithPresence({
   ring?: string | null;
   /** Default by the avatar's size (`badgeCell`). */
   cell?: number;
-  /** Points between the box's right edge and the avatar's (an agent standing on its own, narrower than its box). */
+  /** Points between the box's right and bottom edges and the avatar's (an agent standing on its own, narrower than its box). */
   inset?: number;
   corner?: "bottom" | "top";
   dot?: boolean;
