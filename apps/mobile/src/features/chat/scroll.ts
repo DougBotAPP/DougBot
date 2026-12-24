@@ -77,12 +77,13 @@ export function unseenBelow(rows: readonly ScrollRow[], seenKey: string | null, 
   const none: Unseen = { messages: 0, firstKey: null, authors: [], working: [], mentionsMe: false };
   if (!seenKey) return none;
   const at = rows.findIndex((r) => r.key === seenKey);
-  if (at < 0) return none;
+  // Its row left (a settled approval): only what was posted since counts.
+  if (at < 0 && seenPostedId === undefined) return none;
   const out: Unseen = { ...none, authors: [], working: [] };
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i] as ScrollRow;
     const postedSince = seenPostedId !== undefined && r.id !== undefined && r.id > seenPostedId;
-    if (i <= at && !(r.kind === "message" && postedSince)) continue;
+    if ((at < 0 || i <= at) && !(r.kind === "message" && postedSince)) continue;
     if (r.kind !== "message" || r.mine || r.silent) continue;
     out.firstKey ??= r.key;
     out.messages++;
