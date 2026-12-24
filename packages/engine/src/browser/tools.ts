@@ -128,6 +128,7 @@ import {
   requirePageRead,
   waitIfPersonInControl,
 } from "./handoff";
+import { lastPageHere, saysNoSuchPart, saysNotOpen } from "./last-page";
 import {
   agentBrowserProfiles,
   type BrowserProfileView,
@@ -1246,6 +1247,26 @@ export function createBrowserToolSource(
   }
 
   /**
+   * A browser that closed since this agent last used it here, on the page it had (`lastPageHere`): what the read says
+   * of it, or why the page didn't open; null when there is none to go back to.
+   */
+  async function reopenLast(
+    ctx: ToolContext,
+    linked: Extract<Awaited<ReturnType<typeof linkFor>>, { ok: true }>,
+  ): Promise<{ ok: boolean; text: string } | null> {
+    const url = await lastPageHere(ctx, linked.profile?.id ?? null, now()).catch(() => null);
+    if (!url) return null;
+    if (deps.onUseBrowser) void Promise.resolve(deps.onUseBrowser(ctx)).catch(() => {});
+    const opened = await browserSurface({ link: linked.link }).perform({ kind: "open", url }, { settle: true });
+    return {
+      ok: opened.ok,
+      text: opened.ok
+        ? `Your browser had closed, so ${url}, the last page you had open here, was opened again: what was typed there and not sent is gone.`
+        : `The last page you had open here, ${url}, didn't open again. ${opened.error}`,
+    };
+  }
+
+  /**
    * The shared browser profile the run's commands go to, with every agent granted it (read now), as a Vault login
    * typed there checks it (ADR 0144, ADR 0110); null in the agent's own browser.
    */
@@ -1883,22 +1904,54 @@ export function createBrowserToolSource(
       },
       async (input, ctx) => {
         const question = str(input.find).trim();
-        const whole = input.interactive_only !== true && !str(input.selector);
         // The whole tree: the compact one (`-c`) can drop a page's text. Only the controls: compact is fine.
-        const args = input.interactive_only === true ? ["-i", "-c"] : [];
-        if (str(input.selector)) args.push("-s", str(input.selector));
+        const controls = input.interactive_only === true;
+        let selector = str(input.selector);
         const linked = await linkFor(ctx, { computer: str(input.computer).trim() || undefined });
         if (!linked.ok) return { content: linked.text, isError: true };
-        const r = await linked.link.act({ command: "snapshot", args, timeoutSeconds: COMMAND_SECONDS });
+        const look = () =>
+          linked.link.act({
+            command: "snapshot",
+            args: [...(controls ? ["-i", "-c"] : []), ...(selector ? ["-s", selector] : [])],
+            timeoutSeconds: COMMAND_SECONDS,
+          });
+        let r = await look();
+        // A read that would come back with nothing is answered in the same call (`last-page.ts`), and says so.
+        const notes: string[] = [];
+        let recovered: "reopened" | "selector" | null = null;
+        if (!r.ok && saysNotOpen(r.text)) {
+          const back = linked.remoteMachineId ? null : await reopenLast(ctx, linked);
+          if (back?.ok === false) return { content: neutralizeUntrusted(`${r.text}\n${back.text}`), isError: true };
+          if (back) {
+            notes.push(back.text);
+            recovered = "reopened";
+            r = await look();
+          }
+        }
+        if (!r.ok && selector && saysNoSuchPart(r.text)) {
+          notes.push(
+            `Nothing on this page matches the selector "${selector}", so ${controls ? "every control on it was" : "the whole page was"} read instead.`,
+          );
+          recovered ??= "selector";
+          selector = "";
+          r = await look();
+        }
         if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
+        const whole = !controls && !selector;
         const url = urlOf(r.data);
         const page = whole ? observationOf(r.data) : null;
         const key = await seenKey(ctx, linked.remoteMachineId ?? undefined);
         if (page) seen.remember(key, page);
         const sized = emulatedLine(linked.emulated()).slice(1);
-        const head = `${url ? `Page: ${neutralizeUntrusted(url)}\n` : ""}${sized ? `${sized}\n` : ""}`;
+        const said = notes.length > 0 ? `${neutralizeUntrusted(notes.join("\n"))}\n` : "";
+        const head = `${said}${url ? `Page: ${neutralizeUntrusted(url)}\n` : ""}${sized ? `${sized}\n` : ""}`;
         const read = screenPageText(url, dataText(r.data).trim());
         const hidden = hiddenData([read.report]);
+        const from = {
+          ...(url ? { url } : {}),
+          ...profileData(linked.profile),
+          ...(recovered ? { recovered } : {}),
+        };
         if (question && page && deps.judge) {
           const found = await findInPage({
             judge,
@@ -1915,13 +1968,13 @@ export function createBrowserToolSource(
             const partly = found.answered === "partly" ? " (it may only partly answer it)" : "";
             return {
               content: `${head}Where the page answers "${question}"${partly}${part}:\n${wrapPage(screenPageText(url, found.text).text)}`,
-              data: { ...(url ? { url } : {}), ...profileData(linked.profile), ...hidden },
+              data: { ...from, ...hidden },
             };
           }
           if (found) {
             return {
               content: `${head}Nothing on the page answers "${question}"${part}. Read the whole page (no \`find\`) to look yourself, or go where it would be.`,
-              data: { ...(url ? { url } : {}), ...profileData(linked.profile), ...hidden },
+              data: { ...from, ...hidden },
             };
           }
         }
@@ -1942,8 +1995,7 @@ export function createBrowserToolSource(
           return {
             content: `${head}${delta.lead}\n${wrapPage(changed.text)}`,
             data: {
-              ...(url ? { url } : {}),
-              ...profileData(linked.profile),
+              ...from,
               ...hiddenData([read.report, changed.report]),
               readDelta: {
                 added: delta.delta.added.length,
@@ -1956,7 +2008,7 @@ export function createBrowserToolSource(
         }
         return {
           content: `${head}${wrapPage(read.text || "(the page is empty)")}`,
-          data: { ...(url ? { url } : {}), ...profileData(linked.profile), ...hidden },
+          data: { ...from, ...hidden },
         };
       },
       { seesThePage: true },

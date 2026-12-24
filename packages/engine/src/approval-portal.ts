@@ -70,7 +70,7 @@ import { cardDayRefusal } from "./portal-list-weeks";
 import { tellNewVersionUp } from "./portal-loop";
 import { isPortalVideoName, unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
 import { PROJECT_MANAGEMENT_OFF, projectManagementOn } from "./project-management";
-import { lineLocale, personBehindCall } from "./requester";
+import { lineLocale, personBehindCall, routineCreatorOfCall } from "./requester";
 import { reviewGate, reviewGateRefusal } from "./review-gate";
 import { replyThreadOf } from "./runs";
 import { stepOutcomeOf } from "./step-outcome";
@@ -2285,6 +2285,17 @@ const workLine = (card: PlanCard, labels: Map<string, string>) =>
     : "") +
   (card.comments.length ? `\n  last comment: ${card.comments.at(-1)?.text.slice(0, 500)}` : "");
 
+/** Who set up the routine this run is of, while they are a member here. Null for any other run. */
+async function routineCreatorHere(ctx: ToolContext): Promise<{ id: string; name: string } | null> {
+  const creator = await routineCreatorOfCall(ctx);
+  if (!creator || !(await getMembership(ctx.db as Database, creator, ctx.orgId))) return null;
+  const [person] = await ctx.db
+    .select({ id: schema.users.id, name: schema.users.name })
+    .from(schema.users)
+    .where(eq(schema.users.id, creator));
+  return person ?? null;
+}
+
 function workTool(portal: ApprovalPortal): ToolDefinition {
   return {
     name: PORTAL_WORK_TOOL,
@@ -2323,9 +2334,12 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
               : `${plan.client}'s schedule is empty.`,
           };
         }
-        const member = str(input.member)
+        const said = str(input.member)
           ? (await memberIdsByName(ctx.db as Database, ctx.orgId, [str(input.member)]))[0]
           : await personBehindCall(ctx);
+        // Nobody is behind a routine's run: with no name given, it is about whoever set the routine up, and says so.
+        const creator = said ? null : await routineCreatorHere(ctx);
+        const member = said ?? creator?.id;
         if (!member) throw new ValidationError("say whose work: `member` is a person's name");
         const work = await myPortalWork(portal, member, undefined, undefined, reviewsIn(ctx), undefined, wfReader);
         const section = (title: string, cards: PlanCard[]) =>
@@ -2339,7 +2353,12 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
         ]
           .filter(Boolean)
           .join("\n\n");
-        return { content: text ? untrustedBlock("Gestão de projetos work", text) : "Nothing to make right now." };
+        const whose = creator
+          ? `No \`member\` was given, so this is ${creator.name}'s work: they set this routine up.\n\n`
+          : "";
+        return {
+          content: whose + (text ? untrustedBlock("Gestão de projetos work", text) : "Nothing to make right now."),
+        };
       } catch (error) {
         return failed(error);
       }

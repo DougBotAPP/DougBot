@@ -6,13 +6,14 @@ import { type Fixture, setup } from "./fixtures";
 
 /**
  * "Intelligent, pure, proactive" (docs/adr/doug-0068-agent-as-cli-session.md): a CLI session's own loop decides when
- * its turn is done; no judge nudges it on, the code's bounds stay.
+ * its turn is done; no judge nudges it on, the code's bounds stay. A promise nobody would keep is one of them
+ * (docs/adr/doug-0235-loose-ends-read-in-code.md).
  */
 
 let f: Fixture;
 afterEach(() => f?.close());
 
-const run = (cliSession: boolean) => async () => {
+const run = async (cliSession: boolean, reply = "Rodei o lint; vou corrigir agora.") => {
   f = await setup({
     judge: (kind, _id, state) =>
       kind === "follow_through" ? (String(state.reply).includes("vou ") ? "continue" : "done") : undefined,
@@ -25,10 +26,7 @@ const run = (cliSession: boolean) => async () => {
     input: { command: "bun run lint" },
     executed: { content: "ok" },
   };
-  const { brain, seen } = scriptedCli((n) => [
-    ran,
-    { type: "done", text: n === 0 ? "Rodei o lint; vou corrigir agora." : "Corrigido." },
-  ]);
+  const { brain, seen } = scriptedCli((n) => [ran, { type: "done", text: n === 0 ? reply : "Corrigido." }]);
   const handlers = createJobHandlers({
     ...f.jobDeps,
     brains: { claude_code: () => brain },
@@ -44,11 +42,15 @@ const run = (cliSession: boolean) => async () => {
 };
 
 test("on: the CLI's reply ends the run, never judged nor nudged", async () => {
-  expect(await run(true)()).toEqual({ turns: 1, judged: 0, nudged: 0 });
+  expect(await run(true, "Rodei o lint: nenhum aviso.")).toEqual({ turns: 1, judged: 0, nudged: 0 });
+});
+
+test("on: a promise nobody would keep goes on once, by code and never judged", async () => {
+  expect(await run(true)).toEqual({ turns: 2, judged: 0, nudged: 1 });
 });
 
 test("off: the follow-through judge nudges a promise on, as before", async () => {
-  const off = await run(false)();
+  const off = await run(false);
   expect(off.turns).toBe(2);
   expect(off.judged).toBeGreaterThan(0);
   expect(off.nudged).toBe(1);

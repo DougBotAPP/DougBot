@@ -1,5 +1,5 @@
 import { keys, type SecretRequest, type SecretToVaultInput, useApi, useSaveSecretToVault } from "@dougbot/client";
-import { formatTime } from "@dougbot/client/lib/format";
+import { untilTime } from "@dougbot/client/lib/format";
 import { secretAad } from "@dougbot/client/lib/secret-box";
 import {
   secretClosedBy,
@@ -94,7 +94,7 @@ export function SecretCard({ request }: { request: SecretRequest }) {
   // Refused: the computer can't take it now and the card goes on, or the request ended and the card says how.
   const failed = async (err: unknown) => {
     const away = secretRefusalKey(err);
-    if (away) return setError(t(away, { agent: agentName, time: formatTime(i18n.language, r.expiresAt) }));
+    if (away) return setError(t(away, { agent: agentName, time: untilTime(i18n.language, r.expiresAt) }));
     if ((err as { status?: number }).status !== 409) return setError(t("secret.failed"));
     const fresh = await api.secrets.get(orgId, r.id).catch(() => null);
     const closed = secretClosedBy(err, r, fresh);

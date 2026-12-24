@@ -2236,6 +2236,12 @@ export const browserNeeded = (platform: string = process.platform, arch: string 
   usesChromium(platform, arch) ? CHROMIUM_NEEDED : CHROME_NEEDED;
 
 /**
+ * What a runner answers a read of a browser that isn't running. The server knows it by these words (runners of every
+ * version say them), so they never change.
+ */
+export const BROWSER_NOT_OPEN = "The browser isn't open: open a page first";
+
+/**
  * What the agent is told, in plain words, when the computer's Google Chrome fails it (a `browser_unavailable` error,
  * whose message starts with one of these): missing (`missingServer` where root installs it), not starting (more may
  * follow: the libraries it lacks), the agent's profile not opening, or Chrome older than the one that last opened the
@@ -4396,10 +4402,11 @@ export interface MachineReplies {
   /** What landed at the path: its bytes and SHA-256 (hex). */
   pull: { size: number; sha256: string };
   /**
-   * `keypair`: public key, and `sites` from a runner that keeps a `site` target out of its commands; `deliver`/
-   * `activate`: size; an older activation may be superseded.
+   * `keypair`: public key, `sites` from a runner that keeps a `site` target out of its commands, and `keepsMs` from
+   * one that says how long it keeps the key of a request nobody answers (an older one: an hour); `deliver`/`activate`:
+   * size; an older activation may be superseded.
    */
-  secret: { publicKey?: string; sites?: boolean; size?: number; superseded?: boolean };
+  secret: { publicKey?: string; sites?: boolean; keepsMs?: number; size?: number; superseded?: boolean };
   /**
    * `begin`: what the person needs (`url`; Claude Code: `publicKey`; Codex: `userCode`);
    * `status`: `state` and, when done, `account`; `list`: `accounts`; `code`, `cancel`, `remove`: `{}`.

@@ -1,4 +1,5 @@
 import type { PromptSkillEntry } from "../context/skill-rules";
+import { skillWords } from "../skill-name";
 import { LOCAL_SCRIPTS_KNOWLEDGE } from "./local-scripts";
 import { TRADE_KNOWLEDGE } from "./trades";
 import type { DefaultKnowledge } from "./types";
@@ -31,8 +32,8 @@ export const DEFAULT_KNOWLEDGE: readonly DefaultKnowledge[] = [
 ];
 
 export function defaultKnowledgeBySlug(name: string): DefaultKnowledge | null {
-  const slug = name.trim().toLowerCase();
-  return DEFAULT_KNOWLEDGE.find((k) => k.slug === slug) ?? null;
+  const words = skillWords(name);
+  return DEFAULT_KNOWLEDGE.find((k) => skillWords(k.slug) === words) ?? null;
 }
 
 /** The built-in names for `load_skill`'s description, whole entries only, within `DEFAULT_KNOWLEDGE_HINT_MAX_CHARS`. */

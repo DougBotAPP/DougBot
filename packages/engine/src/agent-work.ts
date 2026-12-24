@@ -2,6 +2,7 @@ import { type Executor, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { decidableBySql } from "./approvals";
 import { maySql } from "./permissions";
 import { outageIn, outageQuotaIn, replyThreadOf } from "./runs";
+import { secretHoldsRunIn } from "./secret-hold";
 import { MAX_HANDOFF_LINKS } from "./stretch";
 import { channelReaderSql } from "./task-access";
 
@@ -115,7 +116,7 @@ export const waitSinceIn = (r: string) =>
         (select min(pq.created_at) from agent_questions pq
           where pq.org_id = ${r}.org_id and pq.run_id = ${r}.id and pq.status = 'open'),
         (select min(ps.created_at) from secret_requests ps
-          where ps.org_id = ${r}.org_id and ps.run_id = ${r}.id and ps.status = 'pending'),
+          where ps.org_id = ${r}.org_id and ps.run_id = ${r}.id and ${secretHoldsRunIn("ps")}),
         (select min(bh.created_at) from browser_handoffs bh
           where bh.org_id = ${r}.org_id and bh.run_id = ${r}.id and bh.kind = 'ask'
             and bh.status in ('pending', 'active')))
@@ -139,7 +140,7 @@ export const waitsOnViewerIn = (r: string, viewerId: string) => {
         where q.org_id = ${run}.org_id and q.run_id = ${run}.id and q.status = 'open' and q.expires_at > now()
           and q.requested_for_user_id = ${viewer})
       or exists (select 1 from secret_requests s
-        where s.org_id = ${run}.org_id and s.run_id = ${run}.id and s.status = 'pending'
+        where s.org_id = ${run}.org_id and s.run_id = ${run}.id and ${sql.raw(secretHoldsRunIn("s"))}
           and s.requested_for_user_id = ${viewer})
       or exists (select 1 from browser_handoffs bh
         where bh.org_id = ${run}.org_id and bh.run_id = ${run}.id and bh.kind = 'ask'

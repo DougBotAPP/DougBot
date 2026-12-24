@@ -9,6 +9,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lte,
   rowsOf,
   schema,
   sql,
@@ -22,7 +23,7 @@ import { askStillOpen, unrequested } from "./brakes";
 import { cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { handOffsFrom, sentOpen } from "./consultations";
-import { getChannelCached } from "./context";
+import { getChannelCached, zoneOf } from "./context";
 import { publishDelivery } from "./delivery";
 import { eligibleChannelAgents } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
@@ -30,14 +31,23 @@ import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { publishMessageCreated } from "./events";
 import { cutText, cutTextEnd } from "./format";
 import type { Judge } from "./judge";
+import {
+  answerCheckAt,
+  answerNote,
+  awaitsAnother,
+  promisedAt,
+  promiseIn,
+  promiseLabel,
+  promiseNote,
+} from "./loose-ends";
 import { getMessage, insertMessage, type Message, messageView } from "./messages";
-import { isWithdrawnHandoff } from "./open-requests";
+import { isWithdrawnRequest } from "./open-requests";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
 import { personCanPost } from "./routine-state";
 import { deliverNoticeToRun, lateNoticeSent } from "./run-resume";
 import { type AgentRun, replyThreadOf } from "./runs";
-import { refusedAtLimit, runStretchOf } from "./stretch";
+import { refusedAtLimit, runStretchOf, stretchStop } from "./stretch";
 import { channelReaderSql } from "./task-access";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 
@@ -319,7 +329,7 @@ export async function wakesLater(
   ]);
   if (followUp.length > 0 || handedOff || reminder.length > 0) return true;
   for (const d of detachedWaits)
-    if (!(await lateNoticeSent(db, run, d.waitId)) && !(await isWithdrawnHandoff(db, run.orgId, d.waitId))) return true;
+    if (!(await lateNoticeSent(db, run, d.waitId)) && !(await isWithdrawnRequest(db, run.orgId, d.waitId))) return true;
   return false;
 }
 
@@ -367,6 +377,126 @@ async function conversationRun(ctx: ToolContext) {
     .from(agentRuns)
     .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.agentId, ctx.agentId)));
   return run && !run.background ? run : null;
+}
+
+/**
+ * Sets a return in the run's conversation: its line there now (a `follow_up` notice that wakes nobody, `refs.state`
+ * `pending`) and the job that wakes the agent at its time. `run` or `conversation` when that many already wait.
+ */
+async function placeFollowUp(
+  deps: { db: Database; pubsub?: PubSub },
+  run: AgentRun,
+  f: { at: Date; note: string; about: string; personId: string | null; refs?: Record<string, string> },
+): Promise<Message | "run" | "conversation"> {
+  const line = await deps.db.transaction(async (tx) => {
+    const pending = await pendingFollowUps(tx, run, f.personId);
+    if (pending.filter((p) => p.runId === run.id).length >= FOLLOW_UP_LIMITS.perRun) return "run" as const;
+    if (pending.length >= FOLLOW_UP_LIMITS.perConversation) return "conversation" as const;
+    const message = await insertMessage(tx, {
+      orgId: run.orgId,
+      channelId: run.channelId,
+      threadId: replyThreadOf(run),
+      author: { type: "agent", agentId: run.agentId, runId: null, hop: run.hop, stretchId: runStretchOf(run) },
+      body: f.note,
+      meta: {
+        notice: {
+          kind: "follow_up",
+          text: f.note,
+          refs: {
+            runId: run.id,
+            at: f.at.toISOString(),
+            about: f.about,
+            state: "pending",
+            ...(f.personId ? { personId: f.personId } : {}),
+            ...f.refs,
+          },
+        },
+      },
+    });
+    await enqueue(tx, {
+      orgId: run.orgId,
+      kind: FOLLOW_UP_JOB,
+      payload: { messageId: message.id },
+      dedupeKey: `${FOLLOW_UP_JOB}:${message.id}`,
+      runAt: f.at,
+      maxAttempts: 4,
+    });
+    return message;
+  });
+  if (line === "run" || line === "conversation") return line;
+  markOrgResource(run.orgId, "followUps");
+  await publishLine(deps.pubsub, line);
+  // The lists say "retorno às …" for it now (`pendingReturns`).
+  await announceAgentStatus(deps.pubsub, run.orgId, run.agentId);
+  return line;
+}
+
+/** How many times in a row the server sends the agent to look for the same answer: a day and a half, then it is theirs. */
+export const ANSWER_LOOKS_MAX = 3;
+
+/**
+ * The return a promise needs and the agent set none for (docs/adr/doug-0235-loose-ends-read-in-code.md): at the moment
+ * it gave ("te aviso às 18h"), or a few hours on when it waits on somebody's answer ("assim que ela responder te
+ * aviso"), which may come where nothing wakes it. True when the agent comes back. False when there is no such promise,
+ * when its time is only how long the work takes (it can do that now, unless `again`: it was told so already), or where
+ * nothing brings an agent back (between agents, background work, a stretch at its limit, too many waiting).
+ */
+export async function keepPromise(
+  deps: { db: Database; pubsub?: PubSub },
+  run: AgentRun,
+  reply: string,
+  again: boolean,
+  now = new Date(),
+): Promise<boolean> {
+  const promise = run.background || run.workId ? null : promiseIn(reply);
+  if (!promise) return false;
+  const { db } = deps;
+  const channel = await getChannelCached(db, run.orgId, run.channelId);
+  if (!channel || isAgentOnlyDm(channel)) return false;
+  const { personId } = await runAuthority(db, run);
+  const zone = await zoneOf(db, run.orgId, personId);
+  const due = promisedAt(promise, now, zone);
+  let refs: Record<string, string> | undefined;
+  if (due) {
+    if (!due.waits && !again) return false;
+    if (await runsHereAround(db, run, due.at)) return true;
+  } else {
+    if (!awaitsAnother(promise)) return false;
+    const trigger = await getMessage(db, run.orgId, run.triggerMessageId);
+    const looks = Number((trigger && refsOf(trigger).looks) || 0) + 1;
+    if (looks > ANSWER_LOOKS_MAX) return false;
+    refs = { waits: "answer", looks: String(looks) };
+  }
+  if (await stretchStop(db, run.orgId, runStretchOf(run), run.agentId)) return false;
+  const line = await placeFollowUp(deps, run, {
+    at: due?.at ?? answerCheckAt(now, zone),
+    note: due ? promiseNote(promise) : answerNote(promise),
+    about: promiseLabel(promise),
+    personId,
+    refs,
+  });
+  return typeof line !== "string";
+}
+
+/** A routine or a reminder of the agent that runs in this conversation within an hour of `at`: it keeps the promise. */
+async function runsHereAround(db: Executor, run: Pick<AgentRun, "orgId" | "agentId" | "channelId">, at: Date) {
+  const hour = 60 * 60_000;
+  const [row] = await db
+    .select({ id: routines.id })
+    .from(routines)
+    .where(
+      and(
+        eq(routines.orgId, run.orgId),
+        eq(routines.agentId, run.agentId),
+        eq(routines.active, true),
+        isNull(routines.deletedAt),
+        gte(routines.nextRunAt, new Date(at.getTime() - hour)),
+        lte(routines.nextRunAt, new Date(at.getTime() + hour)),
+        sql`${routines.target}->>'channelId' = ${run.channelId}`,
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
 }
 
 /**
@@ -422,43 +552,17 @@ export function createFollowUpToolSource(deps: { pubsub?: PubSub }): ToolSource 
         const about = str(input.about).trim();
         const at = new Date(due).toISOString();
         const personId = (await runAuthority(ctx.db, run)).personId;
-        const line = await ctx.db.transaction(async (tx) => {
-          const pending = await pendingFollowUps(tx, run, personId);
-          if (pending.filter((p) => p.runId === run.id).length >= FOLLOW_UP_LIMITS.perRun) return "run" as const;
-          if (pending.length >= FOLLOW_UP_LIMITS.perConversation) return "conversation" as const;
-          const message = await insertMessage(tx, {
-            orgId: run.orgId,
-            channelId: run.channelId,
-            threadId: replyThreadOf(run),
-            author: { type: "agent", agentId: run.agentId, runId: null, hop: run.hop, stretchId: runStretchOf(run) },
-            body: note,
-            meta: {
-              notice: {
-                kind: "follow_up",
-                text: note,
-                refs: { runId: run.id, at, about, state: "pending", ...(personId ? { personId } : {}) },
-              },
-            },
-          });
-          await enqueue(tx, {
-            orgId: run.orgId,
-            kind: FOLLOW_UP_JOB,
-            payload: { messageId: message.id },
-            dedupeKey: `${FOLLOW_UP_JOB}:${message.id}`,
-            runAt: new Date(due),
-            maxAttempts: 4,
-          });
-          return message;
+        const line = await placeFollowUp({ db: ctx.db, pubsub: deps.pubsub }, run, {
+          at: new Date(due),
+          note,
+          about,
+          personId,
         });
         if (line === "run") return refused(`This run already set ${FOLLOW_UP_LIMITS.perRun} follow-ups.`);
         if (line === "conversation")
           return refused(
             `${FOLLOW_UP_LIMITS.perConversation} follow-ups already wait in this conversation: cancel one first (cancel_follow_up) or do it now.`,
           );
-        markOrgResource(run.orgId, "followUps");
-        await publishLine(deps.pubsub, line);
-        // The lists say "retorno às …" for it now (`pendingReturns`).
-        await announceAgentStatus(deps.pubsub, run.orgId, run.agentId);
         return {
           content: `Follow-up ${line.id} set for ${at}: you'll be woken here then with your note. Tell them in a line when you'll be back.`,
           data: { followUp: { id: line.id, at } },
@@ -543,7 +647,15 @@ export async function wakeFollowUp(deps: { db: Database; pubsub?: PubSub }, orgI
     const delivered = await deliverNoticeToRun(tx, run, {
       kind: "follow_up",
       text: str((line.meta.notice as { text?: unknown }).text) || line.body,
-      refs: { runId: run.id, followUpId: line.id, at: refs.at ?? "", about: refs.about ?? "", wake: "1" },
+      refs: {
+        runId: run.id,
+        followUpId: line.id,
+        at: refs.at ?? "",
+        about: refs.about ?? "",
+        wake: "1",
+        // The server's look for somebody's answer (`keepPromise`): which look it is goes with it.
+        ...(refs.waits ? { waits: refs.waits, looks: refs.looks ?? "1" } : {}),
+      },
     });
     return { line: settled, delivered };
   });

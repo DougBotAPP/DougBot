@@ -26,6 +26,7 @@ import {
   type AgentScope,
   agentBrowserUrl,
   BROWSER_LIMITS,
+  BROWSER_NOT_OPEN,
   BROWSER_TABS_KEPT,
   BROWSER_TABS_LISTED,
   BROWSER_VIEW,
@@ -2874,7 +2875,7 @@ export class BrowserManager {
       // A person drives it now: the picture isn't taken through the queue their input goes through (`whileDriving`).
       if (this.driving(session)) throw new RunnerError("bad_request", PERSON_DRIVING.error ?? "");
       if (!(await this.browserOpen(session, signal))) {
-        throw new RunnerError("bad_request", "The browser isn't open: open a page first");
+        throw new RunnerError("bad_request", BROWSER_NOT_OPEN);
       }
       // Like every read: a page that moved off the allowed sites by itself isn't looked at.
       if (allowed.length > 0) {
@@ -3025,7 +3026,7 @@ export class BrowserManager {
     }
     if (READS.has(command)) {
       if (!(await this.browserOpen(session, signal))) {
-        return { success: false, data: null, error: "The browser isn't open: open a page first" };
+        return { success: false, data: null, error: BROWSER_NOT_OPEN };
       }
       // A page can move off the allowed sites by itself (a script redirect): checked before it is read.
       if (allowed.length > 0) {
@@ -4185,7 +4186,7 @@ export class BrowserManager {
     if (!opts.notUse) session.lastUsed = this.now();
     // Never without our Chrome: `agent-browser` would launch its own, with the automation markers.
     const chrome = session.chrome;
-    if (!chrome) return { success: false, data: null, error: "The browser isn't open: open a page first" };
+    if (!chrome) return { success: false, data: null, error: BROWSER_NOT_OPEN };
     session.commandAt = this.now();
     session.running = (session.running ?? 0) + 1;
     const out = await this.spawn(command, [...this.sessionFlags(session, chrome), ...args], {
@@ -4427,7 +4428,7 @@ export class BrowserManager {
     }
     const { value } = held;
     if (!(await this.browserOpen(session, signal))) {
-      return { success: false, data: null, error: "The browser isn't open: open a page first" };
+      return { success: false, data: null, error: BROWSER_NOT_OPEN };
     }
     const at = await this.pageUrl(session, signal);
     if (!at || originOf(at) !== site) {
@@ -4563,7 +4564,7 @@ export class BrowserManager {
     }
     const label = vaultRuleLabel(rule);
     if (!(await this.browserOpen(session, signal))) {
-      return { success: false, data: null, error: "The browser isn't open: open a page first" };
+      return { success: false, data: null, error: BROWSER_NOT_OPEN };
     }
     const at = await this.pageUrl(session, signal);
     const top = at ? originOf(at) : null;

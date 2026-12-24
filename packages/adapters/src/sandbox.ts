@@ -88,7 +88,7 @@ export interface ComputerChannel {
   secret(
     id: string,
     request: SecretRequest,
-  ): Promise<{ publicKey?: string; sites?: boolean; size?: number; superseded?: boolean }>;
+  ): Promise<{ publicKey?: string; sites?: boolean; keepsMs?: number; size?: number; superseded?: boolean }>;
 }
 
 /** A computer as the tools reach it: its channel and the provider's id (`machine` for connected computers). */

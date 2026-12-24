@@ -33,6 +33,7 @@ import { isRightHand } from "../right-hand";
 import { mainTimelineSql } from "../run-scope";
 import { addRunStep, replyThreadOf } from "../runs";
 import { injectableChannels } from "../search";
+import { skillWords } from "../skill-name";
 import type { ToolContext } from "../tools/types";
 import { workingsOpenInRun } from "../workings";
 import { isPersonalWorkspace } from "../workspace-mode";
@@ -563,13 +564,6 @@ export async function learnRun(
     injectableChannels(db, run.orgId, agent.id, run.channelId),
     workingsOpenInRun(db, run, agent),
   ]);
-  const loaded = [
-    ...new Set(
-      calls
-        .filter((c) => c.name === "load_skill" && !c.result?.isError)
-        .map((c) => String((c.input as { name?: unknown } | null)?.name ?? "").toLowerCase()),
-    ),
-  ].filter(Boolean);
   const enabledSkillRows = await db
     .select({
       slug: skills.slug,
@@ -592,6 +586,15 @@ export async function learnRun(
         isNull(skills.deletedAt),
       ),
     );
+  // Each by the skill's own name, whichever way the call wrote it (`agentSkillByName`).
+  const loaded = [
+    ...new Set(
+      calls
+        .filter((c) => c.name === "load_skill" && !c.result?.isError)
+        .map((c) => String((c.input as { name?: unknown } | null)?.name ?? "").toLowerCase())
+        .map((name) => enabledSkillRows.find((s) => skillWords(s.slug) === skillWords(name))?.slug ?? name),
+    ),
+  ].filter(Boolean);
   const ownSkills = enabledSkillRows.filter((s) => s.ownerAgentId === agent.id);
   const personRuleBodies = enabledSkillRows.filter((s) => holdsPersonRules(s.metadata)).map((s) => s.body);
   const personRuleSlugs = new Set(enabledSkillRows.filter((s) => holdsPersonRules(s.metadata)).map((s) => s.slug));

@@ -27,6 +27,7 @@ import { replyExcerpt } from "./messages";
 import { requireActiveMembership, requirePermission } from "./organizations";
 import { pendingIds } from "./recovery";
 import { canceledBySql, personStopOf, replyThreadOf, shownStatusSql } from "./runs";
+import { secretHoldsRunIn } from "./secret-hold";
 import { channelReaderSql } from "./task-access";
 import { canViewCost } from "./usage";
 import { mayContinuePause } from "./usage-pause";
@@ -354,7 +355,7 @@ const CARD_OF_RUN = sql`(case when r.status in ('waiting_approval', 'waiting_inp
       union all select q.message_id, q.created_at from agent_questions q
         where q.org_id = r.org_id and q.run_id = r.id and q.status = 'open'
       union all select s.message_id, s.created_at from secret_requests s
-        where s.org_id = r.org_id and s.run_id = r.id and s.status = 'pending'
+        where s.org_id = r.org_id and s.run_id = r.id and ${sql.raw(secretHoldsRunIn("s"))}
     ) x where x.message_id is not null order by x.created_at limit 1) end)`;
 
 /**

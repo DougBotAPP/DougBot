@@ -63,3 +63,14 @@ replies), a DM's at a route that lists no DMs, the phone had none, and a pasted 
 - "Where did she ask?" gets the request itself and a link the person can tap.
 - A list-channels tool was left out: the prompt names the agent's channels and `post_message` resolves names.
 - `read_conversation` costs one `find_tools` step before its first use in a run; the provenance line needs none.
+
+## Addendum 2026-12-24: `read_conversation` finds what was meant
+
+Point 5 takes a message's id or a channel's exact name, and answered anything else with "Not found". Agents gave a task's number, the name of its room, a person, a channel with its accent, or an id in the wrong field. Eight days of one server had 67 refused calls.
+
+1. **`channel` takes what people say**: a channel by its name with accents, spaces or another separator, a task by its number, id or room, a DM by who it is with, or any of them as an address of this workspace. One slip in one long word opens the nearest channel and says so; a digit or a short word that differs is another place. The fields models write instead (`url`, `person`, `task_id`…) are read as the ones they mean.
+2. **Never past what the call could already read.** What was meant is looked for among the conversations `recallScope` gives (point 5 above, doug-0071 for the right hand). An id of a place it can't read and one of nothing at all get the same words. A task's own room opens only where everyone who reads this conversation sees the task.
+3. **A name that isn't there is answered with the ones that are**, the nearest first. Private channels are named only to the one person the right hand reads for.
+4. **The message asked for always comes in its own answer**, whole up to 8,000 characters, and `offset` reads the rest of a longer one, here instead of in `history_read` ([doug-0092](doug-0092-history-recall-and-session-handoff.md) §4). Before, one among long messages could be left out of the page.
+
+The same 67 calls, replayed: 2 opened before; now 35 open, 18 are answered with the real names and 14 stay closed.
