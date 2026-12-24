@@ -1,7 +1,6 @@
 import type { Brain, BrainEvent, BrainIO, BrainTool, BrainTurn } from "../brains/types";
 import { cutMarked } from "../format";
 import { isSetGoal } from "../run-goal";
-import { isFinishStage } from "../run-stages";
 import { isSayNow } from "../say-now";
 import { bareName, closestTool, namedTool, toolNameHints } from "../tools/directory";
 import { labelWords, toolWords, waysToSay } from "../tools/tool-words";
@@ -58,6 +57,9 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   // Delivery, up front as in the lab (doug-0068 addendum 2026-12-01): a file the CLI made in its folder reaches the
   // person only through `upload_file`; behind `tool_call`, a model pasted the code and named a path nobody can open.
   "upload_file",
+  // Listed here, not marked up front: Claude Code names it and reads its schema when a long job reaches a stage
+  // (doug-0068 addendum 2026-12-24).
+  "finish_stage",
   // Research & visual inspection tools directly available so visual/editorial briefs never stall behind discovery.
   "image_search",
   // Leads and contacts (docs/adr/doug-0199-people-search.md): behind `tool_call`, the model scraped the web by hand.
@@ -145,10 +147,10 @@ const isDirect = (t: BrainTool, answering: boolean) =>
 
 /**
  * Whether a CLI session's bridge lists the tool by its name alone (`isDirect` without the per-run `upFront`, plus the
- * three the bridge always puts up front: `say_now`, `set_goal`, `finish_stage`): its CLI shows it with its own description.
+ * two the bridge always puts up front: `say_now`, `set_goal`): its CLI shows it with its own description.
  */
 export const listedByName = (name: string) =>
-  DIRECT_TOOLS.has(name) || MAIL_DIRECT.test(name) || isSayNow(name) || isSetGoal(name) || isFinishStage(name);
+  DIRECT_TOOLS.has(name) || MAIL_DIRECT.test(name) || isSayNow(name) || isSetGoal(name);
 
 /**
  * What the run may call through `tool_call`, in the search tool's description: how many tools, by group (doug-0068

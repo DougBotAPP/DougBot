@@ -173,7 +173,7 @@ describe("merging with the workspace's skills", () => {
     expect(defaultKnowledgeCliSkills(new Set(["WEB-SCRAPING"])).map((s) => s.slug)).toEqual(["local-scripts"]);
     expect(defaultKnowledgeTurnHint([])).toBe("");
     expect(defaultKnowledgeTurnHint([WEB_SCRAPING_KNOWLEDGE])).toBe(
-      "# Built-in knowledge\nRelevant default knowledge for this task: load `web-scraping` with `load_skill` before acting.",
+      "# Built-in knowledge\nRelevant default knowledge for this task: load `web-scraping` with `load_skill` before acting. Skip it for a question or a sum this conversation already answers.",
     );
   });
 });

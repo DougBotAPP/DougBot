@@ -11,7 +11,7 @@ import {
   sealSecret,
   secretAad,
 } from "@dougbot/adapters";
-import { and, eq, isNull, schema } from "@dougbot/db";
+import { and, desc, eq, isNull, schema } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import {
   authenticateMachine,
@@ -1353,6 +1353,16 @@ describe("tools on a connected machine", () => {
     expect(commands.at(-1)).toMatch(/^python3 \.dougbot\/run-\d+\.py$/);
     const audit = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "machine.exec"));
     expect(audit[0]?.details).toMatchObject({ command: "python: print(42)", exitCode: 0 });
+
+    // A CLI session's listing names the conversation's session by a placeholder: filled in as the code runs.
+    await call(ctx, "run_code", { language: "bash", code: `claude -p --resume "\${DOUGBOT_SESSION}" "go on"` });
+    const [filled] = await f.db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, "machine.exec"))
+      .orderBy(desc(schema.auditLog.createdAt), desc(schema.auditLog.id))
+      .limit(1);
+    expect(filled?.details).toMatchObject({ command: `bash: claude -p --resume "${ctx.threadRootId}" "go on"` });
 
     expect((await call(ctx, "write_file", { path: "out/r.pdf", content: "%PDF-1.4 fake" })).isError).toBeFalsy();
     expect((await call(ctx, "read_file", { path: "out/r.pdf" })).content).toContain("%PDF-1.4 fake");

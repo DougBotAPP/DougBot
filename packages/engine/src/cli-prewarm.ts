@@ -18,6 +18,7 @@ import {
   planThinksFor,
 } from "./brains/select";
 import { requireChannelAccess } from "./channels";
+import { fullTextAtHand } from "./cli-session/bindings";
 import { reserveFirstTurn } from "./cli-session/first-turn";
 import type { MachineHub } from "./machine-hub";
 import { cliMcpPolicyForTurn } from "./machine-mcps";
@@ -250,7 +251,12 @@ export function createCliPrewarm(deps: {
           return 0;
         const chat = isRightHand(agent);
         if (!chat && (await cliMcpPolicyForTurn(deps.db, orgId, machineId, "claude"))?.enabled) return 0;
-        const readAnswer = !chat && deps.toolsOnDemand && !isT3CoderAgent(agent);
+        // As the turn itself will be: the short toolbox only while the agent's full text isn't at hand.
+        const readAnswer =
+          !chat &&
+          deps.toolsOnDemand &&
+          !isT3CoderAgent(agent) &&
+          !(await fullTextAtHand(deps.db, { orgId, agentId, conversations: [conversation, channelId] }, new Date(at)));
         // What the turn itself will ask for: the runner keeps an empty process only for the same model, effort and
         // speed, and "Automático" is none of them until it is resolved.
         const own = { kind: "claude_code" as const, model: brainModelFor("claude_code", agent) };

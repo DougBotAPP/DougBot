@@ -1,12 +1,24 @@
 import type { BrainTurn } from "./types";
 
+/** The conversation's session id as `run_code`'s description writes it for a CLI session: filled in as the code runs. */
+export const SESSION_PLACEHOLDER = "$DOUGBOT_SESSION";
+
+/** `code` with the conversation's session in the placeholder's place, however the shell's name was written. */
+export const withSession = (code: string, sessionId: string) =>
+  code.replace(/\$(?:DOUGBOT_SESSION\b|\{DOUGBOT_SESSION\})/g, sessionId);
+
 /**
  * A turn as a computer brain gets it: `thisTurn` is the "# This turn" block (ADR 0053 §10), what is true
  * for this turn only (the time, why it was called, where it is, memory and wiki found for the trigger,
  * a routine's time line); `thisTurnFound` is its end, what was found for the trigger (memory, wiki, recent actions).
  * Its system prompt holds only what doesn't change during its session.
  */
-export type ComputerTurn = BrainTurn & { thisTurn?: string; thisTurnFound?: string; thisTurnRecall?: string };
+export type ComputerTurn = BrainTurn & {
+  thisTurn?: string;
+  thisTurnFound?: string;
+  thisTurnRecall?: string;
+  thisTurnStanding?: { name: string; text: string }[];
+};
 
 /**
  * What a computer brain (Claude Code, Codex) reads this turn. Every turn starts
@@ -22,12 +34,7 @@ export function computerPrompt(turn: ComputerTurn, start = ""): string {
   const all = turn.thisTurn?.trim() ?? "";
   const found = turn.thisTurnFound?.trim() ?? "";
   const head = found && all.endsWith(found) ? all.slice(0, -found.length).trim() : all;
-  const session =
-    turn.threadRootId &&
-    turn.tools?.some((tool) => tool.name === "run_code" && tool.description.includes("--session-id"))
-      ? `For Claude Code in run_code, substitute ${turn.threadRootId} for <session-uuid>.`
-      : "";
-  const now = [head, start.trim(), session, head === all ? "" : found].filter(Boolean).join("\n\n");
+  const now = [head, start.trim(), head === all ? "" : found].filter(Boolean).join("\n\n");
   const body = conversationPrompt(turn);
   return now ? `${now}\n\n${body}` : body;
 }
