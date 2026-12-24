@@ -164,6 +164,14 @@ html:not([data-pointer]) .tm-card:has(.tm-card__text:focus-visible) {
   padding: 0;
   list-style: none;
 }
+/* Keep the selected row's inset ring inside the card when a filter leaves it at the bottom. */
+.tm-table > .tm-section:last-child,
+.tm-table > .tm-list:last-child,
+.tm-section:last-child > .tm-list:last-child,
+.tm-list:last-child > .tm-row:last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
 .tm-row {
   /* Where the name starts: a task under its agent starts its mark under the agent's face. */
   --tm-indent: var(--space-3);
