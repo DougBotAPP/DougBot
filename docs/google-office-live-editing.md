@@ -33,10 +33,14 @@ Details of the design are in `docs/adr/doug-0233-google-docs-edits.md` (Docs) an
 1. Paste a link to a Doc, Sheet or presentation in the conversation, or open one from the panel. The file opens beside
    the conversation and the next message carries it, so the agent works on the right file even without the link.
 2. Ask for a small change, for example "replace `draft` with `final version` in the second paragraph".
-3. The approval card shows the passage before and after. Approve once, or turn on **Always approve in this file**.
+3. The approval card shows the passage before and after. Approve once, always for that agent in that file, or turn on
+   **Always approve in this file** in the panel.
 4. The change shows in the panel and in the **Alterações** list, where each change can be undone on its own.
 
-The "always approve" rule belongs to one file (its kind and document ID, in the workspace), covers the agents that already
+"Always approve" on a card is that agent's alone, and in a presentation it still asks to take something out or to bring a
+picture from the internet. An agent set to "Never ask" edits without a card, and its edits can be undone too.
+
+The panel's "always approve" rule, an administrator's, belongs to one file (its kind and document ID, in the workspace), covers the agents that already
 have editing access to it, across tabs and connections, and includes images and deletions. It grants no new access.
 For Sheets the rule is also scoped to the connection and the connected Google account. Workspace approval requirements
 and an agent's "always ask" setting still apply. It is switched off with **Voltar a pedir aprovação**.
@@ -45,8 +49,8 @@ and an agent's "always ask" setting still apply. It is switched off with **Volta
 
 ## What leaves the Google Docs connector
 
-To make `docs_edit` the way to change the text of an existing document, this removes six actions from the Google Docs
-preset: `INSERT_TEXT_ACTION`, `REPLACE_ALL_TEXT`, `UPDATE_DOCUMENT_SECTION_MARKDOWN`, `UPDATE_DOCUMENT_MARKDOWN`,
+To make `docs_edit` the way to change the text of an existing document, this removes five actions from the Google Docs
+preset: `INSERT_TEXT_ACTION`, `REPLACE_ALL_TEXT`, `UPDATE_DOCUMENT_SECTION_MARKDOWN`,
 `INSERT_INLINE_IMAGE` and `DELETE_CONTENT_RANGE`.
 
 - **Replaced by `docs_edit`:** inserting, replacing and deleting text, formatting, and inserting a picture, each with a
@@ -58,8 +62,8 @@ preset: `INSERT_TEXT_ACTION`, `REPLACE_ALL_TEXT`, `UPDATE_DOCUMENT_SECTION_MARKD
   **not** in "Alterações", so it **cannot be undone from DougBot** (it can in Google's own version history).
   "Always approve in this file" does not apply to them: every call asks, unless a person pressed the card's ordinary
   "Always approve", which keeps the action by its name for that agent and holds for any document.
-- **Lost, with no replacement:** rewriting a whole document from Markdown (`UPDATE_DOCUMENT_MARKDOWN`,
-  `UPDATE_DOCUMENT_SECTION_MARKDOWN`).
+- **Kept as it was:** rewriting a whole document from Markdown (`UPDATE_DOCUMENT_MARKDOWN`), which asks first, with no
+  before and after and no undo.
 - **Still there:** search, read, create a document (also from Markdown), copy, export as PDF and upload a Drive file.
 - **Existing connections and routines:** the actions a connection offers come from the preset each time its tools are
   listed, so nothing needs to be reconnected, and the grants a connection already has carry over to `docs_edit`. A

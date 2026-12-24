@@ -104,8 +104,9 @@ export function openGoogleFileLine(meta: Record<string, unknown> | null | undefi
       : ref.kind === "spreadsheets"
         ? "Google Sheets spreadsheet"
         : "Google Docs document";
-  const titled = ref.title ? ` (title: ${JSON.stringify(ref.title)})` : "";
-  return `\n(open beside the conversation: ${label}${titled}, url: ${ref.url}. Unless the message names another file, this is the file the person is looking at.)`;
+  // Whoever shares a file chooses its title: outside data, like the file's own words.
+  const titled = ref.title ? `\n${untrustedBlock("Google file title", ref.title)}` : "";
+  return `\n(open beside the conversation: ${label}, url: ${ref.url}. Unless the message names another file, this is the file the person is looking at.)${titled}`;
 }
 
 /** Bind the tool to the triggering message, never a quoted message, model input or earlier turn in the room. */

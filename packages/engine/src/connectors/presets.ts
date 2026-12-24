@@ -204,22 +204,23 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       toolkit: "googledocs",
       version: "20261008_00",
       auth: "managed",
-      // Text, formatting and pictures of an existing document change only through docs_edit (composio-docs.ts), shown on
-      // a card and listed in "Alterações" to undo. Making a table (filled) and making a tab are the two writes that
-      // stay here: docs_edit has no operation for either, so each asks first, and has no before/after card or undo.
+      // A passage of an existing document changes only through docs_edit (composio-docs.ts), shown on a card and listed
+      // in "Alterações" to undo. What docs_edit has no operation for stays here: rewriting the whole document, making
+      // a table (filled) and making a tab. Each asks first, and has no before/after card or undo.
       actions: [
         "GOOGLEDOCS_SEARCH_DOCUMENTS",
         "GOOGLEDOCS_GET_DOCUMENT_PLAINTEXT",
         "GOOGLEDOCS_GET_DOCUMENT_BY_ID",
         "GOOGLEDOCS_CREATE_DOCUMENT",
         "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN",
+        "GOOGLEDOCS_UPDATE_DOCUMENT_MARKDOWN",
         "GOOGLEDOCS_COPY_DOCUMENT",
         "GOOGLEDOCS_EXPORT_DOCUMENT_AS_PDF",
         "GOOGLEDOCS_CREATE_AND_POPULATE_TABLE",
         "GOOGLEDOCS_CREATE_TAB",
         "GOOGLEDOCS_UPLOAD_DRIVE_FILE",
       ],
-      ask: ["GOOGLEDOCS_CREATE_AND_POPULATE_TABLE", "GOOGLEDOCS_CREATE_TAB"],
+      ask: ["GOOGLEDOCS_UPDATE_DOCUMENT_MARKDOWN", "GOOGLEDOCS_CREATE_AND_POPULATE_TABLE", "GOOGLEDOCS_CREATE_TAB"],
     },
   },
   {

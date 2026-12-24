@@ -378,7 +378,9 @@ function requestOf(raw: unknown): [string, Record<string, unknown>] {
 
 /** What takes out something Google can't put back from here. */
 const TAKES_OUT = new Set(["deleteObject", "deleteTableRow", "deleteTableColumn"]);
-/** Google fetches a picture's address as it is written: `createImage`'s, or a picture filling a page. */
+/** The requests that bring in a picture by its address, which Google fetches as it is written. */
+const BRINGS_PICTURE = new Set(["createImage", "replaceImage", "replaceAllShapesWithImage"]);
+/** A picture filling a page or a shape, by its address. */
 const fetches = (value: unknown): boolean =>
   Array.isArray(value)
     ? value.some(fetches)
@@ -388,13 +390,10 @@ const fetches = (value: unknown): boolean =>
  * Whether a person looks at an edit whatever they approved for good: one that takes something out for good, or has
  * Google fetch a web address (which can carry words out of the conversation).
  */
-export const hasSlideImageImport = (requests: unknown[]): boolean =>
-  requests.some((raw) => requestOf(raw)[0] === "createImage");
-
 export const needsLook = (requests: unknown[]): boolean =>
   requests.some((raw) => {
     const [kind, body] = requestOf(raw);
-    return TAKES_OUT.has(kind) || fetches(body);
+    return TAKES_OUT.has(kind) || BRINGS_PICTURE.has(kind) || fetches(body);
   });
 
 /**

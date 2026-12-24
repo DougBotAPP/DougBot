@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { type ComposioClient, channelTopic, createFakeComposioClient } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
+import { eq, schema, sql } from "@dougbot/db";
 import {
   type Approval,
   approvalView,
@@ -219,7 +219,10 @@ describe.each([
     // Pinned to the revision it was made on, as an approved one is.
     expect(g.pins).toEqual([before]);
 
-    const [rule] = await f.db.select().from(schema.googleFileEditRules);
+    // This agent's alone, though an administrator said it: the whole file's rule is the panel's switch.
+    expect(await f.db.select().from(schema.googleFileEditRules)).toHaveLength(0);
+    const [rule] = await f.db.select().from(schema.approvalRules);
+    expect(rule).toMatchObject({ agentId: f.agent.id, action: `google-doc:${DOC}` });
     const [row] = await f.db
       .select()
       .from(schema.approvals)
@@ -390,7 +393,7 @@ describe.each([
     expect(g.pins).toHaveLength(2);
   });
 
-  test("another document and an undo ask again; another authorized agent shares the file rule", async () => {
+  test("another document, an undo and another agent ask again; the panel's switch covers every agent", async () => {
     const { g, way, ctx } = await world();
     await always(asked(await call(way, ctx, way.edit, change(g, "Proposta", "Orçamento"))).id);
     const out = answered(await call(way, ctx, way.edit, change(g, "R$ 10 mil", "R$ 15 mil")));
@@ -410,7 +413,10 @@ describe.each([
     await grantScopes(f.db, f.org.id, id, [{ connectionId: way.connectionId, scope: CONNECTOR_ALL }]);
     const theirs = await runContext(f);
     await f.db.update(schema.agentRuns).set({ agentId: id }).where(eq(schema.agentRuns.id, theirs.runId));
-    answered(await call(way, { ...theirs, agentId: id }, way.edit, change(g, "R$ 15 mil", "R$ 2 mil")));
+    const other = { ...theirs, agentId: id };
+    asked(await call(way, other, way.edit, change(g, "R$ 15 mil", "R$ 2 mil")));
+    await googleFileEditRule(f.db, f.org.id, f.owner.id, f.general.id, "document", DOC, true);
+    answered(await call(way, other, way.edit, change(g, "R$ 15 mil", "R$ 2 mil")));
     expect(g.text(DOC)).toContain("R$ 2 mil");
   });
 
@@ -423,7 +429,8 @@ describe.each([
 
     await always(card.id);
     answered(await call(way, ctx, way.edit, change(g, "R$ 10 mil", "R$ 15 mil")));
-    expect((await googleFileEditRule(f.db, f.org.id, f.owner.id, f.general.id, "document", DOC)).enabled).toBe(true);
+    // The card's yes is the agent's; the panel's switch, for every agent, stays off.
+    expect((await googleFileEditRule(f.db, f.org.id, f.owner.id, f.general.id, "document", DOC)).enabled).toBe(false);
     await expect(googleFileEditRule(f.db, f.org.id, member.id, f.general.id, "document", DOC, false)).rejects.toThrow();
     await googleFileEditRule(f.db, f.org.id, f.owner.id, f.general.id, "document", DOC, false);
     asked(await call(way, ctx, way.edit, change(g, "R$ 15 mil", "R$ 20 mil")));
@@ -442,7 +449,51 @@ describe.each([
     expect(await f.db.select().from(schema.approvals)).toHaveLength(1);
   });
 
-  test("the agent's level: one that never asks may be let in too; one that always asks keeps asking", async () => {
+  test("a routine's run asks once, then the document's rule lets it work alone", async () => {
+    const { g, way } = await world();
+    const alone = async () => {
+      const at = await runContext(f);
+      const meta = {
+        background: true,
+        routineBrief: {
+          routineId: crypto.randomUUID(),
+          routineRunId: crypto.randomUUID(),
+          name: "Proposta do mês",
+          creatorUserId: f.owner.id,
+          deliverTo: { channelId: f.general.id, threadId: null },
+          access: "act",
+          report: "always",
+          trigger: "schedule",
+          dueAt: new Date().toISOString(),
+        },
+      };
+      await f.db.update(schema.agentRuns).set({ background: true }).where(eq(schema.agentRuns.id, at.runId));
+      await f.db
+        .update(schema.messages)
+        .set({ meta })
+        .where(eq(schema.messages.id, at.triggerMessageId as string));
+      return { ...at, background: true };
+    };
+    const card = asked(await call(way, await alone(), way.edit, change(g, "Proposta", "Orçamento")));
+    expect(JSON.stringify(card.origin)).toContain("Proposta do mês");
+    await always(card.id);
+    answered(await call(way, await alone(), way.edit, change(g, "R$ 10 mil", "R$ 15 mil")));
+    expect(g.text(DOC)).toContain("R$ 15 mil");
+  });
+
+  test("written in Google but not kept here: said as written, never as a failure to try again", async () => {
+    const { g, way, ctx } = await world();
+    await f.db.update(schema.agents).set({ approvalsLevel: "never", approvalsLevelOwn: true });
+    await f.db.execute(sql`ALTER TABLE google_doc_edits ADD CONSTRAINT refuse_all CHECK (false)`);
+    const quiet = spyOn(console, "error").mockImplementation(() => {});
+    const out = answered(await call(way, ctx, way.edit, change(g, "R$ 10 mil", "R$ 15 mil")));
+    quiet.mockRestore();
+    expect(out.output.isError).toBeFalsy();
+    expect(out.output.content).toContain("Don't write it again");
+    expect(g.text(DOC)).toContain("R$ 15 mil");
+  });
+
+  test("the agent's level: one that never asks isn't asked; one that always asks keeps asking", async () => {
     const { g, way, ctx } = await world();
     const level = (approvalsLevel: "never" | "always") =>
       f.db
@@ -450,8 +501,11 @@ describe.each([
         .set({ approvalsLevel, approvalsLevelOwn: true })
         .where(eq(schema.agents.id, f.agent.id));
     await level("never");
-    await always(asked(await call(way, ctx, way.edit, change(g, "Proposta", "Orçamento"))).id);
     answered(await call(way, ctx, way.edit, change(g, "R$ 10 mil", "R$ 15 mil")));
+    expect(g.text(DOC)).toContain("R$ 15 mil");
+    // Kept to undo, with no card.
+    expect(await f.db.select().from(schema.googleDocEdits)).toHaveLength(1);
+    expect(await f.db.select().from(schema.approvals)).toHaveLength(0);
     await level("always");
     const card = asked(await call(way, ctx, way.edit, change(g, "R$ 15 mil", "R$ 20 mil")));
     expect(card.approveAlways).toBeNull();

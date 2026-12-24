@@ -33,14 +33,18 @@ and anyone's edits made in between, and the person approving it sees only the ca
    `Approval.preview`, the web card draws it (`ApprovalChanges.tsx`). A preview that can't be made (an unclear
    excerpt, no access) refuses the call before any card. Other requests are untouched (`preview`
    null).
-4. **Every previewed call asks a person, with one exception they make themselves** (amended 2026-12-21): a tool with
-   `preview` asks by choice (`asksByChoice`), so "Nunca perguntar", a word in the conversation, a routine's own job and
-   an approval ahead (`ahead` is off for it) never lift its card. The exception is **"Aprovar sempre neste
-   documento"**, offered on a `docs_edit` card, never on `docs_undo`:
-   - The card and the panel set the same rule in `google_file_edit_rules`. Its key is the workspace, file kind and
-     document ID. The rule covers images and applies to agents with editing access to that document, across tabs and
-     connections. It grants no new access. Other documents and undo still require approval. Sheets also scopes the
-     rule to a connection and its connected account. Its range actions do not use the Docs preview and undo flow.
+4. **A previewed call asks a person, unless someone already let it in** (amended 2026-12-21 and 2026-12-24). A word in
+   the conversation never lets one in, nor does an approval ahead (`ahead` is off for it) or a routine's own action. What does, on a routine's run too:
+   - **An agent set to "Nunca perguntar"**, which asks for nothing anywhere else either. Its edit has no card, is
+     written against the same revision and is kept to undo.
+   - **"Aprovar sempre neste documento"**, on a `docs_edit` card, never on `docs_undo`: an ordinary rule
+     (`approval_rules`) of that agent, that connection and that document, whoever says it. It is listed and turned off
+     on the agent's page and in the panel.
+   - **"Aprovar sempre neste arquivo"**, the panel's switch, an administrator's alone (`google_file_edit_rules`): the
+     workspace, file kind and document ID, for every agent with editing access to it, across tabs and connections, as
+     the switch says. Sheets also scopes it to a connection and its connected account. Its range actions do not use the
+     Docs preview and undo flow. Resetting the workspace erases these rules.
+   - None grants new access. Other documents and undo still require approval.
    - Workspace approval requirements and the agent's always-ask setting still apply. Turn the rule off in the panel
      to request approval again.
    - **It skips the wait, nothing else.** The edit is previewed as for a card (a changed or unclear excerpt is refused
@@ -74,11 +78,12 @@ and anyone's edits made in between, and the person approving it sees only the ca
      `GOOGLEDOCS_UPDATE_DOCUMENT_BATCH` with `requests` and `write_control.requiredRevisionId` (Google's own
      `batchUpdate`, refused by Google when the revision moved). The plan, the card's preview and `google_doc_edits`
      are the same.
-   - **Not six of the other Docs actions** (`GOOGLEDOCS_INSERT_TEXT_ACTION`, `REPLACE_ALL_TEXT`,
-     `UPDATE_DOCUMENT_SECTION_MARKDOWN`, `UPDATE_DOCUMENT_MARKDOWN`, `INSERT_INLINE_IMAGE` and
-     `DELETE_CONTENT_RANGE`) leave the preset: none gives the indexes nor pins a write to a revision, so none can
+   - **Not five of the other Docs actions** (`GOOGLEDOCS_INSERT_TEXT_ACTION`, `REPLACE_ALL_TEXT`,
+     `UPDATE_DOCUMENT_SECTION_MARKDOWN`, `INSERT_INLINE_IMAGE` and `DELETE_CONTENT_RANGE`) leave the preset: none gives the indexes nor pins a write to a revision, so none can
      promise that the card shows what Google gets.
-   - **Two stay, and ask before they write** (`GOOGLEDOCS_CREATE_AND_POPULATE_TABLE` and `GOOGLEDOCS_CREATE_TAB`, in the preset's
+   - **`GOOGLEDOCS_UPDATE_DOCUMENT_MARKDOWN` stays, asking as before**: it rewrites a whole document, which no edit by
+     passage does. Its card has no before and after, and it cannot be undone from DougBot.
+   - **Two more stay, and ask before they write** (`GOOGLEDOCS_CREATE_AND_POPULATE_TABLE` and `GOOGLEDOCS_CREATE_TAB`, in the preset's
      `ask`): `docs_edit` has no operation that makes a table or a tab, so removing them would take the ability away.
      They are ordinary asking actions of the connection, not edits by passage: their card names the connection and
      the action and lists the call's arguments (the document's id, the tab's title or the table's content), with no

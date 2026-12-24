@@ -105,8 +105,13 @@ describe("Aprovar sempre nesta apresentação", () => {
     const out = answered(await w.edit(replace("t1", "Título novo")));
     expect(out.output.isError).toBeFalsy();
     expect(w.text("t1")).toBe("Título novo");
-    const [rule] = await f.db.select().from(schema.googleFileEditRules);
-    expect(rule).toMatchObject({ kind: "presentation", fileId: DECK_ID, createdByUserId: f.owner.id });
+    expect(await f.db.select().from(schema.googleFileEditRules)).toHaveLength(0);
+    const [rule] = await f.db.select().from(schema.approvalRules);
+    expect(rule).toMatchObject({
+      agentId: f.agent.id,
+      action: `google-slides:${DECK_ID}`,
+      createdByUserId: f.owner.id,
+    });
     const [row] = await f.db
       .select()
       .from(schema.approvals)
@@ -126,35 +131,30 @@ describe("Aprovar sempre nesta apresentação", () => {
     ).toBeNull();
   });
 
-  test("once approved on a card, new slides, looks, images and deletions all go in without asking again", async () => {
+  test("once approved on a card, new slides and looks go in; a picture and a deletion still ask, as the card says", async () => {
     const w = await world();
     await w.keep();
     answered(await w.edit([{ createSlide: { objectId: "novo" } }]));
     answered(await w.edit([{ updateTextStyle: { objectId: "t1", style: { bold: true }, fields: "bold" } }]));
-    answered(await w.edit([PICTURE]));
-    answered(await w.edit([{ deleteObject: { objectId: "s2" } }]));
-    expect(w.state.deck.slides.map((s) => s.objectId)).not.toContain("s2");
+    asked(await w.edit([PICTURE]));
+    asked(await w.edit([{ deleteObject: { objectId: "s2" } }]));
+    expect(w.state.deck.slides.map((s) => s.objectId)).toContain("s2");
   });
 
-  test("image and deletion cards offer the unified presentation rule, never an image-only rule", async () => {
+  test("an agent that never asks isn't asked, and its edit is kept to undo", async () => {
     const w = await world();
-    const imgCard = asked(await w.edit([PICTURE]));
-    expect(approvalView(imgCard).approveAlways).toEqual({
-      tool: "slides_edit",
-      actions: [`google-slides:${DECK_ID}`],
-    });
-    const delCard = asked(await w.edit([{ deleteObject: { objectId: "s2" } }]));
-    expect(approvalView(delCard).approveAlways).toEqual({
-      tool: "slides_edit",
-      actions: [`google-slides:${DECK_ID}`],
-    });
-    await w.always(imgCard.id);
-    expect((await googleFileEditRule(f.db, f.org.id, f.owner.id, f.general.id, "presentation", DECK_ID)).enabled).toBe(
-      true,
-    );
-    answered(await w.edit(replace("t1", "Sem novo cartão")));
-    answered(await w.edit([PICTURE]));
-    answered(await w.edit([{ deleteObject: { objectId: "s2" } }]));
+    await f.db.update(schema.agents).set({ approvalsLevel: "never", approvalsLevelOwn: true });
+    const out = answered(await w.edit(replace("t1", "Direto")));
+    expect(out.output.isError).toBeFalsy();
+    expect(w.text("t1")).toBe("Direto");
+    expect(await f.db.select().from(schema.approvals)).toHaveLength(0);
+    expect(await f.db.select().from(schema.googleSlideEdits)).toHaveLength(1);
+  });
+
+  test("the card of a picture or a deletion offers no 'always'", async () => {
+    const w = await world();
+    expect(approvalView(asked(await w.edit([PICTURE]))).approveAlways).toBeNull();
+    expect(approvalView(asked(await w.edit([{ deleteObject: { objectId: "s2" } }]))).approveAlways).toBeNull();
   });
 
   test("an administrator can enable all edits to one file and revoke the rule", async () => {
@@ -179,6 +179,8 @@ describe("Aprovar sempre nesta apresentação", () => {
     );
     await grantScopes(f.db, f.org.id, second.id, [{ connectionId: w.conn.id, scope: CONNECTOR_ALL }]);
     const secondRun = await runContext({ ...f, agent: second });
+    // The first agent's card said yes for that agent alone.
+    asked(await w.edit(replace("t1", "De outro agente"), secondRun));
     await configure(true);
     answered(await w.edit([PICTURE]));
     answered(await w.edit([{ deleteObject: { objectId: "s2" } }], secondRun));
@@ -202,9 +204,7 @@ describe("Aprovar sempre nesta apresentação", () => {
     await expect(w.always(first.id, member.id)).rejects.toThrow();
     await w.always(first.id);
 
-    expect((await googleFileEditRule(f.db, f.org.id, f.owner.id, f.general.id, "presentation", DECK_ID)).enabled).toBe(
-      true,
-    );
+    answered(await w.edit(replace("t1", "Sem cartão")));
     await expect(
       googleFileEditRule(f.db, f.org.id, member.id, f.general.id, "presentation", DECK_ID, false),
     ).rejects.toThrow();

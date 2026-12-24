@@ -163,14 +163,10 @@ describe("Google Docs by excerpts", () => {
     expect(out.data).toMatchObject({ documentId: DOC_ID, tabId: "t.0", revisionId: "rev-1" });
   });
 
-  test("every edit asks with its before and after, even for an agent that never asks, and applies at that revision", async () => {
+  test("every edit asks with its before and after, and applies at that revision", async () => {
     f = await setup();
     const { http, state } = googleDocsMock(["Proposta", "Valor: R$ 10 mil por mês."]);
     await connect(f, http);
-    await f.db
-      .update(schema.agents)
-      .set({ approvalsLevel: "never", approvalsLevelOwn: true })
-      .where(eq(schema.agents.id, f.agent.id));
     const { source, ctx, tool } = await docsTools(http);
     const edit = tool("google_docs_edit");
     expect(edit.sensitive).toBe(true);

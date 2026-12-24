@@ -282,8 +282,7 @@ export const highRisk = (tool: string, scope: string) =>
  * lets the call run without asking, and the first is what its card offers. Every call that asks has one (ADR 0173,
  * amended 2026-11-12), on every run a person, the agent, a routine or a routine's reading is behind: a merge, a
  * deploy and a tool that runs whatever its input says too. Only at the level that asks for some things: an agent that
- * always asks keeps no rule, and one that never asks needs none (but for a tool that shows what it changes, `preview`,
- * which asks at that level too).
+ * always asks keeps no rule, and one that never asks needs none.
  *
  * - A mailbox's tools are never kept: a rule belongs to a connector's connection and theirs is the mail account, and
  *   whether a send asks is the mailbox's own setting, with its owner the one who decides.
@@ -304,12 +303,12 @@ export async function rememberKinds(
   level: ApprovalsLevel,
 ): Promise<RememberedKind[]> {
   if (!authority || tool.scope.startsWith("mail:")) return [];
-  if (level !== "risky" && !(level === "never" && tool.preview)) return [];
+  if (level !== "risky") return [];
   if (tool.rememberTarget) {
     const target = tool.rememberTarget(input);
     return target ? [{ tool: tool.rememberAs ?? tool.name, actions: [target] }] : [];
   }
-  if (asksByChoice(tool)) return [];
+  if (tool.preview || asksByChoice(tool)) return [];
   const kinds: RememberedKind[] = [];
   if (tool.rememberCommand && !tool.connectionId) {
     const command = tool.rememberCommand(input);
@@ -348,16 +347,17 @@ const ASKING_TOOLS = new Set([
   "meeting_join",
   "send_for_approval",
 ]);
-// A tool that shows what it changes (`preview`: a Google Doc's text before and after,
-// docs/adr/doug-0233-google-docs-edits.md) too: a person applies every such change from its card, or let that one
-// target's changes in from one (`rememberTarget`).
-export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "drafts" | "preview">) =>
-  tool.preview !== undefined ||
-  (tool.connectionId
+export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "drafts">) =>
+  tool.connectionId
     ? tool.drafts === true || (tool.name === "request_branch_push" && serverGitTool(tool))
-    : ASKING_TOOLS.has(tool.name));
+    : ASKING_TOOLS.has(tool.name);
 
-/** Why a tool that previews always asks: kept off the card's why, which is the agent's own. */
+/**
+ * Why a tool that shows what it changes (`preview`: a Google Doc's text before and after,
+ * docs/adr/doug-0233-google-docs-edits.md) asks: a person applies the change from its card, or let that one target's
+ * changes in from one (`rememberTarget`). Not for an agent that never asks. Kept off the
+ * card's why, which is the agent's own.
+ */
 const PREVIEW_HOLD = "A person applies every change this tool previews.";
 
 /**
@@ -2385,11 +2385,11 @@ export function createToolGateway(deps: {
         sends && decision.action === "allow" && check.data?.creatorsNumber === true
           ? "It goes out on a number that isn't the agent's own: a person approves it."
           : null;
-      // A tool that previews what it changes is held the same way: nothing but a person's yes on its card runs it.
-      // Only "Aprovar sempre" on that very target lifts it, never one of the workspace's own holds.
+      // A tool that previews what it changes asks with its card, unless "Aprovar sempre" on that very target or an
+      // agent that never asks lets it in: neither lifts the workspace's own holds.
       const heldByWorkspace =
         dlpAsks ?? mandatoryAsks ?? catalogAsks ?? personalDesktop ?? newChatAsks ?? lentNumberAsks;
-      const forced = heldByWorkspace ?? (tool.preview ? PREVIEW_HOLD : null);
+      const forced = heldByWorkspace ?? (tool.preview && !never ? PREVIEW_HOLD : null);
       // A speculative read never opens a card or consumes an approval. A normal call can ask in context.
       if (ctx.routineRead && (wouldAsk || forced || dlpFound)) {
         return finish({ content: "Routine read requires review. Use the normal tool flow.", isError: true }, "refused");

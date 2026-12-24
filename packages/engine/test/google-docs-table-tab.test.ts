@@ -40,7 +40,6 @@ const GONE = [
   "GOOGLEDOCS_INSERT_TEXT_ACTION",
   "GOOGLEDOCS_REPLACE_ALL_TEXT",
   "GOOGLEDOCS_UPDATE_DOCUMENT_SECTION_MARKDOWN",
-  "GOOGLEDOCS_UPDATE_DOCUMENT_MARKDOWN",
   "GOOGLEDOCS_INSERT_INLINE_IMAGE",
   "GOOGLEDOCS_DELETE_CONTENT_RANGE",
 ];
@@ -110,10 +109,14 @@ async function runOf(fx: Fixture): Promise<ToolContext> {
 }
 
 describe("creating a table and creating a tab in a Google Doc", () => {
-  test("the preset keeps both, asks for both, and still leaves out the six other writing actions", () => {
+  test("the preset keeps both, asks for both, and asks to rewrite a document, and leaves out the five that write a passage", () => {
     expect(way.actions).toContain("GOOGLEDOCS_CREATE_AND_POPULATE_TABLE");
     expect(way.actions).toContain("GOOGLEDOCS_CREATE_TAB");
-    expect(way.ask).toEqual(["GOOGLEDOCS_CREATE_AND_POPULATE_TABLE", "GOOGLEDOCS_CREATE_TAB"]);
+    expect(way.ask).toEqual([
+      "GOOGLEDOCS_UPDATE_DOCUMENT_MARKDOWN",
+      "GOOGLEDOCS_CREATE_AND_POPULATE_TABLE",
+      "GOOGLEDOCS_CREATE_TAB",
+    ]);
     for (const slug of GONE) expect(way.actions).not.toContain(slug);
     // Asking holds whatever Composio says of the action.
     for (const slug of ["GOOGLEDOCS_CREATE_AND_POPULATE_TABLE", "GOOGLEDOCS_CREATE_TAB"]) {

@@ -193,7 +193,7 @@ function fileRuleIdentity(orgId: string, kind: typeof googleRules.$inferSelect.k
 }
 
 /** A Docs/Slides approval-card rule action (`google-doc:<id>` or `google-slides:<id>`) parsed into kind + fileId. */
-export function googleFileRuleOfAction(
+function googleFileRuleOfAction(
   action: string | undefined,
 ): { kind: "document" | "presentation"; fileId: string } | null {
   if (!action) return null;

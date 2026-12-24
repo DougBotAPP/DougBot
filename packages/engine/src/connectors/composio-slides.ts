@@ -18,6 +18,7 @@ import {
   goesBack,
   imageWithdrawAlong,
   MAX_REQUESTS,
+  needsLook,
   planSlides,
   presentationRef,
   type RawElement,
@@ -294,12 +295,12 @@ async function readTool(input: Record<string, unknown>, reach: Reach): Promise<T
 
 const requestsOf = (input: Record<string, unknown>) => (Array.isArray(input.requests) ? input.requests : []);
 /**
- * What "Aprovar sempre nesta apresentação" keeps for an edit: the presentation itself, covering text, images,
- * formatting and deletions once approved for the file.
+ * What "Aprovar sempre nesta apresentação" keeps for an edit: the presentation itself. Null for one a person looks at
+ * every time, as its card says (`needsLook`): something taken out for good, or a picture from the internet.
  */
 export function presentationRuleTarget(input: Record<string, unknown>): string | null {
   try {
-    requestsOf(input);
+    if (needsLook(requestsOf(input))) return null;
     return `${PRESENTATION_RULE}${presentationRef(str(input.presentation))}`;
   } catch {
     return null;
@@ -419,8 +420,9 @@ export function googleSlidesLine(meta: Record<string, unknown> | null | undefine
 async function editTool(input: Record<string, unknown>, reach: Reach, ctx: ToolContext): Promise<ToolOutput> {
   const id = presentationRef(str(input.presentation));
   return inTurn(id, async () => {
-    const card = await cardOf(ctx);
-    if (!card) throw new NativeError("connector.refused", "A person applies every change here. Nothing was changed.");
+    // No card: an agent that never asks. Read against its revision as a card's is.
+    const card = (await cardOf(ctx)) ?? (ctx.approved ? null : await editPreview(input, reach));
+    if (!card) throw new NativeError("connector.refused", "This edit was approved on no card. Nothing was changed.");
     const requests = withNames(requestsOf(input), `db${crypto.randomUUID().slice(0, 13)}`);
     const { via, raw, plan, after, beforePictures } = await writePinned(id, async () => {
       const opened = await openWith(reach, id);

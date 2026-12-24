@@ -818,58 +818,71 @@ async function editNow(given: Record<string, unknown>, reach: DocsReach, run: Do
       "Google applied the edit without saying the new revision: it can't be undone from here. Read the document with docs_read to see it.",
     );
   }
-  const inverse = withPictureIds(
-    changes,
-    inverseOf(changes, applyRequests(model, requests)),
-    pictureIds.includes(null) ? await newPictures(via, documentId, model, pictureIds.length) : pictureIds,
-  );
-  const kept = await run.db.transaction(async (tx) => {
-    const [saved] = await tx
-      .insert(schema.googleDocEdits)
-      .values({
-        id: Bun.randomUUIDv7(),
-        orgId: run.ctx.orgId,
-        connectionId: via.connectionId,
-        agentId: run.ctx.agentId || null,
-        runId: run.ctx.runId || null,
-        documentId,
-        tabId: model.tabId,
-        title: model.title,
-        account: via.label,
-        revisionBefore: model.revisionId,
-        revisionAfter: after,
-        changes,
-        inverse,
-      })
-      .returning({ id: schema.googleDocEdits.id });
-    const redo = selection?.redoOf;
-    if (redo) {
-      const { googleDocEdits } = schema;
-      const [prior] = await tx
-        .select()
-        .from(googleDocEdits)
-        .where(and(eq(googleDocEdits.orgId, run.ctx.orgId), eq(googleDocEdits.id, redo.editId)))
-        .for("update");
-      if (prior && standingActions(prior).includes(redo.actionIndex)) {
-        const places = actionPlaces(model, prior);
-        places[redo.actionIndex] = changes[0] ?? null;
-        await tx
-          .update(googleDocEdits)
-          .set({
-            inverse: inverseWithout(model, prior.inverse, places, [redo.actionIndex]),
-            settled: [
-              ...prior.settled,
-              { index: redo.actionIndex, state: "redone", at: new Date().toISOString(), byAgentId: run.ctx.agentId },
-            ],
-          })
-          .where(eq(googleDocEdits.id, prior.id));
+  // Written: from here on nothing fails, at worst it can't be put back. An error would have the agent write it twice.
+  const keep = async () => {
+    const inverse = withPictureIds(
+      changes,
+      inverseOf(changes, applyRequests(model, requests)),
+      pictureIds.includes(null) ? await newPictures(via, documentId, model, pictureIds.length) : pictureIds,
+    );
+    return run.db.transaction(async (tx) => {
+      const [saved] = await tx
+        .insert(schema.googleDocEdits)
+        .values({
+          id: Bun.randomUUIDv7(),
+          orgId: run.ctx.orgId,
+          connectionId: via.connectionId,
+          agentId: run.ctx.agentId || null,
+          runId: run.ctx.runId || null,
+          documentId,
+          tabId: model.tabId,
+          title: model.title,
+          account: via.label,
+          revisionBefore: model.revisionId,
+          revisionAfter: after,
+          changes,
+          inverse,
+        })
+        .returning({ id: schema.googleDocEdits.id });
+      const redo = selection?.redoOf;
+      if (redo) {
+        const { googleDocEdits } = schema;
+        const [prior] = await tx
+          .select()
+          .from(googleDocEdits)
+          .where(and(eq(googleDocEdits.orgId, run.ctx.orgId), eq(googleDocEdits.id, redo.editId)))
+          .for("update");
+        if (prior && standingActions(prior).includes(redo.actionIndex)) {
+          const places = actionPlaces(model, prior);
+          places[redo.actionIndex] = changes[0] ?? null;
+          await tx
+            .update(googleDocEdits)
+            .set({
+              inverse: inverseWithout(model, prior.inverse, places, [redo.actionIndex]),
+              settled: [
+                ...prior.settled,
+                { index: redo.actionIndex, state: "redone", at: new Date().toISOString(), byAgentId: run.ctx.agentId },
+              ],
+            })
+            .where(eq(googleDocEdits.id, prior.id));
+        }
       }
-    }
-    return saved;
+      return saved;
+    });
+  };
+  const kept = await keep().catch((error) => {
+    console.error("[google-docs] an applied edit could not be kept", error);
+    return null;
   });
+  if (!kept) {
+    return {
+      content: `Applied to the Google Doc ${documentId} (${linkOf(documentId, model.tabId)}), but the way back couldn't be kept: this edit can't be undone from here. Don't write it again. New revisionId: ${after}.`,
+      data: { documentId, tabId: model.tabId, revisionId: after, editId: null, changes: changes.length },
+    };
+  }
   return {
-    content: `Applied ${changes.length} change${changes.length === 1 ? "" : "s"} to the Google Doc ${documentId} (${linkOf(documentId, model.tabId)}) with the account ${via.name}. New revisionId: ${after}. Edit id: ${kept?.id} (docs_undo with it puts it back while what it wrote stays as it is, whatever else people change). docs_view shows how the page looks now.`,
-    data: { documentId, tabId: model.tabId, revisionId: after, editId: kept?.id ?? null, changes: changes.length },
+    content: `Applied ${changes.length} change${changes.length === 1 ? "" : "s"} to the Google Doc ${documentId} (${linkOf(documentId, model.tabId)}) with the account ${via.name}. New revisionId: ${after}. Edit id: ${kept.id} (docs_undo with it puts it back while what it wrote stays as it is, whatever else people change). docs_view shows how the page looks now.`,
+    data: { documentId, tabId: model.tabId, revisionId: after, editId: kept.id, changes: changes.length },
   };
 }
 

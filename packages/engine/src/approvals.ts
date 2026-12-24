@@ -29,14 +29,7 @@ import {
   type DraftField,
   editableDrafts,
 } from "./approval-drafts";
-import {
-  addApprovalRules,
-  addRoutineOwnActions,
-  enableGoogleFileEditRule,
-  googleFileRuleOfAction,
-  type RememberedKind,
-  rememberedKindOf,
-} from "./approval-rules";
+import { addApprovalRules, addRoutineOwnActions, type RememberedKind, rememberedKindOf } from "./approval-rules";
 import { queueApprovalsDigest } from "./approvals-digest";
 import { ACCESS_COLUMNS, managesAgent, managesAgentSql, managesRoutinesOf, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
@@ -1318,11 +1311,7 @@ export async function decideApproval(
       ) {
         throw new ConflictError("This request can't be approved for good", "approval.always_unavailable");
       }
-      const wholeFile =
-        !always.routineId && can(membership, "administrator") ? googleFileRuleOfAction(always.actions[0]) : null;
-      if (wholeFile) {
-        await enableGoogleFileEditRule(tx, orgId, actorId, row.channelId, wholeFile.kind, wholeFile.fileId);
-      } else if (!always.routineId) {
+      if (!always.routineId) {
         await addApprovalRules(tx, { orgId, agentId: row.agentId, connectionId: always.connectionId }, always, actorId);
       } else if (
         !(await addRoutineOwnActions(

@@ -23,9 +23,11 @@ shown the call's parameters, and nothing was kept of what changed.
    run (so not `replaceImage`, `insertComment`, alt text or hiding a slide), nor `replaceAllText` by pattern, rows and
    columns of a table with merged cells, `snake_case` fields, layouts and masters. `replaceAllText` is written with the
    slides named, so it reaches nothing else.
-4. **Approval for a presentation.** The approval card and the panel use the same file rule (doug-0233, decision 4).
-   It covers eligible edits to that presentation by agents who already have edit access, including images and
-   deletions. It does not grant access to another presentation. Workspace controls still apply. Undo asks again.
+4. **Approval for a presentation.** As a document's (doug-0233, decision 4). A card's "Aprovar sempre nesta
+   apresentação" is that agent's alone and never covers what a person looks at every time (`needsLook`): a slide,
+   element, row or column taken out, which can't be made again, and a picture from the internet. Their cards don't
+   offer it. The panel's switch, an administrator's, covers every agent with edit access, images and deletions
+   included, and says so. Neither grants access to another presentation. Workspace controls still apply.
    An existing image's position and size can be put back from its saved
    transform. Withdrawing a newly inserted image also reverts image transforms on the same slide in that edit, if all
    affected objects still match their post-edit state. `slides_undo` always asks.
