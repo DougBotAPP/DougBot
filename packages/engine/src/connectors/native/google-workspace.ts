@@ -7,7 +7,7 @@ import type { NativeService } from "./types";
 
 /**
  * Unified native Google Workspace connector (ADR doug-0099): Gmail, Google Calendar, Google Drive and Google Docs by
- * excerpts (docs/adr/doug-0219-google-docs-edits.md) through one direct Google OAuth 2.0 connection with incremental
+ * excerpts (docs/adr/doug-0233-google-docs-edits.md) through one direct Google OAuth 2.0 connection with incremental
  * permission bundles.
  */
 export const googleWorkspace: NativeService = {

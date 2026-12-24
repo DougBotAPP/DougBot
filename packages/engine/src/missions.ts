@@ -1,4 +1,5 @@
 import {
+  LOCAL_PROJECT_PROTOCOL,
   MISSION_PROTOCOL,
   MISSION_WORKTREE_PROTOCOL,
   type PubSub,
@@ -33,6 +34,7 @@ import { publishChannelEvent, publishMessageCreated, publishUserEvent } from "./
 import { cutText } from "./format";
 import type { ModelGateway } from "./gateway";
 import type { Judge } from "./judge";
+import { agentFolders, insideFolders, isAbsoluteMachinePath, pathInOwnFolder } from "./machine-access";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";
 import {
   formatDuration,
@@ -338,8 +340,12 @@ export function normalizeFindings(input: unknown): MissionFinding[] {
   return out;
 }
 
-/** The open question of a mission's findings (its `decision`), if any. */
-export const openQuestionOf = (findings: MissionFinding[]) => findings.find((f) => f.kind === "decision")?.text ?? null;
+/**
+ * The open question of a mission's findings (its `decision`), if any. One that asks nothing ("nothing open: the fix
+ * follows the test") is a finding like the others, not a question a person is shown as waiting on them.
+ */
+export const openQuestionOf = (findings: MissionFinding[]) =>
+  findings.find((f) => f.kind === "decision" && /[?？؟]/u.test(f.text))?.text ?? null;
 
 /** Replaces a proposed or running mission's findings (`record_findings`). */
 export async function recordFindings(deps: MissionDeps, mission: MissionRow, input: unknown) {
@@ -1098,7 +1104,7 @@ export interface ProposeInput {
   threadRootId: string;
   title: string;
   goal: string;
-  /** The repository on the machine, relative to the agent's folder. */
+  /** The repository on the machine: relative to the agent's folder, or in full in one allowed for it. */
   repoDir?: string | null;
   /** Its GitHub repository (`owner/name`), where known from the start. */
   devRepo?: string | null;
@@ -1118,17 +1124,47 @@ export interface ProposeInput {
   plan?: string[] | null;
 }
 
-const cleanRepoDir = (dir: string | null | undefined) => {
-  const d = (dir ?? "")
-    .trim()
+/**
+ * Where the project is on the computer: in the agent's folder (relative to it), or, written in full, in a folder its
+ * owner allowed for the agent (docs/adr/doug-0220-local-folder-and-cli.md).
+ */
+function cleanRepoDir(
+  dir: string | null | undefined,
+  agentId: string,
+  machine: Pick<typeof machines.$inferSelect, "name" | "os" | "protocol" | "access"> | null | undefined,
+) {
+  const given = pathInOwnFolder((dir ?? "").trim().replace(/^\/workspace(?=\/|$)/, "."), agentId);
+  const d = given
     .replace(/\\/g, "/")
-    .replace(/^\.?\/+/, "")
-    .replace(/\/+$/, "");
-  if (d.startsWith("/") || /^[a-zA-Z]:/.test(d) || d.split("/").includes("..")) {
+    .replace(/^\.\/+/, "")
+    .replace(/^\.$/, "")
+    .replace(/(?<=[^/:])\/+$/, "");
+  if (d.split("/").includes("..")) {
     throw new ValidationError("The folder must be inside the agent's folder", "mission.bad_folder");
   }
-  return d.slice(0, MISSION_LIMITS.repoDir);
-};
+  if (d.length > MISSION_LIMITS.repoDir) {
+    throw new ValidationError("The folder's path is too long", "mission.bad_folder");
+  }
+  if (!isAbsoluteMachinePath(d)) return d;
+  const computer = machine?.name ?? "";
+  if ((machine?.protocol ?? 0) < LOCAL_PROJECT_PROTOCOL) {
+    throw new ConflictError(
+      `${computer} needs the app's update to work on a folder of its own`,
+      "mission.folder_outdated",
+      {
+        computer,
+      },
+    );
+  }
+  if (!insideFolders(agentFolders(machine?.access, agentId), d, machine?.os)) {
+    throw new ConflictError(`${d} isn't a folder allowed for this agent on ${computer}`, "mission.folder_not_allowed", {
+      computer,
+      folder: d,
+    });
+  }
+  // As the computer writes it (`C:\\…` there).
+  return machine?.os === "windows" ? d.replace(/\//g, "\\") : d;
+}
 
 /**
  * Proposes a mission (status `proposed`): the row, the home thread's row,
@@ -1170,7 +1206,7 @@ export async function proposeMission(deps: MissionDeps, input: ProposeInput) {
     (input.executor
       ? executorAlone(input.executor)
       : await defaultProgrammer(db, agent, paired ?? null, machine.executor));
-  const repoDir = cleanRepoDir(input.repoDir);
+  const repoDir = cleanRepoDir(input.repoDir, input.agentId, paired);
   const mission = await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(missions)
@@ -1271,7 +1307,7 @@ export async function createMission(
     threadId?: string | null;
     repoDir?: string | null;
     /** Makes the project ready (`devProject`), once the person may give this work and before anything is posted. */
-    project?: () => Promise<{ repo: string; repoDir: string | null }>;
+    project?: () => Promise<{ repo: string | null; repoDir: string | null }>;
     executor?: MissionExecutor | null;
     /** The AI picked to program, any the lead can use: in place of `executor`. */
     ai?: RoutineBrainInput | null;
@@ -1280,6 +1316,8 @@ export async function createMission(
     team?: schema.MissionTeammate[] | null;
     /** Drive files that go with the request, on the message that starts it. */
     attachments?: string[] | null;
+    /** The connected AI app the person asked through (`dev_new` on `/mcp`): said on the message, whose words are its. */
+    via?: Record<string, unknown> | null;
   },
 ) {
   const { db } = deps;
@@ -1330,9 +1368,13 @@ export async function createMission(
         authorType: "person",
         authorUserId: userId,
         body: goal,
-        // Typed on the mission's form in DougBot's apps (the only caller is its route).
-        origin: "app",
-        meta: { missionStart: { title }, ...(files.length ? { artifacts: files } : {}) },
+        // Typed on the mission's form in DougBot's apps, or written by the person's AI app (outside content, ADR 0117).
+        origin: input.via ? "mcp" : "app",
+        meta: {
+          missionStart: { title },
+          ...(files.length ? { artifacts: files } : {}),
+          ...(input.via ? { via: input.via, readOutside: true } : {}),
+        },
       })
       .returning();
     if (!root) throw new Error("mission root insert returned nothing");
@@ -2502,7 +2544,7 @@ export async function setMissionMachine(
       ...(moved && mission.ai && mission.ai.brain !== "model"
         ? { ai: null, brain: mission.executor === "agent" ? mission.brain : null }
         : {}),
-      ...(input.repoDir !== undefined ? { repoDir: cleanRepoDir(input.repoDir) } : {}),
+      ...(input.repoDir !== undefined ? { repoDir: cleanRepoDir(input.repoDir, mission.agentId, machine) } : {}),
       // Another disk: a new main session, which starts by reading the mission files.
       ...(moved ? { mainSessionId: crypto.randomUUID(), inbox: [] } : {}),
       // And a new copy of the project there (from its branch when it was pushed, else from the base).
@@ -3113,7 +3155,6 @@ export const reviewView = (r: ReviewRow) => ({
   decidedAt: iso(r.decidedAt),
   createdAt: r.createdAt.toISOString(),
 });
-export type ReviewView = ReturnType<typeof reviewView>;
 
 /** `request_review`: a card in the thread (`meta.missionReview`). */
 export async function requestReview(

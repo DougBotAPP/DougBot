@@ -91,11 +91,6 @@ export type MeetingAutoJoinReason =
   | "external"
   | "internal_only";
 
-export const MEETING_CALENDAR_PROVIDERS: readonly MeetingCalendarProvider[] = [
-  "internal",
-  "google_calendar",
-  "microsoft_teams",
-];
 export const MEETING_AUTO_JOIN_MODES: readonly MeetingAutoJoinMode[] = [
   "manual",
   "ask_before",
@@ -1079,6 +1074,58 @@ export async function syncUpcomingMeetings(
   return { synced, errors };
 }
 
+/** Calendar reads under way in this process, one per person: a page asked twice waits on the same one. */
+const syncsUnderWay = new Map<string, Promise<unknown>>();
+
+/**
+ * Whether the person has a calendar outside DougBot that is read here, reading it again when its last read is older
+ * than `MEETING_HUB_STALE_MS`. A calendar slower than `waitMs` goes on on its own (`syncing`).
+ */
+export async function freshExternalCalendars(
+  deps: MeetingHubDeps,
+  userId: string,
+  orgId: string,
+  waitMs = 1500,
+): Promise<{ connected: boolean; syncing: boolean }> {
+  const { clients } = await resolveCalendars(deps, userId, orgId);
+  if (clients.length === 0) return { connected: false, syncing: false };
+  const key = `${orgId}:${userId}`;
+  const last = lastSyncs.get(key);
+  let read = syncsUnderWay.get(key);
+  if (!read) {
+    if (last !== undefined && nowOf(deps).getTime() - last < MEETING_HUB_STALE_MS)
+      return { connected: true, syncing: false };
+    read = syncUpcomingMeetings(deps, userId, orgId)
+      .catch((error) => deps.log?.warn("agenda calendar sync failed", { orgId, error: errorMessage(error) }))
+      .finally(() => syncsUnderWay.delete(key));
+    syncsUnderWay.set(key, read);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<true>((resolve) => {
+    timer = setTimeout(() => resolve(true), waitMs);
+  });
+  const syncing = (await Promise.race([read.then(() => false as const), late])) === true;
+  clearTimeout(timer);
+  return { connected: true, syncing };
+}
+
+/** The call's link of a meeting on the person's own calendar, for them to join it themselves. */
+export async function scheduledMeetingLink(deps: MeetingHubDeps, userId: string, orgId: string, eventId: string) {
+  const row = await ownRow(deps.db, userId, orgId, eventId);
+  return { url: await openEventUrl(deps, orgId, row) };
+}
+
+async function openEventUrl(deps: MeetingHubDeps, orgId: string, row: EventRow) {
+  if (!row.urlCiphertext || !row.urlWrappedDataKey || !row.urlKekId) {
+    throw new ValidationError("This meeting has no Google Meet or Teams link.", "meeting_hub.no_link");
+  }
+  return openSecret(
+    deps.keyWrappers,
+    { ciphertext: row.urlCiphertext, wrappedDataKey: row.urlWrappedDataKey, kekId: row.urlKekId },
+    EVENT_URL_AAD(orgId, row.ownerUserId, row.provider, row.externalEventId),
+  );
+}
+
 // ─── Views ───────────────────────────────────────────────────────────────────
 
 async function linkedSessions(db: Database, orgId: string, rows: EventRow[]) {
@@ -1221,11 +1268,6 @@ async function viewOf(deps: MeetingHubDeps, userId: string, orgId: string, row: 
   const self = await selfOf(deps.db, orgId, userId);
   const sessionOf = await linkedSessions(deps.db, orgId, [row]);
   return eventView(row, rules, self, sessionOf(row));
-}
-
-/** One of the person's upcoming meetings. */
-export async function getUpcomingMeeting(deps: MeetingHubDeps, userId: string, orgId: string, eventId: string) {
-  return viewOf(deps, userId, orgId, await ownRow(deps.db, userId, orgId, eventId));
 }
 
 // ─── Schedule, reschedule, cancel ────────────────────────────────────────────
@@ -1567,14 +1609,7 @@ export async function joinScheduledMeeting(
     throw new ValidationError("External meeting bot is not configured on this server.", "meeting.unavailable");
   }
   const row = await ownRow(deps.db, userId, orgId, eventId);
-  if (!row.urlCiphertext || !row.urlWrappedDataKey || !row.urlKekId) {
-    throw new ValidationError("This meeting has no Google Meet or Teams link.", "meeting_hub.no_link");
-  }
-  const url = await openSecret(
-    deps.keyWrappers,
-    { ciphertext: row.urlCiphertext, wrappedDataKey: row.urlWrappedDataKey, kekId: row.urlKekId },
-    EVENT_URL_AAD(orgId, row.ownerUserId, row.provider, row.externalEventId),
-  );
+  const url = await openEventUrl(deps, orgId, row);
   const rules = await readRules(deps.db, orgId, userId);
   const result = await startMeetingSession(deps.meetings, {
     orgId,

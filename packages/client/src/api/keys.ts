@@ -1,4 +1,4 @@
-import { hashKey } from "@tanstack/react-query";
+import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { ScreenKind } from "./types";
 
 /** React Query keys. Everything under ["org", orgId] is dropped when switching organizations. */
@@ -270,6 +270,9 @@ export const keys = {
   routineMcpEvents: (orgId: string, id: string) => ["org", orgId, "routines", "mcp-events", id] as const,
   webhookSetup: (orgId: string, provider: string) => ["org", orgId, "routines", "webhook", provider] as const,
   calendar: (orgId: string) => ["org", orgId, "calendar"] as const,
+  /** Under the calendar's key: whatever changes the calendar changes my days. */
+  agenda: (orgId: string) => ["org", orgId, "calendar", "agenda"] as const,
+  agendaFrom: (orgId: string, from: string) => ["org", orgId, "calendar", "agenda", from] as const,
   calendarRange: (orgId: string, from: string) => ["org", orgId, "calendar", from] as const,
   artifactList: (orgId: string, filters: object) => ["org", orgId, "artifacts", "list", filters] as const,
   artifactWeek: (orgId: string, who: string, tz: string) => ["org", orgId, "artifacts", "week", who, tz] as const,
@@ -430,3 +433,8 @@ export const keys = {
 
 /** `keys.me` as the query cache names it, for telling its events apart. */
 export const ME_HASH = hashKey(keys.me);
+
+/** Schedule each refresh in order. Callers that need to wait use invalidateQueries directly. */
+export function invalidate(qc: QueryClient, ...prefixes: QueryKey[]) {
+  for (const queryKey of prefixes) void qc.invalidateQueries({ queryKey });
+}

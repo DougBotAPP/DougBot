@@ -34,7 +34,7 @@ import {
   brainModelOptions,
   brainOf,
   brainOptions,
-  CLAUDE_CODE_MODELS,
+  claudeCodeModels,
   defaultBrainModel,
   executorBrain,
   normalizeBrainModel,
@@ -62,8 +62,8 @@ describe("brain settings", () => {
   test("a coding plan's models: any of them by id, its aliases named after what they run there", () => {
     expect(brainModelOptions("claude_code").map((o) => o.label)).toEqual([
       "Fable 5.2",
-      "Opus 5.5",
-      "Sonnet 5.5",
+      "Opus 5.6",
+      "Sonnet 5.6",
       "Haiku 5.5",
     ]);
     // Fable runs under Claude Code's own alias, and a full id is kept as its alias.
@@ -99,19 +99,19 @@ describe("brain settings", () => {
     // An alias the plan leaves out, or "Automático", is its main model; the value stays an alias.
     expect(brainModelLabel("claude_code", "opus", "zai")).toBe("GLM-5.3");
     expect(brainModelLabel("claude_code", "auto", "minimax")).toBe("MiniMax M3.1 Flash");
-    expect(brainModelLabel("claude_code", "opus")).toBe("Opus 5.5");
+    expect(brainModelLabel("claude_code", "opus")).toBe("Opus 5.6");
     expect(normalizeBrainModel("claude_code", "haiku")).toBe("haiku");
     // One of a plan's other models is stored by its id and named after it there; while Claude thinks it runs Sonnet.
     expect(normalizeBrainModel("claude_code", "deepseek-v4.1-flash")).toBe("deepseek-v4.1-flash");
     expect(normalizeBrainModel("claude_code", "k3-256k")).toBe("k3-256k");
     expect(brainModelLabel("claude_code", "deepseek-v4.1-flash", "opencode")).toBe("DeepSeek V4.1 Flash 1214");
     expect(brainModelLabel("claude_code", "deepseek-v4.1-flash", "kimi")).toBe("Kimi for Coding");
-    expect(brainModelLabel("claude_code", "deepseek-v4.1-flash")).toBe("Sonnet 5.5");
+    expect(brainModelLabel("claude_code", "deepseek-v4.1-flash")).toBe("Sonnet 5.6");
     expect(brainModelLabel("claude_code", "auto")).toBe("auto");
   });
 
   test("a Claude alias is named with its version from the catalog row it runs, so a new row renames it", () => {
-    for (const o of CLAUDE_CODE_MODELS) {
+    for (const o of claudeCodeModels()) {
       const row = MODEL_CATALOG[o.modelId ?? ""];
       expect(row?.provider).toBe("anthropic");
       expect(`Claude ${o.label}`).toBe(row?.label ?? "");
@@ -130,7 +130,10 @@ describe("brain settings", () => {
 
   test("models: Claude Code aliases mapped to today's ids, Codex free text, defaults", () => {
     expect(normalizeBrainModel("claude_code", "Opus")).toBe("opus");
-    expect(normalizeBrainModel("claude_code", "claude-sonnet-5-5")).toBe("sonnet");
+    expect(normalizeBrainModel("claude_code", "claude-sonnet-5-6")).toBe("sonnet");
+    // The previous generation is no alias of today: it stays the model someone chose.
+    expect(normalizeBrainModel("claude_code", "claude-sonnet-5-5")).toBe("claude-sonnet-5-5");
+    expect(brainModelLabel("claude_code", "claude-sonnet-5-5")).toBe("Sonnet 5.5");
     expect(normalizeBrainModel("claude_code", null)).toBeNull();
     expect(() => normalizeBrainModel("claude_code", "gpt-6-sol")).toThrow();
     expect(normalizeBrainModel("codex", "gpt-6.1-codex")).toBe("gpt-6.1-codex");
@@ -139,8 +142,8 @@ describe("brain settings", () => {
     expect(defaultBrainModel("claude_code")).toBe("sonnet");
     expect(defaultBrainModel("codex")).toBe("gpt-6.2-sol");
     expect(defaultBrainModel("model")).toBeNull();
-    expect(brainModelId("claude_code", "opus")).toBe("claude-opus-5-5");
-    expect(brainModelId("claude_code", null)).toBe("claude-sonnet-5-5");
+    expect(brainModelId("claude_code", "opus")).toBe("claude-opus-5-6");
+    expect(brainModelId("claude_code", null)).toBe("claude-sonnet-5-6");
     expect(brainModelId("codex", "gpt-6.1-codex")).toBe("gpt-6.1-codex");
   });
 

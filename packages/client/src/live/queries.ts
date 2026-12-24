@@ -1,5 +1,7 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, type QueryClient, useMutation, useQuery, type useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { useApiMutation, useApiQuery } from "../api/api-hooks";
+import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
 import type { CreateLiveFileInput, PresenceSummary } from "./types";
@@ -29,12 +31,10 @@ export const liveKeys = {
 
 /** "Novo" › Planilha, Apresentação, Quadro: the file comes back (the Drive refreshes); open it with `useLiveRoom`. */
 export function useCreateLiveFile(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: CreateLiveFileInput) => api.live.create(orgId, input),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
-  });
+  }));
 }
 
 /**
@@ -64,43 +64,35 @@ export function useOfficePreview(
   version?: number,
   options: { enabled?: boolean } = {},
 ) {
-  const api = useApi();
-  return useQuery({
-    queryKey: liveKeys.officePreview(orgId, fileId ?? "", version),
-    queryFn: () => api.live.officePreview(orgId, fileId ?? "", version),
-    enabled: Boolean(fileId) && (options.enabled ?? true),
-    staleTime: version ? Number.POSITIVE_INFINITY : 30_000,
-  });
+  return useApiQuery(
+    liveKeys.officePreview(orgId, fileId ?? "", version),
+    (api) => api.live.officePreview(orgId, fileId ?? "", version),
+    { enabled: Boolean(fileId) && (options.enabled ?? true), staleTime: version ? Number.POSITIVE_INFINITY : 30_000 },
+  );
 }
 
 /** Renames a live file from its page: the Drive, its card and its page refresh. */
 export function useRenameLiveFile(orgId: string, fileId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (title: string) => api.live.rename(orgId, fileId, title),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
-  });
+  }));
 }
 
 /** "Duplicar": the copy, beside the file (the Drive refreshes). */
 export function useDuplicateLiveFile(orgId: string, fileId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (title?: string) => api.live.duplicate(orgId, fileId, title),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
-  });
+  }));
 }
 
 /** "Editar como planilha / apresentação / documento": the new file, beside the upload. */
 export function useOpenAs(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (fileId: string) => api.live.openAs(orgId, fileId),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
-  });
+  }));
 }
 
 /** The file's history and its card after a version was written or restored. */
@@ -111,22 +103,18 @@ function refreshVersions(qc: ReturnType<typeof useQueryClient>, orgId: string, f
 
 /** "Salvar versão" with a name: `version` null when nothing changed since the last one. */
 export function useSaveLiveVersion(orgId: string, fileId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (note?: string | null) => api.live.saveVersion(orgId, fileId, note),
     onSuccess: () => refreshVersions(qc, orgId, fileId),
-  });
+  }));
 }
 
 /** "Restaurar": everyone in the file sees it go back (the change comes through the socket like any other). */
 export function useRestoreLiveVersion(orgId: string, fileId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (version: number) => api.live.restoreVersion(orgId, fileId, version),
     onSuccess: () => refreshVersions(qc, orgId, fileId),
-  });
+  }));
 }
 
 /** A picture dropped or picked into the file: its asset (the screen then places it in the document). */

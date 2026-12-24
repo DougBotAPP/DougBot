@@ -4,7 +4,7 @@ import type { Approval } from "../tools/gateway";
 import { documentIdOf, verbOf } from "./google-doc-shared";
 
 /**
- * A round of edits on one Google Doc (docs/adr/doug-0219-google-docs-edits.md, decision 17): the changes several
+ * A round of edits on one Google Doc (docs/adr/doug-0233-google-docs-edits.md, decision 17): the changes several
  * agents ask for in one conversation wait on one card, each decided and applied on its own.
  */
 

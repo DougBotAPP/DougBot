@@ -394,7 +394,7 @@ function endNotes(t: TFunction, locale: string, approval: Approval): string[] {
         ? t("approval.ahead.ran", { when: whenAt(t, locale, approval.executedAt) })
         : aheadEndLine(t, approval),
     approval.reason ? t("approval.reasonLine", { reason: approval.reason }) : null,
-    // Approved, and people were writing there: why nothing changed in the document (doug-0219).
+    // Approved, and people were writing there: why nothing changed in the document (doug-0233).
     approval.result?.code === "connector.excerpt_changed"
       ? t("approval.googleDoc.excerptChanged")
       : approval.result?.code === "connector.document_moving"
@@ -467,7 +467,7 @@ const runHead = (t: TFunction, run: Approval[], agent: Agent | undefined) =>
  * decide only some reads that "Aprovar tudo" covers only those. With every request decided it is the same card, each
  * row saying how it ended, and no footer.
  *
- * A round of edits on one Google Doc (docs/adr/doug-0219-google-docs-edits.md, decision 17) is the same card, headed by
+ * A round of edits on one Google Doc (docs/adr/doug-0233-google-docs-edits.md, decision 17) is the same card, headed by
  * the document: several agents may have asked, so each row says whose it is and shows what it changes.
  */
 export function ApprovalGroupAsk(props: Parameters<typeof GroupApprovalAsk>[0]) {
@@ -903,7 +903,7 @@ function GroupItem({
 }
 
 /**
- * A Google Doc edit's card (doug-0219, step 2): "Ver no documento" opens the document beside the conversation, the
+ * A Google Doc edit's card (doug-0233, step 2): "Ver no documento" opens the document beside the conversation, the
  * excerpts marked; once it went through, "Desfazer" opens it on the check of what goes back. Where no conversation holds
  * the panel (Notificações) the document opens in Google Docs.
  */

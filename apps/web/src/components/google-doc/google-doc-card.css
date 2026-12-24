@@ -1,4 +1,4 @@
-/* A Google Docs link under a message, to open beside the conversation (docs/adr/doug-0219-google-docs-edits.md). */
+/* A Google Docs link under a message, to open beside the conversation (docs/adr/doug-0233-google-docs-edits.md). */
 .gdoc-cards {
   display: flex;
   flex-direction: column;

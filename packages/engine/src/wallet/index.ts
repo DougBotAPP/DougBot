@@ -2,6 +2,7 @@
 export * from "./alerts";
 export * from "./charges";
 export * from "./doug-wallet";
+export * from "./reclaim";
 export * from "./relay";
 export * from "./relay-credentials";
 export * from "./services";

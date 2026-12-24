@@ -27,7 +27,7 @@ import {
 } from "../src";
 import { toolKind } from "../src/tools/run-policy";
 import { addMember, setup } from "./fixtures";
-import { everywhere } from "./portals";
+import { emptyDatabase, everywhere } from "./portals";
 
 // The approval portal for agents (ADR 9001): tools listed only with a portal and a person's run, a board a model
 // reads as outside text, and a send that is code from the file to the portal.
@@ -58,7 +58,7 @@ const item = (over: Partial<PortalItem>): PortalItem => ({
 const artifacts = {} as ArtifactDeps;
 /** The portal is the run's workspace's: the other case has a test of its own. */
 const ctx = (over: Partial<ToolContext> = {}) =>
-  ({ orgId: "org", agentId: "agent", runId: "run", channelId: "channel", ...over }) as ToolContext;
+  ({ db: emptyDatabase, orgId: "org", agentId: "agent", runId: "run", channelId: "channel", ...over }) as ToolContext;
 
 describe("the portal's tools", () => {
   test("listed only on a server with a portal, for a run a person is behind", async () => {
@@ -553,7 +553,7 @@ describe("the team fixes what is already with the client (doug-0110)", () => {
     const board = (await createPortalToolSource({ portal: everywhere(portal), artifacts }).tools(ctx())).find(
       (t) => t.name === PORTAL_BOARD_TOOL,
     );
-    const read = await board?.execute({ client: "acme", card: "up-1" }, ctx({ db: undefined as never }));
+    const read = await board?.execute({ client: "acme", card: "up-1" }, ctx());
     expect(read?.content).toContain("version 2, 5 slides");
   });
 

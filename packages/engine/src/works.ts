@@ -33,10 +33,12 @@ import {
   personStopOf,
   replyThreadOf,
   runErrorDetail,
+  steeredMessageIds,
 } from "./runs";
 import { runStretchOf } from "./stretch";
 import { nameConversation } from "./thread-assess";
 import { maskCredentials } from "./tool-detail";
+import { listingMessage } from "./tools/listing-memo";
 import { onMessageWhileWaiting, waitsInWords } from "./waits";
 
 const clipStep = (text: string, max = 300) => {
@@ -523,12 +525,7 @@ export async function workEligible(db: Executor, run: RunLike): Promise<boolean>
  * their own tab (a QA pass), so it goes on in the conversation to its end instead of moving to the background.
  */
 async function askedFromPanel(db: Executor, run: RunLike): Promise<boolean> {
-  const [trigger] = await db
-    .select({ meta: schema.messages.meta })
-    .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId)))
-    .limit(1);
-  return (trigger?.meta as Record<string, unknown> | undefined)?.fromBrowser === true;
+  return (await listingMessage(db, run.orgId, run.triggerMessageId))?.meta.fromBrowser === true;
 }
 
 /** Whether a run's work may leave where it answers now (`moveRun`, `moveToBackground`). */
@@ -1308,21 +1305,7 @@ async function queueWorkFollowUp(tx: Executor, work: WorkRow, runId: string, end
   if (end === "continued") await takeUnreadAsks(tx, work, runId, { keep: true });
   else if (end === "stopped") own = await takeUnreadAsks(tx, work, runId);
   else {
-    const reads = await tx
-      .select({ data: agentRunSteps.data })
-      .from(agentRunSteps)
-      .innerJoin(agentRuns, eq(agentRuns.id, agentRunSteps.runId))
-      .where(
-        and(
-          eq(agentRuns.orgId, work.orgId),
-          eq(agentRuns.workId, work.id),
-          eq(agentRunSteps.kind, "context"),
-          sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
-        ),
-      );
-    const read = [
-      ...new Set(reads.flatMap((r) => (Array.isArray(r.data.steeredMessageIds) ? r.data.steeredMessageIds : []))),
-    ].filter((id): id is string => typeof id === "string");
+    const read = await steeredMessageIds(tx, work.orgId, { workId: work.id });
     own = [...(await passedOnTo(tx, work.orgId, work.id, read)), ...(await takeUnreadAsks(tx, work, runId))];
   }
   const asks = [...new Set([...own, ...held])];

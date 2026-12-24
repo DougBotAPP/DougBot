@@ -25,6 +25,7 @@ import {
   trashOwnFiles,
   updateArtifact,
 } from "./artifacts";
+import { FINAL_REPLY, FINAL_REPLY_INPUT, FINAL_REPLY_LINE } from "./closing-reply";
 import { assertNoHouseMaterialLeak } from "./doug-team/protected";
 import {
   deleteFolder,
@@ -36,9 +37,11 @@ import {
   updateFolder,
 } from "./drive-folders";
 import type { ModelFile } from "./file-reader";
+import { fileLink, fileLinkLine } from "./message-links";
 import { personBehindCall } from "./requester";
 import { replyThreadOf } from "./runs";
 import { stepOutcomeOf } from "./step-outcome";
+import type { JsonSchema } from "./tools/json-schema";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 
@@ -46,9 +49,9 @@ const MAX_READ_CHARS = 40_000;
 
 /** Content fields shared by create and update (only the ones of the kind are used). */
 const contentProperties = {
-  markdown: { type: "string", description: "document: Markdown content (live doc)" },
-  columns: { type: "array", items: { type: "string" }, description: "table: column names" },
-  rows: { type: "array", items: { type: "array", items: { type: "string" } }, description: "table: rows" },
+  markdown: { type: "string", description: "live document" },
+  columns: { type: "array", items: { type: "string" }, description: "table headers" },
+  rows: { type: "array", items: { type: "array", items: { type: "string" } } },
   files: {
     type: "array",
     items: {
@@ -58,8 +61,8 @@ const contentProperties = {
     },
     description: "diff: unified patches",
   },
-  mermaid: { type: "string", description: "diagram: Mermaid source" },
-  html: { type: "string", description: "html: self-contained page (inline assets, no network)" },
+  mermaid: { type: "string", description: "diagram" },
+  html: { type: "string", description: "Inline assets, no network" },
   uses: {
     type: "array",
     items: { type: "string", maxLength: 160 },
@@ -276,12 +279,16 @@ function contentTexts(input: Record<string, unknown>): string[] {
   ];
 }
 
-export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
+export function createArtifactToolSource(
+  deps: ArtifactDeps & {
+    /** Puts a live document's whole new Markdown in place, as `edit_document`'s `rewrite` does. */
+    rewriteDocument?: (ctx: ToolContext, artifactId: string, markdown: string) => Promise<ToolOutput>;
+  },
+): ToolSource {
   const tools: ToolDefinition[] = [
     {
       name: "create_artifact",
-      description:
-        "Save a Drive file (live Markdown `document`, `table`, `diff`, `diagram` or self-contained `html`) for deliverables to keep. Report only the visibility returned.",
+      description: "Save a deliverable in Drive. Report only the visibility returned.",
       scope: "drive:write",
       inputSchema: {
         type: "object",
@@ -306,7 +313,7 @@ export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
           });
           const liveEditNote =
             a.kind === "document"
-              ? " (live document: to edit it later, use read_document and edit_document, never update_artifact)"
+              ? ` (live document. To change it, no need to read or search first: use_tool edit_document {"file":"${a.id}","ops":[{"op":"replace_text","find":"…","replace":"…"}]}, or op rewrite with the whole markdown.)`
               : "";
           return {
             content: `Saved "${a.title}" (${a.kind}) as artifact ${a.id}, version 1.${liveEditNote} ${await fileLanded(deps, ctx, a.id, input)}`,
@@ -320,7 +327,7 @@ export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
     {
       name: "update_artifact",
       description:
-        "Save a new version of an artifact (old versions are kept). Send the whole new content and a short note on what changed. Documents and other live files: change them with their edit_ tools instead, and uploaded files (kind file) get new versions with upload_file and artifact_id. With shared_drive, folder or draft and no content, it only moves the file to the shared Drive, files it or changes its draft mark.",
+        "Save a new version of an artifact (old versions are kept). Send the whole new content and a short note on what changed. A document takes its whole new markdown here, or parts with edit_document; other live files: their edit_ tools; uploaded files (kind file) get new versions with upload_file and artifact_id. With shared_drive, folder or draft and no content, it only moves the file to the shared Drive, files it or changes its draft mark.",
       scope: "drive:write",
       inputSchema: {
         type: "object",
@@ -354,6 +361,12 @@ export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
             };
           }
           if (contentTexts(input).some((t) => t && assertNoHouseMaterialLeak(t, true).leaked)) return HOUSE_COPY;
+          if (current.kind === "document" && deps.rewriteDocument && str(input.markdown).trim() && !str(input.title)) {
+            const done = await deps.rewriteDocument(ctx, current.id, str(input.markdown));
+            if (done.isError || !placesOnly) return done;
+            const place = await placing(deps, ctx, current.id, input);
+            return { ...done, content: `${done.content} ${place.text}` };
+          }
           const a = await updateArtifact(deps, actor, ctx.orgId, current.id, {
             content: contentFrom(current.kind, input),
             note: str(input.note),
@@ -478,7 +491,12 @@ export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
             const filed = a.folderId ? `in "${paths.get(a.folderId) ?? "?"}"` : "in no folder";
             return `${a.id} "${a.title}" (${a.kind}, v${a.version}, ${when}) — from: ${here}; ${filed}; created by ${names.creator(a)}${draft}`;
           });
-          return { content: lines.join("\n") };
+          return {
+            content: [
+              `A file's link, if you write one (never another address): ${fileLink(ctx.orgId, "<its id>")}`,
+              ...lines,
+            ].join("\n"),
+          };
         } catch (error) {
           return failed(error);
         }
@@ -661,7 +679,7 @@ export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
           } else if (result.copied) from = "It came from another conversation: a copy was saved here.";
           if (result.copied) from += ` ${await fileReach(deps.db, ctx.orgId, a.id)}`;
           return {
-            content: `Shared "${a.title}" (${a.kind}) in this conversation as artifact ${a.id}; its card goes with your reply. ${from}`,
+            content: `Shared "${a.title}" (${a.kind}) in this conversation as artifact ${a.id}; its card goes with your reply. ${from}${result.copied ? "" : ` ${fileLinkLine(ctx.orgId, a.id)}`}`,
             data: { artifact: { id: a.id, version: a.version, title: a.title } },
           };
         } catch (error) {
@@ -670,5 +688,19 @@ export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
       },
     },
   ];
-  return { name: "artifacts", tools: async () => tools };
+  // The final message comes with the file that ends the work (`closing-reply.ts`), but where the answer isn't the model
+  // loop's: a CLI writes its own, a routine speaks through `hand_off`.
+  const closing = tools.map((t) =>
+    t.name === "create_artifact" || t.name === "update_artifact"
+      ? {
+          ...t,
+          description: `${t.description} ${FINAL_REPLY_LINE}`,
+          inputSchema: {
+            ...t.inputSchema,
+            properties: { ...(t.inputSchema.properties as JsonSchema), [FINAL_REPLY]: FINAL_REPLY_INPUT },
+          },
+        }
+      : t,
+  );
+  return { name: "artifacts", tools: async (ctx) => (ctx.bridge || ctx.background ? tools : closing) };
 }

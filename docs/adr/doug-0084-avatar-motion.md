@@ -53,3 +53,8 @@ The phone app now uses the same kit 0.3 motion equations (`@dougbot/ui/motion/bo
 via a single shared clock (`apps/mobile/src/agent/bot-clock.tsx`), replacing static portraits and custom working rings
 with the kit's breath, blink, gaze, work turn, asking seal, and 4 s celebration hop. See the 2026-11-30 addendum in
 `docs/adr/doug-0083-bot-alive.md`.
+
+## Addendum, 2026-12-23
+
+Amended by [doug-0223](doug-0223-quiet-at-rest.md): at rest a robot is still and breathes once, live drawing is for work
+alone, and what repeats moves on one beat of 100 ms.

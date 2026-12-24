@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useApiMutation } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import type {
@@ -107,9 +108,7 @@ export const useDecideVideoReview = (orgId: string, reviewId: string) =>
  * other so the server's cards and deliveries keep their order. Answers how many went through and how many did not.
  */
 export function useApproveManyReviews(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: async (ids: readonly string[]) => {
       let ok = 0;
       let failed = 0;
@@ -124,7 +123,7 @@ export function useApproveManyReviews(orgId: string) {
       return { ok, failed };
     },
     onSettled: () => qc.invalidateQueries({ queryKey: reviewKeys.all(orgId) }),
-  });
+  }));
 }
 
 /** A design version's editable page (a version never changes: read once). */
@@ -173,9 +172,7 @@ export function useTaskVideo(orgId: string, issueId: string) {
 
 /** Sends a video already uploaded to the task's conversation. */
 export function useSendTaskVideo(orgId: string, issueId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { artifactId: string; note?: string; reviewId?: string }) => {
       const send = reviewsOf(api).sendTaskVideo;
       if (!send) throw new Error("This server has no editor delivery");
@@ -185,21 +182,19 @@ export function useSendTaskVideo(orgId: string, issueId: string) {
       qc
         .invalidateQueries({ queryKey: taskVideoKey(orgId, issueId) })
         .then(() => qc.invalidateQueries({ queryKey: reviewKeys.all(orgId) })),
-  });
+  }));
 }
 
 /** Sends work a person made for review, or its next version (docs/adr/doug-0015-team-work-review.md). */
 export function useSendWork(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: PersonWorkInput) => {
       const send = reviewsOf(api).sendWork;
       if (!send) throw new Error("This server has no team review");
       return send(orgId, input);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: reviewKeys.all(orgId) }),
-  });
+  }));
 }
 
 export const useSetReviewPost = (orgId: string, reviewId: string) =>
@@ -237,16 +232,14 @@ export function useReviewWhatsApp(orgId: string, enabled = true) {
 }
 
 export function useSetReviewWhatsApp(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { userId: string; target: { accountId: string; chatId: string } | null }) => {
       const set = reviewsOf(api).setWhatsappTarget;
       if (!set) throw new Error("This server has no review notices");
       return set(orgId, input.userId, input.target);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ["org", orgId, "review-whatsapp"] }),
-  });
+  }));
 }
 
 // ---------- a version's timeline (`video-timeline.ts` in the engine) ----------

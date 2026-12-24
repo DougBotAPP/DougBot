@@ -90,7 +90,7 @@ export interface GoogleDocSettled {
 }
 
 /**
- * An edit an agent made to a Google Doc through the native Google connector (docs/adr/doug-0219-google-docs-edits.md):
+ * An edit an agent made to a Google Doc through the native Google connector (docs/adr/doug-0233-google-docs-edits.md):
  * the document, the connection and account it went through, the revision it left the document at and the changes that
  * undo it (`inverse`, in that revision's indexes). `docs_undo` applies them where that text stands now, only while it
  * is as the edit left it, then sets `undone_at`. A person may also put back one action of it (`settled`): the others'
@@ -135,7 +135,7 @@ export interface GoogleSlideRun {
 }
 
 /**
- * One thing an edit of a Google Slides presentation changed (docs/adr/doug-0220-google-slides-edits.md): the words of
+ * One thing an edit of a Google Slides presentation changed (docs/adr/doug-0234-google-slides-edits.md): the words of
  * a text box or table cell, a slide or an element put in or taken out, or a slide's looks.
  */
 export interface GoogleSlideChange {
@@ -170,7 +170,7 @@ export interface GoogleSlideChange {
 }
 
 /**
- * An edit an agent made to a Google Slides presentation (docs/adr/doug-0220-google-slides-edits.md), kept to list it
+ * An edit an agent made to a Google Slides presentation (docs/adr/doug-0234-google-slides-edits.md), kept to list it
  * and to put it back, thing by thing (`settled`). Made by `EXTRA_COLUMNS`, not by a numbered migration.
  */
 export const googleSlideEdits = pgTable(

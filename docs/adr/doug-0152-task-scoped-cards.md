@@ -69,7 +69,7 @@ message is a new request and gets a run of its own, beside the waiting task, whi
   answers on it in words. WhatsApp and the other cardless surfaces are unchanged.
 - Several cards of one agent can be open in one conversation, one per task; approving them is per card.
 - One exception since 2026-12-21: the edits several agents ask for on one Google Doc in one conversation share a card
-  (`doug-0219-google-docs-edits.md`, decision 17).
+  (`doug-0233-google-docs-edits.md`, decision 17).
 - Held by `packages/engine/test/{questions,question-addressee,approval-order,approval-supersede,approval-cards,
   connection-requests,waits,delivery,device-tools,browser-handoff,withdraw-request,conversation-flow,
   message-statement-parts}.test.ts`, `apps/web/test/task-scoped-cards.test.ts`, the calm question's tests in

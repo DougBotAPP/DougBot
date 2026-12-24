@@ -404,10 +404,6 @@ html:not([data-pointer]) .wa-chat:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.wa-conv__agent {
-  flex: none;
-  margin-inline-start: auto;
-}
 /* The name's block grows, so the controls need no auto margin to end the row: under the name they start at its edge. */
 .wa-conv__actions {
   display: flex;
@@ -1645,11 +1641,6 @@ a.wa-bubble__file {
   display: flex;
   justify-content: center;
   padding: var(--space-2);
-}
-.wa-dossier__quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 .wa-dossier__portal-list,
 .wa-dossier__checks,

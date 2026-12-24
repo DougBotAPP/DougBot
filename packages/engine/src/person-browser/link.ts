@@ -30,6 +30,8 @@ export const TAB_ASK_MS = 120_000;
  */
 export const TAB_ACT_MS = 180_000;
 export const TAB_LOOK_MS = 25_000;
+/** One sound of the page: the click, the page asking for it (it may download it first) and its bytes coming back. */
+export const TAB_LISTEN_MS = 45_000;
 
 const LINK = "tab-link:";
 const CALL = "tab-call:";
@@ -67,6 +69,8 @@ export type TabCall = { agent: { id: string; name: string } } & (
   | { op: "capture" }
   /** The tab's console and requests as DevTools shows them (QA, doug-0079 addendum 2026-12-09). */
   | { op: "devtools"; filter?: string; bodies?: boolean }
+  /** The sound behind a control of the page (a voice message's play button), not played (addendum 2026-12-22). */
+  | { op: "listen"; ref: string }
   /** The tab handed to the person (a sign-in, a code, a captcha) until they tap Continuar (doug-0079, 2026-12-07). */
   | { op: "handoff"; message: string }
   /**
@@ -104,6 +108,8 @@ export type TabReply =
       /** `open_sessions`: which of the asked sessions opened, by their place in the list. */
       openedAt?: number[];
       devtools?: TabDevtools;
+      /** `listen`: the recording, in base64, with the type the page gave it. */
+      sound?: { data: string; type: string };
     }
   | { ok: false; error: string; code?: "stopped" | "refused" | "no_tab" | "busy" | "declined" };
 
@@ -390,6 +396,8 @@ export async function tabCallFor(db: Database, input: { orgId: string; userId: s
 }
 
 const REPLY_BYTES = 4_000_000;
+/** A recording's base64, at most: what the panel sends (`SOUND_MAX_BYTES` in `tab-driver.ts`). */
+const SOUND_CHARS = 3_800_000;
 
 /** The panel's answer, through the app; false when there is no such call for this person (or it was answered). */
 export async function answerTabCall(
@@ -446,6 +454,11 @@ export function tabReplyOf(v: unknown): TabReply {
     typeof image.height === "number"
   ) {
     out.image = { data: image.data.slice(0, 3_500_000), width: image.width, height: image.height };
+  }
+  const sound = r.sound as Record<string, unknown> | undefined;
+  // Whole or not at all: a recording cut short would be heard as if it ended there.
+  if (sound && typeof sound === "object" && typeof sound.data === "string" && sound.data.length <= SOUND_CHARS) {
+    out.sound = { data: sound.data, type: str(sound.type, 100) ?? "" };
   }
   const dev = r.devtools as Record<string, unknown> | undefined;
   if (dev && typeof dev === "object" && Array.isArray(dev.console) && Array.isArray(dev.requests)) {

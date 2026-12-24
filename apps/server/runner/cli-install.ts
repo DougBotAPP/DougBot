@@ -1,4 +1,3 @@
-import type { EventEmitter } from "node:events";
 import os from "node:os";
 import path, { win32 } from "node:path";
 import {
@@ -7,9 +6,17 @@ import {
   type InstallableCli,
   isInstallableCli,
 } from "@dougbot/adapters/machine-protocol";
-import { killTree } from "./exec";
+import { killTree, onProgramExit } from "./exec";
 import { envValue, findOnWindowsPath, isFile } from "./executors";
-import { CLAUDE_INSTALL_PS1_URL, CLAUDE_INSTALL_URL, CLI_TO_SH, CODEX_RELEASES, installScript } from "./install-script";
+import {
+  CLAUDE_INSTALL_PS1_URL,
+  CLAUDE_INSTALL_URL,
+  CLI_TO_SH,
+  CODEX_RELEASES,
+  installScript,
+  OPENCODE_RELEASES,
+  OPENCODE_WINDOWS_SHA256,
+} from "./install-script";
 import { mergePathWith } from "./login-path";
 import { type ChildProcess, spawn } from "./spawn";
 
@@ -54,6 +61,42 @@ export const cliInstallDir = (platform: NodeJS.Platform, env: NodeJS.ProcessEnv)
     : path.join(env.HOME || os.homedir(), ".local", "bin");
 
 /**
+ * OpenCode's pinned release into `~/.local/bin` in Windows PowerShell 5.1, its archive held to the SHA-256 here. .NET
+ * alone, no cmdlet of a module: a runner started from PowerShell 7 hands down a `PSModulePath` 5.1 can't load them
+ * from. Single quotes only, as the whole text is one argument. The last line printed is why it failed.
+ */
+export const OPENCODE_TO_PS1 = [
+  "$ErrorActionPreference = 'Stop'",
+  "try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {}",
+  "$code = 0",
+  "$tmp = [IO.Path]::Combine([IO.Path]::GetTempPath(), 'dougbot-opencode-' + [Guid]::NewGuid().ToString('N'))",
+  "try {",
+  "  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12",
+  // An x64 process on an ARM computer reads AMD64 in PROCESSOR_ARCHITECTURE; the identifier still names the ARM one.
+  "  $arm = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_IDENTIFIER -like 'ARM*'",
+  `  if ($arm) { $asset = 'windows-arm64.zip'; $sum = '${OPENCODE_WINDOWS_SHA256["windows-arm64.zip"]}' }`,
+  `  else { $asset = 'windows-x64-baseline.zip'; $sum = '${OPENCODE_WINDOWS_SHA256["windows-x64-baseline.zip"]}' }`,
+  "  $null = [IO.Directory]::CreateDirectory($tmp)",
+  "  $zip = [IO.Path]::Combine($tmp, 'opencode.zip')",
+  `  [Net.WebClient]::new().DownloadFile('${OPENCODE_RELEASES}/opencode-' + $asset, $zip)`,
+  "  $file = [IO.File]::OpenRead($zip)",
+  "  try { $got = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($file)).Replace('-', '') }",
+  "  finally { $file.Dispose() }",
+  "  if ($got -ne $sum) { throw 'The OpenCode download does not match its checksum' }",
+  "  $null = [Reflection.Assembly]::LoadWithPartialName('System.IO.Compression.FileSystem')",
+  "  [IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp)",
+  "  $dir = [IO.Path]::Combine($env:USERPROFILE, '.local', 'bin')",
+  "  $null = [IO.Directory]::CreateDirectory($dir)",
+  "  $exe = [IO.Path]::Combine($dir, 'opencode.exe')",
+  "  [IO.File]::Copy([IO.Path]::Combine($tmp, 'opencode.exe'), $exe + '.new', $true)",
+  "  [IO.File]::Delete($exe)",
+  "  [IO.File]::Move($exe + '.new', $exe)",
+  "} catch { [Console]::Out.WriteLine($_.Exception.GetBaseException().Message); $code = 1 }",
+  "finally { try { [IO.Directory]::Delete($tmp, $true) } catch {} }",
+  "exit $code",
+].join("\n");
+
+/**
  * The program and argv that install `tool` here, or null where we have no installer for it (Codex on Windows: OpenAI
  * documents npm there). The address is an argument (`$0`), never part of the script's text.
  */
@@ -63,7 +106,7 @@ export function cliInstaller(
   env: NodeJS.ProcessEnv,
 ): { file: string; args: string[] } | null {
   if (platform === "win32") {
-    if (tool !== "claude") return null;
+    if (tool !== "claude" && tool !== "opencode") return null;
     const root = envValue(env, "SystemRoot", "win32") || "C:\\Windows";
     return {
       file: win32.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
@@ -74,7 +117,9 @@ export function cliInstaller(
         "Bypass",
         "-Command",
         // Windows PowerShell 5.1 may still default to TLS 1.0.
-        `[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm '${CLAUDE_INSTALL_PS1_URL}' | iex`,
+        tool === "opencode"
+          ? OPENCODE_TO_PS1
+          : `[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm '${CLAUDE_INSTALL_PS1_URL}' | iex`,
       ],
     };
   }
@@ -183,12 +228,6 @@ export class CliInstaller {
       return { ...this.install };
     }
     this.child = child;
-    let said = "";
-    const keep = (chunk: Buffer) => {
-      said = `${said}${chunk.toString("utf8")}`.slice(-4000);
-    };
-    child.stdout?.on("data", keep);
-    child.stderr?.on("data", keep);
     this.timer = setTimeout(() => {
       if (this.child !== child) return;
       this.install = { tool, state: "failed", message: "It took too long" };
@@ -196,20 +235,11 @@ export class CliInstaller {
       killTree(child, "SIGTERM");
     }, this.opts.runMs ?? CLI_INSTALL_RUN_MS);
     this.timer.unref?.();
-    const finish = (code: number | null) => {
+    onProgramExit(child, CLI_ERROR_MAX, (message) => {
       if (this.child !== child) return;
       this.end();
-      if (code !== 0) {
-        const last =
-          said
-            // biome-ignore lint/suspicious/noControlCharactersInRegex: the installers' colors
-            .replace(/\u001b\[[0-9;]*[A-Za-z]/g, "")
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .filter(Boolean)
-            .at(-1)
-            ?.slice(0, CLI_ERROR_MAX) ?? "";
-        this.install = { tool, state: "failed", message: last || `exit code ${code}` };
+      if (message !== null) {
+        this.install = { tool, state: "failed", message };
         this.opts.log(`cli install: ${tool} failed: ${this.install.message}`);
         return;
       }
@@ -228,13 +258,7 @@ export class CliInstaller {
           this.install = found ? { tool, state: "done" } : { tool, state: "failed", cause: "still_missing" };
           this.opts.log(`cli install: ${tool} ${this.install.state}`);
         });
-    };
-    const events = child as unknown as EventEmitter;
-    events.on("error", (err: Error) => {
-      said = err.message;
-      finish(null);
     });
-    events.on("close", finish);
     this.opts.log(`cli install: ${tool} started`);
     return { ...this.install };
   }

@@ -23,6 +23,20 @@ export function frontOf(dm: DirectMessage): DmTabSummary {
 export const unreadOf = (dm: Pick<DirectMessage, "unread" | "tabs">) =>
   (dm.tabs ?? []).reduce((n, tab) => n + tab.unread, dm.unread);
 
+/**
+ * A DM as a list's one row says it: what was said last and where it opens are those of the conversation in front, the
+ * unread count is of all of them. `base` is the DM's own channel.
+ */
+export function frontRow(dm: DirectMessage): Omit<DirectMessage, "tabs"> & { base: string } {
+  const { tabs: _, ...own } = dm;
+  const { channelId, lastMessage, openedAt } = frontOf(dm);
+  return { ...own, channelId, lastMessage, ...(openedAt && { openedAt }), unread: unreadOf(dm), base: dm.channelId };
+}
+
+/** The channels of a DM with something unread, its tabs included: what marking it read clears. */
+export const unreadChannelsOf = (dm: Pick<DirectMessage, "channelId" | "unread" | "tabs"> | undefined) =>
+  dm ? [dm, ...(dm.tabs ?? [])].filter((c) => c.unread > 0).map((c) => c.channelId) : [];
+
 /** The DM a channel belongs to, whether it is the DM itself or one of its tabs. */
 export const dmOfChannel = <D extends Pick<DirectMessage, "channelId" | "tabs">>(
   dms: readonly D[] | undefined,

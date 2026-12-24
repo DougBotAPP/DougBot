@@ -67,6 +67,8 @@ import {
   type MachineCaller,
   type MailDeps,
   type MarketplaceFeedSource,
+  MODEL_FEED_EVERY_MS,
+  type ModelFeedSource,
   type OutboxJob,
   type PhoneDeps,
   pollMailWatches,
@@ -92,18 +94,25 @@ import {
   purgeMcpSessions,
   purgeTelegramUpdates,
   queueApprovalDigests,
+  type ReclaimDeps,
+  type ReclaimedCredits,
   reapRoutineRuns,
   recheckStuckPlans,
+  reclaimWalletRelayCredits,
   reconcileComposioAccounts,
   reconcileComposioConnectors,
   reconcileWorks,
   recoverStaleRuns,
   refreshMarketplaceFeed,
+  refreshModelFeed,
   refreshNativeTokens,
   refreshPlanModels,
   refreshTunedBars,
   releaseJobs,
+  remindInitiatives,
+  remindPlannedTasks,
   renewGoogleMailWatches,
+  resweepReclaimedCredits,
   revisitOpenWork,
   runAutomatically,
   runHomeWidgetRoutines,
@@ -180,6 +189,8 @@ export interface WorkerDeps {
   db: Database;
   /** Where the Marketplace's catalog over the internet comes from (docs/adr/doug-0151-marketplace-feed.md); null: none. */
   marketplaceFeed?: MarketplaceFeedSource | null;
+  /** Where newer model lists come from (docs/adr/doug-0225-model-list-feed.md); null: none are read. */
+  modelFeed?: ModelFeedSource | null;
   /**
    * `MACHINE_PROVISIONING=server`: starts each waiting workspace's runner on this host (docs/adr/doug-0068, addendum
    * 2026-11-27); absent otherwise.
@@ -203,6 +214,10 @@ export interface WorkerDeps {
   walletRelayVoice?: { sweep(): Promise<number> } | null;
   /** This server runs the wallet relay: registrations never used are forgotten after a day (§5). */
   walletRelayServe?: boolean;
+  /** On the relay: the credits of servers installed again follow them (docs/adr/doug-0135, addendum 2026-12-23). */
+  walletReclaim?: ReclaimDeps | null;
+  /** On an installation: tells the wallet relay it is alive, so it is never taken for a server that is gone. */
+  walletRelayHello?: (() => Promise<unknown>) | null;
   /**
    * Calls on DougBot's house line through the wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11):
    * what the calling service reported there is read back; null: this server has no relay line.
@@ -350,6 +365,8 @@ export const WORKER_INTERVALS_MS = {
    * sooner after a review on the server that serves it.
    */
   marketplaceFeed: 60_000,
+  /** Every replica asks for itself: the list is in its memory. */
+  modelFeed: MODEL_FEED_EVERY_MS,
   /**
    * Schedule lists made before a list held its own week take it once (`backfillListWeeks`): right after boot, never in
    * it; each list is marked, so once all are, the pass reads nothing.
@@ -361,6 +378,9 @@ export const WORKER_INTERVALS_MS = {
   walletCharges: 20_000,
   walletRelayVoice: 60_000,
   walletRelayRegistrations: 3600_000,
+  walletReclaim: 60_000,
+  walletRelayHello: 5 * 60_000,
+  walletReclaimLate: 3600_000,
   /**
    * Calls on the relay's house line (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): a call's lines show
    * within two seconds. One SQL look first: with no call or check under way, nothing is asked of the relay.
@@ -406,6 +426,8 @@ export const WORKER_INTERVALS_MS = {
   rightHandRondas: 3600_000,
   /** Instinct mode's check-ins on questions left unanswered (docs/adr/doug-0080-instinct-mode.md). */
   instinctCheckIns: 3600_000,
+  /** Tasks whose person gave them a time that is about to come (docs/adr/doug-0222-agenda.md). */
+  taskReminders: 60_000,
   /** Access reviews due on their cadence, impact assessments asked for and overdue (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
   aiGovernance: 3600_000,
   /** Routing decisions' outcomes once their window passed, and judgments past 30 days (docs/adr/doug-0135-jev-outcomes.md). */
@@ -677,6 +699,12 @@ export function startWorkers(deps: WorkerDeps) {
     if (sent > 0) log.info("instinct check-ins sent", { sent });
   });
 
+  every("taskReminders", WORKER_INTERVALS_MS.taskReminders, async () => {
+    await remindInitiatives({ db, pubsub: deps.pubsub });
+    const sent = await remindPlannedTasks({ db, pubsub: deps.pubsub });
+    if (sent > 0) log.info("task reminders sent", { sent });
+  });
+
   every("aiGovernance", WORKER_INTERVALS_MS.aiGovernance, async () => {
     const done = await aiGovernanceTick({ db, pubsub: deps.pubsub });
     if (done.opened > 0 || done.asked > 0 || done.overdue > 0) log.info("ai governance", done);
@@ -800,6 +828,22 @@ export function startWorkers(deps: WorkerDeps) {
     );
   }
 
+  const hello = deps.walletRelayHello;
+  if (hello) every("walletRelayHello", WORKER_INTERVALS_MS.walletRelayHello, hello);
+
+  const reclaim = deps.walletReclaim;
+  if (reclaim) {
+    const said = (moved: ReclaimedCredits[]) => {
+      for (const one of moved) log.info("wallet relay: credits followed a server installed again", { ...one });
+    };
+    every("walletReclaim", WORKER_INTERVALS_MS.walletReclaim, async () =>
+      said(await reclaimWalletRelayCredits(reclaim)),
+    );
+    every("walletReclaimLate", WORKER_INTERVALS_MS.walletReclaimLate, async () =>
+      said(await resweepReclaimedCredits(reclaim)),
+    );
+  }
+
   if (deps.walletRelayServe) {
     every("walletRelayRegistrations", WORKER_INTERVALS_MS.walletRelayRegistrations, async () => {
       const gone = await forgetUnusedWalletRelayRegistrations(db);
@@ -874,6 +918,17 @@ export function startWorkers(deps: WorkerDeps) {
     const unloaded = await unloadIdleSessions(db);
     if (unloaded.length > 0) log.info("idle CLI sessions unloaded", { sessions: unloaded.length });
   });
+
+  const modelFeed = deps.modelFeed;
+  if (modelFeed) {
+    every("modelFeed", WORKER_INTERVALS_MS.modelFeed, async () => {
+      const read = await refreshModelFeed(db, modelFeed);
+      if (read === "applied") log.info("newer model list in use");
+      // A computer with no internet asks every few minutes: nothing for its operator to act on.
+      else if (read === "unreachable") log.debug("model list not read", { outcome: read });
+      else if (read !== "unchanged") log.warn("model list not read", { outcome: read });
+    });
+  }
 
   const files = deps.artifacts;
   if (files) {

@@ -1,6 +1,6 @@
 import { markTerms } from "@dougbot/client/lib/search-filters";
 import * as Clipboard from "expo-clipboard";
-import { type NativeStackNavigationOptions, Stack, useIsFocused } from "expo-router";
+import { type NativeStackNavigationOptions, Stack } from "expo-router";
 import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -34,6 +34,7 @@ import {
 import { glassLook } from "@/ui/glass-look";
 import { useGlassPushedOptions } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
+import { useSettledFocus } from "@/ui/settled-focus";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { useFontScale } from "@/ui/text-scale";
 import { leadBox } from "@/ui/type-scale";
@@ -54,12 +55,6 @@ export function MentionCount({ count, said }: { count: number; said?: string }) 
       <Count value={count} max={99} inverted fill={TAB_BADGE.background} color={TAB_BADGE.text} />
     </View>
   );
-}
-
-/** Something unread and nothing for you (the web's dot on a column tile): a small dot in the ink, said as `said`. */
-export function UnreadDot({ said }: { said: string }) {
-  const c = useColors();
-  return <View accessible accessibilityLabel={said} style={[styles.unreadDot, { backgroundColor: c.ink }]} />;
 }
 
 /** The rounded square with an icon (channels, threads, missions, sheet actions). */
@@ -477,6 +472,6 @@ export function glassSurface(scheme: "light" | "dark", simple = false) {
 
 /** Agents inside stop moving while the screen is not showing (another screen is on top). */
 export function FocusLive({ children }: { children: ReactNode }) {
-  const focused = useIsFocused();
+  const focused = useSettledFocus();
   return <LivePause paused={!focused}>{children}</LivePause>;
 }

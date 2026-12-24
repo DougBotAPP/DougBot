@@ -2,7 +2,7 @@ import type { Approval, ApprovalPreviewChange } from "../api/types";
 import { isDocEdit } from "./approval-kind";
 
 /**
- * What an edit of a Google Doc changes, in words (docs/adr/doug-0219-google-docs-edits.md): on its card, on the round's
+ * What an edit of a Google Doc changes, in words (docs/adr/doug-0233-google-docs-edits.md): on its card, on the round's
  * and in the panel, the same in the web and in the phone's app.
  */
 export type Words = (key: string, options?: Record<string, unknown>) => string;

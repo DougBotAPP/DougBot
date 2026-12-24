@@ -18,10 +18,11 @@ const NOTCH_GAP = 14;
  */
 export type TopKind = "camera" | "notch" | "plain";
 
-export function topKindOf(os: string, insetTop: number): TopKind {
-  if (os !== "ios") return "plain";
-  if (insetTop >= CAMERA_INSET) return "camera";
-  if (insetTop >= NOTCH_INSET) return "notch";
+export function topKindOf(_os: string, _insetTop: number): TopKind {
+  // Always under the status bar, on every phone. Grown out of the camera's island, ours was drawn around the camera's
+  // own size, but the system's island is as wide as another app's Live Activity makes it, which no app can read: with
+  // one up, ours showed in pieces over the clock and the battery (iPhone 14 Pro). A notch has the same trouble with the
+  // status bar it covers. The camera and notch shapes stay for when the island's size can be known.
   return "plain";
 }
 

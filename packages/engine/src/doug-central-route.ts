@@ -1,4 +1,5 @@
 import { and, inArray, isNull, schema } from "@dougbot/db";
+import type { DougCentralRoute, DougCentralRouteCandidate, DougCentralRouteReason } from "@dougbot/ui/doug-central";
 import { type DougCentralDeps, getDougCentralOverview } from "./doug-central";
 import { DOUG_CENTRAL_BODY_MAX } from "./doug-central-act";
 import { ValidationError } from "./errors";
@@ -9,22 +10,7 @@ import { ValidationError } from "./errors";
  * No model reads the message here and nothing is sent: the person confirms or changes the choice, then sends.
  */
 
-export type DougCentralRouteReason = "name" | "agent" | "decision" | "all";
-
-export interface DougCentralRouteCandidate {
-  orgId: string;
-  score: number;
-  reasons: DougCentralRouteReason[];
-}
-
-export interface DougCentralRoute {
-  /** `none`: nothing points anywhere (or two point alike): the person picks. */
-  mode: "one" | "several" | "all" | "none";
-  /** What it suggests, best first; empty with `none`. */
-  orgIds: string[];
-  /** Every workspace with any reason, best first. */
-  candidates: DougCentralRouteCandidate[];
-}
+export type { DougCentralRoute, DougCentralRouteCandidate, DougCentralRouteReason } from "@dougbot/ui/doug-central";
 
 export interface RouteWorkspace {
   orgId: string;
@@ -145,7 +131,7 @@ export async function suggestDougCentralRoute(
     throw new ValidationError(`At most ${DOUG_CENTRAL_BODY_MAX} characters`, "doug_central.body_too_long", {
       max: DOUG_CENTRAL_BODY_MAX,
     });
-  const overview = await getDougCentralOverview(deps, userId);
+  const overview = await getDougCentralOverview(deps, userId, { skipInitiatives: true });
   const open = overview.workspaces.filter((w) => w.canTalk);
   const orgIds = open.map((w) => w.orgId);
   const agents = orgIds.length

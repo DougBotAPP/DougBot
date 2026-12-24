@@ -14,7 +14,7 @@ import {
 } from "../src/connectors/native/google/slides-plan";
 import { box } from "./google-slides-fixtures";
 
-/** One edit of a presentation, run on a copy (docs/adr/doug-0220-google-slides-edits.md). */
+/** One edit of a presentation, run on a copy (docs/adr/doug-0234-google-slides-edits.md). */
 
 const words = (text: string) => ({
   textElements: text ? [{ endIndex: text.length + 1, textRun: { content: `${text}\n`, style: {} } }] : [],

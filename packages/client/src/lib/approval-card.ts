@@ -35,6 +35,19 @@ export function approveAllScope(items: readonly Approval[], now = Date.now()) {
 export const asOfNow = (a: Approval, now = Date.now()): Approval =>
   a.status === "pending" && Date.parse(a.expiresAt) <= now ? { ...a, status: "expired" } : a;
 
+/**
+ * Nothing is left for the person to see or do in a request, so its card may leave the conversation (doug-0046, addendum
+ * 2026-12-24): refused, approved and done with success, or replaced by the agent's newer request for the same action,
+ * which stands for it. What waits, expired, was withdrawn, failed, didn't run or still runs keeps its place.
+ */
+export const approvalSettled = (a: Pick<Approval, "status" | "result" | "supersededById">) =>
+  a.status === "refused" ||
+  (a.status === "approved" && a.result?.ok === true) ||
+  (a.status === "canceled" && Boolean(a.supersededById));
+
+/** A card leaves the conversation once every request on it may (`approvalSettled`). */
+export const approvalCardSettled = (items: readonly Approval[]) => items.length > 0 && items.every(approvalSettled);
+
 /** The card's shared deadline: the earliest of its waiting items (null: nothing waits). */
 export function cardDeadline(items: readonly Approval[]): string | null {
   const pending = items.filter((a) => a.status === "pending").map((a) => a.expiresAt);

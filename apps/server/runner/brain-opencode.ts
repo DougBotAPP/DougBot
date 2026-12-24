@@ -1,4 +1,3 @@
-import type { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,10 +20,12 @@ import {
   codexProfileOf,
   codexThreadKey,
 } from "./brain-codex";
+import { brainExit, type ExitError, finishBrainProcess, within } from "./brain-process";
 import { opencodeEnabledAcpServers } from "./cli-mcp";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cliSpawn, envValue, OPENCODE_BIN } from "./executors";
+import { heldNames } from "./held-folders";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
 import { resolveForAgent } from "./paths";
 import { fetchPlanKeyUsage } from "./plan-usage";
@@ -75,10 +76,6 @@ import { type ChildProcess, spawn } from "./spawn";
 
 /** After asking OpenCode to stop, how long the turn waits for it before the process is killed. */
 const STOP_WAIT_MS = 8000;
-/** After the turn, how long the process may take to exit by itself (its input closed) before it is killed. */
-const EXIT_GRACE_MS = 3000;
-/** How long a process told to end (SIGTERM, then SIGKILL) has to go before the turn stops waiting for it. */
-const KILL_WAIT_MS = 2000;
 /** How long each step of starting (initialize, the session, the model) may take. */
 const SETUP_TIMEOUT_MS = 120_000;
 /** A turn that hears nothing from OpenCode this long, with no tool running, stops (see the header). */
@@ -155,13 +152,31 @@ const BRIDGE_PREFIX = `${CODEX_MCP_SERVER}_`;
 /**
  * OpenCode's permissions for a profile (ADR 0053 §3): `plan` reads only; nothing reaches outside the turn's folder.
  * Every action allows or denies (see the header); `question` is denied (nobody answers mid-turn: the agent asks in its
- * reply), and `execute` (OpenCode 2's code mode) so our bridge's tools are called by name.
+ * reply), and `execute` (OpenCode 2's code mode) so our bridge's tools are called by name. `external_directory` holds its
+ * file tools, not its shell, which has no sandbox: a command that names a held folder (a person's own project, whose
+ * mission works in a copy, docs/adr/doug-0220) is denied by its words.
  */
-export function opencodePermissions(profile: CommandProfile): Record<string, string> {
-  const always = { external_directory: "deny", question: "deny", execute: "deny" };
+export function opencodePermissions(
+  profile: CommandProfile,
+  held: string[] = [],
+): Record<string, string | Record<string, string>> {
+  const always = {
+    external_directory: "deny",
+    question: "deny",
+    execute: "deny",
+    // The runner owns sessions and DougBot owns scheduling. Keep native subagent and worktree tools.
+    "automation_*": "deny",
+    "opencode_session_*": "deny",
+  };
   return profile === "plan"
     ? { "*": "allow", edit: "deny", bash: "deny", task: "deny", ...always }
-    : { "*": "allow", ...always };
+    : {
+        "*": "allow",
+        ...(held.length > 0
+          ? { bash: { "*": "allow", ...Object.fromEntries(held.map((folder) => [`*${folder}*`, "deny"])) } }
+          : {}),
+        ...always,
+      };
 }
 
 /**
@@ -174,6 +189,8 @@ export const OPENCODE_CHAT_PERMISSION: Record<string, string> = { "*": "deny", [
 /** The turn's `OPENCODE_CONFIG_CONTENT`: the permissions, the model, the account's key, the free tier's provider. */
 export function opencodeConfig(input: {
   profile: CommandProfile;
+  /** The folders the turn's shell may not name (`heldNames`). */
+  held?: string[];
   /** A `chat` turn: `OPENCODE_CHAT_PERMISSION`. */
   chat?: boolean;
   /**
@@ -189,7 +206,7 @@ export function opencodeConfig(input: {
 }): string {
   return JSON.stringify({
     agent: { title: { disable: true } },
-    permission: input.chat ? OPENCODE_CHAT_PERMISSION : opencodePermissions(input.profile),
+    permission: input.chat ? OPENCODE_CHAT_PERMISSION : opencodePermissions(input.profile, input.held),
     ...(input.model ? { model: input.model, small_model: input.model } : {}),
     share: "disabled",
     autoupdate: false,
@@ -388,6 +405,8 @@ function toolText(update: Record<string, unknown>, failed: boolean): string {
 
 /** One turn's `session/update`s → brain events, plus what the turn's end needs. */
 export class OpencodeTurnReader {
+  private lastContext = 0;
+  private contextWindow = 0;
   streamed = "";
   /** The text after the turn's last tool call: its answer (what came before was narration). */
   answer = "";
@@ -433,6 +452,12 @@ export class OpencodeTurnReader {
   update(update: unknown): CodexBrainEvent[] {
     if (!isRecord(update)) return [];
     switch (update.sessionUpdate) {
+      case "usage_update": {
+        // ACP reports current occupancy separately from the whole prompt's billable totals.
+        this.lastContext = num(update.used) || this.lastContext;
+        this.contextWindow = num(update.size) || this.contextWindow;
+        return [];
+      }
       case "agent_message_chunk": {
         const content = isRecord(update.content) ? update.content : {};
         this.step(str(update.messageId) || undefined);
@@ -513,6 +538,8 @@ export class OpencodeTurnReader {
         ...(model ? { model } : {}),
         ...(cacheRead ? { cacheRead } : {}),
         ...(cacheWrite ? { cacheWrite } : {}),
+        ...(this.lastContext ? { lastContextTokens: this.lastContext } : {}),
+        ...(this.contextWindow ? { contextWindow: this.contextWindow } : {}),
       },
     ];
   }
@@ -555,6 +582,8 @@ export interface OpencodeTurnInput {
   /** The account (its sessions are its own): its folder, and its key. */
   account?: { id: string; home: string; key?: string };
   profile?: CommandProfile;
+  /** The folders this turn's shell may not name (`heldNames`). */
+  held?: string[];
   freeTier?: boolean;
   /** Protocol 41: the team's right hand, OpenCode's tools all off, stopped at the first one it calls anyway. */
   chat?: boolean;
@@ -667,28 +696,6 @@ export function opencodeTurnEnv(input: {
   return env;
 }
 
-/** `p`, or a rejection after `ms` (the timer cleared either way). */
-function within<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
-    p,
-    new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(message)), ms);
-    }),
-  ]).finally(() => clearTimeout(timer));
-}
-
-/** Whether the process has exited within `ms`. */
-const goneWithin = (exited: Promise<unknown>, ms: number) =>
-  within(
-    exited.then(() => true),
-    ms,
-    "",
-  ).catch(() => false);
-
-/** An error that carries how the process ended (it closed the connection). */
-type ExitError = Error & { exit?: { code: number | null; error?: Error } };
-
 /** Runs one OpenCode turn and emits its events; ends with exactly one `done` or `error`. Never throws. */
 export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTurnOptions): Promise<void> {
   const platform = opts.platform ?? process.platform;
@@ -740,6 +747,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     configDir,
     config: opencodeConfig({
       profile: input.profile ?? "work",
+      ...(input.held ? { held: input.held } : {}),
       ...(input.chat ? { chat: true } : {}),
       ...(model ? { model } : {}),
       key: Boolean(key),
@@ -777,10 +785,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     );
   }
 
-  let stderr = "";
-  child.stderr?.on("data", (c: Buffer) => {
-    stderr = (stderr + c.toString("utf8")).slice(-2000);
-  });
+  const exited = brainExit(child);
   const reader = new OpencodeTurnReader({ ...(input.chat ? { chat: true } : {}), ...(redact ? { redact } : {}) });
   const sessionKey = opencodeSessionKey(input.sessionId, input.account?.id, input.cwd);
   const silenceMs = opts.silenceMs ?? OPENCODE_SILENCE_MS;
@@ -891,12 +896,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     },
   );
 
-  const exited = new Promise<{ code: number | null; error?: Error }>((resolve) => {
-    const proc = child as unknown as EventEmitter;
-    proc.on("error", (error: Error) => resolve({ code: null, error }));
-    proc.on("close", (code: number | null) => resolve({ code }));
-  });
-  void exited.then(({ code, error }) => {
+  void exited.then(({ code, error, stderr }) => {
     const why =
       error?.message ?? `OpenCode exited with code ${code ?? "?"}${stderr.trim() ? `: ${stderr.trim()}` : ""}`;
     const closed: ExitError = new Error(redact ? redact(why) : why);
@@ -1163,14 +1163,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     if (!ended) fail("opencode_failed", "OpenCode ended without an answer.", true);
     // Done: its input closed, it exits by itself; still running after the grace, it is ended with its tree. The turn
     // returns once it has gone, so nothing it started (our bridge's process among them) outlives the turn's token.
-    child.stdin?.end();
-    if (!(await goneWithin(exited, s.stopping === "breach" ? 0 : (opts.exitGraceMs ?? EXIT_GRACE_MS)))) {
-      killTree(child, "SIGTERM");
-      if (!(await goneWithin(exited, KILL_WAIT_MS))) {
-        killTree(child, "SIGKILL");
-        await goneWithin(exited, KILL_WAIT_MS);
-      }
-    }
+    await finishBrainProcess(child, exited, s.stopping === "breach" ? 0 : opts.exitGraceMs);
   }
 }
 
@@ -1240,6 +1233,7 @@ export async function handleOpencodeBrainTurn(
     account = { id: accountId, home, ...(key ? { key } : {}) };
   }
   const secrets = chat ? null : await agentSecrets(ctx.secretsDir, req.agent);
+  const held = await heldNames(req);
   const file = opencodeSessionsFile(ctx.runnerHome);
   const sessions = ctx.sessions ?? sessionStores.get(file) ?? new CodexThreads(file);
   sessionStores.set(file, sessions);
@@ -1255,6 +1249,7 @@ export async function handleOpencodeBrainTurn(
       mcp: { token: req.mcp.token, ...(typeof req.mcp.url === "string" && req.mcp.url ? { url: req.mcp.url } : {}) },
       ...(account ? { account } : {}),
       profile: codexProfileOf(req),
+      ...(held.length > 0 ? { held } : {}),
       ...(freeTier ? { freeTier } : {}),
       ...(chat ? { chat } : {}),
       agentId: String(req.agent.id),

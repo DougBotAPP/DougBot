@@ -1,7 +1,7 @@
 import { declineSignature, SIGNATURE_LIMITS, signRequest } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { requestIp } from "../../http/client-ip";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Chat"];
 
@@ -34,6 +34,7 @@ const MAX_BASE64 = Math.ceil(SIGNATURE_LIMITS.bytes / 3) * 4;
 export function signatureRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const files = () => {
     const artifacts = deps.extras?.artifacts;
@@ -42,12 +43,9 @@ export function signatureRoutes(deps: AppDeps) {
     return { artifacts, live };
   };
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/signature-requests/{requestId}/sign",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/signature-requests/{requestId}/sign",
+    {
       summary: "Sign a file an agent asked you to sign, with your drawn signature; the agent continues",
       request: {
         params: RequestParams,
@@ -59,7 +57,7 @@ export function signatureRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(SignatureRequest), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, requestId } = c.req.valid("param");
       const { png, timeZone } = c.req.valid("json");
@@ -78,16 +76,13 @@ export function signatureRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/signature-requests/{requestId}/decline",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/signature-requests/{requestId}/decline",
+    {
       summary: "Don't sign now; the agent asks what should change",
       request: { params: RequestParams },
       responses: { 200: json(SignatureRequest), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, requestId } = c.req.valid("param");
       const card = await declineSignature(

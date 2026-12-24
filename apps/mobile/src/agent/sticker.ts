@@ -2,12 +2,6 @@ import { drawSticker, STICKER_STILL_T, type StickerLook, type StickerMood } from
 import { asCtx, type CompiledOp, compile, RecordingContext } from "./recorder";
 
 /**
- * A sticker's rate on the shared clock (every other tick of its 25): a frame costs a recording and a Skia picture on
- * the JS thread, and this pixel art reads as well at half the rate.
- */
-export const STICKER_FPS = 12.5;
-
-/**
  * One frame of an agent's sticker (ADR 0091) as drawing commands: the shared `drawSticker` draws with the engine's
  * 2D subset, the recorder keeps it, and `replay` (./skia-ctx.ts) draws it on a Skia canvas, as agents' avatars are.
  * `t` is the moment of its loop (`StickerCanvas` adds the sticker's seed to the clock); standing still, its still

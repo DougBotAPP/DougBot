@@ -32,7 +32,7 @@ import type { NativePreview } from "./native/types";
 type GoogleDocChange = schema.GoogleDocChange;
 
 /**
- * A Google Doc as the person sees it beside the conversation (docs/adr/doug-0219-google-docs-edits.md, step 2): the
+ * A Google Doc as the person sees it beside the conversation (docs/adr/doug-0233-google-docs-edits.md, step 2): the
  * document an approval of `docs_edit` or `docs_undo` acts on, read now through the same account, its paragraphs as
  * text runs, and the excerpts the edit changes (waiting) or changed (done) marked. Asked again every few seconds by
  * the panel, so what the agent and anyone else write shows as it lands, and the marks follow their excerpts wherever

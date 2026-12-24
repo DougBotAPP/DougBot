@@ -14,11 +14,13 @@ import {
   type LiveVoiceDeps,
   leaveLiveRoom,
   liveVoiceView,
+  localPointerScope,
   NotFoundError,
   type PhoneDeps,
   phoneLineView,
   pickLiveSpeaker,
   pingLiveRoom,
+  prepareLiveCommand,
   relayLiveSignal,
   removeAgentFromLiveRoom,
   removeLiveVoiceKey,
@@ -28,6 +30,7 @@ import {
   savePhoneLine,
   setAgentSessionScreen,
   setLiveFloor,
+  setLiveSessionScreen,
   setLiveVoiceEngine,
   setLiveVoiceMonthlyCredits,
   setPhoneEngine,
@@ -36,12 +39,24 @@ import {
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import {
+  type AppDeps,
+  body,
+  createAppRouter,
+  errors,
+  json,
+  OrgParams,
+  requireSession,
+  security,
+  sessionRoutes,
+} from "./context";
+import { ScreenRefInput } from "./screen-ref";
 
 const tags = ["Live voice"];
 
 const KEY_WRITES = { limit: 10, windowMs: 60_000 };
 const SESSIONS = { limit: 40, windowMs: 60_000 };
+const SCREEN_UPDATES = { limit: 15, windowMs: 60_000 };
 /** WebRTC's offers, answers and candidates while people connect, and every line said. */
 const SIGNALS = { limit: 600, windowMs: 60_000 };
 
@@ -225,6 +240,7 @@ const Sdp = z.string().min(10).max(40_000);
  */
 export function liveVoiceRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const live = (): LiveVoiceDeps => {
     const d = deps.extras?.liveVoice;
@@ -235,31 +251,25 @@ export function liveVoiceRoutes(deps: AppDeps) {
     (await deps.adapters.rateLimiter.consume(key, limit)).allowed;
   const tooMany = { 429: errorResponse("Too many tries (`rate_limited`)") };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/live-voice",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/live-voice",
+    {
       summary: "Whether calls and Ouvir work here, and the key's last 4 characters for who configures",
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) => c.json(await liveVoiceView(live(), c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/live-voice",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/live-voice",
+    {
       summary: "Add or replace the workspace's OpenAI key for GPT-Live",
       description:
         "Needs `configure`. Checked with OpenAI first (422 `live_voice.key_invalid`, `live_voice.no_access`, `live_voice.unchecked`); sealed like provider keys and never returned. Recorded in the audit log with its last 4 characters.",
       request: { params: OrgParams, body: body(z.object({ apiKey: z.string().trim().min(20).max(300) })) },
       responses: { 200: json(View), ...errors, ...tooMany },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`live-voice-key:${user.id}`, KEY_WRITES)))
@@ -269,25 +279,19 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/live-voice",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/live-voice",
+    {
       summary: "Remove the workspace's GPT-Live key: calls with agents and Ouvir stop",
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) => c.json(await removeLiveVoiceKey(live(), c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/live-voice/engine",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/live-voice/engine",
+    {
       summary: "Pick the voice of calls, Ouvir and samples here",
       description:
         "Needs `configure`. `house`: the house voice, paid by the minute in credits (422 `live_voice.no_house` where the server has none). `gpt-live`: the workspace's own GPT-Live key. `gemini`: Gemini Live on the workspace's Gemini key or the server's (422 `live_voice.no_gemini` where the server has none, `live_voice.no_gemini_key` without a key). Null: the default.",
@@ -296,7 +300,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         body: body(z.object({ engine: z.enum(["house", "gpt-live", "gemini"]).nullable() })),
       },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) =>
       c.json(
         await setLiveVoiceEngine(live(), c.get("user").id, c.req.valid("param").orgId, c.req.valid("json").engine),
@@ -304,12 +308,9 @@ export function liveVoiceRoutes(deps: AppDeps) {
       ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/live-voice/monthly-limit",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/live-voice/monthly-limit",
+    {
       summary: "Set the most credits the house voice may spend here in a month",
       description: "Needs `configure`. Null: no limit but the wallet.",
       request: {
@@ -317,7 +318,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         body: body(z.object({ credits: z.number().int().min(0).max(10_000_000).nullable() })),
       },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) =>
       c.json(
         await setLiveVoiceMonthlyCredits(
@@ -336,25 +337,19 @@ export function liveVoiceRoutes(deps: AppDeps) {
     return d;
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/phone-line",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/phone-line",
+    {
       summary: "Whether the Doug here may call phones, and the person's own line",
       request: { params: OrgParams },
       responses: { 200: json(PhoneLine), ...errors },
-    }),
+    },
     async (c) => c.json(await phoneLineView(phone(), c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/phone-line",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/phone-line",
+    {
       summary: "Connect or replace the person's own phone line, for every workspace they own",
       description:
         "Only an owner of this workspace (403 `phone.not_owner`). The calling service's address (https) and token, checked with the service first (422 `phone.url_invalid`, `phone.token_invalid`, `phone.unreachable`); the token is sealed like provider keys and never returned (docs/adr/doug-0035-phone-calls.md).",
@@ -363,7 +358,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         body: body(z.object({ url: z.string().trim().min(8).max(500), token: z.string().trim().min(16).max(300) })),
       },
       responses: { 200: json(PhoneLine), ...errors, ...tooMany },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`phone-line:${user.id}`, KEY_WRITES)))
@@ -372,18 +367,15 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/phone-line/engine",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/phone-line/engine",
+    {
       summary: "Pick the voice of the Doug's phone calls here",
       description:
         "Needs `configure`. `gpt-live`: GPT-Live 1 on the calling service's key. `qwen`: Qwen Audio 3.1 Flash on the house key, paid by the second from the workspace's credits (422 `phone.no_credits` without a wallet on this server).",
       request: { params: OrgParams, body: body(z.object({ engine: z.enum(["gpt-live", "qwen"]) })) },
       responses: { 200: json(PhoneLine), ...errors },
-    }),
+    },
     async (c) =>
       c.json(
         await setPhoneEngine(phone(), c.get("user").id, c.req.valid("param").orgId, c.req.valid("json").engine),
@@ -391,25 +383,19 @@ export function liveVoiceRoutes(deps: AppDeps) {
       ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/phone-line",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/phone-line",
+    {
       summary: "Remove the person's own phone line: the Doug of the workspaces they own stops calling through it",
       request: { params: OrgParams },
       responses: { 200: json(PhoneLine), ...errors },
-    }),
+    },
     async (c) => c.json(await removePhoneLine(phone(), c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-voice/sessions",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/live-voice/sessions",
+    {
       summary: "Open a voice session: the house voice through this server, or GPT-Live from the app's WebRTC offer",
       description:
         "The workspace's engine decides (docs/adr/doug-0036-house-voice.md). On the house voice, with `relay` in `transports`: a ticket for the relay socket, the session paid by the minute in credits (422 `live_voice.no_credits`, `live_voice.month_limit`). On Gemini Live (docs/adr/doug-0157-gemini-live-voice.md), with `relay`: a ticket the same way, the microphone at `inputSampleRate`, billed by the token on the workspace's Gemini key or the server's (422 `live_voice.no_gemini_key`); an app that only carries WebRTC and has no GPT-Live key: 422 `live_voice.gemini_app`. On GPT-Live without `sdp`: `{ transport: \"offer\" }`, and the app starts again with its offer. An app that only carries WebRTC, on a workspace on the house voice without a GPT-Live key: 422 `live_voice.update_app`. `call`: an agent's voice in a voice room, opened by the room's host. `agent`: a call with one agent from its conversation (`channelId`), the agent working behind its voice. `listen`: a message told, in its agent's voice, as a colleague would tell it. `sample`: a voice saying hello. The agent's budget and the person's limit are checked first; the session is billed by the second when it ends.",
@@ -418,6 +404,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         body: body(
           z.object({
             kind: z.enum(["call", "agent", "listen", "sample"]),
+            surface: z.literal("pointer").optional(),
             sdp: Sdp.nullish(),
             transports: z
               .array(z.enum(["webrtc", "relay"]))
@@ -433,7 +420,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Session), ...errors, ...tooMany },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`live-voice-session:${user.id}`, SESSIONS)))
@@ -443,16 +430,96 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-voice/sessions/{sessionId}/end",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/live-voice/sessions/{sessionId}/screen",
+    {
+      summary: "Set the agent's screen sharing or replace the caller's Pointer selection",
+      description:
+        "Send on for the agent desktop, or screen for the person's local context. Neither operation grants control.",
+      request: {
+        params: SessionParams,
+        body: body(
+          z.union([
+            z.object({ on: z.boolean() }).strict(),
+            z
+              .object({
+                screen: ScreenRefInput.nullable(),
+                focusApp: z.string().min(1).max(64).optional(),
+                localNavigation: z.literal(true).optional(),
+              })
+              .strict(),
+          ]),
+        ),
+      },
+      responses: {
+        200: json(
+          z.union([
+            z.object({ screenOn: z.boolean() }),
+            z.object({
+              ok: z.literal(true),
+              focusApp: z.string().optional(),
+              local: z.object({ machineId: z.uuid(), scopeId: z.uuid() }).optional(),
+            }),
+          ]),
+        ),
+        ...errors,
+        ...tooMany,
+      },
+    },
+    async (c) => {
+      const { orgId, sessionId } = c.req.valid("param");
+      const input = c.req.valid("json");
+      const user = c.get("user");
+      if ("on" in input) return c.json(await setAgentSessionScreen(live(), user.id, orgId, sessionId, input.on), 200);
+      const { screen, focusApp, localNavigation } = input;
+      if ((screen || focusApp) && !(await allowed(`live-voice-screen:${user.id}`, SCREEN_UPDATES)))
+        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+      const agentId = await setLiveSessionScreen(live(), user.id, orgId, sessionId, screen, focusApp);
+      const hub = deps.extras?.sandbox?.machines?.hub;
+      const local =
+        localNavigation && agentId && hub && deps.config.PERSON_APPS_ENABLED
+          ? await localPointerScope(deps.db, hub, orgId, agentId, user.id).catch(() => undefined)
+          : undefined;
+      return c.json({ ok: true as const, ...(focusApp ? { focusApp } : {}), ...(local ? { local } : {}) }, 200);
+    },
+  );
+
+  endpoints.post(
+    "/organizations/{orgId}/live-voice/sessions/{sessionId}/command",
+    {
+      summary: "Submit one reviewed command for the pinned app in your private agent call",
+      description:
+        "Requires a connected agent call. Reuse the request ID for retries. A command never approves a desktop action.",
+      request: {
+        params: SessionParams,
+        body: body(
+          z
+            .object({
+              requestId: z.string().uuid(),
+              focusApp: z.string().min(1).max(64),
+              text: z.string().trim().min(1).max(200),
+            })
+            .strict(),
+        ),
+      },
+      responses: { 200: json(z.object({ ok: z.literal(true) })), ...errors, ...tooMany },
+    },
+    async (c) => {
+      const { orgId, sessionId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed(`live-voice-command:${user.id}`, SCREEN_UPDATES)))
+        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+      await prepareLiveCommand(live(), user.id, orgId, sessionId, c.req.valid("json"));
+      return c.json({ ok: true as const }, 200);
+    },
+  );
+  endpoints.post(
+    "/organizations/{orgId}/live-voice/sessions/{sessionId}/end",
+    {
       summary: "End a GPT-Live session the app opened",
       request: { params: SessionParams },
       responses: { 204: { description: "Ending" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, sessionId } = c.req.valid("param");
       await endLiveSession(live(), c.get("user").id, orgId, sessionId);
@@ -460,28 +527,22 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/live-room",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/live-room",
+    {
       summary: "The conversation's voice room while it is live (its Join banner), or null",
       request: { params: ChannelParams },
       responses: { 200: json(z.object({ room: Room.nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       return c.json({ room: await channelLiveRoom(live(), c.get("user").id, orgId, channelId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/live-room",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/live-room",
+    {
       summary: "Start the conversation's voice room, or join it when one is live",
       description: `Agents only when starting it, up to ${LIVE_ROOM_MAX_AGENTS}, and only those this person may talk to here; joining keeps the room's.`,
       request: {
@@ -499,7 +560,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Room), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const user = c.get("user");
@@ -526,16 +587,13 @@ export function liveVoiceRoutes(deps: AppDeps) {
     return c.json(await pingLiveRoom(live(), c.get("user").id, orgId, roomId), 200);
   });
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-rooms/{roomId}/leave",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/live-rooms/{roomId}/leave",
+    {
       summary: "Leave the call; the host's place goes to the next person, the call ends when nobody is left",
       request: { params: RoomParams },
       responses: { 204: { description: "Left" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, roomId } = c.req.valid("param");
       await leaveLiveRoom(live(), c.get("user").id, orgId, roomId);
@@ -543,17 +601,14 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-rooms/{roomId}/end",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/live-rooms/{roomId}/end",
+    {
       summary:
         "End the call for everyone; its notes go to the conversation, asking the team's right hand for the report",
       request: { params: RoomParams },
       responses: { 200: json(z.object({ room: Room.nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, roomId } = c.req.valid("param");
       const room = await endLiveRoom(live(), c.get("user").id, orgId, roomId);
@@ -562,12 +617,9 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-rooms/{roomId}/signal",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/live-rooms/{roomId}/signal",
+    {
       summary: "Pass a WebRTC offer, answer or candidate to another person in the call",
       request: {
         params: RoomParams,
@@ -579,7 +631,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         ),
       },
       responses: { 204: { description: "Sent" }, ...errors, ...tooMany },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`live-signal:${user.id}`, SIGNALS)))
@@ -592,12 +644,9 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-rooms/{roomId}/lines",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/live-rooms/{roomId}/lines",
+    {
       summary: "What was said: one's own words, or (the host) the agents'",
       request: {
         params: RoomParams,
@@ -616,7 +665,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         ),
       },
       responses: { 204: { description: "Kept" }, ...errors, ...tooMany },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`live-signal:${user.id}`, SIGNALS)))
@@ -627,19 +676,16 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-rooms/{roomId}/floor",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/live-rooms/{roomId}/floor",
+    {
       summary: "Give the word to an agent, or to the people (null); the host's app applies it",
       request: {
         params: RoomParams,
         body: body(z.object({ holder: z.uuid().nullable(), reason: z.string().max(40).default("manual") })),
       },
       responses: { 204: { description: "Sent" }, ...errors, ...tooMany },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`live-signal:${user.id}`, SIGNALS))) return apiError(c, 429, "rate_limited", "Too many.");
@@ -650,12 +696,9 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-rooms/{roomId}/next",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/live-rooms/{roomId}/next",
+    {
       summary: "The host asks which agent speaks next, and when (the workspace's small model decides)",
       description:
         "`person` (default): after a person spoke to nobody by name. `after`: an agent just finished; does a colleague build on it? `during`: an agent is talking (`speaking.text`, its words so far); does a colleague cut in now (`when: now`) or speak right after? `skip`: agents the room's limits keep out.",
@@ -682,7 +725,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         ...errors,
         ...tooMany,
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       // An agent's every sentence may ask while it talks: about one ask in four seconds, with room for the rest.
@@ -694,12 +737,9 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-rooms/{roomId}/ask",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/live-rooms/{roomId}/ask",
+    {
       summary:
         "An agent on the call took on work: it goes to the conversation and the agent works on it during the call",
       description:
@@ -716,7 +756,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ askId: z.uuid() })), ...errors, ...tooMany },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`live-ask:${user.id}`, { limit: 20, windowMs: 60_000 })))
@@ -728,29 +768,23 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/live-voice/notes",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/live-voice/notes",
+    {
       summary: "How the agents behave on calls in this workspace, on top of the base rules",
       description: "Needs `configure`. Up to 3,000 characters; empty clears them.",
       request: { params: OrgParams, body: body(z.object({ notes: z.string().max(3000) })) },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await saveLiveCallNotes(live(), c.get("user").id, orgId, c.req.valid("json").notes), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-rooms/{roomId}/invite",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/live-rooms/{roomId}/invite",
+    {
       summary: "Calls people into the call: added to the conversation when needed, mentioned there, and rung",
       request: {
         params: RoomParams,
@@ -766,7 +800,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         ...errors,
         ...tooMany,
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`live-invite:${user.id}`, { limit: 30, windowMs: 60_000 })))
@@ -778,12 +812,9 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-rooms/{roomId}/agents",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/live-rooms/{roomId}/agents",
+    {
       summary: "Invite agents into an ongoing voice call",
       description: `Brings up to ${LIVE_ROOM_MAX_AGENTS} agents total into the live room: only agents this caller may talk to here, with workspace live voice enabled and billing/limits checked.`,
       request: {
@@ -791,7 +822,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         body: body(z.object({ agentIds: z.array(z.uuid()).min(1).max(LIVE_ROOM_MAX_AGENTS) })),
       },
       responses: { 200: json(Room), ...errors, ...tooMany },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`live-agents:${user.id}`, SESSIONS)))
@@ -801,35 +832,29 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/live-rooms/{roomId}/agents/{agentId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/live-rooms/{roomId}/agents/{agentId}",
+    {
       summary: "Remove an agent from an ongoing voice call",
       request: { params: RoomParams.extend({ agentId: z.uuid() }) },
       responses: { 200: json(Room), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, roomId, agentId } = c.req.valid("param");
       return c.json(await removeAgentFromLiveRoom(live(), c.get("user").id, orgId, roomId, agentId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-rooms/{roomId}/screen",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/live-rooms/{roomId}/screen",
+    {
       summary: "Turn an agent's shared desktop screen on or off in an ongoing voice call",
       request: {
         params: RoomParams,
         body: body(z.object({ agentId: z.uuid(), on: z.boolean() })),
       },
       responses: { 200: json(Room), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, roomId } = c.req.valid("param");
       const { agentId, on } = c.req.valid("json");
@@ -837,52 +862,26 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/live-rooms/{roomId}/stage",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/live-rooms/{roomId}/stage",
+    {
       summary: "Dismiss the live file currently shown on a voice call's stage",
       request: { params: RoomParams },
       responses: { 200: json(Room), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, roomId } = c.req.valid("param");
       return c.json(await clearRoomStage(live(), c.get("user").id, orgId, roomId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-voice/sessions/{sessionId}/screen",
-      tags,
-      security,
-      summary: "Turn the agent's shared desktop screen on or off in an active 1:1 agent voice call",
-      request: {
-        params: SessionParams,
-        body: body(z.object({ on: z.boolean() })),
-      },
-      responses: { 200: json(z.object({ screenOn: z.boolean() })), ...errors },
-    }),
-    async (c) => {
-      const { orgId, sessionId } = c.req.valid("param");
-      const { on } = c.req.valid("json");
-      return c.json(await setAgentSessionScreen(live(), c.get("user").id, orgId, sessionId, on), 200);
-    },
-  );
-
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/live-voice/sessions/{sessionId}/stage",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/live-voice/sessions/{sessionId}/stage",
+    {
       summary: "Dismiss the live file shown on an active 1:1 agent voice call's stage",
       request: { params: SessionParams },
       responses: { 204: { description: "Cleared" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, sessionId } = c.req.valid("param");
       await clearAgentSessionStage(live(), c.get("user").id, orgId, sessionId);

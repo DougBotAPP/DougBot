@@ -1,4 +1,5 @@
 import { and, type Database, eq, inArray, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent, requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
@@ -11,18 +12,7 @@ import { identPath, parseIdentPath } from "./identifiers";
 const { dbAgentPolicies, agentScopes } = schema;
 
 /** What one agent may read in one database beyond its scope (checked on every query). */
-export interface DatabasePolicy {
-  /** `schema.table` (`identPath`: quoted where needed, names kept exact); empty = every table. */
-  tables: string[];
-  /** `schema.table.column`, never read. */
-  hiddenColumns: string[];
-  /** Queries per day (UTC); null = no cap. */
-  dailyQueryCap: number | null;
-  /** Each query is cancelled past this. */
-  timeoutSeconds: number;
-  /** Whole-server connections: the only databases it may read (exact names); absent or empty = every one. */
-  databases?: string[];
-}
+export type DatabasePolicy = AppApi.DatabasePolicy;
 
 export type DatabaseLevel = "none" | "read";
 

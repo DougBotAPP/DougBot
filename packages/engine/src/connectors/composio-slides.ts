@@ -34,7 +34,7 @@ import { NativeError, type NativePreview } from "./native/types";
 import { auditLabel, personalTool, usableConnections } from "./personal";
 
 /**
- * Google Slides on the connections made through Composio (docs/adr/doug-0220-google-slides-edits.md): `slides_read`,
+ * Google Slides on the connections made through Composio (docs/adr/doug-0234-google-slides-edits.md): `slides_read`,
  * `slides_edit` with Google's own requests, its card showing what changes on each slide, and `slides_undo`. Google is
  * reached through two of Composio's own actions, the write pinned to the revision it was planned on.
  */

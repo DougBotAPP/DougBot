@@ -130,12 +130,6 @@ export const dbTokens = (scheme: DbScheme): DbTokens => (scheme === "dark" ? DB_
  */
 export const DB_RAIO = { r1: 8, r2: 12, r3: 16, r4: 22, r5: 34 } as const;
 
-/** Folga mínima entre a borda de um contêiner e o que está dentro: controles 12, cartões e composer 16, painéis 20–24. */
-export const DB_FOLGA = { controle: 12, cartao: 16, painel: 20, painelLargo: 24 } as const;
-
-/** O raio de uma peça junto do canto de outra: externo − folga, nunca menos que 4. */
-export const concentrico = (externo: number, folga: number) => Math.max(4, externo - folga);
-
 /** Famílias carregadas pelo expo-font (`src/providers/fonts.ts`): um nome por peso, como o React Native pede. */
 export const DB_FONTES = {
   titulo800: "Manrope_800ExtraBold",

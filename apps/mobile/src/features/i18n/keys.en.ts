@@ -1,4 +1,3 @@
-import type { Widen } from "@dougbot/i18n/widen";
 import { boardEn } from "./vidro/board";
 import { chatEn } from "./vidro/chat";
 import { homeEn } from "./vidro/home";
@@ -1185,6 +1184,8 @@ export const featureKeysEn = {
       agent_question_other: "{{names}} ask",
       issue_assigned_one: "A task for you",
       issue_assigned_other: "Tasks for you",
+      task_reminder_one: "Your task is coming up",
+      task_reminder_other: "Your tasks are coming up",
       kanban_assigned_one: "A card for you",
       kanban_assigned_other: "Cards for you",
       issue_comment_one: "{{names}} commented on a task",
@@ -1547,6 +1548,18 @@ export const featureKeysEn = {
     downloaded: "File saved",
     downloadedAndroid: "Saved to Downloads",
     downloadFailed: "Couldn't download the file.",
+    notKept: "Couldn't save it straight to the phone",
+    notKeptSub: "Choose where to keep the file.",
+    downloadProblem: {
+      signIn: "You no longer have access to it. Sign in again or ask for access.",
+      gone: "The file is no longer on the server.",
+      server: "The server couldn't send it. Try again in a moment.",
+      slow: "The server took too long to answer. Try again.",
+      offline: "The connection dropped. Check the internet and try again.",
+      space: "The phone is out of space.",
+      sheetOpen: "The phone is still sharing another file. Close it and try again.",
+      unknown: "The phone answered: {{detail}}",
+    },
     pageOf: "Page {{index}} of {{count}}",
     savePhotos: "Save to Photos",
     drive: "View in Files",
@@ -1725,15 +1738,12 @@ export const featureKeysEn = {
     more: "Show more",
     you: "You",
     anyone: "Anyone",
-    filter: { type: "Type", people: "People", modified: "Modified" },
+    anyChat: "Any conversation",
+    filter: { type: "Type", people: "People", modified: "Modified", chat: "Conversation" },
     when: { any: "Any time", today: "Today", week: "Last 7 days", month: "Last 30 days", year: "This year" },
     change: { edited: "{{name}} edited", sent: "{{name}} sent", made: "{{name}} made" },
     suggested: "Suggested",
     list: "Files",
-    folder_one: "conversation with {{count}} file",
-    folder_other: "conversation with {{count}} files",
-    moreFolders_one: "{{count}} more conversation",
-    moreFolders_other: "{{count}} more conversations",
     menu: "Options for {{name}}",
     more2: "More options",
     open: "Open",
@@ -1881,7 +1891,7 @@ export const featureKeysEn = {
     mission: "Mission",
     summary: "Summary",
     remind: "Reminder",
-    calendar: "Calendar",
+    calendar: "Agenda",
     people: "People",
     computer: "Computer",
     vault: "Passwords and access",
@@ -4213,6 +4223,3 @@ export const featureKeysEn = {
     ...phoneEn,
   },
 };
-
-/** Every language of these strings has this shape (English is the source). */
-export type FeatureTranslations = Widen<typeof featureKeysEn>;

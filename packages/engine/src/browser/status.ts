@@ -1,18 +1,13 @@
 import { BROWSER_PROTOCOL } from "@dougbot/adapters";
 import type { Database } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgentCached } from "../agents";
 import type { MachineCaller, MachineStatus } from "../machine-hub";
 import { REMOVED_COMPUTER_MESSAGE } from "../machines";
 import { toolMachineId } from "../right-hand-seats";
 
 /** Why the agent's browser isn't usable, as a code (for the app) and a sentence (for the agent). */
-export type BrowserUnavailable =
-  | "no_machine"
-  | "machine_removed"
-  | "outdated"
-  | "switched_off"
-  | "not_installed"
-  | "not_reported";
+export type BrowserUnavailable = AppApi.BrowserUnavailableReason;
 
 export type AgentBrowserStatus =
   | {

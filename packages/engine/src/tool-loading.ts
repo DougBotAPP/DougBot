@@ -1,9 +1,15 @@
-import { and, type Database, desc, eq, gt, isNull, ne, or, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, eq, gt, isNull, ne, or, schema } from "@dougbot/db";
+import type { Channel } from "./channels";
+import { inSessionSql, sessionWindowOfRun } from "./conversation-sessions";
+import { isAgentOnlyDm } from "./dms";
 import { cutText } from "./format";
 import { tunedBar } from "./jev-tuning";
 import type { Judge } from "./judge";
-import { inChannelRun } from "./run-scope";
-import { replyThreadOf } from "./runs";
+import { postedBySql } from "./message-place";
+import type { Message } from "./messages";
+import { isPanelSession, mainTimelineSql } from "./run-scope";
+import type { AgentRun } from "./runs";
+import { previousThreadRun } from "./thread-previous-run";
 import {
   CORE_GROUPS,
   deferrableGroups,
@@ -11,6 +17,7 @@ import {
   queryNames,
   type ToolGroup,
   toolGroupKey,
+  type WORD_GROUPS,
 } from "./tools/directory";
 import { labelWords } from "./tools/tool-words";
 import type { ToolDefinition } from "./tools/types";
@@ -43,21 +50,22 @@ export interface ToolGroupChoice {
    * greeting or thanks, "chat_only" when the question limits its sources to the conversation, or "named_app"
    * when a short lookup names an app whose entire group is already loaded.
    */
-  source: "judge" | "timeout" | "error" | "none" | "small_talk" | "chat_only" | "named_app";
+  source: "desktop" | "judge" | "timeout" | "error" | "none" | "small_talk" | "chat_only" | "named_app";
   /** Groups loaded without asking (`keptToolGroups`). */
   kept: string[];
 }
 
+const unaddressed = (message: string) => message.trim().replace(/^@\S+\s+/, "");
+const normalized = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
 /** A source limit for this turn. Skip optional retrieval and tool prediction, keeping tools available. */
 export function asksFromChatOnly(message: string) {
   if (!message.includes("?")) return false;
-  const text = message
-    .trim()
-    .replace(/^@\S+\s+/, "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, " ");
+  const text = normalized(unaddressed(message)).replace(/\s+/g, " ");
   // Match a leading instruction, not a quotation, a negation or a mention of some other conversation.
   const pt = /^(?:(?:com base|baseado|baseada|use|considere) )?(?:so|apenas|somente|exclusivamente) /;
   const en = /^(?:(?:based|use|using|answer) )?only (?:from |on |in |using )?/;
@@ -76,12 +84,9 @@ export function asksFromChatOnly(message: string) {
 /** A short request for an answer can leave unrelated authoring schemas in find_tools. This never narrows
  * the available sources. The groups selected for the turn (including the previous turn's tools) still load. */
 export function asksForAnswer(message: string): boolean {
-  const text = message.trim().replace(/^@\S+\s+/, "");
+  const text = unaddressed(message);
   if (!text || text.length > 320 || /[\n@`]|https?:\/\//i.test(text)) return false;
-  const words = text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+  const words = normalized(text);
   const action =
     /\b(?:envie|mande|publique|agende|crie|gere|edite|altere|atualize|apague|exclua|salve|instale|execute|acesse|abra|compre|aprove|pague|lembre|anote|delegue|encaminhe)\b/;
   const infinitive =
@@ -121,10 +126,7 @@ export function asksForAnswer(message: string): boolean {
 
 /** Questions about the computer itself can require a command or a native skill even if phrased as a fact. */
 export function needsLocalTools(message: string): boolean {
-  const text = message
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+  const text = normalized(message);
   return (
     /[/\\`~]|(?:^|\s)\$\w|\w\.\w{2,}/.test(text) ||
     /\b(?:repos?|repositori\w*|repository|git\w*|codigos?|code|scripts?|branches|branch|commits?|deploy\w*|erros?|errors?|tests?|testes?|build\w*|bugs?|ci|pr|debug\w*)\b/.test(
@@ -141,10 +143,7 @@ export function needsLocalTools(message: string): boolean {
 
 /** Short questions naming built-in external stores (issues, boards, CRM, email, calendar, wiki, drive, web) stay on the full auto-model judge so tool-calling reliability never drops. */
 export function needsExternalLookup(message: string): boolean {
-  const text = message
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+  const text = normalized(message);
   return /\b(?:issues?|tarefas?|tasks?|boards?|quadros?|cards?|carto(?:es|es)|crm|contatos?|contacts?|agenda|calendario|calendar|reunioes?|meetings?|e-?mails?|gmail|inbox|caixa de entrada|drive|wiki|docs?|documentos?|planilhas?|spreadsheets?|slides?|apresentac(?:ao|oes)|github|sentry|linear|whatsapp|slack|stripe|notion|jira|hubspot|salesforce|browser|navegador|sites?|paginas?|web|internet|google|pesquis\w*|noticias?|news|cotacao|preco atual|estoque|saldo|fatura\w*|boletos?|pagamentos?)\b/.test(
     text,
   );
@@ -182,7 +181,7 @@ export function namedAppGroup(message: string, tools: ToolDefinition[]): string 
 /** Only for a single resolved app. Keep the predictor for joined requests, commands and comparisons.
  * A miss here costs a find_tools call. Discovery, action checks and approvals are unchanged. */
 export function simpleAppLookup(message: string): boolean {
-  const text = message.trim().replace(/^@\S+\s+/, "");
+  const text = unaddressed(message);
   if (
     text.length > 180 ||
     !text.endsWith("?") ||
@@ -290,37 +289,40 @@ export async function chooseToolGroups(
 const RECENT_MESSAGES = 6;
 
 /**
- * The latest messages where the run answers, oldest first, for the judge:
- * the thread when it has replies, else the channel's top level. Only the
- * last week (the table is partitioned by time).
+ * Prior messages at the trigger, in the same session as the prompt. A panel starts with an empty thread.
+ * A background brief needs no room history. An agent-only DM needs per-person filtering, which the main
+ * context does separately, so omit that optional input to the judges.
  */
 export async function recentForJudge(
   db: Database,
-  run: { orgId: string; channelId: string; threadRootId: string; triggerMessageId: string },
+  run: Pick<AgentRun, "id" | "orgId" | "channelId" | "threadRootId" | "createdAt" | "background">,
+  trigger: Pick<Message, "id" | "createdAt" | "meta"> | null | undefined,
+  channel: Pick<Channel, "kind" | "dmKey"> | null | undefined,
 ): Promise<string[]> {
+  if (!trigger || !channel || run.background || isAgentOnlyDm(channel)) return [];
+  const root = run.threadRootId === trigger.id;
+  if (root && isPanelSession(trigger.meta)) return [];
   const m = schema.messages;
-  const since = gt(m.createdAt, new Date(Date.now() - 7 * 24 * 3600_000));
-  const pick = { body: m.body, authorType: m.authorType, id: m.id };
-  const base = and(eq(m.orgId, run.orgId), eq(m.channelId, run.channelId), since, isNull(m.deletedAt));
-  let rows = await db
-    .select(pick)
+  const session = root ? await sessionWindowOfRun(db, run) : null;
+  const rows = await db
+    .select({ body: m.body, authorType: m.authorType })
     .from(m)
-    .where(and(base, or(eq(m.threadId, run.threadRootId), eq(m.id, run.threadRootId))))
-    .orderBy(desc(m.createdAt))
-    .limit(RECENT_MESSAGES + 1);
-  if (rows.length <= 1) {
-    rows = await db
-      .select(pick)
-      .from(m)
-      .where(and(base, isNull(m.threadId)))
-      .orderBy(desc(m.createdAt))
-      .limit(RECENT_MESSAGES + 1);
-  }
-  return rows
-    .filter((r) => r.id !== run.triggerMessageId)
-    .slice(0, RECENT_MESSAGES)
-    .reverse()
-    .map((r) => `${r.authorType}: ${r.body.replace(/\s+/g, " ")}`);
+    .where(
+      and(
+        eq(m.orgId, run.orgId),
+        eq(m.channelId, run.channelId),
+        gt(m.createdAt, new Date(Date.now() - 7 * 24 * 3600_000)),
+        isNull(m.deletedAt),
+        ne(m.id, trigger.id),
+        postedBySql(m, trigger),
+        root
+          ? and(mainTimelineSql(), session ? inSessionSql(session, run.id) : undefined)
+          : or(eq(m.threadId, run.threadRootId), eq(m.id, run.threadRootId)),
+      ),
+    )
+    .orderBy(desc(m.createdAt), desc(m.id))
+    .limit(RECENT_MESSAGES);
+  return rows.reverse().map((r) => `${r.authorType}: ${r.body.replace(/\s+/g, " ")}`);
 }
 
 /**
@@ -331,6 +333,26 @@ export const aboutStrategy = (message: string) =>
   /strat[eé]g|\bverbas?\b|or[cç]amento|budget|戦略|战略|전략/i.test(message);
 
 /**
+ * The tools the message's own words call for (`WORD_GROUPS`), with or without a judge: a yes to waiting cards, a
+ * purchase, a vote. Like `aboutStrategy`, a word too many costs a schema and a missed one a `use_tool`.
+ */
+export const wordGroups = (message: string): (keyof typeof WORD_GROUPS)[] => [
+  ...(/\b(?:aprov|desaprov|autoriz|apruebo|aprueba|approv|authori[sz]|go ahead|recus|refus|reject|rejeit)|\bn[aã]o me pe[cç]|\bpode (?:postar|mandar|enviar|publicar|fazer|seguir|ir|continuar)|\bum por um\b|one by one|承認|批准|승인/i.test(
+    message,
+  )
+    ? (["approvals"] as const)
+    : []),
+  ...(/\bcompr[aeoi]|\bpag(?:ar|ue|a|o|amento)\b|\bassin(?:ar|e|atura)\b|\breserv|\bencomend|\b(?:buy|purchas|pay|checkout|subscri|book(?:ing)?\b|order (?:me|a|the|some))|購入|购买|구매/i.test(
+    message,
+  )
+    ? (["purchases"] as const)
+    : []),
+  ...(/\benquete|\bvota[cçr]|\bencuesta|\bpolls?\b|\bvot(?:e|es|ing)\b|投票|투표/i.test(message)
+    ? (["polls"] as const)
+    : []),
+];
+
+/**
  * The groups a run keeps without asking the judge (ADR 0043, token-trim B1): those of the tools the agent's previous
  * run in this conversation called (the thread; in a channel's or DM's main timeline, its previous run there). Only
  * what that one run used, so a group comes along for the next message and drops once a run goes without it: a
@@ -338,39 +360,12 @@ export const aboutStrategy = (message: string) =>
  */
 export async function keptToolGroups(
   db: Database,
-  run: {
-    id: string;
-    orgId: string;
-    agentId: string;
-    channelId: string;
-    threadRootId: string;
-    triggerMessageId: string;
-    replyInThread: boolean;
-  },
+  run: Parameters<typeof previousThreadRun>[1],
   tools: ToolDefinition[],
+  previousRead = previousThreadRun(db, run, { model: false }),
 ): Promise<string[]> {
-  const r = schema.agentRuns;
-  const st = schema.agentRunSteps;
-  const [previous] = await db
-    .select({ id: r.id })
-    .from(r)
-    .where(
-      and(
-        eq(r.orgId, run.orgId),
-        eq(r.agentId, run.agentId),
-        eq(r.channelId, run.channelId),
-        replyThreadOf(run) ? eq(r.threadRootId, run.threadRootId) : inChannelRun(sql`${r}`),
-        ne(r.id, run.id),
-      ),
-    )
-    .orderBy(desc(r.createdAt))
-    .limit(1);
+  const previous = await previousRead;
   if (!previous) return [];
-  const used = await db
-    .selectDistinct({ name: sql<string>`${st.data}->>'name'` })
-    .from(st)
-    .where(and(eq(st.runId, previous.id), eq(st.kind, "tool_call")))
-    .limit(200);
-  const names = new Set(used.map((u) => u.name));
+  const names = new Set(previous.tools);
   return [...new Set(tools.filter((t) => names.has(t.name)).map(toolGroupKey))].filter((k) => !CORE_GROUPS.has(k));
 }

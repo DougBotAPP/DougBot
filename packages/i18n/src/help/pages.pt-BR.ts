@@ -81,7 +81,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "updates",
         heading: "Atualizações",
         blocks: [
-          "O app procura atualizações sozinho. Com **Instalar atualizações sozinho, de madrugada** ligado, em **Preferências\u00a0›\u00a0Atualizações**, ele instala entre 3:00 e 5:00, com o app aberto. Vem ligado quando o servidor roda aqui. Se estiver desligado, aperte **Atualizar e reabrir**. O servidor e todos os agentes reiniciam junto. O banco de dados é copiado antes e, se a versão nova não responder em 3 minutos, o app volta sozinho para a versão anterior e os dados dela.",
+          "O app procura atualizações sozinho. Com **Instalar atualizações sozinho** ligado, em **Preferências\u00a0›\u00a0Atualizações**, ele instala com o app aberto, quando ninguém usa o computador há 10 minutos e nenhum agente está trabalhando, ou entre 3:00 e 5:00. Vem ligado. Se estiver desligado, aperte **Atualizar e reabrir**. O servidor e todos os agentes reiniciam junto. O banco de dados é copiado antes e, se a versão nova não responder em 3 minutos, o app volta sozinho para a versão anterior e os dados dela.",
         ],
       },
       {
@@ -690,10 +690,35 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
               "`cancel_task`: para um trabalho em andamento, como o botão Parar. Só com o acesso **Ler e mandar tarefas aos agentes**.",
               "`list_files`: os arquivos do Drive que você vê, por palavra, pasta ou agente.",
               "`read_file`: o texto de um arquivo do Drive: um documento, uma tabela, um relatório.",
+              "`dev_agents`: os agentes que programam, em qual computador e com quais IAs.",
+              "`dev_projects`: os projetos que um agente alcança: as pastas permitidas no computador dele.",
+              "`dev_new`: pede a um agente uma mudança de código num repositório do GitHub ou numa pasta permitida, e ele responde com um plano. Só com o acesso **Ler e mandar tarefas aos agentes**.",
+              "`dev_list`: os seus pedidos de código.",
+              "`dev_status`: em que pé está um pedido de código: plano, arquivos mudados, branch e pull request.",
+              "`dev_diff`: as linhas que um pedido de código mudou.",
+              "`dev_start`: começa um pedido de código com o plano pronto, depois do seu sim. Só com o acesso **Ler e mandar tarefas aos agentes**.",
+              "`dev_pull_request`: abre o pull request do pedido no GitHub. Nunca faz o merge. Só com o acesso **Ler e mandar tarefas aos agentes**.",
+              "`dev_apply`: traz o trabalho do pedido para a pasta do projeto no seu computador. Se houver conflito, a pasta fica como estava. Só com o acesso **Ler e mandar tarefas aos agentes**.",
             ],
           },
           "Enquanto o agente trabalha, a resposta diz o que ele faz agora: a ferramenta em uso, quantos passos já deu e quantas aprovações e perguntas esperam alguém. O app também lê dois recursos, `dougbot://agents` e `dougbot://channels`, e oferece dois pedidos prontos: `ask_bot` (manda uma instrução a um agente) e `daily_briefing` (um resumo do dia dos agentes).",
           "O app age como você e vê só o que você vê. Ele nunca aprova ações dos agentes: quando um agente para e pede autorização, a resposta diz isso e traz o link, e uma pessoa decide no DougBot. Ele também não muda configurações, membros ou permissões.",
+        ],
+      },
+      {
+        id: "terminal",
+        heading: "Do terminal",
+        blocks: [
+          "O comando `doug` pede código aos seus agentes da pasta de qualquer projeto, com as mesmas permissões de um app conectado. Instale uma vez:",
+          {
+            list: [
+              "**Mac e Linux:** `curl -fsSL https://dougbot.app/install/doug.sh | sh`",
+              "**Windows (PowerShell):** `irm https://dougbot.app/install/doug.ps1 | iex`",
+              "**Com o app do DougBot:** **Preferências\u00a0›\u00a0Geral**, na linha do comando no terminal.",
+            ],
+          },
+          "Num DougBot seu, use o endereço dele no lugar de `https://dougbot.app`.",
+          'Depois entre na pasta do projeto e rode `doug dev "arruma o login"`. `doug help` mostra os outros comandos, e `doug skill` ensina o Claude Code e o Codex a usar.',
         ],
       },
       {

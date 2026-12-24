@@ -6,7 +6,7 @@ type ApprovalPreviewChange = schema.ApprovalPreviewChange;
 
 /**
  * A Google Doc read as text the agent edits by exact excerpts, and the plan of one edit
- * (docs/adr/doug-0219-google-docs-edits.md). Pure: no network, no database. The same resolved changes make the
+ * (docs/adr/doug-0233-google-docs-edits.md). Pure: no network, no database. The same resolved changes make the
  * `documents.batchUpdate` requests, the card's before and after, and the changes that undo the edit, so what a person
  * approves is what Google applies.
  *

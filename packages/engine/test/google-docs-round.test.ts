@@ -27,7 +27,7 @@ import { addMember, type Fixture, setup } from "./fixtures";
 import { fakeDoc, PICTURE } from "./google-docs-fixtures";
 
 /**
- * Rounds (docs/adr/doug-0219-google-docs-edits.md, decision 17): several agents on one Google Doc, one card, each
+ * Rounds (docs/adr/doug-0233-google-docs-edits.md, decision 17): several agents on one Google Doc, one card, each
  * change decided and written on its own; the same with one agent in private. Google, Composio and the model are fakes;
  * the runs, cards, approvals and what is kept are the real ones.
  */

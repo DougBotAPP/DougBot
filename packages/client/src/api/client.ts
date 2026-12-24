@@ -1,6 +1,17 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
 import type { OpeningPick } from "@dougbot/ui/blocks/spec";
+import type {
+  MeetingBriefing,
+  MeetingFollowUpDraft,
+  MeetingHistoryAnswer,
+  MeetingHistoryHit,
+  MeetingInsightRange,
+  MeetingPlatformId,
+  MeetingStructuredSummary,
+  MeetingSummaryTemplateId,
+  MeetingsInsights,
+} from "@dougbot/ui/meeting-insights";
 import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import type { CalibrationApi } from "../calibration/api";
 import type { CliMcpsApi } from "../cli-mcps/api";
@@ -31,6 +42,7 @@ import type { DougCentralDayApi } from "../lib/doug-central-day";
 import type { DougCouncilApi } from "../lib/doug-council";
 import type { OnboardingStepId } from "../lib/onboarding";
 import type { PageAnnotation, PageRef, PageViewport } from "../lib/page-ref";
+import type { ProactivityApi } from "../lib/proactivity";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
 import type { Seat } from "../lib/seat";
 import type { TeamWeekAct } from "../lib/team-week";
@@ -117,6 +129,9 @@ import type {
   AccountPolicyInput,
   ActiveRun,
   AdminAsk,
+  Agenda,
+  AgendaMove,
+  AgendaTaskInput,
   Agent,
   AgentAccess,
   AgentAction,
@@ -686,118 +701,20 @@ export interface MeetingSessionItem {
 }
 
 /** The minutes' templates (docs/adr/doug-0127-meetings-hub.md, phase 2). */
-export type MeetingSummaryTemplateId = "executive" | "sales" | "daily" | "one_on_one";
 
-export interface MeetingSummaryActionItem {
-  id: string;
-  title: string;
-  ownerHint: string | null;
-  dueHint: string | null;
-  quoteSeq: number | null;
-  issueId: string | null;
-  issueNumber: number | null;
-}
-
-export interface MeetingStructuredSummary {
-  templateId: MeetingSummaryTemplateId;
-  generatedAt: string;
-  overview: string;
-  highlights: { label: string; value: string }[];
-  decisions: { id: string; text: string; quoteSeq: number | null }[];
-  actionItems: MeetingSummaryActionItem[];
-  topics: string[];
-  talkShare: { speakerName: string; segmentCount: number; durationMs: number; sharePct: number }[];
-}
-
-export interface MeetingFollowUpDraft {
-  channel: "email" | "whatsapp";
-  subject: string | null;
-  body: string;
-}
-
-export interface MeetingBriefing {
-  generatedAt: string;
-  relatedSessions: { id: string; title: string; endedAt: string | null; overview: string }[];
-  openActionItems: {
-    sessionId: string;
-    sessionTitle: string;
-    itemId: string;
-    title: string;
-    ownerHint: string | null;
-    dueHint: string | null;
-  }[];
-  recentDecisions: { sessionId: string; sessionTitle: string; text: string }[];
-  attendeeCount: number;
-}
-
-/** Search, questions and insights across meetings (docs/adr/doug-0127-meetings-hub.md, phase 3). */
-/** A bot's call, or a meeting recorded by a person's browser (`computer`). */
-export type MeetingPlatformId = "google_meet" | "microsoft_teams" | "computer";
-
-export interface MeetingHistoryHit {
-  sessionId: string;
-  sessionTitle: string;
-  platform: MeetingPlatformId;
-  endedAt: string | null;
-  seq: number;
-  startMs: number;
-  endMs: number;
-  speakerName: string;
-  excerpt: string;
-  score: number;
-}
-
-export interface MeetingHistoryCitation {
-  index: number;
-  sessionId: string;
-  sessionTitle: string;
-  platform: MeetingPlatformId;
-  endedAt: string | null;
-  seq: number;
-  startMs: number;
-  speakerName: string;
-  excerpt: string;
-}
-
-export interface MeetingHistoryAnswer {
-  answer: string;
-  mode: "llm" | "extractive" | "empty";
-  citations: MeetingHistoryCitation[];
-}
-
-export type MeetingInsightRange = "7d" | "30d" | "90d";
-
-export interface MeetingsInsights {
-  range: MeetingInsightRange;
-  totals: {
-    sessionsCount: number;
-    totalMinutes: number;
-    meetCount: number;
-    teamsCount: number;
-    decisionsCount: number;
-    openActionItemsCount: number;
-  };
-  topTopics: { topic: string; count: number }[];
-  recentDecisions: {
-    sessionId: string;
-    sessionTitle: string;
-    endedAt: string | null;
-    id: string;
-    text: string;
-    quoteSeq: number | null;
-  }[];
-  openActionItems: {
-    sessionId: string;
-    sessionTitle: string;
-    endedAt: string | null;
-    itemId: string;
-    title: string;
-    ownerHint: string | null;
-    dueHint: string | null;
-    quoteSeq: number | null;
-  }[];
-  topSpeakers: { speakerName: string; durationMs: number; sharePct: number; sessionsCount: number }[];
-}
+export type {
+  MeetingBriefing,
+  MeetingFollowUpDraft,
+  MeetingHistoryAnswer,
+  MeetingHistoryCitation,
+  MeetingHistoryHit,
+  MeetingInsightRange,
+  MeetingPlatformId,
+  MeetingStructuredSummary,
+  MeetingSummaryActionItem,
+  MeetingSummaryTemplateId,
+  MeetingsInsights,
+} from "@dougbot/ui/meeting-insights";
 
 export interface MeetingSettingsInfo {
   available: boolean;
@@ -2671,6 +2588,7 @@ export interface ApiClient {
   wallet?: WalletApi;
   /** The DEV area: a mission's code on its computer and its branch on GitHub (docs/adr/doug-0217-dev-area.md). */
   dev?: DevApi;
+  proactivity?: ProactivityApi;
   /**
    * Doug Central (docs/adr/doug-0212-doug-central.md): every workspace of the person's, through each one's Doug.
    * Optional: a client built before it has none; an older server answers 404.
@@ -3151,6 +3069,16 @@ export interface ApiClient {
     setPref(orgId: string, category: NoticeCategory, on: boolean): Promise<NoticePrefs>;
     /** "Pedir a um admin": an inbox row for whoever may do it (`admin_ask`); how many it reached. */
     askAdmins(orgId: string, ask: AdminAsk): Promise<{ sent: number }>;
+  };
+  /** My days: my meetings and my tasks with when I mean to do them (docs/adr/doug-0222-agenda.md). */
+  agenda: {
+    get(orgId: string, range: { from: string; to: string; lastDay: string }): Promise<Agenda>;
+    /** Moves tasks on my days, all or none. */
+    plan(orgId: string, moves: AgendaMove[]): Promise<void>;
+    create(orgId: string, input: AgendaTaskInput): Promise<{ id: string; number: number }>;
+    stopRepeat(orgId: string, issueId: string): Promise<void>;
+    /** The call's link of a meeting on a calendar I connected. */
+    link(orgId: string, eventId: string): Promise<{ url: string }>;
   };
   calendar: {
     /** Events, routine runs, reminders, issue deadlines and proposals between `from` and `to` (ISO). */

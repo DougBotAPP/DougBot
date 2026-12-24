@@ -1,9 +1,9 @@
 import { ZimMediaError } from "@dougbot/adapters";
 import { setWalletService, WALLET_SERVICES, walletHistory, walletView } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, errorResponse } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Doug Wallet"];
 
@@ -84,6 +84,7 @@ const ServiceParams = OrgParams.extend({
  */
 export function walletRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const wallet = () => deps.extras?.wallet ?? null;
   const walletOff = <C extends Context>(c: C) => apiError(c, 404, "wallet.off", "This server has no wallet");
@@ -93,16 +94,13 @@ export function walletRoutes(deps: AppDeps) {
     return apiError(c, 502, "wallet.unavailable", "The wallet isn't answering. Try again shortly.");
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/wallet",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/wallet",
+    {
       summary: "The wallet's balance, packs, pricing and what it pays here, service by service (members)",
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const w = wallet();
       if (!w) return walletOff(c);
@@ -110,18 +108,15 @@ export function walletRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/wallet/services/{serviceId}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/wallet/services/{serviceId}",
+    {
       summary: "Switch one of the wallet's services on or off here",
       description:
         "Needs `configure`. An id that isn't a service is 400 `wallet.unknown_service`. Recorded in the audit log as `wallet.service_changed`.",
       request: { params: ServiceParams, body: body(z.object({ on: z.boolean() })) },
       responses: { 200: json(View), ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const w = wallet();
       if (!w) return walletOff(c);
@@ -130,16 +125,13 @@ export function walletRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/wallet/history",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/wallet/history",
+    {
       summary: "The wallet's ledger and its top-ups (who manages billing)",
       request: { params: OrgParams },
       responses: { 200: json(History), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const w = wallet();
       if (!w) return walletOff(c);

@@ -608,17 +608,17 @@ describe("suggestions on the week's card", () => {
         agentId: light.id,
         proposalId: expect.any(String),
         from: "claude-opus-5-5",
-        to: "claude-sonnet-5-5",
+        to: "claude-sonnet-5-6",
       },
     ]);
     const row = rows[0] as { proposalId: string };
     expect(await proposal(f, row.proposalId)).toMatchObject({
       rationale: LIGHT_WORK_REASON,
-      settings: [{ field: "model", from: "claude-opus-5-5", to: "claude-sonnet-5-5" }],
+      settings: [{ field: "model", from: "claude-opus-5-5", to: "claude-sonnet-5-6" }],
     });
     await decideProposal(f.db, f.owner.id, f.org.id, row.proposalId, "accept", { pubsub: f.pubsub });
     const [now] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, light.id));
-    expect(now?.model).toBe("claude-sonnet-5-5");
+    expect(now?.model).toBe("claude-sonnet-5-6");
     // On the middle model it is offered nothing smaller, however light its work.
     const later = new Date(SLOT.getTime() + 5 * WEEK);
     await worked(f, light.id, 25, 1, 100, later);

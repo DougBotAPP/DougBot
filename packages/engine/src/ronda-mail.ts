@@ -1,8 +1,12 @@
 import type { MailSummary } from "@dougbot/adapters";
+import type { ProactiveTopic } from "@dougbot/ui/proactivity";
+import { sha256 } from "./crypto";
 import { levelOf, type MailDeps, mailGrants, openAccount, orgMailAccounts } from "./mail/accounts";
 import { agentMailPolicies } from "./mail/policies";
 import { formatAddress, oneLine } from "./mail/text";
 import { messageRefusal } from "./mail/tools";
+import { mailReadStamp } from "./proactive-source";
+import type { RondaSignal } from "./ronda-changes";
 
 /**
  * New mail in a ronda's window (ADR 9005 §2): read from the person's own mailboxes, the ones they connected and the
@@ -15,7 +19,17 @@ import { messageRefusal } from "./mail/tools";
 const PER_MAILBOX = 25;
 const LISTED = 15;
 
+/** Business inquiries can arrive in email, chat or a board. Classify them before filtering the digest. */
+export function inboxTopic(text: string) {
+  return /\b(?:orçamento|orcamento|cotação|cotacao|quero comprar|proposta comercial|oportunidade|lead|quote|quotation|pricing|sales proposal|opportunity|presupuesto|cotización|cotizacion|quiero comprar|propuesta comercial|oportunidad)\b/i.test(
+    text,
+  )
+    ? "opportunities"
+    : "replies";
+}
+
 export interface RondaMail {
+  signals?: RondaSignal[];
   count: number;
   headline: string;
   text: string;
@@ -34,6 +48,7 @@ export async function rondaMail(
     now: Date;
     /** Optional explicit list of watched mailbox IDs (includes shared/team mailboxes granted to the agent). */
     mailAccountIds?: readonly string[];
+    disabledTopics?: readonly ProactiveTopic[];
   },
 ): Promise<RondaMail> {
   const watchedSet = q.mailAccountIds && q.mailAccountIds.length > 0 ? new Set(q.mailAccountIds) : null;
@@ -57,7 +72,7 @@ export async function rondaMail(
     q.agentId,
     readable.map((a) => a.id),
   );
-  const found: { address: string; m: MailSummary }[] = [];
+  const found: { accountId: string; address: string; m: MailSummary; topic: ProactiveTopic }[] = [];
   for (const account of readable) {
     const policy = policies.get(account.id);
     if (!policy) continue;
@@ -69,7 +84,9 @@ export async function rondaMail(
         const at = Date.parse(m.date);
         if (Number.isNaN(at) || at < q.since.getTime() || at >= q.now.getTime()) continue;
         if (messageRefusal(policy, m, q.now)) continue;
-        found.push({ address: account.address, m });
+        const topic = inboxTopic(`${m.subject} ${m.snippet}`);
+        if (!q.disabledTopics?.includes(topic))
+          found.push({ accountId: account.id, address: account.address, m, topic });
       }
     } catch {
       // Signed out or unreachable now: the mailbox's own status says so; the ronda goes on without it.
@@ -80,15 +97,51 @@ export async function rondaMail(
   if (found.length === 0) return none;
   found.sort((a, b) => Date.parse(b.m.date) - Date.parse(a.m.date));
   const several = readable.length > 1;
-  const lines = found.map(({ address, m }) => {
+  const signals: RondaSignal[] = [];
+  // Newest first, within one granted mailbox. An outgoing reply retires the earlier
+  // request without removing either message from the evidence available to follow-up checks.
+  const threads = new Set<string>();
+  const lines = found.map(({ accountId, address, m, topic }) => {
     const where = several ? ` [${address}]` : "";
     const flags = [m.unread ? "unread" : "", m.hasAttachments ? "attachment" : ""].filter(Boolean).join(", ");
     const subject = oneLine(m.subject.replace(/[<>]/g, " "), 140) || "(no subject)";
     const snippet = oneLine(m.snippet.replace(/[<>]/g, " "), 160);
-    return `- ${formatAddress(m.from).replace(/[<>]/g, "")}${where}: ${subject}${flags ? ` (${flags})` : ""}${snippet ? ` — ${snippet}` : ""} [id ${m.id}]`;
+    const text = `- ${formatAddress(m.from).replace(/[<>]/g, "")}${where}: ${subject}${flags ? ` (${flags})` : ""}${snippet ? ` — ${snippet}` : ""} [id ${m.id}]`;
+    const sender = m.from?.address.toLowerCase();
+    const thread = m.threadId && `${accountId}:${m.threadId}`;
+    if (thread && threads.has(thread)) return text;
+    if (thread) threads.add(thread);
+    const automated =
+      /^(?:no[-_]?reply|do[-_]?not[-_]?reply)@/i.test(sender ?? "") ||
+      /\b(?:newsletter|unsubscribe|descadastrar)\b/i.test(text);
+    if (
+      !automated &&
+      !/^(?:spam|drafts|sent|trash)$/i.test(m.folder ?? "") &&
+      sender !== address.toLowerCase() &&
+      (m.unread || m.flagged || topic === "opportunities" || text.includes("?"))
+    ) {
+      const policy = policies.get(accountId);
+      if (!policy) return text;
+      signals.push({
+        sourceRef: {
+          kind: "mail",
+          id: accountId,
+          stamp: mailReadStamp(policy),
+          date: m.date,
+          replyKey: sha256(`${accountId}:${m.id}`),
+        },
+        key: `mail.${sha256(JSON.stringify([accountId, m.id])).slice(0, 32)}`,
+        source: "mail",
+        topic,
+        text: `Inbox: ${oneLine(text, 520)}`,
+        urgent: false,
+      });
+    }
+    return text;
   });
   const more = found.length > LISTED ? [`(${found.length - LISTED} more: search the mailbox for them.)`] : [];
   return {
+    ...(signals.length ? { signals } : {}),
     count: found.length,
     headline: `${found.length} new emails`,
     // Match the authorized search results before the shorter digest drops older items.

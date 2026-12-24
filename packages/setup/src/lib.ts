@@ -4,9 +4,9 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderUnicodeCompact } from "uqr";
 import { dougbotEnv } from "./env";
@@ -615,6 +615,30 @@ export function secretEntries(content: string | null): Record<string, string> {
   };
 }
 
+/** Where the wallet's recovery key is kept: the person's home, so it outlives the server's folder. */
+export const recoveryKeyFile = (home: string) => join(home, ".config", "dougbot", "wallet-recovery-key");
+
+/**
+ * What proves this is the same server after someone deletes its folder and database and installs again, so the credits
+ * its workspaces bought come back by themselves (`WALLET_RECOVERY_KEY`): the one kept in the home, else the .env's, else
+ * a new one. The copy is best effort: a home that can't be written never stops the setup.
+ */
+export function walletRecoveryKey(home: string, current: string | null): string {
+  const file = recoveryKeyFile(home);
+  let kept: string | null = null;
+  try {
+    kept = readFileSync(file, "utf8").trim();
+  } catch {}
+  const key = current || (kept && kept.length >= 32 ? kept : randomBytes(32).toString("hex"));
+  if (kept !== key) {
+    try {
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      writeFileSync(file, `${key}\n`, { mode: 0o600 });
+    } catch {}
+  }
+  return key;
+}
+
 /** Compose's memory limits when .env names none (docker-compose.yml), in MiB. */
 const COMPOSE_MEMORY = {
   DOUGBOT_MEMORY: 8192,
@@ -624,6 +648,8 @@ const COMPOSE_MEMORY = {
   SPEECH_MEMORY: 4096,
   EMBEDDINGS_MEMORY: 3072,
 } as const;
+/** `EMBEDDINGS_MEMORY` when unset, under the `embeddings-fast` profile, in MiB. */
+const FAST_EMBEDDINGS_MEMORY = 2048;
 /** The updater's and meeting-egress's limits, fixed in docker-compose.yml (256m each), in MiB. */
 const FIXED_MEMORY = 512;
 /** The WhatsApp gateway and the meeting bot on a machine with little room: still enough for one call or a few numbers. */
@@ -660,7 +686,8 @@ export function memoryEntries(content: string | null, memory: number): Record<st
   const profiles = list(envValue(content, "COMPOSE_PROFILES"));
   const optional =
     (profiles.includes("speech") ? (set("SPEECH_MEMORY") ?? COMPOSE_MEMORY.SPEECH_MEMORY) : 0) +
-    (profiles.includes("embeddings") ? (set("EMBEDDINGS_MEMORY") ?? COMPOSE_MEMORY.EMBEDDINGS_MEMORY) : 0);
+    (profiles.includes("embeddings") ? (set("EMBEDDINGS_MEMORY") ?? COMPOSE_MEMORY.EMBEDDINGS_MEMORY) : 0) +
+    (profiles.includes("embeddings-fast") ? (set("EMBEDDINGS_MEMORY") ?? FAST_EMBEDDINGS_MEMORY) : 0);
   const chosen: Record<keyof typeof COMPOSE_MEMORY, number> = { ...COMPOSE_MEMORY };
   chosen.POSTGRES_MEMORY = set("POSTGRES_MEMORY") ?? Math.min(2048, Math.max(512, Math.floor(machine / 8)));
   chosen.WHATSAPP_MEMORY = set("WHATSAPP_MEMORY") ?? COMPOSE_MEMORY.WHATSAPP_MEMORY;

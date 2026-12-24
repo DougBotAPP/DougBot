@@ -783,7 +783,9 @@ function Row({
   // Asked while nobody watched (ADR 0053 §8): who asked leads an approval's line, its why follows.
   const origin = n.kind === "approval" ? approvalOriginWords({ origin: l.origin }) : null;
   const lead =
-    n.source.issueNumber != null && l.title && (n.kind === "issue_assigned" || n.kind === "issue_status")
+    n.source.issueNumber != null &&
+    l.title &&
+    (n.kind === "issue_assigned" || n.kind === "issue_status" || n.kind === "task_reminder")
       ? `#${n.source.issueNumber} ${l.title}`
       : n.source.boardId && l.title && n.kind === "kanban_assigned"
         ? l.title

@@ -4,7 +4,11 @@ import { devTeamLines } from "./dev/team";
 import { cutText } from "./format";
 import { PROGRAMS_ALONE, programsAlone } from "./mission-ai";
 import { MISSION_RULES } from "./mission-rules";
-import { missionCwd, onlyReadsWhileWriting, shortSha } from "./mission-worktree";
+import { localProject, missionCwd, onlyReadsWhileWriting, shortSha } from "./mission-worktree";
+
+/** A project in the person's own folder (docs/adr/doug-0220-local-folder-and-cli.md): how the work gets back to it. */
+const LOCAL_PROJECT_LINE =
+  "That checkout is the person's own folder: they review the work here and bring the branch into it themselves, so never write, commit or merge there. If your tools refuse to commit in the copy, leave the changes in it: they are committed from the DEV area.";
 
 const {
   missions,
@@ -136,9 +140,11 @@ export async function missionBrief(db: Database, missionId: string): Promise<str
       ? mission.branch
         ? `The mission works in its own copy of the project: the folder ${folder} on the branch ${mission.branch}, made from ${
             mission.baseBranch ?? "the base branch"
-          }${mission.baseSha ? ` at ${shortSha(mission.baseSha)}` : ""}. The person's own checkout (${
-            mission.repoDir || "the agent's folder"
-          }) is never touched: stay in ${folder}, on that branch. Items started with start_task work there too: items that write run one at a time and each ends in one commit (you are told what it changed); while an item writes, you only read (its commit takes every change in the folder); items with mode "read" (research, analysis, review) may run in parallel.`
+          }${mission.baseSha ? ` at ${shortSha(mission.baseSha)}` : ""}. The person's own checkout${
+            localProject(mission) ? "" : ` (${mission.repoDir || "the agent's folder"})`
+          } is never touched: stay in ${folder}, on that branch. Items started with start_task work there too: items that write run one at a time and each ends in one commit (you are told what it changed); while an item writes, you only read (its commit takes every change in the folder); items with mode "read" (research, analysis, review) may run in parallel.${
+            localProject(mission) ? ` ${LOCAL_PROJECT_LINE}` : ""
+          }`
         : `The mission works in the folder ${folder} (not a git repository: no branches or commits). Items that write run one at a time there and while one writes, you only read; items with mode "read" may run in parallel.`
       : mission.worktreeState === "preparing"
         ? "The mission's copy of the project is being prepared: wait until you are told it's ready before starting work."

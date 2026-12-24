@@ -90,7 +90,7 @@ import {
   verifyDonePortalJob,
   withoutFinance,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, errorResponse } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
@@ -105,7 +105,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Approval portal"];
@@ -440,6 +440,7 @@ const portalVideoCopies = createFfmpegVideoCopies();
 export function portalRoutes(deps: AppDeps) {
   const { db, adapters, config } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   app.use("/portal-logos/*", requireSession(deps.auth));
 
@@ -530,12 +531,9 @@ export function portalRoutes(deps: AppDeps) {
     }
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal/tasks",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal/tasks",
+    {
       summary: "Each card's task: its id and number, to open it from the board (members)",
       request: { params: OrgParams },
       responses: {
@@ -564,7 +562,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -584,12 +582,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal",
+    {
       summary: "The approval portal's clients, each with its counts per column (members)",
       request: { params: OrgParams },
       responses: {
@@ -630,7 +625,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -667,12 +662,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal/clients/{client}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal/clients/{client}",
+    {
       summary: "One client's board: the team's cards and the portal's posts by column (members)",
       request: { params: OrgParams.extend({ client: ClientId }) },
       responses: {
@@ -703,7 +695,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -721,12 +713,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal/cards",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal/cards",
+    {
       summary: "Create a card: a post the team still has to make (assign_work)",
       request: {
         params: OrgParams,
@@ -738,7 +727,7 @@ export function portalRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ card: Card })), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { client, ...input } = c.req.valid("json");
@@ -759,16 +748,13 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/portal/cards/{cardId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/portal/cards/{cardId}",
+    {
       summary: "Change a card or move it between `todo` and `doing` (assign_work)",
       request: { params: OrgParams.extend({ cardId: CardId }), body: body(z.object(CardFields).partial()) },
       responses: { 200: json(z.object({ card: Card })), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, cardId } = c.req.valid("param");
       const user = c.get("user");
@@ -811,12 +797,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal/cards/{cardId}/stage",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal/cards/{cardId}/stage",
+    {
       summary:
         "Move a card to any workflow stage, record external approval with channel, or mark delivered (assign_work)",
       request: {
@@ -836,7 +819,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId, cardId } = c.req.valid("param");
       const user = c.get("user");
@@ -862,12 +845,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal/cards/{cardId}/history",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal/cards/{cardId}/history",
+    {
       summary: "Chronological movement, external approval, delivery, and portal-send history for a card (members)",
       request: { params: OrgParams.extend({ cardId: CardId }) },
       responses: {
@@ -876,7 +856,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId, cardId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -893,16 +873,13 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/portal/cards/{cardId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/portal/cards/{cardId}",
+    {
       summary: "Delete a card (assign_work)",
       request: { params: OrgParams.extend({ cardId: CardId }) },
       responses: { ...noContent, 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, cardId } = c.req.valid("param");
       const user = c.get("user");
@@ -926,12 +903,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal/send",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal/send",
+    {
       summary: "Send Drive files to a client's approval (assign_work)",
       description:
         "Each file is read as the caller may download it, then goes to the portal through the bridge. Only the client, the type and the files are required: what a post still lacks comes back in the job's `missing`. Answers at once with the job; read `GET …/portal/jobs/{jobId}` until it is `done` or `failed` (a video takes minutes). `card`: the board's card this send finishes, removed once it is done. The same `key` never sends twice. 429 past 30 sends a minute.",
@@ -958,7 +932,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -1002,16 +976,13 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal/jobs/{jobId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal/jobs/{jobId}",
+    {
       summary: "How a send is going (members)",
       request: { params: OrgParams.extend({ jobId: z.string().regex(/^[0-9a-f]{8,32}$/) }) },
       responses: { 200: json(z.object({ job: Job })), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, jobId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -1033,19 +1004,16 @@ export function portalRoutes(deps: AppDeps) {
   // Everything the client said on a post and its history, for the team (docs/adr/doug-0105-client-portal-loop.md §4):
   // each version's points with words, voice notes, prints and links. The installation's own portal only; a bridge's
   // posts are not kept here, so they read as none.
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/history",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/history",
+    {
       summary: "What the client said on a post and what happened to it, oldest first",
       request: { params: OrgParams.extend({ client: ClientId, itemId: ItemId }) },
       responses: {
         200: json(z.object({ notes: z.array(PostNote), events: z.array(PostEvent) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, client, itemId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -1106,12 +1074,9 @@ export function portalRoutes(deps: AppDeps) {
     });
   });
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/portal/clients/{client}/items/{itemId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/portal/clients/{client}/items/{itemId}",
+    {
       summary: "Complete or change a post at the portal: title, caption, date, status, editor (assign_work)",
       request: {
         params: OrgParams.extend({ client: ClientId, itemId: ItemId }),
@@ -1130,7 +1095,7 @@ export function portalRoutes(deps: AppDeps) {
         ),
       },
       responses: { ...noContent, 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client, itemId } = c.req.valid("param");
       const user = c.get("user");
@@ -1152,18 +1117,15 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/portal/clients/{client}/items/{itemId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/portal/clients/{client}/items/{itemId}",
+    {
       summary: "Delete a post sent to the portal, before it is scheduled (assign_work)",
       description:
         "Waiting on the client, in adjustment or approved: the client no longer sees it. A post already released to the publishing service is refused (409). The card it was sent from goes with it, and that card's task is canceled.",
       request: { params: OrgParams.extend({ client: ClientId, itemId: ItemId }) },
       responses: { ...noContent, 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client, itemId } = c.req.valid("param");
       const user = c.get("user");
@@ -1193,16 +1155,13 @@ export function portalRoutes(deps: AppDeps) {
   // Take a post off the portal without deleting it, list taken-off posts, and bring one back.
   const ArchivedItem = Item.extend({ archivedAt: z.string().nullable(), archivedBy: z.string().nullable() });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal/clients/{client}/archived",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal/clients/{client}/archived",
+    {
       summary: "A client's posts taken off the portal, the latest first (members)",
       request: { params: OrgParams.extend({ client: ClientId }) },
       responses: { 200: json(z.object({ items: z.array(ArchivedItem) })), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -1216,12 +1175,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/archive",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/archive",
+    {
       summary: "Take a post off the portal without deleting it, undone by restore (assign_work)",
       description:
         "The client no longer sees it, nor is told of it. Its files, notes and card stay. A post already released for publication is refused.",
@@ -1230,7 +1186,7 @@ export function portalRoutes(deps: AppDeps) {
         body: body(z.object({ reason: z.string().max(300).optional() })),
       },
       responses: { ...noContent, 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client, itemId } = c.req.valid("param");
       const user = c.get("user");
@@ -1246,16 +1202,13 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/restore",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/restore",
+    {
       summary: "Bring back a post taken off the portal, as it was (assign_work)",
       request: { params: OrgParams.extend({ client: ClientId, itemId: ItemId }) },
       responses: { ...noContent, 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client, itemId } = c.req.valid("param");
       const user = c.get("user");
@@ -1271,12 +1224,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/schedule",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/schedule",
+    {
       summary:
         "Schedule an approved post: released at the portal, which takes it to the publishing service (assign_work)",
       description:
@@ -1286,7 +1236,7 @@ export function portalRoutes(deps: AppDeps) {
         body: body(z.object({ scheduledFor: z.string().regex(PORTAL_WHEN).max(40) })),
       },
       responses: { ...noContent, 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client, itemId } = c.req.valid("param");
       const user = c.get("user");
@@ -1306,12 +1256,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/approve",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/approve",
+    {
       summary: "Approve a post in the client's place, when the client stopped answering (administrator)",
       description:
         "ADR 9001 §19. Only a post waiting on the client (sent, seen, or its new version sent). It turns `approved` at the portal, as a client's approval would, and the card it came from says who approved it and why.",
@@ -1325,7 +1272,7 @@ export function portalRoutes(deps: AppDeps) {
         ),
       },
       responses: { ...noContent, 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client, itemId } = c.req.valid("param");
       const user = c.get("user");
@@ -1389,12 +1336,9 @@ export function portalRoutes(deps: AppDeps) {
     }
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal/pipeline",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal/pipeline",
+    {
       summary: "Everything not posted yet across every client, one entry each: the overview's pipeline (members)",
       description:
         "A team's card or a post at the portal no card stands for, with its stage, the members on it, its production and post dates, whether it is late, and the client's note when it waits on an adjustment (and when it was written), and a card's first file.",
@@ -1434,7 +1378,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -1459,18 +1403,15 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal/to-schedule",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal/to-schedule",
+    {
       summary: "Approved posts nobody scheduled yet, across every client, the longest waiting first (members)",
       description:
         "What waits for a person of the team to schedule by hand: Home lists them under Waiting on you. A post only gets a date when someone schedules it (ADR 9001, addendum 2026-11-17).",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ items: z.array(Item) })), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -1481,12 +1422,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal/clients/{client}/plan",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal/clients/{client}/plan",
+    {
       summary:
         "A client's strategic schedule: its lists with their cards, the labels, and posts no card stands for (members)",
       request: { params: OrgParams.extend({ client: ClientId }) },
@@ -1506,7 +1444,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -1521,12 +1459,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal/mine",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal/mine",
+    {
       summary: "What the caller has to make: the cards they are on that aren't out yet, by production date (members)",
       description:
         "`late` (production date before today), `today`, `next` and `undated`. Today is the portal's own day. A card leaves once its post is with the client, approved or out.",
@@ -1546,7 +1481,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const user = c.get("user");
@@ -1573,19 +1508,16 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal/clients/{client}/lists",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal/clients/{client}/lists",
+    {
       summary: "Add a list to a client's schedule; a name it already has answers that list (assign_work)",
       request: {
         params: OrgParams.extend({ client: ClientId }),
         body: body(z.object({ name: ListName, kind: ListKind.optional(), week: Week.nullable().optional() })),
       },
       responses: { 200: json(z.object({ list: List })), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
@@ -1595,19 +1527,16 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/portal/clients/{client}/lists/order",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/portal/clients/{client}/lists/order",
+    {
       summary: "Reorder a client's lists: every list once, in the new order (assign_work)",
       request: {
         params: OrgParams.extend({ client: ClientId }),
         body: body(z.object({ ids: z.array(ListId).max(200) })),
       },
       responses: { 200: json(z.object({ lists: z.array(List) })), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
@@ -1616,12 +1545,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/portal/lists/{listId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/portal/lists/{listId}",
+    {
       summary: "Rename a list, set its week, or move it between the schedule and the client's materials (assign_work)",
       request: {
         params: OrgParams.extend({ listId: ListId }),
@@ -1634,7 +1560,7 @@ export function portalRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ list: List })), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, listId } = c.req.valid("param");
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
@@ -1655,16 +1581,13 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/portal/lists/{listId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/portal/lists/{listId}",
+    {
       summary: "Delete a list; its cards stay, in no list (assign_work)",
       request: { params: OrgParams.extend({ listId: ListId }) },
       responses: { ...noContent, 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, listId } = c.req.valid("param");
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
@@ -1673,16 +1596,13 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal/labels",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal/labels",
+    {
       summary: "The team's labels, the same for every client (members)",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ labels: z.array(Label) })), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -1691,19 +1611,16 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal/labels",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal/labels",
+    {
       summary: "Create a label (assign_work)",
       request: {
         params: OrgParams,
         body: body(z.object({ name: LabelName, color: z.enum(PORTAL_LABEL_COLORS) })),
       },
       responses: { 200: json(z.object({ label: Label })), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
@@ -1713,19 +1630,16 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/portal/labels/{labelId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/portal/labels/{labelId}",
+    {
       summary: "Rename or recolour a label (assign_work)",
       request: {
         params: OrgParams.extend({ labelId: LabelId }),
         body: body(z.object({ name: LabelName, color: z.enum(PORTAL_LABEL_COLORS) }).partial()),
       },
       responses: { 200: json(z.object({ label: Label })), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, labelId } = c.req.valid("param");
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
@@ -1734,16 +1648,13 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/portal/labels/{labelId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/portal/labels/{labelId}",
+    {
       summary: "Delete a label; it leaves every card (assign_work)",
       request: { params: OrgParams.extend({ labelId: LabelId }) },
       responses: { ...noContent, 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, labelId } = c.req.valid("param");
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
@@ -1753,12 +1664,9 @@ export function portalRoutes(deps: AppDeps) {
   );
 
   // What an approval in the Revisor means for each client (docs/adr/doug-0010-design-review.md §8).
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal/client-settings",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal/client-settings",
+    {
       summary:
         "What an approved design piece does for each client: goes to the client (`portal`) or `direct` (members)",
       request: { params: OrgParams },
@@ -1776,7 +1684,7 @@ export function portalRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -1797,19 +1705,16 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/portal/clients/{client}/portal-policy",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/portal/clients/{client}/portal-policy",
+    {
       summary: "Configure whether client approval portal usage is optional or required for a client (assign_work)",
       request: {
         params: OrgParams.extend({ client: ClientId }),
         body: body(z.object({ portalPolicy: PortalPolicySchema })),
       },
       responses: { 200: json(z.object({ portalPolicy: PortalPolicySchema })), ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       const user = c.get("user");
@@ -1820,12 +1725,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/portal/clients/{client}/after-approve",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/portal/clients/{client}/after-approve",
+    {
       summary:
         "Set what an approved design piece does for a client: to the client's approval (`portal`) or approved and scheduled on its card's day (`direct`) (assign_work)",
       request: {
@@ -1833,7 +1735,7 @@ export function portalRoutes(deps: AppDeps) {
         body: body(z.object({ afterApprove: z.enum(AFTER_APPROVE) })),
       },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       const user = c.get("user");
@@ -1855,12 +1757,9 @@ export function portalRoutes(deps: AppDeps) {
 
   // A client or a project made in Gestão de projetos (docs/adr/doug-0111-project-management-name.md). Where the server
   // keeps the portal itself, its side gets the client too, with its link; a bridge's portal makes its own clients.
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal/clients",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal/clients",
+    {
       summary: "Make a client or a project in Gestão de projetos (assign_work)",
       description: "Answers the id of its board, made from the name. A project starts on the production board.",
       request: {
@@ -1873,7 +1772,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const user = c.get("user");
@@ -1893,19 +1792,16 @@ export function portalRoutes(deps: AppDeps) {
 
   // The portal has no rename or delete for a client: the team's name and hiding are kept here (ADR 9001, addendum
   // 2026-11-18), and change nothing at the portal.
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/portal/clients/{client}/name",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/portal/clients/{client}/name",
+    {
       summary: "Give a client the name the team shows, or back to the one its id reads as with null (assign_work)",
       request: {
         params: OrgParams.extend({ client: ClientId }),
         body: body(z.object({ name: z.string().max(200).nullable() })),
       },
       responses: { 200: json(z.object({ name: z.string().nullable() })), ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       const user = c.get("user");
@@ -1916,12 +1812,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/portal/clients/{client}/hidden",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/portal/clients/{client}/hidden",
+    {
       summary: "Hide a client from every list and count, or show it again (assign_work)",
       description: "Nothing changes at the portal: its posts and cards stay there, and showing it brings them back.",
       request: {
@@ -1929,7 +1822,7 @@ export function portalRoutes(deps: AppDeps) {
         body: body(z.object({ hidden: z.boolean() })),
       },
       responses: { ...noContent, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       const user = c.get("user");
@@ -1940,12 +1833,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/portal/clients/{client}/mode",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/portal/clients/{client}/mode",
+    {
       summary: "Set a client's board: the strategic schedule by week, or production states with no dates (assign_work)",
       description:
         "ADR 9001 §21. Only how the apps draw the client's lists changes: its lists and cards stay as they are.",
@@ -1954,7 +1844,7 @@ export function portalRoutes(deps: AppDeps) {
         body: body(z.object({ mode: z.enum(PORTAL_BOARD_MODES) })),
       },
       responses: { 200: json(z.object({ mode: z.enum(PORTAL_BOARD_MODES) })), ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       const user = c.get("user");
@@ -1965,19 +1855,16 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/portal/clients/{client}/color",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/portal/clients/{client}/color",
+    {
       summary: "Give a client its colour, or take it away with null (assign_work)",
       request: {
         params: OrgParams.extend({ client: ClientId }),
         body: body(z.object({ color: z.enum(PORTAL_CLIENT_COLORS).nullable() })),
       },
       responses: { ...noContent, 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       const user = c.get("user");
@@ -1990,12 +1877,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/portal/clients/{client}/logo",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/portal/clients/{client}/logo",
+    {
       summary: "Set a client's logo: a square JPEG, PNG or WebP up to 2 MB (assign_work)",
       request: {
         params: OrgParams.extend({ client: ClientId }),
@@ -2017,7 +1901,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
@@ -2032,16 +1916,13 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/portal/clients/{client}/logo",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/portal/clients/{client}/logo",
+    {
       summary: "Remove a client's logo: back to its initials (assign_work)",
       request: { params: OrgParams.extend({ client: ClientId }) },
       responses: { ...noContent, 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
@@ -2076,19 +1957,16 @@ export function portalRoutes(deps: AppDeps) {
     ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal/cards/{cardId}/comments",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal/cards/{cardId}/comments",
+    {
       summary: "Comment on a card (members who may post)",
       request: {
         params: OrgParams.extend({ cardId: CardId }),
         body: body(z.object({ text: z.string().trim().min(1).max(5000) })),
       },
       responses: { 200: json(z.object({ card: Card })), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, cardId } = c.req.valid("param");
       const user = c.get("user");
@@ -2098,12 +1976,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal/cards/{cardId}/thread",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal/cards/{cardId}/thread",
+    {
       summary: "The card's conversation in its client's group, made on first use (members who may post)",
       description:
         "Where a request about the card is said: one thread per card in the client's group channel, so the group keeps every request and what was done. `thread` is null when the client has no group the person reads.",
@@ -2118,7 +1993,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId, cardId } = c.req.valid("param");
       const user = c.get("user");
@@ -2131,18 +2006,15 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/portal/cards/{cardId}/comments/{commentId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/portal/cards/{cardId}/comments/{commentId}",
+    {
       summary: "Delete a comment: one's own, or any with assign_work",
       request: {
         params: OrgParams.extend({ cardId: CardId, commentId: portalId("m") }),
       },
       responses: { 200: json(z.object({ card: Card })), 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, cardId, commentId } = c.req.valid("param");
       const user = c.get("user");
@@ -2190,12 +2062,9 @@ export function portalRoutes(deps: AppDeps) {
       details,
     });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal-clients",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal-clients",
+    {
       summary: "The installation's portal clients, each with its contacts and its own link (members)",
       description:
         "On a server that keeps its own approval portal (no bridge): each client the team makes work for, its name, its contacts told when a post waits on them, and the address of its link, `<PUBLIC_URL>/p/<token>`. 404 `portal.off` when the portal is a bridge's or absent.",
@@ -2213,7 +2082,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const refused = await itsPortal(c, orgId);
@@ -2229,12 +2098,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/portal-clients/{client}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/portal-clients/{client}",
+    {
       summary: "Make a client, or change its name, contacts and colour (assign_work)",
       description:
         "The installation's own portal: a client's name, its contacts (each an `id`, a `name`, an `email` and/or a `whatsapp` with the country code) and a colour. A new client starts with a link of its own. What the team's clients are called by is `client` (lowercase letters, digits, hyphens).",
@@ -2265,7 +2131,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       const refused = await itsPortal(c, orgId);
@@ -2282,16 +2148,13 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/portal-clients/{client}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/portal-clients/{client}",
+    {
       summary: "Remove a client and its links (assign_work)",
       request: { params: OrgParams.extend({ client: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/) }) },
       responses: { ...noContent, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       const refused = await itsPortal(c, orgId);
@@ -2305,12 +2168,9 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal-clients/{client}/link",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal-clients/{client}/link",
+    {
       summary: "Make a new link for a client, revoking the one before (assign_work)",
       description:
         "The client's old address stops working as the new one is made. Answers the new address, `<PUBLIC_URL>/p/<token>`, to copy and send.",
@@ -2320,7 +2180,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       const refused = await itsPortal(c, orgId);
@@ -2335,16 +2195,13 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/portal-clients/{client}/link",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/portal-clients/{client}/link",
+    {
       summary: "Revoke a client's link: the address answers nothing from then on (assign_work)",
       request: { params: OrgParams.extend({ client: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/) }) },
       responses: { ...noContent, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       const refused = await itsPortal(c, orgId);
@@ -2358,12 +2215,9 @@ export function portalRoutes(deps: AppDeps) {
   );
 
   // The number the portal's notices go out as, and the connected ones to pick from (docs/adr/doug-0031 §7).
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/portal-notices",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/portal-notices",
+    {
       summary: "Which of the workspace's WhatsApp numbers tells the portal's clients, and the ones it may be (members)",
       description:
         "The approval portal's notices go out by e-mail to a client's contacts, and by WhatsApp from the number chosen here, when there is one: with none, nothing goes by WhatsApp. `numbers` are the workspace's connected numbers.",
@@ -2378,7 +2232,7 @@ export function portalRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const refused = await itsPortal(c, orgId);
@@ -2389,19 +2243,16 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/portal-notices",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/portal-notices",
+    {
       summary: "Set the number the portal's notices go out as, or none with null (assign_work)",
       request: {
         params: OrgParams,
         body: body(z.object({ number: z.string().nullable() })),
       },
       responses: { ...noContent, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const refused = await itsPortal(c, orgId);
@@ -2424,12 +2275,9 @@ export function portalRoutes(deps: AppDeps) {
   // A person says a scheduled post is out (the way out of `scheduled` that this server has no publisher for). The
   // installation's own portal's alone: a bridge's portal publishes through its own publisher, and nothing here says a
   // post of its went out.
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/published",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/published",
+    {
       summary: "Mark a scheduled post posted: when it went out, and where, when known (assign_work)",
       description:
         "A post approved and scheduled turns `published` here, with its date and (when the team wrote one) its address: this server has no publishing service, so a person says it went out. Only a `scheduled` post takes it. The installation's own portal's alone: a bridge's answers `404 portal.off`.",
@@ -2445,7 +2293,7 @@ export function portalRoutes(deps: AppDeps) {
         ),
       },
       responses: { ...noContent, 502: unavailable, ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId, client, itemId } = c.req.valid("param");
       const refused = await itsPortal(c, orgId);

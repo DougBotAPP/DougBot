@@ -777,11 +777,14 @@ html:not([data-pointer]) .rq__more:focus-visible {
    the end. One main button beside ghosts (Depois, or a waiting card's Lembrar depois and Concluído after it) grows into
    their row and they keep their place there; two main buttons keep their widths. */
 @media (max-width: 640px) {
-  .rq__foot:not(:has(> .ac-btn ~ .ac-btn)):not(:has(.ac-btn--ghost)) > .ac-btn {
+  .rq__foot.rq__foot > .ac-btn.ac-btn:not(.ac-btn--ghost, .ac-btn ~ *, :has(~ .ac-btn), :has(~ * .ac-btn--ghost)) {
     flex: 1 1 100%;
   }
-  .rq__foot:has(.ac-btn--ghost):not(:has(> .ac-btn:not(.ac-btn--ghost) ~ .ac-btn:not(.ac-btn--ghost)))
-    > .ac-btn:not(.ac-btn--ghost) {
+  .rq__foot.rq__foot
+    > .ac-btn.ac-btn:not(.ac-btn--ghost):is(.ac-btn--ghost ~ *, :has(~ .ac-btn--ghost), :has(~ * .ac-btn--ghost)):not(
+      .ac-btn:not(.ac-btn--ghost) ~ *,
+      :has(~ .ac-btn:not(.ac-btn--ghost))
+    ) {
     flex: 1 1 auto;
   }
   /* That button takes the room the time left's spring would: the time left still ends its line. */
@@ -1367,60 +1370,12 @@ html:not([data-pointer]) .rq__choice:focus-visible {
 .rh-intro__again {
   margin: 8px 0 0;
 }
-/* The right hand's first card (ADR 0137): the ready-made agents, four in a row (two on a phone), each a Criar. */
-.rh-intro__presets {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 12px;
-}
-.rh-intro__preset {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
-  padding: 8px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--card-well);
-  box-shadow: var(--card-well-shadow);
-  color: var(--ink);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-.rh-intro__preset:hover:not(:disabled) {
-  background: var(--plate);
-}
-.rh-intro__preset:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-html:not([data-pointer]) .rh-intro__preset:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.rh-intro__preset-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 16px;
-}
-.rh-intro__preset-text small {
-  color: var(--muted);
-  font-size: 12px;
-}
 /* Four across only on the full-width card: in a narrower chat (its agent's page or a thread docked beside it, a
    phone) four left each name ~40px, so two across. By the card's width, not the window's; `width: 100%` keeps the
    card's width set from outside, as a container needs. */
 .rq:has(.rh-intro__presets) {
   container: rh-intro / inline-size;
   width: 100%;
-}
-@container rh-intro (max-width: 619px) {
-  .rh-intro__presets {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 /* Standing on the card's top edge (the Doug over an approval, DougApprove): his box's bottom is the edge. */

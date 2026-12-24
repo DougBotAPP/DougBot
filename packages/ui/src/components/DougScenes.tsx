@@ -9,9 +9,7 @@ import {
   CHEER,
   carryFrame,
   cheerFrame,
-  LOST,
   lookAt,
-  lostFrame,
   napFrame,
   nextBlinkIn,
   PEEK_BOX,
@@ -349,38 +347,6 @@ export function DougWalker({ className }: { className?: string }) {
     };
   });
   return <Svg innerRef={ref} width={WALKER.width} height={WALKER.height} className={className} />;
-}
-
-/** A page not found: he walks in, looks both ways, a "?", and walks off; again after a pause. */
-export function DougLost({ className }: { className?: string }) {
-  const ref = useScene((svg, id) => {
-    svg.setAttribute("viewBox", `0 0 ${LOST.width} ${LOST.height}`);
-    const defs = el("defs", {}, svg);
-    const blur = el("filter", { id: `${id}f`, x: "-60%", y: "-200%", width: "220%", height: "500%" }, defs);
-    el("feGaussianBlur", { stdDeviation: 4 }, blur);
-    const floor = el(
-      "ellipse",
-      { class: "db-stage__floor", cy: LOST.floor + 3, rx: 24, ry: 4, filter: `url(#${id}f)` },
-      svg,
-    );
-    const head = createDougHead(svg, "green");
-    const ask = el("text", { class: "db-scene__ask", "text-anchor": "middle", "font-size": 26 }, svg);
-    ask.textContent = "?";
-    return (ms, reduced) => {
-      const f = lostFrame(ms, reduced);
-      floor.setAttribute("opacity", String(f.doug ? 0.4 * f.opacity * f.floor : 0));
-      if (f.doug) {
-        floor.setAttribute("cx", String(f.doug.x));
-        floor.setAttribute("rx", String(24 * Math.max(0.4, f.floor)));
-        head.draw(f.doug, f.eyes, f.opacity);
-        ask.setAttribute("x", String(f.doug.x + 34));
-        ask.setAttribute("y", String(f.doug.y - 30));
-      } else head.draw({ x: 0, y: 0, size: 1, turn: 0, squashX: 1, squashY: 1 }, f.eyes, 0);
-      ask.setAttribute("opacity", String(f.ask));
-      return false;
-    };
-  });
-  return <Svg innerRef={ref} width={LOST.width} height={LOST.height} className={className} />;
 }
 
 /**

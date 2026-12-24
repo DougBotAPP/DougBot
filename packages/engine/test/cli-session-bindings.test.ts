@@ -5,6 +5,8 @@ import {
   boundSession,
   createJobHandlers,
   drainOutbox,
+  FULL_TEXT_WARM_MS,
+  fullTextAtHand,
   SESSION_IDLE_MS,
   SESSION_MAX_INPUT_TOKENS,
   startSession,
@@ -109,4 +111,30 @@ test("off: no binding, the default session rules", async () => {
   expect(seen).toHaveLength(1);
   expect(await bindings()).toEqual([]);
   expect((await f.db.select().from(schema.agents).where(eq(schema.agents.id, f.agent.id)))[0]?.cliSession).toBe(false);
+});
+
+test("the agent's full text is at hand while one of its sessions read it within the hour, or this conversation has it", async () => {
+  f = await setup();
+  const conversation = f.general.id;
+  const other = crypto.randomUUID();
+  const at = { machineId: crypto.randomUUID(), accountId: null, sessionId: crypto.randomUUID() };
+  const key = { orgId: f.org.id, agentId: f.agent.id, conversation: other, brain: "claude_code" };
+  const atHand = (now?: Date, conversations = [conversation]) =>
+    fullTextAtHand(f.db, { orgId: f.org.id, agentId: f.agent.id, conversations }, now);
+  const deliver = (delivered: { system: string; sections: Record<string, string>; shortText?: true } | null) =>
+    f.db.update(schema.agentCliSessions).set({ delivered });
+  expect(await atHand()).toBe(false);
+  await bindSession(f.db, key, at);
+  // Bound, but it read nothing yet; then a quick answer's short text: neither holds the full one.
+  expect(await atHand()).toBe(false);
+  await deliver({ system: "short", sections: {}, shortText: true });
+  expect(await atHand()).toBe(false);
+  await deliver({ system: "full", sections: {} });
+  expect(await atHand()).toBe(true);
+  // Past the hour the provider let it go: only the conversation whose session has it reads it still.
+  const later = new Date(Date.now() + FULL_TEXT_WARM_MS + 60_000);
+  expect(await atHand(later)).toBe(false);
+  expect(await atHand(later, [other])).toBe(true);
+  await f.db.update(schema.agentCliSessions).set({ state: "closed" });
+  expect(await atHand(undefined, [other])).toBe(false);
 });

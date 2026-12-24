@@ -1,3 +1,4 @@
+import { agendaPtBR } from "./agenda";
 import { agentFallbackPtBR } from "./agent-fallback";
 import { aiGovPtBR, type LooseWords } from "./ai-gov";
 import { centralToolsPtBR } from "./central-tools";
@@ -5,7 +6,9 @@ import { creativeReviewPtBR } from "./creative-review";
 import { devAreaPtBR } from "./dev-area";
 import { impactReviewPtBR } from "./impact-review";
 import type { LocaleStrings } from "./plurals";
+import { proactivityPtBR } from "./proactivity";
 import { scrollTestPtBR } from "./scroll-test";
+import { settingsFinderPtBR } from "./settings-finder";
 import { strategyCardPtBR } from "./strategy-card";
 
 export const ptBRRest = {
@@ -4656,11 +4659,13 @@ export const ptBRRest = {
     },
     /**
      * A coding CLI that isn't on a computer someone connected (`program`: "Claude Code" or "Codex"), and installing it
-     * from here. `claudeApp` sits behind an ⓘ on Windows and macOS, where a Claude chat app is likely.
+     * from here. `claudeApp` sits behind an ⓘ on Windows and macOS, where a Claude chat app is likely,
+     * and `opencodeApp` where OpenCode's window app is.
      */
     cli: {
       missing: "O {{program}} ainda não está no {{computer}}.",
       claudeApp: "O app do Claude não basta: os agentes usam o Claude Code, que roda no computador.",
+      opencodeApp: "O app do OpenCode não basta: os agentes usam a versão de terminal, instalada à parte.",
       install: "Instalar o {{program}} para mim",
       check: "Já instalei, verificar de novo",
       checked: "Verifiquei agora: o {{program}} ainda não está no {{computer}}.",
@@ -5006,6 +5011,16 @@ export const ptBRRest = {
       "Um agente compra sem cartão só o mesmo item que alguém daqui já aprovou, pelo mesmo preço ou menor, e só quando a compra inteira cabe neste valor. O resto pede autorização. Vazio: toda compra pede.",
     purchaseLimitExample: "Ex.: 200",
     purchaseLimitOff: "Toda compra pede",
+  },
+  projectManagement: {
+    title: "Gestão de projetos",
+    help: "Desligada, ela sai do menu, os agentes param de usar e os links dos clientes param de abrir, e tudo volta quando você ligar.",
+    switch: "Clientes, peças e Portal do cliente",
+    failed: "Não deu para salvar. Tente de novo.",
+    offTitle: "A Gestão de projetos está desligada aqui",
+    offText: "Nada foi apagado. Ligue nas Configurações e tudo volta como estava.",
+    offViewer: "Quem cuida das configurações deste workspace pode ligar.",
+    openSettings: "Abrir Configurações",
   },
   commonInstructions: {
     title: "Instruções comuns (todos os agentes)",
@@ -5524,6 +5539,7 @@ export const ptBRRest = {
       access: "o que pode fazer sozinha",
       report: "quando posta",
       brain: "a IA",
+      agent: "o agente que faz",
     },
     someFields: "alguns campos",
     someone: "alguém",
@@ -5587,8 +5603,11 @@ export const ptBRRest = {
     },
   },
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
+  proactivity: proactivityPtBR as LocaleStrings,
+  settingsFinder: settingsFinderPtBR as LocaleStrings,
   strategyCard: strategyCardPtBR as LocaleStrings,
   devArea: devAreaPtBR as LocaleStrings,
+  agenda: agendaPtBR as LocaleStrings,
   inlineProposal: {
     group: "Proposta de mudança de {{name}}",
     groupMany: "Proposta de mudança de {{name}} para {{count}} agentes",
@@ -6271,7 +6290,7 @@ export const ptBRRest = {
       show: "Ver cada um",
     },
     /** "Aprovar sempre": the agent's next calls of this kind run without asking. */
-    /** "Always approve in this presentation": one Google Slides presentation's edits (doug-0220). Loosely typed: see `ai-gov.ts`. */
+    /** "Always approve in this presentation": one Google Slides presentation's edits (doug-0234). Loosely typed: see `ai-gov.ts`. */
     deckAlways: {
       fileRuleOn: "Aprovar sempre neste arquivo",
       fileRuleOff: "Voltar a pedir aprovação",
@@ -6425,7 +6444,7 @@ export const ptBRRest = {
       message: "Mensagem",
       text: "Texto",
     },
-    /** The Google Doc beside the conversation (doug-0219, step 2). */
+    /** The Google Doc beside the conversation (doug-0233, step 2). */
     googleDoc: {
       passage: {
         title: "Alterar trecho",
@@ -6577,7 +6596,7 @@ export const ptBRRest = {
         hint: "Acompanhe o que você e o agente escrevem, sem sair da conversa.",
         open: "Abrir ao lado",
       },
-      /** Google Slides: where a change is and what it is when it isn't words (docs/adr/doug-0220-google-slides-edits.md). */
+      /** Google Slides: where a change is and what it is when it isn't words (docs/adr/doug-0234-google-slides-edits.md). */
       slides: {
         see: "Ver na apresentação",
         place: "Slide {{n}}",
@@ -6603,7 +6622,7 @@ export const ptBRRest = {
         done: "Edição desfeita.",
       },
     } as unknown as LooseWords,
-    /** What a call will change, before and after (a Google Doc's excerpt, docs/adr/doug-0219-google-docs-edits.md). */
+    /** What a call will change, before and after (a Google Doc's excerpt, docs/adr/doug-0233-google-docs-edits.md). */
     preview: {
       before: "Antes",
       after: "Depois",
@@ -6842,6 +6861,7 @@ export const ptBRRest = {
       answeredIn: "<b>{{name}}</b> respondeu em <b>{{label}}</b>",
       dm: "<b>{{name}}</b> mandou uma mensagem",
       question: "<b>{{name}}</b> fez uma pergunta",
+      taskReminder: "Sua tarefa é às {{time}}",
       issueAssigned: "<b>{{name}}</b> atribuiu uma tarefa a você",
       kanbanAssigned: "<b>{{name}}</b> atribuiu você a um cartão",
       issueComment_one: "<b>{{names}}</b> comentou numa tarefa que você segue",
@@ -12480,7 +12500,7 @@ export const ptBRRest = {
     today: "Hoje",
     nav: "Navegar no calendário",
     view: "Visualização",
-    views: { day: "Dia", week: "Semana", month: "Mês", agenda: "Agenda" },
+    views: { day: "Dia", week: "Semana", month: "Mês", agenda: "Lista" },
     businessDays: "Dias úteis",
     showPanel: "Mostrar painel",
     hidePanel: "Esconder painel",
@@ -13515,6 +13535,9 @@ export const ptBRRest = {
       noGemini: "O Gemini Live não está disponível aqui.",
       noGeminiKey: "O Gemini Live precisa de uma chave Gemini neste workspace.",
       geminiApp: "As chamadas daqui usam o Gemini Live. Ligue pelo site ou pelo app de computador.",
+      invalidApp: "Diga só o nome do app, sem ler o texto da tela.",
+      invalidCommand: "Peça ao agente para apontar ou clicar, uma ação por vez.",
+      pointerUnavailable: "Não dá para controlar o ponteiro nesta chamada.",
       badLimit: "O limite é um número inteiro de créditos.",
       agentForbidden: "Você não pode falar com este agente aqui.",
       tooManyAgents: "Uma chamada pode ter no máximo 5 agentes.",
@@ -17515,7 +17538,7 @@ export const ptBRRest = {
       unavailable: "Este serviço não conecta aqui.",
       /** A conexão está renovando o login neste instante (`connector.busy`): tentar de novo resolve. */
       busy: "Esta conexão está renovando o login. Tente de novo em instantes.",
-      /** Um documento do Google editado por trechos enquanto alguém escreve nele (doug-0219). */
+      /** Um documento do Google editado por trechos enquanto alguém escreve nele (doug-0233). */
       excerptChanged: "Alguém mudou este trecho do documento depois da edição. Nada foi escrito.",
       documentMoving: "O documento está mudando sem parar agora. Nada foi escrito: tente de novo em instantes.",
       goesTogether: "Esta ação encosta em outra do mesmo pedido: elas só saem juntas. Nada foi mudado.",
@@ -17756,6 +17779,7 @@ export const ptBRRest = {
     approval: {
       alwaysUnavailable: "Este pedido não pode ser aprovado para sempre. Aprove só este.",
       notEditable: "Este pedido não tem texto que você possa mudar.",
+      pointChanged: "O alvo mudou ou expirou. Peça ao agente para apontar de novo.",
       editsOnRefuse: "Uma recusa não muda a mensagem. Diga no motivo o que mudar.",
       fieldNotEditable: "Essa parte do pedido não pode ser mudada.",
       editInvalid: "O app não aceita esse texto. Revise e tente de novo.",
@@ -17883,6 +17907,7 @@ export const ptBRRest = {
       actTakeOver: "Assuma a tarefa que se repete antes de mudar o que ela pede ou o agente dela.",
       takeOverNoAccess: "Entre na conversa da tarefa que se repete antes de assumi-la.",
       agentNotInChannel: "Adicione o agente à conversa antes.",
+      actionOnCard: "Isso é aprovado no cartão do primeiro envio, não nos ajustes da tarefa que se repete.",
       webhookPaused: "Ligue a tarefa que se repete para testar.",
       continueExtraOff:
         "A janela deste plano acabou e o trabalho longo deste agente não usa o uso extra pago do plano. Ele retoma depois que o limite renovar.",
@@ -18038,6 +18063,7 @@ export const ptBRRest = {
         "A conexão do GitHub que lia {{repo}} não existe mais. Conecte o GitHub de novo para atualizar esta habilidade.",
       linkHoldsSeveral: "O link agora tem várias habilidades. Instale esta de novo pela pasta dela.",
       linkRenamed: "O link agora tem a habilidade {{name}}.",
+      nameMismatch: "O link aponta para outra habilidade. Confira a pasta no link.",
       noLink: "Só uma habilidade instalada de um link se atualiza dele.",
       noPendingUpdate: "Nenhuma atualização desta habilidade está esperando.",
       fileTooLarge: "{{name}} é grande demais para o .zip de uma habilidade.",
@@ -19755,6 +19781,7 @@ export const ptBRRest = {
       org: "Workspace",
     },
     section: {
+      proactivity: "Proatividade",
       start: "Geral",
       developer: "Desenvolvedor",
       account: "Sua conta",
@@ -19793,6 +19820,7 @@ export const ptBRRest = {
     advanced: "Avançado",
     tab: { account: "Perfil" },
     sectionText: {
+      proactivity: "Escolha quando os agentes podem puxar conversa com você.",
       start: "O básico da empresa. O resto o Doug resolve se você pedir.",
       developer:
         "Os ajustes técnicos: conectores MCP, chaves, webhooks, computadores, ferramentas por agente e o histórico técnico.",
@@ -21379,9 +21407,9 @@ export const ptBRRest = {
       title: "Recomeçar o workspace",
       text: "Apaga o que foi feito nele e começa de novo, com as mesmas pessoas.",
     },
-    goes: "Os agentes, as conversas, as DMs, os arquivos, as tarefas, as tarefas que se repetem e a memória",
+    goes: "O Doug e os outros agentes, as conversas, as DMs, os arquivos, as tarefas, as tarefas que se repetem e a memória",
     stays: "As pessoas, os cargos, os convites, as IAs, os computadores e os apps conectados",
-    fresh: "Depois ele abre como um workspace novo, com a configuração do começo",
+    fresh: "Depois abre a configuração do começo. Um Doug novo, sem histórico, aparece quando você terminar",
     /** Only where plans are billed. */
     plan: "O plano continua o mesmo, sem cobrança nova",
     now: "Acontece na hora e não tem volta.",
@@ -26442,7 +26470,7 @@ export const ptBRRest = {
     refresh: "Atualizar",
     stop: "Parar",
     stopping: "Parando…",
-    stopHint: "Parar tarefa · Esc",
+    stopHint: "Parar tarefa",
     confirmTitle: "Parar a tarefa do {{name}}?",
     confirmTitle_female: "Parar a tarefa da {{name}}?",
     kept: "O que já foi feito fica salvo.",

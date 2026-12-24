@@ -21,16 +21,6 @@
   flex-direction: column;
   gap: 8px;
 }
-.legal__date {
-  margin: 0;
-  color: var(--faint);
-  font-size: 13px;
-}
-.legal__courtesy {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
 /* The line over the document saying it is a draft: the kit's neutral notice, kept close under the title. */
 .legal__draft {
   margin: 0;

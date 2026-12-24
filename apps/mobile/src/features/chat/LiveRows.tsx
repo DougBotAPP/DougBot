@@ -106,9 +106,15 @@ export function WorkingLine({
   onIdea,
   plans,
   inline = false,
+  handoffs,
 }: {
   runs: LiveRun[];
   consults: ConsultWithDetails[];
+  /**
+   * Calm chat: the pair rows of the hand-offs of runs at work that posted nothing here yet (`liveHandoffsOf`), drawn
+   * over the dots, since its line names none.
+   */
+  handoffs?: ReactNode;
   /** "Ver" on a question or hand-off out from here: the two agents' talk (ADR 0095 addendum). */
   onSeeConsult?: (consultationId: string) => void;
   /** The people typing or recording here (never me). */
@@ -170,6 +176,7 @@ export function WorkingLine({
           exiting={reduced ? undefined : LINE_OUT}
           style={styles.calmWrap}
         >
+          {handoffs}
           <View
             style={styles.calmBubble}
             accessible={!summary?.hasDetails}

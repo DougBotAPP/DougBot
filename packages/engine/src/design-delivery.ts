@@ -1,7 +1,6 @@
 import type { ApprovalPortal, PortalCard, PortalProvider } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { portalOf } from "./approval-portal-source";
-import { enqueue } from "./outbox";
 import { isPortalVideoName } from "./portal-send-verify";
 import type { VideoReviewDeps } from "./video-reviews";
 
@@ -76,28 +75,6 @@ export async function setAfterApprove(
       target: [portalClientSettings.orgId, portalClientSettings.client],
       set: { afterApprove: value, updatedBy: userId, updatedAt: new Date() },
     });
-}
-
-/**
- * The portal's client and card a piece belongs to, from the task the agent names (`#125`): a portal task carries
- * both (ADR 9001 §11). A task of another kind, or none: only `client` when given.
- */
-export async function portalPlaceOf(
-  db: Database,
-  orgId: string,
-  input: { task?: string | number; client?: string },
-): Promise<{ client: string | null; card: string | null }> {
-  const number = typeof input.task === "number" ? input.task : Number(String(input.task ?? "").replace(/^#/, ""));
-  if (Number.isInteger(number) && number > 0) {
-    const [task] = await db
-      .select({ source: issues.source })
-      .from(issues)
-      .where(and(eq(issues.orgId, orgId), eq(issues.number, number)));
-    const source = (task?.source ?? {}) as { type?: string; client?: string; cardId?: string };
-    if (source.type === "portal" && source.client) return { client: source.client, card: source.cardId ?? null };
-  }
-  const client = input.client?.trim().toLowerCase();
-  return { client: client || null, card: null };
 }
 
 /**
@@ -502,11 +479,6 @@ export async function attachApprovedCoverToVideo(
     })
     .where(eq(videoReviews.id, target.id));
   return true;
-}
-
-/** Asks for the delivery of an approved design version, once per version (a second approval is refused before). */
-export async function queueDesignDelivery(db: Database, orgId: string, reviewId: string, version: number) {
-  await enqueue(db, { orgId, kind: DESIGN_DELIVER_JOB, payload: { reviewId, version }, maxAttempts: 6 });
 }
 
 type DeliveryDeps = Pick<VideoReviewDeps, "db" | "pubsub" | "artifacts" | "videoCopies"> & {

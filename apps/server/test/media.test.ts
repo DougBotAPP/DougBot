@@ -36,6 +36,7 @@ function fakeZim(balance = 100) {
   };
   const zim: ZimMedia = {
     mode: "direct",
+    takeOver: async () => ({ credits: 0, wallets: 0, balance: 0 }),
     catalog: async () => ({
       models: [
         {

@@ -7,7 +7,7 @@ type ApprovalPreviewChange = schema.ApprovalPreviewChange;
 
 /**
  * A Google Slides presentation read as slides and the pieces of text on them, and the plan of one edit
- * (docs/adr/doug-0220-google-slides-edits.md). Pure: no network, no database. The agent writes Google's own
+ * (docs/adr/doug-0234-google-slides-edits.md). Pure: no network, no database. The agent writes Google's own
  * `presentations.batchUpdate` requests; they are run here on a copy of the presentation, and what differs, thing by
  * thing (a text box, a slide added, a slide taken out, a slide whose looks change), is what the card shows, what the
  * list keeps and what goes back.

@@ -61,6 +61,8 @@ export class PhoneAgentCall {
   private mic: MediaStream | null = null;
   private leg: PhoneLeg | null = null;
   private done = false;
+  /** This call holds the phone's call audio and its "a call is on": only the call that took them gives them back. */
+  private holdsAudio = false;
   private captionIdle: ReturnType<typeof setTimeout> | null = null;
   private hushed: ReturnType<typeof setTimeout> | null = null;
   private levels: ReturnType<typeof setInterval> | null = null;
@@ -113,11 +115,20 @@ export class PhoneAgentCall {
     try {
       this.offEvent =
         this.o.connection?.onUserEvent((e) => this.onEvent(e as { type: string; [key: string]: unknown })) ?? null;
-      this.mic = (await mediaDevices.getUserMedia({ audio: true, video: false })) as MediaStream;
-      const track = this.mic.getAudioTracks()[0];
+      const mic = (await mediaDevices.getUserMedia({ audio: true, video: false })) as MediaStream;
+      // Stopped while the microphone was being opened: another call may hold the audio by now, and it stays its own.
+      if (this.done) {
+        for (const t of mic.getTracks()) t.stop();
+        mic.release();
+        return;
+      }
+      this.mic = mic;
+      const track = mic.getAudioTracks()[0];
       if (!track) throw new Error("no microphone");
+      // Muted before the microphone was there: it opens muted, as the screen says.
+      track.enabled = this.state.micOn;
       callActive.set(true);
-      if (this.done) return this.cleanup();
+      this.holdsAudio = true;
       startCallAudio(this.state.route);
       this.leg = await PhoneLeg.open(
         track,
@@ -273,6 +284,9 @@ export class PhoneAgentCall {
     if (this.levels) clearInterval(this.levels);
     for (const t of this.mic?.getTracks() ?? []) t.stop();
     this.mic?.release();
+    this.mic = null;
+    if (!this.holdsAudio) return;
+    this.holdsAudio = false;
     stopCallAudio();
     callActive.set(false);
   }

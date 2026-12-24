@@ -10,13 +10,14 @@ import type { BrainKind } from "./brains/types";
 import { mayStopRun, runRequester } from "./cancel";
 import { ConflictError, ForbiddenError } from "./errors";
 import { publishMessageCreated } from "./events";
+import { messageAt } from "./message-place";
 import { type Message, messageView } from "./messages";
 import { type Membership, requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { isRightHand } from "./right-hand";
 import { missStaleRoutineRun } from "./routine-firing";
 import { isTerminal } from "./runs";
-import { effectiveAgentBudget, monthStartUtc } from "./usage";
+import { agentBudgetState, effectiveAgentBudget, monthStartUtc } from "./usage";
 
 /**
  * A run waiting on usage (the usage-aware design, Phase 1): its plan's limit (`plan_limit`) or its agent's
@@ -566,18 +567,12 @@ export async function budgetUsedPercent(
   agent: { id: string; orgId: string; monthlyBudgetNanoUsd: number | null },
   now = new Date(),
 ): Promise<{ spent: number; held: number }> {
-  const { agentBudgetPeriods } = schema;
-  const period = monthStartUtc(now).toISOString().slice(0, 10);
-  const [[row], budget] = await Promise.all([
-    db
-      .select({ spent: agentBudgetPeriods.spentNanoUsd, reserved: agentBudgetPeriods.reservedNanoUsd })
-      .from(agentBudgetPeriods)
-      .where(and(eq(agentBudgetPeriods.agentId, agent.id), eq(agentBudgetPeriods.periodStart, period))),
+  const [{ spentNanoUsd, reservedNanoUsd }, budget] = await Promise.all([
+    agentBudgetState(db, agent.orgId, agent.id, now),
     effectiveAgentBudget(db, agent),
   ]);
   const percent = (n: number) => (budget <= 0 ? 0 : Math.floor((n / budget) * 100));
-  const spent = row?.spent ?? 0;
-  return { spent: percent(spent), held: percent(spent + (row?.reserved ?? 0)) };
+  return { spent: percent(spentNanoUsd), held: percent(spentNanoUsd + reservedNanoUsd) };
 }
 
 /** A plan's window in a sentence the engine writes ("of its 5 hours"); the apps word it themselves. */
@@ -888,7 +883,7 @@ export async function joinUsageNote(
       meta: sql`jsonb_set(${messages.meta}, '{usageWait,runIds}',
         coalesce(${messages.meta}->'usageWait'->'runIds', '[]'::jsonb) || to_jsonb(${run.id}::text))`,
     })
-    .where(and(eq(messages.id, last.id), eq(messages.createdAt, last.createdAt)))
+    .where(and(eq(messages.orgId, run.orgId), messageAt(last.id, last.createdAt)))
     .returning();
   return { note: note ?? null };
 }
@@ -1267,7 +1262,7 @@ export async function usageNoteHandOn(
     const [row] = await deps.db
       .update(messages)
       .set({ meta: sql`jsonb_set(${messages.meta}, '{usageWait}', ${next})` })
-      .where(and(eq(messages.id, note.id), eq(messages.createdAt, note.createdAt)))
+      .where(and(eq(messages.orgId, run.orgId), messageAt(note.id, note.createdAt)))
       .returning();
     if (row && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(row));
   }

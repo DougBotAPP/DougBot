@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 89;
+export const MACHINE_PROTOCOL_VERSION = 91;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -741,12 +741,15 @@ export const isInstallableCli = (v: unknown): v is InstallableCli =>
  * older runner is asked for Claude Code and Codex alone, and never in system mode.
  */
 export const CLI_INSTALL_ALL_PROTOCOL = 86;
+/** From this protocol on, a Windows computer installs OpenCode too (doug-0196, addendum); an older one, only Claude Code. */
+export const CLI_INSTALL_WINDOWS_OPENCODE_PROTOCOL = 91;
 /** Which of them a computer installs when the apps ask: by its runner, its system and its mode. */
 export function cliInstallsOn(m: { protocol: number; os: string; system: boolean }): InstallableCli[] {
   const all = m.protocol >= CLI_INSTALL_ALL_PROTOCOL;
   if (m.protocol < CLI_INSTALL_PROTOCOL || (m.system && !all)) return [];
-  // On Windows only Anthropic's installer is one we run.
-  if (m.os === "windows") return ["claude"];
+  // Codex and the Antigravity CLI have no installer we run on Windows.
+  if (m.os === "windows")
+    return m.protocol >= CLI_INSTALL_WINDOWS_OPENCODE_PROTOCOL ? ["claude", "opencode"] : ["claude"];
   return all ? [...INSTALLABLE_CLIS] : ["claude", "codex"];
 }
 export const CLI_INSTALL_STATES = ["running", "done", "failed", "canceled", "unsupported"] as const;
@@ -907,8 +910,8 @@ export function parsePermissionNeeds(v: unknown): PermissionNeed[] {
 
 /**
  * From this protocol on (ADR 0258): agents use the apps on the person's own computer through the pinned
- * `agent-desktop` CLI, which reads an app's accessibility tree and acts on its elements by ref without the person's
- * pointer or keyboard. `apps.run` runs one command of `APPS_COMMANDS`; the runner adds its own flags and refuses the
+ * `agent-desktop` CLI, which reads an app's accessibility tree and acts on its elements by ref.
+ * `apps.run` runs one command of `APPS_COMMANDS`; the runner adds its own flags and refuses the
  * rest. `hello.apps` says whether it can run here: a computer where agents work as the person's own user (never
  * system mode). The server never sends `apps.run` to an older runner.
  */
@@ -937,7 +940,7 @@ export const agentDesktopUrl = (target: AgentDesktopTarget) =>
   `https://github.com/vercel-labs/agent-desktop/releases/download/v${AGENT_DESKTOP_VERSION}/agent-desktop-v${AGENT_DESKTOP_VERSION}-${target}.tar.gz`;
 /**
  * The `agent-desktop` commands an `apps.run` may name: reads, and actions on a ref that go through the
- * accessibility API. Pointer and held-key commands, the clipboard, sessions, sandboxes and the MCP server are not
+ * accessibility API. Coordinate and held-key commands, the clipboard, sessions, sandboxes and the MCP server are not
  * here: they take the person's input or reach past one app.
  */
 export const APPS_COMMANDS = [
@@ -947,6 +950,7 @@ export const APPS_COMMANDS = [
   "find",
   "get",
   "is",
+  "hover",
   "click",
   "double-click",
   "right-click",
@@ -967,6 +971,7 @@ export const APPS_COMMANDS = [
   "close-app",
 ] as const;
 export type AppsCommand = (typeof APPS_COMMANDS)[number];
+export const APPS_WAYLAND_OPT_IN = "apps_opted_in_wayland";
 export const isAppsCommand = (v: unknown): v is AppsCommand =>
   typeof v === "string" && (APPS_COMMANDS as readonly string[]).includes(v);
 /** The largest parts of an `apps.run`. */
@@ -977,7 +982,22 @@ export const APPS_LIMITS = {
   arg: 500,
   /** Characters typed or set in one action (`agent-desktop` takes 10,000 bytes for `type`). */
   text: 4000,
+  pointMs: 120_000,
 } as const;
+
+export function isProtectedAppElement(node: Record<string, unknown>): boolean {
+  const protectedRole = (role: unknown) =>
+    typeof role === "string" && /password|secure|protected/i.test(role.split(":", 1)[0] ?? "");
+  return (
+    protectedRole(node.role) ||
+    protectedRole(node.subrole) ||
+    node.is_password === true ||
+    node.isPassword === true ||
+    node.protected === true ||
+    (Array.isArray(node.states) && node.states.some(protectedRole)) ||
+    (Array.isArray(node.path) && node.path.some(protectedRole))
+  );
+}
 /** `apps.run`'s answer: `agent-desktop`'s own result, or its failure as it said it (`retry`: whether repeating is safe). */
 export type AppsRunReply =
   | { ok: true; data: unknown }
@@ -1860,7 +1880,6 @@ export const isBrainSpeed = (v: unknown): v is BrainSpeed =>
 
 /** Idle retention profile for persistent CLI sessions (`docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md` §3). */
 export type BrainIdleTier = "default" | "coding";
-export const BRAIN_IDLE_TIERS: readonly BrainIdleTier[] = ["default", "coding"];
 export const isBrainIdleTier = (v: unknown): v is BrainIdleTier => v === "default" || v === "coding";
 export const brainIdleTierOf = (v: unknown): BrainIdleTier => (v === "coding" ? "coding" : "default");
 
@@ -2560,7 +2579,8 @@ export const GIT_SYNC_LIMITS = {
 
 /**
  * `mission.worktree` (protocol 14, ADR 0044). Paths are relative to the
- * agent's folder.
+ * agent's folder; from `LOCAL_PROJECT_PROTOCOL` on `repo` may be absolute, a
+ * project in a folder of the computer allowed for the agent.
  *
  * `ensure`: makes sure `path` is a worktree of the repository at `repo` on
  * `branch`. When the folder is missing and the branch exists, it is added
@@ -2616,6 +2636,14 @@ export interface MissionWorktreeEnsured {
  */
 export const MISSION_GIT_PROTOCOL = 88;
 
+/**
+ * From this protocol on (docs/adr/doug-0220-local-folder-and-cli.md): a mission works on a project in a folder of the
+ * computer allowed for its agent. `mission.worktree`'s `repo` may be that folder's absolute path, `mission.git` lists
+ * the projects there (`projects`), says where the person's own checkout is (`project` on `changes`) and brings the
+ * mission's branch into it (`land`).
+ */
+export const LOCAL_PROJECT_PROTOCOL = 90;
+
 /** Largest pieces of a `mission.git` answer or request. */
 export const MISSION_GIT_LIMITS = {
   files: 300,
@@ -2627,6 +2655,7 @@ export const MISSION_GIT_LIMITS = {
   /** A value changed on a line (`edit`). */
   value: 200,
   discard: 300,
+  projects: 200,
 } as const;
 
 /**
@@ -2635,8 +2664,15 @@ export const MISSION_GIT_LIMITS = {
  * value on one line, only while the line still holds it (`from` at `column`); `discard` takes files back to the last
  * commit; `commit` takes every change but the files `ensure` copied; `push` sends the mission's branch through our
  * proxy, never forced; `pull` fast-forwards it to what GitHub has.
+ *
+ * `LOCAL_PROJECT_PROTOCOL`: `projects` lists the git projects in the folders allowed for the agent, or with `at` the
+ * one that folder is in, with how many changes it holds that no commit has. `land` merges the mission's branch into
+ * the branch checked out in `project` (that folder's absolute path), as the person would there: nothing of theirs is
+ * overwritten, a conflict leaves the folder as it was.
  */
 export type MissionGitRequest =
+  | { action: "projects"; at?: string }
+  | { action: "land"; path: string; project: string; branch: string }
   | ({ action: "changes"; path: string } & MissionGitBase)
   | ({ action: "diff"; path: string; file?: string } & MissionGitBase)
   | { action: "edit"; path: string; file: string; line: number; column: number; from: string; to: string }
@@ -2651,6 +2687,43 @@ export type MissionGitRequest =
 export interface MissionGitBase {
   base?: string;
   baseBranch?: string;
+  /** `LOCAL_PROJECT_PROTOCOL`: the person's folder the mission started from, for `MissionGitChanges.project`. */
+  project?: string;
+}
+
+/** `LOCAL_PROJECT_PROTOCOL`: one git project in a folder allowed for the agent. */
+export interface LocalProject {
+  /** Absolute path on the computer. */
+  path: string;
+  name: string;
+  /** The branch checked out there ("" when none is). */
+  branch: string;
+  /** Its GitHub repository (`owner/name`); null when `origin` is none. */
+  repo: string | null;
+  /** Only with `at`: files with changes no commit has, which a mission's copy starts without. */
+  loose?: number;
+}
+
+/** `LOCAL_PROJECT_PROTOCOL`: how bringing the mission's branch into the person's folder ended. */
+export type LandState =
+  | "landed"
+  /** Its commits are in that branch already. */
+  | "already"
+  /** The branch and the folder changed the same lines: the folder is as it was. */
+  | "conflict"
+  /** The folder has changes no commit has, in files the merge would write over. */
+  | "local_changes"
+  /** The person is in the middle of a merge, a rebase or the like there. */
+  | "in_progress"
+  /** No branch is checked out there. */
+  | "no_branch";
+
+export interface MissionLand {
+  state: LandState;
+  /** The branch checked out in the person's folder. */
+  branch: string;
+  /** Files in the way (`conflict`, `local_changes`). */
+  files: string[];
 }
 
 /** Where `push` and `pull` go: our proxy for the workspace's GitHub connection, and this agent's credential there. */
@@ -2690,6 +2763,8 @@ export interface MissionGitChanges {
   more: boolean;
   /** Since `base`, newest first. */
   commits: MissionGitCommit[];
+  /** The person's own folder, asked for with `project`: its branch now, and whether that has all of these commits. */
+  project?: { branch: string; landed: boolean };
 }
 
 export interface MissionGitDiff {
@@ -3894,6 +3969,12 @@ export interface AgentScope {
    * it leaves the dock as it was.
    */
   coder?: boolean;
+  /**
+   * Protocol 90 (docs/adr/doug-0220-local-folder-and-cli.md): folders of the computer allowed for the agent that this
+   * work may only read. A mission on the person's own project works in a copy: the runner takes the project, and any
+   * allowed folder that holds it, out of what the turn, the task or the command may write.
+   */
+  readOnlyFolders?: string[];
 }
 
 /** What the server asks. Paths are always relative to the workspace (the agent's folder when `agent` is set). */
@@ -4044,17 +4125,17 @@ export type MachineRequest = (
   /** Protocol 18: answered once the data socket for `streamId` got `stream.ready`. */
   | ({ op: "stream.open" } & StreamOpenRequest)
   /** Protocol 21: what the agent's desktop shows now (it starts when it isn't running). */
-  | { op: "desktop.look" }
+  | { op: "desktop.look"; planId?: string }
   /** Protocol 21: one action on the agent's desktop; with `settle`, the screen settles and the answer has a look. */
-  | { op: "desktop.act"; action: DesktopAction; settle: boolean }
+  | { op: "desktop.act"; action: DesktopAction; settle: boolean; planId?: string }
   /** Protocol 21: a JPEG of the screen, or of a region of it at its own size. */
-  | { op: "desktop.capture"; region?: DesktopRegion }
+  | { op: "desktop.capture"; region?: DesktopRegion; planId?: string }
   /** Protocol 21: the apps the agent can start. */
-  | { op: "desktop.apps" }
+  | { op: "desktop.apps"; planId?: string }
   /** Protocol 25: the text on the agent's screen, read on the computer. */
   | { op: "desktop.text" }
   /** `PERSON_APPS_PROTOCOL`: one `agent-desktop` command on the person's apps; `text` goes in on its stdin. */
-  | { op: "apps.run"; command: AppsCommand; args: string[]; text?: string }
+  | { op: "apps.run"; command: AppsCommand; args: string[]; text?: string; buttonLookup?: true; buttonName?: string }
   /** Protocol 45: a one-use key the request's agent's Vault values are sealed to (ADR 0144). */
   | { op: "vault.key" }
   /** `requestId` and `publicKey`: what the answer is sealed to (`madePasswordAad`). */
@@ -4365,7 +4446,7 @@ export interface MachineReplies {
   "git.sync": { repos: GitSyncRepo[] };
   /** `remove` answers `{ removed }` (`false`: the folder was already gone). */
   "mission.worktree": Partial<MissionWorktreeEnsured> & { removed?: boolean };
-  "mission.git": { changes?: MissionGitChanges; diff?: MissionGitDiff };
+  "mission.git": { changes?: MissionGitChanges; diff?: MissionGitDiff; projects?: LocalProject[]; land?: MissionLand };
   "dev.bridge": {
     status?: DevBridgeStatusReply;
     inspect?: DevBridgeInspectReply;
@@ -4724,6 +4805,7 @@ export type RunnerFrame =
   | { type: "runner.state"; paused: RunnerPause }
   /** Protocol 10: what the machine allows changed (the person granted, removed, or turned a tool on or off). */
   | { type: "access.changed"; access: RunnerAccess }
+  | { type: "personalControl.changed"; apps: RunnerTerminalInfo; desktopUse: RunnerDesktopUseInfo }
   /**
    * Protocol 13: the accounts on the machine changed (signed in or removed from the desktop app, a sign-in
    * done, a status changed). Protocol 19: or their usage did (`ownUsage`: the computer's own sign-ins').
@@ -4967,6 +5049,54 @@ export function parseMissionGitChanges(data: unknown): MissionGitChanges | null 
           ]
         : [],
     ),
+    ...(isObject(c.project) && isString(c.project.branch)
+      ? { project: { branch: c.project.branch.slice(0, 200), landed: c.project.landed === true } }
+      : {}),
+  };
+}
+
+/** `mission.git` `projects`' answer, checked. */
+export function parseLocalProjects(data: unknown): LocalProject[] {
+  const list = isObject(data) && Array.isArray(data.projects) ? data.projects : [];
+  return list.slice(0, MISSION_GIT_LIMITS.projects).flatMap((p): LocalProject[] => {
+    if (!isObject(p) || !isString(p.path) || !p.path || p.path.length > 1024) return [];
+    const loose = p.loose;
+    return [
+      {
+        path: p.path,
+        name: (isString(p.name) && p.name ? p.name : p.path).slice(0, 200),
+        branch: isString(p.branch) ? p.branch.slice(0, 200) : "",
+        repo: isGitRepoName(p.repo) ? p.repo : null,
+        ...(typeof loose === "number" && Number.isInteger(loose) && loose >= 0 ? { loose } : {}),
+      },
+    ];
+  });
+}
+
+const LAND_STATES: readonly LandState[] = [
+  "landed",
+  "already",
+  "conflict",
+  "local_changes",
+  "in_progress",
+  "no_branch",
+];
+
+/** `mission.git` `land`'s answer, checked; null when it isn't one. */
+export function parseMissionLand(data: unknown): MissionLand | null {
+  const land = isObject(data) ? data.land : undefined;
+  if (!isObject(land)) return null;
+  const state = LAND_STATES.find((s) => s === land.state);
+  if (!state) return null;
+  return {
+    state,
+    branch: isString(land.branch) ? land.branch.slice(0, 200) : "",
+    files: Array.isArray(land.files)
+      ? land.files
+          .filter(isString)
+          .slice(0, 50)
+          .map((f) => f.slice(0, 1000))
+      : [],
   };
 }
 
@@ -5545,6 +5675,8 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
       const access = parseAccess(f.access);
       return access ? { type: "access.changed", access } : null;
     }
+    case "personalControl.changed":
+      return parsePersonalControl(f.apps, f.desktopUse);
     case "accounts.changed": {
       if (!Array.isArray(f.accounts)) return null;
       const ownUsage = parseOwnUsage(f.ownUsage);
@@ -5767,11 +5899,6 @@ export function parseServerFrame(raw: string): ServerFrame | null {
   }
   if (!SERVER_FRAME_TYPES.includes(f.type)) return null;
   return f as ServerFrame;
-}
-
-/** A pairing code as people type it: 8 letters/digits, dash optional, any case. */
-export function normalizePairingCode(code: string) {
-  return code.replace(/[\s-]/g, "").toUpperCase();
 }
 
 /**
@@ -6227,6 +6354,16 @@ export function parseAvailability(v: Record<string, unknown>): RunnerTerminalInf
     available: v.available === true,
     ...(reason !== undefined ? { reason } : {}),
     ...(code !== undefined ? { code } : {}),
+  };
+}
+
+export function parsePersonalControl(apps: unknown, desktopUse: unknown) {
+  if (!isObject(apps) || typeof apps.available !== "boolean") return null;
+  if (!isObject(desktopUse) || typeof desktopUse.available !== "boolean") return null;
+  return {
+    type: "personalControl.changed" as const,
+    apps: parseAvailability(apps),
+    desktopUse: parseAvailability(desktopUse),
   };
 }
 

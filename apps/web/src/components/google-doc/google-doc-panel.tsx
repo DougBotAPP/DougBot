@@ -26,7 +26,7 @@ export const MOST_TABS = 6;
 
 /**
  * Opens the Google Doc an approval's edit acts on, or a file a message links to, beside the conversation
- * (docs/adr/doug-0219-google-docs-edits.md, step 2). The conversation page holds it (`ChannelPage`); where there is
+ * (docs/adr/doug-0233-google-docs-edits.md, step 2). The conversation page holds it (`ChannelPage`); where there is
  * none (Notificações, the right hand's card) the card's link opens the document in Google Docs instead.
  */
 export interface GoogleDocPanelControl {

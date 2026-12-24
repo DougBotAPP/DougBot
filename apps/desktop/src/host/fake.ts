@@ -58,6 +58,7 @@ import { contains } from "../pointer/selection";
 import type {
   AppInfo,
   CompatMode,
+  DougCommand,
   Host,
   IslandRosterAgent,
   IslandWorkingAgent,
@@ -329,6 +330,7 @@ export function createFakeHost(
   const signedOut = new Set<string>();
   let tray: TrayState = "idle";
   let autostart = true;
+  let doug: DougCommand = { path: null };
   let backgroundService = false;
   let version = "0.6.0";
   const platform: Platform = scenario === "windows" ? "windows" : scenario === "linux" ? "linux" : "mac";
@@ -634,6 +636,15 @@ export function createFakeHost(
     reopen: async () => {
       console.info("[fake] reopen");
     },
+    dougCommand: async () => doug,
+    setDougCommand: async (on) => {
+      doug = !on
+        ? { path: null }
+        : new URLSearchParams(location.search).get("doug") === "taken"
+          ? { path: null, foreign: "/usr/local/bin/doug" }
+          : { path: "/Users/ana/.local/bin/doug" };
+      return doug;
+    },
     autostart: async () => autostart,
     setAutostart: async (on) => {
       autostart = on;
@@ -688,6 +699,7 @@ export function createFakeHost(
           reject("cancelled");
         };
       }),
+    quietSeconds: async () => 0,
     cancelUpdate: async () => dropUpdate?.(),
     appUpdateFound: async () => false,
     onUpdateProgress: (cb) => {

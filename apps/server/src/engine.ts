@@ -11,6 +11,8 @@ import {
   createFfmpegVideoMeasurer,
   createGarageStorageHost,
   createGoogleDriveBackup,
+  createPointRecognizer,
+  createSpeechEngine,
   type ErrorReporter,
   type S3Fetch,
   type SpeechFetch,
@@ -233,6 +235,7 @@ import {
   type ServerBrowser,
   type SkillDeps,
   type StorageDeps,
+  saveWholeDocument,
   setLiveExporter,
   setWorkOrgCap,
   shareSavedFile,
@@ -968,8 +971,11 @@ export function buildEngine(o: EngineOptions) {
     wallet: webWallet,
     usage: gateway,
   });
-  const tools = createToolGateway({
-    sources: [
+  // Only the connectors and injected sources can supply a real use_tool or find_tools.
+  const groups = {
+    builtIns: [
+      // Built-in web reads come first so an exact call can stop at its owner.
+      webTools,
       // A question for what the agent could find, or a secret asked in the chat, is held first (ADR 0109).
       createAskUserToolSource({ judge: context.judge, tools: () => tools, conductJudges, vault }),
       // Missing something a request needs: ask for it (an approval card) instead of failing.
@@ -1065,7 +1071,11 @@ export function buildEngine(o: EngineOptions) {
       }),
       // Runs nobody called by name may stay quiet (reply-policy.ts): listed only for them.
       createPassToolSource(),
-      createArtifactToolSource(artifacts),
+      createArtifactToolSource({
+        ...artifacts,
+        rewriteDocument: (ctx, file, markdown) =>
+          saveWholeDocument({ artifacts, live, web: { resolveHost: o.resolveHost } }, ctx, file, markdown),
+      }),
       // The approval portal's board and `send_for_approval` (ADR 9001): listed only with a portal.
       createPortalToolSource({
         portal: agentsPortal,
@@ -1198,6 +1208,8 @@ export function buildEngine(o: EngineOptions) {
       createContextToolSource(context),
       createProductHelpToolSource(isAgentesCloud(config.PUBLIC_URL) ? "cloud" : "selfhost"),
       createHistoryToolSource({ blobs: artifacts.blobs }),
+    ],
+    connectors: [
       createConnectorToolSource({
         ...connectorDeps,
         // MCP Apps (docs/adr/doug-0133-mcp-apps-inline-cards.md): only with `MCP_APPS=on` do these sessions advertise
@@ -1226,7 +1238,7 @@ export function buildEngine(o: EngineOptions) {
           resolveHost: o.resolveHost,
         }),
       }),
-      // Google Docs by excerpt on the Composio connections (docs/adr/doug-0219-google-docs-edits.md).
+      // Google Docs by excerpt on the Composio connections (docs/adr/doug-0233-google-docs-edits.md).
       createComposioDocsToolSource({
         composio,
         artifacts,
@@ -1236,7 +1248,7 @@ export function buildEngine(o: EngineOptions) {
           resolveHost: o.resolveHost,
         }),
       }),
-      // Google Slides by what changes on each slide, the same way (docs/adr/doug-0220-google-slides-edits.md).
+      // Google Slides by what changes on each slide, the same way (docs/adr/doug-0234-google-slides-edits.md).
       createComposioSlidesToolSource({ composio }),
       // People's mailboxes (ADR 0038): only when the server has a mail path (Composio, IMAP).
       createMailToolSource({
@@ -1250,6 +1262,8 @@ export function buildEngine(o: EngineOptions) {
       }),
       // People's Postgres databases (ADR 0039): read-only queries, when the server has a driver.
       createDatabaseToolSource({ keyWrappers, databases: adapters.databases, resolveHost: o.resolveHost }),
+    ],
+    execution: [
       createMissionToolSource(missionDeps),
       // Approval from the people who decide (ADR 0126): after the missions source, whose own request_approval wins
       // in a mission's thread.
@@ -1289,7 +1303,6 @@ export function buildEngine(o: EngineOptions) {
       }),
       browserTools,
       webTask,
-      webTools,
       // Companies, who runs them and how to reach them (docs/adr/doug-0199-people-search.md): no key, no account.
       createPeopleToolSource({
         indexUrl: config.COMPANY_INDEX_URL,
@@ -1323,7 +1336,14 @@ export function buildEngine(o: EngineOptions) {
       createLiveCallStageToolSource({ liveVoice: () => liveVoiceRef, hub: machineHub }),
       // The person's own apps on their connected computer (ADR 0258): off by default (`PERSON_APPS_ENABLED=true` to enable).
       ...(config.PERSON_APPS_ENABLED
-        ? [createPersonAppsToolSource({ machines: { hub: machineHub }, pubsub: adapters.pubsub, enabled: true })]
+        ? [
+            createPersonAppsToolSource({
+              machines: { hub: machineHub },
+              pubsub: adapters.pubsub,
+              enabled: true,
+              guide: webTask.appGuide,
+            }),
+          ]
         : []),
       // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md): only while it is
       // open, and only in a run that person is behind.
@@ -1333,6 +1353,8 @@ export function buildEngine(o: EngineOptions) {
         vision,
         vault,
         navigator: webTask.navigator,
+        // Attached below, with the engines that hear an audio file.
+        speech: () => artifacts.speech?.() ?? [],
       }),
       // Git through our proxy (ADR 0024): connected machines clone and push through the runner's `git.sync`
       // (only our credential reaches the machine; nothing global changes there).
@@ -1345,8 +1367,11 @@ export function buildEngine(o: EngineOptions) {
         github: githubHttp,
         pubsub: adapters.pubsub,
       }),
-      ...(o.toolSources ?? []),
     ],
+  };
+  const tools = createToolGateway({
+    sources: [...groups.builtIns, ...groups.connectors, ...groups.execution, ...(o.toolSources ?? [])],
+    fixedNames: new Set<ToolSource>([...groups.builtIns, ...groups.execution]),
     catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
     pubsub: adapters.pubsub,
     // WhatsApp Web in an agent's browser gives way to the workspace's WhatsApp page (docs/adr/doug-0001).
@@ -1593,11 +1618,25 @@ export function buildEngine(o: EngineOptions) {
   meetings.speech = speech;
   // A video an agent opens: frames and its sound's words, where ffmpeg is installed (the image has it).
   artifacts.glance = createFfmpegVideoGlance();
+  const localSpeech = speechEnvEngines.find((engine) => engine.id === "local");
+  const fallback =
+    localSpeech && config.LOCAL_DICTATION_FALLBACK_URL
+      ? createSpeechEngine(
+          "local",
+          {
+            baseUrl: config.LOCAL_DICTATION_FALLBACK_URL,
+            model: config.LOCAL_DICTATION_FALLBACK_MODEL,
+            apiKey: config.LOCAL_DICTATION_FALLBACK_API_KEY,
+          },
+          { fetch: o.speechFetch },
+        )
+      : null;
   const voice: VoiceDeps = {
     db,
     pubsub: adapters.pubsub,
     blobs: artifacts.blobs,
     engines: speech.chain,
+    dictationFallback: localSpeech && fallback ? { after: localSpeech, engine: fallback } : undefined,
     judge: context.judge,
     retentionDays: config.VOICE_RETENTION_DAYS,
     // Fair use is for what we pay for: a self-hosted server has no limit.
@@ -1629,6 +1668,10 @@ export function buildEngine(o: EngineOptions) {
           }
         : null;
   // Live voice (ADR 9003): sessions opened with each workspace's own key; turns judged by its small model.
+  const pointerUrl = config.LOCAL_SPEECH_POINTER_URL ?? config.LOCAL_SPEECH_URL;
+  const pointerKey = config.LOCAL_SPEECH_POINTER_URL
+    ? config.LOCAL_SPEECH_POINTER_API_KEY
+    : config.LOCAL_SPEECH_API_KEY;
   const liveVoice: LiveVoiceDeps = {
     db,
     pubsub: adapters.pubsub,
@@ -1638,6 +1681,10 @@ export function buildEngine(o: EngineOptions) {
     // The house voice (docs/adr/doug-0036-house-voice.md): with the server's Empirio key and the credit wallet, or
     // through DougBot's wallet relay where it lists it (docs/adr/doug-0135-doug-wallet.md §8.2).
     house: houseVoice,
+    recognizePoint:
+      config.LOCAL_SPEECH_POINTER === "on" && pointerUrl
+        ? createPointRecognizer(pointerUrl, pointerKey, o.speechFetch)
+        : undefined,
     // Gemini Live (docs/adr/doug-0157-gemini-live-voice.md): on every server, with each workspace's Gemini key, and the
     // server's own `LIVE_VOICE_GEMINI_KEY` for workspaces without one.
     gemini: {
@@ -1681,8 +1728,15 @@ export function buildEngine(o: EngineOptions) {
       });
       return result.text;
     },
-    postMessage: (userId, orgId, channelId, body, meta, attachments) =>
-      postPersonMessage({ db, pubsub: adapters.pubsub }, userId, orgId, channelId, { body, meta, attachments }),
+    postMessage: (userId, orgId, channelId, body, meta, attachments, onCommitted) =>
+      postPersonMessage(
+        { db, pubsub: adapters.pubsub },
+        userId,
+        orgId,
+        channelId,
+        { body, meta, attachments },
+        { onCommitted },
+      ),
     // A long call's whole transcript is a file of its conversation.
     artifacts,
     desktopAvailable: async (orgId, agentId) => (await agentDesktopUseStatus(db, machineHub, orgId, agentId)).available,

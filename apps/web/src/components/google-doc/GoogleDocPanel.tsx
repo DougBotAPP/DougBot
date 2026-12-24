@@ -57,7 +57,7 @@ const PASSING: ReadonlySet<GoogleDocView["state"]> = new Set(["applied", "change
 export const SEAL_MS = 8000;
 
 /**
- * A Google file beside the conversation (docs/adr/doug-0219-google-docs-edits.md), opened from an edit's card or from a
+ * A Google file beside the conversation (docs/adr/doug-0233-google-docs-edits.md), opened from an edit's card or from a
  * link in a message. In a browser on a computer it is Google's own editor (`GoogleEditor`), where the person writes
  * while the agent does: it stays loaded whatever is asked, approved or undone here. "Alterações" opens beside it, never
  * in its place: what was asked on the document in this conversation, action by action (`GoogleDocChanges`). Where that

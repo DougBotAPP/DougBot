@@ -30,7 +30,7 @@ import {
   updateIssueColumn,
   updateIssueProject,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { Consultation, serializeConsultation } from "./chat";
 import {
   type AppDeps,
@@ -41,7 +41,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { AudienceChoice, WorkView } from "./schemas";
 
@@ -239,16 +239,14 @@ const ColumnParams = OrgParams.extend({ columnId: z.uuid() });
 export function issueRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const issues: IssueDeps = { db, pubsub: adapters.pubsub };
   const person = (userId: string) => ({ type: "person" as const, userId });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/issues",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/issues",
+    {
       summary: "Issues you can see, open ones first",
       request: {
         params: OrgParams,
@@ -263,7 +261,7 @@ export function issueRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(z.object({ issues: z.array(Issue) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const query = c.req.valid("query");
@@ -277,12 +275,9 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/team-agenda",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/team-agenda",
+    {
       summary: "What each person and agent has to do in the next days, and what is late (owners and admins)",
       request: {
         params: OrgParams,
@@ -295,7 +290,7 @@ export function issueRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(TeamAgenda), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const query = c.req.valid("query");
@@ -303,12 +298,9 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/queues/{assigneeType}/{assigneeId}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/queues/{assigneeType}/{assigneeId}",
+    {
       summary: "Move a task in its assignee's queue (owners and admins)",
       description:
         "Each person's and agent's open tasks are a queue, in the order they are to be done (ADR doug-0022). The task goes right after `afterId`, or to the top with `null`. Answers the queue's task ids in their new order.",
@@ -322,7 +314,7 @@ export function issueRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ order: z.array(z.uuid()) }).openapi("TaskQueue")), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, assigneeType, assigneeId } = c.req.valid("param");
       const move = c.req.valid("json");
@@ -331,44 +323,35 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/issues/by-number/{number}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/issues/by-number/{number}",
+    {
       summary: "An issue by its number (#131)",
       request: { params: OrgParams.extend({ number: z.coerce.number().int().min(1) }) },
       responses: { 200: json(IssueDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, number } = c.req.valid("param");
       return c.json(await getIssueDetail(db, person(c.get("user").id), orgId, { number }), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/issues/{issueId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/issues/{issueId}",
+    {
       summary: "An issue, with its sub-issues",
       request: { params: IssueParams },
       responses: { 200: json(IssueDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       return c.json(await getIssueDetail(db, person(c.get("user").id), orgId, { id: issueId }), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/issues",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/issues",
+    {
       summary: "Create an issue",
       request: {
         params: OrgParams,
@@ -396,7 +379,7 @@ export function issueRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Issue, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const created = await createIssue(
         issues,
@@ -408,12 +391,9 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/issues/{issueId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/issues/{issueId}",
+    {
       summary: "Change an issue (each change goes to its activity)",
       request: {
         params: IssueParams,
@@ -451,19 +431,16 @@ export function issueRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Issue), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       return c.json(await updateIssue(issues, person(c.get("user").id), orgId, issueId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/issues/clear-stalled",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/issues/clear-stalled",
+    {
       summary: "Clear stalled tasks from the list above the board (Limpar), or bring them back",
       description:
         "For the whole workspace. The tasks stay in their column, with whoever has them; one that stops again shows again. Tasks the person can't see are skipped. Answers the ones changed.",
@@ -472,7 +449,7 @@ export function issueRoutes(deps: AppDeps) {
         body: body(z.object({ issueIds: z.array(z.uuid()).min(1).max(CLEAR_STALLED_MAX), cleared: z.boolean() })),
       },
       responses: { 200: json(z.object({ issues: z.array(Issue) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { issueIds, cleared } = c.req.valid("json");
@@ -480,18 +457,15 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/issues/{issueId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/issues/{issueId}",
+    {
       summary: "Delete a task for good (who created it, an administrator; on an agent's task, whoever may assign work)",
       description:
         "Its steps and its conversation go with it, and what an agent is doing on it stops. The audit log keeps who deleted it and its title; its number isn't given again.",
       request: { params: IssueParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       await deleteIssue(
@@ -504,28 +478,22 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/issue-columns",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/issue-columns",
+    {
       summary: "The board's columns, each in a fixed stage",
       request: { params: OrgParams },
       responses: { 200: json(Columns), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ columns: await listIssueColumns(db, c.get("user").id, orgId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/issue-columns",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/issue-columns",
+    {
       summary: "Add a column to a stage (after `afterId` when it is in the same stage, else at the stage's end)",
       request: {
         params: OrgParams,
@@ -534,26 +502,23 @@ export function issueRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Columns, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ columns: await createIssueColumn(issues, c.get("user").id, orgId, c.req.valid("json")) }, 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/issue-columns/{columnId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/issue-columns/{columnId}",
+    {
       summary: "Rename a column, or move it inside its stage (`index`)",
       request: {
         params: ColumnParams,
         body: body(z.object({ name: z.string().min(1).max(40).optional(), index: z.number().int().min(0).optional() })),
       },
       responses: { 200: json(Columns), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, columnId } = c.req.valid("param");
       const columns = await updateIssueColumn(issues, c.get("user").id, orgId, columnId, c.req.valid("json"));
@@ -561,16 +526,13 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/issue-columns/{columnId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/issue-columns/{columnId}",
+    {
       summary: "Delete a column; its issues go to `moveTo` (a stage keeps at least one column)",
       request: { params: ColumnParams, query: z.object({ moveTo: z.uuid() }) },
       responses: { 200: json(Columns), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, columnId } = c.req.valid("param");
       const { moveTo } = c.req.valid("query");
@@ -578,12 +540,9 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/issue-projects",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/issue-projects",
+    {
       summary: "The tasks' projects by name, archived ones last, with your open tasks in each",
       request: { params: OrgParams },
       responses: {
@@ -595,19 +554,16 @@ export function issueRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await listIssueProjects(db, c.get("user").id, orgId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/issue-projects",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/issue-projects",
+    {
       summary: "Create a project (whoever may create tasks)",
       description: "`issue_project.name_taken`: another project has that name, whatever its capitals.",
       request: {
@@ -615,19 +571,16 @@ export function issueRoutes(deps: AppDeps) {
         body: body(z.object({ name: z.string().min(1).max(PROJECT_NAME_MAX), color: ProjectColor.optional() })),
       },
       responses: { 201: json(Project, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await createIssueProject(issues, c.get("user").id, orgId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/issue-projects/{projectId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/issue-projects/{projectId}",
+    {
       summary: "Rename, recolour, archive or bring back a project",
       request: {
         params: ProjectParams,
@@ -640,7 +593,7 @@ export function issueRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(ProjectRef), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, projectId } = c.req.valid("param");
       const project = await updateIssueProject(issues, c.get("user").id, orgId, projectId, c.req.valid("json"));
@@ -648,16 +601,13 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/issue-projects/{projectId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/issue-projects/{projectId}",
+    {
       summary: "Delete a project. Its tasks stay, with no project",
       request: { params: ProjectParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, projectId } = c.req.valid("param");
       await deleteIssueProject(issues, c.get("user").id, orgId, projectId);
@@ -665,19 +615,16 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/issues/{issueId}/criteria/{criterionId}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/issues/{issueId}/criteria/{criterionId}",
+    {
       summary: "Check or uncheck an acceptance criterion",
       request: {
         params: IssueParams.extend({ criterionId: z.string() }),
         body: body(z.object({ done: z.boolean() })),
       },
       responses: { 200: json(Issue), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, issueId, criterionId } = c.req.valid("param");
       const issue = await setCriterion(
@@ -692,17 +639,14 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/issues/{issueId}/share",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/issues/{issueId}/share",
+    {
       summary: "Show a card to the whole workspace (Mostrar para todos)",
       description: "`PUT …/audience` with `everyone`, for apps from before it.",
       request: { params: IssueParams },
       responses: { 200: json(Issue), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       const everyone = { mode: "everyone" as const };
@@ -710,18 +654,15 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/issues/{issueId}/audience",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/issues/{issueId}/audience",
+    {
       summary: "Change who sees a task",
       description:
         "Anyone who sees the task. Limited, its sub-issues go with it; to everyone, they stay as they are. Whoever changes it stays in the list unless they're an administrator, and so does a person assigned to it. `issue.audience_empty`: nobody chosen.",
       request: { params: IssueParams, body: body(AudienceChoice) },
       responses: { 200: json(Issue), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       const audience = c.req.valid("json");
@@ -729,32 +670,26 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/issues/{issueId}/activity",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/issues/{issueId}/activity",
+    {
       summary: "Comments and events, oldest first",
       request: { params: IssueParams },
       responses: { 200: json(z.object({ activity: z.array(Activity) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       return c.json({ activity: await listIssueActivity(db, person(c.get("user").id), orgId, issueId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/issues/{issueId}/consultations",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/issues/{issueId}/consultations",
+    {
       summary: "Agent-to-agent handoffs executed for this task, including nested delegations, timing and token usage",
       request: { params: IssueParams },
       responses: { 200: json(z.object({ consultations: z.array(Consultation) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -765,28 +700,22 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/issues/{issueId}/conversation",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/issues/{issueId}/conversation",
+    {
       summary: "Open the task's conversation (made on first use): its channel and thread root, for the chat's routes",
       request: { params: IssueParams },
       responses: { 200: json(ConversationRef), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       return c.json(await openTaskConversation(db, person(c.get("user").id), orgId, issueId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/issues/{issueId}/comments",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/issues/{issueId}/comments",
+    {
       summary: "Comment on an issue: a reply in its conversation, as the chat's send",
       request: {
         params: IssueParams,
@@ -805,7 +734,7 @@ export function issueRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Activity, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       const { text, attachmentIds, final } = c.req.valid("json");
@@ -817,17 +746,14 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/issues/{issueId}/ask-agent",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/issues/{issueId}/ask-agent",
+    {
       summary:
         '"Ask Ada to implement": puts the agent first among the assignees and starts its work in the task\'s conversation',
       request: { params: IssueParams, body: body(z.object({ agentId: z.uuid() })) },
       responses: { 200: json(Issue), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       const issue = await askAgentToImplement(issues, c.get("user").id, orgId, issueId, c.req.valid("json").agentId);
@@ -836,12 +762,9 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/messages/{messageId}/issue",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/messages/{messageId}/issue",
+    {
       summary: '"Criar tarefa": a message becomes a task that holds its thread',
       description:
         "The task's conversation is the thread the message replies in, else the one it starts (ADR doug-0018). A thread that already is a task's gives that task back: `created` false, 200.",
@@ -854,7 +777,7 @@ export function issueRoutes(deps: AppDeps) {
         200: json(Issue.extend({ created: z.literal(false) }), "The task that already holds this thread"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       const task = await issueFromMessage(issues, c.get("user").id, orgId, messageId, c.req.valid("json"));

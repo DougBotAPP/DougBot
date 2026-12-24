@@ -66,6 +66,9 @@ every other workspace's routines wait behind it.
    - Caches: an invalidation of the per-process caches (scopes, members, credentials, settings) made in one process
      is published over the Postgres pub/sub and applied in every other one, which never publishes it again. A process
      whose LISTEN came back after a gap forgets everything it cached: what was sent meanwhile never reached it.
+     Concurrent misses share a read. Only the read still registered for that key can populate it. A write or
+     invalidation retires that read even if the new value is evicted before the old read finishes. Prompt reads of
+     instructions, preferences, messages and the device roster bypass this shared state inside a transaction.
    - The way to scale: when jobs keep waiting, add a worker process (SELF_HOSTING.md, "More at once: worker
      processes"). Each one adds as many jobs at once as the app runs, with its own `DATABASE_POOL_MAX` connections
      and one it listens on.

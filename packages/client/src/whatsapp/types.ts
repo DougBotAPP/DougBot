@@ -148,6 +148,8 @@ export interface WhatsAppAccount {
   kanbanBoardId?: string | null;
   /** Unread messages across this number's conversations; 0 when the viewer isn't on its list. */
   unreadCount?: number;
+  /** The conversations those unread messages are in. Absent on older servers. */
+  unreadChats?: number;
   /** Conversations waiting for a person on this number. */
   needsPersonCount?: number;
   /** Conversations with a pending reply suggestion on this number. Absent on older servers. */

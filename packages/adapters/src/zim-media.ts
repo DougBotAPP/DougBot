@@ -334,6 +334,12 @@ export interface ZimMedia {
     orgId: string,
     input: { idempotencyKey: string; service: string; costNanoUsd: number; calls?: number; note?: string },
   ): Promise<MediaCharge>;
+  /**
+   * The paid credits of every wallet of `installation` (its id as a relayed wallet's key writes it) move to this one,
+   * of the same server installed again (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-23). Safe to repeat.
+   * `direct` only.
+   */
+  takeOver(orgId: string, installation: string): Promise<{ credits: number; wallets: number; balance: number }>;
   /** What the wallet paid since `since` (default: the UTC month's start), by service; empty on a service without it. */
   usage(orgId: string, since?: Date): Promise<MediaUsage>;
 }
@@ -523,6 +529,8 @@ export function createZimMediaOver(
     chargeCall: (orgId, input) => (relayed ? noCharges() : json("POST", `${org(orgId)}/calls`, input)),
     chargeAi: (orgId, input) => (relayed ? noCharges() : json("POST", `${org(orgId)}/ai`, input)),
     chargeUsage: (orgId, input) => (relayed ? noCharges() : json("POST", `${org(orgId)}/usage`, input)),
+    takeOver: (orgId, installation) =>
+      relayed ? noCharges() : json("POST", `${org(orgId)}/takeover`, { installation }),
     async usage(orgId, since) {
       const from = since ?? monthStart();
       try {

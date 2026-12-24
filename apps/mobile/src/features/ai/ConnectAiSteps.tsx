@@ -32,6 +32,7 @@ import {
   brainTool,
   CLI_GIT_MISSING,
   cliInstallFailure,
+  cliNotTheApp,
   cliOneClick,
   GIT_FOR_WINDOWS_URL,
   installableCli,
@@ -805,19 +806,13 @@ function CliMissingCard({
       ) : null}
     </View>
   );
-  // The Claude chat app is likely on a Mac or a PC, and isn't Claude Code: said once, behind the ⓘ.
-  const plain =
-    !running &&
-    !gitMissing &&
-    install?.state !== "failed" &&
-    broken === null &&
-    !checked &&
-    oneClick?.kind !== "outdated";
-  const why = plain && cli === "claude" && (machine.os === "windows" || machine.os === "darwin");
+  // The app of the same name is likely on a Mac or a PC, and isn't what agents run: said once, behind the ⓘ.
+  const plain = !running && !gitMissing && install?.state !== "failed" && broken === null;
+  const why = plain ? cliNotTheApp(cli, machine.os) : null;
   return (
     <InfoCard icon={running ? "clock" : "laptop"} action={actions} live>
       {why ? (
-        <InfoHint name={t("common.about", { label: program })} text={t("connectAi.cli.claudeApp")} variant="subhead">
+        <InfoHint name={t("common.about", { label: program })} text={t(why)} variant="subhead">
           {text}
         </InfoHint>
       ) : (

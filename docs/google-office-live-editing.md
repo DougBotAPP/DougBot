@@ -23,10 +23,10 @@ inside the conversation's side panel.
 **Sheets are narrower than Docs and Slides.** An agent still changes a spreadsheet through the existing Google Sheets
 connector actions (values, formatting, rows, sheets). What is new for Sheets is the per-file, per-account "always
 approve" rule for those actions and the embedded editor. There is no edit by passage, no preview and no undo for Sheets
-yet (see `docs/adr/doug-0219-google-docs-edits.md`, "Not here yet").
+yet (see `docs/adr/doug-0233-google-docs-edits.md`, "Not here yet").
 
-Details of the design are in `docs/adr/doug-0219-google-docs-edits.md` (Docs) and
-`docs/adr/doug-0220-google-slides-edits.md` (Slides).
+Details of the design are in `docs/adr/doug-0233-google-docs-edits.md` (Docs) and
+`docs/adr/doug-0234-google-slides-edits.md` (Slides).
 
 ## How it looks to a person
 

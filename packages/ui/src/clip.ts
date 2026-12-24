@@ -21,13 +21,12 @@ export function cutWhole(text: string, max: number): string {
   if (text.length <= max) return text;
   if (max <= 0) return "";
   if (!GRAPHEMES) return cutPairs(text, max);
-  let end = 0;
-  for (const { index, segment } of GRAPHEMES.segment(text)) {
-    const next = index + segment.length;
-    if (next > max) break;
-    end = next;
-  }
-  return text.slice(0, end);
+  // Two ASCII units have a break between them except for CRLF (UAX #29, GB3).
+  const left = text.charCodeAt(max - 1);
+  const right = text.charCodeAt(max);
+  if (left < 128 && right < 128) return text.slice(0, left === 13 && right === 10 ? max - 1 : max);
+  // The cluster at the first excluded unit starts at the last safe boundary.
+  return text.slice(0, GRAPHEMES.segment(text).containing(max)?.index ?? 0);
 }
 
 /** `text` within `max` units: cut on a whole character, ending in "…" when it was cut. */

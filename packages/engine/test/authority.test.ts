@@ -16,6 +16,7 @@ import {
   runAuthorityById,
   untrustedBlock,
 } from "../src";
+import { caches } from "../src/cache";
 import { lineLocale } from "../src/requester";
 import { addUser, type Fixture, setup } from "./fixtures";
 
@@ -232,9 +233,15 @@ describe("who is behind a run", () => {
     // The next follow-up comes an hour later.
     setSystemTime(new Date(Date.now() + 3600_000));
     const next = await runFor((await byAgent("Ainda rodando, volto já.", run.id)).id);
-    const { result, queries } = await countQueries(() => runAuthority(f.db, next));
-    expect(result).toEqual({ kind: "person", personId: f.owner.id });
-    expect(queries).toBe(1);
+    const resolve = () => countQueries(() => runAuthority(f.db, next));
+    const expected = { kind: "person", personId: f.owner.id };
+    expect(await resolve()).toMatchObject({ result: expected, queries: 1 });
+    const latest = `${f.org.id}:${next.triggerMessageId}`;
+    caches.messageRoots.delete(latest);
+    caches.recentMessages.delete(latest);
+    caches.runHeaders.delete(`${f.org.id}:${run.id}`);
+    expect(await resolve()).toMatchObject({ result: expected, queries: 2 });
+    expect(await resolve()).toMatchObject({ result: expected, queries: 0 });
   });
 
   test("an agent's own message with no run belongs to nobody", async () => {

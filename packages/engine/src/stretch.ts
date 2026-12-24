@@ -6,7 +6,13 @@ import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { messageRoot } from "./authority";
 import { routineBriefOfRun } from "./background";
-import { eligibleChannelAgents, type RunTrigger, startOrJoinRun, takeConsultation } from "./dispatch";
+import {
+  eligibleChannelAgents,
+  mayWakeConsultation,
+  type RunTrigger,
+  startOrJoinRun,
+  takeConsultation,
+} from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
 import { ForbiddenError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
@@ -552,7 +558,7 @@ export async function continueStretch(
           : { ...row, threadId: h.threadId };
       if (!trigger || trigger.deletedAt) continue;
       const [active] = await eligibleChannelAgents(tx, message.orgId, trigger.channelId, [h.agentId]);
-      if (!active) continue;
+      if (!active || !(await mayWakeConsultation(tx, trigger, h.agentId))) continue;
       const out = await startOrJoinRun(tx, trigger, h.agentId, h.trigger, {
         granted: stretchId,
         ...(h.after ? { after: h.after } : {}),
@@ -561,7 +567,7 @@ export async function continueStretch(
       // A question or a note the stretch held is answered by the run that takes it now (ADR 0095).
       await takeConsultation(
         tx,
-        { orgId: message.orgId, messageId: trigger.id },
+        { orgId: message.orgId, messageId: trigger.id, agentId: h.agentId },
         "created" in out ? out.created.id : out.joined,
       );
       if ("joined" in out) {

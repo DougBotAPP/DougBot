@@ -1,15 +1,20 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { createFakeApprovalPortal } from "@dougbot/adapters";
+import { and, desc, eq, schema } from "@dougbot/db";
 import {
   createDesignReviewToolSource,
   createFileArtifact,
   DESIGN_MEASURE_SCRIPT,
+  DESIGN_PICTURES_JOB,
   decideVideoReview,
   designEditScript,
   designSource,
   getVideoReview,
   type PageWork,
+  pictureApprovedEdit,
   readDesignEdits,
+  runAutomatically,
+  saveDesignEdit,
   sendDesignForReview,
   type VideoReviewDeps,
 } from "../src";
@@ -233,5 +238,83 @@ describe("edit_design", () => {
       "send_design_for_review",
       "edit_design",
     ]);
+  });
+});
+
+/** An approved piece edited by a person takes the approved one's place (doug-0010, addendum 2026-12-22). */
+describe("an approved piece edited by hand", () => {
+  const deps = (over: Partial<VideoReviewDeps> = {}): VideoReviewDeps => ({
+    db: f.db,
+    pubsub: f.pubsub,
+    artifacts: f.artifactDeps,
+    engines: () => [],
+    publicUrl: "https://doug.example",
+    ...over,
+  });
+
+  /** As the workers run it: a row written there for a person must say so (doug-0152). */
+  const inJob = (...args: Parameters<typeof pictureApprovedEdit>) =>
+    runAutomatically({ cause: { type: "job", id: crypto.randomUUID() } }, () => pictureApprovedEdit(...args));
+
+  /** A piece approved on a card that also holds a file of the team's. */
+  async function approvedOnCard() {
+    f = await setup();
+    const portal = createFakeApprovalPortal();
+    const list = await portal.createList("aurora", "SEMANA");
+    const made = await portal.createCard("aurora", { title: "Carrossel", list: list.id });
+    const d = deps({ portal, pageMeasurer: fakeBrowser().measurer });
+    const sent = await sentPiece(d);
+    const id = sent.review.id;
+    await f.db
+      .update(schema.videoReviews)
+      .set({ portalClient: "aurora", portalCard: made.id })
+      .where(eq(schema.videoReviews.id, id));
+    await decideVideoReview(d, f.owner.id, f.org.id, id, { decision: "approve" });
+    const card = async () => (await portal.cards("aurora")).find((c) => c.id === made.id);
+    const extra = { id: "guia", name: "guia.pdf" };
+    await portal.updateCard(made.id, { files: [...((await card())?.files ?? []), extra] });
+    return { d, id, card };
+  }
+
+  test("saving keeps it approved, and its pictures replace the old ones on the card", async () => {
+    const { d, id, card } = await approvedOnCard();
+    const old = (await card())?.files.map((x) => x.id) ?? [];
+    expect(old).toHaveLength(3);
+    const saved = await saveDesignEdit(d, f.owner.id, f.org.id, id, { baseVersion: 1, html: EDITED });
+    expect(saved).toMatchObject({ version: 2, status: "approved" });
+    const [job] = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, DESIGN_PICTURES_JOB));
+    expect(job?.payload).toEqual({ reviewId: id, version: 2 });
+
+    await inJob(d, f.org.id, id, 2, { finalAttempt: false });
+    const view = await getVideoReview(d, f.owner.id, f.org.id, id);
+    expect(view.status).toBe("approved");
+    expect(view.decidedBy?.id).toBe(f.owner.id);
+    expect(view.versions[1]).toMatchObject({ source: true, missingPages: [] });
+    expect(view.versions[1]?.pages).toHaveLength(2);
+    expect(await designSource(d, f.owner.id, f.org.id, id, 2)).toBe(EDITED);
+    // The approved one stays in the history; on the card the new slides took its place, the team's file untouched.
+    expect(view.versions[0]?.pages).toEqual(old.slice(0, 2));
+    expect((await card())?.files.map((x) => x.id)).toEqual([...(view.versions[1]?.pages ?? []), "guia"]);
+
+    // The job run again changes nothing.
+    await inJob(d, f.org.id, id, 2, { finalAttempt: false });
+    expect((await card())?.files).toHaveLength(3);
+  });
+
+  test("with no browser on the server, the agent is asked for the slides and the card waits", async () => {
+    const { d, id, card } = await approvedOnCard();
+    const before = (await card())?.files;
+    const plain = { ...d, pageMeasurer: null };
+    await saveDesignEdit(plain, f.owner.id, f.org.id, id, { baseVersion: 1, html: EDITED });
+    await inJob(plain, f.org.id, id, 2, { finalAttempt: false });
+    const [said] = await f.db
+      .select()
+      .from(schema.messages)
+      .where(and(eq(schema.messages.orgId, f.org.id), eq(schema.messages.channelId, f.general.id)))
+      .orderBy(desc(schema.messages.createdAt))
+      .limit(1);
+    expect(said?.body).toContain("editou a V2 à mão no editor");
+    expect(said?.body).toContain("substitui a que já estava aprovada");
+    expect((await card())?.files).toEqual(before);
   });
 });

@@ -6,6 +6,7 @@ import {
   iosCompactTabLabel,
   iosTabLabelSize,
   nativeTabBarChrome,
+  PLACES,
   SEARCH_TAB_ROUTE,
   searchTabShown,
   TAB_INDICATOR,
@@ -41,6 +42,11 @@ export default function TabsLayout() {
   const { t } = useTranslation();
   const { scheme, colors } = useTheme();
   const tabs = useTabPlaces();
+  // A place the workspace turned off (Gestão) leaves the bar and stays reachable by address, as the old tabs do.
+  const hiddenRoutes = [
+    ...HIDDEN_TAB_ROUTES,
+    ...PLACES.map((p) => p.route).filter((route) => !tabs.some((tab) => tab.route === route)),
+  ];
   const withSearch = searchTabShown(liquidHere, tabs.length);
   const moreLabel = t("shell.more");
   const barLabels = tabs.map((tab) => (withSearch ? iosCompactTabLabel(tab.place, tab.label, moreLabel) : tab.label));
@@ -135,7 +141,7 @@ export default function TabsLayout() {
           contentStyle={{ backgroundColor: stage }}
         />
       )}
-      {HIDDEN_TAB_ROUTES.map((route) => (
+      {hiddenRoutes.map((route) => (
         <NativeTabs.Trigger
           key={route}
           name={route}

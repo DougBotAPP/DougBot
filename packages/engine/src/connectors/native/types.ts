@@ -101,7 +101,7 @@ export interface NativeTool {
   /**
    * What the call will change, read from the vendor before anyone is asked: every call then opens a card that shows
    * it, whatever the agent's approvals level, and nothing keeps it as "Aprovar sempre" or approves it ahead
-   * (docs/adr/doug-0219-google-docs-edits.md). A `NativeError` refuses the call before any card.
+   * (docs/adr/doug-0233-google-docs-edits.md). A `NativeError` refuses the call before any card.
    */
   preview?(input: Record<string, unknown>, call: NativeCall): Promise<NativePreview>;
   /** The one target "Aprovar sempre" may keep this call by (`ToolDefinition.rememberTarget`). */

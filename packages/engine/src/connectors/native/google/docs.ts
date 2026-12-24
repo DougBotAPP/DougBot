@@ -49,7 +49,7 @@ import {
 } from "./oauth";
 
 /**
- * Google Docs, one excerpt at a time (docs/adr/doug-0219-google-docs-edits.md): `docs_read` numbers the paragraphs
+ * Google Docs, one excerpt at a time (docs/adr/doug-0233-google-docs-edits.md): `docs_read` numbers the paragraphs
  * with their indexes, says how they are spaced and gives the revision; `docs_view` shows the pages as they look (the
  * document exported as PDF, which the models read as it is); `docs_edit` changes exact excerpts after a person saw the text before and
  * after on its card; `docs_undo` puts an edit back. People keep writing in the document meanwhile: each write reads it

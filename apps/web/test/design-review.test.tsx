@@ -137,7 +137,7 @@ test("a tap on the slide opens a note there; saving sends its slide", async () =
   expect(calls).toContain("note:1:título maior");
 });
 
-test("Editar stays locked on pictures only and once decided", async () => {
+test("Editar stays locked on pictures only and while the agent works on changes", async () => {
   await go(
     review({
       versions: [
@@ -156,8 +156,18 @@ test("Editar stays locked on pictures only and once decided", async () => {
   );
   expect(screen().getByText("Esta versão é só imagem: não há o que editar.")).toBeTruthy();
   cleanup();
+  await go(review({ status: "changes" }));
+  expect(screen().getByText(/^Só a versão mais nova pode ser editada/)).toBeTruthy();
+  expect((screen().getByRole("radio", { name: "Editar" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("an approved piece opens in the editor", async () => {
   await go(review({ status: "approved" }));
-  expect(screen().getByText("Só a versão mais nova, em revisão, pode ser editada.")).toBeTruthy();
+  const edit = screen().getByRole("radio", { name: "Editar" }) as HTMLButtonElement;
+  expect(edit.disabled).toBe(false);
+  await act(async () => fireEvent.click(edit));
+  await settle(3);
+  expect(edit.getAttribute("aria-checked")).toBe("true");
 });
 
 test("carousel with multiple slides offers a .zip download link, single slide does not", async () => {

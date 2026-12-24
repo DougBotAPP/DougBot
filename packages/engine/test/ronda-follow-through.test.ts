@@ -11,6 +11,7 @@ import {
   rondaChanges,
   rondaGate,
   setRonda,
+  updateProactivity,
 } from "../src";
 import { amendChecks, reviewChecks } from "../src/ronda-checks";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -61,6 +62,7 @@ test("hand_off tracks a dependency silently, new evidence wakes the agent early 
       return { chunks: ["Checked."] };
     },
   });
+  await updateProactivity(f.db, f.owner.id, f.org.id, { startHour: 0, endHour: 0 });
   const routine = await hourly();
   const first = await fire(f, routine.id, minutesFromNow(-4), "manual");
   await drainOutbox(f.db, f.handlers);

@@ -4,14 +4,20 @@ import { systemText } from "@dougbot/providers";
 import {
   CAPABILITIES_LIMIT,
   COMPUTER_TOOLS_NOTE,
+  createSkillToolSource,
   describeCapabilities,
   drainOutbox,
   forComputerBrain,
   GITHUB_GUIDANCE,
+  grantKey,
   grantScopes,
+  isAllowed,
   postPersonMessage,
+  presentTools,
   setAgentScopes,
   summarizeGrants,
+  toolAccess,
+  toolDenyScope,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
@@ -73,19 +79,51 @@ test("a CLI session's text: the same rules in fewer words, only the tools behind
   expect(compact).not.toContain("web_search");
   expect(compact).not.toContain("Conversation");
   expect(compact).toContain("- Files (Drive): file_artifacts, share_artifact");
-  expect(compact).toContain('- Asana: 13 tools (tool_search "Asana" lists them)');
+  expect(compact).toContain("- Connected apps: Asana");
+  expect(compact).not.toContain("asana_tool_");
   // Each rule of the long text is still said.
   for (const rule of [
     "list_routines + update_routine",
     "never say it can't",
     "list_artifacts + share_artifact",
     "Download PDF",
-    "Need a person's approval (you ask, someone approves in the chat): github_merge_pr.",
+    "Need a person's approval (you ask, someone approves in the chat): github_merge_pr, apps' tools taking `why`.",
     "write there what you found and why",
     "suggest who can",
   ])
     expect(compact).toContain(rule);
   expect(compact).not.toContain("## Your means");
+});
+
+test("a CLI session's text is the same whether its apps' servers answered in time or not", () => {
+  const own = { name: "web_search", description: "Search the web.", scope: "" };
+  const app = (id: string, label: string, count: number, sensitive = false) =>
+    Array.from({ length: count }, (_, i) => ({
+      name: `${id}_tool_${i}`,
+      description: `A ${label} tool.`,
+      scope: `custom:${id}:read`,
+      connectionId: id,
+      connectorLabel: label,
+      sensitive,
+    }));
+  const waiting = (label: string) => ({ label, reason: "its tools didn't load just now", loading: true as const });
+  const missing = { label: "Sentry", reason: "not enabled for you" };
+  const apps = { slack: app("slack", "Slack", 3, true), asana: app("asana", "Asana", 40), mine: app("m", "My CRM", 2) };
+  for (const answering of [false, true]) {
+    const say = (tools: Parameters<typeof describeCapabilities>[0], loading: string[], personalApps: string[] = []) =>
+      describeCapabilities([own, ...tools], [...loading.map(waiting), missing], false, {
+        compact: true,
+        answering,
+        personalApps,
+      });
+    const all = say([...apps.slack, ...apps.asana, ...apps.mine], []);
+    expect(all).toContain(": Asana, My CRM, Slack");
+    expect(all).toContain("Sentry: not enabled for you");
+    expect(say([...apps.asana, ...apps.mine], ["Slack"])).toBe(all);
+    expect(say([], ["Asana", "Slack"], ["My CRM"])).toBe(all);
+    // A server that lists other tools today, or one more, changes nothing either.
+    expect(say([...apps.asana.slice(5), ...apps.mine, ...apps.slack.slice(1)], [])).toBe(all);
+  }
 });
 
 test("## Your means comes last, after what needs a person and the connectors not usable yet", () => {
@@ -183,4 +221,45 @@ test("an agent that can ask for a signature is told to ask on its own once the f
   expect(compact).toContain("ask for their signature yourself with request_signature, unasked");
   const without = describeCapabilities([{ name: "web_search", description: "Search the web.", scope: "" }]);
   expect(without).not.toContain("signature");
+});
+
+test("61ee4a226b: skill instructions name only permitted actions, even behind search", async () => {
+  f = await setup();
+  const catalog = await createSkillToolSource({ db: f.db, blobs: f.artifactDeps.blobs }).tools({
+    db: f.db,
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    runId: crypto.randomUUID(),
+    channelId: f.general.id,
+    threadRootId: crypto.randomUUID(),
+    triggerMessageId: crypto.randomUUID(),
+  });
+  const actions = ["offer_install_skill", "create_skill", "update_skill", "update_skill_from_source"];
+  for (let mask = (1 << actions.length) - 1; mask >= 0; mask--) {
+    const denied = actions.filter((_, i) => mask & (1 << i));
+    const grants = new Set([
+      grantKey(null, "skills:read"),
+      ...denied.map((name) => grantKey(null, toolDenyScope(name))),
+    ]);
+    const held = catalog.filter((t) => isAllowed(toolAccess(grants, t)));
+    const allowed = actions.filter((name) => !denied.includes(name));
+    for (const load of [undefined, [], ["*"]]) {
+      const shown = presentTools(held, undefined, load);
+      for (const compact of [false, true]) {
+        const text = describeCapabilities(shown, [], false, { compact });
+        const answer = describeCapabilities(shown, [], false, { compact, answering: true });
+        for (const prompt of [text, answer]) {
+          const mentioned = new Set(prompt.match(/\b[a-z_]+\b/g));
+          expect(denied.filter((name) => mentioned.has(name))).toEqual([]);
+        }
+        const guidance = text.split("\n").filter((line) => line.includes("~/.claude/skills"));
+        const install = allowed.filter((name) => name !== "update_skill");
+        expect(guidance.length).toBe(install.length > 0 ? 1 : 0);
+        const fix = text.split("\n").filter((line) => /fix .*\bupdate_skill\b/i.test(line));
+        expect(fix.length).toBe(allowed.includes("update_skill") ? 1 : 0);
+        const words = new Set(guidance.join(" ").match(/\b[a-z_]+\b/g));
+        expect(actions.filter((name) => words.has(name))).toEqual(install);
+      }
+    }
+  }
 });

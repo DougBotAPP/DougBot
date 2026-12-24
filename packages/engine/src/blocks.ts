@@ -1,5 +1,6 @@
 import { type PubSub, StorageError } from "@dougbot/adapters";
 import { and, count, type Database, type Executor, eq, inArray, isNotNull, isNull, lt, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { type BlockSpec, type OpeningPick, parseBlockSpec, specActs, videoHooks } from "@dougbot/ui/blocks/spec";
 import { type ApprovalView, listApprovals } from "./approvals";
 import {
@@ -28,6 +29,7 @@ import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } fro
 import type { Notice } from "./notices";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
+import { projectManagementOn } from "./project-management";
 import { deliverNoticeToRun } from "./run-resume";
 import { listsEveryTool } from "./tools/directory";
 import { onceInListing } from "./tools/listing-memo";
@@ -52,6 +54,10 @@ const DEFAULT_POLL_HOURS = 24;
 const MAX_POLL_HOURS = 7 * 24;
 /** What a block can send back: the person reads it before it goes. */
 export const BLOCK_REPLY_CHARS = 2000;
+
+/** The manual's line about the next-step panel, left out where the workspace has Gestão off (doug-0228). */
+const BLOCK_BOARD_LINE = `Copy, art and reel blocks: at awaiting_next_step_panel let the person confirm client, week and producer in Gestão. Never duplicate the card. Deliver to card=<id>.
+`;
 
 /**
  * The manual an agent writes blocks from: the parts and the formula language of `@dougbot/ui/blocks/spec` and
@@ -108,8 +114,7 @@ Use blocks for pitches, copy, ads and reels:
   - {"type":"outtakes","name":"bastidores","items":[{"id":"m1","artifactId":"uploaded raw video UUID","version":1,"sourceInMs":61200,"sourceOutMs":64800,"kind":"laugh|improv|slip|reaction|aside","label","heard":"what is heard or seen there","why"}]} inspect first, 0.5–60s, ≤5 videos. Use only if {bastidores_m1} is approved
   - {"type":"panorama","name":"panorama","artifactId":"uploaded photo UUID","slides":3,"ratio":"4:5|1:1|3:4","why"} photo ≥1.6:1, slides ≈ photo ratio / slide ratio
 Actions with {"label":"Aprovar e mandar pra Rosa","say":"...","primary":true} automatically append any inline slide/copy edits to say.
-Copy, art and reel blocks: at awaiting_next_step_panel let the person confirm client, week and producer in Gestão. Never duplicate the card. Deliver to card=<id>.
-format: brl (1200 is R$ 1.200), mil (12 is R$ 12 mil: the value is in thousands), pct, int. A chart takes unit ("R$", "%", "h").
+${BLOCK_BOARD_LINE}format: brl (1200 is R$ 1.200), mil (12 is R$ 12 mil: the value is in thousands), pct, int. A chart takes unit ("R$", "%", "h").
 
 value, set, when are formula strings: + - * / % ^, == != < > <= >=, && || !, a ? b : c, 'text', [lists], {label: 'A', value: x}, row.field, list[0]. Functions: min max abs round(x, digits) floor ceil sqrt clamp(x, lo, hi) sum avg count len map filter find sort reverse slice first last range join includes lower upper text number fmt(x, 'brl') if. List functions take a step: sum(items, x => x.price * x.qty), filter(lojas, l => l.cidade == cidade).
 
@@ -345,16 +350,7 @@ async function replyAsPerson(
  * A choice card's answer as the apps draw it (`choices.updated`); its questions are the artifact's content. A pick past
  * a question's last option is "Outra resposta": what was written is in `others`, at that question's place.
  */
-export interface ChoicesView {
-  id: string;
-  answer: {
-    userId: string;
-    picks: number[];
-    messageId: string | null;
-    at: string;
-    others?: (string | null)[];
-  } | null;
-}
+export type ChoicesView = AppApi.Choices;
 
 /**
  * A claim whose message was never posted (the process died between the two steps) stops holding the card after this:
@@ -522,7 +518,10 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
       const spec = input.spec;
       const html = str(input.html);
       const hasSpec = spec !== undefined && spec !== null;
-      if (!hasSpec && !html.trim()) return { content: BLOCK_MANUAL };
+      if (!hasSpec && !html.trim()) {
+        const board = await projectManagementOn(deps.db, ctx.orgId);
+        return { content: board ? BLOCK_MANUAL : BLOCK_MANUAL.replace(BLOCK_BOARD_LINE, "") };
+      }
       try {
         const actor = await actorOf(ctx, deps.db);
         const title = str(input.title);
@@ -763,6 +762,32 @@ export interface MessageCards {
   approvals: ApprovalView[];
 }
 
+/** Approval cards alone for live control. Never load files or interactive blocks on this path. */
+export function messageApprovals(
+  db: Database,
+  userId: string,
+  orgId: string,
+  messages: { meta?: Record<string, unknown> | null }[],
+): Promise<ApprovalView[]> {
+  const approvalIds: string[] = [];
+  // The newest first: past a page's bounds, the messages a conversation opens on keep theirs.
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!m) continue;
+    const approvalId = m.meta?.approvalId;
+    if (typeof approvalId === "string" && UUID.test(approvalId) && !approvalIds.includes(approvalId))
+      approvalIds.push(approvalId);
+    if (approvalIds.length === MAX_PAGE_APPROVALS) break;
+  }
+  return approvalIds.length > 0
+    ? listApprovals(db, userId, orgId, { ids: approvalIds }).catch((err) => {
+        // Not for this person: each card asks for its own and says so.
+        if (err instanceof NotFoundError || err instanceof ForbiddenError) return [];
+        throw err;
+      })
+    : Promise.resolve([]);
+}
+
 /**
  * What a page of messages needs to draw its cards whole on the first paint (`include=cards`, one round trip): each
  * live block, vote and question card the messages carry (`meta.artifacts`), at the version they show, with the
@@ -780,14 +805,10 @@ export async function messageCards(
   options: { waitMs?: number } = {},
 ): Promise<MessageCards> {
   const shown = new Map<string, { id: string; version?: number }>();
-  const approvalIds: string[] = [];
-  // The newest first: past a page's bounds, the messages a conversation opens on keep theirs.
+  const approvalsRead = messageApprovals(deps.db, userId, orgId, messages);
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
     if (!m) continue;
-    const approvalId = m.meta?.approvalId;
-    if (typeof approvalId === "string" && UUID.test(approvalId) && !approvalIds.includes(approvalId))
-      approvalIds.push(approvalId);
     const refs = m.meta?.artifacts;
     if (!Array.isArray(refs)) continue;
     for (const r of refs as { id?: unknown; version?: unknown; deleted?: unknown }[]) {
@@ -797,14 +818,6 @@ export async function messageCards(
     }
   }
   const out: MessageCards = { artifacts: [], polls: [], choices: [], blocks: [], approvals: [] };
-  const approvalsRead =
-    approvalIds.length > 0
-      ? listApprovals(deps.db, userId, orgId, { ids: approvalIds.slice(0, MAX_PAGE_APPROVALS) }).catch((err) => {
-          // Not for this person: each card asks for its own and says so.
-          if (err instanceof NotFoundError || err instanceof ForbiddenError) return [];
-          throw err;
-        })
-      : Promise.resolve([]);
   if (shown.size === 0) {
     out.approvals = await approvalsRead;
     return out;

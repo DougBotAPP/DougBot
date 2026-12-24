@@ -1,4 +1,5 @@
-import { type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@dougbot/adapters";
+import { channelTopic, type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@dougbot/adapters";
+import { MAC_DESKTOP, requestedMacDestination } from "@dougbot/adapters/requested-site";
 import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
 import { isLiveKind, type LiveKind } from "@dougbot/live";
 import {
@@ -29,6 +30,7 @@ import {
   liveVoiceCost,
   liveVoiceFor,
 } from "@dougbot/providers/live-voice";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { type Agent, getAgent } from "./agents";
 import type { ArtifactDeps } from "./artifacts";
 import { audienceSql, workingsOpenTo } from "./audience";
@@ -41,12 +43,29 @@ import { zoneOf } from "./context";
 import { teamMemoryForPrompt } from "./context/tools";
 import { decryptCredential, defaultCredentials, providerKeyOf } from "./credentials";
 import { openSecret, sealSecret } from "./crypto";
+import { type PointRecognizer, pointSpeech } from "./desktop/point-speech";
+import {
+  ambiguousDesktopAction,
+  anticipatedDesktopPoint,
+  declinedDesktopAction,
+  desktopCommandTopic,
+  localDesktopCommand,
+  spokenDesktopCommand,
+  validVoiceApp,
+} from "./desktop/spoken-control";
+import { isPersonAgentDmKey } from "./dms";
 import { agentInstructions, houseAwayText, houseInstructions } from "./doug-team/protected";
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import { assertLiveVoiceAllowed, recordLiveVoiceUsage } from "./gateway";
 import { geminiSession } from "./live-voice-gemini";
-import { type HouseSessionSetup, houseOpening, houseSession, type LiveDialectEvent } from "./live-voice-house";
+import {
+  type HouseSessionSetup,
+  houseOpening,
+  houseSession,
+  type LiveDialectCommand,
+  type LiveDialectEvent,
+} from "./live-voice-house";
 import {
   agentCallInstructions,
   type ChatLine,
@@ -55,6 +74,7 @@ import {
   listenInstructions,
   sampleInstructions,
   type VoiceAgent,
+  voiceScreenNote,
 } from "./live-voice-prompt";
 import { type AgentReplyMessage, isAnswerMessage, spokenDelegationReply } from "./live-voice-reply";
 import { askThatFits, splitSaid, transcriptMessage } from "./live-voice-transcript";
@@ -62,8 +82,10 @@ import { RELAY_MUTE, RELAY_UNMUTE, type RelayVoiceClient } from "./live-voice-wa
 import { readableBody, readableWords } from "./message-preview";
 import { MAX_MESSAGE_LENGTH } from "./messages";
 import { can, getMembership, requirePermission } from "./organizations";
+import { pointerFeedback } from "./pointer-feedback";
 import { rightHandId } from "./right-hand";
 import { isTerminal } from "./runs";
+import { cleanScreenRef, type ScreenRef, type ScreenRefInput } from "./screen-ref";
 import { monthStartUtc } from "./usage";
 import type { WalletCharges } from "./wallet/charges";
 import type { DougWallet } from "./wallet/doug-wallet";
@@ -186,6 +208,7 @@ export interface LiveVoiceDeps {
    * socket to the model opens. Absent: calls use the workspace's GPT-Live key only.
    */
   house?: HouseVoiceDeps | null;
+  recognizePoint?: PointRecognizer;
   /** Gemini Live (docs/adr/doug-0157-gemini-live-voice.md); absent: no Gemini Live on this server. */
   gemini?: GeminiVoiceDeps | null;
   /** GPT-Live paid by the wallet (docs/adr/doug-0135-doug-wallet.md §8.3); absent: only keys of the workspace's own. */
@@ -197,6 +220,7 @@ export interface LiveVoiceDeps {
   sharedOpenAiKey?: () => Promise<{ key: string; hint: string } | null>;
   /** One structured call to the workspace's small model, through the Model Gateway (`kind: router`); absent: names alone decide turns. */
   pickWithSmallModel?: (orgId: string, system: string, prompt: string) => Promise<string | null>;
+  wakeWorkers?: () => void;
   /** Posts the room's notes as a person's message (`postPersonMessage`), with the files attached to it. */
   postMessage?: (
     userId: string,
@@ -205,6 +229,7 @@ export interface LiveVoiceDeps {
     body: string,
     meta: Record<string, unknown>,
     attachments?: string[],
+    onCommitted?: (messageId: string) => void,
   ) => Promise<{ id: string }>;
   /** Where a long call's whole transcript is saved as a file. Absent: the message holds all it can. */
   artifacts?: ArtifactDeps;
@@ -233,24 +258,26 @@ export const LIVE_CALL_STAGE_LINGER_MS = 60_000;
  * `desktop_do`/`browser_do` stays off until the agent or a person explicitly turns screen sharing back on.
  */
 const screenAutoOptOut = new Set<string>();
-/** Pending stage-linger timers keyed by `${orgId}:${agentId}`. */
-const stageLingers = new Map<string, { fileId: string; timer: ReturnType<typeof setTimeout> }>();
+// A leave notification for one file must not cancel another file's expiry. The same
+// presentation can span calls, so leaving one room does not cancel it either.
+const stageLingers = new Map<string, ReturnType<typeof setTimeout>>();
+const expiringStages = new Map<string, Promise<unknown>>();
 
 const optOutKey = (callId: string, agentId: string) => `${callId}:${agentId}`;
-const lingerKey = (orgId: string, agentId: string) => `${orgId}:${agentId}`;
+const lingerKey = (orgId: string, agentId: string, fileId: string) => `${orgId}:${agentId}:${fileId}`;
 
-function cancelStageLinger(orgId: string, agentId: string) {
-  const key = lingerKey(orgId, agentId);
-  const existing = stageLingers.get(key);
-  if (!existing) return;
-  clearTimeout(existing.timer);
+function cancelStageLinger(key: string) {
+  const timer = stageLingers.get(key);
+  if (timer === undefined) return;
+  clearTimeout(timer);
   stageLingers.delete(key);
 }
 
 /** Clears pending call-stage linger timers and opt-outs (tests). */
 export function clearLiveCallStageState() {
-  for (const entry of stageLingers.values()) clearTimeout(entry.timer);
+  for (const entry of stageLingers.values()) clearTimeout(entry);
   stageLingers.clear();
+  expiringStages.clear();
   screenAutoOptOut.clear();
 }
 
@@ -554,6 +581,13 @@ export async function liveVoiceEngineOf(deps: LiveVoiceDeps, orgId: string): Pro
   return (await gptLiveOwnKey(deps, orgId)) ? "gpt-live" : "house";
 }
 
+/** Pointer requires the house relay. Leave explicit workspace choices and ordinary calls alone. */
+export async function pointerVoiceAvailable(deps: LiveVoiceDeps, orgId: string): Promise<boolean> {
+  if (!deps.house) return false;
+  const choice = await chosenEngineOf(deps, orgId);
+  return (!choice || choice === "house") && !!(await houseHere(deps));
+}
+
 /** Credits the voices took from the wallet this month: the house voice and wallet-paid GPT-Live (their one limit). */
 async function houseSpentThisMonth(deps: LiveVoiceDeps, orgId: string) {
   const [row] = await deps.db
@@ -822,9 +856,14 @@ async function gptLiveWalletSeconds(
 // ─── Sessions ────────────────────────────────────────────────────────────────
 
 interface Watch {
+  spokenTarget?: (trigger: string) => string | undefined;
+  whenQuiet?: (send: () => void) => void;
+  stopPointUpdates?: () => void;
   socket: SidebandSocket | null;
   seconds: number | null;
   timers: ReturnType<typeof setTimeout>[];
+  setScreen?: (screen: ScreenRef | null, focusApp?: string, privateCall?: boolean) => void;
+  command?: (requestId: string, app: string, text: string) => Promise<void>;
   /** Runs once when the session ends (a call with one agent: its summary). */
   onEnd?: () => Promise<void>;
   /** Gemini Live: what the model reported it cost, and whether the session ever started. */
@@ -847,6 +886,7 @@ async function settle(deps: LiveVoiceDeps, id: string, reason: string, reported?
   const watch = watching.get(id);
   watching.delete(id);
   if (watch) {
+    watch.stopPointUpdates?.();
     for (const t of watch.timers) {
       clearTimeout(t);
       clearInterval(t as unknown as ReturnType<typeof setInterval>);
@@ -1092,8 +1132,14 @@ function watchSession(
 ) {
   const watch: Watch = { socket: null, seconds: null, timers: [] };
   watching.set(id, watch);
+  const closeNow = () => {
+    delete watch.setScreen;
+    watch.socket?.send(JSON.stringify({ type: "session.close" }));
+  };
   const call = brain ? agentCall(deps, id, brain, (event) => watch.socket?.send(JSON.stringify(event))) : null;
   if (call && brain) {
+    watch.setScreen = call.setScreen;
+    watch.command = call.command;
     const startedAt = Date.now();
     watch.onEnd = () => {
       logTimings(deps, id, "gpt-live", call.timings());
@@ -1115,11 +1161,10 @@ function watchSession(
     );
     const idle = setInterval(() => {
       call.tellTime();
-      if (call.idleFor() > AGENT_CALL_IDLE_MS) watch.socket?.send(JSON.stringify({ type: "session.close" }));
+      if (call.idleFor() > AGENT_CALL_IDLE_MS) closeNow();
     }, 30_000);
     watch.timers.push(unref(idle as unknown as ReturnType<typeof setTimeout>));
   }
-  const closeNow = () => watch.socket?.send(JSON.stringify({ type: "session.close" }));
   // At its limit OpenAI is asked to close it; if nothing answers, the clock settles it.
   watch.timers.push(unref(setTimeout(closeNow, maxSeconds * 1000)));
   watch.timers.push(unref(setTimeout(() => void settle(deps, id, "limit").catch(() => {}), (maxSeconds + 30) * 1000)));
@@ -1140,6 +1185,7 @@ function watchSession(
       },
       close() {
         // The session may still run in the browser: what OpenAI counted so far, and the clock after it.
+        delete watch.setScreen;
         watch.socket = null;
       },
     });
@@ -1359,6 +1405,7 @@ async function recentLines(
 
 export interface StartLiveSession {
   kind: "call" | "agent" | "listen" | "sample";
+  surface?: "pointer";
   /** The app's WebRTC offer, for GPT-Live. Without one, a workspace on GPT-Live answers `{ transport: "offer" }`. */
   sdp?: string | null;
   /**
@@ -1389,7 +1436,10 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
       throw new ValidationError("That agent is not in this conversation", "live_voice.no_agent");
   }
   void sweepLiveVoiceSessions(deps, orgId).catch(() => {});
-  const engine = await liveVoiceEngineOf(deps, orgId);
+  const pointer = input.kind === "agent" && input.surface === "pointer";
+  if (pointer && (!input.transports?.includes("relay") || !(await pointerVoiceAvailable(deps, orgId))))
+    throw new ValidationError("Mac control needs the house voice relay", "live_voice.pointer_unavailable");
+  const engine = pointer ? "house" : await liveVoiceEngineOf(deps, orgId);
   const relay = Boolean(input.transports?.includes("relay"));
   const relayed = engine !== "gpt-live" && relay ? engine : null;
   if (engine !== "gpt-live" && !relay) {
@@ -1608,6 +1658,7 @@ async function openLiveSession(
       setup: {
         instructions,
         voice: houseVoice,
+        pointer: input.kind === "agent" && input.surface === "pointer",
         language: input.language ?? null,
         delegate: input.kind === "agent" || input.kind === "call",
         speakFirst: input.kind !== "call",
@@ -1674,6 +1725,65 @@ async function openLiveSession(
   };
 }
 
+async function activeAgentWatch(deps: LiveVoiceDeps, userId: string, orgId: string, id: string) {
+  const [row] = await deps.db
+    .select({ channelId: liveVoiceSessions.channelId, agentId: liveVoiceSessions.agentId })
+    .from(liveVoiceSessions)
+    .where(
+      and(
+        eq(liveVoiceSessions.id, id),
+        eq(liveVoiceSessions.orgId, orgId),
+        eq(liveVoiceSessions.userId, userId),
+        eq(liveVoiceSessions.kind, "agent"),
+        isNull(liveVoiceSessions.endedAt),
+      ),
+    );
+  if (!row?.channelId) throw new NotFoundError("Active agent call not found");
+  const { channel } = await requireChannelAccess(deps.db, userId, orgId, row.channelId);
+  const watch = watching.get(id);
+  if (!watch?.socket || !watch.setScreen) throw new ConflictError("The call is not connected");
+  return {
+    watch,
+    agentId: row.agentId,
+    privateCall: !!row.agentId && channel.kind === "dm" && isPersonAgentDmKey(channel.dmKey, userId, row.agentId),
+  };
+}
+
+export async function prepareLiveCommand(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  id: string,
+  input: { requestId: string; focusApp: string; text: string },
+) {
+  const { watch, privateCall } = await activeAgentWatch(deps, userId, orgId, id);
+  if (!privateCall) throw new ForbiddenError("Desktop commands require your private call with this agent");
+  if (!watch.setScreen || !watch.command || watching.get(id) !== watch)
+    throw new ConflictError("The call is not connected");
+  await watch.command(input.requestId, input.focusApp, input.text.trim());
+}
+
+export async function setLiveSessionScreen(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  id: string,
+  input: ScreenRefInput | null,
+  focusApp?: string,
+) {
+  const { watch, privateCall, agentId } = await activeAgentWatch(deps, userId, orgId, id);
+  if (!watch.setScreen || watching.get(id) !== watch) throw new ConflictError("The call is not connected");
+  if (focusApp !== undefined && (input !== null || !validVoiceApp(focusApp)))
+    throw new ValidationError("Select one application by name without screen text.", "live_voice.invalid_app");
+  const screen = input === null ? null : cleanScreenRef(input);
+  if (screen) {
+    delete screen.surroundingText;
+    for (const pin of screen.items ?? []) delete pin.surroundingText;
+  }
+  watch.setScreen(screen, focusApp, privateCall);
+  return privateCall && focusApp ? agentId : undefined;
+}
+
 /** The app ended a session: OpenAI is asked to close it, and the server settles it once it says so (or soon after). */
 export async function endLiveSession(deps: LiveVoiceDeps, userId: string, orgId: string, id: string) {
   const [row] = await deps.db
@@ -1684,6 +1794,7 @@ export async function endLiveSession(deps: LiveVoiceDeps, userId: string, orgId:
   if (row.endedAt) return;
   const watch = watching.get(id);
   if (watch?.socket) {
+    delete watch.setScreen;
     watch.socket.send(JSON.stringify({ type: "session.close" }));
     watch.timers.push(unref(setTimeout(() => void settle(deps, id, "ended").catch(() => {}), 15_000)));
     return;
@@ -1839,11 +1950,12 @@ const roomView = (room: Room, at: Date): LiveRoomView => ({
   reportMessageId: room.reportMessageId,
 });
 
-async function liveRoom(deps: LiveVoiceDeps, orgId: string, roomId: string) {
-  const [room] = await deps.db
+async function liveRoom(deps: LiveVoiceDeps, orgId: string, roomId: string, lock = false) {
+  const query = deps.db
     .select()
     .from(liveVoiceRooms)
     .where(and(eq(liveVoiceRooms.id, roomId), eq(liveVoiceRooms.orgId, orgId), eq(liveVoiceRooms.status, "live")));
+  const [room] = await (lock ? query.for("update") : query);
   if (!room) throw new NotFoundError("This call has ended", "live_room.ended");
   return room;
 }
@@ -2071,6 +2183,22 @@ export async function joinLiveRoom(
   return roomView(room, at);
 }
 
+// Membership changes also affect screen and stage ownership. Re-read all three under the
+// same lock after the checks that can call other services, then publish only after commit.
+function changeRoomAgents(deps: LiveVoiceDeps, room: Room, userId: string, change: (current: Room) => Partial<Room>) {
+  return deps.db.transaction(async (tx) => {
+    const current = await liveRoom({ ...deps, db: tx }, room.orgId, room.id, true);
+    requirePresent(current, userId, now(deps));
+    const [updated] = await tx
+      .update(liveVoiceRooms)
+      .set(change(current))
+      .where(eq(liveVoiceRooms.id, room.id))
+      .returning();
+    if (!updated) throw new NotFoundError("This call has ended", "live_room.ended");
+    return { previous: current, updated };
+  });
+}
+
 /**
  * Brings agents into an ongoing voice room (ADR doug-0006): only those the caller may talk to here (`canTalkTo` /
  * audience rules), up to `LIVE_ROOM_MAX_AGENTS`, with live voice enabled and billing/limits checked
@@ -2095,18 +2223,17 @@ export async function addAgentsToLiveRoom(
     (a, b) => fresh.indexOf(a.id) - fresh.indexOf(b.id),
   );
   if (!talkable.length) throw new ForbiddenError("You can't talk to these agents here", "live_voice.agent_forbidden");
-  if (room.agentIds.length + talkable.length > LIVE_ROOM_MAX_AGENTS)
-    throw new ValidationError(`A call can have at most ${LIVE_ROOM_MAX_AGENTS} agents`, "live_room.too_many_agents");
-  for (const agent of talkable) await assertLiveVoiceAllowed(deps.db, orgId, agent, userId);
   const addedIds = talkable.map((a) => a.id);
+  const withAdded = (current: Room) => {
+    const agentIds = [...new Set([...current.agentIds, ...addedIds])];
+    if (agentIds.length > LIVE_ROOM_MAX_AGENTS)
+      throw new ValidationError(`A call can have at most ${LIVE_ROOM_MAX_AGENTS} agents`, "live_room.too_many_agents");
+    return { agentIds };
+  };
+  withAdded(room);
+  for (const agent of talkable) await assertLiveVoiceAllowed(deps.db, orgId, agent, userId);
   await keepLiveVoices(deps, orgId, addedIds);
-  const nextIds = [...room.agentIds, ...addedIds];
-  const [updated] = await deps.db
-    .update(liveVoiceRooms)
-    .set({ agentIds: nextIds })
-    .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
-    .returning();
-  if (!updated) throw new NotFoundError("This call has ended", "live_room.ended");
+  const { updated } = await changeRoomAgents(deps, room, userId, withAdded);
   const tidy = await tidyRoom(deps, updated);
   await announce(deps, tidy.room, true);
   return roomView(tidy.room, now(deps));
@@ -2124,23 +2251,15 @@ export async function removeAgentFromLiveRoom(
   const { membership } = await requireChannelAccess(deps.db, userId, orgId, room.channelId);
   if (!can(membership, "post")) throw new ForbiddenError();
   if (!room.agentIds.includes(agentId)) return roomView(room, now(deps));
-  const nextIds = room.agentIds.filter((id) => id !== agentId);
-  const hadScreen = (room.screenAgentIds ?? []).includes(agentId);
-  const hadStage = room.stageAgentId === agentId;
-  const nextScreenIds = (room.screenAgentIds ?? []).filter((id) => id !== agentId && nextIds.includes(id));
-  const [updated] = await deps.db
-    .update(liveVoiceRooms)
-    .set({
-      agentIds: nextIds,
-      screenAgentIds: nextScreenIds,
-      ...(hadStage ? { stageAgentId: null, stageFileId: null, stageKind: null } : {}),
-    })
-    .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
-    .returning();
-  if (!updated) throw new NotFoundError("This call has ended", "live_room.ended");
+  const { previous, updated } = await changeRoomAgents(deps, room, userId, (current) => ({
+    agentIds: current.agentIds.filter((id) => id !== agentId),
+    screenAgentIds: screenAgentIdsOf(current).filter((id) => id !== agentId),
+    ...(current.stageAgentId === agentId ? { stageAgentId: null, stageFileId: null, stageKind: null } : {}),
+  }));
+  const hadScreen = previous.screenAgentIds.includes(agentId);
+  const hadStage = previous.stageAgentId === agentId;
   const tidy = await tidyRoom(deps, updated);
   screenAutoOptOut.delete(optOutKey(tidy.room.id, agentId));
-  cancelStageLinger(orgId, agentId);
   const present = presentPeople(tidy.room, now(deps));
   if (hadScreen) {
     await Promise.all(
@@ -2171,6 +2290,54 @@ export async function removeAgentFromLiveRoom(
   return roomView(tidy.room, now(deps));
 }
 
+interface CallTarget {
+  orgId: string;
+  agentId: string;
+  roomId?: string;
+  sessionId?: string;
+  channelId?: string;
+}
+
+async function callsForAgent(deps: LiveVoiceDeps, target: CallTarget, at: Date) {
+  const { orgId, agentId, roomId, sessionId, channelId } = target;
+  const r = liveVoiceRooms,
+    v = liveVoiceSessions;
+  const cutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
+  const [rooms, sessions] = await Promise.all([
+    sessionId
+      ? []
+      : deps.db
+          .select()
+          .from(r)
+          .where(
+            and(
+              eq(r.orgId, orgId),
+              eq(r.status, "live"),
+              sql`${r.agentIds} ? ${agentId}`,
+              roomId ? eq(r.id, roomId) : undefined,
+              channelId ? eq(r.channelId, channelId) : undefined,
+            ),
+          ),
+    roomId
+      ? []
+      : deps.db
+          .select()
+          .from(v)
+          .where(
+            and(
+              eq(v.orgId, orgId),
+              eq(v.kind, "agent"),
+              eq(v.agentId, agentId),
+              isNull(v.endedAt),
+              gte(v.startedAt, cutoff),
+              sessionId ? eq(v.id, sessionId) : undefined,
+              channelId ? eq(v.channelId, channelId) : undefined,
+            ),
+          ),
+  ]);
+  return { rooms: rooms.filter((r) => presentPeople(r, at).length), sessions };
+}
+
 /**
  * Active voice calls (rooms and 1:1 agent calls) this agent is currently participating in. Used by tools and live-file
  * presence hooks so screen sharing and live-file stage updates reach every live call the agent is in.
@@ -2181,37 +2348,9 @@ export async function activeCallsForAgent(
   agentId: string,
   channelId?: string,
 ): Promise<ActiveAgentCall[]> {
-  const at = now(deps);
-  const cutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
-  const [rooms, sessions] = await Promise.all([
-    deps.db
-      .select()
-      .from(liveVoiceRooms)
-      .where(
-        and(
-          eq(liveVoiceRooms.orgId, orgId),
-          eq(liveVoiceRooms.status, "live"),
-          ...(channelId ? [eq(liveVoiceRooms.channelId, channelId)] : []),
-        ),
-      ),
-    deps.db
-      .select()
-      .from(liveVoiceSessions)
-      .where(
-        and(
-          eq(liveVoiceSessions.orgId, orgId),
-          eq(liveVoiceSessions.kind, "agent"),
-          eq(liveVoiceSessions.agentId, agentId),
-          isNull(liveVoiceSessions.endedAt),
-          gte(liveVoiceSessions.startedAt, cutoff),
-          ...(channelId ? [eq(liveVoiceSessions.channelId, channelId)] : []),
-        ),
-      ),
-  ]);
+  const { rooms, sessions } = await callsForAgent(deps, { orgId, agentId, channelId }, now(deps));
   const out: ActiveAgentCall[] = [];
   for (const room of rooms) {
-    if (!room.agentIds.includes(agentId)) continue;
-    if (!presentPeople(room, at).length) continue;
     out.push({
       kind: "room",
       roomId: room.id,
@@ -2240,13 +2379,8 @@ export async function activeCallsForAgent(
  */
 export async function setLiveCallScreen(
   deps: LiveVoiceDeps,
-  input: {
-    orgId: string;
-    agentId: string;
+  input: CallTarget & {
     on: boolean;
-    roomId?: string;
-    sessionId?: string;
-    channelId?: string;
     /** `auto`: skipped if a person manually turned sharing off in this call; `person` turning off sets opt-out. */
     source?: "auto" | "agent" | "person";
   },
@@ -2254,100 +2388,95 @@ export async function setLiveCallScreen(
   const { orgId, agentId, on } = input;
   const source = input.source ?? "agent";
   const at = now(deps);
+  const { rooms, sessions } = await callsForAgent(deps, input, at);
+  if (!rooms.length && !sessions.length) return { updated: 0 };
   let updatedCount = 0;
   const voiceNote = on
     ? "Your computer screen is now shared live in this call. Participants who can view your computer can see what you do."
     : "Your computer screen is no longer shared in this call.";
 
-  if (!input.sessionId) {
-    const rooms = await deps.db
-      .select()
-      .from(liveVoiceRooms)
+  for (const room of rooms) {
+    const key = optOutKey(room.id, agentId);
+    if (source === "auto" && on && screenAutoOptOut.has(key)) continue;
+    if (source === "person" && !on) screenAutoOptOut.add(key);
+    else if (source !== "auto" && on) screenAutoOptOut.delete(key);
+    const current = screenAgentIdsOf(room);
+    const wasOn = current.includes(agentId);
+    if (wasOn === on) continue;
+    const sharing = liveVoiceRooms.screenAgentIds;
+    const [saved] = await deps.db
+      .update(liveVoiceRooms)
+      .set({
+        screenAgentIds: on
+          ? sql`${sharing} || jsonb_build_array(${agentId}::text)`
+          : sql`${sharing} - ${agentId}::text`,
+      })
       .where(
         and(
-          eq(liveVoiceRooms.orgId, orgId),
+          eq(liveVoiceRooms.id, room.id),
           eq(liveVoiceRooms.status, "live"),
-          ...(input.roomId ? [eq(liveVoiceRooms.id, input.roomId)] : []),
-          ...(input.channelId ? [eq(liveVoiceRooms.channelId, input.channelId)] : []),
+          sql`${liveVoiceRooms.agentIds} ? ${agentId}`,
+          sql`(${sharing} ? ${agentId}) = ${!on}`,
         ),
-      );
-    for (const room of rooms) {
-      if (!room.agentIds.includes(agentId)) continue;
-      const present = presentPeople(room, at);
-      if (!present.length) continue;
-      const key = optOutKey(room.id, agentId);
-      if (source === "auto" && on && screenAutoOptOut.has(key)) continue;
-      if (source === "person" && !on) screenAutoOptOut.add(key);
-      else if (source !== "auto" && on) screenAutoOptOut.delete(key);
-      const current = screenAgentIdsOf(room);
-      const wasOn = current.includes(agentId);
-      if (wasOn === on) continue;
-      const next = on ? [...current, agentId] : current.filter((id) => id !== agentId);
-      const [saved] = await deps.db
-        .update(liveVoiceRooms)
-        .set({ screenAgentIds: next })
-        .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
-        .returning();
-      if (!saved) continue;
-      updatedCount += 1;
-      await Promise.all(
-        present.map((p) =>
-          publishUserEvent(deps.pubsub, orgId, p.userId, {
-            type: "live.screen",
-            roomId: saved.id,
-            channelId: saved.channelId,
-            agentId,
-            on,
-          }),
-        ),
-      );
-      await announce(deps, saved, false);
-      await tellActiveVoiceSessions(deps, { orgId, agentId, roomId: saved.id, content: voiceNote });
-    }
+      )
+      .returning();
+    if (!saved) continue;
+    updatedCount += 1;
+    await Promise.all(
+      presentPeople(saved, at).map((p) =>
+        publishUserEvent(deps.pubsub, orgId, p.userId, {
+          type: "live.screen",
+          roomId: saved.id,
+          channelId: saved.channelId,
+          agentId,
+          on,
+        }),
+      ),
+    );
+    await announce(deps, saved, false);
+    await tellActiveVoiceSessions(deps, { orgId, agentId, roomId: saved.id, content: voiceNote });
   }
 
-  if (!input.roomId) {
-    const cutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
-    const sessions = await deps.db
-      .select()
-      .from(liveVoiceSessions)
+  for (const session of sessions) {
+    if (!session.userId || !session.channelId) continue;
+    const key = optOutKey(session.id, agentId);
+    if (source === "auto" && on && screenAutoOptOut.has(key)) continue;
+    if (source === "person" && !on) screenAutoOptOut.add(key);
+    else if (source !== "auto" && on) screenAutoOptOut.delete(key);
+    if (Boolean(session.screenOn) === on) continue;
+    const [saved] = await deps.db
+      .update(liveVoiceSessions)
+      .set({ screenOn: on })
       .where(
         and(
-          eq(liveVoiceSessions.orgId, orgId),
-          eq(liveVoiceSessions.kind, "agent"),
-          eq(liveVoiceSessions.agentId, agentId),
+          eq(liveVoiceSessions.id, session.id),
           isNull(liveVoiceSessions.endedAt),
-          gte(liveVoiceSessions.startedAt, cutoff),
-          ...(input.sessionId ? [eq(liveVoiceSessions.id, input.sessionId)] : []),
-          ...(input.channelId ? [eq(liveVoiceSessions.channelId, input.channelId)] : []),
+          eq(liveVoiceSessions.screenOn, !on),
         ),
-      );
-    for (const session of sessions) {
-      if (!session.userId || !session.channelId) continue;
-      const key = optOutKey(session.id, agentId);
-      if (source === "auto" && on && screenAutoOptOut.has(key)) continue;
-      if (source === "person" && !on) screenAutoOptOut.add(key);
-      else if (source !== "auto" && on) screenAutoOptOut.delete(key);
-      if (Boolean(session.screenOn) === on) continue;
-      const [saved] = await deps.db
-        .update(liveVoiceSessions)
-        .set({ screenOn: on })
-        .where(and(eq(liveVoiceSessions.id, session.id), isNull(liveVoiceSessions.endedAt)))
-        .returning();
-      if (!saved) continue;
-      updatedCount += 1;
-      await publishUserEvent(deps.pubsub, orgId, session.userId, {
-        type: "live.screen",
-        sessionId: saved.id,
-        channelId: session.channelId,
-        agentId,
-        on,
-      });
-      await tellActiveVoiceSessions(deps, { orgId, agentId, sessionId: saved.id, content: voiceNote });
-    }
+      )
+      .returning();
+    if (!saved) continue;
+    updatedCount += 1;
+    await publishUserEvent(deps.pubsub, orgId, session.userId, {
+      type: "live.screen",
+      sessionId: saved.id,
+      channelId: session.channelId,
+      agentId,
+      on,
+    });
+    await tellActiveVoiceSessions(deps, { orgId, agentId, sessionId: saved.id, content: voiceNote });
   }
 
   return { updated: updatedCount };
+}
+
+// A delayed clear must still match after the row lock is granted. Another call participant
+// can replace the file or take over the same file between the read and the write.
+function sameRoomStage(room: Room) {
+  return and(
+    sql`${liveVoiceRooms.stageAgentId} is not distinct from ${room.stageAgentId}`,
+    sql`${liveVoiceRooms.stageFileId} is not distinct from ${room.stageFileId}`,
+  );
 }
 
 /**
@@ -2357,21 +2486,25 @@ export async function setLiveCallScreen(
  */
 export async function setLiveCallStage(
   deps: LiveVoiceDeps,
-  input: {
-    orgId: string;
-    agentId: string;
+  input: CallTarget & {
     work: { fileId: string; kind: LiveKind } | null;
-    roomId?: string;
-    sessionId?: string;
-    channelId?: string;
     /** When clearing, clear only if the stage currently shows this exact file id (used by linger expiry). */
     onlyFileId?: string;
   },
 ): Promise<{ updated: number }> {
   const { orgId, agentId, work, onlyFileId } = input;
-  if (work || !onlyFileId) cancelStageLinger(orgId, agentId);
+  if (work) {
+    const key = lingerKey(orgId, agentId, work.fileId);
+    cancelStageLinger(key);
+    // Once an expiry is writing, canceling its timer is too late. Re-read after that write
+    // so reopening the same file cannot look like an unchanged stage and be skipped.
+    const expiry = expiringStages.get(key);
+    if (expiry) await expiry;
+  }
   const at = now(deps);
   const fullWork: LiveCallStageWork | null = work ? { agentId, fileId: work.fileId, kind: work.kind } : null;
+  const { rooms, sessions } = await callsForAgent(deps, input, at);
+  if (!rooms.length && !sessions.length) return { updated: 0 };
   let updatedCount = 0;
 
   let voiceNote = "The live file is no longer on the call's stage.";
@@ -2386,93 +2519,72 @@ export async function setLiveCallStage(
     voiceNote = `Now shown live on the call's stage: ${kindWord}${title ? ` "${title}"` : ""}. Participants can follow your cursor there.`;
   }
 
-  if (!input.sessionId) {
-    const rooms = await deps.db
-      .select()
-      .from(liveVoiceRooms)
+  for (const room of rooms) {
+    if (!work) {
+      if (room.stageAgentId !== agentId) continue;
+      if (onlyFileId && room.stageFileId !== onlyFileId) continue;
+    } else if (room.stageAgentId === agentId && room.stageFileId === work.fileId && room.stageKind === work.kind) {
+      continue;
+    }
+    const [saved] = await deps.db
+      .update(liveVoiceRooms)
+      .set(
+        work
+          ? { stageAgentId: agentId, stageFileId: work.fileId, stageKind: work.kind }
+          : { stageAgentId: null, stageFileId: null, stageKind: null },
+      )
       .where(
         and(
-          eq(liveVoiceRooms.orgId, orgId),
+          eq(liveVoiceRooms.id, room.id),
           eq(liveVoiceRooms.status, "live"),
-          ...(input.roomId ? [eq(liveVoiceRooms.id, input.roomId)] : []),
-          ...(input.channelId ? [eq(liveVoiceRooms.channelId, input.channelId)] : []),
+          work ? sql`${liveVoiceRooms.agentIds} ? ${agentId}` : sameRoomStage(room),
         ),
-      );
-    for (const room of rooms) {
-      if (!room.agentIds.includes(agentId)) continue;
-      const present = presentPeople(room, at);
-      if (!present.length) continue;
-      if (!work) {
-        if (room.stageAgentId !== agentId) continue;
-        if (onlyFileId && room.stageFileId !== onlyFileId) continue;
-      } else if (room.stageAgentId === agentId && room.stageFileId === work.fileId && room.stageKind === work.kind) {
-        continue;
-      }
-      const [saved] = await deps.db
-        .update(liveVoiceRooms)
-        .set(
-          work
-            ? { stageAgentId: agentId, stageFileId: work.fileId, stageKind: work.kind }
-            : { stageAgentId: null, stageFileId: null, stageKind: null },
-        )
-        .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
-        .returning();
-      if (!saved) continue;
-      updatedCount += 1;
-      await Promise.all(
-        present.map((p) =>
-          publishUserEvent(deps.pubsub, orgId, p.userId, {
-            type: "live.stage",
-            roomId: saved.id,
-            channelId: saved.channelId,
-            work: fullWork,
-          }),
-        ),
-      );
-      await announce(deps, saved, false);
-      await tellActiveVoiceSessions(deps, { orgId, agentId, roomId: saved.id, content: voiceNote });
-    }
+      )
+      .returning();
+    if (!saved) continue;
+    updatedCount += 1;
+    await Promise.all(
+      presentPeople(saved, at).map((p) =>
+        publishUserEvent(deps.pubsub, orgId, p.userId, {
+          type: "live.stage",
+          roomId: saved.id,
+          channelId: saved.channelId,
+          work: fullWork,
+        }),
+      ),
+    );
+    await announce(deps, saved, false);
+    await tellActiveVoiceSessions(deps, { orgId, agentId, roomId: saved.id, content: voiceNote });
   }
 
-  if (!input.roomId) {
-    const cutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
-    const sessions = await deps.db
-      .select()
-      .from(liveVoiceSessions)
+  for (const session of sessions) {
+    if (!session.userId || !session.channelId) continue;
+    if (!work) {
+      if (!session.stageFileId) continue;
+      if (onlyFileId && session.stageFileId !== onlyFileId) continue;
+    } else if (session.stageFileId === work.fileId && session.stageKind === work.kind) {
+      continue;
+    }
+    const [saved] = await deps.db
+      .update(liveVoiceSessions)
+      .set(work ? { stageFileId: work.fileId, stageKind: work.kind } : { stageFileId: null, stageKind: null })
       .where(
         and(
-          eq(liveVoiceSessions.orgId, orgId),
-          eq(liveVoiceSessions.kind, "agent"),
-          eq(liveVoiceSessions.agentId, agentId),
+          eq(liveVoiceSessions.id, session.id),
           isNull(liveVoiceSessions.endedAt),
-          gte(liveVoiceSessions.startedAt, cutoff),
-          ...(input.sessionId ? [eq(liveVoiceSessions.id, input.sessionId)] : []),
-          ...(input.channelId ? [eq(liveVoiceSessions.channelId, input.channelId)] : []),
+          work ? undefined : sql`${liveVoiceSessions.stageFileId} = ${session.stageFileId}`,
         ),
-      );
-    for (const session of sessions) {
-      if (!session.userId || !session.channelId) continue;
-      if (!work) {
-        if (!session.stageFileId) continue;
-        if (onlyFileId && session.stageFileId !== onlyFileId) continue;
-      } else if (session.stageFileId === work.fileId && session.stageKind === work.kind) {
-        continue;
-      }
-      const [saved] = await deps.db
-        .update(liveVoiceSessions)
-        .set(work ? { stageFileId: work.fileId, stageKind: work.kind } : { stageFileId: null, stageKind: null })
-        .where(and(eq(liveVoiceSessions.id, session.id), isNull(liveVoiceSessions.endedAt)))
-        .returning();
-      if (!saved) continue;
-      updatedCount += 1;
-      await publishUserEvent(deps.pubsub, orgId, session.userId, {
-        type: "live.stage",
-        sessionId: saved.id,
-        channelId: session.channelId,
-        work: fullWork,
-      });
-      await tellActiveVoiceSessions(deps, { orgId, agentId, sessionId: saved.id, content: voiceNote });
-    }
+      )
+      .returning();
+    if (!saved) continue;
+    updatedCount += 1;
+    await publishUserEvent(deps.pubsub, orgId, session.userId, {
+      type: "live.stage",
+      sessionId: saved.id,
+      channelId: session.channelId,
+      work: fullWork,
+    });
+    await tellActiveVoiceSessions(deps, { orgId, agentId, sessionId: saved.id, content: voiceNote });
   }
 
   return { updated: updatedCount };
@@ -2488,24 +2600,27 @@ export async function liveCallStageChanged(
   input: { orgId: string; agentId: string; fileId: string; kind: LiveKind; present: boolean },
 ): Promise<void> {
   const { orgId, agentId, fileId, kind, present } = input;
-  const key = lingerKey(orgId, agentId);
+  const key = lingerKey(orgId, agentId, fileId);
+  cancelStageLinger(key);
   if (present) {
-    cancelStageLinger(orgId, agentId);
-    const calls = await activeCallsForAgent(deps, orgId, agentId);
-    if (!calls.length) return;
     await setLiveCallStage(deps, { orgId, agentId, work: { fileId, kind } });
     return;
   }
-  cancelStageLinger(orgId, agentId);
   const lingerMs = deps.stageLingerMs ?? LIVE_CALL_STAGE_LINGER_MS;
   const timer = unref(
     setTimeout(() => {
-      if (stageLingers.get(key)?.fileId !== fileId) return;
+      if (stageLingers.get(key) !== timer) return;
       stageLingers.delete(key);
-      void setLiveCallStage(deps, { orgId, agentId, work: null, onlyFileId: fileId }).catch(() => {});
+      const expiry = (expiringStages.get(key) ?? Promise.resolve())
+        .then(() => setLiveCallStage(deps, { orgId, agentId, work: null, onlyFileId: fileId }))
+        .catch(() => undefined)
+        .finally(() => {
+          if (expiringStages.get(key) === expiry) expiringStages.delete(key);
+        });
+      expiringStages.set(key, expiry);
     }, lingerMs),
   );
-  stageLingers.set(key, { fileId, timer });
+  stageLingers.set(key, timer);
 }
 
 /**
@@ -2569,13 +2684,12 @@ export async function clearRoomStage(
   const room = await requireInRoom(deps, userId, orgId, roomId);
   if (!room.stageAgentId && !room.stageFileId) return roomView(room, now(deps));
   const stageAgentId = room.stageAgentId;
-  if (stageAgentId) cancelStageLinger(orgId, stageAgentId);
   const [saved] = await deps.db
     .update(liveVoiceRooms)
     .set({ stageAgentId: null, stageFileId: null, stageKind: null })
-    .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
+    .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live"), sameRoomStage(room)))
     .returning();
-  if (!saved) throw new NotFoundError("This call has ended", "live_room.ended");
+  if (!saved) return roomView(await requireInRoom(deps, userId, orgId, room.id), now(deps));
   const present = presentPeople(saved, now(deps));
   await Promise.all(
     present.map((p) =>
@@ -2644,7 +2758,14 @@ export async function clearAgentSessionStage(
       ),
     );
   if (!row?.agentId) throw new NotFoundError("Session not found");
-  await setLiveCallStage(deps, { orgId, agentId: row.agentId, work: null, sessionId: row.id });
+  if (!row.stageFileId) return;
+  await setLiveCallStage(deps, {
+    orgId,
+    agentId: row.agentId,
+    work: null,
+    sessionId: row.id,
+    onlyFileId: row.stageFileId,
+  });
 }
 
 /** Marks a person in (`join`) or alive; returns the room as it is after. */
@@ -2784,11 +2905,14 @@ export async function leaveLiveRoom(deps: LiveVoiceDeps, userId: string, orgId: 
   if (tidy.room.status === "live") await announce(deps, tidy.room, true);
 }
 
-export async function requireInRoom(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
-  const room = await liveRoom(deps, orgId, roomId);
-  if (!presentPeople(room, now(deps)).some((p) => p.userId === userId))
+function requirePresent(room: Room, userId: string, at: Date) {
+  if (!presentPeople(room, at).some((p) => p.userId === userId))
     throw new ForbiddenError("You're not in this call", "live_room.not_in");
   return room;
+}
+
+export async function requireInRoom(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
+  return requirePresent(await liveRoom(deps, orgId, roomId), userId, now(deps));
 }
 
 /** WebRTC's offers, answers and candidates between two people in the room, passed on as they are. */
@@ -2916,13 +3040,7 @@ export async function setLiveFloor(
  * When the small model is asked who speaks: after a person spoke to nobody by name (`person`), after an agent finished
  * (`after`: does a colleague build on it?), or while an agent talks (`during`: does a colleague jump in now?).
  */
-export interface LiveSpeakerAsk {
-  moment?: "person" | "after" | "during";
-  /** The agent talking now and its words so far (`during`), or the one that just finished (`after`). */
-  speaking?: { agentId: string; text?: string } | null;
-  /** Agents that may not take the word now (the room's limits, kept by the host's app). */
-  skip?: string[];
-}
+export type LiveSpeakerAsk = AppApi.LiveSpeakerAsk;
 
 /**
  * Who speaks next, and when: a judgment, so the workspace's small model makes it. After a person: with several people
@@ -3034,7 +3152,6 @@ export async function endRoom(
   if (!room) return null;
   for (const agentId of room.agentIds) {
     screenAutoOptOut.delete(optOutKey(room.id, agentId));
-    cancelStageLinger(orgId, agentId);
   }
   await announce(deps, room, true);
   const author = userId ?? room.hostUserId ?? room.people.at(-1)?.userId ?? null;
@@ -3140,8 +3257,21 @@ interface AgentBrain {
 type LiveServerEvent = {
   type?: string;
   delta?: string;
+  /** `session.input_transcript.final`: the person's whole turn, once its transcription is final. */
+  transcript?: string;
   delegation?: { id?: string; target?: string; request?: string };
 };
+
+// Speech may transcribe "abre o" as "abriu o". This is only a suggestion
+// for the native confirmation dialog. Never feed it to a tool or a local launcher.
+function spokenDestinationForReview(utterance: string) {
+  if (requestedMacDestination(utterance)) return utterance;
+  const match =
+    /^(?:(?:doug|dog|dad)[, ]+)?(?:abriu|abreu|abrau|abre|abra)[, ]+(?:(?:pra|para) mim )?(?:no |um |o )?(?:site do )?(you ?tube|google)(?:,? por favor)?[.!]?$/iu.exec(
+      utterance.trim(),
+    );
+  return match ? `Abra ${match[1]}` : undefined;
+}
 
 /**
  * The agent behind its voice (ADR doug-0006, live voice call): when GPT-Live delegates, what the person said
@@ -3149,7 +3279,32 @@ type LiveServerEvent = {
  * agent works on it like any other, with its tools, and the chat shows it. Its answer goes back to the voice to be
  * told. All of it on the server's sideband: the app only carries the audio.
  */
-function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, send: (event: object) => void) {
+export function agentCall(
+  deps: LiveVoiceDeps,
+  sessionId: string,
+  brain: AgentBrain,
+  send: (event: LiveDialectCommand, noteRole?: "user") => void,
+  house?: {
+    pointer?: boolean;
+    desktopSubmitted: (id: string, replaced?: boolean) => void;
+    localAnswer?: (answer: string) => void;
+    clarifyCommand: () => void;
+    reviewSite?: (text: string, app: string) => void;
+  },
+) {
+  let screen: ScreenRef | null | undefined;
+  let focus: string | undefined;
+  let selectionRevision = 0;
+  let speechRevision = 0;
+  let macControlEnabled = false;
+  let controlMachineId: string | undefined;
+  let localTurn = 0;
+  const controlMeta = () => ({ personalControl: true, ...(controlMachineId ? { controlMachineId } : {}) });
+  let macControlTurn = -1;
+  // A launch or a task spanning windows makes the initial pin stale.
+  // Never send a subsequent "click it" to that old app.
+  let changedWindow = false;
+  let spokenTrigger: string | undefined;
   // What the person said since the last ask, a piece per turn of theirs (`askOf` takes the latest).
   let heard: string[] = [];
   let saidSince = "";
@@ -3169,17 +3324,167 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
   const replyMs: number[] = [];
   const delegations: { ask: number; answer: number }[] = [];
   let waitingReply = false;
+  let speechTurn = 0;
+  let replacement: { turn: number; app: string } | undefined;
+  let transcribedTurn = -1;
+  const transcriptWaiters = new Set<() => void>();
+  // A turn whose words already went to the agent (by its delegation or ahead of it): never posted twice.
+  let claimedTurn = -1;
+  let vetoedTurn = -1;
+  // An unequivocal point sent on the final transcript, before the voice's response ended; its delegation only acks it.
+  let anticipated: { turn: number; posted: Promise<void> } | undefined;
+
+  const postDesktop = async (ask: string, app: string | undefined, turn: number) => {
+    if (!deps.postMessage) return;
+    // A worker can consume the committed run while chat delivery is still
+    // pending. Register once, even if the ready event consumes it before return.
+    let bound = false;
+    const bind = (id: string) => {
+      if (bound) return;
+      bound = true;
+      if (
+        turn === speechTurn &&
+        speechRevision === selectionRevision &&
+        vetoedTurn !== turn &&
+        replacement?.turn !== turn
+      )
+        spokenTrigger = id;
+    };
+    const posted = await deps.postMessage(
+      brain.userId,
+      brain.orgId,
+      brain.channelId,
+      askThatFits(ask),
+      {
+        via: "call",
+        liveSessionId: sessionId,
+        desktopUtterance: true,
+        ...(app ? { desktopFocus: app } : {}),
+      },
+      undefined,
+      app ? bind : undefined,
+    );
+    // Adapters without a commit hook can only bind on return.
+    if (app) bind(posted.id);
+    deps.wakeWorkers?.();
+  };
+
+  /**
+   * A local navigation command or an unequivocal point on the pinned app goes now, without
+   * waiting for the voice's `response.done`. Same message, meta and review as through the delegation. Other clicks, anything
+   * corrected or conditional, a changed pin and a turn already handed over keep the usual way.
+   */
+  const anticipate = (transcript: string, local = false) => {
+    const turn = speechTurn;
+    const app = focus;
+    const ask = local ? transcript : heard.at(-1)?.trim();
+    if (
+      !house?.pointer ||
+      screen ||
+      turn <= 0 ||
+      (local ? transcribedTurn === turn : transcribedTurn !== turn) ||
+      speechRevision !== selectionRevision ||
+      replacement?.turn === turn ||
+      claimedTurn === turn ||
+      vetoedTurn === turn ||
+      !ask ||
+      ask !== transcript ||
+      !watching.get(sessionId)?.setScreen
+    )
+      return;
+    const review = !local && macControlTurn === turn && spokenDestinationForReview(ask);
+    if (review && house.reviewSite) {
+      // The final transcript owns this turn even if a tool call is already waiting for it.
+      claimedTurn = turn;
+      anticipated = { turn, posted: Promise.resolve() };
+      if (macControlEnabled) {
+        changedWindow = true;
+        house.reviewSite(review, app ?? MAC_DESKTOP);
+      }
+      return true;
+    }
+    if (macControlTurn === turn && (changedWindow || !macControlEnabled)) return;
+    if (!app || !deps.postMessage || !(local ? localDesktopCommand(ask, app) : anticipatedDesktopPoint(ask, app)))
+      return;
+    claimedTurn = turn;
+    const posted = postDesktop(ask, app, turn);
+    anticipated = { turn, posted };
+    // A provider tool call can precede both transcripts. A local point already
+    // owns this turn, so the only outstanding work is to confirm its post.
+    if (local) for (const ready of transcriptWaiters) ready();
+    lastActivity = Date.now();
+    posted.catch(() => deps.log?.warn("live voice: early desktop command failed", { sessionId }));
+    return true;
+  };
+
+  const hear = (delta: string) => {
+    if (
+      house?.pointer &&
+      focus &&
+      !screen &&
+      speechTurn > 0 &&
+      transcribedTurn !== speechTurn &&
+      speechRevision === selectionRevision &&
+      replacement?.turn !== speechTurn &&
+      ambiguousDesktopAction(delta) &&
+      !declinedDesktopAction(delta)
+    )
+      house.clarifyCommand();
+    // A turn of its own after the voice really answered (a short "uhum" while they talk is not an answer).
+    const last = heard.at(-1);
+    if (last === undefined || house || (saidSince.trim() && (/[.?!…]\s*$/.test(last) || saidSince.trim().length >= 20)))
+      heard = [...heard, delta].slice(-MAX_HEARD_TURNS);
+    else heard[heard.length - 1] = last + delta;
+    saidSince = "";
+    add("person", delta);
+    lastActivity = Date.now();
+    lastHeardAt = Date.now();
+    transcribedTurn = speechTurn;
+    for (const ready of transcriptWaiters) ready();
+    waitingReply = true;
+  };
 
   const askAgent = async (delegationId: string, request: string) => {
     const began = Date.now();
-    // GPT-Live's last words of the ask arrive just after the delegation: until they stop coming, 0.7 s at most. The
-    // house voice says itself what was asked: nothing to wait for.
-    if (!request)
+    const pinned = screen;
+    const requireTranscript = pinned !== undefined || house?.pointer === true;
+    const turn = speechTurn;
+    if (house) {
+      if ((!request || requireTranscript) && transcribedTurn !== turn && anticipated?.turn !== turn) {
+        await new Promise<void>((resolve) => {
+          const ready = () => {
+            clearTimeout(timeout);
+            transcriptWaiters.delete(ready);
+            resolve();
+          };
+          const timeout = setTimeout(ready, 1200);
+          transcriptWaiters.add(ready);
+        });
+      }
+      if (!watching.has(sessionId)) return;
+      if (turn !== speechTurn) {
+        if (house.pointer) house.desktopSubmitted(delegationId, true);
+        return;
+      }
+    } else if (!request || (requireTranscript && !heard.length))
       while (Date.now() - began < ASK_WAIT_MS && Date.now() - Math.max(lastHeardAt, began) < ASK_QUIET_MS)
         await new Promise((done) => setTimeout(done, 50));
-    const ask = askOf(heard) || request;
+    if (requireTranscript && !watching.get(sessionId)?.setScreen) return;
+    if (house?.pointer && anticipated?.turn === turn) {
+      // Already sent on the final transcript: the delegation only reports it, whichever came first.
+      const { posted } = anticipated;
+      heard = [];
+      saidSince = "";
+      await posted;
+      house.desktopSubmitted(delegationId);
+      return;
+    }
+    const current = !house || transcribedTurn === turn;
+    const spoken = house?.pointer ? heard.at(-1)?.trim() : askOf(heard);
+    const ask = (current ? spoken : "") || (requireTranscript ? "" : request);
     heard = [];
     saidSince = "";
+    if (house?.pointer) claimedTurn = turn;
     if (!ask) {
       send({
         type: "session.instructions.append",
@@ -3189,11 +3494,55 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
       return;
     }
     if (!deps.postMessage) return;
+    // A site command without a matching final (missing item ID, mute or changed pin)
+    // cannot open locally, and must not silently run in the chat browser either.
+    if (
+      house?.pointer &&
+      macControlTurn === turn &&
+      (!macControlEnabled || speechRevision !== selectionRevision || spokenDestinationForReview(ask))
+    ) {
+      house.desktopSubmitted(delegationId, true);
+      return;
+    }
+    if (house?.pointer && replacement?.turn === turn && spokenDesktopCommand(ask, replacement.app)) {
+      house.desktopSubmitted(delegationId, true);
+      return;
+    }
+    const declined = house?.pointer && (vetoedTurn === turn || declinedDesktopAction(ask));
+    if (declined || (house?.pointer && ambiguousDesktopAction(ask))) {
+      send({
+        type: "session.instructions.append",
+        delegation_id: delegationId,
+        content: declined
+          ? "The person declined this action. Nothing was requested. Acknowledge briefly without calling a tool."
+          : "The transcript conflicts about clicking. Nothing was requested. Ask for a new instruction naming the button and one action, point or click. Do not call a tool now.",
+      });
+      return;
+    }
     const since = new Date(Date.now() - 1000);
+    const app = focus;
+    const desktopUtterance =
+      house?.pointer &&
+      current &&
+      spoken === ask &&
+      !(macControlTurn === turn && changedWindow) &&
+      speechRevision === selectionRevision &&
+      !screen &&
+      spokenDesktopCommand(ask, app);
+    if (desktopUtterance && house) {
+      await postDesktop(ask, app, turn);
+      house.desktopSubmitted(delegationId);
+      return;
+    }
+    const personal = house?.pointer && macControlTurn === turn && macControlEnabled;
+    if (personal) changedWindow = true;
     const posted = await deps.postMessage(brain.userId, brain.orgId, brain.channelId, askThatFits(ask), {
       via: "call",
       liveSessionId: sessionId,
+      ...(personal ? controlMeta() : {}),
+      ...(pinned && pinned === screen ? { screen: pinned } : {}),
     });
+    deps.wakeWorkers?.();
     const asked = Date.now();
     const answer = await agentAnswer(deps, brain, posted.id, since, () =>
       send({ type: "session.thinking.append", delegation_id: delegationId, content: "Still working on it." }),
@@ -3208,7 +3557,104 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
     });
   };
 
+  const commands = new Map<string, { app: string; text: string; posted: Promise<void> }>();
   return {
+    async command(requestId: string, app: string, text: string, localSpeech = false) {
+      const personal = !!house?.pointer && macControlEnabled && app === (focus ?? MAC_DESKTOP);
+      if (!deps.postMessage || (!personal && (!focus || focus !== app)) || screen)
+        throw new ConflictError("Pin the application first");
+      const previous = commands.get(requestId);
+      if (previous) {
+        if (previous.app !== app || previous.text !== text) throw new ConflictError("Command already submitted");
+        return previous.posted;
+      }
+      if (commands.size >= 256) throw new ConflictError("Call command limit reached");
+      const action = focus && !(personal && changedWindow) ? spokenDesktopCommand(text, app) : null;
+      const task = personal && (!action || action.app !== app);
+      if (
+        !text.trim() ||
+        text.length > (personal && localSpeech ? 2000 : 200) ||
+        (personal && requestedMacDestination(text)) ||
+        (!task && (!action || action.app !== app)) ||
+        declinedDesktopAction(text) ||
+        ambiguousDesktopAction(text)
+      )
+        throw new ValidationError("Give one clear point or click command.", "live_voice.invalid_command");
+      if (house?.pointer && speechTurn > 0) {
+        replacement = { turn: speechTurn, app };
+        spokenTrigger = undefined;
+      }
+      if (task) changedWindow = true;
+      const revision = ++localTurn;
+      const requestedAt = new Date(Date.now() - 1000);
+      const posted = deps
+        .postMessage(brain.userId, brain.orgId, brain.channelId, text, {
+          via: "call",
+          liveSessionId: sessionId,
+          ...(task ? controlMeta() : { desktopUtterance: true, desktopRequestId: requestId, desktopFocus: app }),
+        })
+        .then(({ id }) => {
+          deps.wakeWorkers?.();
+          if (task && localSpeech) {
+            add("person", text);
+            if (/[?？]$/u.test(text))
+              void agentAnswer(deps, brain, id, requestedAt, () => {})
+                .then((answer) => {
+                  if (answer && watching.has(sessionId) && macControlEnabled && revision === localTurn)
+                    house?.localAnswer?.(spokenDelegationReply(answer));
+                })
+                .catch(() => {});
+          }
+        });
+      commands.set(requestId, { app, text, posted });
+      lastActivity = Date.now();
+      return posted;
+    },
+    localPoint(text: string) {
+      if (declinedDesktopAction(text) || ambiguousDesktopAction(text)) {
+        // A provider that missed the negation cannot turn it back into an affirmative command.
+        vetoedTurn = speechTurn;
+        return;
+      }
+      if (!anticipate(text, true)) return;
+      const turn = speechTurn;
+      return () => {
+        if (speechTurn !== turn || speechRevision !== selectionRevision) return false;
+        vetoedTurn = turn;
+        spokenTrigger = undefined;
+        return true;
+      };
+    },
+    spokenTarget(trigger: string) {
+      if (!trigger || trigger !== spokenTrigger) return;
+      spokenTrigger = undefined;
+      return focus;
+    },
+    acceptsLocalMac() {
+      return !!house?.pointer && macControlEnabled && !focus && !screen;
+    },
+    enableMacControl(app: unknown, machineId?: unknown) {
+      localTurn++;
+      const next = typeof machineId === "string" && UUID_RE.test(machineId) ? machineId : undefined;
+      if (macControlEnabled && controlMachineId !== next) selectionRevision++;
+      controlMachineId = next;
+      macControlEnabled = !screen && (focus ? app === focus : app === MAC_DESKTOP);
+    },
+    setScreen(next: ScreenRef | null, focusApp?: string) {
+      macControlEnabled = false;
+      changedWindow = false;
+      spokenTrigger = undefined;
+      if (!next && !screen && !focusApp && !focus) return;
+      const note = focusApp ? voiceScreenNote({ app: focusApp }) : voiceScreenNote(next);
+      send({ type: "session.thinking.append", delegation_id: null, content: note }, "user");
+      selectionRevision++;
+      focus = focusApp;
+      screen = next;
+    },
+    localActivity: () => {
+      localTurn++;
+      lastActivity = Date.now();
+    },
     idleFor: () => Date.now() - lastActivity,
     lines: () => said.map((l) => ({ ...l, text: l.text.trim() })).filter((l) => l.text),
     /** Nobody spoke yet: GPT-Live may wait for a sound before its first words. */
@@ -3226,17 +3672,21 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
     /** The call's steps, in numbers: the person's last word to the voice's first, and each delegation's. */
     timings: () => ({ replyMs: [...replyMs], delegations: [...delegations] }),
     event(e: LiveServerEvent) {
-      if (e.type === "session.input_transcript.delta" && e.delta) {
-        // A turn of its own after the voice really answered (a short "uhum" while they talk is not an answer).
-        const last = heard.at(-1);
-        if (last === undefined || (saidSince.trim() && (/[.?!…]\s*$/.test(last) || saidSince.trim().length >= 20)))
-          heard = [...heard, e.delta].slice(-MAX_HEARD_TURNS);
-        else heard[heard.length - 1] = last + e.delta;
-        saidSince = "";
-        add("person", e.delta);
-        lastActivity = Date.now();
-        lastHeardAt = Date.now();
-        waitingReply = true;
+      if (house && e.type === "session.speech.started") {
+        spokenTrigger = undefined;
+        speechTurn++;
+        if (macControlEnabled) macControlTurn = speechTurn;
+        speechRevision = selectionRevision;
+        for (const ready of transcriptWaiters) ready();
+      }
+      if (e.type === "session.input_transcript.delta" && e.delta) hear(e.delta);
+      if (e.type === "session.input_transcript.final" && house) {
+        const transcript = e.transcript?.trim();
+        if (transcript) {
+          // The final alone also counts as the turn's words, when no delta of this turn came before it.
+          if (transcribedTurn !== speechTurn) hear(`${transcript} `);
+          anticipate(transcript);
+        }
       }
       if (e.type === "session.output_transcript.delta") {
         if (e.delta) {
@@ -3284,14 +3734,27 @@ export function askOf(turns: string[]): string {
   return last.length < 24 && said.length > 1 ? `${said.at(-2)} ${last}` : last;
 }
 
+// Audio already forwarded when a speech-start arrives, measured from the provider's
+// reported onset. This includes its detection window and is not network RTT.
+type PointerTimings = {
+  starts: number;
+  clockedStarts: number;
+  lastStartLagMs: number;
+  maxStartLagMs: number;
+  localPoints: number;
+  replayedStarts: number;
+};
+
 /** A call's speed, in numbers only, for the server's log (never what was said). */
 function logTimings(
   deps: LiveVoiceDeps,
   sessionId: string,
   engine: LiveVoiceEngine,
   t: { replyMs: number[]; delegations: { ask: number; answer: number }[] },
+  pointer?: PointerTimings,
 ) {
-  if (t.replyMs.length || t.delegations.length) deps.log?.info("live voice: call timings", { sessionId, engine, ...t });
+  if (t.replyMs.length || t.delegations.length || pointer?.starts)
+    deps.log?.info("live voice: call timings", { sessionId, engine, ...t, ...(pointer ? { pointer } : {}) });
 }
 
 interface CallLine {
@@ -3695,6 +4158,62 @@ export interface RelayClient {
   close(): void;
 }
 
+function watchPointCards(
+  deps: LiveVoiceDeps,
+  brain: AgentBrain | null,
+  client: RelayClient,
+  watch: Watch,
+  sessionId: string,
+) {
+  if (!brain || !deps.pubsub) return;
+  const stopCommands = deps.pubsub.subscribe(desktopCommandTopic(sessionId), (event) => {
+    if (
+      !watch.setScreen ||
+      (event.type !== "desktop.unavailable" && event.type !== "desktop.ready") ||
+      event.owner !== brain.userId ||
+      event.channelId !== brain.channelId ||
+      event.agentId !== brain.agentId
+    )
+      return;
+    if (event.type === "desktop.ready") {
+      if (typeof event.trigger !== "string" || typeof event.approvalId !== "string") return;
+      const app = watch.spokenTarget?.(event.trigger);
+      if (app) {
+        const send = () =>
+          client.text(JSON.stringify({ type: "session.point.ready", app, approvalId: event.approvalId }));
+        if (watch.whenQuiet) watch.whenQuiet(send);
+        else send();
+      }
+      return;
+    }
+    if (typeof event.requestId !== "string" || !/^[a-f0-9-]{36}$/iu.test(event.requestId)) return;
+    client.text(JSON.stringify({ type: "session.command.unavailable", requestId: event.requestId }));
+  });
+  const stopApprovals = deps.pubsub.subscribe(channelTopic(brain.channelId), (event) => {
+    if (
+      !watch.setScreen ||
+      event.channelId !== brain.channelId ||
+      (event.type !== "approval.created" && event.type !== "approval.decided")
+    )
+      return;
+    const approval = event.approval as
+      | { agentId?: string; ownerUserId?: string; tool?: string; params?: { do?: string } }
+      | undefined;
+    if (
+      approval?.agentId !== brain.agentId ||
+      approval.ownerUserId !== brain.userId ||
+      approval.tool !== "apps_act" ||
+      (approval.params?.do !== "point" && approval.params?.do !== "click")
+    )
+      return;
+    client.text(JSON.stringify({ type: "session.point.changed" }));
+  });
+  watch.stopPointUpdates = () => {
+    stopApprovals();
+    stopCommands();
+  };
+}
+
 /**
  * The app opened its relay socket with a ticket: the model's socket opens with the server's key, and the session runs
  * here until either side closes. What the app sends: JSON commands (GPT-Live's dialect) and its microphone as binary
@@ -3728,28 +4247,281 @@ export function openHouseRelay(
   watching.set(id, watch);
 
   // The model's socket opened with the session (`warmModel`); one that dropped meanwhile opens again.
+  let requestedNativeReview = false;
   const warm = pending.warm && !pending.warm.closed() ? pending.warm : null;
-  const call = brain ? agentCall(deps, id, brain, (event) => session.command(event as never)) : null;
+  const call = brain
+    ? agentCall(deps, id, brain, (event, role) => session.command(event, role), {
+        pointer: setup.pointer,
+        localAnswer: (answer) => {
+          if (!ended && desktopListening && !session.muted()) session.converse(answer);
+        },
+        reviewSite: (text, app) => {
+          if (ended || session.muted()) return;
+          requestedNativeReview = true;
+          client.text(JSON.stringify({ type: "session.pointer.site", delta: text, app }));
+        },
+        desktopSubmitted: (callId, replaced) => session.desktopSubmitted(callId, replaced),
+        clarifyCommand: () => {
+          if (!ended) client.text(JSON.stringify({ type: "session.command.ambiguous" }));
+        },
+      })
+    : null;
+  watchPointCards(deps, brain, client, watch, id);
+  // The provider may be several sentences behind the microphone. Only use independent local turns
+  // after it has supplied a sample clock, except for a first pin spanning all audible input.
+  // Replayed starts in handled audio must never arm the desktop again, even for a different control.
+  let pinned: string | undefined;
+  let desktopListening = false;
+  let privateControl = false;
+  let previousLocalTurn = false;
+  const feedback = pointerFeedback(!!setup.language?.startsWith("pt"));
+  let clocked = false;
+  let pristine = true;
+  let firstPin = false;
+  let awaitingFirstStart = false;
+  let listening = false;
+  let delayed = false;
+  let bytes = 0;
+  let handledThrough = -1;
+  const pointer =
+    setup.pointer && call
+      ? { starts: 0, clockedStarts: 0, lastStartLagMs: 0, maxStartLagMs: 0, localPoints: 0, replayedStarts: 0 }
+      : undefined;
+  const audioMs = (pending = 0) => ((bytes - pending) * 500) / HOUSE_VOICE_SAMPLE_RATE;
+  const points =
+    setup.pointer && call && deps.recognizePoint && /^(?:pt|en)(?:[-_]|$)/iu.test(setup.language ?? "")
+      ? pointSpeech(
+          orgId,
+          deps.recognizePoint,
+          (words) => {
+            if (ended || !pinned || session.muted()) return;
+            if (!listening) {
+              if (!clocked && !firstPin) return;
+              const initial = firstPin;
+              firstPin = false;
+              if (declinedDesktopAction(words) || ambiguousDesktopAction(words)) {
+                awaitingFirstStart = initial;
+                handledThrough = audioMs();
+                return;
+              }
+              if (!localDesktopCommand(words, pinned)) return;
+              awaitingFirstStart = initial;
+              // The provider still owns the preceding item. Its final transcript
+              // and tool call cannot belong to this locally opened turn.
+              delayed = true;
+              const start = { type: "session.speech.started" };
+              call.event(start);
+              client.text(JSON.stringify(start));
+            }
+            const revoke = call.localPoint(words);
+            if (!revoke) return;
+            if (pointer) pointer.localPoints++;
+            // A caption for the caller only. It is neither the provider transcript
+            // nor a signal that the desktop may act.
+            client.text(JSON.stringify({ type: "session.point.caption", delta: words }));
+            handledThrough = audioMs();
+            listening = false;
+            return () => {
+              if (!ended && revoke()) client.text(JSON.stringify({ type: "session.point.cancelled" }));
+            };
+          },
+          (words) => !!pinned && localDesktopCommand(words, pinned)?.do === "click",
+        )
+      : undefined;
   const session = houseSession(
     setup,
     {
       upstream: (event) => upstream?.send(JSON.stringify(event)),
-      event: (event: LiveDialectEvent) => {
+      event: (event: LiveDialectEvent, startMs) => {
+        if (event.type === "session.speech.started" && pointer && !desktopListening) previousLocalTurn = false;
+        if ((desktopListening || previousLocalTurn) && event.type === "session.delegation.created") {
+          if (event.delegation) session.desktopSubmitted(event.delegation.id, true);
+          return;
+        }
+        if (event.type === "session.speech.started" && pointer) {
+          const timestamp = typeof startMs === "number" && Number.isFinite(startMs) && startMs >= 0;
+          pointer.starts++;
+          const sentMs = audioMs(buffered?.pcm.byteLength);
+          if (timestamp && startMs <= sentMs) {
+            pointer.clockedStarts++;
+            pointer.lastStartLagMs = Math.round(sentMs - startMs);
+            pointer.maxStartLagMs = Math.max(pointer.maxStartLagMs, pointer.lastStartLagMs);
+          }
+          const initial = firstPin;
+          firstPin = pristine = false;
+          // The first remote start without a timestamp must be treated as the
+          // replay. Only a timestamp can enable further independent turns.
+          const replay = awaitingFirstStart;
+          awaitingFirstStart = false;
+          delayed = handledThrough >= 0 && (timestamp ? startMs < handledThrough : clocked || replay);
+          if (delayed) {
+            if (replay && timestamp) clocked = true;
+            pointer.replayedStarts++;
+            return;
+          }
+          clocked = timestamp;
+          listening = !!pinned && !session.muted();
+          if (listening) points?.start(clocked || initial);
+        }
+        if (delayed && event.type === "session.delegation.created" && event.delegation) {
+          session.desktopSubmitted(event.delegation.id, true);
+          return;
+        }
+        if (call && event.type === "session.started") {
+          watch.setScreen = (screen, app, privateCall) => {
+            privateControl = privateCall === true;
+            points?.reset();
+            listening = false;
+            desktopListening = false;
+            pinned = screen ? undefined : app;
+            firstPin = pristine && !!pinned && !session.muted();
+            pristine = false;
+            call.setScreen(screen, app);
+            if (pinned && !session.muted()) {
+              if (clocked) points?.listen(true);
+              else points?.prime(firstPin);
+            }
+          };
+          watch.spokenTarget = call.spokenTarget;
+          watch.whenQuiet = points?.whenQuiet;
+          watch.command = (...args) => {
+            firstPin = pristine = false;
+            points?.reset();
+            if (clocked && pinned && !session.muted()) points?.listen(true);
+            return call.command(...args);
+          };
+        }
+        // A local turn already stopped playback in the app. Late provider chunks
+        // must not restart that reply or overwrite the new command's caption.
+        if (
+          delayed &&
+          (event.type === "session.input_transcript.delta" || event.type === "session.output_transcript.delta")
+        )
+          return;
         if (!ended) client.text(JSON.stringify(event));
-        call?.event(event);
+        if (event.type === "session.input_transcript.delta") {
+          if (listening) {
+            points?.reset();
+            if (clocked && pinned && !session.muted()) points?.listen();
+          }
+          listening = false;
+        }
+        if (!desktopListening && !previousLocalTurn) call?.event(event);
         if (event.type === "session.closed") finish(event.reason ?? "closed");
       },
+      finalInput(transcript) {
+        if (!ended && !delayed && !desktopListening && !previousLocalTurn)
+          call?.event({ type: "session.input_transcript.final", transcript });
+      },
       audio: (pcm) => {
-        if (!ended) client.binary(pcm);
+        if (!ended && !delayed) client.binary(pcm);
       },
     },
     { begun: Boolean(warm) },
   );
+  // Keep the 20 ms clock for local recognition without doubling the provider's
+  // usual 25 audio messages per second. Bound the wait if a second packet stalls.
+  const halfPacket = (HOUSE_VOICE_SAMPLE_RATE * 2) / 50;
+  let buffered: { pcm: Buffer; timer: ReturnType<typeof setTimeout> } | undefined;
+  function flushAudio(next?: Uint8Array) {
+    if (!buffered) return;
+    const { pcm, timer } = buffered;
+    buffered = undefined;
+    clearTimeout(timer);
+    if (!ended) session.audioIn(next ? Buffer.concat([pcm, next]) : pcm);
+  }
+  function microphone(data: Uint8Array) {
+    if (!points || data.byteLength !== halfPacket) {
+      flushAudio();
+      session.audioIn(data);
+      return;
+    }
+    if (buffered) flushAudio(data);
+    else buffered = { pcm: Buffer.from(data), timer: setTimeout(flushAudio, 35) };
+  }
   // Through DougBot's wallet relay (no key here), the relay bills a call's muted spans as this site does only when it
   // is told of them: the microphone's mute and unmute go to it too, never to the model (docs/adr/doug-0135-doug-wallet.md
   // §8.2).
   const relayed = !house.apiKey;
-  const command = (c: { type?: unknown }) => {
+  const command = (c: { type?: unknown; content?: unknown; machineId?: unknown }) => {
+    flushAudio();
+    if (pointer && c.type === "session.pointer.browser") {
+      call?.enableMacControl(privateControl ? c.content : undefined, c.machineId);
+      return;
+    }
+    if (pointer && c.type === "session.pointer.local") {
+      call?.localActivity();
+      desktopListening =
+        !session.muted() &&
+        ((!!pinned && c.content === pinned) ||
+          // The Mac client offers Apple Dictation using the UI locale. Under English menus
+          // keep bilingual audio on the negotiated Qwen relay instead of taking English-only text.
+          (c.content === MAC_DESKTOP && !/^en(?:-|$)/i.test(setup.language ?? "") && call?.acceptsLocalMac() === true));
+      feedback.quiet();
+      if (desktopListening) previousLocalTurn = true;
+      points?.reset();
+      delayed = listening = firstPin = pristine = false;
+      client.text(JSON.stringify({ type: "session.pointer.local", active: desktopListening }));
+      return;
+    }
+    if (
+      pointer &&
+      desktopListening &&
+      !pinned &&
+      call?.acceptsLocalMac() &&
+      !session.muted() &&
+      typeof c.content === "string"
+    ) {
+      if (c.type === "session.pointer.activity") {
+        call.localActivity();
+        return;
+      }
+      if (c.type === "session.pointer.utterance") {
+        const words = c.content.trim();
+        if (!words || words.length > 2000 || requestedMacDestination(words)) return;
+        call.localActivity();
+        if (declinedDesktopAction(words) || ambiguousDesktopAction(words)) {
+          client.text(JSON.stringify({ type: "session.command.ambiguous" }));
+          return;
+        }
+        // Only the locally transcribed user turn can become a task. The voice
+        // model may chat here, but any tool proposal it sends is discarded.
+        if (
+          /^(?:oi|olá|obrigad[oa]|valeu|tudo bem|bom dia|boa tarde|boa noite|hi|hello|thanks|thank you|good morning)[.!?, ]*$/iu.test(
+            words,
+          )
+        ) {
+          session.converse(words);
+          return;
+        }
+        void call.command(Bun.randomUUIDv7(), MAC_DESKTOP, words, true).catch(() => {
+          if (!ended) client.text(JSON.stringify({ type: "session.command.ambiguous" }));
+        });
+        return;
+      }
+    }
+    if (pointer && desktopListening && pinned && !session.muted() && typeof c.content === "string") {
+      if (c.type === "session.pointer.talk") {
+        call?.localActivity();
+        feedback.quiet();
+        session.converse(c.content.slice(0, 500));
+        return;
+      }
+      if (c.type === "session.pointer.feedback") {
+        call?.localActivity();
+        const line = feedback.result(c.content);
+        if (line) session.converse("", line);
+        return;
+      }
+    }
+    if (c.type === "session.input_audio.mute") {
+      call?.localActivity();
+      desktopListening = false;
+      firstPin = pristine = false;
+      listening = false;
+      points?.reset();
+    }
+    if (c.type === "session.input_audio.unmute" && session.muted() && clocked && pinned) points?.listen(true);
     session.command(c as never);
     const told = relayMuteFrame(relayed, kind, c);
     if (told) upstream?.send(told);
@@ -3776,7 +4548,9 @@ export function openHouseRelay(
   if (call && brain) {
     const startedAt = Date.now();
     watch.onEnd = () => {
-      logTimings(deps, id, "house", call.timings());
+      logTimings(deps, id, "house", call.timings(), pointer);
+      // A control transcript can describe a pending native confirmation, not the outcome.
+      if (requestedNativeReview) return Promise.resolve();
       return postCallSummary(deps, brain, id, call.lines(), startedAt);
     };
     const idle = setInterval(() => {
@@ -3790,6 +4564,8 @@ export function openHouseRelay(
     if (ended) return;
     tick();
     ended = true;
+    flushAudio();
+    points?.reset();
     const seconds = watch.seconds;
     try {
       upstream?.close();
@@ -3844,7 +4620,20 @@ export function openHouseRelay(
         try {
           command(JSON.parse(data));
         } catch {}
-      } else session.audioIn(data);
+      } else {
+        if (desktopListening || !session.started() || session.muted() || session.closed()) return;
+        // A microphone can send silence while the desktop pins its app. Don't
+        // accept a suffix if even one earlier sample exceeded the quiet floor.
+        if (points && pristine) {
+          if (data.byteLength % 2) pristine = false;
+          const pcm = new DataView(data.buffer, data.byteOffset, data.byteLength);
+          for (let i = 0; pristine && i < data.byteLength; i += 2)
+            if (Math.abs(pcm.getInt16(i, true)) > 70) pristine = false;
+        }
+        if (pointer) bytes += data.byteLength;
+        microphone(data);
+        if (pinned) points?.push(data);
+      }
     },
     /** The app's socket closed. */
     close() {
@@ -3877,12 +4666,18 @@ function openGeminiRelay(deps: LiveVoiceDeps, pending: PendingRelay, client: Rel
   const watch: Watch = { socket: null, seconds: 0, timers: [] };
   watching.set(id, watch);
 
-  const call = brain ? agentCall(deps, id, brain, (event) => session.command(event as never)) : null;
+  const call = brain ? agentCall(deps, id, brain, (event) => session.command(event)) : null;
+  watchPointCards(deps, brain, client, watch, id);
   const session = geminiSession(
     { ...setup, model: gemini.model },
     {
       upstream: (message) => upstream?.send(JSON.stringify(message)),
       event: (event: LiveDialectEvent) => {
+        if (call && event.type === "session.started") {
+          watch.setScreen = call.setScreen;
+          watch.spokenTarget = call.spokenTarget;
+          watch.command = call.command;
+        }
         if (!ended) client.text(JSON.stringify(event));
         call?.event(event);
         if (event.type === "session.closed") finish(event.reason ?? "closed");

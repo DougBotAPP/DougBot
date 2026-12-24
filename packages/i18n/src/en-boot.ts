@@ -332,7 +332,7 @@ export const enBoot = {
       wiki: "What the team knows, written for everyone",
       drive: "Files, reports and tables",
       routines: "What agents do on their own, on time",
-      calendar: "Meetings and deadlines",
+      calendar: "Your day: tasks and meetings",
       team: "Who's who: people, agents and their groups",
       taskManager: "What each agent does now, and stop what you need",
       /** In a personal workspace (ADR 0159): one person (maybe a family) and their agents, no team. */
@@ -341,7 +341,7 @@ export const enBoot = {
       threadsPersonal: "Side conversations, and missions",
       issuesPersonal: "Your to-dos and your agents'",
       wikiPersonal: "Notes your agents can read",
-      calendarPersonal: "Your appointments and deadlines",
+      calendarPersonal: "Your day: tasks and appointments",
       teamPersonal: "Your agents, and who else is here",
       taskManagerPersonal: "What your agents do now, and stop what you need",
       /** In a personal workspace's More (ADR 0159), where Início lives. */
@@ -376,6 +376,15 @@ export const enBoot = {
       auto: "When there's something",
       autoHint: "Shows up when something waits for you",
       reset: "Reset to default",
+      /** How the rail of pages looks (RailSetup.tsx): its icons alone, or each with its name under it. */
+      look: "Look",
+      looks: { icons: "Icons only", names: "Icons with names" },
+      /** Which side of the window the rail of pages stands on. */
+      side: "Position",
+      sides: { right: "Right", left: "Left" },
+      /** The person's WhatsApp numbers as parts of the conversations (WhatsAppParts.tsx). */
+      whatsapp: "WhatsApp in conversations",
+      whatsappHint: "Each number you answer gets a section, and its unread conversations count in Unread",
       tools: "Tools",
       toolsTitle: "On top",
       order: "Section order",
@@ -473,7 +482,7 @@ export const enBoot = {
     team: "Team",
     kanban: "Boards",
     taskManager: "Agent activity",
-    calendar: "Calendar",
+    calendar: "Agenda",
     drive: "Drive",
     members: "Members",
     channels: "Groups",
@@ -607,6 +616,14 @@ export const enBoot = {
     working_other: "{{count}} agents working",
   },
   channel: {
+    passage: {
+      title: "Quote a passage",
+      hint: "Tap what you want to quote",
+      selected: "Selected text",
+      quote: "Quote",
+      remove: "Remove quote: {{text}}",
+      removeShort: "Remove quote",
+    },
     /** Channel settings' sections, for who manages it (ADR 0134). */
     settingsNav: {
       label: "Group settings",
@@ -1012,6 +1029,8 @@ export const enBoot = {
     new: "New",
     show: "Show",
     all: "All",
+    /** A WhatsApp number's part of the list: the way to all of its conversations, and out of the list. */
+    whatsapp: { all: "See all WhatsApp conversations", hide: "Hide WhatsApp from conversations" },
     unread: "Unread",
     noUnread: "Nothing unread.",
     pinned: "Pinned",
@@ -1260,7 +1279,7 @@ export const enBoot = {
     tiles: {
       routines: "Routines",
       drive: "Files",
-      calendar: "Calendar",
+      calendar: "Agenda",
       team: "Team",
       driveHint: "everything the team made",
       mediaHint: "images and videos",

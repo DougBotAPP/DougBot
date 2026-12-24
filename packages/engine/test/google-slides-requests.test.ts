@@ -15,7 +15,7 @@ import { addMember, type Fixture, setup } from "./fixtures";
 import { box, composioSlidesMock, connectSlides, DECK_ID, DECK_LINK } from "./google-slides-fixtures";
 import { runContext } from "./mail-fixtures";
 
-/** Google Slides (docs/adr/doug-0220-google-slides-edits.md): the tools, their card, and "Alterações" with "Retirar". */
+/** Google Slides (docs/adr/doug-0234-google-slides-edits.md): the tools, their card, and "Alterações" with "Retirar". */
 
 let f: Fixture;
 afterEach(async () => {

@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 
 /**
- * What a call will change, as the server read it when it asked (docs/adr/doug-0219-google-docs-edits.md): for each
+ * What a call will change, as the server read it when it asked (docs/adr/doug-0233-google-docs-edits.md): for each
  * change the text before and after, the changed words marked and a little of what stands around them. The words are
  * the server's, from the same resolved change it applies: nothing here recomposes them. A picture shows as it goes in,
  * through the approval that is about it. `bare`: a card that already names the document.

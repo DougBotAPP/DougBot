@@ -6,7 +6,7 @@ const ID = "1xLuOK6gYet_tXSHrHRO8fqnsjNessIkq2G-2k4fLVAA";
 
 const G = "https://docs.google.com";
 
-describe("a Google Docs, Sheets or Slides link (doug-0219)", () => {
+describe("a Google Docs, Sheets or Slides link (doug-0233)", () => {
   test("the sheet or slide a link points to; a document's, or none named: null", () => {
     expect(googlePlaceOf(`${G}/spreadsheets/d/${ID}/edit?gid=12#gid=12`)).toBe("gid=12");
     expect(googlePlaceOf(`${G}/presentation/d/${ID}/edit#slide=id.p`)).toBe("slide=id.p");

@@ -2,13 +2,14 @@ import type { AuthConfig, OrgSummary } from "@dougbot/client";
 import { showsAbout } from "@dougbot/client/lib/about";
 import { canOpenGovernance } from "@dougbot/client/lib/governance";
 import { can } from "@dougbot/client/lib/permissions";
-import { personalSettingsShort } from "@dougbot/client/lib/personal-view";
+import { personalSettingsShort, settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
 import { SETTINGS_PARTS, type SettingsParts, settingsEntry } from "@dougbot/client/lib/settings-nav";
 import { portalEmbeddedHere } from "@dougbot/client/lib/sidebar-items";
 import { DEV_SETTINGS, SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { supportContactOf } from "@dougbot/client/lib/support";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import type { IconName } from "@dougbot/ui";
+import type { TFunction } from "i18next";
 
 import {
   isSettingsSection,
@@ -49,6 +50,7 @@ export const SETTINGS_SECTIONS: {
   { id: "account", icon: "person", allowed: () => true },
   // What reaches my devices as a notification here (ADR 0071 §8).
   { id: "notifications", icon: "bell", allowed: () => true },
+  { id: "proactivity", icon: "eye", allowed: () => true },
   // The desktop app for this computer and the phone apps, for everyone: a tab of Your account.
   { id: "download", icon: "download", allowed: () => true },
   // Who approves for me, and whom I approve for (ADR 0139).
@@ -144,4 +146,18 @@ export function settingsNavEntry(
 ): SettingsSection {
   const entry = settingsEntry(current, new Set(open), short, parts);
   return isSettingsSection(entry) ? entry : current;
+}
+
+const isPlaceEntry = (id: string): id is (typeof SIMPLE_SETTINGS)[number] | typeof DEV_SETTINGS =>
+  (SIMPLE_SETTINGS as readonly string[]).includes(id) || id === DEV_SETTINGS;
+
+/**
+ * An entry's name in the list: a team's Workspace, People and Connectors hold more than the section they open on. In
+ * simple mode a team's four entries go by their own names (Account, Team, Connected apps, Usage and plan).
+ */
+export function settingsEntryName(t: TFunction, org: Pick<OrgSummary, "mode">, id: SettingsSection): string {
+  if (isPersonal(org)) return t(settingsSectionNameKey(org, id));
+  if (isPlaceEntry(id)) return t(`places.settings.entry.${id}`);
+  if (id === "general") return t("settings.group.org");
+  return t(settingsSectionNameKey(org, id));
 }

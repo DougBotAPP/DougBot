@@ -29,7 +29,7 @@ import {
 import { NativeError } from "./native/types";
 
 /**
- * "Alterações" of a Google Slides presentation (docs/adr/doug-0220-google-slides-edits.md): the list a Google Doc has
+ * "Alterações" of a Google Slides presentation (docs/adr/doug-0234-google-slides-edits.md): the list a Google Doc has
  * (`google-doc-requests.ts`), of what was asked on it in one conversation and only of what the person sees among its
  * approvals. Every edit of slides has a card, so an edit is of the conversation its card is in.
  */

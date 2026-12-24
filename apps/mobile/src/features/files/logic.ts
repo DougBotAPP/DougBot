@@ -229,9 +229,14 @@ export function safeFileName(name: string, fallback = "file"): string {
   const MAX = 120;
   if (base.length <= MAX) return base;
   const ext = extensionOf(base);
-  if (!ext) return base.slice(0, MAX).trim();
-  const stem = base.slice(0, base.length - ext.length - 1);
-  return `${stem.slice(0, MAX - ext.length - 1).trim()}.${ext}`;
+  // Never half of an emoji at the cut: a lone half makes an address the phone refuses.
+  const cut = (text: string, max: number) =>
+    text
+      .slice(0, max)
+      .replace(/[\uD800-\uDBFF]$/, "")
+      .trim();
+  if (!ext) return cut(base, MAX);
+  return `${cut(base.slice(0, base.length - ext.length - 1), MAX - ext.length - 1)}.${ext}`;
 }
 
 /** The web Drive opened at this file (`filePath`), the address a file's link carries. */

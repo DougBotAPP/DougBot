@@ -81,20 +81,6 @@ export function botDoAgente(a: AgenteParaBot): DougBotOpcoes {
   });
 }
 
-/** The app's legacy agent modes → the avatar kit's states. */
-export type ModoDoAgente = "idle" | "run" | "think" | "rest" | "sleep";
-
-export function estadoDoModo(modo: ModoDoAgente, expressao?: string): EstadoDoKit {
-  if (expressao === "happy" || expressao === "star" || expressao === "heart") return "terminou";
-  if (expressao === "surprised") return "pedindo";
-  // Eyes shut while a password is typed (the sign-in screens): focused eyes, as working.
-  if (expressao === "closed") return "trabalhando";
-  if (modo === "run") return "trabalhando";
-  if (modo === "think") return "pensando";
-  if (modo === "sleep") return "dormindo";
-  return "ok";
-}
-
 /**
  * Renders the avatar kit 0.3 figure as a crisp static SVG (used for live activities, push icons, stickers, and
  * off-budget still faces). Removes fixed width/height/title so native views size and label it.

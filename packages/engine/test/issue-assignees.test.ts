@@ -240,6 +240,9 @@ describe("several assignees on a task (ADR 0188)", () => {
     await f.db.execute(sql`drop table issue_assignees`);
     const boot = EXTRA_COLUMNS.find((s) => s.includes('CREATE TABLE "issue_assignees"')) ?? "";
     await f.db.execute(sql.raw(boot));
+    // What later versions added to it (each person's plan, docs/adr/doug-0222-agenda.md).
+    for (const s of EXTRA_COLUMNS.filter((s) => s.startsWith('ALTER TABLE "issue_assignees" ADD COLUMN')))
+      await f.db.execute(sql.raw(s));
     const rows = await f.db.select().from(schema.issueAssignees);
     const got = new Map(rows.map((r) => [r.issueId, [r.assigneeType, r.assigneeId, r.position, r.queuePosition]]));
     expect(got.get(ofPerson)).toEqual(["person", bia.id, 0, 3]);

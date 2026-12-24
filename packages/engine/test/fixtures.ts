@@ -356,6 +356,7 @@ export async function setup(
     capHoldWaitMs: options.capHoldWaitMs,
   });
   const search = createPostgresSearchResolver(db);
+  const fakeJudge = createFakeJudge(options.judge);
   const context: ContextDeps = {
     db,
     gateway,
@@ -363,7 +364,7 @@ export async function setup(
     summaryModel: "claude-haiku-5-5",
     pubsub,
     reflect: { everyMessages: 1000, idleMinutes: 120, maxPerThread: 5 },
-    judge: createFakeJudge(options.judge),
+    judge: fakeJudge,
     schedules: createFakeScheduleReader({ ...TEST_SCHEDULES, ...options.schedules }),
   };
   // Platform storage in memory; org buckets on a fake S3 server at s3.example.com (DNS faked: public IP).
@@ -521,6 +522,7 @@ export async function setup(
     gateway,
     tools,
     context,
+    judgeCalls: fakeJudge.calls,
     search,
     embeddings,
     handlers,
@@ -537,6 +539,13 @@ export async function setup(
 }
 
 export type Fixture = Awaited<ReturnType<typeof setup>>;
+
+/** Postgres stores now() with microseconds; read back, `createdAt` is cut to milliseconds. */
+export const withMicroseconds = (fx: Fixture, messageId: string) =>
+  fx.db
+    .update(schema.messages)
+    .set({ createdAt: sql`date_trunc('milliseconds', ${schema.messages.createdAt}) + interval '456 microseconds'` })
+    .where(eq(schema.messages.id, messageId));
 
 /** Each order lookup gives long-work tests new evidence. Repeated empty reads end research before the budget pause. */
 export const orderLookups: ToolSource = {

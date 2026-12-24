@@ -1,7 +1,7 @@
 import { promisify } from "node:util";
 import { constants, zstdCompress } from "node:zlib";
 import { createMiddleware } from "hono/factory";
-import { encodingWeight, parseAcceptEncoding, pickEncoding } from "./static-assets";
+import { pickEncoding } from "./static-assets";
 
 /**
  * Below this a JSON answer goes as it is: compression headers and CPU cost more than the bytes they save.
@@ -19,12 +19,6 @@ const JSON_ENCODINGS = ["zstd", "gzip"] as const;
 
 const NO_TRANSFORM = /(?:^|,)\s*no-transform\s*(?:,|$)/i;
 const VARY_ACCEPT_ENCODING = /(?:^|,)\s*accept-encoding\s*(?:,|$)/i;
-
-/** Whether the request takes gzip: listed with a weight above 0, or a `*` that is. */
-export function acceptsGzip(header: string | undefined): boolean {
-  if (!header) return false;
-  return encodingWeight(parseAcceptEncoding(header), "gzip") > 0;
-}
 
 /**
  * The app's JSON answers compressed (`zstd` preferred, then `gzip`) for a client that takes them (every modern

@@ -269,7 +269,7 @@
 .ac-msg[data-look="bubbles"]:not(.ac-msg--streaming) .ac-msg__text .md > :is(ul, ol):last-child > li:last-child::after {
   /* The time's own words, unseen, in the time's type: as wide as "23:43", "11:43 PM" or "오후 11:43" is drawn. A time
      that isn't plain words keeps the widest clock's room. */
-  content: var(--stamp-text, "00:00 PM");
+  content: var(--stamp-gone, var(--stamp-text, "00:00 PM"));
   display: inline-block;
   box-sizing: content-box;
   height: 1px;
@@ -285,16 +285,8 @@
 }
 /* No time drawn in the bubble (it is over it, or another of the run carries it): no room kept for one, which wrapped
    onto a line of its own, 20 of nothing under the words. */
-.ac-msg[data-look="bubbles"]:not(.ac-msg--streaming)
-  .ac-msg__text:not(:has(> .ac-msg__stamp))
-  .md
-  > :is(p, ul, ol):last-child::after,
-.ac-msg[data-look="bubbles"]:not(.ac-msg--streaming)
-  .ac-msg__text:not(:has(> .ac-msg__stamp))
-  .md
-  > :is(ul, ol):last-child
-  > li:last-child::after {
-  content: none;
+.ac-msg[data-look="bubbles"]:not(.ac-msg--streaming) .ac-msg__text:not(:has(> .ac-msg__stamp)) {
+  --stamp-gone: none;
 }
 /*
  * A time on a line of its own (after a table or code, with no words, while a reply streams, with what the row is
@@ -302,14 +294,14 @@
  * least as wide as it, so a stamp wider than the words never hangs past the bubble's left edge.
  */
 .ac-msg[data-look="bubbles"] .ac-msg__text:has(> .md > :not(p, ul, ol):last-child),
-.ac-msg[data-look="bubbles"] .ac-msg__text:is(:not(:has(> .md)), :has(> .md:empty)):has(> .ac-msg__stamp),
+.ac-msg[data-look="bubbles"] .ac-msg__text:not(:has(> .md:not(:empty))):has(> .ac-msg__stamp),
 .ac-msg--streaming[data-look="bubbles"] .ac-msg__text:has(> .ac-msg__stamp),
 .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text:has(> .ac-msg__stamp .ac-msg__status:not(:empty)),
 .ac-msg--own[data-look="bubbles"] .ac-msg__text:has(> .ac-msg__stamp .ac-msg__status > :not(.ac-visually-hidden)) {
   padding-bottom: 4px;
 }
 .ac-msg[data-look="bubbles"] .ac-msg__text:has(> .md > :not(p, ul, ol):last-child) > .ac-msg__stamp,
-.ac-msg[data-look="bubbles"] .ac-msg__text:is(:not(:has(> .md)), :has(> .md:empty)) > .ac-msg__stamp,
+.ac-msg[data-look="bubbles"] .ac-msg__text:not(:has(> .md:not(:empty))) > .ac-msg__stamp,
 .ac-msg--streaming[data-look="bubbles"] .ac-msg__text > .ac-msg__stamp,
 .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text > .ac-msg__stamp:has(.ac-msg__status:not(:empty)),
 .ac-msg--own[data-look="bubbles"] .ac-msg__text > .ac-msg__stamp:has(.ac-msg__status > :not(.ac-visually-hidden)) {
@@ -338,8 +330,11 @@
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
-.ac-msg--streaming[data-look="bubbles"] .ac-msg__text > .md:has(+ .ac-msg__stamp) > :last-child::after {
-  content: "";
+.ac-msg--streaming[data-look="bubbles"] .ac-msg__text > .md:has(+ .ac-msg__stamp) {
+  --caret: "";
+}
+.ac-msg--streaming[data-look="bubbles"] .ac-msg__text > .md > :last-child::after {
+  content: var(--caret, none);
   display: inline-block;
   width: 2px;
   height: 1.05em;
@@ -349,7 +344,7 @@
   background: var(--agent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ac-msg--streaming[data-look="bubbles"] .ac-msg__text > .md:has(+ .ac-msg__stamp) > :last-child::after {
+  .ac-msg--streaming[data-look="bubbles"] .ac-msg__text > .md > :last-child::after {
     animation: ac-blink 1s steps(2) infinite;
   }
 }
@@ -613,10 +608,6 @@
   gap: 12px;
   padding: 14px var(--card-pad) 18px;
   border-top: 1px solid var(--line);
-}
-/* The setting's name and its Canais | DMs in an `.ac-actline`: under the name when they don't fit beside it. */
-.chat-look__top {
-  align-items: center;
 }
 .chat-look__cards {
   display: grid;

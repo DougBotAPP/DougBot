@@ -35,7 +35,7 @@ import { fakeDoc } from "./google-docs-fixtures";
 import { runContext } from "./mail-fixtures";
 
 /**
- * "Aprovar sempre neste documento" (docs/adr/doug-0219-google-docs-edits.md): one agent's edits of one document go in
+ * "Aprovar sempre neste documento" (docs/adr/doug-0233-google-docs-edits.md): one agent's edits of one document go in
  * without waiting, the same on the native connection and on Composio's.
  */
 

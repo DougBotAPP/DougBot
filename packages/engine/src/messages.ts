@@ -22,6 +22,7 @@ import { withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { CHANNEL_REF } from "@dougbot/ui/channel-refs";
 import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
+import { withoutQuotes } from "@dougbot/ui/quote";
 import { type AgentActionView, actionView } from "./agent-actions";
 import { currentHandles } from "./agents";
 import { withDeletedArtifacts } from "./artifacts";
@@ -38,6 +39,7 @@ import {
 import { resolveChannelLead } from "./channel-lead";
 import { postRefusal, requireChannelAccess } from "./channels";
 import { cleanGoogleFileRef, type OpenGoogleFileInput } from "./connectors/google-doc-ref";
+import { localDesktopCommand } from "./desktop/spoken-control";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import {
   type DecidedBy,
@@ -47,6 +49,7 @@ import {
   publishMessageCreated,
   publishUserEvent,
 } from "./events";
+import { withOwnFileLinks } from "./file-links";
 import { pictureSize } from "./image-size";
 import {
   appAuthorOf,
@@ -292,6 +295,12 @@ export const referencedOf = (meta: Record<string, unknown>) =>
     ? meta.referencedAgentIds.filter((v): v is string => typeof v === "string")
     : [];
 
+// A stale metadata entry must not make an entire page fail its uuid[] query.
+const receiptId = (id: unknown) => (typeof id === "string" && UUID.test(id) ? id.toLowerCase() : null);
+const steeredOf = (m: Message) =>
+  Array.isArray(m.meta.steeredRunIds) ? m.meta.steeredRunIds.flatMap((id) => receiptId(id) ?? []) : [];
+const questionOf = (m: Message) => receiptId(m.meta.answersQuestionId);
+
 /**
  * Receipts for messages, from what is already stored: the routing decision
  * (candidates = seen), mentions, the runs each message triggered, the task in
@@ -299,12 +308,8 @@ export const referencedOf = (meta: Record<string, unknown>) =>
  * resumed (`meta.answersQuestionId`). Router off or no candidates → empty receipts.
  */
 export async function receiptsFor(db: Database, orgId: string, list: Message[]): Promise<Map<string, Receipts>> {
-  const out = new Map<string, Receipts>();
   const ids = list.map((m) => m.id);
-  if (ids.length === 0) return out;
-  const steeredOf = (m: Message) =>
-    Array.isArray(m.meta.steeredRunIds) ? m.meta.steeredRunIds.filter((v): v is string => typeof v === "string") : [];
-  const questionOf = (m: Message) => (typeof m.meta.answersQuestionId === "string" ? m.meta.answersQuestionId : null);
+  if (ids.length === 0) return new Map();
   const steeredIds = [...new Set(list.flatMap(steeredOf))];
   const questionIds = [...new Set(list.map(questionOf).filter((v): v is string => v !== null))];
   const runFields = {
@@ -345,18 +350,21 @@ export async function receiptsFor(db: Database, orgId: string, list: Message[]):
           .select({ questionId: agentQuestions.id, ...runFields })
           .from(agentQuestions)
           .innerJoin(schema.agentRuns, eq(schema.agentRuns.id, agentQuestions.runId))
-          .where(and(eq(agentQuestions.orgId, orgId), inArray(agentQuestions.id, questionIds)))
+          .where(
+            and(
+              eq(agentQuestions.orgId, orgId),
+              eq(schema.agentRuns.orgId, orgId),
+              inArray(agentQuestions.id, questionIds),
+            ),
+          )
       : Promise.resolve([]),
   ]);
-  const seen = new Map(decisions.map((d) => [d.messageId, d.candidates.map((c) => c.agentId)]));
-  const noAi = new Set(decisions.filter((d) => d.error === NO_AI).map((d) => d.messageId));
-  const capped = new Set(decisions.filter((d) => d.error === PLATFORM_CAP).map((d) => d.messageId));
-  const strategyOf = new Map(decisions.map((d) => [d.messageId, d.strategy]));
-  // An agent's mentions the judge was sure need nothing (`delegatedAgents`); the ones it woke that a stretch's limit
-  // held are its pause card's to explain.
-  const handedOff = new Map(
-    decisions.filter((d) => d.strategy.startsWith("mention-")).map((d) => [d.messageId, d.selected]),
-  );
+  return messageReceipts(list, { decisions, runs, steeredRuns, answeredRuns });
+}
+
+function messageReceipts(list: Message[], { decisions, runs, steeredRuns, answeredRuns }: ReceiptRows) {
+  const out = new Map<string, Receipts>();
+  const byMessage = new Map(decisions.map((d) => [d.messageId, d]));
   const steeredById = new Map(steeredRuns.map((r) => [r.id, r]));
   const answeredByQuestion = new Map(answeredRuns.map((r) => [r.questionId, r]));
   const runsByTrigger = new Map<string, typeof runs>();
@@ -372,11 +380,19 @@ export async function receiptsFor(db: Database, orgId: string, list: Message[]):
       ...steeredOf(m).flatMap((id) => steeredById.get(id) ?? []),
       ...(answered ? [answered] : []),
     ];
-    // One entry per agent (its own run first).
-    const mine = all.filter((r, i) => all.findIndex((o) => o.agentId === r.agentId) === i);
-    const picked = new Set(mine.map((r) => r.agentId));
-    const seenBy = [...new Set([...(seen.get(m.id) ?? []), ...m.mentionedAgentIds, ...picked])];
-    const selected = m.authorType === "agent" ? handedOff.get(m.id) : undefined;
+    // First match per agent wins, in trigger, steering and answer order.
+    const picked = new Set<string>();
+    const mine = all.filter(({ agentId }) => {
+      if (picked.has(agentId)) return false;
+      picked.add(agentId);
+      return true;
+    });
+    const decision = byMessage.get(m.id);
+    const seenBy = [
+      ...new Set([...(decision?.candidates ?? []).map((c) => c.agentId), ...m.mentionedAgentIds, ...picked]),
+    ];
+    const selected =
+      m.authorType === "agent" && decision?.strategy.startsWith("mention-") ? (decision.selected ?? []) : undefined;
     const referenced = (
       selected ? m.mentionedAgentIds.filter((id) => !selected.includes(id)) : referencedOf(m.meta)
     ).filter((id) => !picked.has(id));
@@ -403,10 +419,10 @@ export async function receiptsFor(db: Database, orgId: string, list: Message[]):
           ? m.mentionedAgentIds.filter((id) => !picked.has(id) && !referenced.includes(id))
           : [],
       ...(referenced.length > 0 ? { referenced } : {}),
-      ...(noAi.has(m.id) ? { noAi: true as const } : {}),
-      ...(strategyOf.get(m.id) === KEPT_ON_HOLD ? { kept: true as const } : {}),
-      ...(capped.has(m.id) ? { platformCap: true as const } : {}),
-      ...decisionOf(strategyOf.get(m.id), m.authorUserId),
+      ...(decision?.error === NO_AI ? { noAi: true as const } : {}),
+      ...(decision?.strategy === KEPT_ON_HOLD ? { kept: true as const } : {}),
+      ...(decision?.error === PLATFORM_CAP ? { platformCap: true as const } : {}),
+      ...decisionOf(decision?.strategy, m.authorUserId),
     });
   }
   return out;
@@ -420,10 +436,13 @@ function decisionOf(strategy: string | undefined, authorUserId: string | null): 
   return decidedBy ? { decidedBy } : {};
 }
 
-/** `@handle` tokens in a message, lower-cased and de-duplicated. Emails (`a@b.c`) are not mentions. */
+/**
+ * `@handle` tokens in a message, lower-cased and de-duplicated. Emails (`a@b.c`) are not mentions, nor is a name inside
+ * a quote: whoever quotes a passage isn't calling who it names (docs/adr/doug-0232-quote-a-passage.md).
+ */
 export function parseMentionHandles(body: string): string[] {
   const found = new Set<string>();
-  for (const match of body.matchAll(/(^|[^\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})(?![\w@-])/g)) {
+  for (const match of withoutQuotes(body).matchAll(/(^|[^\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})(?![\w@-])/g)) {
     if (match[2]) found.add(match[2].toLowerCase());
   }
   return [...found];
@@ -768,7 +787,12 @@ export async function insertMessageWithRuns(
   /** A resend (same person and `clientId`): `message` is the one already written; nothing was written now. */
   duplicate: boolean;
 }> {
-  const body = await withNamedMentions(tx, input, input.body.trim());
+  const written = input.body.trim();
+  const body = await withNamedMentions(
+    tx,
+    input,
+    input.author.type === "agent" ? await withOwnFileLinks(tx, input.orgId, written) : written,
+  );
   // Files alone are a message (`meta.artifacts`), and so is a GIF or a sticker (`meta.media`, ADR 0091): the
   // text may be empty then.
   const attached = input.meta?.artifacts;
@@ -821,7 +845,7 @@ export async function insertMessageWithRuns(
   // `@todos` (any language's word, `mentionsEveryone`) from a person who may `mention_everyone`: every member of the
   // conversation is mentioned, but in a DM (plain text there). Never an agent's: one mentioning everyone would wake
   // every agent here, and they would answer each other.
-  const everyone = person && mentionsEveryone(body);
+  const everyone = person && mentionsEveryone(withoutQuotes(body));
   const startRuns = options.startRuns && speaker && !mediaOnly;
   const deliver = speaker && options.deliver !== false && !mediaOnly;
   // A quote reply's quoted message (`replyRefFor` wrote it, never the client).
@@ -943,6 +967,20 @@ export async function insertMessageWithRuns(
       : sql`exists (select 1 from ${channels} kc where kc.id = ${input.channelId}::uuid
           and kc.kind ${sql.raw(not ? "not in" : "in")} (${sql.raw(kinds.map((k) => `'${k}'`).join(", "))}))`;
   const kindIs = (...kinds: string[]) => kindCheck(kinds, false);
+  // Give target lookup the same bounded head start as the approved action.
+  // This is a scheduling hint only. The executor still validates the command and permissions.
+  const pointLookup =
+    person &&
+    origin === "app" &&
+    !threadId &&
+    !files &&
+    !media &&
+    !mentions.length &&
+    input.meta?.via === "call" &&
+    input.meta.desktopUtterance === true &&
+    typeof input.meta.liveSessionId === "string" &&
+    typeof input.meta.desktopFocus === "string" &&
+    localDesktopCommand(body, input.meta.desktopFocus);
   const kindIsNot = (...kinds: string[]) => kindCheck(kinds, true);
   const kindMay = (...kinds: string[]) => kind === undefined || kinds.includes(kind);
   const rows = rowsOf<RawMessage>(
@@ -1370,7 +1408,7 @@ export async function insertMessageWithRuns(
       )}
       ), jobs as (
         insert into ${outbox} (id, org_id, kind, payload, dedupe_key, max_attempts)
-        select gen_random_uuid(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', r.id),
+        select gen_random_uuid(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', r.id)${pointLookup ? sql` || case when ${kindIs("dm")} then '{"pointLookup":true}'::jsonb else '{}'::jsonb end` : sql``},
           'agent_run.execute:' || r.id, 4 from runs r
         union all
         select gen_random_uuid(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', a.run_id),
@@ -1652,7 +1690,11 @@ export async function postPersonMessage(
    * reading it: a review's decision, which every member makes (docs/adr/doug-0014-review-for-everyone.md). Never from
    * a request. Default: checked here.
    */
-  options: { place?: Awaited<ReturnType<typeof requireChannelAccess>> } = {},
+  options: {
+    place?: Awaited<ReturnType<typeof requireChannelAccess>>;
+    /** Bind a live command to the durable message before publishing any chat events. */
+    onCommitted?: (messageId: string) => void;
+  } = {},
 ): Promise<MessageView> {
   // One access check (membership + channel) instead of two round trips. It reads a workspace being deleted; posting
   // there is refused here too, for what posts without the API (a voice note's job).
@@ -1778,6 +1820,7 @@ export async function postPersonMessage(
   );
   if (duplicate) return resendView(deps, orgId, message);
   markRunsStarted(message.id);
+  options.onCommitted?.(message.id);
   const [view] = (await withWikiLinks(deps.db, orgId, [messageView(message)])) as [MessageView];
   if (cachesEnabled() && !message.threadId) {
     const isPlainTopLevel =
@@ -2039,7 +2082,7 @@ export async function classifyEveryone(
   input: { orgId: string; channelId: string; userId: string; body: string },
   options: { timeoutMs?: number } = {},
 ): Promise<(AddresseeDecision & { shape: EveryoneShapeMeta }) | null> {
-  if (!mentionsEveryone(input.body)) return null;
+  if (!mentionsEveryone(withoutQuotes(input.body))) return null;
   const handles = `{${(await currentHandles(db, input.orgId, parseMentionHandles(input.body))).join(",")}}`;
   const inChannel = { channelId: sql`${input.channelId}::uuid` };
   const targets = rowsOf<{ id: string; handle: string; name: string; role: string | null }>(
@@ -2261,22 +2304,19 @@ interface ChannelLatestPage {
 }
 
 export async function getMessage(db: Executor, orgId: string, messageId: string): Promise<Message | null> {
-  if (cachesEnabled() && !("rollback" in db)) {
-    const key = `${orgId}:${messageId}`;
-    const hit = caches.recentMessages.get(key) as Message | undefined;
-    if (hit) return hit;
+  const load = async () => {
     const [row] = await db
       .select()
       .from(messages)
       .where(and(eq(messages.id, messageId), eq(messages.orgId, orgId)));
-    if (row) caches.recentMessages.set(key, row);
     return row ?? null;
-  }
-  const [row] = await db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.id, messageId), eq(messages.orgId, orgId)));
-  return row ?? null;
+  };
+  if ("rollback" in db) return load();
+  return caches.recentMessages.getOrLoad(
+    `${orgId}:${messageId}`,
+    load,
+    (row) => row !== null,
+  ) as Promise<Message | null>;
 }
 
 /**
@@ -2497,7 +2537,19 @@ async function pinnedOf(db: Database, orgId: string, list: Message[]): Promise<S
   return new Set(rows.map((r) => r.messageId));
 }
 
-interface MessageExtrasPayload {
+interface ReceiptRun {
+  id: string;
+  triggerMessageId: string;
+  agentId: string;
+  status: Receipts["handled"][number]["status"];
+  error: string | null;
+  outage: boolean;
+  quota: { until?: string } | null;
+  computer: "queued" | "away" | "line" | null;
+  usage: "plan" | "budget" | null;
+  passed: boolean;
+}
+interface ReceiptRows {
   decisions: {
     messageId: string;
     candidates: { agentId: string; score: number }[];
@@ -2505,43 +2557,12 @@ interface MessageExtrasPayload {
     strategy: string;
     selected: string[];
   }[];
-  runs: {
-    id: string;
-    triggerMessageId: string;
-    agentId: string;
-    status: string;
-    error: string | null;
-    outage: boolean;
-    quota: { until?: string } | null;
-    computer: "queued" | "away" | "line" | null;
-    usage: "plan" | "budget" | null;
-    passed: boolean;
-  }[];
-  steeredRuns: {
-    id: string;
-    triggerMessageId: string;
-    agentId: string;
-    status: string;
-    error: string | null;
-    outage: boolean;
-    quota: { until?: string } | null;
-    computer: "queued" | "away" | "line" | null;
-    usage: "plan" | "budget" | null;
-    passed: boolean;
-  }[];
-  answeredRuns: {
-    questionId: string;
-    id: string;
-    triggerMessageId: string;
-    agentId: string;
-    status: string;
-    error: string | null;
-    outage: boolean;
-    quota: { until?: string } | null;
-    computer: "queued" | "away" | "line" | null;
-    usage: "plan" | "budget" | null;
-    passed: boolean;
-  }[];
+  runs: ReceiptRun[];
+  steeredRuns: ReceiptRun[];
+  answeredRuns: (ReceiptRun & { questionId: string })[];
+}
+
+interface MessageExtrasPayload extends ReceiptRows {
   usage: { runId: string; model: string; input: number; output: number }[];
   reactions: { messageId: string; reaction: string; userId: string | null; agentId: string | null }[];
   memories: {
@@ -2577,6 +2598,17 @@ async function loadMessageExtras(
   agentMessageIds: string[],
 ): Promise<MessageExtrasPayload> {
   const arr = (ids: string[]) => `{${ids.join(",")}}`;
+  const runFields = sql`
+    'id', agent_runs.id,
+    'triggerMessageId', agent_runs.trigger_message_id,
+    'agentId', agent_runs.agent_id,
+    'status', agent_runs.status,
+    'error', agent_runs.error,
+    'outage', ${outageParkedSql},
+    'quota', ${outageQuotaSql},
+    'computer', ${computerWaitSql},
+    'usage', ${usageWaitSql},
+    'passed', ${passedSql}`;
   const [row] = rowsOf<{ extras: MessageExtrasPayload }>(
     await db.execute(sql`select json_build_object(
       'decisions', coalesce((
@@ -2592,32 +2624,14 @@ async function loadMessageExtras(
       ), '[]'::json),
       'runs', coalesce((
         select json_agg(json_build_object(
-          'id', agent_runs.id,
-          'triggerMessageId', agent_runs.trigger_message_id,
-          'agentId', agent_runs.agent_id,
-          'status', agent_runs.status,
-          'error', agent_runs.error,
-          'outage', ${outageParkedSql},
-          'quota', ${outageQuotaSql},
-          'computer', ${computerWaitSql},
-          'usage', ${usageWaitSql},
-          'passed', ${passedSql}
+          ${runFields}
         ))
         from ${schema.agentRuns} agent_runs
         where agent_runs.org_id = ${orgId}::uuid and agent_runs.trigger_message_id = any(${arr(receiptIds)}::uuid[])
       ), '[]'::json),
       'steeredRuns', coalesce((
         select json_agg(json_build_object(
-          'id', agent_runs.id,
-          'triggerMessageId', agent_runs.trigger_message_id,
-          'agentId', agent_runs.agent_id,
-          'status', agent_runs.status,
-          'error', agent_runs.error,
-          'outage', ${outageParkedSql},
-          'quota', ${outageQuotaSql},
-          'computer', ${computerWaitSql},
-          'usage', ${usageWaitSql},
-          'passed', ${passedSql}
+          ${runFields}
         ))
         from ${schema.agentRuns} agent_runs
         where agent_runs.org_id = ${orgId}::uuid and agent_runs.id = any(${arr(steeredIds)}::uuid[])
@@ -2625,20 +2639,11 @@ async function loadMessageExtras(
       'answeredRuns', coalesce((
         select json_agg(json_build_object(
           'questionId', q.id,
-          'id', agent_runs.id,
-          'triggerMessageId', agent_runs.trigger_message_id,
-          'agentId', agent_runs.agent_id,
-          'status', agent_runs.status,
-          'error', agent_runs.error,
-          'outage', ${outageParkedSql},
-          'quota', ${outageQuotaSql},
-          'computer', ${computerWaitSql},
-          'usage', ${usageWaitSql},
-          'passed', ${passedSql}
+          ${runFields}
         ))
         from ${agentQuestions} q
         inner join ${schema.agentRuns} agent_runs on agent_runs.id = q.run_id
-        where q.org_id = ${orgId}::uuid and q.id = any(${arr(questionIds)}::uuid[])
+        where q.org_id = ${orgId}::uuid and agent_runs.org_id = q.org_id and q.id = any(${arr(questionIds)}::uuid[])
       ), '[]'::json),
       'usage', coalesce((
         select json_agg(json_build_object(
@@ -2749,10 +2754,6 @@ export async function withReceipts(db: Database, orgId: string, list: Message[])
   const agentMessageIds: string[] = [];
   const workIds: string[] = [];
 
-  const steeredOf = (m: Message) =>
-    Array.isArray(m.meta.steeredRunIds) ? m.meta.steeredRunIds.filter((v): v is string => typeof v === "string") : [];
-  const questionOf = (m: Message) => (typeof m.meta.answersQuestionId === "string" ? m.meta.answersQuestionId : null);
-
   for (const m of list) {
     allIds.push(m.id);
     if (m.authorType === "person" || m.authorType === "app" || m.mentionedAgentIds.length > 0) {
@@ -2788,63 +2789,7 @@ export async function withReceipts(db: Database, orgId: string, list: Message[])
     workIds.length ? workViews(db, orgId, workIds) : Promise.resolve(new Map<string, WorkView>()),
   ]);
 
-  const seen = new Map(extras.decisions.map((d) => [d.messageId, (d.candidates ?? []).map((c) => c.agentId)]));
-  const noAi = new Set(extras.decisions.filter((d) => d.error === NO_AI).map((d) => d.messageId));
-  const capped = new Set(extras.decisions.filter((d) => d.error === PLATFORM_CAP).map((d) => d.messageId));
-  const strategyOf = new Map(extras.decisions.map((d) => [d.messageId, d.strategy]));
-  const handedOff = new Map(
-    extras.decisions.filter((d) => d.strategy.startsWith("mention-")).map((d) => [d.messageId, d.selected ?? []]),
-  );
-  const steeredById = new Map(extras.steeredRuns.map((r) => [r.id, r]));
-  const answeredByQuestion = new Map(extras.answeredRuns.map((r) => [r.questionId, r]));
-  const runsByTrigger = new Map<string, typeof extras.runs>();
-  for (const r of extras.runs) {
-    const bucket = runsByTrigger.get(r.triggerMessageId);
-    if (bucket) bucket.push(r);
-    else runsByTrigger.set(r.triggerMessageId, [r]);
-  }
-  const receipts = new Map<string, Receipts>();
-  for (const m of receiptMessages) {
-    const answered = answeredByQuestion.get(questionOf(m) ?? "");
-    const all = [
-      ...(runsByTrigger.get(m.id) ?? []),
-      ...steeredOf(m).flatMap((id) => steeredById.get(id) ?? []),
-      ...(answered ? [answered] : []),
-    ];
-    const mine = all.filter((r, i) => all.findIndex((o) => o.agentId === r.agentId) === i);
-    const picked = new Set(mine.map((r) => r.agentId));
-    const seenBy = [...new Set([...(seen.get(m.id) ?? []), ...m.mentionedAgentIds, ...picked])];
-    const selected = m.authorType === "agent" ? handedOff.get(m.id) : undefined;
-    const referenced = (
-      selected ? m.mentionedAgentIds.filter((id) => !selected.includes(id)) : referencedOf(m.meta)
-    ).filter((id) => !picked.has(id));
-    receipts.set(m.id, {
-      seenBy,
-      pickedBy: [...picked],
-      handled: mine.map((r) => ({
-        agentId: r.agentId,
-        runId: r.id,
-        status:
-          r.computer === "queued" ? ("waiting_input" as const) : (r.status as Receipts["handled"][number]["status"]),
-        ...(r.error === NO_AI ? { reason: NO_AI } : {}),
-        ...(r.status === "failed" && r.error !== NO_AI ? runErrorDetail(r.error) : {}),
-        ...(r.outage ? { outage: true as const } : {}),
-        ...(r.quota ? { quota: r.quota } : {}),
-        ...(r.computer ? { computer: r.computer } : {}),
-        ...(r.usage ? { usage: r.usage } : {}),
-        ...(r.passed ? { passed: true as const } : {}),
-      })),
-      blocked:
-        m.authorType === "person"
-          ? m.mentionedAgentIds.filter((id) => !picked.has(id) && !referenced.includes(id))
-          : [],
-      ...(referenced.length > 0 ? { referenced } : {}),
-      ...(noAi.has(m.id) ? { noAi: true as const } : {}),
-      ...(strategyOf.get(m.id) === KEPT_ON_HOLD ? { kept: true as const } : {}),
-      ...(capped.has(m.id) ? { platformCap: true as const } : {}),
-      ...decisionOf(strategyOf.get(m.id), m.authorUserId),
-    });
-  }
+  const receipts = messageReceipts(receiptMessages, extras);
 
   const usage = new Map<string, MessageUsage>();
   for (const r of extras.usage) {

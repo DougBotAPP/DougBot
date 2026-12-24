@@ -1,3 +1,4 @@
+import { describeToolName as partsOf, singular } from "@dougbot/ui/tool-names";
 import type { TFunction } from "i18next";
 import type { CustomServer, CustomTool, ToolAccess, ToolDecision } from "../api/types";
 import { humanize } from "./custom-tools";
@@ -41,128 +42,17 @@ export interface ReviewTool {
 type TT = (key: string, options: { defaultValue: string } & Record<string, unknown>) => string;
 const tt = (t: TFunction) => t as unknown as TT;
 
-const VERBS = new Set([
-  "get",
-  "list",
-  "search",
-  "read",
-  "describe",
-  "query",
-  "check",
-  "estimate",
-  "fetch",
-  "find",
-  "view",
-  "show",
-  "count",
-  "preview",
-  "download",
-  "lookup",
-  "create",
-  "update",
-  "add",
-  "set",
-  "upload",
-  "bind",
-  "copy",
-  "edit",
-  "patch",
-  "insert",
-  "rename",
-  "assign",
-  "apply",
-  "duplicate",
-  "delete",
-  "remove",
-  "send",
-  "pay",
-  "publish",
-  "transfer",
-  "refund",
-  "unbind",
-  "share",
-  "merge",
-  "deploy",
-  "rollback",
-  "destroy",
-  "drop",
-  "purge",
-  "track",
-  "sync",
-  "refresh",
-  "run",
-  "export",
-  "import",
-  "enable",
-  "disable",
-  "pause",
-  "resume",
-  "cancel",
-  "close",
-  "open",
-  "start",
-  "stop",
-  "archive",
-  "restore",
-  "revoke",
-  "invite",
-  "approve",
-  "reject",
-  "move",
-  "execute",
-  "write",
-  "post",
-  "reply",
-  "trigger",
-]);
-
-const words = (name: string) =>
-  name
-    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
-const singular = (w: string) =>
-  w.endsWith("ies") && w.length > 4
-    ? `${w.slice(0, -3)}y`
-    : /(ss|us|is|data|info|news|status|analytics)$/.test(w)
-      ? w
-      : w.endsWith("s") && w.length > 3
-        ? w.slice(0, -1)
-        : w;
-
-/**
- * The name's parts when the server didn't send them (older servers, catalog tools); mirrors the backend. `verbFirst`:
- * a name that always leads with its verb (Composio's slugs), so `publish_post` publishes a post, not posts a publish.
- */
-export function partsOf(name: string, prefix: string | null = null, verbFirst = false) {
-  let w = words(name);
-  if (prefix && w[0] === prefix && w.length > 1) w = w.slice(1);
-  const last = w.length - 1;
-  const v =
-    verbFirst && VERBS.has(w[0] ?? "")
-      ? 0
-      : VERBS.has(w[last] ?? "")
-        ? last
-        : VERBS.has(w[0] ?? "")
-          ? 0
-          : w.findIndex((x) => VERBS.has(x));
-  const verb = v >= 0 ? (w[v] ?? null) : null;
-  const rest = v >= 0 ? w.filter((_, i) => i !== v) : w;
-  return { verb, words: rest, subject: rest[0] ? singular(rest[0]) : "other" };
-}
+export { partsOf };
 
 /** Verbs whose object reads in the plural ("Listar campanhas"). */
 const MANY = new Set(["list", "search", "add", "assign", "export", "sync"]);
 
 /** A word of a tool name in the person's language: [singular, plural, "of" form] (en: the "of" form is the word). */
 function noun(t: TFunction, word: string): [string, string, string] | null {
-  const raw =
-    tt(t)(`toolNames.noun.${word}`, { defaultValue: "" }) ||
-    tt(t)(`toolNames.noun.${singular(word)}`, {
-      defaultValue: "",
-    });
-  if (!raw) return null;
+  const lookup = (w: string) => tt(t)(`toolNames.noun.${w}`, { defaultValue: "" });
+  const singularWord = singular(word);
+  const raw = lookup(word) || (word !== singularWord && lookup(singularWord));
+  if (typeof raw !== "string" || !raw) return null;
   const [s = word, p = s, of = s] = raw.split("|");
   return [s, p, of];
 }
@@ -223,7 +113,8 @@ export function reviewToolsOf(t: TFunction, server: CustomServer): ReviewTool[] 
 }
 
 export function reviewTool(t: TFunction, tool: CustomTool): ReviewTool {
-  const parts = tool.nameParts ?? partsOf(tool.name);
+  let inferred: ReturnType<typeof partsOf> | undefined;
+  const fallback = () => (inferred ??= partsOf(tool.name));
   const suggested: ToolAccess = isAccess(tool.suggestedAccess)
     ? tool.suggestedAccess
     : tool.readOnlyHint === true
@@ -234,9 +125,9 @@ export function reviewTool(t: TFunction, tool: CustomTool): ReviewTool {
   if (sensitive && (level === "read" || level === "write")) level = "approval";
   return {
     name: tool.name,
-    label: toolName(t, parts, tool.name),
+    label: toolName(t, tool.nameParts ?? fallback(), tool.name),
     description: tool.description,
-    subject: tool.subject ?? partsOf(tool.name).subject,
+    subject: tool.subject ?? fallback().subject,
     level,
     suggested,
     reason: tool.suggestionReason ?? null,
@@ -263,7 +154,11 @@ export function levelSummary(t: TFunction, c: LevelCounts) {
 /** Tools by subject, subjects by name. */
 export function bySubject<T extends { subject: string }>(t: TFunction, tools: T[]) {
   const map = new Map<string, T[]>();
-  for (const x of tools) map.set(x.subject, [...(map.get(x.subject) ?? []), x]);
+  for (const x of tools) {
+    const group = map.get(x.subject);
+    if (group) group.push(x);
+    else map.set(x.subject, [x]);
+  }
   return [...map.entries()]
     .map(([subject, list]) => ({ subject, label: subjectLabel(t, subject), tools: list }))
     .sort((a, b) => (a.subject === "other" ? 1 : b.subject === "other" ? -1 : a.label.localeCompare(b.label)));
@@ -284,7 +179,7 @@ export function matchTool(tool: { label: string; name: string }, query: string):
 export function reviewDecisions(tools: ReviewTool[], levels: Record<string, ToolDecision>, decided: Set<string>) {
   return tools.map((x) => ({
     name: x.name,
-    access: levels[x.name] ?? x.level,
+    access: Object.hasOwn(levels, x.name) ? (levels[x.name] ?? x.level) : x.level,
     label: x.savedLabel,
     confirmed: !x.pending || decided.has(x.name),
   }));

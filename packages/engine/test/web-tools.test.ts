@@ -707,9 +707,22 @@ describe("the general means", () => {
       "the web: `web_search` to search it, `web_fetch` to read any public page",
     ]);
     expect(turnMeans(new Set(["run_code", "tell_agent"]), ["@lia (Finanças)"]).join("\n")).toContain(
-      "teammates (`ask_agent`, `tell_agent`): @lia (Finanças)",
+      "teammates (`tell_agent`): @lia (Finanças)",
     );
     expect(turnMeans(new Set())).toEqual([]);
+  });
+
+  test("824e47a835: every subset of web and delegation actions gives exactly the available means", () => {
+    const tools = ["web_search", "web_fetch", "web_map", "web_crawl", "ask_agent", "tell_agent"];
+    for (let mask = 0; mask < 1 << tools.length; mask++) {
+      const granted = new Set(tools.filter((_, i) => mask & (1 << i)));
+      for (const personal of [false, true]) {
+        const text = turnMeans(granted, ["@lia (Finanças)"], personal).join("\n");
+        const words: string[] = text.match(/\b[a-z]+_[a-z]+\b/g) ?? [];
+        expect(words).toEqual([...granted]);
+        expect(text.includes("@lia")).toBe(granted.has("ask_agent") || granted.has("tell_agent"));
+      }
+    }
   });
 
   test("find_tools with no good match lists them; a good match doesn't", async () => {

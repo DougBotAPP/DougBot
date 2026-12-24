@@ -27,7 +27,7 @@ import { addMember, type Fixture, setup } from "./fixtures";
 import { fakeDoc } from "./google-docs-fixtures";
 import { runContext } from "./mail-fixtures";
 
-/** "Alterações" (docs/adr/doug-0219-google-docs-edits.md, decision 13): each action of a request, and "Retirar". */
+/** "Alterações" (docs/adr/doug-0233-google-docs-edits.md, decision 13): each action of a request, and "Retirar". */
 
 let f: Fixture;
 afterEach(async () => {

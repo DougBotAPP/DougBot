@@ -125,7 +125,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { emailStates, InvitationEmail } from "./email-delivery";
 import { Invitation, Member, Organization, Role } from "./schemas";
@@ -387,6 +387,7 @@ export function accountRoutes(deps: AppDeps) {
             chatPrefs: m.chatPrefs ?? {},
             mode: m.mode ?? "team",
             hiddenTools: m.hiddenTools ?? [],
+            projectManagement: m.projectManagement ?? true,
             portal: portals.get(m.orgId)?.here ?? false,
             portalEmbedded: portals.get(m.orgId)?.embedded ?? false,
             ...(m.standing
@@ -446,6 +447,7 @@ export function accountRoutes(deps: AppDeps) {
     return { rightHandId: await rightHandId(db, orgId), ...(me ? { me } : {}) };
   };
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   const session = requireSession(deps.auth);
   const deletion: DeletionDeps = {
     db,
@@ -1024,16 +1026,13 @@ export function accountRoutes(deps: AppDeps) {
   );
 
   // ── Signed in ─────────────────────────────────────────────────────────────
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/me",
-      tags,
-      security,
+  endpoints.get(
+    "/me",
+    {
       summary: "The signed-in person and their organizations",
       description: "401 once the account is deleted: its sessions go with it.",
       responses: { 200: json(Me), 401: errors[401] },
-    }),
+    },
     async (c) => {
       const me = await meBody(c.get("user"));
       if (!me) return apiError(c, 401, "unauthorized", "Sign in to continue");
@@ -1041,12 +1040,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/me/unread",
-      tags,
-      security,
+  endpoints.get(
+    "/me/unread",
+    {
       summary: "Unread and waiting in each of the person's workspaces",
       description:
         "The inbox counts of `GET /organizations/{orgId}/notifications/count` for every workspace the person reads, in one call: the phone and desktop apps list workspaces from several servers with their unread counts (ADR 0154).",
@@ -1060,7 +1056,7 @@ export function accountRoutes(deps: AppDeps) {
         ),
         401: errors[401],
       },
-    }),
+    },
     async (c) =>
       c.json(
         { organizations: await notificationCountsByOrg({ db, pubsub: deps.adapters.pubsub }, c.get("user").id) },
@@ -1068,12 +1064,9 @@ export function accountRoutes(deps: AppDeps) {
       ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/me",
-      tags,
-      security,
+  endpoints.patch(
+    "/me",
+    {
       summary: "Change your app language",
       description:
         "The language of the apps on every device and of the emails and pushes sent to you (ADR 0122). `auto: true` when a device detected it (Automático: each device follows its own until you pick one), false when you picked it.",
@@ -1081,7 +1074,7 @@ export function accountRoutes(deps: AppDeps) {
         body: body(z.object({ locale: z.enum(USER_LOCALES), auto: z.boolean().default(false) })),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { locale, auto } = c.req.valid("json");
       await setMyLocale(db, c.get("user").id, locale, auto, deps.adapters.pubsub);
@@ -1089,36 +1082,30 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/me/work-area",
-      tags,
-      security,
+  endpoints.put(
+    "/me/work-area",
+    {
       summary: "Say your own area",
       description:
         "The person's own area, asked once during the onboarding (about the person, never a workspace): one of the ids, or `skipped` when they skipped the question. The operator API's account reads it.",
       request: { body: body(z.object({ area: z.enum(WORK_AREA_ANSWERS) })) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       await setMyWorkArea(db, c.get("user").id, c.req.valid("json").area);
       return c.body(null, 204);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/me/password",
-      tags,
-      security,
+  endpoints.post(
+    "/me/password",
+    {
       summary: "Add a password, or set a new one",
       description:
         "For an account that signs in another way (Google, Apple, or the desktop app that runs this server), so it can also sign in with its email from other browsers, and to set a new password in place of one (ADR 0158 §4: the server's owner after Continue on this Mac, or anyone who just signed in). Needs a sign-in in the last 10 minutes (403 `reauth.sign_in`): a password proves it's the person, so a session alone can't set one. A new password ends every other session and cuts off the AI apps the old one let in.",
       request: { body: body(z.object({ password: z.string().min(8).max(128) })) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const startedAt = Date.now();
       const userId = c.get("user").id;
@@ -1142,12 +1129,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/phone-sign-in",
-      tags,
-      security,
+  endpoints.post(
+    "/phone-sign-in",
+    {
       summary: "A one-time sign-in for the phone app",
       description:
         "For the QR code of “Parear celular”: `dougbot://connect?server=…&token=…`. The phone trades the token at `POST /api/auth/sign-in/one-time-token` for a session of its own: once, within a few minutes, and only while this session lasts. No code is issued while the installation is local-only or its managed address is not ready.",
@@ -1165,7 +1149,7 @@ export function accountRoutes(deps: AppDeps) {
         429: errorResponse("Too many codes"),
         503: errorResponse("The managed address is not ready (`phone.unavailable`)"),
       },
-    }),
+    },
     async (c) => {
       const server = new URL(config.PUBLIC_URL).origin;
       // A computer's own install (the desktop app's server, or one from the terminal) at an address only that computer
@@ -1188,12 +1172,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/account/tunnel-alias",
-      tags,
-      security,
+  endpoints.post(
+    "/account/tunnel-alias",
+    {
       summary: "Reserve the installation's permanent public shortcut",
       request: { body: body(z.object({ label: z.string().refine(validTunnelName) })) },
       responses: {
@@ -1202,7 +1183,7 @@ export function accountRoutes(deps: AppDeps) {
         409: errorResponse("Name unavailable"),
         503: errorResponse("Address unavailable"),
       },
-    }),
+    },
     async (c) => {
       if (!tunnelDomain || !deps.reserveTunnelAlias || (await pinnedOwner(db)) !== c.get("user").id) {
         return apiError(c, 403, "forbidden", "Only the installation owner can reserve a name");
@@ -1215,12 +1196,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/account/deletion",
-      tags,
-      security,
+  endpoints.get(
+    "/account/deletion",
+    {
       summary: "What deleting your account would do",
       description:
         "Everything `DELETE /account` would refuse, close, leave and remove, so the page can show it before anyone confirms.",
@@ -1282,7 +1260,7 @@ export function accountRoutes(deps: AppDeps) {
         ),
         401: errors[401],
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const [plan, owner] = await Promise.all([accountDeletionPlan(db, user.id), pinnedOwner(db)]);
@@ -1307,12 +1285,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/account/deletion/code",
-      tags,
-      security,
+  endpoints.post(
+    "/account/deletion/code",
+    {
       summary: "Email a code to delete your account",
       description:
         "To your own address: the proof `DELETE /account` takes, for that only. It works for 10 minutes, and once. Refused with `sole_owner` first, as `DELETE /account` is. 60 s between two (`reauth.code_wait` with `retryIn`), 5 an hour and 10 a day per account, and none once its 10 wrong tries of the day are spent (`reauth.code_limit`). 409 `reauth.no_email` on a server that sends no email: the password is the proof there.",
@@ -1325,7 +1300,7 @@ export function accountRoutes(deps: AppDeps) {
         ),
         429: errorResponse("Too many codes (`reauth.code_wait`, `reauth.code_limit`)"),
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const refusal = soleOwnerRefusal(await accountDeletionPlan(db, user.id));
@@ -1338,12 +1313,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/account/email",
-      tags,
-      security,
+  endpoints.post(
+    "/account/email",
+    {
       summary: "Change your account's email address",
       description:
         "The same account under `newEmail` (ADR 0088 §2, addendum 2026-11-13), the only way to change it: Better Auth's `/api/auth/change-email` is off. Refused for the address it has (400 `email.same`) and for one another account just left (409 `email.held`, held 7 days for its “This wasn't me”). On a server that sends email it takes the 6-digit `code` emailed to the account's current address for this new one, with every emailed code's rules (`reauth.code_wrong`, `reauth.code_expired`, `reauth.code_tries`, 429 `reauth.code_wait` with `retryIn` and `reauth.code_limit`), or a sign-in in the last 10 minutes instead. Without either it emails that code and answers 202 `code`, except to an address the account never confirmed, which gets no code (403 `reauth.sign_in`: a fresh sign-in is the proof there). With the proof, 200 `sent`: a link goes to `newEmail` and the address changes once it is opened, when the old one, only if the account had confirmed it, gets a notice with “This wasn't me” (`POST /email-undo`). 5 links an hour and 10 a day per account (429 `rate_limited`). On a server that sends no email, 200 `changed` at once, as an unconfirmed address only (409 `email.no_mail` for a confirmed one, 409 `email.taken` when another account has it).",
@@ -1382,7 +1354,7 @@ export function accountRoutes(deps: AppDeps) {
         ),
         429: errorResponse("Too many codes (`reauth.code_wait`, `reauth.code_limit`) or links (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const result = await changeAccountEmail(
         deps.auth,
@@ -1424,12 +1396,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/account",
-      tags,
-      security,
+  endpoints.delete(
+    "/account",
+    {
       summary: "Delete your account",
       description: `Deletes the signed-in person in 7 days: their sessions and phones end now, and no workspace answers them, but signing in shows a waiting screen with \`DELETE /account/deletion\` to restore it until then. Workspaces only they are in close now and go on the same date. At the date they leave the others, and the computers they connected there are removed (not in system mode). Messages they wrote stay without an author. What it would do: \`GET /account/deletion\`. Refused with \`sole_owner\` (params: \`organizations\`, their names, and \`orgIds\`) while they are the only owner of a workspace that has others in it and isn't being deleted, before the proof. ${PROOF_TEXT}`,
       request: { body: { ...body(Proof), required: false } },
@@ -1443,7 +1412,7 @@ export function accountRoutes(deps: AppDeps) {
         ),
         429: errorResponse("Too many tries today (`reauth.code_limit`), or password tries (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       // Before the proof: a code would be spent for nothing while a workspace still needs its owner.
@@ -1457,12 +1426,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/account/deletion",
-      tags,
-      security,
+  endpoints.delete(
+    "/account/deletion",
+    {
       summary: "Restore your account",
       description:
         "Before its date only: the account is back as it was, with the workspaces that closed with it. Plans that stopped renewing stay that way. 409 `account.not_restorable` when it isn't being deleted or its date passed.",
@@ -1471,19 +1437,16 @@ export function accountRoutes(deps: AppDeps) {
         401: errors[401],
         409: errorResponse("Not being deleted, or its date passed (`account.not_restorable`)"),
       },
-    }),
+    },
     async (c) => {
       await restoreAccount(deletion, c.get("user").id);
       return c.body(null, 204);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/me/avatar",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/me/avatar",
+    {
       summary: "Set your photo (JPEG, PNG or WebP up to 2 MB; metadata is removed). It is yours in every organization.",
       request: {
         params: OrgParams,
@@ -1507,7 +1470,7 @@ export function accountRoutes(deps: AppDeps) {
         429: errorResponse("Too many photo changes"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       await requirePermission(db, user.id, c.req.valid("param").orgId, "read");
@@ -1519,16 +1482,13 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/me/avatar",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/me/avatar",
+    {
       summary: "Remove your photo (back to initials)",
       request: { params: OrgParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       await requirePermission(db, c.get("user").id, c.req.valid("param").orgId, "read");
       await removeAvatar({ db, blobs: deps.adapters.platformBlobs }, c.get("user").id);
@@ -1538,12 +1498,9 @@ export function accountRoutes(deps: AppDeps) {
   );
 
   // The workspace logo: an admin uploads it; every member sees it.
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/logo",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/logo",
+    {
       summary: "Set the workspace logo (JPEG, PNG or WebP up to 2 MB; metadata is removed). Admins.",
       request: {
         params: OrgParams,
@@ -1563,7 +1520,7 @@ export function accountRoutes(deps: AppDeps) {
         429: errorResponse("Too many logo changes"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const { orgId } = c.req.valid("param");
@@ -1577,16 +1534,13 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/logo",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/logo",
+    {
       summary: "Remove the workspace logo (back to the agent mark). Admins.",
       request: { params: OrgParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       await removeOrgLogo({ db, blobs: deps.adapters.platformBlobs }, c.get("user").id, c.req.valid("param").orgId);
       return c.body(null, 204);
@@ -1618,12 +1572,9 @@ export function accountRoutes(deps: AppDeps) {
     ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations",
+    {
       summary: "Create an organization (you become its owner)",
       description:
         "Its owner sets it up in the onboarding, already past its first step (`onboarding` in `GET /me` until `PATCH …/onboarding` says it's finished, or `finished` here). While they have one they haven't finished, that one comes back (200) instead of a new one, so a stale tab or a second press makes no other, even one waiting for its first plan; `timezone`, `memberTimezone` and `finished` apply to it as they would to a new one. The answer says where it opens (`rightHandId`) and carries `GET /me` as it is now, so an app opens it without asking again. 403 `org.create_refused` while your account is blocked or you are in a workspace suspended or on a hold the billing service didn't set; 403 `org.create_unpaid` (`params.orgId`) while you own a workspace waiting for its first plan; 403 `org.create_invite_only` on DougBot Cloud while sign-up is by invitation, unless early access allowed the person's account and its address is confirmed (ADR 0078). With BILLING_HOLD_NEW_WORKSPACES it starts on the `payment` hold (ADR 0079). 429 after 10 tries in a day; 401 once your account is deleted.",
@@ -1654,7 +1605,7 @@ export function accountRoutes(deps: AppDeps) {
         ...errors,
         429: errorResponse("More than 10 in a day (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const { teamSize, timezone, memberTimezone, finished, ...input } = c.req.valid("json");
       const user = c.get("user");
@@ -1666,6 +1617,7 @@ export function accountRoutes(deps: AppDeps) {
         holdForPayment: config.BILLING_HOLD_NEW_WORKSPACES,
         needsAllowance: await needsWorkspaceAllowance(db, userId, workspacePolicy(config)),
         onboarding: true,
+        projectManagement: config.DOUG_PROJECT_MANAGEMENT === "on",
       });
       if (!existing && config.HOST_COMPUTER_TOKEN) await addHostComputer(db, organization.id);
       if (teamSize || (timezone && isValidTimeZone(timezone))) {
@@ -1694,12 +1646,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/onboarding",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/onboarding",
+    {
       summary: "Save how far you got in setting up your workspace",
       description:
         "Its owner only (403 for anyone else). `step`: the furthest step reached, saved as each one is passed (a skipped one counts); it only moves forward, so an earlier one changes nothing. `finished`: the onboarding is over, for good; the answer then says where the workspace opens (`rightHandId`) and carries `GET /me` as it is now. Until then the apps open the onboarding instead of the workspace (`onboarding` in `GET /me`). `holdBrand` (docs/adr/doug-0030-time-doug.md): the app draws the brand step itself and asks to be held by it, which answers 409 `onboarding.brand_pending` while the Doug team's brand still waits; without it the workspace finishes, and the brand is then asked for in the DM.",
@@ -1732,7 +1681,7 @@ export function accountRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const { orgId } = c.req.valid("param");
@@ -1742,16 +1691,13 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}",
+    {
       summary: "An organization you belong to",
       request: { params: OrgParams },
       responses: { 200: json(Organization), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const membership = await requirePermission(db, c.get("user").id, orgId, "read");
@@ -1773,28 +1719,22 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}",
+    {
       summary: "Rename or change the organization context",
       request: { params: OrgParams, body: body(z.object({ name: Name.optional(), context: Context.optional() })) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       await updateOrganization(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"));
       return c.body(null, 204);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/deletion",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/deletion",
+    {
       summary: "Delete a workspace (owners)",
       description: `It turns read-only for everyone now: its members still read it, every other change answers 403 \`org.deleting\` (restoring it, leaving it, read marks, the inbox and their own settings there stay open), and its people's apps hear an \`org.deleting\` org event. Its work stops, and it is deleted for good 7 days later. Until then any owner can restore it (\`DELETE …/deletion\`). ${PROOF_TEXT} A workspace takes 3 deletions a day (429). Already being deleted, it answers 202 with its date before any proof, and nobody is told again. 403 \`forbidden\` for anyone but an owner, \`org.suspended\` while suspended.`,
       request: { params: OrgParams, body: body(Proof) },
@@ -1810,7 +1750,7 @@ export function accountRoutes(deps: AppDeps) {
           "Too many tries today (`reauth.code_limit`), or password tries or deletions of it today (`rate_limited`)",
         ),
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const { orgId } = c.req.valid("param");
@@ -1826,12 +1766,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/deletion/code",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/deletion/code",
+    {
       summary: "Email a code to delete a workspace (owners)",
       description:
         "To your own address: the proof `POST …/deletion` takes, for this workspace only. It works for 10 minutes, and once. 60 s between two (`reauth.code_wait` with `retryIn`), 5 an hour and 10 a day per account, and none once its 10 wrong tries of the day are spent (`reauth.code_limit`). 409 `reauth.no_email` on a server that sends no email: the password is the proof there. 403 `forbidden` for anyone but an owner, `org.suspended` while suspended.",
@@ -1841,7 +1778,7 @@ export function accountRoutes(deps: AppDeps) {
         ...errors,
         429: errorResponse("Too many codes (`reauth.code_wait`, `reauth.code_limit`)"),
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const { orgId } = c.req.valid("param");
@@ -1854,12 +1791,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/reset",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/reset",
+    {
       summary: "Reset a workspace (owners)",
       description: `Erases everything made in it, at once and for good: its agents (the right hand too), conversations, files, tasks, routines, memory and browser profiles. It keeps its name, plan, people, roles, invitations, AI accounts, computers, connectors, the Vault and usage, and starts over like a new one: the right hand, #general with everyone in it, and the onboarding. Its people's apps hear an \`org.reset\` org event once it is done. ${PROOF_TEXT.replace("POST …/deletion/code", "POST …/reset/code").replace("for this deletion only", "for this reset only")} A workspace takes 3 resets a day (429). Already under way, it answers 202 before any proof. 403 \`forbidden\` for anyone but an owner, \`org.suspended\` while suspended, \`org.deleting\` while it is being deleted.`,
       request: { params: OrgParams, body: body(Proof) },
@@ -1875,7 +1809,7 @@ export function accountRoutes(deps: AppDeps) {
           "Too many tries today (`reauth.code_limit`), or password tries or resets of it today (`rate_limited`)",
         ),
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const { orgId } = c.req.valid("param");
@@ -1900,12 +1834,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/reset/code",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/reset/code",
+    {
       summary: "Email a code to reset a workspace (owners)",
       description:
         "To your own address: the proof `POST …/reset` takes, for this workspace only, with the same rules as `POST …/deletion/code`. 409 `reauth.no_email` on a server that sends no email: the password is the proof there. 403 `forbidden` for anyone but an owner, `org.suspended` while suspended.",
@@ -1915,7 +1846,7 @@ export function accountRoutes(deps: AppDeps) {
         ...errors,
         429: errorResponse("Too many codes (`reauth.code_wait`, `reauth.code_limit`)"),
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const { orgId } = c.req.valid("param");
@@ -1928,18 +1859,15 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/deletion",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/deletion",
+    {
       summary: "Restore a workspace being deleted (owners)",
       description:
         "Any owner, before its date; it opens again and its members are told. 409 `org.not_restorable` when it isn't being deleted or its date passed; 403 `forbidden` for anyone but an owner, `org.suspended` while suspended, `org.create_unpaid` (`params.orgId`) when it waits for its first plan and you own another that does; 404 once it is gone.",
       request: { params: OrgParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requireOwnerToDelete(db, c.get("user").id, orgId);
@@ -1949,16 +1877,13 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/members",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/members",
+    {
       summary: "People in the organization",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ members: z.array(Member) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -1979,18 +1904,15 @@ export function accountRoutes(deps: AppDeps) {
   const MemberParams = OrgParams.extend({ userId: z.string() });
   /** The right hand's people card it was applied from, for the audit's "via" (ADR 0137 §4). */
   const ViaQuery = z.object({ via: z.uuid().optional() });
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/members/{userId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/members/{userId}",
+    {
       summary: "Make a member an owner, or not (owners)",
       description:
         "Only an owner does it; the last owner stays one. What anyone may do is their roles (`PUT …/roles`).",
       request: { params: MemberParams, query: ViaQuery, body: body(z.object({ role: Role })) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
       await changeMemberRole(db, c.get("user").id, orgId, userId, c.req.valid("json").role, {
@@ -2002,12 +1924,9 @@ export function accountRoutes(deps: AppDeps) {
   );
 
   const Named = z.object({ id: z.string(), name: z.string() });
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/members/{userId}/removal",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/members/{userId}/removal",
+    {
       summary: "What removing a member (or leaving) does",
       description: "Refused exactly as the removal would be. 404 when they aren't a member.",
       request: { params: MemberParams },
@@ -2023,7 +1942,7 @@ export function accountRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
       const preview = await removalPreview(db, c.get("user").id, orgId, userId);
@@ -2032,16 +1951,13 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/members/{userId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/members/{userId}",
+    {
       summary: "Remove a member (or leave)",
       request: { params: MemberParams, query: ViaQuery },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
       await removeMember(db, c.get("user").id, orgId, userId, {
@@ -2052,12 +1968,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/members/{userId}/password-link",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/members/{userId}/password-link",
+    {
       summary: "A new-password link for a member (owners, servers without email)",
       description:
         "ADR 0158: the reset link the email would carry, for a member who forgot their password on a server that sends no email. It works once, for an hour, and ends the earlier one; the audit log keeps who made it, never the link. 403 for oneself, the server's owner (`password_link.server_owner`) and someone who also belongs to a workspace the caller doesn't own (`password_link.other_workspace`); 409 `password_link.email` where the server emails it.",
@@ -2068,7 +1981,7 @@ export function accountRoutes(deps: AppDeps) {
         409: errorResponse("The server emails the person their own link (`password_link.email`)"),
         429: errorResponse("Too many links"),
       },
-    }),
+    },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
       const actorId = c.get("user").id;
@@ -2088,19 +2001,16 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/invitations",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/invitations",
+    {
       summary: "Pending invitations",
       request: { params: OrgParams },
       responses: {
         200: json(z.object({ invitations: z.array(Invitation.extend({ delivery: InvitationEmail.optional() })) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "invite_people");
@@ -2122,12 +2032,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/invitations",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/invitations",
+    {
       summary: "Invite someone by email",
       description: "Returns the invitation link to share. Only a hash of its token is stored.",
       request: {
@@ -2155,7 +2062,7 @@ export function accountRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(z.object({ invitation: Invitation, url: z.string() }), "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { invitation, token } = await createInvitation(db, c.get("user").id, c.req.valid("param").orgId, {
         ...c.req.valid("json"),
@@ -2188,16 +2095,13 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/invitations/{invitationId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/invitations/{invitationId}",
+    {
       summary: "Revoke an invitation",
       request: { params: OrgParams.extend({ invitationId: z.uuid() }) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, invitationId } = c.req.valid("param");
       await revokeInvitation(db, c.get("user").id, orgId, invitationId);
@@ -2205,12 +2109,9 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/invitations/{token}/accept",
-      tags,
-      security,
+  endpoints.post(
+    "/invitations/{token}/accept",
+    {
       summary: "Accept an invitation (signed in with the invited email)",
       request: {
         params: z.object({ token: z.string() }),
@@ -2227,7 +2128,7 @@ export function accountRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(z.object({ orgId: z.uuid() })), ...errors },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const mail = { secret: config.DOUGBOT_SECRET, proof: c.req.valid("query").mail };

@@ -62,7 +62,14 @@ const VERSIONS = ["1", "2"] as const;
 
 test("the turn's config: each profile's rules allow or deny, never ask; the chat lock; the model, the key, the free tier", () => {
   const work = JSON.parse(opencodeConfig({ profile: "work" }));
-  expect(work.permission).toEqual({ "*": "allow", external_directory: "deny", question: "deny", execute: "deny" });
+  expect(work.permission).toEqual({
+    "*": "allow",
+    external_directory: "deny",
+    question: "deny",
+    execute: "deny",
+    "automation_*": "deny",
+    "opencode_session_*": "deny",
+  });
   expect(work).toMatchObject({ share: "disabled", autoupdate: false, agent: { title: { disable: true } } });
   // Our bridge goes with the session, never in the config.
   expect(work.mcp).toBeUndefined();
@@ -72,6 +79,12 @@ test("the turn's config: each profile's rules allow or deny, never ask; the chat
   for (const rules of [work.permission, plan, OPENCODE_CHAT_PERMISSION]) {
     expect(Object.values(rules).every((v) => v === "allow" || v === "deny")).toBe(true);
   }
+  // Its shell has no sandbox: a mission's held folder (doug-0220) is denied by its words, after the shell's own allow.
+  const held = JSON.parse(opencodeConfig({ profile: "work", held: ["/home/ana/loja"] })).permission;
+  expect(Object.entries(held.bash)).toEqual([
+    ["*", "allow"],
+    ["*/home/ana/loja*", "deny"],
+  ]);
   const chat = JSON.parse(opencodeConfig({ profile: "work", chat: true, model: "opencode/glm-5.3" }));
   expect(chat.permission).toEqual({ "*": "deny", [`${BRIDGE}*`]: "allow" });
   expect(chat).toMatchObject({ model: "opencode/glm-5.3", small_model: "opencode/glm-5.3" });
@@ -503,6 +516,8 @@ for (const version of VERSIONS) {
         type: "usage",
         input: 1000,
         output: 40,
+        lastContextTokens: 1040,
+        contextWindow: 200000,
         source: "plan",
         cacheRead: 100,
       });

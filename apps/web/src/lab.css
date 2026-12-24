@@ -705,7 +705,8 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
   flex-direction: column;
   flex-shrink: 0;
 }
-.lab-side__part + .lab-side__part {
+.lab-side__part + :is(.lab-side__part, .lab-side__list),
+.lab-side__list + .lab-side__part {
   margin-top: var(--space-1);
 }
 .lab-side__part-toggle {
@@ -740,14 +741,15 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
-.lab-side__part-name > :is(.ac-sectormark, .lab-side__part-rest) {
+.lab-side__part-name > :is(.ac-sectormark, .lab-side__part-rest, .wa-mark) {
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
   width: var(--part-mark);
   height: var(--part-mark);
 }
-.lab-side__part-rest {
+.lab-side__part-rest,
+.lab-side__part-name > .wa-mark {
   color: var(--muted);
 }
 .lab-side__part-chevron {
@@ -811,6 +813,29 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
   .lab-side__part-body
   > .lab-side__item:not(:has(> .lab-side__row[data-status="active"])) {
   display: none;
+}
+/* A WhatsApp number's last line (WhatsAppParts.tsx): the way to all of it, its words where the rows' start. */
+.lab-side__part-all {
+  display: flex;
+  align-items: center;
+  gap: var(--icon-gap);
+  padding: var(--row-py) var(--side-in);
+  padding-inline-start: calc(var(--side-in) + var(--side-doug-face) + 12px);
+  border-radius: var(--side-plate-r);
+  color: var(--muted);
+  font-size: var(--control-fs-sm);
+  font-weight: 550;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.lab-side__part-all:hover {
+  background: var(--lab-lens-hover-bg);
+  box-shadow: var(--lab-lens-hover-shadow);
+  color: var(--ink);
+}
+html:not([data-pointer]) .lab-side__part-all:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 /* The list's first load (ConversationsLoading): the real rows' boxes with shapes in them, so nothing moves when the
    rows take their place. */
@@ -897,7 +922,7 @@ html:not([data-pointer]) .lab-side__doug:focus-visible {
 }
 .lab-side__row-more {
   position: absolute;
-  top: 8px;
+  top: var(--row-more-top, 8px);
   right: 8px;
   opacity: 0;
 }
@@ -905,14 +930,16 @@ html:not([data-pointer]) .lab-side__doug:focus-visible {
 .lab-side__row-more[aria-expanded="true"] {
   opacity: 1;
 }
-.lab-side__item:is(:hover, :focus-within) .lab-side__row-time,
-.lab-side__item:has(> .lab-side__row-more[aria-expanded="true"]) .lab-side__row-time {
-  /* Also while its menu is open: the pointer has left the row for the menu, the "…" stays in the time's place. */
+.lab-side__item:has(> .lab-side__row-more):is(:hover, :focus-within) .lab-side__row-time {
   visibility: hidden;
 }
+/* Also while its menu is open: the pointer has left the row for the menu, the "…" stays in the time's place. */
+.lab-side__item:has(> .lab-side__row-more[aria-expanded="true"]) {
+  --row-time: hidden;
+}
 /* A row of one line (nothing said, no role, no topic): its menu on that line's middle, as its time is. */
-.lab-side__item:not(:has(.lab-side__row-bottom)) > .lab-side__row-more {
-  top: 18px;
+.lab-side__item:not(:has(.lab-side__row-bottom)) {
+  --row-more-top: 18px;
 }
 @media (hover: none) and (pointer: coarse) {
   .lab-side__row-more {
@@ -925,7 +952,7 @@ html:not([data-pointer]) .lab-side__doug:focus-visible {
     inset: -10px;
   }
   /* The time steps aside, 8 before the plate. */
-  .lab-side__item .lab-side__row-time {
+  .lab-side__item:has(> .lab-side__row-more) .lab-side__row-time {
     margin-right: 28px;
   }
 }
@@ -1243,6 +1270,7 @@ html[data-shape="lab"] .lab-side__item[data-moving] {
   line-height: 20px;
 }
 .lab-side__row-time {
+  visibility: var(--row-time, inherit);
   flex: none;
   margin-left: auto;
   color: var(--faint);
@@ -1944,6 +1972,64 @@ html:not([data-pointer]) .lab-usage__open:focus-visible {
     height: max(100%, var(--touch-target));
     translate: -50% -50%;
   }
+}
+/* The rail with names (docs/adr/doug-0227-sidebar-choices.md): 84 wide, each button its icon over its page's name, tall
+   enough for a finger, so touch needs no wider gap. A name the column has no room for ends in "…" and is told whole
+   beside it. */
+.lab-rail.lab-rail--names {
+  --rail-btn: 76px;
+  --rail-icon: var(--control-icon-lg);
+  --rail-air: var(--space-1);
+  --rail-gap: var(--space-1);
+}
+.lab-rail--names .lab-rail__button {
+  flex-direction: column;
+  gap: 2px;
+  height: auto;
+  min-height: var(--touch-target);
+  padding-block: var(--space-1);
+  border-radius: var(--radius-item);
+}
+.lab-rail--names .lab-rail__lens {
+  border-radius: var(--radius-item);
+}
+.lab-rail--names .lab-rail__button.lab-rail-wallet {
+  max-width: 100%;
+}
+.lab-rail__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 14px;
+}
+/* At the window's left edge, before the conversations (docs/adr/doug-0227-sidebar-choices.md): the shell's rooms and the
+   gap it reaches into, mirrored. */
+@media (min-width: 761px) {
+  html[data-shape="lab"] .shell:has(> .lab-rail--left) {
+    padding-inline: 0 12px;
+  }
+  .lab-rail.lab-rail--left {
+    margin: 0 calc(-1 * var(--rail-air)) 0 0;
+  }
+}
+/* What waits stands on the icon's corner, not the button's. */
+.lab-rail--names :is(.lab-rail__dot, .lab-rail-usage__dot) {
+  right: auto;
+  left: calc(50% + 8px);
+}
+.lab-rail--names .lab-rail__count.ac-count {
+  top: 0;
+  right: auto;
+  left: calc(50% + 4px);
+}
+/* A page's own count calls the person as its dot does, in the same colour. */
+.lab-rail__count.lab-rail__count--waits.ac-count {
+  background: var(--agent);
+  color: var(--on-agent);
 }
 
 /* ── The conversation's header (the lab's): the pill, the sessions, how it thinks ── */

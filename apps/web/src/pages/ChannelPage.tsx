@@ -68,6 +68,7 @@ import {
   useDms,
   useFollowUps,
   useHeldPlaces,
+  useHiddenApprovals,
   useJoinChannel,
   useMarkChannelRead,
   useMarkThreadRead,
@@ -301,9 +302,12 @@ import {
   type VoiceTake,
 } from "@dougbot/ui";
 import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
+import { clipWhole } from "@dougbot/ui/clip";
+import { plainLine } from "@dougbot/ui/markdown";
+import { insertQuotes, quotesIn, removeQuote, withoutQuotes } from "@dougbot/ui/quote";
 import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Children,
   type ComponentProps,
@@ -328,7 +332,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useAttachRecall } from "@/chat/AttachRecall";
@@ -347,7 +351,9 @@ import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
 import { useBrowserOffline } from "@/chat/offline";
+import { onScreen } from "@/chat/on-screen";
 import { OpenPickContext, PickedFiles } from "@/chat/PickedFiles";
+import { QuoteSelection } from "@/chat/QuoteSelection";
 import { ownLanding, readingLanding } from "@/chat/reading";
 // Doug: the text a failed run copies.
 import { failedRunDetails } from "@/chat/run-details";
@@ -423,6 +429,7 @@ import {
 } from "@/components/google-doc/google-doc-panel";
 import { HiddenInstructionsLine } from "@/components/HiddenInstructionsLine";
 import { HouseAwayLine } from "@/components/HouseAwayLine";
+import { MessageInitiative } from "@/components/InitiativeActions";
 import { InPlaceProvider } from "@/components/InPlace";
 import { HandedTaskChips, IssueTakenLine, IssueWorkCard } from "@/components/IssueWork";
 import { ArrivalCard, useArrival } from "@/components/invite/Arrival";
@@ -1194,7 +1201,7 @@ function ChannelView({
   const getDraft = () => draftBridgeRef.current.get();
   const setDraft: Dispatch<SetStateAction<string>> = (value) => draftBridgeRef.current.set(value);
   // Stopping is immediate, nothing asked (what it did stays, "Continuar" picks it up): the composer's
-  // button when the box is empty, or Esc anywhere on the page (composer empty, nothing open).
+  // button when the box is empty. Never Esc: a key pressed to close something must not stop an agent.
   const { canStop: mayStop, stop: stopRun } = useStopRun();
   const stoppableKey = useStreamsStructural((s) =>
     scopedRuns(s)
@@ -1214,24 +1221,6 @@ function ChannelView({
         .filter((r) => isStoppable(r) && !r.stopping && mayStop(r))
         .at(-1)
     : undefined;
-  const stopEscRef = useRef({ stopTarget, stopRun });
-  stopEscRef.current = { stopTarget, stopRun };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || draftBridgeRef.current.get().trim()) return;
-      if (document.querySelector(OPEN_LAYER)) return;
-      // An Esc in another field (the search, a card's answer) is that field's: the composer stops agents on its own.
-      if (typingInField(e.target)) return;
-      // An Esc from a panel is that panel's, and one from the conversation beside a thread isn't the thread's.
-      const inPanel = e.target instanceof Element && Boolean(e.target.closest(".thread-panel"));
-      const { stopTarget: target, stopRun: stop } = stopEscRef.current;
-      if (!target || inPanel !== Boolean(chrome?.panel)) return;
-      e.preventDefault();
-      stop(target);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [chrome?.panel]);
   // "Ir para" from another conversation's results: they stay open here.
   const headerSearch = useHeaderSearch();
   useEffect(() => {
@@ -1245,8 +1234,7 @@ function ChannelView({
   const [panel, setPanel] = useThreadPanel(!thread);
   // "Responder" in a thread view: the next message from here answers this one (`meta.replyTo`).
   const [quote, setQuote] = useState<MessageType | null>(null);
-  // Before the panel's Esc, whose close the bar holds back (`data-esc-layer`), and before the composer's, which stops
-  // an agent: spent here, they see it taken.
+  // Before the panel's Esc, whose close the bar holds back (`data-esc-layer`): spent here, it sees it taken.
   useEffect(() => {
     if (!quote) return;
     const onKey = (e: KeyboardEvent) => {
@@ -1317,7 +1305,7 @@ function ChannelView({
   }, [setAgentPlace]);
   // The conversation stays in use beside the page: what would take the panel's place asks first over unsaved edits.
   const profileKeeps = useCallback(() => {
-    if (!document.querySelector(".thread-panel [data-dirty], .vd-runpane__settings [data-dirty]")) return false;
+    if (!onScreen(".thread-panel [data-dirty], .vd-runpane__settings [data-dirty]")) return false;
     askProfileClose();
     return true;
   }, [askProfileClose]);
@@ -1494,6 +1482,21 @@ function ChannelView({
   );
   const channelSearch = useChannelSearch();
   const composer = useRef<HTMLTextAreaElement>(null);
+  /** The box had the focus since this conversation opened: its caret is where the person left it. */
+  const wroteHere = useRef(false);
+  // Where that caret was last. A selection made in a message while the box still has the focus (a hold on a phone)
+  // makes Chrome answer 0 for the box's own caret.
+  const caretHere = useRef(0);
+  useEffect(() => {
+    const keep = () => {
+      const box = composer.current;
+      if (!box || document.activeElement !== box) return;
+      const at = document.getSelection()?.anchorNode;
+      if (box.selectionEnd > 0 || !at || at.contains(box)) caretHere.current = box.selectionEnd;
+    };
+    document.addEventListener("selectionchange", keep);
+    return () => document.removeEventListener("selectionchange", keep);
+  }, []);
   // The live file beside its own conversation (ADR 0199): what is selected there rides on the next message, and its
   // buttons ("Pedir ao Atlas") put their words in this composer.
   const fileTalk = useFileTalk();
@@ -1572,7 +1575,7 @@ function ChannelView({
 
   /** Agents of this channel the text mentions (instant "pensando…" before the server answers). */
   const mentioned = (body: string) =>
-    tokenizeBody(body)
+    tokenizeBody(withoutQuotes(body))
       .flatMap((tok) => (tok.type === "mention" ? [dir.agentByHandle.get(tok.handle.toLowerCase())] : []))
       .filter((a): a is Agent => Boolean(a && canTalk(a) && channelAgents.some((c) => c.id === a.id)))
       .map((a) => a.id);
@@ -1842,6 +1845,12 @@ function ChannelView({
     () => (thread ? NO_MARKS : contextMarks(threadList, [...older, ...(channelMessages.data ?? [])], channel.id)),
     [thread, threadList, older, channelMessages.data, channel.id],
   );
+  // Approvals with nothing left to see or do leave the conversation (doug-0046, addendum 2026-12-24).
+  const hiddenApprovals = useHiddenApprovals(
+    org.id,
+    org,
+    thread ? (threadMessages.data ?? NO_MESSAGES) : (channelList?.visible ?? NO_MESSAGES),
+  );
   const timeline = useMemo(() => {
     if (thread) {
       // The thread's conversation. One made from a range: not its root (the channel's marker) nor the
@@ -1857,7 +1866,9 @@ function ChannelView({
       );
       const passed = supersededBrainNotices(list);
       return buildTimeline(
-        list.filter((m) => !passed.has(m.id) && !silentWorkAnchor(org, m)),
+        list.filter(
+          (m) => !passed.has(m.id) && !silentWorkAnchor(org, m) && (m.id === thread.id || !hiddenApprovals.has(m.id)),
+        ),
         [],
         [],
       );
@@ -1865,9 +1876,12 @@ function ChannelView({
     const visible = channelList?.visible ?? [];
     const passed = supersededBrainNotices(visible);
     const items = buildTimeline(
-      // A background work's own anchor with nothing left to say (`silentWorkAnchor`) is not a row, unless its thread
-      // line hangs from it.
-      visible.filter((m) => !passed.has(m.id) && !(silentWorkAnchor(org, m) && !threadLines.has(m.id))),
+      // A background work's own anchor with nothing left to say (`silentWorkAnchor`) or a settled approval is not a
+      // row, unless its thread line hangs from it.
+      visible.filter(
+        (m) =>
+          !passed.has(m.id) && ((!silentWorkAnchor(org, m) && !hiddenApprovals.has(m.id)) || threadLines.has(m.id)),
+      ),
       [],
       [],
     );
@@ -1877,7 +1891,7 @@ function ChannelView({
       threadsView?.byId.get(m.id)?.state === "closed" ||
       Boolean(channelList?.lines.has(m.id));
     return ungroupAfter(items, special);
-  }, [thread, channelList, channelMessages.data, threadMessages.data, threadsView, org, threadLines]);
+  }, [thread, channelList, channelMessages.data, threadMessages.data, threadsView, org, threadLines, hiddenApprovals]);
 
   // The agents' blocks (one per run, from "pensando" to its final message: `chat/run-slots.ts`), at the end. They
   // change when runs start or end, never on another of a run's events.
@@ -3167,6 +3181,21 @@ function ChannelView({
       highlightMessage(scroller.current, focusTarget);
       return;
     }
+    // An approval that left the conversation (`useHiddenApprovals`) opens in Aprovações, where it stays.
+    const left = hiddenApprovals.get(focusTarget);
+    if (left?.reading) return;
+    if (left) {
+      setFocusDone(true);
+      void navigateTo({
+        to: "/org/$orgId/approvals",
+        params: { orgId: org.id },
+        search: { open: left.approvalId },
+        // Opened by its link, the conversation isn't a step to come back through.
+        replace: !jumping.current,
+      });
+      jumping.current = false;
+      return;
+    }
     // A thread view holds all it can show: nothing to page in.
     if (thread || olderState === "done" || olderState === "error" || focusPages.current >= FOCUS_MAX_PAGES) {
       // A cached page refreshing may still bring it.
@@ -3195,7 +3224,7 @@ function ChannelView({
       focusPages.current += 1;
       loadOlder(FOCUS_PAGE);
     }
-  }, [found, focusDone, focusTarget, serverRead, olderState, older.length, messages.isFetching]);
+  }, [found, focusDone, focusTarget, serverRead, olderState, older.length, messages.isFetching, hiddenApprovals]);
   /** A quote was clicked: the original on screen, or paged in like `?m=`. */
   const jumpTo = (messageId: string) => {
     if (highlightMessage(scroller.current, messageId)) {
@@ -3717,7 +3746,6 @@ function ChannelView({
   const working = stopTarget
     ? {
         stopLabel: t("run.stopAgent", stopGrammar),
-        stopText: `${t("run.stopAgent", stopGrammar)} · Esc`,
         onStop: () => stopRun(stopTarget),
         // In an agent's DM its pane's "Parar" stops it (docs/adr/doug-0055-redesign-vidro.md): the box keeps its voice
         // button while that pane is open. Closed, the box takes the stop: the DM otherwise had no visible button.
@@ -3904,6 +3932,24 @@ function ChannelView({
       setDraft((now) => (now.trim() ? `${now.replace(/\s+$/, "")}\n\n${text}` : text));
       composer.current?.focus();
     },
+    quotePassages: (passages) => {
+      const box = composer.current;
+      const draft = getDraft();
+      // A box nobody wrote in yet has its caret before the draft it opened with.
+      const caret =
+        box && wroteHere.current ? box.selectionEnd || Math.min(caretHere.current, draft.length) : draft.length;
+      const next = insertQuotes(draft, caret, passages);
+      // Drawn at once: the caret goes under the quote only once the box holds it.
+      flushSync(() => setDraft(next.value));
+      // The words are in the composer now: a selection left behind would offer them again.
+      document.getSelection()?.removeAllRanges();
+      if (!box) return;
+      box.setSelectionRange(next.start, next.end);
+      box.focus({ preventScroll: true });
+      wroteHere.current = true;
+      caretHere.current = next.end;
+      if (next.end === next.value.length) box.scrollTop = box.scrollHeight;
+    },
     followBottom: () => {
       if (stick.current && Date.now() >= autoScrollUntil.current) follow();
     },
@@ -3960,6 +4006,7 @@ function ChannelView({
       focusComposer: () => now().focusComposer(),
       fillComposer: (text) => now().fillComposer(text),
       addToComposer: takesDrop ? (text) => now().addToComposer(text) : undefined,
+      quotePassages: takesDrop ? (passages) => now().quotePassages(passages) : undefined,
       followBottom: () => now().followBottom(),
       letGo: () => now().letGo(),
       channelAgents,
@@ -4109,6 +4156,9 @@ function ChannelView({
                       className="channel__col"
                       onDragOver={takesDrop ? onConversationDragOver : undefined}
                       onDrop={takesDrop ? onConversationDrop : undefined}
+                      onFocus={(e) => {
+                        if (composer.current?.contains(e.target)) wroteHere.current = true;
+                      }}
                     >
                       {docMinimized && docTabs && (
                         <div className="gdoc-back">
@@ -4340,6 +4390,9 @@ function ChannelView({
                               <LiveMemoryCards channelId={channel.id} />
                               <LiveNotices channelId={channel.id} />
                             </section>
+                            {actions.quotePassages && (
+                              <QuoteSelection view={root} list={scroller} onQuote={actions.quotePassages} />
+                            )}
                           </RowsProvider>
                           <ToLatest
                             shown={!adjustThreadId && !holding && (far || pillOn)}
@@ -4441,6 +4494,7 @@ function ChannelView({
                                 <div className="composer-line">
                                   <ChannelComposerDock
                                     bridgeRef={draftBridgeRef}
+                                    boxRef={composer}
                                     userId={me.user.id}
                                     orgId={org.id}
                                     channelId={channel.id}
@@ -4557,7 +4611,6 @@ function ChannelView({
                                       pickerLabels: mediaTabs?.labels,
                                       id: `composer-${thread?.id ?? channel.id}`,
                                       textareaRef: composer,
-                                      keepsEsc: Boolean(stopTarget) && !chrome?.panel,
                                       onSend,
                                       working: chrome?.locked ? null : working,
                                       agentBusy: Boolean(busyTarget),
@@ -5030,6 +5083,7 @@ const EMPTY_AGENTS: Agent[] = [];
 /** Isolates draft state from `ChannelView` so keystrokes only re-render the composer dock. */
 const ChannelComposerDock = memo(function ChannelComposerDock({
   bridgeRef,
+  boxRef,
   userId,
   orgId,
   channelId,
@@ -5054,6 +5108,7 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   composerProps,
 }: {
   bridgeRef: RefObject<{ get: () => string; set: Dispatch<SetStateAction<string>> }>;
+  boxRef: RefObject<HTMLTextAreaElement | null>;
   userId: string;
   /** For the checks a draft gets before it leaves (`chat/SendChecks.tsx`). */
   orgId: string;
@@ -5100,7 +5155,7 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
     if (!draft.includes("@")) return EMPTY_AGENTS;
     return [
       ...new Set(
-        tokenizeBody(draft).flatMap((tok) =>
+        tokenizeBody(withoutQuotes(draft)).flatMap((tok) =>
           tok.type === "mention" ? [agentByHandle.get(tok.handle.toLowerCase())?.id] : [],
         ),
       ),
@@ -5109,9 +5164,36 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
       .filter((a): a is Agent => Boolean(a));
   }, [draft, agentByHandle, agentById]);
   const pillAgents = dmAgent || dmPerson ? [] : draftAgents;
+  // Each passage quoted in the draft, with a way to take it out whole; the comments around it stay.
+  const quotes = useMemo(() => quotesIn(draft), [draft]);
   const pills =
-    pillAgents.length > 0 || missionReply ? (
+    pillAgents.length > 0 || missionReply || quotes.length > 0 ? (
       <>
+        {quotes.map((q, i) => {
+          const words = plainLine(q.text) || q.text;
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the quotes of one draft, in order
+            <span key={i} className="ac-composer__pill composer-reply composer-passage">
+              <Icon name="quote" size={14} />
+              <span className="ac-composer__pill-text">{words}</span>
+              <button
+                type="button"
+                className="composer-reply__close"
+                aria-label={t("channel.passage.remove", { text: clipWhole(words, 60) })}
+                title={t("channel.passage.removeShort")}
+                onClick={() => {
+                  const next = removeQuote(draft, i);
+                  flushSync(() => setDraft(next.value));
+                  const box = boxRef.current;
+                  box?.setSelectionRange(next.start, next.end);
+                  box?.focus({ preventScroll: true });
+                }}
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </span>
+          );
+        })}
         {missionReply && (
           <span className="ac-composer__pill composer-reply">
             <Icon name="message" size={14} />
@@ -5712,6 +5794,7 @@ const HELD_RECENT_MS = 12 * 60 * 60_000;
 /** Model names for the rows of "Ajustar trecho" (no usage line is shown there). */
 const NO_LABELS = new Map<string, string>();
 const NO_MARKS: ReadonlySet<string> = new Set();
+const NO_MESSAGES: MessageType[] = [];
 
 /** The live run as a message, while it has none (the block's header comes from the run): from when it started. */
 function liveMessageOf(r: LiveRun): MessageType {
@@ -6315,7 +6398,7 @@ function ActivityBar({
   waiting: WaitingItem[];
   /** "Ver" on that count: goes to the oldest one. */
   onSeeWaiting: (item: WaitingItem) => void;
-  /** The run Esc stops (the pill shows its stop). */
+  /** The run the viewer may stop (the pill shows its stop). */
   stoppable?: string;
   /** Runs whose questions a block near the end shows (`ConsultGroup`): the line doesn't say them again. */
   consultBlocks: ReadonlySet<string>;
@@ -7911,6 +7994,9 @@ const TimelineRow = memo(function TimelineRow({
               {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
               {m.author.type === "agent" && !m.local && <HiddenInstructionsLine message={m} />}
               {m.author.type === "agent" && !m.local && <HouseAwayLine message={m} />}
+              {m.author.type === "agent" && !m.local && typeof meta.proactiveId === "string" && (
+                <MessageInitiative orgId={org.id} message={m} />
+              )}
               {/* Its tools after its words and what it changed: the same place live, kept and saved. */}
               {keptShown && keptSteps && seenLive && look !== "none" ? (
                 <Suspense fallback={null}>
@@ -8991,18 +9077,6 @@ function AddMembersDialog({
         </Button>
       </DialogFooter>
     </Dialog>
-  );
-}
-
-/** Link to an agent profile (DM header). */
-export function AgentProfileLink({ agentId, label }: { agentId: string; label: string }) {
-  const { org } = useOrg();
-  return (
-    <Button asChild size="sm">
-      <Link to="/org/$orgId/agents/$agentId" params={{ orgId: org.id, agentId }}>
-        {label}
-      </Link>
-    </Button>
   );
 }
 

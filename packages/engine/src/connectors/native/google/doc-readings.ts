@@ -3,7 +3,7 @@ import type { RawDocument } from "./docs-plan";
 
 /**
  * One reading of a Google Doc shared by the panels that ask for it at about the same time (two people beside the same
- * conversation, two windows; docs/adr/doug-0219-google-docs-edits.md): each asks every few seconds, and every reading
+ * conversation, two windows; docs/adr/doug-0233-google-docs-edits.md): each asks every few seconds, and every reading
  * counts in the account's allowance. Only views read through here, never an edit or an undo, and a write forgets it.
  */
 const SHARED_MS = 2000;

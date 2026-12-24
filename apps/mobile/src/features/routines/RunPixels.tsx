@@ -1,5 +1,5 @@
-import { type AgentColorName, mixHex } from "@dougbot/ui/agent/engine";
-import { memo, useMemo } from "react";
+import type { AgentColorName } from "@dougbot/ui/agent/engine";
+import { memo } from "react";
 import { StyleSheet, View } from "react-native";
 import { Animated, usePulse } from "@/sky/Dither";
 import type { AppColors } from "@/ui/palette";
@@ -12,7 +12,6 @@ import {
   laneX,
   RUN_CELL,
   type RunPixel,
-  type RunTones,
   STRIP_ROWS,
   spriteX,
   stripWidth,
@@ -23,20 +22,6 @@ import {
  * as its cost, neutral when it went well, red when it failed, amber when it was skipped, a stub when it found nothing
  * new. The boxes keep the old pixel drawings' sizes (./run-pixels.ts), so nothing moves.
  */
-
-/** The old pixel tones from the theme (kept for whoever still reads them). */
-export function useRunTones(): RunTones {
-  const { colors } = useTheme();
-  return useMemo(
-    () => ({
-      raised: colors.raised,
-      danger: colors.danger,
-      warn: colors.warn,
-      dot: mixHex(colors.raised, colors.faint, 0.45),
-    }),
-    [colors.raised, colors.danger, colors.warn, colors.faint],
-  );
-}
 
 const COLUMN_W = 3 * RUN_CELL;
 const COLUMN_GAP = RUN_CELL;

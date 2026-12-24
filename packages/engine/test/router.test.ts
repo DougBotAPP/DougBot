@@ -581,6 +581,27 @@ describe("routeMessage", () => {
   });
 
   describe("a rule never answers for the step", () => {
+    test("af19b06870: a person-only mention needs no model, default pick or reaction, even with agent names", async () => {
+      await room();
+      const { strategy, seen } = fixedStrategy({});
+      const deps = { db: f.db, strategy, policy };
+      for (const body of ["@bia", "@bia, você leu o relatório do Dev?", "Obrigado @bia e Dev!", "@bia 👍"]) {
+        const message = await post(body);
+        const where = { orgId: f.org.id, messageId: message.id };
+        const both = await Promise.all([routeMessage(deps, where), routeMessage(deps, where)]);
+        expect(both.filter((r) => r.skipped === "already_routed")).toHaveLength(1);
+        expect(both.every((r) => !r.runs.length && !r.reacted && !r.seenBy?.length)).toBe(true);
+        const saved = await f.db
+          .select()
+          .from(schema.routingDecisions)
+          .where(eq(schema.routingDecisions.messageId, message.id));
+        expect(saved).toMatchObject([
+          { reason: "for people", candidates: [], selectedAgentIds: [], error: null, usageRecordId: null },
+        ]);
+        expect(seen).toHaveLength(0);
+      }
+    });
+
     test("a message that only @mentions a person is for them, though the agent spoke last in its thread", async () => {
       const { says, route } = await room({ needsAgent: 0.07 });
       const report = await says("Deploy done: 12 services up, no errors since.", 5);

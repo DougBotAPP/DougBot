@@ -32,6 +32,7 @@ import {
   leavingWords,
   lineFit,
   lineStops,
+  liveHandoffsOf,
   markedParts,
   markName,
   mayStopRun,
@@ -1673,5 +1674,39 @@ describe("mobile inline working line deduplication and ConsultPairRow layout", (
     expect(mobileLineConsults([askingNote], nearEnd)).toEqual([]);
     expect(mobileLineConsults([askingNote], new Set())).toEqual([askingNote]);
     expect(mobileLineConsults([answeredNote], nearEnd)).toEqual([answeredNote]);
+  });
+});
+
+describe("calm chat's hand-offs while the asker still works", () => {
+  const ask = (over: Partial<RunConsultation>): RunConsultation => ({
+    id: "c1",
+    kind: "note",
+    runId: "r-doug",
+    agentId: "doug",
+    consultedAgentId: "sony",
+    consultedRunId: null,
+    status: "open",
+    waiting: null,
+    question: "Edita o vídeo",
+    answer: null,
+    createdAt: "2026-12-22T07:15:00.000Z",
+    answeredAt: null,
+    expiresAt: "2026-12-23T07:15:00.000Z",
+    ...over,
+  });
+
+  test("an open hand-off of a run at work with nothing posted yet draws over the dots, one row per asker", () => {
+    const later = ask({ id: "c2", consultedAgentId: "mark", createdAt: "2026-12-22T07:16:00.000Z" });
+    const first = ask({});
+    const groups = liveHandoffsOf([later, first], new Set(["r-doug"]));
+    expect(groups).toEqual([{ askerId: "doug", items: [first, later] }]);
+  });
+
+  test("answered, nested, or asked by a run that already posted here: none", () => {
+    const live = new Set(["r-doug"]);
+    expect(liveHandoffsOf([ask({ status: "answered" })], live)).toEqual([]);
+    expect(liveHandoffsOf([ask({ parentConsultationId: "c0" })], live)).toEqual([]);
+    expect(liveHandoffsOf([ask({})], new Set(["r-other"]))).toEqual([]);
+    expect(liveHandoffsOf([ask({})], new Set())).toEqual([]);
   });
 });

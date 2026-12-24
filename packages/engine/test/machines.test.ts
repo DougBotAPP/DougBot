@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   createFakeErrorReporter,
+  createMemoryPubSub,
+  MACHINE_CLOSE,
   MACHINE_PROTOCOL_VERSION,
   orgTopic,
   RUNNER_STOPPED_CLOSE,
@@ -9,7 +11,7 @@ import {
   sealSecret,
   secretAad,
 } from "@dougbot/adapters";
-import { and, eq, isNull, schema } from "@dougbot/db";
+import { and, desc, eq, isNull, schema } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import {
   authenticateMachine,
@@ -100,6 +102,10 @@ const within = <T>(p: Promise<T>, ms = 200) =>
     Bun.sleep(ms).then(() => "pending" as const),
   ]);
 
+/** Offline before sending and dropped after sending are different outcomes. Wait for the actual frame. */
+const sentRequest = (runner: ReturnType<typeof fakeRunner>, op: Request["op"]) =>
+  until(() => runner.sent.some((s) => s.type === "request" && s.op === op), `${op} on the socket`);
+
 describe("a runner that dies mid-request (brain turns never stay working)", () => {
   test("a new socket for the same machine fails the old one's requests at once, even if its close never comes", async () => {
     f = await setup({ machines: true });
@@ -108,13 +114,13 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     const old = fakeRunner(hub, { dead: true });
     await old.hello(paired.token);
     const turn = hub.call(paired.machineId, brainTurn());
-    await Bun.sleep(5);
-    expect(old.sent.some((s) => s.type === "request" && s.op === "brain.turn")).toBe(true);
+    await sentRequest(old, "brain.turn");
 
     // The desktop app was reinstalled: the runner was killed mid-turn and a new one says hello.
     const fresh = fakeRunner(hub);
+    const turnResult = within(turn);
     await fresh.hello(paired.token);
-    expect(await within(turn)).toBeInstanceOf(MachineOfflineError);
+    expect(await turnResult).toBeInstanceOf(MachineOfflineError);
     expect(old.closed()).toMatchObject({ code: 4409 });
     expect((await hub.status(paired.machineId))?.online).toBe(true);
   });
@@ -130,19 +136,19 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     const first = fakeRunner(hubA, { dead: true });
     await first.hello(paired.token);
     const viaRpc = hubB.call(paired.machineId, brainTurn());
-    await Bun.sleep(40);
-    expect(first.sent.some((s) => s.type === "request" && s.op === "brain.turn")).toBe(true);
+    await sentRequest(first, "brain.turn");
     const second = fakeRunner(hubA, { dead: true });
+    const viaRpcResult = within(viaRpc, 300);
     await second.hello(paired.token);
-    expect(await within(viaRpc, 300)).toBeInstanceOf(MachineOfflineError);
+    expect(await viaRpcResult).toBeInstanceOf(MachineOfflineError);
 
     // Socket on A, turn asked from B; the runner comes back on B: A drops its stale socket.
     const turn2 = hubB.call(paired.machineId, brainTurn());
-    await Bun.sleep(40);
-    expect(second.sent.some((s) => s.type === "request" && s.op === "brain.turn")).toBe(true);
+    await sentRequest(second, "brain.turn");
     const third = fakeRunner(hubB);
+    const turn2Result = within(turn2, 300);
     await third.hello(paired.token);
-    expect(await within(turn2, 300)).toBeInstanceOf(MachineOfflineError);
+    expect(await turn2Result).toBeInstanceOf(MachineOfflineError);
     expect(second.closed()).toMatchObject({ code: 4409 });
     expect(hubA.isLocal(paired.machineId)).toBe(false);
     expect(hubB.isLocal(paired.machineId)).toBe(true);
@@ -165,7 +171,7 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
       .set({ online: true, connectedReplica: "gone", lastSeenAt: new Date(), protocol: MACHINE_PROTOCOL_VERSION })
       .where(eq(schema.machines.id, paired.machineId));
     const turn = hubB.call(paired.machineId, brainTurn());
-    await Bun.sleep(40);
+    await until(async () => (await f.db.select().from(schema.machineRpc)).length > 0, "the remote request");
     expect(await within(turn, 20)).toBe("pending");
     // The runner reconnected to another replica.
     await f.db
@@ -187,8 +193,11 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     const turn = hub.call(paired.machineId, brainTurn());
     expect(await within(turn, 400)).toBeInstanceOf(MachineOfflineError);
     expect(runner.closed()).toMatchObject({ code: 4408 });
-    const [row] = await f.db.select().from(schema.machines);
-    expect(row).toMatchObject({ online: false, connectedReplica: null });
+    // Closing rejects in-flight calls before the offline transaction commits.
+    await until(async () => {
+      const [row] = await f.db.select().from(schema.machines).where(eq(schema.machines.id, paired.machineId));
+      return row?.online === false && row.connectedReplica === null;
+    }, "the disconnected machine to be marked offline");
   });
 
   test("each close is kept, newest first and capped, and the list says why the computer is offline", async () => {
@@ -198,13 +207,13 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     const paired = await pair();
     const cause = async () => (await listMachines(f.db, f.owner.id, f.org.id))[0]?.offlineCause;
 
-    const stopping = fakeRunner(hub);
+    const stopping = fakeRunner(hub, { pong: true });
     await stopping.hello(paired.token);
     expect(await cause()).toBeNull();
     await stopping.disconnect({ code: RUNNER_STOPPED_CLOSE, reason: "stopped" });
     expect(await cause()).toBe("stopped");
 
-    const dropping = fakeRunner(hub);
+    const dropping = fakeRunner(hub, { pong: true });
     await dropping.hello(paired.token);
     await dropping.disconnect();
     expect(await cause()).toBe("dropped");
@@ -219,7 +228,7 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     expect(Date.parse(first?.connectedAt ?? "")).toBeLessThanOrEqual(Date.parse(first?.at ?? ""));
 
     for (let i = 0; i < MACHINE_DISCONNECTS_KEPT; i++) {
-      const again = fakeRunner(hub);
+      const again = fakeRunner(hub, { pong: true });
       await again.hello(paired.token);
       await again.disconnect({ code: 1006, reason: "" });
     }
@@ -228,18 +237,24 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     expect(capped?.disconnects.every((d) => d.code === 1006)).toBe(true);
   });
 
-  test("the offline cause: none for the workspace's own computer, or past a close a later sign of life overrides", () => {
+  // 8cf88b77c0. Only the latest close counts, until a newer sign of life or an online connection.
+  test("the offline cause follows the latest close across all codes, kinds and liveness boundaries", () => {
     const at = "2026-01-01T10:00:00.000Z";
-    const disconnects = [{ connectedAt: at, at, code: 4408, reason: "no pong" }];
-    const before = new Date("2026-01-01T09:59:59Z");
-    expect(offlineCause({ kind: "connected", disconnects, lastSeenAt: before }, false)).toBe("unresponsive");
-    expect(offlineCause({ kind: "connected", disconnects, lastSeenAt: before }, true)).toBeNull();
-    expect(offlineCause({ kind: "managed", disconnects, lastSeenAt: before }, false)).toBeNull();
-    expect(offlineCause({ kind: "connected", disconnects: [], lastSeenAt: before }, false)).toBeNull();
-    // A replica that died left the row online: its later pongs say nothing about this old close.
-    expect(
-      offlineCause({ kind: "connected", disconnects, lastSeenAt: new Date("2026-01-01T10:05:00Z") }, false),
-    ).toBeNull();
+    const closed = (code: number) => ({ connectedAt: at, at, code, reason: "" });
+    const codes = [...Object.values(MACHINE_CLOSE), RUNNER_STOPPED_CLOSE, 1001, 1005, 1006];
+    for (const code of codes) {
+      const cause = code === 4408 ? "unresponsive" : code === RUNNER_STOPPED_CLOSE ? "stopped" : "dropped";
+      for (const kind of ["connected", "host", "managed"] as const)
+        for (const online of [true, false])
+          for (const delta of [null, -1, 0, 1]) {
+            const lastSeenAt = delta === null ? null : new Date(Date.parse(at) + delta);
+            const expected = online || kind === "managed" || delta === 1 ? null : cause;
+            for (const disconnects of [[], [closed(code)], [closed(code), closed(4408)]])
+              expect(offlineCause({ kind, disconnects, lastSeenAt }, online)).toBe(
+                disconnects.length ? expected : null,
+              );
+          }
+    }
   });
 
   test("a silent runner is dropped two heartbeats after its last pong, as the runner drops a silent server", async () => {
@@ -299,9 +314,10 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     const runner = fakeRunner(hub, { exec: () => "hang" });
     await runner.hello(paired.token);
     const cut = hub.call(paired.machineId, exec);
-    await Bun.sleep(5);
+    await sentRequest(runner, "exec");
+    const cutResult = within(cut);
     await runner.disconnect();
-    const error = await within(cut);
+    const error = await cutResult;
     expect(error).toBeInstanceOf(MachineDroppedError);
     expect(error).toMatchObject({ serverStop: false });
     expect((error as Error).message).toContain("may have had effects");
@@ -315,9 +331,10 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     const again = fakeRunner(hub, { exec: () => "hang" });
     await again.hello(paired.token);
     const stopped = hub.call(paired.machineId, exec);
-    await Bun.sleep(5);
+    await sentRequest(again, "exec");
+    const stoppedResult = within(stopped);
     await hub.stop();
-    expect(await within(stopped)).toMatchObject({ serverStop: true });
+    expect(await stoppedResult).toMatchObject({ serverStop: true });
     const jobs = () => f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "machine.tasks_offline"));
     await until(async () => (await jobs()).length === 3, "the stop's offline jobs");
     const graces = (await jobs())
@@ -343,11 +360,12 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     const runner = fakeRunner(hub);
     await runner.hello(paired.token);
     const turn = hub.call(paired.machineId, brainTurn());
-    await Bun.sleep(5);
+    await sentRequest(runner, "brain.turn");
     const req = runner.sent.find((s) => s.type === "request" && s.op === "brain.turn") as Request;
     const message = "The agent's worker on this computer stopped while this ran.";
+    const turnResult = within(turn);
     await runner.frame({ type: "result", id: req.id, ok: false, error: { code: "dropped", message } });
-    const error = await within(turn);
+    const error = await turnResult;
     expect(error).toBeInstanceOf(MachineDroppedError);
     expect((error as Error).message).toBe(message);
   });
@@ -676,6 +694,75 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     expect(woke).toEqual([paired.machineId]);
   });
 
+  test("personal control replaces only its two snapshots in order, without restarting work", async () => {
+    f = await setup({ machines: true });
+    const hub = f.machineHub as MachineHub;
+    const paired = await pair();
+    const runner = fakeRunner(hub);
+    const enabled = {
+      apps: { available: true, code: "apps_opted_in" },
+      desktopUse: { available: true, code: "personal_desktop_opted_in" },
+    };
+    const paused = {
+      apps: { available: false, code: "apps_paused" },
+      desktopUse: { available: false, reason: "Paused" },
+    };
+    await runner.hello(paired.token, {
+      ...enabled,
+      executors: { codex: { version: "0.80.0" } },
+      terminal: { available: true },
+      browser: { available: true, chrome: "Chrome" },
+      access: { folders: [], tools: { claude: false, codex: true, commands: false, desktop: true } },
+    });
+    const before = await hub.status(paired.machineId);
+    if (!before) throw new Error("Expected the connected machine");
+    const woke: string[] = [];
+    hub.setMissionHooks({ online: async (id) => void woke.push(id) });
+    const events: unknown[] = [];
+    f.pubsub.subscribe(orgTopic(f.org.id), (event) => events.push(event.event));
+    const type = "personalControl.changed";
+    await runner.frame({ type, ...paused, mode: "system", executors: { codex: {} }, access: {} });
+    expect(await hub.status(paired.machineId)).toEqual({ ...before, executors: { ...before.executors, ...paused } });
+    expect(events).toContainEqual({ type: "machine.updated", machineId: paired.machineId, executors: true });
+    await runner.frame({ type, apps: enabled.apps });
+    expect((await hub.status(paired.machineId))?.executors.apps).toEqual(paused.apps);
+    await Promise.all([
+      runner.frame({ type, ...enabled }),
+      runner.frame({ type, ...paused }),
+      runner.frame({ type, ...enabled, apps: paused.apps }),
+    ]);
+    expect((await hub.status(paired.machineId))?.executors).toEqual({ ...before.executors, apps: paused.apps });
+    expect(woke).toEqual([]);
+    expect(runner.closed()).toBeNull();
+  });
+
+  test("personal control never survives a replacement that did not opt in or overwrites another replica", async () => {
+    f = await setup({ machines: true });
+    const hub = f.machineHub as MachineHub;
+    const paired = await pair();
+    const old = fakeRunner(hub, { dead: true });
+    const enabled = {
+      apps: { available: true, code: "apps_opted_in" },
+      desktopUse: { available: true, code: "personal_desktop_opted_in" },
+    };
+    const update = { type: "personalControl.changed", ...enabled };
+    await old.hello(paired.token, { ...enabled, executors: { codex: { version: "0.80.0" } } });
+    const current = fakeRunner(hub);
+    await current.hello(paired.token);
+    await old.frame(update);
+    const status = await hub.status(paired.machineId);
+    expect(status?.executors.codex).toEqual({ version: "0.80.0" });
+    expect(status?.executors.apps).toBeUndefined();
+    expect(status?.executors.desktopUse).toBeUndefined();
+    const other = createMachineHub({ db: f.db, pubsub: createMemoryPubSub(), replicaId: "replica-b" });
+    hubs.push(other);
+    const off = { apps: { available: false }, desktopUse: { available: false } };
+    await fakeRunner(other).hello(paired.token, off);
+    expect(current.closed()).toBeNull();
+    await current.frame(update);
+    expect((await other.status(paired.machineId))?.executors).toMatchObject(off);
+  });
+
   test("CLIs found mid-session replace the hello's (the browser and the rest stay) and wake what waited", async () => {
     f = await setup({ machines: true });
     const hub = f.machineHub as MachineHub;
@@ -759,8 +846,11 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
 
     const runId = crypto.randomUUID();
     const alive = hub.call(paired.machineId, brainTurn(runId));
-    await Bun.sleep(5);
-    const req = [...runner.sent].reverse().find((s) => s.type === "request" && s.op === "brain.turn") as Request;
+    const sent = () =>
+      runner.sent.find((s): s is Request => s.type === "request" && s.op === "brain.turn" && s.runId === runId);
+    await until(() => !!sent(), "the second brain turn");
+    const req = sent();
+    if (req?.op !== "brain.turn") throw new Error("Missing turn");
     // Frames 60ms apart for 480ms: each well inside the 200ms idle window (a busy CI runner adds tens of ms), the
     // whole turn more than twice past it.
     for (let i = 0; i < 4; i++) {
@@ -774,7 +864,7 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
         taskId: "t",
         tool: "x",
         args: {},
-        token: req.op === "brain.turn" ? req.mcp.token : "",
+        token: req.mcp.token,
       });
     }
     await runner.frame({
@@ -1263,6 +1353,16 @@ describe("tools on a connected machine", () => {
     expect(commands.at(-1)).toMatch(/^python3 \.dougbot\/run-\d+\.py$/);
     const audit = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "machine.exec"));
     expect(audit[0]?.details).toMatchObject({ command: "python: print(42)", exitCode: 0 });
+
+    // A CLI session's listing names the conversation's session by a placeholder: filled in as the code runs.
+    await call(ctx, "run_code", { language: "bash", code: `claude -p --resume "\${DOUGBOT_SESSION}" "go on"` });
+    const [filled] = await f.db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, "machine.exec"))
+      .orderBy(desc(schema.auditLog.createdAt), desc(schema.auditLog.id))
+      .limit(1);
+    expect(filled?.details).toMatchObject({ command: `bash: claude -p --resume "${ctx.threadRootId}" "go on"` });
 
     expect((await call(ctx, "write_file", { path: "out/r.pdf", content: "%PDF-1.4 fake" })).isError).toBeFalsy();
     expect((await call(ctx, "read_file", { path: "out/r.pdf" })).content).toContain("%PDF-1.4 fake");

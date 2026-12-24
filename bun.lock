@@ -19,6 +19,7 @@
       },
       "devDependencies": {
         "@dougbot/adapters": "workspace:*",
+        "@dougbot/cli": "workspace:*",
         "@dougbot/client": "workspace:*",
         "@dougbot/i18n": "workspace:*",
         "@dougbot/ui": "workspace:*",
@@ -44,7 +45,10 @@
     },
     "apps/extension": {
       "name": "@dougbot/extension",
-      "version": "0.3.16",
+      "version": "0.3.17",
+      "dependencies": {
+        "@dougbot/tokens": "workspace:*",
+      },
     },
     "apps/mobile": {
       "name": "@dougbot/mobile",
@@ -255,6 +259,13 @@
         "@types/nodemailer": "^8.0.2",
       },
     },
+    "packages/cli": {
+      "name": "@dougbot/cli",
+      "version": "0.1.0",
+      "dependencies": {
+        "@dougbot/setup": "workspace:*",
+      },
+    },
     "packages/client": {
       "name": "@dougbot/client",
       "version": "0.0.0",
@@ -414,6 +425,7 @@
   },
   "patchedDependencies": {
     "react-native-screens@4.31.0": "patches/react-native-screens@4.31.0.patch",
+    "expo-router@58.1.1": "patches/expo-router@58.1.1.patch",
   },
   "overrides": {
     "react": "19.3.0",
@@ -627,6 +639,8 @@
     "@config-plugins/react-native-webrtc": ["@config-plugins/react-native-webrtc@15.0.2", "", { "peerDependencies": { "expo": ">=56" } }, "sha512-sH4T7Z4P2RowV91k9CEwEr0unn+396NBexxCNZwRXuJXwguDU1qZWpE6fcwN0730B8uiS83F7+CLTyhpC7qRHQ=="],
 
     "@dougbot/adapters": ["@dougbot/adapters@workspace:packages/adapters"],
+
+    "@dougbot/cli": ["@dougbot/cli@workspace:packages/cli"],
 
     "@dougbot/client": ["@dougbot/client@workspace:packages/client"],
 

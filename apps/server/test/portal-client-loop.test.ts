@@ -31,8 +31,12 @@ type Page = {
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
-async function start() {
-  t = await createTestServer({ approvalPortalEmbedded: true, env: { ALLOW_SIGNUP: "true" } });
+async function start(speech?: { env: Record<string, string>; speechFetch: typeof fetch }) {
+  t = await createTestServer({
+    approvalPortalEmbedded: true,
+    env: { ALLOW_SIGNUP: "true", ...speech?.env },
+    speechFetch: speech?.speechFetch,
+  });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -221,4 +225,76 @@ test("marks a client forgot to send go by themselves after twenty minutes", asyn
     events: { kind: string; text: string | null; auto: boolean }[];
   };
   expect(events.find((e) => e.kind === "adjust_requested")).toMatchObject({ text: null, auto: true });
+});
+
+test("a general request takes a voice note: alone it is enough, and its words reach the team and the agent", async () => {
+  const { api, portal, page, form, token } = await start({
+    env: { GROQ_API_KEY: "groq-key-1234" },
+    speechFetch: (async () => Response.json({ text: "Deixa o fundo mais claro" })) as unknown as typeof fetch,
+  });
+  const a = await portal.upload("1.png", PNG);
+  const job = await portal.send({ client: "padaria-aurora", type: "image", files: [a], title: "Post", caption: "x" });
+  const id = job.item as string;
+  const audio = (bytes: number, name = "nota.webm") => new File([new Uint8Array(bytes).fill(1)], name);
+  const code = async (res: Response) => ((await res.json()) as { error: { code: string } }).error.code;
+
+  // The same limits a marked point's note has.
+  const long = await form(`/posts/${id}/request`, { version: "1", text: "", voice: audio(6 * 1024 * 1024 + 1) });
+  expect([long.status, await code(long)]).toEqual([400, "portal.voice_too_long"]);
+  const odd = await form(`/posts/${id}/request`, { version: "1", text: "", voice: audio(8, "nota.txt") });
+  expect([odd.status, await code(odd)]).toEqual([400, "portal.bad_voice"]);
+  const none = await form(`/posts/${id}/request`, { version: "1", text: "" });
+  expect([none.status, await code(none)]).toEqual([400, "portal.empty_mark"]);
+  expect((await page()).posts[0]?.status).toBe("sent");
+
+  const sent = await form(`/posts/${id}/request`, {
+    version: "1",
+    text: "",
+    voice: audio(64),
+    seconds: "4.2",
+    wave: "0.10,0.90",
+    by: "Juliana",
+  });
+  expect(sent.status).toBe(200);
+  const mark = (await page()).posts[0]?.marks[0] as Mark & { voice: unknown };
+  expect(mark).toMatchObject({
+    page: null,
+    text: "Deixa o fundo mais claro",
+    voice: { seconds: 4.2, wave: [0.1, 0.9], transcription: "done" },
+  });
+  expect(mark.sentAt).not.toBeNull();
+  // The client, by the link, and the team, by its session, hear it.
+  const heard = await t.app.request(`/p/api/${token}/marks/${mark.id}/files/voice`);
+  expect(heard.status).toBe(200);
+  expect((await heard.arrayBuffer()).byteLength).toBe(64);
+  expect((await api(`/portal/notes/${mark.id}/files/voice`)).status).toBe(200);
+  const item = (await portal.items()).find((i) => i.id === id);
+  expect(item?.status).toBe("adjust_requested");
+  expect(item?.clientNotes?.map((n) => [n.page, n.text, n.voice])).toEqual([[null, "Deixa o fundo mais claro", true]]);
+});
+
+test("a general request keeps every file and word its own limits take, not a marked point's", async () => {
+  const { portal, page, form, token } = await start();
+  const a = await portal.upload("1.png", PNG);
+  const job = await portal.send({ client: "padaria-aurora", type: "image", files: [a], title: "Post", caption: "x" });
+  const data = new FormData();
+  data.append("version", "1");
+  data.append("text", "a".repeat(4000));
+  for (let i = 0; i < 10; i++) data.append("files", new File([PNG], `${i}.png`, { type: "image/png" }));
+  const sent = await t.app.request(`/p/api/${token}/posts/${job.item}/request`, { method: "POST", body: data });
+  expect(sent.status).toBe(200);
+  const mark = (await page()).posts[0]?.marks[0];
+  expect([mark?.text.length, mark?.attachments.length]).toEqual([4000, 10]);
+  data.append("files", new File([PNG], "11.png", { type: "image/png" }));
+  expect(
+    (await t.app.request(`/p/api/${token}/posts/${job.item}/request`, { method: "POST", body: data })).status,
+  ).toBe(400);
+  // A marked point keeps its own.
+  data.delete("files");
+  for (let i = 0; i < 7; i++) data.append("files", new File([PNG], `${i}.png`, { type: "image/png" }));
+  expect((await t.app.request(`/p/api/${token}/posts/${job.item}/marks`, { method: "POST", body: data })).status).toBe(
+    400,
+  );
+  expect((await form(`/posts/${job.item}/marks`, { version: "1", text: "a".repeat(2500) })).status).toBe(200);
+  expect((await page()).posts[0]?.marks.map((m) => m.text.length).sort()).toEqual([2000, 4000]);
 });

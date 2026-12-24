@@ -15,7 +15,7 @@ import {
 } from "../src/connectors/native/google/docs-plan";
 import { applyStyled, fakeDoc, PICTURE, styledDoc } from "./google-docs-fixtures";
 
-/** A Drive picture in a Google Doc (docs/adr/doug-0219-google-docs-edits.md, decision 16): the plan alone. */
+/** A Drive picture in a Google Doc (docs/adr/doug-0233-google-docs-edits.md, decision 16): the plan alone. */
 
 const FILE = "0198f000-0000-7000-8000-000000000001";
 const put = (more: Partial<DocOperation> = {}, pixels = { width: 640, height: 320 }): DocOperation => ({

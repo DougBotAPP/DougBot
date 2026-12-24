@@ -19,6 +19,7 @@
     "check:licenses": "bun scripts/check-licenses.ts",
     "check:migrations": "bun scripts/check-migrations.ts",
     "check:geometry": "bun scripts/geometry/check.ts",
+    "check:data": "bun --env-file=.env apps/server/scripts/data-check.ts",
     "check:invariants": "bun scripts/verify-invariants.ts",
     "sync:unavailable": "bun scripts/unavailable-page.ts",
     "sync:updater": "bun scripts/updater-script.ts",
@@ -67,7 +68,8 @@
     "typescript": "^7.0.2"
   },
   "patchedDependencies": {
-    "react-native-screens@4.31.0": "patches/react-native-screens@4.31.0.patch"
+    "react-native-screens@4.31.0": "patches/react-native-screens@4.31.0.patch",
+    "expo-router@58.1.1": "patches/expo-router@58.1.1.patch"
   },
   "packageManager": "bun@1.4.4",
   "license": "AGPL-3.0-only",

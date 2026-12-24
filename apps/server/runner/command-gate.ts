@@ -137,7 +137,10 @@ const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
 const INTERPRETERS = new Set(["python", "python3", "node", "bun", "deno", "ruby", "perl"]);
 
 /** The script an `<interpreter> <file>` command runs (`run_code`, a skill's script): its text and how it reads. */
-async function scriptOf(command: string, cwd: string): Promise<{ text: string; code: boolean; cut: boolean } | null> {
+export async function scriptOf(
+  command: string,
+  cwd: string,
+): Promise<{ text: string; code: boolean; cut: boolean } | null> {
   const cmds = simpleCommands(command);
   const [bin = "", file] = cmds?.length === 1 ? (cmds[0]?.argv ?? []) : [];
   const name = path.basename(bin);

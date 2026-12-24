@@ -31,6 +31,8 @@ export const strings: Partial<PushStrings> = {
   planResetUnknownBody: (a) => `${a} 님의 작업이 아직 기다리고 있어요.`,
   aiLimitTitle: (a) => `${a} 계정이 한도에 도달했습니다`,
   aiLimitBody: "이 계정을 쓰는 에이전트가 멈췄습니다. AI를 바꾸거나 백업 계정을 추가하세요.",
+  taskReminderTitle: "곧 할 일이 시작됩니다",
+  taskReminderBody: (time) => `${time}에 시작`,
   whatsappNeedsPersonTitle: (a) => `${a}이(가) WhatsApp에서 도움이 필요해요`,
   whatsappHandedBody: (c) => `${c}와의 대화를 넘겨드렸어요.`,
   whatsappFailedBody: (c) => `다시 시도해도 ${c}에게 답하지 못했어요. 직접 답하거나 대화를 돌려주세요.`,

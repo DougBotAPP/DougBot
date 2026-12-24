@@ -64,5 +64,3 @@ export function createRestartHold(deps: RestartHoldDeps) {
     state,
   };
 }
-
-export type RestartHold = ReturnType<typeof createRestartHold>;

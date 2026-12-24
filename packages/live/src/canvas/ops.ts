@@ -34,7 +34,6 @@ import {
   type Placement,
   type ShapePatch,
   type ShapeType,
-  type ShapeView,
 } from "./types";
 
 /**
@@ -537,20 +536,4 @@ export function fillPending(
 export function shapeTextFragment(doc: Y.Doc, id: string): Y.XmlFragment | null {
   const value = shapeMapOf(doc, id)?.get("text");
   return value instanceof Y.XmlFragment ? value : null;
-}
-
-/** Shapes as plain data by id (the shapes that exist). */
-export function shapesById(doc: Y.Doc, ids: readonly string[]): ShapeView[] {
-  const byId = shapeIndex(readShapes(doc));
-  return ids.map((id) => byId.get(id)).filter((shape): shape is ShapeView => !!shape);
-}
-
-/** Where an arrow's ends are now (bound ends follow their shapes) and its line, or null when an end's shape is gone. */
-export function arrowEnds(
-  doc: Y.Doc,
-  arrow: ShapeView,
-): { from: Box | Point; to: Box | Point; path: ReturnType<typeof arrowPath> } | null {
-  const from = endOf(doc, arrow.from);
-  const to = endOf(doc, arrow.to);
-  return from && to ? { from, to, path: arrowPath(from, to) } : null;
 }

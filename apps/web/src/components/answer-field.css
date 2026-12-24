@@ -73,7 +73,7 @@
   .answer__acts:has(> .answer__take) {
     flex-wrap: wrap;
   }
-  .answer__acts:has(> .answer__take) > .ac-btn,
+  .answer__acts > .ac-btn:is(.answer__take ~ *, :has(~ .answer__take)),
   .answer__take {
     flex: 1 0 100%;
   }

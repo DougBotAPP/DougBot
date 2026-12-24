@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import { and, type Database, eq, gt, isNull, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import {
@@ -40,13 +41,7 @@ export const CONNECT_CODE_LENGTH = 8;
 
 export const LINK_INVALID = "This link expired or was already used. Make a new one under Settings › Devices.";
 
-export interface ConnectLink {
-  id: string;
-  /** `ABCD-EFGH`. */
-  code: string;
-  expiresAt: string;
-  commands: { unix: string; windows: string };
-}
+export type ConnectLink = AppApi.ConnectLink;
 
 export interface ConnectLinkState {
   status: "waiting" | "asking" | "joined" | "denied" | "expired";

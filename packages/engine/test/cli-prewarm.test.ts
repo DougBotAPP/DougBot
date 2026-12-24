@@ -8,6 +8,7 @@ import { openAgentDm, openPersonAgentDm } from "../src/dms";
 import type { MachineHub, MachineStatus } from "../src/machine-hub";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
 import { type Fixture, setup } from "./fixtures";
+import { forAllAsync } from "./generate";
 
 let f: Fixture | undefined;
 afterEach(() => f?.close());
@@ -90,6 +91,48 @@ test("a first address reserves no history and the real person turn consumes its 
   await post(f, "@dev E o anterior?");
   await drainOutbox(db, handlers);
   expect(cli.seen[1]?.session).toMatchObject({ id, resume: true });
+});
+
+test("a process warmed for a first turn asks for what that turn then asks for, whatever the agent's settings", async () => {
+  f = await setup();
+  const fixture = f;
+  const { db, org, general, agent, owner, jobDeps } = f;
+  await cliAgent(f, { role: "Operations" });
+  const cli = scriptedCli(() => [{ type: "done", text: "ok" }]);
+  const { hub, calls } = firstHub(f);
+  const where = { orgId: org.id, channelId: general.id, threadId: null };
+  let settings = 0;
+  await forAllAsync(14, async (g) => {
+    // The commonest setting first, then any mix of them.
+    const some = settings++ > 0;
+    const toolsOnDemand = !some || g.bool();
+    await db.delete(schema.agentCliSessions);
+    await db
+      .update(schema.agents)
+      .set({
+        brainModel: some ? g.pick([null, "auto", "sonnet", "opus", "claude-opus-5-5", "claude-opus-5-6"]) : "auto",
+        brainEffort: some ? g.pick([null, "auto", "low", "medium", "high", "max"]) : "auto",
+        brainSpeed: some ? g.pick(["standard", "fast"]) : "standard",
+        contextTokens: some ? g.pick([null, 200_000]) : null,
+        autoCompact: some ? g.bool() : true,
+      })
+      .where(eq(schema.agents.id, agent.id));
+    const warm = createCliPrewarm({ db, hub, toolsOnDemand });
+    expect(await warm.typing({ ...where, mention: { userId: owner.id, agentId: agent.id } })).toBe(1);
+    const handlers = createJobHandlers({
+      ...jobDeps,
+      toolsOnDemand,
+      brains: { claude_code: () => cli.brain },
+      machines: hub,
+    });
+    await post(fixture, "@dev Quem enviou o último relatório?");
+    await drainOutbox(db, handlers);
+    const first = calls.at(-1)?.request.first as Record<string, unknown>;
+    const turn = cli.seen.at(-1) as unknown as Record<string, unknown>;
+    expect(cli.seen).toHaveLength(settings);
+    for (const field of ["model", "effort", "speed", "contextTokens", "autoCompact", "readAnswer"])
+      expect([field, first[field] ?? null]).toEqual([field, turn[field] ?? null]);
+  });
 });
 
 test("the first work launch keeps native tools for a programmer or a workspace with tool selection off", async () => {

@@ -124,6 +124,12 @@ export function SystemFace({ n, className = "nt-av24" }: { n: AppNotification; c
         <Icon name="plug" size={16} />
       </span>
     );
+  if (n.kind === "task_reminder")
+    return (
+      <span className={cx("nt-sys", className)} aria-hidden="true">
+        <Icon name="calendar" size={16} />
+      </span>
+    );
   if (n.kind === "skill_update")
     return (
       <span className={cx("nt-sys", className)} aria-hidden="true">
@@ -173,6 +179,7 @@ type WhatKey =
   | "answeredIn"
   | "dm"
   | "question"
+  | "taskReminder"
   | "issueAssigned"
   | "kanbanAssigned"
   | "issueComment"
@@ -325,6 +332,8 @@ export function Headline({
       return k("question", { name });
     case "issue_assigned":
       return k("issueAssigned", { name });
+    case "task_reminder":
+      return k("taskReminder", { time: n.latest.text ?? "" });
     case "kanban_assigned":
       return k("kanbanAssigned", { name });
     case "issue_comment":

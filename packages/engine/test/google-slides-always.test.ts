@@ -20,7 +20,7 @@ import { box, composioSlidesMock, connectSlides, DECK_ID, DECK_LINK } from "./go
 import { runContext } from "./mail-fixtures";
 
 /**
- * "Aprovar sempre nesta apresentação" (docs/adr/doug-0220-google-slides-edits.md, decision 4): one agent's edits of one
+ * "Aprovar sempre nesta apresentação" (docs/adr/doug-0234-google-slides-edits.md, decision 4): one agent's edits of one
  * presentation go in without waiting, but for what a person looks at every time.
  */
 

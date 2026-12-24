@@ -51,6 +51,7 @@ import { ensureThreadSummary, judgeOf, SUMMARIZE_AHEAD_JOB, summaryModelReady } 
 import { reportDroppedMentions, tellWakeSkipped } from "./continuation";
 import { SESSION_COMPACT_JOB } from "./conversation-sessions";
 import { DESIGN_DELIVER_JOB, deliverDesign } from "./design-delivery";
+import { DESIGN_PICTURES_JOB, pictureApprovedEdit } from "./design-reviews";
 import { DEVICE_WAIT_EXPIRED_JOB, expireDeviceWait } from "./device-waits";
 import {
   deferMentionReport,
@@ -59,6 +60,7 @@ import {
   dispatchMentions,
   INBOX_JOB,
   MENTION_REPORT_JOB,
+  mayWakeConsultation,
   type RunTrigger,
   reportMentionReplies,
   requesterOf,
@@ -705,7 +707,8 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       const orgId = orgOf(job);
       const message = await getMessage(deps.db, orgId, String(job.payload.messageId));
       const agentId = String(job.payload.agentId);
-      if (!message) return;
+      // Skip a claim that already expired before the brakes can reschedule it. startNoteRun rechecks under lock.
+      if (!message || message.deletedAt || !(await mayWakeConsultation(deps.db, message, agentId))) return;
       const reportIn = job.payload.reportIn as BrakeReport | undefined;
       const { wake } = await brakeWakes({ db: deps.db, pubsub: deps.pubsub, judge: null }, message, [agentId], {
         look: Number(job.payload.look) || 0,
@@ -1187,6 +1190,17 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       if (!deps.videoReviews) throw new PermanentJobError("no video review configured");
       await makeLightCopy(deps.videoReviews, String(job.payload.versionId), { finalAttempt: ctx.finalAttempt });
     },
+    // An approved piece a person edited: its slides pictured and put in the old ones' place (doug-0010).
+    [DESIGN_PICTURES_JOB]: async (job, ctx) => {
+      if (!deps.videoReviews) throw new PermanentJobError("no video review configured");
+      await pictureApprovedEdit(
+        deps.videoReviews,
+        job.orgId ?? "",
+        String(job.payload.reviewId),
+        Number(job.payload.version),
+        { finalAttempt: ctx.finalAttempt },
+      );
+    },
     [DESIGN_DELIVER_JOB]: async (job) => {
       if (!deps.videoReviews) throw new PermanentJobError("no video review configured");
       await deliverDesign(
@@ -1335,6 +1349,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       const pending = Array.isArray(job.payload.contacts)
         ? (job.payload.contacts as unknown[]).filter((id): id is string => typeof id === "string")
         : null;
+      const versions = job.payload.postVersions;
       const out = await announcePortalPost(
         deps.portalNotify,
         orgOf(job),
@@ -1342,11 +1357,12 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         Number(job.payload.version) || 1,
         typeof job.payload.client === "string" && job.payload.client ? job.payload.client : null,
         pending?.length ? pending : null,
+        versions && typeof versions === "object" ? (versions as Record<string, number>) : undefined,
       );
       // A contact's text that failed while the rest of the notice went out: those contacts are owed it, and the job
       // queues the retry that tells them alone. A retry that fails again names whatever is still owed, so a gateway
       // that comes back finishes the notice; one that never does stops with its own attempts (`maxAttempts`).
-      const owedTo = typeof job.payload.client === "string" && job.payload.client ? job.payload.client : null;
+      const owedTo = out.client;
       if (out.pending?.length && owedTo) {
         await enqueue(deps.db, {
           orgId: orgOf(job),
@@ -1356,6 +1372,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
             version: Number(job.payload.version) || 1,
             client: owedTo,
             contacts: out.pending,
+            postVersions: out.pendingPosts,
             resumed: true,
           },
           // The same contacts owed the same post never take two rows: a job that runs twice (a lease that lapsed)

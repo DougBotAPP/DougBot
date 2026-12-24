@@ -9,7 +9,7 @@ import * as ScreenOrientation from "expo-screen-orientation";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentRef, memo, useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { AppLockOverlay, AppLockProvider, useAppLock } from "@/features/app-lock";
 import { Entering } from "@/features/auth/Entering";
@@ -234,7 +234,8 @@ function Gate() {
   );
 }
 
-function GateContent({
+/** Memoized: the gate reads the address, which changes on every navigation, and nothing here does with it. */
+const GateContent = memo(function GateContent({
   launching,
   down,
   scheme,
@@ -377,7 +378,7 @@ function GateContent({
       ) : null}
     </>
   );
-}
+});
 
 /**
  * A request made through a link still waits on this phone (ADR 0090 §3): opening the app returns to its screen, once,

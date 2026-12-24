@@ -56,12 +56,12 @@ const PRESENTATION_IMAGE_RULE = "google-slides-images:";
 
 /**
  * An edit of a Google Doc that shows what it changes: the edits several agents ask for on one document wait on one card,
- * each decided and done on its own (docs/adr/doug-0219-google-docs-edits.md, decision 17). The server's `isDocEdit`.
+ * each decided and done on its own (docs/adr/doug-0233-google-docs-edits.md, decision 17). The server's `isDocEdit`.
  */
 export const isDocEdit = (a: Pick<Approval, "tool" | "preview">) =>
   a.preview?.target.kind === "google_doc" && /_docs_edit$/.test(a.tool);
 
-/** An edit of a Google Slides presentation that shows what it changes on each slide (doug-0220). */
+/** An edit of a Google Slides presentation that shows what it changes on each slide (doug-0234). */
 export const isSlidesEdit = (a: { preview?: { target: { kind: string } } | null }) =>
   a.preview?.target.kind === "google_slides";
 

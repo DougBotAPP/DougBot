@@ -138,7 +138,7 @@ export function createConnectionRequestToolSource(deps: { pubsub?: PubSub; catal
   const tool: ToolDefinition = {
     name: REQUEST_CONNECTION_TOOL,
     description:
-      "Post a Connect card for an unconnected app/service and pause until connected, then resume with `next`. Write 1 brief line in the language of the person's latest message alongside the call stating you lack access and will resume once connected. Not for keys (request_secret) or existing connections (request_permission).",
+      "Post a Connect card for an unconnected app/service and pause until connected, then resume with `next`. Not for keys (request_secret) or existing connections (request_permission).",
     scope: "",
     inputSchema: {
       type: "object",
@@ -148,7 +148,8 @@ export function createConnectionRequestToolSource(deps: { pubsub?: PubSub; catal
           type: "string",
           minLength: 1,
           maxLength: 300,
-          description: "Short reason on the card in the language of the person's latest message.",
+          description:
+            "The card's words, in the language of the person's latest message, 1-2 sentences: what you can't see or do because it isn't connected, and what you bring once it is.",
         },
         next: { type: "string", minLength: 1, maxLength: 500, description: "What you will do once connected." },
       },

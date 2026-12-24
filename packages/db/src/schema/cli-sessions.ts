@@ -9,9 +9,28 @@ import { organizations } from "./tenancy";
  */
 export interface CliSessionDelivered {
   system: string;
+  /**
+   * The sections that are a person's or a conversation's own: read at the start of the conversation, never in `system`,
+   * so every session of the agent opens on the same text and reads it from the provider's cache.
+   */
+  opening?: string;
   sections: Record<string, string>;
+  /** The numbered context updates sent since the system text, and the sections (heading, then hash) each one gave. */
+  updates?: { count: number; sections: Record<string, Record<string, number>> };
   /** Once a task has opened the full native toolbox, never restart it for a follow-up question. */
   readAnswer?: true;
+  /** It started on a quick answer's short text: the first turn with the full one starts a new session. */
+  shortText?: true;
+  /**
+   * What "# This turn" already told it, as hashes (`cli-session/said.ts`): the blocks that hold until they change, by
+   * name; the memory lines, by the item's id; the built-in guides named.
+   */
+  said?: { standing?: Record<string, string>; memory?: Record<string, string>; guides?: string };
+  /**
+   * The agent's memory it holds, by the item's id (`cli-session/held-memory.ts`), and when it was last told: later
+   * turns say only what is new. Absent on a session told before this was kept, or with a memory it was told to drop.
+   */
+  memory?: { at: string; held: Record<string, { hash: string; name: string }> };
 }
 
 /**

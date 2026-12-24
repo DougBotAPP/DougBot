@@ -38,6 +38,10 @@ export interface ToolContext {
   replyInThread?: boolean;
   /** The model's id of this tool call (set by the gateway): live output events refer to it. */
   toolUseId?: string;
+  controlLookup?: { machineId: string; button?: string; scroll?: boolean };
+  directVoiceCommand?: boolean;
+  /** A voice Control task. An absent pin permits only existing native app selection. */
+  personalControl?: { machineId?: string };
   /** Aborted when a person cancels the run: long tools (running code) stop early. */
   signal?: AbortSignal;
   /**
@@ -77,6 +81,8 @@ export interface ToolOutput {
   /** Text the model sees as the tool result. */
   content: string;
   isError?: boolean;
+  /** This result holds outside text though the tool's results often don't (`readsOutside` on the tool: they always do). */
+  readOutside?: true;
   /** Pictures the model sees with the text (base64 PNG, JPEG, GIF or WebP): model brains only, never kept in steps. */
   images?: ToolImage[];
   /** Structured result kept in the run steps, not sent to the model. */
@@ -244,7 +250,7 @@ export interface ToolDefinition {
   describe?(input: Record<string, unknown>): { title: string; detail?: string };
   /**
    * What this call will change, read by the server before its card (a Google Doc's text before and after,
-   * docs/adr/doug-0219-google-docs-edits.md): the card shows it, and a tool that has it asks a person on every call,
+   * docs/adr/doug-0233-google-docs-edits.md): the card shows it, and a tool that has it asks a person on every call,
    * whatever the agent's approvals level, with no routine's own job, yes in words or approval ahead. Only "Aprovar
    * sempre" on one exact target (`rememberTarget`) lifts the wait, and then the call still gets its row and its card,
    * already approved. A refusal (an excerpt that isn't there once) refuses the call before any card.
@@ -292,21 +298,30 @@ export interface ToolReload {
   problems: { connectionId: string; message: string }[];
 }
 
+/** Share one cold discovery with any subsequent search or call, without holding the model for its whole deadline. */
+export const PROMPT_LIST_GRACE_MS = 40;
+
 /** One listing that can tolerate cold servers. Omit for a complete catalog. */
 export interface ToolListing {
   /** Exact calls and descriptions wait for the servers of these tool names. */
   names?: readonly string[];
   /** Searches can skip a cold server only when every query names a specific app. */
   queries?: readonly string[];
+  /** A source that skips this tentative exact lookup needs the ordinary search if any name is unavailable. */
+  exactSearch?: { names: readonly string[]; deferred?: true };
   /** Set by a source when discovery must stay available even if it returned no tools. */
   deferred?: boolean;
   /** A pending personal account binds this session to its requester before its tools arrive (ADR 0099). */
   personalOwnerId?: string;
+  /** The requester's own apps whose tools haven't come, by name: the prompt says the same as once they have. */
+  personalApps?: string[];
 }
 
 /** Supplies tools for a run. The gateway filters them by the agent's scopes. */
 export interface ToolSource {
   readonly name: string;
+  readonly personalApps?: true;
+  readonly personalControlSource?: true;
   tools(ctx: ToolContext, listing?: ToolListing): Promise<ToolDefinition[]>;
   /**
    * A call named none of the run's tools, by one of `names`: a source that may be missing it for now (a connection

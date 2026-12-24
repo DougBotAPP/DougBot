@@ -7,11 +7,13 @@ import { routineBriefOfRun } from "./background";
 import { sameSentence } from "./context/items";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { houseAwayMark } from "./doug-team/protected";
+import { withOwnFileLinks } from "./file-links";
 import { cutText, stringsOf } from "./format";
 import { hiddenHostsOf, mergeHiddenHosts } from "./hidden-instructions";
 import type { Judge } from "./judge";
 import type { GifMedia } from "./media";
 import type { AgentGifPoster } from "./media-tools";
+import { messageAt } from "./message-place";
 import {
   insertMessage,
   type Message,
@@ -23,8 +25,9 @@ import {
 import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } from "./no-ask";
 import { notifyRoutineAlerts, type RoutineAlert } from "./notification-producers";
 import { runReadOutsideById } from "./outside";
+import { claimInitiative } from "./proactive-delivery";
 import { isRightHandId } from "./right-hand";
-import { amendChecks, CHECKS_PROPERTY } from "./ronda-checks";
+import { amendChecks, CHECKS_PROPERTY, linkChecks } from "./ronda-checks";
 import { cleanAlertCard, cleanAlertRef, ROUTINE_ALERT_REF_KINDS } from "./routine-alerts";
 import type { RoutineBrief } from "./routine-brief";
 import { endedItsRoutine, personCanPost, tellRoutineFinished } from "./routine-state";
@@ -33,6 +36,7 @@ import { type AgentRun, addRunStep } from "./runs";
 import { localDateTimeOf } from "./schedule-reader";
 import { enqueueIndex } from "./search";
 import { REQUEST_SECRET_TOOL } from "./secrets";
+import { pinBlobs } from "./skills";
 import { maskCredentials } from "./tool-detail";
 import { reachesTeammates, turnMeans } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
@@ -88,7 +92,7 @@ const REPORT_LIST = {
 
 const REPORT_PROPERTY = {
   type: "object",
-  description: "Brief summary before the full message.",
+  description: "Summary preceding message.",
   properties: {
     metrics: {
       type: "array",
@@ -106,9 +110,9 @@ const REPORT_PROPERTY = {
         additionalProperties: false,
       },
     },
-    checked: { ...REPORT_LIST, description: "What you looked at and found, figure first." },
+    checked: { ...REPORT_LIST, description: "Checks and findings, figure first." },
     missing: { ...REPORT_LIST, description: "Still missing or pending." },
-    next: { ...REPORT_LIST, description: "What happens next, by whom." },
+    next: { ...REPORT_LIST, description: "Next actions and owners." },
     blocked: {
       type: "string",
       maxLength: REPORT_LINE,
@@ -157,7 +161,7 @@ const ALERTS_PROPERTY = {
       },
       ref: {
         type: "object",
-        description: "Typed reference to the real pending object (validated server-side).",
+        description: "Verified pending object.",
         properties: {
           kind: { type: "string", enum: [...ROUTINE_ALERT_REF_KINDS] },
           id: { type: "string", maxLength: 80 },
@@ -170,11 +174,11 @@ const ALERTS_PROPERTY = {
       card: {
         type: "object",
         description:
-          "Optional ready-to-decide visual card (`kind`: diff | conversation | budget | choices | checklist | release | access | media) with primary_action, secondary_action, where_label.",
+          "Decision card (`kind`: diff | conversation | budget | choices | checklist | release | access | media) with primary_action, secondary_action, where_label.",
       },
       executor_agent_id: {
         type: "string",
-        description: "Optional UUID of the specialist agent who will execute the person's decision.",
+        description: "UUID of the agent to execute their decision.",
       },
     },
     required: ["key", "title"],
@@ -358,7 +362,7 @@ const PROPOSALS_PROPERTY = {
       channel: { type: "string", enum: ["whatsapp", "email"] },
       to: { type: "string", maxLength: 200, description: "A name, number or address." },
       subject: { type: "string", maxLength: 200 },
-      body: { type: "string", maxLength: 1500, description: "The drafted reply." },
+      body: { type: "string", maxLength: 1500, description: "Draft reply." },
       account_id: { type: "string" },
       chat_id: { type: "string" },
       card_id: { type: "string" },
@@ -623,13 +627,14 @@ export async function deliverRoutineReport(
     proposals?: RoutineProposal[];
     /** Conversation block artifacts created for `proposals`, attached to `meta.artifacts`. */
     proposalArtifacts?: { id: string; version: number; title: string }[];
+    proactiveId?: string;
     /** Artifact IDs created in the routine room during this run to promote and deliver to `brief.deliverTo`. */
     artifactIds?: string[];
   },
 ): Promise<{ message: Message; runs: AgentRun[]; added?: true } | null> {
   const { run, brief } = input;
   // Its final text delivered for it (`auto_report`) never went through the Tool Gateway: no credential in it.
-  const text = maskCredentials(input.text);
+  const text = await withOwnFileLinks(tx, run.orgId, maskCredentials(input.text));
   const [open] = await tx
     .update(routineRuns)
     .set({ status: "reported", summary: text.slice(0, 4000), code: input.code ?? null })
@@ -703,6 +708,7 @@ export async function deliverRoutineReport(
     // nothing unread (a routine's repeats were most of a busy channel's noise). One that mentions someone, carries a
     // GIF, carries files, or carries structured proposals/report is a message of its own.
     const today =
+      input.proactiveId ||
       open.urgent ||
       input.gif ||
       input.proposals?.length ||
@@ -725,7 +731,7 @@ export async function deliverRoutineReport(
           },
           editedAt: new Date(),
         })
-        .where(and(eq(messages.orgId, run.orgId), eq(messages.id, today.id), eq(messages.createdAt, today.createdAt)))
+        .where(and(eq(messages.orgId, run.orgId), messageAt(today.id, today.createdAt)))
         .returning();
       if (message) {
         await enqueueIndex(tx, { orgId: run.orgId, kind: "message", sourceId: message.id });
@@ -757,6 +763,7 @@ export async function deliverRoutineReport(
       author: { type: "agent", agentId: run.agentId, runId: null, hop: 0, stretchId: null },
       body: text,
       meta: {
+        ...(input.proactiveId ? { proactiveId: input.proactiveId } : {}),
         routine: { id: brief.routineId, name: brief.name, runId: brief.routineRunId },
         ...(input.report ? { routineReport: input.report } : {}),
         ...(input.proposals?.length ? { proactiveProposals: input.proposals } : {}),
@@ -771,6 +778,9 @@ export async function deliverRoutineReport(
       },
     });
     await tx.update(routineRuns).set({ messageId: message.id }).where(eq(routineRuns.id, brief.routineRunId));
+    if (input.proactiveId)
+      await tx.execute(sql`update proactive_initiatives set message_id=${message.id}
+       where id=${input.proactiveId} and org_id=${run.orgId} and run_id=${run.id}`);
     return { message, runs: [] };
   }
   return deliverNotice(tx, {
@@ -1444,6 +1454,12 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         proposals: PROPOSALS_PROPERTY,
         artifact_ids: ARTIFACT_IDS_PROPERTY,
         checks: CHECKS_PROPERTY,
+        signal: {
+          type: "integer",
+          minimum: 1,
+          maximum: 8,
+          description: "Rondas only. Number of the verified opportunity this report addresses.",
+        },
       },
       additionalProperties: false,
     },
@@ -1526,7 +1542,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         if (result.error) return { isError: true, content: result.error };
         changes = { id: slot.id, patch: result };
       }
-      const proposalArtifacts = proposals.length > 0 ? await buildProposalArtifacts(deps, ctx, proposals) : [];
+      const storage = proposals.length ? await pinBlobs(artifactDepsOf(deps, ctx.db).blobs, ctx.orgId) : null;
       const handed = await ctx.db.transaction(async (tx) => {
         // Locked: two calls in one turn hand off once.
         const [run] = await tx
@@ -1541,17 +1557,23 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         const [slot] = await tx
           .select({
             status: routineRuns.status,
+            finishedAt: routineRuns.finishedAt,
+            event: routineRuns.event,
             opening: sql<boolean>`${routineRuns.event}->>'type' = 'ronda.changes' and ${routineRuns.event}->>'opening' = 'true'`,
           })
           .from(routineRuns)
-          .where(and(eq(routineRuns.id, brief.routineRunId), eq(routineRuns.orgId, run.orgId)));
+          .where(and(eq(routineRuns.id, brief.routineRunId), eq(routineRuns.orgId, run.orgId)))
+          .for("update");
         if (slot?.status === "reported") {
           return {
             refused:
               "You already handed off this run's message; it was delivered and can't be changed. Finish now: nothing else is posted.",
           };
         }
-        if (slot?.opening && !text) return { refused: "Include the morning briefing in message." };
+        // A stopped firing must never consume the person's allowance or create orphan approval buttons.
+        if (!slot || slot.finishedAt || !["queued", "starting", "started"].includes(slot.status))
+          return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
+        if (slot.opening && !text) return { refused: "Include the morning briefing in message." };
         const block = await routineDeliveryBlock(tx, brief);
         if (block) {
           const unheard = (await blockRoutineRun(tx, brief, run.orgId, block))
@@ -1560,8 +1582,10 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           return { refused: `Nothing was delivered: ${BLOCKED[block]}. Finish now: nothing else is posted.`, unheard };
         }
         if (changes && changes.id !== brief.routineRunId) return { refused: "Check changes belong to another run." };
-        const saveChecks = async () => {
+        const silent = slot?.event?.type === "ronda.changes" && brief.trigger === "schedule";
+        const saveChecks = async (id?: string) => {
           if (!changes) return;
+          await linkChecks(tx, run.orgId, brief.routineId, slot?.event?.checks, changes.patch, input.checks, id);
           await tx
             .update(routineRuns)
             .set({
@@ -1578,7 +1602,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           );
           if (!settled) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
           await saveChecks();
-          return { quiet: true as const, routineId: brief.routineId, routineRunId: brief.routineRunId };
+          return { silent, quiet: true as const, routineId: brief.routineId, routineRunId: brief.routineRunId };
         }
         const report = routineReportParts(input.report);
         // A routine that speaks only with news, waking the agent to say there is none: kept as the run's record.
@@ -1592,9 +1616,40 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           const settled = await reportRoutineRunQuietly(tx, brief, run.orgId, text);
           if (!settled) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
           await saveChecks();
-          return { quiet: true as const, routineId: brief.routineId, routineRunId: brief.routineRunId };
+          return { silent, quiet: true as const, routineId: brief.routineId, routineRunId: brief.routineRunId };
         }
+        const decision = await claimInitiative(tx, {
+          orgId: run.orgId,
+          agentId: run.agentId,
+          runId: run.id,
+          brief,
+          event: slot?.event ?? null,
+          signal: input.signal,
+          privateWake: input.wake_me === true,
+          text,
+          now: new Date(),
+        });
+        if (decision.kind === "quiet") {
+          const settled = await reportRoutineRunQuietly(tx, brief, run.orgId, "Personal delivery preferences applied.");
+          if (!settled) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
+          await saveChecks(decision.deferred);
+          return {
+            quiet: true as const,
+            withheld: true as const,
+            routineId: brief.routineId,
+            routineRunId: brief.routineRunId,
+          };
+        }
+        // Only a deliverable hand-off may create approval buttons. Their writes and the DM commit together.
+        const proposalArtifacts = storage
+          ? await buildProposalArtifacts(
+              { ...deps, artifacts: { ...artifactDepsOf(deps, tx), blobs: storage, db: tx } },
+              { ...ctx, db: tx },
+              proposals,
+            )
+          : [];
         const delivered = await deliverRoutineReport(tx, {
+          proactiveId: decision.id,
           run,
           brief,
           text,
@@ -1606,8 +1661,8 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           artifactIds,
         });
         if (!delivered) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
-        await saveChecks();
-        return { delivered, routineId: brief.routineId, routineRunId: brief.routineRunId };
+        await saveChecks(decision.id);
+        return { silent, delivered, routineId: brief.routineId, routineRunId: brief.routineRunId };
       });
       if ("refused" in handed) {
         if ("unheard" in handed && handed.unheard) {
@@ -1615,6 +1670,11 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         }
         return { content: handed.refused ?? "", isError: true };
       }
+      if ("withheld" in handed)
+        return {
+          content:
+            "Kept quiet according to the person's delivery preferences or an earlier report. Finish now. Do not retry or use another channel.",
+        };
       const { routineId, routineRunId } = handed;
       // The message people read, where its alerts open; a `wake_me` notice is only the agent's.
       const posted = !handed.quiet && input.wake_me !== true ? handed.delivered.message : null;
@@ -1628,6 +1688,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
                 routineId,
                 routineRunId,
                 alerts,
+                silent: handed.silent,
                 said: posted && { channelId: posted.channelId, threadId: posted.threadId, messageId: posted.id },
               },
             ).catch(() => null);

@@ -30,7 +30,8 @@ import {
 import { canTalk, hiddenAgentIds } from "@dougbot/client/lib/audience";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
-import { formatTime } from "@dougbot/client/lib/format";
+import { frontRow } from "@dougbot/client/lib/dm-tabs";
+import { rowTime } from "@dougbot/client/lib/format";
 import { GROUP_MARK } from "@dougbot/client/lib/group-faces";
 import {
   addFolder,
@@ -67,7 +68,7 @@ import { shownName } from "@dougbot/client/lib/shown-name";
 import { pinOfKey, placeAmong } from "@dougbot/client/lib/sidebar-view";
 import { devModeOn } from "@dougbot/client/lib/simple-mode";
 import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
-import { whatsappShown, whatsappWaiting } from "@dougbot/client/lib/whatsapp-shown";
+import { whatsappMine, whatsappShown, whatsappWaiting } from "@dougbot/client/lib/whatsapp-shown";
 import {
   Avatar,
   Button,
@@ -116,6 +117,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
+import { frontDmTab } from "@/hooks/useDmTabs";
 import { useMoveAgent } from "@/hooks/useMoveAgent";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
@@ -137,10 +139,12 @@ import { UsageBadge } from "../UsageLine";
 
 const LazyNewChannelDialog = lazy(() => import("../NewChannelDialog").then((m) => ({ default: m.NewChannelDialog })));
 
+const LazyWhatsAppParts = lazy(() => import("./WhatsAppParts").then((m) => ({ default: m.WhatsAppParts })));
+
 import { AccountMenu, MenuWorkspaces } from "../AccountMenu";
 import { useOrg } from "../org-context";
 import { ChannelPhoto } from "../ProfilePhoto";
-import { openPalette, useSidebarCollapsed } from "../shell-events";
+import { openPalette, openRailSetup, useSidebarCollapsed } from "../shell-events";
 import { useHiddenTools, useHomeWidgetsOn, useLocalAppsOn, useMediaOn, usePortalOn } from "../sidebar-setup-hooks";
 import { UpdatesPanel, useUnseenUpdates, useUpdatesWords } from "../updates/UpdatesPanel";
 import { useReviewWords } from "../video-review/words";
@@ -148,10 +152,11 @@ import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 import { ConversationsGhost, ConversationsLoading, GHOST_NAMES } from "./ConversationsGhost";
 import { useSlidingIndicator, useSpecularPointer } from "./lab-motion";
 import { attachPartDrag, type PartDragOptions } from "./part-drag";
-import { RAIL_KEYS, RailLabel } from "./RailLabel";
+import { RAIL_KEYS, RailCaption, RailLabel } from "./RailLabel";
 import { RailSetupDialog } from "./RailSetup";
 import { RailUsage } from "./RailUsage";
 import { RailWallet } from "./RailWallet";
+import { railClass } from "./rail-class";
 import { attachSideDrag, type SideDrag, type SideDragOptions } from "./side-drag";
 
 /** What the list shows: everything, or one kind. */
@@ -166,6 +171,8 @@ interface Row extends Listed {
   /** Mentions of me (a group's): the red count. A DM's unread messages are all for me. */
   calls: boolean;
   channelId: string | null;
+  /** The agent's tab ("+") in front with something unread: pressing the row opens it. */
+  unreadTab?: string | null;
   agent?: Agent;
   member?: Member;
   channel?: Channel;
@@ -189,12 +196,11 @@ const NO_DRAG: SideDragOptions = {
   onUnpin: () => {},
 };
 
-/** "14:32" today, "26 nov" before. */
-function when(language: string, iso: string) {
-  const d = new Date(iso);
-  const today = new Date();
-  if (d.toDateString() === today.toDateString()) return formatTime(language, iso);
-  return d.toLocaleDateString(language, { day: "numeric", month: "short" }).replace(".", "");
+/** A row pressed: an agent's tab with something unread comes to the front, as the row said it. */
+function openRow(r: Row, userId: string, orgId: string) {
+  if (!r.channelId) return;
+  markOpen(r.unreadTab ?? r.channelId);
+  if (r.unreadTab) frontDmTab(userId, orgId, r.channelId, r.unreadTab);
 }
 
 /** What a category dialog is for: a new one (with a conversation to put in it), or renaming one. */
@@ -232,7 +238,7 @@ export function LabSidebar() {
   const listArrived = useAfterSkeleton(listLoading);
   const prefetch = usePrefetchMessages(orgId);
   const booted = useAfterBoot();
-  usePrefetchRecent(orgId, inDesktopApp() ? 14 : RECENT_PREFETCH, { enabled: booted });
+  usePrefetchRecent(orgId, RECENT_PREFETCH, { enabled: booted });
   const hidden = useMemo(() => hiddenAgentIds(org, dir.agents), [org, dir.agents]);
   useUnreadTitle(orgId, hidden);
   const drawer = useNavDrawer();
@@ -259,6 +265,7 @@ export function LabSidebar() {
   const [creatingChannel, setCreatingChannel] = useState(false);
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
   const newAgent = useNewAgent();
+  const hiddenTools = useHiddenTools();
   const { view, setView, toggle, order, move, pinAt, unpin, hasRoom } = useSidebarPins();
   const folders = view.folders ?? [];
   // The team's sectors (agent groups, ADR 0083): tabs after Não lidas and, on Todas, parts of the list that close
@@ -315,10 +322,11 @@ export function LabSidebar() {
     else if (after > 0) el.scrollLeft += after;
   }, [tab, folderNames, searching]);
 
-  const dmOf = new Map(dms.map((d) => [d.with.id, d]));
+  // One row per person or agent, which speaks of the conversation in front: an agent's tabs count (doug-0056).
+  const dmOf = new Map(dms.map((d) => [d.with.id, frontRow(d)]));
   const dmChannels = new Set(dms.map((d) => d.channelId));
   const rightHand = dir.agents.find((a) => isRightHand(a) && a.canTalk !== false);
-  const dmLine = (d: DirectMessage | undefined) =>
+  const dmLine = (d: Pick<DirectMessage, "lastMessage"> | undefined) =>
     d?.lastMessage ? previewBody(t, d.lastMessage.body, d.lastMessage.meta ?? null, d.lastMessage.mediaKind) : null;
 
   const agentRows: Row[] = dir.agents
@@ -335,7 +343,8 @@ export function LabSidebar() {
         line: dmLine(d),
         unread: d?.unread ?? 0,
         calls: true,
-        channelId: d?.channelId ?? null,
+        channelId: d?.base ?? null,
+        unreadTab: d && d.unread > 0 && d.channelId !== d.base ? d.channelId : null,
         agent: a,
         doug: a === rightHand,
       };
@@ -411,7 +420,12 @@ export function LabSidebar() {
     ofKind(r) && (!q || r.name.toLocaleLowerCase(i18n.language).includes(q)) && (!unreadOnly || r.unread > 0);
   const everyRow = [...agentRows, ...personRows, ...groupRows];
   const rows = everyRow.filter(keep);
-  const unreadCount = everyRow.filter((r) => r.unread > 0).length;
+  // The person's WhatsApp numbers as parts of the list, once they ask for them (docs/adr/doug-0227-sidebar-choices.md).
+  const whatsappOn = Boolean(view.whatsapp) && !hiddenTools.includes("whatsapp");
+  const whatsapp = useWhatsApp(orgId, whatsappOn).data;
+  const numbers = whatsappOn ? whatsappMine(whatsapp) : [];
+  const unreadCount =
+    everyRow.filter((r) => r.unread > 0).length + numbers.reduce((n, a) => n + (a.unreadChats ?? 0), 0);
   // The sections' use today: each folder's and sector's conversations' channels, one read for the whole list.
   const channelOf = new Map<string, string>(
     everyRow.flatMap((r) => (r.channelId ? [[r.key, r.channelId] as const] : [])),
@@ -586,7 +600,18 @@ export function LabSidebar() {
   // as a place among every pin: one with no conversation to show keeps its own (`placeAmong`).
   const shownPins = (stripOn ? strip : pinnedPart).map((r) => r.key);
   const movePinned = (key: string, to: number) => move(key, placeAmong(order, shownPins, key, to));
-  const nothing = !doug && listed.length === 0;
+  // On Todas at rest and among what is unread: never where a name is looked for, nor in a category.
+  const shownNumbers = atRest
+    ? numbers
+    : unreadOnly && !q && kind === "all"
+      ? numbers.filter((a) => (a.unreadChats ?? 0) > 0)
+      : [];
+  const whatsappParts = shownNumbers.length > 0 && (
+    <Suspense fallback={null}>
+      <LazyWhatsAppParts accounts={shownNumbers} unreadOnly={unreadOnly} parts={parts} />
+    </Suspense>
+  );
+  const nothing = !doug && listed.length === 0 && shownNumbers.length === 0;
   const emptyWords =
     openFolder && !q && kind === "all"
       ? t("lab.folders.empty")
@@ -857,6 +882,22 @@ export function LabSidebar() {
   const rowOf = (r: Row) => (
     <ConversationRow key={r.key} row={r} onPrefetch={prefetch} menu={renderMenu} entries={renderEntries} />
   );
+  const pinnedParts = shownParts[0]?.id === PINNED_PART ? 1 : 0;
+  const partOf = (p: ListPartOf) => (
+    <ListPart
+      key={p.id}
+      id={p.id}
+      label={p.label}
+      mark={p.mark}
+      rows={p.rows}
+      open={parts.isOpen(p.id, p.byDefault)}
+      onToggle={() => parts.toggle(p.id, p.byDefault)}
+      atWork={atWork}
+      entries={p.entries}
+    >
+      {p.rows.map(rowOf)}
+    </ListPart>
+  );
   const createItems = [
     <MenuItem key="message" icon="message" onSelect={openPalette}>
       {t("shell.sidebarMenu.newMessage")}
@@ -1120,21 +1161,10 @@ export function LabSidebar() {
             77). */}
         {stripOn && <PinnedStrip rows={strip} onPrefetch={prefetch} entries={renderEntries} />}
         {stripOn && inList.length > 0 && <div className="lab-side__sep" />}
-        {shownParts.map((p) => (
-          <ListPart
-            key={p.id}
-            id={p.id}
-            label={p.label}
-            mark={p.mark}
-            rows={p.rows}
-            open={parts.isOpen(p.id, p.byDefault)}
-            onToggle={() => parts.toggle(p.id, p.byDefault)}
-            atWork={atWork}
-            entries={p.entries}
-          >
-            {p.rows.map(rowOf)}
-          </ListPart>
-        ))}
+        {/* WhatsApp's numbers under what is pinned, over every other part. */}
+        {shownParts.slice(0, pinnedParts).map(partOf)}
+        {atRest && whatsappParts}
+        {shownParts.slice(pinnedParts).map(partOf)}
         {!inParts && inList.length > 0 && (
           <ul className="lab-side__list lab-side__list--all">
             {inList.flatMap((r, i) =>
@@ -1144,6 +1174,7 @@ export function LabSidebar() {
             )}
           </ul>
         )}
+        {!atRest && whatsappParts}
         {nothing && !listLoading && <p className="lab-side__empty">{emptyWords}</p>}
         {/* An empty category's way to fill it: the same dialog that made it. */}
         {nothing && !listLoading && openFolder && !q && kind === "all" && (
@@ -1372,6 +1403,67 @@ function useArrangement(userId: string, orgId: string) {
   return [saved.value, change] as const;
 }
 
+/** A part's box: its name to press, what happens in it at that line's end, and its rows, put away while it is closed. */
+export function PartFrame({
+  id,
+  label,
+  mark,
+  count,
+  activity,
+  drops = false,
+  open,
+  onToggle,
+  entries,
+  children,
+}: {
+  id: SectionId;
+  label: string;
+  mark: ReactNode;
+  /** How many it holds, beside its name. */
+  count?: ReactNode;
+  activity?: ReactNode;
+  /** A row may be let go in it (`part-drag.ts`). */
+  drops?: boolean;
+  open: boolean;
+  onToggle: () => void;
+  entries: () => MenuEntry[];
+  children: ReactNode;
+}) {
+  const bodyId = `lab-part-${id.replaceAll(":", "-")}`;
+  return (
+    <section
+      className="lab-side__part"
+      data-part={drops ? id : undefined}
+      data-open={open || undefined}
+      aria-label={label}
+    >
+      <button
+        type="button"
+        className="lab-side__part-toggle"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={onToggle}
+        {...entityMenu(entries)}
+      >
+        <span className="lab-side__part-content">
+          <span className="lab-side__part-title">
+            <span className="lab-side__part-name">
+              {mark}
+              {label}
+            </span>
+            {count}
+          </span>
+          {activity && <span className="lab-side__part-activity">{activity}</span>}
+        </span>
+        <Icon name="chevronDown" size={16} className="lab-side__part-chevron" />
+      </button>
+      <ul id={bodyId} className="lab-side__list lab-side__list--all lab-side__part-body">
+        {children}
+      </ul>
+    </section>
+  );
+}
+
 function ListPart({
   id,
   label,
@@ -1394,67 +1486,58 @@ function ListPart({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const bodyId = `lab-part-${id.replaceAll(":", "-")}`;
   const unread = rows.reduce((n, r) => n + r.unread, 0);
   const calls = rows.some((r) => r.unread > 0 && r.calls);
   const working = rows.filter((r) => r.agent && atWork.has(r.agent.id));
   return (
-    // `data-part`: where a row is let go (`part-drag.ts`).
-    <section className="lab-side__part" data-part={id} data-open={open || undefined} aria-label={label}>
-      <button
-        type="button"
-        className="lab-side__part-toggle"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onClick={onToggle}
-        {...entityMenu(entries)}
-      >
-        <span className="lab-side__part-content">
-          <span className="lab-side__part-title">
-            <span className="lab-side__part-name">
-              {mark ?? <Icon name="layers" className="lab-side__part-rest" />}
-              {label}
-            </span>
-            <CountChip
-              size="sm"
-              className="lab-side__part-count"
-              role={mark ? "img" : undefined}
-              aria-label={mark ? t("sidebarAgents.count", { count: rows.length }) : undefined}
-            >
-              {rows.length}
-            </CountChip>
-          </span>
-          {!open && (working.length > 0 || unread > 0) && (
-            <span className="lab-side__part-activity">
-              {working.length > 0 && (
-                <span
-                  className="lab-side__part-faces"
-                  role="img"
-                  aria-label={t("sidebarAgents.working", { count: working.length })}
-                >
-                  {working.slice(0, 3).map((row) => (
-                    <AgentAvatar key={row.key} agentId={row.agent?.id ?? ""} name={row.name} size="xs" />
-                  ))}
-                </span>
-              )}
-              {unread > 0 && (
-                <CountBadge
-                  className={cx("lab-side__part-unread", !calls && "lab-side__face-count--quiet")}
-                  role="img"
-                  aria-label={t("shell.unread", { count: unread })}
-                >
-                  {badgeCount(unread)}
-                </CountBadge>
-              )}
-            </span>
-          )}
-        </span>
-        <Icon name="chevronDown" size={16} className="lab-side__part-chevron" />
-      </button>
-      <ul id={bodyId} className="lab-side__list lab-side__list--all lab-side__part-body">
-        {children}
-      </ul>
-    </section>
+    <PartFrame
+      id={id}
+      drops
+      label={label}
+      mark={mark ?? <Icon name="layers" className="lab-side__part-rest" />}
+      open={open}
+      onToggle={onToggle}
+      entries={entries}
+      count={
+        <CountChip
+          size="sm"
+          className="lab-side__part-count"
+          role={mark ? "img" : undefined}
+          aria-label={mark ? t("sidebarAgents.count", { count: rows.length }) : undefined}
+        >
+          {rows.length}
+        </CountChip>
+      }
+      activity={
+        !open &&
+        (working.length > 0 || unread > 0) && (
+          <>
+            {working.length > 0 && (
+              <span
+                className="lab-side__part-faces"
+                role="img"
+                aria-label={t("sidebarAgents.working", { count: working.length })}
+              >
+                {working.slice(0, 3).map((row) => (
+                  <AgentAvatar key={row.key} agentId={row.agent?.id ?? ""} name={row.name} size="xs" />
+                ))}
+              </span>
+            )}
+            {unread > 0 && (
+              <CountBadge
+                className={cx("lab-side__part-unread", !calls && "lab-side__face-count--quiet")}
+                role="img"
+                aria-label={t("shell.unread", { count: unread })}
+              >
+                {badgeCount(unread)}
+              </CountBadge>
+            )}
+          </>
+        )
+      }
+    >
+      {children}
+    </PartFrame>
   );
 }
 
@@ -1509,6 +1592,7 @@ export function sameRowLook(a: Row, b: Row): boolean {
     a.unread === b.unread &&
     a.calls === b.calls &&
     a.channelId === b.channelId &&
+    a.unreadTab === b.unreadTab &&
     a.doug === b.doug &&
     a.agent === b.agent &&
     a.member === b.member &&
@@ -1520,7 +1604,15 @@ export function sameRowLook(a: Row, b: Row): boolean {
  * A conversation's words: its name and when it last spoke, over one line of what was said, with how much waits at
  * that line's end (in the accent only when it calls me: a DM, a mention in a group).
  */
-function RowWords({ row: r, line, nameClass }: { row: Row; line: string | null; nameClass?: string }) {
+export function RowWords({
+  row: r,
+  line,
+  nameClass,
+}: {
+  row: Pick<Row, "name" | "at" | "unread" | "calls">;
+  line: string | null;
+  nameClass?: string;
+}) {
   const { i18n } = useTranslation();
   return (
     <span className="lab-side__row-text">
@@ -1528,7 +1620,7 @@ function RowWords({ row: r, line, nameClass }: { row: Row; line: string | null; 
         <span className={cx("lab-side__row-name", nameClass)}>{r.name}</span>
         {r.at && (
           <time className="lab-side__row-time" dateTime={r.at}>
-            {when(i18n.language, r.at)}
+            {rowTime(i18n.language, r.at)}
           </time>
         )}
       </span>
@@ -1554,7 +1646,7 @@ function RowWords({ row: r, line, nameClass }: { row: Row; line: string | null; 
 const DougHero = memo(DougHeroRow, (a, b) => a.onPrefetch === b.onPrefetch && sameRowLook(a.row, b.row));
 
 function DougHeroRow({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: string) => void }) {
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   if (!r.agent) return null;
   return (
     <Link
@@ -1564,7 +1656,7 @@ function DougHeroRow({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId:
       params={{ orgId: org.id, agentId: r.agent.id }}
       onMouseEnter={() => r.channelId && onPrefetch(r.channelId)}
       onFocus={() => r.channelId && onPrefetch(r.channelId)}
-      onClick={() => r.channelId && markOpen(r.channelId)}
+      onClick={() => openRow(r, me.user.id, org.id)}
     >
       <span className="lab-side__face">
         <AgentAvatar agentId={r.agent.id} name={r.name} size="lg" />
@@ -1723,7 +1815,7 @@ function PinnedFace({
   onPrefetch: (channelId: string) => void;
   entries: (r: Row) => MenuEntry[];
 }) {
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const personShown = usePersonPresence(r.member?.userId ?? null);
   const menu = entityMenu(() => entries(r));
   const { holdsMenu, ...hold } = useHoldMenu(() => entries(r));
@@ -1735,7 +1827,7 @@ function PinnedFace({
     "data-no-tip": "",
     onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
     onFocus: () => r.channelId && onPrefetch(r.channelId),
-    onClick: () => r.channelId && markOpen(r.channelId),
+    onClick: () => openRow(r, me.user.id, org.id),
     ...hold,
     onKeyDown: menu.onKeyDown,
     onContextMenu: (e: ReactMouseEvent<HTMLElement>) => {
@@ -1850,7 +1942,7 @@ function ConversationsRail({
 /** The rail's keys: where each sends the focus, from the face it is on among how many. */
 /** One conversation on the rail: its face, which opens it. */
 function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: string) => void }) {
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const personShown = usePersonPresence(r.member?.userId ?? null);
   const common = {
     className: "lab-side__rail-face",
@@ -1860,7 +1952,7 @@ function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: st
     "data-no-tip": "",
     onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
     onFocus: () => r.channelId && onPrefetch(r.channelId),
-    onClick: () => r.channelId && markOpen(r.channelId),
+    onClick: () => openRow(r, me.user.id, org.id),
   };
   const face = <FaceWithCount row={r} face={rowFace(r, personShown?.presence ?? null)} />;
   return (
@@ -1906,7 +1998,7 @@ function ConversationRowView({
   onPrefetch: (channelId: string) => void;
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const agentShown = useAgentPresence(r.agent?.id ?? null);
   const personShown = usePersonPresence(r.member?.userId ?? null);
   const presence = r.agent ? agentShown?.presence : r.member ? personShown?.presence : undefined;
@@ -1917,7 +2009,7 @@ function ConversationRowView({
     "data-unread": r.unread > 0,
     onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
     onFocus: () => r.channelId && onPrefetch(r.channelId),
-    onClick: () => r.channelId && markOpen(r.channelId),
+    onClick: () => openRow(r, me.user.id, org.id),
     ...entityMenu(() => entries(r)),
   };
   const body = (
@@ -1979,19 +2071,11 @@ interface RailPage {
   aria?: string;
 }
 
-/**
- * The slim rail of pages, right of the page, or a row at the foot of the phone's drawer (`inline`). Few, well chosen,
- * as the full app's dock was: Início, Revisão and Portal where the workspace has them, Arquivos and Time; "…" holds the
- * rest of the pages, Apps, Ajuda and the other workspaces. Below: the notifications, the person's AI plans
- * (`RailUsage`) and their face. The icons stand straight on the window's ground, no pill around either group
- * (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08).
- */
-export function PageRail({ inline = false }: { inline?: boolean }) {
+/** Every page this person has here, in the default order, with what waits in each, and the bar before any choice. */
+function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const orgId = org.id;
-  const navigate = useNavigate();
-  const compact = useMediaQuery(COMPACT_QUERY);
   const hiddenTools = useHiddenTools();
   const shown = (id: string) => !hiddenTools.includes(id);
   const portalOn = usePortalOn();
@@ -2012,34 +2096,13 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const whatsapp = useWhatsApp(orgId).data;
   const whatsappHere = whatsappShown(whatsapp) && shown("whatsapp");
   const whatsappCount = whatsappHere ? whatsappWaiting(whatsapp) : 0;
-  const unread = useNotificationCount(orgId).data?.unread ?? 0;
-  const railChoice = useSidebarView(orgId).rail;
-  const [customizing, setCustomizing] = useState(false);
-  // Novidades (docs/adr/doug-0166-novidades.md): what changed, under "…", with a dot on "…" while some is unseen.
-  const [showingUpdates, setShowingUpdates] = useState(false);
-  const updates = useUnseenUpdates();
-  const updatesWords = useUpdatesWords();
-  const railRef = useRef<HTMLElement>(null);
-  const mainGroupRef = useRef<HTMLDivElement>(null);
-  const endGroupRef = useRef<HTMLDivElement>(null);
-  const railSelector = '.lab-rail__button[data-status="active"], .lab-rail__button[aria-expanded="true"]';
-  const animateRail = !inline && !compact && !simpleModeOf(org.chatPrefs);
-  const mainLens = useSlidingIndicator(mainGroupRef, railSelector, "y", animateRail, [
-    hiddenTools.length,
-    portalOn,
-    homeWidgetsOn,
-    whatsappHere,
-    railChoice?.join(),
-  ]);
-  const endLens = useSlidingIndicator(endGroupRef, railSelector, "y", animateRail, [unread]);
-  if (!inline && compact) return null;
 
   const page = (id: string, to: string, icon: IconName, label: string, count?: number): RailPage[] =>
     shown(id) ? [{ id, to, icon, label, ...(count ? { count } : {}) }] : [];
   // Every page here in `RAIL_PAGES`' order; the person's choice puts each on the bar or under "…" (doug-0045's
   // addendum of 2026-12-08). The owner, 27 November 2026, for the default: Tarefas, WhatsApp and Apps on the rail,
   // Drive and Equipe under "…".
-  const allPages: RailPage[] = [
+  const pages: RailPage[] = [
     { id: "home", to: "/org/$orgId/home", icon: "home", label: t("shell.home") },
     ...(reviews.isSuccess
       ? page("review", "/org/$orgId/review", "video", reviewWords.title, inReview + decisions).map((p) => ({
@@ -2085,15 +2148,55 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     ...(homeWidgetsOn ? page("widgets", "/org/$orgId/widgets", "grid", t("widgets.tab")) : []),
     ...(mediaOn ? page("media", "/org/$orgId/media", "image", t("shell.media")) : []),
   ];
-  const byDefault = railDefault(devModeOn(org));
-  const { bar: pages, more } = railSplit(allPages, railChoice, byDefault);
+  return { pages, byDefault: railDefault(devModeOn(org)) };
+}
+
+/**
+ * The slim rail of pages, right of the page (or at the window's left edge, `SidebarView.railSide`), or a row at the foot of the phone's drawer (`inline`). Few, well chosen,
+ * as the full app's dock was: Início, Revisão and Portal where the workspace has them, Arquivos and Time; "…" holds the
+ * rest of the pages, Apps, Ajuda and the other workspaces. Below: the notifications, the person's AI plans
+ * (`RailUsage`) and their face. The icons stand straight on the window's ground, no pill around either group
+ * (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08).
+ */
+export function PageRail({ inline = false }: { inline?: boolean }) {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  const orgId = org.id;
+  const navigate = useNavigate();
+  const compact = useMediaQuery(COMPACT_QUERY);
+  const unread = useNotificationCount(orgId).data?.unread ?? 0;
+  const view = useSidebarView(orgId);
+  const { pages: allPages, byDefault } = useRailPages();
+  const { bar: pages, more } = railSplit(allPages, view.rail, byDefault);
+  // Each page with its name under it and its count (docs/adr/doug-0227-sidebar-choices.md); never the drawer's row.
+  const names = !inline && view.railLook === "names";
+  // At the window's left edge what the rail opens goes to its right, else to its left; from the drawer's row, up.
+  const left = !inline && view.railSide === "left";
+  const beside = left ? "right" : "left";
+  const opens = inline ? "top" : beside;
+  // Novidades (docs/adr/doug-0166-novidades.md): what changed, under "…", with a dot on "…" while some is unseen.
+  const [showingUpdates, setShowingUpdates] = useState(false);
+  const updates = useUnseenUpdates();
+  const updatesWords = useUpdatesWords();
+  const railRef = useRef<HTMLElement>(null);
+  const mainGroupRef = useRef<HTMLDivElement>(null);
+  const endGroupRef = useRef<HTMLDivElement>(null);
+  const railSelector = '.lab-rail__button[data-status="active"], .lab-rail__button[aria-expanded="true"]';
+  const animateRail = !inline && !compact && !simpleModeOf(org.chatPrefs);
+  const mainLens = useSlidingIndicator(mainGroupRef, railSelector, "y", animateRail, [
+    pages.map((p) => p.id).join(),
+    names,
+  ]);
+  const endLens = useSlidingIndicator(endGroupRef, railSelector, "y", animateRail, [unread, names]);
+  if (!inline && compact) return null;
+
   const others = me.organizations.length - 1;
   const go = (to: string, params: Record<string, string> = {}) =>
     void navigate({ to, params: { orgId, ...params } } as never);
 
   return (
-    <nav ref={railRef} className={cx("lab-rail", inline && "lab-rail--inline")} aria-label={t("lab.pages")}>
-      {!inline && <RailLabel rail={railRef} />}
+    <nav ref={railRef} className={inline ? "lab-rail lab-rail--inline" : railClass(view)} aria-label={t("lab.pages")}>
+      {!inline && <RailLabel rail={railRef} side={beside} />}
       <div ref={mainGroupRef} className="lab-rail__group" data-has-lens={(animateRail && mainLens.active) || undefined}>
         {animateRail && <RailLens lens={mainLens} />}
         {pages.map((p) => (
@@ -2107,11 +2210,16 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             data-no-tip=""
           >
             {p.mark ?? <Icon name={p.icon} />}
-            {p.count ? <span className="lab-rail__dot" aria-hidden="true" /> : null}
+            {names && <RailCaption>{p.label}</RailCaption>}
+            {!p.count ? null : names ? (
+              <CountBadge className="lab-rail__count lab-rail__count--waits">{badgeCount(p.count)}</CountBadge>
+            ) : (
+              <span className="lab-rail__dot" aria-hidden="true" />
+            )}
           </Link>
         ))}
         <Menu
-          side={inline ? "top" : "left"}
+          side={opens}
           align={inline ? "end" : "start"}
           label={t("shell.more")}
           className="profile-menu"
@@ -2121,9 +2229,11 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
               className="lab-rail__button"
               aria-label={t("shell.more")}
               data-rail-label={t("shell.more")}
+              data-rail-more=""
               data-no-tip=""
             >
               <Icon name="more" />
+              {names && <RailCaption>{t("shell.more")}</RailCaption>}
               {updates.unseen > 0 && <span className="lab-rail__dot" aria-hidden="true" />}
             </button>
           }
@@ -2134,7 +2244,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             </MenuItem>
           ))}
           {more.length > 0 && <MenuSeparator />}
-          <MenuItem icon="edit" onSelect={() => setCustomizing(true)}>
+          <MenuItem icon="edit" onSelect={openRailSetup}>
             {t("shell.customizeSidebar")}
           </MenuItem>
           <MenuSeparator />
@@ -2168,7 +2278,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         {animateRail && <RailLens lens={endLens} />}
         {/* From the top: the usage of every AI connected (one icon, its card on hover), Configurações, the notifications, the face (the owner, 27
             November 2026). */}
-        <RailUsage inline={inline} />
+        <RailUsage side={opens} names={names} />
         {/* Configurações between the usage and the notifications (the owner, 27 November 2026). */}
         <Link
           to="/org/$orgId/settings"
@@ -2179,6 +2289,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           data-no-tip=""
         >
           <Icon name="cog" />
+          {names && <RailCaption>{t("shell.settings")}</RailCaption>}
         </Link>
         <Link
           to="/org/$orgId/notifications"
@@ -2189,16 +2300,24 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           data-no-tip=""
         >
           <Icon name="bell" />
+          {names && <RailCaption>{t("shell.notifications")}</RailCaption>}
           {unread > 0 && <CountBadge className="lab-rail__count">{badgeCount(unread)}</CountBadge>}
         </Link>
-        <AccountMenu face />
+        <AccountMenu face side={opens} names={names} />
       </div>
       {showingUpdates && <UpdatesPanel orgId={orgId} onClose={() => setShowingUpdates(false)} />}
-      {customizing && (
-        <RailSetupDialog orgId={orgId} pages={allPages} byDefault={byDefault} onClose={() => setCustomizing(false)} />
-      )}
     </nav>
   );
+}
+
+/**
+ * "Personalizar a barra lateral", opened by `openRailSetup`: outside the rail (org.$orgId.tsx), so what it changes about
+ * the rail never closes it.
+ */
+export function RailSetup({ onClose }: { onClose: () => void }) {
+  const { org } = useOrg();
+  const { pages, byDefault } = useRailPages();
+  return <RailSetupDialog orgId={org.id} pages={pages} byDefault={byDefault} onClose={onClose} />;
 }
 
 function RailLens({ lens }: { lens: { active: boolean; pos: number; size: number; glide: boolean } }) {

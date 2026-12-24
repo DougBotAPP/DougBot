@@ -1,7 +1,9 @@
+import { withoutQuotes } from "@dougbot/ui/quote";
+
 /**
  * Explicit composer skill mentions (`/skill:<slug>` and `$<slug>`, docs/adr/doug-0172-composer-slash-commands.md).
  *
- * Parity with T3 Code's `skillMentions` + inline `$` trigger: ignores fenced/inline code spans and
+ * Parity with T3 Code's `skillMentions` + inline `$` trigger: ignores fenced/inline code spans, quotes and
  * numeric/currency dollar expressions (`$50`, `$10k`, `R$100`, `$5-10`, `$20/month`), and instructs the agent
  * to load matched skills via `load_skill` without ever inlining raw or protected skill bodies (`doug-0063`).
  */
@@ -29,7 +31,7 @@ function stripCodeSegments(text: string): string {
 /** Extracts unique lowercased skill slugs invoked via `/skill:<slug>` or `$<slug>` outside code blocks. */
 export function extractSkillMentions(text: string): string[] {
   if (!text) return [];
-  const clean = stripCodeSegments(text);
+  const clean = stripCodeSegments(withoutQuotes(text));
   const found: string[] = [];
   const seen = new Set<string>();
   const add = (raw: string | undefined) => {

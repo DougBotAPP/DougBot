@@ -145,21 +145,21 @@ describe("never empty before the answer, and never on an error", () => {
     expect(document.body.textContent).not.toContain("Veja onde cada agente trabalha");
   });
 
-  test("Agenda: nothing said while the range loads, and an error stands alone", async () => {
+  test("Calendar list: nothing said while the range loads, and an error stands alone", async () => {
     const api = createFakeApi(fresh(), { seed: false });
     api.calendar.range = never;
-    await renderApp(`/org/${ORG_ID}/calendar`, { api });
+    await renderApp(`/org/${ORG_ID}/calendar?view=calendar`, { api });
     await settle(6);
-    await click(screen().getByRole("radio", { name: "Agenda" }));
+    await click(screen().getByRole("radio", { name: "Lista" }));
     expect(empty()).toBeNull();
     cleanup();
     const failing = createFakeApi(fresh(), { seed: false });
     failing.calendar.range = async () => {
       throw new Error("offline");
     };
-    await renderApp(`/org/${ORG_ID}/calendar`, { api: failing });
+    await renderApp(`/org/${ORG_ID}/calendar?view=calendar`, { api: failing });
     await settle(6);
-    await click(screen().getByRole("radio", { name: "Agenda" }));
+    await click(screen().getByRole("radio", { name: "Lista" }));
     expect(document.body.textContent).not.toContain("Agenda livre");
   });
 
@@ -247,8 +247,8 @@ describe("a head button and a shortcut follow the empty state's gate", () => {
 
 describe("the right words for the right empty", () => {
   test("a filter that hides the agenda says so and clears", async () => {
-    await go(fresh(), "calendar");
-    await click(screen().getByRole("radio", { name: "Agenda" }));
+    await go(fresh(), "calendar?view=calendar");
+    await click(screen().getByRole("radio", { name: "Lista" }));
     expect(title()).toBe("Agenda livre nos próximos 30 dias");
     expect(screen().getAllByRole("button", { name: /Novo evento/ })).toHaveLength(1);
     // Under 1440 the side panel starts closed, so the sources are in the Filtros popover.

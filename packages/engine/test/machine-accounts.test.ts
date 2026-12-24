@@ -837,6 +837,15 @@ test("the email that names the account: a plain address only, never one a shell 
   });
 });
 
+// Observe every rejection as soon as the requests start, in any completion order.
+async function expectForbidden(attempts: Promise<unknown>[], code?: string) {
+  for (const result of await Promise.allSettled(attempts)) {
+    if (result.status !== "rejected") throw new Error("Another person was allowed to manage this sign-in");
+    expect(result.reason).toBeInstanceOf(ForbiddenError);
+    if (code) expect(result.reason.code).toBe(code);
+  }
+}
+
 test("ownership is bound when the sign-in starts: a member's account on a computer nobody connected stays theirs", async () => {
   f = await setup();
   const { machineId } = await sharedMachine();
@@ -850,15 +859,14 @@ test("ownership is bound when the sign-in starts: a member's account on a comput
   expect(await accountRow(login.loginId)).toMatchObject({ status: "signing_in", createdBy: caio.id });
   // Nobody else follows it, sends its code or stops it.
   const box = await sealSecret(login.publicKey ?? "", "abc#123", accountCodeAad(login.loginId, f.org.id));
-  for (const attempt of [
-    accountLoginStatus(runner.deps, bia.id, f.org.id, machineId, login.loginId),
-    sendAccountLoginCode(runner.deps, bia.id, f.org.id, machineId, login.loginId, box),
-    cancelAccountLogin(runner.deps, f.owner.id, f.org.id, machineId, login.loginId),
-  ]) {
-    const refused = await attempt.catch((e) => e);
-    expect(refused).toBeInstanceOf(ForbiddenError);
-    expect(refused.code).toBe("account.not_owner");
-  }
+  await expectForbidden(
+    [
+      accountLoginStatus(runner.deps, bia.id, f.org.id, machineId, login.loginId),
+      sendAccountLoginCode(runner.deps, bia.id, f.org.id, machineId, login.loginId, box),
+      cancelAccountLogin(runner.deps, f.owner.id, f.org.id, machineId, login.loginId),
+    ],
+    "account.not_owner",
+  );
   expect(runner.calls.map((c) => c.action)).toEqual(["begin"]);
 
   // Caio's tab closes; the runner reports the finished sign-in: still Caio's, never re-owned.
@@ -1382,12 +1390,11 @@ test("a server's own computer, recorded as its owner's: any member signs their p
     { id: login.loginId, email: null, mine: false },
   ]);
   // Another member neither signs in again to it, renames it nor removes it.
-  for (const attempt of [
+  await expectForbidden([
     beginAccountLogin(runner.deps, bia.id, f.org.id, machineId, "claude_code", login.loginId),
     renameMachineAccount({ db: f.db }, bia.id, f.org.id, machineId, login.loginId, "Meu"),
     removeMachineAccount(runner.deps, bia.id, f.org.id, machineId, login.loginId),
-  ])
-    expect(await attempt.catch((e) => e)).toBeInstanceOf(ForbiddenError);
+  ]);
   // The computer's own sign-in still thinks only for its owner's agents.
   const theirs = await createAgent(
     f.db,

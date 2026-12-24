@@ -11,7 +11,7 @@ import {
   setRowHolders,
   updateRole,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
@@ -21,7 +21,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Roles"];
@@ -112,6 +112,7 @@ export function roleRoutes(deps: AppDeps) {
   const { db } = deps;
   const pubsub = deps.adapters.pubsub;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
   const rolesPayload = async (userId: string, orgId: string) => {
@@ -124,25 +125,19 @@ export function roleRoutes(deps: AppDeps) {
     };
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/roles",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/roles",
+    {
       summary: "The workspace's roles, top first, and the permission areas",
       request: { params: OrgParams },
       responses: { 200: json(RolesPayload), ...errors },
-    }),
+    },
     async (c) => c.json(await rolesPayload(c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/roles",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/roles",
+    {
       summary: "Create a role (at the bottom, above everyone)",
       description:
         "Needs `manage_roles`; you can only give keys you hold yourself. `copyFrom` (Duplicar): a role below yours whose keys you hold; what the body leaves out comes from it, and the new role joins its channels and agents (nobody holds it yet).",
@@ -155,7 +150,7 @@ export function roleRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(z.object({ id: z.uuid() }), "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const role = await createRole(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"), {
         pubsub,
@@ -164,17 +159,14 @@ export function roleRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/roles/{roleId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/roles/{roleId}",
+    {
       summary: "Change a role below yours",
       description: "`everyone` keeps its name, icon and switches: only its keys and color change.",
       request: { params: RoleParams, body: body(RoleInput.partial()) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, roleId } = c.req.valid("param");
       await updateRole(db, c.get("user").id, orgId, roleId, c.req.valid("json"), { pubsub });
@@ -182,17 +174,14 @@ export function roleRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/roles/{roleId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/roles/{roleId}",
+    {
       summary: "Delete a role below yours",
       description: "Whoever held it keeps their other roles. `everyone` can't be deleted.",
       request: { params: RoleParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, roleId } = c.req.valid("param");
       await deleteRole(db, c.get("user").id, orgId, roleId, { pubsub });
@@ -200,29 +189,23 @@ export function roleRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/roles/order",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/roles/order",
+    {
       summary: "Put the roles in this order, top first",
       description: "Every role but `everyone`, once. Roles at or above your own stay where they are.",
       request: { params: OrgParams, body: body(z.object({ ids: z.array(z.uuid()).max(200) })) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       await reorderRoles(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json").ids, { pubsub });
       return c.body(null, 204);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/members/{userId}/roles",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/members/{userId}/roles",
+    {
       summary: "Set a person's roles",
       description:
         "Needs `manage_members`. You only touch people below you (yourself aside) and roles below your own; an owner's roles only owners change.",
@@ -241,7 +224,7 @@ export function roleRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ roleIds: z.array(z.string()) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
       const { roleIds, mailLossSeen } = c.req.valid("json");
@@ -254,18 +237,15 @@ export function roleRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/roles/{roleId}/members/preview",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/roles/{roleId}/members/preview",
+    {
       summary: "The mailboxes agents would lose if these people got the role, taking nothing",
       description:
         "Giving a role lets its people talk to the agents limited to it, which takes the mailboxes other people gave those agents (only a mailbox's owner gives an agent access to it, ADR 0038): the apps ask here first and name whose mail goes. Empty when nobody new reaches an agent that holds someone else's mailbox. For who may give the role (`manage_members`).",
       request: { params: RoleParams, body: body(z.object({ userIds: z.array(z.string().max(200)).min(1).max(100) })) },
       responses: { 200: json(z.object({ mailboxes: z.array(RoleMailLoss) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, roleId } = c.req.valid("param");
       const mailboxes = await roleMailLoss(db, c.get("user").id, orgId, roleId, c.req.valid("json").userIds);
@@ -273,12 +253,9 @@ export function roleRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/permissions/{row}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/permissions/{row}",
+    {
       summary: "Set who holds one permission: everyone and the roles in one call",
       description:
         "\"Quem pode…\" (ADR 0085, addendum of 2026-11-13). `everyone` is the base role's level, each listed role gets its level, and every other role you may change goes to 0 on this row. A level is 0 or 1, or the step of the agents' computers (`computers`: 0 none, 1 their own agents' browser, 2 their own agents' computer, 3 any agent's browser, 4 any agent's computer). Roles above yours never change (listing one at another level is 403 `role.above_you`), nor do roles with `administrator`. Needs `manage_roles`; you only add or take keys you hold (`role.grant_forbidden`). Answers with the roles as `GET …/roles` does.",
@@ -292,7 +269,7 @@ export function roleRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(RolesPayload), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, row } = c.req.valid("param");
       await setRowHolders(db, c.get("user").id, orgId, row, c.req.valid("json"), { pubsub });

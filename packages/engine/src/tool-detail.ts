@@ -230,6 +230,9 @@ export async function artifactToolDetail(
 /** Things that look like credentials, masked in previews and live output (agents should never have any). */
 const SECRET = new RegExp(`${KEY_SHAPES.source}|${SIGNED_SHAPES.source}`, "g");
 
+/** When conduct checks are off, a possible request for credentials still needs review. */
+export const SECRET_WORDS = /\b(senha|password|passwd|token|api[ _-]?key|chave|secret|segredo|credencia)/i;
+
 export const maskSecrets = (text: string) => text.replace(SECRET, "••••");
 
 /** `text` with each of `values` masked wherever it appears, the longest first: secrets known by value, of any shape. */

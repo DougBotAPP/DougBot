@@ -1,44 +1,58 @@
 {
   "en": {
-    "locked": "DougBot is not available yet"
+    "locked": "DougBot is not available yet",
+    "stuck": "DougBot couldn’t start. Try again in a moment"
   },
   "pt-BR": {
-    "locked": "O DougBot ainda não está disponível"
+    "locked": "O DougBot ainda não está disponível",
+    "stuck": "O DougBot não iniciou. Tente de novo daqui a pouco"
   },
   "es": {
-    "locked": "DougBot aún no está disponible"
+    "locked": "DougBot aún no está disponible",
+    "stuck": "DougBot no se inició. Inténtalo de nuevo en un momento"
   },
   "fr": {
-    "locked": "DougBot n’est pas encore disponible"
+    "locked": "DougBot n’est pas encore disponible",
+    "stuck": "DougBot ne s’est pas lancé. Réessayez dans un instant"
   },
   "de": {
-    "locked": "DougBot ist noch nicht verfügbar"
+    "locked": "DougBot ist noch nicht verfügbar",
+    "stuck": "DougBot ist nicht gestartet. Versuche es gleich noch einmal"
   },
   "it": {
-    "locked": "DougBot non è ancora disponibile"
+    "locked": "DougBot non è ancora disponibile",
+    "stuck": "DougBot non si è avviato. Riprova tra poco"
   },
   "nl": {
-    "locked": "DougBot is nog niet beschikbaar"
+    "locked": "DougBot is nog niet beschikbaar",
+    "stuck": "DougBot is niet gestart. Probeer het zo opnieuw"
   },
   "ja": {
-    "locked": "DougBotはまだ使えません"
+    "locked": "DougBotはまだ使えません",
+    "stuck": "DougBotが起動しませんでした。少ししてからもう一度お試しください"
   },
   "ko": {
-    "locked": "DougBot을 아직 사용할 수 없습니다"
+    "locked": "DougBot을 아직 사용할 수 없습니다",
+    "stuck": "DougBot이 시작되지 않았습니다. 잠시 후 다시 시도하세요"
   },
   "zh-Hans": {
-    "locked": "DougBot 暂时不可用"
+    "locked": "DougBot 暂时不可用",
+    "stuck": "DougBot 未能启动。请稍后再试"
   },
   "id": {
-    "locked": "DougBot belum tersedia"
+    "locked": "DougBot belum tersedia",
+    "stuck": "DougBot tidak berjalan. Coba lagi sebentar lagi"
   },
   "tr": {
-    "locked": "DougBot henüz kullanılamıyor"
+    "locked": "DougBot henüz kullanılamıyor",
+    "stuck": "DougBot başlamadı. Birazdan tekrar deneyin"
   },
   "pl": {
-    "locked": "DougBot nie jest jeszcze dostępny"
+    "locked": "DougBot nie jest jeszcze dostępny",
+    "stuck": "DougBot się nie uruchomił. Spróbuj ponownie za chwilę"
   },
   "ru": {
-    "locked": "DougBot пока недоступен"
+    "locked": "DougBot пока недоступен",
+    "stuck": "DougBot не запустился. Попробуйте ещё раз чуть позже"
   }
 }

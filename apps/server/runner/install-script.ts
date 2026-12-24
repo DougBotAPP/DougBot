@@ -182,6 +182,11 @@ export const OPENCODE_SHA256 = {
   "darwin-arm64.zip": "f24bb17c7176a9064827b5098d953583aed4df89b01432ae99abfe3e6068e5ca",
   "darwin-x64-baseline.zip": "7229c7d222331360dd647ec8adb158866a53f7ee8918dfecff12e72f1ca4b437",
 } as const;
+/** The same release's Windows binaries: `baseline` runs on every x64 processor, as on an Intel Mac. */
+export const OPENCODE_WINDOWS_SHA256 = {
+  "windows-x64-baseline.zip": "7549fd91f1acc23178238ff41863ebfd9f6d749f970cba26344e85271d4fd4f9",
+  "windows-arm64.zip": "a541edc0d6fd12d8ce5c3c768edbbeb92810dc0bb7b56e44b7909a2f3b8f759c",
+} as const;
 export const OPENCODE_EXE = "/usr/local/bin/opencode";
 /** Google's installer for the Antigravity CLI (`agy`), which checks what it downloads against its own manifest. */
 export const AGY_INSTALL_URL = "https://antigravity.google/cli/install.sh";
@@ -1385,7 +1390,7 @@ export function psQuote(value: string): string {
  * PowerShell's text for `text`, ASCII only: `irm` decodes a script without a charset as Latin-1, so anything else
  * (Settings › Devices) is built from its code points.
  */
-const psText = (text: string) =>
+export const psText = (text: string) =>
   [...text]
     .map((c) => (c.charCodeAt(0) < 128 ? psQuote(c) : `[char]0x${c.charCodeAt(0).toString(16).padStart(4, "0")}`))
     .reduce<string[]>((parts, part) => {

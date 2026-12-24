@@ -35,6 +35,7 @@ import {
 } from "@dougbot/db";
 import {
   AUTO_MODEL,
+  CLAUDE_CODE_ALIASES,
   type ContextLimit,
   catalogModelOf,
   contextWindowOf,
@@ -59,6 +60,7 @@ import {
   speedFits,
   standInEfforts,
 } from "@dougbot/providers/plans";
+import type * as AppApi from "@dougbot/ui/app-api";
 import {
   accountRoleOf,
   isMachineAccountRole,
@@ -168,23 +170,7 @@ export const brainOf = (v: unknown): BrainKind => (isBrainKind(v) ? v : "model")
 /** The brains "Automático" picks a model for (`brainModelForTier` in `auto-model.ts`): the rest keep their default. */
 export const AUTO_BRAINS: ReadonlySet<BrainKind> = new Set(["model", "claude_code", "codex"]);
 
-export interface BrainModelOption {
-  /** What is stored and passed to the CLI (`--model opus`, `-m gpt-…`). */
-  value: string;
-  label: string;
-  /** The model id behind an alias (Claude Code's `opus` → `claude-opus-5-5`). */
-  modelId?: string;
-  recommended?: boolean;
-  /** Its context window in tokens: which context limits are worth offering with it. */
-  contextWindow?: number;
-  /**
-   * Cursor (ADR 0114): its CLI said the person's plan includes it. Other models Cursor bills at API prices; absent
-   * when the CLI didn't say.
-   */
-  inPlan?: boolean;
-  /** OpenCode (ADR 0132): a model of OpenCode's free tier (no key, no cost). */
-  free?: boolean;
-}
+export type BrainModelOption = AppApi.BrainModelOption;
 
 /**
  * OpenCode's models: what its CLI listed on the agent's computer (`opencode models`, `provider/model`), else OpenCode's
@@ -252,18 +238,21 @@ export const antigravityModels = (listed: readonly { id: string; label?: string 
   });
 
 /**
- * Claude Code's aliases (`--model fable|opus|sonnet|haiku`), mapped to today's ids in the catalog. Each is named by
- * its catalog row without the maker ("Opus 5.5"), so moving an alias to a new id renames it with no copy change.
- * Fable, the strongest, first: Claude's plans run it in Claude Code under its own alias.
+ * Claude Code's aliases (`CLAUDE_CODE_ALIASES`) as choices, read each time: the model list can move them while the server
+ * runs (docs/adr/doug-0225-model-list-feed.md). Each is named by its catalog row without the maker ("Opus 5.6"), so
+ * moving an alias to a new id renames it with no copy change. Fable, the strongest, first: Claude's plans run it in
+ * Claude Code under its own alias.
  */
-export const CLAUDE_CODE_MODELS: readonly BrainModelOption[] = (
-  [
-    { value: "fable", modelId: "claude-fable-5-2" },
-    { value: "opus", modelId: "claude-opus-5-5" },
-    { value: "sonnet", modelId: "claude-sonnet-5-5", recommended: true },
-    { value: "haiku", modelId: "claude-haiku-5-5" },
-  ] as const
-).map((o) => ({ ...o, label: MODEL_CATALOG[o.modelId]?.label.replace(/^Claude /, "") ?? o.value }));
+export const claudeCodeModels = (): BrainModelOption[] =>
+  (["fable", "opus", "sonnet", "haiku"] as const).map((value) => {
+    const modelId = CLAUDE_CODE_ALIASES[value];
+    return {
+      value,
+      modelId,
+      label: MODEL_CATALOG[modelId]?.label.replace(/^Claude /, "") ?? value,
+      ...(value === "sonnet" ? { recommended: true } : {}),
+    };
+  });
 
 /** Codex's models: the OpenAI rows of the catalog (any other name is accepted as typed). */
 export const codexModels = (): BrainModelOption[] =>
@@ -285,7 +274,7 @@ export function brainModelOptions(
 }
 
 function modelChoices(kind: BrainKind, machine?: { executors?: schema.MachineExecutors | null } | null) {
-  if (kind === "claude_code") return [...CLAUDE_CODE_MODELS];
+  if (kind === "claude_code") return claudeCodeModels();
   if (kind === "codex") return codexModels();
   if (kind === "cursor") return cursorModels(machine?.executors?.cursor?.models);
   if (kind === "opencode") return opencodeModels(machine?.executors?.opencode?.models);
@@ -337,7 +326,7 @@ export function normalizeBrainModel(kind: BrainKind, value: unknown, stored?: st
   // "Automático": each run picks the tier (`auto-model.ts`).
   if (v.toLowerCase() === AUTO_MODEL) return AUTO_MODEL;
   if (kind === "claude_code") {
-    const alias = CLAUDE_CODE_MODELS.find((o) => o.value === v.toLowerCase() || o.modelId === v);
+    const alias = claudeCodeModels().find((o) => o.value === v.toLowerCase() || o.modelId === v);
     if (alias) return alias.value;
     if (/^claude-[a-z0-9.-]{1,60}$/.test(v) || isPlanModelId(v)) return v;
     throw new ValidationError("Choose Fable, Opus, Sonnet, Haiku or one of the plan's models", "brain.invalid_model", {
@@ -2849,7 +2838,7 @@ export interface AgentBrainSummary {
 }
 
 /**
- * The label of a computer brain's model ("opus" → "Opus 5.5", "GLM-5.3" on a plan; a typed Codex model as is): what it
+ * The label of a computer brain's model ("opus" → "Opus 5.6", "GLM-5.3" on a plan; a typed Codex model as is): what it
  * runs, so a plan's model kept while Claude thinks reads as Sonnet.
  */
 export function brainModelLabel(
@@ -2863,7 +2852,9 @@ export function brainModelLabel(
   const stored = model ?? defaultBrainModel(kind);
   if (!stored) return null;
   const value = kind === "claude_code" && !isAutoModel(stored) ? claudeCodeModel(undefined, stored) : stored;
-  return brainModelOptions(kind).find((o) => o.value === value)?.label ?? value;
+  const option = brainModelOptions(kind).find((o) => o.value === value)?.label;
+  // A Claude model kept by its id (the previous generation) is named as the aliases are.
+  return option ?? (kind === "claude_code" ? MODEL_CATALOG[value]?.label.replace(/^Claude /, "") : undefined) ?? value;
 }
 
 /**

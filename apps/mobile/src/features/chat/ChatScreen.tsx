@@ -38,6 +38,7 @@ import {
   useDmReads,
   useDms,
   useHeldPlaces,
+  useHiddenApprovals,
   useJoinChannel,
   useMarkChannelRead,
   useMarkThreadRead,
@@ -125,6 +126,7 @@ import {
   memo,
   type ReactNode,
   type Ref,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -204,6 +206,7 @@ import { androidLiveBlurEnabled } from "@/ui/android/glass-android";
 import { ComposerFloat, createComposerFloat, PILLS_ROOM } from "@/ui/Composer";
 import { useLightMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
+import { SETTLE_MS } from "@/ui/settled-focus";
 import { headerMenuOf } from "@/ui/system-menu";
 import { openAgentInfo } from "../agents/AgentInfoSheet";
 import { InstructionProposalSheet } from "../agents/InstructionProposalCard";
@@ -289,6 +292,7 @@ import {
   draftMessageOf,
   groupsWith,
   keepSameRows,
+  liveHandoffsOf,
   mayStopRun,
   mergeTimeline,
   mobileLineConsults,
@@ -481,14 +485,18 @@ const SHOW_LIST_MS = 700;
  * The same when the conversation opened with its messages already kept (a cache, the copy from the disk): the rows are
  * there to place at once, and the skeleton held a conversation the person had just seen (ms).
  */
-const SHOW_KEPT_LIST_MS = 250;
+const SHOW_KEPT_LIST_MS = 120;
 /**
  * Android's kept conversation: the rows are already in memory and its skeleton only flashed a frame the person had
  * just seen, so the list shows almost at once (ms).
  */
 export const ANDROID_KEPT_LIST_MS = 60;
-/** How long the list takes to fade in once placed: shorter on Android, where the fade read as a delay (ms). */
-const LIST_FADE_MS = Platform.OS === "android" ? 90 : 160;
+/** How long the list takes to fade in once placed: any longer and the fade reads as a delay (ms). */
+const LIST_FADE_MS = 90;
+/** The list keeps its last row drawn wherever the person reads. */
+const KEEP_LATEST = { alwaysRender: { bottom: 1 } };
+/** How far past the screen the list draws while the conversation opens (points): the messages on show alone. */
+const OPENING_DRAW = 40;
 /** Android 12 (API 31) and later blur a view's sibling through `RenderEffect` (`expo-blur`'s `BlurTargetView`), when `ANDROID_LIVE_BLUR` is enabled. */
 const ANDROID_BLUR = androidLiveBlurEnabled(Platform.OS, Platform.Version);
 /** Going to a pinned message: at most this many older pages loaded looking for it. */
@@ -921,6 +929,8 @@ function Chat({
   // second while it works, touch only the live rows after them.
   const [seek, setSeek] = useState<string | null>(focusId);
   const [flashId, setFlashId] = useState<string | null>(null);
+  // Approvals with nothing left to see or do leave the conversation (doug-0046, addendum 2026-12-24).
+  const hiddenApprovals = useHiddenApprovals(orgId, org, list);
   const originalRows = useMemo<Row[]>(() => {
     const withRelays = (rows: Row[]): Row[] =>
       relays.relays.size === 0 && relays.standIns.size === 0
@@ -971,15 +981,34 @@ function Chat({
           : [];
       return withRelays([
         ...head,
-        ...buildRows(replies, (m) => superseded.has(m.id) || folded(m) || silentWorkAnchor(org, m)),
+        ...buildRows(
+          replies,
+          (m) => superseded.has(m.id) || folded(m) || silentWorkAnchor(org, m) || hiddenApprovals.has(m.id),
+        ),
       ]);
     }
     // A thread's replies live in the thread; the channel shows its link. A background work's own anchor with nothing
-    // left to say (`silentWorkAnchor`) is not a row, unless its thread's link hangs from it.
+    // left to say (`silentWorkAnchor`) or a settled approval is not a row, unless its thread's link hangs from it.
     const hidden = (m: Message) =>
-      superseded.has(m.id) || Boolean(m.threadId) || folded(m) || (silentWorkAnchor(org, m) && !linkThreads.has(m.id));
+      superseded.has(m.id) ||
+      Boolean(m.threadId) ||
+      folded(m) ||
+      ((silentWorkAnchor(org, m) || hiddenApprovals.has(m.id)) && !linkThreads.has(m.id));
     return withRelays(buildRows(list, hidden));
-  }, [isThread, threadId, list, thread.data, channel?.name, dm, superseded, relays, t, org, linkThreads]);
+  }, [
+    isThread,
+    threadId,
+    list,
+    thread.data,
+    channel?.name,
+    dm,
+    superseded,
+    relays,
+    t,
+    org,
+    linkThreads,
+    hiddenApprovals,
+  ]);
   const messageRows = useRewriteRows(originalRows, seek ?? flashId ?? focusId);
   // Replies being written here, where their messages will land (docs/adr/doug-0054-rich-answers.md). Their runs are
   // kept (`draftedRuns`): the message that ends one takes its place without rising in, nothing moves.
@@ -1060,6 +1089,8 @@ function Chat({
     () => new Set(atWork.flatMap((r) => (shownMessages.some((m) => m.agentRunId === r.runId) ? [] : [r.runId]))),
     [atWork, shownMessages],
   );
+  // Calm chat's line says no hand-off: those of a run at work that posted nothing yet draw over its dots.
+  const liveHandoffs = useMemo(() => liveHandoffsOf(consultList, liveTurns), [consultList, liveTurns]);
   const foldsNow = useMemo(
     () => consultNoticeFolds(shownMessages, consultList, liveTurns, "first"),
     [shownMessages, consultList, liveTurns],
@@ -1454,6 +1485,9 @@ function Chat({
     setQuote(m);
     setReplyAt(Date.now());
   }, []);
+  // "Citar trecho": the passages for the field, once each (`ComposerProps.quote`).
+  const [passages, setPassages] = useState<{ passages: string[]; at: number } | null>(null);
+  const onPassage = useCallback((picked: string[]) => setPassages({ passages: picked, at: Date.now() }), []);
   // The open offer (an agent's options nobody answered yet, `openPickOf`): "Usar a 1ª" answers it with the pick, as a
   // reply to it; "Mudar algo" puts it in the field as the message being answered. Through a ref: the rows keep the
   // same value while the conversation streams.
@@ -1936,6 +1970,8 @@ function Chat({
   );
   // The camera with a guide (ADR 0100's addendum of 2026-12-15): open, with the earlier photo or video it follows.
   const [capture, setCapture] = useState<{ reference: CaptureReference | null; mode: CaptureMode } | null>(null);
+  const captured = useRef(false);
+  if (capture) captured.current = true;
   const openCapture = async (reference: CaptureReference | null, mode: CaptureMode) => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
@@ -2286,9 +2322,10 @@ function Chat({
       onMission: (goal, rootId) => openNewMission(goal, rootId),
       onRemind: controls.agentActions ? (message) => openRemind({ message }) : undefined,
       onReply: canReply ? onReply : undefined,
+      onPassage: canReply ? onPassage : undefined,
       onRetake: canReply ? retakeOf(m) : undefined,
     }),
-    [canMission, controls.agentActions, isThread, linkThreads, canReply, onReply],
+    [canMission, controls.agentActions, isThread, linkThreads, canReply, onReply, onPassage],
   );
   // The app's own sheet only where the platform has no menu of its own: on iOS a hold is the system's.
   const sheetMenu = useCallback((m: Message) => sheet.open(<MessageActions {...menuOf(m)} />), [sheet, menuOf]);
@@ -2314,6 +2351,15 @@ function Chat({
       setFlashId(seek);
       return;
     }
+    // An approval that left the conversation (`useHiddenApprovals`) opens on its own sheet.
+    const left = hiddenApprovals.get(seek);
+    if (left?.reading) return;
+    if (left) {
+      setSeek(null);
+      seekPressed.current = false;
+      router.push(`/approval/${left.approvalId}`);
+      return;
+    }
     // A page that failed before this search is asked for again (the search is an explicit ask); one that fails while
     // it looks ends it.
     const pageFailed = olderFailed && seekPages.current > 0;
@@ -2334,6 +2380,7 @@ function Chat({
     seekReady,
     seekRefreshing,
     shownRows,
+    hiddenApprovals,
     isThread,
     olderDone,
     olderFailed,
@@ -2424,6 +2471,18 @@ function Chat({
         stop: lineStop,
         onIdea: () => setReplyAt(Date.now()),
         rest: returns.length > 0 ? <ReturnLine returns={returns} onOpen={openReturns} /> : null,
+        handoffs:
+          liveHandoffs.length > 0
+            ? liveHandoffs.map((g) => (
+                <ConsultPairRow
+                  key={g.askerId}
+                  askerId={g.askerId}
+                  channelId={channelId}
+                  items={g.items}
+                  place="list"
+                />
+              ))
+            : null,
       }
     : null;
   // "Buscar nesta conversa" (as the web's header search): on the timeline, not in a thread.
@@ -3560,6 +3619,14 @@ function Chat({
     setPlaced(true);
     watchList();
   }, [listShown, watchList, stillRows]);
+  // Standing: the list is placed and the slide is over. Only then does it draw past the screen (a window each side, so
+  // a flick finds its rows drawn); opening, it draws what fits and nothing else (`OPENING_DRAW`).
+  const [standing, setStanding] = useState(false);
+  useEffect(() => {
+    if (!placed) return;
+    const timer = setTimeout(() => startTransition(() => setStanding(true)), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [placed]);
   const [openedKept] = useState(() => (isThread ? threadMessages.data : top.data) !== undefined);
   useEffect(() => {
     if (!showList) return;
@@ -4050,13 +4117,16 @@ function Chat({
       <WorkLineContext.Provider value={workLine}>
         <AskProbes messages={shownMessages} />
         {prints.current ? <PrintReview key={prints.current.id} request={prints.current} /> : null}
-        <GuidedCamera
-          open={capture !== null}
-          reference={capture?.reference ?? null}
-          mode={capture?.mode ?? "photo"}
-          onClose={() => setCapture(null)}
-          onCaptured={(file) => addPending([file])}
-        />
+        {/* From its first use on: closed, it only cost the opening. */}
+        {captured.current ? (
+          <GuidedCamera
+            open={capture !== null}
+            reference={capture?.reference ?? null}
+            mode={capture?.mode ?? "photo"}
+            onClose={() => setCapture(null)}
+            onCaptured={(file) => addPending([file])}
+          />
+        ) : null}
         {rail > 0 ? (
           <View
             style={{
@@ -4185,7 +4255,11 @@ function Chat({
                                                   // a message's average, so opening a long conversation corrects few places.
                                                   estimatedItemSize={ESTIMATED_ROW}
                                                   estimatedListSize={listSize}
-                                                  drawDistance={Math.round(windowHeight)}
+                                                  drawDistance={standing ? Math.round(windowHeight) : OPENING_DRAW}
+                                                  // The latest row stays drawn: going back to the end finds it, and
+                                                  // pinning it is what makes the list draw its wider range at once,
+                                                  // never on the first flick.
+                                                  {...(standing ? KEEP_LATEST : null)}
                                                   // Opens at the latest message; a short conversation starts under the header and
                                                   // grows down to the composer (the redesign's conversation, as the mockups draw it).
                                                   initialScrollAtEnd
@@ -4440,6 +4514,7 @@ function Chat({
                             insertMention={insertRef}
                             prefill={prefill ?? captionBack}
                             focusAt={replyAt}
+                            quote={passages}
                             banner={composerBanner}
                             sendEmpty={pending.length > 0}
                             {...(canAttach ? { onLongAsFile: longFromField } : {})}

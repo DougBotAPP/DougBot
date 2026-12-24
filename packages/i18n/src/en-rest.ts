@@ -1,10 +1,13 @@
+import { agendaEn } from "./agenda";
 import { agentFallbackEn } from "./agent-fallback";
 import { aiGovEn, type LooseWords } from "./ai-gov";
 import { centralToolsEn } from "./central-tools";
 import { creativeReviewEn } from "./creative-review";
 import { devAreaEn } from "./dev-area";
 import { impactReviewEn } from "./impact-review";
+import { proactivityEn } from "./proactivity";
 import { scrollTestEn } from "./scroll-test";
+import { settingsFinderEn } from "./settings-finder";
 import { strategyCardEn } from "./strategy-card";
 
 export const enRest = {
@@ -4746,11 +4749,13 @@ export const enRest = {
     },
     /**
      * A coding CLI that isn't on a computer someone connected (`program`: "Claude Code" or "Codex"), and installing it
-     * from here. `claudeApp` sits behind an ⓘ on Windows and macOS, where a Claude chat app is likely.
+     * from here. `claudeApp` sits behind an ⓘ on Windows and macOS, where a Claude chat app is likely,
+     * and `opencodeApp` where OpenCode's window app is.
      */
     cli: {
       missing: "{{program}} isn't on {{computer}} yet.",
       claudeApp: "The Claude app isn't enough: agents use Claude Code, which runs on the computer.",
+      opencodeApp: "The OpenCode app isn't enough: agents use the terminal version, installed separately.",
       install: "Install {{program}} for me",
       check: "I installed it, check again",
       checked: "Checked just now: {{program}} still isn't on {{computer}}.",
@@ -5095,6 +5100,17 @@ export const enRest = {
       "An agent buys without a card only the same item someone here already approved, at the same price or lower, and only when the whole purchase fits this amount. Anything else asks. Empty: every purchase asks.",
     purchaseLimitExample: "E.g. 200",
     purchaseLimitOff: "Every purchase asks",
+  },
+  /** Gestão de projetos on or off for a workspace (docs/adr/doug-0228-project-management-switch.md). */
+  projectManagement: {
+    title: "Project management",
+    help: "Turned off, it leaves the menu, the agents stop using it and the clients' links stop opening, and everything comes back when you turn it on.",
+    switch: "Clients, pieces and the client Portal",
+    failed: "Couldn't save. Try again.",
+    offTitle: "Project management is off here",
+    offText: "Nothing was deleted. Turn it on in Settings and everything is where it was.",
+    offViewer: "Whoever looks after this workspace's settings can turn it on.",
+    openSettings: "Open Settings",
   },
   commonInstructions: {
     title: "Common instructions (all agents)",
@@ -5637,6 +5653,7 @@ export const enRest = {
       access: "what it may do on its own",
       report: "when it posts",
       brain: "the AI",
+      agent: "the agent that does it",
     },
     someFields: "some fields",
     someone: "someone",
@@ -5699,8 +5716,12 @@ export const enRest = {
     },
   },
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
+  proactivity: proactivityEn as unknown as LooseWords,
+  settingsFinder: settingsFinderEn as unknown as LooseWords,
   strategyCard: strategyCardEn as LooseWords,
   devArea: devAreaEn as unknown as LooseWords,
+  /** docs/adr/doug-0222-agenda.md. */
+  agenda: agendaEn as unknown as LooseWords,
   inlineProposal: {
     group: "Change proposed by {{name}}",
     groupMany: "{{name}}'s change proposal for {{count}} agents",
@@ -6402,7 +6423,7 @@ export const enRest = {
       /** Unfolds the run into its requests, each with its own decision. */
       show: "See each one",
     },
-    /** "Always approve in this presentation": one Google Slides presentation's edits (doug-0220). Loosely typed: see `ai-gov.ts`. */
+    /** "Always approve in this presentation": one Google Slides presentation's edits (doug-0234). Loosely typed: see `ai-gov.ts`. */
     deckAlways: {
       fileRuleOn: "Always approve in this file",
       fileRuleOff: "Ask for approval again",
@@ -6547,7 +6568,7 @@ export const enRest = {
       message: "Message",
       text: "Text",
     },
-    /** The Google Doc beside the conversation (doug-0219, step 2). */
+    /** The Google Doc beside the conversation (doug-0233, step 2). */
     googleDoc: {
       passage: {
         title: "Edit passage",
@@ -6697,7 +6718,7 @@ export const enRest = {
         hint: "Follow what you and the agent write, without leaving the conversation.",
         open: "Open beside",
       },
-      /** Google Slides: where a change is and what it is when it isn't words (docs/adr/doug-0220-google-slides-edits.md). */
+      /** Google Slides: where a change is and what it is when it isn't words (docs/adr/doug-0234-google-slides-edits.md). */
       slides: {
         see: "See in the presentation",
         place: "Slide {{n}}",
@@ -6724,7 +6745,7 @@ export const enRest = {
         done: "Edit undone.",
       },
     } as unknown as LooseWords,
-    /** What a call will change, before and after (a Google Doc's excerpt, docs/adr/doug-0219-google-docs-edits.md). */
+    /** What a call will change, before and after (a Google Doc's excerpt, docs/adr/doug-0233-google-docs-edits.md). */
     preview: {
       before: "Before",
       after: "After",
@@ -6960,6 +6981,7 @@ export const enRest = {
       answeredIn: "<b>{{name}}</b> replied in <b>{{label}}</b>",
       dm: "<b>{{name}}</b> sent you a message",
       question: "<b>{{name}}</b> asked a question",
+      taskReminder: "Your task is at {{time}}",
       issueAssigned: "<b>{{name}}</b> assigned you a task",
       kanbanAssigned: "<b>{{name}}</b> assigned you to a card",
       issueComment_one: "<b>{{names}}</b> commented on a task you follow",
@@ -12494,7 +12516,7 @@ export const enRest = {
     today: "Today",
     nav: "Move through the calendar",
     view: "View",
-    views: { day: "Day", week: "Week", month: "Month", agenda: "Agenda" },
+    views: { day: "Day", week: "Week", month: "Month", agenda: "List" },
     businessDays: "Weekdays",
     showPanel: "Show panel",
     hidePanel: "Hide panel",
@@ -13521,6 +13543,9 @@ export const enRest = {
       noGemini: "Gemini Live isn't available here.",
       noGeminiKey: "Gemini Live needs a Gemini key for this workspace.",
       geminiApp: "Calls here use Gemini Live. Call from the web or desktop app.",
+      invalidApp: "Say just the app name. Leave out any text from the screen.",
+      invalidCommand: "Ask the agent to point or click, one action at a time.",
+      pointerUnavailable: "Pointer control is unavailable during this call.",
       badLimit: "A limit is a whole number of credits.",
       agentForbidden: "You can't talk to this agent here.",
       tooManyAgents: "A call can have at most 5 agents.",
@@ -17560,7 +17585,7 @@ export const enRest = {
       unavailable: "This service can't be connected here.",
       /** The connection is renewing its sign-in at this very moment (`connector.busy`): a second try works. */
       busy: "This connection is renewing its sign-in. Try again in a moment.",
-      /** A Google Doc edited by excerpt while someone writes in it (doug-0219). */
+      /** A Google Doc edited by excerpt while someone writes in it (doug-0233). */
       excerptChanged: "Someone changed this excerpt of the document after the edit. Nothing was written.",
       documentMoving: "The document keeps changing right now. Nothing was written: try again in a moment.",
       goesTogether:
@@ -17808,6 +17833,7 @@ export const enRest = {
     approval: {
       alwaysUnavailable: "This request can't be approved for good. Approve just this one.",
       notEditable: "This request has no text you can change.",
+      pointChanged: "The target changed or expired. Ask the agent to point again.",
       editsOnRefuse: "A refusal can't change the message. Say what to change in the reason.",
       fieldNotEditable: "That part of the request can't be changed.",
       editInvalid: "The app doesn't take that text. Check it and try again.",
@@ -17937,6 +17963,7 @@ export const enRest = {
       actTakeOver: "Take the recurring task over before changing what it asks or its agent.",
       takeOverNoAccess: "Join the recurring task's conversation before taking it over.",
       agentNotInChannel: "Add the agent to the conversation first.",
+      actionOnCard: "This is approved on the first send's card, not in the settings of the recurring task.",
       webhookPaused: "Turn the recurring task on to test it.",
       continueExtraOff:
         "This plan's window is used up and this agent's long work doesn't use the plan's paid extra usage. It picks up after the reset.",
@@ -18094,6 +18121,7 @@ export const enRest = {
       connectionGone: "The GitHub connection that read {{repo}} is gone. Connect GitHub again to update this skill.",
       linkHoldsSeveral: "Its link holds several skills now. Install this one again from its own folder.",
       linkRenamed: "Its link holds the skill {{name}} now.",
+      nameMismatch: "The link points to a different skill. Check the folder in the link.",
       noLink: "Only a skill installed from a link updates from it.",
       noPendingUpdate: "No update of this skill is waiting.",
       fileTooLarge: "{{name}} is too large for a skill's .zip.",
@@ -19881,6 +19909,7 @@ export const enRest = {
       org: "Workspace",
     },
     section: {
+      proactivity: "Proactivity",
       start: "General",
       developer: "Developer",
       account: "Your account",
@@ -19925,6 +19954,7 @@ export const enRest = {
     /** An entry's own tab, beside the sections its page holds. */
     tab: { account: "Profile" },
     sectionText: {
+      proactivity: "Choose when agents can start a conversation with you.",
       start: "The basics of the company. Ask the Doug for the rest.",
       developer:
         "The technical settings: MCP connectors, keys, webhooks, computers, tools per agent and the technical history.",
@@ -21472,9 +21502,9 @@ export const enRest = {
       title: "Reset workspace",
       text: "Erases everything made in it and starts over, with the same people.",
     },
-    goes: "Agents, conversations, DMs, files, tasks, recurring tasks and memory",
+    goes: "Doug and the other agents, conversations, DMs, files, tasks, recurring tasks and memory",
     stays: "People, roles, invitations, AIs, computers and connected apps",
-    fresh: "Then it opens like a new workspace, with the first setup",
+    fresh: "Then the first setup opens. A new Doug, with no history, appears when you finish it",
     /** Only where plans are billed. */
     plan: "The plan stays the same, with no new charge",
     now: "It happens at once and can't be undone.",
@@ -26697,7 +26727,7 @@ export const enRest = {
     refresh: "Refresh",
     stop: "Stop",
     stopping: "Stopping…",
-    stopHint: "Stop task · Esc",
+    stopHint: "Stop task",
     confirmTitle: "Stop {{name}}'s task?",
     kept: "What's done so far is kept.",
     continue: "Keep going",

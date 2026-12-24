@@ -1,4 +1,5 @@
 import { type Database, type Executor, rowsOf, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 
 /**
  * An agent put on a card of the portal (docs/adr/doug-0104-portal-agent-queue.md): where its work on the card's task
@@ -6,11 +7,7 @@ import { type Database, type Executor, rowsOf, sql } from "@dougbot/db";
  * agent's other work (`agents.task_limit`) or with its run in line for the agent's computer; `place` is its turn
  * among the agent's posts waiting so, the earliest production day first (1: next).
  */
-export interface PortalAgentWork {
-  agentId: string;
-  state: "working" | "queued";
-  place: number | null;
-}
+export type PortalAgentWork = AppApi.PortalAgentWork;
 
 /** The outbox job of a parked wake, the same as dispatch's `INBOX_JOB` (kept here so neither module imports the other). */
 const PARKED_JOB = "agent_inbox.deliver";

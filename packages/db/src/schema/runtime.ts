@@ -580,7 +580,7 @@ export interface ApprovalPreviewText {
 
 /**
  * One change an approval's preview shows: the text before and after it, both read by the server from the same
- * resolved change it applies (docs/adr/doug-0219-google-docs-edits.md). `format`: what a style change sets.
+ * resolved change it applies (docs/adr/doug-0233-google-docs-edits.md). `format`: what a style change sets.
  */
 export interface ApprovalPreviewChange {
   kind: "replace" | "insert" | "delete" | "format" | "restore";

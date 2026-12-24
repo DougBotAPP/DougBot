@@ -114,7 +114,11 @@ describe("wiring", () => {
   test("TabScreen puts the content in a BlurTargetView and the top bar and foot beside it", () => {
     const tab = read("src/features/shell/TabScreen.tsx");
     expect(tab).toContain("const gpuBlur = androidLiveBlurEnabled(Platform.OS, Platform.Version);");
-    expect(tab).toContain("useRegisterActiveTabBlurTarget(gpuBlur ? blurTargetRef : null, focused)");
+    // Lent by a leaf, so a change of focus never draws the tab again.
+    expect(tab).toContain("{gpuBlur ? <LendBlur target={blurTargetRef} /> : null}");
+    expect(tab.slice(tab.indexOf("function LendBlur"))).toContain(
+      "useRegisterActiveTabBlurTarget(target, useIsFocused())",
+    );
     const target = tab.indexOf("<BlurTargetView ref={blurTargetRef}");
     const close = tab.indexOf("</BlurTargetView>");
     const lend = tab.indexOf("<AndroidBlurTargetProvider value={blurTargetRef}>{chrome}");

@@ -7,7 +7,6 @@ export {
   DOC_ALT_CHARS,
   DOC_MAX_DEPTH,
   DOC_MIN_WIDTH,
-  docRunMarks,
   isAssetId,
   isBlockId,
   normalizeBlock,

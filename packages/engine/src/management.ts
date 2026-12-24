@@ -44,15 +44,18 @@ import {
   mediaSettingsFrom,
 } from "./media";
 import { can, lockOrgMembers, requireActiveMembership, requirePermission } from "./organizations";
+import { PROJECT_MANAGEMENT_DEFAULT, projectManagementCacheKey, projectManagementChanged } from "./project-management";
 import { isRightHand } from "./right-hand";
 import { hiddenToolsOf, WORKSPACE_TOOLS, type WorkspaceTool } from "./sidebar-items";
 import { type ApprovalsLevel, DEFAULT_APPROVALS_LEVEL } from "./tools/run-policy";
 import {
   agentBudgetsThisMonth,
+  agentModelUsage,
   budgetPercent,
   DEFAULT_AGENT_BUDGET_NANO_USD,
   effectiveAgentBudget,
   monthStartUtc,
+  nonWebUsage,
   orgDefaultAgentBudget,
   WORKSPACE_SPEND,
   workspaceBudgetPercent,
@@ -106,6 +109,8 @@ export interface OrgSettings extends MediaSettings {
   teamWatch: boolean;
   /** The right hand greets each person who joins, once. On by default. */
   welcomePeople: boolean;
+  /** Gestão de projetos, its clients and their Portal (docs/adr/doug-0228-project-management-switch.md). On by default. */
+  projectManagement: boolean;
   /** The sidebar's tools an admin took out of this workspace for everyone; empty: all of them. */
   hiddenTools: WorkspaceTool[];
   /** What agents without their own choice ask before acting (ADR 0173). Set with `setWorkspaceApprovalsLevel`. */
@@ -138,6 +143,7 @@ export async function getOrgSettings(db: Database, actorId: string, orgId: strin
     mode: isWorkspaceMode(s?.mode) ? s.mode : "team",
     teamWatch: s?.teamWatch ?? true,
     welcomePeople: s?.welcomePeople ?? true,
+    projectManagement: s?.projectManagement ?? PROJECT_MANAGEMENT_DEFAULT,
     hiddenTools: hiddenToolsOf(s?.hiddenTools),
     approvalsLevel: s?.approvalsLevel ?? DEFAULT_APPROVALS_LEVEL,
     busyMessageMode: isBusyMessageMode(s?.busyMessageMode) ? s.busyMessageMode : DEFAULT_BUSY_MESSAGE_MODE,
@@ -225,6 +231,7 @@ export async function updateOrgSettings(
       );
     if (!cred) throw new ValidationError("defaultCredentialId does not belong to this organization");
   }
+  let boardChanged = false;
   await db.transaction(async (tx) => {
     // The mode before this change, read in the transaction: a switch is audited with where it came from.
     const modeBefore =
@@ -236,6 +243,16 @@ export async function updateOrgSettings(
               .from(organizationSettings)
               .where(eq(organizationSettings.orgId, orgId))
           )[0]?.mode ?? "team");
+    const boardBefore =
+      input.projectManagement === undefined
+        ? undefined
+        : ((
+            await tx
+              .select({ on: organizationSettings.projectManagement })
+              .from(organizationSettings)
+              .where(eq(organizationSettings.orgId, orgId))
+              .for("update")
+          )[0]?.on ?? PROJECT_MANAGEMENT_DEFAULT);
     const storedAutoModels = async () => {
       const [row] = await tx
         .select({ autoModels: organizationSettings.autoModels })
@@ -277,6 +294,7 @@ export async function updateOrgSettings(
       ...(input.mode !== undefined ? { mode: input.mode } : {}),
       ...(input.teamWatch !== undefined ? { teamWatch: input.teamWatch } : {}),
       ...(input.welcomePeople !== undefined ? { welcomePeople: input.welcomePeople } : {}),
+      ...(input.projectManagement !== undefined ? { projectManagement: input.projectManagement } : {}),
       ...(input.hiddenTools !== undefined ? { hiddenTools: hiddenToolsOf(input.hiddenTools) } : {}),
       ...(input.autoModels !== undefined
         ? { autoModels: mergeAutoModels(await storedAutoModels(), input.autoModels) }
@@ -297,6 +315,16 @@ export async function updateOrgSettings(
         details: { from: modeBefore, to: input.mode },
       });
     }
+    if (input.projectManagement !== undefined && boardBefore !== input.projectManagement) {
+      boardChanged = true;
+      await recordAudit(tx, {
+        orgId,
+        ...actingFor(actorId),
+        action: "organization.project_management_changed",
+        target: { type: "organization", id: orgId },
+        details: { from: boardBefore, to: input.projectManagement },
+      });
+    }
   });
   caches.orgs.delete(`${orgId}:`);
   caches.membership.deletePrefix(`${orgId}:`);
@@ -310,6 +338,8 @@ export async function updateOrgSettings(
   caches.orgs.delete(mediaSettingsCacheKey(orgId));
   caches.orgs.delete(memoryReviewSettingsCacheKey(orgId));
   caches.orgs.delete(workspaceModeCacheKey(orgId));
+  caches.orgs.delete(projectManagementCacheKey(orgId));
+  if (boardChanged) await projectManagementChanged(db, orgId, input.projectManagement === true);
   caches.zones.deletePrefix(`${orgId}:`);
   invalidateDefaults(orgId);
   return getOrgSettings(db, actorId, orgId);
@@ -380,7 +410,7 @@ export async function agentDetail(db: Database, actorId: string, orgId: string, 
     .select({
       // What its budget paid: its own calls, as `agentBudgetsThisMonth` counts them. Pictures are made and paid by Zim
       // Mídia here (docs/adr/doug-0048-live-files.md), so `usage_kind` has no `image`.
-      cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}) filter (where ${usageRecords.kind} = 'agent'), 0)`,
+      cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}) filter (where ${agentModelUsage()}), 0)`,
       tokens: sql<string>`coalesce(sum(${usageRecords.inputTokens} + ${usageRecords.outputTokens} + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens}), 0)`,
     })
     .from(usageRecords)
@@ -1025,7 +1055,7 @@ export async function usageReport(db: Database, actorId: string, orgId: string, 
       handle: agents.handle,
       name: agents.name,
       budget: agents.monthlyBudgetNanoUsd,
-      calls: sql<number>`count(${usageRecords.id})::int`,
+      calls: sql<number>`count(*) filter (where ${nonWebUsage()})::int`,
       inputTokens: sql<string>`coalesce(sum(${usageRecords.inputTokens} + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens}), 0)`,
       outputTokens: sql<string>`coalesce(sum(${usageRecords.outputTokens}), 0)`,
       cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,

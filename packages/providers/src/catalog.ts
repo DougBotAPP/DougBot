@@ -143,6 +143,8 @@ export interface ModelInfo {
   pick?: boolean;
   /** No prices known (a workspace's own endpoint, ADR 0146): its calls cost 0 and count tokens only. */
   unpriced?: true;
+  /** The code this row needs (`MODEL_FEED_LEVEL`, `model-feed.ts`); absent: any server can run it. */
+  needs?: number;
   /** A workspace endpoint's name (ADR 0146), which the pickers group its models under. */
   endpoint?: string;
 }
@@ -189,6 +191,29 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     contextWindow: 1_000_000,
     serverSideFallback: true,
   },
+  // Claude Opus 5.6 and Sonnet 5.6, at the 5.5 models' prices across the whole 1M-token window
+  // (platform.claude.com/docs/en/about-claude/pricing, 2026-12-21). Opus 5.6 needs an account that keeps data for 30
+  // days: one under zero data retention is refused and stays on 5.5.
+  "claude-opus-5-6": {
+    provider: "anthropic",
+    label: "Claude Opus 5.6",
+    prices: { input: 4000, output: 20000, cacheRead: 200, cacheWrite: 5000 },
+    contextWindow: 1_000_000,
+    serverSideFallback: true,
+    tier: "large",
+  },
+  "claude-sonnet-5-6": {
+    provider: "anthropic",
+    label: "Claude Sonnet 5.6",
+    prices: { input: 2000, output: 10000, cacheRead: 100, cacheWrite: 2500 },
+    contextWindow: 1_000_000,
+    serverSideFallback: true,
+    recommended: true,
+    tier: "medium",
+  },
+  // The previous generation, after the 5.6 models on purpose: a tier goes to its first model, so "Automático" picks 5.6
+  // and these stand in for a key that lacks it. Agents set to them stay on them, and a request the 5.6 models refuse
+  // may be answered, and priced, by one.
   "claude-opus-5-5": {
     provider: "anthropic",
     label: "Claude Opus 5.5",
@@ -203,7 +228,6 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     prices: { input: 2000, output: 10000, cacheRead: 100, cacheWrite: 2500 },
     contextWindow: 1_000_000,
     serverSideFallback: true,
-    recommended: true,
     tier: "medium",
   },
   "claude-haiku-5-5": {
@@ -905,6 +929,17 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
   },
 };
 
+/**
+ * Claude Code's aliases (`--model fable|opus|sonnet|haiku`) and today's ids in the catalog. Beside it, so the model list
+ * read while the server runs moves both (docs/adr/doug-0225-model-list-feed.md).
+ */
+export const CLAUDE_CODE_ALIASES: Record<"fable" | "opus" | "sonnet" | "haiku", string> = {
+  fable: "claude-fable-5-2",
+  opus: "claude-opus-5-6",
+  sonnet: "claude-sonnet-5-6",
+  haiku: "claude-haiku-5-5",
+};
+
 /** Models a provider lists at run time (OpenRouter's, `openrouter.ts`), beside the fixed catalog. */
 let listed = new Map<string, ModelInfo>();
 
@@ -996,6 +1031,10 @@ const MODEL_FAMILY =
   "(?:claude|gpt|gemini|deepseek)-(?=[a-z0-9.-]*?(?:\\d|\\b(?:opus|sonnet|haiku|fable|pro|flash|lite|chat|reasoner|coder)\\b))[a-z0-9]+(?:[.-][a-z0-9]+)*";
 
 let modelNames: RegExp | undefined;
+/** The catalog changed: its names are read again. */
+export const forgetModelNames = () => {
+  modelNames = undefined;
+};
 const modelNamePattern = () => {
   const known = Object.entries(MODEL_CATALOG).flatMap(([id, model]) => {
     const bare = id.slice(id.indexOf(":") + 1);

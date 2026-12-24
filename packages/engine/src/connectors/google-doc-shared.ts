@@ -9,7 +9,7 @@ import { documentRef } from "./native/google/docs-plan";
 import { NativeError } from "./native/types";
 
 /**
- * What the two sides of a Google Doc beside the conversation share (docs/adr/doug-0219-google-docs-edits.md): the
+ * What the two sides of a Google Doc beside the conversation share (docs/adr/doug-0233-google-docs-edits.md): the
  * document itself (`google-doc-view.ts`) and the requests made on it (`google-doc-requests.ts`).
  */
 

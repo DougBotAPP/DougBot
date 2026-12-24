@@ -21,6 +21,7 @@ import {
 import { oneOffDmRecipient } from "./once-tasks";
 import { enqueue } from "./outbox";
 import { runReadOutsideById } from "./outside";
+import { NO_REPLY } from "./reply-policy";
 import { actingRoutineOfCall, personBehindCall } from "./requester";
 import { isRightHandId } from "./right-hand";
 import { isRoutineRoomKey } from "./routine-brief";
@@ -723,7 +724,7 @@ export function createReactToolSource(deps: { pubsub?: PubSub }): ToolSource {
         );
         const which = target.id === ctx.triggerMessageId ? "the message you are answering, " : "";
         return {
-          content: `Reacted ${str(input.emoji).trim()} to ${which}${quoteOf(target)}. End your turn now without any text.`,
+          content: `Reacted ${str(input.emoji).trim()} to ${which}${quoteOf(target)}. End your turn now with only ${NO_REPLY}.`,
           data: { reacted: { messageId: target.id, reaction } },
         };
       } catch (error) {

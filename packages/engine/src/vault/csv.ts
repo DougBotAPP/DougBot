@@ -11,6 +11,7 @@ import { MAX_SECRET_BYTES, vaultOrigin } from "@dougbot/adapters";
 import { and, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
+import { splitRecords } from "../csv-rows";
 import { ConflictError, ValidationError } from "../errors";
 import { publishVaultChanged } from "../events";
 import { cleanAccess, type ItemRow } from "./access";
@@ -41,47 +42,7 @@ const unrecognized = () =>
  */
 export function parseVaultCsv(text: string, maxRows = Number.POSITIVE_INFINITY): string[][] {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let quoted = false;
-  let started = false;
-  const endRow = () => {
-    row.push(field);
-    if (!(row.length === 1 && row[0] === "")) rows.push(row);
-    row = [];
-    field = "";
-    started = false;
-  };
-  for (let i = 0; i < src.length && rows.length < maxRows; i++) {
-    const c = src[i] as string;
-    if (quoted) {
-      if (c !== '"') field += c;
-      else if (src[i + 1] === '"') {
-        field += '"';
-        i++;
-      } else quoted = false;
-      continue;
-    }
-    if (c === '"' && !started) {
-      quoted = true;
-      started = true;
-    } else if (c === ",") {
-      row.push(field);
-      field = "";
-      started = false;
-    } else if (c === "\r" || c === "\n") {
-      if (c === "\r" && src[i + 1] === "\n") i++;
-      endRow();
-    } else {
-      field += c;
-      started = true;
-    }
-  }
-  if (rows.length >= maxRows) return rows.slice(0, maxRows);
-  if (quoted) throw unrecognized();
-  if (started || field !== "" || row.length > 0) endRow();
-  return rows;
+  return splitRecords(src, ",", Math.max(0, Math.floor(maxRows)), { blanks: "lines", malformed: unrecognized });
 }
 
 /** Where each column a login needs is, in one recognized format. */

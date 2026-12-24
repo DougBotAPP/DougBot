@@ -18,13 +18,14 @@ import {
   sql,
 } from "@dougbot/db";
 import { type AppLocale, appLocale, isAppLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { enqueueAccountContact } from "./account-contacts";
 import { type AgentStyle, isAgentStyle, saveAgentStyle } from "./agent-style";
 import { dropAgentRules } from "./approval-rules";
 import { revokeMemberApps } from "./apps/revoke";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import { memberCardVia } from "./card-via";
 import { type ChatPrefs, chatPrefsOf, saveChatPrefs } from "./chat-prefs";
 import { deleteCompanyRequestsByEmail } from "./company-requests";
@@ -143,6 +144,8 @@ export interface Membership {
   mode?: WorkspaceMode;
   /** The sidebar's tools an admin took out of the workspace for everyone (listMemberships). */
   hiddenTools?: WorkspaceTool[];
+  /** The workspace has Gestão de projetos on (listMemberships, docs/adr/doug-0228-project-management-switch.md). */
+  projectManagement?: boolean;
 }
 
 /** What opens when the app starts in a workspace (ADR 0108), the person's own. */
@@ -185,7 +188,20 @@ const ROLE_COLUMNS = {
   roleIds: MEMBER_ROLE_IDS,
 };
 
-export async function listMemberships(db: Database, userId: string): Promise<Membership[]> {
+export async function listMemberships(
+  db: Database,
+  userId: string,
+  order: "created" | "joined" = "created",
+): Promise<Membership[]> {
+  // Doug Central assigns colors in join order. Preserve the millisecond ties of the JS dates.
+  const sort =
+    order === "joined"
+      ? [
+          sql`date_trunc('milliseconds', ${organizationMembers.createdAt})`,
+          sql`date_trunc('milliseconds', ${organizations.createdAt})`,
+          asc(organizations.id),
+        ]
+      : [asc(organizations.createdAt)];
   const rows = await db
     .select({
       orgId: organizations.id,
@@ -201,6 +217,7 @@ export async function listMemberships(db: Database, userId: string): Promise<Mem
       chatPrefs: organizationMembers.chatPrefs,
       mode: schema.organizationSettings.mode,
       hiddenTools: schema.organizationSettings.hiddenTools,
+      projectManagement: schema.organizationSettings.projectManagement,
       ...ROLE_COLUMNS,
     })
     .from(organizationMembers)
@@ -208,10 +225,11 @@ export async function listMemberships(db: Database, userId: string): Promise<Mem
     .innerJoin(users, eq(users.id, organizationMembers.userId))
     .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.orgId, organizations.id))
     .where(and(eq(organizationMembers.userId, userId), accountInUse))
-    .orderBy(asc(organizations.createdAt));
-  return rows.map(({ startPage, startChannelId, chatPrefs, mode, hiddenTools, ...row }) => ({
+    .orderBy(...sort);
+  return rows.map(({ startPage, startChannelId, chatPrefs, mode, hiddenTools, projectManagement, ...row }) => ({
     ...withPermissions(row),
     hiddenTools: hiddenToolsOf(hiddenTools),
+    projectManagement: projectManagement ?? true,
     chatPrefs: chatPrefsOf(chatPrefs),
     mode: isWorkspaceMode(mode) ? mode : "team",
     start: { page: startPage, channelId: startPage === "channel" ? startChannelId : null },
@@ -316,7 +334,13 @@ export async function createOrganization(
   db: Database,
   userId: string,
   input: { name: string; context?: string; mode?: WorkspaceMode },
-  options: { holdForPayment?: boolean; needsAllowance?: boolean; onboarding?: boolean } = {},
+  options: {
+    holdForPayment?: boolean;
+    needsAllowance?: boolean;
+    onboarding?: boolean;
+    /** False: it starts with Gestão off (`DOUG_PROJECT_MANAGEMENT`, docs/adr/doug-0228-project-management-switch.md). */
+    projectManagement?: boolean;
+  } = {},
 ) {
   if (input.mode !== undefined && !isWorkspaceMode(input.mode))
     throw new ValidationError(`mode must be one of ${WORKSPACE_MODES.join(", ")}`);
@@ -367,8 +391,12 @@ export async function createOrganization(
     await recordFirstWorkspace(tx, userId, organization.id);
     await tx.insert(organizationMembers).values({ orgId: organization.id, userId, role: "owner" });
     // A personal workspace (ADR 0159) is one from the start: its first screens are already shaped for one person.
-    if (input.mode === "personal")
-      await tx.insert(schema.organizationSettings).values({ orgId: organization.id, mode: "personal" });
+    const settings = {
+      ...(input.mode === "personal" ? { mode: input.mode } : {}),
+      ...(options.projectManagement === false ? { projectManagement: false } : {}),
+    };
+    if (Object.keys(settings).length > 0)
+      await tx.insert(schema.organizationSettings).values({ orgId: organization.id, ...settings });
     await createDefaultRoles(tx, organization.id);
     await assignHandle(tx, organization.id, userId);
     // The team's right hand comes with the workspace (ADR 0137), after the owner's handle so `@lodi` stays theirs if
@@ -1087,7 +1115,8 @@ export const announceMembers = (pubsub: PubSub | undefined, orgId: string, agent
 
 /** A person's name or photo changed (theirs in every workspace): each of their workspaces reads its people again. */
 export async function announceProfile(db: Database, pubsub: PubSub | undefined, userId: string) {
-  if (!pubsub) return;
+  caches.userNames.delete(userId);
+  if (!pubsub && !cachesEnabled()) return;
   const rows = await db
     .select({ orgId: organizationMembers.orgId })
     .from(organizationMembers)
@@ -1199,18 +1228,7 @@ async function heirOf(db: Executor, actorId: string, orgId: string, targetUserId
 }
 
 /** What goes with a person leaving the workspace, for the confirmation of `removeMember`. */
-export interface RemovalPreview {
-  /** Who answers for their agents from then on. */
-  heir: { userId: string; name: string } | null;
-  /** The agents they answer for. */
-  agents: { id: string; name: string }[];
-  /** Their agents (or others) that think with a plan they signed in, or on their computer: back to the API. */
-  losePlan: { id: string; name: string }[];
-  /** The computers they connected here: removed. */
-  computers: { id: string; name: string }[];
-  /** Their routines still on: paused. */
-  routines: number;
-}
+export type RemovalPreview = AppApi.RemovalPreview;
 
 /** What `removeMember` would do, refused exactly as it would be (`removableMember`). */
 export async function removalPreview(

@@ -11,7 +11,7 @@ import { transcriptKey } from "./file-reader";
 import { publishMachineAgentsChanged } from "./machines";
 import { lockOrgMembers } from "./organizations";
 import { enqueue } from "./outbox";
-import { ensureRightHand } from "./right-hand";
+import { ensureRightHand, RIGHT_HAND } from "./right-hand";
 import { closedRefusal, STANDING_COLUMNS } from "./standing";
 import { keptFromDeletion, keptOrg } from "./workspace-deletion";
 
@@ -159,6 +159,7 @@ export const RESET_TOMBSTONES = ["agents", "right_hand_seats", "instance_app_slu
  * `MESSAGE_BATCH` at a time and then whatever came meanwhile.
  */
 export const RESET_ERASES = [
+  "proactive_initiatives",
   "doug_councils",
   // Another workspace's computers brought in (docs/adr/doug-0160-cross-machine-agent-channels.md): the owner brings them again.
   "account_machine_links",
@@ -306,7 +307,7 @@ export const RESET_ERASES = [
   "connection_requests",
   // Agents' requests that a person sign a file (docs/adr/doug-0171-draw-to-sign.md): the signed copies are Drive files.
   "signature_requests",
-  // Google Docs edits kept to undo them (docs/adr/doug-0219-google-docs-edits.md): the documents stay in Google.
+  // Google Docs edits kept to undo them (docs/adr/doug-0233-google-docs-edits.md): the documents stay in Google.
   "google_doc_edits",
   "google_slide_edits",
   // Scroll tests' links and answers (docs/adr/doug-0191-scroll-test.md): the pieces they showed go with the files.
@@ -487,14 +488,28 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
   if (!actorId) return false;
 
   const live = await db
-    .select({ id: agents.id, twinId: agents.twinId })
+    .select({
+      id: agents.id,
+      twinId: agents.twinId,
+      builtin: agents.builtin,
+      // The right hand an earlier try of this reset made and nobody talked to: it needs no erasing of its own.
+      unused: sql<boolean>`${agents.createdAt} > ${organizations.resetRequestedAt}
+        and not exists (select 1 from agent_runs r where r.agent_id = ${agents.id})`,
+    })
     .from(agents)
-    .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt)));
+    .innerJoin(organizations, eq(organizations.id, agents.orgId))
+    .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt)))
+    // The right hand last: one agent that can't be erased leaves it in its place.
+    .orderBy(sql`${agents.builtin} is not null`);
   for (const agent of live) {
+    const rightHand = agent.builtin === RIGHT_HAND;
+    if (rightHand && agent.unused) continue;
     // Its copies in other workspaces stay as they are: it only leaves their group (ADR doug-0013), so nothing of theirs
     // syncs from a tombstone, and a group left with one copy is gone.
     if (agent.twinId) await unlinkTwin(db, actorId, agent.id);
-    await eraseAgent(deps, actorId, orgId, agent.id);
+    // A new right hand takes its place in the same transaction: a reset that fails after this never leaves the
+    // workspace without one.
+    await eraseAgent(deps, actorId, orgId, agent.id, rightHand ? (tx) => ensureRightHand(tx, orgId) : undefined);
   }
 
   const files = deps.blobs ? await storedFiles(db, orgId) : [];

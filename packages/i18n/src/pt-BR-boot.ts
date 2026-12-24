@@ -327,7 +327,7 @@ export const ptBRBoot = {
       wiki: "O que a equipe sabe, escrito para todos",
       drive: "Arquivos, relatórios e tabelas",
       routines: "O que os agentes fazem sozinhos, na hora marcada",
-      calendar: "Reuniões e prazos da equipe",
+      calendar: "Seu dia: tarefas e reuniões",
       team: "Quem é quem: pessoas, agentes e seus grupos",
       taskManager: "O que cada agente faz agora, e parar o que precisar",
       approvalsPersonal: "O que seus agentes pedem para você liberar",
@@ -335,7 +335,7 @@ export const ptBRBoot = {
       threadsPersonal: "Conversas à parte, e as missões",
       issuesPersonal: "Suas tarefas e as dos seus agentes",
       wikiPersonal: "Anotações que seus agentes leem",
-      calendarPersonal: "Seus compromissos e prazos",
+      calendarPersonal: "Seu dia: tarefas e compromissos",
       teamPersonal: "Seus agentes, e quem mais está aqui",
       taskManagerPersonal: "O que seus agentes fazem agora, e parar o que precisar",
       homePersonal: "O seu dia: o que espera você e o que os seus agentes estão fazendo",
@@ -367,6 +367,15 @@ export const ptBRBoot = {
       auto: "Quando tiver algo",
       autoHint: "Aparece quando tiver algo esperando você",
       reset: "Restaurar o padrão",
+      /** How the rail of pages looks (RailSetup.tsx): its icons alone, or each with its name under it. */
+      look: "Formato",
+      looks: { icons: "Só ícones", names: "Ícones com nomes" },
+      /** Which side of the window the rail of pages stands on. */
+      side: "Posição do trilho",
+      sides: { right: "Direita", left: "Esquerda" },
+      /** The person's WhatsApp numbers as parts of the conversations (WhatsAppParts.tsx). */
+      whatsapp: "WhatsApp nas conversas",
+      whatsappHint: "Cada número que você atende vira uma seção, e o que não foi lido conta em Não lidas",
       tools: "Ferramentas",
       toolsTitle: "No topo",
       order: "Ordem das seções",
@@ -464,7 +473,7 @@ export const ptBRBoot = {
     team: "Equipe",
     kanban: "Quadros",
     taskManager: "Atividade dos agentes",
-    calendar: "Calendário",
+    calendar: "Agenda",
     drive: "Drive",
     members: "Membros",
     channels: "Grupos",
@@ -599,6 +608,14 @@ export const ptBRBoot = {
     working_other: "{{count}} agentes trabalhando",
   },
   channel: {
+    passage: {
+      title: "Citar trecho",
+      hint: "Toque no que você quer citar",
+      selected: "Trecho selecionado",
+      quote: "Citar",
+      remove: "Remover citação: {{text}}",
+      removeShort: "Remover citação",
+    },
     /** Channel settings' sections, for who manages it (ADR 0134). */
     settingsNav: {
       label: "Configurações do grupo",
@@ -996,6 +1013,8 @@ export const ptBRBoot = {
     new: "Novo",
     show: "Mostrar",
     all: "Todas",
+    /** A WhatsApp number's part of the list: the way to all of its conversations, and out of the list. */
+    whatsapp: { all: "Ver todas as conversas do WhatsApp", hide: "Tirar o WhatsApp das conversas" },
     unread: "Não lidas",
     noUnread: "Nada por ler.",
     pinned: "Fixadas",

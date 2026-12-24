@@ -165,7 +165,7 @@ export function GoogleEditorTools({
 }
 
 /**
- * Google's own editor of a file, in a frame (docs/adr/doug-0219-google-docs-edits.md, decision 11): the person writes
+ * Google's own editor of a file, in a frame (docs/adr/doug-0233-google-docs-edits.md, decision 11): the person writes
  * in it as one of the accounts their browser is signed in to, and what the agent writes shows in it by itself, as any
  * other writer's does. So the frame is never loaded again for an edit: only for another account, or by "Carregar de
  * novo". A page can't see what a frame of Google's shows, a sign-in or an error included: the ways out stay in sight.

@@ -1,5 +1,6 @@
 import type { KeyWrapper, PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, eq, inArray, isNotNull, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { linkTwins } from "./agent-twins";
 import { type Agent, createAgent, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
 import { ownsOrManagesAgent } from "./audience";
@@ -101,14 +102,7 @@ export interface CarrySourceAgent {
 }
 
 /** An AI provider key of another workspace: its provider, name and the last characters it shows, never the key. */
-export interface CarrySourceKey {
-  id: string;
-  provider: string;
-  label: string;
-  hint: string;
-  /** The workspace asking has a live key of this provider with the same last characters (or endpoint address). */
-  here: boolean;
-}
+export type CarrySourceKey = AppApi.CarrySourceKey;
 
 export interface CarrySource {
   id: string;

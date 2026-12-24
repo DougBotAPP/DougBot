@@ -25,7 +25,14 @@ import { replyThreadOf } from "../runs";
 import { maskValues } from "../tool-detail";
 import { queryNames } from "../tools/directory";
 import { MAX_RESULT_CHARS } from "../tools/gateway";
-import type { ToolContext, ToolDefinition, ToolListing, ToolReload, ToolSource } from "../tools/types";
+import {
+  PROMPT_LIST_GRACE_MS,
+  type ToolContext,
+  type ToolDefinition,
+  type ToolListing,
+  type ToolReload,
+  type ToolSource,
+} from "../tools/types";
 import { CONNECTOR_CATALOG, type ConnectorTool, connectorScope, fillTitle } from "./catalog";
 import { sqlArgOf } from "./classify";
 import { composioFailure, composioServiceOf } from "./composio";
@@ -588,8 +595,6 @@ const believedFor = (misses: number) => Math.min(EMPTY_RETRY_MS * 3 ** (misses -
 export const LIST_TIMEOUT_MS = 8000;
 /** Longer first-listing budget so cold OAuth refresh, initialize and paginated tools/list don't fail at 8 s. */
 export const FIRST_LIST_TIMEOUT_MS = 15_000;
-/** Share one cold discovery with any subsequent search or call, without holding the model for its whole deadline. */
-export const PROMPT_LIST_GRACE_MS = 40;
 /** How long a Cloudflare account probe that failed or ran out of time waits before a listing asks again. */
 export const CLOUDFLARE_PROBE_RETRY_MS = 10 * 60_000;
 /** How old the last good list may be and still stand in for a listing that failed or came back empty. */
@@ -791,6 +796,12 @@ export function createConnectorToolSource(
     // return this account's tools mid-turn, so the session key must know the owner even on a cold miss.
     const prompt = partial && !partial.names && !partial.queries;
     if (prompt && connection.ownerUserId) partial.personalOwnerId = connection.ownerUserId;
+    const deferred = () => {
+      if (!partial) return;
+      partial.deferred = true;
+      if (prompt && connection.ownerUserId)
+        partial.personalApps = [...(partial.personalApps ?? []), auditLabel(connection)];
+    };
     const key = listingKey(connection);
     const hit = cache.get(key);
     const now = Date.now();
@@ -799,7 +810,7 @@ export function createConnectorToolSource(
       return hit.tools;
     }
     if (hit && now - hit.at < hit.wait) {
-      if (prompt) partial.deferred = true;
+      if (prompt) deferred();
       if ("failed" in hit) throw hit.failed;
       return hit.tools;
     }
@@ -814,7 +825,7 @@ export function createConnectorToolSource(
         if (ready?.length) return ready;
       }
     }
-    partial.deferred = true;
+    deferred();
     return [];
   }
 

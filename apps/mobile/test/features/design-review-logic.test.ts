@@ -68,7 +68,7 @@ describe("design review on the phone", () => {
     expect(openOn(notes, 2)).toBe(1);
   });
 
-  test("only the newest version in review, with its page, opens in the editor", () => {
+  test("only the newest version in review or approved, with its page, opens in the editor", () => {
     const v = (version: number, source: boolean) => ({
       version,
       artifactId: "x",
@@ -82,6 +82,7 @@ describe("design review on the phone", () => {
     const review = { versions: [v(1, true), v(2, true)], status: "in_review" as const, version: 2 };
     expect(editable(review, 2)).toBe(true);
     expect(editable(review, 1)).toBe(false);
+    expect(editable({ ...review, status: "approved" }, 2)).toBe(true);
     expect(editable({ ...review, status: "changes" }, 2)).toBe(false);
     expect(editable({ ...review, versions: [v(1, true), v(2, false)] }, 2)).toBe(false);
   });

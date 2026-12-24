@@ -13,6 +13,7 @@ import {
 } from "@dougbot/client";
 import { canTalk, listsAgent } from "@dougbot/client/lib/audience";
 import { HOME_SECTIONS, type HomeSection } from "@dougbot/client/lib/chat-look";
+import { frontRow } from "@dougbot/client/lib/dm-tabs";
 import { firstName, relativeTime, upcomingAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import {
@@ -117,7 +118,7 @@ export function HomePage() {
   const waitingCount = toSchedule.length + waiting.length + failures.length + missions.length + mentions.length;
 
   // Who I may ask, the one I talked to last first.
-  const lastTalk = new Map((dms.data ?? []).map((d) => [d.with.id, d.lastMessage?.createdAt ?? ""]));
+  const lastTalk = new Map((dms.data ?? []).map((d) => [d.with.id, frontRow(d).lastMessage?.createdAt ?? ""]));
   const askable = dir.agents
     .filter((a) => listsAgent(org, a) && canTalk(a))
     .sort((a, b) => (lastTalk.get(b.id) ?? "").localeCompare(lastTalk.get(a.id) ?? ""));

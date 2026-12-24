@@ -47,7 +47,7 @@ import { NativeError, type NativePreview } from "./native/types";
 import { auditLabel, personalTool, usableConnections } from "./personal";
 
 /**
- * Google Docs by excerpt on the connections made through Composio (docs/adr/doug-0219-google-docs-edits.md), the
+ * Google Docs by excerpt on the connections made through Composio (docs/adr/doug-0233-google-docs-edits.md), the
  * one-click way: the same `docs_read`, `docs_view`, `docs_edit` and `docs_undo` as the native connection's, with Google
  * reached through three of Composio's own Docs actions as the connection's connected account (`composioDocsTransport`): the
  * read with indexes and revision, the `batchUpdate` pinned to that revision and the export as PDF. DougBot's connector relay already runs

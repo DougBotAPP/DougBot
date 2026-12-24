@@ -1,3 +1,4 @@
+import type { DevCheck, DevIssue, DevMergeMethod, DevPullView as DevPull } from "@dougbot/ui/dev-pull";
 /** The DEV area (docs/adr/doug-0217-dev-area.md): a mission's folder on its computer and its branch on GitHub. */
 
 export interface DevFile {
@@ -41,6 +42,8 @@ export interface DevChanges {
     files: DevFile[];
     more: boolean;
     commits: DevCommit[];
+    /** The project is a folder of the computer: the branch there now, and whether it has this work. */
+    project?: { branch: string; landed: boolean };
   } | null;
   /** The mission's copy of the project, from the agent's folder; null until it is there. */
   dir: string | null;
@@ -48,99 +51,50 @@ export interface DevChanges {
   busy: boolean;
 }
 
+/** A git project in a folder of the computer allowed for the agent (docs/adr/doug-0220-local-folder-and-cli.md). */
+export interface DevLocalProject {
+  path: string;
+  name: string;
+  /** The branch checked out there; "" on none. */
+  branch: string;
+  repo: string | null;
+  /** Files no commit has, when one project was asked for. */
+  loose?: number;
+}
+
+export interface DevLocalProjects {
+  /** `ready`: they were read. `not_yours`: only who connected the computer, or an admin, sees its folders. */
+  state: "ready" | "no_computer" | "not_yours" | "offline" | "outdated";
+  /** `system`: its folders are allowed by the computer's administrator. */
+  computer: { id: string; name: string; os: string; kind: string; system: boolean } | null;
+  folders: string[];
+  projects: DevLocalProject[];
+}
+
+export interface DevLand {
+  state: "landed" | "already" | "conflict" | "local_changes" | "in_progress" | "no_branch";
+  /** What the person has checked out in the folder. */
+  branch: string;
+  files: string[];
+}
+
 export interface DevDiff {
   patch: string;
   truncated: boolean;
 }
 
-export type DevCheckStatus = "queued" | "running" | "passed" | "failed" | "skipped" | "canceled";
-
-export interface DevCheck {
-  id: string;
-  name: string;
-  status: DevCheckStatus;
-  summary: string | null;
-  url: string | null;
-  startedAt: string | null;
-  completedAt: string | null;
-  /** It ran on GitHub Actions: its log is read and it runs again from here. */
-  actions: boolean;
-}
-
-export interface DevReview {
-  id: number;
-  login: string;
-  state: "approved" | "changes_requested" | "commented" | "dismissed";
-  body: string;
-  url: string;
-  at: string;
-}
-
-export interface DevComment {
-  id: number;
-  login: string;
-  path: string;
-  line: number | null;
-  body: string;
-  url: string;
-  at: string;
-}
-
-export interface DevPreview {
-  name: string;
-  url: string | null;
-  state: "ready" | "building" | "failed";
-}
-
-export type DevMergeMethod = "squash" | "merge" | "rebase";
-export type DevGitHubMiss = "not_connected" | "repo_not_allowed" | "no_access" | "not_installed" | "unreachable";
-
-export interface DevPullRequest {
-  number: number;
-  url: string;
-  title: string;
-  state: "open" | "closed" | "merged";
-  draft: boolean;
-  author: string;
-  headSha: string;
-  baseBranch: string;
-  merge: "ready" | "conflict" | "behind" | "blocked" | "checking";
-  additions: number;
-  deletions: number;
-  files: number;
-  commits: number;
-  methods: DevMergeMethod[];
-  reviews: DevReview[];
-  comments: DevComment[];
-}
-
-export interface DevPull {
-  state: "ready" | "no_branch" | "no_repo" | "no_github";
-  miss: DevGitHubMiss | null;
-  repo: string | null;
-  branch: string | null;
-  baseBranch: string | null;
-  /** The branch's tip on GitHub; null until it is pushed. */
-  remoteSha: string | null;
-  /** The branch's commits on GitHub past its base; null when GitHub didn't list them all. */
-  remoteCommits: string[] | null;
-  compareUrl: string | null;
-  pull: DevPullRequest | null;
-  checks: DevCheck[];
-  previews: DevPreview[];
-  /** What the mission's agent holds on GitHub. */
-  can: Record<"read" | "push" | "open" | "update" | "merge" | "rerun" | "issues", boolean>;
-}
-
-export interface DevIssue {
-  number: number;
-  title: string;
-  body: string;
-  url: string;
-  labels: string[];
-  login: string;
-  updatedAt: string | null;
-}
+export type {
+  DevCheck,
+  DevCheckStatus,
+  DevComment,
+  DevGitHubMiss,
+  DevIssue,
+  DevMergeMethod,
+  DevPreview,
+  DevPullRequest,
+  DevPullView as DevPull,
+  DevReview,
+} from "@dougbot/ui/dev-pull";
 
 export interface DevValueEdit {
   file: string;
@@ -233,6 +187,8 @@ export interface DevApi {
     missionId: string,
     input: { message?: string; push?: boolean },
   ): Promise<DevChanges & { pushed: boolean }>;
+  projects(orgId: string, query: { agentId: string; at?: string }): Promise<DevLocalProjects>;
+  land(orgId: string, missionId: string): Promise<DevChanges & { land: DevLand }>;
   pull(orgId: string, missionId: string): Promise<DevPull>;
   openPull(
     orgId: string,

@@ -1,26 +1,11 @@
 import { type ManagedTask, useContinueTasks } from "@dougbot/client";
 import { type TaskWaitGroup, taskTime, taskWaitGroups, taskWaitGroupText } from "@dougbot/client/lib/task-manager";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import {
-  Button,
-  fieldText,
-  Icon,
-  LineIcon,
-  MEDIA_ROW,
-  MediaRow,
-  PixelOrbit,
-  PixelStop,
-  PixelStopped,
-  Text,
-  useReducedMotion,
-  weights,
-} from "@/ui";
+import { Button, Icon, LineIcon, PixelOrbit, PixelStop, PixelStopped, Text, useReducedMotion, weights } from "@/ui";
 import { useFailed } from "../routines/hooks";
-import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { isHeld, type RowState, taskStateWords } from "./logic";
@@ -29,9 +14,6 @@ import { isHeld, type RowState, taskStateWords } from "./logic";
  * The pieces the task manager's list, a task's screen and an agent's tasks share (ADR 0128): a task's mark and state,
  * its "Parar", and the confirmation that stopping several asks for.
  */
-
-/** A reason's length at most: the server's (ADR 0128). */
-const REASON_MAX = 500;
 
 /** A task mark's glyph; its box is 4 pt wider, so a clock's corners aren't cut. */
 const MARK = 12;
@@ -178,90 +160,6 @@ export function StopButton({
       leading={(color) => <PixelStop size={10} color={color} moving={false} />}
       onPress={onPress}
     />
-  );
-}
-
-/** The optional "why" the agent reads when it is stopped. */
-export function ReasonField({
-  value,
-  onChange,
-  placeholder,
-  autoFocus = false,
-}: {
-  value: string;
-  onChange: (text: string) => void;
-  placeholder: string;
-  autoFocus?: boolean;
-}) {
-  const c = useColors();
-  return (
-    <View style={[styles.field, { backgroundColor: c.raised, borderColor: c.line2 }]}>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={placeholder}
-        placeholderTextColor={c.faint}
-        accessibilityLabel={placeholder}
-        style={[fieldText("subhead"), styles.input, { color: c.ink }]}
-        maxLength={REASON_MAX}
-        autoFocus={autoFocus}
-        returnKeyType="done"
-      />
-    </View>
-  );
-}
-
-/**
- * Stopping several of an agent's tasks asks first, in place (never a floating card): how many and whose, that the
- * agent is told, an optional reason it reads, Cancelar and "Parar N".
- */
-export function StopConfirm({
-  agentId,
-  count,
-  helpers = 0,
-  onCancel,
-  onStop,
-}: {
-  agentId: string;
-  count: number;
-  /** One task and the agents it asked, stopped together. */
-  helpers?: number;
-  onCancel: () => void;
-  onStop: (reason: string) => void;
-}) {
-  const { t } = useTranslation();
-  const dir = useDirectory();
-  const [why, setWhy] = useState("");
-  const name = dir.nameOf({ type: "agent", id: agentId }) || t("channel.unknownAgent");
-  return (
-    <View style={styles.confirm} accessibilityRole="alert">
-      <MediaRow
-        size="row"
-        face={<AgentFace agentId={agentId} size={MEDIA_ROW.row.face} live={false} />}
-        name={
-          helpers
-            ? t("taskManager.confirm.chainTitle", { count: helpers, name })
-            : t("taskManager.confirm.title", { count, name })
-        }
-      >
-        <Text variant="footnote" tone="muted">
-          {helpers ? t("taskManager.confirm.chainBody") : t("taskManager.confirm.short", { name })}
-        </Text>
-      </MediaRow>
-      <View style={styles.confirmRow}>
-        <View style={styles.grow}>
-          <ReasonField value={why} onChange={setWhy} placeholder={t("taskManager.confirm.reason")} />
-        </View>
-        <Button variant="ghost" size="sm" label={t("mobile.common.cancel")} onPress={onCancel} />
-        <Button
-          variant="primary"
-          size="sm"
-          label={t("taskManager.confirm.stop", { count: count + helpers })}
-          leading={(color) => <PixelStop size={10} color={color} moving={false} />}
-          onPress={() => onStop(why)}
-        />
-      </View>
-    </View>
   );
 }
 

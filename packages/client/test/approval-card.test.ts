@@ -3,6 +3,7 @@ import { resources } from "@dougbot/i18n";
 import i18next, { type TFunction } from "i18next";
 import type { Approval } from "../src/index";
 import {
+  approvalCardSettled,
   approvalLine,
   approvalRuns,
   approveAlwaysAlso,
@@ -158,7 +159,7 @@ test("a work's line shows its run's request that waits on this reader, and keeps
   expect(workApproval(inChat, "r", null, NOW, new Set(["other"]))?.id).toBe("in-chat");
 });
 
-/** An edit of one Google Doc, as the card of a round holds several agents' (doug-0219, decision 17). */
+/** An edit of one Google Doc, as the card of a round holds several agents' (doug-0233, decision 17). */
 const docEdit = (id: string, over: Partial<Approval> = {}) =>
   ask(id, {
     tool: "google_docs_docs_edit",
@@ -184,4 +185,30 @@ test("any other approval keeps its order and folds as before", () => {
   const second = ask("2", { messageId: "m1", status: "approved" });
   expect(approvalLine([first, second]).get("2")?.waitsOn?.id).toBe("1");
   expect(approvalRuns([ask("3", { title: "Same" }), ask("4", { title: "Same" })])).toHaveLength(1);
+});
+
+test("a card leaves the conversation once nothing on it is left to see or do", () => {
+  const ran = (ok: boolean) => ({ status: "approved" as const, result: { ok, text: "" } });
+  const settled: Parameters<typeof ask>[1][] = [
+    { status: "refused" },
+    ran(true),
+    { status: "canceled", supersededById: "newer" },
+  ];
+  const kept: Parameters<typeof ask>[1][] = [
+    { status: "pending" },
+    { status: "expired" },
+    { status: "canceled" },
+    // Approved ahead, still running, failed, and not run because an earlier one was refused.
+    { status: "approved", runAt: new Date(NOW + 60_000).toISOString(), canCancel: true },
+    { status: "approved", executedAt: new Date(NOW).toISOString() },
+    ran(false),
+    { status: "approved", result: { ok: false, text: "", notRunAfter: "earlier" } },
+  ];
+  for (const x of settled) expect(approvalCardSettled([ask("a", x)])).toBe(true);
+  for (const x of kept) {
+    expect(approvalCardSettled([ask("a", x)])).toBe(false);
+    expect(approvalCardSettled([ask("done", ran(true)), ask("a", x)])).toBe(false);
+  }
+  expect(approvalCardSettled(settled.map((x, i) => ask(String(i), x)))).toBe(true);
+  expect(approvalCardSettled([])).toBe(false);
 });

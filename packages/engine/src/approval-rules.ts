@@ -1,4 +1,5 @@
 import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent } from "./agents";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
@@ -48,12 +49,12 @@ export const OWN_ACTION_NAME = /^[A-Za-z0-9_.:-]{1,128}$/;
 export const SQL_READS = "sql-read:";
 
 /**
- * The action of an "Aprovar sempre neste documento" rule (docs/adr/doug-0219-google-docs-edits.md): the prefix, then
+ * The action of an "Aprovar sempre neste documento" rule (docs/adr/doug-0233-google-docs-edits.md): the prefix, then
  * the Google Doc's id. Mirrored in `@dougbot/client` `lib/approval-kind.ts`.
  */
 export const DOCUMENT_RULE = "google-doc:";
 
-/** The same for "Aprovar sempre nesta apresentação" (docs/adr/doug-0220-google-slides-edits.md): Google Slides' id. */
+/** The same for "Aprovar sempre nesta apresentação" (docs/adr/doug-0234-google-slides-edits.md): Google Slides' id. */
 export const PRESENTATION_RULE = "google-slides:";
 /** The prefixes of the rules kept by one Google file. */
 export const PRESENTATION_IMAGE_RULE = "google-slides-images:";
@@ -460,23 +461,7 @@ export async function dropAgentRules(
   }
 }
 
-export interface ApprovalRuleView {
-  id: string;
-  /** Null: a command on the agent's computer (`COMMAND_RULE_TOOL`). */
-  connectionId: string | null;
-  /** The connection's name ("Composio"); null for a command. */
-  server: string | null;
-  /** The server's own tool name. */
-  tool: string;
-  /** How the workspace labelled that tool (its review), else the tool's name. */
-  toolLabel: string;
-  /** The wrapped action; `''`: the tool itself. A document's rule names it only to who decides (`ruleDocuments`). */
-  action: string;
-  /** "Aprovar sempre neste documento" (or "nesta apresentação"): its title, to who decides the agent's approvals; else null. */
-  document: string | null;
-  createdByUserId: string | null;
-  createdAt: string;
-}
+export type ApprovalRuleView = AppApi.ApprovalRule;
 
 /**
  * The titles of the Google Docs and presentations these rules are about, as the last edit of each read them. A title may come from

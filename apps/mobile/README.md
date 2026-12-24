@@ -54,10 +54,11 @@ it never reaches TestFlight; it doesn't depend on GitHub's CI being up. By hand:
 
 ## CarPlay
 
-`DOUGBOT_CARPLAY=1` before `expo prebuild` adds the app in the car (docs/adr/doug-0130-carplay-voice.md). Off by default
-and in every workflow: a build for a phone needs Apple's entitlement in its provisioning profile
-(`docs/stores/carplay-request.en.md`), and a published build shows the icon in everyone's car. A simulator build works
-without it.
+`DOUGBOT_CARPLAY=1` before `expo prebuild` adds the app in the car (docs/adr/doug-0130-carplay-voice.md). Apple gave
+`app.dougbot` the entitlement (`com.apple.developer.carplay-voice-based-conversation`) and the App ID has the
+capability, so a signed build takes it in its profile. Off by default: the iOS workflow's `carplay` input and the EAS
+profile `carplay` (`production` with it on) turn it on. A build sent to the App Store with it on shows the icon in
+everyone's car, so it goes to TestFlight first. A simulator build works without the entitlement.
 
 ## Android releases and Firebase
 

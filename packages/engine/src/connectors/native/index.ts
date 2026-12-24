@@ -116,7 +116,7 @@ export function createNativeConnectorToolSource(
             ...(mapped.drafts ? { drafts: true as const } : {}),
             ...(tool.asksNobody ? { asksNobody: (input) => tool.asksNobody!(input, nativeConn) } : {}),
             // A call that shows what it changes is asked when it runs, never approved ahead of a routine's run: the
-            // text it changes is read then (docs/adr/doug-0219-google-docs-edits.md).
+            // text it changes is read then (docs/adr/doug-0233-google-docs-edits.md).
             ...(tool.preview
               ? {
                   preview: (input: Record<string, unknown>, c: ToolContext) =>

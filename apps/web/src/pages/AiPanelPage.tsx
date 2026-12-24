@@ -313,7 +313,7 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
     if (selectedIds.size === 0 || !hasBatchPatch) return;
     const ids = [...selectedIds];
     const firstAgent = agents.find((a) => selectedIds.has(a.agentId));
-    const fallbackApiModel = firstAgent?.apiModel ?? "claude-sonnet-5-5";
+    const fallbackApiModel = firstAgent?.apiModel ?? "claude-sonnet-5-6";
     const patch: AiCockpitBatchInput["patch"] = {};
     if (batchRule !== KEEP) {
       const resolved = buildRulePatch(batchRule, "stop", myAccounts, primaryAccount, fallbackApiModel);

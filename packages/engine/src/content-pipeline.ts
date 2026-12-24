@@ -1,7 +1,24 @@
 import { createHash } from "node:crypto";
 import type { ApprovalPortal, PortalCard, PortalList, PortalProvider, PubSub, VideoCopies } from "@dougbot/adapters";
 import { and, desc, eq, gte, isNull, ne, or, schema, sql } from "@dougbot/db";
-import { sheetPlain, sheetTag } from "@dougbot/ui/blocks/card-sheet";
+import { sheetPlain } from "@dougbot/ui/blocks/card-sheet";
+import type {
+  BlockPipelineAgentOption,
+  BlockPipelineAlternativeAgent,
+  BlockPipelineApproveInput,
+  BlockPipelineApproveResult,
+  BlockPipelineCardPreview,
+  BlockPipelineClientOption,
+  BlockPipelineExecuteInput,
+  BlockPipelineExecuteResult,
+  BlockPipelineFileOption,
+  BlockPipelineLinkedCard,
+  BlockPipelineListOption,
+  BlockPipelinePlan,
+  BlockPipelinePostType,
+  BlockPipelineRecommendation,
+  BlockPipelinePlanInput as PlanInput,
+} from "@dougbot/ui/blocks/contracts";
 import {
   type BlockSpec,
   buildPipelineSteps,
@@ -16,13 +33,12 @@ import {
   PIPELINE_ACTIONS,
   PIPELINE_STATE,
   type PipelineAction,
-  type PipelineStage,
-  type PipelineStepView,
   type PortalType,
   parseBlockSpec,
   pipelineWords,
   readPipelineState,
 } from "@dougbot/ui/blocks/spec";
+import { clipWhole as cut, cutWhole } from "@dougbot/ui/clip";
 import { PORTAL_SEND_FILES, personPortalReader, portalAuthorOf, sendForApproval } from "./approval-portal";
 import { portalClientNaming } from "./approval-portal-clients";
 import { withoutFinance } from "./approval-portal-private";
@@ -51,6 +67,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { type Judge, type JudgeAnswer, type JudgeQuestion, judgeNameFor } from "./judge";
 import { postPersonMessage } from "./messages";
 import { can, listMembers, type Membership } from "./organizations";
+import { describedByBlock, ownWords } from "./portal-card-block";
 import { findConversationPortalCards } from "./portal-card-links";
 import { cardDayRefusal, realDay } from "./portal-list-weeks";
 import { personLocale } from "./requester";
@@ -104,180 +121,35 @@ const BATCH_CARDS = 20;
 const PORTAL_ID = /^(?:[a-z]-[0-9a-f]{6,32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const UUID_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type BlockPipelineContentKind = ContentKind;
-export type BlockPipelineStage = PipelineStage;
-export type BlockPipelineAction = PipelineAction;
-export type BlockPipelineStepView = PipelineStepView;
-export type BlockPipelineExecution = PersistedPipelineExecution;
-export type BlockPipelinePersistedState = PersistedPipelineState;
-export type BlockPipelinePostType = PortalType;
-export type BlockPipelineSource = "jev" | "llm" | "rules";
+export type {
+  BlockPipelineAction,
+  BlockPipelineAgentOption,
+  BlockPipelineAlternativeAgent,
+  BlockPipelineApproveInput,
+  BlockPipelineApproveResult,
+  BlockPipelineCardPreview,
+  BlockPipelineClientOption,
+  BlockPipelineContentKind,
+  BlockPipelineExecuteInput,
+  BlockPipelineExecuteResult,
+  BlockPipelineExecution,
+  BlockPipelineFileOption,
+  BlockPipelineLinkedCard,
+  BlockPipelineListOption,
+  BlockPipelinePersistedState,
+  BlockPipelinePlan,
+  BlockPipelinePostType,
+  BlockPipelineRecommendation,
+  BlockPipelineStage,
+  BlockPipelineStepView,
+} from "@dougbot/ui/blocks/contracts";
 
-export interface BlockPipelineClientOption {
-  client: string;
-  name: string;
-  handle: string | null;
-  color: string | null;
-}
+export type BlockPipelineSource = BlockPipelineRecommendation["source"];
 
-export interface BlockPipelineListOption {
-  id: string;
-  client: string;
-  name: string;
-  label: string;
-  week: { from: string; to: string } | null;
-  cardCount: number;
-  isCurrentWeek: boolean;
-}
-
-export interface BlockPipelineAgentOption {
-  id: string;
-  kind?: "agent" | "person";
-  name: string;
-  handle: string;
-  role: string;
-  line: string;
-  houseTemplate: string | null;
-  look: { color: string; eyes: string; accessory: string } | null;
-  avatarUrl?: string | null;
-  suggestedReason?: string | null;
-}
-
-export interface BlockPipelineAlternativeAgent {
-  id: string;
-  kind: "agent" | "person";
-  name: string;
-  handle: string;
-}
-
-export interface BlockPipelineFileOption {
-  id: string;
-  title: string;
-  contentType: string | null;
-  kind: string;
-  preselected: boolean;
-}
-
-export interface BlockPipelineLinkedCard {
-  id: string;
-  client: string;
-  title: string;
-  type: BlockPipelinePostType;
-  state: "todo" | "doing";
-  listId: string | null;
-  listName: string | null;
-  produceOn: string | null;
-  date: string | null;
-  taskId: string | null;
-  taskNumber: number | null;
-  memberIds: string[];
-  filesCount: number;
-  itemId: string | null;
-}
-
-export interface BlockPipelineRecommendation {
-  action: BlockPipelineAction;
-  agentId: string | null;
-  agentName: string | null;
-  agentHandle: string | null;
-  client: string | null;
-  clientName: string | null;
-  listId: string | null;
-  listName: string | null;
-  cardId: string | null;
-  headline: string;
-  reason: string;
-  ctaLabel: string;
-  secondaryAction: BlockPipelineAction | null;
-  secondaryLabel: string | null;
-  alternativeAgents?: BlockPipelineAlternativeAgent[];
-  source: BlockPipelineSource;
-  confidence: number;
-  latencyMs: number;
-}
-
-export interface BlockPipelineCardPreview {
-  title: string;
-  type: BlockPipelinePostType;
-  caption: string;
-  descriptionPreview: string;
-  slidesCount: number;
-  scenesCount: number;
-  hasArtNotes: boolean;
-}
-
-export interface BlockPipelinePlan {
-  artifactId: string;
-  version: number;
-  applicable: boolean;
-  contentKind: BlockPipelineContentKind;
-  stage: BlockPipelineStage;
-  approved: boolean;
-  approvedAt: string | null;
-  approvedByName: string | null;
-  portalEnabled: boolean;
-  canAssignWork: boolean;
-  steps: BlockPipelineStepView[];
-  recommendation: BlockPipelineRecommendation;
-  cardPreview: BlockPipelineCardPreview;
-  linkedCard: BlockPipelineLinkedCard | null;
-  options: {
-    agents: BlockPipelineAgentOption[];
-    clients: BlockPipelineClientOption[];
-    listsByClient: Record<string, BlockPipelineListOption[]>;
-    existingCards: BlockPipelineLinkedCard[];
-    attachableFiles: BlockPipelineFileOption[];
-  };
-  persisted: BlockPipelinePersistedState | null;
-}
-
-export interface BlockPipelinePlanInput {
-  version?: number;
-  refresh?: boolean;
+export interface BlockPipelinePlanInput extends PlanInput {
   /** The button that approved the work, and the message it sent: what the judge reads of the person's intent. */
   actionLabel?: string | null;
   actionText?: string | null;
-}
-
-export interface BlockPipelineApproveInput {
-  version: number;
-  clientRequestId: string;
-  label?: string | null;
-  say?: string | null;
-  buttonKey?: string | null;
-}
-
-export interface BlockPipelineApproveResult {
-  ok: true;
-  block: BlockStateView;
-  plan: BlockPipelinePlan;
-}
-
-export interface BlockPipelineExecuteInput {
-  version: number;
-  clientRequestId: string;
-  action: BlockPipelineAction;
-  agentId?: string | null;
-  client?: string | null;
-  listId?: string | null;
-  newListName?: string | null;
-  newListWeek?: { from: string; to: string } | null;
-  cardId?: string | null;
-  title?: string | null;
-  caption?: string | null;
-  produceOn?: string | null;
-  postDate?: string | null;
-  note?: string | null;
-  artifactIds?: string[];
-  sendToClient?: boolean;
-}
-
-export interface BlockPipelineExecuteResult {
-  ok: true;
-  deduplicated: boolean;
-  execution: BlockPipelineExecution;
-  block: BlockStateView;
-  plan: BlockPipelinePlan;
 }
 
 export interface ContentPipelineDeps extends ArtifactDeps {
@@ -367,7 +239,6 @@ interface PipelineContext {
 /** Lowercase, without accents: "Vídeo" and "video" read the same. */
 const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
-const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 const clamp01 = (n: number) => (Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0);
 const isPortalAction = (action: PipelineAction) =>
   action === "handoff_and_card" ||
@@ -1645,7 +1516,7 @@ export async function orchestrateBlockNextStep(
 
 const shortText = (v: string | null | undefined, max: number) => {
   const t = v ? oneLine(v) : "";
-  return t ? t.slice(0, max) : null;
+  return t ? cutWhole(t, max) : null;
 };
 
 /**
@@ -1819,7 +1690,7 @@ export async function executeBlockPipeline(
   for (const id of fileIds) {
     const ref = await fileRefOf(deps.db, userId, orgId, id).catch(() => null);
     if (ref?.artifactKind !== "file") throw new NotFoundError("File not found");
-    files.push({ id: ref.id, name: (ref.fileName ?? ref.title).slice(0, 200) });
+    files.push({ id: ref.id, name: cutWhole(ref.fileName ?? ref.title, 200) });
   }
 
   const claim = await claimPipelineExecution(
@@ -1962,8 +1833,12 @@ async function runAction(
   files: { id: string; name: string }[],
 ): Promise<Done> {
   const taskDeps: PortalTaskDeps = { db: deps.db, pubsub: deps.pubsub, log: deps.log };
-  const tag = sheetTag(ctx.artifactId);
-  const note = input.note ? input.note.trim().slice(0, 2000) : "";
+  const note = cutWhole(input.note?.trim() ?? "", 2000);
+  const descriptionOf = (text: string, previous = "") =>
+    describedByBlock(
+      { id: ctx.artifactId, text: [text, note].filter(Boolean).join("\n\n") },
+      ownWords(previous, ctx.artifactId),
+    );
   /** What follows a card change on the board: its task now, and an agent put first on it starting. Never fails it. */
   const follow = async (cardId: string, startProducer: Producer | null) => {
     if (!ctx.rawPortal) return;
@@ -1987,6 +1862,19 @@ async function runAction(
     if (!ctx.clients.some((c) => c.client === slug)) throw new NotFoundError("Client not found");
     return slug;
   };
+  const cardOf = async (portal: ApprovalPortal, id = input.cardId ?? ctx.linkedCard?.id) => {
+    if (!id) throw new ValidationError("Pick the card first", "pipeline.card_required");
+    const card = (await portal.cards()).find((c) => c.id === id);
+    if (!card || card.finance || card.material || (input.client && input.client !== card.client))
+      throw new NotFoundError("Card not found");
+    if (!ctx.clients.some((c) => c.client === card.client)) throw new NotFoundError("Client not found");
+    return card;
+  };
+  const filesOf = (card: PortalCard) => {
+    const merged = [...card.files, ...files.filter((f) => !card.files.some((e) => e.id === f.id))];
+    if (merged.length > PORTAL_SEND_FILES) throw new ValidationError(`A card takes at most ${PORTAL_SEND_FILES} files`);
+    return merged;
+  };
   /** The plan list the work goes in: one the person picked, a new week, or none. */
   const listOf = async (portal: ApprovalPortal, client: string) => {
     if (input.listId) {
@@ -1995,7 +1883,7 @@ async function runAction(
     }
     const name = input.newListName?.trim();
     if (name) {
-      const list = await portal.createList(client, name.slice(0, 80), "plan", input.newListWeek ?? null);
+      const list = await portal.createList(client, cutWhole(name, 80), "plan", input.newListWeek ?? null);
       if (list.kind !== "plan") throw new ConflictError("That name is taken by another list", "pipeline.list_taken");
       return { id: list.id, name: list.name };
     }
@@ -2009,35 +1897,21 @@ async function runAction(
       if (!portal) throw new NotFoundError("Approval portal is not available in this workspace", "portal.off");
       const handing = input.action === "handoff_and_card";
       if (handing && !agent) throw new ValidationError("Pick who produces it", "pipeline.agent_required");
-      const blockBody = cut([ctx.compiled.description, note, tag].filter(Boolean).join("\n\n"), 20_000);
       let client: string;
       let list: { id: string; name: string } | null;
       let card: PortalCard;
       if (input.cardId) {
-        const existing = (await portal.cards()).find((c) => c.id === input.cardId);
-        if (!existing || existing.finance || existing.material) {
-          throw new NotFoundError("Card not found");
-        }
-        if (input.client && existing.client !== input.client) {
-          throw new NotFoundError("Card not found");
-        }
+        const existing = await cardOf(portal, input.cardId);
         client = existing.client;
-        if (!ctx.clients.some((c) => c.client === client)) throw new NotFoundError("Client not found");
+        const description = descriptionOf(ctx.compiled.description, existing.description);
+        const merged = filesOf(existing);
         list = await listOf(portal, client);
-        const merged = [...existing.files, ...files.filter((f) => !existing.files.some((e) => e.id === f.id))];
-        if (merged.length > PORTAL_SEND_FILES)
-          throw new ValidationError(`A card takes at most ${PORTAL_SEND_FILES} files`);
-        const prevDesc = existing.description.trim();
-        // The block's part ends at its tag: written again, only that part changes and the card's own briefing stays.
-        const tagAt = prevDesc.indexOf(tag);
-        const own = tagAt >= 0 ? prevDesc.slice(tagAt + tag.length).trim() : prevDesc === blockBody ? "" : prevDesc;
-        const description = own ? cut(`${blockBody}\n\n${own}`, 20_000) : blockBody;
         const explicitTitle = oneLine(input.title ?? "");
         const caption =
           input.caption !== undefined && input.caption !== null
-            ? input.caption.slice(0, 5000)
+            ? cutWhole(input.caption, 5000)
             : ctx.compiled.caption.trim()
-              ? ctx.compiled.caption.slice(0, 5000)
+              ? cutWhole(ctx.compiled.caption, 5000)
               : undefined;
         card = await portal.updateCard(
           existing.id,
@@ -2062,8 +1936,8 @@ async function runAction(
         const fields = {
           title: cut(oneLine(input.title ?? "") || ctx.compiled.title, 120),
           type: ctx.classified.portalType,
-          caption: (input.caption ?? ctx.compiled.caption).slice(0, 5000),
-          description: blockBody,
+          caption: cutWhole(input.caption ?? ctx.compiled.caption, 5000),
+          description: descriptionOf(ctx.compiled.description),
           ...(list ? { list: list.id } : {}),
           ...(input.produceOn ? { produceOn: input.produceOn } : {}),
           ...(input.postDate ? { date: input.postDate } : {}),
@@ -2095,21 +1969,16 @@ async function runAction(
 
     case "attach_to_card": {
       if (!portal) throw new NotFoundError("Approval portal is not available in this workspace", "portal.off");
-      const cardId = input.cardId ?? ctx.linkedCard?.id;
-      if (!cardId) throw new ValidationError("Pick the card first", "pipeline.card_required");
-      const existing = (await portal.cards()).find((c) => c.id === cardId);
-      if (!existing || existing.finance || existing.material) throw new NotFoundError("Card not found");
+      const existing = await cardOf(portal);
       if (files.length === 0) throw new ValidationError("Pick at least one file", "pipeline.files_required");
-      const merged = [...existing.files, ...files.filter((f) => !existing.files.some((e) => e.id === f.id))];
-      if (merged.length > PORTAL_SEND_FILES)
-        throw new ValidationError(`A card takes at most ${PORTAL_SEND_FILES} files`);
+      const merged = filesOf(existing);
       // The block's caption goes on the card with its files; an empty one never clears the card's.
       const caption = (input.caption ?? ctx.compiled.caption ?? "").trim();
       const card = await portal.updateCard(
         existing.id,
         {
           files: merged,
-          ...(caption ? { caption: caption.slice(0, 5000) } : {}),
+          ...(caption ? { caption: cutWhole(caption, 5000) } : {}),
           ...(note ? { note } : {}),
         },
         userId,
@@ -2141,10 +2010,7 @@ async function runAction(
 
     case "send_to_client_portal": {
       if (!portal) throw new NotFoundError("Approval portal is not available in this workspace", "portal.off");
-      const cardId = input.cardId ?? ctx.linkedCard?.id;
-      if (!cardId) throw new ValidationError("Pick the card first", "pipeline.card_required");
-      const card = (await portal.cards()).find((c) => c.id === cardId);
-      if (!card || card.finance || card.material) throw new NotFoundError("Card not found");
+      const card = await cardOf(portal);
       const ids = files.length ? files.map((f) => f.id) : card.files.map((f) => f.id);
       if (ids.length === 0) throw new ValidationError("The card has no files to send", "pipeline.files_required");
       const postId = await sendToClient(deps, userId, orgId, ctx, portal, card, ids, input);
@@ -2222,7 +2088,7 @@ async function runAction(
               title: cut(oneLine(item.title) || ctx.compiled.title, 120),
               type: postTypeOfText(`${item.format} ${item.title}`),
               state: "todo",
-              description: [item.format, item.detail, note, tag].filter(Boolean).join("\n\n").slice(0, 20_000),
+              description: descriptionOf([item.format, item.detail].filter(Boolean).join("\n\n")),
               ...(list ? { list: list.id } : {}),
               ...(item.day ? { date: item.day } : {}),
               members: producer ? [producer.id] : [],
@@ -2232,7 +2098,7 @@ async function runAction(
           await follow(card.id, producer);
           created.push({
             cardId: card.id,
-            title: card.title.slice(0, 60),
+            title: cutWhole(card.title, 60),
             listName: list?.name ?? null,
             agentName: producer?.name ?? null,
           });

@@ -1,9 +1,10 @@
-import { PERMISSION_TOOL, type PubSub } from "@dougbot/adapters";
+import { MCP_TOOLS_MAX, PERMISSION_TOOL, type PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, type SQL, schema, sql } from "@dougbot/db";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { announceAgentStatus, followWork } from "./agent-status";
 import { openApprovalCard, publishApproval, supersedeApprovals } from "./approvals";
 import { runAuthorityById } from "./authority";
+import { SESSION_PLACEHOLDER } from "./brains/prompt";
 import type { BrainTool, ToolResult } from "./brains/types";
 import { caches } from "./cache";
 import { toolGroupLabel } from "./capabilities";
@@ -29,6 +30,7 @@ import { isDocEdit, lockDocRounds, openDocRound } from "./connectors/google-doc-
 import { isSlidesEdit } from "./connectors/native/google/slides-plan";
 import { announceConsultationChange, consultationCardThread, consultationOrigin } from "./consultations";
 import { mergeStrategies, type StrategyView, strategiesOf } from "./context/strategy";
+import { voiceControl } from "./desktop/control-session";
 import { NotFoundError } from "./errors";
 import { type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStepWords } from "./events";
 import { type PendingFeedbackOffer, pendingFeedbackOfferOf } from "./feedback-offers";
@@ -771,11 +773,14 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
       },
     };
   }
-  const [run] = await db
-    .select()
+  const [located] = await db
+    .select({ run: agentRuns, meta: messages.meta })
     .from(agentRuns)
+    .leftJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
     .where(and(eq(agentRuns.id, id.runId), eq(agentRuns.orgId, id.orgId), eq(agentRuns.agentId, id.agentId)));
-  if (!run) throw new NotFoundError("Run not found");
+  if (!located) throw new NotFoundError("Run not found");
+  const { run, meta } = located;
+  const control = run.trigger === "dm" ? voiceControl(meta) : undefined;
   return {
     run,
     ctx: {
@@ -787,6 +792,7 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
       threadRootId: run.threadRootId,
       triggerMessageId: run.triggerMessageId,
       replyInThread: run.replyInThread,
+      ...(control ? { personalControl: control } : {}),
       ...(id.machineId ? { bridge: { machineId: id.machineId } } : {}),
       // Tools on demand (ADR 0043): the same list the run's turns see.
       loadedGroups: loadedGroupsOf(run.transcript),
@@ -812,6 +818,7 @@ export async function bridgeToolsFor(deps: RunToolsDeps, id: BridgeIdentity): Pr
   // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §4): few direct tools and `tool_call`.
   if (!id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId))) {
     const catalog = await allBridgeTools(deps, id, {});
+    if (catalog.personalControl) return catalog.tools;
     return catalogList(catalog.tools, catalog.deferred, catalog.answering);
   }
   return (await allBridgeTools(deps, id)).tools;
@@ -826,10 +833,19 @@ async function allBridgeTools(
   deps: RunToolsDeps,
   id: BridgeIdentity,
   catalog?: { queries?: string[]; names?: string[]; limit?: number },
-): Promise<{ tools: BrainTool[]; notes: string[]; why: Map<string, string>; deferred?: boolean; answering?: boolean }> {
+): Promise<{
+  tools: BrainTool[];
+  notes: string[];
+  why: Map<string, string>;
+  deferred?: boolean;
+  answering?: boolean;
+  personalControl?: boolean;
+}> {
   const nothing = { notes: [], why: new Map<string, string>() };
   if (!deps.tools) return { tools: [], ...nothing };
   const { ctx, run } = await locate(deps.db, id);
+  if (ctx.personalControl)
+    return { tools: (await deps.tools.granted(ctx)).map((t) => brainToolOf(t)), personalControl: true, ...nothing };
   const answering = !!catalog && (run?.transcript as { answerCatalog?: boolean } | null)?.answerCatalog === true;
   const asked = catalog?.queries || catalog?.names ? await deps.tools.reach(ctx, catalog) : null;
   const listing: ToolListing = {};
@@ -845,19 +861,25 @@ async function allBridgeTools(
         deferred: listing.deferred,
         answering,
       };
-  // Discovery tools (`find_tools`/`use_tool` and each connector's `*_find_tools`/`*_use_tool`) and up-front controls
-  // go first so a cap on the list (`MCP_TOOLS_MAX`) never drops them; then our own tools, then direct connector tools.
-  const isPriority = (t: ToolDefinition) =>
-    Boolean(directoryRole(t)) ||
-    t.name === ON_DEMAND_FIND ||
-    t.name === ON_DEMAND_USE ||
-    isSayNow(t.name) ||
-    (!answering && (isSetGoal(t.name) || isFinishStage(t.name)));
-  const ordered = [
-    ...tools.filter((t) => isPriority(t)),
-    ...tools.filter((t) => !isPriority(t) && !t.connectionId),
-    ...tools.filter((t) => !isPriority(t) && t.connectionId),
-  ];
+  const upFront = (name: string) => isSayNow(name) || (!answering && isSetGoal(name));
+  // Keep the gateway's cache order when the list fits. On overflow, even a long list
+  // of connector directories must leave room for global discovery and turn controls.
+  let ordered = tools;
+  if (tools.length > MCP_TOOLS_MAX) {
+    const discovery: ToolDefinition[] = [];
+    const controls: ToolDefinition[] = [];
+    const directories: ToolDefinition[] = [];
+    const native: ToolDefinition[] = [];
+    const connectors: ToolDefinition[] = [];
+    for (const t of tools) {
+      if (t.name === ON_DEMAND_FIND || t.name === ON_DEMAND_USE) discovery.push(t);
+      else if (upFront(t.name)) controls.push(t);
+      else if (directoryRole(t)) directories.push(t);
+      else if (t.connectionId) connectors.push(t);
+      else native.push(t);
+    }
+    ordered = discovery.concat(controls, directories, native, connectors);
+  }
   const authority = run ? await runAuthorityById(deps.db, run.orgId, run.id) : null;
   // Keep the first progress line in hand. A factual question discovers the long-work controls on demand.
   // Each with its group, for a CLI session's catalog (`withToolGroup`).
@@ -865,7 +887,12 @@ async function allBridgeTools(
   if (!(authority?.kind === "routine" && authority.brief?.widget)) {
     const listed = ordered.map((t) => {
       const tool = brainToolOf(t);
-      if (isSayNow(t.name) || (!answering && (isSetGoal(t.name) || isFinishStage(t.name)))) tool.upFront = true;
+      // The conversation's id would make every conversation's tools differ, and they come before everything else the
+      // provider caches: `run_code` fills it in as it runs (`SESSION_PLACEHOLDER`, doug-0068 addendum 2026-12-24).
+      if (run && !id.taskId && !answering && !asked && t.name === "run_code" && ctx.threadRootId) {
+        tool.description = tool.description.replaceAll(ctx.threadRootId, SESSION_PLACEHOLDER);
+      }
+      if (upFront(t.name)) tool.upFront = true;
       const brief = answering && !asked && !t.connectionId && !isSensitive(t);
       return grouped(t, brief ? answerListing(tool) : tool);
     });
@@ -908,9 +935,11 @@ export async function invokeToolForRun(
 ): Promise<BridgeCallResult> {
   const tools = deps.tools;
   if (!tools) return { result: { content: "No tools are available in this run.", isError: true }, code: "tool.none" };
+  const { ctx, run } = await locate(deps.db, id);
   // A CLI session's discovery tools (docs/adr/doug-0068-agent-as-cli-session.md §4): `tool_call` is the inner call,
   // through this same path; search and describe read the run's own list.
   if (
+    !ctx.personalControl &&
     (call.name === SEND_MESSAGE || call.name === AWAIT_EVENT || call.name === EDIT_INSTRUCTIONS) &&
     !id.taskId &&
     (await cliSessionOn(deps.db, id.orgId, id.agentId))
@@ -931,7 +960,12 @@ export async function invokeToolForRun(
     if (!inner.ok) return { result: { content: inner.error, isError: true }, code: "tool.invalid_input" };
     return invokeToolForRun(deps, id, { id: call.id, name: inner.name, input: inner.input });
   }
-  if (DISCOVERY_TOOLS.has(call.name) && !id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId))) {
+  if (
+    !ctx.personalControl &&
+    DISCOVERY_TOOLS.has(call.name) &&
+    !id.taskId &&
+    (await cliSessionOn(deps.db, id.orgId, id.agentId))
+  ) {
     const input = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
     if (call.name === CATALOG_CALL) {
       const inner = unwrapToolCall(input);
@@ -949,7 +983,6 @@ export async function invokeToolForRun(
     const read = describeTools(all, input, why);
     return { result: { content: JSON.stringify(read.length > 0 ? read : { found: [] }) } };
   }
-  const { ctx, run } = await locate(deps.db, id);
   const input = (
     call.input && typeof call.input === "object" && !Array.isArray(call.input) ? call.input : {}
   ) as Record<string, unknown>;
@@ -1230,7 +1263,7 @@ export async function postPauseCards(tx: Executor, run: AgentRun, requests: Paus
         : home;
     // Several requests of one run in one conversation share one card: this one joins it, live. Another run's card is
     // never joined (docs/adr/doug-0152-task-scoped-cards.md), but for a round of edits on one Google Doc
-    // (docs/adr/doug-0219-google-docs-edits.md, decision 17).
+    // (docs/adr/doug-0233-google-docs-edits.md, decision 17).
     // One a rule already let in waits for nobody: a card of its own, with what it changed and its undo.
     const round = !approval.ruleId && isDocEdit(approval);
     const joined = approval.ruleId

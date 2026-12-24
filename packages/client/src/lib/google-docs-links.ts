@@ -1,6 +1,6 @@
 /**
  * A Google Docs, Sheets or Slides link in a message, offered to open beside the conversation in Google's own editor
- * (docs/adr/doug-0219-google-docs-edits.md). Those three only: a form or a page published to the web isn't one.
+ * (docs/adr/doug-0233-google-docs-edits.md). Those three only: a form or a page published to the web isn't one.
  */
 
 /** Cards under one message, at most: a list of links stays a list. */

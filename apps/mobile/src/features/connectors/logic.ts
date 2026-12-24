@@ -8,7 +8,6 @@ import {
 import { hiddenWithoutComposio } from "@dougbot/client/lib/composio";
 import { CONNECTOR_MARK, type ConnectedItem, OWN_MARK, SERVER_ICON } from "@dougbot/client/lib/connected";
 import { heldWhole, joinNames } from "@dougbot/client/lib/format";
-import { mixHex } from "@dougbot/ui/agent/engine";
 import type { TFunction } from "i18next";
 
 /**
@@ -257,17 +256,6 @@ export function hasOwnMark(def: Pick<ConnectorDef, "iconUrl"> | null, image?: st
 
 /** A brand color we can trust ("#rrggbb"), else null. */
 export const brandOf = (color: string | null) => (color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : null);
-
-/** The suggestion card's strip: tones from the surface into the brand's color, deep last. */
-export function brandTones(surface: string, brand: string): string[] {
-  return [
-    surface,
-    mixHex(surface, brand, 0.1),
-    mixHex(surface, brand, 0.2),
-    mixHex(surface, brand, 0.34),
-    mixHex(surface, brand, 0.5),
-  ];
-}
 
 /** "GitHub" → "G", "Google Drive" → "GD": the monogram of a service without an icon. */
 export function monogram(label: string): string {

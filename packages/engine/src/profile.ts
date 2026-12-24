@@ -4,6 +4,8 @@ import { countPart, currentQueryCount } from "@dougbot/db";
 export interface StageTiming {
   stage: string;
   ms: number;
+  /** Inside a turn stage, just the brain attempt (including the gateway or runner and stream callbacks). */
+  attemptMs?: number;
   /** SQL statements issued during the stage (in this async context). */
   queries: number;
 }
@@ -23,24 +25,30 @@ export function createProfiler() {
   let at = performance.now();
   let queries = currentQueryCount();
   return {
-    mark(stage: string) {
+    mark(stage: string, attemptMs?: number) {
       const now = performance.now();
       const q = currentQueryCount();
-      stages.push({ stage, ms: round(now - at), queries: q - queries });
+      stages.push({
+        stage,
+        ms: round(now - at),
+        queries: q - queries,
+        ...(attemptMs !== undefined ? { attemptMs: round(attemptMs) } : {}),
+      });
       at = now;
       queries = q;
     },
     /** Times one part of the current stage, from its start to its end, with the statements it ran. */
     async time<T>(part: string, fn: () => Promise<T>): Promise<T> {
       const start = performance.now();
-      let n = 0;
-      try {
-        const { result, queries: q } = await countPart(fn);
-        n = q;
-        return result;
-      } finally {
-        parts.push({ stage: part, ms: round(performance.now() - start), queries: n });
-      }
+      const { result } = await countPart(async () => {
+        try {
+          return await fn();
+        } finally {
+          // Read the child counter before leaving its async context, even when the query failed.
+          parts.push({ stage: part, ms: round(performance.now() - start), queries: currentQueryCount() });
+        }
+      });
+      return result;
     },
     stages,
     parts,

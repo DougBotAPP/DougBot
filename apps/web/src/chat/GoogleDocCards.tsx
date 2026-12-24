@@ -11,7 +11,7 @@ const ICONS: Record<GoogleFileKind, IconName> = { document: "file", spreadsheets
 
 /**
  * The Google Docs, Sheets and Slides a message links to, offered to open beside the conversation before any edit
- * (docs/adr/doug-0219-google-docs-edits.md): only where a conversation holds the panel, and where it has something to
+ * (docs/adr/doug-0233-google-docs-edits.md): only where a conversation holds the panel, and where it has something to
  * show: Google's own editor in a browser on a computer, which needs only the person's Google account there, or our
  * reading of a document, for who has a Google Docs account here. Anywhere else the link in the words is all there is.
  * Nor for the file already open beside: every message that names it would offer it again. Closed, they offer it.

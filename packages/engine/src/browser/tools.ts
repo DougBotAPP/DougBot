@@ -48,6 +48,7 @@ import type { Judge } from "../judge";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
 import { requestMadePassword, requestVaultKey, vaultUpdateText } from "../machine-provider";
 import { MachineOfflineError, MachinePausedError } from "../machines";
+import { fileLinkLine } from "../message-links";
 import { missionOfRun } from "../mission-context";
 import {
   explicitPersonalBrowserRequest,
@@ -1719,7 +1720,7 @@ export function createBrowserToolSource(
   const buildDefinitions = (devices: boolean): ToolDefinition[] => [
     tool(
       "browser_do",
-      `${BROWSER_TOOL_INFO.browser_do.description} Write the whole task as \`steps\` in one call, from the \`open\` to the last click. Name targets in words (\`the Email field\`): each is found on the page as it is at that step, even one you haven't seen. \`expect\` is checked; the plan stops at the first step that fails and says what the page shows. Finish with \`read\` and \`find\` to report what it says. A form asking for a name, company, tax id, email, phone or address: vault_list (kind "contact"), one \`fill_contact\` step, then ask the person only for what is missing. ${changes}`,
+      `${BROWSER_TOOL_INFO.browser_do.description} Plan all \`steps\` at once from open through last click. Describe targets in words even on unseen pages. First failure (including expect) stops and shows the page. Finish with read + find. For contact fields (name, company, tax id, email, phone, address), vault_list (kind "contact"), then fill_contact once. Ask only for gaps. ${changes}`,
       {
         type: "object",
         properties: {
@@ -2285,7 +2286,7 @@ export function createBrowserToolSource(
           return {
             content:
               made.channelId === ctx.channelId
-                ? `${captured.content} It is shown in this conversation: its card goes with your reply ("${made.title}" in the Drive, ${formatBytes(bytes.byteLength)}, artifact ${made.id}).`
+                ? `${captured.content} It is shown in this conversation: its card goes with your reply ("${made.title}" in the Drive, ${formatBytes(bytes.byteLength)}, artifact ${made.id}). ${fileLinkLine(ctx.orgId, made.id)}`
                 : `${captured.content} Saved as "${made.title}" (${formatBytes(bytes.byteLength)}), artifact ${made.id}. ${await fileReach(ctx.db, ctx.orgId, made.id)}`,
             data: {
               ...captured.data,

@@ -41,7 +41,7 @@ export class ComputerUseStops {
 
 /** The ops a stopped agent no longer gets: what drives or reads the screen or a browser, and the person's apps. */
 export function gated(op: string): boolean {
-  return requestUseOf(op) !== null || op === "apps.run";
+  return requestUseOf(op) !== null || op === "apps.run" || op === "desktop.apps";
 }
 
 /**

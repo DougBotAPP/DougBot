@@ -179,8 +179,9 @@ prompt) sets what the switch changes, each measured in `cli-session-lean.test.ts
   one line added, only for a person who may edit the agent (ADR 0085 addendum), audited as `agent.instructions_changed`
   with the text before and after, undone with `POST …/agents/{agentId}/instructions/undo`. No "## Learned" line is
   proposed for a CLI session's instructions (`proposeFromItem`).
-- **One model per agent**: "Automático" asks no judge; a CLI session thinks with the large tier at high effort every
-  turn (`CLI_SESSION_CHOICE`); stand-ins still take over only for a limit or a provider's error.
+- **One model per agent**: "Automático" asks no judge; a CLI session thinks with the large tier at one effort every turn
+  (`pinnedPlanChoice`, docs/adr/doug-0093-stable-cli-session.md); stand-ins still take over only for a limit or a
+  provider's error.
 - **Judges off except safety nets**: no model judge, tool-group judge, quick acknowledgement, status-line judge or
   media judge; the continuation verdict only on a reply that may ask for a secret (§5). The router still decides who
   answers in a channel. A CLI session's run measured in the tests makes no judge call.
@@ -627,3 +628,124 @@ say. Another server's tools and Claude Code's own are left alone.
 **Checked** against the real Claude Code 2.1.175 and 2.1.351 with a stand-in for the model's API that calls the unlisted
 name: the error is the reported one, `PreToolUse`, `PostToolUse` and `PostToolUseFailure` don't run, and the words of
 `PostToolBatch` are in the model's next request.
+
+## Addendum 2026-12-23: every session of an agent opens on the same text
+
+A person on a US$20 plan spent 92% of a five-hour window on the right hand alone. Measured on a real Claude Max plan,
+the opening was most of it: tools, then the system text, are what a provider caches, and one different line in either
+makes a new session write all of it again. An opening is now the same for every conversation of an agent:
+
+- **The listing carries no id of the conversation.** `run_code`'s description names `<session-uuid>`, and the turn
+  says what it stands for (`brains/prompt.ts`).
+- **What is a person's or a conversation's own is read at the start of the conversation**, never in the system text
+  (`opensConversation` in `cli-session/lean.ts`): who the agent talks to and what they may do, their computer, what
+  isn't set up, reminders, where it is. `CliSessionDelivered.opening` keeps it, so a brain that takes no conversation
+  apart, and one that compacted, get the same words again. Nothing of one person is ever in another's session.
+- **A right hand's run with nobody behind it** (a notice, another agent) reads the same block, with "Nobody" for the
+  person, on a computer brain.
+- **The clients' board** is two sections: the rule, and today's state, which a CLI session asks `portal_board` for.
+- **The right hand has one version of "# What you can do"**: a short question no longer swaps the catalog for a small
+  one and back.
+- **A section back to a version the session already holds is pointed at** ("Applies again"), not written again.
+  Only for the brains that report a compaction (`SAYS_COMPACTION`); the others are pointed at the system text alone.
+- **Small talk** (`isSmallTalk`) says so in the turn and gets one line, no tool call; it and a short question think at
+  low effort on Claude Code, which keeps the prompt cache.
+- **The handoff of a new session is lean** where the agent holds `history_search` and `history_read`.
+- **`CONVERSATION_SESSION_CAP` holds for every computer brain.** Codex and Antigravity compact at 80% of a window of
+  270k to 1M tokens, so a conversation reread past 80k was most of what they spent.
+
+Measured with eight real messages to the right hand in a workspace it already answered that hour, three runs each
+(medians; fresh + 0.1 × cache read + 1.25 × cache write + output): 167,327 effective tokens before, 77,844 after; 47.0 s
+before, 42.6 s after; 10 of 10 checks in every run. `packages/engine/test/shared-opening.test.ts` holds the opening to
+one text for an owner, a member, a channel and nobody.
+
+## Addendum 2026-12-23 (2): no listing nobody uses, and no answer written twice
+
+Read call by call against another agent product on the same plan and the same tasks, two more things spent the plan:
+
+- **Claude Code's own listing.** Every new session writes, uncached, the list of the skills and sub-agents that ship
+  with Claude Code. Those about its own terminal (keyboard shortcuts, status line, its settings, its schedules) mean
+  nothing to an agent in a chat: they are off for a session's work turns (`CLI_LISTING_SETTINGS` in the runner's
+  `brain.ts`), and the useful ones keep their name without the description. A turn with the person's own MCP servers and a delegated task
+  keep the whole list. The skills a workspace gives an agent are never touched.
+- **An answer held and written again.** A reply held back at the end of a turn was told "end your turn without any
+  text and it is posted as it is". Claude Code doesn't allow that ending: it asks for visible text, and the model wrote
+  the whole answer again, which went out joined to the first. The way out is now the silence word (`heldNudge`; also
+  what `pass` and `react` ask for), and with no judge, a reply that is the held one written again goes out alone
+  (`restatesHeld`). `packages/engine/test/kept-replies.test.ts` holds both.
+
+## Addendum 2026-12-23 (3): only the files a person needs
+
+`DELIVERY_RULE` said to attach every file the agent made or changed. Asked for figures in the chat, an agent then also
+wrote a document that repeated its reply and uploaded its working script: about a third of the tokens it wrote, and the
+seconds they take. It now attaches what the person asked for or needs to have as a file; an answer that fits in the
+reply goes there alone, and working files stay on the computer. A file that was asked for is delivered as before.
+
+## Addendum 2026-12-24: say it once
+
+Read message by message on a real plan, and in what production sent, these still wrote tokens the session, or the
+provider's cache, already had:
+
+- **A quick question's short text, then work.** A session opened on the short prompt of a quick answer took the work
+  that followed by reading the whole difference uncached. `CliSessionDelivered.shortText` marks it, and the first turn
+  with the full text starts a new session with a handoff (`outgrown` in `brains/select.ts`).
+- **A short text while the full one is warm.** The full text costs a tenth when the provider still holds it, so the
+  short one saves nothing and is thrown away at the next piece of work. A quick question reads the short text only when
+  no session of the agent read the full one in the last 55 minutes and this conversation has none (`fullTextAtHand`).
+- **The agent's memory in the system text.** It changes as the agent learns, and each change made every new session
+  write the whole system text again. It opens the conversation instead (`opensConversation`), in an order that doesn't
+  follow each item's use (`essentialMemory`).
+- **"# This turn" repeating itself.** Who the person is, how they want replies, where the conversation is and how to
+  check facts went with every message, and so did the memory lines already given. A block marked `ContextBlock.standing`
+  is said once and again when its words change, and the turn's first line names what is unchanged; a memory line is given
+  once per version (`cli-session/said.ts`, kept in `CliSessionDelivered.said`). A compaction or a failed turn makes them
+  be said again, and a brain that doesn't report its compactions is always told everything. A line for one turn is
+  never standing.
+
+- **The whole memory for one new line.** Each thing the agent learned sent the full essential memory, some 8,000
+  characters, into every open conversation; in two weeks of production one turn in five carried a context update, half
+  of them about that size or more. The session now keeps which items it holds (`cli-session/held-memory.ts`,
+  `CliSessionDelivered.memory`) and is told the new lines, the ones whose words changed and the ones no longer true.
+  What it saved itself in the conversation (its receipts) isn't told back.
+- **A thread that goes on with the channel's session.** The thread's binding started with nothing delivered, so the
+  resumed session read the whole context again, in a system text that could differ from the one the provider held.
+  `bindSession` carries `delivered`, and `keepDelivered` writes it on every conversation bound to the session.
+- **Tools almost nobody uses, read on every step.** Counted over 2,670 runs of two weeks in production: Claude Code's
+  helper agents ran in 3 and its file searches in 16, for 4,400 tokens of every call. An agent that doesn't program
+  starts without them (`EVERYDAY_BUILTIN_TOOLS` in `apps/server/runner/brain.ts`); a programmer's turn, one held open
+  for code or one in a checkout keeps the full set. Of ours, `create_issue`, `update_issue`, `image_search`,
+  `request_approval`, `finish_stage`, `edit_instructions`, `send_message` and `await_event` are named and read when
+  needed (`ALWAYS_LOADED`, `upFront`). What an agent has to think of by itself stays in full: memory, skills,
+  teammates, questions to the person, reactions.
+
+Also: `run_code`'s description names the conversation's session as `$DOUGBOT_SESSION` and the server fills it in as
+the code runs, so no turn has to say what it stands for (this replaces the `<session-uuid>` of 2026-12-23); and the
+video guide is no longer called for by the word "short".
+
+Measured on a real Claude plan with Opus 5.6 against OpenBot, runs of both interleaved, both with a warm cache, means
+(cost at the API's prices; effective tokens: input, output, a tenth of cache reads, 1.25 of cache writes):
+
+| Task | Runs of each | DougBot | OpenBot |
+|---|---|---|---|
+| Nine short messages over the same files | 6 | 30 s, US$ 0.185, 42.7k | 40 s, US$ 0.211, 57.9k |
+| Memory across conversations | 4 | 45 s, US$ 0.283, 63.8k | 64 s, US$ 0.328, 91.5k |
+| A long task | 3 | 157 s (median 107), US$ 0.425, 47.1k | 194 s (median 171), US$ 0.451, 56.4k |
+| Eighteen defects in a code folder | 8 | 50 s, US$ 0.264, 33.4k | 51 s, US$ 0.269, 37.0k |
+
+Both got every check right in all of them, so the last one is a tie: it is the model's own work, three calls on each
+side. The nine messages cost US$ 0.257 before this addendum.
+
+## Addendum 2026-12-24 (2): the agent's text never depends on which apps answered
+
+After that addendum reached production, a conversation cost there what it cost before. "# What you can do" wrote each
+connected app's tools as its server had listed them by then: names, counts, or "its tools didn't load just now". A
+listing goes cold after an hour, a deploy forgets all of them, and a prompt waits 40 ms for one. So the first
+conversation wrote one text and the next another, and the provider wrote the agent's 31,000 tokens again. In two weeks
+208 of the 1,028 conversations started while the cache was warm had that section changed.
+
+- A CLI session's text names the connected apps the agent may use and nothing of their listings (`appsLine` in
+  `capabilities.ts`); `tool_search` already waits for the app it names and says when its server doesn't answer.
+- `tool_search`'s description says the same in every run: it counted the catalog by group, and the tools come before
+  everything else the provider caches.
+- The media tools stay in the text from the last catalog kept while the service is slow; a call still reads the prices again.
+- `create_issue` and `update_issue` are loaded from the start again: named only, each task took two more steps, 3 s.

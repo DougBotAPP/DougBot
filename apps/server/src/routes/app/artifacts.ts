@@ -58,7 +58,7 @@ import {
   votePoll,
   withPersonFacts,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { rangedResponse } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
@@ -80,7 +80,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { exportLive, exportsLive } from "./live-engine";
 
@@ -431,6 +431,7 @@ function copyName(asked: string | undefined): string | null {
 export function artifactRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   /**
    * An upload read as it arrives (`readStreamedUpload`): the file goes to disk, counted and hashed, so up to
@@ -495,12 +496,9 @@ export function artifactRoutes(deps: AppDeps) {
     return out;
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/artifacts",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/artifacts",
+    {
       summary: "Files you can see, newest update first",
       request: {
         params: OrgParams,
@@ -550,7 +548,7 @@ export function artifactRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -583,12 +581,9 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/artifacts/week",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/artifacts/week",
+    {
       summary: "How many files you see were made on each of the last seven days, in your time zone",
       request: {
         params: OrgParams,
@@ -608,7 +603,7 @@ export function artifactRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { who, tz } = c.req.valid("query");
@@ -619,12 +614,9 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts",
+    {
       summary: "Create a file (in the Drive, or in a channel you belong to)",
       request: {
         params: OrgParams,
@@ -637,7 +629,7 @@ export function artifactRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(ArtifactDetail, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
@@ -646,12 +638,9 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/files",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/files",
+    {
       summary: "Upload a file as is (any type, ≤ 2 GB) to the Drive, or to a channel you belong to",
       request: {
         params: OrgParams,
@@ -668,7 +657,7 @@ export function artifactRoutes(deps: AppDeps) {
         }),
       },
       responses: { 201: json(ArtifactDetail, "Created"), 413: errorResponse("The file is too large"), ...errors },
-    }),
+    },
     async (c) => {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
@@ -697,12 +686,9 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/files/batch",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/files/batch",
+    {
       summary: "Upload several files at once (up to 10) to the Drive, or to a channel you belong to",
       request: {
         params: OrgParams,
@@ -722,7 +708,7 @@ export function artifactRoutes(deps: AppDeps) {
         413: errorResponse("The upload is too large"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
@@ -775,19 +761,16 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/files",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/files",
+    {
       summary: "Upload a new version of a file (any type, ≤ 2 GB)",
       request: {
         params: ArtifactParams,
         body: multipart({ note: { type: "string", description: "At most 500 characters." } }),
       },
       responses: { 200: json(ArtifactDetail), 413: errorResponse("The file is too large"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -803,16 +786,13 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/artifacts/{artifactId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/artifacts/{artifactId}",
+    {
       summary: "A file at a version (default: latest), with content",
       request: { params: ArtifactParams, query: VersionQuery },
       responses: { 200: json(ArtifactDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const { version } = c.req.valid("query");
@@ -830,31 +810,25 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/conversation",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/conversation",
+    {
       summary:
         "Open a live file's conversation (made on first use): its channel and thread root, for the chat's routes",
       description:
         "Whoever reads the file reads and writes there (ADR 0199). 404 for a file you don't read or in the trash, 400 `artifact.no_conversation` for a kind without one.",
       request: { params: ArtifactParams },
       responses: { 200: json(FileConversationRef), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       return c.json(await openFileConversation(artifacts(), c.get("user").id, orgId, artifactId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/versions",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/artifacts/{artifactId}/versions",
+    {
       summary: "Versions, newest first, with who made each and why",
       request: { params: ArtifactParams },
       responses: {
@@ -867,7 +841,7 @@ export function artifactRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const versions = await listArtifactVersions(artifacts(), person(c.get("user").id), orgId, artifactId);
@@ -875,12 +849,9 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/versions",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/versions",
+    {
       summary: "Save a new version (documents and tables; files: upload to …/files); a stale baseVersion is 409",
       request: {
         params: ArtifactParams,
@@ -894,7 +865,7 @@ export function artifactRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(ArtifactDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -903,16 +874,13 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/download",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/artifacts/{artifactId}/download",
+    {
       summary: "A short-lived download link (signed by the bucket, or served by us)",
       request: { params: ArtifactParams, query: VersionQuery },
       responses: { 200: json(z.object({ url: z.string(), expiresAt: z.string() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const { version } = c.req.valid("query");
@@ -1075,12 +1043,9 @@ export function artifactRoutes(deps: AppDeps) {
     });
   });
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/sharing",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/artifacts/{artifactId}/sharing",
+    {
       summary:
         "Who sees a file on top of its conversation (Compartilhar); whoever reads it there may change it, a Drive file's maker and administrators",
       request: {
@@ -1094,7 +1059,7 @@ export function artifactRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Artifact), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -1103,16 +1068,13 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/keep",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/keep",
+    {
       summary: "Keep a block in the Drive (it lives only in its conversation until then)",
       request: { params: ArtifactParams },
       responses: { 200: json(Artifact), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -1120,12 +1082,9 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/reply",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/reply",
+    {
       summary: "Send a block's answer to the agent that made it, as the person's own message",
       description: "The apps show this exact text beside the button, outside the block, before it goes.",
       request: {
@@ -1145,7 +1104,7 @@ export function artifactRoutes(deps: AppDeps) {
         ...errors,
         429: errorResponse("Too many messages (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const user = c.get("user");
@@ -1167,12 +1126,9 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/blocks/{artifactId}/press",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/blocks/{artifactId}/press",
+    {
       summary: "Press a live block's button away from the block (a notification's button)",
       description:
         "Runs the button as it shows now, as the person, through the same calls a tap in the block makes: its values, its draw, its message to the agent (docs/adr/doug-0021-lock-screen.md). `clientId` keeps a press that arrives twice from sending twice. A button with a server action (`act`) is refused here: it runs at `…/blocks/{artifactId}/acts/{act}`.",
@@ -1191,7 +1147,7 @@ export function artifactRoutes(deps: AppDeps) {
         ...errors,
         429: errorResponse("Too many presses (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const user = c.get("user");
@@ -1213,16 +1169,13 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/blocks/{artifactId}/state",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/blocks/{artifactId}/state",
+    {
       summary: "What a live block shows, the same for everyone in its conversation (ADR 0113)",
       request: { params: ArtifactParams, query: z.object({ version: z.coerce.number().int().min(1) }) },
       responses: { 200: json(BlockState), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const { version } = c.req.valid("query");
@@ -1230,12 +1183,9 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/blocks/{artifactId}/state",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/blocks/{artifactId}/state",
+    {
       summary: "Set values in a live block, for everyone who sees it",
       description: "Merged into the block's state; everyone in the conversation gets `block.state`.",
       request: {
@@ -1248,7 +1198,7 @@ export function artifactRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(BlockState), ...errors, 429: errorResponse("Too many changes (`rate_limited`)") },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const user = c.get("user");
@@ -1258,12 +1208,9 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/blocks/{artifactId}/draw",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/blocks/{artifactId}/draw",
+    {
       summary: "Draw one of the options at random for a live block, once, the same for everyone",
       request: {
         params: ArtifactParams,
@@ -1279,7 +1226,7 @@ export function artifactRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(BlockState), ...errors, 429: errorResponse("Too many changes (`rate_limited`)") },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const user = c.get("user");
@@ -1289,12 +1236,9 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/blocks/{artifactId}/panorama",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/blocks/{artifactId}/panorama",
+    {
       summary: "Export a block's continuous carousel as numbered slides",
       description:
         "Cuts the `panorama` part's photo as the block shows it now (offset and slide count) into slides that join, saves them in the block's conversation named in order, and writes their ids into `<name>_files` for everyone.",
@@ -1307,7 +1251,7 @@ export function artifactRoutes(deps: AppDeps) {
         ...errors,
         429: errorResponse("Too many exports (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const user = c.get("user");
@@ -1321,63 +1265,51 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/polls/{artifactId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/polls/{artifactId}",
+    {
       summary: "A vote in a conversation: who marked what, and when it closes",
       request: { params: ArtifactParams },
       responses: { 200: json(Poll), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       return c.json(await getPoll(artifacts(), c.get("user").id, orgId, artifactId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/polls/{artifactId}/vote",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/polls/{artifactId}/vote",
+    {
       summary: "Mark options in a vote, replacing your last choice (empty takes it back)",
       request: {
         params: ArtifactParams,
         body: body(z.object({ options: z.array(z.number().int().min(0)).max(8) })),
       },
       responses: { 200: json(Poll), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       return c.json(await votePoll(artifacts(), c.get("user").id, orgId, artifactId, c.req.valid("json").options), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/choices/{artifactId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/choices/{artifactId}",
+    {
       summary: "A choice card in a conversation: its answer, once someone picked (ADR 0124)",
       request: { params: ArtifactParams },
       responses: { 200: json(Choices), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       return c.json(await getChoices(artifacts(), c.get("user").id, orgId, artifactId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/choices/{artifactId}/answer",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/choices/{artifactId}/answer",
+    {
       summary:
         "Answer a choice card: one option per question, or a written answer, sent to its agent as the person's own message",
       description:
@@ -1401,7 +1333,7 @@ export function artifactRoutes(deps: AppDeps) {
         ...errors,
         429: errorResponse("Too many messages (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const user = c.get("user");
@@ -1423,17 +1355,14 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/artifacts/{artifactId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/artifacts/{artifactId}",
+    {
       summary:
         "Delete a file (who created it, who asked the agent, the agent's owner, or an admin). Restorable for 30 days",
       request: { params: ArtifactParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       await deleteArtifact(artifacts(), c.get("user").id, orgId, artifactId);
@@ -1441,28 +1370,22 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/restore",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/artifacts/{artifactId}/restore",
+    {
       summary: "Restore a deleted file (within 30 days)",
       request: { params: ArtifactParams },
       responses: { 200: json(z.object({ id: z.uuid(), title: z.string() }).passthrough()), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       return c.json(await restoreArtifact(artifacts(), c.get("user").id, orgId, artifactId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/artifacts-trash",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/artifacts-trash",
+    {
       summary: "Lixeira: files deleted in the last 30 days that I may restore",
       request: { params: OrgParams },
       responses: {
@@ -1483,23 +1406,20 @@ export function artifactRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ files: await listDeletedArtifacts(db, c.get("user").id, orgId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/artifacts-trash/{artifactId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/artifacts-trash/{artifactId}",
+    {
       summary: "Delete a file in the trash for good, now (the same people who may restore it)",
       request: { params: ArtifactParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       await purgeArtifactNow(artifacts(), c.get("user").id, orgId, artifactId);
@@ -1509,12 +1429,9 @@ export function artifactRoutes(deps: AppDeps) {
 
   // ── Folders and drafts (docs/adr/doug-0036-drive-folders.md) ─────────────────────────────────────────────────
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/drive-folders",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/drive-folders",
+    {
       summary: "The Drive's folders, with how many files I see in each",
       request: { params: OrgParams },
       responses: {
@@ -1526,7 +1443,7 @@ export function artifactRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const actor = person(c.get("user").id);
@@ -1535,38 +1452,32 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/drive-folders",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/drive-folders",
+    {
       summary: "Make a folder (needs upload_files)",
       request: {
         params: OrgParams,
         body: body(z.object({ name: z.string().min(1).max(200), parentId: z.uuid().nullable().optional() })),
       },
       responses: { 201: json(DriveFolder.omit({ files: true }), "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await createFolder(artifacts(), person(c.get("user").id), orgId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/drive-folders/{folderId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/drive-folders/{folderId}",
+    {
       summary: "Rename a folder or move it under another (null: the top)",
       request: {
         params: FolderParams,
         body: body(z.object({ name: z.string().min(1).max(200).optional(), parentId: z.uuid().nullable().optional() })),
       },
       responses: { 200: json(DriveFolder.omit({ files: true })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, folderId } = c.req.valid("param");
       return c.json(
@@ -1576,12 +1487,9 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/drive-folders/{folderId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/drive-folders/{folderId}",
+    {
       summary: "Remove a folder; what is in it goes up to its parent (no file is deleted)",
       request: { params: FolderParams },
       responses: {
@@ -1590,26 +1498,23 @@ export function artifactRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, folderId } = c.req.valid("param");
       return c.json(await deleteFolder(artifacts(), person(c.get("user").id), orgId, folderId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/drive/file",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/drive/file",
+    {
       summary: "File files in a folder (null: the top of the Drive); who sees them doesn't change",
       request: {
         params: OrgParams,
         body: body(z.object({ ids: z.array(z.uuid()).min(1).max(FILE_BATCH_MAX), folderId: z.uuid().nullable() })),
       },
       responses: { 200: json(z.object({ artifacts: z.array(Artifact) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -1619,16 +1524,13 @@ export function artifactRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/draft",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/artifacts/{artifactId}/draft",
+    {
       summary: "Keep a draft: it no longer goes to the trash on its own",
       request: { params: ArtifactParams },
       responses: { 200: json(Artifact), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const userId = c.get("user").id;

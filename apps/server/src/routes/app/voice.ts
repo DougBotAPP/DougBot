@@ -30,6 +30,7 @@ import {
   OrgParams,
   requireSession,
   security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Chat"];
@@ -75,6 +76,7 @@ function audioResponse(c: Context, audio: Uint8Array, contentType: string) {
 export function voiceRoutes(deps: AppDeps) {
   const { adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   app.use(
     "/organizations/:orgId/channels/:channelId/voice",
@@ -96,12 +98,9 @@ export function voiceRoutes(deps: AppDeps) {
     return v;
   };
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/voice",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/voice",
+    {
       summary: "Send a voice message: the recording is kept and its message follows",
       description:
         "Answers once the recording is stored. The message comes over the socket with `clientId`; `voice.dropped` " +
@@ -164,7 +163,7 @@ export function voiceRoutes(deps: AppDeps) {
         413: errorResponse("The recording is too large (`voice.too_large`)"),
         429: errorResponse("Too many (`voice_limit`, `rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const form = c.req.valid("form");
@@ -235,12 +234,9 @@ export function voiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/voice/dictate",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/voice/dictate",
+    {
       summary: "Dictate: the words of a recording, back as text for the field",
       description:
         "Nothing is stored or posted: the app puts the words in its field, to read and send as text. Counts toward " +
@@ -272,7 +268,7 @@ export function voiceRoutes(deps: AppDeps) {
         429: errorResponse("Too many (`voice_limit`, `rate_limited`)"),
         503: errorResponse("No engine could make out the words now (`voice.no_engine`)"),
       },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const form = c.req.valid("form");
@@ -302,16 +298,13 @@ export function voiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/voice/allowed",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/voice/allowed",
+    {
       summary: "Whether this person may start recording now",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ allowed: z.boolean() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -324,12 +317,9 @@ export function voiceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/voice/{clipId}/audio",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/voice/{clipId}/audio",
+    {
       summary: "A voice message's recording, for who can read its channel",
       request: { params: ClipParams },
       responses: {
@@ -340,7 +330,7 @@ export function voiceRoutes(deps: AppDeps) {
         416: { description: "Range not satisfiable" },
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, clipId } = c.req.valid("param");
       const audio = await voiceClipAudio(voice(), c.get("user").id, orgId, clipId);

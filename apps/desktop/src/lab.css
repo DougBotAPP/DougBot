@@ -125,7 +125,6 @@ body {
   padding: 6px 8px 8px 6px;
 }
 .dk-ph__text b,
-.dk-pnav__whotext b,
 .dk-ohead,
 .dk-job__text b,
 .dk-banner__head b,
@@ -137,8 +136,7 @@ body {
   font-size: 15px;
   line-height: 22px;
 }
-.dk-ph__text small,
-.dk-pnav__whotext small {
+.dk-ph__text small {
   color: var(--muted);
 }
 
@@ -290,10 +288,6 @@ body {
   line-height: 22px;
   letter-spacing: 0;
   color: var(--ink);
-}
-.dk-pnav__who {
-  gap: 10px;
-  padding: 0 6px 12px 2px;
 }
 .dk-pnav button {
   height: 36px;

@@ -1,8 +1,8 @@
 import type { Brain, BrainEvent, BrainIO, BrainTool, BrainTurn } from "../brains/types";
+import { cutMarked } from "../format";
 import { isSetGoal } from "../run-goal";
-import { isFinishStage } from "../run-stages";
 import { isSayNow } from "../say-now";
-import { bareName, closestTool } from "../tools/directory";
+import { bareName, closestTool, namedTool, toolNameHints } from "../tools/directory";
 import { labelWords, toolWords, waysToSay } from "../tools/tool-words";
 import { AWAIT_EVENT, delegationTools, SEND_MESSAGE, sendMessageCall } from "./delegation";
 import { instructionsTool } from "./instructions";
@@ -38,8 +38,7 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "create_skill",
   "create_artifact",
   "import_file",
-  "analyze_reference_video",
-  "check_video_edit",
+  // Video QA (including the timeline schema) is discoverable by name in the capability guidance.
   "read_artifact",
   "create_issue",
   "update_issue",
@@ -58,6 +57,9 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   // Delivery, up front as in the lab (doug-0068 addendum 2026-12-01): a file the CLI made in its folder reaches the
   // person only through `upload_file`; behind `tool_call`, a model pasted the code and named a path nobody can open.
   "upload_file",
+  // Listed here, not marked up front: Claude Code names it and reads its schema when a long job reaches a stage
+  // (doug-0068 addendum 2026-12-24).
+  "finish_stage",
   // Research & visual inspection tools directly available so visual/editorial briefs never stall behind discovery.
   "image_search",
   // Leads and contacts (docs/adr/doug-0199-people-search.md): behind `tool_call`, the model scraped the web by hand.
@@ -73,6 +75,7 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "person_browser_task",
   "person_browser_read",
   "person_browser_devtools",
+  "person_browser_listen",
   "person_browser_do",
   "person_browser_hand_over",
   "person_browser_open_sessions",
@@ -98,12 +101,10 @@ const SEARCH_MAX = 10;
 const SEARCH_DEFAULT = 8;
 /** The best matches also carry their schema, so the next call needs no `tool_describe`. */
 const SCHEMA_WITH_BEST = 2;
-/** Most groups the search tool's description names; the rest are counted together. */
-const CATALOG_GROUPS_MAX = 40;
 
 /**
  * The group each tool of a run is listed under (`toolGroupLabel`: its connector, else its scope's group), kept beside
- * the tool where the bridge builds the run's list: the search tool's description counts the catalog by group.
+ * the tool where the bridge builds the run's list: a search for a group's name finds its tools.
  */
 const toolGroups = new WeakMap<BrainTool, string>();
 export const withToolGroup = (tool: BrainTool, group: string): BrainTool => {
@@ -144,37 +145,21 @@ const isDirect = (t: BrainTool, answering: boolean) =>
 
 /**
  * Whether a CLI session's bridge lists the tool by its name alone (`isDirect` without the per-run `upFront`, plus the
- * three the bridge always puts up front: `say_now`, `set_goal`, `finish_stage`): its CLI shows it with its own description.
+ * two the bridge always puts up front: `say_now`, `set_goal`): its CLI shows it with its own description.
  */
 export const listedByName = (name: string) =>
-  DIRECT_TOOLS.has(name) || MAIL_DIRECT.test(name) || isSayNow(name) || isSetGoal(name) || isFinishStage(name);
+  DIRECT_TOOLS.has(name) || MAIL_DIRECT.test(name) || isSayNow(name) || isSetGoal(name);
 
 /**
- * What the run may call through `tool_call`, in the search tool's description: how many tools, by group (doug-0068
- * addendum 2026-12-05). The names are in "# What you can do" and found by the search; listing them here too cost up
- * to 14k characters of every session's tool list.
+ * The three discovery tools, the same words in every run. The search's counted the catalog by group until 2026-12-24:
+ * the tools come before everything a provider caches, and a connected app whose listing had not come changed the count
+ * and lost all of it. "# What you can do" names the groups and the apps.
  */
-function catalogLine(all: readonly BrainTool[], deferred: boolean, answering: boolean): string {
-  const behind = all.filter((t) => !isDirect(t, answering));
-  const more = deferred ? "Search by app name to check connected apps on demand." : "";
-  if (behind.length === 0) return more || "No other tools in this run.";
-  const counts = new Map<string, number>();
-  for (const t of behind) {
-    const group = toolGroups.get(t) ?? "Other";
-    counts.set(group, (counts.get(group) ?? 0) + 1);
-  }
-  const groups = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const shown = groups.slice(0, CATALOG_GROUPS_MAX).map(([g, n]) => `${g} ${n}`);
-  const rest = groups.slice(CATALOG_GROUPS_MAX).reduce((n, [, c]) => n + c, 0);
-  return `Catalog: ${behind.length} tools (${shown.join(", ")}${rest > 0 ? `, other ${rest}` : ""}).${more ? ` ${more}` : ""}`;
-}
-
-/** The three discovery tools, the search's description naming the run's catalog. */
-export function discoveryTools(all: readonly BrainTool[], deferred = false, answering = false): BrainTool[] {
+export function discoveryTools(): BrainTool[] {
   return [
     {
       name: CATALOG_SEARCH,
-      description: `Search by keyword or app. Returns ${SEARCH_DEFAULT} matches (max ${SEARCH_MAX}) with descriptions and top schemas. Call with tool_call. ${catalogLine(all, deferred, answering)}`,
+      description: `Search by keyword or app. Returns ${SEARCH_DEFAULT} matches (max ${SEARCH_MAX}) with descriptions and top schemas. Call with tool_call. Reaches everything "# What you can do" names, connected apps included.`,
       inputSchema: {
         type: "object",
         properties: {
@@ -213,11 +198,11 @@ export const bridgeExtras = (all: readonly BrainTool[]) => [...delegationTools(a
 /** What a CLI session's bridge lists: the direct tools the run has, then the discovery tools. */
 export function catalogList(all: readonly BrainTool[], deferred = false, answering = false): BrainTool[] {
   const direct = all.filter((t) => isDirect(t, answering));
-  if (answering) return [...direct, ...discoveryTools(all, deferred, true)];
+  if (answering) return [...direct, ...discoveryTools()];
   const delegation = bridgeExtras(all);
   return direct.length === all.length && !deferred
     ? [...all, ...delegation]
-    : [...direct, ...delegation, ...discoveryTools(all, deferred, answering)];
+    : [...direct, ...delegation, ...discoveryTools()];
 }
 
 /** What a word in a tool's name and in its description weighs. */
@@ -229,14 +214,27 @@ export function searchTools(
   all: readonly BrainTool[],
   input: { queries?: unknown; query?: unknown; limit?: unknown },
 ): Record<string, unknown>[] {
-  const queries = catalogQueriesOf(input);
+  const queries = catalogQueriesOf(input).filter((q) => q.trim() !== "");
   const limit =
     typeof input.limit === "number" && Number.isInteger(input.limit)
       ? Math.min(Math.max(input.limit, 1), SEARCH_MAX)
       : SEARCH_DEFAULT;
-  const said = new Set(queries.flatMap(toolWords));
+  const match = (t: BrainTool, i: number) => ({
+    name: t.name,
+    description: firstSentence(t.description),
+    ...(i < SCHEMA_WITH_BEST ? { inputSchema: t.inputSchema } : {}),
+  });
+  // A batch of qualified names is a sequence of lookups. Keep the requested order for the schema slots.
+  // If even one is missing, keep the full search so a spelling suggestion can still surface.
+  const lookups = queries.map((query) => namedTool(all, query));
+  if (lookups.length && lookups.every((t): t is BrainTool => !!t && !DISCOVERY_TOOLS.has(t.name)))
+    return [...new Set(lookups)].slice(0, limit).map(match);
+  const terms = queries.map(toolWords);
+  const said = new Set(terms.flat());
   const named = new Set(queries.flatMap(labelWords));
   const exact = new Set(queries.map(bareName));
+  const hint = toolNameHints(all);
+  const phrases = new Set(queries.map((q, i) => hint(q, new Set(terms[i]).size)));
   const behind = all
     .filter((t) => !DISCOVERY_TOOLS.has(t.name))
     .map((t) => ({
@@ -258,23 +256,19 @@ export function searchTools(
   });
   const scored = behind
     .map(({ t, name, text, group }) => {
-      let score = exact.has(t.name) ? 100 : 0;
+      let score = 0;
       // "Asana projects": Asana's before another app's.
       if (group.length > 0 && group.every((w) => named.has(w))) score += IN_NAME;
       for (const { ways, worth } of asked)
         score +=
           worth *
           Math.max(...ways.map(({ w, share }) => ((name.has(w) ? IN_NAME : 0) + (text.has(w) ? IN_TEXT : 0)) * share));
-      return { t, score };
+      return { t, score, priority: exact.has(t.name) ? 2 : phrases.has(t) ? 1 : 0 };
     })
-    .filter((s) => s.score > 0)
-    .sort((a, b) => b.score - a.score || a.t.name.localeCompare(b.t.name))
+    .filter((s) => s.priority || s.score > 0)
+    .sort((a, b) => b.priority - a.priority || b.score - a.score || a.t.name.localeCompare(b.t.name))
     .slice(0, limit);
-  return scored.map(({ t }, i) => ({
-    name: t.name,
-    description: firstSentence(t.description),
-    ...(i < SCHEMA_WITH_BEST ? { inputSchema: t.inputSchema } : {}),
-  }));
+  return scored.map(({ t }, i) => match(t, i));
 }
 
 /** Most names a search by an app's name lists, all its apps together. */
@@ -282,19 +276,24 @@ const ALL_NAMES_MAX = 200;
 
 /** Every tool's name of the groups a query names and nothing else ("Slack"), for the apps the best few don't cover. */
 function wholeGroups(all: readonly BrainTool[], input: { queries?: unknown; query?: unknown }) {
-  const out: Record<string, string[]> = {};
+  const out: Record<string, string[]> = Object.create(null);
   let room = ALL_NAMES_MAX;
-  const behind = all.filter((t) => !DISCOVERY_TOOLS.has(t.name));
+  const groups = new Map<string, string[]>();
+  for (const t of all) {
+    const group = toolGroups.get(t);
+    if (!group || DISCOVERY_TOOLS.has(t.name)) continue;
+    const names = groups.get(group);
+    if (names) names.push(t.name);
+    else groups.set(group, [t.name]);
+  }
   for (const query of catalogQueriesOf(input)) {
     const asked = labelWords(query);
     if (asked.length === 0) continue;
-    for (const t of behind) {
-      const group = toolGroups.get(t);
-      if (!group || Object.hasOwn(out, group)) continue;
+    for (const [group, names] of groups) {
+      if (room <= 0) return out;
+      if (names.length <= SEARCH_DEFAULT || Object.hasOwn(out, group)) continue;
       const label = new Set(labelWords(group));
       if (!asked.every((w) => label.has(w))) continue;
-      const names = behind.filter((b) => toolGroups.get(b) === group).map((b) => b.name);
-      if (names.length <= SEARCH_DEFAULT || room <= 0) continue;
       out[group] = names.slice(0, room);
       room -= names.length;
     }
@@ -311,7 +310,18 @@ export function searchAnswer(
   input: { queries?: unknown; query?: unknown; limit?: unknown },
   notes: readonly string[] = [],
 ): unknown {
+  // These results stay in the CLI transcript. Always give the best schema and explicit lookups;
+  // for a large incidental runner-up keep the name and say how to get its full definition.
   const found = searchTools(all, input);
+  const second = found[1];
+  if (
+    second?.inputSchema &&
+    JSON.stringify(second.inputSchema).length > 2_000 &&
+    !catalogQueriesOf(input).some((q) => bareName(q) === second.name)
+  ) {
+    delete second.inputSchema;
+    second.schemaHint = "Use tool_describe by name for the full input schema.";
+  }
   const groups = wholeGroups(all, input);
   const note = notes.filter(Boolean).join("\n\n");
   if (found.length > 0 && !note && Object.keys(groups).length === 0) return found;
@@ -336,7 +346,7 @@ export const catalogNamesOf = (input: { names?: unknown; name?: unknown }): stri
 
 const firstSentence = (text: string) => {
   const cut = text.split(/(?<=\.)\s/)[0] ?? text;
-  return cut.length > 240 ? `${cut.slice(0, 239)}…` : cut;
+  return cutMarked(cut, 240);
 };
 
 /**
@@ -364,21 +374,20 @@ const ARGS_KEYS = ["arguments", "args", "input", "parameters"];
 
 /** A `tool_call`'s arguments: an object, its JSON as text, or the fields written beside the name; null when broken. */
 function callArguments(input: Record<string, unknown>, nameKey: string): Record<string, unknown> | null {
+  const withReason = (args: Record<string, unknown>) =>
+    typeof input.why === "string" && !("why" in args) ? { ...args, why: input.why } : args;
   const given = input.arguments;
   if (typeof given === "string" && given.trim()) {
     try {
       const read = JSON.parse(given) as unknown;
-      return isArgs(read) ? read : null;
+      return isArgs(read) ? withReason(read) : null;
     } catch {
       return null;
     }
   }
   const key = ARGS_KEYS.find((k) => isArgs(input[k]));
   // The reason an action that asks a person needs, written beside the arguments instead of in them.
-  if (key) {
-    const args = input[key] as Record<string, unknown>;
-    return typeof input.why === "string" && !("why" in args) ? { ...args, why: input.why } : args;
-  }
+  if (key) return withReason(input[key] as Record<string, unknown>);
   if (given !== undefined && given !== null && given !== "") return null;
   const { [nameKey]: _name, arguments: _given, ...beside } = input;
   return beside;

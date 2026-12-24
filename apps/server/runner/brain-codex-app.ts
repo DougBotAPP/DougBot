@@ -38,6 +38,7 @@ import { killTree } from "./exec";
 import { envValue } from "./executors";
 import {
   CODEX_MCP_ENV,
+  CODEX_MCP_SERVER,
   codexWritableRoots,
   type IpcReply,
   ipcCall,
@@ -845,6 +846,42 @@ export async function decideApproval(
   return "accept";
 }
 
+/**
+ * A tool of an MCP server the computer's own Codex has that wanted a person's yes, and nobody was asked: Codex sends
+ * an elicitation no screen of ours shows, and once it is refused it tells the model "user rejected MCP tool call". The
+ * model hears what happened instead, as Claude Code's does. Null: any other request.
+ */
+export function unaskedElicitation(method: string, params: Record<string, unknown>): string | null {
+  if (method !== "mcpServer/elicitation/request") return null;
+  const meta = isObj(params._meta) ? params._meta : {};
+  return meta.codex_approval_kind === "mcp_tool_call"
+    ? unaskedToolNote(str(params.serverName), str(meta.tool_name))
+    : unaskedFormNote(str(params.serverName));
+}
+
+/** The same with nothing asked at all: under `never` Codex fails the call itself, with this error. */
+export function unaskedToolCall(item: Record<string, unknown>): string | null {
+  if (item.type !== "mcpToolCall" || item.status !== "failed" || item.server === CODEX_MCP_SERVER) return null;
+  const message = isObj(item.error) ? str(item.error.message) : "";
+  return /requires approval, but approval policy is never/i.test(message)
+    ? unaskedToolNote(str(item.server), str(item.tool))
+    : null;
+}
+
+/** A server's or a tool's name inside our words: what a name is made of, and no longer than one. */
+const nameIn = (name: string) => name.replace(/[^\w.:/-]+/g, "_").slice(0, 64);
+
+const unaskedToolNote = (server: string, tool: string) =>
+  `The call to ${nameIn(tool) || "a tool"} of the MCP server ${nameIn(server) || "on this computer"} did not run. ` +
+  "Nobody rejected it and nobody was asked: Codex wanted a confirmation this computer can't show. Don't say a person " +
+  "refused it, and don't try it again this turn. Say what you wanted to run and why it didn't. The person can connect " +
+  "that server to DougBot as a connector, which asks for approval in the chat, or allow its tools in Codex's settings " +
+  "on this computer (default_tools_approval_mode). That choice is theirs: never change those settings yourself.";
+
+const unaskedFormNote = (server: string) =>
+  `The MCP server ${nameIn(server) || "on this computer"} wanted a person to fill in a form, and nobody was shown it: ` +
+  "nobody rejected anything. Ask the person for it in the conversation yourself.";
+
 // ── The processes ────────────────────────────────────────────────────────────
 
 /** A message for the turn in progress (`brain.steer`). */
@@ -1586,6 +1623,19 @@ export class CodexAppServers implements CodexAppRunner {
         },
       };
 
+      /** What the model was told already this turn: one server's tool tried twice is said once. */
+      const told = new Set<string>();
+      /** Tells the running turn something of ours; read at its next model request. Refused or late, it is only logged. */
+      const tell = async (note: string) => {
+        if (told.has(note)) return;
+        told.add(note);
+        this.log(`codex wanted a confirmation nobody was shown: ${redact(note).slice(0, 160)}`);
+        if (!turnId || compacting || restart) return;
+        await client
+          .request("turn/steer", { threadId, expectedTurnId: turnId, input: [text(note)] }, STEER_RPC_MS)
+          .catch((err) => this.log(`codex wasn't told: ${err instanceof Error ? err.message : String(err)}`));
+      };
+
       const completed = (turn: Turn) => {
         if (turnId && turn.id !== turnId) return;
         flush();
@@ -1667,6 +1717,8 @@ export class CodexAppServers implements CodexAppRunner {
               }
               return;
             }
+            const unasked = unaskedToolCall(item);
+            if (unasked) void tell(unasked);
             const out = mapper.completed(item);
             if (out.text) addText(out.text);
             for (const e of out.events) emit(e);
@@ -1740,7 +1792,11 @@ export class CodexAppServers implements CodexAppRunner {
         if (settled) return null;
         if (typeof params.threadId === "string" && params.threadId !== threadId) return null;
         const calls = approvalCalls(method, params, items.get(str(params.itemId)), input.cwd);
-        if (calls === null) return null;
+        if (calls === null) {
+          const note = unaskedElicitation(method, params);
+          // Told before the refusal goes, so the model reads it right after the call's "user rejected".
+          return note ? tell(note).then(() => serverRequestAnswer(method)) : null;
+        }
         // Windows asks nothing (`never`); one asked all the same is a PowerShell line the command policy can't read.
         if (windows) {
           this.log(`codex approval declined on Windows: ${redact(JSON.stringify(calls)).slice(0, 300)}`);

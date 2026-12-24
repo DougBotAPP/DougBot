@@ -6,7 +6,7 @@ import type { DocsPictures } from "./native/google/docs";
 import { NativeError, type NativeFile } from "./native/types";
 
 /**
- * A Drive picture on its way into a Google Doc (docs/adr/doug-0219-google-docs-edits.md). Google takes no bytes: it
+ * A Drive picture on its way into a Google Doc (docs/adr/doug-0233-google-docs-edits.md). Google takes no bytes: it
  * fetches the picture once from an address, keeps its own copy, and never asks for it again. So the address only has
  * to live for minutes, and is never the file made public:
  *

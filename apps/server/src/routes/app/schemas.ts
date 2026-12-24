@@ -261,6 +261,10 @@ export const Organization = z
       description:
         "In `GET /me`: the sidebar's tools an admin took out of this workspace for everyone (`PATCH …/settings` `hiddenTools`).",
     }),
+    projectManagement: z.boolean().optional().openapi({
+      description:
+        "In `GET /me`: the workspace has Gestão de projetos turned on (`PATCH …/settings` `projectManagement`). Off, `portal` is false too and the apps leave Gestão out.",
+    }),
     portal: z.boolean().optional().openapi({
       description:
         "In `GET /me`: the workspace has Gestão and an approval portal of its own (docs/adr/doug-0214-every-workspace-has-gestao.md). Where it has none every `…/portal` route answers 404 `portal.off`.",

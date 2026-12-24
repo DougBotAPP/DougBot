@@ -81,15 +81,6 @@ html:not([data-pointer]) .dc-chip:focus-visible {
   justify-content: space-between;
   gap: 12px;
 }
-.dc-section__more {
-  margin: 22px 6px 10px;
-  color: var(--vd-ink-2);
-  font-size: 12.5px;
-  text-decoration: none;
-}
-.dc-section__more:hover {
-  color: var(--vd-ink);
-}
 .dc-grid {
   display: grid;
   /* Two across while each keeps room for its words beside its button, by the page's own width (a tablet's beside the
@@ -401,7 +392,7 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   .dc:is(.page, .dc--part) .dc-head {
     margin-bottom: 5px;
   }
-  .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act):has(.ac-btn__label) > svg {
+  .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act) > svg:is(.ac-btn__label ~ *, :has(~ .ac-btn__label)) {
     display: none;
   }
 }
@@ -422,7 +413,10 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   .dc:is(.page, .dc--part) .dc-row__meta {
     font-size: 12px;
   }
-  .dc:is(.page, .dc--part) .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act):has(.ac-btn__label) > svg {
+  .dc:is(.page, .dc--part)
+    .dc-row
+    :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act)
+    > svg:is(.ac-btn__label ~ *, :has(~ .ac-btn__label)) {
     display: none;
   }
 }

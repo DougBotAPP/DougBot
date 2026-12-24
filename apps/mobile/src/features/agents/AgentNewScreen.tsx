@@ -45,10 +45,6 @@ const INITIAL_LOOK: FullLook = {
   shape: "squircle",
 };
 
-/** Opens the native screen to create a new agent, optionally starting in `channel`. */
-export const openAgentNew = (channel?: string) =>
-  router.push(channel ? { pathname: "/agent-new", params: { channel } } : "/agent-new");
-
 /**
  * Native agent creation screen: live avatar preview with look pickers, name, auto-derived @handle,
  * role, and instructions. Creates via `api.agents.create` and opens the new agent's profile.

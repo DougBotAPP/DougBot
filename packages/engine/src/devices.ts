@@ -17,6 +17,7 @@ import {
   STREAM_LIMITS,
 } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gt, inArray, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { AUDIENCE_MODES, type AudienceMode } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -141,18 +142,7 @@ export interface ComputerDevice {
 }
 
 /** A computer that ran a connect link and waits for the link's maker (`machine_device_codes` with `link_id`). */
-export interface JoinRequest {
-  id: string;
-  linkId: string;
-  name: string;
-  hostname: string;
-  os: string;
-  arch: string;
-  ip: string;
-  location: string | null;
-  createdAt: string;
-  expiresAt: string;
-}
+export type JoinRequest = AppApi.DeviceJoinRequest;
 
 /** The rule a device's fields spell, an `everyone`/`owner` one without lists. */
 export const deviceAudienceOf = (d: {

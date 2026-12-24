@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { countQueries, eq, schema, sql } from "@dougbot/db";
 import {
   ACCESS_COLUMNS,
+  ACTIVITY_PER_WORKSPACE,
   addChannelMember,
   addRunStep,
   cancelRun,
@@ -11,6 +12,7 @@ import {
   createRoutine,
   drainOutbox,
   ForbiddenError,
+  getDougCentralActivity,
   insertMessage,
   listMessages,
   type Membership,
@@ -71,6 +73,53 @@ describe("work agents asked of each other (ADR 0128)", () => {
     await f.db.update(schema.agentRuns).set({ status: "running" });
     return { infra, asker, helper };
   }
+
+  test("139f7cdef5 f867586e4c: Doug Central projects exactly the visible work, without private questions or costs", async () => {
+    f = await setup();
+    const { infra, helper } = await delegated();
+    const admin = await addMember(f.db, f.org.id, "admin", "walt");
+    const member = await addMember(f.db, f.org.id, "member", "bia");
+    await addRunStep(f.db, helper, "tool_call", { name: "web_fetch", detail: "private arguments" });
+    const now = new Date();
+    for (const status of [
+      "queued",
+      "running",
+      "waiting_approval",
+      "waiting_input",
+      "done",
+      "failed",
+      "canceled",
+    ] as const) {
+      const finishedAt = ["done", "failed", "canceled"].includes(status) ? now : null;
+      await f.db.update(schema.agentRuns).set({ status, finishedAt }).where(eq(schema.agentRuns.id, helper.id));
+      for (const { id } of [f.owner, admin, member]) {
+        const view = await taskManager(f.db, id, f.org.id, { now });
+        const { result, queries } = await countQueries(() => getDougCentralActivity({ db: f.db, now: () => now }, id));
+        const [w] = result.workspaces;
+        expect(w?.state).toBe("ok");
+        expect(w?.hidden).toBe(view.hidden.total);
+        const project = (t: (typeof view.tasks)[number] | (typeof view.ended)[number]) => ({
+          runId: t.runId,
+          orgId: f.org.id,
+          agent: { id: t.agentId, name: t.agentId === infra.id ? infra.name : f.agent.name },
+          label: t.label,
+          status: t.status,
+          routine: t.routine?.name ?? null,
+          background: t.background,
+          betweenAgents: t.betweenAgents,
+          channelId: t.channelId,
+          threadId: t.threadId,
+          at: "finishedAt" in t ? t.finishedAt : (t.startedAt ?? t.createdAt),
+          tool: "now" in t ? (t.now?.tool ?? null) : null,
+        });
+        expect(w?.inProgress).toEqual(view.tasks.map(project));
+        expect(w?.done).toEqual(view.ended.map(project));
+        expect(JSON.stringify(w)).not.toContain("Vê o log de ontem");
+        expect(JSON.stringify(w)).not.toContain("private arguments");
+        expect(queries).toBeLessThanOrEqual(5);
+      }
+    }
+  });
 
   test("admins and the agent's owner see it, with who asked and what started it; others only count it", async () => {
     f = await setup();
@@ -581,7 +630,7 @@ describe("the task manager", () => {
     });
   });
 
-  test("a task stopped to read a message its person sent is no ended task: it goes on in the next run", async () => {
+  test("b06527c584: a task stopped to read a message its person sent is no ended task", async () => {
     f = await setup();
     await ask("@dev compara os preços dos concorrentes");
     const [run] = await runs();
@@ -590,6 +639,8 @@ describe("the task manager", () => {
     await cancelRun(deps(), f.owner.id, f.org.id, run.id, { sendMessageId: said.id });
     const view = await taskManager(f.db, f.owner.id, f.org.id);
     expect(view.ended.some((e) => e.runId === run.id)).toBe(false);
+    const activity = await getDougCentralActivity(deps(), f.owner.id);
+    expect(activity.workspaces[0]?.done.map((e) => e.runId)).toEqual(view.ended.map((e) => e.runId));
   });
 
   test("a member who isn't in the conversation doesn't see its task", async () => {
@@ -613,6 +664,10 @@ describe("the task manager", () => {
     const view = await taskManager(f.db, f.owner.id, f.org.id, { doneToday: true });
     expect(view.ended).toHaveLength(50);
     expect(view.doneToday).toBe(51);
+    const activity = await getDougCentralActivity(deps(), f.owner.id);
+    expect(activity.workspaces[0]?.done.map((t) => t.runId)).toEqual(
+      view.ended.slice(0, ACTIVITY_PER_WORKSPACE).map((t) => t.runId),
+    );
     const outsider = await addMember(f.db, f.org.id, "member", "caio");
     expect((await taskManager(f.db, outsider.id, f.org.id, { doneToday: true })).doneToday).toBe(0);
   });

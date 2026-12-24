@@ -14,7 +14,7 @@ import { actionsOf, type DocModel, goingTogether, readDocument } from "./native/
 
 /**
  * "Alterações": what was asked on a Google Doc in one conversation and what the agents did, action by action
- * (docs/adr/doug-0219-google-docs-edits.md, decision 13). Every edit kept of that document there, however old, with
+ * (docs/adr/doug-0233-google-docs-edits.md, decision 13). Every edit kept of that document there, however old, with
  * the ones that wait and the ones that wrote nothing. Only of the conversation it stands beside, and only what the
  * person sees among its approvals: an edit asked in a private conversation never shows in a group. An action goes back
  * alone ("Retirar"), the others and everybody's words staying, by who could approve its edit.

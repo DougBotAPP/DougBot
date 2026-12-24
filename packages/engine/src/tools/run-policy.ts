@@ -1,6 +1,7 @@
 import { and, type Executor, eq, schema } from "@dougbot/db";
 import { decidesAgentApprovals } from "../approval-rules";
 import { fedByRoutine, fromApp, type RunAuthority } from "../authority";
+import { batchById } from "../batch-by-id";
 import { directoryRole } from "./directory";
 import type { JsonSchema } from "./json-schema";
 import type { ToolDefinition } from "./types";
@@ -33,6 +34,8 @@ import type { ToolDefinition } from "./types";
  *   tools hold it to its creator's rooms and agents (ADR 0053 §2, amended 2026-10-31). It may end its own routine
  *   once its goal is met (`finish_routine`, and `delete_routine` of that routine alone, which the tool holds to:
  *   docs/adr/doug-0128-finite-routines-and-cooldown.md), never create or change one; a run its report woke may not.
+ *   A WhatsApp send (`isRoutineSend`) asks a person, at every level, unless they allowed it for that routine; so does
+ *   one from a run its reading feeds (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-12-23).
  * - `routine` redoing a widget (its brief's `widget`, ADR 0135 §5): it only reads (built-in reads, connected apps'
  *   reads, the web, the browser) and answers through `update_widget`; everything else is refused with why,
  *   `hand_off` included: a widget's refresh never posts. `update_widget` is no other run's. What it starts with in
@@ -41,7 +44,7 @@ import type { ToolDefinition } from "./types";
  * The agent's own approvals level (ADR 0173, amended 2026-11-12) moves every run. At `always` every call that changes
  * something answers `approve` (`asksAtAlways`): a connected app's write, an internal change, what speaks elsewhere, a
  * tool this table doesn't know, on a person's run, the agent's own, a routine's and one a routine's reading feeds.
- * At `never` nothing asks: this table still answers `approve` for a routine's write to a connected app, and the
+ * At `never` nothing asks but a routine's WhatsApp send: this table still answers `approve` for a routine's write to a connected app, and the
  * gateway lifts every card there (`unaskedAtNever`), so a refusal here is never lifted with it.
  * The right hand's own routines at `never` also reach a client's approval portal (new versions only, never a first
  * upload), scheduled posts and WhatsApp (`RIGHT_HAND_REACH`, ADR 9005 §7); a run a routine's reading feeds never does.
@@ -126,18 +129,23 @@ export function cliApprovalsLevel(level: ApprovalsLevel, cliSession: boolean, ac
   return level === "never" ? "risky" : level;
 }
 
-/** An agent's level, read fresh on every call: narrowing it asks at once. */
-export async function approvalsLevelOf(db: Executor, orgId: string, agentId: string): Promise<ApprovalsLevel> {
-  const [row] = await db
+const approvalSettings = batchById(async (db, orgId, agentId) => {
+  const [agent] = await db
     .select({
       level: schema.agents.approvalsLevel,
       cliSession: schema.agents.cliSession,
       cliAccess: schema.agents.cliAccess,
+      builtin: schema.agents.builtin,
+      ownerUserId: schema.agents.ownerUserId,
     })
     .from(schema.agents)
     .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId)));
-  if (!row) return DEFAULT_APPROVALS_LEVEL;
-  return cliApprovalsLevel(row.level, row.cliSession, row.cliAccess);
+  return agent && { ...agent, level: cliApprovalsLevel(agent.level, agent.cliSession, agent.cliAccess) };
+});
+
+/** An agent's level, read fresh on every call: narrowing it asks at once. */
+export async function approvalsLevelOf(db: Executor, orgId: string, agentId: string): Promise<ApprovalsLevel> {
+  return (await approvalSettings(db, orgId, agentId))?.level ?? DEFAULT_APPROVALS_LEVEL;
 }
 
 /**
@@ -152,18 +160,9 @@ export async function effectiveApprovalsLevel(
   input: { orgId: string; agentId: string; channelId: string },
   authority: RunAuthority | null,
 ): Promise<ApprovalsLevel> {
-  const [agent] = await db
-    .select({
-      level: schema.agents.approvalsLevel,
-      cliSession: schema.agents.cliSession,
-      cliAccess: schema.agents.cliAccess,
-      builtin: schema.agents.builtin,
-      ownerUserId: schema.agents.ownerUserId,
-    })
-    .from(schema.agents)
-    .where(and(eq(schema.agents.orgId, input.orgId), eq(schema.agents.id, input.agentId)));
+  const agent = await approvalSettings(db, input.orgId, input.agentId);
   if (!agent) return DEFAULT_APPROVALS_LEVEL;
-  const base = cliApprovalsLevel(agent.level, agent.cliSession, agent.cliAccess);
+  const base = agent.level;
   if (base !== "never" || agent.builtin !== "right_hand") return base;
   const [ch] = await db
     .select({ kind: schema.channels.kind })
@@ -260,6 +259,15 @@ const ROUTINE_REACH = new Set([
   "interrupt_agent",
   "retry_thread",
 ]);
+
+/**
+ * What speaks to someone outside for a routine: always on a person's yes, its own card ("Sempre nesta tarefa
+ * que se repete" keeps it for that routine), even where its creator decides or its agent never asks: a webhook or an email
+ * wrote what it read (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-12-23). An app's message still can't.
+ */
+const ROUTINE_SENDS: ReadonlySet<string> = new Set(["whatsapp_send", "whatsapp_send_poll"]);
+export const isRoutineSend = (tool: Pick<ToolDefinition, "name" | "connectionId">) =>
+  !tool.connectionId && ROUTINE_SENDS.has(tool.name);
 
 /** What a run an integration app's message started reads without asking (ADR 0252): the web holds nothing of ours. */
 const PUBLIC_READS = new Set(["web_search", "web_fetch", "image_search", "people_search"]);
@@ -601,6 +609,8 @@ export const REFUSALS = {
   widgetOnly:
     "This run keeps a widget up to date: it only reads (your tools' reads, the web, your browser) and answers with update_widget. Nothing else here: no posting, handing off, changing or asking anyone. If you can't get the data, call update_widget with `failed` and why.",
   widgetToolOnly: "update_widget belongs to a widget's update run; in a conversation, use create_widget instead.",
+  oneOffSend:
+    "This one-off task sends only the message a person approved for it: do it with run_approved_action and its id. For other words, say so in hand_off; the people decide.",
   routineStage: "Routines manage their own session cap and do not use finish_stage.",
 } as const;
 
@@ -681,6 +691,7 @@ export function toolPolicy(
       // Its own routine only: the tool refuses any other id.
       if (!fed && tool.name === "delete_routine") return asks ? APPROVE : ALLOW;
       if (!fed && rightHand && level === "never" && RIGHT_HAND_REACH.has(tool.name)) return ALLOW;
+      if (isRoutineSend(tool) && !fromApp(authority)) return APPROVE;
       return refuse(fed ? REFUSALS.fedElsewhere : REFUSALS.routineElsewhere);
     case "here":
       return fed ? ALLOW : refuse(ROUTINE_HERE_REFUSAL[tool.name] ?? REFUSALS.routineHere);

@@ -28,7 +28,6 @@ import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
 import { variantStyle } from "@/ui/Text";
 import { ownLinkHref } from "../links/app-links";
-import { Face } from "../shared/Face";
 import { useColors, useDirectory, useMyHandle } from "../shared/hooks";
 import { MONO } from "../shared/parts";
 import { SiteIcon } from "../shared/SiteIcon";
@@ -225,29 +224,6 @@ function MentionText({
     </RNText>
   );
 }
-
-/**
- * The face of who a mention names (an agent's still bot, a person's photo or initials) inside their chip, then a narrow
- * space before the name (the web's `.ac-mention__face`). A view inside a line of text sits on the baseline: lowered to
- * sit on the words' middle, as `AgentWho`'s. Hidden from screen readers, which read the name.
- */
-function _MentionFace({ who, size }: { who: { type: "agent" | "person"; id: string | null }; size: number }) {
-  return (
-    <>
-      <View
-        style={{ width: size, height: size, transform: [{ translateY: Math.round(size * 0.2) }] }}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <Face who={who} size={size} live={false} />
-      </View>
-      {NARROW}
-    </>
-  );
-}
-
-/** A narrow no-break space: the gap between an inline face and its name, as text. */
-const NARROW = "\u202F";
 
 type TableBlock = Extract<Block, { kind: "table" }>;
 

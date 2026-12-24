@@ -1,4 +1,5 @@
-import type { Channel, ThreadInfo } from "@dougbot/client";
+import type { Channel, DirectMessage, ThreadInfo } from "@dougbot/client";
+import { unreadOf } from "@dougbot/client/lib/dm-tabs";
 import { type PLACE_PATHS, type Place, placeOfPath } from "@dougbot/client/lib/places";
 import type { MobilePlaceGlyph, MobileTabItem } from "@dougbot/ui";
 import type { TFunction } from "i18next";
@@ -31,12 +32,12 @@ export const MOBILE_TABS: readonly {
 /** Channels and DMs with unread messages, leaving out muted channels and hidden agents (matches `apps/mobile`). */
 export function countUnreadConversations(input: {
   channels: readonly Pick<Channel, "isMember" | "unreadCount" | "muted">[];
-  dms: readonly { unread: number; with: { type: string; id: string } }[];
+  dms: readonly (Pick<DirectMessage, "unread" | "tabs"> & { with: { type: string; id: string } })[];
   hiddenAgents?: ReadonlySet<string>;
 }): number {
   const unreadChannels = input.channels.filter(looksUnread).length;
   const unreadDms = input.dms.filter(
-    (d) => d.unread > 0 && !(d.with.type === "agent" && input.hiddenAgents?.has(d.with.id)),
+    (d) => unreadOf(d) > 0 && !(d.with.type === "agent" && input.hiddenAgents?.has(d.with.id)),
   ).length;
   return unreadChannels + unreadDms;
 }
@@ -53,16 +54,19 @@ export function mobilePlaceOfPath(pathname: string, lab: boolean): Place | null 
   return placeOfPath(pathname);
 }
 
-/** Builds the four mobile tab bar items with labels, glyphs, routes, and badges matching `apps/mobile`. */
+/**
+ * Builds the four mobile tab bar items with labels, glyphs, routes, and badges matching `apps/mobile`; three where the
+ * workspace turned Gestão off (`portalOff`).
+ */
 export function mobileTabItems(
   t: TFunction,
   orgId: string,
   pathname: string,
   counts: Record<MobileTabId, number>,
-  options: { portalOn: boolean; lab: boolean },
+  options: { portalOn: boolean; lab: boolean; portalOff?: boolean },
 ): MobileTabItem[] {
   const active = mobilePlaceOfPath(pathname, options.lab);
-  return MOBILE_TABS.map((tab) => {
+  return MOBILE_TABS.filter((tab) => tab.id !== "portal" || !options.portalOff).map((tab) => {
     const href = tab.to.replace("$orgId", orgId);
     const rawCount = tab.id === "portal" && !options.portalOn ? 0 : Math.max(0, Math.floor(counts[tab.id] || 0));
     const badge = mobileTabBadge(rawCount);

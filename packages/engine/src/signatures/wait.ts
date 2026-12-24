@@ -9,6 +9,3 @@ const PREFIX = "signature:";
 export const signatureWaitId = (requestId: string) => `${PREFIX}${requestId}`;
 
 export const isSignatureWaitId = (id: string | null | undefined) => typeof id === "string" && id.startsWith(PREFIX);
-
-/** The request a wait id names, or null. */
-export const signatureOfWait = (id: string) => (isSignatureWaitId(id) ? id.slice(PREFIX.length) : null);

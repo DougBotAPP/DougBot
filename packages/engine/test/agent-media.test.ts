@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Gif, GifProvider } from "@dougbot/adapters";
-import { asc, eq, schema } from "@dougbot/db";
+import { asc, countQueries, eq, schema } from "@dougbot/db";
 import {
   addChannelMember,
   createAgent,
@@ -15,6 +15,8 @@ import {
   notifyMessage,
   openDm,
   postPersonMessage,
+  reopenSession,
+  startSession,
   withJudgeFallback,
 } from "../src";
 import {
@@ -22,10 +24,13 @@ import {
   AGENT_MEDIA_THRESHOLDS,
   type AgentMediaDeps,
   agentMediaQuestions,
+  MEDIA_LATE_MS,
   maybeSendAgentMedia,
   pickGifIndex,
   replyTextSkip,
 } from "../src/agent-media";
+import { caches, enableCaches } from "../src/cache";
+import { currentSessionFilters, holdInTabOf } from "../src/conversation-sessions";
 import { GIF_CATEGORIES, mediaOf } from "../src/media";
 import { type Fixture, setup } from "./fixtures";
 
@@ -151,6 +156,7 @@ async function handMade(
     from?: string;
     background?: boolean;
     status?: "done" | "running";
+    threadId?: string;
     triggerMeta?: Record<string, unknown>;
     createdAt?: Date;
   } = {},
@@ -158,6 +164,7 @@ async function handMade(
   const trigger = await insertMessage(f.db, {
     orgId: f.org.id,
     channelId: f.general.id,
+    threadId: options.threadId ?? null,
     author: options.from
       ? { type: "agent", agentId: options.from, runId: null, hop: 1, stretchId: null }
       : { type: "person", userId: f.owner.id },
@@ -170,7 +177,7 @@ async function handMade(
       orgId: f.org.id,
       agentId: f.agent.id,
       channelId: f.general.id,
-      threadRootId: trigger.id,
+      threadRootId: options.threadId ?? trigger.id,
       triggerMessageId: trigger.id,
       trigger: "mention",
       hop: trigger.hop + 1,
@@ -182,6 +189,7 @@ async function handMade(
   const reply = await insertMessage(f.db, {
     orgId: f.org.id,
     channelId: f.general.id,
+    threadId: options.threadId ?? null,
     author: { type: "agent", agentId: f.agent.id, runId: run.id, hop: run.hop },
     body,
     ...(options.createdAt ? { createdAt: options.createdAt } : {}),
@@ -468,6 +476,201 @@ describe("spacing and freshness", () => {
     const old = await handMade("Feito!", { createdAt: new Date(Date.now() - 3 * 60_000) });
     expect(await judgeReply(old.reply.id)).toEqual({ skipped: "late" });
     expect(await mediaMessages()).toEqual([]);
+  });
+});
+
+describe("a778d99b03 481e8bb10c 617f936bab: a reaction reads only its conversation", () => {
+  const reset = () => startSession(f.db, f.owner.id, f.org.id, f.general.id);
+  const person = (body: string, meta: Record<string, unknown>) =>
+    insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body,
+      meta,
+    });
+
+  for (const boundary of ["session", "panel"] as const) {
+    for (const notices of [0, 7]) {
+      test(`${boundary} messages and GIF habits stay out of both history reads with ${notices} notices`, async () => {
+        f = await setup();
+        const gifs = fakeGifs(1);
+        const panelSession = boundary === "panel";
+        const root = await person("Other conversation", { panelSession });
+        await byPerson("Other thread", root.id);
+        await person("", { panelSession, media: { kind: "gif", provider: "giphy", id: "party-1" } });
+        if (!panelSession) await reset();
+        await byPerson("Visible");
+        for (let i = 0; i < notices; i++) await person("Notice", { notice: "internal" });
+        const { trigger, reply } = await handMade(LIGHT);
+        expect(await judgeReply(reply.id, { gifs: gifs.provider })).toEqual({ skipped: "unfit" });
+        const [judgment] = mediaJudgments();
+        expect(judgment?.state.conversation).toEqual([
+          { from: "ana", kind: "person", text: "Visible" },
+          { from: "ana", kind: "person", text: trigger.body },
+        ]);
+        expect(judgment?.questions.gif).toBeUndefined();
+        expect(gifs.searches).toHaveLength(0);
+      });
+    }
+  }
+
+  test("a closed session cannot receive a new reaction even when its run finishes late", async () => {
+    f = await setup({ judge: jev({ fits: 0.99, mood: "wow" }) });
+    const old = await handMade(LIGHT, { status: "running" });
+    await reset();
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, old.run.id));
+    expect(await judgeReply(old.reply.id)).toEqual({ skipped: "newer" });
+    expect(mediaJudgments()).toHaveLength(0);
+    expect(await mediaMessages()).toHaveLength(0);
+  });
+
+  test("a new session while the judge answers cancels the reaction", async () => {
+    f = await setup();
+    const { reply } = await handMade(LIGHT);
+    const answers = createFakeJudge(jev({ fits: 0.99, mood: "wow" }));
+    const judge: Judge = {
+      name: "racing",
+      async ask(request) {
+        await reset();
+        return answers.ask(request);
+      },
+    };
+    expect(await judgeReply(reply.id, { judge })).toEqual({ skipped: "newer" });
+    expect(answers.calls).toHaveLength(1);
+    expect(await mediaMessages()).toHaveLength(0);
+  });
+
+  test("617f936bab: a reaction can expire while the judgment is in flight", async () => {
+    f = await setup();
+    const answers = createFakeJudge(jev({ fits: 0.99, mood: "wow" }));
+    for (const delay of [1, 200, 4000]) {
+      const { reply } = await handMade(LIGHT);
+      let at = reply.createdAt.getTime() + MEDIA_LATE_MS;
+      const judge: Judge = {
+        name: "racing",
+        async ask(request) {
+          at += delay;
+          return answers.ask(request);
+        },
+      };
+      expect(await judgeReply(reply.id, { now: () => new Date(at), judge })).toEqual({ skipped: "late" });
+      expect(await mediaMessages()).toHaveLength(0);
+    }
+    expect(answers.calls).toHaveLength(3);
+  });
+
+  test("a reopened session carries its own history and GIFs past other sessions and browser panels", async () => {
+    f = await setup();
+    await byPerson("First");
+    await personGif();
+    await reset();
+    await byPerson("Other");
+    await reopenSession(f.db, f.owner.id, f.org.id, f.general.id, null);
+    const { trigger, reply } = await handMade(LIGHT);
+    await person("Other panel", { panelSession: true });
+    expect(await judgeReply(reply.id, { gifs: fakeGifs(1).provider })).toEqual({ skipped: "unfit" });
+    const [judgment] = mediaJudgments();
+    expect(judgment?.state.conversation).toEqual([
+      { from: "ana", kind: "person", text: "First" },
+      { from: "ana", kind: "person", text: "", sent: "a GIF" },
+      { from: "ana", kind: "person", text: trigger.body },
+    ]);
+    expect(judgment?.questions.gif).toBeDefined();
+  });
+
+  test("af93fca761: only a busy run from the current session delays its reaction", async () => {
+    f = await setup();
+    await handMade(LIGHT, { status: "running" });
+    await reset();
+    const first = await handMade(LIGHT);
+    expect(await judgeReply(first.reply.id)).toEqual({ skipped: "unfit" });
+    await handMade(LIGHT, { status: "running" });
+    const next = await handMade(LIGHT);
+    expect(await judgeReply(next.reply.id)).toEqual({ skipped: "busy" });
+    expect(mediaJudgments()).toHaveLength(1);
+  });
+
+  test("a778d99b03: a stale session cache never sends a different conversation to the judge", async () => {
+    f = await setup();
+    const key = `${f.org.id}:${f.general.id}`;
+    const scope = () => currentSessionFilters(f.db, f.org.id, f.general.id);
+    enableCaches();
+    try {
+      for (const body of ["First", "Second", "Third"]) {
+        await byPerson(body);
+        await scope();
+        const previous = caches.sessions.get(key);
+        expect(previous).toBeDefined();
+        expect((await countQueries(scope)).queries).toBe(0);
+        await reset();
+        const { reply, trigger } = await handMade(LIGHT);
+        // Another worker has not received the invalidation yet.
+        caches.sessions.set(key, previous);
+        const calls = mediaJudgments().length;
+        expect(await judgeReply(reply.id)).toEqual({ skipped: "newer" });
+        expect(mediaJudgments()).toHaveLength(calls);
+        caches.sessions.delete(key);
+        expect(await judgeReply(reply.id)).toEqual({ skipped: "unfit" });
+        expect(mediaJudgments().at(-1)?.state.conversation).toEqual([
+          { from: "ana", kind: "person", text: trigger.body },
+        ]);
+      }
+    } finally {
+      enableCaches(false);
+    }
+  });
+
+  test("c8aeee16fb: delayed work assigned to the earlier tab invalidates the pending reaction", async () => {
+    f = await setup();
+    const previous = await handMade(LIGHT);
+    await reset();
+    const { reply, run } = await handMade(LIGHT);
+    const answers = createFakeJudge(jev({ fits: 0.99, mood: "wow" }));
+    const judge: Judge = {
+      name: "racing",
+      async ask(request) {
+        await f.db.transaction((tx) =>
+          holdInTabOf(tx, { orgId: f.org.id, channelId: f.general.id, anchor: previous.run, ids: [run.id] }),
+        );
+        return answers.ask(request);
+      },
+    };
+    expect(await judgeReply(reply.id, { judge })).toEqual({ skipped: "newer" });
+    expect(answers.calls).toHaveLength(1);
+    expect(await mediaMessages()).toHaveLength(0);
+  });
+
+  test("617f936bab: simultaneous threads keep their roots across a reset and share the agent cooldown", async () => {
+    f = await setup();
+    const roots = [await byPerson("First"), await byPerson("Second")];
+    const replies = [];
+    for (const root of roots) replies.push(await handMade(LIGHT, { threadId: root.id }));
+    await reset();
+    const answers = createFakeJudge(jev({ fits: 0.99, mood: "wow" }));
+    let release = () => {};
+    const both = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const judge: Judge = {
+      name: "racing",
+      async ask(request) {
+        const answer = await answers.ask(request);
+        if (answers.calls.length === 2) release();
+        await both;
+        return answer;
+      },
+    };
+    const results = await Promise.all(replies.map(({ reply }) => judgeReply(reply.id, { judge })));
+    for (const { trigger, run } of replies) {
+      const call = answers.calls.find((c) => c.runId === run.id);
+      expect(call?.state.conversation).toEqual([
+        { from: "ana", kind: "person", text: roots.find((r) => r.id === trigger.threadId)?.body },
+        { from: "ana", kind: "person", text: trigger.body },
+      ]);
+    }
+    expect(results.filter((r) => "skipped" in r)).toEqual([{ skipped: "agent_gap" }]);
+    expect(await mediaMessages()).toHaveLength(1);
   });
 });
 

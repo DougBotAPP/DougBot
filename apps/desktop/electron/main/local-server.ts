@@ -1951,11 +1951,7 @@ async function install(choice: LocalChoice): Promise<void> {
 }
 
 /** Open at login, as the setup's last step leaves it. */
-let autostartEnabler: (() => Promise<void>) | null = null;
-
-export function setAutostartEnabler(enabler: (() => Promise<void>) | null): void {
-  autostartEnabler = enabler;
-}
+const autostartEnabler: (() => Promise<void>) | null = null;
 
 async function enableAutostart(): Promise<void> {
   try {
@@ -2736,5 +2732,3 @@ export function openSystemSettings(page: string): void {
   if (!url) throw "unknown page";
   execFile("/usr/bin/open", [url], () => {});
 }
-
-export const existingEntry = (version: string): boolean => existsSync(folder().entry(version));

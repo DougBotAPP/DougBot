@@ -1,4 +1,5 @@
 import { keys, labShape, type Me, useBoot, useMe } from "@dougbot/client/boot";
+import { useSidebarView } from "@dougbot/client/core-queries";
 import { accentColors, paletteColors } from "@dougbot/client/lib/appearance";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
@@ -7,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
-import { KeptChannels } from "@/chat/channel-keep-alive";
+import { conversationReady, KeptChannels } from "@/chat/channel-keep-alive";
 import { usePageTextSize } from "@/chat/page-text-size";
 import { ArtifactViewerProvider } from "@/components/artifacts/artifact-viewer-context";
 import { ConnectAiProvider } from "@/components/ConnectAiProvider";
@@ -16,6 +17,7 @@ import { DetailsHost } from "@/components/DetailsHost";
 import { InviteDialogProvider } from "@/components/invite/InviteDialog";
 import type { LeavingChannel } from "@/components/LeaveChannelDialog";
 import { RefetchBar } from "@/components/LoadingPrimitives";
+import { railClass } from "@/components/lab/rail-class";
 import { NavDrawerProvider, NavScrim, ShellBar, useNavDrawer } from "@/components/NavDrawer";
 import { NewAgentProvider } from "@/components/new-agent/NewAgentDialog";
 import { OrgProvider } from "@/components/org-context";
@@ -23,13 +25,14 @@ import { PlacesTabBar } from "@/components/PlacesTabBar";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
 import { ghostOnScreen, ShellGhost } from "@/components/ShellGhost";
 import { SidebarResizer } from "@/components/SidebarResizer";
-import { isPaletteShortcut } from "@/components/shell-events";
+import { isPaletteShortcut, RAIL_SETUP_EVENT } from "@/components/shell-events";
 import { useWebPushClear, useWebPushRefresh } from "@/components/web-push-hooks";
 import { DeferredHeaderSearchProvider } from "@/hooks/DeferredHeaderSearchProvider";
 import { useServerLocale } from "@/i18n";
 import { useAfterBoot } from "@/lib/after-boot";
 import { inDesktopApp } from "@/lib/desktop-env";
 import { inExtension } from "@/lib/extension-env";
+import { allReady, readyLazy } from "@/lib/ready-lazy";
 import { notePlace } from "@/lib/return-to";
 import { rememberNonSettings } from "@/lib/settings-return";
 import { rememberPlace, showWorkspace } from "@/lib/start";
@@ -45,11 +48,12 @@ const LIVE_FILE_PATH = /\/drive\/[^/]+\/?$/;
 const PRESENTING = /[?&]present=(true|1)(&|$)/;
 
 const LazySidebar = lazy(() => import("@/components/Sidebar").then((m) => ({ default: m.Sidebar })));
-const LazyLabSidebar = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.LabSidebar })));
+const LazyLabSidebar = readyLazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.LabSidebar })));
 /** DEV has its own list in the conversations' place (docs/adr/doug-0217-dev-area.md). */
 const DEV_PATH = /^\/org\/[^/]+\/dev\/?$/;
 const LazyDevSidebar = lazy(() => import("@/components/dev/DevSidebar").then((m) => ({ default: m.DevSidebar })));
-const LazyPageRail = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.PageRail })));
+const LazyPageRail = readyLazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.PageRail })));
+const LazyRailSetup = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.RailSetup })));
 const LazyCommandMenu = lazy(() => import("@/components/CommandMenu").then((m) => ({ default: m.CommandMenu })));
 const LazyTabLinkBridge = lazy(() => import("@/components/PageBits").then((m) => ({ default: m.TabLinkBridge })));
 const LazyLeaveChannelDialog = lazy(() =>
@@ -87,12 +91,16 @@ function OrgLabSidebarSlot() {
   );
 }
 
-/** Mounts PageRail on desktop viewports only (hidden at compact mobile breakpoints). */
-function OrgLabRailSlot() {
+/**
+ * Mounts PageRail on desktop viewports only (hidden at compact mobile breakpoints), in the one of its two places the
+ * person chose (docs/adr/doug-0227-sidebar-choices.md): the keyboard meets it where the eye does.
+ */
+function OrgLabRailSlot({ orgId, side }: { orgId: string; side: "left" | "right" }) {
   const drawer = useNavDrawer();
-  if (drawer?.compact) return null;
+  const view = useSidebarView(orgId);
+  if (drawer?.compact || side !== (view.railSide ?? "right")) return null;
   return (
-    <Suspense fallback={<nav className="lab-rail" aria-hidden="true" />}>
+    <Suspense fallback={<nav className={railClass(view)} aria-hidden="true" />}>
       <LazyPageRail />
     </Suspense>
   );
@@ -111,6 +119,22 @@ function LeaveChannelHost() {
   return (
     <Suspense fallback={null}>
       <LazyLeaveChannelDialog initialChannel={initial} />
+    </Suspense>
+  );
+}
+
+/** "Personalizar a barra lateral", from the rail's "…" (`openRailSetup`): kept here, over a rail it redraws. */
+function RailSetupHost() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onAsk = () => setOpen(true);
+    window.addEventListener(RAIL_SETUP_EVENT, onAsk);
+    return () => window.removeEventListener(RAIL_SETUP_EVENT, onAsk);
+  }, []);
+  if (!open) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyRailSetup onClose={() => setOpen(false)} />
     </Suspense>
   );
 }
@@ -155,7 +179,10 @@ export const Route = createFileRoute("/org/$orgId")({
         throw redirect({ to: "/onboarding" });
       return { me, membership };
     };
+    // The workspace's first screen draws whole, with no skeleton of a page whose code is arriving beside this answer.
+    const pages = allReady([conversationReady(location.pathname), LazyLabSidebar.ready(), LazyPageRail.ready()]);
     const me = requireUserIn(context, location.href, params.orgId);
+    if (pages) return Promise.all([me, pages]).then(([m]) => opened(m));
     return me instanceof Promise ? me.then(opened) : opened(me);
   },
   component: OrgLayout,
@@ -354,9 +381,11 @@ function OrgLayout() {
                         <RefetchBar />
                         <PaletteHost />
                         <LeaveChannelHost />
+                        {lab && <RailSetupHost />}
                         {!focused && (
                           <>
                             <NavScrim />
+                            {lab && <OrgLabRailSlot orgId={membership.id} side="left" />}
                             {lab ? (
                               <OrgLabSidebarSlot />
                             ) : (
@@ -409,7 +438,7 @@ function OrgLayout() {
                             </ComputerDialogProvider>
                           </div>
                         </div>
-                        {lab && !focused && <OrgLabRailSlot />}
+                        {lab && !focused && <OrgLabRailSlot orgId={membership.id} side="right" />}
                       </div>
                     </NewAgentProvider>
                   </ConnectAiProvider>

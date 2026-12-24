@@ -8,6 +8,8 @@ import type { ApiClient } from "./api/client";
 import type { FetchLike } from "./api/http";
 import { createHttpApi } from "./api/http-client";
 
+export * from "./api/agenda-day";
+export * from "./api/agenda-queries";
 export * from "./api/boot-queries";
 export * from "./api/card-mail-query";
 export * from "./api/client";
@@ -44,6 +46,7 @@ export * from "./lib/doug-central-day";
 export * from "./lib/doug-council";
 export * from "./lib/doug-team";
 export * from "./lib/generation-look";
+export * from "./lib/proactivity";
 export * from "./lib/slash-commands";
 export * from "./live/light";
 export * from "./local-apps";

@@ -27,7 +27,7 @@ function whenOf(iso: string, locale: string): string {
 
 /**
  * "Alterações": what was asked on the document in this conversation and what the agents did, action by action
- * (docs/adr/doug-0219-google-docs-edits.md, decision 13), beside Google's editor and never in its place. An action
+ * (docs/adr/doug-0233-google-docs-edits.md, decision 13), beside Google's editor and never in its place. An action
  * opens on its text before and after, with "Retirar", which puts back only that one.
  */
 export function GoogleDocChanges({

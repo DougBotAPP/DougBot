@@ -1,5 +1,6 @@
 import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
-import { type MessagePlace, messagePath, parseMessageLink } from "@dougbot/tokens/message-links";
+import { filePath, type MessagePlace, messagePath, parseMessageLink } from "@dougbot/tokens/message-links";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { UUID } from "./authority";
 import { channelCard } from "./channels";
 import { NotFoundError } from "./errors";
@@ -49,6 +50,16 @@ export function namesOwnApp(text: string): boolean {
 
 /** A message's permalink on this server, as agents write it and the apps show it as a pill. */
 export const messageLink = (orgId: string, m: MessagePlace) => `${base}${messagePath(orgId, m)}`;
+
+/** A Drive file's address on this server (ADR 0157 §3): opening it follows the file's own sharing. */
+export const fileLink = (orgId: string, artifactId: string) => `${base}${filePath(orgId, artifactId)}`;
+
+/**
+ * A file's link, for the result of a tool that saved or shared it. An agent given only the id made up an address for it
+ * on Google Drive (ADR 0157, addendum 2026-12-24).
+ */
+export const fileLinkLine = (orgId: string, artifactId: string) =>
+  `Its link, if you write one: ${fileLink(orgId, artifactId)} (never another address).`;
 
 /**
  * A message's link inside words a person reads: named, and a path of the app's own. The server's address never shows:
@@ -123,16 +134,7 @@ export async function describeMessages(db: Executor, orgId: string, ids: string[
 }
 
 /** A pasted message link's pill (`messageCard`): where the message is and who wrote it, never what it says. */
-export interface MessageCard {
-  id: string;
-  channelId: string;
-  /** The thread a reply is in; null for any other message. */
-  threadId: string | null;
-  kind: "channel" | "dm";
-  /** The channel's name, or who else is in the DM (people and agents, without the viewer). */
-  name: string;
-  author: string;
-}
+export type MessageCard = AppApi.MessageCard;
 
 /**
  * A message link's pill for `userId`: a channel's message when they can see that channel (its `#channel` card's rule),

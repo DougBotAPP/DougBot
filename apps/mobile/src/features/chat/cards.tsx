@@ -293,7 +293,7 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
       divider={divider}
       approval={a}
       lead={leadItem}
-      // A round of edits on one Google Doc holds several agents' requests (doug-0219, decision 17).
+      // A round of edits on one Google Doc holds several agents' requests (doug-0233, decision 17).
       name={dir.agentById.get(a.agentId)?.name ?? name}
       always={!inRun && always.has(a.id)}
       place={line.get(a.id)}

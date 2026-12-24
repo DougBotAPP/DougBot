@@ -20,7 +20,6 @@
       "!packages/engine/eval/out",
       "!packages/engine/eval/routing/fixture",
       "!packages/engine/eval/routing/hidden",
-      "!apps/mobile/src/brand/dougbot-avatar.js",
       "!packages/ui/src/brand/dougbot-avatar.js",
       "!packages/ui/src/brand/dougbot-avatares.js"
     ]

@@ -121,3 +121,13 @@ exempt by `mayPass`, `NO_REPLY`, background routine silence, compaction, plan mo
 handled by `ANSWER_NUDGE` in `decideTurnEnd`; instead, `executor.ts` performs a single automatic retry preferring an
 eligible backup with the original prompt, and fails immediately with `empty_reply` on a second consecutive empty turn.
 `ANSWER_NUDGE` stays scoped to turns that ran steps or emitted only `NO_REPLY` when directly addressed.
+
+## Addendum (2026-12-22) — The fallback review has one time limit
+
+When Jev can't answer, the workspace's small model reviews the turn's end, and the person waits for it. Its two tries
+(the second without the learning question) now share 6 seconds; before, each could take 12. Past the limit the
+controller follows its rules for a judge that failed. In 30 days of production, 240 of its 251 reviews took under 2.6
+seconds, one took 8.6, and the 10 that failed did so after the full 12. Jev, at about 0.2 seconds, keeps its own limit.
+
+A draft held as `unbacked` was never posted, so its nudge now says that nobody has read it and asks for the complete
+answer again: a model that believed it was already read answered with only the missing part.

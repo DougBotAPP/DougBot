@@ -91,10 +91,12 @@ import {
   pauseDuplicateRoutines,
   pickerEndpoint,
   pickerModels,
+  pointerVoiceAvailable,
   proposeChannelMove,
   publishAgentsChanged,
   publishMachineAgentsChanged,
   RONDA_SCHEDULES,
+  refreshModelFeed,
   refreshModelLists,
   removeAgentPhoto,
   removeCredentialCopies,
@@ -135,11 +137,12 @@ import {
 } from "@dougbot/engine";
 import { contextWindowOf, nanoUsdToUsd, pricesAt, usdToNanoUsd } from "@dougbot/providers";
 import { learnedPlanModels } from "@dougbot/providers/plans";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { apiError, errorResponse } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
+import { modelFeedSourceOf } from "../../model-feed";
 import {
   type AppDeps,
   aiStatusDeps,
@@ -152,7 +155,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { credentialOut, modelIn, modelOut } from "./credential-view";
 import {
@@ -593,6 +596,7 @@ export function agentRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const keyWrappers = [adapters.keyWrapper, ...adapters.legacyKeyWrappers];
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   app.use("/models", requireSession(deps.auth));
   app.use("/models/*", requireSession(deps.auth));
@@ -614,12 +618,9 @@ export function agentRoutes(deps: AppDeps) {
     })),
   });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/models",
-      tags,
-      security,
+  endpoints.get(
+    "/models",
+    {
       summary: "Models agents can use, with prices",
       description:
         "The catalog's models, then OpenRouter's (ADR 0087) while a workspace on this server has an OpenRouter key: its good picks first (`pick: true`), then the rest of its list (`pick: false`). Then the models of the signed-in person's workspaces' own endpoints (ADR 0146, `endpoint`).",
@@ -636,19 +637,16 @@ export function agentRoutes(deps: AppDeps) {
         ),
         401: errors[401],
       },
-    }),
+    },
     async (c) => c.json(await modelsView(c.get("user").id), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/models/refresh",
-      tags,
-      security,
+  endpoints.post(
+    "/models/refresh",
+    {
       summary: "Read the model lists again now",
       description:
-        "\"Atualizar modelos\" (docs/adr/doug-0150-youtube-cards.md §5): the coding plans' public lists and OpenRouter's (while a workspace on this server uses it) read now instead of at their hour, then the same answer as `GET /models`. A list that doesn't answer keeps what it said. 429 past a few a minute per person.",
+        "\"Atualizar modelos\" (docs/adr/doug-0150-youtube-cards.md §5): the coding plans' public lists and OpenRouter's (while a workspace on this server uses it), and DougBot's own list (docs/adr/doug-0225-model-list-feed.md), read now instead of at their hour, then the same answer as `GET /models`. A list that doesn't answer keeps what it said. 429 past a few a minute per person.",
       responses: {
         200: json(
           z.object({
@@ -660,40 +658,35 @@ export function agentRoutes(deps: AppDeps) {
         401: errors[401],
         429: errorResponse("Too many tries (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const userId = c.get("user").id;
       if (!(await adapters.rateLimiter.consume(`models-refresh:${userId}`, MODELS_REFRESH_PER_PERSON)).allowed) {
         return apiError(c, 429, "rate_limited", "Slow down");
       }
-      await refreshModelLists(db, deps.extras?.http);
+      const feed = modelFeedSourceOf(deps.config, deps.extras?.http);
+      await Promise.all([refreshModelLists(db, deps.extras?.http), feed ? refreshModelFeed(db, feed) : null]);
       return c.json(await modelsView(userId), 200);
     },
   );
 
   // ── Credentials ───────────────────────────────────────────────────────────
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/credentials",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/credentials",
+    {
       summary: "Provider credentials (metadata only)",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ credentials: z.array(Credential) })), ...errors },
-    }),
+    },
     async (c) => {
       const rows = await listCredentials(db, c.get("user").id, c.req.valid("param").orgId, keyWrappers);
       return c.json({ credentials: rows.map(credentialOut) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/credentials",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/credentials",
+    {
       summary: "Add a provider API key",
       description:
         "The key is encrypted at rest and never returned by any endpoint. It makes one cheap real call first: a key the provider refuses (`provider_key_invalid`), with no credit (`provider_key_no_credit`) or with no permission to call (`provider_key_denied`) is never stored, and `params` carry the provider's name and words (`said`). A provider that gives no answer about the key doesn't stop the save: `check` is `unchecked`. An OpenRouter key is checked with OpenRouter too (ADR 0087): a management key (`provider_key_management`) is never stored. `custom` (ADR 0146) takes `endpoint`, may have no key, and answers with one test call per model (`checks`).",
@@ -725,7 +718,7 @@ export function agentRoutes(deps: AppDeps) {
         201: json(Credential.extend({ checks: z.array(EndpointCheck).optional() }), "Created"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { endpoint, ...input } = c.req.valid("json");
@@ -748,12 +741,9 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/credentials/endpoint-models",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/credentials/endpoint-models",
+    {
       summary: "What a workspace's own endpoint lists (ADR 0146), before it is saved (admins)",
       description:
         "Reads `GET {baseURL}/models` (Chat Completions) or `GET {baseURL}/v1/models` (Anthropic) with the key, which is not stored. On DougBot Cloud only public https addresses are reached (`url.https_required`, `url.internal`). A list the endpoint doesn't give comes back empty with `error`: the admin types ids instead.",
@@ -777,7 +767,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) =>
       c.json(
         await listEndpoint(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"), endpointNet(deps)),
@@ -785,19 +775,16 @@ export function agentRoutes(deps: AppDeps) {
       ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/credentials/{credentialId}/models",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/credentials/{credentialId}/models",
+    {
       summary: "Change an endpoint's models and prices, then test each again (admins, ADR 0146)",
       request: {
         params: OrgParams.extend({ credentialId: z.uuid() }),
         body: body(z.object({ models: z.array(EndpointModel) })),
       },
       responses: { 200: json(z.object({ models: z.array(EndpointModel), checks: z.array(EndpointCheck) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, credentialId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -808,12 +795,9 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/credentials/{credentialId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/credentials/{credentialId}",
+    {
       summary: "Revoke a provider API key (or delete it for good with ?purge=true)",
       description:
         "Purging is refused while the key is a default (`credential.default`) or agents use it (`credential.in_use`), so they never move to another key silently. `release=true`, sent once the person read what happens: the agents using it lose it and it stops being a default.",
@@ -822,7 +806,7 @@ export function agentRoutes(deps: AppDeps) {
         query: z.object({ purge: z.stringbool().optional(), release: z.stringbool().optional() }),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, credentialId } = c.req.valid("param");
       const { purge, release } = c.req.valid("query");
@@ -832,36 +816,30 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/credentials/{credentialId}/remove-copies",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/credentials/{credentialId}/remove-copies",
+    {
       summary: "Fold the other saved copies of this key into it (admins)",
       description:
         "The same key saved more than once (`copies` in the list) keeps this row: the agents, defaults, endpoint models and past spend of each copy move to it, then the copies are deleted.",
       request: { params: OrgParams.extend({ credentialId: z.uuid() }) },
       responses: { 200: json(z.object({ removed: z.number().int() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, credentialId } = c.req.valid("param");
       return c.json(await removeCredentialCopies(db, keyWrappers, c.get("user").id, orgId, credentialId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/credentials/{credentialId}/check",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/credentials/{credentialId}/check",
+    {
       summary: "Try a stored key with one cheap real call (admins)",
       description:
         "Answers as saving a key does: `check` is `ok` or `unchecked`, and a refusal comes as `provider_key_invalid`, `provider_key_no_credit` or `provider_key_denied`.",
       request: { params: OrgParams.extend({ credentialId: z.uuid() }) },
       responses: { 200: json(z.object({ check: z.enum(["ok", "unchecked"]) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, credentialId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -872,16 +850,13 @@ export function agentRoutes(deps: AppDeps) {
   );
 
   // ── Agents ────────────────────────────────────────────────────────────────
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents",
+    {
       summary: "Agents of the organization",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ agents: z.array(Agent) })), ...errors },
-    }),
+      responses: { 200: json(z.object({ agents: z.array(Agent), pointerControl: z.boolean() })), ...errors },
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -901,6 +876,7 @@ export function agentRoutes(deps: AppDeps) {
       };
       return c.json(
         {
+          pointerControl: deps.extras?.liveVoice ? await pointerVoiceAvailable(deps.extras.liveVoice, orgId) : false,
           agents: list.map((a) => ({
             ...toAgent(a, actor, seesCost, percent(a.id), brains.get(a.id), viewer, origins.get(a.id) ?? null),
             previousHandles: old.get(a.id) ?? [],
@@ -911,28 +887,22 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/former-agents",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/former-agents",
+    {
       summary: "Agents no longer in the team (archived or deleted): the name, role and look their messages still show",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ agents: z.array(FormerAgent) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ agents: await listFormerAgents(db, c.get("user").id, orgId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/ai-status",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/ai-status",
+    {
       summary: "Whether each agent has an AI to think with, whether the organization has any, and who picks the agents",
       description:
         "Per agent: `ready`; `no_ai` with why (`no_key`, `not_signed_in`, `no_computer`, `cli_missing`: nothing to think with; `own`: with `not_signed_in`, the CLI whose own sign-in isn't there on the computer, where the agent has no account); `waiting` (its computer is away for now). `any`: an agent that isn't archived is ready or waiting. `routing` (ADR 0074): who picks the agents for a message nobody mentioned, for the workspace (`by`) and for the caller's own messages (`mine`): Jev, the organization's small model (`model`), people's own plans (only for their own messages), rules, or `off` (only mentions). `noSmallModel`: with `rules`, the default key's provider, which has no small model. `apiKey`: a key of its own, or the server's own Claude key. Computed on each request; no key is read.",
@@ -1001,7 +971,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -1018,12 +988,9 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agent-status",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agent-status",
+    {
       summary: "Each agent's presence (online, busy, away, out of office, offline) and what it says it is doing",
       description:
         "From its work (ADR 0084): `busy` on a routine, a task, a run going for over 2 minutes or one rated heavy, or when it said so; `online` while answering, waiting on an answer or active in the last 30 minutes (one never active, in the 30 minutes since it was made; the right hand always); `away` after that; `out` (out of office, §12) while its plan is at its limit or its monthly budget is spent, with an `out_of_plan`/`out_of_budget` line whose `until` says when it is back, and the router leaves it out of messages nobody mentioned it in; `offline` when held. An agent with no AI is drawn offline by the apps (`ai-status`). `status`: its own words (`set_status`), a line picked for its run (`kind` + `subject`), or what its run waits on; gone when the run ends unless it set `until`. Refreshed on `agent.status` events and every 30 seconds while open.",
@@ -1131,7 +1098,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ agents: await agentStatuses(db, c.get("user").id, orgId) }, 200);
@@ -1165,12 +1132,9 @@ export function agentRoutes(deps: AppDeps) {
       description: "Whether the current person manages it (`manage_agents` where it reaches, ADR 0085 addendum).",
     }),
   });
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/team",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/team",
+    {
       summary: "The agents as a team: grouped by responsible person, with who consulted whom in the last day",
       request: { params: OrgParams },
       responses: {
@@ -1191,7 +1155,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const team = await getTeam(db, c.get("user").id, orgId);
@@ -1205,12 +1169,9 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/team/channel-move",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/team/channel-move",
+    {
       summary:
         "Propose moving an agent to another channel, as the team's right hand's settings card in the person's DM with it (ADR 0148); nothing changes until applied",
       request: {
@@ -1228,7 +1189,7 @@ export function agentRoutes(deps: AppDeps) {
         201: json(z.object({ channelId: z.uuid(), messageId: z.uuid(), rightHandId: z.uuid() }), "Created"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(
@@ -1238,12 +1199,9 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents",
+    {
       summary: "Create an agent",
       request: {
         params: OrgParams,
@@ -1289,7 +1247,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Agent, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { monthlyBudgetUsd, audience: _, editors, appearance, proposal, brakes, ...input } = c.req.valid("json");
       const orgId = c.req.valid("param").orgId;
@@ -1323,12 +1281,9 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/autonomy-proposals/{signalId}",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/autonomy-proposals/{signalId}",
+    {
       summary: "Decide an agent's proposal of costly work nobody asked for",
       description:
         "The proposal card (ADR 0131 §3): `go` for this run, `not_now`, or `always` / `never` remembered on the agent for this kind. The person it is for, the agent's owner or someone who manages agents. The run that asked hears it and wakes.",
@@ -1337,7 +1292,7 @@ export function agentRoutes(deps: AppDeps) {
         body: body(z.object({ decision: z.enum(["go", "not_now", "never", "always"]) })),
       },
       responses: { 200: json(z.object({ state: z.enum(["go", "not_now", "never", "always"]) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, signalId } = c.req.valid("param");
       const out = await decideCostlyProposal(
@@ -1351,16 +1306,13 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agent-proposals/{messageId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agent-proposals/{messageId}",
+    {
       summary: "An agent's proposal of a new agent (its card's message), for whoever reads its conversation",
       request: { params: ProposalParams },
       responses: { 200: json(AgentProposal), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       const gateway = deps.extras?.context?.gateway;
@@ -1368,12 +1320,9 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agent-proposals/{messageId}/create",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agent-proposals/{messageId}/create",
+    {
       summary: "Create a proposed agent as it is, in one click (who may create agents)",
       description:
         "The agent from the draft, owned by whoever creates it, with each line they may give it: its AI (an account of theirs), its channels, its access to the connected apps (an admin's), the mailboxes (only their owner's) and its routine. The card (`applied`, `routineId`) says what it got; the agent that proposed it is told what waits for whom. With `test` (\"Criar e testar\") and a card that has a `firstTask`, the task is then sent from you in your DM with it (`testChannelId`).",
@@ -1418,7 +1367,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -1449,18 +1398,15 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agent-proposals/{messageId}/routine",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agent-proposals/{messageId}/routine",
+    {
       summary: "Create the routine a proposal came with, for the agent created from it in the review",
       description:
         "After the review put the agent where the routine reports. Once (409 `agent_proposal.routine_made`); the routine's own rules apply (the agent's owner or an admin).",
       request: { params: ProposalParams },
       responses: { 200: json(AgentProposal), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       return c.json(
@@ -1470,34 +1416,28 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agent-proposals/{messageId}/deny",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agent-proposals/{messageId}/deny",
+    {
       summary: "Say no to an agent's proposal of a new agent (who may create agents): the card stays, marked denied",
       request: { params: ProposalParams },
       responses: { 200: json(AgentProposal), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       return c.json(await denyAgentProposal({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, messageId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agent-proposals/{messageId}/ask",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agent-proposals/{messageId}/ask",
+    {
       summary: "Send a proposed agent you can't create to whoever may (\"Pedir a um admin\", the right hand's cards)",
       description:
         "Only the person it was proposed for, once (409 `agent_proposal.asked`), while it is open. Each person who may create agents gets a waiting inbox entry (`change_request`) and may open the card from it.",
       request: { params: ProposalParams },
       responses: { 200: json(AgentProposal), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       return c.json(await askAgentProposal({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, messageId), 200);
@@ -1515,64 +1455,52 @@ export function agentRoutes(deps: AppDeps) {
     .openapi("TeamCardResult");
   const teamDeps = () => ({ db, pubsub: adapters.pubsub, gateway: deps.extras?.context?.gateway });
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/team-proposals/{messageId}/create",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/team-proposals/{messageId}/create",
+    {
       summary: 'Create the whole team on the right hand\'s team card ("Criar o time", who may create agents)',
       description:
         "Its channels, agents, their channels and routines, its skills (admins) and the right hand's weekly check (who manages its routines), as you, in one transaction. A step that fails creates nothing: the card stays open with `error` (which step, and why). Created, the card carries `created` (for Desfazer and what was left out).",
       request: { params: TeamParams },
       responses: { 200: json(TeamCardResult), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       return c.json(await createTeam(teamDeps(), c.get("user").id, orgId, messageId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/team-proposals/{messageId}/deny",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/team-proposals/{messageId}/deny",
+    {
       summary: "Dismiss the right hand's team card (whoever it was for, or who may create agents)",
       request: { params: TeamParams },
       responses: { 200: json(TeamCardResult), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       return c.json(await denyTeam(teamDeps(), c.get("user").id, orgId, messageId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/team-proposals/{messageId}/undo",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/team-proposals/{messageId}/undo",
+    {
       summary: "Undo a team created from its card, within a day (whoever created it, or an admin)",
       description:
         "Its routines and skills go; its agents and the channels it created are archived. 409 `team_proposal.undo_expired` after a day.",
       request: { params: TeamParams },
       responses: { 200: json(TeamCardResult), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       return c.json(await undoTeam(teamDeps(), c.get("user").id, orgId, messageId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/team-proposals/{messageId}/agents/{handle}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/team-proposals/{messageId}/agents/{handle}",
+    {
       summary: 'Adjust one agent on an open team card before the team is created ("Ajustar")',
       request: {
         params: TeamParams.extend({ handle: z.string().min(1).max(32) }),
@@ -1588,7 +1516,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(TeamCardResult), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId, handle } = c.req.valid("param");
       return c.json(
@@ -1666,12 +1594,9 @@ export function agentRoutes(deps: AppDeps) {
     })
     .openapi("DougTeamTemplate");
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/team-templates",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/team-templates",
+    {
       summary: 'The team templates ("See team templates"), in your language',
       description:
         "The business types, in a team's workspace; in a personal one, the areas of the person's life instead, whose agents live in their DM with the person and make no channel (ADR 0159). Any template's id can be used in either mode. The Doug team (docs/adr/doug-0030-time-doug.md) is not one of them: it needs a screen of its own, so `?with=doug` gives it apart, in `doug`, with each of its agents to check or uncheck. With `?with=doug` any member reads it (the Marketplace shows it to everyone), and `templates` is empty for who may not create agents.",
@@ -1702,7 +1627,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { locale, with: ask } = c.req.valid("query");
@@ -1737,12 +1662,9 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/team-templates/{templateId}/use",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/team-templates/{templateId}/use",
+    {
       summary: 'Create a template\'s team at once ("Criar o time")',
       description:
         "No model call, so it works on a billing hold too: the team is made, and its card in your DM with the right hand reads created, with Undo for a day (ADR 0155 §6). `state` is `pending` with the card's error when a step failed. `doug` (docs/adr/doug-0030-time-doug.md): the agents named in `handles` (every one when absent; `doug` is the right hand's role), a channel per HQ, every routine paused, the house skills given at once and the third-party ones installed after by a job; 400 `doug_team.unknown` for a handle it doesn't have, `doug_team.none` for none, 409 `doug_team.made` when this workspace already has it.",
@@ -1802,7 +1724,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, templateId } = c.req.valid("param");
       const context = deps.extras?.context;
@@ -1843,12 +1765,9 @@ export function agentRoutes(deps: AppDeps) {
     })
     .openapi("Brand");
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/brand",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/brand",
+    {
       summary: 'The workspace\'s brand ("Sua marca"), the tones to tap and whether the onboarding waits for it',
       description:
         "docs/adr/doug-0030-time-doug.md: the brand step follows the Doug team in the onboarding and is required there (`pending` until `PUT …/brand`). `brand`: what was said, null before. Any member reads it.",
@@ -1864,19 +1783,16 @@ export function agentRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await getBrand(db, c.get("user").id, orgId, c.req.valid("query").locale), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/brand",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/brand",
+    {
       summary: 'Save the brand: the workspace skill "Marca <empresa>"',
       description:
         "Who manages agents. Creates or rewrites the workspace skill `marca` (a new version each time), in the sections the Doug team's ROSA, SONY, MAX and CHESS read, and gives it to them. `company` and a tone (`tones` and/or `tone`) are required (400 `brand.company_required`, `brand.tone_required`); `files` are Drive files (`POST …/artifacts/files` first) you can read (400 `brand.file_missing`).",
@@ -1899,7 +1815,7 @@ export function agentRoutes(deps: AppDeps) {
         200: json(z.object({ skillId: z.uuid(), brand: BrandView, pending: z.boolean() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const out = await saveBrand({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, c.req.valid("json"));
@@ -1979,29 +1895,23 @@ export function agentRoutes(deps: AppDeps) {
       }),
     })
     .openapi("UsageQueue");
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/usage-queue",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/usage-queue",
+    {
       summary: "What an agent picks up when its plan or budget is back, in order",
       description:
         "One row per conversation waiting on the agent's plan or budget (ADR 0118), people's first, then long work, then routines, each by when it first paused; the one answering now first. Rows only for conversations the viewer reads (`hidden` counts the rest). Refetch on `agent.status` events.",
       request: { params: AgentParams },
       responses: { 200: json(UsageQueue), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await usageQueue(db, c.get("user").id, orgId, agentId), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/usage-queue/cancel",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/usage-queue/cancel",
+    {
       summary: "Don't run anything waiting on the agent's plan or budget",
       description:
         "Every conversation, routine and long work waiting on the agent's plan or budget is stopped, each audited as a stop and its note saying it won't run. The agent's owner and admins.",
@@ -2010,35 +1920,29 @@ export function agentRoutes(deps: AppDeps) {
         200: json(z.object({ canceled: z.number().int(), skipped: z.number().int() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await cancelUsageQueue({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, agentId), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/ronda",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/ronda",
+    {
       summary: "The agent's ronda: when it looks at the operation on its own, and how its last ones ended",
       description:
         "ADR 9004. `schedule` `off` when it has none or it is switched off; `recent` are its latest slots, newest first, with the code a passed slot ended with (`ronda_nothing`: nothing changed; `ronda_quiet`: nothing worth a run; `ronda_judge_down`: the judge failed, the changes wait for the next slot).",
       request: { params: AgentParams },
       responses: { 200: json(Ronda), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await getRonda(db, c.get("user").id, orgId, agentId), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/ronda",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/ronda",
+    {
       summary: "Turn the agent's ronda on, change when it passes, or switch it off",
       description:
         "ADR 9004. Who manages agents, or the agent's owner. Turning it on makes you its person: it reports in your DM with the agent and reads only what you see. In your time zone (or the one given).",
@@ -2056,7 +1960,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Ronda), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -2070,18 +1974,15 @@ export function agentRoutes(deps: AppDeps) {
       return c.json(out, 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/memory-review",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/memory-review",
+    {
       summary: "Review the agent's memory in one batch: the plan, or the plan applied",
       description:
         "docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27. Who manages the agent. A dry run unless `apply`: applied, it archives (never deletes) and merges duplicates, audited as `agent.memory_reviewed`; rules and how-tos it finds come back as suggestions for the instructions and the skills.",
       request: { params: AgentParams, body: body(z.object({ apply: z.boolean().optional() })) },
       responses: { 200: json(MemoryReview), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -2094,12 +1995,9 @@ export function agentRoutes(deps: AppDeps) {
       return c.json(plan, 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/duplicates",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/duplicates",
+    {
       summary: "Find identical routines, and pause all but the oldest of each",
       description:
         "docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27. Who manages agents. A dry run unless `apply`: identical means the same agent, prompt, target and trigger; applied, the others are paused (`duplicate`), audited as `routine.duplicates_paused`.",
@@ -2108,7 +2006,7 @@ export function agentRoutes(deps: AppDeps) {
         body: body(z.object({ apply: z.boolean().optional(), agentId: z.uuid().optional() })),
       },
       responses: { 200: json(DuplicateRoutines), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -2125,80 +2023,65 @@ export function agentRoutes(deps: AppDeps) {
       );
     },
   );
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/cli-session-default",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/cli-session-default",
+    {
       summary: "Whether new agents here start as CLI sessions",
       description:
         "docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27. `server`: the server's `CLI_SESSION_DEFAULT`; `workspace`: null follows it, false keeps new agents off; `newAgents`: what a new agent gets now.",
       request: { params: OrgParams },
       responses: { 200: json(CliSessionDefault), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await getCliSessionDefault(db, c.get("user").id, orgId), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/cli-session-default",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/cli-session-default",
+    {
       summary: "Keep new agents here off CLI sessions, or follow the server",
       description: "Who manages agents. Existing agents never change. Audited.",
       request: { params: OrgParams, body: body(z.object({ workspace: z.boolean().nullable() })) },
       responses: { 200: json(CliSessionDefault), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await setCliSessionDefaultFor(db, c.get("user").id, orgId, c.req.valid("json").workspace), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/instructions/undo",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/instructions/undo",
+    {
       summary: "Undo an edit a CLI session made to its own instructions",
       description:
         "docs/adr/doug-0068-agent-as-cli-session.md §12. Who may edit the agent; `auditId` is the `agent.instructions_changed` row. Refused when the instructions changed since.",
       request: { params: AgentParams, body: body(z.object({ auditId: z.uuid() })) },
       responses: { 204: { description: "Undone" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await undoInstructionsEdit(db, c.get("user").id, orgId, c.req.valid("json").auditId);
       return c.body(null, 204);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/cli-session",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/cli-session",
+    {
       summary: "Whether the agent runs as a CLI session",
       description:
         "docs/adr/doug-0068-agent-as-cli-session.md. Who manages the agent. On, its computer brain keeps one session per conversation that owns the loop.",
       request: { params: AgentParams },
       responses: { 200: json(CliSession), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await getCliSession(db, c.get("user").id, orgId, agentId), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/cli-session",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/cli-session",
+    {
       summary: "Turn the agent's CLI session on or off",
       description:
         "docs/adr/doug-0068-agent-as-cli-session.md. Who manages the agent; audited as `agent.cli_session_changed`. Only its computer brain's turns change. `access`: `workspace` (a sensitive action always asks), `ask` (every change asks), `full` (its own approvals level).",
@@ -2207,35 +2090,29 @@ export function agentRoutes(deps: AppDeps) {
         body: body(z.object({ on: z.boolean().optional(), access: z.enum(CLI_ACCESS_LEVELS).optional() })),
       },
       responses: { 200: json(CliSession), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await setCliSession(db, c.get("user").id, orgId, agentId, c.req.valid("json")), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/lab-path",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/lab-path",
+    {
       summary: "Whether the agent runs on the lab path",
       description:
         "docs/adr/doug-0109-cheap-models-lab-path.md. Who manages the agent. On, its cheap API model (DeepSeek V4.1 Flash) runs as OpenCode's CLI session on its computer; its API model answers when the computer can't. `reason` says why it isn't on it and can't be now.",
       request: { params: AgentParams },
       responses: { 200: json(LabPathAgent), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await getLabPath(db, c.get("user").id, orgId, agentId), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/lab-path",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/lab-path",
+    {
       summary: "Put the agent on the lab path, or back on the API",
       description:
         "docs/adr/doug-0109-cheap-models-lab-path.md. Who manages the agent; audited as `agent.lab_path_changed`. On: moved now, whatever its workspace's mode says, or 409 `lab_path.unavailable` with the reason; it takes `acknowledge: true` (else 400 `lab_path.acknowledge`) because OpenCode's free models need no key and may train on what they are sent. An agent the workspace's default moved becomes this choice, which the workspace going off leaves be. Off: put back as it was, and the workspace's default leaves it there.",
@@ -2244,7 +2121,7 @@ export function agentRoutes(deps: AppDeps) {
         body: body(z.object({ on: z.boolean(), acknowledge: z.boolean().optional() })),
       },
       responses: { 200: json(LabPathAgent), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(
@@ -2253,29 +2130,23 @@ export function agentRoutes(deps: AppDeps) {
       );
     },
   );
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/lab-path",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/lab-path",
+    {
       summary: "Where this workspace lets its cheap API models run as OpenCode",
       description:
         "docs/adr/doug-0109-cheap-models-lab-path.md. `server`: the server's `LAB_PATH_DEFAULT`; `workspace`: null follows it; `mode`: what applies here now.",
       request: { params: OrgParams },
       responses: { 200: json(LabPathSetting), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await getLabPathSetting(db, c.get("user").id, orgId), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/lab-path",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/lab-path",
+    {
       summary: "Let this workspace's cheap API models run as OpenCode, or keep them on the API",
       description:
         "docs/adr/doug-0109-cheap-models-lab-path.md. Who manages agents; audited as `organization.lab_path_changed`. `free` (with `acknowledge: true`, else 400 `lab_path.acknowledge`): each agent on a measured model moves at its next run (or now with `apply`), on OpenCode's free models, which need no key and may train on what they are sent. When the mode that applies is `off` (set here or by the server), the agents this default moved go back to the API; one moved with its own switch stays until someone puts it back; one put back on the API is never moved.",
@@ -2284,7 +2155,7 @@ export function agentRoutes(deps: AppDeps) {
         body: body(z.object({ workspace: LabPathMode.nullable(), acknowledge: z.boolean().optional() })),
       },
       responses: { 200: json(LabPathSetting), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { workspace, acknowledge } = c.req.valid("json");
@@ -2294,29 +2165,23 @@ export function agentRoutes(deps: AppDeps) {
       );
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/lab-path/apply",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/lab-path/apply",
+    {
       summary: "Move the agents that can run on the lab path now",
       description:
         "docs/adr/doug-0109-cheap-models-lab-path.md. Who manages agents; each one moved is audited. Needs the workspace's mode on. `skipped` names the agents with a measured model that stayed on the API, and why.",
       request: { params: OrgParams },
       responses: { 200: json(LabPathApplied), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await applyLabPath({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/agents/{agentId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/agents/{agentId}",
+    {
       summary: "Edit an agent",
       request: {
         params: AgentParams,
@@ -2346,7 +2211,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Agent), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const {
@@ -2436,18 +2301,15 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/setup/{step}",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/setup/{step}",
+    {
       summary: "Confirm a step of a new agent's setup checklist",
       description:
         "Its owner or whoever manages agents chose (or skipped) one step of the checklist at the top of its chat (ADR 0155 §2). Confirming twice changes nothing; an agent with no checklist keeps none.",
       request: { params: AgentParams.extend({ step: SetupStep }) },
       responses: { 200: json(Agent), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId, step } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -2473,18 +2335,15 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/agents/{agentId}/setup",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/agents/{agentId}/setup",
+    {
       summary: "Close a new agent's setup checklist for good",
       description:
         "Its owner or whoever manages agents closed the checklist card (ADR 0155 §2, addendum 2026-12-08): it never shows again, on its page or in its chat, whatever steps are left. The steps stay as they were. Closing twice changes nothing.",
       request: { params: AgentParams },
       responses: { 200: json(Agent), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -2510,12 +2369,9 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/audience/mail-loss",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/audience/mail-loss",
+    {
       deprecated: true,
       summary: "Always empty: an agent's audience is no longer chosen",
       description:
@@ -2536,25 +2392,22 @@ export function agentRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       await requirePermission(db, c.get("user").id, c.req.valid("param").orgId, "read");
       return c.json({ mailboxes: [] }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/agents/{agentId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/agents/{agentId}",
+    {
       summary: "Archive an agent (or delete it for good with ?purge=true)",
       description:
         "Deleting (ADR 0082) is permanent and works on archived agents too: its instructions, memory, routines, grants, budget, channels and login on its computer go, its work stops and its DMs close; its messages, usage and audit rows stay, named by a tombstone that frees its handle. Owners and admins.",
       request: { params: AgentParams, query: z.object({ purge: z.stringbool().optional() }) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -2577,12 +2430,9 @@ export function agentRoutes(deps: AppDeps) {
       ? bodyLimit({ maxSize: AGENT_PHOTO_LIMITS.maxBytes + MULTIPART_SLACK_BYTES, onError: photoTooLarge })(c, next)
       : next(),
   );
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/photo",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/photo",
+    {
       summary:
         "Set the agent's real photo (multipart `file`: JPEG, PNG or WebP up to 5 MB, told by its bytes; metadata is removed). Its owner or who manages agents.",
       request: {
@@ -2602,7 +2452,7 @@ export function agentRoutes(deps: AppDeps) {
         429: errorResponse("Too many photo changes"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const file: unknown = c.req.valid("form").file;
@@ -2614,16 +2464,13 @@ export function agentRoutes(deps: AppDeps) {
       return c.json(await setAgentPhoto(photos, c.get("user").id, orgId, agentId, bytes), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/agents/{agentId}/photo",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/agents/{agentId}/photo",
+    {
       summary: "Remove the agent's photo (back to its drawn look). Its owner or who manages agents.",
       request: { params: AgentParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       await removeAgentPhoto(photos, c.get("user").id, orgId, agentId);
@@ -2643,16 +2490,13 @@ export function agentRoutes(deps: AppDeps) {
     ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/unarchive",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/unarchive",
+    {
       summary: "Bring an archived agent back to the team (who manages agents); a deleted one never comes back",
       request: { params: AgentParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       await unarchiveAgent(db, c.get("user").id, orgId, agentId, { pubsub: adapters.pubsub });
@@ -2686,28 +2530,22 @@ export function agentRoutes(deps: AppDeps) {
   const GroupParams = OrgParams.extend({ groupId: z.uuid() });
   const GroupName = z.string().trim().min(1).max(80);
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agent-groups",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agent-groups",
+    {
       summary: "The workspace's groups of agents, in order; an agent is in one at most",
       request: { params: OrgParams },
       responses: { 200: json(Groups), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ groups: await listAgentGroups(db, c.get("user").id, orgId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agent-groups",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agent-groups",
+    {
       summary: "Add a group after the others, with these agents in it in order (owners and admins)",
       request: {
         params: OrgParams,
@@ -2721,19 +2559,16 @@ export function agentRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Groups, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ groups: await createAgentGroup(groups, c.get("user").id, orgId, c.req.valid("json")) }, 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/agent-groups/{groupId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/agent-groups/{groupId}",
+    {
       summary:
         "Rename a group, move it among the groups (`index`), or set its color, icon, lead, substitute or instructions (owners and admins)",
       request: {
@@ -2750,7 +2585,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Groups), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, groupId } = c.req.valid("param");
       return c.json(
@@ -2760,28 +2595,22 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/agent-groups/{groupId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/agent-groups/{groupId}",
+    {
       summary: "Delete a group; its agents go back to no group (who manages every agent in it)",
       request: { params: GroupParams },
       responses: { 200: json(Groups), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, groupId } = c.req.valid("param");
       return c.json({ groups: await deleteAgentGroup(groups, c.get("user").id, orgId, groupId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agent-lines",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agent-lines",
+    {
       summary:
         "Set who agents report to (Responde a), in order, all or none: one agent, a setor's agents, or Desfazer with what came back (who manages agents)",
       request: {
@@ -2805,19 +2634,16 @@ export function agentRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await setReportsTo(groups, c.get("user").id, orgId, c.req.valid("json").changes), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/group",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/group",
+    {
       summary:
         "Move an agent into a group (at `index` among its agents, else at the end) or out of any (owners and admins)",
       request: {
@@ -2825,7 +2651,7 @@ export function agentRoutes(deps: AppDeps) {
         body: body(z.object({ groupId: z.uuid().nullable(), index: z.number().int().min(0).optional() })),
       },
       responses: { 200: json(Groups), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(
@@ -2835,16 +2661,13 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage",
+    {
       summary: "Tokens and cost per agent this month",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ usage: z.array(Usage) })), ...errors },
-    }),
+    },
     async (c) => {
       const rows = await usageSummary(db, c.get("user").id, c.req.valid("param").orgId);
       return c.json(
@@ -2854,34 +2677,28 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/brain-machines",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/brain-machines",
+    {
       summary:
         '"Quem pensa" for an agent still being created: every computer of the workspace with what it offers (Claude Code, Codex). Admins (who create agents).',
       request: { params: OrgParams },
       responses: { 200: json(z.object({ machines: z.array(BrainMachine) })), ...errors },
-    }),
+    },
     async (c) => {
       const machines = await newAgentBrainMachines({ db }, c.get("user").id, c.req.valid("param").orgId);
       return c.json({ machines }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/brain",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/brain",
+    {
       summary:
         "\"Quem pensa\" (ADR 0032): the model (API), Claude Code or Codex on its computer and the model, with what its computer offers. An admin or the agent's owner; the team's right hand's `mine`, any member.",
       request: { params: AgentParams, query: z.object({ scope: BrainScope.optional() }) },
       responses: { 200: json(AgentBrain), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const scope = c.req.valid("query").scope ?? "mine";
@@ -2889,12 +2706,9 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/brain",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/brain",
+    {
       summary:
         "Choose who thinks for the agent (an admin or the agent's owner; audited); only what its computer has can be chosen. Who thinks for an agent never changes whom it answers.",
       request: {
@@ -2961,7 +2775,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(AgentBrain), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -2988,28 +2802,22 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/ai-cockpit",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/ai-cockpit",
+    {
       summary: "Load accounts, slot roles, guardrails, computers, and the Agent × Context matrix in one call",
       request: { params: OrgParams },
       responses: { 200: json(AiCockpit), ...errors },
-    }),
+    },
     async (c) => {
       const cockpit = await getAiCockpit({ db }, c.get("user").id, c.req.valid("param").orgId);
       return c.json(cockpit, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/ai-cockpit/batch",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/ai-cockpit/batch",
+    {
       summary: "Batch-update chat, routine, handoff, reserve chain, or context limits across selected agents",
       request: {
         params: OrgParams,
@@ -3048,7 +2856,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const res = await batchSetAiCockpit(
         { db, pubsub: adapters.pubsub },
@@ -3060,12 +2868,9 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/ai-cockpit/simulate",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/ai-cockpit/simulate",
+    {
       summary: "Dry-run stand-in queue simulation for an agent and context (0 tokens, read-only)",
       request: {
         params: OrgParams,
@@ -3122,7 +2927,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { agentId, context } = c.req.valid("json");
@@ -3135,29 +2940,23 @@ export function agentRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agent-setup",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agent-setup",
+    {
       summary:
         'What a new agent starts thinking with (ADR 0094): the last "Quem pensa" someone saved or used on other agents, with its Autonomia, as it stands now. Whoever creates agents.',
       request: { params: OrgParams },
       responses: { 200: json(z.object({ setup: NewAgentSetup.nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const setup = await getNewAgentSetup({ db }, c.get("user").id, c.req.valid("param").orgId);
       return c.json({ setup }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agent-setup",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agent-setup",
+    {
       summary:
         'Use one agent\'s "Quem pensa" and its Autonomia on these agents (ADR 0094), each by its own rules: who may change it, whose plan thinks for it. Each change is audited as its own (`agent.brain`, `agent.mission_command_approval`, `via: setup`); `preview` says what each would do and keeps nothing. Applied, it is what new agents start with.',
       request: {
@@ -3171,7 +2970,7 @@ export function agentRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ results: z.array(AgentSetupResult) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const input = c.req.valid("json");

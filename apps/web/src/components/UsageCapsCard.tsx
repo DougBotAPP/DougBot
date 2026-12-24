@@ -111,7 +111,7 @@ function UsageCapsCardBody({
   const summary = capTotalsSummary(t, i18n.language, totals, money);
 
   return (
-    <Card aria-labelledby={headingId}>
+    <Card aria-labelledby={headingId} data-setting="usage-caps">
       <CardHeader id={headingId} icon="wallet" title={title} subtitle={subtitle} />
       <div className="usage-caps">
         <div className="usage-caps__totals">

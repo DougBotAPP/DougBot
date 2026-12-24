@@ -150,7 +150,7 @@ export function LiveVoiceCard() {
 
   return (
     <>
-      <Card aria-labelledby={`${id}-title`}>
+      <Card aria-labelledby={`${id}-title`} data-setting="live-voice">
         <CardHeader
           id={`${id}-title`}
           icon="phone"

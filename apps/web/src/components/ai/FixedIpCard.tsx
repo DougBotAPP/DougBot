@@ -28,7 +28,7 @@ export function FixedIpCard() {
   const change = (on: boolean) => set.mutate(on, { onError: (e) => toast.show(errorText(t, e)) });
   const stuck = view.on && view.status !== "on";
   return (
-    <Card aria-labelledby={`${id}-title`}>
+    <Card aria-labelledby={`${id}-title`} data-setting="fixed-ip">
       <CardHeader id={`${id}-title`} icon="globe" title={t("fixedIp.title")} subtitle={t("fixedIp.lead")} />
       <List>
         <PrefRow

@@ -18,6 +18,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
 import { decidableBySql } from "./approvals";
@@ -64,6 +65,11 @@ export const NOTIFICATION_KINDS = [
   "issue_assigned",
   "issue_comment",
   "issue_status",
+  /**
+   * A task the person gave a time is about to come up (docs/adr/doug-0222-agenda.md): them alone, once per time,
+   * `latest.title` the task, `latest.expiresAt` the time and `latest.text` it as `14:00` where they are.
+   */
+  "task_reminder",
   "kanban_assigned",
   "approval",
   "mission_finished",
@@ -539,14 +545,7 @@ export interface NotificationLatest {
 }
 
 /** A run that failed, as its `run_failed` row lists it: `key` its agent and conversation, the rest its source. */
-export interface RunFailure {
-  key: string;
-  agentId: string;
-  channelId: string;
-  threadId?: string;
-  messageId: string;
-  label?: string;
-}
+export type RunFailure = AppApi.RunFailure;
 
 export interface NotificationView {
   id: string;
@@ -695,6 +694,8 @@ function compact<T extends object>(value: T): T {
 // ── Writing ───────────────────────────────────────────────────────────────────
 
 export interface NotifyInput {
+  /** Persist in the inbox without ringing a second time for the same proactive report. */
+  silent?: boolean;
   orgId: string;
   /** Recipients (people). Empty values, the actor and non-members are dropped. */
   userIds: Iterable<string | null | undefined>;
@@ -750,7 +751,7 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
     const snoozed = row.snoozedUntil && row.snoozedUntil.getTime() > nowOf(deps).getTime();
     // Three messages in a row are one ring; a conversation left unread rings again as it goes on.
     const rang = row.kind === "whatsapp_message" ? String(row.latest.rangAt) : null;
-    const rings = rang === null || rang === row.updatedAt.toISOString();
+    const rings = !input.silent && (rang === null || rang === row.updatedAt.toISOString());
     if (!snoozed)
       await publishUserEvent(deps.pubsub, input.orgId, userId, {
         type: "notification.upserted",
@@ -761,6 +762,7 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
     // Their phone and browsers too (ADR 0035, 0071), through the outbox; never undoes the notification. A group pushes
     // once while unread: only the event that opened its row. A routine's alert comes back only with new words
     // (`notifyRoutineAlerts`) and its banner rings again then, so its phone does too (doug-0165, addendum 2026-12-11).
+    if (input.silent) continue;
     if (rang !== null) {
       if (rings) await enqueuePush(deps.db, row, nowOf(deps), prefs, `push.send:${row.id}:${rang}`).catch(() => false);
     } else if (row.count === 1) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
@@ -1040,29 +1042,6 @@ export async function emitReadWholeConversation(
       await publishCounts(deps, orgId, userId);
     }
   }
-}
-
-export async function readWholeConversation(
-  deps: NotificationDeps,
-  orgId: string,
-  userId: string,
-  channelId: string,
-  at: Date,
-): Promise<number> {
-  const { where, doneAtExpr, readAtExpr } = readWholeConversationSql(orgId, userId, channelId, at, nowOf(deps));
-  const rows = await deps.db
-    .update(notifications)
-    .set({ doneAt: doneAtExpr, readAt: readAtExpr })
-    .where(where)
-    .returning();
-  await emitReadWholeConversation(
-    deps,
-    orgId,
-    userId,
-    channelId,
-    rows.map((r) => notificationView(r)),
-  );
-  return rows.length;
 }
 
 // ── Failures of one cause ─────────────────────────────────────────────────────

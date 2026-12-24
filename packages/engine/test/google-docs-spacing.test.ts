@@ -29,7 +29,7 @@ import { applyStyled, fakeDoc, styledDoc } from "./google-docs-fixtures";
 import { runContext } from "./mail-fixtures";
 
 /**
- * How a Google Doc is laid out, for an agent that only reads its text (docs/adr/doug-0219-google-docs-edits.md, 12): the
+ * How a Google Doc is laid out, for an agent that only reads its text (docs/adr/doug-0233-google-docs-edits.md, 12): the
  * reading says it, an edit can set it, undoing puts it back, and `docs_view` shows the pages.
  */
 

@@ -12,7 +12,9 @@ import {
   getDevComputerTools,
   getDevDiff,
   getDevPull,
+  landDevBranch,
   listDevIssues,
+  listDevProjects,
   mergeDevPull,
   openDevPull,
   postDevBridgeSummary,
@@ -24,7 +26,7 @@ import {
   stopDevBridgeSession,
   updateDevPull,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { githubAccess } from "../github-app";
 import {
   type AppDeps,
@@ -35,7 +37,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Dev"];
@@ -74,6 +76,9 @@ const Changes = z
         files: z.array(File),
         more: z.boolean(),
         commits: z.array(z.object({ sha: z.string(), subject: z.string(), author: z.string(), at: z.string() })),
+        project: z.object({ branch: z.string(), landed: z.boolean() }).optional().openapi({
+          description: "The project is a folder of the computer: the branch there now, and whether it has this work.",
+        }),
       })
       .nullable(),
     dir: z
@@ -165,6 +170,33 @@ const Pull = z
       .openapi({ description: "What the mission's agent holds on GitHub." }),
   })
   .openapi("DevPull");
+
+const LocalProjects = z
+  .object({
+    state: z
+      .enum(["ready", "no_computer", "not_yours", "offline", "outdated"])
+      .openapi({ description: "Why there is no folder to list; `ready` when they were read." }),
+    computer: z
+      .object({ id: z.string(), name: z.string(), os: z.string(), kind: z.string(), system: z.boolean() })
+      .nullable(),
+    folders: z.array(z.string()).openapi({ description: "Allowed for this agent, on the computer itself." }),
+    projects: z.array(
+      z.object({
+        path: z.string(),
+        name: z.string(),
+        branch: z.string(),
+        repo: z.string().nullable(),
+        loose: z.number().optional().openapi({ description: "With `at`: files no commit has." }),
+      }),
+    ),
+  })
+  .openapi("DevLocalProjects");
+
+const Land = z.object({
+  state: z.enum(["landed", "already", "conflict", "local_changes", "in_progress", "no_branch"]),
+  branch: z.string().openapi({ description: "What the person has checked out in the folder." }),
+  files: z.array(z.string()).openapi({ description: "The ones in conflict, or changed there and not committed." }),
+});
 
 const MissionParams = OrgParams.extend({ missionId: z.uuid() });
 const CheckParams = MissionParams.extend({ checkId: z.string().min(1).max(200) });
@@ -265,49 +297,70 @@ export function devDeps(deps: AppDeps): DevDeps {
  */
 export function devRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const dev = () => devDeps(deps);
   const base = "/organizations/{orgId}/dev/missions/{missionId}" as const;
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: `${base}/changes`,
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/dev/projects",
+    {
+      summary: "The projects in the folders of its computer allowed for an agent, or the one a folder is in",
+      request: {
+        params: OrgParams,
+        query: z.object({ agentId: z.uuid(), at: z.string().min(1).max(1024).optional() }),
+      },
+      responses: { 200: json(LocalProjects), ...errors },
+    },
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      return c.json(await listDevProjects(dev(), c.get("user").id, orgId, c.req.valid("query")), 200);
+    },
+  );
+
+  endpoints.post(
+    `${base}/land`,
+    {
+      summary: "Brings the mission's work into the person's own folder, or says what is in the way",
+      request: { params: MissionParams },
+      responses: { 200: json(Changes.extend({ land: Land }).openapi("DevLanded")), ...errors },
+    },
+    async (c) => {
+      const { orgId, missionId } = c.req.valid("param");
+      return c.json(await landDevBranch(dev(), c.get("user").id, orgId, missionId), 200);
+    },
+  );
+
+  endpoints.get(
+    `${base}/changes`,
+    {
       summary: "What changed in the mission's folder since it started: files, commits, and why there is none to read",
       request: { params: MissionParams },
       responses: { 200: json(Changes), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await getDevChanges(dev(), c.get("user").id, orgId, missionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: `${base}/diff`,
-      tags,
-      security,
+  endpoints.get(
+    `${base}/diff`,
+    {
       summary:
         "The patch since the mission started, new and uncommitted files included: the whole of it, or one file's",
       request: { params: MissionParams, query: z.object({ file: Path.optional() }) },
       responses: { 200: json(z.object({ patch: z.string(), truncated: z.boolean() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await getDevDiff(dev(), c.get("user").id, orgId, missionId, c.req.valid("query").file), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/edit`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/edit`,
+    {
       summary: "Changes one value on one line, only while the line still holds it (409 `dev.stale` otherwise)",
       request: {
         params: MissionParams,
@@ -322,7 +375,7 @@ export function devRoutes(deps: AppDeps) {
         ),
       },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       await editDevValue(dev(), c.get("user").id, orgId, missionId, c.req.valid("json"));
@@ -330,16 +383,13 @@ export function devRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/discard`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/discard`,
+    {
       summary: "Takes files back to the mission's last commit",
       request: { params: MissionParams, body: body(z.object({ files: z.array(Path).min(1).max(300) })) },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       await discardDevFiles(dev(), c.get("user").id, orgId, missionId, c.req.valid("json").files);
@@ -347,47 +397,38 @@ export function devRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/commit`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/commit`,
+    {
       summary: "Every change in the folder as one commit; `push` also sends the branch to GitHub",
       request: {
         params: MissionParams,
         body: body(z.object({ message: z.string().max(2000).nullish(), push: z.boolean().optional() })),
       },
       responses: { 200: json(Changes.extend({ pushed: z.boolean() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await commitDevChanges(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: `${base}/pull`,
-      tags,
-      security,
+  endpoints.get(
+    `${base}/pull`,
+    {
       summary: "The mission's branch on GitHub: its pull request, reviews, checks and previews",
       request: { params: MissionParams },
       responses: { 200: json(Pull), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await getDevPull(dev(), c.get("user").id, orgId, missionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/pull`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/pull`,
+    {
       summary: "Opens the mission's pull request, pushing first what GitHub lacks",
       request: {
         params: MissionParams,
@@ -400,93 +441,78 @@ export function devRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Pull), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await openDevPull(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/pull/merge`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/pull/merge`,
+    {
       summary: "Merges the pull request on the commit shown (409 `dev.stale` when the branch moved)",
       request: {
         params: MissionParams,
         body: body(z.object({ number: z.number().int().min(1), headSha: Sha, method: Method })),
       },
       responses: { 200: json(Pull), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await mergeDevPull(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/pull/update`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/pull/update`,
+    {
       summary: "Brings the base branch into the pull request, on GitHub and in the mission's folder",
       request: {
         params: MissionParams,
         body: body(z.object({ number: z.number().int().min(1), headSha: Sha })),
       },
       responses: { 200: json(Pull), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await updateDevPull(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: `${base}/checks/{checkId}/log`,
-      tags,
-      security,
+  endpoints.get(
+    `${base}/checks/{checkId}/log`,
+    {
       summary: "A check's log up to its last error, or what its service said",
       request: { params: CheckParams },
       responses: { 200: json(z.object({ check: Check, log: z.string() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, checkId } = c.req.valid("param");
       return c.json(await getDevCheckLog(dev(), c.get("user").id, orgId, missionId, checkId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/checks/{checkId}/rerun`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/checks/{checkId}/rerun`,
+    {
       summary: "Runs a GitHub Actions check again",
       request: { params: CheckParams, body: body(z.object({})) },
       responses: { 200: json(Pull), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, checkId } = c.req.valid("param");
       return c.json(await rerunDevCheck(dev(), c.get("user").id, orgId, missionId, checkId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/checks/{checkId}/fix`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/checks/{checkId}/fix`,
+    {
       summary: "Asks the mission's agent to fix a failed check, with its log",
       request: { params: CheckParams, body: body(z.object({})) },
       responses: { 200: json(z.object({ delivered: z.boolean() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, checkId } = c.req.valid("param");
       const out = await fixDevCheck(dev(), c.get("user").id, orgId, missionId, checkId);
@@ -495,12 +521,9 @@ export function devRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/dev/issues",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/dev/issues",
+    {
       summary: "A repository's open GitHub issues, to start a request from one",
       request: {
         params: OrgParams,
@@ -524,23 +547,20 @@ export function devRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ issues: await listDevIssues(dev(), c.get("user").id, orgId, c.req.valid("query")) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/dev/computer-tools",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/dev/computer-tools",
+    {
       summary: "Passive Orca and T3 Code readiness on the selected lead agent's computer",
       request: { params: OrgParams, query: z.object({ agentId: z.uuid() }) },
       responses: { 200: json(BridgeComputerTools), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { agentId } = c.req.valid("query");
@@ -548,60 +568,48 @@ export function devRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: `${base}/bridge`,
-      tags,
-      security,
+  endpoints.get(
+    `${base}/bridge`,
+    {
       summary: "Passive Orca and T3 Code (MCP) inspection for the mission's worktree folder",
       request: { params: MissionParams },
       responses: { 200: json(BridgeView), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await getDevBridge(dev(), c.get("user").id, orgId, missionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/bridge/orca/connect`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/bridge/orca/connect`,
+    {
       summary: "Registers the mission's repository in the computer pairer's local Orca runtime",
       request: { params: MissionParams, body: body(z.object({})) },
       responses: { 200: json(BridgeView), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await connectDevOrca(dev(), c.get("user").id, orgId, missionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/bridge/orca/activate`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/bridge/orca/activate`,
+    {
       summary: "Opens the mission's worktree in the computer pairer's Orca desktop app",
       request: { params: MissionParams, body: body(z.object({})) },
       responses: { 200: json(z.object({ ok: z.boolean() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await activateDevOrca(dev(), c.get("user").id, orgId, missionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/bridge/t3/start`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/bridge/t3/start`,
+    {
       summary: "Launches a T3 Code thread via MCP inside the mission's worktree (with optional Orca handoff)",
       request: {
         params: MissionParams,
@@ -615,19 +623,16 @@ export function devRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(BridgeView.extend({ session: BridgeSession.optional() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await startDevT3Session(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/bridge/orca/start`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/bridge/orca/start`,
+    {
       summary: "Launches an allowlisted coding agent in the pairer's Orca runtime on this mission's worktree",
       request: {
         params: MissionParams,
@@ -640,26 +645,23 @@ export function devRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(BridgeView.extend({ session: BridgeSession.optional() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await startDevOrcaSession(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: `${base}/bridge/sessions/{tool}/{sessionId}`,
-      tags,
-      security,
+  endpoints.get(
+    `${base}/bridge/sessions/{tool}/{sessionId}`,
+    {
       summary: "Reads bounded, redacted transcript for a verified Orca or T3 Code session in this mission's folder",
       request: {
         params: BridgeSessionParams,
         query: z.object({ limit: z.coerce.number().int().min(1).max(100).optional() }),
       },
       responses: { 200: json(BridgeRead), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, tool, sessionId } = c.req.valid("param");
       const { limit } = c.req.valid("query");
@@ -667,12 +669,9 @@ export function devRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/bridge/sessions/{tool}/{sessionId}/send`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/bridge/sessions/{tool}/{sessionId}/send`,
+    {
       summary: "Sends a steering message to a verified T3 Code thread or Orca chat agent",
       request: {
         params: BridgeSessionParams,
@@ -681,7 +680,7 @@ export function devRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(BridgeView), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, tool, sessionId } = c.req.valid("param");
       return c.json(
@@ -691,35 +690,29 @@ export function devRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/bridge/sessions/{tool}/{sessionId}/stop`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/bridge/sessions/{tool}/{sessionId}/stop`,
+    {
       summary: "Interrupts a single T3 Code thread or verified Orca orchestration worker",
       request: { params: BridgeSessionParams, body: body(z.object({})) },
       responses: { 200: json(BridgeView), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, tool, sessionId } = c.req.valid("param");
       return c.json(await stopDevBridgeSession(dev(), c.get("user").id, orgId, missionId, tool, sessionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${base}/bridge/sessions/{tool}/{sessionId}/post`,
-      tags,
-      security,
+  endpoints.post(
+    `${base}/bridge/sessions/{tool}/{sessionId}/post`,
+    {
       summary: "Brings a bounded summary of a T3 Code or Orca session back into the mission's conversation",
       request: {
         params: BridgeSessionParams,
         body: body(z.object({ note: z.string().max(500).optional() })),
       },
       responses: { 200: json(z.object({ delivered: z.boolean() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, tool, sessionId } = c.req.valid("param");
       const out = await postDevBridgeSummary(

@@ -1,3 +1,4 @@
+import type * as AppApi from "@dougbot/ui/app-api";
 import type { OutcomeKind } from "../context/outcomes";
 
 /**
@@ -43,17 +44,7 @@ export interface ConnectorTool {
 }
 
 /** Catalog groups (the app translates them, `connectors.category.*`): development, product, docs, data (analytics), payments, sales, support, marketing, automation, social. */
-export type ConnectorCategory =
-  | "dev"
-  | "product"
-  | "docs"
-  | "data"
-  | "payments"
-  | "sales"
-  | "support"
-  | "marketing"
-  | "automation"
-  | "social";
+export type ConnectorCategory = AppApi.ConnectorCategory;
 
 export interface ConnectorDefinition {
   id: string;
@@ -663,7 +654,7 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
         sensitive: true,
         title: "Move Google Drive file {file_id} to trash",
       },
-      // Google Docs by excerpts (docs/adr/doug-0219-google-docs-edits.md): every edit and undo shows its text before
+      // Google Docs by excerpts (docs/adr/doug-0233-google-docs-edits.md): every edit and undo shows its text before
       // and after on a card a person applies, whatever the agent's approvals level (`NativeTool.preview`).
       docs_read: { scope: "drive.read", ours: true },
       docs_view: { scope: "drive.read", ours: true },

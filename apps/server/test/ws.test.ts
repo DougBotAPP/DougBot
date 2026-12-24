@@ -101,6 +101,24 @@ test("upgrade requires a session, our Origin and org membership", async () => {
   expect(await upgradeStatus(wsUrl(orgId), { origin: ORIGIN, cookie: stranger.cookie() })).toBe(403);
 });
 
+test("the phone app's socket opens at any of the server's addresses, though React Native adds that address as Origin", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const origin = "http://100.64.0.7:3000";
+  for (const name of ["X-DougBot-Client", "X-Agentes-Client"]) {
+    const phone = connect(wsUrl(orgId), { origin, [name]: "mobile", cookie: owner.cookie() });
+    await phone.next((f) => f.type === "ready");
+    phone.ws.close();
+  }
+  // The header stands for the app alone: any other value, or none, is a page of that origin.
+  expect(await upgradeStatus(wsUrl(orgId), { origin, "X-DougBot-Client": "desktop", cookie: owner.cookie() })).toBe(
+    403,
+  );
+  // It opens nothing by itself: a session and membership still decide.
+  expect(await upgradeStatus(wsUrl(orgId), { origin, "X-DougBot-Client": "mobile" })).toBe(401);
+});
+
 test("revoked signed cookies cannot open a new realtime socket", async () => {
   const owner = browser(t);
   await signUp(owner, "owner@example.com");

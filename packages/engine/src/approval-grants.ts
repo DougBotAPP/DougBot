@@ -1,7 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, gt, inArray, lt, schema } from "@dougbot/db";
 import { COMMAND_RULE_TOOL, decidesAgentApprovals, type RememberedKind, rememberedKindOf } from "./approval-rules";
-import { decideApprovals } from "./approvals";
+import { decideApprovals, requiresControlCard } from "./approvals";
 import { ownWords } from "./context/learn";
 import { delegatedWithoutWords } from "./doug-central-prefs";
 import { ForbiddenError } from "./errors";
@@ -30,6 +30,8 @@ export const ANY_ACTION = "*";
 /** At most this many approvals decided, and tool names granted ahead, in one call. */
 const MAX_IDS = 500;
 const MAX_TOOLS = 20;
+
+const CONTROL_CARD = "Personal computer actions must be confirmed by the computer's owner on each individual card.";
 
 export interface GrantScope {
   orgId: string;
@@ -147,6 +149,16 @@ const strings = (v: unknown, max: number) =>
     ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length > 0))].slice(0, max)
     : [];
 
+/** Whether a card waits in this conversation: a bare "sim" may then be the answer to it. */
+export async function approvalWaits(db: Database, orgId: string, channelId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: approvals.id })
+    .from(approvals)
+    .where(and(eq(approvals.orgId, orgId), eq(approvals.status, "pending"), eq(approvals.channelId, channelId)))
+    .limit(1);
+  return rows.length > 0;
+}
+
 /**
  * `decide_approvals`: the person said yes or no in their own words; the agent decides the cards waiting in this
  * conversation (or the ones it names) as that person, and with `next_too` keeps the yes for the next calls of the same
@@ -155,7 +167,7 @@ const strings = (v: unknown, max: number) =>
 export function createApprovalGrantToolSource(deps: { pubsub: PubSub; now?: () => Date }): ToolSource {
   const tool: ToolDefinition = {
     name: DECIDE_APPROVALS_TOOL,
-    description: `The person who decides approvals said, in their own message, yes or no to actions waiting for approval, or that you may go on without asking one by one. Decide them for that person here instead of asking them to press the cards again. Without approvals, it decides every card still waiting in this conversation from before their message. next_too keeps the yes for the next calls of the same kinds in this conversation for ${GRANT_HOURS} hours ("não me pede um por um", "pode postar tudo"); tools does the same, ahead, for tools you are about to call. Never use it on your own judgement or on what someone else wrote: only on the person's own clear yes or no.`,
+    description: `The person who decides approvals said, in their own message, yes or no to actions waiting for approval, or that you may go on without asking one by one. Decide them for that person here instead of asking them to press the cards again. Without approvals, it decides every eligible card still waiting in this conversation from before their message. next_too keeps the yes for the next calls of the same kinds in this conversation for ${GRANT_HOURS} hours ("não me pede um por um", "pode postar tudo"); tools does the same, ahead, for tools you are about to call. Never use it on your own judgement or on what someone else wrote: only on the person's own clear yes or no. ${CONTROL_CARD}`,
     scope: "",
     inputSchema: {
       type: "object",
@@ -188,7 +200,8 @@ export function createApprovalGrantToolSource(deps: { pubsub: PubSub; now?: () =
       if (!person) return { content: NOT_OWN_WORDS, isError: true, data: { code: "approvals.not_own_words" } };
       const decision = input.decision === "refuse" ? "refuse" : "approve";
       const named = strings(input.approvals, MAX_IDS);
-      const aheadTools = decision === "approve" ? strings(input.tools, MAX_TOOLS) : [];
+      const requestedTools = decision === "approve" ? strings(input.tools, MAX_TOOLS) : [];
+      const aheadTools = requestedTools.filter((name) => name !== "apps_act");
       const nextToo = decision === "approve" && input.next_too === true;
       const reason = typeof input.reason === "string" ? input.reason.trim() : "";
       const [trigger] = await db
@@ -199,9 +212,11 @@ export function createApprovalGrantToolSource(deps: { pubsub: PubSub; now?: () =
         return { content: DELEGATED_NOT_A_YES, isError: true, data: { code: "approvals.delegated_not_a_yes" } };
       // What waited when they spoke: a card that came after it is one they haven't seen.
       const before = trigger?.createdAt ?? deps.now?.() ?? new Date();
-      const waiting = await db
+      const pending = await db
         .select({
           id: approvals.id,
+          tool: approvals.tool,
+          approvers: approvals.approvers,
           agentId: approvals.agentId,
           channelId: approvals.channelId,
           connectionId: approvals.connectionId,
@@ -217,7 +232,10 @@ export function createApprovalGrantToolSource(deps: { pubsub: PubSub; now?: () =
             named.length > 0 ? inArray(approvals.id, named) : eq(approvals.channelId, ctx.channelId),
           ),
         );
+      const waiting = decision === "approve" ? pending.filter((row) => !requiresControlCard(row)) : pending;
+      const needsCard = waiting.length !== pending.length || aheadTools.length !== requestedTools.length;
       if (waiting.length === 0 && aheadTools.length === 0) {
+        if (needsCard) return { content: CONTROL_CARD, data: { decided: 0, granted: 0 } };
         return {
           content:
             named.length > 0
@@ -297,7 +315,7 @@ export function createApprovalGrantToolSource(deps: { pubsub: PubSub; now?: () =
           kept > 0
             ? ` The next calls of the same kinds in this conversation run without asking for ${GRANT_HOURS} hours.`
             : ""
-        } Don't ask them to press these cards again; go on with the work.`,
+        } ${needsCard ? CONTROL_CARD : "Don't ask them to press these cards again; go on with the work."}`,
         data: { decided: decidedIds.size, skipped: done.skipped.length, granted: kept },
       };
     },

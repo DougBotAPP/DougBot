@@ -1,7 +1,7 @@
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 
 /*
- * Which of this browser's Google accounts a file's editor opens as (docs/adr/doug-0219-google-docs-edits.md, decision
+ * Which of this browser's Google accounts a file's editor opens as (docs/adr/doug-0233-google-docs-edits.md, decision
  * 11): its place in Google's own list, 0 the first, which is all a page may say (it can't read who is signed in). Kept
  * on this device, per file, since a person with a work and a home account has files in both.
  */
