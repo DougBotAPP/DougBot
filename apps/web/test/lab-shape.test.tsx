@@ -738,7 +738,7 @@ describe("the list", () => {
     await go("home", state);
     const row = document.querySelector(`.lab-side__list--all a[href$="/dm/agent/${ADA_ID}"]`);
     // A row has a line of words to end with its count: none on its face (that is the strip's and the rail's).
-    expect(row?.querySelector(".lab-side__row-bottom > .lab-side__count")?.textContent).toBe("2");
+    expect(row?.querySelector(".lab-side__row-text > .lab-side__count")?.textContent).toBe("2");
     expect(row?.querySelector(".lab-side__face-count")).toBeNull();
     expect(document.querySelector(".lab-side__divider")).toBeNull();
     expect(screen().getByRole("tab", { name: /Não lidas/ }).textContent).toBe("Não lidas1");
