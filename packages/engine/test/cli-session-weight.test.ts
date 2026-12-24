@@ -212,9 +212,9 @@ test("a typical agent: what its first turn sends, and the weight kept on its con
   // Sizes only (cli-session/weight.ts): the sent text's sections, the same as the turn's.
   expect(cli).toMatchObject({ systemChars: system.length, resumed: false });
   expect(Object.values((cli as { sections: Record<string, number> }).sections).length).toBe(report.sections.length);
-  // The connected app's tools are a search away, counted by its name (doug-0068 addendum 2026-12-05).
-  expect(listed.find((t) => t.name === "tool_search")?.description).toContain("Asana 30");
-  expect(system).toContain('- Asana: 30 tools (tool_search "Asana" lists them)');
+  // The connected app is named, its tools a search away; nothing says how many its server listed.
+  expect(listed.find((t) => t.name === "tool_search")?.description).not.toContain("Asana");
+  expect(system).toContain("- Connected apps: Asana");
   expect(report.systemChars).toBeLessThanOrEqual(CEILING.agent.system);
   expect(report.tools.chars).toBeLessThanOrEqual(CEILING.agent.tools);
 });

@@ -734,3 +734,18 @@ Measured on a real Claude plan with Opus 5.6 against OpenBot, runs of both inter
 
 Both got every check right in all of them, so the last one is a tie: it is the model's own work, three calls on each
 side. The nine messages cost US$ 0.257 before this addendum.
+
+## Addendum 2026-12-24 (2): the agent's text never depends on which apps answered
+
+After that addendum reached production, a conversation cost there what it cost before. "# What you can do" wrote each
+connected app's tools as its server had listed them by then: names, counts, or "its tools didn't load just now". A
+listing goes cold after an hour, a deploy forgets all of them, and a prompt waits 40 ms for one. So the first
+conversation wrote one text and the next another, and the provider wrote the agent's 31,000 tokens again. In two weeks
+208 of the 1,028 conversations started while the cache was warm had that section changed.
+
+- A CLI session's text names the connected apps the agent may use and nothing of their listings (`appsLine` in
+  `capabilities.ts`); `tool_search` already waits for the app it names and says when its server doesn't answer.
+- `tool_search`'s description says the same in every run: it counted the catalog by group, and the tools come before
+  everything else the provider caches.
+- The media tools stay in the text from the last catalog kept while the service is slow; a call still reads the prices again.
+- `create_issue` and `update_issue` are loaded from the start again: named only, each task took two more steps, 3 s.

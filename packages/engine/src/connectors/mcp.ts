@@ -794,6 +794,12 @@ export function createConnectorToolSource(
     // return this account's tools mid-turn, so the session key must know the owner even on a cold miss.
     const prompt = partial && !partial.names && !partial.queries;
     if (prompt && connection.ownerUserId) partial.personalOwnerId = connection.ownerUserId;
+    const deferred = () => {
+      if (!partial) return;
+      partial.deferred = true;
+      if (prompt && connection.ownerUserId)
+        partial.personalApps = [...(partial.personalApps ?? []), auditLabel(connection)];
+    };
     const key = listingKey(connection);
     const hit = cache.get(key);
     const now = Date.now();
@@ -802,7 +808,7 @@ export function createConnectorToolSource(
       return hit.tools;
     }
     if (hit && now - hit.at < hit.wait) {
-      if (prompt) partial.deferred = true;
+      if (prompt) deferred();
       if ("failed" in hit) throw hit.failed;
       return hit.tools;
     }
@@ -817,7 +823,7 @@ export function createConnectorToolSource(
         if (ready?.length) return ready;
       }
     }
-    partial.deferred = true;
+    deferred();
     return [];
   }
 
