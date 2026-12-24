@@ -21507,6 +21507,11 @@ export const enRest = {
     },
   },
   taskManager: {
+    groupBy: "Group tasks",
+    byAgent: "By agent",
+    byConversation: "By conversation",
+    directWith: "Chat with {{name}}",
+    conversation: "Conversation",
     title: "Agent activity",
     /** Under the title when no agent is working or waiting on you. */
     subtitle: "What the agents are doing now and what ended today.",

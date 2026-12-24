@@ -21412,6 +21412,11 @@ export const ptBRRest = {
     },
   },
   taskManager: {
+    groupBy: "Agrupar trabalhos",
+    byAgent: "Por agente",
+    byConversation: "Por conversa",
+    directWith: "Conversa com {{name}}",
+    conversation: "Conversa",
     title: "Atividade dos agentes",
     /** Under the title when no agent is working or waiting on you. */
     subtitle: "O que os agentes fazem agora e o que terminou hoje.",

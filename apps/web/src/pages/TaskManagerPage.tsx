@@ -25,6 +25,7 @@ import {
   taskHelping,
   taskPlace,
   taskState,
+  tasksByConversation,
   tasksOf,
   taskTime,
   taskTitle,
@@ -51,6 +52,7 @@ import {
   PixelStop,
   ProviderLogo,
   SearchField,
+  Segmented,
   Tip,
 } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
@@ -166,6 +168,7 @@ export function TaskManagerPage({
     setCardState(next);
     onSearchChange?.({ agent: next ?? undefined });
   };
+  const [groupBy, setGroupBy] = useState<"agent" | "conversation">("agent");
   const [selected, setSelected] = useState<string | null>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set());
@@ -269,7 +272,7 @@ export function TaskManagerPage({
     />
   );
 
-  const row = (task: ManagedTask, look: "grouped" | "flat" | "agent") => (
+  const row = (task: ManagedTask, look: "grouped" | "flat" | "agent" | "conversation") => (
     <TaskRow
       key={task.runId}
       task={task}
@@ -554,6 +557,21 @@ export function TaskManagerPage({
         <section className="tm-now" aria-label={heading}>
           <div className="tm-tools">
             <h2>{heading}</h2>
+            {!card && (
+              <Segmented<"agent" | "conversation">
+                size="sm"
+                label={t("taskManager.groupBy")}
+                value={groupBy}
+                onValueChange={(value) => {
+                  setConfirm(null);
+                  setGroupBy(value);
+                }}
+                options={[
+                  { value: "agent", label: t("taskManager.byAgent") },
+                  { value: "conversation", label: t("taskManager.byConversation") },
+                ]}
+              />
+            )}
             <span className="tm-tools__acts">
               <Button
                 size="sm"
@@ -581,6 +599,15 @@ export function TaskManagerPage({
               ) : (
                 <p className="tm-none">{agentCardLine(t, 0, hiddenCount(hidden, card))}</p>
               )}
+              {returnsSection}
+            </TaskTable>
+          ) : groupBy === "conversation" ? (
+            <TaskTable>
+              {tasksByConversation(t, shown, nameOf).map((g) => (
+                <TaskSection key={g.key} title={g.title} count={g.tasks.length} tasks={g.tasks}>
+                  {g.tasks.map((task) => row(task, "conversation"))}
+                </TaskSection>
+              ))}
               {returnsSection}
             </TaskTable>
           ) : (
@@ -857,7 +884,7 @@ function TaskRow({
 }: {
   task: ManagedTask;
   now: number;
-  look: "grouped" | "flat" | "agent";
+  look: "grouped" | "flat" | "agent" | "conversation";
   meId: string;
   agentName: string;
   /** Who asked it among agents, and what started the chain. */
@@ -875,8 +902,10 @@ function TaskRow({
 }) {
   const { t, i18n } = useTranslation();
   const status = useTaskStatus();
+  const conversation = look === "conversation";
+  const showAgent = look === "flat" || conversation;
   const title = taskTitle(t, task);
-  const where = taskPlace(t, task);
+  const where = conversation ? null : taskPlace(t, task);
   const asked = task.requester
     ? task.requester.userId === meId
       ? t("taskManager.askedByYou")
@@ -886,8 +915,10 @@ function TaskRow({
   // Work another agent handed it, where its reader can see it: "ajudando a Ada · #vendas" (ADR 0084 addendum).
   const used = usageLine(t, i18n.language, task.usage);
   const sub = [
-    look === "flat"
-      ? [agentName, helping ?? chain ?? where, helping ? where : null].filter(Boolean).join(" · ")
+    showAgent
+      ? [agentName, helping ?? chain ?? (conversation ? asked : where), helping ? where : null]
+          .filter(Boolean)
+          .join(" · ")
       : taskSub(t, task, [where, task.background ? null : (chain ?? asked)].filter(Boolean).join(" · ")),
     helpers,
     used,
@@ -901,9 +932,9 @@ function TaskRow({
     </OpensAgent>
   );
   return (
-    <li className="tm-row" data-look={look} data-selected={selected || undefined}>
+    <li className="tm-row" data-look={showAgent ? "flat" : look} data-selected={selected || undefined}>
       <span className="tm-cell tm-cell--name">
-        {look === "flat" ? face : <TaskMark task={task} />}
+        {showAgent ? face : <TaskMark task={task} />}
         <RowName
           title={title}
           sub={sub}
@@ -915,7 +946,7 @@ function TaskRow({
       <span className="tm-cell tm-cell--state">
         <TaskStateChip task={task} stopping={stopping} line />
         {/* Its face leads the row: with no room for the columns, how it stands is this mark. */}
-        {look === "flat" && <TaskMark task={task} />}
+        {showAgent && <TaskMark task={task} />}
       </span>
       <span className="tm-cell tm-cell--use">
         <UsingNow task={task} line />
