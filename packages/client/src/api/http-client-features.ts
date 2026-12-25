@@ -2521,8 +2521,13 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/secret-requests/${enc(requestId)}/vault`, { json: input }),
     },
     proposals: {
-      list: (orgId, filter) =>
-        field("proposals", `${org(orgId)}/proposals${filter?.ids ? `?ids=${enc(filter.ids.join(","))}` : ""}`),
+      list: (orgId, filter) => {
+        const params = new URLSearchParams();
+        if (filter?.ids) params.set("ids", filter.ids.join(","));
+        if (filter?.status) params.set("status", filter.status);
+        const qs = params.toString();
+        return field("proposals", `${org(orgId)}/proposals${qs ? `?${qs}` : ""}`);
+      },
       accept: (orgId, id, text) =>
         request(`${org(orgId)}/proposals/${enc(id)}/accept`, { json: text === undefined ? {} : { text } }),
       refuse: (orgId, id) => request(`${org(orgId)}/proposals/${enc(id)}/refuse`, { json: {} }),

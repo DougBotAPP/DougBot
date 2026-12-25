@@ -398,6 +398,7 @@ export async function createTestServer(
     ...adapters,
     machines: createMachineSockets(engine.machineHub),
     browserLive: engine.browserLive,
+    liveVoice: engine.liveVoice,
     streams: createStreamSockets({ db, auth, config, broker: engine.streams }),
     live,
     typing: (where) => {

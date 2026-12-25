@@ -787,8 +787,9 @@ export function memoryRoutes(deps: AppDeps) {
         status: q.status === "refused" ? "rejected" : q.status,
         ids: q.ids?.split(",").filter((id) => z.uuid().safeParse(id).success),
       });
-      // An inbox row can outlive what it was for (the text changed by hand, the agent archived): this list ends it.
-      if (!q.ids && !q.status && !q.agentId && !rows.some((r) => r.canDecide))
+      // An inbox row can outlive what it was for (the text changed by hand, the agent archived): this list ends it,
+      // whole or the open ones alone (both hold every row still to decide; any other filter leaves some out).
+      if (!q.ids && !q.agentId && (!q.status || q.status === "pending") && !rows.some((r) => r.canDecide))
         await resolveNotifications({ db, pubsub: deps.adapters.pubsub }, c.req.valid("param").orgId, {
           groupKey: WAITING_GROUP,
           userIds: [c.get("user").id],

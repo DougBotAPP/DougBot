@@ -1,5 +1,5 @@
 import type { Proposal } from "@dougbot/client";
-import { ApiError, useApi, useDecideProposal, useProposals } from "@dougbot/client";
+import { ApiError, useApi, useDecideProposal, useOpenProposals } from "@dougbot/client";
 import { DECISION_FILTERS, type DecisionFilter, matchesQuery } from "@dougbot/client/lib/decisions";
 import { errorText } from "@dougbot/client/lib/errors";
 import { relativeTime } from "@dougbot/client/lib/format";
@@ -124,7 +124,7 @@ export function TeamIdeas({ query = "" }: { query?: string }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const proposals = useProposals(org.id);
+  const proposals = useOpenProposals(org.id);
   const agentName = (id: string) => shownName(dir.agentById.get(id)?.name ?? t("channel.unknownAgent"));
   const list = sortProposals((proposals.data ?? []).filter((p) => isOpen(p) && p.canDecide)).filter((p) =>
     matchesQuery(query, [proposalTitle(t, p, org, agentName), agentName(proposerOf(p)), p.why]),
