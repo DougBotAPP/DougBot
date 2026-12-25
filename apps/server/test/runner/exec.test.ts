@@ -22,6 +22,25 @@ test("OutputBuffer keeps everything under the limit, head and tail above it", ()
   big.push(Buffer.from("ijklmnopqrstuvwxyz"));
   expect(big.totalBytes).toBe(26);
   expect(big.text()).toBe("abcde\n[… cut …]\nvwxyz");
+
+  // Many tiny chunks triggering repeated tailHead compactions match exact head+tail slices.
+  const limit = 101;
+  const streamed = new OutputBuffer(limit);
+  const allParts: string[] = [];
+  for (let i = 0; i < 4000; i++) {
+    const s = `${i % 10}`;
+    allParts.push(s);
+    streamed.push(Buffer.from(s));
+  }
+  const full = allParts.join("");
+  expect(streamed.totalBytes).toBe(full.length);
+  expect(streamed.text()).toBe(`${full.slice(0, 50)}\n[… cut …]\n${full.slice(-51)}`);
+
+  // Edge case: zero limit still tracks totalBytes cleanly.
+  const zero = new OutputBuffer(0);
+  zero.push(Buffer.from("abc"));
+  expect(zero.totalBytes).toBe(3);
+  expect(zero.text()).toBe("\n[… cut …]\n");
 });
 
 test.skipIf(!posix)("exec: runs a command in the workspace and reports its output and exit code", async () => {

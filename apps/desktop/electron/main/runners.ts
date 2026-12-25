@@ -60,10 +60,28 @@ export const newId = (): string => randomBytes(8).toString("hex");
 
 // ───────────────────────────── the runner's lines ─────────────────────────────
 
+const isSpace = (b: number) => b === 0x20 || (b >= 0x09 && b <= 0x0d);
+
+function firstNonSpace(bytes: Buffer): number {
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i] as number;
+    if (!isSpace(b)) return b;
+  }
+  return -1;
+}
+
+function lastNonSpace(bytes: Buffer): number {
+  for (let i = bytes.length - 1; i >= 0; i--) {
+    const b = bytes[i] as number;
+    if (!isSpace(b)) return b;
+  }
+  return -1;
+}
+
 /** A whole protocol line: every message is one JSON object (a bare number or string could be the tail of a line cut in two). */
 function isJson(bytes: Buffer): boolean {
-  const first = bytes.find((b) => !(b === 0x20 || (b >= 0x09 && b <= 0x0d)));
-  if (first !== 0x7b) return false;
+  if (bytes.length < 2) return false;
+  if (firstNonSpace(bytes) !== 0x7b || lastNonSpace(bytes) !== 0x7d) return false;
   try {
     const value: unknown = JSON.parse(bytes.toString("utf8"));
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -79,25 +97,65 @@ function isJson(bytes: Buffer): boolean {
  * after it.
  */
 export class LineSplitter {
-  private buf: Buffer = Buffer.alloc(0);
+  private parts: Buffer[] = [];
+  private totalLen = 0;
+  private headNonSpace = -1;
+  private tailNonSpace = -1;
+
+  private clear(): void {
+    this.parts.length = 0;
+    this.totalLen = 0;
+    this.headNonSpace = -1;
+    this.tailNonSpace = -1;
+  }
+
+  private append(part: Buffer): void {
+    this.parts.push(part);
+    this.totalLen += part.length;
+    if (this.headNonSpace === -1) this.headNonSpace = firstNonSpace(part);
+    const tail = lastNonSpace(part);
+    if (tail !== -1) this.tailNonSpace = tail;
+  }
 
   push(chunk: Buffer): Buffer[] {
+    if (chunk.length === 0) return [];
     const out: Buffer[] = [];
-    if (this.buf.length > 0) {
-      const newline = chunk.indexOf(0x0a);
-      const first = newline >= 0 ? chunk.subarray(0, newline) : chunk;
-      if (isJson(first) && !isJson(Buffer.concat([this.buf, first]))) this.buf = Buffer.alloc(0);
+    let nl = chunk.indexOf(0x0a);
+    if (this.totalLen > 0) {
+      const first = nl >= 0 ? chunk.subarray(0, nl) : chunk;
+      if (isJson(first)) {
+        if (this.headNonSpace !== -1 && this.headNonSpace !== 0x7b) {
+          this.clear();
+        } else {
+          const combined = Buffer.concat([...this.parts, first], this.totalLen + first.length);
+          if (!isJson(combined)) this.clear();
+        }
+      }
     }
-    this.buf = Buffer.concat([this.buf, chunk]);
-    for (let pos = this.buf.indexOf(0x0a); pos >= 0; pos = this.buf.indexOf(0x0a)) {
-      out.push(this.buf.subarray(0, pos + 1));
-      this.buf = this.buf.subarray(pos + 1);
+    let offset = 0;
+    while (nl >= 0) {
+      const slice = chunk.subarray(offset, nl + 1);
+      if (this.totalLen > 0) {
+        this.parts.push(slice);
+        out.push(Buffer.concat(this.parts, this.totalLen + slice.length));
+        this.clear();
+      } else {
+        out.push(slice);
+      }
+      offset = nl + 1;
+      nl = chunk.indexOf(0x0a, offset);
     }
-    if (isJson(this.buf)) {
-      out.push(this.buf);
-      this.buf = Buffer.alloc(0);
+    if (offset < chunk.length) {
+      this.append(offset === 0 ? chunk : chunk.subarray(offset));
     }
-    if (this.buf.length > MAX_LINE) this.buf = Buffer.alloc(0);
+    if (this.totalLen >= 2 && this.headNonSpace === 0x7b && this.tailNonSpace === 0x7d) {
+      const whole = this.parts.length === 1 ? (this.parts[0] as Buffer) : Buffer.concat(this.parts, this.totalLen);
+      if (isJson(whole)) {
+        out.push(whole);
+        this.clear();
+      }
+    }
+    if (this.totalLen > MAX_LINE) this.clear();
     return out;
   }
 }

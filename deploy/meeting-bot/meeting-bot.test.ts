@@ -29,6 +29,7 @@ import { teamsPreJoinClicks, teamsPreJoinTogglesScript } from "./drivers/microso
 import { meetPage } from "./fixtures/meet-page";
 import { connectPeers, renderFrame } from "./fixtures/rtc";
 import { isStopCommand, nextLateJoinRepostAt, ParticipantTracker } from "./gate";
+import { MEDIA_PRELOAD } from "./media-preload";
 import { startMeetingBotServer } from "./server";
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -720,4 +721,134 @@ test("interactive audio capturer tracks participant speech activity and triggers
   cap.acceptPcm(loud(10));
   expect(bargeIns).toEqual(["Lucas"]);
   cap.setAssistantSpeaking(false);
+});
+
+test("MEDIA_PRELOAD pushScreenFrame decodes base64 identically with and without Uint8Array.fromBase64", async () => {
+  const sample = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
+  const b64 = sample.toString("base64");
+
+  const runDecode = async (withNativeFromBase64: boolean): Promise<Uint8Array> => {
+    let captured: Blob | null = null;
+    const fakeTrack = {
+      kind: "video",
+      readyState: "live",
+      contentHint: "",
+      stop() {},
+      addEventListener() {},
+      dispatchEvent() {},
+      getSettings: () => ({}),
+      applyConstraints: async () => {},
+    };
+    const fakeStream = {
+      getTracks: () => [fakeTrack],
+      getAudioTracks: () => [fakeTrack],
+      getVideoTracks: () => [fakeTrack],
+      addTrack() {},
+    };
+    const fakeDraw = {
+      fillStyle: "",
+      font: "",
+      textAlign: "",
+      textBaseline: "",
+      fillRect() {},
+      fillText() {},
+      drawImage() {},
+    };
+    const fakeCanvas = {
+      width: 1280,
+      height: 720,
+      getContext: () => fakeDraw,
+      captureStream: () => fakeStream,
+    };
+    const fakeWindow: Record<string, unknown> = {
+      addEventListener() {},
+      setTimeout,
+      clearTimeout,
+      setInterval,
+      clearInterval,
+    };
+    class FakeMediaDevices {
+      async getUserMedia() {
+        return fakeStream;
+      }
+      async getDisplayMedia() {
+        return fakeStream;
+      }
+    }
+    const fakeNavigator = { mediaDevices: new FakeMediaDevices() };
+    const fakeAudioCtx = class {
+      state = "running";
+      currentTime = 0;
+      resume = async () => {};
+      createGain = () => ({
+        gain: { value: 0, setValueAtTime() {}, cancelScheduledValues() {}, linearRampToValueAtTime() {} },
+        connect() {},
+        disconnect() {},
+      });
+      createAnalyser = () => ({
+        fftSize: 256,
+        connect() {},
+        disconnect() {},
+        getByteTimeDomainData() {},
+      });
+    };
+    const fakeNode = class {
+      stream = fakeStream;
+      connect() {}
+      disconnect() {}
+      start() {}
+      stop() {}
+    };
+    const origFromBase64 = (Uint8Array as unknown as { fromBase64?: unknown }).fromBase64;
+    if (!withNativeFromBase64) {
+      Object.defineProperty(Uint8Array, "fromBase64", { value: undefined, configurable: true, writable: true });
+    }
+    try {
+      const fn = new Function(
+        "window",
+        "location",
+        "navigator",
+        "document",
+        "MediaDevices",
+        "AudioContext",
+        "MediaStreamAudioDestinationNode",
+        "ConstantSourceNode",
+        "createImageBitmap",
+        MEDIA_PRELOAD,
+      );
+      fn(
+        fakeWindow,
+        { hostname: "127.0.0.1", protocol: "http:" },
+        fakeNavigator,
+        { createElement: () => fakeCanvas },
+        FakeMediaDevices,
+        fakeAudioCtx,
+        fakeNode,
+        fakeNode,
+        async (blob: Blob) => {
+          captured = blob;
+          return { width: 1280, height: 720, close() {} };
+        },
+      );
+      const api = fakeWindow.__dougMedia as {
+        armScreen(id: string, w: number, h: number, fps: number, audio: boolean): boolean;
+        pushScreenFrame(id: string, base64: string): Promise<boolean>;
+        stopScreen(id: string): boolean;
+      };
+      expect(api.armScreen("deck", 1280, 720, 10, false)).toBe(true);
+      await fakeNavigator.mediaDevices.getDisplayMedia();
+      try {
+        expect(await api.pushScreenFrame("deck", b64)).toBe(true);
+      } finally {
+        api.stopScreen("deck");
+      }
+    } finally {
+      Object.defineProperty(Uint8Array, "fromBase64", { value: origFromBase64, configurable: true, writable: true });
+    }
+    if (!captured) throw new Error("expected createImageBitmap to receive Blob");
+    return new Uint8Array(await (captured as Blob).arrayBuffer());
+  };
+
+  expect(Buffer.from(await runDecode(true)).equals(sample)).toBe(true);
+  expect(Buffer.from(await runDecode(false)).equals(sample)).toBe(true);
 });

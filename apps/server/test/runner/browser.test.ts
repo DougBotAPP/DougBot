@@ -5232,3 +5232,94 @@ test("before a start every copy of the tabs Chrome saved goes, Chrome 156's encr
   // A profile Chrome never ran on: nothing to remove, nothing fails.
   await forgetTabs(path.join(profile, "none"));
 });
+
+test.if(posix)(
+  "batch coalesces consecutive pure reads (get/is) into one agent-browser batch call with exact parity",
+  async () => {
+    const t = setup();
+    await t.act("open", ["https://shop.example.com"]);
+    t.page({
+      attrs: {
+        "@e1": { type: "password", autocomplete: "current-password" },
+        "@e2": { type: "email", autocomplete: "username" },
+        "@e3": { readonly: "" },
+        "@e4": { __error: "Unknown ref: e4" },
+      },
+      is: { visible: { "@e1": true, "@e2": false } },
+    });
+    const folder = await t.folder();
+
+    // 13 fields x 3 attrs (39 tolerated `get attr` reads, matching `inputTraitsOf`) -> 1 single `batch` spawn!
+    const traitsCmds = Array.from({ length: 13 }, (_, i) => i + 1).flatMap((n) =>
+      ["type", "autocomplete", "readonly"].map((attr) => ({
+        command: "get",
+        args: ["attr", `@e${n}`, attr],
+        timeoutSeconds: 5,
+        tolerate: true,
+      })),
+    );
+    const beforeTraits = t.logged().length;
+    const traitsRes = await t.manager.batch(dev, folder, {
+      op: "browser.batch",
+      commands: traitsCmds,
+      allowedDomains: ["shop.example.com"],
+    });
+    const traitsCalls = t.logged().slice(beforeTraits);
+    // Exactly 1 `get url` for allowedDomains check + 1 `batch --json --omit-command` for all 39 reads.
+    expect(traitsCalls.filter((c) => c.args.includes("batch"))).toHaveLength(1);
+    expect(traitsCalls.filter((c) => c.args.includes("get"))).toHaveLength(1);
+    const batchCall = traitsCalls.find((c) => c.args.includes("batch"));
+    expect(batchCall?.args).toContain("--omit-command");
+    expect(batchCall?.args).not.toContain("--bail");
+    expect(JSON.parse(batchCall?.stdin ?? "[]")).toHaveLength(39);
+    expect(traitsRes.answers).toHaveLength(39);
+    expect(traitsRes.answers[0]).toEqual({ success: true, data: { value: "password" } });
+    expect(traitsRes.answers[1]).toEqual({ success: true, data: { value: "current-password" } });
+    expect(traitsRes.answers[2]).toEqual({ success: true, data: { value: null } });
+    expect(traitsRes.answers[8]).toEqual({ success: true, data: { value: "" } });
+    // Tolerated failure on `@e4` keeps going for `@e5..@e13`.
+    expect(traitsRes.answers[9]).toEqual({ success: false, data: null, error: "Unknown ref: e4" });
+    expect(traitsRes.answers[12]).toEqual({ success: true, data: { value: null } });
+
+    // Non-tolerated read batch passes `--bail` and stops at the first failure.
+    const beforeBail = t.logged().length;
+    const bailRes = await t.manager.batch(dev, folder, {
+      op: "browser.batch",
+      commands: [
+        { command: "is", args: ["visible", "@e1"], timeoutSeconds: 5 },
+        { command: "get", args: ["attr", "@e4", "type"], timeoutSeconds: 5 },
+        { command: "is", args: ["visible", "@e2"], timeoutSeconds: 5 },
+      ],
+    });
+    const bailCall = t
+      .logged()
+      .slice(beforeBail)
+      .find((c) => c.args.includes("batch"));
+    expect(bailCall?.args).toContain("--bail");
+    expect(bailCall?.args).toContain("--omit-command");
+    expect(bailRes.answers).toEqual([
+      { success: true, data: { visible: true } },
+      { success: false, data: null, error: "Unknown ref: e4" },
+    ]);
+
+    // If the page moved off `allowedDomains`, the entire read run is refused before spawning `batch`.
+    const beforeBlocked = t.logged().length;
+    const blockedRes = await t.manager.batch(dev, folder, {
+      op: "browser.batch",
+      commands: [
+        { command: "get", args: ["attr", "@e1", "type"], timeoutSeconds: 5 },
+        { command: "get", args: ["attr", "@e2", "type"], timeoutSeconds: 5 },
+      ],
+      allowedDomains: ["other.example.com"],
+    });
+    expect(blockedRes.answers).toHaveLength(1);
+    expect(blockedRes.answers[0]?.success).toBe(false);
+    expect(blockedRes.answers[0]?.error).toContain("outside the sites");
+    expect(
+      t
+        .logged()
+        .slice(beforeBlocked)
+        .some((c) => c.args.includes("batch")),
+    ).toBe(false);
+  },
+);
