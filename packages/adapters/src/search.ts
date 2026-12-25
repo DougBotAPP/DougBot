@@ -161,7 +161,8 @@ function messageConditions(f: MessageFilter) {
   ].filter((x) => x !== null);
   if (mentions.length) parts.push(sql`(${sql.join(mentions, sql` or `)})`);
   for (const has of new Set(f.has ?? [])) {
-    if (has === "link") parts.push(sql`${m.body} ~* 'https?://'`);
+    // `has: "link"` is checked directly on `search_documents.body` (message documents store `messages.body` verbatim),
+    // avoiding a Semi Join against `messages` partitions.
     // A deleted file stays in `meta.artifacts` (only `artifacts.deleted_at` says it is gone). Polls, choice cards
     // and blocks ride in `meta.artifacts` too, and they are not files.
     if (has === "file") {
@@ -299,6 +300,7 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
               ? inArray(t.kind, q.kinds)
               : undefined;
           const m = schema.messages;
+          const hasLink = q.messages?.has?.includes("link") ?? false;
           const onMessage = q.messages ? messageConditions(q.messages) : null;
           const pins = schema.messagePins;
           const scope = and(
@@ -307,6 +309,7 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
             kinds,
             q.after ? gte(t.sourceCreatedAt, q.after) : undefined,
             q.before ? lt(t.sourceCreatedAt, q.before) : undefined,
+            hasLink ? sql`${t.body} ~* 'https?://'` : undefined,
             // `messages` is partitioned on `created_at` (ADR 0009): bounding it prunes the probe to one partition.
             // The document's copy went through a JS Date, so it is the message's time cut to the millisecond.
             onMessage

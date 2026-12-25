@@ -1,4 +1,4 @@
-import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import {
   endpointModelId,
   isAutoModel,
@@ -12,7 +12,7 @@ import type { Agent } from "./agents";
 import { agentBrainSummaries, brainOf, claudeCodeModels } from "./brain-settings";
 import type { BrainPlan } from "./brains/select";
 import type { BrainKind } from "./brains/types";
-import { caches } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import { defaultCredentials, usableCredentialRow } from "./credentials";
 import { cutText } from "./format";
 import type { Judge } from "./judge";
@@ -554,7 +554,79 @@ export async function autoLine(db: Executor, agent: Pick<Agent, "orgId" | "crede
  * organization's (`orgModelProvider`: its default key's, its newest key's, else Anthropic).
  */
 export async function autoProvider(db: Executor, agent: Pick<Agent, "orgId" | "credentialId">): Promise<string> {
-  return (await autoLine(db, agent)).provider;
+  if (agent.credentialId) {
+    const own = await usableCredentialRow(db, agent.orgId, agent.credentialId);
+    if (own) return own.provider;
+  }
+  return orgModelProvider(db, agent.orgId);
+}
+
+/** Batch `autoProvider`: loads missing own credentials in one query per org and resolves org defaults once per org. */
+async function autoProvidersBatch(
+  db: Executor,
+  agents: readonly Pick<Agent, "id" | "orgId" | "credentialId">[],
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  if (agents.length === 0) return result;
+  const useCache = cachesEnabled();
+  const credProviders = new Map<string, string | null>();
+  const missingByOrg = new Map<string, Set<string>>();
+  for (const a of agents) {
+    if (!a.credentialId) continue;
+    const key = `${a.orgId}:${a.credentialId}`;
+    if (credProviders.has(key)) continue;
+    if (useCache) {
+      const hit = caches.credentials.get(key) as typeof schema.providerCredentials.$inferSelect | null | undefined;
+      if (hit !== undefined) {
+        credProviders.set(key, hit ? hit.provider : null);
+        continue;
+      }
+    }
+    let ids = missingByOrg.get(a.orgId);
+    if (!ids) {
+      ids = new Set();
+      missingByOrg.set(a.orgId, ids);
+    }
+    ids.add(a.credentialId);
+  }
+  if (missingByOrg.size > 0) {
+    await Promise.all(
+      [...missingByOrg].map(async ([aOrgId, ids]) => {
+        const idList = [...ids];
+        const rows = await db
+          .select()
+          .from(schema.providerCredentials)
+          .where(
+            and(
+              eq(schema.providerCredentials.orgId, aOrgId),
+              inArray(schema.providerCredentials.id, idList),
+              isNull(schema.providerCredentials.revokedAt),
+            ),
+          );
+        const byId = new Map(rows.map((r) => [r.id, r]));
+        for (const id of idList) {
+          const row = byId.get(id) ?? null;
+          credProviders.set(`${aOrgId}:${id}`, row ? row.provider : null);
+          if (useCache) caches.credentials.set(`${aOrgId}:${id}`, row);
+        }
+      }),
+    );
+  }
+  const fallbackOrgs = new Set<string>();
+  for (const a of agents) {
+    const own = a.credentialId ? (credProviders.get(`${a.orgId}:${a.credentialId}`) ?? null) : null;
+    if (own) result.set(a.id, own);
+    else fallbackOrgs.add(a.orgId);
+  }
+  if (fallbackOrgs.size > 0) {
+    const orgProviders = new Map(
+      await Promise.all([...fallbackOrgs].map(async (aOrgId) => [aOrgId, await orgModelProvider(db, aOrgId)] as const)),
+    );
+    for (const a of agents) {
+      if (!result.has(a.id)) result.set(a.id, orgProviders.get(a.orgId) ?? "anthropic");
+    }
+  }
+  return result;
 }
 
 /**
@@ -566,10 +638,15 @@ export async function autoProvider(db: Executor, agent: Pick<Agent, "orgId" | "c
  */
 export async function agentBrainLines(db: Database, viewerId: string, orgId: string, agents: readonly Agent[]) {
   const seen = await Promise.all(agents.map((a) => (isRightHand(a) ? thinkingAgent(db, a, viewerId) : a)));
-  const out = await agentBrainSummaries(db, viewerId, orgId, seen);
-  for (const a of agents) {
+  const autoAgents = agents.filter((a, i) => brainOf(seen[i]?.brain) === "model" && isAutoModel(a.model));
+  const [out, makers] = await Promise.all([
+    agentBrainSummaries(db, viewerId, orgId, seen),
+    autoProvidersBatch(db, autoAgents),
+  ]);
+  for (const a of autoAgents) {
     const line = out.get(a.id);
-    if (line?.kind === "model" && isAutoModel(a.model)) out.set(a.id, { ...line, maker: await autoProvider(db, a) });
+    const maker = makers.get(a.id);
+    if (line?.kind === "model" && maker) out.set(a.id, { ...line, maker });
   }
   return out;
 }

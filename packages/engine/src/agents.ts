@@ -42,7 +42,7 @@ import { actingFor } from "./audit-chain";
 import { type AutonomySettings, autonomySettings, chosenAutonomy } from "./autonomy-settings";
 import { isComputerBrain } from "./brains/types";
 import { BUSY_MESSAGE_MODES, type BusyMessageMode, isBusyMessageMode } from "./busy-mode";
-import { caches } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import { newAgentCliSession } from "./cli-session/default";
 import { modelInfoFor, usableCredentialRow } from "./credentials";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
@@ -1226,4 +1226,38 @@ export async function agentsByHandle(db: Executor, orgId: string, raw: unknown, 
 /** `getAgent` through the per-process cache (run path). */
 export function getAgentCached(db: Database, orgId: string, agentId: string): Promise<Agent | null> {
   return caches.agents.getOrLoad(`${orgId}:${agentId}`, () => getAgent(db, orgId, agentId)) as Promise<Agent | null>;
+}
+
+/** Batch `getAgentCached`: reads cached rows first and loads all misses in one `inArray` query. */
+export async function getAgentsCachedBatch(
+  db: Database,
+  orgId: string,
+  agentIds: readonly string[],
+): Promise<Map<string, Agent | null>> {
+  const out = new Map<string, Agent | null>();
+  const missing: string[] = [];
+  const useCache = cachesEnabled();
+  for (const id of new Set(agentIds)) {
+    if (useCache) {
+      const hit = caches.agents.get(`${orgId}:${id}`);
+      if (hit !== undefined) {
+        out.set(id, hit as Agent | null);
+        continue;
+      }
+    }
+    missing.push(id);
+  }
+  if (missing.length > 0) {
+    const rows = await db
+      .select()
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), inArray(agents.id, missing), isNull(agents.deletedAt)));
+    const byId = new Map(rows.map((a) => [a.id, a]));
+    for (const id of missing) {
+      const agent = byId.get(id) ?? null;
+      out.set(id, agent);
+      if (useCache) caches.agents.set(`${orgId}:${id}`, agent);
+    }
+  }
+  return out;
 }

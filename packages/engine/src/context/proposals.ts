@@ -62,9 +62,11 @@ import {
   recordSettingsReceipt,
   type SettingLine,
   settingLines,
+  settingsAccountId,
   settingsDeciders,
   settingsGroup,
   settingsRows,
+  supervisorOf,
   type WantedLine,
 } from "../settings-proposals";
 import { editedByAgents, pinBlobs, runsCode, skillFolderFiles, writeSkillBody, writeSkillChange } from "../skills";
@@ -424,8 +426,8 @@ async function announce(deps: { db: Database; pubsub?: PubSub }, proposals: Prop
 }
 
 /** How many proposals wait on this person: what the sidebar counts, and what its inbox row stays for. */
-export async function proposalsWaitingFor(db: Database, actorId: string, orgId: string) {
-  return (await listProposals(db, actorId, orgId, { status: "pending" })).filter((p) => p.canDecide).length;
+export async function proposalsWaitingFor(db: Database, actorId: string, orgId: string, known?: Membership) {
+  return (await listProposals(db, actorId, orgId, { status: "pending" }, known)).filter((p) => p.canDecide).length;
 }
 
 /**
@@ -492,11 +494,20 @@ async function deciders(db: Database, p: Proposal) {
  * evidence), so outside admins it is only for who may see every item behind
  * it, the same rule as `listContextItems`. An item that is gone counts as hidden.
  */
-async function proposalsVisible<T extends Proposal>(db: Database, actorId: string, orgId: string, rows: T[]) {
+async function proposalsVisible<T extends Proposal>(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  rows: T[],
+  getVisibleChannels?: () => Promise<string[]>,
+) {
   const ids = [...new Set(rows.flatMap((r) => r.itemIds))];
   if (ids.length === 0) return rows;
-  const visible = await userVisibleChannels(db, orgId, actorId);
-  const items = new Map((await getContextItems(db, orgId, ids)).map((i) => [i.id, i]));
+  const [visible, found] = await Promise.all([
+    getVisibleChannels ? getVisibleChannels() : userVisibleChannels(db, orgId, actorId),
+    getContextItems(db, orgId, ids),
+  ]);
+  const items = new Map(found.map((i) => [i.id, i]));
   return rows.filter((r) =>
     r.itemIds.every((id) => {
       const item = items.get(id);
@@ -505,11 +516,31 @@ async function proposalsVisible<T extends Proposal>(db: Database, actorId: strin
   );
 }
 
+/** Loads all non-deleted agents referenced by a batch of proposals in one query. */
+async function loadProposalAgents(
+  db: Database,
+  orgId: string,
+  agentIds: readonly string[],
+): Promise<Map<string, Agent>> {
+  const unique = [...new Set(agentIds)];
+  if (unique.length === 0) return new Map();
+  const rows = await db
+    .select()
+    .from(agents)
+    .where(and(eq(agents.orgId, orgId), inArray(agents.id, unique), isNull(agents.deletedAt)));
+  return new Map(rows.map((a) => [a.id, a]));
+}
+
 /**
  * The workspace's context only for who configures it, and an agent's instructions, role and access only for who
  * sees how it works (`seesAgentDetails`), `review_memory` or not.
  */
-async function proposalsShown<T extends Proposal>(db: Database, actorId: string, membership: Membership, rows: T[]) {
+function proposalsShown<T extends Proposal>(
+  actorId: string,
+  membership: Membership,
+  rows: T[],
+  agentsById: ReadonlyMap<string, Agent>,
+) {
   const seen = new Map<string, boolean | null>();
   const out: T[] = [];
   for (const r of rows) {
@@ -523,7 +554,7 @@ async function proposalsShown<T extends Proposal>(db: Database, actorId: string,
     }
     let sees = seen.get(r.agentId);
     if (sees === undefined) {
-      const agent = await getAgent(db, r.orgId, r.agentId);
+      const agent = agentsById.get(r.agentId) ?? null;
       sees = agent ? seesAgentDetails(agent, actorId, membership) : null;
       seen.set(r.agentId, sees);
     }
@@ -537,30 +568,51 @@ async function proposalsShown<T extends Proposal>(db: Database, actorId: string,
  * A settings row the right hand made from a person's request and not yet sent on (ADR 0137): until they send it,
  * only they and whoever reads the conversation its card is in hear of it.
  */
-async function unsentHidden(db: Database, actorId: string, p: Proposal) {
+async function unsentHidden(db: Database, actorId: string, p: Proposal, getVisibleChannels?: () => Promise<string[]>) {
   if (p.target !== "agent_settings" || p.askedAt || p.requestedByUserId === actorId) return false;
   const card = await cardOf(db, p);
-  return !card || !(await userVisibleChannels(db, p.orgId, actorId)).includes(card.channelId);
+  if (!card) return true;
+  const visible = getVisibleChannels ? await getVisibleChannels() : await userVisibleChannels(db, p.orgId, actorId);
+  return !visible.includes(card.channelId);
 }
 
-async function mayDecide(db: Database, actorId: string, p: Proposal, known?: Membership) {
+interface DecidePreloaded {
+  agents?: ReadonlyMap<string, Agent>;
+  skills?: ReadonlyMap<string, { origin: string; ownerAgentId: string | null }>;
+  accounts?: ReadonlyMap<string, { createdBy: string | null; serves: string }>;
+  unsentChecked?: boolean;
+  visibleChecked?: boolean;
+}
+
+async function mayDecide(db: Database, actorId: string, p: Proposal, known?: Membership, preloaded?: DecidePreloaded) {
   const membership = known ?? (await requirePermission(db, actorId, p.orgId, "read"));
-  if (p.target === "agent_settings") return !(await unsentHidden(db, actorId, p)) && maySettle(db, actorId, p);
+  const agentOf = (id: string) =>
+    preloaded?.agents ? Promise.resolve(preloaded.agents.get(id) ?? null) : getAgent(db, p.orgId, id);
+  if (p.target === "agent_settings") {
+    if (!preloaded?.unsentChecked && (await unsentHidden(db, actorId, p))) return false;
+    return maySettle(db, actorId, p, {
+      membership,
+      ...(preloaded?.agents ? { agents: preloaded.agents } : {}),
+      ...(preloaded?.accounts ? { accounts: preloaded.accounts } : {}),
+    });
+  }
   if (p.target === "skill") {
     if (p.skillPath && runsCode(p.skillPath)) return can(membership, "manage_agents");
     if (can(membership, "manage_agents")) return true;
     if (p.agentId) {
       const id = proposalSkillId(p);
       if (id) {
-        const [agent, skillRows] = await Promise.all([
-          getAgent(db, p.orgId, p.agentId),
-          db
-            .select({ origin: schema.skills.origin, ownerAgentId: schema.skills.ownerAgentId })
-            .from(schema.skills)
-            .where(and(eq(schema.skills.id, id), eq(schema.skills.orgId, p.orgId)))
-            .limit(1),
+        const [agent, skill] = await Promise.all([
+          agentOf(p.agentId),
+          preloaded?.skills
+            ? Promise.resolve(preloaded.skills.get(id))
+            : db
+                .select({ origin: schema.skills.origin, ownerAgentId: schema.skills.ownerAgentId })
+                .from(schema.skills)
+                .where(and(eq(schema.skills.id, id), eq(schema.skills.orgId, p.orgId)))
+                .limit(1)
+                .then((rows) => rows[0]),
         ]);
-        const skill = skillRows[0];
         if (agent && skill && skill.origin === "agent" && skill.ownerAgentId === p.agentId) {
           return editsAgent(agent, actorId, membership);
         }
@@ -571,7 +623,7 @@ async function mayDecide(db: Database, actorId: string, p: Proposal, known?: Mem
   if (isAgentSetting(p)) {
     // A team skill: who manages the team's skills. An agent's role: who edits it; its access: who manages it, its
     // owner only taking access away (ADR 0085 addendum of 2026-11-17). With the agent gone, the workspace's key.
-    const agent = p.agentId ? await getAgent(db, p.orgId, p.agentId) : null;
+    const agent = p.agentId ? await agentOf(p.agentId) : null;
     if (!agent) return can(membership, "manage_agents");
     if (managesAgent(agent, actorId, membership)) return true;
     if (p.target === "agent_role") return editsAgent(agent, actorId, membership);
@@ -581,11 +633,11 @@ async function mayDecide(db: Database, actorId: string, p: Proposal, known?: Mem
   if (can(membership, "review_memory")) return true;
   // Its instructions are how it works: who edits it (`editsAgent`), as on its page.
   if (p.target === "agent_instructions" && p.agentId) {
-    const agent = await getAgent(db, p.orgId, p.agentId);
+    const agent = await agentOf(p.agentId);
     return (
       !!agent &&
       editsAgent(agent, actorId, membership) &&
-      (await proposalsVisible(db, actorId, p.orgId, [p])).length > 0
+      (preloaded?.visibleChecked || (await proposalsVisible(db, actorId, p.orgId, [p])).length > 0)
     );
   }
   return false;
@@ -596,8 +648,9 @@ export async function listProposals(
   actorId: string,
   orgId: string,
   options: { status?: Proposal["status"]; agentId?: string; ids?: string[] } = {},
+  known?: Membership,
 ) {
-  const membership = await requirePermission(db, actorId, orgId, "read");
+  const membership = known ?? (await requirePermission(db, actorId, orgId, "read"));
   const all = await db
     .select()
     .from(contextProposals)
@@ -612,14 +665,72 @@ export async function listProposals(
     // Pending first: decided ones are what the cap leaves out.
     .orderBy(desc(sql`${contextProposals.status} = 'pending'`), desc(contextProposals.createdAt))
     .limit(200);
-  const shown = await proposalsShown(db, actorId, membership, all);
-  const rows = can(membership, "review_memory") ? shown : await proposalsVisible(db, actorId, orgId, shown);
-  const outdated = await outdatedIds(db, orgId, rows);
+  if (all.length === 0) return [];
+  const agentIds = all.flatMap((r) => {
+    const under = r.target === "agent_settings" ? supervisorOf(r) : null;
+    return [r.agentId, under].filter((id): id is string => Boolean(id));
+  });
+  const agentsById = await loadProposalAgents(db, orgId, agentIds);
+  const shown = proposalsShown(actorId, membership, all, agentsById);
+  let visibleChannelsPromise: Promise<string[]> | undefined;
+  const getVisibleChannels = () => (visibleChannelsPromise ??= userVisibleChannels(db, orgId, actorId));
+  const reviewMemory = can(membership, "review_memory");
+  const rows = reviewMemory ? shown : await proposalsVisible(db, actorId, orgId, shown, getVisibleChannels);
+  const outdated = await outdatedIds(db, orgId, rows, agentsById);
+  const open = rows.filter((r) => r.status === "pending" && !outdated.has(r.id));
+  const skillIds = can(membership, "manage_agents")
+    ? []
+    : [
+        ...new Set(
+          open
+            .filter((r) => r.target === "skill" && r.agentId && !(r.skillPath && runsCode(r.skillPath)))
+            .map((r) => proposalSkillId(r))
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+  const accountIds = [
+    ...new Set(
+      open
+        .filter((r) => r.target === "agent_settings" && settingsGroup(r) === "account")
+        .map((r) => settingsAccountId(r))
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const [skillRows, accountRows] = await Promise.all([
+    skillIds.length
+      ? db
+          .select({
+            id: schema.skills.id,
+            origin: schema.skills.origin,
+            ownerAgentId: schema.skills.ownerAgentId,
+          })
+          .from(schema.skills)
+          .where(and(eq(schema.skills.orgId, orgId), inArray(schema.skills.id, skillIds)))
+      : Promise.resolve([]),
+    accountIds.length
+      ? db
+          .select({
+            id: schema.machineAccounts.id,
+            createdBy: schema.machineAccounts.createdBy,
+            serves: schema.machineAccounts.serves,
+          })
+          .from(schema.machineAccounts)
+          .where(and(eq(schema.machineAccounts.orgId, orgId), inArray(schema.machineAccounts.id, accountIds)))
+      : Promise.resolve([]),
+  ]);
+  const preloaded: DecidePreloaded = {
+    agents: agentsById,
+    skills: new Map(skillRows.map((s) => [s.id, s])),
+    accounts: new Map(accountRows.map((a) => [a.id, a])),
+    unsentChecked: true,
+    visibleChecked: !reviewMemory,
+  };
   const out: (Proposal & { canDecide: boolean })[] = [];
   for (const r of rows) {
-    if (await unsentHidden(db, actorId, r)) continue;
+    if (await unsentHidden(db, actorId, r, getVisibleChannels)) continue;
     if (outdated.has(r.id)) out.push({ ...r, status: "stale", canDecide: false });
-    else out.push({ ...r, canDecide: r.status === "pending" && (await mayDecide(db, actorId, r, membership)) });
+    else
+      out.push({ ...r, canDecide: r.status === "pending" && (await mayDecide(db, actorId, r, membership, preloaded)) });
   }
   return out;
 }
@@ -628,16 +739,31 @@ export async function listProposals(
  * Open rows accepting can only fail: their text changed since, or their agent was archived (a settings row can still
  * delete it). They show as stale, and nobody is asked to decide.
  */
-async function outdatedIds(db: Database, orgId: string, rows: Proposal[]) {
+async function outdatedIds(
+  db: Database,
+  orgId: string,
+  rows: Proposal[],
+  agentsById?: ReadonlyMap<string, Pick<Agent, "id" | "instructions" | "role" | "archivedAt">>,
+) {
   const open = rows.filter((r) => r.status === "pending");
-  const agentIds = [...new Set(open.flatMap((r) => (r.agentId ? [r.agentId] : [])))];
-  const team = agentIds.length
-    ? await db
-        .select({ id: agents.id, instructions: agents.instructions, role: agents.role, archivedAt: agents.archivedAt })
-        .from(agents)
-        .where(inArray(agents.id, agentIds))
-    : [];
-  const byId = new Map(team.map((a) => [a.id, a]));
+  let byId: ReadonlyMap<string, Pick<Agent, "id" | "instructions" | "role" | "archivedAt">>;
+  if (agentsById) {
+    byId = agentsById;
+  } else {
+    const agentIds = [...new Set(open.flatMap((r) => (r.agentId ? [r.agentId] : [])))];
+    const team = agentIds.length
+      ? await db
+          .select({
+            id: agents.id,
+            instructions: agents.instructions,
+            role: agents.role,
+            archivedAt: agents.archivedAt,
+          })
+          .from(agents)
+          .where(inArray(agents.id, agentIds))
+      : [];
+    byId = new Map(team.map((a) => [a.id, a]));
+  }
   const [org] = open.some((r) => r.target === "org_context")
     ? await db.select({ context: organizations.context }).from(organizations).where(eq(organizations.id, orgId))
     : [];
