@@ -8,6 +8,7 @@ import { SESSION_PLACEHOLDER } from "./brains/prompt";
 import type { BrainTool, ToolResult } from "./brains/types";
 import { caches } from "./cache";
 import { toolGroupLabel } from "./capabilities";
+import { getChannelCached } from "./channel-cache";
 import { readableChannelIds } from "./channels";
 import { AWAIT_EVENT, awaitedEvents, SEND_MESSAGE, sendMessageCall } from "./cli-session/delegation";
 import { EDIT_INSTRUCTIONS, editInstructionsForRun } from "./cli-session/instructions";
@@ -31,6 +32,7 @@ import { isSlidesEdit } from "./connectors/native/google/slides-plan";
 import { announceConsultationChange, consultationCardThread, consultationOrigin } from "./consultations";
 import { mergeStrategies, type StrategyView, strategiesOf } from "./context/strategy";
 import { voiceControl } from "./desktop/control-session";
+import { isAgentOnlyDm } from "./dms";
 import { NotFoundError } from "./errors";
 import { type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStepWords } from "./events";
 import { type PendingFeedbackOffer, pendingFeedbackOfferOf } from "./feedback-offers";
@@ -801,6 +803,15 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
   };
 }
 
+/** Tools that always refuse in an agent-only DM (`isAgentOnlyDm`): no person reads the room. */
+const UNUSABLE_IN_AGENTS_DM: ReadonlySet<string> = new Set([
+  "say_now",
+  "work_in_background",
+  "post_update",
+  "follow_up",
+  "cancel_follow_up",
+]);
+
 /** The tool groups a run listed up front (`Transcript.toolGroups`, ADR 0043); null = every tool. */
 const loadedGroupsOf = (transcript: unknown): string[] | null => {
   const groups = (transcript as { toolGroups?: unknown } | null)?.toolGroups;
@@ -849,11 +860,14 @@ async function allBridgeTools(
   const answering = !!catalog && (run?.transcript as { answerCatalog?: boolean } | null)?.answerCatalog === true;
   const asked = catalog?.queries || catalog?.names ? await deps.tools.reach(ctx, catalog) : null;
   const listing: ToolListing = {};
-  const tools =
+  const channel = run ? await getChannelCached(deps.db, run.orgId, run.channelId) : null;
+  const agentsDm = Boolean(channel && isAgentOnlyDm(channel));
+  const rawTools =
     asked?.tools ??
     (await (catalog
       ? deps.tools.granted(ctx, undefined, listing)
       : deps.tools.list(ctx, ctx.loadedGroups ? listing : undefined)));
+  const tools = agentsDm ? rawTools.filter((t) => !UNUSABLE_IN_AGENTS_DM.has(t.name)) : rawTools;
   const lacks = asked
     ? { notes: asked.notes, why: asked.why }
     : {

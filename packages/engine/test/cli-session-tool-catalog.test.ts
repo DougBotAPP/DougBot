@@ -4,11 +4,14 @@ import {
   type BrainTool,
   bridgeToolsFor,
   catalogList,
+  createAgent,
   DIRECT_TOOLS,
   DISCOVERY_TOOLS,
   describeTools,
   drainOutbox,
+  insertMessage,
   invokeToolForRun,
+  openAgentDm,
   postPersonMessage,
   searchAnswer,
   searchTools,
@@ -230,4 +233,65 @@ test("an incidental large search match stays discoverable without filling the tr
   expect(exact[1]?.inputSchema).toMatchObject({ required: ["timeline"] });
   expect(exact[1]?.inputSchema).toBe(all[1]?.inputSchema);
   expect(describeTools(all, { name: "video_review" })[0]?.inputSchema).toBe(all[1]?.inputSchema);
+});
+
+test("in a private agents' DM, bridgeToolsFor and tool_search omit tools that always refuse there", async () => {
+  f = await setup({ sayNow: true, chatTools: true });
+  const peer = await createAgent(
+    f.db,
+    f.owner.id,
+    f.org.id,
+    { name: "QA", handle: "qa", role: "QA", credentialId: f.credential.id },
+    { model: "claude-sonnet-5-5" },
+  );
+  const agentsDm = await openAgentDm(f.db, f.org.id, f.agent.id, peer.id);
+  const trigger = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: agentsDm.id,
+    author: { type: "agent", agentId: peer.id, runId: null, hop: 0, stretchId: null },
+    body: "Qual o status do PR?",
+  });
+  const [dmRun] = await f.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      channelId: agentsDm.id,
+      threadRootId: trigger.id,
+      triggerMessageId: trigger.id,
+      trigger: "dm",
+      hop: 1,
+      status: "running",
+    })
+    .returning();
+  if (!dmRun) throw new Error("no dmRun");
+
+  await f.db.update(schema.agents).set({ cliSession: true }).where(eq(schema.agents.id, f.agent.id));
+  const deps = { db: f.db, pubsub: f.pubsub, tools: f.tools };
+  const dmId = { orgId: f.org.id, agentId: f.agent.id, runId: dmRun.id, machineId: "" };
+
+  const dmListed = (await bridgeToolsFor(deps, dmId)).map((t) => t.name);
+  for (const hidden of ["say_now", "work_in_background", "post_update", "follow_up", "cancel_follow_up"]) {
+    expect(dmListed).not.toContain(hidden);
+  }
+  const search = await invokeToolForRun(deps, dmId, {
+    id: "s-dm",
+    name: "tool_search",
+    input: { queries: ["say_now", "work_in_background", "post_update", "follow_up"] },
+  });
+  const foundNames = (JSON.parse(search.result.content) as { name?: string }[]).map((x) => x.name);
+  for (const hidden of ["say_now", "work_in_background", "post_update", "follow_up", "cancel_follow_up"]) {
+    expect(foundNames).not.toContain(hidden);
+  }
+
+  // In a person channel, say_now stays listed as before.
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
+  await drainOutbox(f.db, f.handlers);
+  const runs = await f.db.select().from(schema.agentRuns);
+  const chRun = runs.find((r) => r.channelId === f.general.id);
+  if (!chRun) throw new Error("no chRun");
+  const chListed = (
+    await bridgeToolsFor(deps, { orgId: f.org.id, agentId: f.agent.id, runId: chRun.id, machineId: "" })
+  ).map((t) => t.name);
+  expect(chListed).toContain("say_now");
 });
