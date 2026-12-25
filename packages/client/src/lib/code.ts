@@ -141,6 +141,149 @@ const CALL_PAREN_Y = /\s*\(/y;
 const SPACE_RE = /\s/;
 const WORD_CHAR_RE = /[\w$]/;
 
+/** Cross-line lexer state carried between lines (`0`: normal, `1`: inside a block comment). */
+export type CodeLexerState = number;
+
+export interface CodeLineTokenizer {
+  readonly initialState: CodeLexerState;
+  readonly stateful: boolean;
+  tokenize(line: string, state: CodeLexerState): { tokens: CodeToken[]; nextState: CodeLexerState };
+}
+
+/**
+ * Stateful line-by-line tokenizer for incremental highlighting: exposes incoming and outgoing cross-line state
+ * so callers can reuse cached line tokens whenever a line's text and incoming state are unchanged.
+ */
+export function codeLineTokenizer(lang: string): CodeLineTokenizer {
+  const key = lang.trim().toLowerCase();
+  if (!key) {
+    return {
+      initialState: 0,
+      stateful: false,
+      tokenize: (text) => ({ tokens: [{ kind: "plain", text }], nextState: 0 }),
+    };
+  }
+  if (key === "diff" || key === "patch") {
+    return {
+      initialState: 0,
+      stateful: false,
+      tokenize: (line) => ({ tokens: diffLine(line), nextState: 0 }),
+    };
+  }
+  const syntax = SYNTAX[ALIAS[key] ?? key] ?? C_LIKE;
+  const state = { inBlock: false };
+  return {
+    initialState: 0,
+    stateful: syntax.block,
+    tokenize: (line, inState) => {
+      state.inBlock = inState === 1;
+      const tokens = tokenizeLine(line, syntax, state);
+      return { tokens, nextState: state.inBlock ? 1 : 0 };
+    },
+  };
+}
+
+export interface IncrementalCodeHighlight {
+  readonly langKey: string;
+  readonly text: string;
+  readonly lines: readonly string[];
+  readonly inStates: readonly CodeLexerState[];
+  readonly outStates: readonly CodeLexerState[];
+  readonly tokens: readonly CodeToken[][];
+  readonly tokenizer: CodeLineTokenizer;
+}
+
+/**
+ * Incrementally highlights `text` reusing cached line tokens from `prev` whenever a line's text and incoming
+ * cross-line lexer state are unchanged. Output is bit-identical to `highlightCode(text, lang)`.
+ */
+export function highlightCodeIncremental(
+  text: string,
+  lang: string,
+  prev?: IncrementalCodeHighlight | null,
+): IncrementalCodeHighlight {
+  const langKey = lang.trim().toLowerCase();
+  if (prev && prev.langKey === langKey && prev.text === text) return prev;
+
+  const canReuse = prev != null && prev.langKey === langKey;
+  const tokenizer = canReuse ? prev.tokenizer : codeLineTokenizer(lang);
+
+  // O(1) streaming append fast path: when `text` extends `prev.text`, lines 0..prevLen-2 are byte-identical
+  // and only the previous tail line plus any appended lines need tokenization.
+  if (canReuse && text.length > prev.text.length && text.startsWith(prev.text)) {
+    const delta = text.slice(prev.text.length);
+    const keep = prev.lines.length - 1;
+    const tailText = (prev.lines[keep] ?? "") + delta;
+    const tailLines = delta.includes("\n") ? tailText.split("\n") : [tailText];
+    const total = keep + tailLines.length;
+
+    const lines = new Array<string>(total);
+    const inStates = new Array<CodeLexerState>(total);
+    const outStates = new Array<CodeLexerState>(total);
+    const tokens = new Array<CodeToken[]>(total);
+    for (let i = 0; i < keep; i++) {
+      lines[i] = prev.lines[i] as string;
+      inStates[i] = prev.inStates[i] as CodeLexerState;
+      outStates[i] = prev.outStates[i] as CodeLexerState;
+      tokens[i] = prev.tokens[i] as CodeToken[];
+    }
+    let state = keep > 0 ? (prev.outStates[keep - 1] as CodeLexerState) : tokenizer.initialState;
+    for (let j = 0; j < tailLines.length; j++) {
+      const idx = keep + j;
+      const line = tailLines[j] as string;
+      lines[idx] = line;
+      inStates[idx] = state;
+      if (j === 0 && line === prev.lines[keep] && state === prev.inStates[keep]) {
+        tokens[idx] = prev.tokens[keep] as CodeToken[];
+        state = prev.outStates[keep] as CodeLexerState;
+        outStates[idx] = state;
+      } else {
+        const res = tokenizer.tokenize(line, state);
+        tokens[idx] = res.tokens;
+        state = res.nextState;
+        outStates[idx] = state;
+      }
+    }
+    return { langKey, text, lines, inStates, outStates, tokens, tokenizer };
+  }
+
+  const lines = text.split("\n");
+  const prevLines = canReuse ? prev.lines : null;
+  const prevIn = canReuse ? prev.inStates : null;
+  const prevOut = canReuse ? prev.outStates : null;
+  const prevTokens = canReuse ? prev.tokens : null;
+
+  const n = lines.length;
+  const inStates = new Array<CodeLexerState>(n);
+  const outStates = new Array<CodeLexerState>(n);
+  const tokens = new Array<CodeToken[]>(n);
+
+  let state = tokenizer.initialState;
+  for (let i = 0; i < n; i++) {
+    const line = lines[i] as string;
+    inStates[i] = state;
+    if (
+      prevLines &&
+      prevIn &&
+      prevOut &&
+      prevTokens &&
+      i < prevLines.length &&
+      prevLines[i] === line &&
+      prevIn[i] === state
+    ) {
+      tokens[i] = prevTokens[i] as CodeToken[];
+      state = prevOut[i] as CodeLexerState;
+      outStates[i] = state;
+    } else {
+      const res = tokenizer.tokenize(line, state);
+      tokens[i] = res.tokens;
+      state = res.nextState;
+      outStates[i] = state;
+    }
+  }
+  return { langKey, text, lines, inStates, outStates, tokens, tokenizer };
+}
+
 /** A card only needs its first lines on opening. Keep block comments across later slices. */
 export function codeHighlighter(lang: string) {
   const key = lang.trim().toLowerCase();

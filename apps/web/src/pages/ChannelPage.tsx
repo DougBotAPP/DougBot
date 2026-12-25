@@ -299,7 +299,7 @@ import {
   Spinner,
   type VoiceTake,
 } from "@dougbot/ui";
-import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
+import { type AnswerCard, answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
 import { insertQuotes, quotesIn, removeQuote, withoutQuotes } from "@dougbot/ui/quote";
@@ -333,6 +333,7 @@ import {
 import { createPortal, flushSync } from "react-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import type { ReplyAnswers } from "@/chat/Answers";
 import { useAttachRecall } from "@/chat/AttachRecall";
 import { anchorShift, anchorsScroll, type RowResize } from "@/chat/anchor";
 import { tokenizeBody } from "@/chat/body";
@@ -352,7 +353,7 @@ import { useBrowserOffline } from "@/chat/offline";
 import { onScreen } from "@/chat/on-screen";
 import { OpenPickContext, PickedFiles } from "@/chat/PickedFiles";
 import { QuoteSelection } from "@/chat/QuoteSelection";
-import { ownLanding, readingLanding } from "@/chat/reading";
+import { ownLanding, ownRunTop, readingLanding } from "@/chat/reading";
 // Doug: the text a failed run copies.
 import { failedRunDetails } from "@/chat/run-details";
 import {
@@ -421,6 +422,7 @@ import { FeedbackOfferRow } from "@/components/FeedbackOffer";
 import {
   type DocTab,
   GoogleDocPanelContext,
+  type GoogleDocPanelControl,
   type GoogleFileTarget,
   MOST_TABS,
   panelKeyOf,
@@ -899,23 +901,6 @@ const OPEN_DECIDE_MS = 6000;
 const OLDER_PAGE = 50;
 /** Same limit as the server (`MAX_MESSAGE_ATTACHMENTS`). */
 const MAX_ATTACHMENTS = 10;
-
-/** The person's own rows, in either look (`Message`: a bubble's class, the compact row's mark). */
-const OWN_ROW = ".ac-msg--own, [data-own]";
-
-/**
- * Where the person's last run of their own rows starts (its "Você" line), in the list's content coordinates; null when
- * they wrote nothing here or nothing drawn has a size.
- */
-function ownRunTop(scroller: HTMLElement) {
-  let row = [...scroller.querySelectorAll<HTMLElement>(OWN_ROW)].at(-1);
-  if (!row || row.offsetHeight === 0) return null;
-  for (let prev = row.previousElementSibling; prev instanceof HTMLElement && prev.matches(OWN_ROW); ) {
-    row = prev;
-    prev = row.previousElementSibling;
-  }
-  return row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-}
 
 /** Scrolls to a message on screen and gives it the soft highlight; false when it isn't there. */
 function highlightMessage(scroller: HTMLElement | null, messageId: string) {
@@ -4075,31 +4060,45 @@ function ChannelView({
         }
       : undefined;
   const docShown = !floatingProfile && !(tasksOpen && tasksAgentId) && !panel && !searchOpen ? docPanel : null;
-  const docControl =
-    chrome?.panel && outerDocPanel
-      ? outerDocPanel
-      : {
-          current: docShown ? docShown.target : null,
-          open: (target: GoogleFileTarget, options?: { undo?: boolean }) => {
-            // An agent's page stands where the file would: left open, the file would load out of sight under it.
-            if (profileKeeps()) return;
-            if (floatingProfile) setAgentPlace(null);
-            setTasksOpen(false);
-            setSearchOpen(false);
-            setPanel(null);
-            setDocMinimized(false);
-            const at = Date.now();
-            const key = panelKeyOf(target) || `file-${at}`;
-            setDocTabs((now) => {
-              const file = { key, target, undo: Boolean(options?.undo), at };
-              const had = now?.files ?? [];
-              let files = had.some((f) => f.key === key) ? had.map((f) => (f.key === key ? file : f)) : [...had, file];
-              // The one opened longest ago goes, never the one in sight.
-              if (files.length > MOST_TABS) files = files.slice(-MOST_TABS);
-              return { files, active: key };
-            });
+  const docCurrent = docShown ? docShown.target : null;
+  const openDocRef = useRef<GoogleDocPanelControl["open"]>(() => {});
+  openDocRef.current = (target: GoogleFileTarget, options?: { undo?: boolean }) => {
+    // An agent's page stands where the file would: left open, the file would load out of sight under it.
+    if (profileKeeps()) return;
+    if (floatingProfile) setAgentPlace(null);
+    setTasksOpen(false);
+    setSearchOpen(false);
+    setPanel(null);
+    setDocMinimized(false);
+    const at = Date.now();
+    const key = panelKeyOf(target) || `file-${at}`;
+    setDocTabs((now) => {
+      const file = { key, target, undo: Boolean(options?.undo), at };
+      const had = now?.files ?? [];
+      let files = had.some((f) => f.key === key) ? had.map((f) => (f.key === key ? file : f)) : [...had, file];
+      // The one opened longest ago goes, never the one in sight.
+      if (files.length > MOST_TABS) files = files.slice(-MOST_TABS);
+      return { files, active: key };
+    });
+  };
+  const useOuterDoc = Boolean(chrome?.panel && outerDocPanel);
+  const docControl = useMemo<GoogleDocPanelControl>(
+    () =>
+      useOuterDoc && outerDocPanel
+        ? outerDocPanel
+        : {
+            current: docCurrent,
+            open: (target, options) => openDocRef.current(target, options),
           },
-        };
+    [useOuterDoc, outerDocPanel, docCurrent],
+  );
+  const openDetails = useCallback(() => setDetailsOpen(true), []);
+  const openSearchRef = useRef(openSearch);
+  openSearchRef.current = openSearch;
+  const handleHeaderSearch = useCallback(() => openSearchRef.current(), []);
+  const toggleMembersRef = useRef(() => toggleColumn(membersColumn));
+  toggleMembersRef.current = () => toggleColumn(membersColumn);
+  const handleHeaderMembers = useCallback(() => toggleMembersRef.current(), []);
   const page = (
     <SecondaryReadyContext.Provider value={secondaryReady}>
       {reviewId && <ProposalDialog asks={pendingAsks} id={reviewId} select={setReviewId} />}
@@ -4130,9 +4129,9 @@ function ChannelView({
                       people={channelPeople}
                       agents={channelAgents}
                       membersOpen={!paneOpen && membersColumn.open}
-                      onMembers={() => toggleColumn(membersColumn)}
-                      onDetails={() => setDetailsOpen(true)}
-                      onSearch={openSearch}
+                      onMembers={handleHeaderMembers}
+                      onDetails={openDetails}
+                      onSearch={handleHeaderSearch}
                       searching={searchOpen}
                     />
                   )}
@@ -5768,6 +5767,7 @@ const HELD_RECENT_MS = 12 * 60 * 60_000;
 const NO_LABELS = new Map<string, string>();
 const NO_MARKS: ReadonlySet<string> = new Set();
 const NO_MESSAGES: MessageType[] = [];
+const EMPTY_ANSWER_CARDS: Record<string, AnswerCard | undefined> = {};
 
 /** The live run as a message, while it has none (the block's header comes from the run): from when it started. */
 function liveMessageOf(r: LiveRun): MessageType {
@@ -7019,6 +7019,12 @@ const TimelineRow = memo(function TimelineRow({
     deferredDraft && deferredDraft.key === liveDraft?.key && deferredDraft.text.trim()
       ? deferredDraft.text
       : (liveDraft?.text ?? "");
+  const liveRunId = live?.runId;
+  const liveCards = live?.cards;
+  const liveAnswers = useMemo<ReplyAnswers | null>(
+    () => (liveRunId ? { runId: liveRunId, cards: liveCards ?? EMPTY_ANSWER_CARDS } : null),
+    [liveRunId, liveCards],
+  );
   // A sent message that waits for the connection: not "Não enviada", it goes out on its own.
   const queued = useWaiting(m.local === "failed" ? m.clientId : undefined);
   const local = m.local === "failed" && queued ? "pending" : m.local;
@@ -7332,6 +7338,7 @@ const TimelineRow = memo(function TimelineRow({
   const menu = useMessageMenu(m, resolvedChannelName ?? "", {
     feedback,
     readOnly,
+    disabled: Boolean(live),
     agentName: agent?.name ?? t("channel.unknownAgent"),
     ...(hasRealWork && saveThisRun ? { onSaveSkill: saveThisRun } : {}),
   });
@@ -7422,15 +7429,18 @@ const TimelineRow = memo(function TimelineRow({
   // reply carries the reply's run: its model and tokens are the reply's, never said twice.
   const usage = m.author.type === "agent" && !mediaAfter ? messageUsage(m) : null;
   const responseTime = statusReplyTime(t, m);
-  const details = [
-    formatFullDate(i18n.language, m.createdAt),
-    // The model and its tokens are for whoever chose the technical screens.
-    usage && !simpleScreens(org)
-      ? usageLine(t, i18n.language, usage, { modelLabel: modelLabels.get(usage.model) })
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const details =
+    m.local || live
+      ? undefined
+      : [
+          formatFullDate(i18n.language, m.createdAt),
+          // The model and its tokens are for whoever chose the technical screens.
+          usage && !simpleScreens(org)
+            ? usageLine(t, i18n.language, usage, { modelLabel: modelLabels.get(usage.model) })
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
   // A message that is only a request (an approval, a question, a secret) says one time: when it was asked while it
   // waits, when it ended once it has, never both (ADR 0273, addendum of 2026-12-03). In bubbles it is a bubble of its
   // own: its name leads the card's top line and the asked time ends it. In the other looks its name line keeps the asked
@@ -7652,7 +7662,7 @@ const TimelineRow = memo(function TimelineRow({
                     renderMention={renderMention}
                     wikiLink={wikiLink}
                     accent={chartColorOf(agent)}
-                    answers={{ runId: live.runId, cards: live.cards ?? {} }}
+                    answers={liveAnswers}
                     streaming
                   />
                 )}

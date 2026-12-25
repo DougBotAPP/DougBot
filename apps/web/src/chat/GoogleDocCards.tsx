@@ -1,7 +1,12 @@
 import { useGoogleDocsAvailable } from "@dougbot/client";
-import { type GoogleFileKind, googleFileLinksIn, type OpenGoogleFile } from "@dougbot/client/lib/google-docs-links";
+import {
+  type GoogleFileKind,
+  type GoogleFileLink,
+  googleFileLinksIn,
+  type OpenGoogleFile,
+} from "@dougbot/client/lib/google-docs-links";
 import { Button, Icon, type IconName } from "@dougbot/ui";
-import { useMemo } from "react";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { showsDoc, useGoogleDocPanel } from "@/components/google-doc/google-doc-panel";
 import { useEditorHere } from "@/components/google-doc/useEditorHere";
@@ -16,9 +21,16 @@ const ICONS: Record<GoogleFileKind, IconName> = { document: "file", spreadsheets
  * reading of a document, for who has a Google Docs account here. Anywhere else the link in the words is all there is.
  * Nor for the file already open beside: every message that names it would offer it again. Closed, they offer it.
  */
-export function GoogleDocCards({ orgId, body }: { orgId: string; body: string }) {
+export const GoogleDocCards = memo(function GoogleDocCards({ orgId, body }: { orgId: string; body: string }) {
+  // Fast path: avoid context, media-query and QueryObserver subscriptions when a message has no Google Docs URL.
+  if (!body.includes("docs.google.com/")) return null;
+  const links = googleFileLinksIn(body);
+  if (links.length === 0) return null;
+  return <GoogleDocCardsInner orgId={orgId} links={links} />;
+});
+
+function GoogleDocCardsInner({ orgId, links }: { orgId: string; links: GoogleFileLink[] }) {
   const { t } = useTranslation();
-  const links = useMemo(() => googleFileLinksIn(body), [body]);
   const panel = useGoogleDocPanel();
   const editor = useEditorHere();
   const documents = links.some((l) => l.kind === "document");

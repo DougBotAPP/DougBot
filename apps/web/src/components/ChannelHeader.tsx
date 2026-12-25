@@ -6,7 +6,7 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Icon, MenuCheckboxItem, MenuItem } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { lazy, Suspense, useState } from "react";
+import { lazy, memo, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ChannelPinsButton } from "@/components/ChannelPins";
@@ -27,11 +27,24 @@ import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { entityMenu } from "@/lib/entity-menu";
 import "./channel-header.css";
 
+const listFormatters = new Map<string, Intl.ListFormat>();
+
+/** Cached conjunction list formatter per locale (`new Intl.ListFormat` is expensive on every render). */
+export function formatChannelList(locale: string, names: readonly string[]): string {
+  let formatter = listFormatters.get(locale);
+  if (!formatter) {
+    if (listFormatters.size >= 16) listFormatters.clear();
+    formatter = new Intl.ListFormat(locale, { style: "long", type: "conjunction" });
+    listFormatters.set(locale, formatter);
+  }
+  return formatter.format(names);
+}
+
 /**
  * A channel's header, as Discord's: `#` and the name, the topic beside it while it fits whole, then icon buttons
  * (threads with their count, pins, the channel's settings, members) and the workspace search's icon.
  */
-export function ChannelHeader({
+export const ChannelHeader = memo(function ChannelHeader({
   channel,
   isMember,
   queueMachine,
@@ -78,9 +91,7 @@ export function ChannelHeader({
     ...people.map((p) => (p.userId === me.user.id ? t("common.you") : p.name)),
   ];
   const shownNames = names.length > 5 ? [...names.slice(0, 4), `+${names.length - 4}`] : names;
-  const who = names.length
-    ? new Intl.ListFormat(i18n.language, { style: "long", type: "conjunction" }).format(shownNames)
-    : null;
+  const who = names.length ? formatChannelList(i18n.language, shownNames) : null;
   const settings = t("shell.sidebarMenu.channelSettings");
   const total = people.length + agents.length;
   return (
@@ -242,7 +253,7 @@ export function ChannelHeader({
       </div>
     </header>
   );
-}
+});
 
 /** Letters and digits only, no accents, lower case: "Café Aurora" and "cafe-aurora" read alike. */
 const plain = (text: string) =>
