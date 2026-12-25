@@ -292,6 +292,8 @@ describe("suspended", () => {
   test("its computers stop its tasks and its agents' desktops, and a queued run never starts", async () => {
     f = await setup({ machines: true });
     const hub = f.machineHub as MachineHub;
+    // The reconnect hook drains the queue in the background. Keep the queued task for suspension to cancel.
+    hub.setMissionHooks({});
     const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
       name: "MacBook",
       ...RUNNER,
@@ -339,6 +341,7 @@ describe("suspended", () => {
     expect(tasks[running.id]).toMatchObject({ status: "running", canceledBy: "system" });
     expect(tasks[waiting.id]).toMatchObject({ status: "canceled", canceledBy: "system" });
     await drainOutbox(f.db, f.handlers);
+    expect(runner.requests().filter((r) => r.op === "task.start")).toHaveLength(0);
     expect(f.provider.calls).toHaveLength(0);
   });
 });
