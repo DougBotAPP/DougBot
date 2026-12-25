@@ -5385,8 +5385,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     },
     proposals: {
       list: async (_orgId, filter) => {
-        const ids = filter?.ids;
-        return structuredClone(ids ? state.proposals.filter((p) => ids.includes(p.id)) : state.proposals);
+        const { ids, status } = filter ?? {};
+        return structuredClone(
+          state.proposals.filter((p) => (!ids || ids.includes(p.id)) && (!status || p.status === status)),
+        );
       },
       accept: async (orgId, id, text) => {
         log("proposals.accept", orgId, id, text);

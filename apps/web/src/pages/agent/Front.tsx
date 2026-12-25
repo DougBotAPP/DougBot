@@ -8,7 +8,7 @@ import {
   useApi,
   useChannels,
   useModels,
-  useProposals,
+  useOpenProposals,
   useRuns,
   useTeam,
 } from "@dougbot/client";
@@ -423,7 +423,7 @@ function WaitsOnYou({
   const { org } = useOrg();
   const g = agentGrammar(agent.name);
   const detail = useAgentDetail(org.id, agent.id);
-  const proposals = useProposals(org.id);
+  const proposals = useOpenProposals(org.id);
   const approvals = detail.data?.pendingApprovals ?? 0;
   const pending = pendingOnAgent(proposals.data ?? [], agent.id).length;
   // The lab's shape (doug-0045, addendum 2026-11-26): what waits is decided on its card in the conversation and said
