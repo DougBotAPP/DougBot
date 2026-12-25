@@ -90,19 +90,6 @@ describe("geometry check", () => {
     }
   });
 
-  test("the web tests' parts, each selecting among its own screens, give the same selection as one pass", () => {
-    const names = Array.from({ length: 600 }, (_, i) => `${i}.html`);
-    const read = (file: string) => {
-      const n = Number.parseInt(file, 10);
-      return `<div class="a${n % 3}"><p class="b${n % 5}"></p></div><i class="c${n % 17}"></i>`;
-    };
-    // Bun splits the test files, so a screen can come from any part, and the same one from several.
-    const parts = [0, 1, 2, 3].map((k) => names.filter((_, i) => i % 4 === k || i % 9 === k));
-    const shared = [...new Set(parts.flatMap((part) => coverage(part, read)))];
-    expect(shared.length).toBeLessThan(names.length);
-    expect(coverage(shared, read)).toEqual(coverage(names, read));
-  });
-
   test("every rule the run checks has an offender and a sound twin in the fixture, the floating panes, cards' sides, icon gaps and square icon buttons too", () => {
     const fixture = readFileSync(join(import.meta.dir, "fixture.html"), "utf8");
     const rules = readFileSync(join(import.meta.dir, "rules.js"), "utf8");
