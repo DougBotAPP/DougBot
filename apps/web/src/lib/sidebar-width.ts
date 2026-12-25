@@ -3,9 +3,8 @@ import { STORAGE_KEYS, storage } from "@/lib/storage";
 
 /*
  * The sidebar's width the person chose by dragging its edge (the owner, 28 November 2026: "quando eu colocar o mouse
- * aqui no meio eu pudesse escolher o tamanho da sidebar"). Kept per device, as the collapsed rail is
- * (`shell-events.ts`): a laptop and a wide monitor want different widths. One width per shape, since the lab's list
- * (`LabShell.tsx`) and the full sidebar (`Sidebar.tsx`) start at different widths and read well down to different ones.
+ * aqui no meio eu pudesse escolher o tamanho da sidebar"). A custom layout supplies the width across devices,
+ * clamped to the space here. Before the first save, each shape keeps the width chosen on this device.
  * The shell carries it as `--side-w` (`SidebarResizer.tsx`), and every rule that sizes the sidebar reads that.
  */
 
@@ -122,10 +121,20 @@ export function currentWidth(shape: SidebarShape): number {
   return clampWidth(chosen[shape] ?? limits.def, limits);
 }
 
-export function useSidebarWidth(shape: SidebarShape): number {
+export function useSidebarWidth(shape: SidebarShape, account?: number | null): number {
   return useSyncExternalStore(
     subscribe,
-    () => currentWidth(shape),
+    () => (account == null ? currentWidth(shape) : clampWidth(account, widthLimits(shape, window.innerWidth))),
     () => SHAPES[shape].def,
   );
+}
+
+/** The slider's range can change on resize even if its current value still fits. */
+export function useSidebarLimits(shape: SidebarShape) {
+  const viewport = useSyncExternalStore(
+    subscribe,
+    () => window.innerWidth,
+    () => 1280,
+  );
+  return widthLimits(shape, viewport);
 }

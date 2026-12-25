@@ -17,6 +17,7 @@ import { DesktopDragStrip } from "@/components/DesktopWindow";
 import { ConversationsGhost } from "@/components/lab/ConversationsGhost";
 import { railClass } from "@/components/lab/rail-class";
 import { inDesktopApp } from "@/lib/desktop-env";
+import { useSidebarWidth } from "@/lib/sidebar-width";
 
 let ghostsOnScreen = 0;
 
@@ -44,6 +45,8 @@ export function ShellGhost() {
   const { orgId = "" } = useParams({ strict: false }) as { orgId?: string };
   const view = useQueryClient().getQueryData<SidebarView>(keys.sidebarView(orgId));
   const railLeft = view?.railSide === "left";
+  const chatRight = view?.chatSide === "right";
+  const width = useSidebarWidth("lab", view?.chatWidth);
   // The lab's layout is keyed on `<html data-shape>` (org.$orgId.tsx sets it): set before this paints. Left in place
   // when it goes, for the workspace that follows to keep (removing it would paint one frame of the other shape).
   useLayoutEffect(() => {
@@ -80,6 +83,21 @@ export function ShellGhost() {
   }
 
   const desktop = inDesktopApp();
+  const side = (
+    <div className="sidebar lab-side" aria-hidden="true" style={{ width, flexBasis: width }}>
+      <span className="lab-side__top">
+        <Skeleton shape="block" width={24} height={24} className="shell-ghost__mark" />
+        <Skeleton width={112} height={14} />
+      </span>
+      <span className="lab-side__tabs">
+        <Skeleton width={28} height={12} />
+        <Skeleton width={52} height={12} />
+      </span>
+      <div className="lab-side__scroll">
+        <ConversationsGhost />
+      </div>
+    </div>
+  );
   const rail = (
     <div className={railClass(view)} aria-hidden="true">
       <span className="lab-rail__group">
@@ -114,25 +132,14 @@ export function ShellGhost() {
       )}
       <SkeletonGroup label={t("sky.boot")} delayMs={0} className="shell shell-ghost">
         {railLeft && rail}
-        <div className="sidebar lab-side" aria-hidden="true">
-          <span className="lab-side__top">
-            <Skeleton shape="block" width={24} height={24} className="shell-ghost__mark" />
-            <Skeleton width={112} height={14} />
-          </span>
-          <span className="lab-side__tabs">
-            <Skeleton width={28} height={12} />
-            <Skeleton width={52} height={12} />
-          </span>
-          <div className="lab-side__scroll">
-            <ConversationsGhost />
-          </div>
-        </div>
+        {!chatRight && side}
         <div className="shell__work">
           <div className="shell__pages shell-ghost__page">
             <Skeleton width={200} height={24} />
             <Skeleton width={260} />
           </div>
         </div>
+        {chatRight && side}
         {!railLeft && rail}
       </SkeletonGroup>
     </>
