@@ -12,7 +12,10 @@ export interface TemplateEntry {
 }
 
 /** The files of a data directory PGlite dumped (`dumpDataDir("none")`: a plain tar), read in place, with no copy. */
-export function templateEntries(tar: Uint8Array): TemplateEntry[] {
+export function templateEntries(dump: Uint8Array): TemplateEntry[] {
+  // A plain view, never a Buffer: the filesystem copies a file with `slice`, which on a Buffer copies nothing, and
+  // every database of the process would write to the same bytes.
+  const tar = new Uint8Array(dump.buffer, dump.byteOffset, dump.byteLength);
   const text = new TextDecoder();
   const field = (from: number, length: number) =>
     text.decode(tar.subarray(from, from + length)).split("\0", 1)[0] ?? "";
