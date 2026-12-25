@@ -1557,19 +1557,20 @@ a.wa-bubble__file {
   border-block-end: 1px solid var(--line);
 }
 .wa-dossier__identity {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--space-2);
   min-width: 0;
 }
-.wa-dossier__identity > :nth-child(n + 3) {
+.wa-dossier__identity:has(> .ac-btn + .ac-btn) {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+.wa-dossier__identity > .ac-btn {
   align-self: center;
 }
 .wa-dossier__who {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
+  display: contents;
 }
 .wa-dossier__name {
   overflow-wrap: anywhere;
@@ -1582,6 +1583,8 @@ a.wa-bubble__file {
   }
 }
 .wa-dossier__phone {
+  grid-column: 1 / -1;
+  grid-row: 2;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);

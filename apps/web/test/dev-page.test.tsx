@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { setupDom } from "@dougbot/ui/testing/dom";
+import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
@@ -17,9 +17,9 @@ afterEach(() => {
   forgetDevDrafts();
 });
 
-/** The page at the width of a computer: what stands beside what follows its own width, which a test's DOM has none of. */
+/** The page chooses its panes by its own width, which a test's DOM has none of. */
 async function open(
-  over: Partial<DevScene> = {},
+  { pageWidth = 1100, ...over }: Partial<DevScene> & { pageWidth?: number } = {},
   /** The request on screen is "Campanha de frete" unless the address says otherwise ("" is the first screen). */
   asked?: string,
   before?: (made: Awaited<ReturnType<typeof devScene>>) => void,
@@ -29,7 +29,7 @@ async function open(
   const search = asked ?? `?m=${missions.find((m) => m.title === "Campanha de frete")?.id}`;
   before?.(made);
   const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
-  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1100 });
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => pageWidth });
   try {
     const view = await renderApp(`/org/${ORG_ID}/dev${search}`, { api: made.api });
     await settle(8);
@@ -182,6 +182,40 @@ describe("DEV (ADR doug-0217)", () => {
     expect(tabs.map((t) => t.tabIndex).sort()).toEqual([-1, -1, 0]);
     const on = tabs.find((t) => t.getAttribute("aria-selected") === "true") as HTMLElement;
     expect(document.getElementById(on.getAttribute("aria-controls") ?? "")?.getAttribute("role")).toBe("tabpanel");
+  });
+
+  test("at tablet width the conversation and the code share the tabs beside the pull request", async () => {
+    const baseBranch = "release/ajustes-no-valor-minimo-para-frete-gratis-nas-compras-online";
+    await open({ pageWidth: 800 }, undefined, ({ api }) => {
+      const get = api.missions.get;
+      api.missions.get = async (org, id) => ({ ...(await get(org, id)), baseBranch });
+    });
+    expect(screen().getByRole("tab", { name: "Conversa" }).getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector(".dev-talk .ac-msg__text .md")?.textContent).toContain("frete");
+    await press(screen().getByRole("tab", { name: /Mudanças/ }));
+    expect(document.querySelector(".dev-tabs__side")?.textContent).toContain(baseBranch);
+    expect(document.querySelector(".dev-note")?.textContent).toContain("Pedir para Junin cuidar");
+    expect(panel().textContent).toContain("PR #81");
+  });
+
+  test("on a phone the conversation, preview, code and pull request each get the full work area", async () => {
+    const { happyDOM, innerWidth } = domWindow();
+    happyDOM.setViewport({ width: 390 });
+    try {
+      await open({ pageWidth: 390 });
+      const panes = within(screen().getByRole("radiogroup", { name: "O que mostrar" }));
+      expect(document.querySelector(".dev-talk .ac-msg__text .md")?.textContent).toContain("frete");
+      expect(document.querySelector(".dev-stage, .dev-pull, .dev-foot")).toBeNull();
+      await press(panes.getByRole("radio", { name: "Resultado" }));
+      expect(document.querySelector(".dev-result")?.textContent).toContain("Abrir Vercel");
+      await press(panes.getByRole("radio", { name: "Código" }));
+      expect(screen().getByRole("tab", { name: "Terminal" })).toBeTruthy();
+      expect(document.querySelector(".dev-note")?.textContent).toContain("Pedir para Junin cuidar");
+      await press(panes.getByRole("radio", { name: "PR" }));
+      expect(panel().textContent).toContain("PR #81");
+    } finally {
+      happyDOM.setViewport({ width: innerWidth });
+    }
   });
 
   test("a new request: its project and who leads come first, and the folder goes with who has it", async () => {

@@ -282,3 +282,6 @@ html:not([data-pointer]) .dm-side__row--link:focus-visible {
   min-width: 0;
   container: agp-side / inline-size;
 }
+.vd-runpane__settings .lab-prof__acts {
+  padding-inline-end: var(--space-1);
+}

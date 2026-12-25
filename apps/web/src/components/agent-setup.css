@@ -72,6 +72,12 @@
   padding: var(--row-py) 16px;
   border-top: 1px solid var(--line);
 }
+.setup-row:not([data-done]) {
+  --mediarow-face: 20px;
+}
+.setup-row > .ac-mediarow__face {
+  min-width: var(--space-6);
+}
 .setup-row > .ac-mediarow__face > .ac-icon {
   color: var(--ink-muted);
 }
