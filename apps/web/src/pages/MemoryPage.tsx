@@ -1,5 +1,5 @@
 import type { Agent, Memory, MemoryKind } from "@dougbot/client";
-import { useMemory, useMemoryAction, useProposals } from "@dougbot/client";
+import { useMemory, useMemoryAction, useOpenProposals } from "@dougbot/client";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { daysBetween, relativeTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -162,7 +162,7 @@ function MemoryView({ agent, item }: { agent: Agent; item?: string }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const memory = useMemory(org.id, agent.id);
-  const proposals = useProposals(org.id);
+  const proposals = useOpenProposals(org.id);
   const action = useMemoryAction(org.id, agent.id);
   const reachOf = useMemoryReach(agent.id);
   const g = agentGrammar(agent.name);

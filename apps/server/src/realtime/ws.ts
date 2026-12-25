@@ -986,7 +986,10 @@ export function createRealtime(deps: RealtimeDeps) {
       const path = new URL(req.url).pathname;
       if (path === realtime.path) return realtime.upgrade(req, server);
       if (path === BROWSER_FRAMES_PATH && deps.browserLive) return upgradeFrames(req, server);
-      if (path === HOUSE_RELAY_PATH && deps.liveVoice?.house) return upgradeRelay(req, server);
+      // The house voice and Gemini Live share this relay, and a server may have only one of them.
+      if (path === HOUSE_RELAY_PATH && (deps.liveVoice?.house || deps.liveVoice?.gemini)) {
+        return upgradeRelay(req, server);
+      }
       if (path === PHONE_RELAY_PATH) return upgradePhoneRelay(req, server);
       if (deps.machines && path === deps.machines.path) {
         return deps.machines.upgrade(req, server as unknown as Bun.Server<MachineSocketData>);
