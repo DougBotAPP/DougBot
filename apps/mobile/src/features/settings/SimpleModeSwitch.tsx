@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { GROUPED_ROW, GroupedList, GroupedRow, Icon, PressScale, Text, TOUCH, useTheme, useToast } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { Gap } from "./parts";
 
 /** Present on both ways into settings. The sheet already spaces its rows. */
@@ -73,6 +74,8 @@ function AppearanceOptions<T extends string>({
   onChoose: (value: T) => void;
 }) {
   const { colors, radius } = useTheme();
+  // Even rows of three where there is width for more: the last chips never stretch alone over a row.
+  const big = usePane().width >= THREE_WIDE;
   return (
     <View style={styles.group}>
       <Text variant="body">{title}</Text>
@@ -92,6 +95,7 @@ function AppearanceOptions<T extends string>({
               }}
               style={[
                 styles.option,
+                big ? styles.third : null,
                 {
                   borderRadius: radius.sm,
                   borderColor: checked ? colors.focusColor : colors.lineStrong,
@@ -115,10 +119,14 @@ function AppearanceOptions<T extends string>({
   );
 }
 
+/** Wider than any iPhone in the hand: a big screen's sheet or page. */
+const THREE_WIDE = 480;
+
 const styles = StyleSheet.create({
   group: { paddingHorizontal: GROUPED_ROW.padX, paddingVertical: GROUPED_ROW.padY, gap: 8 },
   options: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   option: { borderWidth: 1, maxWidth: "100%", flexGrow: 1 },
+  third: { flexBasis: "30%" },
   content: {
     minHeight: TOUCH,
     flexDirection: "row",

@@ -3,7 +3,7 @@ import * as Clipboard from "expo-clipboard";
 import { type NativeStackNavigationOptions, Stack } from "expo-router";
 import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IOS_NAV_BAR, needsHeaderBlur, TAB_BADGE } from "@/lib/nav";
@@ -32,8 +32,9 @@ import {
   useTheme,
 } from "@/ui";
 import { glassLook } from "@/ui/glass-look";
-import { useGlassPushedOptions } from "@/ui/navigation";
+import { ON_GROUND, useGlassPushedOptions } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
+import { usePane } from "@/ui/pane";
 import { useSettledFocus } from "@/ui/settled-focus";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { useFontScale } from "@/ui/text-scale";
@@ -213,6 +214,7 @@ export function PushedHeader({
   actions,
   plate = false,
   glass = false,
+  ground = false,
   solid = true,
   grouped = false,
 }: {
@@ -232,6 +234,8 @@ export function PushedHeader({
    * iOS and the web, the stage's own tint on Android), one of the few blurred layers the redesign allows.
    */
   glass?: boolean;
+  /** The screen draws the bar's ground itself (`ON_GROUND`). */
+  ground?: boolean;
   solid?: boolean;
   /** The screen sits on the grouped gray (the bar matches it where it is opaque: Android). */
   grouped?: boolean;
@@ -263,6 +267,7 @@ export function PushedHeader({
   const options = useMemo<NativeStackNavigationOptions>(
     () => ({
       ...(glass ? glassBar : plate ? coverBarOptions : solid ? {} : scrollUnder),
+      ...(ground ? ON_GROUND : null),
       ...(barTone && !plate ? { headerStyle: { backgroundColor: barTone } } : null),
       ...(webBar !== null
         ? {
@@ -312,6 +317,7 @@ export function PushedHeader({
     [
       plate,
       glass,
+      ground,
       glassBar,
       solid,
       scrollUnder,
@@ -354,7 +360,7 @@ function HeaderTitle({
   subtitle?: string | undefined;
   beside?: boolean;
 }) {
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   return (
     <View style={[styles.headerTitle, { maxWidth: width - (beside ? 200 : 150) }]}>
       {text ? (

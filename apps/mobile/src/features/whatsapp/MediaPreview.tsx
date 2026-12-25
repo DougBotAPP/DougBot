@@ -10,12 +10,12 @@ import {
   type ScrollViewInstance,
   StyleSheet,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { VideoPlayer } from "../files/VideoPlayer";
 import { clockOf } from "./logic";
 import { WA_FONT, WaGlyph } from "./look";
@@ -45,7 +45,7 @@ export function MediaPreview({
   const w = useWhatsAppWords();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height } = usePane();
   const [list, setList] = useState<OutgoingFile[]>([]);
   const strip = useRef<ScrollViewInstance>(null);
   const [at, setAt] = useState(0);

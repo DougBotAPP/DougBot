@@ -25,7 +25,6 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -44,6 +43,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { appColors } from "@/ui/palette";
+import { usePane } from "@/ui/pane";
 import { ThemeColorsOverride } from "@/ui/theme";
 import { usePortalWords } from "../portal/hooks";
 import { boardPaint } from "../portal/model";
@@ -205,7 +205,7 @@ function Lists({ board, paint, may }: { board: KanbanBoard; paint: Paint; may: b
   const { t } = useTranslation();
   const portalWords = usePortalWords();
   const insets = useSafeAreaInsets();
-  const { width: screen } = useWindowDimensions();
+  const { width: screen } = usePane();
   // The lists draw on the dark palette in both themes, as the portal's board: their words read on the dark lists.
   const listColors = useMemo(() => appColors("dark"), []);
   const width = columnWidth(screen);

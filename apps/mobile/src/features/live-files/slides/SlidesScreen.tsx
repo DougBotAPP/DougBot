@@ -13,7 +13,7 @@ import {
 } from "@dougbot/live/slides";
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, type FlatListInstance, StyleSheet, useWindowDimensions, View } from "react-native";
+import { FlatList, type FlatListInstance, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import {
   Button,
@@ -27,6 +27,7 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { errorHaptic } from "../../shared/parts";
 import { liveClosed, liveRoute } from "../logic";
 import { setFollowing, useFollowing } from "../shared/follow";
@@ -116,7 +117,7 @@ function SlideList({
   const { t } = useTranslation();
   const { colors: c } = useTheme();
   const toast = useToast();
-  const { width: screen } = useWindowDimensions();
+  const { width: screen } = usePane();
   const deck = useDeck(room);
   const doc = room.doc;
   const edit = live.mode === "edit";
@@ -407,7 +408,7 @@ const SlideRow = memo(function SlideRow({
 export function SlidesBones() {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const pulse = usePulse();
   const w = width - SCREEN_X * 2;
   return (

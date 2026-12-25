@@ -165,6 +165,8 @@ export const STORED = {
    * list: `group:<id>`, `+group:<id>`, `lab:rest`; features/chats/sectors.ts).
    */
   sectorParts: "sector-parts",
+  /** An iPad's conversations put away beside the page ("1"; features/wide). */
+  listHidden: "list-hidden",
   /** How Conversas' Todas stands on this phone: "category" (default), "kind" or "none" (features/chats/sectors.ts). */
   listGrouping: "list-grouping",
   /** Agentes' groups the person collapsed, in every workspace (JSON list of group ids). */

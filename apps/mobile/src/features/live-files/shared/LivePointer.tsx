@@ -11,7 +11,7 @@ import {
 import { readableOn } from "@dougbot/live";
 import type { PeerUser } from "@dougbot/live/awareness";
 import { memo, useEffect, useRef } from "react";
-import { Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Text as RNText, StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
   type SharedValue,
@@ -22,6 +22,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { G, Path, Rect } from "react-native-svg";
 import { motion, useReducedMotion } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { AgentFace } from "../../shared/Face";
 
 /**
@@ -60,7 +61,7 @@ const PIXELS = AGENT_ARROW.flatMap((row, y) =>
 
 export const LivePointer = memo(function LivePointer({ user, name, tint, at, view }: LivePointerProps) {
   const reduced = useReducedMotion();
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const from = useSharedValue<CursorSpot>(at ?? { x: 0, y: 0 });
   const to = useSharedValue<CursorSpot>(at ?? { x: 0, y: 0 });
   const t = useSharedValue(1);

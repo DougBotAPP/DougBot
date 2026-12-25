@@ -19,7 +19,6 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
 import { openLink } from "@/lib/open-link";
 import { useAppActive } from "@/lib/useAppActive";
@@ -30,7 +29,8 @@ import { PressScale } from "@/ui/PressScale";
 import { PAGE_X } from "@/ui/rhythm";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
-import { TabTop, TOP_BOTTOM, tabHeaderHeight, tabRootEnd, useTabScroll } from "../shell/TabScreen";
+import { TabTop, TOP_BOTTOM, useTabScroll } from "../shell/TabScreen";
+import { useTabChrome } from "../shell/tab-chrome";
 import {
   HERO_EYE_ROCK_HALF_MS,
   type HeroOverscrollFrame,
@@ -164,7 +164,6 @@ export function UpdateHero({
 }: UpdateHeroProps) {
   const { t, i18n } = useTranslation();
   const { scheme } = useTheme();
-  const safe = useSafeAreaInsets();
   const dark = scheme === "dark";
   const reduced = useReducedMotion();
   const w = updateHeroWords(i18n.language);
@@ -172,7 +171,7 @@ export function UpdateHero({
   const [internalOpen, setInternalOpen] = useState(false);
 
   const open = controlledOpen ?? internalOpen;
-  const headerH = tabHeaderHeight(safe.top);
+  const { top: headerH } = useTabChrome();
   const scrim = heroTopScrim(headerH - TOP_BOTTOM);
   const overscroll = useDerivedValue(() => heroOverscroll(scrollY ? scrollY.value : 0, reduced));
 
@@ -332,7 +331,7 @@ export interface UpdateHeroChangelogProps {
 export function UpdateHeroChangelog({ model, onClose, onDismiss, paused = false }: UpdateHeroChangelogProps) {
   const { i18n } = useTranslation();
   const { scheme } = useTheme();
-  const safe = useSafeAreaInsets();
+  const { end } = useTabChrome();
   const foot = useContext(TabFoot);
   const reduced = useReducedMotion();
   const ink = glassInk(scheme);
@@ -377,7 +376,7 @@ export function UpdateHeroChangelog({ model, onClose, onDismiss, paused = false 
         contentContainerStyle={{
           paddingTop: HERO_BOTTOM_RADIUS + 18,
           paddingHorizontal: PAGE_X,
-          paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0) + 28,
+          paddingBottom: end + (foot?.height ?? 0) + 28,
         }}
       >
         <Text variant="title" style={[styles.changelogHeading, { color: ink.ink }]}>

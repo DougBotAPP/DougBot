@@ -27,12 +27,12 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { StickerCanvas, StickerStageContext, useStickerLive } from "@/agent/StickerCanvas";
 import { createStickerStage } from "@/agent/sticker-stage";
 import { Button, Filters, PressScale, SearchField, Segmented, Text } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { useReducedMotion } from "@/ui/theme";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
@@ -93,7 +93,7 @@ export function MediaPickerSheet({
 }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<MediaTab>(tabs[0] ?? "gifs");
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight } = usePane();
   const keyboard = useKeyboardRoom();
   // One pick: the sheet goes, and nothing in it plays or takes a second tap while it slides out (see `sendMedia`).
   const [picked, setPicked] = useState(false);

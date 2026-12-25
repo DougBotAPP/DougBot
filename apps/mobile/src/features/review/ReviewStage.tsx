@@ -3,15 +3,9 @@ import { useCommentSteps } from "@dougbot/client/lib/review-comments";
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { type ComponentRef, type MutableRefObject, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  type GestureResponderEvent,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { ActivityIndicator, type GestureResponderEvent, Pressable, StyleSheet, View } from "react-native";
 import { Button, Icon, IconButton, Text } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
 import { fraction, pictureBox, REVIEW_FPS, ringsAt } from "./logic";
@@ -64,7 +58,7 @@ export function ReviewStage({
 }) {
   const w = useReviewWords();
   const c = useColors();
-  const screen = useWindowDimensions();
+  const screen = usePane();
   // Read once per file: a renewed cookie must not load the video again mid-review.
   const source = useMemo(() => ownSource(uri), [uri]);
   const player = useVideoPlayer(source, (p) => {

@@ -3,12 +3,13 @@ import { can } from "@dougbot/client/lib/permissions";
 import type { DeckData } from "@dougbot/live/office";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, StyleSheet, useWindowDimensions, View } from "react-native";
+import { FlatList, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { appHeaders, lastCookie } from "@/lib/auth";
 import { useOrg } from "@/providers/org";
 import { Button, SCREEN_X, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { LoadFailed } from "../../shared/FirstUse";
 import { useErrorToast, useOrgId } from "../../shared/hooks";
 import { type OfficeView, officeKindOf } from "../logic";
@@ -52,7 +53,7 @@ export function DeckPage({ detail }: { detail: ArtifactDetail }) {
   const orgId = useOrgId();
   const { colors: c } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const preview = useOfficePreview(orgId, detail.id, detail.shownVersion);
   const deck = preview.data?.kind === "deck" ? preview.data.deck : null;
   const slides = useMemo(() => (deck ? deckSketches(deck) : []), [deck]);
@@ -152,7 +153,7 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 /** A deck's shape while it is read: two slides' places. */
 function DeckBones() {
   const { colors: c } = useTheme();
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const w = width - SCREEN_X * 2;
   return (
     <View style={[styles.fill, styles.deck, { backgroundColor: c.sunken }]} accessibilityState={{ busy: true }}>

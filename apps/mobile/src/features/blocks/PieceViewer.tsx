@@ -1,18 +1,9 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { FlatList, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, fieldText, haptics, IconButton, SCREEN_X, Text } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
 
@@ -71,7 +62,7 @@ export function PieceViewer({
   const { t } = useTranslation();
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const list = useRef<FlatList<PiecePage>>(null);
   const [at, setAt] = useState(start);
   const [note, setNote] = useState("");

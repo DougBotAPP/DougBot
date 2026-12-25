@@ -1,168 +1,90 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { CLOUD_SERVER } from "@dougbot/client/lib/server";
-import { firstSignInStep, leavingServer, movedServer, offersDougDemo } from "../../src/features/auth/where";
-import { mobileEn } from "../../src/i18n/keys.en";
-import { mobilePtBR } from "../../src/i18n/keys.pt-BR";
-import { offersDougWorkspace } from "../../src/lib/new-workspace";
+import {
+  chatRouteOf,
+  type NavState,
+  pagesOver,
+  stackAtPlace,
+  stackWithChat,
+  stackWithTop,
+  whereOf,
+} from "../../src/features/wide/where";
 
-const source = (file: string) => readFileSync(join(import.meta.dir, "../..", file), "utf8");
+const tabs = (index: number) => ({
+  name: "(tabs)",
+  key: "tabs",
+  state: { index, routes: [{ name: "(chats)" }, { name: "portal" }] },
+});
+const root = (app: NavState): NavState => ({
+  routes: [{ name: "__root", state: { routes: [{ name: "(app)", state: app }] } }],
+});
+const chat = (channelId: string, more = {}) => ({ name: "chat/[channelId]", params: { channelId, ...more } });
 
-describe("Where is your DougBot? on the phone", () => {
-  const choice = source("src/features/auth/WhereChoice.tsx");
-  const flow = source("src/features/auth/AuthFlow.tsx");
-
-  test("Google keeps the iPhone on the choice until the person selects Cloud or their own server", () => {
-    expect(flow).toContain('providers={["google"]}');
-    expect(flow).toContain("setChoosingServer(true)");
-    expect(flow).toContain("if (choosingServer) return setChoosingServer(false)");
-    expect(flow).toContain('t("mobile.auth.qr.email")');
-    expect(choice).toMatch(/label=\{t\("mobile.auth.where.own"\)\}\s+onPress=\{onAddress\}/);
-    expect(choice).toContain('signedIn ? "mobile.auth.where.cloud" : "mobile.auth.where.cloudSignIn"');
-    expect(choice).toContain('label={t("mobile.auth.qr.scan")}');
-    expect(choice).toContain("onPress={onScan}");
+describe("where the person is", () => {
+  test("the place, what is over it and the conversation open", () => {
+    expect(whereOf(root({ index: 0, routes: [tabs(1)] }))).toEqual({
+      place: "portal",
+      over: 0,
+      top: "(tabs)",
+      channelId: null,
+      threadId: null,
+    });
+    expect(whereOf(root({ index: 1, routes: [tabs(0), chat("c1", { thread: "t1" })] }))).toMatchObject({
+      place: "(chats)",
+      over: 1,
+      channelId: "c1",
+      threadId: "t1",
+    });
+    expect(whereOf(undefined).place).toBe("(chats)");
+    // Before the tabs have a state of their own, the address says the place.
+    expect(whereOf(root({ routes: [{ name: "(tabs)", params: { screen: "tools" } }] })).place).toBe("tools");
   });
 
-  test("DougBot Cloud says who it is for before sign-in", () => {
-    expect(choice).toContain('{t("mobile.auth.where.cloudFor")}');
-    expect(choice).not.toMatch(/mobile\.auth\.where\.(recommended|perk)|hosting\.recommended/);
-    expect(mobilePtBR.auth.where.cloudFor).toContain("convidado");
-    expect(mobileEn.auth.where.cloudFor).toContain("invited");
-  });
-
-  test("where the code is waits behind one line, setup under everything", () => {
-    expect(choice).toContain('{t("mobile.auth.where.findQr")}');
-    expect(choice).toContain("accessibilityState={{ expanded: found }}");
-    expect(choice).toContain(
-      't("mobile.auth.qr.where", { settings: t("shell.settings"), pair: t("shell.openOnPhone") })',
-    );
-    expect(choice).toContain(
-      '<AuthLink lead={t("mobile.auth.where.neither")} label={t("auth.flow.getServer")} onPress={onGet} />',
-    );
-  });
-
-  test("a server of one's own already set: its door goes on there, another one a tap away", () => {
-    expect(choice).toContain('label={t("mobile.auth.where.ownContinue", { host: current })}');
-    expect(choice).toContain('label={t("mobile.auth.where.ownOther")} onPress={onOther}');
-    expect(flow).toContain("const ownNow = onCloud ? null : serverHost(server);");
-  });
-
-  test("the e-mail says where it goes over the question, and its foot goes back to the two doors", () => {
-    expect(flow).toContain('place={step === "email" ? <ServerTag /> : undefined}');
-    expect(flow).toContain("<AuthFootLine onSwitch={switchServer} />");
-    expect(flow).toContain('const switchServer = () => go("where");');
-  });
-
-  test("the Cloud's e-mail warns, before anything is typed, that it takes only companies set up there and invitees", () => {
-    expect(flow).toContain('{step === "email" && onCloud && !purpose ? <CloudNotice /> : null}');
-    expect(flow.indexOf("<CloudNotice />")).toBeLessThan(flow.indexOf("<AuthField"));
-    const line = source("src/ui/auth/ServerLine.tsx");
-    expect(line).toContain('t("mobile.auth.where.cloudOnly")');
-    expect(source("src/i18n/keys.pt-BR.ts")).toContain("nem você foi convidado, seu e-mail não vai funcionar aqui.");
-  });
-
-  test("on DougBot Cloud the apps only sign in", () => {
-    expect(flow).toContain("const makesAccounts = signUpHere(config.data?.cloud, access !== undefined);");
-    expect(flow).toContain("go(lookUpStep(found, usable, makesAccounts));");
-    expect(flow).toContain('t("auth.flow.emailLeadSignIn", { server: serverHost(server) })');
-  });
-
-  test("an e-mail with no account there is told why, as the server says its sign-up is, with the way on", () => {
-    expect(flow).toContain('t(config.data.signupOpen ? "auth.flow.closedNoSignUp" : "auth.flow.closedInvite", {');
-    expect(flow).toContain('label={t(config.data?.cloud ? "auth.flow.ownServer" : "auth.flow.otherServer")}');
-    expect(flow).toContain('<Button variant="secondary" wide label={t("auth.flow.getServer")} onPress={getOwn} />');
-    expect(flow).toContain('const getOwn = () => setPreview("setup");');
-  });
-
-  test("no sheet recommends the Cloud", () => {
-    for (const gone of ["src/features/auth/WhereSheet.tsx", "app/(auth)/where.tsx"])
-      expect(existsSync(join(import.meta.dir, "../..", gone))).toBe(false);
-  });
-
-  test("a new workspace on DougBot's server is offered only to who is signed in there", () => {
-    expect(offersDougWorkspace([])).toBe(false);
-    expect(offersDougWorkspace(["https://team.example.com"])).toBe(false);
-    expect(offersDougWorkspace(["https://team.example.com", CLOUD_SERVER])).toBe(true);
-    expect(offersDougWorkspace([`${CLOUD_SERVER}#u-2`])).toBe(true);
-    expect(source("src/features/me/WorkspacesPages.tsx")).toContain("{offersDougWorkspace(signedInServers()) ? (");
+  test("an address of a conversation is its route, any other is not", () => {
+    expect(chatRouteOf("/chat/c%201?thread=t1&m=m1")).toEqual(chat("c 1", { thread: "t1", m: "m1" }));
+    expect(chatRouteOf("/issues/3")).toBeNull();
   });
 });
 
-describe("meeting Doug before sign-in", () => {
-  const demo = source("src/features/auth/DougDemo.tsx");
-  const flow = source("src/features/auth/AuthFlow.tsx");
-
-  test("a fresh phone can try Doug from either first screen, even without any social providers", () => {
-    for (const step of ["google", "where"] as const) {
-      expect(offersDougDemo(step, null, false, null)).toBe(true);
-      expect(offersDougDemo(step, "team.example.com", false, null)).toBe(false);
-      expect(offersDougDemo(step, null, true, null)).toBe(false);
-      expect(offersDougDemo(step, null, false, CLOUD_SERVER)).toBe(false);
-    }
-    expect(offersDougDemo("email", null, false, null)).toBe(false);
-    expect(flow).toContain("onPress={tryDoug}");
-    expect(flow).toContain("onDemo={tryDoug}");
-    expect(source("src/features/auth/WhereChoice.tsx")).toContain("onPress={onDemo}");
+describe("what the column opens takes the page", () => {
+  test("a conversation stands alone over the place, in the room of what was open", () => {
+    const app = { index: 2, routes: [tabs(0), chat("c1"), { name: "agent/[id]" }] };
+    expect(stackWithChat(app, chat("c2"))?.routes.map((r) => r.name)).toEqual(["(tabs)", "chat/[channelId]"]);
+    // The one open is the same view, with its draft; what stood over it goes.
+    expect(stackWithChat(app, chat("c1"))?.routes[1]).toBe(app.routes[1] as never);
+    expect(stackWithChat({ index: 1, routes: [tabs(0), chat("c1")] }, chat("c1"))).toBeNull();
   });
 
-  test("the example is labelled on both results and never calls a server or reads an account", () => {
-    expect(demo).toContain('progress={t("mobile.auth.demo.example")}');
-    expect(demo).toContain('setResult("tasks")');
-    expect(demo).toContain('setResult("draft")');
-    expect(demo).toContain('accessibilityRole="checkbox"');
-    expect(demo).not.toMatch(/@dougbot\/client|@\/lib\/|@\/providers\/|fetch\(|useQuery|TextInput/);
-    for (const { auth } of [mobileEn, mobilePtBR]) {
-      expect(auth.demo.example).toMatch(/fictional|fictícios/);
-      expect(auth.demo.note).toContain("Lia");
-      expect(auth.demo.message).toContain("Lia");
-      expect(auth.demo.install).toContain("Caio");
-    }
+  test("the state goes back whole: the router ignores a reset without its own key, names and `stale: false`", () => {
+    const app = { stale: false, key: "app", routeNames: ["(tabs)"], routeKeySeq: 4, index: 0, routes: [tabs(0)] };
+    expect(stackWithChat(app, chat("c1"))).toMatchObject({
+      stale: false,
+      key: "app",
+      routeNames: ["(tabs)"],
+      routeKeySeq: 4,
+    });
   });
 
-  test("setup hands off the desktop address instead of reopening the phone download", () => {
-    expect(demo).toContain("copyText(DOWNLOAD_URL)");
-    expect(demo).toContain("onPress={onScan}");
-    expect(demo).toContain("useAndroidBackDismiss(back)");
-    expect(flow).toContain("onExit={() => setPreview(null)}");
-    expect(flow).not.toContain("openLink(DOWNLOAD_URL)");
+  test("another page lets go of what stood under it, a sheet leaves it there", () => {
+    const app = { index: 2, routes: [tabs(0), chat("c1"), { name: "issues/[id]" }] };
+    expect(stackWithTop(app, true)?.routes.map((r) => r.name)).toEqual(["(tabs)", "issues/[id]"]);
+    expect(stackWithTop(app, false)).toBeNull();
+    expect(stackWithTop({ index: 1, routes: [tabs(0), chat("c1")] }, true)).toBeNull();
   });
 });
 
-describe("where Entrar opens", () => {
-  const plain = { start: "in", invitation: false, viaEmail: false } as const;
+describe("an iPad finds each place as it was left", () => {
+  const card = (name: string) => name !== "usage-sheet";
 
-  test("Google first on a fresh iPhone, preserving a known destination", () => {
-    const phone = { ...plain, googleFirst: true };
-    expect(firstSignInStep(phone)).toBe("google");
-    for (const route of [{ moved: true }, { invitation: true }, { viaEmail: true }, { email: "ada@example.com" }])
-      expect(firstSignInStep({ ...phone, ...route })).toBe("email");
+  test("the pages over a place are kept, a sheet and what is over it are not", () => {
+    const app = { index: 3, routes: [tabs(0), chat("c1"), { name: "usage-sheet" }, { name: "issues/[id]" }] };
+    expect(pagesOver(app, card)).toEqual([chat("c1")]);
+    expect(pagesOver({ index: 0, routes: [tabs(0)] }, card)).toEqual([]);
   });
 
-  test("other sign-ins ask where first", () => {
-    expect(firstSignInStep(plain)).toBe("where");
-    expect(firstSignInStep({ ...plain, email: "" })).toBe("where");
-  });
-
-  test("the e-mail first when something already says it is the way", () => {
-    expect(firstSignInStep({ ...plain, start: "up" })).toBe("email");
-    expect(firstSignInStep({ ...plain, email: "ada@team.com" })).toBe("email");
-    expect(firstSignInStep({ ...plain, invitation: true })).toBe("email");
-    expect(firstSignInStep({ ...plain, viaEmail: true })).toBe("email");
-  });
-});
-
-describe("a door chosen, then the server changes", () => {
-  test("the sign-in that mounts on the new server opens on the e-mail, once", () => {
-    leavingServer("https://team.example.com");
-    expect(movedServer(CLOUD_SERVER)).toBe(true);
-    // Read once: the next sign-in asks where again.
-    expect(movedServer(CLOUD_SERVER)).toBe(false);
-    expect(firstSignInStep({ start: "in", invitation: false, viaEmail: false, moved: true })).toBe("email");
-  });
-
-  test("back from the QR code or the address without a new server: the doors still", () => {
-    leavingServer(CLOUD_SERVER);
-    expect(movedServer(CLOUD_SERVER)).toBe(false);
+  test("the place and its pages change in one step, so the rail never says the one that was left", () => {
+    const app = { key: "app", index: 0, routes: [tabs(1)] };
+    const next = stackAtPlace(app, "(chats)", [chat("c1")]);
+    expect(whereOf(root(next as NavState))).toMatchObject({ place: "(chats)", over: 1, channelId: "c1" });
+    expect(stackAtPlace(app, "nowhere", [])).toBeNull();
   });
 });

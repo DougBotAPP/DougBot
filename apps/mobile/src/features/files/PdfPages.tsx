@@ -4,18 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ActivityIndicator,
-  BackHandler,
-  FlatList,
-  PixelRatio,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, PixelRatio, Pressable, StyleSheet, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { Text } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { useColors, useOrgId } from "../shared/hooks";
 import { pdfPage, pdfPages } from "./device-files";
 import { localCopy } from "./source";
@@ -36,7 +28,7 @@ export function PdfPages({ detail, onFailed }: { detail: ArtifactDetail; onFaile
   const api = useApi();
   const orgId = useOrgId();
   const c = useColors();
-  const window = useWindowDimensions();
+  const window = usePane();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [open, setOpen] = useState<number | null>(null);
   const pdf = useQuery({
