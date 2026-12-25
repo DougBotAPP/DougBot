@@ -51,12 +51,14 @@ html:not([data-pointer]) .widgets-page__content {
   }
 }
 @container (max-width: 420px) {
-  .widgets-page .widgets-page__new {
+  .widgets-page .widgets-page__new,
+  .widgets-page .widgets-page__create {
     padding: 0;
     width: var(--control-h, 40px);
     min-width: var(--control-h, 40px);
   }
-  .widgets-page .widgets-page__new .ac-btn__label {
+  .widgets-page .widgets-page__new .ac-btn__label,
+  .widgets-page .widgets-page__create .ac-btn__label {
     display: none;
   }
 }
