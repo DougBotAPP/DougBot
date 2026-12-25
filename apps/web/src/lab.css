@@ -250,6 +250,7 @@ html[data-shape="lab"] .lab-side__item:has(> .lab-side__row:not(.lab-side__row--
 }
 /* ── The shape: conversations, the page, the rail ── */
 @media (min-width: 761px) {
+  .shell[data-shape="lab"],
   html[data-shape="lab"] .shell {
     gap: 12px;
     padding: 12px 0 12px 12px;
@@ -2123,6 +2124,7 @@ html:not([data-pointer]) .lab-usage__open:focus-visible {
 /* At the window's left edge, before the conversations (docs/adr/doug-0227-sidebar-choices.md): the shell's rooms and the
    gap it reaches into, mirrored. */
 @media (min-width: 761px) {
+  .shell[data-shape="lab"]:has(> .lab-rail--left),
   html[data-shape="lab"] .shell:has(> .lab-rail--left) {
     padding-inline: 0 12px;
   }
@@ -3284,10 +3286,10 @@ body[data-layout-drop="right"] .shell::after {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: var(--control-h-sm);
   font-variant-numeric: tabular-nums;
 }
 .layout-editor__width input {
+  height: var(--control-h-sm);
   cursor: pointer;
   accent-color: var(--ink);
   margin: 0;
