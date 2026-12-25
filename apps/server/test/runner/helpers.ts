@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -76,6 +76,15 @@ export async function withContainersClient<T>(fn: () => Promise<T>): Promise<T> 
       else process.env[k] = v;
     }
   }
+}
+
+/** A fake CLI can create its log before writing its first call. Only a newline commits a JSON record. */
+export function loggedCalls<T>(file: string): T[] {
+  if (!existsSync(file)) return [];
+  return readFileSync(file, "utf8")
+    .split("\n")
+    .slice(0, -1)
+    .map((line) => JSON.parse(line) as T);
 }
 
 export async function waitFor(cond: () => boolean, timeoutMs = 3000) {

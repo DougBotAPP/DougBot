@@ -21159,6 +21159,9 @@
   "team.view.now": {
     "value": "Now"
   },
+  "team.view.office": {
+    "value": "Office"
+  },
   "team.view.list": {
     "value": "List"
   },
@@ -27199,6 +27202,108 @@
   },
   "agentProfile.revoke": {
     "value": "Take away"
+  },
+  "teamOffice.search": {
+    "value": "Search agents or tasks"
+  },
+  "teamOffice.layout": {
+    "value": "Layout"
+  },
+  "teamOffice.grid": {
+    "value": "Grid"
+  },
+  "teamOffice.list": {
+    "value": "Compact list"
+  },
+  "teamOffice.running": {
+    "value": "Running"
+  },
+  "teamOffice.waiting": {
+    "value": "Waiting"
+  },
+  "teamOffice.free": {
+    "value": "Idle"
+  },
+  "teamOffice.other": {
+    "value": "Other"
+  },
+  "teamOffice.offline": {
+    "value": "Unavailable"
+  },
+  "teamOffice.private": {
+    "value": "Private"
+  },
+  "teamOffice.noResults": {
+    "value": "No matching agents"
+  },
+  "teamOffice.clear": {
+    "value": "Clear filters"
+  },
+  "teamOffice.activity": {
+    "value": "Activity in the last 30 minutes"
+  },
+  "teamOffice.calls": {
+    "value": {
+      "one": "{{count}} action",
+      "other": "{{count}} actions"
+    }
+  },
+  "teamOffice.last": {
+    "value": "Last task"
+  },
+  "teamOffice.idle": {
+    "value": "No current task"
+  },
+  "teamOffice.since": {
+    "value": "For {{time}}"
+  },
+  "teamOffice.eta": {
+    "value": "≈ {{time}} left"
+  },
+  "teamOffice.soon": {
+    "value": "Less than 1 min left"
+  },
+  "teamOffice.unknown": {
+    "value": "No estimate"
+  },
+  "teamOffice.overdue": {
+    "value": "Past estimate"
+  },
+  "teamOffice.plan": {
+    "value": "{{done}} of {{total}} steps"
+  },
+  "teamOffice.screen": {
+    "value": "View screen"
+  },
+  "teamOffice.execution": {
+    "value": "Execution"
+  },
+  "teamOffice.review": {
+    "value": "Review request"
+  },
+  "teamOffice.previous": {
+    "value": "Previous agent"
+  },
+  "teamOffice.next": {
+    "value": "Next agent"
+  },
+  "teamOffice.profile": {
+    "value": "View profile"
+  },
+  "teamOffice.task": {
+    "value": "Selected task"
+  },
+  "teamOffice.more": {
+    "value": {
+      "one": "+{{count}} task",
+      "other": "+{{count}} tasks"
+    }
+  },
+  "teamOffice.stale": {
+    "value": "Updates interrupted"
+  },
+  "teamOffice.active": {
+    "value": "Active"
   },
   "teamNow.title": {
     "value": "Your team now"
