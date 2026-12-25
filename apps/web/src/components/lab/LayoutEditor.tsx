@@ -129,7 +129,7 @@ export function LayoutEditor({ pages, byDefault }: Pages) {
         <Button variant="ghost" icon="undo" disabled={saving} onClick={() => change(DEFAULT_LAYOUT)}>
           {t("shell.customMode.reset")}
         </Button>
-        <Button variant="ghost" disabled={saving} onClick={close}>
+        <Button disabled={saving} onClick={close}>
           {t("common.cancel")}
         </Button>
         <Button variant="primary" loading={saving} onClick={save}>

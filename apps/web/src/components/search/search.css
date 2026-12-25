@@ -131,7 +131,6 @@
   padding: 8px 10px 4px;
 }
 .search-menu__filter {
-  align-items: center;
   gap: 12px;
 }
 .search-menu__filter > .ac-menu__leading {
