@@ -24,7 +24,7 @@ import {
   STEER_LIMITS,
   T3_CODE_LIMITS,
 } from "@dougbot/adapters/machine-protocol";
-import { redactSecrets } from "@dougbot/adapters/secret-box";
+import { createSecretRedactor, redactSecrets } from "@dougbot/adapters/secret-box";
 import { realFoldersFor } from "./access";
 import type { AccountBrains } from "./account-brains";
 import type { AccountFolders, AccountGrant, AccountManager } from "./accounts";
@@ -1482,7 +1482,12 @@ async function profileRedacted<T>(ctx: HandlerContext, actor: AgentScope, sessio
   const own = actor.id === session.id ? null : await agentSecrets(ctx.secretsDir, actor);
   const typed = runnerVault.armedOf(session.id);
   if (!own && typed.length === 0) return reply;
-  return redactDeep(reply, (text) => redactSecrets(own ? own.redact(text) : text, typed)) as T;
+  const redactTyped = typed.length > 0 ? createSecretRedactor(typed) : null;
+  const redact =
+    own && redactTyped
+      ? (text: string) => redactTyped(own.redact(text))
+      : (own?.redact ?? (redactTyped as (text: string) => string));
+  return redactDeep(reply, redact) as T;
 }
 
 export const PROFILES_SYSTEM_MODE =

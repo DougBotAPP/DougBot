@@ -510,8 +510,7 @@ export class WorkerLink {
     const headers = new Headers(init.headers as Record<string, string>);
     if (init.method === "GET") return this.pull(headers.get(PULL_ID_HEADER) ?? "", init.signal ?? undefined);
     const uploadId = uploadHeaderOf((name) => headers.get(name), "uploadId") ?? "";
-    // Whatever shape the body has: `pushPath` hands a file over 256 KB as a stream of pieces (`inPieces`), which
-    // read as nothing here once sent only the hash of the whole, so the server refused it as damaged.
+    // Whatever shape the body has: `pushPath` passes raw bytes over this link, while direct callers may still hand a stream.
     const body = await uploadBytes(init.body);
     const signal = init.signal ?? undefined;
     return new Promise<Response>((resolve, reject) => {
@@ -531,7 +530,8 @@ export class WorkerLink {
       });
       signal?.addEventListener("abort", abort, { once: true });
       for (let at = 0; at < body.byteLength; at += UPLOAD_CHUNK_BYTES) {
-        const data = Buffer.from(body.subarray(at, at + UPLOAD_CHUNK_BYTES)).toString("base64");
+        const len = Math.min(UPLOAD_CHUNK_BYTES, body.byteLength - at);
+        const data = Buffer.from(body.buffer, body.byteOffset + at, len).toString("base64");
         this.write(JSON.stringify({ type: "upload.chunk", uploadId, data } satisfies WorkerLinkFrame));
       }
       this.write(

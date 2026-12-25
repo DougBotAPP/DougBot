@@ -31,7 +31,7 @@ import {
   type MachineErrorCode,
   type MachineReplies,
   type MachineRequest,
-  parseRunnerFrame,
+  parseRunnerFrameObject,
   parseToolNotice,
   parseTurnContext,
   type RunnerAccess,
@@ -469,6 +469,8 @@ interface Inflight {
   upload?: { parts: Buffer[]; size: number; sent: boolean };
   /** `pull`: the file was asked for; fetched once. */
   pulling?: boolean;
+  /** `pull`: wakes a chunk write waiting on stdin flush when this request settles. */
+  onEnd?: () => void;
 }
 
 interface Worker {
@@ -514,6 +516,8 @@ interface Worker {
   asks: Map<string, Ask[]>;
   /** Its process said its disk is full (`saysDiskFull`): its stop says so, so the run ends on that cause. */
   diskFull: boolean;
+  /** Callbacks woken immediately when the current worker process exits (e.g., an active `pull` waiting on stdin flush). */
+  exits: Set<() => void>;
 }
 
 interface Ask {
@@ -679,6 +683,7 @@ export class Supervisor {
           if (w.inflight.get(id) !== entry) return;
           w.inflight.delete(id);
           scope.signal.removeEventListener("abort", onAbort);
+          entry.onEnd?.();
           if (!outcome.ok) reject(outcome.error);
           else if (worker < 10 || !isObject(outcome.data)) resolve(outcome.data);
           else {
@@ -1258,6 +1263,7 @@ export class Supervisor {
         hostedTasks: new Set(),
         asks: new Map(),
         diskFull: false,
+        exits: new Set(),
       };
       this.workers.set(user.id, w);
     }
@@ -1355,6 +1361,7 @@ export class Supervisor {
     slow.unref?.();
     void proc.exited.then(async (code) => {
       clearTimeout(slow);
+      if (w.proc === proc) for (const wake of [...w.exits]) wake();
       // A crash's last words (a full disk) may still be in the pipe after its exit: read before saying why it stopped.
       const stderr = proc.stderr;
       if (stderr && !stderr.readableEnded && typeof code === "number" && code !== 0) {
@@ -1419,23 +1426,24 @@ export class Supervisor {
     for (const s of [...w.shows.values()]) s.settle(new RunnerError("internal", message));
   }
 
-  private send(w: Worker, frame: ServerFrame | WorkerLinkFrame, flushed?: () => void) {
-    if (w.ready) this.write(w, frame, flushed);
+  private send(w: Worker, frame: ServerFrame | WorkerLinkFrame, flushed?: () => void): boolean {
+    return w.ready ? this.write(w, frame, flushed) : false;
   }
 
   /** To the worker's process, also between two of its sessions. */
-  private write(w: Worker, frame: ServerFrame | WorkerLinkFrame, flushed?: () => void) {
-    if (!w.proc) return;
+  private write(w: Worker, frame: ServerFrame | WorkerLinkFrame, flushed?: () => void): boolean {
+    if (!w.proc) return false;
     if (w.proc.stdin.writableLength > WORKER_BACKLOG_MAX) {
       this.opts.log(`[${w.user.user}] isn't reading what it is sent; stopping it`);
       w.proc.kill();
-      return;
+      return false;
     }
     const line = `${JSON.stringify(frame)}\n`;
     if (frame.type === "request" && frame.op === "browser.input" && this.opts.relayed) {
       this.opts.relayed.browserView.down += Buffer.byteLength(line);
     }
     w.proc.stdin.write(line, flushed);
+    return true;
   }
 
   private welcome(w: Worker) {
@@ -1479,9 +1487,15 @@ export class Supervisor {
   private fromWorker(w: Worker, proc: WorkerProcess, line: string) {
     if (w.proc !== proc) return;
     try {
-      const frame = parseRunnerFrame(line);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(line);
+      } catch {
+        return;
+      }
+      const frame = line.length <= MAX_FRAME_BYTES ? parseRunnerFrameObject(parsed) : null;
       if (frame) this.frame(w, frame, line);
-      else this.linkFrame(w, line);
+      else if (isObject(parsed)) this.linkFrame(w, parsed);
     } catch (err) {
       this.opts.log(`[${w.user.user}] a frame failed: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -1609,13 +1623,7 @@ export class Supervisor {
 
   // ── Uploads ────────────────────────────────────────────────────────────────
 
-  private linkFrame(w: Worker, line: string) {
-    let f: Record<string, unknown> | null;
-    try {
-      f = JSON.parse(line) as Record<string, unknown> | null;
-    } catch {
-      return;
-    }
+  private linkFrame(w: Worker, f: Record<string, unknown>) {
     // A click's answer may come between two of the worker's sessions (they follow the server's): its id is this
     // side's own, so no other click's answer can pass for it.
     if (f?.type === "browser.showing" || f?.type === "browser.shown") {
@@ -1914,6 +1922,44 @@ export class Supervisor {
     }
     const doFetch: FetchLike = this.opts.fetch ?? ((url, init) => fetch(url, init));
     const live = () => [...w.inflight.values()].includes(e);
+    let wakeWaiter: (() => void) | null = null;
+    const onExit = () => wakeWaiter?.();
+    w.exits.add(onExit);
+    const sendChunk = async (chunk: Uint8Array): Promise<boolean> => {
+      const proc = w.proc;
+      if (!proc || !w.ready || !live() || e.scope.signal.aborted) return false;
+      const view = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+      const data = view.toString("base64");
+      let flushed = false;
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const wake = () => {
+          if (settled) return;
+          settled = true;
+          wakeWaiter = null;
+          e.onEnd = undefined;
+          e.scope.signal.removeEventListener("abort", wake);
+          proc.stdin.off("close", wake);
+          proc.stdin.off("error", wake);
+          resolve();
+        };
+        const onFlushed = () => {
+          flushed = true;
+          wake();
+        };
+        wakeWaiter = wake;
+        e.onEnd = wake;
+        e.scope.signal.addEventListener("abort", wake, { once: true });
+        proc.stdin.once("close", wake);
+        proc.stdin.once("error", wake);
+        if (!this.send(w, { type: "pull.chunk", pullId, data }, onFlushed)) {
+          wake();
+        } else if (!live() || !w.ready || w.proc !== proc || e.scope.signal.aborted) {
+          wake();
+        }
+      });
+      return flushed && live() && w.ready && w.proc === proc && !e.scope.signal.aborted;
+    };
     try {
       const res = await doFetch(target, {
         method: "GET",
@@ -1922,22 +1968,46 @@ export class Supervisor {
       });
       this.send(w, { type: "pull.head", pullId, status: res.status });
       if (res.body) {
-        for await (const piece of res.body) {
-          for (let at = 0; at < piece.byteLength; at += UPLOAD_CHUNK_BYTES) {
-            const data = Buffer.from(piece.subarray(at, at + UPLOAD_CHUNK_BYTES)).toString("base64");
-            let flushed = false;
-            this.send(w, { type: "pull.chunk", pullId, data }, () => {
-              flushed = true;
-            });
-            while (!flushed && live() && w.ready) await Bun.sleep(5);
-            // It stopped first (the disk filled, the bytes went past the size): leaving the loop closes the fetch.
-            if (!live()) return;
+        const pending: Uint8Array[] = [];
+        let pendingBytes = 0;
+        for await (const raw of res.body) {
+          const piece = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+          let offset = 0;
+          while (offset < piece.byteLength) {
+            const need = UPLOAD_CHUNK_BYTES - pendingBytes;
+            const avail = piece.byteLength - offset;
+            if (avail < need) {
+              pending.push(offset === 0 ? piece : piece.subarray(offset));
+              pendingBytes += avail;
+              break;
+            }
+            let chunk: Uint8Array;
+            if (pendingBytes === 0) {
+              chunk = piece.subarray(offset, offset + UPLOAD_CHUNK_BYTES);
+            } else {
+              pending.push(piece.subarray(offset, offset + need));
+              chunk = Buffer.concat(pending, UPLOAD_CHUNK_BYTES);
+              pending.length = 0;
+              pendingBytes = 0;
+            }
+            offset += need;
+            // It stopped first (the disk filled, the bytes went past the size, or the worker died): leaving closes the fetch.
+            if (!(await sendChunk(chunk))) return;
           }
+        }
+        if (pendingBytes > 0) {
+          const chunk = pending.length === 1 ? (pending[0] as Uint8Array) : Buffer.concat(pending, pendingBytes);
+          pending.length = 0;
+          pendingBytes = 0;
+          if (!(await sendChunk(chunk))) return;
         }
       }
       this.send(w, { type: "pull.end", pullId });
     } catch (err) {
       this.send(w, { type: "pull.end", pullId, error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      w.exits.delete(onExit);
+      e.onEnd = undefined;
     }
   }
 

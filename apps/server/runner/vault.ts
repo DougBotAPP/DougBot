@@ -10,12 +10,12 @@ import {
   type VaultTypeRefusal,
 } from "@dougbot/adapters/machine-protocol";
 import {
+  createSecretRedactor,
   generateSecretKeyPair,
   isReservedSecretName,
   madePasswordAad,
   openSecret,
   parseSecretBox,
-  redactSecrets,
   SECRET_NAME,
   type SecretBox,
   sealSecret,
@@ -213,7 +213,7 @@ export class RunnerVault {
   /** Redacts what `agentIds` armed (none: the text as it is). */
   redactor(...agentIds: string[]): ((text: string) => string) | null {
     const values = agentIds.flatMap((id) => (id ? this.armedOf(id) : []));
-    return values.length > 0 ? (text: string) => redactSecrets(text, values) : null;
+    return values.length > 0 ? createSecretRedactor(values) : null;
   }
 }
 

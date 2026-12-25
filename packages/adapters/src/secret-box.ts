@@ -160,16 +160,147 @@ export function parseSecretBox(value: unknown): SecretBox | null {
   return { v: SECRET_BOX_VERSION, epk: v.epk as string, iv: v.iv as string, ct: v.ct as string };
 }
 
+export interface SecretEntry {
+  name: string;
+  value: string;
+}
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Whether inserting `rep` could introduce a match for a lower-priority secret `value` (inside `rep`, containing
+ * `rep`, or straddling either edge of `rep`). Almost always false for real secrets (`rep` starts with `[` and ends
+ * with `]`), checked once at redactor creation time.
+ */
+function repMayTrigger(rep: string, value: string): boolean {
+  if (rep.includes(value) || value.includes(rep)) return true;
+  const max = Math.min(rep.length, value.length) - 1;
+  for (let len = 1; len <= max; len++) {
+    if (rep.endsWith(value.slice(0, len))) return true;
+    if (value.endsWith(rep.slice(0, len))) return true;
+  }
+  return false;
+}
+
+interface CompiledSecretEntry {
+  replacement: string;
+  repTriggersLower: boolean;
+  /** Higher-priority secrets whose prefix matches a suffix of this secret's value. */
+  higher: { value: string; offsetDelta: number }[];
+}
+
+/**
+ * Builds a reusable redactor that replaces each secret value in `text` with
+ * `[secret:NAME]` (longest first, matching `redactSecrets` byte-for-byte).
+ * Values shorter than 4 characters are left alone: they would mangle ordinary output.
+ */
+export function createSecretRedactor(secrets: readonly SecretEntry[]): (text: string) => string {
+  const ordered = secrets
+    .filter((s) => s.value.length >= 4)
+    .sort((a, b) => b.value.length - a.value.length)
+    .map((s) => ({ value: s.value, replacement: `[secret:${s.name}]` }));
+  if (ordered.length === 0) return (text: string) => text;
+  if (ordered.length === 1) {
+    const { value, replacement } = ordered[0] as { value: string; replacement: string };
+    return (text: string) =>
+      text.length >= value.length && text.includes(value) ? text.split(value).join(replacement) : text;
+  }
+
+  const minLen = (ordered[ordered.length - 1] as { value: string }).value.length;
+  const byValue = new Map<string, CompiledSecretEntry>();
+  const uniqueValues: string[] = [];
+  for (let idx = 0; idx < ordered.length; idx++) {
+    const cur = ordered[idx] as { value: string; replacement: string };
+    if (byValue.has(cur.value)) continue;
+    uniqueValues.push(cur.value);
+
+    let repTriggersLower = false;
+    for (let k = idx + 1; k < ordered.length; k++) {
+      if (repMayTrigger(cur.replacement, (ordered[k] as { value: string }).value)) {
+        repTriggersLower = true;
+        break;
+      }
+    }
+
+    const higher: { value: string; offsetDelta: number }[] = [];
+    const seenHigher = new Set<string>();
+    for (let i = 0; i < idx; i++) {
+      const hi = (ordered[i] as { value: string }).value;
+      for (let len = 1; len < cur.value.length; len++) {
+        if (cur.value.endsWith(hi.slice(0, len))) {
+          const offsetDelta = cur.value.length - len;
+          const key = `${offsetDelta}\0${hi}`;
+          if (!seenHigher.has(key)) {
+            seenHigher.add(key);
+            higher.push({ value: hi, offsetDelta });
+          }
+        }
+      }
+    }
+
+    byValue.set(cur.value, { replacement: cur.replacement, repTriggersLower, higher });
+  }
+
+  const re = new RegExp(uniqueValues.map(escapeRegex).join("|"), "g");
+  return (text: string): string => {
+    if (text.length < minLen) return text;
+    re.lastIndex = 0;
+    if (!re.test(text)) return text;
+    re.lastIndex = 0;
+    let conflict = false;
+    const out = text.replace(re, (match, offset: number) => {
+      const entry = byValue.get(match) as CompiledSecretEntry;
+      if (entry.repTriggersLower) {
+        conflict = true;
+        return "";
+      }
+      for (let i = 0; i < entry.higher.length; i++) {
+        const h = entry.higher[i] as { value: string; offsetDelta: number };
+        if (text.startsWith(h.value, offset + h.offsetDelta)) {
+          conflict = true;
+          return "";
+        }
+      }
+      return entry.replacement;
+    });
+    if (!conflict) return out;
+    let seq = text;
+    for (const e of ordered) {
+      if (seq.includes(e.value)) seq = seq.split(e.value).join(e.replacement);
+    }
+    return seq;
+  };
+}
+
+const redactorCache = new WeakMap<
+  readonly SecretEntry[],
+  { names: string[]; values: string[]; redact: (text: string) => string }
+>();
+
 /**
  * Replaces each secret value in `text` with `[secret:NAME]` (longest first,
  * so a value that contains another is caught whole). Values shorter than 4
  * characters are left alone: they would mangle ordinary output.
  */
-export function redactSecrets(text: string, secrets: { name: string; value: string }[]): string {
-  let out = text;
-  for (const s of [...secrets].sort((a, b) => b.value.length - a.value.length)) {
-    if (s.value.length < 4) continue;
-    out = out.split(s.value).join(`[secret:${s.name}]`);
+export function redactSecrets(text: string, secrets: readonly SecretEntry[]): string {
+  if (secrets.length === 0 || text.length < 4) return text;
+  const cached = redactorCache.get(secrets);
+  if (cached && cached.values.length === secrets.length) {
+    let same = true;
+    for (let i = 0; i < secrets.length; i++) {
+      const s = secrets[i] as SecretEntry;
+      if (cached.names[i] !== s.name || cached.values[i] !== s.value) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return cached.redact(text);
   }
-  return out;
+  const redact = createSecretRedactor(secrets);
+  redactorCache.set(secrets, {
+    names: secrets.map((s) => s.name),
+    values: secrets.map((s) => s.value),
+    redact,
+  });
+  return redact(text);
 }
