@@ -9623,6 +9623,8 @@ export interface ManagedTask {
   routine: { id: string; name: string } | null;
   /** Long work (ADR 0121): its plan's progress. */
   plan: { done: number; total: number } | null;
+  /** Expected finish of the long work, when the agent supplied one. */
+  estimateAt?: string | null;
   /** Who asked (a person); null for another agent, a routine or an event. */
   requester: { userId: string; name: string } | null;
   /** Another agent asked it, in their private conversation (absent on an older server). */

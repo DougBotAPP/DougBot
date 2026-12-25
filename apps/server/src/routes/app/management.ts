@@ -501,6 +501,7 @@ const ManagedTask = z
     background: z.boolean(),
     routine: Routine,
     plan: z.object({ done: z.number().int(), total: z.number().int() }).nullable(),
+    estimateAt: z.string().nullable().optional(),
     requester: z.object({ userId: z.string(), name: z.string() }).nullable(),
     delegation: z
       .object({
