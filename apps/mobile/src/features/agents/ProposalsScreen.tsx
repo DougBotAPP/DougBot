@@ -1,4 +1,4 @@
-import { type Proposal, useDecideProposals, useProposals } from "@dougbot/client";
+import { type Proposal, useDecideProposals, useOpenProposals } from "@dougbot/client";
 import { isOpen, proposalWhy, sortProposals, staleCount } from "@dougbot/client/lib/proposals";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, StyleSheet, View } from "react-native";
@@ -15,7 +15,7 @@ import { InstructionProposalCard } from "./InstructionProposalCard";
 export function ProposalsScreen() {
   const { t } = useTranslation();
   const orgId = useOrgId();
-  const proposals = useProposals(orgId);
+  const proposals = useOpenProposals(orgId);
   const pull = usePullRefresh(proposals.refetch);
   const open = sortProposals((proposals.data ?? []).filter(isOpen));
   const look = useEmptyLook();

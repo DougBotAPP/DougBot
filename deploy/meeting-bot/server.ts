@@ -7,7 +7,7 @@ import { SessionBuffer } from "./buffer";
 import { type BrowserHandle, launchMeetingBrowser } from "./chrome";
 import { googleMeetDriver } from "./drivers/google-meet";
 import { microsoftTeamsDriver } from "./drivers/microsoft-teams";
-import type { MeetingPlatformDriver } from "./drivers/types";
+import type { DriverFailureDetail, MeetingPlatformDriver } from "./drivers/types";
 import { CHAT_LOST_TIMEOUT_MS, nextLateJoinRepostAt, ParticipantTracker, UNREADABLE_LIST_REPOST_MS } from "./gate";
 
 /**
@@ -89,10 +89,10 @@ async function runSession(
     return;
   }
 
-  const fail = (reason: string, durationSeconds: number) => {
+  const fail = (reason: string, durationSeconds: number, detail?: DriverFailureDetail) => {
     run.state = "failed";
     run.buffer.push({ kind: "failed", reason, durationSeconds });
-    logStep(run, "failed", { reason, durationSeconds });
+    logStep(run, "failed", { reason, durationSeconds, ...detail });
   };
 
   const over = (durationSeconds: number) => {
@@ -161,7 +161,7 @@ async function runSession(
       // Told to leave while it waited: nobody turned it down.
       await driver.leaveCall(browser);
       if (run.cancelled) over(0);
-      else fail(serverGone() ? "bridge_lost" : joined.reason, 0);
+      else fail(serverGone() ? "bridge_lost" : joined.reason, 0, serverGone() ? undefined : joined.detail);
       return;
     }
 
@@ -241,14 +241,18 @@ async function runSession(
       }
 
       // One reading is not the truth: a page busy or redrawing itself must not end a meeting people are in.
-      const snap = await driver.observeRoom(browser, req.sessionCode, joinedAtMs).catch(() => null);
+      let observeErr: string | undefined;
+      const snap = await driver.observeRoom(browser, req.sessionCode, joinedAtMs).catch((err) => {
+        observeErr = err instanceof Error ? err.name : "Error";
+        return null;
+      });
       if (!snap) {
         // What was heard while the chat was in sight is kept; nothing more is, until it is in sight again.
         if (lostSinceMs === null) await run.capturer?.flushChunk().catch(() => {});
         lostSinceMs ??= now;
         run.capturer?.setPaused(true);
         if (now - lostSinceMs >= PAGE_LOST_MS) {
-          fail("platform_changed", seconds());
+          fail("platform_changed", seconds(), { stage: "observe_room", screen: observeErr ?? "eval_failed" });
           return;
         }
         await Bun.sleep(1000);

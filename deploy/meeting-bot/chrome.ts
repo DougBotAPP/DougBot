@@ -28,6 +28,46 @@ export const ALLOWED_PLATFORM_HOSTS: Record<"google_meet" | "microsoft_teams" | 
   fixture: [/^127\.0\.0\.1$/i, /^localhost$/i],
 };
 
+/**
+ * Google auth/consent bounce hosts that Meet can transiently pass through when signing in or checking cookies before
+ * returning to `meet.google.com`. Given a bounded grace window instead of an immediate `platform_changed` failure.
+ */
+const TRANSIENT_GOOGLE_AUTH_HOSTS = [
+  /^consent\.google\.com$/i,
+  /^gds\.google\.com$/i,
+  /^accounts\.youtube\.com$/i,
+  /^myaccount\.google\.com$/i,
+  /^ogs\.google\.com$/i,
+];
+
+export function isTransientGoogleAuthUrl(rawUrl: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  return u.protocol === "https:" && TRANSIENT_GOOGLE_AUTH_HOSTS.some((re) => re.test(u.hostname));
+}
+
+/** Chrome/browser internal network error pages (DNS/TLS/proxy glitches): network failures, never `platform_changed`. */
+export function isBrowserErrorUrl(rawUrl: string): boolean {
+  return /^chrome-error:\/\//i.test(rawUrl) || /^about:neterror/i.test(rawUrl);
+}
+
+/** Host-only diagnostic label (never path, query, meeting code, passcode, or names) safe for structured logs. */
+export function safeHostOf(rawUrl: string): string | undefined {
+  if (!rawUrl) return undefined;
+  if (isBrowserErrorUrl(rawUrl)) return "chrome-error";
+  if (rawUrl === "about:blank") return "about:blank";
+  try {
+    const u = new URL(rawUrl);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.hostname.toLowerCase() : u.protocol.replace(/:$/, "");
+  } catch {
+    return undefined;
+  }
+}
+
 export function isAllowedNavigationUrl(
   platform: "google_meet" | "microsoft_teams" | "fixture",
   rawUrl: string,
@@ -324,7 +364,7 @@ export async function launchMeetingBrowser(opts: {
     await client.send("Runtime.enable");
     await client.send("Network.enable");
     await client.send("Page.setDownloadBehavior", { behavior: "deny" }).catch(() => {});
-    await client.send("Fetch.enable", { handleAuthRequests: true });
+    // Register Fetch handlers BEFORE enabling interception so re-attach never drops paused requests.
     // A request the page gave up on meanwhile has no answer to take: nothing to do about it, and nothing to crash for.
     const answer = (method: string, params: Record<string, unknown>) =>
       void client.send(method, params).catch(() => {});
@@ -356,6 +396,7 @@ export async function launchMeetingBrowser(opts: {
       }
       answer("Fetch.continueRequest", { requestId: p.requestId });
     });
+    await client.send("Fetch.enable", { handleAuthRequests: true });
     if (opts.preloadScript) {
       await client.send("Page.addScriptToEvaluateOnNewDocument", { source: opts.preloadScript });
     }
