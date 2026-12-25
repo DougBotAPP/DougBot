@@ -33,6 +33,7 @@ const BubbleContext = createContext<{
   quote?: ReactNode;
   own: boolean;
   streaming: boolean;
+  stampStatusKey: string;
 } | null>(null);
 
 const INLINE_END_TAGS = new Set(["P", "UL", "OL"]);
@@ -419,6 +420,13 @@ export function Message({
   const isStreaming = Boolean(streaming);
   const hasFoot = Boolean(foot);
   const hasFootAside = Boolean(footAside);
+  const statusLabelClass = isValidElement<{ className?: string }>(status?.label)
+    ? (status.label.props.className ?? "")
+    : "";
+  const hasStatusLabel = status?.label != null && status?.label !== false && status?.label !== "";
+  const stampStatusKey = status
+    ? `${status.icon ?? ""}|${status.mark ? 1 : 0}|${hasStatusLabel ? 1 : 0}|${statusLabelClass}`
+    : "";
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-sync DOM data attributes when row layout or footer presence changes
   useLayoutEffect(() => {
     const rowEl = row.current;
@@ -570,6 +578,7 @@ export function Message({
                       quote: quoteInBubble && quote,
                       own: isMine,
                       streaming: isStreaming,
+                      stampStatusKey,
                     }
                   : {
                       head: null,
@@ -578,8 +587,9 @@ export function Message({
                       quote: undefined,
                       own: isMine,
                       streaming: isStreaming,
+                      stampStatusKey,
                     },
-              [inBubble, quote, quoteInBubble, mine, head, headHidden, stamp, isMine, isStreaming],
+              [inBubble, quote, quoteInBubble, mine, head, headHidden, stamp, isMine, isStreaming, stampStatusKey],
             )}
           >
             {children}
@@ -647,26 +657,40 @@ export function MessageText({ className, opens = true, closes = true, children, 
   const hasBubbleHead = Boolean(opens && bubble?.hasVisibleHead);
   const own = Boolean(bubble?.own);
   const streaming = Boolean(bubble?.streaming);
+  const stampStatusKey = bubble?.stampStatusKey ?? "";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-sync data-stamp-block/data-stamp-status synchronously whenever status props (e.g. slowSend / offline) change
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     syncTextAttrs(el, own, streaming, hasStamp);
-  }, [own, streaming, hasStamp]);
+  }, [own, streaming, hasStamp, stampStatusKey]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-attach stamp observer when status structure changes
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof MutationObserver === "undefined") return;
-    const sync = () => syncTextAttrs(el, own, streaming, hasStamp);
-    // Observe direct child changes on `.ac-msg__text`, `.md` (new blocks), and `.ac-msg__status` (lazy AwayPill)
-    // without `subtree: true` so streaming text updates inside `<p>` trigger zero observer work.
-    const mo = new MutationObserver(sync);
+    const observedMd = new WeakSet<Element>();
+    const observedStamp = new WeakSet<Element>();
+    const observeChildren = (mo: MutationObserver) => {
+      for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
+        if (c.classList.contains("md") && !observedMd.has(c)) {
+          observedMd.add(c);
+          mo.observe(c, { childList: true });
+        } else if (hasStamp && c.classList.contains("ac-msg__stamp") && !observedStamp.has(c)) {
+          observedStamp.add(c);
+          mo.observe(c, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+        }
+      }
+    };
+    // Observe direct child changes on `.ac-msg__text` and `.md` (new blocks), plus `.ac-msg__stamp` subtree
+    // (lazy AwayPill / status class toggles) without observing `<p>` text so streaming tokens do zero work.
+    const mo = new MutationObserver(() => {
+      observeChildren(mo);
+      syncTextAttrs(el, own, streaming, hasStamp);
+    });
     mo.observe(el, { childList: true });
-    for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
-      if (c.classList.contains("md")) mo.observe(c, { childList: true });
-    }
-    const status = hasStamp ? el.querySelector(".ac-msg__stamp .ac-msg__status") : null;
-    if (status) mo.observe(status, { childList: true });
+    observeChildren(mo);
     return () => mo.disconnect();
-  }, [own, streaming, hasStamp]);
+  }, [own, streaming, hasStamp, stampStatusKey]);
   return (
     <div
       ref={ref}
