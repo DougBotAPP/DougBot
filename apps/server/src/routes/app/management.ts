@@ -52,6 +52,7 @@ import {
   mySidebarView,
   OPEN_AUDIENCE,
   orgOverview,
+  patchSidebarLayout,
   pickerEndpoint,
   pickerModels,
   publishWorkspaceMode,
@@ -63,6 +64,7 @@ import {
   retryRun,
   rotateCredential,
   runErrorDetail,
+  SIDEBAR_AVATAR_SIZES,
   SIDEBAR_FOLDER_ITEMS_MAX,
   SIDEBAR_FOLDER_LIMIT,
   SIDEBAR_FOLDER_NAME_MAX,
@@ -1243,6 +1245,9 @@ export function managementRoutes(deps: AppDeps) {
         description:
           "The rail of pages as icons alone, or each with its name under it and how many wait in it. Left out, what you saved stays.",
       }),
+      chatSide: z.enum(RAIL_SIDES).optional(),
+      avatarSize: z.enum(SIDEBAR_AVATAR_SIZES).optional(),
+      chatWidth: z.number().int().min(240).max(480).nullable().optional(),
       railSide: z.enum(RAIL_SIDES).optional().openapi({
         description:
           "Where the rail of pages stands: right of the page, or at the window's left edge, before the conversations. Left out, what you saved stays.",
@@ -1278,6 +1283,31 @@ export function managementRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ view: await setMySidebarView(db, orgId, c.get("user").id, c.req.valid("json").view) }, 200);
+    },
+  );
+
+  memberEndpoints.patch(
+    "/organizations/{orgId}/me/sidebar/view",
+    {
+      summary: "Change your interface without replacing pins, categories or other sidebar preferences",
+      request: {
+        params: OrgParams,
+        body: body(
+          SidebarView.pick({
+            rail: true,
+            railSide: true,
+            railLook: true,
+            chatSide: true,
+            avatarSize: true,
+            chatWidth: true,
+          }).strict(),
+        ),
+      },
+      responses: { 200: json(z.object({ view: SidebarView })), ...errors },
+    },
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      return c.json({ view: await patchSidebarLayout(db, orgId, c.get("user").id, c.req.valid("json")) }, 200);
     },
   );
 

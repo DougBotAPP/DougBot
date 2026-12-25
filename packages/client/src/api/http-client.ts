@@ -217,6 +217,8 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
       people: async (orgId) => (await request<{ people: Person[] }>(`${org(orgId)}/people`)).people,
       limits: (orgId) => request<WorkspaceLimits>(`${org(orgId)}/limits`),
       sidebarView: async (orgId) => (await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`)).view,
+      patchSidebarLayout: async (orgId, layout) =>
+        (await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`, { method: "PATCH", json: layout })).view,
       setSidebarView: async (orgId, view) =>
         (await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`, { method: "PUT", json: { view } })).view,
       updateMe: (orgId, input) => request<Person>(`${org(orgId)}/me`, { method: "PATCH", json: input }),

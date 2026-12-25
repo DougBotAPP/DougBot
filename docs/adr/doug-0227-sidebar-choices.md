@@ -36,3 +36,13 @@ A name the column has no room for ends in "…" and is told whole beside it, as 
 keep the accessible names they had.
 
 WhatsApp's part has no place where the sidebar is a column of faces, in a search, in a category, nor in the phone apps.
+
+## Addendum 2026-12-25 · Custom mode
+
+On the web and desktop, the rail and the conversations can each stand on either side. When they share a side, the
+rail stays at the window’s edge. Custom mode keeps a draft in the workspace while the conversation remains mounted.
+Save merges only layout fields into the member’s current view, so a pin or category added on another device survives.
+Reset Interface restores the layout defaults in the draft. Cancel discards it.
+
+The first save takes the existing local list width into the account. The chosen width follows the person between
+devices and fits the available window on each. Collapsing the list remains local. Compact screens keep the drawer.

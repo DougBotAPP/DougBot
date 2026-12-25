@@ -305,6 +305,14 @@
       "taskManagerPersonal": "Ajanlarınızın şu an ne yaptığı ve gerekeni durdurma",
       "homePersonal": "Günün: seni bekleyenler ve ajanlarının şu an yaptıkları"
     },
+    "customMode": {
+      "title": "Özelleştirme modu",
+      "notice": "Özelleştirme moduna geçiyorsunuz. Kaydet seçeneğiyle bu çalışma alanının düzeni tüm cihazlarınız için hesabınıza kaydedilir.",
+      "hint": "Taraf değiştirmek için çubukları, sıralamayı değiştirmek için simgeleri sürükleyin.",
+      "avatars": "Avatar boyutu",
+      "reset": "Arayüzü sıfırla",
+      "failed": "Kaydedilemedi. Tekrar deneyin."
+    },
     "customizeSidebar": "Kenar çubuğunu özelleştir",
     "launcher": {
       "title": "Araçlar",

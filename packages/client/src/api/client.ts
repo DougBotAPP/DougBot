@@ -555,6 +555,7 @@ import type {
   SetupStep,
   SidebarItem,
   SidebarItems,
+  SidebarLayout,
   SidebarPlace,
   SidebarSection,
   SidebarView,
@@ -1226,6 +1227,8 @@ export interface ApiClient {
     boot?(orgId: string, parts?: string[]): Promise<WorkspaceBoot>;
     /** How my sidebar shows the agents, and what I pinned, here. */
     sidebarView(orgId: string): Promise<SidebarView>;
+    /** Merges only the layout, keeping the current pins and categories. */
+    patchSidebarLayout(orgId: string, layout: SidebarLayout): Promise<SidebarView>;
     /** Replaces my sidebar view here; answers with what the server kept. */
     setSidebarView(orgId: string, view: SidebarView): Promise<SidebarView>;
     /** My profile photo: a square image (JSON only: base64), already cropped. */
