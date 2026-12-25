@@ -28499,6 +28499,23 @@
       "blockedText_other": "{{names}} no están en #{{channel}}. El contexto solo va adonde todos los que leen el hilo ya podían leer.",
       "someone": "Alguien",
       "someAgent": "Un agente"
+    },
+    "settle": {
+      "button": "Limpiar",
+      "action": "Resolver",
+      "one": "Resolver {{title}}",
+      "stopOne": "Detener y resolver {{title}}",
+      "menuLabel": "Limpiar conversaciones",
+      "idle": "Resolver terminadas ({{count}})",
+      "idleHint": "Archiva las conversaciones sin actividad en curso",
+      "stuck": "Detener y resolver activas ({{count}})",
+      "stuckHint": "Detiene el trabajo bloqueado o en curso y archiva",
+      "all": "Resolver todas ({{count}})",
+      "allHint": "Archiva todas las conversaciones de aquí",
+      "select": "Seleccionar conversaciones",
+      "selectAll": "Seleccionar todas",
+      "confirm": "Resolver ({{count}})",
+      "restoreConfirm": "Desarchivar ({{count}})"
     }
   },
   "voice": {
