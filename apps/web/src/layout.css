@@ -1823,6 +1823,10 @@ html:not([data-pointer]) .member-row--add:focus-visible {
   flex: 1 1 260px;
   min-width: 0;
 }
+.memory-item .ac-acts {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
 .struck {
   text-decoration: line-through;
 }
@@ -15238,14 +15242,16 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 .jev:focus {
   outline: none;
 }
-/* TypeSafe's tile beside Jev's name and line: the name's capitals at the tile's top, the state and the key's actions
-   on the name's line (`.ac-captail`). */
+/* Keep the key's name and its actions at the top when the details run to several lines. */
 .jev__key {
   align-items: flex-start;
 }
 /* A fact breaks between facts, never inside one ("US$ 0,13"). */
 .jev__fact {
   white-space: nowrap;
+}
+.jev__account {
+  overflow-wrap: anywhere;
 }
 .jev__title {
   margin: 0;
