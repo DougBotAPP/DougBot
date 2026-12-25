@@ -460,6 +460,8 @@ html:not([data-pointer]) .cal-chip:focus-visible {
   container-type: inline-size;
 }
 .cal-chip--run {
+  /* Measure the room inside the row: its two 6px sides can't hold any of the name beside the face. */
+  container-type: inline-size;
   min-height: 20px;
   padding: 2px 6px;
   font-size: 12px;
