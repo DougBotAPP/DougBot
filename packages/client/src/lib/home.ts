@@ -10,8 +10,6 @@ import { type StartPlace, startPlace } from "./start-place";
 
 export { type StartPlace, startPlace };
 
-/** How many rows a section of Início shows before "Ver tudo". */
-export const HOME_ROWS = 5;
 /** How long something an agent finished stays news on Início. */
 export const DONE_MS = 7 * 86_400_000;
 

@@ -6,18 +6,14 @@ import {
   sessionTitle,
   useApi,
   useBotsUsage,
-  useCurrentSession,
-  useMessages,
   usePhoneCallReadiness,
   useReopenSession,
   useRequestPhoneCall,
   useSessionMessages,
   useSessions,
-  useStartSession,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { serverBody } from "@dougbot/client/lib/message-body";
-import { sessionFresh } from "@dougbot/client/lib/session-fresh";
 import { usageLine } from "@dougbot/client/lib/usage";
 import {
   Alert,
@@ -37,7 +33,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { onScreen } from "@/chat/on-screen";
 import { DeliveryKitMenuItem } from "@/components/artifacts/DeliveryKit";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
@@ -47,23 +42,16 @@ import { useOrg } from "./org-context";
 import { CreditsLink } from "./wallet/wallet-links";
 
 /**
- * The conversation's glass pill at the header's right end (docs/adr/doug-0055-redesign-vidro.md), as in a chat app: the
- * pencil starts a new session (docs/adr/doug-0056-conversation-sessions.md) and "···" holds the earlier sessions and the
- * Doug's phone calls ("Me ligue", "Ligar para alguém"), then whatever the header adds (`more`).
+ * The conversation's glass pill at the header's right end (docs/adr/doug-0055-redesign-vidro.md), as in a chat app: "···"
+ * holds the Doug's phone calls ("Me ligue", "Ligar para alguém"), then whatever the header adds (`more`).
  */
 export function ConversationPill({
   channelId,
   more,
-  sessions = true,
   phoneCalls = true,
 }: {
   channelId: string;
   more?: ReactNode;
-  /**
-   * The pencil and "Sessões anteriores": a person's conversation with a reachable agent only. Person-to-person chats
-   * have no sessions, and a group is everyone's (the owner, 25 November 2026).
-   */
-  sessions?: boolean;
   /**
    * "Me ligue" and "Ligar para alguém": Doug's phone calls, offered only in conversations with a reachable agent
    * (docs/adr/doug-0035-phone-calls.md).
@@ -73,43 +61,16 @@ export function ConversationPill({
   const { t } = useTranslation();
   const api = useApi();
   const { org } = useOrg();
-  const toast = useToast();
-  const start = useStartSession(org.id, channelId);
-  const current = useCurrentSession(org.id, sessions ? channelId : null);
-  const [open, setOpen] = useState<"sessions" | "me" | "other" | "meeting" | "capture" | null>(null);
+  const [open, setOpen] = useState<"me" | "other" | "meeting" | "capture" | null>(null);
   const meetings = useQuery({
     queryKey: ["meetings", org.id, "status"],
     enabled: phoneCalls && Boolean(api.meetings),
-    queryFn: () => api.meetings!.status(org.id),
+    queryFn: () => api.meetings?.status(org.id),
     staleTime: 60_000,
   }).data;
   const meetingAvailable = meetings?.available;
-  // Empty while nothing was said since it started: the conversation's own messages say so the moment one arrives (the
-  // sessions list is read once and kept a while), so the pencil comes back without a reload.
-  const loaded = useMessages(org.id, channelId).data;
-  const fresh = sessionFresh(current, loaded);
   return (
     <div className="vd-convpill">
-      {sessions && (
-        <button
-          type="button"
-          className="vd-convpill__btn vd-convpill__btn--new"
-          aria-label={t("places.session.new")}
-          title={t("places.session.new")}
-          disabled={start.isPending || fresh}
-          onClick={() =>
-            start.mutate(undefined, {
-              onSuccess: () => {
-                toast.show(t("places.session.started"), "info");
-                onScreen(".ac-composer textarea")?.focus();
-              },
-              onError: (e) => toast.show(errorText(t, e), "error"),
-            })
-          }
-        >
-          <Icon name="edit" size={18} />
-        </button>
-      )}
       <Menu
         align="end"
         label={t("places.session.more")}
@@ -124,12 +85,6 @@ export function ConversationPill({
           </button>
         }
       >
-        {sessions && (
-          <MenuItem icon="clock" onSelect={() => setOpen("sessions")}>
-            {t("places.session.earlier")}
-          </MenuItem>
-        )}
-        {sessions && phoneCalls && <MenuSeparator />}
         {phoneCalls && (
           <>
             <MenuItem icon="phone" onSelect={() => setOpen("me")}>
@@ -150,12 +105,11 @@ export function ConversationPill({
             )}
           </>
         )}
-        {(sessions || phoneCalls) && more && <MenuSeparator />}
+        {phoneCalls && more && <MenuSeparator />}
         {more}
         {/* Every approved delivery of the conversation in one go (docs/adr/doug-0195-delivery-kit.md). */}
-        <DeliveryKitMenuItem channelId={channelId} separated={Boolean(sessions || phoneCalls || more)} />
+        <DeliveryKitMenuItem channelId={channelId} separated={Boolean(phoneCalls || more)} />
       </Menu>
-      {sessions && open === "sessions" && <SessionsDialog channelId={channelId} onClose={() => setOpen(null)} />}
       {phoneCalls && (open === "me" || open === "other") && (
         <PhoneCallDialog target={open} channelId={channelId} onClose={() => setOpen(null)} />
       )}

@@ -17,7 +17,7 @@ import { ApiError, keys } from "@dougbot/client";
 import { SHARED_SEAT } from "@dougbot/client/lib/seat";
 import { SeatContext } from "@dougbot/client/lib/seat-context";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ComputerDialog } from "@/components/computer/ComputerDialog";
+import { ComputerDialog } from "@/components/computer/ComputerDialogProvider";
 import { useChannelRealtime } from "@/realtime/context";
 import { ADA_ID, createFakeApi, ENG_ID, fakeBrowserOf, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { fakeSockets } from "./fake-socket";

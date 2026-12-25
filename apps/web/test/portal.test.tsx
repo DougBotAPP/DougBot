@@ -100,7 +100,9 @@ const openSub = async (item: HTMLElement) => {
   const menus = screen().getAllByRole("menu");
   return menus[menus.length - 1] as HTMLElement;
 };
-const main = () => document.querySelector(".portal") as HTMLElement;
+/** A client's page, or the list of all of them. */
+const main = () => document.querySelector(".portal, .lab-page") as HTMLElement;
+const clientRows = () => [...main().querySelectorAll(".lab-rows__item")];
 const nav = () => document.getElementById("app-nav") as HTMLElement;
 // By its label, not its role: the page behind an open dialog is hidden from roles.
 const column = (name: string) => main().querySelector(`.issues-col[aria-label="${name}"]`) as HTMLElement;
@@ -109,22 +111,6 @@ const cardsIn = (name: string) =>
 const calls = (state: State, method: string) => state.calls.filter((c) => c.method === method).map((c) => c.args);
 
 describe("the overview", () => {
-  test("the header counts clients and open work; a row per client, who asked for adjustments first", async () => {
-    // The full overview (docs/adr/doug-0055-redesign-vidro.md: the clients' cards come first, portal-home.test.tsx).
-    await go("portal?view=board");
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Gestão de projetos");
-    expect(main().querySelector(".ac-pagehead")?.textContent).toContain("2 clientes · 6 em aberto");
-    const clients = [...main().querySelectorAll(".portal-clientcard")];
-    expect(clients.map((c) => c.querySelector(".portal-clientcard__name")?.textContent)).toEqual([
-      "Acme Foods",
-      "Blue Studio",
-    ]);
-    expect(clients[0]?.getAttribute("href")).toBe(`/org/${ORG_ID}/portal?client=acme-foods`);
-    expect(clients[0]?.querySelector(".portal-clientcard__status")?.textContent).toBe("1 ajuste pedido");
-    // Never the old column's name.
-    expect(main().textContent).not.toContain("Pronto");
-  });
-
   test("a client opens its board, and the way back returns to every client", async () => {
     const { router } = await go();
     await click(within(main()).getByRole("link", { name: /Blue Studio/ }));
@@ -133,7 +119,7 @@ describe("the overview", () => {
     expect(cardsIn("Aprovado")).toEqual(["Antes e depois"]);
     await click(within(main()).getByRole("button", { name: "Todos os clientes" }));
     expect(router.state.location.search).toEqual({});
-    expect(main().querySelectorAll(".ph-client").length).toBe(2);
+    expect(clientRows().length).toBe(2);
   });
 
   test("a server with no portal: Portal says it is coming (Em breve), with nothing to press", async () => {
@@ -153,7 +139,7 @@ describe("the overview", () => {
     expect(within(main()).getByText("O portal de aprovação não está respondendo agora.")).toBeTruthy();
     expect(portal.fail).toBeNull();
     await click(within(main()).getByRole("button", { name: "Tentar de novo" }));
-    expect(main().querySelectorAll(".ph-client").length).toBe(2);
+    expect(clientRows().length).toBe(2);
   });
 });
 
@@ -167,14 +153,12 @@ describe("how fresh the portal's side is", () => {
   };
 
   test("nothing shows while the portal answers and nothing waits to reach it", async () => {
-    await go();
-    expect(main().querySelector(".portal-notices")).toBeNull();
-    await click(within(main()).getByRole("link", { name: /Acme Foods/ }));
+    await go("portal?client=acme-foods");
     expect(main().querySelector(".portal-notices")).toBeNull();
   });
 
   test("the portal not answering: the page says it shows the last read and when; changes on their way are counted", async () => {
-    await go("portal", withPortal(), (p) => {
+    await go("portal?client=acme-foods", withPortal(), (p) => {
       fill(p);
       p.state = { stale: true, readAt: today(9, 5), queued: 2 };
     });
@@ -184,13 +168,7 @@ describe("how fresh the portal's side is", () => {
     ]);
     // The warning is announced as one, the count is a plain notice.
     expect(within(main()).getByRole("alert").textContent).toContain("Não deu para atualizar agora.");
-    // What was read last still shows under it, and a client's board says the same.
-    expect(main().querySelectorAll(".ph-client").length).toBe(2);
-    await click(within(main()).getByRole("link", { name: /Acme Foods/ }));
-    expect(notices()).toEqual([
-      "Não deu para atualizar agora. Mostrando os dados de 09:05.",
-      "2 alterações esperando para ser salvas.",
-    ]);
+    // What was read last still shows under it.
     expect(cardsIn("Em ajuste")).toEqual(["Promoção de sexta"]);
   });
 
@@ -404,7 +382,7 @@ describe("a client's board", () => {
     );
   });
 
-  test("a client's colour: picked on its page, it marks the client and its work on the overview", async () => {
+  test("a client's colour: picked on its page, it marks the client on the list", async () => {
     const { state, portal } = await go("portal?client=acme-foods");
     // In the tabs' "···" (the redesign's header has no colour dot): the client's logo and name, the two ways an
     // approval goes on and its removal; its colours in a submenu, twelve and "No colour", the chosen one checked.
@@ -417,31 +395,25 @@ describe("a client's board", () => {
     expect(portal.colors).toEqual({ "acme-foods": "navy" });
     cleanup();
 
-    await go("portal?view=board", withPortal(), (fake) => {
+    await go("portal", withPortal(), (fake) => {
       fill(fake);
       fake.colors = { "acme-foods": "navy" };
     });
-    const mark = (client: string) => main().querySelector(`.portal-clientcard[href*="client=${client}"] .portal-mark`);
+    const mark = (client: string) => main().querySelector(`.lab-rows__row[href*="client=${client}"] .portal-mark`);
     expect(mark("acme-foods")?.getAttribute("data-client-color")).toBe("navy");
     expect(mark("blue-studio")?.getAttribute("data-client-color")).toBeNull();
     // A logo takes the place of the client's initials.
     expect(mark("blue-studio")?.textContent).toBe("BS");
     cleanup();
-    await go("portal?view=board", withPortal(), (fake) => {
+    await go("portal", withPortal(), (fake) => {
       fill(fake);
       fake.colors = { "acme-foods": "navy" };
       fake.logos = { "blue-studio": "/api/app/portal-logos/o/blue-studio/0123456789abcdef.png" };
     });
     expect(mark("blue-studio")?.getAttribute("src")).toBe("/api/app/portal-logos/o/blue-studio/0123456789abcdef.png");
-    // In the pipeline each of the client's cards is glass in its colour, the label with its name too.
-    const cards = [...main().querySelectorAll(".portal-pipeline .portal-card[data-client-color]")];
-    expect(cards.length).toBeGreaterThan(0);
-    expect(cards.every((el) => el.getAttribute("data-client-color") === "navy")).toBe(true);
-    expect(cards.every((el) => el.querySelector(".portal-clientchip")?.textContent === "Acme Foods")).toBe(true);
-    expect(cards[0]?.querySelector(".portal-clientchip")?.getAttribute("data-client-color")).toBe("navy");
   });
 
-  test("a client renamed and removed from its page, then shown again from the overview's foot", async () => {
+  test("a client renamed and removed from its page, then shown again from the list's foot", async () => {
     const { state, portal } = await go("portal?client=acme-foods");
     await click(
       within(await openMenu(within(main()).getByRole("button", { name: "Mais" }))).getByRole("menuitem", {
@@ -466,13 +438,13 @@ describe("a client's board", () => {
     await click(within(ask).getByRole("button", { name: "Excluir cliente" }));
     expect(calls(state, "portal.setClientHidden")).toEqual([[ORG_ID, "acme-foods", true]]);
     expect([...portal.hidden]).toEqual(["acme-foods"]);
-    // Back on the overview it is in no card, only among the hidden ones.
-    expect(main().querySelector('.ph-client[href*="client=acme-foods"]')).toBeNull();
+    // Back on the list it is in no row, only among the hidden ones.
+    expect(main().querySelector('.lab-rows__row[href*="client=acme-foods"]')).toBeNull();
     const hidden = within(main()).getByRole("region", { name: "Clientes ocultos" });
     expect(within(hidden).getByText("ACME Restaurantes")).toBeTruthy();
     await click(within(hidden).getByRole("button", { name: "Mostrar de novo" }));
     expect(calls(state, "portal.setClientHidden").at(-1)).toEqual([ORG_ID, "acme-foods", false]);
-    expect(main().querySelector('.ph-client[href*="client=acme-foods"]')).not.toBeNull();
+    expect(main().querySelector('.lab-rows__row[href*="client=acme-foods"]')).not.toBeNull();
   });
 
   test("a card moves between A produzir and Em produção from its menu", async () => {
@@ -1003,45 +975,5 @@ describe("a card's task on Tarefas", () => {
     await click(link);
     expect(router.state.location.search).toEqual({ client: "acme-foods", card: "c-000001" });
     expect(screen().getByRole("dialog", { name: "Lançamento do cardápio" })).toBeTruthy();
-  });
-});
-
-describe("Início: aprovados, aguardando agendamento", () => {
-  const waitingTile = () => screen().getByRole("region", { name: "Esperando você" });
-
-  test("an approved post nobody scheduled waits on the team with Agendar, which asks for the day and time", async () => {
-    // What Início held is Meu Início now (docs/adr/doug-0055-redesign-vidro.md).
-    await go("dashboards/home", withPortal(), (portal) => {
-      fill(portal);
-      portal.items.push(
-        portalItem({
-          id: "p9",
-          client: "blue-studio",
-          title: "Bastidores do ensaio",
-          status: "approved",
-          released: true,
-        }),
-      );
-    });
-    const tile = waitingTile();
-    // "Antes e depois" is approved and not released; the released one and the posts with the client aren't here.
-    const row = within(tile).getByRole("button", { name: "Agendar Antes e depois" });
-    expect(row.textContent).toContain("Aprovado, aguardando agendamento");
-    expect(row.textContent).toContain("Blue Studio");
-    expect(within(tile).queryByRole("button", { name: "Agendar Bastidores do ensaio" })).toBeNull();
-    expect(within(tile).queryByRole("button", { name: "Agendar Reel de inauguração" })).toBeNull();
-    await click(row);
-    expect(screen().getByRole("dialog", { name: "Agendar post" })).toBeTruthy();
-  });
-
-  test("a member who doesn't plan the work isn't asked to schedule", async () => {
-    const state = withPortal();
-    meWithRole(state, []);
-    const org = state.me?.organizations[0];
-    if (org) org.permissions = ["read", "post"];
-    const { portal } = await go("home", state);
-    expect(portal.items.some((i) => i.title === "Antes e depois" && i.status === "approved")).toBe(true);
-    expect(document.querySelector(".home")).toBeTruthy();
-    expect(screen().queryByRole("button", { name: "Agendar Antes e depois" })).toBeNull();
   });
 });

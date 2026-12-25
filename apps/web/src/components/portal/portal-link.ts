@@ -70,7 +70,7 @@ export function resolvePortalLink(
 
 /**
  * Reads `GET …/portal-clients` when the server keeps the workspace's portal (`portalEmbeddedHere`), shared under
- * `["portal-clients", orgId]` with `LabPortal`, `PortalHome` and Settings.
+ * `["portal-clients", orgId]` with `LabPortal` and Settings.
  */
 export function usePortalClientsQuery(enabled = true) {
   const { org } = useOrg();

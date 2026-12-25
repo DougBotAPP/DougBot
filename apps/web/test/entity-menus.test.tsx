@@ -208,13 +208,13 @@ describe("a person", () => {
 });
 
 describe("lists of things", () => {
-  test("a Drive card: open and download first, then what its … has", async () => {
+  test("a Drive file: open and download first, then what its … has", async () => {
     const api = createFakeApi(seedLegacyState(), { seed: true });
     await renderApp(`/org/${ORG_ID}/drive`, { api });
     await settle(8);
-    const card = document.querySelector(".drive-card");
-    if (!card) throw new Error("no Drive card");
-    await rightClick(card);
+    const row = document.querySelector(".drive-row");
+    if (!row) throw new Error("no Drive file");
+    await rightClick(row);
     expect(items().slice(0, 4)).toEqual(["Abrir", "Baixar", "Compartilhar", "Copiar link"]);
   });
 

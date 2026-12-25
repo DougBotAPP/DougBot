@@ -39,7 +39,7 @@ import {
   secretValueProblem,
 } from "@dougbot/client/lib/secret-requests";
 import { secretEndedAt, secretOutcome } from "@dougbot/client/lib/secret-words";
-import { calmChat, labShape } from "@dougbot/client/lib/simple-mode";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import {
   Button,
   Chip,
@@ -268,14 +268,13 @@ export function InlineProposal({ proposalId }: { proposalId: string }) {
             ) : (
               diff
             )}
-            <div className="ac-acts">
-              {pending && p.canDecide && isText(p) && (
+            {pending && p.canDecide && isText(p) && (
+              <div className="ac-acts">
                 <Button variant="ghost" size="sm" onClick={() => setEditing((v) => !v)}>
                   {editing ? t("proposals.viewDiff") : t("inlineProposal.edit")}
                 </Button>
-              )}
-              <ProposalsLink agentId={p.agentId} />
-            </div>
+              </div>
+            )}
           </>
         ) : undefined
       }
@@ -333,20 +332,6 @@ function proposalAnswer(t: TFunction, locale: string, rows: Proposal[], meId: st
     text: cardDecidedBy(t, rows, meId),
     time: at ? whenAt(t, locale, at) : undefined,
   };
-}
-
-function ProposalsLink({ agentId }: { agentId: string }) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  // The lab's shape has no proposals page in sight: the card in the conversation is where they are decided.
-  if (labShape(org)) return null;
-  return (
-    <Button asChild variant="ghost" size="sm">
-      <Link to="/org/$orgId/proposals" params={{ orgId: org.id }} search={{ agent: agentId }}>
-        {t("inlineProposal.open")}
-      </Link>
-    </Button>
-  );
 }
 
 /**
@@ -462,16 +447,9 @@ export function ProposalGroup({ proposalIds }: { proposalIds: string[] }) {
           : undefined
       }
       details={
-        texts.length > 0 ? (
-          <>
-            {texts.map((g) => (
-              <ProseDiff key={g.rows[0]?.id} label={t("proposals.changeLabel")} lines={g.lines} />
-            ))}
-            <div className="ac-acts">
-              <ProposalsLink agentId={first.agentId} />
-            </div>
-          </>
-        ) : undefined
+        texts.length > 0
+          ? texts.map((g) => <ProseDiff key={g.rows[0]?.id} label={t("proposals.changeLabel")} lines={g.lines} />)
+          : undefined
       }
       body={rowList(groups.flatMap((g) => g.rows))}
       actions={

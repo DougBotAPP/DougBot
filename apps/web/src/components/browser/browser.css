@@ -1202,32 +1202,6 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-/* The DM header's "Computador · 4 aguardando": a dot while the agent works on its computer, amber while a request
-   waits. */
-.brw-dm.ac-btn {
-  position: relative;
-}
-.brw-dm[data-state]::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ok);
-  box-shadow: 0 0 0 2px var(--raised);
-}
-.brw-dm[data-state="waiting"]::after {
-  background: var(--warn);
-}
-@media (max-width: 640px) {
-  /* Its words gone to screen readers, the button is its icon in a 32 square. */
-  .brw-dm.ac-btn {
-    padding-inline: calc((var(--control-h-sm) - var(--control-icon-sm)) / 2);
-  }
-}
-
 .brw-dim__row > .ac-icon {
   color: var(--muted);
 }

@@ -311,18 +311,6 @@ describe("official provider logos", () => {
     expect(apiProviderOf("unknown", models)).toBeUndefined();
   });
 
-  test("the DM header shows the API model's maker, not a generic brain", async () => {
-    await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(seedLegacyState()) });
-    await settle(8);
-    // With the side panel beside it (DougBot's wide default) the header leaves how it thinks to the panel: closed.
-    const toggle = document.querySelector(".dm-side-toggle");
-    if (toggle?.getAttribute("aria-pressed") === "true") await act(async () => fireEvent.click(toggle));
-    await settle(3);
-    const brain = document.querySelector(".channel__brain") as HTMLElement;
-    expect(brain.querySelector(".ac-brand")).toBeTruthy();
-    expect(brain.textContent).toContain("Claude Sonnet 5.5");
-  });
-
   test("the agent page's Pensa com shows the API model's maker", async () => {
     // The full page (`?tab=`): the agent's address alone is its lean front (ADR doug-0017).
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { api: createFakeApi(seedState()) });

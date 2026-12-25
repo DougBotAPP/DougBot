@@ -27,7 +27,7 @@ const SIGNED_IN = /^(?:org\.\$orgId|central|local-app|owner|reportabug|dev\.)/;
 /** The routes that draw a conversation, a thread's and DEV's included: they need nearly all of it. */
 const CONVERSATION = /^org\.\$orgId\.(?:c|dm|dev|threads)\./;
 /** The home's pages, which its route opens by `lazy`. */
-const HOMES = ["pages/LabHome.tsx", "pages/HomePage.tsx"];
+const HOMES = ["pages/LabHome.tsx"];
 
 /**
  * Left where they are: a route's own split file (the entry its preload is listed by, vite-route-preload.ts), the

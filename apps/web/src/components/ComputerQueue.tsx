@@ -31,20 +31,9 @@ import { spillDeviceText } from "@dougbot/client/lib/devices";
 import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 import { devicePlanName } from "@dougbot/client/lib/no-ai";
 import { badgeCount } from "@dougbot/client/lib/unread";
-import {
-  Button,
-  Chip,
-  CountChip,
-  Dialog,
-  DialogBody,
-  DialogFooter,
-  Icon,
-  Message as MessageRow,
-  Switch,
-  useNow,
-} from "@dougbot/ui";
+import { Button, Chip, CountChip, Dialog, DialogBody, Icon, Message as MessageRow, Switch, useNow } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useDevices, useUpdateComputer } from "@/components/devices/queries";
@@ -97,12 +86,10 @@ export function QueueDialog({
   machineId,
   open,
   onOpenChange,
-  onOpenComputer,
 }: {
   machineId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onOpenComputer?: () => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -136,13 +123,6 @@ export function QueueDialog({
           <LoadingList count={3} />
         )}
       </DialogBody>
-      {onOpenComputer && (
-        <DialogFooter>
-          <Button icon="computer" onClick={onOpenComputer}>
-            {t("queue.openComputer")}
-          </Button>
-        </DialogFooter>
-      )}
     </Dialog>
   );
 }
@@ -482,24 +462,8 @@ export function FanOutStrip({ message, otherwise = null }: { message: Message; o
   );
 }
 
-/**
- * The conversation header's computer button: "Computer · 9 waiting" while anyone waits for this computer, opening the
- * line, else `idle` (a DM's own Computer button). `onOpenComputer` gives the line "Open the computer".
- */
-/** The computer's state a header button shows as a dot (`brw-dm`), and says to a screen reader. */
-export type EntrySignal = { state?: "waiting" | "live"; style?: CSSProperties; line?: string };
-
-export function QueueButton({
-  machineId,
-  idle = null,
-  signal,
-  onOpenComputer,
-}: {
-  machineId: string | null;
-  idle?: ReactNode;
-  signal?: EntrySignal;
-  onOpenComputer?: () => void;
-}) {
+/** The conversation header's computer button, while anyone waits for it: "Computer · 9 waiting", opening the line. */
+export function QueueButton({ machineId }: { machineId: string | null }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const q = useMachineQueue(org.id, machineId);
@@ -507,39 +471,16 @@ export function QueueButton({
   const waiting = machineId ? (q.data?.waiting.length ?? 0) : 0;
   return (
     <>
-      {waiting > 0 ? (
-        <Button
-          size="sm"
-          icon="computer"
-          className={signal ? "cq-btn brw-dm" : "cq-btn"}
-          data-state={signal?.state}
-          style={signal?.style}
-          onClick={() => setOpen(true)}
-        >
+      {waiting > 0 && (
+        <Button size="sm" icon="computer" className="cq-btn" onClick={() => setOpen(true)}>
           <span className="cq-btn__label">{queueButtonText(t, q.data)}</span>
           <CountChip size="sm" className="cq-btn__count" aria-hidden="true">
             {badgeCount(waiting)}
           </CountChip>
-          {signal?.line && <span className="ac-visually-hidden">{signal.line}</span>}
         </Button>
-      ) : (
-        idle
       )}
       {/* Stays open as the line empties: the person sees it end. */}
-      {open && machineId && (
-        <QueueDialog
-          machineId={machineId}
-          open={open}
-          onOpenChange={setOpen}
-          onOpenComputer={
-            onOpenComputer &&
-            (() => {
-              setOpen(false);
-              onOpenComputer();
-            })
-          }
-        />
-      )}
+      {open && machineId && <QueueDialog machineId={machineId} open={open} onOpenChange={setOpen} />}
     </>
   );
 }

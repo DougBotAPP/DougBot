@@ -248,9 +248,9 @@ describe("a workspace being deleted opens as ever, read-only, under a line on to
 
   test("what would change it is greyed out or gone, and the line stays on top in Criar agente; the person's own stays", async () => {
     const frozen = () => document.querySelector("fieldset.settings__frozen");
-    const pill = () => screen().queryByRole("group", { name: "Meu Início" });
-    // As ever first: Time's "+" (a new agent, docs/adr/doug-0055-redesign-vidro.md), Organizar and Widget on Meu Início
-    // (what Início held), Geral's fields.
+    const addWidget = () => screen().queryByRole("button", { name: "Adicionar widget" });
+    // As ever first: Time's "+" (a new agent, docs/adr/doug-0055-redesign-vidro.md), Widget on Início,
+    // Geral's fields.
     // Its menu offers "Criar agente" as ever; while deleting it doesn't (the "+" may stay for a new group).
     const createsAgent = async () => {
       const add = screen().queryByRole("button", { name: "Novo agente ou setor" });
@@ -266,11 +266,11 @@ describe("a workspace being deleted opens as ever, read-only, under a line on to
     };
     await open(`/org/${ORG_ID}/dashboards/home`);
     expect(await createsAgent()).toBe(true);
-    expect(pill()).toBeTruthy();
+    expect(addWidget()).toBeTruthy();
     cleanup();
     await open(`/org/${ORG_ID}/dashboards/home`, { deletion: deletion(soon(6)) });
     expect(await createsAgent()).toBe(false);
-    expect(pill()).toBeNull();
+    expect(addWidget()).toBeNull();
 
     cleanup();
     await open(`/org/${ORG_ID}/settings/general`, { deletion: deletion(soon(6)) });

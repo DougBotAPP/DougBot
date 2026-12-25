@@ -60,21 +60,6 @@ export function moveWidget(list: readonly HomeWidget[], id: HomeWidget, to: numb
   return [...rest.slice(0, at), id, ...rest.slice(at)];
 }
 
-/** The icon each widget shows in the sheet (the kit's names). */
-export const WIDGET_ICONS: Readonly<Record<HomeWidget, string>> = {
-  decisions: "approve",
-  changes: "comment",
-  working: "agent",
-  agenda: "calendar",
-  portal: "home",
-  review: "video",
-  deliveries: "chart",
-  aiUsage: "coin",
-  whatsapp: "message",
-  tasks: "issues",
-  routines: "routines",
-};
-
 /**
  * "Entregas da semana": how many things the agents delivered on each of the last seven days (oldest first), from the
  * Drive's files they made. `now` is the day it is read.

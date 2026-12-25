@@ -465,8 +465,8 @@ describe("Doug Central: the offer and the way in", () => {
     const api = createFakeApi(state);
     const fake = withDougCentral(api, state, { prefs: { enabled: false, shouldOffer: true } });
     sessionStorage.setItem("dougbot:doug-central-offer-skipped", "1");
-    await renderApp(`/org/${ORG_ID}/home`, { api });
-    await settle(4);
+    await renderApp(`/org/${ORG_ID}/settings/account`, { api });
+    await settle(6);
     const choice = () => screen().getByRole("combobox", { name: "Ao abrir o app" });
     await pick(choice(), /Doug Central/);
     expect(fake.calls.filter((c) => c.method === "setPrefs").map((c) => c.args[0])).toEqual([

@@ -95,35 +95,16 @@ describe("Esperando você", () => {
     ).toEqual(["Decisões", "Pedidos de autorização", "Propostas de melhoria"]);
   });
 
-  test("nothing waiting: Decisões has no count, and the page says so in one sentence", async () => {
-    await renderApp(`/org/${ORG_ID}/waiting`, { api: createFakeApi(noApprovals([])) });
-    await settle(8);
-    expect(decisions().querySelector(".places__count")).toBeNull();
-    expect(screen().getByRole("heading", { level: 1, name: "Decisões" })).toBeTruthy();
-    expect(document.querySelector(".nt")?.textContent).toContain("Ninguém está esperando você.");
-  });
-
-  test("the page: only what waits, each as its own row with the question whole, the chips in place of the inbox's filters and nothing to mark read", async () => {
-    await renderApp(`/org/${ORG_ID}/waiting`, { api: createFakeApi(seedLegacyState({ notifications: inbox() })) });
-    await settle(8);
-    const title = screen().getByRole("heading", { level: 1, name: "Decisões" });
-    // How many wait is on Tudo, the first chip on the title's row (docs/adr/doug-0055-redesign-vidro.md §9): the
-    // same count as the sidebar's Decisões (`useDecisionsCount`), the seed's approvals included.
-    const chips = within(title.parentElement as HTMLElement).getByRole("group", { name: "Mostrar" });
-    const tudo = within(chips).getByRole("button", { name: /^Tudo · \d+$/ });
-    expect(tudo.getAttribute("aria-pressed")).toBe("true");
-    const sidebar = document.querySelector('.places a[href$="/waiting"] .places__count')?.textContent?.trim();
-    expect(tudo.textContent).toBe(`Tudo · ${sidebar}`);
-    expect(document.title).toBe("Decisões");
+  test("Revisão's Decisões: only what waits, each as its own row with the question whole, and nothing to mark read", async () => {
+    await renderApp(`/org/${ORG_ID}/waiting`, { api: createFakeApi(seedState({ notifications: inbox() })) });
+    await settle(10);
     expect(screen().queryByRole("radiogroup", { name: "Filtrar notificações" })).toBeNull();
     expect(screen().queryByRole("button", { name: "Marcar tudo como lido" })).toBeNull();
-    const list = screen().getByRole("region", { name: "Esperando você" });
-    // The title already says it: no second heading over the rows.
-    expect(list.querySelector(".ac-grouphead")).toBeNull();
-    expect(list.querySelectorAll("[data-n]")).toHaveLength(2);
-    expect(list.textContent).toContain(LONG);
-    expect(list.textContent).toContain("Senha do painel");
-    expect(document.querySelector(".nt")?.textContent).not.toContain("viu isso?");
+    const rows = [...document.querySelectorAll("main .dc-section--first [data-n]")];
+    expect(rows.map((r) => r.getAttribute("data-n")).sort()).toEqual(["n-new", "n-old"]);
+    const text = rows.map((r) => r.textContent).join("\n");
+    expect(text).toContain(LONG);
+    expect(text).toContain("Senha do painel");
   });
 
   test("in the conversation: a quiet line under the last message counts what waits on me there out of the loaded messages, and 'ver' goes to the oldest", async () => {

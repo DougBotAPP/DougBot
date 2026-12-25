@@ -86,7 +86,6 @@ import {
   useSettings,
   useStartSession,
   usesBrowser,
-  useTaskManager,
   useThreadActivity,
   useThreadInfo,
   useThreadMessages,
@@ -230,7 +229,6 @@ import { FIRST_SESSION_KEY, sessionRootKey } from "@dougbot/client/lib/session-t
 import { shortRole, shownName } from "@dougbot/client/lib/shown-name";
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { COMPOSER_SLASH_COMMANDS, parseChatCommand, type SlashCommandId } from "@dougbot/client/lib/slash-commands";
-import { hiddenCount, tasksOf, todayStart } from "@dougbot/client/lib/task-manager";
 import { teamChecksOf } from "@dougbot/client/lib/team-checks";
 import {
   closedByItself,
@@ -498,7 +496,6 @@ import {
 import { StrategyCards } from "@/components/StrategyCards";
 import { SeenMessagesContext } from "@/components/seen-messages-context";
 import { ToLatest } from "@/components/ToLatest";
-import { AgentTasksContext } from "@/components/tasks/agent-tasks-context";
 import { lineName } from "@/components/tasks/line-name";
 import { RangeBar, RangeRows, useRangeAdjust } from "@/components/threads/RangeSelect";
 import {
@@ -577,9 +574,6 @@ const LazyActionCard = lazy(() => import("@/components/ActionCard").then((m) => 
 const LazyAgentPanel = lazy(() => import("@/components/AgentPanel").then((m) => ({ default: m.AgentPanel })));
 const LazyAgentSidebar = lazy(() =>
   import("@/components/agents/AgentSidebar").then((m) => ({ default: m.AgentSidebar })),
-);
-const LazyAgentTasksPanel = lazy(() =>
-  import("@/components/tasks/AgentTasksPanel").then((m) => ({ default: m.AgentTasksPanel })),
 );
 const LazyGoogleDocTabs = lazy(() =>
   import("@/components/google-doc/GoogleDocPanel").then((m) => ({ default: m.GoogleDocTabs })),
@@ -814,8 +808,8 @@ export interface DmSideControl {
 export interface ChannelChrome {
   newTab?: (initial?: string) => Promise<void>;
   takeInitial?: (id: string) => string | undefined;
-  /** A page's own header; a function gets the header search's way into its results and the sidebar (a DM's). */
-  header?: ReactNode | ((h: { onSearch: () => void; side: DmSideControl | null; searching: boolean }) => ReactNode);
+  /** A page's own header; a function gets the conversation's side column (a DM's). */
+  header?: ReactNode | ((h: { side: DmSideControl | null }) => ReactNode);
   emptyText?: string;
   /** Composer label/placeholder target, e.g. "Ada" instead of "#eng". */
   composerTarget?: string;
@@ -1370,8 +1364,6 @@ function ChannelView({
   const [consult, setConsult] = useState<{ id: string; group?: readonly ConsultPairItem[] } | null>(null);
   const [savingSkillRunId, setSavingSkillRunId] = useState<string | null>(null);
   const consultId = consult?.id ?? null;
-  // A DM with an agent: its tasks (ADR 0128), from the pill in the header; one panel too, any other one closes it.
-  const [tasksOpen, setTasksOpen] = useState(false);
   // A thread in the panel opens files in its channel's preview.
   const outerDocPanel = useGoogleDocPanel();
   // Several files stay open, one tab each (`GoogleDocTabs`): the one in sight is `docPanel`.
@@ -1397,16 +1389,6 @@ function ChannelView({
       }),
     [],
   );
-  useEffect(() => {
-    if (panel || profile || searchOpen) setTasksOpen(false);
-  }, [panel, profile, searchOpen]);
-  const toggleTasks = useCallback(() => {
-    if (profileKeeps()) return;
-    setPanel(null);
-    setAgentPlace(null);
-    setSearchOpen(false);
-    setTasksOpen((open) => !open);
-  }, [profileKeeps, setPanel, setAgentPlace]);
   const outerPanel = useOpenAgentPanel();
   const openAgentPanel = useCallback(
     (agentId: string, tab?: AgentTab, item?: string) => {
@@ -2649,7 +2631,6 @@ function ChannelView({
     else openNotification(waitingNotification(item), org.id);
   };
   // A DM with an agent: its tasks (ADR 0128), a pill in the header while it has any, opening them in the side panel.
-  const tasksAgentId = chrome?.dmAgentId && !thread ? chrome.dmAgentId : null;
   // A pane open beside the conversation on a wide window (`SidePanel`'s `dock`) takes the right column: the DM's side
   // and the members column step aside while it is open, so the conversation never shares the row with two columns.
   // A thread never docks: it opens over the page, large, as it always did (the owner, 24 November 2026: beside the
@@ -2662,7 +2643,7 @@ function ChannelView({
   const profileInPane = Boolean(paneHoldsPage && profile && profile.agentId === paneAgent?.id);
   const floatingProfile = profileInPane ? null : profile;
   const openGoogleTarget = useMemo(() => {
-    const shown = !floatingProfile && !(tasksOpen && tasksAgentId) && !panel && !searchOpen ? docPanel : null;
+    const shown = !floatingProfile && !panel && !searchOpen ? docPanel : null;
     if (!shown) return null;
     if (activeGoogleFile && activeGoogleFile.key === shown.key) return activeGoogleFile;
     const linked = shown.target.url ? googleFileLinkOf(shown.target.url) : null;
@@ -2673,7 +2654,7 @@ function ChannelView({
       kind: linked.kind,
       title: shown.target.title || t(`approval.googleDoc.kind.${linked.kind}`),
     };
-  }, [floatingProfile, tasksOpen, tasksAgentId, panel, searchOpen, docPanel, activeGoogleFile, t]);
+  }, [floatingProfile, panel, searchOpen, docPanel, activeGoogleFile, t]);
   useEffect(() => {
     if (!openGoogleTarget || (dismissedGoogleFileKey && dismissedGoogleFileKey !== openGoogleTarget.key)) {
       setDismissedGoogleFileKey(null);
@@ -2690,20 +2671,7 @@ function ChannelView({
       }}
     />
   ) : null;
-  const panelDocked =
-    useDockPanels() &&
-    Boolean(floatingProfile || (tasksOpen && tasksAgentId) || (searchOpen && !panel) || (docPanel && !panel));
-  // Asked every 15 s: a pill beside the conversation (its work there comes live), not the page that follows every
-  // task (3 s). Each ask reads the whole workspace's tasks, and an agent's DM is the screen most often left open.
-  const taskView = useTaskManager(org.id, {
-    since: todayStart(),
-    enabled: Boolean(tasksAgentId) && isMember,
-    pollMs: 15_000,
-  });
-  const agentTasks = useMemo(
-    () => (tasksAgentId ? tasksOf(taskView.data?.tasks ?? [], tasksAgentId) : []),
-    [taskView.data, tasksAgentId],
-  );
+  const panelDocked = useDockPanels() && Boolean(floatingProfile || (searchOpen && !panel) || (docPanel && !panel));
   /** "Ver" on that line: back to the agent's block. */
   const seeRun = (runId: string) => {
     const row = Array.from(scroller.current?.querySelectorAll<HTMLElement>("[data-run-id]") ?? []).find(
@@ -4077,10 +4045,6 @@ function ChannelView({
 
   // A DM with an agent (not one of its threads): its side column.
   const agentDm = Boolean(chrome?.dmAgentId) && !thread;
-  const tasksControl = useMemo(
-    () => (tasksAgentId ? { tasks: agentTasks, open: tasksOpen, toggle: toggleTasks } : null),
-    [tasksAgentId, agentTasks, tasksOpen, toggleTasks],
-  );
   const Tag = chrome?.panel ? "section" : "main";
   // Enter in the header search: its results in the panel, in place of any other.
   const openSearch = () => {
@@ -4090,14 +4054,13 @@ function ChannelView({
     setSearchOpen(true);
   };
   // Anything open in the column's place: its toggle closes that and shows the column.
-  const paneOpen = Boolean(panel || floatingProfile || searchOpen || tasksOpen || docPanel);
+  const paneOpen = Boolean(panel || floatingProfile || searchOpen || docPanel);
   const toggleColumn = (column: { open: boolean; toggle: () => void }) => {
     if (!paneOpen) return column.toggle();
     if (profileKeeps()) return;
     setPanel(null);
     setAgentPlace(null);
     setSearchOpen(false);
-    setTasksOpen(false);
     setDocMinimized(true);
     if (!column.open) column.toggle();
   };
@@ -4140,7 +4103,7 @@ function ChannelView({
           onClose: closeFromPane,
         }
       : undefined;
-  const docShown = !floatingProfile && !(tasksOpen && tasksAgentId) && !panel && !searchOpen ? docPanel : null;
+  const docShown = !floatingProfile && !panel && !searchOpen ? docPanel : null;
   const docControl =
     chrome?.panel && outerDocPanel
       ? outerDocPanel
@@ -4150,7 +4113,6 @@ function ChannelView({
             // An agent's page stands where the file would: left open, the file would load out of sight under it.
             if (profileKeeps()) return;
             if (floatingProfile) setAgentPlace(null);
-            setTasksOpen(false);
             setSearchOpen(false);
             setPanel(null);
             setDocMinimized(false);
@@ -4179,15 +4141,10 @@ function ChannelView({
                 {/* A DM with an agent reads as one centered column; channels, threads and DMs between people
             are a left-aligned team chat. */}
                 <Tag ref={root} className={cx("shell__main shell__main--chat", chrome?.panel && "thread-panel__chat")}>
-                  {/* A page's own header (a DM's) gets the agent's tasks for its pill (`AgentTasksPill`). */}
                   {chrome?.header ? (
-                    <AgentTasksContext.Provider value={tasksControl}>
-                      <AgentPanelShownContext.Provider value={profile?.agentId ?? null}>
-                        {typeof chrome.header === "function"
-                          ? chrome.header({ onSearch: openSearch, side, searching: searchOpen })
-                          : chrome.header}
-                      </AgentPanelShownContext.Provider>
-                    </AgentTasksContext.Provider>
+                    <AgentPanelShownContext.Provider value={profile?.agentId ?? null}>
+                      {typeof chrome.header === "function" ? chrome.header({ side }) : chrome.header}
+                    </AgentPanelShownContext.Provider>
                   ) : (
                     <ChannelHeader
                       channel={channel}
@@ -4885,17 +4842,6 @@ function ChannelView({
                           closeRequest={floatingProfile.close}
                           onTab={(tab) => setAgentPlace({ agentId: floatingProfile.agentId, tab }, { replace: true })}
                           onClose={closeProfile}
-                        />
-                      </Suspense>
-                    ) : tasksOpen && tasksAgentId ? (
-                      <Suspense fallback={null}>
-                        <LazyAgentTasksPanel
-                          agentId={tasksAgentId}
-                          channelId={channel.id}
-                          tasks={agentTasks}
-                          ended={taskView.data?.ended ?? []}
-                          hidden={hiddenCount(taskView.data?.hidden, tasksAgentId)}
-                          onClose={() => setTasksOpen(false)}
                         />
                       </Suspense>
                     ) : panel || searchOpen ? (

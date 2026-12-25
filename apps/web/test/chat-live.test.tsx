@@ -1090,22 +1090,6 @@ describe("empty conversations", () => {
   });
 });
 
-test("a DM's head: the name with a line under it rises to the face's top, a person's as an agent's", async () => {
-  await open(seedLegacyState(), "dm/person/u-joao");
-  await settle(4);
-  const person = screen().getByRole("heading", { level: 1, name: "João" });
-  expect(person.className).toBe("channel__title ac-captop");
-  expect(person.nextElementSibling?.textContent).toBe("joao@acme.com.br");
-  cleanup();
-  await open(seedLegacyState(), `dm/agent/${ADA_ID}`);
-  await settle(4);
-  const ada = screen().getByRole("heading", { level: 1, name: "Ada" });
-  expect(ada.className).toBe("channel__title ac-captop");
-  // The name in a span of its own, so a phone's title keeps its line and a pill goes under it when both don't fit.
-  expect(ada.firstElementChild?.className).toBe("channel__name");
-  expect(ada.firstElementChild?.textContent).toBe("Ada");
-});
-
 describe("direct messages with an agent", () => {
   test("empty DM: 'Diga oi para a Ada', and no ready-made first messages", async () => {
     await open(seedState(), `dm/agent/${ADA_ID}`);
@@ -1116,42 +1100,14 @@ describe("direct messages with an agent", () => {
     expect(composer()).toBeTruthy();
   });
 
-  test("a plan thinks for the agent: the DM header says its model by that plan, with its mark", async () => {
-    const state = seedLegacyState();
-    const ada = state.agents.find((a) => a.id === ADA_ID);
-    if (ada) ada.brain = { kind: "claude_code", model: "Sonnet", computer: "MacBook" };
-    await open(state, `dm/agent/${ADA_ID}`);
-    await settle(4);
-    await closeSide();
-    // Its role and owner under the name; what it thinks with on the header's model button, whose plan in its tip.
-    expect(document.body.textContent).toContain("Dev · de João");
-    expect(document.querySelector(".channel__brain")?.textContent).toBe("Claude · Sonnet");
-    expect(document.querySelector(".channel__brain")?.getAttribute("title")).toBe("Sonnet pelo plano do Claude");
-    expect(document.body.textContent).not.toContain("Claude Sonnet 5.5");
-    const brain = document.querySelector(".channel__brain") as HTMLElement;
-    expect(brain.querySelector(".ac-brand[data-mark='claude']")).not.toBeNull();
-    cleanup();
-    // Who doesn't see its computer (a member) reads whose plan it is.
-    const member = seedLegacyState();
-    const codex = member.agents.find((a) => a.id === ADA_ID);
-    if (codex) codex.brain = { kind: "codex", model: "GPT-6 Sol" };
-    await open(member, `dm/agent/${ADA_ID}`);
-    await settle(4);
-    await closeSide();
-    expect(document.querySelector(".channel__brain")?.getAttribute("title")).toBe(
-      "GPT-6 Sol pelo plano do ChatGPT de João",
-    );
-  });
-
-  test("sidebar agent → DM via POST /dms: header with role, owner and model; empty state; the agent answers without a mention", async () => {
+  test("sidebar agent → DM via POST /dms: header with the agent and its model; empty state; the agent answers without a mention", async () => {
     const state = seedLegacyState();
     await open(state, `dm/agent/${ADA_ID}`);
     await settle(4);
     expect(state.calls.find((c) => c.method === "dms.open")?.args).toEqual([ORG_ID, { agentId: ADA_ID }]);
     expect(screen().getByRole("heading", { level: 1, name: "Ada" })).toBeTruthy();
     await closeSide();
-    expect(document.body.textContent).toContain("Dev · de João");
-    expect(document.querySelector(".channel__header .channel__brain")?.textContent).toBe("Claude Sonnet 5.5");
+    expect(document.querySelector(".channel__header .lab-head__brain")?.textContent).toContain("Sonnet 5.5");
     // The header's face and name: the agent's page in the DM's sidebar, its Ajustes tab, closed by the sidebar's ×.
     const header = document.querySelector(".channel__header") as HTMLElement;
     await act(async () => fireEvent.click(within(header).getByRole("button", { name: "Perfil de Ada" })));

@@ -5,7 +5,6 @@ setupDom();
 
 import type { ActiveRun, Agent, ComputerQueue, Message } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { STORAGE_KEYS } from "@/lib/storage";
 import { atRule, builtCss, declarations, topLevel } from "./built-css";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakeMachinesOf, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -399,36 +398,6 @@ describe("a computer's line", () => {
     const dialog = screen().getByRole("dialog", { name: "Fila de Studio" });
     expect(dialog.textContent).toContain("Ninguém na fila");
     expect(screen().queryByRole("button", { name: /aguardando/ })).toBeNull();
-  });
-
-  test("in an agent's DM one Computer button says who waits, and the line goes on to the computer", async () => {
-    const { api, machines, queue } = setup();
-    localStorage.setItem(`${STORAGE_KEYS.dmSidebar}.u-walter.${ORG_ID}`, "0");
-    const r = await renderApp(`/org/${ORG_ID}/dm/agent/${ATLAS_ID}`, { api });
-    const socket = r.sockets.last();
-    await act(async () => socket.open());
-    await settle(10);
-    const header = document.querySelector(".channel__header") as HTMLElement;
-    const computers = () => within(header).queryAllByRole("button", { name: /^Computador/ });
-    expect(computers().map((b) => b.textContent)).toEqual(["Computador · 2 aguardando2"]);
-    await click(computers()[0] as Element);
-    await settle(4);
-    const line = screen().getByRole("dialog", { name: "Fila de Studio" });
-    await click(within(line).getByRole("button", { name: "Abrir o computador" }));
-    await settle(6);
-    expect(screen().queryByRole("dialog", { name: "Fila de Studio" })).toBeNull();
-    expect(screen().getAllByRole("dialog").length).toBe(1);
-    // Nobody waits: the plain Computer button, the one way to the computer.
-    machines?.setQueue({ ...queue, working: [], waiting: [] });
-    await act(async () => socket.push(orgEvent({ type: "computer.queue", machineId: queue.machineId })));
-    await settle(6);
-    // (Behind the computer's dialog, so read from the page itself.)
-    const icon = header.querySelector(".dm-computer") as HTMLElement;
-    expect(icon.getAttribute("aria-label")).toBe("Computador");
-    // The icon alone, a header glyph like the others, its name in the kit's tip.
-    expect(icon.textContent).toBe("");
-    expect(icon.classList.contains("channel__icon")).toBe(true);
-    expect(header.querySelector(".cq-btn")).toBeNull();
   });
 });
 

@@ -17,7 +17,7 @@ import {
 import { renderApp, screen, settle } from "./render";
 
 /*
- * The model picker in a DM's header: one click opens the agent's AIs as tiles and the shown AI's models, a pick saves
+ * The model picker in a DM's side panel (Como pensa): one click opens the agent's AIs as tiles and the shown AI's models, a pick saves
  * at once (Desfazer in the toast), and another AI's tile only shows its models until one is picked.
  */
 
@@ -28,27 +28,19 @@ const click = async (el: Element) => {
   await settle(6);
 };
 
-/**
- * DougBot opens an agent's DM with its side panel beside it on a wide screen, whose Como pensa says the model: the
- * header's button is there once the panel is closed.
- */
-const closeSide = async () => {
-  const toggle = document.querySelector(".dm-side-toggle");
-  if (toggle?.getAttribute("aria-pressed") === "true") await click(toggle);
-};
+/** The DM's side panel, open beside it on a wide screen: its Como pensa has the button. */
+const sidePanel = () => screen().getByRole("complementary", { name: "Detalhes" });
 
 async function openPicker(state = seedLegacyState()) {
   const api = createFakeApi(state);
   await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
   await settle(8);
-  await closeSide();
-  const header = document.querySelector(".channel__header") as HTMLElement;
-  await click(within(header).getByRole("button", { name: "Mudar o modelo de Ada" }));
+  await click(within(sidePanel()).getByRole("button", { name: "Mudar o modelo de Ada" }));
   const panel = document.querySelector(".mp") as HTMLElement;
   return { state, panel };
 }
 
-test("the DM header's button opens the tiles and models; a model of another AI switches only when picked", async () => {
+test("the side panel's button opens the tiles and models; a model of another AI switches only when picked", async () => {
   const { state, panel } = await openPicker();
   expect(panel).toBeTruthy();
   // The tiles: Claude's and ChatGPT's plans on its computer, then the workspace's keys, and connecting one more.
@@ -88,9 +80,7 @@ test("the picker opens on the AI the agent thinks with, even when the models com
   };
   await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
   await settle(8);
-  await closeSide();
-  const header = document.querySelector(".channel__header") as HTMLElement;
-  await click(within(header).getByRole("button", { name: "Mudar o modelo de Ada" }));
+  await click(within(sidePanel()).getByRole("button", { name: "Mudar o modelo de Ada" }));
   await act(async () => arrive());
   await settle(8);
   const open = document.querySelector('.mp .mp__tile[aria-pressed="true"]');
@@ -105,10 +95,8 @@ test("who can't change it reads what it thinks with, with nothing to press", asy
   const api = createFakeApi(state);
   await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
   await settle(8);
-  await closeSide();
-  const header = document.querySelector(".channel__header") as HTMLElement;
-  expect(within(header).queryByRole("button", { name: "Mudar o modelo de Ada" })).toBeNull();
-  expect(header.querySelector(".mp-label")?.textContent).toBeTruthy();
+  expect(within(sidePanel()).queryByRole("button", { name: "Mudar o modelo de Ada" })).toBeNull();
+  expect(sidePanel().querySelector(".mp-label")?.textContent).toBeTruthy();
 });
 
 test("a reply Automático gave with another model names neither; its button opens the key's dialog on the one that answered", async () => {

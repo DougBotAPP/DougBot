@@ -101,16 +101,14 @@ describe("the computer section", () => {
 });
 
 describe("the toggle", () => {
-  test("open by default on a wide window; closing it is remembered per person, and Computador comes back", async () => {
+  test("open by default on a wide window; closing it is remembered per person, and it stays closed", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     await openDm();
     expect(side()).toBeTruthy();
     expect(toggle()?.getAttribute("aria-pressed")).toBe("true");
-    expect(screen().queryByRole("button", { name: "Computador" })).toBeNull();
     await act(async () => fireEvent.click(toggle() as HTMLElement));
     expect(side()).toBeNull();
     expect(localStorage.getItem(KEY)).toBe("0");
-    expect(screen().getByRole("button", { name: "Computador" })).toBeTruthy();
     cleanup();
     await openDm();
     expect(side()).toBeNull();
@@ -129,8 +127,6 @@ describe("the toggle", () => {
     await openDm({ state: personalState() });
     expect(side()).toBeNull();
     expect(toggle()?.getAttribute("aria-pressed")).toBe("false");
-    // With the column closed, Computador is back in the header.
-    expect(screen().getByRole("button", { name: "Computador" })).toBeTruthy();
     await act(async () => fireEvent.click(toggle() as HTMLElement));
     expect(side()).toBeTruthy();
     expect(localStorage.getItem(KEY)).toBe("1");
@@ -466,8 +462,6 @@ describe("what the viewer sees", () => {
     const aside = side() as HTMLElement;
     expect(within(aside).getByRole("heading", { name: "Ada" })).toBeTruthy();
     expect(aside.querySelectorAll(".dm-side__sec")).toHaveLength(0);
-    // Its head has no computer, so one who may still watch keeps the header's way in.
-    expect(screen().queryByRole("button", { name: "Computador" })).toBeTruthy();
   });
 
   test("its right hand: no computer of its own, the viewer's plan for it", async () => {

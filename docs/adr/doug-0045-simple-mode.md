@@ -690,3 +690,25 @@ follow it: `SidebarView.partOrder`, the parts' ids, read through `inPartOrder` a
 and Mover para baixo are in the part's menu on the web and in its long press on the phone, which is how a finger and
 the keys do it. Held by `apps/web/test/part-drag.test.ts`, `apps/web/test/lab-sectors.test.tsx`,
 `packages/client/test/lab-shape.test.ts` and `apps/mobile/test/features/lab-sectors.test.ts`.
+
+## Addendum 2026-12-25: the web drops the screens nobody reaches
+
+This record kept the older screens for a server from before the choice, which sends no `chatPrefs`. On the web that
+server can't exist: the web app is built into the server that serves it (`WEB_DIR`), and every server since the choice
+sends `chatPrefs`. The branch was never taken and the screens behind it were still built, tested and restyled. They
+leave the web app:
+
+- Início's old page with its widgets row, the mural's fixed tiles and "Suas tarefas"; the team's agenda as a page part
+  of its own. Início is `pages/LabHome.tsx`.
+- Gestão's old front with its cards and full overview (`?view=board`). The list of clients is `pages/lab/LabPortal.tsx`
+  and a client's page is still `pages/PortalPage.tsx`.
+- Memória's constellation. `/memory` is the notes (`MemoryNotesPage`).
+- Decisões as a page of its own. `/waiting` opens Revisão's Decisões.
+- The older header of a direct message: its search, "···", the queue, the computer and the pill that opened the agent's
+  tasks beside the conversation. The sessions are tabs, the agent's model is on the header, its computer is in the side
+  panel, and its tasks are there and in the task manager.
+- The Drive's cards, its filters and its arranging. An address may still filter or arrange the list, as saved links do.
+
+What they asked the server for on a timer goes with them: the agent's tasks and who is in each live file of the Drive,
+every 15 seconds each. The phone app is installed apart from the server and may meet an older one, so `labShape` and
+its older screens stay there. The classic sidebar is still in the web app and leaves in a change of its own.

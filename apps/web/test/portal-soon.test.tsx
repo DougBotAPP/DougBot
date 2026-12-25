@@ -41,7 +41,6 @@ async function go(path: string, here: boolean) {
 }
 
 const portalPlace = () => document.querySelector<HTMLElement>('.places a[data-place="portal"]');
-const widgets = () => [...document.querySelectorAll(".vd-widget")].map((w) => w.getAttribute("data-widget"));
 const main = () => document.querySelector<HTMLElement>(".page") as HTMLElement;
 
 describe("Portal where the workspace has no approval portal (ADR 9001 §18)", () => {
@@ -59,23 +58,17 @@ describe("Portal where the workspace has no approval portal (ADR 9001 §18)", ()
     expect(within(main()).queryAllByRole("link")).toHaveLength(0);
   });
 
-  test("the home's widgets leave Alterações out, Decisões has no clients' changes", async () => {
-    await go("home", false);
-    expect(widgets()).toEqual(["decisions", "working", "agenda", "tasks"]);
-    cleanup();
+  test("Decisões has no clients' changes", async () => {
     await go("waiting", false);
     expect(screen().queryByRole("region", { name: "Pedidos de alteração dos clientes" })).toBeNull();
   });
 });
 
 describe("Portal where the workspace has it", () => {
-  test("the place opens the portal itself, the home starts with Alterações, Decisões lists the clients' changes", async () => {
+  test("the place opens the portal itself, Decisões lists the clients' changes", async () => {
     await go("portal", true);
     expect(screen().queryByText("Em breve")).toBeNull();
     expect(portalPlace()).not.toBeNull();
-    cleanup();
-    await go("home", true);
-    expect(widgets()).toEqual(["decisions", "changes", "working", "agenda"]);
     cleanup();
     await go("waiting", true);
     expect(screen().getByRole("region", { name: "Pedidos de alteração dos clientes" })).toBeTruthy();

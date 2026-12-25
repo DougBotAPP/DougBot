@@ -102,15 +102,14 @@ const click = async (el: Element) => {
   await settle(3);
 };
 
-/** The DM with Ada, its header's Computador opened. */
+/** Ada's computer opened by its address, as a link to it does. */
 async function dialogOf(s: Setup) {
-  const r = await open(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, s);
-  await click(screen().getByRole("button", { name: /^Computador/ }));
+  const r = await open(`/org/${ORG_ID}/agents/${ADA_ID}?computer=1`, s);
   return { ...r, view: within(dialog() as HTMLElement) };
 }
 
 describe("the agent's computer without screens (a Mac): its browser's page, in the dialog", () => {
-  test("whoever may watch it gets one entry and the DM's Computador; a member who may not gets neither", async () => {
+  test("whoever may watch it gets one entry; a member who may not gets none", async () => {
     const admin = await setup();
     await open(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, admin);
     const row = entry() as HTMLElement;
@@ -124,17 +123,13 @@ describe("the agent's computer without screens (a Mac): its browser's page, in t
     cleanup();
 
     const owner = await setup({ as: "owner" });
-    await open(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, owner);
-    expect(screen().getByRole("button", { name: /^Computador/ })).toBeTruthy();
-    expect(screen().queryByRole("button", { name: /^Navegador/ })).toBeNull();
+    await open(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, owner);
+    expect(entry()).toBeTruthy();
     cleanup();
 
     const member = await setup({ as: "member" });
     await open(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, member);
     expect(entry()).toBeNull();
-    cleanup();
-    await open(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, member);
-    expect(screen().queryByRole("button", { name: /^Computador/ })).toBeNull();
     expect(calls(member, "browser.settings")).toEqual([]);
   });
 
@@ -268,8 +263,8 @@ describe("the agent's computer without screens (a Mac): its browser's page, in t
   });
 });
 
-describe("the DM header's Computador", () => {
-  test("opens the dialog in place; closing it in control of a take over hands it back at once", async () => {
+describe("the computer's dialog", () => {
+  test("closing it in control of a take over hands it back at once", async () => {
     const s = await setup();
     const { view, push } = await dialogOf(s);
     await push(frame());
@@ -299,17 +294,6 @@ describe("the DM header's Computador", () => {
     expect(calls(s, "browser.done")).toEqual([]);
     expect(s.browser.handoffs.get("h-ask")?.status).toBe("active");
     expect(document.body.textContent).toContain("A Ada espera 2 min você voltar.");
-  });
-
-  test("its dot: amber while a request waits, said in words for screen readers", async () => {
-    const s = await setup();
-    s.browser.handoffs.set("h-ask", ask());
-    await open(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, s);
-    const button = screen().getByRole("button", { name: /^Computador/ });
-    expect(button.dataset.state).toBe("waiting");
-    expect(button.getAttribute("aria-description")).toContain("Precisa de você · Entrar no Stripe");
-    // Icon-only: the kit's tip names it and says the same line on hover and on the keys' focus.
-    expect(button.getAttribute("title")).toMatch(/^Computador\nPrecisa de você · Entrar no Stripe/);
   });
 
   test("full screen while watching; Esc leaves full screen only, keeping the dialog", async () => {

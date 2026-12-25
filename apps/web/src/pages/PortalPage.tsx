@@ -9,7 +9,7 @@ import {
 } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { can } from "@dougbot/client/lib/permissions";
-import { portalClientName, portalCountWords, portalTotals } from "@dougbot/client/lib/portal";
+import { portalClientName } from "@dougbot/client/lib/portal";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import {
   Button,
@@ -35,12 +35,10 @@ import {
   usePortalClientColors,
   usePortalClientLogos,
 } from "@/components/portal/client-color";
-import { HiddenClients } from "@/components/portal/client-edit";
 import { NewBoardButton } from "@/components/portal/NewBoardDialog";
 import { NewListDialog } from "@/components/portal/NewListDialog";
 import { PlanLegend } from "@/components/portal/PlanLegend";
 import { PortalBoard } from "@/components/portal/PortalBoard";
-import { PortalHome } from "@/components/portal/PortalHome";
 import { PortalNotices } from "@/components/portal/PortalNotices";
 import { PortalPlanTab } from "@/components/portal/PortalPlanTab";
 import { PortalPosted } from "@/components/portal/PortalPosted";
@@ -59,16 +57,16 @@ import "./portal.css";
 type Sending = { card: PortalCard | null };
 
 /**
- * The approval portal (ADR 9001): with no client picked, every client at a glance (what waits on the team first);
- * with one (`?client=`), its board from To do to Scheduled, its strategic schedule (`tab=plan`: the team's lists, or
- * a calendar) and the list of what was published. A card opens in its own dialog (`card=<id>`). Any member reads it;
- * whoever may give agents work (`assign_work`) makes lists (the head's "New list" puts one first in the schedule) and
- * cards in them, moves them and sends for approval. A server with no
- * portal says so, and one that didn't answer offers another try. While the portal itself doesn't answer, the server
- * shows its last good read: the page says so, with when it was read, and how many changes still wait to reach it.
+ * One client or project of Gestão (ADR 9001, `?client=`; the list of them is `LabPortal`): its board from To do to
+ * Scheduled, its strategic schedule (`tab=plan`: the team's lists, or a calendar) and the list of what was published.
+ * A card opens in its own dialog (`card=<id>`). Any member reads it; whoever may give agents work (`assign_work`)
+ * makes lists (the head's "New list" puts one first in the schedule) and cards in them, moves them and sends for
+ * approval. A server with no portal says so, and one that didn't answer offers another try. While the portal itself
+ * doesn't answer, the server shows its last good read: the page says so, with when it was read, and how many changes
+ * still wait to reach it.
  */
-export function PortalPage() {
-  return usePortalOn() ? <PortalHere /> : <PortalAway />;
+export function PortalPage({ client }: { client: string }) {
+  return usePortalOn() ? <PortalHere client={client} /> : <PortalAway />;
 }
 
 /** Gestão with no portal to open: turned off in this workspace, or not there yet. */
@@ -147,10 +145,10 @@ function PortalSoon() {
   );
 }
 
-function PortalHere() {
+function PortalHere({ client }: { client: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const { client, tab, view, card, go, openCard } = usePortalSearch();
+  const { tab, view, card, go, openCard } = usePortalSearch();
   const changes = can(org, "assign_work");
   const overview = usePortalOverview(org.id);
   const board = usePortalBoard(org.id, client);
@@ -162,59 +160,41 @@ function PortalHere() {
   const channels = useChannels(org.id).data;
   const dir = useDirectory(org.id);
   const rightHand = dir.agents.find((a) => isRightHand(a));
-  const logo = usePortalClientLogos().get(client ?? "");
-  const color = usePortalClientColors().get(client ?? "");
+  const logo = usePortalClientLogos().get(client);
+  const color = usePortalClientColors().get(client);
   const [sending, setSending] = useState<Sending | null>(null);
   const clientLinks = usePortalClientLinks();
   // The tabs' track slides sideways on a phone: its edges fade where there are more tabs (portal.css).
   const tabsRow = useRef<HTMLDivElement>(null);
   const tabsTrack = useRef<HTMLElement | null>(null);
-  const tabsShown = Boolean(client && board.data);
+  const tabsShown = Boolean(board.data);
   useLayoutEffect(() => {
     tabsTrack.current = tabsShown ? (tabsRow.current?.querySelector<HTMLElement>(".ac-seg") ?? null) : null;
   }, [tabsShown]);
   useScrollEdges(tabsTrack, [tabsShown, tab], "x");
 
-  const shown = client ? board : overview;
   const off = isPortalOff(overview.error) || isPortalOff(board.error);
   const clients = overview.data?.clients ?? [];
-  const totals = portalTotals(clients);
   const summary = clients.find((c) => c.client === client);
   // A production board (ADR 9001 §21): its lists are the work's states, with no calendar and no dates.
   const production = summary?.mode === "production";
   const setMode = useSetPortalClientMode(org.id);
-  const group = client ? clientGroupOf(channels ?? [], client, summary?.name ?? null) : undefined;
+  const group = clientGroupOf(channels ?? [], client, summary?.name ?? null);
   const known = clients.map((c) => c.client);
   // On a client's page the mock keeps one action, "+ Lista", where there are lists (the schedule and the materials);
   // sending, the client's colour and the stages' legend are in the tabs' "···".
   const lists = tab === "plan" || tab === "materials";
-  const actions = changes && !off && (client ? board.data && lists : overview.data) && (
-    <>
-      {!client && <NewBoardButton compact />}
-      {!client && clients.length > 0 && (
-        <Button
-          variant="primary"
-          icon="send"
-          className="portal-send-btn"
-          title={t("portal.send")}
-          onClick={() => setSending({ card: null })}
-        >
-          <span className="portal-act__words">{t("portal.send")}</span>
-        </Button>
-      )}
-      {client && (
-        <Button
-          variant="primary"
-          icon="plus"
-          className="portal-newlist"
-          aria-label={t("portal.plan.newList")}
-          title={t("portal.plan.newList")}
-          onClick={() => setNewList(true)}
-        >
-          {t("portal.detail.list")}
-        </Button>
-      )}
-    </>
+  const actions = changes && !off && board.data && lists && (
+    <Button
+      variant="primary"
+      icon="plus"
+      className="portal-newlist"
+      aria-label={t("portal.plan.newList")}
+      title={t("portal.plan.newList")}
+      onClick={() => setNewList(true)}
+    >
+      {t("portal.detail.list")}
+    </Button>
   );
 
   const moreButton = (
@@ -230,8 +210,7 @@ function PortalHere() {
   );
   // The client's face as the header draws it: its group's (who spoke last, the Doug over its corner), else its mark.
   const who =
-    client &&
-    (group?.lastMessage && !logo ? (
+    group?.lastMessage && !logo ? (
       // The group's faces on a wide screen (desk.html); the client's letter tile on a phone (phone.html?s=crono).
       <>
         <span className="portal-head-faces">
@@ -243,8 +222,8 @@ function PortalHere() {
       </>
     ) : (
       <ClientMark client={client} logo={logo} color={color} size={36} />
-    ));
-  const moreItems = client && board.data && (
+    );
+  const moreItems = board.data && (
     <>
       <MenuItem icon="grid" onSelect={() => go({ client }, true)}>
         {t("places.header.stages")}
@@ -260,7 +239,7 @@ function PortalHere() {
   // The client page's menu: the board by stage, what was posted and the stages' legend; for who may change the board
   // also a new list, sending, and how the client is known (its colour, logo and name).
   const clientMenu = (trigger: ReactElement) =>
-    client && changes ? (
+    changes ? (
       <ClientColorMenu client={client} onHidden={() => go({})} trigger={trigger}>
         {moreItems}
         <MenuSeparator />
@@ -288,51 +267,45 @@ function PortalHere() {
       <PageHeader
         // The name the team gave the client, and on its Cronograma the tab's name as the line, as the mock
         // (docs/adr/doug-0055-redesign-vidro.md).
-        title={client ? summary?.name || portalClientName(client) : t("portal.title")}
+        title={summary?.name || portalClientName(client)}
         meta={
-          client
-            ? tab === "plan"
-              ? t(production ? "portal.production.tab" : "portal.plan.tab")
-              : summary
-                ? t("portal.open", { count: summary.open })
-                : false
-            : clients.length > 0
-              ? `${portalCountWords(t, clients)} · ${t("portal.open", { count: totals.open })}`
-              : t("portal.subtitle")
+          tab === "plan"
+            ? t(production ? "portal.production.tab" : "portal.plan.tab")
+            : summary
+              ? t("portal.open", { count: summary.open })
+              : false
         }
         // The client's logo before its name, as the mock; the way back to every client shows on a phone (on a wide
         // screen the sidebar's Portal is it).
         lead={
-          client && (
-            <>
-              <Button
-                variant="ghost"
-                iconOnly
-                icon="chevronLeft"
-                className="portal-back"
-                aria-label={t("portal.allClients")}
-                title={t("portal.allClients")}
-                onClick={() => go({})}
-              />
-              {board.data
-                ? clientMenu(
-                    <button
-                      type="button"
-                      className="portal-head-who"
-                      // Named for its client: "Mais" is the phone's "···" beside the tabs.
-                      aria-label={`${summary?.name || portalClientName(client)} · ${t("places.session.more")}`}
-                      title={t("places.session.more")}
-                    >
-                      {who}
-                    </button>,
-                  )
-                : who}
-            </>
-          )
+          <>
+            <Button
+              variant="ghost"
+              iconOnly
+              icon="chevronLeft"
+              className="portal-back"
+              aria-label={t("portal.allClients")}
+              title={t("portal.allClients")}
+              onClick={() => go({})}
+            />
+            {board.data
+              ? clientMenu(
+                  <button
+                    type="button"
+                    className="portal-head-who"
+                    // Named for its client: "Mais" is the phone's "···" beside the tabs.
+                    aria-label={`${summary?.name || portalClientName(client)} · ${t("places.session.more")}`}
+                    title={t("places.session.more")}
+                  >
+                    {who}
+                  </button>,
+                )
+              : who}
+          </>
         }
         actions={actions}
       >
-        {client && board.data && (
+        {board.data && (
           <div className="portal-tabs" ref={tabsRow}>
             {/* The mock's Cronograma header (docs/adr/doug-0055-redesign-vidro.md): Cronograma | Materiais, then the
                 schedule's Quadro | Calendário, and the board by stage beside them; what was posted is in "···". */}
@@ -397,21 +370,10 @@ function PortalHere() {
         </EmptyState>
       ) : (
         <>
-          {tab !== "plan" && tab !== "materials" && <PortalNotices state={shown.data?.state} />}
-          {shown.isLoading && <LoadingCards count={3} />}
-          {shown.isError && !shown.data && <ErrorState error={shown.error} onRetry={() => void shown.refetch()} />}
-          {!client &&
-            overview.data &&
-            (clients.length === 0 ? (
-              <>
-                <NoClients changes={changes} />
-                {changes && <HiddenClients hidden={overview.data.hidden ?? []} />}
-              </>
-            ) : (
-              <PortalHome clients={clients} hidden={changes ? (overview.data.hidden ?? []) : []} />
-            ))}
-          {client &&
-            board.data &&
+          {tab !== "plan" && tab !== "materials" && <PortalNotices state={board.data?.state} />}
+          {board.isLoading && <LoadingCards count={3} />}
+          {board.isError && !board.data && <ErrorState error={board.error} onRetry={() => void board.refetch()} />}
+          {board.data &&
             (tab === "posted" ? (
               <PortalPosted
                 client={client}
@@ -445,40 +407,34 @@ function PortalHere() {
       )}
 
       {/* "New list": made first in the schedule, which then shows it; cards are made in the list itself. */}
-      {client && (
-        <NewListDialog
-          open={newList}
-          client={client}
-          kind={tab === "materials" ? "materials" : "plan"}
-          onClose={() => setNewList(false)}
-          onMade={() => {
-            setNewList(false);
-            go({ client, tab: tab === "materials" ? "materials" : "plan" }, true);
-          }}
-        />
-      )}
+      <NewListDialog
+        open={newList}
+        client={client}
+        kind={tab === "materials" ? "materials" : "plan"}
+        onClose={() => setNewList(false)}
+        onMade={() => {
+          setNewList(false);
+          go({ client, tab: tab === "materials" ? "materials" : "plan" }, true);
+        }}
+      />
       {/* The stages' colours and the team's labels, from "···" (the mock's board has no legend at its foot). */}
-      {client && (
-        <Dialog
-          open={legend}
-          onOpenChange={setLegend}
-          title={t("portal.plan.legend")}
-          closeLabel={t("common.close")}
-          width={560}
-        >
-          <DialogBody>{plan.data && <PlanLegend labels={plan.data.labels} changes={changes} />}</DialogBody>
-        </Dialog>
-      )}
+      <Dialog
+        open={legend}
+        onOpenChange={setLegend}
+        title={t("portal.plan.legend")}
+        closeLabel={t("common.close")}
+        width={560}
+      >
+        <DialogBody>{plan.data && <PlanLegend labels={plan.data.labels} changes={changes} />}</DialogBody>
+      </Dialog>
       {/* A card opened, from the board or the schedule (`?card=<id>`): closed while it is being sent. */}
-      {client && (
-        <CardDetailDialog
-          client={client}
-          cardId={sending ? null : card}
-          onClose={() => openCard(null)}
-          onSend={(sent) => setSending({ card: sent })}
-          clientLinks={clientLinks}
-        />
-      )}
+      <CardDetailDialog
+        client={client}
+        cardId={sending ? null : card}
+        onClose={() => openCard(null)}
+        onSend={(sent) => setSending({ card: sent })}
+        clientLinks={clientLinks}
+      />
       <SendDialog
         open={sending !== null}
         client={sending?.card?.client ?? client}

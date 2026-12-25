@@ -4,7 +4,6 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { onScreen } from "@/chat/on-screen";
 import { DM_SIDE_NARROW_QUERY } from "@/hooks/useMembersColumn";
 import { narrowForDock } from "./dock-window";
 import {
@@ -19,7 +18,7 @@ import {
   seedState,
   withRightHand,
 } from "./fake-api";
-import { headerSearchBox, renderApp, screen, settle } from "./render";
+import { renderApp, screen, settle } from "./render";
 
 /** A DM's header: who it is with as one button to their profile, and the channel's search held to the DM. */
 
@@ -37,7 +36,14 @@ const narrowDm = () => undo.push(narrowForDock([DM_SIDE_NARROW_QUERY]));
 const pane = () => screen().queryByRole("complementary", { name: "Detalhes" });
 
 const go = async (state: FakeState, path: string) => {
-  await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
+  const api = createFakeApi(state);
+  api.sessions = {
+    list: async () => ({ sessions: [] }),
+    start: async () => ({ session: null as never }),
+    messages: async () => ({ messages: [] }),
+    reopen: async () => ({ session: null }),
+  };
+  await renderApp(`/org/${ORG_ID}/${path}`, { api });
   await settle(8);
   return document.querySelector(".channel__header") as HTMLElement;
 };
@@ -67,111 +73,11 @@ describe("who the DM is with, one button", () => {
     expect(screen().getByRole("complementary", { name: "Perfil da Ada" })).toBeTruthy();
   });
 
-  test("an agent's line keeps one line; the button over it shows the whole of it in its tip", async () => {
-    const state = seedLegacyState();
-    const ada = state.agents.find((a) => a.id === ADA_ID);
-    if (ada) ada.role = "Engenheira de plataforma, infraestrutura, deploys e observabilidade de tudo";
-    const header = await go(state, `dm/agent/${ADA_ID}`);
-    // With the side panel beside it the line keeps the role alone (the panel names its person): closed, it says both.
-    const toggle = header.querySelector(".dm-side-toggle");
-    if (toggle?.getAttribute("aria-pressed") === "true") await click(toggle as HTMLElement);
-    const line = header.querySelector(".dm-who .channel__topic") as HTMLElement;
-    expect(line.classList.contains("channel__topic--line")).toBe(true);
-    expect(within(header).getByRole("button", { name: "Perfil de Ada" }).getAttribute("title")).toBe(line.textContent);
-    expect(line.textContent).toContain("observabilidade de tudo · de");
-  });
-
   test("a person's opens their profile card, as their name in a message does", async () => {
     const header = await go(seedState(), "dm/person/u-joao");
     await click(within(header).getByRole("button", { name: "Perfil de João" }));
     const card = screen().getByRole("dialog", { name: "Perfil" });
     expect(card.textContent).toContain("João");
-  });
-});
-
-describe("the header's glyphs, one group after who it is with", () => {
-  test("an agent's: the face and the name, then the search and the side panel's toggle, in an action line", async () => {
-    const header = await go(seedLegacyState(), `dm/agent/${ADA_ID}`);
-    const line = header.querySelector(":scope > .ac-actline.channel__line") as HTMLElement;
-    expect(header.querySelectorAll(":scope > :not(.nav-toggle, .channel__line)")).toHaveLength(0);
-    expect(line.firstElementChild?.matches(".dm-who")).toBe(true);
-    const acts = line.querySelector(":scope > .channel__acts") as HTMLElement;
-    expect(line.lastElementChild).toBe(acts);
-    expect(within(acts).getByRole("button", { name: "Buscar" })).toBeTruthy();
-    expect(within(acts).getByRole("button", { name: "Detalhes" }).classList.contains("dm-side-toggle")).toBe(true);
-  });
-
-  test("a person's: the face, the name and the email, then the search", async () => {
-    const header = await go(seedLegacyState(), "dm/person/u-joao");
-    const acts = header.querySelector(":scope > .channel__line > .channel__acts") as HTMLElement;
-    expect(within(acts).getByRole("button", { name: "Buscar" })).toBeTruthy();
-    expect(header.querySelector(".dm-who .channel__topic")?.textContent).toBe("joao@acme.com.br");
-  });
-});
-
-describe("the DM's search is the channel's, held to the DM", () => {
-  const seeded = () => {
-    const state = seedLegacyState();
-    const dm = seedDm(state, { type: "agent", id: ADA_ID }, { body: "zebra na DM" });
-    state.messages.push({
-      id: "m-general",
-      channelId: GENERAL_ID,
-      threadId: null,
-      author: { type: "agent", id: ADA_ID },
-      body: "uma zebra no general",
-      mentionedAgentIds: [],
-      agentRunId: null,
-      createdAt: new Date().toISOString(),
-    });
-    return { state, dm };
-  };
-
-  test("the field with no chip to remove and no who or where; Enter finds only the DM's messages", async () => {
-    const { state, dm } = seeded();
-    const header = await go(state, `dm/agent/${ADA_ID}`);
-    expect(within(header).queryByRole("link", { name: "Buscar nesta conversa" })).toBeNull();
-    const box = headerSearchBox(header);
-    expect(header.querySelector(".ac-token")).toBeNull();
-    expect(box.getAttribute("placeholder")).toBe("Buscar nesta conversa");
-    await act(async () => fireEvent.focus(box));
-    const menu = screen().getByRole("listbox", { name: "Opções de busca" });
-    expect(within(menu).queryByRole("option", { name: /De uma pessoa ou agente/ })).toBeNull();
-    expect(within(menu).queryByRole("option", { name: /Enviada em um grupo ou DM/ })).toBeNull();
-    expect(within(menu).getByRole("option", { name: /Com link, arquivo, imagem ou cartão/ })).toBeTruthy();
-    await click(within(menu).getByRole("option", { name: /Mais filtros/ }), 1);
-    expect(screen().getByRole("option", { name: /Antes de uma data/ })).toBeTruthy();
-    expect(screen().queryByRole("option", { name: /Escrita por pessoas ou por agentes/ })).toBeNull();
-
-    await act(async () => fireEvent.change(box, { target: { value: "zebra" } }));
-    await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
-    await act(() => new Promise((r) => setTimeout(r, 300)));
-    await settle(4);
-    const panel = screen().getByRole("complementary", { name: "Resultados da busca" });
-    expect(panel.textContent).toContain("zebra na DM");
-    expect(panel.textContent).not.toContain("uma zebra no general");
-    // Ir para lands on the message in the DM, the results closing over it.
-    await click(within(panel).getByRole("button", { name: "Ir para a mensagem de Ada" }));
-    expect(screen().queryByRole("complementary", { name: "Resultados da busca" })).toBeNull();
-    const row = document.querySelector(`article[data-message-id="m-${dm}"]`);
-    expect(row?.classList.contains("ac-msg--focus")).toBe(true);
-  });
-
-  test("a DM opened for the first time, after the DM list loaded, holds its search to it too", async () => {
-    const { state } = seeded();
-    const { router } = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
-    await settle(8);
-    await act(() =>
-      router.navigate({ to: "/org/$orgId/dm/person/$userId", params: { orgId: ORG_ID, userId: "u-joao" } }),
-    );
-    await settle(8);
-    const header = onScreen(".channel__header") as HTMLElement;
-    const box = headerSearchBox(header);
-    await act(async () => fireEvent.change(box, { target: { value: "zebra" } }));
-    await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
-    await act(() => new Promise((r) => setTimeout(r, 300)));
-    await settle(4);
-    const panel = screen().getByRole("complementary", { name: "Resultados da busca" });
-    expect(panel.textContent).not.toContain("uma zebra no general");
   });
 });
 
@@ -358,47 +264,30 @@ describe("agent-only calls and sessions stay off human-only conversations, while
     return screen().getByRole("menu");
   };
 
-  test("a person DM keeps the person-to-person voice call button, but hides Nova sessão, Sessões anteriores and Doug phone calls", async () => {
-    const state = withRightHand(seedLegacyState());
-    const header = await go(state, "dm/person/u-joao");
-    // Regular person-to-person audio call stays in the composer.
+  /** The conversation's tabs and their "+", which starts a new session (session-tabs.test.tsx). */
+  const sessions = (header: HTMLElement) => within(header).queryByRole("tablist", { name: "Sessões" });
+
+  test("a person's DM keeps the person-to-person voice call, with no sessions", async () => {
+    const header = await go(withRightHand(seedState()), "dm/person/u-joao");
     expect(screen().getByRole("button", { name: "Começar chamada de voz" })).toBeTruthy();
-    // No "Nova sessão" pencil in a person DM.
-    expect(within(header).queryByRole("button", { name: "Nova sessão" })).toBeNull();
-    // "···" menu has no earlier sessions and no Doug phone calls ("Me ligue" / "Ligar para alguém").
-    const menu = await openMoreMenu(header);
-    expect(within(menu).queryByRole("menuitem", { name: "Sessões anteriores" })).toBeNull();
-    expect(within(menu).queryByRole("menuitem", { name: "Me ligue" })).toBeNull();
-    expect(within(menu).queryByRole("menuitem", { name: "Ligar para alguém" })).toBeNull();
-    expect(within(menu).getByRole("menuitem", { name: "Buscar nesta conversa" })).toBeTruthy();
+    expect(sessions(header)).toBeNull();
   });
 
-  test("a reachable agent DM shows Nova sessão, agent call, Sessões anteriores and Doug phone calls", async () => {
-    const state = withRightHand(seedLegacyState());
-    const header = await go(state, `dm/agent/${ADA_ID}`);
+  test("an agent's DM has its call and its sessions; one that can't be talked to has neither", async () => {
+    const header = await go(withRightHand(seedState()), `dm/agent/${ADA_ID}`);
     expect(screen().getByRole("button", { name: "Ligar para Ada" })).toBeTruthy();
-    expect(within(header).getByRole("button", { name: "Nova sessão" })).toBeTruthy();
-    const menu = await openMoreMenu(header);
-    expect(within(menu).getByRole("menuitem", { name: "Sessões anteriores" })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: "Me ligue" })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: "Ligar para alguém" })).toBeTruthy();
-  });
+    expect(sessions(header)).toBeTruthy();
+    cleanup();
 
-  test("an unreachable agent DM hides agent call, Nova sessão, Sessões anteriores and Doug phone calls", async () => {
-    const state = withRightHand(seedLegacyState());
+    const state = withRightHand(seedState());
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) {
       ada.canTalk = false;
       ada.ownerUserId = "u-joao";
     }
-    const header = await go(state, `dm/agent/${ADA_ID}`);
+    const quiet = await go(state, `dm/agent/${ADA_ID}`);
     expect(screen().queryByRole("button", { name: "Ligar para Ada" })).toBeNull();
-    expect(within(header).queryByRole("button", { name: "Nova sessão" })).toBeNull();
-    const menu = await openMoreMenu(header);
-    expect(within(menu).queryByRole("menuitem", { name: "Sessões anteriores" })).toBeNull();
-    expect(within(menu).queryByRole("menuitem", { name: "Me ligue" })).toBeNull();
-    expect(within(menu).queryByRole("menuitem", { name: "Ligar para alguém" })).toBeNull();
-    expect(within(menu).getByRole("menuitem", { name: "Buscar nesta conversa" })).toBeTruthy();
+    expect(sessions(quiet)).toBeNull();
   });
 
   test("an agentless channel keeps person-to-person voice call and hides Nova sessão and Doug phone calls", async () => {

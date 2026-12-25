@@ -7,7 +7,7 @@ import type { Agent, BrowserHandoff, DesktopStatus, DesktopViewState, SocketFact
 import { ApiError, keys } from "@dougbot/client";
 import { icons } from "@dougbot/ui";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ComputerDialog } from "@/components/computer/ComputerDialog";
+import { ComputerDialog } from "@/components/computer/ComputerDialogProvider";
 import { DesktopView } from "@/components/desktop/DesktopView";
 import { ADA_ID, createFakeApi, fakeBrowserOf, fakeMachinesOf, meWithRole, ORG_ID, seedState } from "./fake-api";
 import { fakeSockets } from "./fake-socket";

@@ -109,11 +109,6 @@
   color: var(--faint);
 }
 
-.tm-agentpanel .tm-waitline {
-  border-top: 0;
-  border-radius: var(--radius-item);
-}
-
 /* "Parar": a row's button with the stop square; a danger tint only on hover, as the chat's own stop. */
 .tm-stop.ac-btn {
   flex: none;
@@ -167,46 +162,17 @@
   gap: 8px;
 }
 
-/* The pill in a DM's header ("3 tarefas · 1 espera você"): the header's button, the waiting count in amber. */
-.tm-pill.ac-btn {
-  gap: 6px;
-}
-.tm-pill__mark {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-}
-.tm-pill__wait {
-  font-weight: 600;
-  color: var(--warn);
-}
-.tm-pill__chevron {
-  color: var(--muted);
-  transition: transform 0.15s var(--out);
-}
-.tm-pill[aria-expanded="true"] .tm-pill__chevron {
-  transform: rotate(180deg);
-}
 .tm-pill__count {
   display: none;
 }
 /* The phone's one-line header (responsive.css): the counts alone, so the agent's name keeps its room. */
 @media (max-width: 760px) {
-  .tm-pill__words,
-  .tm-pill__chevron {
-    display: none;
-  }
   .tm-pill__count {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     font-variant-numeric: tabular-nums;
   }
-}
-.tm-here.ac-chip {
-  flex: none;
 }
 
 /* "Parar todas" confirmed in one line (an agent's panel's foot): the question, the reason, Cancelar and Parar. */
@@ -393,73 +359,6 @@
   color: var(--ink-muted);
 }
 
-/* An agent's tasks beside its DM (the thread's panel): three wells, then a card per task. */
-.tm-agentpanel__wells {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.tm-agentpanel__wells dd {
-  font-size: 17px;
-  font-weight: 650;
-}
-.tm-agentpanel__list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.tm-taskcard.ac-card {
-  --card-pad: 0;
-  gap: 0;
-  overflow: hidden;
-}
-/* Everything on the title's first line (19px): the mark (14) under it by 2, the buttons (28) up by 4. */
-.tm-taskcard__row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-height: 56px;
-  padding: 10px 10px 10px 14px;
-}
-.tm-taskcard__row > .tm-mark {
-  margin-top: 2px;
-}
-/* The task's words and its actions in an `.ac-actline` after its mark: actions that don't fit beside the words go
-   under them, from their edge. */
-.tm-taskcard__row > .ac-actline {
-  flex: 1 1 0%;
-}
-.tm-taskcard__row .ac-acts {
-  margin-top: -4px;
-}
-.tm-taskcard__label {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.35;
-}
-.tm-taskcard__title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-/* The title whole (never cut mid-sentence); the line under it quiet: its mark says the state. */
-.tm-taskcard__title b {
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.tm-taskcard__label small {
-  font-size: 12.5px;
-  color: var(--faint);
-}
-.tm-taskcard__steps {
-  padding: 8px 10px 10px;
-  border-top: 1px solid var(--line);
-}
 .tm-panel__foot > .tm-cfm {
   flex: 1;
   min-width: 0;

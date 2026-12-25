@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { ExecutorMark } from "@/components/missions/MissionBits";
-import { ADA_ID, createFakeApi, ORG_ID, seedLegacyState, seedState } from "./fake-api";
+import { createFakeApi, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { proceed, startAs, title } from "./new-agent-flow";
 import { renderApp, screen, settle } from "./render";
 
@@ -96,49 +96,6 @@ describe("provider marks where a provider is named", () => {
     ).toBe("Claude");
     expect(marks(option(/^Claude Sonnet 5\.5/))).toEqual(["claude"]);
     expect(marks(option(/^GPT-5/))).toEqual(["openai"]);
-  });
-
-  test("the brain line: Claude's mark for Claude Code, Z.ai's for a GLM plan account, the model's maker's for the API", async () => {
-    const withBrain = (brain: NonNullable<ReturnType<typeof seedState>["agents"][number]["brain"]> | undefined) => {
-      const state = seedLegacyState();
-      const ada = state.agents.find((a) => a.id === ADA_ID);
-      if (ada) ada.brain = brain;
-      return state;
-    };
-    const brainLine = () => document.querySelector(".channel__brain") as HTMLElement;
-
-    // The workspace's one computer: its name tells nothing apart.
-    await open(`dm/agent/${ADA_ID}`, withBrain({ kind: "claude_code", model: "Sonnet", computer: "MacBook" }));
-    // The maker and the model on the button, whose plan in its tip.
-    expect(brainLine().textContent).toBe("Claude · Sonnet");
-    expect(brainLine().getAttribute("title")).toBe("Sonnet pelo plano do Claude");
-    expect(marks(brainLine())).toEqual(["claude"]);
-    expect(brainLine().querySelector(".ac-brand")?.getAttribute("aria-hidden")).toBe("true");
-    cleanup();
-
-    // A coding plan names its maker's model and the plan; who doesn't see the computer reads whose plan it is.
-    await open(`dm/agent/${ADA_ID}`, withBrain({ kind: "claude_code", model: "GLM-5.3", provider: "zai" }));
-    expect(brainLine().getAttribute("title")).toBe("GLM-5.3 pelo GLM Coding de João");
-    expect(marks(brainLine())).toEqual(["zai"]);
-    cleanup();
-
-    await open(`dm/agent/${ADA_ID}`, withBrain({ kind: "codex", model: "GPT-6 Sol" }));
-    expect(marks(brainLine())).toEqual(["openai"]);
-    cleanup();
-
-    // Thinking through the API: its model's maker's mark.
-    await open(`dm/agent/${ADA_ID}`, withBrain(undefined));
-    expect(brainLine().textContent).toBe("Claude Sonnet 5.5");
-    expect(marks(brainLine())).toEqual(["claude"]);
-    cleanup();
-
-    // Automático on the API: the maker its models come from, never the generic agent glyph.
-    const auto = withBrain({ kind: "model", model: null, maker: "openai" });
-    const ada = auto.agents.find((a) => a.id === ADA_ID);
-    if (ada) ada.model = "auto";
-    await open(`dm/agent/${ADA_ID}`, auto);
-    expect(brainLine().textContent).toBe("Automático · OpenAI");
-    expect(marks(brainLine())).toEqual(["openai"]);
   });
 
   test("missions: Claude Code and Codex by their makers' marks", () => {

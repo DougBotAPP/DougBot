@@ -7,7 +7,7 @@ import { keys, messagesQuery } from "@dougbot/client";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { onScreen as shown } from "@/chat/on-screen";
 import { narrowForDock } from "./dock-window";
-import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedDm, seedLegacyState, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { headerSearchBox, renderApp, screen, settle } from "./render";
 
 const afterThis: (() => void)[] = [];
@@ -490,30 +490,6 @@ describe("the header search (Discord's)", () => {
     expect(screen().queryByRole("complementary", { name: "Thread" })).toBeNull();
     expect(results()).toBeNull();
     expect(row("m-1").classList.contains("ac-msg--focus")).toBe(true);
-  });
-
-  test("a DM's hit: there with the results closed, the words kept; Enter brings them back, the × closes them", async () => {
-    const state = seeded();
-    const dm = seedDm(state, { type: "agent", id: ADA_ID }, { body: "uma zebra na DM" });
-    const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
-    await settle(6);
-    box();
-    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Remover em: #eng" })));
-    await typeIn("zebra");
-    await enter();
-    const inDm = within(results() as HTMLElement).getByRole("region", { name: "DM com Ada" });
-    await act(async () => fireEvent.click(within(inDm).getByRole("button", { name: "Ir para a mensagem de Ada" })));
-    await settle(8);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dm/agent/${ADA_ID}`);
-    expect(row(`m-${dm}`).classList.contains("ac-msg--focus")).toBe(true);
-    expect(results()).toBeNull();
-    expect(box().value).toBe("zebra");
-    await enter();
-    const panel = results() as HTMLElement;
-    expect(within(panel).getByRole("region", { name: "DM com Ada" })).toBeTruthy();
-    await act(async () => fireEvent.click(within(panel).getByRole("button", { name: "Fechar" })));
-    await settle(4);
-    expect(results()).toBeNull();
   });
 
   test("moving to another channel scopes an untouched search there; words typed keep the search as it is", async () => {
