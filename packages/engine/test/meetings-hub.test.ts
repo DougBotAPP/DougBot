@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { createFakeMeetingBridge, type SpeechEngine } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { createFakeMeetingBridge, type KeyWrapper, type SpeechEngine } from "@dougbot/adapters";
+import { and, countQueries, eq, schema } from "@dougbot/db";
 import {
   aadFor,
   autoJoinDecisionFor,
@@ -804,5 +804,114 @@ describe("Meetings hub engine (PGlite)", () => {
     expect(canceled.content).toContain("Canceled");
     const missing = await byName.get("meeting_cancel")!.execute({ event_id: randomUUID() }, ctx);
     expect(missing.isError).toBe(true);
+  });
+
+  test("batched calendar sync: 200 events in constant O(1) SQL, zero redundant seals on unchanged re-sync, exact diff on partial updates", async () => {
+    f = await setup();
+    let wrapCalls = 0;
+    const countingWrapper: KeyWrapper = {
+      id: f.keyWrapper.id,
+      wrap: async (key, aad) => {
+        wrapCalls++;
+        return f.keyWrapper.wrap(key, aad);
+      },
+      unwrap: (wrapped, aad) => f.keyWrapper.unwrap(wrapped, aad),
+    };
+    const alpha = (n: number) => `${String.fromCharCode(97 + Math.floor(n / 26))}${String.fromCharCode(97 + (n % 26))}`;
+    const base = Date.now() + 2 * HOUR;
+    const events: ExternalCalendarEvent[] = Array.from({ length: 200 }, (_, i) => ({
+      id: `bulk-${i}`,
+      title: `Reunião ${i}`,
+      description: `Pauta ${i}`,
+      start: new Date(base + i * HOUR),
+      end: new Date(base + i * HOUR + HOUR / 2),
+      attendees: [{ email: `guest${i}@outside.io`, name: `Guest ${i}` }],
+      isPrivate: i % 10 === 0,
+      linkTexts: [`https://meet.google.com/abc-de${alpha(i)}-xyz`],
+    }));
+    const google = fakeGoogle(events);
+    let clock = new Date();
+    const deps = hubDeps(f, {
+      keyWrapper: countingWrapper,
+      keyWrappers: [countingWrapper],
+      calendarClients: async () => [google.client],
+      now: () => clock,
+    });
+
+    // Initial sync: all 200 events sealed in parallel and upserted in 1 batched INSERT.
+    wrapCalls = 0;
+    const first = await countQueries(() => syncUpcomingMeetings(deps, f.owner.id, f.org.id, { days: 30 }));
+    expect(first.result.errors).toEqual([]);
+    expect(first.result.synced).toContainEqual({ provider: "google_calendar", count: 200 });
+    expect(wrapCalls).toBe(200);
+    expect(first.queries).toBeLessThanOrEqual(20);
+
+    // Set an autoJoinOverride on event 0 to confirm unchanged & changed syncs both preserve hub-owned columns.
+    const [ev0Before] = await f.db
+      .select()
+      .from(schema.meetingScheduledEvents)
+      .where(
+        and(
+          eq(schema.meetingScheduledEvents.orgId, f.org.id),
+          eq(schema.meetingScheduledEvents.externalEventId, "bulk-0"),
+        ),
+      );
+    if (!ev0Before) throw new Error("missing bulk-0");
+    await setScheduledEventAutoJoin(deps, f.owner.id, f.org.id, ev0Before.id, "always");
+
+    // Unchanged re-sync: 1 batched synced_at UPDATE and ZERO sealSecret calls.
+    clock = new Date(clock.getTime() + 60_000);
+    wrapCalls = 0;
+    const second = await countQueries(() => syncUpcomingMeetings(deps, f.owner.id, f.org.id, { days: 30 }));
+    expect(wrapCalls).toBe(0);
+    expect(second.queries).toBeLessThanOrEqual(20);
+    const [ev0Synced] = await f.db
+      .select()
+      .from(schema.meetingScheduledEvents)
+      .where(eq(schema.meetingScheduledEvents.id, ev0Before.id));
+    expect(ev0Synced?.syncedAt.getTime()).toBe(clock.getTime());
+    expect(ev0Synced?.autoJoinOverride).toBe("always");
+
+    // Partial update: modify title on ev-0 (same URL -> 0 new seals), change URL on ev-1 (1 seal), add ev-200 (1 seal), drop ev-199.
+    const firstEv = events[0];
+    const secondEv = events[1];
+    if (!firstEv || !secondEv) throw new Error("missing fixture events");
+    events[0] = { ...firstEv, title: "Reunião 0 (atualizada)" };
+    events[1] = { ...secondEv, linkTexts: ["https://meet.google.com/zzz-yyyy-xxx"] };
+    events.pop(); // remove bulk-199
+    events.push({
+      id: "bulk-200",
+      title: "Nova reunião",
+      description: "",
+      start: new Date(base + 201 * HOUR),
+      end: new Date(base + 201 * HOUR + HOUR / 2),
+      attendees: [],
+      isPrivate: false,
+      linkTexts: [TEAMS_SECRET],
+    });
+    clock = new Date(clock.getTime() + 60_000);
+    wrapCalls = 0;
+    const third = await countQueries(() => syncUpcomingMeetings(deps, f.owner.id, f.org.id, { days: 30 }));
+    expect(third.result.synced).toContainEqual({ provider: "google_calendar", count: 200 });
+    // Only bulk-1 (URL changed) and bulk-200 (new) needed sealing; bulk-0 reused existing ciphertext!
+    expect(wrapCalls).toBe(2);
+    expect(third.queries).toBeLessThanOrEqual(22);
+
+    const stored = await f.db
+      .select()
+      .from(schema.meetingScheduledEvents)
+      .where(
+        and(
+          eq(schema.meetingScheduledEvents.orgId, f.org.id),
+          eq(schema.meetingScheduledEvents.provider, "google_calendar"),
+        ),
+      );
+    expect(stored).toHaveLength(200);
+    const byExt = new Map(stored.map((r) => [r.externalEventId, r]));
+    expect(byExt.get("bulk-0")?.title).toBe("Reunião 0 (atualizada)");
+    expect(byExt.get("bulk-0")?.autoJoinOverride).toBe("always");
+    expect(byExt.get("bulk-1")?.meetingUrlLabel).toBe("meet.google.com/zzz-yyyy-xxx");
+    expect(byExt.get("bulk-199")).toBeUndefined();
+    expect(byExt.get("bulk-200")?.platform).toBe("microsoft_teams");
   });
 });

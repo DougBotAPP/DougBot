@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { SEARCH_NORMAL_ACCENTED, SEARCH_NORMAL_PLAIN } from "../search-normalization";
 import { agents } from "./agents";
 import { users } from "./auth";
 import { organizations } from "./tenancy";
@@ -141,7 +142,17 @@ export const meetingSegments = pgTable(
     sttProvider: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex().on(t.sessionId, t.seq), index().on(t.orgId, t.sessionId)],
+  (t) => [
+    uniqueIndex().on(t.sessionId, t.seq),
+    index().on(t.orgId, t.sessionId),
+    index("meeting_segments_text_fts_idx")
+      .using(
+        "gin",
+        sql`to_tsvector('simple', translate(lower(${t.text} || ' ' || ${t.speakerName}), '${sql.raw(SEARCH_NORMAL_ACCENTED)}', '${sql.raw(SEARCH_NORMAL_PLAIN)}'))`,
+      )
+      .with({ fastupdate: "off" })
+      .where(sql`${t.kind} = 'speech'`),
+  ],
 );
 
 export const meetingUsage = pgTable(

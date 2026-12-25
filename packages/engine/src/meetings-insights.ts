@@ -28,7 +28,7 @@ import {
 } from "./meetings";
 import { getMembership } from "./organizations";
 import { userVisibleChannels } from "./search";
-import { normalOf, normalSql } from "./search-normalization";
+import { normalLiteralSql, normalOf, normalSql } from "./search-normalization";
 import { untrustedBlock } from "./untrusted";
 
 /**
@@ -1046,6 +1046,16 @@ export async function searchMeetingHistory(
     sql`, `,
   );
   const anyOf = (column: ReturnType<typeof sql>) => sql`${normalSql(column)} like any(array[${patterns}]::text[])`;
+  // `meetingSearchTerms` emits `[a-z0-9]{3,}` word stems; prefix tsquery hits `meeting_segments_text_fts_idx`
+  // (partial GIN over `to_tsvector('simple', translate(lower(text || ' ' || speaker_name), ...))`).
+  // Fall back to `LIKE ANY` if a term ever contains characters outside valid `simple` tsquery lexemes.
+  const ftsTerms = terms.filter((term) => /^[a-z0-9]+$/.test(term));
+  const segmentTermCond =
+    terms.length === 0
+      ? sql`true`
+      : ftsTerms.length === terms.length
+        ? sql`to_tsvector('simple', ${normalLiteralSql(sql`${s.text} || ' ' || ${s.speakerName}`)}) @@ to_tsquery('simple', ${ftsTerms.map((term) => `${term}:*`).join(" | ")})`
+        : sql`(${anyOf(sql`${s.text}`)} or ${anyOf(sql`${s.speakerName}`)})`;
   const speakerCond = speaker
     ? sql`${normalSql(sql`${s.speakerName}`)} like ${`%${speaker.replace(/[\\%_]/g, "\\$&")}%`}`
     : sql`true`;
@@ -1071,15 +1081,7 @@ export async function searchMeetingHistory(
     })
     .from(s)
     .innerJoin(t, and(eq(t.id, s.sessionId), eq(t.orgId, s.orgId)))
-    .where(
-      and(
-        ...sessionWhere,
-        eq(s.orgId, orgId),
-        eq(s.kind, "speech"),
-        speakerCond,
-        terms.length ? sql`(${anyOf(sql`${s.text}`)} or ${anyOf(sql`${s.speakerName}`)})` : sql`true`,
-      ),
-    )
+    .where(and(...sessionWhere, eq(s.orgId, orgId), eq(s.kind, "speech"), speakerCond, segmentTermCond))
     .orderBy(desc(t.createdAt), s.seq)
     .limit(1500);
 

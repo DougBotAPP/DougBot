@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { and, countQueries, eq, schema } from "@dougbot/db";
+import { and, countQueries, eq, schema, sql } from "@dougbot/db";
 import {
   askMeetingsHistory,
   createChannel,
@@ -871,4 +871,77 @@ describe("meeting evidence across transcript and summary boundaries", () => {
       }
     });
   }
+
+  test("searchMeetingHistory uses meeting_segments_text_fts_idx (Bitmap Index Scan) over speech segments and matches speaker names", async () => {
+    f = await setup();
+    await f.db.execute(sql`
+      INSERT INTO meeting_sessions (
+        id, org_id, agent_id, channel_id, platform, url_hash, url_ciphertext, url_wrapped_data_key, url_kek_id,
+        url_label, title, status, session_code, duration_seconds, started_at, ended_at, finalized_at, created_at
+      )
+      SELECT
+        gen_random_uuid(), ${f.org.id}::uuid, ${f.agent.id}::uuid, ${f.general.id}::uuid, 'google_meet',
+        'h-' || g, 'c', 'k', 'kek', 'meet.google.com/a-b-c', 'Reunião ' || g, 'ended', 'code', 1800,
+        now() - (g || ' hours')::interval, now() - (g || ' hours')::interval, now() - (g || ' hours')::interval,
+        now() - (g || ' hours')::interval
+      FROM generate_series(1, 40) g
+    `);
+    await f.db.execute(sql`
+      INSERT INTO meeting_segments (id, org_id, session_id, seq, kind, speaker_name, text, start_ms, end_ms)
+      SELECT
+        gen_random_uuid(), s.org_id, s.id, g,
+        CASE WHEN g = 1 THEN 'system' ELSE 'speech' END,
+        CASE WHEN g = 25 AND s.title = 'Reunião 5' THEN 'Valéria' ELSE 'Ana' END,
+        CASE
+          WHEN g = 42 AND s.title = 'Reunião 10' THEN 'Aprovamos o orçamento exclusivo de expansão.'
+          WHEN g = 1 THEN 'orçamento no evento de sistema não é fala'
+          ELSE 'Acompanhamento de rotina numero ' || g || ' sobre tarefas operacionais.'
+        END,
+        g * 1000, g * 1000 + 900
+      FROM meeting_sessions s
+      CROSS JOIN generate_series(1, 50) g
+    `);
+    await f.db.execute(sql`ANALYZE meeting_sessions`);
+    await f.db.execute(sql`ANALYZE meeting_segments`);
+
+    // Capture the exact segment SQL issued by searchMeetingHistory and verify EXPLAIN uses the partial GIN index.
+    const rawClient = (
+      f.db as unknown as {
+        session: {
+          client: {
+            query: (q: string, p?: unknown[], ...rest: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+          };
+        };
+      }
+    ).session.client;
+    const origQuery = rawClient.query.bind(rawClient);
+    let segSql = "";
+    let segParams: unknown[] = [];
+    rawClient.query = async (q: string, p?: unknown[], ...rest: unknown[]) => {
+      if (q.includes("to_tsvector")) {
+        segSql = q;
+        segParams = p ?? [];
+      }
+      return origQuery(q, p, ...rest);
+    };
+    let hits: Awaited<ReturnType<typeof searchMeetingHistory>>;
+    try {
+      hits = await searchMeetingHistory(deps(f), f.owner.id, f.org.id, { query: "orçamento exclusivo" });
+    } finally {
+      rawClient.query = origQuery;
+    }
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.seq).toBe(42);
+    expect(segSql).toContain("to_tsvector");
+
+    const explain = await rawClient.query(`EXPLAIN (ANALYZE, BUFFERS) ${segSql}`, segParams);
+    const plan = explain.rows.map((r) => String(r["QUERY PLAN"])).join("\n");
+    expect(plan).toContain("meeting_segments_text_fts_idx");
+    expect(plan).not.toContain("Seq Scan on meeting_segments");
+
+    // Searching by speaker name alone (with accent folding) also hits the GIN index.
+    const bySpeakerWord = await searchMeetingHistory(deps(f), f.owner.id, f.org.id, { query: "valeria" });
+    expect(bySpeakerWord).toHaveLength(1);
+    expect(bySpeakerWord[0]?.speakerName).toBe("Valéria");
+  });
 });

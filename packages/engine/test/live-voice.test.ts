@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { userTopic } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, countQueries, eq, schema } from "@dougbot/db";
 import { LIVE_VOICE_MODEL, LIVE_VOICE_NANO_USD_PER_SECOND, liveVoiceFor } from "@dougbot/providers/live-voice";
 import {
   activeCallsForAgent,
@@ -1037,5 +1037,78 @@ describe("person-to-person DM calls and inviting agents mid-call", () => {
     await endLiveSession(d, f.owner.id, f.org.id, oneToOne.id);
     expect(await activeCallsForAgent(d, f.org.id, f.agent.id, agentDm.id)).toEqual([]);
     await endLiveRoom(d, f.owner.id, f.org.id, room.id);
+  });
+
+  test("ping, signaling and floor ops avoid full-lines scans on large rooms and keep exact host election & error parity", async () => {
+    f = await setup();
+    const fake = openai();
+    let clock = new Date("2026-12-25T12:00:00.000Z");
+    const d = deps(fake.fetch, { now: () => clock });
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const caio = await addMember(f.db, f.org.id, "member", "Caio");
+    await f.db.insert(schema.channelMembers).values([
+      { orgId: f.org.id, channelId: f.general.id, userId: bia.id },
+      { orgId: f.org.id, channelId: f.general.id, userId: caio.id },
+    ]);
+    const biaEvents: Record<string, unknown>[] = [];
+    f.pubsub.subscribe(userTopic(f.org.id, bia.id), (e) => biaEvents.push(e as Record<string, unknown>));
+
+    const room = await joinLiveRoom(d, f.owner.id, f.org.id, f.general.id, { agentIds: [] });
+    await joinLiveRoom(d, bia.id, f.org.id, f.general.id, { agentIds: [], phone: true });
+
+    // Seed 2,500 transcript lines (~500 KB JSONB) to verify tail-only projection and non-lines metadata reads.
+    const lines = Array.from({ length: 2500 }, (_, i) => ({
+      at: "2026-12-25T12:00:00.000Z",
+      who: { type: "person" as const, id: f.owner.id },
+      text: `line-${i}`,
+    }));
+    await f.db.update(schema.liveVoiceRooms).set({ lines }).where(eq(schema.liveVoiceRooms.id, room.id));
+
+    // Steady-state ping runs in a single atomic SQL round-trip and returns only the last 30 lines.
+    const pinged = await countQueries(() => pingLiveRoom(d, bia.id, f.org.id, room.id));
+    expect(pinged.queries).toBe(1);
+    expect(pinged.result.lines).toHaveLength(30);
+    expect(pinged.result.lines[0]?.text).toBe("line-2470");
+    expect(pinged.result.lines.at(-1)?.text).toBe("line-2499");
+    expect(pinged.result.hostUserId).toBe(f.owner.id);
+
+    // Non-participant and left-participant pings are rejected with live_room.not_in without mutating people.
+    await expect(pingLiveRoom(d, caio.id, f.org.id, room.id)).rejects.toMatchObject({ code: "live_room.not_in" });
+
+    // Signaling and floor ops run in 1 SQL query without selecting the `lines` column.
+    const queriesSeen: string[] = [];
+    const rawClient = (
+      f.db as unknown as { session: { client: { query: (q: string, ...a: unknown[]) => Promise<unknown> } } }
+    ).session.client;
+    const origQuery = rawClient.query.bind(rawClient);
+    rawClient.query = async (q: string, ...a: unknown[]) => {
+      queriesSeen.push(q);
+      return origQuery(q, ...a);
+    };
+    try {
+      const sig = await countQueries(() =>
+        relayLiveSignal(d, f.owner.id, f.org.id, room.id, bia.id, { kind: "ice", candidate: { candidate: "c" } }),
+      );
+      const flr = await countQueries(() => setLiveFloor(d, bia.id, f.org.id, room.id, null, "manual"));
+      expect(sig.queries).toBe(1);
+      expect(flr.queries).toBe(1);
+    } finally {
+      rawClient.query = origQuery;
+    }
+    expect(queriesSeen.every((q) => !q.includes('"lines"'))).toBe(true);
+
+    // When the desktop host goes stale (> PERSON_GONE_MS), Bia's single-query ping elects Bia as host and announces.
+    biaEvents.length = 0;
+    clock = new Date("2026-12-25T12:02:00.000Z");
+    const takeover = await pingLiveRoom(d, bia.id, f.org.id, room.id);
+    expect(takeover.hostUserId).toBe(bia.id);
+    expect(takeover.people.map((p) => p.userId)).toEqual([bia.id]);
+    expect(
+      biaEvents.some((e) => e.type === "live.room" && (e.room as { hostUserId: string }).hostUserId === bia.id),
+    ).toBe(true);
+
+    // After leaving, further pings fail with live_room.ended (last participant ends the room).
+    await leaveLiveRoom(d, bia.id, f.org.id, room.id);
+    await expect(pingLiveRoom(d, bia.id, f.org.id, room.id)).rejects.toMatchObject({ code: "live_room.ended" });
   });
 });

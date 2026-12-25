@@ -48,4 +48,5 @@ export {
   type PortalPolicy,
   type StoredContextBrain,
 } from "./schema";
+export * from "./search-normalization";
 export * from "./trace";
