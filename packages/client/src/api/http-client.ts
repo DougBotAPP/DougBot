@@ -275,7 +275,12 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     agents: lazyNamespace(loadFeatures, "agents", {
       list: async (orgId) => (await request<{ agents: Agent[] }>(`${org(orgId)}/agents`)).agents,
       former: async (orgId) => (await request<{ agents: FormerAgent[] }>(`${org(orgId)}/former-agents`)).agents,
-      statuses: async (orgId) => (await request<{ agents: AgentStatus[] }>(`${org(orgId)}/agent-status`)).agents,
+      statuses: async (orgId, agentIds) =>
+        (
+          await request<{ agents: AgentStatus[] }>(
+            `${org(orgId)}/agent-status${agentIds?.length ? `?agentIds=${agentIds.map(enc).join(",")}` : ""}`,
+          )
+        ).agents,
       models: () => request<{ models: Model[]; defaultModel: string }>("/api/app/models"),
       refreshModels: () => request<{ models: Model[]; defaultModel: string }>("/api/app/models/refresh", { json: {} }),
       aiStatus: (orgId) => request<AiStatus>(`${org(orgId)}/ai-status`),

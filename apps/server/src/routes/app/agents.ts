@@ -197,6 +197,12 @@ import {
 
 const tags = ["Agents"];
 
+/** `GET …/agent-status?agentIds=`: the valid ids asked for, at most 50; none (or none valid) reads every agent. */
+function agentIdsOf(raw: string | undefined): string[] | undefined {
+  const ids = [...new Set((raw ?? "").split(","))].filter((id) => z.uuid().safeParse(id).success).slice(0, 50);
+  return ids.length > 0 ? ids : undefined;
+}
+
 /** How long a "try again" waits for the Doug team before the answer goes out saying it is still away. */
 const DOUG_RETRY_WAIT_MS = 4000;
 
@@ -993,8 +999,16 @@ export function agentRoutes(deps: AppDeps) {
     {
       summary: "Each agent's presence (online, busy, away, out of office, offline) and what it says it is doing",
       description:
-        "From its work (ADR 0084): `busy` on a routine, a task, a run going for over 2 minutes or one rated heavy, or when it said so; `online` while answering, waiting on an answer or active in the last 30 minutes (one never active, in the 30 minutes since it was made; the right hand always); `away` after that; `out` (out of office, §12) while its plan is at its limit or its monthly budget is spent, with an `out_of_plan`/`out_of_budget` line whose `until` says when it is back, and the router leaves it out of messages nobody mentioned it in; `offline` when held. An agent with no AI is drawn offline by the apps (`ai-status`). `status`: its own words (`set_status`), a line picked for its run (`kind` + `subject`), or what its run waits on; gone when the run ends unless it set `until`. Refreshed on `agent.status` events and every 30 seconds while open.",
-      request: { params: OrgParams },
+        "From its work (ADR 0084): `busy` on a routine, a task, a run going for over 2 minutes or one rated heavy, or when it said so; `online` while answering, waiting on an answer or active in the last 30 minutes (one never active, in the 30 minutes since it was made; the right hand always); `away` after that; `out` (out of office, §12) while its plan is at its limit or its monthly budget is spent, with an `out_of_plan`/`out_of_budget` line whose `until` says when it is back, and the router leaves it out of messages nobody mentioned it in; `offline` when held. An agent with no AI is drawn offline by the apps (`ai-status`). `status`: its own words (`set_status`), a line picked for its run (`kind` + `subject`), or what its run waits on; gone when the run ends unless it set `until`. Refreshed on `agent.status` events and every 30 seconds while open. `agentIds` (comma-separated): only those agents' rows, what an app reads on an `agent.status` event (docs/adr/doug-0238-channel-activity-delta.md).",
+      request: {
+        params: OrgParams,
+        query: z.object({
+          agentIds: z
+            .string()
+            .optional()
+            .openapi({ description: "Up to 50 agent ids, comma-separated: only their rows." }),
+        }),
+      },
       responses: {
         200: json(
           z.object({
@@ -1101,7 +1115,8 @@ export function agentRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json({ agents: await agentStatuses(db, c.get("user").id, orgId) }, 200);
+      const ids = agentIdsOf(c.req.valid("query").agentIds);
+      return c.json({ agents: await agentStatuses(db, c.get("user").id, orgId, new Date(), ids) }, 200);
     },
   );
 

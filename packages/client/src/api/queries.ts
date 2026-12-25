@@ -22,6 +22,7 @@ import { moveInGroups } from "../lib/agent-groups";
 import { type LevelsBefore, levelsBefore, undoNeedsReason } from "../lib/approvals-level";
 import { artifactRefs } from "../lib/artifacts";
 import { newerBlockState, stateChanges, stateForPage } from "../lib/blocks";
+import { activityDeltaOf, CHANNELS_PATCHED_FOR_MS, channelsWithActivity } from "../lib/channel-activity";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { ChoiceAnswer } from "../lib/choices";
 import { CONSULT_CONVERSATION_POLL_MS, CONSULT_GROUP_POLL_MS, exchangeIds } from "../lib/consult-group";
@@ -6079,6 +6080,28 @@ const fileNoticeOf = (event: { type: string }) => {
 };
 
 /**
+ * A new top-level message written into my channel list from its event (docs/adr/doug-0238-channel-activity-delta.md):
+ * one message in a channel of 200 people was 200 reads of everyone's whole list. False: the list reads as before (no
+ * delta, an older server; a read on its way, which may predate the message; a list due to read again; the channel open
+ * on a screen here, whose own reads decide what is unread; anything `channelsWithActivity` can't tell).
+ */
+function patchChannels(qc: QueryClient, orgId: string, channelId: string, raw: unknown): boolean {
+  const delta = activityDeltaOf(raw);
+  if (!delta) return false;
+  const key = keys.channels(orgId);
+  const state = qc.getQueryState<Channel[]>(key);
+  const list = state?.data;
+  if (!state || !list || state.fetchStatus !== "idle" || state.isInvalidated) return false;
+  if (Date.now() - state.dataUpdatedAt > CHANNELS_PATCHED_FOR_MS) return false;
+  if (openScreens.get(qc)?.has(`${orgId}:${channelId}`)) return false;
+  const next = channelsWithActivity(list, channelId, delta);
+  if (next === null) return false;
+  // Kept as old as its last read: it still reads again `CHANNELS_PATCHED_FOR_MS` after that.
+  if (next !== "same") qc.setQueryData<Channel[]>(key, next, { updatedAt: state.dataUpdatedAt });
+  return true;
+}
+
+/**
  * My own topic's unread marks, on the web and the phone: a message in a conversation I'm in has its list read again
  * (the DMs or the channels; a thread's reply, which the server sends only to its followers, the threads too), once
  * per burst; a read or a mute from any of my devices shows at once.
@@ -6094,7 +6117,8 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
       // Said in a tab: its name is its first message, and the latest one is where another window opens.
       if (!qc.getQueryData<DirectMessage[]>(keys.dms(orgId))?.some((d) => d.channelId === e.channelId))
         readOncePerBurst(`${orgId}:dm-tabs`, () => void qc.invalidateQueries({ queryKey: keys.dmTabs(orgId) }));
-    } else readOncePerBurst(`${orgId}:channels`, () => void qc.invalidateQueries({ queryKey: keys.channels(orgId) }));
+    } else if (e.threadId || !patchChannels(qc, orgId, e.channelId, e.message))
+      readOncePerBurst(`${orgId}:channels`, () => void qc.invalidateQueries({ queryKey: keys.channels(orgId) }));
     if (e.threadId) {
       const store = threadActivityOf(qc);
       const key = `${orgId}:${e.channelId}`;

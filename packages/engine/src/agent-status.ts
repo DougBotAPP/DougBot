@@ -133,10 +133,12 @@ export async function agentStatuses(
   actorId: string,
   orgId: string,
   now = new Date(),
+  /** Only these agents' (an `agent.status` event names one: the apps read its row, not the team's). */
+  ids?: string[],
 ): Promise<(AgentStatusView & { work: AgentWork | null })[]> {
   await requirePermission(db, actorId, orgId, "read");
   const [list, sees, work, rightHand, returns] = await Promise.all([
-    loadAgentStatuses(db, orgId, now),
+    loadAgentStatuses(db, orgId, now, ids),
     routineSeer(db, orgId, actorId),
     agentWorkFor(db, actorId, orgId, new Date(now.getTime() - AGENT_HEARTBEAT_FRESH_MS)),
     rightHandId(db, orgId),

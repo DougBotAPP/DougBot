@@ -543,6 +543,7 @@ export function budgetAlert(t: TFunction, locale: string, event: BudgetEvent, ag
 
 function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams: StreamsStore) {
   const qc = useQueryClient();
+  const api = useApi();
   const toast = useToast();
   const { t, i18n } = useTranslation();
   // Questions agents asked that are still out, as the server lists them with the active runs.
@@ -683,7 +684,7 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
       applyMachineEvent(qc, orgId, event);
       // The workspace's own computer on its way, its standing (the hold banner, the suspended screen), the groups of
       // agents (the sidebar's sections), and the lists anyone may have open (Drive, Wiki, calendar, routines, memory).
-      applyWorkspaceEvent(qc, orgId, event);
+      applyWorkspaceEvent(qc, orgId, event, api);
       // Boards and widgets (ADR 0135): only ids come; the boards on screen refetch.
       applyDashboardEvent(qc, orgId, event);
       // A recording that won't become a message: its bubble goes, and the person hears why (ADR 0100).

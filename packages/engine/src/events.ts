@@ -11,6 +11,7 @@ import type { ChoicesView, PollView } from "./blocks";
 import type { BrowserHandoffView } from "./browser/handoff";
 import { invalidateRecentMessageByChannel, markOrgResource } from "./cache";
 import type { CalendarEventView, CalendarProposalView } from "./calendar";
+import { activityDelta } from "./channel-activity";
 import type { FeedbackOfferView } from "./feedback-offers";
 import type { IssueActivityView, IssueView } from "./issues";
 import type { FileComment } from "./live/comments";
@@ -904,6 +905,8 @@ export async function publishMessageCreated(
       threadId: message.threadId,
       authorUserId,
       mentionedUserIds: message.mentionedUserIds,
+      // What it changes in the members' lists, written into them as it comes (docs/adr/doug-0238-channel-activity-delta.md).
+      message: activityDelta(message),
     });
   } catch {
     // Best effort: the lists catch up when they're read again.

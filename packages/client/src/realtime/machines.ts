@@ -1,8 +1,10 @@
 import type { InvalidateQueryFilters, QueryClient } from "@tanstack/react-query";
+import type { ApiClient } from "../api/client";
 import { invalidate, keys } from "../api/keys";
 import type {
   Agent,
   AgentComputer,
+  AgentStatus,
   ChannelEvent,
   ComputerSetup,
   ComputerTarget,
@@ -16,6 +18,7 @@ import type {
 } from "../api/types";
 import { applyCrmEvent } from "../crm/queries";
 import { applyKanbanEvent } from "../kanban/queries";
+import { withAgentRows } from "../lib/agent-status-rows";
 import { pacer } from "../lib/pace";
 import { isWorkspaceMode } from "../lib/workspace-mode";
 import { applyLocalAppsEvent } from "../local-apps/queries";
@@ -294,6 +297,42 @@ function readList(qc: QueryClient, list: string, filters: InvalidateQueryFilters
   pace(list, () => void qc.invalidateQueries(filters));
 }
 
+/** The agents whose status moved since their rows were last read, per query client and workspace. */
+const statusMoved = new WeakMap<QueryClient, Map<string, Set<string>>>();
+
+/**
+ * An agent's status moved (`agent.status`): its row alone is read and written into the team's list
+ * (docs/adr/doug-0238-channel-activity-delta.md), once per burst with every agent that moved in it. One run was two
+ * reads of every agent's row by every app in the workspace. The whole list reads as before when none is held yet, a
+ * read of it is on its way (it may predate the change), or the row's read fails.
+ */
+function readAgentStatuses(qc: QueryClient, api: ApiClient, orgId: string, agentId: string) {
+  const moved = statusMoved.get(qc) ?? new Map<string, Set<string>>();
+  statusMoved.set(qc, moved);
+  const ids = moved.get(orgId) ?? new Set<string>();
+  moved.set(orgId, ids);
+  ids.add(agentId);
+  const pace = pacers.get(qc) ?? pacer(READ_GAP_MS);
+  pacers.set(qc, pace);
+  pace(`${orgId}:agent-status`, () => {
+    const asked = new Set(moved.get(orgId) ?? []);
+    moved.delete(orgId);
+    if (asked.size === 0) return;
+    const key = keys.agentStatus(orgId);
+    const whole = () => void qc.invalidateQueries({ queryKey: key });
+    const state = qc.getQueryState<AgentStatus[]>(key);
+    if (!state?.data || state.fetchStatus !== "idle" || state.isInvalidated) return whole();
+    // Read only where something shows it, as the invalidation it replaces would: a list off screen waits.
+    if (!qc.getQueryCache().find({ queryKey: key, exact: true })?.isActive()) return whole();
+    api.agents.statuses(orgId, [...asked]).then((rows) => {
+      const now = qc.getQueryState<AgentStatus[]>(key);
+      // A read of the whole list started meanwhile answers for these rows too.
+      if (!now?.data || now.fetchStatus !== "idle") return;
+      qc.setQueryData<AgentStatus[]>(key, withAgentRows(now.data, asked, rows));
+    }, whole);
+  });
+}
+
 /** Every channel's members, roster and hover card (the members column, the channel's details): read again. */
 const refreshChannelMembers = (qc: QueryClient, orgId: string, channelId?: string) =>
   readList(qc, `${orgId}:members:${channelId ?? "all"}`, {
@@ -440,7 +479,13 @@ export function markFileDeleted(qc: QueryClient, orgId: string, channelId: strin
  * `routines.changed` and `memory.changed` (what agents learned on their own). Returns whether the event was one of
  * these.
  */
-export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { type: string }): boolean {
+export function applyWorkspaceEvent(
+  qc: QueryClient,
+  orgId: string,
+  event: { type: string },
+  /** With it, an `agent.status` reads only the agents it names (`readAgentStatuses`). */
+  api?: ApiClient,
+): boolean {
   if (event.type === "agents.changed") {
     // Under `agents`: the former ones. The DMs name each agent as the server knows it.
     readList(qc, `${orgId}:agents`, { queryKey: keys.agents(orgId) });
@@ -568,7 +613,9 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   // An agent's run started, parked, came back or ended: its face and line follow, and so does "Trabalhando agora"
   // (work handed off in two agents' DM reaches no conversation's events).
   if (event.type === "agent.status") {
-    readList(qc, `${orgId}:agent-status`, { queryKey: keys.agentStatus(orgId) });
+    const agentId = (event as { agentId?: unknown }).agentId;
+    if (api && typeof agentId === "string") readAgentStatuses(qc, api, orgId, agentId);
+    else readList(qc, `${orgId}:agent-status`, { queryKey: keys.agentStatus(orgId) });
     readList(qc, `${orgId}:working`, { queryKey: keys.working(orgId) });
     return true;
   }

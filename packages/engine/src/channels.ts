@@ -17,6 +17,7 @@ import {
 import { resolveChannelAgentAsks } from "./admin-asks";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { caches, cachesEnabled } from "./cache";
+import { CHANNEL_PREVIEW_LENGTH } from "./channel-activity";
 import {
   getChannelCached,
   getChannelMembersCached,
@@ -241,8 +242,7 @@ export async function createChannel(
 
 /** The most unread messages counted per channel (clients show "99+"). */
 export const MAX_CHANNEL_UNREAD = 100;
-/** Length of a channel's last-message preview (plain text). */
-export const CHANNEL_PREVIEW_LENGTH = 140;
+export { CHANNEL_PREVIEW_LENGTH };
 
 export interface ChannelLastMessage {
   id: string;

@@ -262,7 +262,7 @@ describe("messages moved into a thread (Tirar do canal)", () => {
 });
 
 describe("live", () => {
-  test("a new message says which channel moved (no content) for the sockets to relay", async () => {
+  test("a new message says which channel moved, and what it changes in the members' lists, for the sockets to relay", async () => {
     f = await setup();
     const events: RealtimeEvent[] = [];
     f.pubsub.subscribe(chatActivityTopic, (e) => events.push(e));
@@ -280,6 +280,20 @@ describe("live", () => {
         threadId: null,
         authorUserId: f.owner.id,
         mentionedUserIds: [],
+        // docs/adr/doug-0238-channel-activity-delta.md: only what the channel list shows, to the channel's members.
+        message: {
+          id: m.id,
+          at: m.createdAt.toISOString(),
+          unread: true,
+          last: {
+            authorType: "person",
+            authorId: f.owner.id,
+            authorName: null,
+            preview: "secret plans",
+            meta: null,
+            mediaKind: null,
+          },
+        },
       },
     ]);
   });
