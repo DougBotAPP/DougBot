@@ -75,6 +75,11 @@ function room(options: { people?: number; next?: string | null } = {}) {
 }
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** Waits for what the host's own timers bring, or gives up and lets the expectation say so. */
+const until = async (happened: () => boolean, ms = 4000) => {
+  const end = Date.now() + ms;
+  while (!happened() && Date.now() < end) await wait(25);
+};
 
 describe("the host's turns, shared by the web and the phone app", () => {
   test("the lead has the word from the start and only it hears", () => {
@@ -113,11 +118,13 @@ describe("the host's turns, shared by the web and the phone app", () => {
     const r = room();
     r.host.start([]);
     r.host.delegated(BRUNO.id, "d1");
-    await wait(800);
+    await until(() => r.calls.some((c) => c.kind === "ask"));
     expect(r.calls.find((c) => c.kind === "ask")?.input).toMatchObject({ agentId: BRUNO.id, delegationId: "d1" });
     r.host.answerArrived({ agentId: BRUNO.id, delegationId: "d1", text: "São três servidores." });
-    await wait(1600);
-    r.host.deliverAnswers();
+    await until(() => {
+      r.host.deliverAnswers();
+      return r.legs.get(BRUNO.id)?.told.includes("answer:d1:São três servidores.") === true;
+    });
     expect(r.host.holder).toBe(BRUNO.id);
     expect(r.legs.get(BRUNO.id)?.told).toContain("answer:d1:São três servidores.");
   });

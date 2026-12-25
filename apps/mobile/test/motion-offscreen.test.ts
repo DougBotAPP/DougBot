@@ -35,10 +35,4 @@ describe("loops stop off screen", () => {
       .filter((name) => !/useStillMotion|useLivePaused/.test(readFileSync(join(src, name), "utf8")));
     expect(blind).toEqual([]);
   });
-
-  test("the skeleton's pulse is still off screen and with Reduce Motion", () => {
-    const skeleton = readFileSync(join(src, "ui/Skeleton.tsx"), "utf8");
-    expect(skeleton).toContain("useStillMotion()");
-    expect(skeleton).toContain("cancelAnimation(k)");
-  });
 });

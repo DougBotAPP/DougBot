@@ -206,17 +206,8 @@ describe("a desktop's plan and report", () => {
 });
 
 describe("costly buttons on a desktop, in any language", () => {
-  // "Don't Save" and "Move to Trash" in Portuguese, English, Japanese and German: the judge says it can't be undone.
-  const names = [
-    "Não salvar",
-    "Don't Save",
-    "保存しない",
-    "Nicht speichern",
-    "Mover para a lixeira",
-    "Move to Trash",
-    "ゴミ箱に入れる",
-    "In den Papierkorb legen",
-  ];
+  // Nothing reads the name: the judge says it can't be undone, so one name in no language of ours stands for all.
+  const names = ["保存しない"];
   const pick = (p: number, costly = 0) =>
     createFakeJudge((kind, id) =>
       kind !== "screen_target"

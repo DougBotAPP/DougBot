@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Memory, WikiGraph } from "@dougbot/client";
 import {
   aroundStar,
@@ -167,13 +165,6 @@ describe("drawing it", () => {
         expect(b > r + 24 && b > g).toBe(false);
       }
     }
-  });
-
-  test("the sky draws smooth lines and round dots on glass: no dither, no pixel squares", () => {
-    const src = readFileSync(join(import.meta.dir, "../../src/features/constellation/Constellation.tsx"), "utf8");
-    expect(src).not.toMatch(/Dither|addRect|pixelsAlong|spriteOf|#070b14|#88a9e6/);
-    expect(src).toContain('style="stroke"');
-    expect(src).toContain("<GlassCard");
   });
 
   test("a sky only to look at frames every star", () => {

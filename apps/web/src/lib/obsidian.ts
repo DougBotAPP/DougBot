@@ -431,6 +431,7 @@ export async function sendVaultNotes(
   },
   onProgress?: (done: number, total: number) => void,
   stopped?: () => boolean,
+  retryMs = RETRY_MS,
 ) {
   const result: WikiImportResult & { failures: VaultFailure[]; retry: WikiImportNote[] } = {
     created: [],
@@ -448,7 +449,7 @@ export async function sendVaultNotes(
     }
     onProgress?.(done, input.notes.length);
     let error: unknown = null;
-    for (let attempt = 0; attempt <= RETRY_MS.length; attempt++) {
+    for (let attempt = 0; attempt <= retryMs.length; attempt++) {
       try {
         const got = await api.wiki.import(orgId, {
           source: { type: input.source ?? "obsidian", name: input.name },
@@ -468,7 +469,7 @@ export async function sendVaultNotes(
         const status = (e as { status?: number }).status;
         // A refusal that a new try won't change (no permission, a bad request): no point waiting.
         if (status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429) break;
-        const delay = RETRY_MS[attempt];
+        const delay = retryMs[attempt];
         if (delay !== undefined) await wait(delay);
       }
     }

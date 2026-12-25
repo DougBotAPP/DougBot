@@ -7,12 +7,48 @@ import type { GoogleDocAction, GoogleDocRequests, GoogleDocView } from "@dougbot
 import { ApiError } from "@dougbot/client";
 import { environmentManager, focusManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { SEAL_MS } from "@/components/google-doc/GoogleDocPanel";
 import { ASKING_MS } from "@/components/google-doc/GoogleDocPassage";
 import { STORAGE_KEYS } from "@/lib/storage";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
-afterEach(() => cleanup());
+/** Globals a test replaced, put back after it. */
+const restores: (() => void)[] = [];
+afterEach(() => {
+  cleanup();
+  for (const put of restores.splice(0).reverse()) put();
+});
+
+/**
+ * The page's timers of exactly this length, held until the test runs them: no real waiting, and a timer of another
+ * length never stands in. The rest run as they are.
+ */
+function holdTimers(kind: "Timeout" | "Interval", length: number) {
+  const held = new Map<unknown, () => void>();
+  const real = { set: globalThis[`set${kind}`], clear: globalThis[`clear${kind}`] };
+  const fake = {
+    set: (run: () => void, ms?: number) => {
+      if (ms !== length) return real.set(run, ms);
+      const id = {};
+      held.set(id, run);
+      return id;
+    },
+    clear: (id: Parameters<typeof clearTimeout>[0]) => {
+      if (!held.delete(id)) real.clear(id);
+    },
+  };
+  Object.assign(globalThis, { [`set${kind}`]: fake.set, [`clear${kind}`]: fake.clear });
+  restores.push(() => Object.assign(globalThis, { [`set${kind}`]: real.set, [`clear${kind}`]: real.clear }));
+  return () =>
+    act(async () => {
+      for (const [id, run] of [...held]) {
+        // A timeout runs once; an interval stays for its next turn.
+        if (kind === "Timeout") held.delete(id);
+        run();
+      }
+    });
+}
 
 const click = async (el: Element) => {
   await act(async () => fireEvent.click(el));
@@ -220,6 +256,8 @@ describe("a Docs link in a message", () => {
     // The query library was loaded before the tests' window: it would take this for a server and never ask again.
     const server = environmentManager.isServer();
     environmentManager.setIsServer(() => false);
+    // A document that just changed is asked again every 4 s.
+    const nextReading = holdTimers("Interval", 4_000);
     const { calls, set } = await openLinked(true);
     // Nothing is read until the person opens it.
     expect(calls).toEqual([]);
@@ -247,7 +285,7 @@ describe("a Docs link in a message", () => {
       return (this.matches("[data-mark]") ? { top: 900, bottom: 920 } : { top: 0, bottom: 500 }) as DOMRect;
     };
     const turn = async () => {
-      await act(async () => new Promise((done) => setTimeout(done, 4200)));
+      await nextReading();
       await settle(4);
     };
     try {
@@ -278,7 +316,7 @@ describe("a Docs link in a message", () => {
       HTMLElement.prototype.scrollIntoView = into;
       HTMLElement.prototype.getBoundingClientRect = rect;
     }
-  }, 20_000);
+  });
 
   test("on a phone it stays only a link for who has no Google Docs account to read with", async () => {
     const phone = spyOn(window, "matchMedia").mockImplementation(
@@ -379,13 +417,14 @@ describe("Google's own editor beside the conversation, in a browser on a compute
 
   test("the news that it went through goes by itself; its undo stays", async () => {
     const { card } = await openDocCard("approved");
+    const sealTime = holdTimers("Timeout", SEAL_MS);
     await click(within(card).getByRole("button", { name: "Ver no documento" }));
     const panel = screen().getByRole("complementary", { name: "Documento: Proposta Acme" });
     expect(panel.querySelector(".gdoc-seal")?.getAttribute("data-state")).toBe("applied");
-    await act(async () => new Promise((done) => setTimeout(done, 8200)));
+    await sealTime();
     expect(panel.querySelector(".gdoc-seal")).toBeNull();
     expect(within(panel).getByRole("button", { name: "Desfazer" })).toBeTruthy();
-  }, 20_000);
+  });
 
   test("a spreadsheet opens with no Google Docs account connected here, as the account the person picked", async () => {
     const sheet = "https://docs.google.com/spreadsheets/d/1PlanilhaAbcdef/edit?gid=7#gid=7";

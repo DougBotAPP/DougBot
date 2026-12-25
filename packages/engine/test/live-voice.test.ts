@@ -693,8 +693,10 @@ describe("a call with one agent (single-agent voice call)", () => {
       .returning();
     if (!run) throw new Error("no run");
     await says("Deixa comigo.", { ack: { runId: run.id } });
-    const answer = agentAnswer(d, brain, ask.id, since, () => {});
-    await new Promise((done) => setTimeout(done, 4000));
+    // Shorter windows than a call's own; the gap before the answer stays well past the quiet one.
+    const pace = { quietMs: 600, silentMs: 500 };
+    const answer = agentAnswer(d, brain, ask.id, since, () => {}, pace);
+    await new Promise((done) => setTimeout(done, 1500));
     await says("São **12** tarefas.");
     await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, run.id));
     const posted = Date.now();
@@ -703,7 +705,7 @@ describe("a call with one agent (single-agent voice call)", () => {
     // A run that ended with nothing to say doesn't keep the voice waiting.
     await f.db.delete(schema.messages).where(eq(schema.messages.authorAgentId, f.agent.id));
     const silent = Date.now();
-    expect(await agentAnswer(d, brain, ask.id, since, () => {})).toBeNull();
+    expect(await agentAnswer(d, brain, ask.id, since, () => {}, pace)).toBeNull();
     expect(Date.now() - silent).toBeLessThan(5000);
   }, 20_000);
 

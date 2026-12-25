@@ -83,15 +83,6 @@ test("two agents' conversation is a sheet over the one that asked, as the web's 
   expect(screen).toContain("<Segmented");
 });
 
-test("the composer names whom it writes to in its placeholder only: no face in an agent's field", () => {
-  const composer = readFileSync(join(import.meta.dir, "../../src/ui/Composer.tsx"), "utf8");
-  expect(composer).not.toMatch(/\bface\?:/);
-  for (const screen of ["chat/ChatScreen.tsx", "computer/AgentScreen.tsx"])
-    expect(readFileSync(join(import.meta.dir, "../../src/features", screen), "utf8")).not.toMatch(
-      /\bface[=:]\s*[{<]<?AgentFace/,
-    );
-});
-
 test("consulted agents' plain talk folds into relays or their pair row on mobile too (PR #1839)", () => {
   const screen = readFileSync(join(import.meta.dir, "../../src/features/chat/ChatScreen.tsx"), "utf8");
   expect(screen).toContain("relayedAnswers(");

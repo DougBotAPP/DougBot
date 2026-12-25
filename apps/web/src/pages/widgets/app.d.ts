@@ -17,5 +17,6 @@ export function mountWidgets(
     locale: string;
     logo: string;
     onView: (view: WidgetsView) => void;
+    retryBaseMs?: number;
   },
 ): WidgetsController;

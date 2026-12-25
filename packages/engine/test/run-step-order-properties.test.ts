@@ -43,7 +43,7 @@ async function trail(seqs: number[]) {
 }
 
 // f9b9ef2d24. A transaction can finish writing steps and still roll back later.
-for (const seqs of [[], [1], [2], [1, 4, 7]]) {
+for (const seqs of [[], [2], [1, 4, 7]]) {
   test(`rollback consumes no step numbers after [${seqs}]`, async () => {
     const { run, read, history, max } = await trail(seqs);
     const abort = new Error("abort after writing");

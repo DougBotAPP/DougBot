@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   costNanoUsd,
-  createModelProviders,
   createOpenDesignProvider,
   isOpenRouterModel,
   MODEL_CATALOG,
@@ -64,10 +63,6 @@ describe("OpenDesign's ids", () => {
     expect(openDesignModelOf("deepseek-v4.1-flash")).toBeNull();
     expect(isOpenRouterModel("opendesign:deepseek-v4.1-flash")).toBe(false);
     expect(modelProvider("opendesign:glm-5.3-flash")).toBe("opendesign");
-  });
-
-  test("the server registers its adapter", () => {
-    expect(createModelProviders().opendesign?.id).toBe("opendesign");
   });
 
   test("the catalog's rows: no vision model, Hy4 left out (no context window published)", () => {

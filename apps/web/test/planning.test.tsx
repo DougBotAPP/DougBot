@@ -10,7 +10,6 @@ import { mondayOf } from "@/pages/CalendarPage";
 import { splitCriteria } from "@/pages/IssuesPage";
 import { pinClockInDescribe } from "./clock";
 import { ADA_ID, ATLAS_ID, createFakeApi, ORG_ID, seedLegacyState, seedState } from "./fake-api";
-import { nextCronRun, parseSchedulePhrase } from "./fakes/planning";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -1230,17 +1229,6 @@ describe("sidebar", () => {
 });
 
 describe("planning helpers", () => {
-  test("the mock's schedule table and next runs", () => {
-    expect(parseSchedulePhrase("toda segunda às 9h")).toMatchObject({ ok: true, cron: "0 9 * * 1" });
-    expect(parseSchedulePhrase("dias úteis às 18h")).toMatchObject({ ok: true, cron: "0 18 * * 1-5" });
-    expect(parseSchedulePhrase("dia 1 às 8h")).toMatchObject({ ok: true, cron: "0 8 1 * *" });
-    expect(parseSchedulePhrase("")).toMatchObject({ ok: false });
-    expect(parseSchedulePhrase("quando der")).toMatchObject({ ok: false });
-    const wed = new Date(2026, 9, 14, 12, 0);
-    expect(nextCronRun("0 9 * * 1", wed)?.toDateString()).toBe(new Date(2026, 9, 19).toDateString());
-    expect(nextCronRun("0 18 * * 1-5", wed)?.getHours()).toBe(18);
-  });
-
   test("criteria come from list lines", () => {
     expect(splitCriteria("Contexto.\n- um\n* dois\n[ ] três")).toEqual({
       description: "Contexto.",

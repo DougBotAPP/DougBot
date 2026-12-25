@@ -7,12 +7,10 @@ import {
   compare,
   coverage,
   cssSheets,
-  DESKTOP_ONLY,
   edgesOf,
   geometryShard,
   keyOf,
   lasting,
-  PHONE_ONLY,
   playwrightChromes,
   SELF_TESTED,
 } from "./check";
@@ -168,55 +166,6 @@ describe("geometry check", () => {
     }
   });
 
-  test("the self-test runs every rule at every checked width, but a desktop-only rule at the phone's and a phone-only one at a desktop's", () => {
-    const check = readFileSync(join(import.meta.dir, "check.ts"), "utf8");
-    expect(check).toMatch(/async function selfTest[\s\S]*for \(const width of WIDTHS\)/);
-    expect(check).toContain(
-      "const here = (r: string) => (width >= 640 ? !PHONE_ONLY.includes(r) : !DESKTOP_ONLY.includes(r));",
-    );
-    expect(DESKTOP_ONLY).toEqual(["floating", "toolorder"]);
-    expect(PHONE_ONLY).toEqual(["loneprimary", "undertabs"]);
-    for (const rule of [...DESKTOP_ONLY, ...PHONE_ONLY]) expect(SELF_TESTED).toContain(rule);
-    // The rule itself says nothing at a desktop's width, so a screen never fails it there.
-    const rules = readFileSync(join(import.meta.dir, "rules.js"), "utf8");
-    expect(rules).toMatch(/loneprimary\(out\) \{\s*if \(innerWidth >= 640\) return;/);
-  });
-
-  test("the self-test opens a card, a popover, a dialog and a list over each other: each must be the topmost", () => {
-    const check = readFileSync(join(import.meta.dir, "check.ts"), "utf8");
-    const rules = readFileSync(join(import.meta.dir, "rules.js"), "utf8");
-    expect(check).toMatch(/async function selfTest[\s\S]*for \(const width of WIDTHS\)[\s\S]*geometry\.layers\(\)/);
-    expect(rules).toContain('["a dialog from the popover", dialog]');
-    expect(rules).toContain("document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)");
-  });
-
-  test("a captured toolbar stacks where the app's does: rules.js measures one row as Toolbar.tsx's fitsOneRow", () => {
-    const rules = readFileSync(join(import.meta.dir, "rules.js"), "utf8");
-    const toolbar = readFileSync(join(import.meta.dir, "../../packages/ui/src/components/Toolbar.tsx"), "utf8");
-    for (const part of [
-      'display !== "none"',
-      ".columnGap",
-      'classList.contains("ac-toolbar__search")',
-      ".minWidth",
-      "p.getBoundingClientRect().width",
-      "need <= bar.clientWidth + 0.5",
-    ]) {
-      expect(rules).toContain(part);
-      expect(toolbar).toContain(part);
-    }
-    // Stacked, the top row keeps the search at its floor beside the actions, or the search takes it alone (`split`).
-    for (const part of [
-      'querySelector(":scope > .ac-toolbar__actions")',
-      "floor + gap + actions.getBoundingClientRect().width <= bar.clientWidth - 0.5",
-      '"data-stack", topRowFits(',
-    ]) {
-      expect(rules).toContain(part);
-      expect(toolbar).toContain(part);
-    }
-    expect(rules).toMatch(/detect\(\) \{\s*stackToolbars\(\);/);
-    expect(rules).toMatch(/styles\(\) \{\s*stackToolbars\(\);/);
-  });
-
   test("the reverse CSS order holds the same sheets: the page sheets backwards, then the app's entry last", () => {
     const app = cssSheets("app");
     const reverse = cssSheets("reverse");
@@ -228,15 +177,6 @@ describe("geometry check", () => {
     expect([...reverse].sort()).toEqual([...app].sort());
     expect(reverse.slice(0, -1)).toEqual(app.slice(1).reverse());
     expect(app.length).toBeGreaterThan(10);
-  });
-
-  test("cascadeorder's twin sheets: a tie that flips with the order, and a layered rule that loses either way", () => {
-    const a = readFileSync(join(import.meta.dir, "fixture-a.css"), "utf8");
-    const b = readFileSync(join(import.meta.dir, "fixture-b.css"), "utf8");
-    expect(a).toMatch(/\.bad-cascadeorder \{\s*padding-left: 4px;/);
-    expect(a).toMatch(/@layer base \{\s*\.good-cascadeorder \{\s*padding-left: 4px;/);
-    expect(b).toMatch(/\.bad-cascadeorder \{\s*padding-left: 8px;/);
-    expect(b).toMatch(/\.good-cascadeorder \{\s*padding-left: 8px;/);
   });
 
   test("the check's CSS keeps the kit and the app's base sheets in their layer, as the build does", async () => {

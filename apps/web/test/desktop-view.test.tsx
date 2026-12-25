@@ -216,10 +216,6 @@ function fullScreen() {
 }
 /** The dialog's classes. */
 const classes = () => [...(document.querySelector(".cmp-dialog")?.classList ?? [])];
-/** Past the time the full-screen bar stays once nothing asks for it (2.5 s). */
-const barTime = () => act(() => new Promise((r) => setTimeout(r, 2_600)));
-/** Past the time the pointer rests at the display's top edge before the bar comes back in control (0.5 s). */
-const edgeTime = () => act(() => new Promise((r) => setTimeout(r, 600)));
 /** The pointer moves over the page at this height. */
 const pointerAt = (clientY: number) => act(async () => void fireEvent.pointerMove(document.body, { clientY }));
 
@@ -261,6 +257,31 @@ function replaceOn(target: object, key: string, value: unknown) {
     if (own) Object.defineProperty(target, key, own);
     else delete (target as Record<string, unknown>)[key];
   });
+}
+
+/**
+ * The page's timers of exactly these lengths, held until the test lets that much time pass: no real waiting, and a
+ * timer of another length never stands in. The rest run as they are.
+ */
+function holdTimers(...lengths: number[]) {
+  const held = new Map<unknown, { ms: number; run: () => void }>();
+  const set = globalThis.setTimeout;
+  const clear = globalThis.clearTimeout;
+  replaceOn(globalThis, "setTimeout", (run: () => void, ms?: number) => {
+    if (ms === undefined || !lengths.includes(ms)) return set(run, ms);
+    const id = {};
+    held.set(id, { ms, run });
+    return id;
+  });
+  replaceOn(globalThis, "clearTimeout", (id: Parameters<typeof clear>[0]) => {
+    if (!held.delete(id)) clear(id);
+  });
+  return (ms: number) =>
+    act(async () => {
+      for (const [id, timer] of [...held].sort((a, b) => a[1].ms - b[1].ms)) {
+        if (timer.ms <= ms && held.delete(id)) timer.run();
+      }
+    });
 }
 
 /** The person's clipboard as the browser keeps it: what was written there, and whether a write is let in. */
@@ -598,13 +619,15 @@ describe("the agent's screen in the computer dialog", () => {
 
   test("too many watching: it says so and tries again; no room for another screen: Tentar de novo", async () => {
     const t = await dialog();
+    // Every wait a new try could have: at once (250 ms) and the first two of the growing ones.
+    const pass = holdTimers(250, 1_000, 2_000);
     await act(async () => t.sockets.desktops[0]?.serverClose(4429, "too_many"));
     await settle(4);
     expect(screen().getByText("Muita gente assistindo agora.")).toBeTruthy();
     expect(screen().getByText("Tentando de novo…")).toBeTruthy();
     expect(sub()).toBe("");
     expect(line()).toBe(WATCHING);
-    await act(async () => new Promise((r) => setTimeout(r, 1100)));
+    await pass(1_100);
     await settle(4);
     expect(t.sockets.desktops).toHaveLength(2);
 
@@ -616,7 +639,7 @@ describe("the agent's screen in the computer dialog", () => {
     // Nothing by itself: a person tries again. Its cover takes the line's room.
     expect(document.querySelector(".dsk.is-final")).toBeTruthy();
     expect(document.querySelector(".dsk-line")).toBeNull();
-    await act(async () => new Promise((r) => setTimeout(r, 1100)));
+    await pass(2_100);
     await settle(2);
     expect(t.sockets.desktops).toHaveLength(2);
     await click(view().getByRole("button", { name: "Tentar de novo" }));
@@ -906,10 +929,11 @@ describe("the agent's screen in the computer dialog", () => {
     const ws = t.sockets.desktops[0] as DesktopSocket;
     await act(async () => ws.serverSends(MODE("watch")));
     await connected();
+    const pass = holdTimers(3_000);
     await click(view().getByRole("button", { name: "Assumir o controle" }));
     await settle(4);
     expect(t.sockets.desktops).toHaveLength(1);
-    await act(() => new Promise((r) => setTimeout(r, 3_100)));
+    await pass(3_100);
     await settle(4);
     expect(ws.closed).toBe(true);
     expect(t.sockets.desktops).toHaveLength(2);
@@ -1141,17 +1165,18 @@ describe("the agent's screen in the computer dialog", () => {
     const board = clipboard();
     const t = await controlled();
     const field = t.field();
+    const pass = holdTimers(2_000);
     fireEvent.keyDown(field, { key: "Control", code: "ControlLeft", ctrlKey: true });
     fireEvent.keyDown(field, { key: "c", code: "KeyC", ctrlKey: true });
     expect(rfb().log).toEqual(["keydown Control ControlLeft ctrl", "keydown c KeyC ctrl"]);
-    await act(() => new Promise((r) => setTimeout(r, 2_100)));
+    await pass(2_100);
     expect(board).toMatchObject({ writes: 1, failed: 1, written: [] });
     // Too late to be that copy's.
     await act(async () => rfb().emit("clipboard", { text: "^C" }));
     await settle(2);
     expect(board.writes).toBe(1);
     expect(document.querySelector(".ac-toast")).toBeNull();
-  }, 10_000);
+  });
 
   test("what the computer copies by itself never reaches the person's clipboard", async () => {
     const board = clipboard();
@@ -1322,10 +1347,13 @@ describe("the agent's screen in the computer dialog", () => {
     expect(document.fullscreenElement).toBeNull();
   });
 
-  // Real time past the bar's 2.5 s: these tests say how long they may take, as the run's later files get 5 s.
   test("the full-screen bar hides itself; in control only a rest at the display's top edge, or a tap, brings it back", async () => {
     fullScreen();
     await controlled();
+    // The bar stays 2.5 s once nothing asks for it; in control the pointer rests 0.5 s at the edge to bring it back.
+    const pass = holdTimers(2_500, 500);
+    const barTime = () => pass(2_600);
+    const edgeTime = () => pass(600);
     await click(view().getByRole("button", { name: "Tela cheia" }));
     expect(classes()).not.toContain("is-line-hidden");
     await barTime();
@@ -1357,18 +1385,19 @@ describe("the agent's screen in the computer dialog", () => {
     await act(async () => void fireEvent.pointerDown(document.body, { clientY: 400, pointerType: "touch" }));
     expect(classes()).not.toContain("is-bar-hidden");
     expect(classes()).not.toContain("is-line-hidden");
-  }, 20_000);
+  });
 
   test("watching in full screen, any move brings the bar back", async () => {
     fullScreen();
     await dialog();
     await connected();
+    const pass = holdTimers(2_500);
     await click(view().getByRole("button", { name: "Tela cheia" }));
-    await barTime();
+    await pass(2_600);
     expect(classes()).toContain("is-bar-hidden");
     await pointerAt(400);
     expect(classes()).not.toContain("is-bar-hidden");
-  }, 10_000);
+  });
 
   test("Keyboard Lock in control: Esc goes to the computer, and the lock goes with full screen", async () => {
     fullScreen();

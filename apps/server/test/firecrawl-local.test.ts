@@ -179,7 +179,7 @@ test("one that crashes starts again by itself; a closed one never does", async (
 
 test("one that ignores the request to end is killed", async () => {
   const fake = fakeBin("stubborn");
-  const local = await startFirecrawlLocal(config({ FIRECRAWL_LOCAL_BIN: fake.bin }), logger());
+  const local = await startFirecrawlLocal(config({ FIRECRAWL_LOCAL_BIN: fake.bin }), logger(), { stopMs: 200 });
   const pid = fake.started()[0]?.pid as number;
   expect(alive(pid)).toBe(true);
   await local?.close();
@@ -189,7 +189,9 @@ test("one that ignores the request to end is killed", async () => {
 test("one that never answers is ended, and the server goes on without it", async () => {
   const fake = fakeBin("deaf");
   const log = logger();
-  expect(await startFirecrawlLocal(config({ FIRECRAWL_LOCAL_BIN: fake.bin }), log)).toBeNull();
+  // Still long enough for the stand-in to start on a loaded machine and write itself down.
+  const waits = { startMs: 5000 };
+  expect(await startFirecrawlLocal(config({ FIRECRAWL_LOCAL_BIN: fake.bin }), log, waits)).toBeNull();
   expect(log.lines).toEqual(["firecrawl local didn't start"]);
   expect(alive(fake.started()[0]?.pid as number)).toBe(false);
 }, 20_000);

@@ -43,7 +43,7 @@ export function cloudflaredRelease(platform: NodeJS.Platform, arch: string): Rel
   return { ...release };
 }
 
-type Options = { token: string; filesDir: string; signal: AbortSignal };
+type Options = { token: string; filesDir: string; signal: AbortSignal; killAfterMs?: number };
 type Source = {
   release: Release;
   bundled: string | null;
@@ -102,7 +102,7 @@ async function binary({ release, bundled, request }: Source, filesDir: string, s
   return file;
 }
 
-async function untilExit(child: Bun.Subprocess, signal: AbortSignal) {
+async function untilExit(child: Bun.Subprocess, signal: AbortSignal, killAfterMs = 3000) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const force = () => {
     if (windows && child.exitCode !== null) return;
@@ -112,7 +112,7 @@ async function untilExit(child: Bun.Subprocess, signal: AbortSignal) {
   const shutdown = () => {
     if (windows) return force();
     child.kill("SIGTERM");
-    timer = setTimeout(force, 3000);
+    timer = setTimeout(force, killAfterMs);
   };
   process.once("exit", force);
   if (signal.aborted) shutdown();
@@ -151,7 +151,7 @@ export async function createCloudflared(options: Options, source: Source) {
     for (;;) {
       if (child) {
         const started = Date.now();
-        await untilExit(child, signal);
+        await untilExit(child, signal, options.killAfterMs);
         if (Date.now() - started > 60_000) wait = FIRST_RESTART_MS;
       }
       if (signal.aborted) return;

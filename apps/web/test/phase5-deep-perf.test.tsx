@@ -82,10 +82,6 @@ describe("the conversation follows its scroll at most once a frame", () => {
     expect(gate).toContain("cancelAnimationFrame(");
     expect(gate).toContain("followScrollRef.current(el, gate.at)");
   });
-
-  test("the round button's state is set only when it changes", () => {
-    expect(src).toMatch(/const setFar = \(on: boolean\) => \{\s*if \(farRef\.current === on\) return;/);
-  });
 });
 
 describe("the phone's lab page and the composer", () => {

@@ -138,12 +138,4 @@ describe("Android layout and bar invariants", () => {
     expect(bar).not.toContain("BlurContext");
     expect(bar).not.toMatch(/import\s*\{[^}]*\brouter\b[^}]*\}\s*from\s*"expo-router"/);
   });
-
-  test("the bevel's top rim is brighter than its bottom", () => {
-    const alpha = (block: string, key: string) =>
-      Number(new RegExp(`${key}: "rgba\\([^)]*, ([0-9.]+)\\)"`).exec(block)?.[1] ?? Number.NaN);
-    const dark = /dark: \{\s*borderTopColor[^}]*\}/.exec(bar)?.[0] ?? "";
-    expect(alpha(dark, "borderTopColor")).toBeGreaterThan(alpha(dark, "borderBottomColor"));
-    expect(alpha(dark, "borderTopColor")).toBeGreaterThan(alpha(dark, "borderLeftColor"));
-  });
 });

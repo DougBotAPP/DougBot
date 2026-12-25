@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -213,10 +213,17 @@ describe("the client's page", () => {
         this.onstop?.();
       }
     }
+    let reads = 0;
     class FakeAudio {
       resume = async () => undefined;
       close = async () => undefined;
-      createAnalyser = () => ({ fftSize: 0, getFloatTimeDomainData: (b: Float32Array) => b.fill(0.5) });
+      createAnalyser = () => ({
+        fftSize: 0,
+        getFloatTimeDomainData: (b: Float32Array) => {
+          reads++;
+          b.fill(0.5);
+        },
+      });
       createMediaStreamSource = () => ({ connect: () => undefined });
     }
     g.MediaRecorder = w.MediaRecorder = FakeRecorder;
@@ -225,13 +232,20 @@ describe("the client's page", () => {
       configurable: true,
       value: { getUserMedia: async () => ({ getTracks: () => [] }) },
     });
+    // The take's length is read from `performance.now()`: moved on by hand instead of waited for.
+    const now = performance.now.bind(performance);
+    let skipped = 0;
+    const clock = spyOn(performance, "now").mockImplementation(() => now() + skipped);
     try {
       const { view, press, sent } = await open();
       await press(ASK);
       const record = async () => {
         await press(/^(Gravar áudio|Record audio)$/);
         expect(view.getByRole("button", { name: SEND }).hasAttribute("disabled")).toBe(true);
-        await act(() => Bun.sleep(900));
+        const heard = reads + 4;
+        const end = now() + 5000;
+        while (reads < heard && now() < end) await act(() => Bun.sleep(10));
+        skipped += 900;
         await press(/^(Parar e guardar o áudio|Stop and keep the audio)$/);
       };
       await record();
@@ -246,6 +260,7 @@ describe("the client's page", () => {
       expect(Number(form.get("seconds"))).toBeGreaterThan(0.7);
       expect(String(form.get("wave")).split(",").length).toBeGreaterThan(1);
     } finally {
+      clock.mockRestore();
       Object.assign(g, before);
       Object.assign(w, before);
       if (mic) Object.defineProperty(navigator, "mediaDevices", mic);

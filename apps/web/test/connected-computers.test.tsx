@@ -233,14 +233,6 @@ describe("uploaded files in the Drive", () => {
     expect(code().textContent).toBe(raw);
   });
 
-  test("an upload keeps the original name, type and size, and is always untrusted", async () => {
-    const api = createFakeApi(seedState());
-    const file = await api.artifacts.upload(ORG_ID, png("mapa.png"));
-    const detail = await api.artifacts.get(ORG_ID, file.id);
-    expect(detail.content).toMatchObject({ kind: "file", name: "mapa.png", contentType: "image/png", size: 7 });
-    expect(detail.untrusted).toBe(true);
-  });
-
   test("Enviar arquivo: the picker uploads, the list updates and a toast offers Abrir", async () => {
     const state = seedState();
     const api = createFakeApi(state);

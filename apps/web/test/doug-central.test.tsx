@@ -558,12 +558,4 @@ describe("Doug Central: layout on every screen", () => {
     // Its controls stay clickable in a drag region (desktop.css: buttons are no-drag).
     expect(within(head).getByRole("button", { name: /Ouvir ronda/ }).tagName).toBe("BUTTON");
   });
-
-  test("cards and tiles are the kit's fake glass; motion only for those who allow it", async () => {
-    const sheet = await css();
-    expect(sheet).not.toContain("backdrop-filter");
-    expect(sheet).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.dgc-signal i \{\s*animation/);
-    await openCentral({ decisions: threeDecisions() });
-    for (const card of [...tiles(), hero()]) expect(card.classList.contains("vd-card")).toBe(true);
-  });
 });

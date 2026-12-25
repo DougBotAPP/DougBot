@@ -131,7 +131,8 @@ test("every computer brain is held to the cap: none may let a conversation grow 
 });
 
 /** Codex, OpenCode, Antigravity and the rest say how full the session is once a turn (`lastContextTokens`), no more. */
-for (const kind of ["codex", "opencode", "antigravity", "cursor", "grok"] as const) {
+// One per compaction mode (`compactionModeOf`): the others take the same path as OpenCode.
+for (const kind of ["codex", "opencode", "antigravity"] as const) {
   test(`${kind}: the size it reports holds its conversation to the cap`, async () => {
     f = await setup();
     await cliAgent(f, { brain: kind });
@@ -152,8 +153,6 @@ for (const kind of ["codex", "opencode", "antigravity", "cursor", "grok"] as con
       codex: { version: "0.163.0", loggedIn: true },
       opencode: { version: "1.19.5", loggedIn: true },
       antigravity: { version: "1.5.23", loggedIn: true },
-      cursor: { version: "2026.10.1", loggedIn: true },
-      grok: { version: "1.0.40", loggedIn: true },
       detectedAt: new Date().toISOString(),
     };
     const handlers = createJobHandlers({

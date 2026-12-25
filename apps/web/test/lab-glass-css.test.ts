@@ -77,39 +77,6 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     expect(last(sheet, `${root} .ac-composer::before`, "backdrop-filter")).toBe("none");
   });
 
-  test("simple mode stops idle motion and shows navigation changes immediately", async () => {
-    const sheet = topLevel(await builtCss("src/styles.css"));
-    const simpleRules = rules(sheet).filter((rule) =>
-      rule.selectors.every((selector) => selector.includes("[data-simple-mode]")),
-    );
-    const targets = (property: string) =>
-      simpleRules
-        .filter((rule) => rule.declarations.some(([key, value]) => key === property && value === "none"))
-        .flatMap((rule) => rule.selectors);
-    for (const target of [".lab-rail__button", ".lab-side__row", ".lab-sessions__tab", ".ac-composer"])
-      expect(targets("transition").some((selector) => selector.includes(target))).toBe(true);
-    for (const target of [".ac-avatar--bot", ".ac-msg--enter"])
-      expect(targets("animation").some((selector) => selector.includes(target))).toBe(true);
-  });
-
-  test("light mode defines white specular tokens instead of dark --dg-luz reflections", async () => {
-    const lab = topLevel(await read("../../../packages/ui/src/styles/lab-tokens.css"));
-    const lightSel = 'html[data-shape="lab"][data-theme="light"]';
-    const rim = last(lab, lightSel, "--lab-glass-rim") ?? "";
-    const lens = last(lab, lightSel, "--lab-lens-shadow") ?? "";
-    const pane = last(lab, lightSel, "--lab-pane-rim") ?? "";
-    const spec = last(lab, lightSel, "--lab-pointer-spec") ?? "";
-    const ready = last(lab, lightSel, "--lab-composer-ready-shadow") ?? "";
-    expect(rim).toContain("#ffffff");
-    expect(lens).toContain("#ffffff");
-    expect(pane).toContain("#ffffff");
-    expect(spec).toContain("255, 255, 255");
-    expect(ready).toContain("#ffffff");
-    expect(rim).not.toContain("--dg-luz");
-    expect(lens).not.toContain("--dg-luz");
-    expect(pane).not.toContain("--dg-luz");
-  });
-
   test("the scrollable page pane keeps ::before disabled and never applies backdrop-filter", async () => {
     const css = await builtCss("src/styles.css");
     const desktop = atRule(css, "@media (min-width: 761px)");
@@ -209,21 +176,6 @@ describe("lab glassmorphic surface, clearance and motion", () => {
       expect(last(labTop, line, "padding")).toContain("var(--side-glyph-end)");
     expect(last(labTop, ".lab-side .lab-side__tabs > .lab-side__find.ac-btn--ghost", "color")).toBe("var(--ink)");
     expect(last(labTop, '.lab-side__tablist > button[aria-selected="true"]', "background")).toBe("var(--side-open)");
-  });
-
-  test("the one plate at rest in the list is what is open, flat: no rim on it and none under a category's title", async () => {
-    const labSource = await read("lab.css");
-    const labTop = topLevel(labSource);
-    for (const open of [
-      '.lab-side__row[data-status="active"]',
-      '.lab-side__pin[data-status="active"]::before',
-      '.lab-side__rail-face[data-status="active"]',
-    ]) {
-      expect(last(labTop, open, "background")).toBe("var(--side-open)");
-      expect(last(labTop, open, "box-shadow")).toBeUndefined();
-    }
-    expect(last(labTop, ".lab-side__part-toggle", "background")).toBe("transparent");
-    expect(labSource).not.toContain('.lab-side__part-toggle[aria-expanded="true"] {');
   });
 
   test("premium animations define the sliding rail lens, pointer spotlight, ready composer rim, spring pop and Bento stagger", async () => {

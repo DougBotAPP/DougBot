@@ -16,3 +16,14 @@
 - PGlite versions are pinned exactly (`@electric-sql/pglite` 0.5.8 with `pglite-pgvector` 0.0.9, whose peer dependency requires that exact version). Upgrade them together.
 - Each test file creates fresh databases, loaded from a template migrated once and kept in a temporary file named after the migrations (so test files running in separate processes share it). Shared fixtures (`packages/engine/test/fixtures.ts`, `apps/server/test/harness.ts`) keep tests short.
 - Raw SQL results differ by driver (array vs `{ rows }`); use `rowsOf()` from `@dougbot/db`.
+
+## Addendum, 2026-12-25: one engine per test file
+
+Most of the backend suite's time went to starting engines: about half a second of CPU for each of some ten thousand
+tests, most of them shorter than that. `createTestDatabase` now hands a closed test's engine to the next test of the
+same file, once it is again what the template left: the rows written are gone, sequences and the planner's figures are
+back. Each test still calls `createTestDatabase` and `close`, and a query after `close` is refused as before.
+
+An engine is closed, never handed on, when undoing it wouldn't be certain: a statement that changes the schema, a
+setting, a listener, an advisory lock or statistics (`undoneByReset`), a PGlite method other than a query, or a change
+to the rows the migrations made. At most one waits between two tests, so memory stays as it was.

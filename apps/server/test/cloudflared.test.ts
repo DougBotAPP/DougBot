@@ -34,11 +34,11 @@ function pendingDownload() {
   return { request, started: pending.promise };
 }
 
-function fixture(mode: "normal" | "stubborn" = "normal") {
+function fixture(mode: "normal" | "stubborn" = "normal", killAfterMs?: number) {
   const filesDir = mkdtempSync(join(tmpdir(), "dougbot-cloudflared-"));
   cleanup.push(() => rmSync(filesDir, { recursive: true, force: true }));
   const controller = new AbortController();
-  const options = { filesDir, signal: controller.signal, token };
+  const options = { filesDir, signal: controller.signal, token, killAfterMs };
   const log = join(filesDir, "starts.jsonl");
   const dir = join(filesDir, ".cloudflared");
   const file = join(dir, posix ? "cloudflared" : "cloudflared.exe");
@@ -190,7 +190,7 @@ test.if(posix)("a verified bundle needs no cache and gets only the token, never 
 });
 
 test.if(posix)("stop waits for a child that ignores SIGTERM to be killed", async () => {
-  const fake = fixture("stubborn");
+  const fake = fixture("stubborn", 200);
   const service = await fake.start();
   const child = await fake.started(0);
   await service.stop();

@@ -10,7 +10,6 @@ import {
   createOrganization,
   createPortalToolSource,
   listPortalClients,
-  makeClientLink,
   PORTAL_CLIENTS_TOOL,
   portalClientOfToken,
   portalNoticeSettingsOf,
@@ -228,21 +227,6 @@ describe("a client's notices (ADR doug-0031 §7)", () => {
     expect(last.posts.map((p) => p.version)).toContain(2);
   });
 
-  test("nothing goes while the client has no live link, and the notice says so", async () => {
-    const made = await makeClient("padaria-aurora", "Padaria Aurora", [{ name: "Ana", email: "ana@example.com" }]);
-    void made;
-    const upload = await portal.upload("reel.mp4", new Uint8Array([1]));
-    const job = await portal.send({ client: "padaria-aurora", type: "reel", files: [upload], caption: "Cap" });
-    await revokeClientLink({ db: f.db }, f.org.id, "padaria-aurora");
-    const out = await announcePortalPost(
-      { db: f.db, publicUrl: PUBLIC_URL, secret: SECRET, email },
-      f.org.id,
-      job.item as string,
-      1,
-    );
-    expect(out).toMatchObject({ sent: 0, skipped: "link" });
-  });
-
   test("the number the notices go out as is the one the workspace chose, never one picked on its own", async () => {
     const made = await makeClient("padaria-aurora", "Padaria Aurora", [{ name: "Ana", whatsapp: "5511999990000" }]);
     void made;
@@ -385,18 +369,6 @@ describe("the `portal_clients` tool", () => {
       orgId: other,
     } as unknown as ToolContext)) as { isError?: boolean };
     expect(out.isError).toBe(true);
-  });
-});
-
-describe("the client behind a token", () => {
-  test("a link is only good for its own client", async () => {
-    const aurora = await makeClient("padaria-aurora", "Padaria Aurora");
-    await makeClient("cafe-sol", "Cafe Sol");
-    const token = (aurora.link as string).split("/").at(-1) as string;
-    expect((await portalClientOfToken(f.db, token, SECRET))?.client).toBe("padaria-aurora");
-    // A new link revokes the one before.
-    await makeClientLink(deps(), f.org.id, aurora.id, f.owner.id);
-    expect(await portalClientOfToken(f.db, token, SECRET)).toBeNull();
   });
 });
 

@@ -3814,6 +3814,7 @@ export async function agentAnswer(
   messageId: string,
   since: Date,
   waiting: () => void,
+  { quietMs = 3000, silentMs = RUN_SILENT_MS } = {},
 ): Promise<AgentReplyMessage[] | null> {
   const started = Date.now();
   let lastCount = 0;
@@ -3856,10 +3857,10 @@ export async function agentAnswer(
     if (run && isTerminal(run.status)) {
       endedAt ||= Date.now();
       if (said.length) return said;
-      if (run.status !== "canceled" && Date.now() - endedAt > RUN_SILENT_MS) return null;
+      if (run.status !== "canceled" && Date.now() - endedAt > silentMs) return null;
     } else if (run) endedAt = 0;
     if (said.length && said.length === lastCount) {
-      if (Date.now() - quietSince > 3000) return said;
+      if (Date.now() - quietSince > quietMs) return said;
     } else {
       lastCount = said.length;
       quietSince = Date.now();

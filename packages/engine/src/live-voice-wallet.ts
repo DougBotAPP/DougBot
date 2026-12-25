@@ -159,6 +159,8 @@ export interface RelayVoiceDeps {
   heartbeatMs?: number;
   /** How long the sweep waits for a lost session's sideband (tests: small). */
   attachWaitMs?: number;
+  /** The wait before a sideband is opened again, times the tries so far, in ms (tests: small). */
+  reconnectMs?: number;
   now?: () => number;
 }
 
@@ -584,6 +586,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
   const retryMs = deps.retryMs ?? 2000;
   const heartbeatMs = deps.heartbeatMs ?? PERSIST_EVERY_MS;
   const attachWaitMs = deps.attachWaitMs ?? ATTACH_WAIT_MS;
+  const reconnectMs = deps.reconnectMs ?? 1000;
   const pendingHouse = new Map<string, HouseLive>();
   const liveIds = new Set<string>();
   const gptLive = new Map<string, GptLiveWatch>();
@@ -1315,7 +1318,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
       if (gptLive.get(sessionId) !== watch) return;
       // The sweep taking it up asks next whether OpenAI answers, never again here.
       if (!opened && watch.onFail) return watch.onFail();
-      if (watch.tries++ < 3) watch.timers.push(unref(setTimeout(() => connect(watch), 1000 * watch.tries)));
+      if (watch.tries++ < 3) watch.timers.push(unref(setTimeout(() => connect(watch), reconnectMs * watch.tries)));
       else orphan(watch);
     };
     try {

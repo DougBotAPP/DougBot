@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
 import type { ApiClient } from "@dougbot/client";
 import { fakeMicrophone } from "@dougbot/ui/testing";
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -35,8 +35,17 @@ async function openReview() {
     fireEvent.pointerDown(screen().getByRole("button", { name: "Gravar áudio" }), { button: 0 });
     fireEvent.pointerUp(window);
   });
-  await act(() => Bun.sleep(800));
-  await act(async () => fireEvent.click(screen().getByRole("button", { name: "Revisar o texto" })));
+  const review = await waitFor(() => screen().getByRole("button", { name: "Revisar o texto" }));
+  // A frame after the recorder's own: it has heard the microphone.
+  await act(() => new Promise((r) => requestAnimationFrame(() => r(undefined))));
+  // Long enough to be a take (the recorder drops one under 700 ms), without waiting for it.
+  const real = performance.now.bind(performance);
+  const later = spyOn(performance, "now").mockImplementation(() => real() + 800);
+  try {
+    await act(async () => fireEvent.click(review));
+  } finally {
+    later.mockRestore();
+  }
   await settle(6);
   const dialog = screen().getByRole("dialog", { name: "Revisar antes de enviar" });
   return { dialog, sent, state };

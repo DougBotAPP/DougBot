@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -62,9 +62,16 @@ describe("a voice note with typed text and files", () => {
       fireEvent.pointerDown(screen().getByRole("button", { name: "Gravar áudio" }), { button: 0 });
       fireEvent.pointerUp(window);
     });
-    await act(() => Bun.sleep(800));
+    await act(() => Bun.sleep(50)); // the microphone opens and its level is read
     expect(screen().queryByRole("combobox", { name: /Mensagem para/ })).toBeNull();
-    await finish();
+    // The take passes the recorder's minimum length by the clock it reads, without the wait.
+    const real = performance.now.bind(performance);
+    const later = spyOn(performance, "now").mockImplementation(() => real() + 800);
+    try {
+      await finish();
+    } finally {
+      later.mockRestore();
+    }
     expect(sent).toHaveLength(0);
     expect(composer().placeholder).toBe(placeholder);
     expect(document.querySelector(".ac-composer__attachments .ac-voice")).toBeTruthy();

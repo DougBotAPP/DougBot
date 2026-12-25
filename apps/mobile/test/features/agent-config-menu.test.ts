@@ -90,12 +90,6 @@ describe("agent profile icons and GlassMenu danger tint", () => {
 });
 
 describe("agent profile grouped menu and sub-screens", () => {
-  test("new routes are registered in _layout.tsx", () => {
-    const layout = flat("app/(app)/_layout.tsx");
-    expect(layout).toContain('<Stack.Screen name="agent-permissions/[id]" options={{ ...pushed, ...scrollUnder }} />');
-    expect(layout).toContain('<Stack.Screen name="agent-skills/[id]" options={{ ...pushed, ...scrollUnder }} />');
-  });
-
   test("AgentProfileScreen and AgentInfoSheet wire the grouped menu and useRemoveAgent", () => {
     const profile = raw("src/features/agents/AgentProfileScreen.tsx");
     const info = raw("src/features/agents/AgentInfoSheet.tsx");

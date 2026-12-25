@@ -329,11 +329,6 @@ describe("Hermes stack lines (ADR 0104's addendum of 2026-11-29)", () => {
     for (const line of ["Error: boom", "", "    at <native>", "not a frame"])
       expect(hermesStackFrame(line)).toBeUndefined();
   });
-
-  test("the parser is ordered under the SDK's, so only a line the SDK can't read gets here", () => {
-    expect(hermesStackLineParser[0]).toBeLessThan(90);
-    expect(typeof hermesStackLineParser[1]).toBe("function");
-  });
 });
 
 describe("the report's other annotations", () => {

@@ -458,8 +458,19 @@ describe("after “This wasn't me”, nothing the other person has or began goes
     expect(asked.status).toBe(200);
     const state = new URL(((await asked.json()) as { url: string }).url).searchParams.get("state") ?? "";
     expect((await undo(undoToken)).status).toBe(200);
-    // Google's page took a moment: its return began well after the undo, and needs no session.
-    await Bun.sleep(1100);
+    // Google's page took a moment: its return began well after the undo, and needs no session. As if, the link's
+    // state was made 4 s ago and the undo ran 2 s ago.
+    const flow = eq(schema.verifications.identifier, `auth-state:${state}`);
+    const [row] = await t.db.select().from(schema.verifications).where(flow);
+    const data = JSON.parse(row?.value ?? "") as { expiresAt: number };
+    await t.db
+      .update(schema.verifications)
+      .set({ value: JSON.stringify({ ...data, expiresAt: data.expiresAt - 4_000 }) })
+      .where(flow);
+    await t.db
+      .update(schema.verifications)
+      .set({ createdAt: new Date(Date.now() - 2_000) })
+      .where(like(schema.verifications.identifier, "email-undone:%"));
     await backFromGoogle(thief, state);
     expect(await providersOf(userId)).toEqual(["credential"]);
     const later = await googleSignIn(t, "web", "thief@example.com");

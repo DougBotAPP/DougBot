@@ -285,19 +285,20 @@ function programWait(file: string, started: string) {
 test("the program's wait ends with the program: gone, a zombie, or its pid now another process's", async () => {
   const dir = tempDir("proc-");
   dirs.push(dir);
-  const file = path.join(dir, "stat");
-  for (const end of [
-    () => writeFileSync(file, stat("S", "999")),
-    () => writeFileSync(file, stat("Z", "777")),
-    () => rmSync(file),
-  ]) {
+  // The three ends side by side, each on its own file.
+  const waits = [
+    (file: string) => writeFileSync(file, stat("S", "999")),
+    (file: string) => writeFileSync(file, stat("Z", "777")),
+    (file: string) => rmSync(file),
+  ].map((end, i) => {
+    const file = path.join(dir, `stat-${i}`);
     writeFileSync(file, stat("S", "777"));
-    const done = programWait(file, "777");
-    await Bun.sleep(1500);
-    expect(done()).toBe(false);
-    end();
-    await waitFor(done, 5000);
-  }
+    return { file, end, done: programWait(file, "777") };
+  });
+  await Bun.sleep(1500);
+  for (const { done } of waits) expect(done()).toBe(false);
+  for (const { file, end } of waits) end(file);
+  for (const { done } of waits) await waitFor(done, 5000);
 });
 
 test("the browser's wait ends a few looks after its slice is empty", async () => {

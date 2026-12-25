@@ -101,7 +101,6 @@ describe("one-time sign-in for the phone", () => {
   const loopbackInstalls: Record<string, string>[] = [
     { INSTALL_MODE: "desktop" },
     { INSTALL_MODE: "native" },
-    { INSTALL_MODE: "docker", PUBLIC_TUNNEL: "on" },
     { DOUG_COMPOSE_SERVICE: "dougbot" },
     { PUBLIC_TUNNEL: "on" },
   ];

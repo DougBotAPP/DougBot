@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -19,9 +19,6 @@ const open = async (state = seedState()) => {
 };
 
 const asksOutOfView = () => onScreen("[data-ask-id]", false);
-
-/** Waits, in real time, until `at` has passed: a request's own timer, with no event from the server. */
-const until = (at: number) => act(() => new Promise((r) => setTimeout(r, Math.max(0, at - Date.now()) + 50)));
 
 describe("Grupo", () => {
   test("header, messages with agent replies inline, neutral mentions and code", async () => {
@@ -612,14 +609,21 @@ describe("Grupo", () => {
   test("an approval past its time with no event: it stops waiting for you and reads as expired", async () => {
     const state = seedState();
     const merge = state.approvals.find((a) => a.id === "ap-merge");
-    const expiresAt = Date.now() + 3_000;
+    // The clock stands still until the card was seen waiting, however slow the open.
+    setSystemTime(new Date());
+    const expiresAt = Date.now() + 1_000;
     if (merge) merge.expiresAt = new Date(expiresAt).toISOString();
-    await open(state);
-    const card = screen().getByRole("group", { name: "Pedido de autorização" });
-    expect(card.hasAttribute("data-ask-mine")).toBe(true);
-    await until(expiresAt);
+    try {
+      await open(state);
+      const card = screen().getByRole("group", { name: "Pedido de autorização" });
+      expect(card.hasAttribute("data-ask-mine")).toBe(true);
+    } finally {
+      setSystemTime();
+    }
+    const card = () => document.querySelector('[data-ask-id="ap-merge"]');
+    for (let i = 0; i < 80 && card(); i++) await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(card()).toBeNull();
     await settle(2);
-    expect(document.querySelector('[data-ask-id="ap-merge"]')).toBeNull();
     const expired = screen().getByRole("group", { name: "Pedido expirado" });
     expect(expired.textContent).toContain("Expirou");
     expect(expired.querySelector(".rq-done__mark[data-done]")).toBeNull();

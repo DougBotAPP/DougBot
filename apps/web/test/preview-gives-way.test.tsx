@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -108,13 +108,33 @@ describe("a file's card in the chat", () => {
       meta: { artifacts: [{ id: "a-stalled", version: 1, title: "relatorio-qa.pdf" }] },
       createdAt: new Date().toISOString(),
     });
+    // The card's wait is held, to be ended by hand below; every other timer of the app runs for real.
+    const real = globalThis.setTimeout;
+    const realClear = globalThis.clearTimeout;
+    const held = new Map<unknown, () => void>();
+    const timers = spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms = 0, ...args: unknown[]) => {
+      if (ms <= 1000 || ms > PREVIEW_WAIT_MS) return real(fn, ms, ...args);
+      const handle = real(() => {}, 0);
+      held.set(handle, fn);
+      return handle;
+    }) as typeof setTimeout);
+    // A wait the card drops must not be ended for it.
+    const clears = spyOn(globalThis, "clearTimeout").mockImplementation(((
+      handle: Parameters<typeof clearTimeout>[0],
+    ) => {
+      held.delete(handle);
+      realClear(handle);
+    }) as typeof clearTimeout);
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(8);
+    timers.mockRestore();
     const open = screen().getByRole("button", { name: "Abrir relatorio-qa.pdf" });
     const tile = open.closest(".artifact-tile") as HTMLElement;
     expect(tile.getAttribute("aria-busy")).toBe("true");
-    // The app's own timers run for real here: the card's wait is waited out.
-    await act(() => new Promise((r) => setTimeout(r, PREVIEW_WAIT_MS + 100)));
+    await act(async () => {
+      for (const end of held.values()) end();
+    });
+    clears.mockRestore();
     expect(tile.getAttribute("aria-busy")).toBe("false");
     expect(tile.dataset.gaveWay).toBe("true");
     expect(tile.classList.contains("artifact-tile--loading")).toBe(false);
@@ -124,7 +144,7 @@ describe("a file's card in the chat", () => {
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Abrir relatorio-qa.pdf" })));
     await settle(2);
     expect(screen().getByRole("dialog")).toBeTruthy();
-  }, 20_000);
+  });
 });
 
 describe("a group's face", () => {

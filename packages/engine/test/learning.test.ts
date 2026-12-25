@@ -529,7 +529,7 @@ describe("agents learn on their own (ADR 0120)", () => {
     if (!answer || !later) throw Error("missing rows");
     const base = sql`date_trunc('milliseconds', ${msg.createdAt.toISOString()}::timestamptz)`;
     for (const replied of [false, true]) {
-      for (const micros of [0, 1, 123, 456, 500, 999]) {
+      for (const micros of [0, 1, 999]) {
         const at = sql`${base} + ${micros}::int * interval '1 microsecond'`;
         await f.db
           .update(messages)

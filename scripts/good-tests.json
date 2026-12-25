@@ -1,0 +1,376 @@
+{
+  "apps/mobile/test/android-glass.test.ts": [
+    "TabScreen puts the content in a BlurTargetView and the top bar and foot beside it"
+  ],
+  "apps/mobile/test/features/header-polish.test.ts": [
+    "chat route and screen keep frosted glass options and safe top bar inset"
+  ],
+  "apps/mobile/test/features/header-status.test.ts": [
+    "removes HeaderStatusPill from TabTop styles.right and mounts it in a non-blocking drop-down slot below the header"
+  ],
+  "apps/mobile/test/features/house-texts.test.ts": [
+    "every place that makes a template's team says it asked for the basic one"
+  ],
+  "apps/mobile/test/features/work-along.test.ts": ["tabs reserve room and never mount the retired AlongStrip overlay"],
+  "apps/mobile/test/nav.test.ts": [
+    "every screen navigates with the app's router, never expo-router's own (which pushes a double tap twice)"
+  ],
+  "apps/server/test/agent-details.test.ts": ["what the agents know of the workspace is only for who configures it"],
+  "apps/server/test/cloudflared.test.ts": ["stop waits for a child that ignores SIGTERM to be killed"],
+  "apps/server/test/connectors.test.ts": [
+    "one-click servers that haven't approved agentes.chat: `soon`, refused by id; by address, they say why"
+  ],
+  "apps/server/test/doug-texts-kept.test.ts": [
+    "a boot has the team from the kept key before the relay answers, and a refusal then takes it away"
+  ],
+  "apps/server/test/google-gmail-webhook.test.ts": [
+    "verifies Google OIDC RS256 JWT and triggers delta mail poll on valid push"
+  ],
+  "apps/server/test/house-material.test.ts": [
+    "no GET of the app's API hands the Doug team's material over, nor does a run that loaded it"
+  ],
+  "apps/server/test/native.test.ts": [
+    "db check, dump, and an upgrade's restore, which keeps the previous database aside"
+  ],
+  "apps/server/test/plain-words.test.ts": ["the API's and the runner's error words: no semicolon, no em dash"],
+  "apps/server/test/qa-lab-policies.test.ts": [
+    "Scenario 8 (Conduct #159): system[0] stays within size ceiling after all 9 merges; secret guard still runs with CONDUCT_JUDGES=off"
+  ],
+  "apps/server/test/runner/brain-antigravity.test.ts": [
+    "over ACP: a message sent while the turn works reaches it, is read, and the turn goes on with it"
+  ],
+  "apps/server/test/runner/browser.test.ts": [
+    "a command says what it waited on: the first, getting the browser ready, its desktop and its Chrome; the next nothing",
+    "a drag in one batch reaches the page in order, its button held, with its gaps"
+  ],
+  "apps/server/test/runner/calibrate.test.ts": [
+    "a failing measurement ends failed with its last line; one that leaves nothing, failed too"
+  ],
+  "apps/server/test/runner/cli-install.test.ts": [
+    "a failing installer ends failed with its own last line; one the look can't find, still_missing"
+  ],
+  "apps/server/test/runner/delegated-tools.test.ts": [
+    "a glob of many unclosed braces is read in time, and they still split it as before"
+  ],
+  "apps/server/test/runner/install-script.test.ts": [
+    "the PowerShell installer parses as PowerShell 5.1 and calls only what Windows has, as it has it"
+  ],
+  "apps/server/test/runner/process-group.test.ts": [
+    "brain.route and TaskManager (claude vs shell) clean CLI process groups without touching shell servers"
+  ],
+  "apps/server/test/runner/system-mode.test.ts": [
+    "install.sh --runner-sha256: a bundle with another SHA-256 is never installed"
+  ],
+  "apps/server/test/safety.test.ts": ["blocking: list, block, unblock, and a closed DM"],
+  "apps/server/test/server-update.test.ts": [
+    "the answer says how to update by hand, taking out the pin of a server held on a version"
+  ],
+  "apps/server/test/web.test.ts": ["a /.well-known answer of the server's own doesn't say noindex"],
+  "apps/server/test/ws.test.ts": ["a channel subscribed while the periodic membership check runs stays subscribed"],
+  "apps/web/test/account-sheet.test.tsx": [
+    "the face in the top bar opens it: me, my role and the workspace, my settings and the workspace's, Sair"
+  ],
+  "apps/web/test/agent-actions.test.tsx": [
+    "a message that throws outside its parts: one quiet line in its place, reported once; the channel, the sidebar, the other messages and the composer stay; fixed live, it is back",
+    "the message after a quiet line keeps its own header, not read as the words of whoever wrote above"
+  ],
+  "apps/web/test/ai-limit-notices.test.tsx": ["one agent: Trocar a IA opens its own change"],
+  "apps/web/test/ai-panel.test.tsx": [
+    "a failed login can be retried on the same server without touching any agent",
+    "a large team can search, combine selections and clear them, even with long names",
+    "a partial assignment keeps only the skipped agent selected for retry",
+    "a team of 100 can be selected in one action, reviewed and edited without losing the search",
+    "an assignment failure keeps the selection and retries without another sign-in",
+    "cockpit lets admins toggle blockPaidApis and run the 0-token queue simulator",
+    "deep-link ?agent= opens ChangeAiDialog setup wizard directly",
+    "only still-eligible agents can be saved after account rules change",
+    "surgical cockpit renders slot badges, guardrail inspector, escalation ladder, and batch actions",
+    "the web order keeps Gemini and can add Business without replacing the primary"
+  ],
+  "apps/web/test/arrival.test.tsx": [
+    "under the ready curtain the notice waits, and keys typed in no box reach the message box"
+  ],
+  "apps/web/test/auth-pages.test.tsx": ["Google-only account on a local fallback goes to recovery"],
+  "apps/web/test/built-css.test.ts": [
+    "no rule sets translate, rotate or scale beside transform: the build's minifier drops or merges them"
+  ],
+  "apps/web/test/chat-live.test.tsx": [
+    "a mention answered, then a no-mention message: no thinking shown, receipt says nobody"
+  ],
+  "apps/web/test/chat-looks.test.tsx": [
+    "Tamanho do texto: five steps, Padrão until the person picks, and a pick shows at once on the page"
+  ],
+  "apps/web/test/chat-media.test.tsx": [
+    "an agent's sticker after its reply: no words, a reaction, never the reply's feedback"
+  ],
+  "apps/web/test/chat-rhythm-css.test.ts": [
+    "the agents' line is the conversation's width, the pair on its middle, and takes the list's gap"
+  ],
+  "apps/web/test/decisions.test.tsx": [
+    "the chips sort what waits by what it asks, Tudo counts it all, and the search finds a row by its words"
+  ],
+  "apps/web/test/desktop-page-ready-settled.test.ts": [
+    "waits while the lists load, and one load handing over to the next doesn't count as done"
+  ],
+  "apps/web/test/dialog-sections.test.ts": ["everything under a dialog's head sits in a section on the dialog's inset"],
+  "apps/web/test/directory-live.test.tsx": ["ten agents made one after the other, each joining the open channel"],
+  "apps/web/test/dm-header.test.tsx": [
+    "a reachable agent DM shows Nova sessão, agent call, Sessões anteriores and Doug phone calls",
+    "a reload, or Back from another page, opens it at its tab",
+    "an agentless channel keeps person-to-person voice call and hides Nova sessão and Doug phone calls",
+    "an unreachable agent DM hides agent call, Nova sessão, Sessões anteriores and Doug phone calls"
+  ],
+  "apps/web/test/dm-open.test.tsx": [
+    "a press of the person's ends it: what grows after that is followed at the end",
+    "its first rows are drawn as a DM's, with no names, and stay so once the agent is known",
+    "what loads late under its words takes the list to its start, never past it to the end"
+  ],
+  "apps/web/test/even-corners-css.test.ts": ["no tile, card or button has a cut bottom-left corner"],
+  "apps/web/test/house-profile.test.tsx": ["the phone's profile, settings and info sheet say it too"],
+  "apps/web/test/i18n-guard.test.ts": [
+    "JSX text and aria-label / title / placeholder / alt literals go through t()",
+    "no case change on t(…), and no two t(…) glued with a space",
+    "no error's own message on screen: errorText, authErrorText or the screen's own line"
+  ],
+  "apps/web/test/lab-portal.test.tsx": [
+    "where the approval portal isn't this workspace's: Em breve, with nothing to press (ADR 9001 §18)"
+  ],
+  "apps/web/test/lab-review-decisions.test.tsx": [
+    "a wide workspace shows the review queue and pending decisions side by side",
+    "both parts: it opens on Decisões, its rows are the Decisões page's; Materiais keeps the pieces"
+  ],
+  "apps/web/test/layer-room-css.test.ts": [
+    "no popover or menu caps its own height under the window's room, nor lifts the cap off it"
+  ],
+  "apps/web/test/lean-agents.test.tsx": [
+    "?agent= opens that agent's change by intent: three choices, each with its model"
+  ],
+  "apps/web/test/live-real-server.test.tsx": [
+    "a thread open, Esperando você, a reply meanwhile, back and the thread again: the reply, and its header counts it"
+  ],
+  "apps/web/test/long-messages.test.tsx": [
+    "Ver mais opens the whole message in place, for good: no dialog, no Ver menos, the focus on its words",
+    "a synced preference unfolds and refolds a mounted message",
+    "my own tall message, with a word that never breaks, clips the same way inside its bubble",
+    "opening it lets go of the end: what grows below no longer pulls the list from the words",
+    "shows clipped with Ver mais, a person's and an agent's alike; a short one shows whole"
+  ],
+  "apps/web/test/mac-desktop-perf.test.ts": [
+    "DM route prefetcher seeds DM lookup synchronously from cached DM list and prefetches messages"
+  ],
+  "apps/web/test/mcp-app-card.test.tsx": ["opened large, where there is no box, the words can only be copied"],
+  "apps/web/test/mentions-profile.test.tsx": ["hover with a mouse opens after ~400 ms; touch hover never does"],
+  "apps/web/test/message-actions.test.tsx": [
+    "a check ends the first line, words go under the text, and the bar keeps one place on every row"
+  ],
+  "apps/web/test/mission-settings.test.tsx": [
+    "changing the autonomy saves at once: a glass 'Salvo' toast with Desfazer, the footer says so"
+  ],
+  "apps/web/test/next-to-text-css.test.ts": [
+    "a thread floats over the window like a dialog, 10px in, over a scrim; a phone keeps the whole-screen sheet"
+  ],
+  "apps/web/test/own-messages.test.tsx": [
+    "my GIF's row holds the GIF and its time only, the bar beside them; someone else's row keeps its bar",
+    "sending and sent: the same row, the same parts, the time in the sending state's box; nothing scrolls",
+    "sending says so in the time's place; a send that failed keeps its words and Tentar de novo"
+  ],
+  "apps/web/test/plan-panel-css.test.ts": [
+    "what ships keeps dark's chosen press visible, the ready line apart from the account, the key's note on its steps' columns"
+  ],
+  "apps/web/test/portal-home.test.tsx": [
+    "Novo makes a project: its board opens, and it is on the list as a project",
+    "the chips count the clients, the replies and what is scheduled; the latest reply opens its card"
+  ],
+  "apps/web/test/receipt-marks.test.tsx": [
+    "in a DM, who read it is a button that says it, from the keyboard or a tap, and to screen readers as it shows",
+    "sent into a task at work: the mark where the check goes, the same parts as a message without it",
+    "while the author's plan picks who answers: the clock where the check goes, nothing under the text"
+  ],
+  "apps/web/test/recording-voice.test.tsx": [
+    "agents at work say it under the messages; the bar keeps the bars and who records",
+    "worst case: long names, four recording beside a long name typing, two agents at work: names give way, never the verbs"
+  ],
+  "apps/web/test/routine-states.test.tsx": [
+    "a run's record reads as Markdown, folded when long, and Ver mais opens it in place for good"
+  ],
+  "apps/web/test/scrollbars-css.test.ts": [
+    "nothing brings the browser's back: the standard properties only for Firefox, a pseudo-element only to hide",
+    "the thumb stops short of a box's ends, inside the curve of any corner a box that scrolls rounds",
+    "whatever scrolls sideways is a strip that hides its scrollbar or content that keeps ours"
+  ],
+  "apps/web/test/session-tabs.test.tsx": [
+    "a link to one of an agent's conversations opens that one in place, a tab or the first"
+  ],
+  "apps/web/test/standing.test.tsx": [
+    "a run of a held agent says the hold's kind, never its reason",
+    "suspended with a reason: why, then how to contest it",
+    "the automatic hold names what was flagged, and a category the app doesn't know reads the plain review line",
+    "the automatic hold reads the review line, an operator's reason how to contest it, a silent hold neither"
+  ],
+  "apps/web/test/storage.test.tsx": ["Show the folder: in the desktop app on its own server, once the app opens it"],
+  "apps/web/test/ui-corrections.test.tsx": [
+    "the computer card's words centred on its icon; the take-control head's icon on its two lines"
+  ],
+  "apps/web/test/vidro-rules.test.ts": [
+    "a segmented control is sized by --seg-h, never a bare height on its track: its options kept the default size"
+  ],
+  "packages/cli/test/command.test.ts": ["every refusal of the DEV area has its sentence"],
+  "packages/client/test/attach-recall.test.ts": [
+    "videos past the old 64 MiB cut-off are hashed without reading them whole"
+  ],
+  "packages/client/test/error-words.test.ts": ["a new code needs a line in KNOWN, or a place on the plain-line list"],
+  "packages/client/test/fact-detail-properties.test.ts": [
+    "5bea48f506: a negative measurement and its unsigned magnitude are different targets",
+    "5bea48f506: the excerpt finds the whole value even behind a similar price or percent",
+    "687497144c 5bea48f506: both cuts use positions from the original string and keep complete characters"
+  ],
+  "packages/client/test/no-dom.test.ts": [
+    "no DOM, browser storage, react-dom or @dougbot/ui in src",
+    "shared with it, holds to the same rules"
+  ],
+  "packages/client/test/setup-checklist-lib.test.ts": [
+    "an invitation waiting for its answer finishes the people row, by who was invited"
+  ],
+  "packages/client/test/snapshot.test.ts": [
+    "saves `saveAfterMs` after the first change, once for the changes in between"
+  ],
+  "packages/client/test/tool-words.test.ts": [
+    "a tool or service name never resolves to an inherited method or its prototype"
+  ],
+  "packages/engine/test/agents-answer-once.test.ts": [
+    "an approval is asked with the action itself: its card is the question, never a text before it",
+    "an ok, a thanks or an 'I'll wait' gets at most a reaction; a question card's question is never in the text too",
+    "with tools: a chart without being asked, earlier messages linked, questions on a card"
+  ],
+  "packages/engine/test/approval-portal-embedded.test.ts": [
+    "a client gets a link, editable contacts and a colour; a new link revokes the one before",
+    "the workers' one pass gives an older list its week, skips impossible dates, and boot never reads a card"
+  ],
+  "packages/engine/test/approvals-level.test.ts": [
+    "an agent that always asks asks for it like any other change",
+    "no tool that opens one asks at the default level, on a routine's run or a fed one; a merge does"
+  ],
+  "packages/engine/test/cli-session-lean.test.ts": [
+    "cliSession=false claude_code work turns still receive resolved jobSkills (including house skills)",
+    "protected house skills resolve non-empty text in jobSkills and multi-H1 instructions survive leanSystem"
+  ],
+  "packages/engine/test/cli-session-weight.test.ts": [
+    "a typical agent: what its first turn sends, and the weight kept on its context step",
+    "an agent with its computer's browser, in a routine's run: the browser listed directly, and the weight",
+    "an agent with no computer: no computer or browser tool in its list, found by no search either",
+    "the Doug: what its first turn sends"
+  ],
+  "packages/engine/test/composio-connectors.test.ts": [
+    "one way per service: the vendor's server, else Composio here, else Em breve, else unavailable"
+  ],
+  "packages/engine/test/connection-requests.test.ts": [
+    "nobody connecting it within a day ends the wait, and the agent says so"
+  ],
+  "packages/engine/test/context-budget-properties.test.ts": [
+    "the reported size equals the model view rebuilt from the stored transcript after compaction"
+  ],
+  "packages/engine/test/docx.test.ts": ["inline marks are read in linear time, however many are never closed"],
+  "packages/engine/test/format-properties.test.ts": [
+    "a list preview never starts with a separator or overcounts the remaining items",
+    "a map entry is made once even when its value is absent",
+    "attributes and text round trip overlapping surrogate boundaries and escaped punctuation",
+    "every cut keeps whole code points within the available space, including an exhausted budget"
+  ],
+  "packages/engine/test/instruction-architecture.test.ts": [
+    "at its largest (never asks, memory review with skill learning) stays under its ceiling and names no tool"
+  ],
+  "packages/engine/test/long-work-pause.test.ts": [
+    "a run continued with extra usage off stops again at the plan's own allowance"
+  ],
+  "packages/engine/test/meetings-insights.test.ts": [
+    "aggregates by period, private meetings out for who can't read them, open steps only",
+    "terms: accents, plurals and stopwords"
+  ],
+  "packages/engine/test/mission-worktree.test.ts": [
+    "Start makes the copy, setup runs first, then the main session wakes there"
+  ],
+  "packages/engine/test/page-reader-properties.test.ts": [
+    "7e77fd842e: continued ranges and sections never skip a line when the URL or heading is long"
+  ],
+  "packages/engine/test/prompt-text.test.ts": [
+    "an API-brain run's words: the same system text, messages and tools as before the prompt cache"
+  ],
+  "packages/engine/test/right-hand-plans.test.ts": [
+    "its plan's \"Automático\" refused on the model it tried: its card names \"Automático\", never that model"
+  ],
+  "packages/engine/test/routine-edit.test.ts": [
+    "who may edit: the creator, admins, the agent's owner; a new agent must be one they manage and talk to"
+  ],
+  "packages/engine/test/run-cost.test.ts": [
+    "a run waiting on its model holds less than RUN_MEMORY_BYTES and leaves the event loop free"
+  ],
+  "packages/engine/test/run-policy.test.ts": [
+    "the right hand's routine at never also posts new versions and sends WhatsApp, and never schedules a post"
+  ],
+  "packages/engine/test/sony-qa-eval.test.ts": [
+    "Round 5 regressions: direct renderPlanToMp4 enforces bounds, B-roll zoom, exact 9ms-gap frames, and CLI validates paths",
+    "renderPlanToMp4 renders literal percent strings like SALE 50% cleanly without drawtext expansion loss"
+  ],
+  "packages/engine/test/token-trim.test.ts": [
+    "B12: a compaction that removes old results keeps every cut one's text whole for expand",
+    "B12: an agent that needs a cut tool result calls expand and reads it whole",
+    "B12: old tool calls and results read cut, reopened by expand; the last steps, errors and answers whole",
+    "Claude Code: no rule is lost moving what holds for one conversation out of the system text"
+  ],
+  "packages/engine/test/tool-discovery-properties.test.ts": [
+    "43721776d7: no translation or cognate matches a catalog term as strongly as the word itself"
+  ],
+  "packages/engine/test/turn-context.test.ts": [
+    "asked for again once it ran, or on its schedule the first time: it speaks only with news",
+    "its first run, asked for now, speaks even without news (a routine made on connecting an app, ADR 0242)",
+    "the routine block: instructions, access, report, its last record and its event in the envelope"
+  ],
+  "packages/engine/test/voice.test.ts": [
+    "the others keep seeing it from the upload to the message, which ends it: none comes after it"
+  ],
+  "packages/engine/test/workspace-deletion.test.ts": [
+    "only standing.ts compares a workspace's standing to a state (`closedRefusal`, `workRefusal`, `openOrg`)"
+  ],
+  "packages/engine/test/workspace-reset.test.ts": [
+    "every tenant table is kept, partly kept, tombstoned or erased, once"
+  ],
+  "packages/i18n/test/command-code.test.ts": [
+    "the app's words and the help pages show every command, path and setting as code"
+  ],
+  "packages/i18n/test/locales.test.ts": [
+    "de",
+    "es",
+    "every language against English",
+    "fr",
+    "id",
+    "it",
+    "ja",
+    "nl",
+    "pl",
+    "pt-BR",
+    "ru",
+    "tr"
+  ],
+  "packages/i18n/test/plain-marks.test.ts": ["the app's words and the help pages: no semicolon, no em dash"],
+  "packages/i18n/test/setup-words.test.ts": ["a phrase true only somewhere sits in a key shown only there"],
+  "packages/setup/test/cli.test.ts": [
+    "running the installer again from a domain to this machine only removes Caddy and keeps it off",
+    "running the installer again from this machine only to a domain starts Caddy on it"
+  ],
+  "packages/setup/test/smtp.test.ts": [
+    "an SMTP failure is told apart by nodemailer's error and the address's scheme and port"
+  ],
+  "packages/ui/test/design-2026.test.tsx": [
+    "halo, mark and tab animations only run without reduced motion (the agent's own motion is the engine's)"
+  ],
+  "packages/ui/test/design-source.test.ts": ["component styles never use the agent color outside agent identity"],
+  "packages/ui/test/loading.test.tsx": ["every loading animation lives inside a no-preference block"],
+  "packages/ui/test/no-blink.test.ts": [
+    "nothing slides on its own hover, so a pointer on its edge never loses and regains it every frame",
+    "the apps change the theme only through it (boot scripts before the first paint aside)"
+  ],
+  "scripts/dead-code-report.test.ts": [
+    "no front-end export is dead (declared, exported and named nowhere)",
+    "no front-end module is an orphan"
+  ]
+}

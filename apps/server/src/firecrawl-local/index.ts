@@ -20,6 +20,7 @@ export async function startFirecrawlLocal(
     info(message: string, data?: Record<string, unknown>): void;
     warn(message: string, data?: Record<string, unknown>): void;
   },
+  waits?: { startMs?: number; stopMs?: number },
 ): Promise<FirecrawlLocal | null> {
   if (config.FIRECRAWL_LOCAL === "off") {
     log.info("firecrawl local off", { set: "FIRECRAWL_LOCAL" });
@@ -38,6 +39,7 @@ export async function startFirecrawlLocal(
       port: config.FIRECRAWL_LOCAL_PORT,
       cloud: config.FIRECRAWL_LOCAL_CLOUD,
       log,
+      ...waits,
     });
     log.info("firecrawl local on", { url: local.url, chrome: chrome ?? "none", cloud: config.FIRECRAWL_LOCAL_CLOUD });
     return local;

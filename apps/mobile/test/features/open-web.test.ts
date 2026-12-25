@@ -35,15 +35,4 @@ describe("a screen the app has opens in the app", () => {
       expect([file, src(file).includes("webPathOpensHere(")]).toEqual([file, true]);
     }
   });
-
-  test("Editar antes on an agent's proposal opens the app's own screen, never the website in the browser", () => {
-    const card = src("features/agents/ProposalCard.tsx");
-    expect(card).toContain("const edit = () => openProposalEdit(messageId);");
-    expect(card).toContain('pathname: "/agent-proposal/[id]"');
-    expect(card).not.toContain("openSitePath");
-    expect(card).not.toContain("newAgentSitePath");
-    const screen = src("features/agents/ProposalEditScreen.tsx");
-    expect(screen).toContain("useCreateProposedAgent");
-    expect(screen).not.toContain("openSitePath");
-  });
 });

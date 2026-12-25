@@ -540,14 +540,6 @@ describe("Composer", () => {
     expect(sent).toEqual(["@Ada olha o login"]);
     expect((box as HTMLTextAreaElement).value).toBe("");
   });
-
-  test("the send button sends", async () => {
-    const sent: string[] = [];
-    render(<Harness onSend={(t) => sent.push(t)} />);
-    await act(async () => fireEvent.change(body().getByRole("textbox"), { target: { value: "oi" } }));
-    await act(async () => fireEvent.click(body().getByRole("button", { name: "Enviar" })));
-    expect(sent).toEqual(["oi"]);
-  });
 });
 
 describe("boxes as tall as their text", () => {

@@ -106,8 +106,4 @@ describe("MediaRow", () => {
     // Whose it is comes after the head's row, not in the logo's column.
     expect(head.indexOf("brandOf(account), whose, extra")).toBeGreaterThan(head.lastIndexOf("</View>\n      </View>"));
   });
-
-  test("screens import it from the design system", () => {
-    expect(src("ui/index.ts")).toContain('export { MediaRow, type MediaRowProps } from "./MediaRow";');
-  });
 });

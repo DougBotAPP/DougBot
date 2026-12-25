@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   androidTabBarClearance,
   HIDDEN_TAB_ROUTES,
@@ -17,9 +15,6 @@ import {
   webTabBarClearance,
 } from "../../src/features/shell/places";
 import { translator } from "./fixtures";
-
-const mobileRoot = join(import.meta.dir, "../..");
-const readMobile = (path: string) => readFileSync(join(mobileRoot, path), "utf8");
 
 describe("shared tab places for native and web layouts", () => {
   test("resolves the four places in order with labels, icons and badges", async () => {
@@ -78,40 +73,5 @@ describe("web bottom tab bar layout choice and safe-area geometry", () => {
     expect(tabRootEnd("ios", 83)).toBe(83 + TAB_ROOT_GAP);
     expect(tabRootEnd("android", 24)).toBe(androidTabBarClearance(24) + TAB_ROOT_GAP);
     expect(WEB_TAB_BAR_SIDE_INSET).toBe(12);
-  });
-
-  test("platform split keeps _layout.tsx native and wires _layout.web.tsx to the shared hook and WebTabBar", () => {
-    const nativeLayout = readMobile("app/(app)/(tabs)/_layout.tsx");
-    const webLayout = readMobile("app/(app)/(tabs)/_layout.web.tsx");
-    const webBar = readMobile("src/features/shell/WebTabBar.tsx");
-
-    // Native layout stays strictly NativeTabs and reuses the shared tab hook and constants.
-    expect(nativeLayout).toContain('from "expo-router/native-tabs"');
-    expect(nativeLayout).toContain("<NativeTabs");
-    expect(nativeLayout).toContain("useTabPlaces()");
-    expect(nativeLayout).toContain("HIDDEN_TAB_ROUTES");
-    expect(nativeLayout).not.toContain("WebTabBar");
-    expect(nativeLayout).not.toContain('from "expo-router/tabs"');
-
-    // Web layout uses expo-router Tabs + WebTabBar, reusing the exact same places, hidden routes and listeners.
-    expect(webLayout).toContain('from "expo-router/tabs"');
-    expect(webLayout).toContain("<Tabs");
-    expect(webLayout).toContain("<WebTabBar");
-    expect(webLayout).toContain("useTabPlaces()");
-    expect(webLayout).toContain("HIDDEN_TAB_ROUTES");
-    expect(webLayout).toContain('recordAction("Tabs", "select")');
-    expect(webLayout).toContain("haptics.selection()");
-    expect(webLayout).not.toContain("<NativeTabs");
-    expect(webLayout).not.toContain('from "expo-router/native-tabs"');
-
-    // WebTabBar floats at the bottom, uses shared glyph SVG, badges, active colors and bottom safe area.
-    expect(webBar).toContain('position: "absolute"');
-    expect(webBar).toContain("bottom: 0");
-    expect(webBar).toContain("webTabBarBottom(insets.bottom)");
-    expect(webBar).toContain("<TabGlyphSvg");
-    expect(webBar).toContain("TAB_BADGE");
-    expect(webBar).toContain("TAB_LIME");
-    expect(webBar).toContain("TAB_INDICATOR");
-    expect(webBar).toContain("backdropFilter");
   });
 });

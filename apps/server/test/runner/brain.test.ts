@@ -2804,13 +2804,13 @@ test.if(posix)("the read is the lifecycle's `started`, before the result (which 
 test.if(posix)("urgent: `now` where the CLI can move work aside; unsupported where it can't", async () => {
   await withCli({ version: "2.1.220", caps: CAPS_NEXT }, async () => {
     const { m, turn } = setup();
-    const pending = turn(1, "STEER work");
+    const pending = turn(1, "STEERSHORT work");
     const reply = await steerWhenReady(m, RUN(1), [{ uuid: U(1), text: "stop that", urgent: true }]);
     // The engine stops the turn and starts it again from the message instead.
     expect(reply).toMatchObject({ status: "unsupported" });
     expect((reply as { reason: string }).reason).toContain("2.1.220");
     // Nothing was written: the turn ends on its own (the fake waits for a line a moment).
-    expect((await pending).final).toMatchObject({ text: "echo 1: STEER work" });
+    expect((await pending).final).toMatchObject({ text: "echo 1: STEERSHORT work" });
   });
   await withCli(NOW_CLI, async () => {
     const { m, turn } = setup();

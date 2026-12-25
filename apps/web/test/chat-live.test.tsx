@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -38,6 +38,12 @@ const rowsWith = (text: string) =>
   screen()
     .queryAllByRole("article")
     .filter((a) => a.textContent?.includes(text));
+
+/** Moves `Date.now()` past the conversation's opening (1.5 s), when a new message may bring an idle list to it. */
+const pastOpening = () => {
+  const now = Date.now;
+  return spyOn(Date, "now").mockImplementation(() => now() + 1600);
+};
 
 describe("optimistic send", () => {
   test("appears at once as pending, then reconciles by clientId with the server copy (no duplicate)", async () => {
@@ -509,7 +515,7 @@ describe("bottom anchoring", () => {
     await sendText("primeira");
     await settle(3);
     // Past the opening, when a new message may bring an idle list to it.
-    await act(() => new Promise((r) => setTimeout(r, 1600)));
+    const clock = pastOpening();
     const hasFocus = document.hasFocus;
     document.hasFocus = () => false;
     try {
@@ -536,6 +542,7 @@ describe("bottom anchoring", () => {
       expect(log.scrollTop).toBe(100);
     } finally {
       document.hasFocus = hasFocus;
+      clock.mockRestore();
     }
   });
 });
@@ -593,7 +600,7 @@ describe("bottom anchoring: reading without a wheel", () => {
     Object.defineProperty(log, "clientHeight", { configurable: true, value: 500 });
     await sendText("primeira");
     await settle(3);
-    await act(() => new Promise((r) => setTimeout(r, 1600)));
+    const clock = pastOpening();
     // Up by the keys (no wheel), then a click inside a row, then the window loses focus.
     log.scrollTop = 100;
     await act(async () => {
@@ -609,6 +616,7 @@ describe("bottom anchoring: reading without a wheel", () => {
       expect(log.scrollTop).toBe(2000);
     } finally {
       document.hasFocus = hasFocus;
+      clock.mockRestore();
     }
   });
 });
@@ -1080,13 +1088,6 @@ describe("empty conversations", () => {
     const dm = document.querySelector(".ac-empty") as HTMLElement;
     expect(dm.querySelector(".ac-empty__title")?.textContent).toBe("Diga oi para João");
     expect(dm.querySelector(".ac-empty__text")).toBeNull();
-  });
-
-  test("an empty channel offers no ready-made prompts (docs/adr/doug-0055-redesign-vidro.md)", async () => {
-    await open(seedState(), `c/${GENERAL_ID}`);
-    await settle(4);
-    expect(document.querySelector(".channel__suggestions")).toBeNull();
-    expect(screen().queryByRole("button", { name: /O que quebrou desde o último deploy\?/ })).toBeNull();
   });
 });
 

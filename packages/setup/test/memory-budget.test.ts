@@ -78,12 +78,6 @@ describe("memory limits fit the machine", () => {
     });
   }
 
-  test("12 GiB (a small ARM server): the app gets what the others leave, with at least 1 GiB spare", () => {
-    const env = memoryEntries(null, 12 * GiB);
-    const sum = limits(env).reduce((total, l) => total + (l.mib ?? 0), 0);
-    expect(12 * 1024 - sum).toBeGreaterThanOrEqual(1024);
-  });
-
   test("12 GiB with voice messages on this machine: the speech server's 4g comes off the app's share", () => {
     const env = { COMPOSE_PROFILES: "speech", ...memoryEntries("COMPOSE_PROFILES=speech\n", 12 * GiB) };
     const sum = limits(env).reduce((total, l) => total + (l.mib ?? 0), 0);

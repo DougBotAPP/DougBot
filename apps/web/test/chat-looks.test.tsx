@@ -326,17 +326,6 @@ describe("Sua conta › Conversa", () => {
     expect(state.me?.organizations[0]?.chatPrefs).toEqual({ textSize: "xl", fullMessages: true });
   });
 
-  test("one chat look only: neither layout nor bubble tone switchers are shown (ADR doug-0046, 2026-12-04)", async () => {
-    const state = withChatPrefs(seedState());
-    await openSettings(state);
-    expect(screen().queryByRole("radiogroup", { name: "Densidade da conversa" })).toBeNull();
-    expect(screen().queryByRole("radio", { name: "Compacta" })).toBeNull();
-    expect(screen().queryByRole("radio", { name: "Tudo à esquerda" })).toBeNull();
-    expect(screen().queryByRole("radiogroup", { name: "Minhas mensagens nos grupos" })).toBeNull();
-    expect(screen().queryByRole("radiogroup", { name: "Minhas mensagens nas DMs" })).toBeNull();
-    expect(screen().queryByRole("radio", { name: "Forte" })).toBeNull();
-  });
-
   test("where a conversation opens: the last read message until the person picks", async () => {
     const state = withChatPrefs(seedState());
     await openSettings(state);

@@ -44,7 +44,6 @@ describe("Parar is immediate", () => {
     const line = () => document.querySelector(".vd-inl") as HTMLElement;
     expect(line().querySelector(".vd-inl__text")?.textContent).toBe("Ada · Pensando");
     expect(within(line()).queryByRole("button", { name: "Parar" })).toBeNull();
-    await act(() => new Promise((r) => setTimeout(r, 2100)));
     await ev({ type: "agent.typing", ...ids });
     await settle(3);
     expect(line().querySelector(".vd-inl__text")?.textContent).toBe("Ada · Escrevendo");

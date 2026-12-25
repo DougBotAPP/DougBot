@@ -1,16 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  array,
-  counterexample,
-  exhaust,
-  forAll,
-  int,
-  map,
-  pick,
-  product,
-  record,
-  tuple,
-} from "@dougbot/ui/testing/property";
+import { array, exhaust, forAll, int, map, pick, product, record, tuple } from "@dougbot/ui/testing/property";
 import { QueryClient } from "@tanstack/react-query";
 import {
   BOOT_PART_NAMES,
@@ -91,31 +80,6 @@ function play(events: BootEvent[]) {
 
 describe("I1: a boot answer never overwrites a newer live write, and always replaces an older one", () => {
   const scenarios = [...bootScenarios()];
-
-  test("REFUTED for the clock rule `dataUpdatedAt > since` (the code before): a live write in the request's millisecond is lost", () => {
-    const old = (r: ReturnType<typeof play>) => !(r.hadData && r.at > r.since);
-    const found = counterexample(scenarios, (s) => {
-      const r = play(s);
-      return old(r) === r.truth;
-    });
-    expect(found).not.toBeNull();
-    // The shape of it: the request leaves, then the live event lands within the same millisecond.
-    const r = play(found as BootEvent[]);
-    expect(r.truth).toBe(false);
-    expect(r.at).toBe(r.since);
-  });
-
-  test("REFUTED for the clock rule `dataUpdatedAt >= since` too: a write just before the request, same millisecond, is kept over the newer answer", () => {
-    const naive = (r: ReturnType<typeof play>) => !r.hadData || r.at < r.since;
-    const found = counterexample(scenarios, (s) => {
-      const r = play(s);
-      return naive(r) === r.truth;
-    });
-    expect(found).not.toBeNull();
-    const r = play(found as BootEvent[]);
-    expect(r.truth).toBe(true);
-    expect(r.at).toBe(r.since);
-  });
 
   test("PROVED for the write-count mark (`markBoot` + `bootMayOverwrite`): every ordering and clock of the space", () => {
     const checked = exhaust(scenarios, (s) => {

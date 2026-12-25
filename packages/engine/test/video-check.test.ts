@@ -330,14 +330,17 @@ describe("a reference read as a blueprint, an edit held to it", () => {
     expect(broken.findings.map((f) => f.code)).toEqual(["unreadable_media"]);
   });
 
-  test("the check and the templates each load before the rest of the engine: their cycle through `artifacts` reads nothing early", () => {
+  test("the check and the templates each load before the rest of the engine: their cycle through `artifacts` reads nothing early", async () => {
     // A fresh process for each, since this file has already loaded the whole engine in its own order.
-    for (const name of ["video-check", "video-templates"]) {
+    const loads = ["video-check", "video-templates"].map(async (name) => {
       const code = `import ${JSON.stringify(`${import.meta.dir}/../src/${name}.ts`)}; console.log("loaded");`;
-      const run = Bun.spawnSync([process.execPath, "-e", code]);
-      const failure = run.stderr.toString().match(/\w*Error: [^\n]*/)?.[0] ?? null;
-      expect({ name, out: run.stdout.toString().trim(), failure }).toEqual({ name, out: "loaded", failure: null });
-    }
+      const run = Bun.spawn([process.execPath, "-e", code], { stdout: "pipe", stderr: "pipe" });
+      const [out, err] = await Promise.all([new Response(run.stdout).text(), new Response(run.stderr).text()]);
+      await run.exited;
+      return { name, out: out.trim(), failure: err.match(/\w*Error: [^\n]*/)?.[0] ?? null };
+    });
+    for (const load of await Promise.all(loads))
+      expect(load).toEqual({ name: load.name, out: "loaded", failure: null });
   }, 30_000);
 });
 

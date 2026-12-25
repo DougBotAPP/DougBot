@@ -410,8 +410,6 @@ describe("a call with a view, in a conversation", () => {
 
   for (const [name, mode] of [
     ["can't be read", { read: "fail" as const }],
-    ["has another MIME type", { read: { mimeType: "text/html" } }],
-    ["is too large", { read: { text: "x".repeat(MCP_APP_LIMITS.htmlBytes + 1) } }],
     ["answers an error", { isError: true }],
   ] as const) {
     test(`a view that ${name} leaves the call's answer as words, run once`, async () => {

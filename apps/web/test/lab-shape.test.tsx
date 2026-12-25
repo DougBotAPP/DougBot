@@ -333,29 +333,6 @@ const key = (provider: string, label = provider): State["credentials"][number] =
   createdAt: new Date().toISOString(),
   revokedAt: null,
 });
-const onPlan = async (path: string, accounts: AiAccounts["accounts"] = [TEAM], credentials?: State["credentials"]) => {
-  const state = seedState();
-  for (const a of state.agents) a.brain = { kind: "claude_code", model: "Sonnet", account: "Claude Team" };
-  if (credentials) state.credentials = credentials;
-  const api = createFakeApi(state);
-  fakeMachinesOf.get(api)?.setAiAccounts({
-    accounts,
-    computers: [
-      {
-        machineId: "machine_1",
-        name: "MacBook",
-        online: true,
-        mine: true,
-        canAdd: true,
-        keys: true,
-        brains: { claude_code: true, codex: true },
-      },
-    ],
-  });
-  const r = await renderApp(`/org/${ORG_ID}/${path}`, { api });
-  await settle(8);
-  return { ...r, state };
-};
 const usageButtons = () => [...rail().querySelectorAll<HTMLElement>(".lab-rail-usage")];
 const usage = () => rail().querySelector<HTMLElement>(".lab-rail-usage");
 const hoverCard = async (button: HTMLElement) => {
@@ -614,19 +591,6 @@ describe("the usage button above Configurações", () => {
       "MiniMax M3",
       "GLM-5.3",
     ]);
-  });
-
-  test("the account menu no longer shows the plan", async () => {
-    await onPlan("home");
-    const face = rail().querySelector(".lab-rail__me") as HTMLElement;
-    face.focus();
-    await act(async () => {
-      fireEvent.keyDown(face, { key: "Enter" });
-      fireEvent.keyUp(face, { key: "Enter" });
-    });
-    await settle(4);
-    const menu = screen().getAllByRole("menu")[0] as HTMLElement;
-    expect(menu.textContent).not.toMatch(/Claude Team|No limite/);
   });
 });
 

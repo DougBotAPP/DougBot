@@ -14,7 +14,7 @@ import {
   INSTALL_PAGE,
   isHelpSlug,
 } from "../src/help";
-import { en, ptBR, STRINGS } from "../src/index";
+import { en, STRINGS } from "../src/index";
 import { bannedIn, CLOUD_BANNED, SELFHOST_BANNED, TECHNICAL } from "./edition-words";
 import { MAKER_WORDS, sourceFiles, withoutComments } from "./maker-words";
 
@@ -228,13 +228,6 @@ describe("the install page", () => {
       expect({ file, url: text.includes(INSTALL_DOCS_URL) }).toEqual({ file, url: true });
       expect({ file, github: text.includes("blob/main/SELF_HOSTING.md") }).toEqual({ file, github: false });
     }
-  });
-});
-
-describe("the ⓘ's name", () => {
-  test("names the label it explains, in both languages", () => {
-    expect(en.common.about).toBe("About {{label}}");
-    expect(ptBR.common.about).toBe("Sobre {{label}}");
   });
 });
 

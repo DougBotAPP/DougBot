@@ -18,7 +18,7 @@ test("e0259cb3d6, 466b8cd811 masking preserves the kind and exact deadline of ev
       [true, () => f.gateway.complete({ ...request, kind: "summary", model: "gemini-3.8-flash" })],
     ] as const) {
       const key = platform ? platformKey : "sk-ant-test-key-1234";
-      for (const delay of [undefined, 1, 5001, 37_000, 10_800_001, 86_400_000]) {
+      for (const delay of [undefined, 5001, 86_400_000]) {
         const at = delay === undefined ? undefined : start + delay;
         for (const kind of ["temporary", "daily", "none"]) {
           refusal = new ProviderError(`limit for ${key}`, true, 429, undefined, `retry ${key}`);

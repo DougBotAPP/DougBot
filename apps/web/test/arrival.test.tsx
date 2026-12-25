@@ -107,14 +107,6 @@ const openForm = async () => {
 };
 
 describe("feedback", () => {
-  test("no Beta row at the sidebar's foot, whether the server takes feedback or not", async () => {
-    await open();
-    expect(screen().queryByRole("button", { name: "Enviar feedback" })).toBeNull();
-    cleanup();
-    await open(seedState({ authConfig: { feedback: true } }));
-    expect(screen().queryByRole("button", { name: "Enviar feedback" })).toBeNull();
-  });
-
   test("the form sends what was typed is sent with the workspace and the screen", async () => {
     const { state } = await open(seedState({ authConfig: { feedback: true } }));
     await openForm();

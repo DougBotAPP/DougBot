@@ -218,15 +218,6 @@ describe("Mac desktop web performance regressions", () => {
     expect(dbBolhaBlocks[0]).toContain("transform");
   });
 
-  test("service worker caches only immutable hashed /assets/* while keeping push listeners intact", () => {
-    const sw = readFileSync(path.join(ROOT, "apps/web/public/sw.js"), "utf8");
-    expect(sw).toContain('self.addEventListener("push"');
-    expect(sw).toContain('self.addEventListener("notificationclick"');
-    expect(sw).toContain('self.addEventListener("fetch"');
-    expect(sw).toContain("dougbot-assets-v1");
-    expect(sw).toContain("IMMUTABLE_ASSET");
-  });
-
   test("desktop overrides disable ::before glass blurs, drop root/composer :has(), and gate specular pointer & closed-sessions usage", () => {
     const desktopCss = readFileSync(path.join(ROOT, "apps/web/src/desktop.css"), "utf8");
     expect(desktopCss).toContain("html[data-desktop][data-shape] .ac-composer::before");

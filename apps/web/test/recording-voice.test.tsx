@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { fakeMicrophone } from "@dougbot/ui/testing";
-import { act, cleanup, fireEvent } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -66,6 +66,32 @@ const withMarina = () => {
   }
   return state;
 };
+
+/** Stops both clocks, moved on by hand: the typing throttle reads `Date`, the recorder `performance`. */
+const stoppedClock = () => {
+  const date = Date.now;
+  const perf = performance.now;
+  let dateNow = date();
+  let perfNow = perf.call(performance);
+  Date.now = () => dateNow;
+  performance.now = () => perfNow;
+  const mic = restore;
+  restore = () => {
+    Date.now = date;
+    performance.now = perf;
+    mic();
+  };
+  return (ms: number) =>
+    act(async () => {
+      dateNow += ms;
+      perfNow += ms;
+      // A few animation frames, for the recorder to read its clock.
+      await Bun.sleep(100);
+    });
+};
+/** The take's clock as the composer shows it. */
+const shows = (time: string) =>
+  act(() => waitFor(() => expect(document.querySelector(".ac-composer__voice-time")?.textContent).toBe(time)));
 
 describe("“gravando áudio…” beside “está digitando…”", () => {
   test("someone recording: three bars where the dots are, their face, their words; writing takes over, their message ends it", async () => {
@@ -194,6 +220,7 @@ describe("“gravando áudio…” beside “está digitando…”", () => {
   test("my own take tells the conversation while it records, never while paused, through the typing throttle", async () => {
     restore = fakeMicrophone();
     const { socket } = await open(seedState({ media: { voiceAvailable: true } }));
+    const skip = stoppedClock();
     const voiceFrames = () =>
       socket.sent.filter(
         (f) => (f as { type: string; kind?: string }).type === "typing" && (f as { kind?: string }).kind,
@@ -206,11 +233,12 @@ describe("“gravando áudio…” beside “está digitando…”", () => {
     await act(() => Bun.sleep(150));
     expect(voiceFrames()).toEqual([{ type: "typing", channelId: ENG_ID, kind: "voice" }]);
     // One every 3 s: still one a second later.
-    await act(() => Bun.sleep(1000));
+    await skip(1000);
+    await shows("0:01");
     expect(voiceFrames()).toHaveLength(1);
     // Paused: nothing more while it waits.
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Pausar" })));
-    await act(() => Bun.sleep(2200));
+    await skip(2200);
     expect(voiceFrames()).toHaveLength(1);
     // Going on: the next frame once 3 s passed since the last.
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Continuar gravando" })));
@@ -235,16 +263,21 @@ describe("“gravando áudio…” beside “está digitando…”", () => {
     let uploaded = () => {};
     api.voice.send = () => new Promise((resolve) => (uploaded = () => resolve({ clipId: "clip-1" })));
     const { socket } = await open(state, api);
+    const skip = stoppedClock();
     await record();
-    await act(() => Bun.sleep(800));
+    // Long enough to be a take.
+    await skip(800);
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Concluir gravação" })));
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Enviar áudio" })));
-    // On its way: still one frame every 3 s.
-    await act(() => Bun.sleep(3300));
+    // On its way: still one frame every 3 s. The upload asks every second, so one ask is held back first.
+    await act(() => Bun.sleep(1100));
+    expect(typingSent(socket)).toEqual(["voice"]);
+    await skip(2200);
+    await act(() => waitFor(() => expect(typingSent(socket)).toHaveLength(2), { timeout: 5000 }));
     expect(typingSent(socket)).toEqual(["voice", "voice"]);
     // Writing shows at once, and the upload's frames wait while she writes.
     await typed("e mais");
-    await act(() => Bun.sleep(1300));
+    await act(() => Bun.sleep(1100));
     expect(typingSent(socket)).toEqual(["voice", "voice", "typing"]);
     await act(async () => uploaded());
   }, 15_000);

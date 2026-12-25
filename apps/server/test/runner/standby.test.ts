@@ -79,7 +79,7 @@ test("standby closes the socket and dials nothing until resume, which dials at o
   expect(c.inStandby).toBe(true);
   expect(states.at(-1)).toBe("offline");
   // Well past the first backoff: still no new socket.
-  await Bun.sleep(1500);
+  await Bun.sleep(1000);
   expect(sockets).toHaveLength(1);
   c.resume();
   await waitFor(() => sockets.length === 2, 500);

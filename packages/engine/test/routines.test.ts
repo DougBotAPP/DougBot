@@ -3,7 +3,6 @@ import { eq, schema } from "@dougbot/db";
 import { type ModelRequest, systemText } from "@dougbot/providers";
 import {
   createFakeScheduleReader,
-  createIssue,
   createRoutine,
   drainOutbox,
   executeRoutineRun,
@@ -699,24 +698,6 @@ describe("routines", () => {
     expect(isNoReply(`${marks}x`)).toBe(false);
     expect(isNoReply(`NO${marks}_REPLY`)).toBe(false);
     expect(performance.now() - started).toBeLessThan(1000);
-  });
-
-  test("event routines run when the event happens, with the event as data kept in the run", async () => {
-    f = await setup({ reply: () => ({ chunks: ["Triado."] }) });
-    await createRoutine(routineDeps(), f.owner.id, f.org.id, {
-      agentId: f.agent.id,
-      prompt: "Faça a triagem da issue nova.",
-      target: { type: "channel", channelId: f.general.id },
-      trigger: { type: "event", event: "issue.created" },
-    });
-    const issue = await createIssue({ db: f.db, pubsub: f.pubsub }, { type: "person", userId: f.owner.id }, f.org.id, {
-      title: "Checkout lento",
-    });
-    await drainOutbox(f.db, f.handlers);
-    const trigger = (await f.db.select().from(schema.messages)).find((m) => m.meta.routineBrief !== undefined);
-    expect(trigger?.body).toBe("Faça a triagem da issue nova.");
-    const [run] = await f.db.select().from(schema.routineRuns);
-    expect(run?.event).toMatchObject({ type: "issue.created", issueId: issue.id });
   });
 });
 

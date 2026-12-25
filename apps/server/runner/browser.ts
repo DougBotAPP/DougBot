@@ -1992,6 +1992,12 @@ export interface BrowserManagerOptions {
   mouseAckMs?: number;
   /** Tests: how long a frame waits for `room` at most (`SOURCE_ACK_MS`). */
   sourceAckMs?: number;
+  /** Tests: how long the live view's `stream status` waits (`QUICK_TIMEOUT_MS`). */
+  quickTimeoutMs?: number;
+  /** Tests: how long a new Chrome's traffic counter has to attach (`TRAFFIC_ATTACH_MS`). */
+  trafficAttachMs?: number;
+  /** Tests: how long a Chrome asked to close has before it is killed (`CHROME_QUIT_MS`). */
+  chromeQuitMs?: number;
   /** Tests: starts the agent's Chrome (default: `launchChrome`). */
   startChrome?: (exe: string, args: string[], profile: string, env?: Record<string, string>) => Promise<OwnChrome>;
   /** Tests: how long a Chrome started for Browser may take to show its window (`WINDOW_MS`), and to draw it. */
@@ -3724,7 +3730,10 @@ export class BrowserManager {
       this.counters.delete(chrome);
     });
     let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([counter.attached, new Promise((r) => (timer = setTimeout(r, TRAFFIC_ATTACH_MS)))]);
+    await Promise.race([
+      counter.attached,
+      new Promise((r) => (timer = setTimeout(r, this.opts.trafficAttachMs ?? TRAFFIC_ATTACH_MS))),
+    ]);
     clearTimeout(timer);
   }
 
@@ -3823,7 +3832,10 @@ export class BrowserManager {
     if (counter) {
       counter.quit();
       let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([chrome.exited, new Promise((r) => (timer = setTimeout(r, CHROME_QUIT_MS)))]);
+      await Promise.race([
+        chrome.exited,
+        new Promise((r) => (timer = setTimeout(r, this.opts.chromeQuitMs ?? CHROME_QUIT_MS))),
+      ]);
       clearTimeout(timer);
     }
     chrome.kill();
@@ -5019,7 +5031,9 @@ export class BrowserManager {
       const streamStatus = async () => {
         // Behind an agent command taking control cut off, which the daemon still finishes (`DAEMON_HOLD_MS`).
         const behind = Math.max(0, (session.daemonBusyUntil ?? 0) - this.now());
-        const a = await this.run(session, ["stream", "status"], { timeoutMs: QUICK_TIMEOUT_MS + behind });
+        const a = await this.run(session, ["stream", "status"], {
+          timeoutMs: (this.opts.quickTimeoutMs ?? QUICK_TIMEOUT_MS) + behind,
+        });
         if (a.error?.startsWith(NO_ANSWER)) throw new RunnerError("browser_unavailable", a.error);
         return a;
       };

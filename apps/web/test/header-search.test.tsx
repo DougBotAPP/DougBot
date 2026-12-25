@@ -28,13 +28,15 @@ const onBox = async (fire: (el: HTMLInputElement) => void) => {
 };
 const typeIn = async (value: string) => {
   await onBox((el) => fireEvent.change(el, { target: { value } }));
-  // The search runs a beat after the last key.
-  await act(() => new Promise((r) => setTimeout(r, 300)));
+  // The search runs 250 ms after the last key: this timer, set after that one, always fires after it.
+  await act(() => new Promise((r) => setTimeout(r, 260)));
   await settle(4);
 };
 const enter = async () => {
   await onBox((el) => fireEvent.keyDown(el, { key: "Enter" }));
-  await act(() => new Promise((r) => setTimeout(r, 300)));
+  // Every Enter here brings the results up.
+  for (let i = 0; i < 200 && !results(); i++) await act(() => new Promise((r) => setTimeout(r, 20)));
+  expect(results()).toBeTruthy();
   await settle(4);
 };
 const results = () => screen().queryByRole("complementary", { name: "Resultados da busca" });

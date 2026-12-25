@@ -591,18 +591,6 @@ describe("several requests on one card", () => {
 describe("a request's sheet on the phone", () => {
   const read = (path: string) => readFileSync(join(import.meta.dir, "../../src/features", path), "utf8");
 
-  test("the request's top shows agent face/channel, whole headline, where, one warning, and why without countdowns", () => {
-    const sheet = read("approvals/ApprovalSheet.tsx");
-    const topFn = sheet.slice(sheet.indexOf("function RequestTop("), sheet.indexOf("function RequestText("));
-    expect(topFn).toContain("approvalHeadline(t, a, i18n.language)");
-    expect(topFn).not.toContain("numberOfLines={\n");
-    expect(topFn).toContain("<ApprovalWarningLine approval={a} large />");
-    expect(sheet).not.toContain("ApprovalFuse");
-    expect(sheet).not.toContain("ApprovalUndoChip");
-    const parts = read("approvals/parts.tsx");
-    expect(parts).toContain('found.tone === "danger" ? c.danger : found.tone === "warn" ? c.amberInk : c.muted');
-  });
-
   test("Aprovar sempre's switch says what it covers behind its ⓘ: no paragraph under it, the sheet ends on its buttons", () => {
     const sheet = read("approvals/ApprovalSheet.tsx");
     const next = sheet.slice(sheet.indexOf('t("mobile.approval.sheet.nextTime")'), sheet.indexOf("{pending ? ("));

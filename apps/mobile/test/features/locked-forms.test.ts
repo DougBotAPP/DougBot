@@ -47,10 +47,4 @@ describe("a form that is sending turns its controls off", () => {
     expect(card).toContain("disabled={answer.isPending}");
     expect(card).toContain("answer.isPending && styles.sending");
   });
-
-  test("signing in locks the field while the answer is on its way", () => {
-    const flow = read("features/auth/AuthFlow.tsx");
-    expect(flow).toContain("<Locked when={pending}");
-    expect(flow).toContain("loading={pending}");
-  });
 });

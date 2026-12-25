@@ -53,7 +53,8 @@ const CASES = {
     offer: "Ich brauche gerade nichts von dir. Willst du die Mitteilung auch im Portal?",
   },
 } as const;
-const LANGS = Object.keys(CASES) as (keyof typeof CASES)[];
+// These paths branch on the question mark, not the language: one Latin and one other script stand for them.
+const LANGS = ["pt", "ja"] as const;
 const NOTES: Set<string> = new Set(Object.values(CASES).flatMap((c) => [c.note, c.offer]));
 /** The fake `ask_check`: a note or an optional offer asks for nothing, anything else is a person's to answer. */
 const askCheck = (state: Record<string, unknown>) => (NOTES.has(String(state.question)) ? "none" : "person");

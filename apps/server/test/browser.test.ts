@@ -1062,7 +1062,7 @@ describe("live view socket", () => {
       });
       const me = (await until((f) => f.type === "ready"))?.userId;
       if (typeof me !== "string") throw new Error("no ready");
-      await Bun.sleep(1100);
+      // Sent inside frame 3's second: only control lets them through.
       stub.viewer()?.send(status(me));
       for (const seq of [4, 5, 6]) stub.viewer()?.send(picture(org.agentId, seq));
       for (let i = 0; i < 50 && seqs().length < 5; i++) await Bun.sleep(10);
@@ -1078,7 +1078,7 @@ describe("live view socket", () => {
       stub.restore();
       await Promise.race([server.stop(true), Bun.sleep(500)]);
     }
-    // About 3.3 s of real waits on the legacy one-second rate, on top of the seed.
+    // About 2.2 s of real waits on the legacy one-second rate, on top of the seed.
   }, 15_000);
 
   test("browser.fps changes a view's rate in place: no new watch", async () => {

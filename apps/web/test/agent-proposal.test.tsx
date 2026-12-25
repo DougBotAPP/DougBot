@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
 import type { AgentDraft, AgentInput, AgentProposalCard, MailAccount, Message } from "@dougbot/client";
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { aiSelect } from "./ai-picker";
 import { ATLAS_ID, createFakeApi, ENG_ID, fakeMailOf, meWithRole, NOW, ORG_ID, seedState } from "./fake-api";
 import { railStep, title, typeIn } from "./new-agent-flow";
@@ -13,6 +13,7 @@ import { renderApp, screen, settle } from "./render";
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  setSystemTime();
 });
 
 type State = ReturnType<typeof seedState>;
@@ -120,22 +121,22 @@ describe("an agent's proposal of a new agent, in the chat", () => {
     expect(document.querySelector('[data-ask-id="p-1"]')).toBeNull();
   });
 
-  // Real time passes in it (the request's own timer), so it gets more than the default 5 s.
   test("open until its time, even with no event: then it reads as expired", async () => {
     const state = seedState();
-    const expiresAt = Date.now() + 3_000;
+    const expiresAt = Date.now() + 60_000;
     state.messages.push(proposal("p-1", { expiresAt: new Date(expiresAt).toISOString() }));
+    // The clock stands 200 ms short of the moment, however long the page takes to draw.
+    setSystemTime(new Date(expiresAt - 200));
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(5);
     expect(document.querySelector('[data-ask-id="p-1"]')?.hasAttribute("data-ask-mine")).toBe(true);
     // Nothing comes from the server: the card's own timer closes it at that moment.
-    await act(() => new Promise((r) => setTimeout(r, Math.max(0, expiresAt - Date.now()) + 50)));
-    await settle(2);
-    expect(document.querySelector('[data-ask-id="p-1"]')).toBeNull();
+    setSystemTime(new Date(expiresAt + 50));
+    await waitFor(() => expect(document.querySelector('[data-ask-id="p-1"]')).toBeNull());
     const [card] = cardOf("Nina");
     expect(card?.textContent).toContain("Expirou");
     expect(within(card as HTMLElement).queryByRole("link", { name: "Revisar" })).toBeNull();
-  }, 15_000);
+  });
 
   test("read-only for who can't create agents; created links to the agent; expired after a day", async () => {
     const state = seedState();

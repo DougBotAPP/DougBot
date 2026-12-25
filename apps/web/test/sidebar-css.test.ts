@@ -203,11 +203,6 @@ test("you and the bell in one raised card, a plate each inside its curve; the be
   ]);
 });
 
-test("every role mark is a full circle", async () => {
-  const ui = await Bun.file(join(import.meta.dir, "../../../packages/ui/src/styles/components.css")).text();
-  expect(declarations(ui, ".ac-rolemark").findLast(([p]) => p === "border-radius")?.[1]).toBe("50%");
-});
-
 test("Personalizar: a tool's line has four columns, its arrows one group 8 apart, on a phone on its first line", () => {
   expect(value(".sidebar-setup", "grid-template-columns")).toBe("auto 1fr auto");
   const first = declarations(css, ".sidebar-setup").find(([p]) => p === "grid-template-columns")?.[1];

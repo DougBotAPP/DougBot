@@ -36,9 +36,12 @@ test("its line says the agent's own words for its step once the turn is past a f
   expect(barStep()).toBe("Ada · Pensando");
 
   setSystemTime(new Date(start.getTime() + 26_000));
-  await act(async () => new Promise((done) => setTimeout(done, 1100)));
+  // The line reads the clock again on its own beat. `performance.now()`: `Date` stands still here.
+  const said = "Ada · “Vou ler o painel de tarefas do app”";
+  const end = performance.now() + 3000;
+  while (barStep() !== said && performance.now() < end) await act(() => new Promise((done) => setTimeout(done, 50)));
   await settle(2);
-  expect(barStep()).toBe("Ada · “Vou ler o painel de tarefas do app”");
+  expect(barStep()).toBe(said);
 
   await ev({ type: "agent.typing", ...ids });
   await settle(3);

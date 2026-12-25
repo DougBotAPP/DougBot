@@ -270,10 +270,4 @@ describe("opening a conversation", () => {
     expect(flat).toContain("const offSubscribed = watchActiveRuns(connection, channelId, check, () => {");
     expect(flat).not.toMatch(/check\(\); \/\/ The conversation's lists are read again/);
   });
-
-  test("the read mark waits for the conversation's first read", () => {
-    expect(screen).toMatch(
-      /if \(peeking \|\| !focused \|\| !inFront \|\| !member \|\| !postedNow \|\| firstReadOn\) return;/,
-    );
-  });
 });

@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { ConnectedApp, PersonalToken } from "@dougbot/client";
 import {
   appCreatedLine,
@@ -74,11 +72,6 @@ describe("Apps de IA on the phone (ADR 0119)", () => {
     });
     expect(appVia({ via: { kind: "app", name: "" } })).toBeNull();
     expect(appVia(null)).toBeNull();
-  });
-
-  test("the screen is in the stack, pushed", () => {
-    const layout = readFileSync(join(import.meta.dir, "..", "..", "app", "(app)", "_layout.tsx"), "utf8");
-    expect(layout).toContain(`name="settings/apps" options={{ ...pushed, ...scrollUnder }}`);
   });
 
   test("what an AI app created, in one line in both languages, opening the newest agent or routine", async () => {

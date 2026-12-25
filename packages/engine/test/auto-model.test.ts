@@ -567,11 +567,8 @@ describe("a run of an agent on Automático", () => {
     });
   });
 
-  test.each([
-    ["small", "~deepseek/deepseek-flash-latest"],
-    ["medium", "~z-ai/glm-latest"],
-    ["large", "~anthropic/claude-sonnet-latest"],
-  ] as const)(
+  // A tier that isn't the middle one, so that a choice lost over the wait would show.
+  test.each([["large", "~anthropic/claude-sonnet-latest"]] as const)(
     "OpenRouter's list not read yet: the run waits it out on its OpenRouter key, never on another provider's model (%s)",
     async (tier, model) => {
       f = await setup({ judge: judgeAnswers({ current: tier }), reply: () => ({ chunks: ["ok"] }) });

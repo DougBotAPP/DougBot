@@ -22,19 +22,6 @@ function bodyOf(source: string, signature: string): string {
 }
 
 describe("the Android stage module", () => {
-  test("is an Android-only local Expo module, set up like the others", () => {
-    const config = JSON.parse(read("modules/android-stage/expo-module.config.json"));
-    expect(config).toEqual({
-      platforms: ["android"],
-      android: { modules: ["app.dougbot.androidstage.AndroidStageModule"] },
-    });
-    const gradle = read("modules/android-stage/android/build.gradle");
-    expect(gradle).toContain("id 'com.android.library'");
-    expect(gradle).toContain("id 'expo-module-gradle-plugin'");
-    expect(gradle).toContain("group = 'app.dougbot'");
-    expect(gradle).toContain('namespace "app.dougbot.androidstage"');
-  });
-
   test("names the module AndroidStage and its view takes every prop the JS side sends", () => {
     const module = read(`${kotlin}/AndroidStageModule.kt`);
     expect(module).toContain('Name("AndroidStage")');

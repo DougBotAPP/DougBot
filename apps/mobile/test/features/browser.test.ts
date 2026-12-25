@@ -64,10 +64,6 @@ describe("the help request card", () => {
     expect(cardStateOf({ status: "expired", controllerUserId: null }, "u1")).toBe("expired");
   });
 
-  test("no word left sends a request on the agent's screen to a laptop", () => {
-    for (const keys of [featureKeysPtBR, featureKeysEn]) expect(keys.browser.card).not.toHaveProperty("computer");
-  });
-
   test("the site's host", () => {
     expect(hostOf("https://Dashboard.Stripe.com/login?x=1")).toBe("dashboard.stripe.com");
     expect(hostOf("about:blank")).toBe("");

@@ -336,7 +336,8 @@ async function answer(line) {
       if (bg)
         out({ type: "system", subtype: "task_started", task_id: "bg1", tool_use_id: "s1", is_backgrounded: false });
     }
-    if (queue.length === 0) await waitForLine(3000);
+    // "STEERSHORT": for a steer that is refused, so no line ever comes.
+    if (queue.length === 0) await waitForLine(prompt.includes("STEERSHORT") ? 1200 : 3000);
     if (abortMode && queue.length > 0) {
       out({
         type: "result",
@@ -482,8 +483,8 @@ async function answer(line) {
   // "HANGTOOL" runs a shell command with a 50 ms timeout that never ends, once, in a process group of its own as Claude
   // Code starts one (its pid in "<marker>-child"); "LONGTOOL" a command with a 2500 ms timeout, quiet 2000 ms till its
   // result; "HANGEVER" goes quiet every time;
-  // "OURTOOLWAIT" calls one of our tools, quiet 700 ms till its result; "RETRYWAIT" says it retries in 800 ms and is
-  // quiet 600 ms; "QUIETWAIT" is quiet 1500 ms, then answers.
+  // "OURTOOLWAIT" calls one of our tools, quiet 550 ms till its result; "RETRYWAIT" says it retries in 800 ms and is
+  // quiet 500 ms; "QUIETWAIT" is quiet 700 ms, then answers.
   const hung = marker ? `${marker}-hung` : "";
   const hangOnce =
     (prompt.includes("HANGMODEL") ||
@@ -552,7 +553,7 @@ async function answer(line) {
       message: { content: [{ type: "tool_use", id: "o1", name: "mcp__agentes__search_context", input: { q: "x" } }] },
       parent_tool_use_id: null,
     });
-    await sleep(700);
+    await sleep(550);
     out({
       type: "user",
       message: { content: [{ type: "tool_result", tool_use_id: "o1", content: "found" }] },
@@ -568,7 +569,7 @@ async function answer(line) {
       retry_delay_ms: 800,
       error: "overloaded",
     });
-    await sleep(600);
+    await sleep(500);
   }
   const retries = /RETRIES(\d+)/.exec(prompt);
   if (retries) {
@@ -584,7 +585,7 @@ async function answer(line) {
       });
     }
   }
-  if (prompt.includes("QUIETWAIT")) await sleep(1500);
+  if (prompt.includes("QUIETWAIT")) await sleep(700);
   if (prompt.includes("ASKCONTROL")) {
     out({
       type: "control_request",

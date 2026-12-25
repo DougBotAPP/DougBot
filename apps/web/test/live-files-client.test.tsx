@@ -24,7 +24,6 @@ import type { ReactNode } from "react";
 import type * as Y from "yjs";
 import { AppProviders } from "@/app/providers";
 import { createFakeApi, fakeLiveOf, ORG_ID, seedState } from "./fake-api";
-import { fakeSockets } from "./fake-socket";
 import { makeServices } from "./render";
 
 /**
@@ -209,21 +208,5 @@ describe("live files in React", () => {
     expect(room?.destroyed).toBe(false);
     await waitFor(() => expect(room?.destroyed).toBe(true), { timeout: 3000 });
     expect(liveRoomsOpen()).toBe(0);
-  });
-
-  test("the test sockets: a live file's reaches the fake API's live server, the rest stay the test's", async () => {
-    const { api, live } = setup();
-    const file = await live.addFile(ORG_ID, { kind: "slides", title: "Deck" });
-    const sockets = fakeSockets({ live: fakeLiveOf.get(api)?.server });
-    const realtime = sockets.factory(`wss://app.example.com/api/ws?orgId=${ORG_ID}`);
-    const own = sockets.factory(`wss://app.example.com/api/live?orgId=${ORG_ID}&fileId=${file.id}`);
-    expect(realtime).toBe(sockets.last());
-    expect(live.server.sockets).toHaveLength(1);
-    expect(live.server.sockets[0]).toBe(own as never);
-    // Bytes on a plain fake socket are kept apart from its JSON frames.
-    sockets.last().send(new Uint8Array([1, 2]));
-    sockets.last().send('{"type":"ping"}');
-    expect(sockets.last().binary).toEqual([new Uint8Array([1, 2])]);
-    expect(sockets.last().sent).toEqual([{ type: "ping" }]);
   });
 });

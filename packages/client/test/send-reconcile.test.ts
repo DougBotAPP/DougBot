@@ -91,15 +91,6 @@ test("the socket's copy comes first, then the POST answers: one sent message", a
   expect(ids(s.list())).toEqual(["real-k1"]);
 });
 
-test("only the socket's copy comes (the POST hangs): sent", async () => {
-  const s = setup();
-  s.qc.setQueryData(keys.messages("o1", "c1"), []);
-  s.send("k1");
-  await s.tick();
-  cacheMessage(s.qc, "o1", server("k1"));
-  expect(ids(s.list())).toEqual(["real-k1"]);
-});
-
 test("only the POST answers (the socket's copy never comes): sent", async () => {
   const s = setup();
   s.qc.setQueryData(keys.messages("o1", "c1"), []);

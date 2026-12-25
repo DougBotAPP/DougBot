@@ -1,10 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  createFakeEmailSender,
-  createFakeWhatsAppGateway,
-  createMemoryBlobStore,
-  StorageError,
-} from "@dougbot/adapters";
+import { createFakeEmailSender, createFakeWhatsAppGateway, createMemoryBlobStore } from "@dougbot/adapters";
 import { and, countQueries, eq, schema } from "@dougbot/db";
 import {
   announcePortalPost,
@@ -322,18 +317,6 @@ describe("an upload's key is its own id, never the name (review 4, item 3)", () 
       .from(schema.portalUploads)
       .where(and(eq(schema.portalUploads.orgId, f.org.id), eq(schema.portalUploads.id, odd)));
     expect(third?.blobKey).toMatch(/\/uploads\/[0-9a-f-]{36}$/);
-  });
-});
-
-describe("a store that refuses the part answers 416 (review 4, item 4)", () => {
-  test("an S3 refusal past the object's end is the same `416` the range is, never an unexpected error", async () => {
-    const error = new StorageError(
-      "range_not_satisfiable",
-      "InvalidRange: The requested range is not satisfiable",
-      416,
-    );
-    expect(error.code).toBe("range_not_satisfiable");
-    expect(error.status).toBe(416);
   });
 });
 

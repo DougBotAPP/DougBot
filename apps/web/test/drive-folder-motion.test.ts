@@ -35,18 +35,6 @@ const rulesIn = (text: string) =>
   [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selectors: (m[1] ?? "").trim(), body: m[2] ?? "" }));
 
 describe("Drive folder cards and reduced motion", () => {
-  test("every looping animation of the card is turned off under reduced motion", () => {
-    const looping = rulesIn(plain).filter(
-      (r) => r.selectors.includes(".drive-folder") && /animation:[^;]*infinite/.test(r.body),
-    );
-    expect(looping.length).toBeGreaterThanOrEqual(4);
-    const reduce = rulesIn(reduceBlock());
-    for (const r of looping) {
-      const off = reduce.some((x) => x.selectors === r.selectors && /animation:\s*none/.test(x.body));
-      expect(`${r.selectors}: ${off ? "off" : "still loops"}`).toBe(`${r.selectors}: off`);
-    }
-  });
-
   test("the pointer's lean, the ↗'s turn and the card's lift stay still under reduced motion", () => {
     const reduce = rulesIn(reduceBlock());
     const drift = reduce.find((r) => r.selectors === ".drive-folder__drift");

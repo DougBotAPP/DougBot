@@ -385,9 +385,11 @@ test("reconnects when the socket closes, and when no ping arrives for two heartb
   second.handlers.onOpen();
   await waitFor(() => second.sent.length === 1);
   expect(second.sent[0]?.type).toBe("hello");
-  // The server drops it: dial again.
+  // The server drops it: dial again. The first dial above waited its backoff out; this one is asked for now.
   second.handlers.onClose(1006, "");
-  await waitFor(() => sockets.length === 3, 4000);
+  await waitFor(() => lines.includes("disconnected; reconnecting in 1.6 s"));
+  connection.reconnect();
+  await waitFor(() => sockets.length === 3, 300);
 
   connection.stop();
   expect((await done).reason).toBe("stopped");

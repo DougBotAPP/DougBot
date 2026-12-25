@@ -46,7 +46,7 @@ const ASK_MS = 2000;
 const NO_QR = { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "1fr auto" };
 const NO_QR_SIDE = { flexDirection: "row", alignItems: "center", justifyContent: "space-between" } as const;
 
-export function IphoneSetup({ onClose }: { onClose: () => void }) {
+export function IphoneSetup({ onClose, askMs = ASK_MS }: { onClose: () => void; askMs?: number }) {
   const { t } = useTranslation();
   const host = useHost();
   const store = useStore();
@@ -74,12 +74,12 @@ export function IphoneSetup({ onClose }: { onClose: () => void }) {
         });
     };
     ask();
-    const timer = setInterval(ask, ASK_MS);
+    const timer = setInterval(ask, askMs);
     return () => {
       live = false;
       clearInterval(timer);
     };
-  }, [store, homeId]);
+  }, [store, homeId, askMs]);
 
   const download = () => {
     if (!homeId) return;

@@ -22,6 +22,16 @@ const open = async (state = seedState()) => {
   return { ...r, ev, state };
 };
 
+/** Opens with the clock behind, so the conversation is past its opening window (1.5 s) with no wait. */
+const openAWhileAgo = async () => {
+  setSystemTime(new Date(Date.now() - 1600));
+  try {
+    return await open();
+  } finally {
+    setSystemTime();
+  }
+};
+
 describe("a reply shows whole, once", () => {
   test("its blocks are siblings in one wrapper, drawn once", () => {
     const view = render(<MessageBody body={"Primeiro parágrafo.\n\nSegundo parágrafo.\n\nTerceiro."} />);
@@ -81,7 +91,7 @@ describe("following the bottom", () => {
       disconnect() {}
     } as unknown as typeof ResizeObserver;
     try {
-      await open();
+      await openAWhileAgo();
       const log = screen().getByRole("region", { name: "Mensagens" });
       let height = 2000;
       Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => height });
@@ -92,7 +102,6 @@ describe("following the bottom", () => {
         glides.push(opts.behavior);
         log.scrollTop = opts.top ?? 0;
       }) as typeof log.scrollTo;
-      await act(() => new Promise((r) => setTimeout(r, 1600)));
       // The bar opens within the glide's 600ms, whatever a loaded machine takes to send and settle: the clock stands
       // still from the send until it opens.
       setSystemTime(new Date());
@@ -142,7 +151,7 @@ describe("following the bottom", () => {
       disconnect() {}
     } as unknown as typeof ResizeObserver;
     try {
-      await open();
+      await openAWhileAgo();
       const log = screen().getByRole("region", { name: "Mensagens" });
       let height = 2000;
       Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => height });
@@ -152,7 +161,6 @@ describe("following the bottom", () => {
         glides.push(opts.behavior);
         log.scrollTop = opts.top ?? 0;
       }) as typeof log.scrollTo;
-      await act(() => new Promise((r) => setTimeout(r, 1600)));
       const composer = screen().getByRole("combobox", { name: /Mensagem para/ });
       await act(async () => fireEvent.change(composer, { target: { value: "bom dia" } }));
       await act(async () => fireEvent.keyDown(composer, { key: "Enter" }));

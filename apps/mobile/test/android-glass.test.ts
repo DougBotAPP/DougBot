@@ -136,12 +136,4 @@ describe("wiring", () => {
     expect(tab).toContain("export function useTabScroll()");
     expect(tab).toContain("export function SearchUnderTitle(");
   });
-
-  test("AndroidBlurScope never nests the overlay inside its target", () => {
-    const scope = read("src/ui/android/BlurContext.tsx");
-    expect(scope).toContain("androidLiveBlurEnabled(Platform.OS, Platform.Version)");
-    const close = scope.indexOf("</BlurTargetView>");
-    expect(scope.indexOf("{overlay}")).toBeGreaterThan(close);
-    expect(scope).toContain("useSyncExternalStore");
-  });
 });

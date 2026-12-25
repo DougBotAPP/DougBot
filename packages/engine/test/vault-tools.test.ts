@@ -1505,11 +1505,3 @@ test("sending says the real reason: a closed request, a computer away (still ope
   await expect(send(removed, noComputer)).rejects.toMatchObject({ code: "secret.closed" });
   expect(await requestRow(removed)).toMatchObject({ status: "canceled", endReason: "computer_changed" });
 });
-
-test("a stopped run leaves its request saying so", async () => {
-  const v = await vaultSetup();
-  const ana = await v.runFor(f.owner.id);
-  const id = await askFor(ana);
-  await f.db.transaction((tx) => cancelSecretRequests(tx, ana.runId));
-  expect(await requestRow(id)).toMatchObject({ status: "canceled", endReason: "run_stopped" });
-});

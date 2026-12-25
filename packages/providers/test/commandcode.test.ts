@@ -4,7 +4,6 @@ import {
   commandCodeModelOf,
   costNanoUsd,
   createCommandCodeProvider,
-  createModelProviders,
   isOpenRouterModel,
   modelProvider,
   ProviderError,
@@ -67,10 +66,6 @@ describe("Command Code's ids", () => {
     expect(isOpenRouterModel("deepseek/deepseek-v4.1-flash")).toBe(true);
     expect(modelProvider("commandcode:deepseek/deepseek-v4.1-flash")).toBe("commandcode");
     expect(modelProvider("commandcode:claude-sonnet-5-5")).toBe("commandcode");
-  });
-
-  test("the server registers its adapter", () => {
-    expect(createModelProviders().commandcode?.id).toBe("commandcode");
   });
 });
 

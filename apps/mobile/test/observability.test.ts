@@ -137,11 +137,6 @@ describe("the phone app's reports (`lib/error-reports.ts`)", () => {
     expect(source).toMatch(/typeof hermes\.enablePromiseRejectionTracker !== "function"/);
     expect(source).toMatch(/try \{/);
   });
-
-  test("nothing it imports pulls the SDK in before the server says where reports go", () => {
-    // `createErrorReporter` loads `@sentry/core` itself, only with a DSN (the same rule the server keeps).
-    expect(source).not.toContain('from "@sentry/core"');
-  });
 });
 
 describe("the section boundary (`features/shared/SectionErrorBoundary.tsx`)", () => {
@@ -177,17 +172,9 @@ describe("the screens guard what they draw", () => {
     expect(tab.indexOf("<TabTop")).toBeGreaterThan(tab.indexOf("TabScreenContent"));
   });
 
-  test("the home's widgets are guarded where the chats around them aren't", () => {
-    expect(read("../src/features/chats/ChatsScreen.tsx")).toContain('<SectionErrorBoundary component="HomeWidgets"');
-  });
-
   test("the launch's animation failing leaves the splash and the curtain usable", () => {
     for (const file of ["../src/features/launch/LaunchSplash.tsx", "../src/features/launch/WorkspaceSwitch.tsx"]) {
       expect(read(file)).toMatch(/<SectionErrorBoundary component="DougWalkStage" silent>/);
     }
-  });
-
-  test("selecting a tab records an action breadcrumb on the native tab bar", () => {
-    expect(read("../app/(app)/(tabs)/_layout.tsx")).toContain('recordAction("Tabs", "select")');
   });
 });

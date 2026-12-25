@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { keys } from "@dougbot/client";
-import { act, cleanup, fireEvent } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -14,9 +14,13 @@ afterEach(() => {
 });
 
 const box = () => screen().getByRole("combobox", { name: "Buscar" }) as HTMLInputElement;
-const typeIn = async (value: string) => {
+const type = async (value: string) => {
   await act(async () => fireEvent.change(box(), { target: { value } }));
-  // The search runs a beat after the last key.
+  await settle(4);
+};
+const typeIn = async (value: string) => {
+  await type(value);
+  // Words are searched a beat after the last key (chips at once).
   await act(() => new Promise((r) => setTimeout(r, 300)));
   await settle(4);
 };
@@ -38,11 +42,10 @@ describe("search filters (ADR 0123)", () => {
     // The empty box offers the filters, in the person's language.
     expect(screen().getByRole("option", { name: /de: De uma pessoa ou agente/ })).toBeTruthy();
 
-    await typeIn("de:ad");
+    await type("de:ad");
     const ada = screen().getByRole("option", { name: /Ada/ });
     await act(async () => fireEvent.click(ada));
-    await act(() => new Promise((r) => setTimeout(r, 300)));
-    await settle(4);
+    await waitFor(() => expect(text()).toContain("Achei a causa"));
     expect(screen().getByRole("button", { name: "Remover de: Ada" })).toBeTruthy();
     expect(box().value).toBe("");
     expect(lastSearch(state)).toEqual({
@@ -56,8 +59,9 @@ describe("search filters (ADR 0123)", () => {
     expect(text()).not.toContain("o login está devolvendo 401");
 
     // English operators work too, turned into chips by a space; Enter remembers the search.
-    await typeIn("in:eng ");
+    await type("in:eng ");
     expect(screen().getByRole("button", { name: "Remover em: #eng" })).toBeTruthy();
+    await waitFor(() => expect(lastSearch(state).filters?.in).toBeTruthy());
     expect(lastSearch(state).filters).toEqual({ fromAgents: [ADA_ID], in: [ENG_ID], sort: "newest" });
     await act(async () => fireEvent.keyDown(box(), { key: "Enter" }));
 

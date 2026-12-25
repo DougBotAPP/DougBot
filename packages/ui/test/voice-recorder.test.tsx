@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -32,8 +32,25 @@ function Recorder({ onRecording }: { onRecording: () => void }) {
 
 const wait = (ms: number) => act(() => Bun.sleep(ms));
 
+/** The recorder's clock, `performance.now()`, moved on by hand; then a few frames for it to be read. */
+function handClock() {
+  const now = performance.now.bind(performance);
+  let skipped = 0;
+  const spy = spyOn(performance, "now").mockImplementation(() => now() + skipped);
+  const advance = async (ms: number) => {
+    skipped += ms;
+    await wait(100);
+  };
+  return { advance, restore: () => spy.mockRestore() };
+}
+
 test("“gravando áudio…”: told when it starts and each second it records, never while paused", async () => {
-  restore = fakeMicrophone();
+  const clock = handClock();
+  const unfake = fakeMicrophone();
+  restore = () => {
+    unfake();
+    clock.restore();
+  };
   let told = 0;
   render(<Recorder onRecording={() => told++} />);
   expect(told).toBe(0);
@@ -46,16 +63,16 @@ test("“gravando áudio…”: told when it starts and each second it records, 
   expect(screen.getByRole("status").textContent).toBe("rec");
   const started = told;
   expect(started).toBeGreaterThan(0);
-  await wait(1100);
+  await clock.advance(1100);
   expect(told).toBeGreaterThan(started);
   // Paused: nothing, however long.
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Pausar" })));
   expect(screen.getByRole("status").textContent).toBe("paused");
   const paused = told;
-  await wait(1200);
+  await clock.advance(1200);
   expect(told).toBe(paused);
   // Going on tells it again at once.
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Pausar" })));
-  await wait(50);
+  await wait(100);
   expect(told).toBeGreaterThan(paused);
 }, 10_000);
