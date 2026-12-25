@@ -207,12 +207,11 @@ function MentionText({
   const myHandle = useMyHandle();
   const { i18n } = useTranslation();
   // Every agent, unlisted ones too: a private agent's @ is still a mention.
-  const { agentById, memberByHandle } = useDirectory();
-  const agents = [...agentById.values()];
+  const { agentByHandle, memberByHandle } = useDirectory();
   const { scheme } = useTheme();
   const handle = text.slice(1);
   const all = everyone && isEveryoneWord(handle);
-  const agentTint = mentionTint(handle, agents, scheme);
+  const agentTint = mentionTint(handle, agentByHandle, scheme);
   const person = all || agentTint ? undefined : memberByHandle.get(handle.toLowerCase());
   if (!all && !agentTint && !person) return <RNText>{text}</RNText>;
   // The redesign's mention (the mockups' "@Rosa 3 capas…"): written as the words around it, in their ink and weight;

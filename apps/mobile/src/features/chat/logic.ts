@@ -25,6 +25,7 @@ import type { ChatStyle, ChatTextSize } from "@dougbot/client/lib/chat-look";
 import type { RelayedAnswer } from "@dougbot/client/lib/consult-group";
 import { consultsForLine } from "@dougbot/client/lib/consult-group";
 import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
+import { mentionsReader } from "@dougbot/client/lib/everyone";
 import { type GenerationLook, generationLookOf } from "@dougbot/client/lib/generation-look";
 import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { issueWorkOf } from "@dougbot/client/lib/issues";
@@ -168,27 +169,63 @@ export const rowFrame = (block: number, gap: number) => ({
 export const byTime = (a: Pick<Message, "createdAt" | "id">, b: Pick<Message, "createdAt" | "id">) =>
   a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt < b.createdAt ? -1 : 1;
 
+/** Linear check so chronological arrays avoid cloning and O(N log N) sorting. */
+function isSortedByTime(messages: readonly Pick<Message, "createdAt" | "id">[]): boolean {
+  for (let i = 1; i < messages.length; i++) {
+    if (
+      byTime(messages[i - 1] as Pick<Message, "createdAt" | "id">, messages[i] as Pick<Message, "createdAt" | "id">) > 0
+    )
+      return false;
+  }
+  return true;
+}
+
 /** Top-level messages plus loaded thread replies (agents answer inside the thread of the message that called them). */
 export function mergeTimeline(topLevel: Message[], threads: (Message[] | undefined)[]): Message[] {
   const seen = new Map<string, Message>();
   for (const m of topLevel) seen.set(m.id, m);
   for (const list of threads) for (const m of list ?? []) seen.set(m.id, m);
-  return [...seen.values()].sort(byTime);
+  const out = [...seen.values()];
+  return isSortedByTime(out) ? out : out.sort(byTime);
 }
 
 export const GROUP_WINDOW_MS = 5 * 60_000;
 
 /** Same author again within 5 minutes, nothing special in between: the row drops its name and avatar. */
-export function groupsWith(prev: Pick<Message, "author" | "createdAt"> | null | undefined, m: Message) {
-  if (!prev) return false;
-  const gap = new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime();
-  return prev.author.type === m.author.type && prev.author.id === m.author.id && gap >= 0 && gap < GROUP_WINDOW_MS;
+export function groupsWith(
+  prev: Pick<Message, "author" | "createdAt"> | null | undefined,
+  m: Pick<Message, "author" | "createdAt">,
+) {
+  if (!prev || prev.author.type !== m.author.type || prev.author.id !== m.author.id) return false;
+  const gap = Date.parse(m.createdAt) - Date.parse(prev.createdAt);
+  return gap >= 0 && gap < GROUP_WINDOW_MS;
 }
 
 const dayKey = (iso: string) => {
   const d = new Date(iso);
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 };
+
+const mentionReaderCache = new WeakMap<
+  object,
+  { handle: string | null; body: string; everyone: boolean; result: boolean }
+>();
+
+/** Cached `mentionsReader` per message object so unchanged messages skip repeated Unicode regex scans. */
+export function messageMentionsReader(
+  message: Pick<Message, "body" | "meta">,
+  handle: string | null | undefined,
+): boolean {
+  const normalized = handle ?? null;
+  const everyone = message.meta?.mentionsEveryone === true;
+  const hit = mentionReaderCache.get(message);
+  if (hit && hit.handle === normalized && hit.body === message.body && hit.everyone === everyone) {
+    return hit.result;
+  }
+  const result = mentionsReader(message, normalized);
+  mentionReaderCache.set(message, { handle: normalized, body: message.body, everyone, result });
+  return result;
+}
 
 export type ChatRow =
   | { kind: "day"; key: string; iso: string }
@@ -256,11 +293,18 @@ export function cardUnderWords(prev: Message | null, m: Message): boolean {
 export function buildRows(messages: Message[], hidden: (m: Message) => boolean = () => false): ChatRow[] {
   const rows: ChatRow[] = [];
   let lastDay = "";
+  let curDayStart = Number.NaN;
+  let curDayEnd = Number.NaN;
+  let curDayStartIso = "";
+  let curDayEndIso = "";
   let prev: Message | null = null;
+  let prevMs = Number.NaN;
+  let prevStandsAlone = false;
   const answered = answeredNotices(messages);
   // A return's line (the dock holds it), a mention its message's own line explains.
   const settled = settledNotices(messages);
-  for (const m of [...messages].sort(byTime)) {
+  const ordered = isSortedByTime(messages) ? messages : [...messages].sort(byTime);
+  for (const m of ordered) {
     if (
       hidden(m) ||
       settled.has(m.id) ||
@@ -269,11 +313,51 @@ export function buildRows(messages: Message[], hidden: (m: Message) => boolean =
       isAgentOnlyNotice(m.meta)
     )
       continue;
-    const day = dayKey(m.createdAt);
+    const iso = m.createdAt;
+    const isUtcIso = iso.length === 24 && iso.charCodeAt(23) === 90;
+    let ms = Number.NaN;
+    let day: string;
+    if (isUtcIso && curDayStartIso !== "" && iso >= curDayStartIso && iso < curDayEndIso) {
+      day = lastDay;
+    } else {
+      ms = Date.parse(iso);
+      if (ms >= curDayStart && ms < curDayEnd) {
+        day = lastDay;
+      } else if (Number.isFinite(ms)) {
+        const d = new Date(ms);
+        const y = d.getFullYear();
+        const mo = d.getMonth();
+        const dt = d.getDate();
+        day = `${y}-${mo}-${dt}`;
+        curDayStart = new Date(y, mo, dt).getTime();
+        curDayEnd = new Date(y, mo, dt + 1).getTime();
+        // Fixed-width 24-char UTC bounds of this local calendar day (exact across timezones and DST transitions).
+        const startIso = new Date(curDayStart).toISOString();
+        const endIso = new Date(curDayEnd).toISOString();
+        curDayStartIso = startIso.length === 24 ? startIso : "";
+        curDayEndIso = endIso.length === 24 ? endIso : "";
+      } else {
+        day = dayKey(iso);
+        curDayStart = Number.NaN;
+        curDayEnd = Number.NaN;
+        curDayStartIso = "";
+        curDayEndIso = "";
+      }
+    }
     if (day !== lastDay) {
-      rows.push({ kind: "day", key: `day-${day}`, iso: m.createdAt });
+      rows.push({ kind: "day", key: `day-${day}`, iso });
       lastDay = day;
       prev = null;
+      prevMs = Number.NaN;
+      prevStandsAlone = false;
+    }
+    const mStandsAlone = standsAlone(m);
+    let sameGroupWindow = false;
+    if (prev !== null && prev.author.type === m.author.type && prev.author.id === m.author.id) {
+      if (Number.isNaN(ms)) ms = Date.parse(iso);
+      if (Number.isNaN(prevMs)) prevMs = Date.parse(prev.createdAt);
+      const gap = ms - prevMs;
+      sameGroupWindow = gap >= 0 && gap < GROUP_WINDOW_MS;
     }
     // A fast reply while its task works keeps its header ("enquanto trabalha"), and a reply to a message starts its
     // own block under its quote, as on the web. An approval's card with no words of its own, right after its agent's
@@ -282,13 +366,22 @@ export function buildRows(messages: Message[], hidden: (m: Message) => boolean =
     const grouped =
       !replyOf(m.meta) &&
       (continuesReply(prev, m) ||
-        cardUnderWords(prev, m) ||
-        (!standsAlone(m) && !(prev && standsAlone(prev)) && !isTalkerReply(m.meta) && groupsWith(prev, m)));
+        Boolean(
+          prev &&
+            m.meta?.approvalId &&
+            !(m.body ?? "").trim() &&
+            m.author.type === "agent" &&
+            !prevStandsAlone &&
+            sameGroupWindow,
+        ) ||
+        (!mStandsAlone && !(prev && prevStandsAlone) && !isTalkerReply(m.meta) && sameGroupWindow));
     const last = rows.at(-1);
     const above = grouped && last?.kind === "message" ? last : undefined;
     if (above) above.continued = true;
     rows.push({ kind: "message", key: messageKey(m), message: m, grouped, ...(above && { above: above.message }) });
     prev = m;
+    prevMs = ms;
+    prevStandsAlone = mStandsAlone;
   }
   return rows;
 }
@@ -1088,13 +1181,16 @@ export function personMentionTint(roleColor: string | undefined, scheme: "light"
   return { color: tone.ink, backgroundColor: tone.background };
 }
 
+type MentionAgent = { handle: string; previousHandles?: string[]; appearance?: unknown };
+
 /** A mentioned agent's chip in its own tone (`mentionTone`); none for a person or an unknown handle. */
 export function mentionTint(
   handle: string,
-  agents: readonly { handle: string; previousHandles?: string[]; appearance?: unknown }[],
+  agents: readonly MentionAgent[] | ReadonlyMap<string, MentionAgent>,
   scheme: "light" | "dark",
 ) {
-  const agent = agentsByAnyHandle(agents).get(handle.toLowerCase());
+  const key = handle.toLowerCase();
+  const agent = "get" in agents ? agents.get(key) : agentsByAnyHandle(agents).get(key);
   if (!agent) return undefined;
   const tone = mentionTone(agentLook(agent).color, scheme === "dark");
   return { color: tone.ink, backgroundColor: tone.background };
@@ -1214,13 +1310,22 @@ export function parseBlocks(body: string): Block[] {
 export const BLOCKS_KEPT = 400;
 const BLOCKS_KEPT_CHARS = 20_000;
 const blocksKept = new Map<string, Block[]>();
+/** Single-slot cache for the active streaming text so `endsInText` + `MessageText` share one parse per frame. */
+let lastStreamingBlocks: { body: string; blocks: Block[] } | null = null;
 
 /**
  * `parseBlocks`, kept for the texts read lately (read only: nothing changes them). The conversation's list mounts a row
  * again each time it comes back into view, and each mount parsed its text again. Bounded: past `BLOCKS_KEPT` the text
- * read longest ago goes first.
+ * read longest ago goes first. Pass `{ streaming: true }` for live drafts so growing prefixes never evict real chat
+ * messages from the shared cache.
  */
-export function blocksOf(body: string): Block[] {
+export function blocksOf(body: string, options?: { streaming?: boolean }): Block[] {
+  if (options?.streaming) {
+    if (lastStreamingBlocks && lastStreamingBlocks.body === body) return lastStreamingBlocks.blocks;
+    const blocks = parseBlocks(body);
+    lastStreamingBlocks = { body, blocks };
+    return blocks;
+  }
   const hit = blocksKept.get(body);
   if (hit) {
     blocksKept.delete(body);
@@ -1419,9 +1524,20 @@ export function arrivalOf(args: {
  */
 export function offersOptions(meta: Message["meta"] | null | undefined): boolean {
   const m = meta as { artifacts?: unknown; pick?: { artifactId?: unknown } } | null | undefined;
-  const files = Array.isArray(m?.artifacts) ? (m.artifacts as { id?: unknown }[]) : [];
   const pick = m?.pick?.artifactId;
-  return files.length >= 2 && typeof pick === "string" && files.some((f) => f?.id === pick);
+  if (typeof pick !== "string") return false;
+  const files = m?.artifacts;
+  return Array.isArray(files) && files.length >= 2 && files.some((f: { id?: unknown } | null) => f?.id === pick);
+}
+
+/** Compares timestamps using fast ASCII order for fixed-width ISO UTC strings, falling back to `localeCompare`. */
+function compareCreatedAt(a: string, b: string): number {
+  if (a === b) return 0;
+  // Standard `YYYY-MM-DDTHH:mm:ss.sssZ`: only digits differ at aligned offsets, where UTF-16 order matches every locale.
+  if (a.length === 24 && b.length === 24 && a.charCodeAt(23) === 90 && b.charCodeAt(23) === 90) {
+    return a < b ? -1 : 1;
+  }
+  return a.localeCompare(b);
 }
 
 /**
@@ -1429,13 +1545,20 @@ export function offersOptions(meta: Message["meta"] | null | undefined): boolean
  * covers) that no person has answered since. Only it shows "Usar a 1ª" and "Mudar algo": an older offer was answered.
  */
 export function openPickOf(messages: readonly Pick<Message, "id" | "author" | "meta" | "createdAt">[]): string | null {
-  const sorted = [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  for (let i = sorted.length - 1; i >= 0; i--) {
-    const m = sorted[i] as (typeof sorted)[number];
-    if (m.author.type === "person") return null;
-    if (m.author.type === "agent" && offersOptions(m.meta)) return m.id;
+  let bestAt: string | null = null;
+  let bestId: string | null = null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i] as (typeof messages)[number];
+    const isPerson = m.author.type === "person";
+    const isOffer = !isPerson && m.author.type === "agent" && offersOptions(m.meta);
+    if (!isPerson && !isOffer) continue;
+    // Scanning backwards with `> 0` preserves ES2019 stable-sort tie semantics: among equal timestamps, the later index wins.
+    if (bestAt === null || compareCreatedAt(m.createdAt, bestAt) > 0) {
+      bestAt = m.createdAt;
+      bestId = isPerson ? null : m.id;
+    }
   }
-  return null;
+  return bestId;
 }
 
 /** The file an agent marked among its options (`meta.pick`, `suggest_file`); null: the apps take the first picture. */
@@ -1514,8 +1637,8 @@ export function stampRoom(time: string, marked: boolean, via = false): string {
 }
 
 /** Whether a text's last block is a line of text (the stamp's room sits at its end), not a card, a table or a fold. */
-export function endsInText(body: string): boolean {
-  const blocks = blocksOf(body);
+export function endsInText(body: string, options?: { streaming?: boolean }): boolean {
+  const blocks = blocksOf(body, options);
   const kind = blocks[blocks.length - 1]?.kind;
   return kind === "paragraph" || kind === "heading" || kind === "bullet" || kind === "quote";
 }

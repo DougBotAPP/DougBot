@@ -69,12 +69,24 @@ import { deviceWaitEventOf } from "@dougbot/client/lib/devices";
 import { isReturnLine } from "@dougbot/client/lib/notices";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { clearChannelStreams, publishChannelStreams } from "@/agent/bot-live-state";
 import { onSessionEvent } from "../sessions/session-summary";
 import { useConnection, useMeId } from "../shared/hooks";
+import { createLiveChannelStore, isPureStreamingEvent, isStreamingEvent, type LiveRunReader } from "./live-store";
 import { watchActiveRuns } from "./runs-check";
 import { withContinued } from "./turn";
+
+export {
+  createLiveChannelStore,
+  hasDraftText,
+  hasVisibleDraft,
+  isPureStreamingEvent,
+  isStreamingEvent,
+  type LiveRunReader,
+  runChangedStructurally,
+  workChangedStructurally,
+} from "./live-store";
 
 /**
  * A conversation, live: subscribes to its channel while the screen is open,
@@ -112,10 +124,23 @@ type Action =
 /** A "pensando…" the server never confirmed is dropped after this long (the web's `PROVISIONAL_TTL_MS`). */
 export const PROVISIONAL_TTL_MS = 20_000;
 
-function reduce(state: LiveState, action: Action): LiveState {
+export const INITIAL_LIVE_STATE: LiveState = {
+  streams: emptyStreams,
+  consults: {},
+  receipts: {},
+  typing: {},
+  notices: [],
+};
+
+export function reduce(state: LiveState, action: Action): LiveState {
   switch (action.type) {
     case "event": {
       const { event } = action;
+      if (isPureStreamingEvent(event)) {
+        // Streaming text, reasoning, and tool-output deltas only touch `streams`: skip consults, receipts, and typing.
+        const streams = applyChannelEvent(state.streams, event, action.at);
+        return streams === state.streams ? state : { ...state, streams };
+      }
       const streams = applyChannelEvent(state.streams, event, action.at);
       const consults = applyConsultEvent(state.consults, event, action.at);
       // A person's new message starts its receipt before the event itself lands on it (as on the web).
@@ -387,9 +412,32 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
   }
 }
 
+/** Active conversation's per-run live reader (streaming text, reasoning, tool output, answer cards). */
+export const LiveRunContext = createContext<LiveRunReader | null>(null);
+
+const noopUnsub = () => {};
+
+/**
+ * Subscribes only to a single run's live updates (RAF-batched during streaming, immediate on structural transitions).
+ * Returns `undefined` when `runId` is absent or no `LiveRunContext` is mounted.
+ */
+export function useLiveRun(runId: string | null | undefined): LiveRun | undefined {
+  const reader = useContext(LiveRunContext);
+  const subscribe = useCallback(
+    (listener: () => void) => (reader && runId ? reader.subscribeRun(runId, listener) : noopUnsub),
+    [reader, runId],
+  );
+  const getSnapshot = useCallback(() => (reader && runId ? reader.getRun(runId) : undefined), [reader, runId]);
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
 export interface ChatLive {
-  /** Runs in this channel, oldest first. */
+  /** Runs in this channel, oldest first (updates on structural changes only, never per streaming token). */
   runs: LiveRun[];
+  /** Per-run live subscription handle for components that render streaming text, reasoning, or tool output. */
+  reader: LiveRunReader;
+  /** Latest full live snapshot of one run without subscribing `ChatScreen` to streaming deltas. */
+  getRun: (runId: string) => LiveRun | undefined;
   /** Agents asking agents right now. */
   consults: LiveConsult[];
   /** Agents' receipts on people's messages, by message id (`receiptView` reads one). */
@@ -423,15 +471,13 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
   const connection = useConnection();
   const qc = useQueryClient();
   const api = useApi();
-  const [state, dispatch] = useReducer(reduce, {
-    streams: emptyStreams,
-    consults: {},
-    receipts: {},
-    typing: {},
-    notices: [],
-  });
-  const stateRef = useRef(state);
-  stateRef.current = state;
+  // One external store per conversation: streaming deltas update per-run subscribers (RAF-batched) without re-rendering
+  // `ChatScreen`; structural state changes notify `ChatScreen` immediately.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: create a fresh store whenever the conversation changes
+  const store = useMemo(() => createLiveChannelStore(INITIAL_LIVE_STATE, reduce), [orgId, channelId]);
+  const dispatch = store.dispatch;
+  const state = useSyncExternalStore(store.subscribeStructural, store.getStructural, store.getStructural);
+  useEffect(() => () => store.cancelPending(), [store]);
   const meId = useMeId();
   const meRef = useRef(meId);
   meRef.current = meId;
@@ -442,7 +488,7 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
       consultSeeds.subscribe((id, open, askedAt) => {
         if (id === channelId) dispatch({ type: "consults", channelId, open, at: Date.now(), askedAt });
       }),
-    [channelId],
+    [channelId, dispatch],
   );
 
   // On open and after every reconnect: the server's active runs replace what we guessed. The channel's events reach
@@ -467,7 +513,7 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
     const off = connection?.onReconnect(check);
     // Once on opening, not twice: the subscription's confirmation asks (`watchActiveRuns`).
     const offSubscribed = watchActiveRuns(connection, channelId, check, () => {
-      const before = stateRef.current.receipts;
+      const before = store.get().receipts;
       void catchUpChannel(api, qc, orgId, channelId).then((read) => {
         if (!alive) return;
         dispatch({ type: "seed", messages: read, before });
@@ -481,7 +527,7 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
       off?.();
       offSubscribed();
     };
-  }, [api, connection, enabled, orgId, channelId, qc]);
+  }, [api, connection, enabled, orgId, channelId, qc, store, dispatch]);
 
   // On my own topic, as on the web: an agent my message here named won't answer me.
   useEffect(() => {
@@ -489,7 +535,7 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
     return connection.onUserEvent((event) => {
       if (isAgentUnavailable(event) && event.channelId === channelId) dispatch({ type: "unavailable", event });
     });
-  }, [connection, enabled, channelId]);
+  }, [connection, enabled, channelId, dispatch]);
 
   useEffect(() => {
     if (!connection || !enabled) return;
@@ -498,6 +544,7 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
       // The server sends my own typing back to me too: never shown, so it never redraws.
       if (event.type === "user.typing" && event.userId === meRef.current) return;
       dispatch({ type: "event", event, at: Date.now() });
+      if (isStreamingEvent(event)) return;
       applyToCache(qc, orgId, channelId, event);
       applyMembershipEvent(qc, orgId, event);
       // A file's cards (a deleted one says so) and an agent's memory list, as on the web.
@@ -508,7 +555,7 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
       off();
       close();
     };
-  }, [connection, enabled, orgId, channelId, qc]);
+  }, [connection, enabled, orgId, channelId, qc, dispatch]);
 
   // Safety net, as on the web: a "pensando…" the server never confirmed doesn't spin forever; the
   // conversation resyncs instead (checked every 5 s while there is one).
@@ -517,12 +564,12 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
     if (!hasProvisional) return;
     const timer = setInterval(() => {
       const at = Date.now();
-      if (staleProvisional(stateRef.current.streams, at, PROVISIONAL_TTL_MS).length === 0) return;
+      if (staleProvisional(store.get().streams, at, PROVISIONAL_TTL_MS).length === 0) return;
       dispatch({ type: "sweep", at });
       void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId] });
     }, 5000);
     return () => clearInterval(timer);
-  }, [hasProvisional, qc, orgId, channelId]);
+  }, [hasProvisional, qc, orgId, channelId, store, dispatch]);
 
   // Someone who stops typing without sending leaves the line when their last frame runs out.
   const typingEnds = Math.min(...Object.values(state.typing[channelId] ?? {}).map((x) => x.until));
@@ -534,7 +581,7 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
       Math.max(0, typingEnds - Date.now()) + 50,
     );
     return () => clearTimeout(timer);
-  }, [typingEnds]);
+  }, [typingEnds, dispatch]);
   const throttle = useMemo(() => typingFrames(), []);
   const sendTyping = useCallback(
     (threadId: string | null, text?: string, kind?: TypingKind, keepAlive?: boolean, agentId?: string) => {
@@ -549,9 +596,9 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
     (threadId: string, agentIds: string[], messageId: string = threadId) => {
       if (agentIds.length > 0) dispatch({ type: "expect", channelId, threadId, messageId, agentIds, at: Date.now() });
     },
-    [channelId],
+    [channelId, dispatch],
   );
-  const seed = useCallback((messages: readonly Message[]) => dispatch({ type: "seed", messages }), []);
+  const seed = useCallback((messages: readonly Message[]) => dispatch({ type: "seed", messages }), [dispatch]);
   // My message just sent where agents may pick it up: the clock at once, as the router's own `message.routing` says.
   const picking = useCallback(
     (messageId: string) =>
@@ -560,7 +607,7 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
         event: { type: "message.routing", channelId, messageId, step: "plan" },
         at: Date.now(),
       }),
-    [channelId],
+    [channelId, dispatch],
   );
 
   const stop = useCallback(
@@ -575,7 +622,7 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
         } else dispatch({ type: "unstopping", runId });
       });
     },
-    [api, orgId, channelId, qc],
+    [api, orgId, channelId, qc, dispatch],
   );
 
   // Publish live run state so every AgentFace (header, working line, messages, lists) reflects `botStateIn` and
@@ -591,6 +638,8 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
   return useMemo(
     () => ({
       runs,
+      reader: store.reader,
+      getRun: store.getRun,
       consults,
       receipts: state.receipts,
       expect,
@@ -601,6 +650,6 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
       sendTyping,
       notices: state.notices,
     }),
-    [runs, consults, state.receipts, state.typing, expect, seed, picking, stop, sendTyping, state.notices],
+    [runs, store, consults, state.receipts, state.typing, expect, seed, picking, stop, sendTyping, state.notices],
   );
 }
