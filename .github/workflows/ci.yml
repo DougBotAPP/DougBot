@@ -291,11 +291,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The backend suite (PGlite, servers) on twenty runners at once (eight until 2026-12-25, when a shard took 12 to 18
-  # minutes, five until 2026-12-03). GitHub's Team plan runs 60 jobs at a time, so a whole pull request still fits. One file after another, a third of it took
-  # 13 to 20 minutes on a runner whose other cores sat idle (2026-11-10), so each runner now spreads its files
-  # over its cores and Bun does the split. In three, a shard took 9 to 17 minutes on GitHub's 4 vCPU runners
-  # (2026-11-11), so the split went to five, to eight, then to twenty. The paths select the same test files as before.
+  # The backend suite (PGlite, servers) on fourteen runners at once. GitHub's Team plan runs 60 jobs at a time for the
+  # whole organization, so the split is no finer than the verdict needs: web tests and then the layout check take
+  # longer than one of these. It was twenty for part of 2026-12-25, until tests began to share an engine
+  # (docs/adr/0003-testing-with-pglite.md), and eight before. Each runner spreads its files over its cores and Bun
+  # does the split. The paths select the same test files as before.
   test-backend:
     name: Test (backend ${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
@@ -305,7 +305,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     env:
       # Whole folders, so a suite in a new subfolder runs too (scripts/check-ci-tests.test.ts).
       PATHS: >-
