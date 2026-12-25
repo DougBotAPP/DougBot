@@ -1532,6 +1532,8 @@ export const useAgentChannels = (orgId: string, agentId: string, enabled = true)
 
 /** Messages per page: the latest page, then older pages on scroll-up. */
 export const MESSAGES_PAGE = 100;
+/** Messages fetched per conversation during idle background prefetch (covers 3–4 viewports while cutting transfer 3.3x). */
+export const PREFETCH_MESSAGES_PAGE = 30;
 /** A thread's root and replies, in one read. */
 export const THREAD_PAGE = 200;
 
@@ -1629,8 +1631,15 @@ export { cardsInto, seedCards };
  * reads ask only for `after` (`NEWER_READ_MARGIN_MS` before the newest kept message) and fall back to a whole page if
  * `newer.length === MESSAGES_PAGE`.
  */
-export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) =>
-  queryOptions({
+export const messagesQuery = (
+  api: ApiClient,
+  orgId: string,
+  channelId: string,
+  options?: { limit?: number; background?: boolean },
+) => {
+  const limit = options?.limit ?? MESSAGES_PAGE;
+  const background = Boolean(options?.background);
+  return queryOptions({
     queryKey: keys.messages(orgId, channelId),
     queryFn: async ({ client, queryKey }) => {
       const start = client.getQueryData<Message[]>(queryKey);
@@ -1642,7 +1651,7 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
         const openWorkMs = oldestOpenWorkAt(start);
         const anchorMs = openWorkMs !== null && Number.isFinite(newestMs) ? Math.min(newestMs, openWorkMs) : newestMs;
         const after = new Date(anchorMs - NEWER_READ_MARGIN_MS).toISOString();
-        const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards });
+        const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards, background });
         if (newer.length < MESSAGES_PAGE) {
           letOldChatsGo(client);
           servedLists(client).add(`${orgId}:${channelId}`);
@@ -1652,9 +1661,10 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
           return withLocalCopies(withNewer(now ?? start, newer), now, outbox.has, start);
         }
       }
-      const read = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
+      const read = await api.chat.messages(orgId, channelId, { limit, onCards, background });
       letOldChatsGo(client);
       servedLists(client).add(`${orgId}:${channelId}`);
+      servedPageLimits(client).set(`${orgId}:${channelId}`, limit);
       reopened(client).delete(`${orgId}:${channelId}`);
       syncOlderPageWorks(client, orgId, channelId, read);
       if (session !== null && liveSession(client, orgId, channelId) === session)
@@ -1665,6 +1675,7 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
     gcTime: CHAT_KEPT_MS,
     retryDelay: 300,
   });
+};
 
 /**
  * Conversations kept in memory. `CHAT_KEPT_MS` alone would keep every one a person passed by; half an hour, the limit
@@ -1766,14 +1777,35 @@ export function usePrefetchMessages(orgId: string) {
   const qc = useQueryClient();
   return useCallback(
     (channelId: string) => {
-      void qc.prefetchQuery(messagesQuery(api, orgId, channelId));
+      void qc.prefetchQuery(messagesQuery(api, orgId, channelId, { limit: PREFETCH_MESSAGES_PAGE, background: true }));
     },
     [api, qc, orgId],
   );
 }
 
-/** Conversations loaded when the workspace opens (no hover on a phone, nor before the first click). */
-export const RECENT_PREFETCH = 20;
+/** Conversations loaded when the workspace opens (matches ADR doug-0154's five recent chats without burning radio). */
+export const RECENT_PREFETCH = 5;
+
+/** Minimal Network Information API surface read to avoid burning metered or slow mobile connections on prefetch. */
+export interface NetworkInformationLike {
+  saveData?: boolean;
+  effectiveType?: string;
+}
+
+/** Caps the recent-conversation prefetch count according to Save-Data and connection quality (`2g`/`3g`). */
+export function prefetchBudgetForNetwork(
+  requested: number,
+  connection: NetworkInformationLike | undefined = (
+    globalThis as { navigator?: { connection?: NetworkInformationLike } }
+  ).navigator?.connection,
+): number {
+  if (requested <= 0) return 0;
+  if (!connection) return requested;
+  if (connection.saveData) return 0;
+  if (connection.effectiveType === "slow-2g" || connection.effectiveType === "2g") return 0;
+  if (connection.effectiveType === "3g") return Math.min(requested, 2);
+  return requested;
+}
 
 /** Prefetches a conversation's latest page (or thread) along with its thread summaries and consultations. */
 export function prefetchConversation(
@@ -1785,7 +1817,7 @@ export function prefetchConversation(
 ) {
   if (threadId) void qc.prefetchQuery(threadMessagesQuery(api, orgId, channelId, threadId));
   else {
-    void qc.prefetchQuery(messagesQuery(api, orgId, channelId));
+    void qc.prefetchQuery(messagesQuery(api, orgId, channelId, { limit: PREFETCH_MESSAGES_PAGE, background: true }));
     void qc.prefetchQuery(channelThreadsQuery(api, orgId, channelId, "all"));
   }
   void qc.prefetchQuery(consultationsQuery(api, orgId, channelId));
@@ -1812,7 +1844,7 @@ export function conversationKept(
  * Once the lists arrive, loads the unread and most recent conversations while
  * the app is idle, once per organization: opening them is then instant. `whole`: also warms thread lists and
  * consultations (`prefetchConversation`). `enabled`: false until the screen that asks is ready for it (the web's first
- * screen, `useAfterBoot`).
+ * screen, `useAfterBoot`, or mobile's `useBootSettled`).
  */
 export function usePrefetchRecent(
   orgId: string,
@@ -1828,9 +1860,11 @@ export function usePrefetchRecent(
   // biome-ignore lint/correctness/useExhaustiveDependencies: once the lists are in; later updates don't run it again
   useEffect(() => {
     if (!ready || !enabled) return;
+    const budget = prefetchBudgetForNetwork(count);
+    if (budget <= 0) return;
     // The conversation already on screen loads its own page. Keep the same request budget for
     // the next conversations, even when this one ranks first in the list.
-    const ids = recentConversations(channels.data ?? [], dms.data ?? [], count + 1);
+    const ids = recentConversations(channels.data ?? [], dms.data ?? [], budget + 1);
     const lastIds = new Map<string, string | null>();
     for (const c of channels.data ?? []) lastIds.set(c.id, c.lastMessage?.id ?? null);
     for (const d of dms.data ?? [])
@@ -1839,13 +1873,13 @@ export function usePrefetchRecent(
     // together took the connection from the first screen's own reads and the conversation the person opened.
     let stopped = false;
     const run = async () => {
-      let remaining = count;
+      let remaining = budget;
       for (const id of ids) {
         if (stopped || remaining <= 0) return;
         if (conversationKept(qc, orgId, id, lastIds.get(id) ?? null, whole)) continue;
         remaining--;
         if (whole) prefetchConversation(qc, api, orgId, id);
-        await qc.prefetchQuery(messagesQuery(api, orgId, id));
+        await qc.prefetchQuery(messagesQuery(api, orgId, id, { limit: PREFETCH_MESSAGES_PAGE, background: true }));
       }
     };
     const idle = globalThis as {
@@ -2068,7 +2102,12 @@ async function newerThanKept(api: ApiClient, qc: QueryClient, orgId: string, cha
   const onCards = cardsInto(qc, orgId);
   const list = qc.getQueryData<Message[]>(keys.messages(orgId, channelId));
   const newest = newestKept(list);
-  if (!newest) return api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
+  if (!newest) {
+    const full = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
+    servedLists(qc).add(`${orgId}:${channelId}`);
+    servedPageLimits(qc).set(`${orgId}:${channelId}`, MESSAGES_PAGE);
+    return full;
+  }
   const newestMs = Date.parse(newest.createdAt);
   const oldestOpen = oldestOpenReceiptAt(list);
   const oldestWork = oldestOpenWorkAt(list);
@@ -2080,7 +2119,10 @@ async function newerThanKept(api: ApiClient, qc: QueryClient, orgId: string, cha
   const after = new Date(anchorMs - NEWER_READ_MARGIN_MS).toISOString();
   const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards });
   if (newer.length < MESSAGES_PAGE) return newer;
-  return api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
+  const full = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
+  servedLists(qc).add(`${orgId}:${channelId}`);
+  servedPageLimits(qc).set(`${orgId}:${channelId}`, MESSAGES_PAGE);
+  return full;
 }
 
 /**
@@ -2094,6 +2136,18 @@ const servedLists = (qc: QueryClient) => {
   servedListSets.set(qc, set);
   return set;
 };
+
+const servedPageLimitMaps = new WeakMap<QueryClient, Map<string, number>>();
+const servedPageLimits = (qc: QueryClient) => {
+  const map = servedPageLimitMaps.get(qc) ?? new Map<string, number>();
+  servedPageLimitMaps.set(qc, map);
+  return map;
+};
+
+/** Page size of the latest server-fetched page for a channel (`PREFETCH_MESSAGES_PAGE` when prefetched, else `MESSAGES_PAGE`). */
+export function messagesPageLimit(qc: QueryClient, orgId: string, channelId: string): number {
+  return servedPageLimitMaps.get(qc)?.get(`${orgId}:${channelId}`) ?? MESSAGES_PAGE;
+}
 
 /** Whether a channel's latest page in the cache was read from the server (see `servedLists`). */
 export function messagesServed(qc: QueryClient, orgId: string, channelId: string): boolean {

@@ -280,6 +280,23 @@ const endpointChecks = (deps: AppDeps, userId: string, orgId: string, credential
   return gateway ? checkEndpoint(deps.db, gateway, userId, orgId, credentialId) : Promise.resolve([]);
 };
 
+/** Maximum characters of an agent's instructions returned on summary list/boot reads (`?summary=1`). */
+export const LIST_INSTRUCTIONS_MAX = 240;
+
+/** Shortens long instructions for list previews without splitting UTF-16 surrogate pairs. */
+export function truncateListInstructions(raw: string, max = LIST_INSTRUCTIONS_MAX): string {
+  if (raw.length <= max) return raw;
+  let end = max;
+  const prev = raw.charCodeAt(end - 1);
+  if (prev >= 0xd800 && prev <= 0xdbff) end--;
+  const slice = raw.slice(0, end);
+  // Keep single-line truncations above 200 chars so short-prompt detectors (`askedLine` <= 200) never mistake them for full text.
+  const minBreak = slice.includes("\n") ? 180 : 205;
+  const ws = Math.max(slice.lastIndexOf("\n"), slice.lastIndexOf(" "));
+  if (ws >= minBreak) return slice.slice(0, ws).trimEnd();
+  return slice.trimEnd();
+}
+
 /** An agent as this person may see it: its budget is money, so admins only (`seesCost`). */
 const toAgent = (
   a: AgentRow,
@@ -290,13 +307,18 @@ const toAgent = (
   /** The viewer's membership: the audience rule (ADR 0085) and whether they see how it works. */
   viewer: Membership | null,
   marketplace: MarketplaceOriginView | null = null,
+  summary = false,
 ) => {
   const v = agentView(a);
   const { monthlyBudgetNanoUsd, ...rest } = v;
   const seesDetails = seesAgentDetails(a, viewerId, viewer);
+  const rawInstructions = seesDetails ? rest.instructions : "";
+  const instructionsTruncated = summary && rawInstructions.length > LIST_INSTRUCTIONS_MAX;
+  const instructions = instructionsTruncated ? truncateListInstructions(rawInstructions) : rawInstructions;
   return {
     ...rest,
-    instructions: seesDetails ? rest.instructions : "",
+    instructions,
+    ...(instructionsTruncated ? { instructionsTruncated: true } : {}),
     seesDetails,
     ...(brain ? { brain } : {}),
     ...(budgetUsedPercent !== undefined && seesDetails ? { budgetUsedPercent } : {}),
@@ -854,13 +876,27 @@ export function agentRoutes(deps: AppDeps) {
     "/organizations/{orgId}/agents",
     {
       summary: "Agents of the organization",
-      request: { params: OrgParams },
+      request: {
+        params: OrgParams,
+        query: z.object({
+          summary: z.stringbool().optional().openapi({
+            description:
+              "When true (`summary=1`), shorten long `instructions` to a preview and set `instructionsTruncated: true`; read `GET …/agents/{agentId}` for the full text.",
+          }),
+        }),
+      },
       responses: { 200: json(z.object({ agents: z.array(Agent), pointerControl: z.boolean() })), ...errors },
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
+      const { summary } = c.req.valid("query");
       const actor = c.get("user").id;
-      const list = await listAgents(db, actor, orgId);
+      const list = await listAgents(
+        db,
+        actor,
+        orgId,
+        summary ? { maxInstructionsChars: LIST_INSTRUCTIONS_MAX } : undefined,
+      );
       const [seesCost, budgets, brains, viewer, old] = await Promise.all([
         canViewCost(db, actor, orgId),
         agentBudgetsThisMonth(db, orgId),
@@ -878,7 +914,16 @@ export function agentRoutes(deps: AppDeps) {
         {
           pointerControl: deps.extras?.liveVoice ? await pointerVoiceAvailable(deps.extras.liveVoice, orgId) : false,
           agents: list.map((a) => ({
-            ...toAgent(a, actor, seesCost, percent(a.id), brains.get(a.id), viewer, origins.get(a.id) ?? null),
+            ...toAgent(
+              a,
+              actor,
+              seesCost,
+              percent(a.id),
+              brains.get(a.id),
+              viewer,
+              origins.get(a.id) ?? null,
+              Boolean(summary),
+            ),
             previousHandles: old.get(a.id) ?? [],
           })),
         },

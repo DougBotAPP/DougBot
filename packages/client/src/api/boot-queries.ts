@@ -9,7 +9,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type ClientLook, clientLookOf } from "../lib/client-custom";
 import { noAnswer } from "../lib/error-checks";
 import { LiveQueryClient } from "../lib/live-query-client";
@@ -235,6 +235,32 @@ export function useBoot(orgId: string) {
     rememberWorkspace(qc, api, orgId);
     void readBoot(qc, api, orgId);
   }
+}
+
+/**
+ * True once the current workspace's in-flight `readBoot` has settled (or when no boot request is running).
+ * Used to defer background prefetching on mobile cold starts so it never competes with `GET …/boot`.
+ */
+export function useBootSettled(orgId: string): boolean {
+  const qc = useQueryClient();
+  const inFlight = orgId ? bootReads.get(qc)?.get(orgId) : undefined;
+  const [settledFor, setSettledFor] = useState<string | null>(() => (orgId && !inFlight ? orgId : null));
+  useEffect(() => {
+    if (!orgId) return;
+    const pending = inFlight ?? bootReads.get(qc)?.get(orgId);
+    if (!pending) {
+      setSettledFor(orgId);
+      return;
+    }
+    let active = true;
+    void pending.finally(() => {
+      if (active) setSettledFor(orgId);
+    });
+    return () => {
+      active = false;
+    };
+  }, [qc, orgId, inFlight]);
+  return Boolean(orgId) && !inFlight && settledFor === orgId;
 }
 
 export const meQuery = (api: ApiClient) =>

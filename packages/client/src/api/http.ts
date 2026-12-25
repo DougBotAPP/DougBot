@@ -77,13 +77,125 @@ export const ASK_AGAIN_MS: readonly number[] = [2000, 6000];
 const abortError = (signal?: AbortSignal) =>
   signal?.reason ?? Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
 
+/** Bounded per-requester LRU cache for conditional GETs (`If-None-Match` → `304 Not Modified`). */
+const MAX_ETAG_ENTRIES = 64;
+const MAX_ETAG_ENTRY_CHARS = 1024 * 1024;
+const MAX_ETAG_TOTAL_CHARS = 4 * 1024 * 1024;
+
+interface EtagEntry {
+  etag: string;
+  data: unknown;
+  chars: number;
+}
+
+interface EtagStore {
+  epoch: () => number;
+  clear: () => void;
+  syncAuth: (headers: Record<string, string>) => void;
+  get: (key: string) => EtagEntry | undefined;
+  set: (key: string, etag: string, data: unknown, chars: number) => void;
+  noteMe: (data: unknown) => void;
+}
+
+function headerValue(headers: Record<string, string> | undefined, target: string): string | undefined {
+  if (!headers) return undefined;
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === target) return v;
+  }
+  return undefined;
+}
+
+function authFingerprint(headers: Record<string, string>): string {
+  const cookie = headerValue(headers, "cookie") ?? "";
+  const auth = headerValue(headers, "authorization") ?? "";
+  const apiKey = headerValue(headers, "x-api-key") ?? "";
+  return `${cookie}\0${auth}\0${apiKey}`;
+}
+
+function etagKeyOf(url: string, headers: Record<string, string>): string {
+  const lang = headerValue(headers, "accept-language") ?? "";
+  const client = headerValue(headers, "x-dougbot-client") ?? headerValue(headers, "x-agentes-client") ?? "";
+  return `${url}\0${lang}\0${client}`;
+}
+
+function createEtagStore(): EtagStore {
+  const entries = new Map<string, EtagEntry>();
+  let totalChars = 0;
+  let cacheEpoch = 0;
+  let lastAuth: string | null = null;
+  let lastUserId: string | null = null;
+
+  const clear = () => {
+    cacheEpoch++;
+    entries.clear();
+    totalChars = 0;
+    lastUserId = null;
+  };
+
+  const evict = () => {
+    for (const [k, v] of entries) {
+      if (entries.size <= MAX_ETAG_ENTRIES && totalChars <= MAX_ETAG_TOTAL_CHARS) break;
+      entries.delete(k);
+      totalChars -= v.chars;
+    }
+  };
+
+  return {
+    epoch: () => cacheEpoch,
+    clear,
+    syncAuth(headers) {
+      const fp = authFingerprint(headers);
+      if (lastAuth !== null && fp !== lastAuth) clear();
+      lastAuth = fp;
+    },
+    get(key) {
+      const hit = entries.get(key);
+      if (!hit) return undefined;
+      entries.delete(key);
+      entries.set(key, hit);
+      return hit;
+    },
+    set(key, etag, data, chars) {
+      if (chars > MAX_ETAG_ENTRY_CHARS) return;
+      const old = entries.get(key);
+      if (old) {
+        entries.delete(key);
+        totalChars -= old.chars;
+      }
+      entries.set(key, { etag, data, chars });
+      totalChars += chars;
+      evict();
+    },
+    noteMe(data) {
+      const id =
+        data && typeof data === "object" && "user" in data && (data as { user?: { id?: unknown } }).user?.id
+          ? String((data as { user: { id: unknown } }).user.id)
+          : null;
+      if (lastUserId !== null && id !== lastUserId) clear();
+      lastUserId = id;
+    },
+  };
+}
+
+const isAuthChangePath = (path: string) =>
+  path.startsWith("/api/auth/") || path.startsWith("/api/app/device-accounts/");
+
 /**
  * One deadline for session headers, the first complete answer and all concurrent attempts.
  * Neither a stalled header source nor a transport ignoring abort may hold the caller open.
  * A server refusal is an answer. A network failure leaves any live attempts in the race.
  */
-function firstAnswer<T>(t: Transport, url: string, options: RequestOptions, timeoutMs: number): Promise<T> {
+function firstAnswer<T>(
+  t: Transport,
+  path: string,
+  url: string,
+  options: RequestOptions,
+  timeoutMs: number,
+  etags: EtagStore,
+): Promise<T> {
   const { signal, askAgainAfterMs = [] } = options;
+  const callerConditional = headerValue(options.headers, "if-none-match") !== undefined;
+  const isMePath = path === "/api/app/me";
   return new Promise<T>((resolve, reject) => {
     if (signal?.aborted) return reject(abortError(signal));
     const active = new Set<AbortController>();
@@ -103,17 +215,49 @@ function firstAnswer<T>(t: Transport, url: string, options: RequestOptions, time
     timers.push(setTimeout(() => fail(new NetworkError(new Error("Network request timed out"))), timeoutMs));
 
     const begin = async () => {
-      const headers = { ...(t.headers ? await t.headers() : {}), ...options.headers, accept: "application/json" };
+      const baseHeaders: Record<string, string> = {
+        ...(t.headers ? await t.headers() : {}),
+        ...options.headers,
+        accept: "application/json",
+      };
       if (over) return;
+      etags.syncAuth(baseHeaders);
+      const cacheKey = etagKeyOf(url, baseHeaders);
+      const sentEpoch = etags.epoch();
+      const cached = callerConditional ? undefined : etags.get(cacheKey);
+      const headers = cached ? { ...baseHeaders, "if-none-match": cached.etag } : baseHeaders;
       const start = async () => {
         if (over) return;
         const stop = new AbortController();
         active.add(stop);
         try {
-          const res = await t.fetch(url, { method: "GET", headers, credentials: t.credentials, signal: stop.signal });
-          const answer = await parseResponse<T>(res);
+          let res = await t.fetch(url, { method: "GET", headers, credentials: t.credentials, signal: stop.signal });
+          if (res.status === 304 && cached) {
+            if (etags.epoch() === sentEpoch) {
+              const nextTag = res.headers.get("etag");
+              if (nextTag) cached.etag = nextTag;
+              active.delete(stop);
+              end(() => resolve(cached.data as T));
+              return;
+            }
+            // Auth/account changed while this conditional read was in flight: re-fetch unconditionally.
+            res = await t.fetch(url, {
+              method: "GET",
+              headers: baseHeaders,
+              credentials: t.credentials,
+              signal: stop.signal,
+            });
+          }
+          if (res.status === 401) etags.clear();
+          const { data, chars } = await parseResponseWithSize<T>(res);
+          const epochBeforeNote = etags.epoch();
+          if (isMePath) etags.noteMe(data);
+          const etag = res.status === 200 ? res.headers.get("etag") : null;
+          if (etag && !callerConditional && epochBeforeNote === sentEpoch) {
+            etags.set(cacheKey, etag, data, chars);
+          }
           active.delete(stop);
-          end(() => resolve(answer));
+          end(() => resolve(data));
         } catch (error) {
           active.delete(stop);
           if (!active.size || error instanceof ApiError) fail(error);
@@ -226,11 +370,12 @@ function withQuery(url: string, query: RequestOptions["query"]) {
 export function createRequester(options: TransportOptions = {}) {
   const t = transport(options);
   const readTimeoutMs = options.readTimeoutMs ?? READ_TIMEOUT_MS;
+  const etags = createEtagStore();
   return async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const method = options.method ?? (options.json === undefined ? "GET" : "POST");
     const url = withQuery(t.base + path, options.query);
     // Only reads: a write cut short may still have happened on the server.
-    if (method === "GET") return firstAnswer<T>(t, url, options, readTimeoutMs);
+    if (method === "GET") return firstAnswer<T>(t, path, url, options, readTimeoutMs, etags);
     const { signal, onUploadProgress } = options;
     if (signal?.aborted) throw abortError(signal);
     const headers: Record<string, string> = {
@@ -239,23 +384,30 @@ export function createRequester(options: TransportOptions = {}) {
       accept: "application/json",
     };
     if (signal?.aborted) throw abortError(signal);
+    const authChange = isAuthChangePath(path);
+    if (authChange) etags.clear();
     // A DELETE goes bare unless it carries something (the proof that deletes an account).
     const hasBody = method !== "DELETE" || options.json !== undefined;
     if (hasBody) headers["content-type"] = "application/json";
     const body = hasBody ? JSON.stringify(options.json ?? {}) : undefined;
     const init = { headers, credentials: t.credentials, ...(signal ? { signal } : {}) };
     const xhr = onUploadProgress && method === "POST" && !t.ownFetch ? platformXhr() : undefined;
-    const res =
-      onUploadProgress && xhr && body !== undefined
-        ? await sendWithProgress(xhr, url, { ...init, body }, onUploadProgress)
-        : await t.fetch(url, { ...init, method, body });
-    return parseResponse<T>(res);
+    try {
+      const res =
+        onUploadProgress && xhr && body !== undefined
+          ? await sendWithProgress(xhr, url, { ...init, body }, onUploadProgress)
+          : await t.fetch(url, { ...init, method, body });
+      if (res.status === 401) etags.clear();
+      return await parseResponse<T>(res);
+    } finally {
+      if (authChange) etags.clear();
+    }
   };
 }
 
-/** JSON body, or `ApiError` from `{ error: { code, message } }`. */
-async function parseResponse<T>(res: Response): Promise<T> {
-  if (res.status === 204) return undefined as T;
+/** JSON body with raw character length, or `ApiError` from `{ error: { code, message } }`. */
+async function parseResponseWithSize<T>(res: Response): Promise<{ data: T; chars: number }> {
+  if (res.status === 204) return { data: undefined as T, chars: 0 };
   const text = await res.text();
   let data: unknown;
   try {
@@ -276,7 +428,12 @@ async function parseResponse<T>(res: Response): Promise<T> {
       error?.params && typeof error.params === "object" ? error.params : undefined,
     );
   }
-  return data as T;
+  return { data: data as T, chars: text.length };
+}
+
+/** JSON body, or `ApiError` from `{ error: { code, message } }`. */
+async function parseResponse<T>(res: Response): Promise<T> {
+  return (await parseResponseWithSize<T>(res)).data;
 }
 
 export type Requester = ReturnType<typeof createRequester>;

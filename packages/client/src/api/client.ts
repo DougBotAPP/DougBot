@@ -1815,6 +1815,8 @@ export interface ApiClient {
         after?: string;
         limit?: number;
         onCards?: (cards: MessageCards) => void;
+        /** Background prefetch: skips hedged duplicate requests (`ASK_AGAIN_MS`) on slow connections. */
+        background?: boolean;
       },
     ): Promise<Message[]>;
     post(

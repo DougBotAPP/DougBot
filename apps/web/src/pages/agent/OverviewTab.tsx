@@ -113,8 +113,8 @@ export function OverviewTab() {
             }
           />
           <HouseLine house={agent.houseInstructions} here={t("agent.houseInstructions")} />
-          {agent.instructions.trim() ? (
-            <p className="agp-prose">{excerpt(agent.instructions, DOES_PREVIEW)}</p>
+          {(detail.data?.instructions ?? agent.instructions).trim() ? (
+            <p className="agp-prose">{excerpt(detail.data?.instructions ?? agent.instructions, DOES_PREVIEW)}</p>
           ) : agent.houseInstructions ? null : (
             <p className="muted">{t("agent.noInstructions", g)}</p>
           )}

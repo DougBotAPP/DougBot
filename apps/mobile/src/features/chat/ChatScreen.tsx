@@ -15,6 +15,7 @@ import {
   type Message,
   type MessageMedia,
   type MessagePin,
+  messagesPageLimit,
   messagesServed,
   type OlderPages,
   OPEN_THREAD,
@@ -673,6 +674,7 @@ function Chat({
   const qc = useQueryClient();
   // Read from the server by this app, not a copy from the disk (redrawn with every change of `top`).
   const topServed = messagesServed(qc, orgId, channelId);
+  const topPageLimit = messagesPageLimit(qc, orgId, channelId);
   const threadMessages = useThreadMessages(orgId, isThread && readable ? channelId : undefined, threadId ?? "");
   const channelThreads = useChannelTopics(orgId, channelId, readable && !isThread);
   // Every thread with replies is a link under its root (as on the web): agents asked in the
@@ -1413,7 +1415,7 @@ function Chat({
     const oldest = older[0] ?? top.data[0];
     const hitFloor = Boolean(oldest && floor && oldest.createdAt <= floor);
     // A short copy from the disk is no start: the page read from the server says (`olderStep`).
-    const step = olderStep({ length: top.data.length, served: topServed, page: MESSAGES_PAGE }, hitFloor);
+    const step = olderStep({ length: top.data.length, served: topServed, page: topPageLimit }, hitFloor);
     if (step === "start" && !hitFloor)
       qc.setQueryData<OlderPages>(olderKey, (cur) => ({ pages: cur?.pages ?? [], done: true }));
     if (step !== "fetch" || !oldest) return false;
@@ -1438,7 +1440,7 @@ function Chat({
         setLoadingOlder(false);
       });
     return true;
-  }, [api, qc, olderKey, orgId, channelId, isThread, olderDone, top.data, topServed, older, floor]);
+  }, [api, qc, olderKey, orgId, channelId, isThread, olderDone, top.data, topServed, topPageLimit, older, floor]);
   // The list's own asks (reaching the top, a layout) stop after a page failed: without a connection they would ask
   // again at every layout. "Try again" on the row asks again.
   const loadOlder = useCallback(() => {
@@ -3576,7 +3578,7 @@ function Chat({
   // The conversation's first message is loaded (a thread loads whole): what sits above it can show.
   const atStart =
     isThread ||
-    atConversationStart({ length: top.data?.length ?? 0, served: topServed, page: MESSAGES_PAGE }, olderDone);
+    atConversationStart({ length: top.data?.length ?? 0, served: topServed, page: topPageLimit }, olderDone);
   const olderCount = older.length;
   const listPad = useMemo(
     () => (hasPin ? styles.listPad : [styles.listPad, { paddingTop: headerHeight + 8 }]),

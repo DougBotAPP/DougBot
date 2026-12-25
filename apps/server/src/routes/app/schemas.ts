@@ -666,6 +666,10 @@ export const Agent = z
     instructions: z.string().openapi({
       description: "With `houseInstructions`, only the workspace's own additions to the Doug template's.",
     }),
+    instructionsTruncated: z.boolean().optional().openapi({
+      description:
+        "Present and true on summary list reads (`?summary=1`) when `instructions` was shortened to a preview; read `GET …/agents/{agentId}` for the full text.",
+    }),
     skipCommonInstructions: z.boolean().optional().openapi({
       description:
         "When true, this agent opts out of the workspace's common instructions (`GET/PUT …/common-instructions`).",

@@ -1,4 +1,10 @@
-import { useAgentGroups, useCommonInstructions, useSetCommonInstructions, useUpdateAgent } from "@dougbot/client";
+import {
+  useAgentDetail,
+  useAgentGroups,
+  useCommonInstructions,
+  useSetCommonInstructions,
+  useUpdateAgent,
+} from "@dougbot/client";
 import { groupOf } from "@dougbot/client/lib/agent-groups";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { can } from "@dougbot/client/lib/permissions";
@@ -86,6 +92,7 @@ function InstructionsBody({ agentId }: { agentId: string }) {
   const failed = useErrorToast();
   const sheet = useSheet();
   const agent = useDirectory().agentById.get(agentId);
+  const detail = useAgentDetail(orgId, agentId);
   const houseLine = useHouseLine(agent?.houseInstructions);
   const common = useCommonInstructions(orgId);
   const groups = useAgentGroups(orgId);
@@ -95,9 +102,12 @@ function InstructionsBody({ agentId }: { agentId: string }) {
   const [skipCommon, setSkipCommon] = useState<boolean | null>(null);
   const [showCommon, setShowCommon] = useState(false);
   const done = useRef(false);
-  const value = text ?? agent?.instructions ?? "";
+  const savedInstructions =
+    detail.data?.instructions ?? (agent?.instructionsTruncated ? undefined : agent?.instructions);
+  const loadingInstructions = savedInstructions === undefined;
+  const value = text ?? savedInstructions ?? "";
   const skipValue = skipCommon ?? Boolean(agent?.skipCommonInstructions);
-  const textChanged = agent !== undefined && text !== null && text !== agent.instructions;
+  const textChanged = !loadingInstructions && text !== null && text !== savedInstructions;
   const skipChanged =
     agent !== undefined && skipCommon !== null && skipCommon !== Boolean(agent.skipCommonInstructions);
   const changed = textChanged || skipChanged;
@@ -139,7 +149,11 @@ function InstructionsBody({ agentId }: { agentId: string }) {
     <SettingsPage
       title={t("simpleMode.agent.does")}
       busy={update.isPending}
-      action={{ label: t("common.save"), onPress: save, disabled: update.isPending || overLimit(value, LIMIT) }}
+      action={{
+        label: t("common.save"),
+        onPress: save,
+        disabled: update.isPending || loadingInstructions || overLimit(value, LIMIT),
+      }}
     >
       <GroupedHeader>{t("commonInstructions.shortTitle")}</GroupedHeader>
       <GroupedList>
@@ -189,7 +203,7 @@ function InstructionsBody({ agentId }: { agentId: string }) {
         limit={LIMIT}
         minHeight={220}
         scrollEnabled={false}
-        editable={!update.isPending}
+        editable={!update.isPending && !loadingInstructions}
       />
       {/* A Doug template's text stays on the server (docs/adr/doug-0063-protected-house-material.md). */}
       {agent?.houseInstructions ? <GroupedFooter>{houseLine}</GroupedFooter> : null}

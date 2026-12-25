@@ -340,7 +340,7 @@ function AgentProfile({
       handle: agent.handle,
       role: agent.role ?? "",
       look: fullLook(lookOf(agent)),
-      instructions: agent.instructions,
+      instructions: d ? d.instructions : agent.instructionsTruncated ? undefined : agent.instructions,
       skipCommonInstructions: Boolean(agent.skipCommonInstructions),
       model: agent.model,
       key:
@@ -368,7 +368,7 @@ function AgentProfile({
     handle: handleAfterRename(saved, edits.name ?? saved.name, edits.handle),
     role: edits.role ?? saved.role,
     look: edits.look ?? saved.look,
-    instructions: edits.instructions ?? saved.instructions,
+    instructions: edits.instructions ?? saved.instructions ?? "",
     skipCommonInstructions: edits.skipCommonInstructions ?? Boolean(saved.skipCommonInstructions),
     model: edits.model ?? saved.model,
     key: edits.key ?? saved.key,
@@ -457,7 +457,7 @@ function AgentProfile({
       case "look":
         return { ...base, label: label("look"), was: lookText(saved.look), now: lookText(draft.look) };
       case "instructions": {
-        const { added, removed } = lineChanges(saved.instructions, draft.instructions);
+        const { added, removed } = lineChanges(saved.instructions ?? "", draft.instructions);
         const parts = [
           added ? t("agentPage.lines.added", { count: added }) : "",
           removed ? t("agentPage.lines.removed", { count: removed }) : "",

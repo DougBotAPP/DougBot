@@ -6,6 +6,7 @@ import {
   type Database,
   type Executor,
   eq,
+  getTableColumns,
   inArray,
   isNotNull,
   isNull,
@@ -1001,11 +1002,26 @@ export async function unarchiveAgent(
   await publishAgentsChanged(options.pubsub, orgId);
 }
 
-export async function listAgents(db: Database, actorId: string, orgId: string): Promise<Agent[]> {
+const AGENT_COLUMNS = getTableColumns(agents);
+
+export async function listAgents(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  options?: { maxInstructionsChars?: number },
+): Promise<Agent[]> {
   await requirePermission(db, actorId, orgId, "read");
+  const max = options?.maxInstructionsChars;
   // As they were made. A team made before each insert had its own time shares one: by name among them.
-  return db
-    .select()
+  const query =
+    max !== undefined
+      ? db.select({
+          ...AGENT_COLUMNS,
+          // Read one character past the cap so list callers detect truncation without de-TOASTing up to 50 KB per agent.
+          instructions: sql<string>`left(${agents.instructions}, ${max + 1})`,
+        })
+      : db.select();
+  return query
     .from(agents)
     .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt)))
     .orderBy(asc(agents.createdAt), asc(agents.name));

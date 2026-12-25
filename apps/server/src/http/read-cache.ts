@@ -170,6 +170,7 @@ const UNKEPT_HEADERS = new Set([
   "transfer-encoding",
   "connection",
   "date",
+  "etag",
   "x-request-id",
   "x-cache",
 ]);
@@ -178,6 +179,7 @@ interface Entry {
   key: string;
   status: number;
   headers: [string, string][];
+  etag: string;
   plain: Uint8Array<ArrayBuffer>;
   gzip?: Uint8Array<ArrayBuffer>;
   zstd?: Uint8Array<ArrayBuffer>;
@@ -217,6 +219,43 @@ export function pickEncoding(header: string | null | undefined): Coding {
 }
 
 const VARY_ACCEPT_ENCODING = /(?:^|,)\s*accept-encoding\s*(?:,|$)/i;
+const EXPOSE_ETAG = /(?:^|,)\s*(?:\*|etag)\s*(?:,|$)/i;
+
+function stripWeak(tag: string): string {
+  return tag.startsWith("W/") || tag.startsWith("w/") ? tag.slice(2) : tag;
+}
+
+/** RFC 9110 §13.1.2 weak ETag comparison for `If-None-Match` (`*` or comma-separated entity tags). */
+export function matchesIfNoneMatch(header: string | null | undefined, etag: string): boolean {
+  if (!header) return false;
+  const target = stripWeak(etag);
+  if (header === etag || header === target) return true;
+  for (const raw of header.split(",")) {
+    const token = raw.trim();
+    if (token === "*" || stripWeak(token) === target) return true;
+  }
+  return false;
+}
+
+/**
+ * Deterministic weak content ETag bound to `userId` (empty for public reads) so:
+ * - revalidating after TTL expiry still answers `304 Not Modified` when the JSON body did not change;
+ * - one user's ETag can never match another user's cached or fresh response even if their payloads match byte-for-byte.
+ */
+function computeEtag(plain: Uint8Array, userId: string | null): string {
+  const hasher = new Bun.CryptoHasher("sha256");
+  if (userId) hasher.update(userId);
+  hasher.update("\0");
+  hasher.update(plain);
+  return `W/"${hasher.digest("base64url").slice(0, 22)}"`;
+}
+
+function exposeEtagIfCors(headers: Headers) {
+  if (!headers.has("access-control-allow-origin")) return;
+  const current = headers.get("access-control-expose-headers");
+  if (current && EXPOSE_ETAG.test(current)) return;
+  headers.set("access-control-expose-headers", current ? `${current}, ETag` : "ETag");
+}
 
 export interface ReadCacheOptions {
   auth: Auth;
@@ -519,17 +558,38 @@ export function createReadCache(options: ReadCacheOptions) {
   }
 
   function respond(c: Context, entry: Entry, how: string) {
+    if (matchesIfNoneMatch(c.req.header("if-none-match"), entry.etag)) {
+      const headers = new Headers();
+      for (const [name, value] of entry.headers) {
+        const lower = name.toLowerCase();
+        if (
+          lower === "vary" ||
+          lower === "cache-control" ||
+          lower === "access-control-allow-origin" ||
+          lower === "access-control-expose-headers"
+        ) {
+          headers.append(name, value);
+        }
+      }
+      const vary = headers.get("vary");
+      if (vary !== "*" && !(vary && VARY_ACCEPT_ENCODING.test(vary)))
+        headers.set("vary", vary ? `${vary}, Accept-Encoding` : "Accept-Encoding");
+      headers.set("etag", entry.etag);
+      exposeEtagIfCors(headers);
+      headers.set("x-cache", how);
+      c.res = undefined;
+      c.res = new Response(null, { status: 304, headers });
+      return c.res;
+    }
     const coding = pickEncoding(c.req.header("accept-encoding"));
     const body = variant(entry, coding);
     const headers = new Headers(entry.headers);
     const vary = headers.get("vary");
     if (vary !== "*" && !(vary && VARY_ACCEPT_ENCODING.test(vary)))
       headers.set("vary", vary ? `${vary}, Accept-Encoding` : "Accept-Encoding");
-    if (body !== entry.plain) {
-      headers.set("content-encoding", coding);
-      const etag = headers.get("etag");
-      if (etag && !etag.startsWith("W/")) headers.set("etag", `W/${etag}`);
-    }
+    headers.set("etag", entry.etag);
+    exposeEtagIfCors(headers);
+    if (body !== entry.plain) headers.set("content-encoding", coding);
     headers.set("content-length", String(body.byteLength));
     headers.set("x-cache", how);
     c.res = undefined;
@@ -551,10 +611,17 @@ export function createReadCache(options: ReadCacheOptions) {
     res.headers.forEach((value, name) => {
       if (!UNKEPT_HEADERS.has(name.toLowerCase())) headers.push([name, value]);
     });
+    const routeEtag = res.headers.get("etag");
+    const etag = routeEtag
+      ? routeEtag.startsWith("W/") || routeEtag.startsWith("w/")
+        ? routeEtag
+        : `W/${routeEtag}`
+      : computeEtag(plain, userId);
     const entry: Entry = {
       key,
       status: res.status,
       headers,
+      etag,
       plain,
       expires: now() + rule.ttlMs,
       bytes: plain.byteLength + key.length,

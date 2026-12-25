@@ -31,7 +31,8 @@ export interface Saved {
   handle: string;
   role: string;
   look: Look;
-  instructions: string;
+  /** Full instructions (absent until `AgentDetail` loads when the list entry was truncated). */
+  instructions?: string;
   skipCommonInstructions?: boolean;
   model: string;
   /** `DEFAULT_KEY` or a credential id (admins only). */
@@ -167,7 +168,8 @@ export function changedKeys(saved: Saved, edits: Edits): ChangeKey[] {
   if (handleAfterRename(saved, edits.name ?? saved.name, edits.handle) !== saved.handle) add("handle");
   if (edits.role !== undefined && edits.role !== saved.role) add("role");
   if (edits.look && !sameLook(edits.look, saved.look)) add("look");
-  if (edits.instructions !== undefined && edits.instructions !== saved.instructions) add("instructions");
+  if (edits.instructions !== undefined && saved.instructions !== undefined && edits.instructions !== saved.instructions)
+    add("instructions");
   if (
     edits.skipCommonInstructions !== undefined &&
     edits.skipCommonInstructions !== Boolean(saved.skipCommonInstructions)
