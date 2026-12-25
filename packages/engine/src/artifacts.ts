@@ -2739,6 +2739,22 @@ async function audioForModel(
   }
 }
 
+/**
+ * What a card's state needs of its artifact at `version` (default: latest): refused as `getArtifact` refuses, with
+ * nothing read from the storage, which may be a bucket far away.
+ */
+export async function artifactRef(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  orgId: string,
+  artifactId: string,
+  version?: number,
+): Promise<{ kind: ArtifactRow["kind"]; channelId: string | null; version: number }> {
+  const a = await readable(deps, actor, orgId, artifactId);
+  const v = await versionRow(deps.db, a, version);
+  return { kind: a.kind, channelId: a.channelId, version: v.version };
+}
+
 /** One artifact at `version` (default: latest), with content. */
 export async function getArtifact(
   deps: ArtifactDeps,

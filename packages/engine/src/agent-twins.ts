@@ -404,12 +404,15 @@ const hash = (text: string) => createHash("sha256").update(text).digest("hex").s
 const skillText = (s: Pick<SkillRow, "description" | "body">) => hash(`${s.description}\n${s.body}`);
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
+/** A copy that takes part in its group's sync, for queries over `agents` and `organizations`. */
+const syncedCopy = and(isNull(agents.archivedAt), isNull(agents.deletedAt), openOrg);
+
 async function membersOf(db: Database, twinId: string) {
   return db
     .select({ agent: agents, orgName: organizations.name })
     .from(agents)
     .innerJoin(organizations, eq(organizations.id, agents.orgId))
-    .where(and(eq(agents.twinId, twinId), isNull(agents.archivedAt), isNull(agents.deletedAt), openOrg));
+    .where(and(eq(agents.twinId, twinId), syncedCopy));
 }
 
 /** Whether anything a sync reads changed: the profiles, the memories, the skills (and their versions), the access. */
@@ -452,11 +455,34 @@ export interface SyncBy {
   onBehalfOfUserId?: string | null;
 }
 
-/** Every group with something new since its last sync (the workers' tick). */
+/**
+ * Every group with something new since its last sync (the workers' tick). Whether there is anything new is asked here
+ * with reads alone: taking the lease is two writes, and nearly every group is idle at nearly every tick. `syncTwins`
+ * asks again under the lease, so a change or another worker in between is safe.
+ */
 export async function syncAllTwins(deps: TwinDeps): Promise<number> {
-  const groups = await deps.db.select({ id: agentTwins.id }).from(agentTwins);
+  const { db } = deps;
+  const groups = await db
+    .select({
+      id: agentTwins.id,
+      fingerprint: agentTwins.fingerprint,
+      // `base` holds what the agents say: only whether it has a profile leaves the database.
+      hasProfile: sql<boolean>`${agentTwins.base} ? 'profile'`,
+      members: sql<string>`string_agg(${agents.id}::text, ',')`,
+    })
+    .from(agentTwins)
+    .innerJoin(agents, eq(agents.twinId, agentTwins.id))
+    .innerJoin(organizations, eq(organizations.id, agents.orgId))
+    .where(syncedCopy)
+    .groupBy(agentTwins.id)
+    .having(sql`count(*) > 1`);
   let synced = 0;
-  for (const g of groups) if ((await syncTwins(deps, g.id))?.synced) synced++;
+  for (const g of groups) {
+    // No fingerprint: a sync was asked for (a fence changed, or copies were left for this tick).
+    const idle =
+      g.hasProfile && g.fingerprint !== null && g.fingerprint === (await fingerprintOf(db, g.members.split(",")));
+    if (!idle && (await syncTwins(deps, g.id))?.synced) synced++;
+  }
   return synced;
 }
 

@@ -2522,6 +2522,17 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       sidebarView: async () =>
         structuredClone(state.sidebarView ?? { agentSort: "recent", showAllAgents: false, pins: null }),
+      patchSidebarLayout: async (orgId, layout) => {
+        log("orgs.patchSidebarLayout", orgId, layout);
+        state.sidebarView = {
+          agentSort: "recent",
+          showAllAgents: false,
+          pins: null,
+          ...state.sidebarView,
+          ...structuredClone(layout),
+        };
+        return structuredClone(state.sidebarView);
+      },
       setSidebarView: async (orgId, view) => {
         log("orgs.setSidebarView", orgId, view);
         state.sidebarView = structuredClone(view);
@@ -5385,8 +5396,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     },
     proposals: {
       list: async (_orgId, filter) => {
-        const ids = filter?.ids;
-        return structuredClone(ids ? state.proposals.filter((p) => ids.includes(p.id)) : state.proposals);
+        const { ids, status } = filter ?? {};
+        return structuredClone(
+          state.proposals.filter((p) => (!ids || ids.includes(p.id)) && (!status || p.status === status)),
+        );
       },
       accept: async (orgId, id, text) => {
         log("proposals.accept", orgId, id, text);

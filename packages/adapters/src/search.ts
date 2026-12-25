@@ -195,6 +195,9 @@ function messageConditions(f: MessageFilter) {
 /** Reciprocal-rank fusion constant: dampens the weight of top ranks. */
 const RRF_K = 60;
 
+/** How much of a document's body a hit shows. */
+const SNIPPET_LENGTH = 300;
+
 const vectorLiteral = (v: number[]) => `[${v.map((x) => (Number.isFinite(x) ? x : 0)).join(",")}]`;
 
 /**
@@ -217,6 +220,22 @@ type SearchTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
  */
 export function createPostgresSearchResolver(db: Database): SearchIndexResolver {
   const t = schema.searchDocuments;
+  // What a hit shows, and no more: a bare `select()` also brings each row's vector (1,024 numbers to parse) and its
+  // tsv. The sorted reads take the body whole: Postgres would compute `left(body, 300)` before the sort, for every
+  // match and not only the rows kept, which is slower than sending the kept bodies.
+  const shown = {
+    id: t.id,
+    kind: t.kind,
+    sourceId: t.sourceId,
+    channelIds: t.channelIds,
+    title: t.title,
+    body: t.body,
+    sourceCreatedAt: t.sourceCreatedAt,
+  };
+  // By id nothing is sorted, so the body is cut there. 300 characters hold at least the
+  // snippet's 300 UTF-16 units, so `toHit` still cuts the same text.
+  const shownById = { ...shown, body: sql<string>`left(${t.body}, ${sql.raw(String(SNIPPET_LENGTH))})` };
+  type ShownRow = Pick<typeof t.$inferSelect, keyof typeof shown>;
   // Older pgvector (0.7 and before) has no iterative scans: its vector queries run without them.
   let iterative: Promise<boolean> | undefined;
   const iterativeScans = () =>
@@ -339,12 +358,12 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
                   sql` + `,
                 )}) >= 2))`
               : undefined;
-          const toHit = (row: typeof t.$inferSelect, score: number): SearchHit => ({
+          const toHit = (row: ShownRow, score: number): SearchHit => ({
             kind: row.kind as SearchKind,
             sourceId: row.sourceId,
             channelIds: row.channelIds,
             title: row.title.split("\n")[0] ?? "",
-            snippet: row.body.slice(0, 300),
+            snippet: row.body.slice(0, SNIPPET_LENGTH),
             score,
             createdAt: row.sourceCreatedAt,
           });
@@ -353,7 +372,7 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
             if (text && q.match === "any" && !useAny) return [];
             const rows = await bounded(q.signal, (tx) =>
               tx
-                .select()
+                .select(shown)
                 .from(t)
                 .where(and(scope, text ? sql`${t.tsv} @@ ${tsQuery}` : undefined))
                 .orderBy(q.sort === "oldest" ? asc(t.sourceCreatedAt) : desc(t.sourceCreatedAt))
@@ -362,8 +381,8 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
             return rows.map((row) => toHit(row, 0));
           }
 
-          const ranks = new Map<string, { score: number; row: typeof t.$inferSelect }>();
-          const add = (rows: (typeof t.$inferSelect)[]) => {
+          const ranks = new Map<string, { score: number; row: ShownRow }>();
+          const add = (rows: ShownRow[]) => {
             rows.forEach((row, i) => {
               const hit = ranks.get(row.id) ?? { score: 0, row };
               hit.score += 1 / (RRF_K + i + 1);
@@ -375,7 +394,7 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
             text && (q.match !== "any" || useAny)
               ? bounded(q.signal, (tx) =>
                   tx
-                    .select()
+                    .select(shown)
                     .from(t)
                     .where(and(scope, sql`${t.tsv} @@ ${tsQuery}`, relevant))
                     .orderBy(desc(useAny ? anyRank : sql`ts_rank_cd(${t.tsv}, ${tsQuery})`), desc(t.sourceCreatedAt))
@@ -399,9 +418,9 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
                 );
                 if (ids.length === 0) return [];
                 q.signal?.throwIfAborted();
-                const full = await db.select().from(t).where(inArray(t.id, ids));
+                const full = await db.select(shownById).from(t).where(inArray(t.id, ids));
                 const byId = new Map(full.map((r) => [r.id, r]));
-                return ids.flatMap((id) => (byId.get(id) ? [byId.get(id) as typeof t.$inferSelect] : []));
+                return ids.flatMap((id) => (byId.get(id) ? [byId.get(id) as ShownRow] : []));
               })()
             : Promise.resolve([]);
           const [byText, byVector] = await Promise.all([textRows, vectorRows]);
