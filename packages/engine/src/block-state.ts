@@ -15,7 +15,7 @@ import {
   type Value,
   viewBlock,
 } from "@dougbot/ui/blocks/spec";
-import { type ArtifactDeps, getArtifact } from "./artifacts";
+import { type ArtifactDeps, artifactRef, getArtifact } from "./artifacts";
 import { requireChannelAccess } from "./channels";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
@@ -91,7 +91,7 @@ export function refuseAppView(content: { kind: string; app?: unknown }) {
   }
 }
 
-/** The block at `version`, for a person who can see its conversation. */
+/** The block at `version`, with its content, for a person who can see its conversation. */
 async function blockFor(deps: ArtifactDeps, userId: string, orgId: string, artifactId: string, version: number) {
   const a = await getArtifact(deps, { type: "person", userId }, orgId, artifactId, version);
   if (a.kind !== "block" || !a.channelId) throw new NotFoundError("Block not found");
@@ -106,7 +106,8 @@ export async function getBlockState(
   artifactId: string,
   version: number,
 ): Promise<BlockStateView> {
-  await blockFor(deps, userId, orgId, artifactId, version);
+  const a = await artifactRef(deps, { type: "person", userId }, orgId, artifactId, version);
+  if (a.kind !== "block" || !a.channelId) throw new NotFoundError("Block not found");
   const [row] = await deps.db
     .select()
     .from(blockStates)

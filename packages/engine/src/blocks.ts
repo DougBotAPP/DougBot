@@ -7,6 +7,7 @@ import {
   type ArtifactContent,
   type ArtifactDeps,
   type ArtifactDetailView,
+  artifactRef,
   type ChoiceQuestion,
   createConversationArtifact,
   getArtifact,
@@ -193,7 +194,7 @@ async function loadPollView(db: Database, orgId: string, artifactId: string, cha
 
 /** A poll, for someone who can see its conversation. */
 export async function getPoll(deps: ArtifactDeps, userId: string, orgId: string, artifactId: string) {
-  const a = await getArtifact(deps, { type: "person", userId }, orgId, artifactId);
+  const a = await artifactRef(deps, { type: "person", userId }, orgId, artifactId);
   if (a.kind !== "poll" || !a.channelId) throw new NotFoundError("Poll not found");
   return loadPollView(deps.db, orgId, artifactId, a.channelId);
 }
@@ -399,7 +400,7 @@ async function loadChoicesView(db: Database, orgId: string, artifactId: string):
 
 /** A choice card and its answer, for someone who can see its conversation. */
 export async function getChoices(deps: ArtifactDeps, userId: string, orgId: string, artifactId: string) {
-  const a = await getArtifact(deps, { type: "person", userId }, orgId, artifactId);
+  const a = await artifactRef(deps, { type: "person", userId }, orgId, artifactId);
   if (a.kind !== "choices") throw new NotFoundError("Choice card not found");
   return loadChoicesView(deps.db, orgId, artifactId);
 }
