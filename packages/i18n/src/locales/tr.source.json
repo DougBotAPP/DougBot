@@ -7,6 +7,24 @@
     "shell.moreWhat.calendarPersonal": {
       "value": "Your day: tasks and appointments"
     },
+    "shell.customMode.title": {
+      "value": "Custom mode"
+    },
+    "shell.customMode.notice": {
+      "value": "You’re about to enter custom mode. Select Save to keep your layout in your account for this workspace across devices."
+    },
+    "shell.customMode.hint": {
+      "value": "Drag the bars to change sides and the icons to reorder them."
+    },
+    "shell.customMode.avatars": {
+      "value": "Avatar size"
+    },
+    "shell.customMode.reset": {
+      "value": "Reset interface"
+    },
+    "shell.customMode.failed": {
+      "value": "Couldn’t save your layout. Try again."
+    },
     "shell.sidebarSetup.look": {
       "value": "Look"
     },
