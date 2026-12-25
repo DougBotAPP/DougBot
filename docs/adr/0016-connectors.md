@@ -106,8 +106,10 @@ reconnecting", each time.
    servers with a document of this shape. `cimdClientId` gives it when this server's callback is on one of those hosts;
    the code, the tokens and the requests never go through DougBot's site. A server that registers clients still gets a
    registration.
-2. **What it does not cover.** Plain http on any other address (a local network's) still answers `not_approved`, and an
-   https address only a private network reaches (Tailscale) names its own document, which the vendor can't fetch.
+2. **A server only its own network reaches** (plain http on a local address, a private https name such as Tailscale's,
+   `reachableFromInternet`): the vendor can't fetch its document nor is its callback on the person's computer, so the
+   same document also names `LOOPBACK_OAUTH_REDIRECT` and the sign-in ends as Frame.io's does (ADR 0130): the person
+   pastes the address their browser stopped at. On the phone they are told to do it from a computer.
 3. **What it exposes.** As with any native app, another program on the person's computer could present this client_id
    with its own port. The person still approves on the vendor's page, and PKCE keeps a code useless to anyone but the
    server that asked for it.

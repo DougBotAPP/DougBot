@@ -133,6 +133,7 @@ test("DougBot's site alone publishes the OAuth client of servers on people's own
     redirect_uris: [
       "http://127.0.0.1/api/app/connectors/oauth/callback",
       "http://localhost/api/app/connectors/oauth/callback",
+      "http://127.0.0.1:33418/dougbot/connectors/oauth",
     ],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],

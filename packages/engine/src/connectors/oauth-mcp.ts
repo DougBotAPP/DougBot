@@ -202,7 +202,8 @@ export const LOCAL_CLIENT_HOSTS: readonly string[] = ["127.0.0.1", "localhost"];
  * Our metadata document's address (the client_id) when `issuer` takes one and either is in `MCP_CIMD_ISSUERS` or has
  * no registration endpoint at all (ElevenLabs: a metadata document is its only way in, so there is nothing to prefer
  * it over); else null. A listed issuer takes the document even when it also registers (HeyGen). The document is this
- * server's own over https, and `LOCAL_CLIENT_ID` on a person's computer; plain http anywhere else has none.
+ * server's own over https, and `LOCAL_CLIENT_ID` on a person's computer; plain http anywhere else has none (its
+ * sign-in ends on the person's computer instead: `beginMcpOAuth`).
  */
 export function cimdClientId(issuer: string, meta: AuthServerMetadata, redirectUri: string): string | null {
   if ((meta as { client_id_metadata_document_supported?: unknown }).client_id_metadata_document_supported !== true) {

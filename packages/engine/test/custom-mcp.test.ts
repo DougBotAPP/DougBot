@@ -1303,10 +1303,10 @@ describe("custom MCP servers", () => {
     expect(new URL(again.authorizeUrl).origin).toBe("https://elevenlabs.io");
     const [state] = await f.db.select().from(schema.oauthStates);
     expect(state?.connectionId).toBe(connection.id);
-    // On plain http away from this computer nothing can sign in: said so, never a key's form.
-    await expect(
-      connectCustomServer({ ...deps, publicUrl: "http://192.168.0.9:4310" }, f.owner.id, f.org.id, { serverUrl }),
-    ).rejects.toMatchObject({ code: "connector.not_approved" });
+    // On plain http away from this computer the sign-in ends on the person's own: they paste its address back.
+    expect(
+      await connectCustomServer({ ...deps, publicUrl: "http://192.168.0.9:4310" }, f.owner.id, f.org.id, { serverUrl }),
+    ).toMatchObject({ status: "oauth", pasteBack: true });
   });
 
   test("MCP_PRIVATE_SERVERS: its exact internal origin connects over http; any other internal address is still refused", async () => {

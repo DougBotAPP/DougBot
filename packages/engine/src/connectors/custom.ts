@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { BlobStore } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, like, schema, sql } from "@dougbot/db";
+import { reachableFromInternet } from "../apps/urls";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
@@ -50,7 +51,9 @@ import type { McpCallResult, McpConnect, McpSession, McpTool } from "./mcp";
 import { onFreshSession, relists } from "./mcp-recovery";
 import {
   authServerMetadata,
+  cimdClientId,
   ensureOAuthClient,
+  LOCAL_CLIENT_HOSTS,
   type McpOAuthDeps,
   oauthScope,
   probeMcpServer,
@@ -1023,8 +1026,15 @@ export async function beginMcpOAuth(
 ): Promise<Exclude<CustomConnectStart, { status: "connected" }>> {
   const meta = await authServerMetadata(deps, input.issuer);
   if (!meta) return { status: "needs_key" };
-  const pasteBack = presetForServer(input.serverUrl)?.pasteBack === true;
-  const redirectUri = pasteBack ? LOOPBACK_OAUTH_REDIRECT : oauthRedirectUri(deps.publicUrl);
+  const own = oauthRedirectUri(deps.publicUrl);
+  // A server that takes our metadata document has to fetch it: one at an address only this network reaches (plain http,
+  // a private https name) goes by the document for local servers, whose sign-in ends on the person's computer.
+  const pasteBack =
+    presetForServer(input.serverUrl)?.pasteBack === true ||
+    (cimdClientId(input.issuer, meta, LOOPBACK_OAUTH_REDIRECT) !== null &&
+      !LOCAL_CLIENT_HOSTS.includes(new URL(own).hostname) &&
+      !(await reachableFromInternet(deps.publicUrl, deps.resolveHost)));
+  const redirectUri = pasteBack ? LOOPBACK_OAUTH_REDIRECT : own;
   // Worked out again each time: a client still in use keeps the scope it was registered with, maybe without
   // offline_access.
   const scope = oauthScope(meta, input.scopes);

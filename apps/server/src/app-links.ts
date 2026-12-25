@@ -1,6 +1,6 @@
 import { APP_LINK_PATHS, APP_LINK_WEB_QUERIES } from "@dougbot/client/lib/app-links";
 import type { Config } from "@dougbot/config";
-import { LOCAL_CLIENT_HOSTS, LOCAL_CLIENT_ID, oauthRedirectUri } from "@dougbot/engine";
+import { LOCAL_CLIENT_HOSTS, LOCAL_CLIENT_ID, LOOPBACK_OAUTH_REDIRECT, oauthRedirectUri } from "@dougbot/engine";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
 
@@ -67,18 +67,18 @@ export function registerAppLinks(app: OpenAPIHono, config: Config) {
   app.get("/apple-app-site-association", apple);
   // OAuth Client ID Metadata Document: our client to servers that take one instead of a registration
   // (`cimdClientId`, packages/engine connectors/oauth-mcp.ts); its address is the client_id.
-  const client = (clientId: string, origins: string[]) => ({
+  const client = (clientId: string, redirectUris: string[]) => ({
     client_id: clientId,
     client_name: "DougBot",
     client_uri: new URL(clientId).origin,
-    redirect_uris: origins.map((origin) => oauthRedirectUri(origin)),
+    redirect_uris: redirectUris,
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
     token_endpoint_auth_method: "none",
   });
   app.get(CIMD_PATH, (c) => {
     const origin = new URL(config.PUBLIC_URL).origin;
-    return c.json(client(`${origin}${CIMD_PATH}`, [origin]));
+    return c.json(client(`${origin}${CIMD_PATH}`, [oauthRedirectUri(origin)]));
   });
   // The client of every DougBot on a person's own computer, which no authorization server can reach: published by
   // DougBot's site alone, the address it names. No port: any is taken on a loopback address (RFC 8252 §7.3).
@@ -86,10 +86,11 @@ export function registerAppLinks(app: OpenAPIHono, config: Config) {
   app.get(local.pathname, (c) =>
     new URL(config.PUBLIC_URL).origin === local.origin
       ? c.json({
-          ...client(
-            LOCAL_CLIENT_ID,
-            LOCAL_CLIENT_HOSTS.map((host) => `http://${host}`),
-          ),
+          ...client(LOCAL_CLIENT_ID, [
+            ...LOCAL_CLIENT_HOSTS.map((host) => oauthRedirectUri(`http://${host}`)),
+            // Where a server only its own network reaches ends its sign-in: the person pastes the address back.
+            LOOPBACK_OAUTH_REDIRECT,
+          ]),
           application_type: "native",
         })
       : c.text("Not found", 404),
