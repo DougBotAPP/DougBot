@@ -616,8 +616,14 @@ interface Sampler {
   cx: number;
   cy: number;
   n: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
   dx: Float32Array;
   dy: Float32Array;
+  xs: Int16Array;
+  ys: Int16Array;
   at: Int32Array;
   /** The outer part of the region: a zoom moves it as much as the middle. */
   ring: Uint8Array;
@@ -662,14 +668,24 @@ function samplerFor(w: number, h: number, region: SampleRegion, sparse = false):
   const midX = w * box.midX - 0.5;
   const midY = h * box.midY - 0.5;
   const n = points.length;
+  let minX = w;
+  let maxX = -1;
+  let minY = h;
+  let maxY = -1;
   const s: Sampler = {
     w,
     h,
     cx,
     cy,
     n,
+    minX: 0,
+    maxX: -1,
+    minY: 0,
+    maxY: -1,
     dx: new Float32Array(n),
     dy: new Float32Array(n),
+    xs: new Int16Array(n),
+    ys: new Int16Array(n),
     at: new Int32Array(n),
     ring: new Uint8Array(n),
   };
@@ -678,9 +694,19 @@ function samplerFor(w: number, h: number, region: SampleRegion, sparse = false):
     const dy = y - cy;
     s.dx[i] = dx;
     s.dy[i] = dy;
+    s.xs[i] = x;
+    s.ys[i] = y;
     s.at[i] = y * w + x;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
     s.ring[i] = Math.max(Math.abs(x - midX) / (box.halfX * w), Math.abs(y - midY) / (box.halfY * h)) >= 0.6 ? 1 : 0;
   });
+  s.minX = minX;
+  s.maxX = maxX;
+  s.minY = minY;
+  s.maxY = maxY;
   return s;
 }
 
@@ -708,6 +734,69 @@ function normalized(b: Float32Array, s: Sampler, only?: Uint8Array): Float32Arra
   const k = 1 / Math.sqrt(squares);
   for (let i = 0; i < s.n; i++) out[i] = (out[i] as number) * k;
   return out;
+}
+
+/** Exact integer-shift correlation (scale = 1, integer tx/ty): matches `correlate(..., 1, tx, ty)` with no bilinear math. */
+function correlateInt(
+  a: Float32Array,
+  s: Sampler,
+  bHat: Float32Array,
+  tx: number,
+  ty: number,
+  only?: Uint8Array,
+): number {
+  const { w, n, xs, ys } = s;
+  const maxX = w - 1;
+  const maxY = s.h - 1;
+  let sa = 0;
+  let saa = 0;
+  let sab = 0;
+  let count = 0;
+  if (!only) {
+    if (n === 0) return 0;
+    if (s.minX + tx >= 0 && s.maxX + tx <= maxX && s.minY + ty >= 0 && s.maxY + ty <= maxY) {
+      const { at } = s;
+      const shift = ty * w + tx;
+      for (let i = 0; i < n; i++) {
+        const v = a[(at[i] as number) + shift] as number;
+        sa += v;
+        saa += v * v;
+        sab += v * (bHat[i] as number);
+      }
+    } else {
+      for (let i = 0; i < n; i++) {
+        let x = (xs[i] as number) + tx;
+        let y = (ys[i] as number) + ty;
+        if (x < 0) x = 0;
+        else if (x > maxX) x = maxX;
+        if (y < 0) y = 0;
+        else if (y > maxY) y = maxY;
+        const v = a[y * w + x] as number;
+        sa += v;
+        saa += v * v;
+        sab += v * (bHat[i] as number);
+      }
+    }
+    count = n;
+  } else {
+    for (let i = 0; i < n; i++) {
+      if (only[i] === 0) continue;
+      let x = (xs[i] as number) + tx;
+      let y = (ys[i] as number) + ty;
+      if (x < 0) x = 0;
+      else if (x > maxX) x = maxX;
+      if (y < 0) y = 0;
+      else if (y > maxY) y = maxY;
+      const v = a[y * w + x] as number;
+      sa += v;
+      saa += v * v;
+      sab += v * (bHat[i] as number);
+      count++;
+    }
+  }
+  if (count === 0) return 0;
+  const variance = saa - (sa * sa) / count;
+  return variance > 1e-6 ? sab / Math.sqrt(variance) : 0;
 }
 
 /** Normalized correlation of frame `a`, scaled by `1/inv` about the center and moved by (tx, ty), with `bHat`. */
@@ -787,11 +876,93 @@ export interface ScaleFit {
 
 /** Coarse scales tried: ln steps of 0.04 out to 1.45× either way. */
 const COARSE_LN = Array.from({ length: 19 }, (_, i) => round((i - 9) * 0.04, 2));
+const COARSE_NONZERO_LN = COARSE_LN.filter((ln) => ln !== 0);
 /** Offsets tried at the coarse level, either way (a quarter of the grid: ±8 grid pixels). */
 const COARSE_SHIFT = 2;
 const FINE_LN = [-0.02, -0.01, 0, 0.01, 0.02];
 /** Shares of a fit's scale tried on the background bands. */
 const BORDER_SHARES = [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2];
+/** Translation correlation above which no scale can reach gain >= 0.02 (since Pearson correlation <= 1). */
+const TRANSLATION_EARLY_EXIT = 0.985;
+/** Central correlation above which the portrait upper region cannot beat central by `cleaner` (+0.04) or `gain` (>= 0.08). */
+const UPPER_SKIP_CORRELATION = 0.96;
+
+/** Precomputed bilinear index/weight tables for all 450 non-zero coarse `(ln, tx, ty)` hypotheses. */
+interface CoarseTable {
+  count: number;
+  n: number;
+  ln: Float64Array;
+  tx: Int8Array;
+  ty: Int8Array;
+  p00: Int32Array;
+  p01: Int32Array;
+  p10: Int32Array;
+  p11: Int32Array;
+  w00: Float32Array;
+  w01: Float32Array;
+  w10: Float32Array;
+  w11: Float32Array;
+}
+
+function buildCoarseTable(s: Sampler): CoarseTable {
+  const shifts = COARSE_SHIFT * 2 + 1;
+  const count = COARSE_NONZERO_LN.length * shifts * shifts;
+  const { w, h, cx, cy, n, dx, dy } = s;
+  const maxX = w - 1;
+  const maxY = h - 1;
+  const total = count * n;
+  const lnArr = new Float64Array(count);
+  const txArr = new Int8Array(count);
+  const tyArr = new Int8Array(count);
+  const p00 = new Int32Array(total);
+  const p01 = new Int32Array(total);
+  const p10 = new Int32Array(total);
+  const p11 = new Int32Array(total);
+  const w00 = new Float32Array(total);
+  const w01 = new Float32Array(total);
+  const w10 = new Float32Array(total);
+  const w11 = new Float32Array(total);
+  let k = 0;
+  for (const ln of COARSE_NONZERO_LN) {
+    const inv = Math.exp(-ln);
+    for (let ty = -COARSE_SHIFT; ty <= COARSE_SHIFT; ty++) {
+      for (let tx = -COARSE_SHIFT; tx <= COARSE_SHIFT; tx++) {
+        lnArr[k] = ln;
+        txArr[k] = tx;
+        tyArr[k] = ty;
+        const base = k * n;
+        for (let i = 0; i < n; i++) {
+          let x = cx + (dx[i] as number) * inv + tx;
+          let y = cy + (dy[i] as number) * inv + ty;
+          if (x < 0) x = 0;
+          else if (x > maxX) x = maxX;
+          if (y < 0) y = 0;
+          else if (y > maxY) y = maxY;
+          const x0 = x | 0;
+          const y0 = y | 0;
+          const fx = x - x0;
+          const fy = y - y0;
+          const x1 = x0 < maxX ? x0 + 1 : x0;
+          const r0 = y0 * w;
+          const r1 = (y0 < maxY ? y0 + 1 : y0) * w;
+          const o = base + i;
+          p00[o] = r0 + x0;
+          p01[o] = r0 + x1;
+          p10[o] = r1 + x0;
+          p11[o] = r1 + x1;
+          const ox = 1 - fx;
+          const oy = 1 - fy;
+          w00[o] = ox * oy;
+          w01[o] = fx * oy;
+          w10[o] = ox * fy;
+          w11[o] = fx * fy;
+        }
+        k++;
+      }
+    }
+  }
+  return { count, n, ln: lnArr, tx: txArr, ty: tyArr, p00, p01, p10, p11, w00, w01, w10, w11 };
+}
 
 export interface ScaleFitter {
   fit(earlier: Pyramid, later: Pyramid): ScaleFit | null;
@@ -806,6 +977,7 @@ interface RegionSamplers {
   region: ScaleFit["region"];
   fine: Sampler;
   coarse: Sampler;
+  coarseTable: CoarseTable | null;
   border: Sampler;
 }
 
@@ -829,6 +1001,7 @@ export function scaleFitter(gridWidth: number, gridHeight: number): ScaleFitter 
     region: "central",
     fine: samplerFor(fw, fh, "central"),
     coarse: samplerFor(cw, ch, "central", true),
+    coarseTable: null,
     border: samplerFor(fw, fh, "border"),
   };
   // Only a portrait frame has room above its lower third for a face and its background.
@@ -838,6 +1011,7 @@ export function scaleFitter(gridWidth: number, gridHeight: number): ScaleFitter 
           region: "upper",
           fine: samplerFor(fw, fh, "upper"),
           coarse: samplerFor(cw, ch, "upper", true),
+          coarseTable: null,
           border: samplerFor(fw, fh, "upperBorder"),
         }
       : null;
@@ -862,62 +1036,125 @@ export function scaleFitter(gridWidth: number, gridHeight: number): ScaleFitter 
   const fitIn = (set: RegionSamplers, earlier: Pyramid, later: Pyramid): ScaleFit | null => {
     const { fine, coarse } = set;
     const b0 = normalized(later.coarse, coarse);
+    if (!b0) return null;
     const b1 = normalized(later.fine, fine);
-    if (!b0 || !b1) return null;
-    let best = { ln: 0, tx: 0, ty: 0, c: -2 };
-    let still = { tx: 0, ty: 0, c: -2 };
-    for (const ln of COARSE_LN) {
-      const inv = Math.exp(-ln);
-      for (let ty = -COARSE_SHIFT; ty <= COARSE_SHIFT; ty++) {
-        for (let tx = -COARSE_SHIFT; tx <= COARSE_SHIFT; tx++) {
-          const c = correlate(earlier.coarse, coarse, b0, inv, tx, ty);
-          if (c > best.c) best = { ln, tx, ty, c };
-          if (ln === 0 && c > still.c) still = { tx, ty, c };
+    if (!b1) return null;
+    // Pure translation (ln = 0) first, using exact integer-shift correlation.
+    let stillTx = 0;
+    let stillTy = 0;
+    let stillC = -2;
+    for (let ty = -COARSE_SHIFT; ty <= COARSE_SHIFT; ty++) {
+      for (let tx = -COARSE_SHIFT; tx <= COARSE_SHIFT; tx++) {
+        const c = correlateInt(earlier.coarse, coarse, b0, tx, ty);
+        if (c > stillC) {
+          stillTx = tx;
+          stillTy = ty;
+          stillC = c;
         }
       }
     }
-    // Finer, on the half grid, around each: offsets double. A scale no better than a move isn't refined.
-    let moved = { ln: 0, tx: 0, ty: 0, c: -2 };
+    let movedTx = 0;
+    let movedTy = 0;
+    let movedC = -2;
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
-        const tx = still.tx * 2 + dx;
-        const ty = still.ty * 2 + dy;
-        const c = correlate(earlier.fine, fine, b1, 1, tx, ty);
-        if (c > moved.c) moved = { ln: 0, tx, ty, c };
+        const tx = stillTx * 2 + dx;
+        const ty = stillTy * 2 + dy;
+        const c = correlateInt(earlier.fine, fine, b1, tx, ty);
+        if (c > movedC) {
+          movedTx = tx;
+          movedTy = ty;
+          movedC = c;
+        }
       }
     }
-    let scaled = moved;
-    if (best.ln !== 0 && best.c - still.c > 0.005) {
+    // Since Pearson correlation <= 1, gain = scaled.c - moved.c <= 0.015 < 0.02 whenever both levels exceed 0.985.
+    if (movedC > TRANSLATION_EARLY_EXIT && stillC > TRANSLATION_EARLY_EXIT) {
+      return {
+        lnScale: 0,
+        correlation: movedC,
+        translationCorrelation: movedC,
+        gain: 0,
+        ringGain: 0,
+        borderShare: null,
+        offset: [movedTx, movedTy],
+        moveOffset: [movedTx, movedTy],
+        region: set.region,
+      };
+    }
+    let bestLn = 0;
+    let bestTx = stillTx;
+    let bestTy = stillTy;
+    let bestC = stillC;
+    if (!set.coarseTable) set.coarseTable = buildCoarseTable(coarse);
+    const coarseTable = set.coarseTable;
+    const ec = earlier.coarse;
+    const { count: tableCount, n: cn, ln: tLn, tx: tTx, ty: tTy, p00, p01, p10, p11, w00, w01, w10, w11 } = coarseTable;
+    const invCn = 1 / cn;
+    for (let k = 0, base = 0; k < tableCount; k++, base += cn) {
+      let sa = 0;
+      let saa = 0;
+      let sab = 0;
+      for (let i = 0, o = base; i < cn; i++, o++) {
+        const v =
+          (ec[p00[o] as number] as number) * (w00[o] as number) +
+          (ec[p01[o] as number] as number) * (w01[o] as number) +
+          (ec[p10[o] as number] as number) * (w10[o] as number) +
+          (ec[p11[o] as number] as number) * (w11[o] as number);
+        sa += v;
+        saa += v * v;
+        sab += v * (b0[i] as number);
+      }
+      const variance = saa - sa * sa * invCn;
+      const c = variance > 1e-6 ? sab / Math.sqrt(variance) : 0;
+      if (c > bestC) {
+        bestLn = tLn[k] as number;
+        bestTx = tTx[k] as number;
+        bestTy = tTy[k] as number;
+        bestC = c;
+      }
+    }
+    // Finer, on the half grid, around the best coarse scale. A scale no better than a move isn't refined.
+    let scaledLn = 0;
+    let scaledTx = movedTx;
+    let scaledTy = movedTy;
+    let scaledC = movedC;
+    if (bestLn !== 0 && bestC - stillC > 0.005) {
       for (const step of FINE_LN) {
-        const ln = best.ln + step;
+        const ln = bestLn + step;
         const inv = Math.exp(-ln);
         for (let dy = -1; dy <= 1; dy++) {
           for (let dx = -1; dx <= 1; dx++) {
-            const tx = best.tx * 2 + dx;
-            const ty = best.ty * 2 + dy;
+            const tx = bestTx * 2 + dx;
+            const ty = bestTy * 2 + dy;
             const c = correlate(earlier.fine, fine, b1, inv, tx, ty);
-            if (c > scaled.c) scaled = { ln, tx, ty, c };
+            if (c > scaledC) {
+              scaledLn = ln;
+              scaledTx = tx;
+              scaledTy = ty;
+              scaledC = c;
+            }
           }
         }
       }
     }
     let ringGain = 0;
-    if (scaled.ln !== 0) {
+    if (scaledLn !== 0) {
       const ring = normalized(later.fine, fine, fine.ring);
       ringGain = ring
-        ? correlate(earlier.fine, fine, ring, Math.exp(-scaled.ln), scaled.tx, scaled.ty, fine.ring) -
-          correlate(earlier.fine, fine, ring, 1, moved.tx, moved.ty, fine.ring)
+        ? correlate(earlier.fine, fine, ring, Math.exp(-scaledLn), scaledTx, scaledTy, fine.ring) -
+          correlateInt(earlier.fine, fine, ring, movedTx, movedTy, fine.ring)
         : Number.NaN;
     }
     return {
-      lnScale: scaled.ln,
-      correlation: scaled.c,
-      translationCorrelation: moved.c,
-      gain: scaled.c - moved.c,
+      lnScale: scaledLn,
+      correlation: scaledC,
+      translationCorrelation: movedC,
+      gain: scaledC - movedC,
       ringGain,
       borderShare: null,
-      offset: [scaled.tx, scaled.ty],
-      moveOffset: [moved.tx, moved.ty],
+      offset: [scaledTx, scaledTy],
+      moveOffset: [movedTx, movedTy],
       region: set.region,
     };
   };
@@ -931,7 +1168,8 @@ export function scaleFitter(gridWidth: number, gridHeight: number): ScaleFitter 
     },
     fit(earlier, later) {
       const middle = fitIn(central, earlier, later);
-      if (!upper || !middle || middle.gain >= UPPER_FIT.tryBelow) return middle;
+      if (!upper || !middle || middle.gain >= UPPER_FIT.tryBelow || middle.correlation > UPPER_SKIP_CORRELATION)
+        return middle;
       const above = fitIn(upper, earlier, later);
       if (!above) return middle;
       const saysMore =

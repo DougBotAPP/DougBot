@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { inflateSync } from "node:zlib";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { deflateSync, inflateSync } from "node:zlib";
 import type { DeckView, ElementView, SlideView } from "@dougbot/live";
 import { slidesPdf } from "../src/office";
 import { gifImage, jpegImage, pdfImage, pngImage } from "../src/office/pdf-images";
+import { markdownToPdf } from "../src/pdf";
+import { stampPdf } from "../src/signatures/pdf-stamp";
+import { crc32 } from "../src/zip";
 import { gif, jpeg, png } from "./office-fixtures";
 
 const latin1 = (bytes: Uint8Array) => Buffer.from(bytes).toString("latin1");
@@ -27,10 +33,51 @@ describe("pictures as PDF images", () => {
     expect(mask[1]).toBe(255);
   });
 
-  test("RGB without transparency has no mask; 16-bit gray and a palette with transparency decode too", () => {
+  /** Unfilters a PNG Predictor-15 stream back to raw sample bytes. */
+  const unfilterPng = (stream: Uint8Array, width: number, height: number, channels: number) => {
+    const raw = new Uint8Array(inflateSync(stream));
+    const rowBytes = width * channels;
+    const out = new Uint8Array(height * rowBytes);
+    for (let y = 0; y < height; y++) {
+      const filter = raw[y * (rowBytes + 1)] ?? 0;
+      const src = y * (rowBytes + 1) + 1;
+      const row = y * rowBytes;
+      const prev = row - rowBytes;
+      for (let x = 0; x < rowBytes; x++) {
+        const byte = raw[src + x] ?? 0;
+        const a = x >= channels ? (out[row + x - channels] as number) : 0;
+        const b = y > 0 ? (out[prev + x] as number) : 0;
+        const c = x >= channels && y > 0 ? (out[prev + x - channels] as number) : 0;
+        let pred = 0;
+        if (filter === 1) pred = a;
+        else if (filter === 2) pred = b;
+        else if (filter === 3) pred = (a + b) >> 1;
+        else if (filter === 4) {
+          const p = a + b - c;
+          const pa = Math.abs(p - a);
+          const pb = Math.abs(p - b);
+          const pc = Math.abs(p - c);
+          pred = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+        }
+        out[row + x] = (byte + pred) & 0xff;
+      }
+    }
+    return out;
+  };
+
+  test("RGB without transparency uses native PNG predictor passthrough; 16-bit gray and palette decode too", () => {
     const opaque = pngImage(png(3, 3, () => [1, 2, 3, 255], { type: 2 }));
     expect(opaque?.mask).toBeUndefined();
-    expect([...pixels(opaque as { data: Uint8Array }).subarray(0, 3)]).toEqual([1, 2, 3]);
+    expect(opaque?.dict).toBe(
+      "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns 3 >>",
+    );
+    expect([...unfilterPng(opaque?.data as Uint8Array, 3, 3, 3).subarray(0, 3)]).toEqual([1, 2, 3]);
+    const gray8 = pngImage(png(4, 2, (x) => [x * 60, 0, 0, 255], { type: 0, depth: 8 }));
+    expect(gray8?.mask).toBeUndefined();
+    expect(gray8?.dict).toBe(
+      "/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent 8 /Columns 4 >>",
+    );
+    expect([...unfilterPng(gray8?.data as Uint8Array, 4, 2, 1)]).toEqual([0, 60, 120, 180, 0, 60, 120, 180]);
     const gray = pngImage(png(4, 2, (x) => [x * 60, 0, 0, 255], { type: 0, depth: 16 }));
     expect([...pixels(gray as { data: Uint8Array }).subarray(9, 12)]).toEqual([180, 180, 180]);
     const palette: [number, number, number, number][] = [
@@ -41,6 +88,166 @@ describe("pictures as PDF images", () => {
     expect([...pixels(indexed as { data: Uint8Array })]).toEqual([255, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 255]);
     expect([...new Uint8Array(inflateSync(indexed?.mask as Uint8Array))]).toEqual([255, 0, 255, 0]);
   });
+
+  test("opaque PNG passthrough rejects malformed/truncated/bad-zlib PNGs and preserves tRNS fallback", () => {
+    const enc = new TextEncoder();
+    const makeChunk = (kind: string, body: Uint8Array) => {
+      const out = new Uint8Array(12 + body.length);
+      const v = new DataView(out.buffer);
+      v.setUint32(0, body.length);
+      out.set(enc.encode(kind), 4);
+      out.set(body, 8);
+      v.setUint32(8 + body.length, crc32(out.subarray(4, 8 + body.length)));
+      return out;
+    };
+    const join = (parts: Uint8Array[]) => {
+      const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let o = 0;
+      for (const p of parts) {
+        out.set(p, o);
+        o += p.length;
+      }
+      return out;
+    };
+    const sig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const ihdr = (w: number, h: number, depth: number, type: number, interlace = 0) => {
+      const b = new Uint8Array(13);
+      const v = new DataView(b.buffer);
+      v.setUint32(0, w);
+      v.setUint32(4, h);
+      b[8] = depth;
+      b[9] = type;
+      b[12] = interlace;
+      return makeChunk("IHDR", b);
+    };
+    const valid = png(8, 6, (x, y) => [x * 30, y * 40, 120, 255], { type: 2 });
+    // Truncated mid-IDAT is rejected cleanly.
+    expect(pngImage(valid.subarray(0, valid.length - 20))).toBeNull();
+    // Empty IDAT is rejected.
+    expect(
+      pngImage(join([sig, ihdr(2, 2, 8, 2), makeChunk("IDAT", new Uint8Array()), makeChunk("IEND", new Uint8Array())])),
+    ).toBeNull();
+    // No IDAT chunk at all is rejected.
+    expect(pngImage(join([sig, ihdr(2, 2, 8, 2), makeChunk("IEND", new Uint8Array())]))).toBeNull();
+    // Corrupt zlib header (bad FCHECK / bad CM) is rejected.
+    expect(
+      pngImage(
+        join([
+          sig,
+          ihdr(2, 2, 8, 2),
+          makeChunk("IDAT", new Uint8Array([0x78, 0x9d, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08])),
+          makeChunk("IEND", new Uint8Array()),
+        ]),
+      ),
+    ).toBeNull();
+    // Zlib header with FDICT=1 is rejected (not allowed in PNG/PDF FlateDecode).
+    expect(
+      pngImage(
+        join([
+          sig,
+          ihdr(2, 2, 8, 2),
+          makeChunk("IDAT", new Uint8Array([0x78, 0xbb, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05])),
+          makeChunk("IEND", new Uint8Array()),
+        ]),
+      ),
+    ).toBeNull();
+    // RGB PNG with tRNS color-key transparency falls back to decoded RGB + SMask (never passthrough).
+    const rawRows = new Uint8Array([0, 10, 20, 30, 40, 50, 60]);
+    const trnsBody = new Uint8Array([0, 10, 0, 20, 0, 30]);
+    const keyed = pngImage(
+      join([
+        sig,
+        ihdr(2, 1, 8, 2),
+        makeChunk("tRNS", trnsBody),
+        makeChunk("IDAT", new Uint8Array(deflateSync(rawRows))),
+        makeChunk("IEND", new Uint8Array()),
+      ]),
+    );
+    expect(keyed?.dict).not.toContain("/Predictor 15");
+    expect(keyed?.mask).toBeDefined();
+    expect([...new Uint8Array(inflateSync(keyed?.mask as Uint8Array))]).toEqual([0, 255]);
+  });
+
+  const pdftoppm = Bun.which("pdftoppm");
+  test.skipIf(!pdftoppm)(
+    "pdftoppm renders Predictor-15 RGB and Grayscale PNG PDFs byte-identically to decoded RGB",
+    async () => {
+      const w = 64;
+      const h = 48;
+      const rgbPng = png(w, h, (x, y) => [(x * 4) & 255, (y * 5) & 255, ((x + y) * 3) & 255, 255], { type: 2 });
+      const grayPng = png(w, h, (x, y) => [((x * 3 + y * 2) * 2) & 255, 0, 0, 255], { type: 0, depth: 8 });
+      const imgRgb = pngImage(rgbPng);
+      const imgGray = pngImage(grayPng);
+      if (!imgRgb || !imgGray) throw new Error("expected valid PNGs");
+      expect(imgRgb.dict).toContain("/Predictor 15 /Colors 3");
+      expect(imgGray.dict).toContain("/Predictor 15 /Colors 1");
+
+      const refRgbPixels = unfilterPng(imgRgb.data, w, h, 3);
+      const refRgbImg = {
+        width: w,
+        height: h,
+        dict: "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode",
+        data: new Uint8Array(deflateSync(refRgbPixels)),
+        turn: 0 as const,
+      };
+      const graySamples = unfilterPng(imgGray.data, w, h, 1);
+      const refGrayRgb = new Uint8Array(w * h * 3);
+      for (let i = 0; i < w * h; i++) {
+        const v = graySamples[i] as number;
+        refGrayRgb[i * 3] = v;
+        refGrayRgb[i * 3 + 1] = v;
+        refGrayRgb[i * 3 + 2] = v;
+      }
+      const refGrayImg = {
+        width: w,
+        height: h,
+        dict: "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode",
+        data: new Uint8Array(deflateSync(refGrayRgb)),
+        turn: 0 as const,
+      };
+
+      const dir = await mkdtemp(join(tmpdir(), "pdf-png-parity-"));
+      try {
+        const render = async (name: string, pdfBytes: Uint8Array) => {
+          const pdfPath = join(dir, `${name}.pdf`);
+          const prefix = join(dir, name);
+          await writeFile(pdfPath, pdfBytes);
+          const proc = Bun.spawnSync([pdftoppm as string, "-png", "-r", "150", pdfPath, prefix]);
+          expect(proc.exitCode).toBe(0);
+          return readFile(`${prefix}-1.png`);
+        };
+        // 1. markdownToPdf path (document export)
+        const docOldRgb = markdownToPdf("![p](asset:p)", {
+          fonts: "standard",
+          pictures: new Map([["asset:p", { image: refRgbImg, width: 0.5 }]]),
+        });
+        const docNewRgb = markdownToPdf("![p](asset:p)", {
+          fonts: "standard",
+          pictures: new Map([["asset:p", { image: imgRgb, width: 0.5 }]]),
+        });
+        expect((await render("doc-old-rgb", docOldRgb)).equals(await render("doc-new-rgb", docNewRgb))).toBe(true);
+
+        const docOldGray = markdownToPdf("![p](asset:p)", {
+          fonts: "standard",
+          pictures: new Map([["asset:p", { image: refGrayImg, width: 0.5 }]]),
+        });
+        const docNewGray = markdownToPdf("![p](asset:p)", {
+          fonts: "standard",
+          pictures: new Map([["asset:p", { image: imgGray, width: 0.5 }]]),
+        });
+        expect((await render("doc-old-gray", docOldGray)).equals(await render("doc-new-gray", docNewGray))).toBe(true);
+
+        // 2. stampPdf path (signature stamp)
+        const basePdf = markdownToPdf("Contrato.", { fonts: "standard" });
+        const box = { x: 0.5, y: 0.7, width: 0.3, height: 0.1 };
+        const stampOld = stampPdf(basePdf, { image: refRgbImg, box });
+        const stampNew = stampPdf(basePdf, { image: imgRgb, box });
+        expect((await render("stamp-old", stampOld)).equals(await render("stamp-new", stampNew))).toBe(true);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("a JPEG goes in as it is, its EXIF turn read; anything else isn't drawn", () => {
     const shot = jpeg(30, 60, 6);
