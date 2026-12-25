@@ -27,7 +27,6 @@ import {
   compactToolResults,
   contextBudgetTokens,
   dropOldImages,
-  ENTRY_RESULT_CHARS,
   estimateRequestTokens,
   fitContextWindow,
   MAX_CONTEXT_TOKENS,
@@ -272,12 +271,9 @@ describe("in a run", () => {
     expect(sent[2]?.map(isRemoved)).toEqual([true, false]);
     // Fourth: the first two, the latest whole.
     expect(sent[3]?.map(isRemoved)).toEqual([true, true, false]);
-    expect(sent[3]?.at(-1)?.content.length).toBeLessThanOrEqual(ENTRY_RESULT_CHARS + 20);
-    expect(sent[3]?.at(-1)?.content).toContain("Result cut once on entry");
-    // The transcript keeps the full result for `expand` (a resume sends the same history).
-    const stored = run?.transcript as unknown as { messages: ModelMessage[] };
-    expect(results(stored.messages).at(-1)?.content.length).toBeGreaterThanOrEqual(45_000);
+    expect(sent[3]?.at(-1)?.content.length).toBeGreaterThanOrEqual(45_000);
     // The transcript keeps the compaction (a resume sends the same history).
+    const stored = run?.transcript as unknown as { messages: ModelMessage[] };
     expect(removed(stored.messages)).toHaveLength(2);
     const steps = await f.db
       .select()

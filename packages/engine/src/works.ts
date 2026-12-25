@@ -303,11 +303,15 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
       waitingMachineId: agentRuns.waitingMachineId,
       finishedAt: agentRuns.finishedAt,
       replyMessageId: agentRuns.replyMessageId,
-      code: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'code'`,
-      hasRecovery: sql<boolean>`coalesce((${agentRuns.transcript} ? 'workRecovery') or (${agentRuns.transcript}->'waitingForBrain'->>'code' = 'machine_dropped'), false)`,
+      // Only a run that waits on input is read for these, so only its transcript is opened: it is stored out of line,
+      // and any look inside unpacks it whole.
+      code: sql<
+        string | null
+      >`case when ${agentRuns.status} = 'waiting_input' then ${agentRuns.transcript}->'waitingForBrain'->>'code' end`,
+      hasRecovery: sql<boolean>`case when ${agentRuns.status} = 'waiting_input' then coalesce((${agentRuns.transcript} ? 'workRecovery') or (${agentRuns.transcript}->'waitingForBrain'->>'code' = 'machine_dropped'), false) else false end`,
       until: sql<
         string | null
-      >`coalesce(${agentRuns.transcript}->'waitingForBrain'->>'resetsAt', ${agentRuns.transcript}->'waitingForBrain'->>'until')`,
+      >`case when ${agentRuns.status} = 'waiting_input' then coalesce(${agentRuns.transcript}->'waitingForBrain'->>'resetsAt', ${agentRuns.transcript}->'waitingForBrain'->>'until') end`,
       createdAt: agentRuns.createdAt,
     })
     .from(agentRuns)

@@ -87,6 +87,15 @@ import {
   shouldScanToolForDlp,
 } from "../guardrails-dlp";
 import { HIDDEN_INSTRUCTIONS_CUE, hiddenHostsOf } from "../hidden-instructions";
+import {
+  asksForMeetingInBrowser,
+  containsMeetingCallUrl,
+  isMeetingCallUrl,
+  MEETING_BROWSER_REFUSED,
+  meetingBrowserRefusal,
+  meetingCallUrlsInText,
+  personBrowserMeetingTargets,
+} from "../meetings-web-guard";
 import { oneOffTaskOf } from "../once-tasks";
 import { recordToolRead } from "../outbound";
 import { ownerOnlyPerson, personalLostNote } from "../personal-use";
@@ -873,6 +882,8 @@ export function createToolGateway(deps: {
   pubsub?: PubSub;
   /** The server has a WhatsApp gateway: WhatsApp Web in an agent's browser is refused for its page (`whatsappPageWay`). */
   whatsappPage?: boolean;
+  /** Whether the external meeting bot is configured on this server (tunes the meeting-browser refusal wording). */
+  meetingBot?: boolean;
 }) {
   const now = deps.now ?? (() => new Date());
 
@@ -2301,6 +2312,41 @@ export function createToolGateway(deps: {
       if (agentBrowser && browserOpens(tool.name, call.input).some(isWhatsAppWeb)) {
         const way = await whatsappPageWay(ctx, Boolean(deps.whatsappPage)).catch(() => null);
         if (way) return finish({ content: way, isError: true, data: { code: WHATSAPP_PAGE_FIRST } }, "refused");
+      }
+      // Live external video meetings (Google Meet, Teams calls, Zoom calls): never opened or joined in a browser
+      // (docs/adr/doug-0126-meeting-bot.md). Prevents impersonating the person in calls/chat and bypassing the bot.
+      if (agentBrowser) {
+        const agentMeetingUrl = browserOpens(tool.name, call.input).find(isMeetingCallUrl);
+        const taskMeetingUrls = tool.name === "web_task" ? meetingCallUrlsInText(String(call.input.task ?? "")) : [];
+        const personMeetingTargets = personBrowserMeetingTargets(tool.name, call.input);
+        const personMeetingHandOver =
+          tool.name === "person_browser_hand_over" && asksForMeetingInBrowser(String(call.input.message ?? ""));
+        const meetingUrl =
+          agentMeetingUrl ??
+          taskMeetingUrls[0] ??
+          personMeetingTargets[0] ??
+          (personMeetingHandOver ? meetingCallUrlsInText(String(call.input.message ?? ""))[0] : undefined);
+        if (
+          agentMeetingUrl ||
+          taskMeetingUrls.length > 0 ||
+          (tool.name === "web_task" && containsMeetingCallUrl(String(call.input.task ?? ""))) ||
+          personMeetingTargets.length > 0 ||
+          personMeetingHandOver
+        ) {
+          const personBrowser = personMeetingTargets.length > 0 || personMeetingHandOver;
+          return finish(
+            {
+              content: meetingBrowserRefusal(ctx, {
+                botAvailable: deps.meetingBot,
+                url: meetingUrl,
+                personBrowser,
+              }),
+              isError: true,
+              data: { code: MEETING_BROWSER_REFUSED },
+            },
+            "refused",
+          );
+        }
       }
       // A page of a service we connect natively: the connector is suggested first, once per conversation. Not in the
       // person's own browser (`browserOpens` leaves it out), where they are signed in and watching (doug-0079).

@@ -1471,9 +1471,8 @@ const CONVERSATION_MESSAGE_CHARS = 1500;
 const CONVERSATION_FOCUS_CHARS = 8000;
 const CONVERSATION_PART_CHARS = 12_000;
 const CONVERSATION_HEAD_SHARE = 0.65;
-/** Body budget: the whole page stays below context-budget.ts ENTRY_RESULT_CHARS (8,000) with wrapper and notice. */
-const CONVERSATION_PAGE_CHARS = 7_600;
-const CONVERSATION_ENTRY_LIMIT = 8_000;
+const CONVERSATION_PAGE_CHARS = 15_500;
+const CONVERSATION_PAGE_LIMIT = 16_000;
 
 /** The call that reads on in a long message: this same tool, which reads it wherever it is. */
 const readOn = (messageId: string, offset: number) =>
@@ -1560,7 +1559,7 @@ function fitConversation(rows: DescribedMessage[], focus: string | null, older: 
   let block = untrustedBlock("workspace messages", keptText.join("\n\n"), 16_000);
   let notice = hasOlder && kept[0] ? olderMessagesNotice(kept[0].id) : "";
   // Neutralisation of hostile-looking text can add a few bytes: drop the farthest shown message until the whole result fits.
-  while (kept.length > 1 && block.length + notice.length > CONVERSATION_ENTRY_LIMIT) {
+  while (kept.length > 1 && block.length + notice.length > CONVERSATION_PAGE_LIMIT) {
     if (focusAt >= 0 && kept[0]?.id !== focus) {
       kept.shift();
       keptText.shift();
@@ -1576,9 +1575,9 @@ function fitConversation(rows: DescribedMessage[], focus: string | null, older: 
 }
 
 /**
- * A `read_conversation` page that fits whole below the entry-result cut, keeping the newest messages (or the focus and
- * the nearest around it) without dropping a message in the middle. `shown` is the oldest-to-newest order rendered;
- * `shown[0]` is the cursor for `before`.
+ * A `read_conversation` page that fits whole within `CONVERSATION_PAGE_LIMIT`, keeping the newest messages (or the
+ * focus and the nearest around it) without dropping a message in the middle. `shown` is the oldest-to-newest order
+ * rendered; `shown[0]` is the cursor for `before`.
  */
 function conversationPage(rows: DescribedMessage[], focus: string | null, older = false) {
   return fitConversation(rows, focus, older);

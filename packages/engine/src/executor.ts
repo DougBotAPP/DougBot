@@ -309,7 +309,6 @@ import {
   compactToolResults,
   contextBudgetTokens,
   cutOldToolSteps,
-  cutToolResultsForModel,
   dropOldImages,
   estimateRequestTokens,
   fitContextWindow,
@@ -11058,7 +11057,7 @@ function brainTurnOf(
       return plan.kind === "model" ? undefined : standingTexts(t.system);
     },
     get messages() {
-      return cutOldToolSteps(cutToolResultsForModel(t.messages), tools, { cold: true }).map((m) => ({
+      return cutOldToolSteps(t.messages, tools, { cold: true }).map((m) => ({
         role: m.role,
         content: flattenContent(m.content),
       }));

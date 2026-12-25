@@ -88,7 +88,7 @@ describe("read_conversation pagination, cursor and bounds", () => {
         ...(before ? { before } : {}),
       });
       expect(res.isError).toBeUndefined();
-      expect(res.content.length).toBeLessThanOrEqual(8_000);
+      expect(res.content.length).toBeLessThanOrEqual(16_000);
       const got = pageIds(res.content);
       expect(got.length).toBeGreaterThan(0);
       seen.push(...got);
@@ -147,11 +147,11 @@ describe("read_conversation pagination, cursor and bounds", () => {
     expect(new Set(seen)).toEqual(new Set(ids));
   });
 
-  test("long messages stay whole in a page below the entry cut and still use the head+tail hint", async () => {
+  test("long messages stay whole in a page within the page limit and still use the head+tail hint", async () => {
     f = await setup({ contextTools: true });
     const base = Date.now() - 120_000;
     const ids: string[] = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
       const m = await insertMessage(f.db, {
         orgId: f.org.id,
         channelId: f.general.id,
@@ -169,15 +169,16 @@ describe("read_conversation pagination, cursor and bounds", () => {
     });
     const seen: string[] = [];
     let before: string | undefined;
+    let pages = 0;
     for (;;) {
       const res = await readConversation(ctx, { channel: "general", limit: 40, ...(before ? { before } : {}) });
       expect(res.isError).toBeUndefined();
-      expect(res.content.length).toBeLessThanOrEqual(8_000);
-      expect(res.content).not.toContain("[Result cut once on entry:");
+      expect(res.content.length).toBeLessThanOrEqual(16_000);
       expect(res.content).toContain("characters left out; use history_read");
       const got = pageIds(res.content);
       expect(got.length).toBeGreaterThan(0);
       seen.push(...got);
+      pages++;
       for (const id of got) {
         const i = ids.indexOf(id);
         expect(res.content).toContain(`INICIO_LONGO_${i}`);
@@ -188,6 +189,7 @@ describe("read_conversation pagination, cursor and bounds", () => {
       expect(cursor).toBe(got[0] as string);
       before = cursor;
     }
+    expect(pages).toBeGreaterThan(1);
     expect(new Set(seen)).toEqual(new Set(ids));
   });
 

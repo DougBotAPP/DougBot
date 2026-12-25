@@ -1,29 +1,30 @@
-# doug-0226: Cut tool results once on entry, show live reasoning, and keep Stop visible
+# doug-0226: Lower default effort on economic models, skip uncalibrated judges, show live reasoning, and keep Stop visible
 
-Status: accepted, 2026-12-23. This instance's own. Amends
-[doug-0046](doug-0046-conversation-without-technique.md) (live work line), the prompt-cache measurement in
-[doug-0050](doug-0050-stable-prompt-prefix.md), and token-trim (ADR 0043).
+Status: accepted, 2026-12-23 (updated 2026-12-25). This instance's own. Amends
+[doug-0046](doug-0046-conversation-without-technique.md) (live work line) and token-trim (ADR 0043).
 
 ## Context
 
-Three everyday costs and gaps in long runs: tool logs were truncated by the Tool Gateway and then re-trimmed again
-by `cutOldToolSteps` every few steps, changing earlier messages and breaking the cached prefix; the live work line
-only opened its details when it had reasoning text or a step, so an opaque model looked stuck; and the composer's
-Stop was the Send button morphing only while the box was empty, so a draft, a recording or an open DM pane hid it.
+Everyday latency and UX gaps in runs: economic-tier API models defaulted to provider-chosen high effort;
+uncalibrated judges were called for `tool_groups` only to time out, and `follow_through` retried after a timeout;
+`search_context` returned empty when no single message matched every word; the live work line only opened its details
+when it had reasoning text or a step, so an opaque model looked stuck; and the composer's Stop was the Send button
+morphing only while the box was empty, so a draft, a recording or an open DM pane hid it.
 
 ## Decision
 
-1. **Large tool results are cut once when the model reads them.** `cutToolResultsForModel` cuts a result above
-   8,000 characters to its start and end with a short note naming its id and `expand`. The transcript keeps the
-   full result (up to the Gateway's 50,000-character cap), `expand` reopens it whole, and `cutOldToolSteps` leaves
-   these already-cut results untouched; it keeps its historical trimming for older transcripts and medium results.
-   Errors, people's and agents' answers, decisions, skills and `expand` itself pass whole.
+1. **Tool-result trimming stays with ADR 0043's `cutOldToolSteps`.** An earlier draft cut results above 8,000
+   characters on entry (`cutToolResultsForModel`) and halved `read_conversation`'s page size to 7,600 characters,
+   which forced extra `expand` and pagination round-trips and bypassed ADR 0043's `WORTH_CUTTING` threshold and
+   600-character old-step collapse. Tool results stay whole on first read and shrink only when `cutOldToolSteps` pays
+   for re-reading the tail; `read_conversation` keeps its 15,500-character page size with a stable `before` cursor.
 2. **The economic tier thinks low by default when no effort was chosen.** A fixed API model in the catalog's small or
    cheap tier sends `low` instead of leaving the provider free to think high; an explicit effort and "Automático"
    still win. Summary and reflection keep using the organization's cheapest available model, which for a Command
    Code workspace is the provider's cheap model (`deepseek-v4.1-flash`).
-3. **Short direct answers skip the tool-group judge.** They keep core tools and attachments without spending a
-   `tool_groups` call; greetings already did.
+3. **Short direct answers and uncalibrated judges skip `tool_groups`; timed-out `follow_through` is not retried.**
+   Direct answers keep core tools and attachments without spending a `tool_groups` call, workspaces without a
+   calibrated Jev skip `tool_groups` immediately, and `continuationVerdict` does not retry a timed-out review.
 4. **The live line is always expandable while a run is active.** Calm mode's disclosure and activity mode's line
    and card open a panel with elapsed time and streamed reasoning as plain text; with no reasoning text (opaque
    reasoning) the panel still opens with elapsed time, the last step or plan and a clear notice. The panel scrolls
@@ -42,10 +43,9 @@ Stop was the Send button morphing only while the box was empty, so a draft, a re
 
 ## Consequences
 
-- Long runs with large tool outputs send about 8,000 characters per result instead of the full output, and the
-  cached prefix stays identical as steps append (measured: 0 rewritten earlier messages and a cheaper real-model
-  tool loop in the benchmark).
-- Medium results (below 8,000 characters) keep the older batch-anchor trimming, so existing behavior and tests stay
-  valid.
+- `cutOldToolSteps` (ADR 0043 addendum 2026-12-23) remains the single mechanism shrinking old tool results without
+  hurting prompt-cache stability or causing unnecessary `expand` / `read_conversation` round-trips.
+- Workspaces without Jev avoid waiting on an uncalibrated `tool_groups` call, and `search_context` falls back to
+  any-word matching with an explicit notice only when all-word search returns nothing.
 - The reasoning panel is presentation-only: the server already never persists `agent.reasoning`.
 - `ComposerWorking.stopInPane` is accepted for compatibility but the composer's Stop is no longer hidden by it.

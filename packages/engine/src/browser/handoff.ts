@@ -39,6 +39,13 @@ import {
   requireComputerDriver,
   servesDesktops,
 } from "../machines";
+import {
+  asksForMeetingInBrowser,
+  isMeetingCallUrl,
+  MEETING_BROWSER_REFUSED,
+  meetingBrowserRefusal,
+  meetingCallUrlsInText,
+} from "../meetings-web-guard";
 import { appPageLink, namesOwnApp } from "../message-links";
 import { insertMessage, MAX_MESSAGE_LENGTH, messageView } from "../messages";
 import { missionOfRun } from "../mission-context";
@@ -946,6 +953,8 @@ export function createBrowserHandoffToolSource(
     vault?: VaultDeps;
     /** The server has a WhatsApp gateway: WhatsApp's QR code is scanned on its page, never on the agent's screen. */
     whatsappPage?: boolean;
+    /** Whether the external meeting bot is configured on this server (tunes the meeting-browser refusal wording). */
+    meetingBot?: boolean;
   } = {},
 ): ToolSource {
   const hub = deps.machines?.hub;
@@ -981,11 +990,23 @@ export function createBrowserHandoffToolSource(
     return way ? { content: way, isError: true, data: { code: WHATSAPP_PAGE_FIRST } } : null;
   }
 
+  function meetingRefusal(ctx: ToolContext, url?: string): ToolOutput {
+    return {
+      content: meetingBrowserRefusal(ctx, { botAvailable: deps.meetingBot, url }),
+      isError: true,
+      data: { code: MEETING_BROWSER_REFUSED },
+    };
+  }
+
   async function ask(screen: ScreenKind, input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput> {
     const s = SCREENS[screen];
     const instructions = String(input.instructions ?? "").trim();
     if (!instructions) return { content: "Say what the person should do.", isError: true };
     if (namesOwnApp(instructions)) return { content: ownAppRefusal(ctx.orgId), isError: true };
+    // Live external video meetings never run on the agent's screen (docs/adr/doug-0126-meeting-bot.md).
+    if (asksForMeetingInBrowser(instructions)) {
+      return meetingRefusal(ctx, meetingCallUrlsInText(instructions)[0]);
+    }
     // WhatsApp's sign-in (its QR code) belongs on the workspace's WhatsApp page (docs/adr/doug-0001-whatsapp-numbers.md).
     const whatsapp = asksForWhatsAppWeb(instructions) ? await whatsappRefusal(ctx) : null;
     if (whatsapp) return whatsapp;
@@ -1034,6 +1055,7 @@ export function createBrowserHandoffToolSource(
       const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
       const url = agent && (await browserUrl(hub, place.machineId, { id: agent.id, handle: agent.handle }));
       if (url && namesOwnApp(url)) return { content: ownAppRefusal(ctx.orgId), isError: true };
+      if (url && isMeetingCallUrl(url)) return meetingRefusal(ctx, url);
       const onWhatsApp = url && isWhatsAppWeb(url) ? await whatsappRefusal(ctx) : null;
       if (onWhatsApp) return onWhatsApp;
     }

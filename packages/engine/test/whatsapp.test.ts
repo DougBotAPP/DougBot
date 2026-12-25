@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeWhatsAppGateway, userTopic, WhatsAppGatewayError } from "@dougbot/adapters";
 import { countQueries, eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   createWhatsAppAccount,
   createWhatsAppSendQueue,
@@ -295,6 +296,60 @@ describe("sending and reading", () => {
     expect(mine[0]?.status).toBe("read");
     // The list's ticks follow the latest message: blue once read.
     expect((await listed())?.lastStatus).toBe("read");
+  });
+
+  test("each conversation's ticks are its own latest message's, one row read for each", async () => {
+    f = await setup();
+    const { deps, account } = await connected();
+    const at = new Date("2026-11-13T12:00:00Z");
+    const before = new Date("2026-11-13T11:00:00Z");
+    const chat = async (name: string) => {
+      const [row] = await f.db
+        .insert(schema.whatsappChats)
+        .values({ orgId: f.org.id, accountId: account.id, jid: `${name}@s.whatsapp.net`, lastAt: at, lastFromMe: true })
+        .returning();
+      if (!row) throw new Error("no conversation");
+      return row.id;
+    };
+    const said = (chatId: string, waId: string, status: "sent" | "delivered" | "read", when: Date, createdAt: Date) =>
+      f.db.insert(schema.whatsappMessages).values({
+        orgId: f.org.id,
+        accountId: account.id,
+        chatId,
+        waId,
+        fromMe: true,
+        senderJid: "me",
+        status,
+        at: when,
+        createdAt,
+      });
+    const read = await chat("551100000001");
+    const sent = await chat("551100000002");
+    const tied = await chat("551100000003");
+    const empty = await chat("551100000004");
+    await said(read, "R1", "sent", before, at);
+    await said(read, "R2", "read", at, before);
+    await said(sent, "S1", "read", before, at);
+    await said(sent, "S2", "sent", at, before);
+    // The same second on WhatsApp's clock: the one stored later is the latest, whichever was inserted first.
+    await said(tied, "T1", "delivered", at, new Date("2026-11-13T12:00:02Z"));
+    await said(tied, "T2", "sent", at, new Date("2026-11-13T12:00:01Z"));
+
+    let chats: Awaited<ReturnType<typeof listWhatsAppChats>>["chats"] = [];
+    const statements = await statementsDuring(async () => {
+      ({ chats } = await listWhatsAppChats(deps, f.owner.id, f.org.id, account.id));
+    });
+    expect(Object.fromEntries(chats.map((c) => [c.id, c.lastStatus]))).toEqual({
+      [read]: "read",
+      [sent]: "sent",
+      [tied]: "delivered",
+      [empty]: null,
+    });
+    // A `distinct on` sorts every message of every conversation listed to keep one of each.
+    const reads = statements.filter((q) => q.includes("whatsapp_messages"));
+    expect(reads).toHaveLength(1);
+    expect(reads[0]).toContain("cross join lateral");
+    expect(reads.join()).not.toContain("distinct on");
   });
 
   test("a phone number starts a conversation; one that isn't a number, an empty text and a number that is out refuse", async () => {

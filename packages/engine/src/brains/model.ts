@@ -2,7 +2,7 @@ import type { BrainEffort } from "@dougbot/adapters";
 import { type ModelMessage, modelInfo, modelProvider, type SystemBlock, type ToolSpec } from "@dougbot/providers";
 import type { Agent } from "../agents";
 import { turnNotes } from "../context";
-import { cutOldToolSteps, cutToolResultsForModel } from "../context-budget";
+import { cutOldToolSteps } from "../context-budget";
 import type { GatewayResult, ModelGateway } from "../gateway";
 import { type PrefixHashes, prefixHashes } from "../prompt-prefix";
 import { apiToolSchema } from "../tools/directory";
@@ -73,7 +73,7 @@ export class ModelBrain implements Brain {
     const { agent } = this.options;
     const conversation = this.options.conversation();
     const { system, notesAt } = conversation;
-    const messages = cutOldToolSteps(cutToolResultsForModel(conversation.messages), turn.tools);
+    const messages = cutOldToolSteps(conversation.messages, turn.tools);
     const laid = turnNotes(system, notesAt, messages);
     const effort = turn.effort ?? defaultModelEffort(agent.model);
     const specs: ToolSpec[] = turn.tools.map((t) => ({

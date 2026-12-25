@@ -244,7 +244,6 @@ const keptWhole = (name: string) =>
     DESKTOP_ASK_PERSON_TOOL,
     ASK_AGENT_TOOL,
     LOAD_SKILL_TOOL,
-    "expand",
     ASK_CHOICES_TOOL,
     SHOW_BLOCK_TOOL,
     START_POLL_TOOL,
@@ -279,47 +278,10 @@ export const cutResultIds = (view: ModelMessage[]) =>
       typeof m.content === "string"
         ? []
         : m.content.flatMap((b) =>
-            b.type === "tool_result" &&
-            (b.content.endsWith(reopensWhole(b.toolUseId)) || entryCutResultOf(b.content) !== null)
-              ? [b.toolUseId]
-              : [],
+            b.type === "tool_result" && b.content.endsWith(reopensWhole(b.toolUseId)) ? [b.toolUseId] : [],
           ),
     ),
   );
-
-const ENTRY_CUT_MARK = "\n[Result cut once on entry:";
-const ENTRY_CUT_RE =
-  /\n\[Result cut once on entry: (\d+) of (\d+) characters omitted; full result kept on this run; call expand (\S+) to reopen it whole\]/;
-/** The characters omitted by an entry-time cut, or null when the result was not cut there. */
-export const entryCutResultOf = (content: string): { omitted: number; total: number; id: string } | null => {
-  if (!content.includes(ENTRY_CUT_MARK)) return null;
-  const m = ENTRY_CUT_RE.exec(content);
-  return m ? { omitted: Number(m[1]), total: Number(m[2]), id: m[3] as string } : null;
-};
-
-/**
- * How much of one tool result the model reads when it enters the transcript (token-trim, doug-0226): a large result
- * is cut once, here, and never rewritten again (so the cached prefix stays the same from step to step). The full result
- * stays on the run's transcript (`fullToolResults`) and `expand` reopens it whole. Short results, errors, people's and
- * agents' answers, decisions and skills (`keptWhole`) go in as they are.
- */
-export const ENTRY_RESULT_CHARS = 8_000;
-const ENTRY_TAIL_CHARS = 1_600;
-
-export function cutToolResultOnEntry(
-  content: string,
-  id: string,
-  name: string,
-  options: { isError?: boolean; maxChars?: number } = {},
-): string {
-  const max = options.maxChars ?? ENTRY_RESULT_CHARS;
-  if (options.isError || keptWhole(name) || content.length <= max || content.includes(ENTRY_CUT_MARK)) return content;
-  const tail = Math.min(ENTRY_TAIL_CHARS, Math.floor(max / 5));
-  const head = max - tail - 180;
-  const omitted = content.length - head - tail;
-  if (omitted <= 0) return content;
-  return `${cutText(content, head)}${ENTRY_CUT_MARK} ${omitted} of ${content.length} characters omitted; full result kept on this run; call expand ${id} to reopen it whole]\n${cutTextEnd(content, tail)}`;
-}
 
 /** A result's length before a compaction took it, so what the cut decided then it still decides after. */
 const REMOVED_LENGTH = new RegExp(`^${REMOVED_PREFIX.replace("[", "\\[")} (\\d+) chars`);
@@ -337,10 +299,6 @@ const lengthBefore = (content: string) => Number(REMOVED_LENGTH.exec(content)?.[
  *
  * `cold`: nothing before this was sent (a computer's session reads the conversation once, in its first message), so
  * there is no cache to lose and the cut moves every `COLD_STEP_ANCHOR` steps.
- *
- * Results already cut once on entry (`cutToolResultsForModel`, doug-0226) are never rewritten here, so the cached
- * prefix stays the same from step to step. Call `cutToolResultsForModel` before this one so large results are marked
- * before the view looks at them.
  */
 export function cutOldToolSteps(
   messages: ModelMessage[],
@@ -348,15 +306,6 @@ export function cutOldToolSteps(
   options: { cold?: boolean } = {},
 ): ModelMessage[] {
   if (!tools.some((t) => t.name === EXPAND_TOOL)) return messages;
-  const largeResultIds = new Set(
-    messages.flatMap((m) =>
-      typeof m.content === "string"
-        ? []
-        : m.content.flatMap((b) =>
-            b.type === "tool_result" && !b.isError && entryCutResultOf(b.content) !== null ? [b.toolUseId] : [],
-          ),
-    ),
-  );
   const steps = messages.flatMap((m, i) =>
     m.role === "assistant" && typeof m.content !== "string" && m.content.some((b) => b.type === "tool_use") ? [i] : [],
   );
@@ -378,7 +327,7 @@ export function cutOldToolSteps(
           names.set(b.id, b.name);
           const input = JSON.stringify(b.input);
           full += input.length;
-          if (!largeResultIds.has(b.id) && !keptWhole(b.name) && input.length > LONG_OLD_INPUT)
+          if (!keptWhole(b.name) && input.length > LONG_OLD_INPUT)
             saved += input.length - JSON.stringify(cutStrings(b.input, b.id)).length;
         } else if (b.type === "tool_result") {
           const length = lengthBefore(b.content);
@@ -386,7 +335,7 @@ export function cutOldToolSteps(
           const name = names.get(b.toolUseId);
           if (b.isError) continue;
           if (length >= 12_000) big += length;
-          if (!largeResultIds.has(b.toolUseId) && name !== undefined && !keptWhole(name) && length > LONG_OLD_RESULT)
+          if (name !== undefined && !keptWhole(name) && length > LONG_OLD_RESULT)
             saved += length - OLD_RESULT_HEAD - OLD_RESULT_TAIL;
         } else if (m.role === "assistant" && b.type === "text") full += b.text.length;
       }
@@ -426,7 +375,7 @@ export function cutOldToolSteps(
     let changed = false;
     const content = m.content.map((b) => {
       if (b.type === "tool_use") {
-        const cut = i < end && !keptWhole(b.name) && !largeResultIds.has(b.id);
+        const cut = i < end && !keptWhole(b.name);
         calls.set(b.id, { name: b.name, cut });
         if (!cut || JSON.stringify(b.input).length <= LONG_OLD_INPUT) return b;
         changed = true;
@@ -434,7 +383,7 @@ export function cutOldToolSteps(
       }
       if (b.type !== "tool_result") return b;
       const call = calls.get(b.toolUseId);
-      if (!call?.cut || b.isError || b.content.length <= LONG_OLD_RESULT || entryCutResultOf(b.content)) return b;
+      if (!call?.cut || b.isError || b.content.length <= LONG_OLD_RESULT) return b;
       changed = true;
       const cut = b.content.length - OLD_RESULT_HEAD - OLD_RESULT_TAIL;
       return {
@@ -445,38 +394,6 @@ export function cutOldToolSteps(
     });
     return changed ? { ...m, content } : m;
   });
-}
-
-/**
- * The messages as the model reads them: each large tool result cut once on entry to `ENTRY_RESULT_CHARS` (start and
- * end plus a short note naming `expand`), the same bytes at every step, so re-sending the history never breaks the
- * cached prefix. Idempotent and pure: a result already cut stays as it is; errors, short results and kept-whole answers
- * go through untouched. The transcript still holds the full result (`expand` reads it from there).
- */
-export function cutToolResultsForModel(messages: ModelMessage[]): ModelMessage[] {
-  const names = new Map<string, string>();
-  for (const m of messages) {
-    if (typeof m.content === "string") continue;
-    for (const b of m.content) if (b.type === "tool_use") names.set(b.id, b.name);
-  }
-  let changed = false;
-  const out = messages.map((m) => {
-    if (typeof m.content === "string") return m;
-    let touched = false;
-    const content = m.content.map((b) => {
-      if (b.type !== "tool_result") return b;
-      const content = cutToolResultOnEntry(b.content, b.toolUseId, names.get(b.toolUseId) ?? "unknown", {
-        isError: b.isError === true,
-      });
-      if (content === b.content) return b;
-      touched = true;
-      return { ...b, content };
-    });
-    if (!touched) return m;
-    changed = true;
-    return { ...m, content };
-  });
-  return changed ? out : messages;
 }
 
 /**
