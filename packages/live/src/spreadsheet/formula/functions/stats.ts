@@ -7,10 +7,13 @@ import type { CellError, CellValue } from "../../values";
 import { type ArrValue, type Env, ERR, isArr, isErr, isRef, makeArr, textToNumber, type Val } from "../runtime";
 import {
   arrayNumbers,
+  type CompiledCriterion,
   cleanTrunc,
+  countMatches,
   criteriaGrid,
   type FnSpec,
   gridOf,
+  lowerBound,
   matchPositions,
   num,
   numArg,
@@ -18,6 +21,7 @@ import {
   oneOf,
   optNum,
   perCriteria,
+  upperBound,
   VARIADIC,
   valuesOf,
 } from "./spec";
@@ -84,23 +88,96 @@ function mode(xs: readonly number[]): CellValue {
   return best === null ? ERR["#N/A"] : best;
 }
 
-function percentileInc(xs: readonly number[], k: number): CellValue {
-  if (xs.length === 0 || k < 0 || k > 1) return ERR["#NUM!"];
-  const s = sorted(xs);
-  const pos = k * (s.length - 1);
+interface SortedNumbers {
+  sortedNums: Float64Array;
+  sortedPrec15: Float64Array | null;
+  firstError: CellError | null;
+}
+
+const EMPTY_F64 = new Float64Array(0);
+const seenStats = new WeakSet<ArrValue>();
+const sortedStats = new WeakMap<ArrValue, SortedNumbers>();
+
+function buildSortedNumbers(arr: ArrValue): SortedNumbers {
+  const v = arr.v;
+  let count = 0;
+  for (let i = 0; i < v.length; i++) {
+    const item = v[i];
+    if (typeof item === "number") count++;
+    else if (isErr(item)) return { sortedNums: EMPTY_F64, sortedPrec15: null, firstError: item };
+  }
+  const sortedNums = count > 0 ? new Float64Array(count) : EMPTY_F64;
+  let k = 0;
+  for (let i = 0; i < v.length; i++) {
+    const item = v[i];
+    if (typeof item === "number") sortedNums[k++] = item;
+  }
+  sortedNums.sort();
+  return { sortedNums, sortedPrec15: null, firstError: null };
+}
+
+function prec15Of(entry: SortedNumbers): Float64Array {
+  if (entry.sortedPrec15) return entry.sortedPrec15;
+  const nums = entry.sortedNums;
+  const n = nums.length;
+  const out = n > 0 ? new Float64Array(n) : EMPTY_F64;
+  let monotonic = true;
+  for (let i = 0; i < n; i++) {
+    const p = Number((nums[i] as number).toPrecision(15));
+    out[i] = p;
+    if (i > 0 && p < (out[i - 1] as number)) monotonic = false;
+  }
+  if (!monotonic) out.sort();
+  entry.sortedPrec15 = out;
+  return out;
+}
+
+/**
+ * An array argument's numbers: returns a lazy cached sorted view on the 2nd+ hit of the same cached `ArrValue`
+ * (zero extra overhead on 1-shot ranges), preserving exact `firstError` scan order.
+ */
+function arraySortedOrRaw(arg: Val | undefined, env: Env): { cached: SortedNumbers } | { raw: number[] } | CellError {
+  if (arg === undefined) return { raw: [] };
+  if (!isRef(arg) && !isArr(arg)) {
+    const n = numArg(arg, env);
+    return isErr(n) ? n : { raw: [n] };
+  }
+  const arr = isArr(arg) ? arg : gridOf(arg, env);
+  const hit = sortedStats.get(arr);
+  if (hit) return hit.firstError ? hit.firstError : { cached: hit };
+  if (seenStats.has(arr)) {
+    const built = buildSortedNumbers(arr);
+    sortedStats.set(arr, built);
+    return built.firstError ? built.firstError : { cached: built };
+  }
+  seenStats.add(arr);
+  const out: number[] = [];
+  for (let i = 0; i < arr.v.length; i++) {
+    const item = arr.v[i];
+    if (typeof item === "number") out.push(item);
+    else if (isErr(item)) return item;
+  }
+  return { raw: out };
+}
+
+function percentileInc(data: { cached: SortedNumbers } | { raw: number[] }, k: number): CellValue {
+  const n = "cached" in data ? data.cached.sortedNums.length : data.raw.length;
+  if (n === 0 || k < 0 || k > 1) return ERR["#NUM!"];
+  const s: ArrayLike<number> = "cached" in data ? data.cached.sortedNums : sorted(data.raw);
+  const pos = k * (n - 1);
   const lo = Math.floor(pos);
   const frac = pos - lo;
   const a = s[lo] as number;
-  const b = s[Math.min(lo + 1, s.length - 1)] as number;
+  const b = s[Math.min(lo + 1, n - 1)] as number;
   return num(a + frac * (b - a));
 }
 
-function percentileExc(xs: readonly number[], k: number): CellValue {
-  const n = xs.length;
+function percentileExc(data: { cached: SortedNumbers } | { raw: number[] }, k: number): CellValue {
+  const n = "cached" in data ? data.cached.sortedNums.length : data.raw.length;
   if (n === 0 || k <= 0 || k >= 1) return ERR["#NUM!"];
   const pos = k * (n + 1) - 1;
   if (pos < 0 || pos > n - 1) return ERR["#NUM!"];
-  const s = sorted(xs);
+  const s: ArrayLike<number> = "cached" in data ? data.cached.sortedNums : sorted(data.raw);
   const lo = Math.floor(pos);
   const frac = pos - lo;
   const a = s[lo] as number;
@@ -221,14 +298,15 @@ function largeSmall(large: boolean): FnSpec {
     lift: [1],
     args: ["array", "k"],
     fn: ([array, kArg], env) => {
-      const xs = arrayNumbers(array, env);
-      if (isErr(xs)) return xs;
+      const data = arraySortedOrRaw(array, env);
+      if (isErr(data)) return data;
       const kv = numArg(kArg, env);
       if (isErr(kv)) return kv;
       const k = Math.ceil(Number(kv.toPrecision(15)));
-      if (k < 1 || k > xs.length) return ERR["#NUM!"];
-      const s = sorted(xs);
-      return (large ? s[s.length - k] : s[k - 1]) as number;
+      const n = "cached" in data ? data.cached.sortedNums.length : data.raw.length;
+      if (k < 1 || k > n) return ERR["#NUM!"];
+      const s: ArrayLike<number> = "cached" in data ? data.cached.sortedNums : sorted(data.raw);
+      return (large ? s[n - k] : s[k - 1]) as number;
     },
   };
 }
@@ -242,14 +320,23 @@ function rank(avg: boolean): FnSpec {
     fn: ([numberArg, ref, orderArg], env) => {
       const x = numArg(numberArg, env);
       if (isErr(x)) return x;
-      const xs = arrayNumbers(ref, env);
-      if (isErr(xs)) return xs;
+      const data = arraySortedOrRaw(ref, env);
+      if (isErr(data)) return data;
       const order = optNum(orderArg, env, 0);
       if (isErr(order)) return order;
       const target = Number(x.toPrecision(15));
+      if ("cached" in data) {
+        const p = prec15Of(data.cached);
+        const lo = lowerBound(p, target);
+        const hi = upperBound(p, target);
+        const same = hi - lo;
+        if (same === 0) return ERR["#N/A"];
+        const before = order === 0 ? p.length - hi : lo;
+        return avg ? before + (same + 1) / 2 : before + 1;
+      }
       let before = 0;
       let same = 0;
-      for (const v of xs) {
+      for (const v of data.raw) {
         const c = Number(v.toPrecision(15));
         if (c === target) same++;
         else if (order === 0 ? c > target : c < target) before++;
@@ -267,13 +354,13 @@ function quartile(exc: boolean): FnSpec {
     lift: [1],
     args: ["array", "quart"],
     fn: ([array, q], env) => {
-      const xs = arrayNumbers(array, env);
-      if (isErr(xs)) return xs;
+      const data = arraySortedOrRaw(array, env);
+      if (isErr(data)) return data;
       const qv = numArg(q, env);
       if (isErr(qv)) return qv;
       const quart = cleanTrunc(qv);
       if (exc ? quart < 1 || quart > 3 : quart < 0 || quart > 4) return ERR["#NUM!"];
-      return exc ? percentileExc(xs, quart / 4) : percentileInc(xs, quart / 4);
+      return exc ? percentileExc(data, quart / 4) : percentileInc(data, quart / 4);
     },
   };
 }
@@ -285,11 +372,11 @@ function percentile(exc: boolean): FnSpec {
     lift: [1],
     args: ["array", "k"],
     fn: ([array, k], env) => {
-      const xs = arrayNumbers(array, env);
-      if (isErr(xs)) return xs;
+      const data = arraySortedOrRaw(array, env);
+      if (isErr(data)) return data;
       const kv = numArg(k, env);
       if (isErr(kv)) return kv;
-      return exc ? percentileExc(xs, kv) : percentileInc(xs, kv);
+      return exc ? percentileExc(data, kv) : percentileInc(data, kv);
     },
   };
 }
@@ -301,21 +388,20 @@ function percentRank(): FnSpec {
     lift: [1, 2],
     args: ["array", "x", "significance"],
     fn: ([array, xArg, sigArg], env) => {
-      const xs = arrayNumbers(array, env);
-      if (isErr(xs)) return xs;
+      const data = arraySortedOrRaw(array, env);
+      if (isErr(data)) return data;
       const x = numArg(xArg, env);
       if (isErr(x)) return x;
       const sig = optNum(sigArg, env, 3);
       if (isErr(sig)) return sig;
       const digits = cleanTrunc(sig);
       if (digits < 1) return ERR["#NUM!"];
-      if (xs.length === 0) return ERR["#NUM!"];
-      const s = sorted(xs);
-      const n = s.length;
+      const n = "cached" in data ? data.cached.sortedNums.length : data.raw.length;
+      if (n === 0) return ERR["#NUM!"];
+      const s: ArrayLike<number> = "cached" in data ? data.cached.sortedNums : sorted(data.raw);
       if (x < (s[0] as number) || x > (s[n - 1] as number)) return ERR["#N/A"];
       if (n === 1) return 1;
-      let below = 0;
-      while (below < n && (s[below] as number) < x) below++;
+      const below = lowerBound(s, x);
       let r: number;
       if (below < n && s[below] === x) r = below / (n - 1);
       else {
@@ -349,19 +435,19 @@ function criteriaPairs(
 function ifsNumbers(
   values: ArrValue,
   ranges: readonly ArrValue[],
-  tests: readonly ((v: CellValue) => boolean)[],
+  crits: readonly CompiledCriterion[],
   env: Env,
 ): number[] | CellError {
   const first = ranges[0];
   if (first && (values.rows !== first.rows || values.cols !== first.cols)) return ERR["#VALUE!"];
   const at = matchPositions(
-    ranges.map((range, i) => ({ range, test: tests[i] as (v: CellValue) => boolean })),
+    ranges.map((range, i) => ({ range, crit: crits[i] as CompiledCriterion })),
     env,
   );
   if (isErr(at)) return at;
   const out: number[] = [];
-  for (const i of at) {
-    const v = values.v[i] as CellValue;
+  for (let k = 0; k < at.length; k++) {
+    const v = values.v[at[k] as number] as CellValue;
     if (typeof v === "number") out.push(v);
     else if (isErr(v)) return v;
   }
@@ -433,8 +519,8 @@ export const STATS: Record<string, FnSpec> = {
     fn: ([range, criteria, avgRange], env) => {
       const where = criteriaGrid(range, env);
       const values = avgRange === undefined ? where : criteriaGrid(avgRange, env, where);
-      return perCriteria([criteria], env, ([test]) => {
-        const xs = ifsNumbers(values, [where], [test as (v: CellValue) => boolean], env);
+      return perCriteria([criteria], env, ([crit]) => {
+        const xs = ifsNumbers(values, [where], [crit as CompiledCriterion], env);
         if (isErr(xs)) return xs;
         return xs.length === 0 ? ERR["#DIV/0!"] : num(mean(xs));
       });
@@ -462,10 +548,9 @@ export const STATS: Record<string, FnSpec> = {
     args: ["range", "criteria"],
     fn: ([range, criteria], env) => {
       const where = criteriaGrid(range, env);
-      return perCriteria([criteria], env, ([test]) => {
-        const at = matchPositions([{ range: where, test: test as (v: CellValue) => boolean }], env);
-        return isErr(at) ? at : at.length;
-      });
+      return perCriteria([criteria], env, ([crit]) =>
+        countMatches([{ range: where, crit: crit as CompiledCriterion }], env),
+      );
     },
   },
   COUNTIFS: {
@@ -476,13 +561,12 @@ export const STATS: Record<string, FnSpec> = {
     fn: (args, env) => {
       const p = criteriaPairs(args, 0, env);
       if (isErr(p)) return p;
-      return perCriteria(p.criteria, env, (tests) => {
-        const at = matchPositions(
-          p.ranges.map((range, i) => ({ range, test: tests[i] as (v: CellValue) => boolean })),
+      return perCriteria(p.criteria, env, (crits) =>
+        countMatches(
+          p.ranges.map((range, i) => ({ range, crit: crits[i] as CompiledCriterion })),
           env,
-        );
-        return isErr(at) ? at : at.length;
-      });
+        ),
+      );
     },
   },
   MIN: numbersSpec((xs) => minMax(xs, false)),

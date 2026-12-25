@@ -125,14 +125,73 @@ function richOf(text: string | RichDoc): RichDoc {
   return typeof text === "string" ? richFromText(text) : text;
 }
 
-/** The key that puts a shape on top of the others of its layer (frames under everything else). */
-function topKey(doc: Y.Doc, frame: boolean): string {
-  let top: string | null = null;
-  for (const shape of readShapes(doc, GEOMETRY)) {
-    if ((shape.type === "frame") !== frame || !isOrderKey(shape.z)) continue;
-    if (top === null || shape.z > top) top = shape.z;
+interface TopKeyCache {
+  frame: string | null;
+  other: string | null;
+  dirty: boolean;
+  /** Standalone `addShape` transaction committing now, so its own observer event does not dirty the cache. */
+  ownTx: Y.Transaction | null;
+  /** Open outer transaction in which `addShape` last wrote, with the local struct+delete count right after. */
+  openTx: Y.Transaction | null;
+  openTxVersion: number;
+}
+
+const topKeys = new WeakMap<Y.Doc, TopKeyCache>();
+
+function localTxVersion(doc: Y.Doc, tr: Y.Transaction): number {
+  let n = doc.store.clients.get(doc.clientID)?.length ?? 0;
+  for (const items of tr.deleteSet.clients.values()) n += items.length;
+  return n;
+}
+
+/** Scans `shapesMapOf(doc)` directly for the highest valid stacking key per layer (frames under everything else). */
+function rescanTopKeys(doc: Y.Doc, entry: TopKeyCache): void {
+  let frame: string | null = null;
+  let other: string | null = null;
+  for (const value of shapesMapOf(doc).values()) {
+    if (!(value instanceof Y.Map)) continue;
+    const type = value.get("type");
+    if (!isShapeType(type)) continue;
+    const z = value.get("z");
+    if (typeof z !== "string") continue;
+    if (type === "frame") {
+      if ((frame === null || z > frame) && isOrderKey(z)) frame = z;
+    } else if ((other === null || z > other) && isOrderKey(z)) {
+      other = z;
+    }
   }
-  return keyBetween(top, null);
+  entry.frame = frame;
+  entry.other = other;
+}
+
+function topKeyEntry(doc: Y.Doc, tr: Y.Transaction, outerTx: Y.Transaction | null): TopKeyCache {
+  let entry = topKeys.get(doc);
+  if (!entry) {
+    entry = { frame: null, other: null, dirty: true, ownTx: null, openTx: null, openTxVersion: 0 };
+    topKeys.set(doc, entry);
+    const ref = entry;
+    shapesMapOf(doc).observeDeep((_events, eventTr) => {
+      if (eventTr === ref.ownTx) {
+        ref.ownTx = null;
+        return;
+      }
+      ref.dirty = true;
+      ref.openTx = null;
+    });
+  }
+  if (outerTx !== null) {
+    if (!tr.local) entry.dirty = true;
+    else if (entry.openTx === tr) {
+      if (localTxVersion(doc, tr) !== entry.openTxVersion) entry.dirty = true;
+    } else if (tr.changed.size > 0) {
+      entry.dirty = true;
+    }
+  }
+  if (entry.dirty) {
+    rescanTopKeys(doc, entry);
+    entry.dirty = false;
+  }
+  return entry;
 }
 
 /**
@@ -247,7 +306,11 @@ export function addShape(doc: Y.Doc, shape: NewShape, origin: unknown): string {
   const { values, text } = checkedShape(doc, shape, origin);
   const { box, grow } = boxFor(doc, shape, values);
   const id = newId();
-  doc.transact(() => {
+  const isFrame = shape.type === "frame";
+  const outerTx = doc._transaction;
+  doc.transact((tr) => {
+    const entry = topKeyEntry(doc, tr, outerTx);
+    const z = keyBetween(isFrame ? entry.frame : entry.other, null);
     if (grow) {
       const frame = shapeMapOf(doc, grow.id);
       frame?.set("w", grow.box.w);
@@ -259,13 +322,24 @@ export function addShape(doc: Y.Doc, shape: NewShape, origin: unknown): string {
     map.set("y", box.y);
     map.set("w", box.w);
     map.set("h", box.h);
-    map.set("z", topKey(doc, shape.type === "frame"));
+    map.set("z", z);
     if (text) {
       const fragment = new Y.XmlFragment();
       writeRich(fragment, text);
       map.set("text", fragment);
     }
     shapesMapOf(doc).set(id, map);
+    if (isFrame) entry.frame = z;
+    else entry.other = z;
+    entry.dirty = false;
+    if (outerTx === null) {
+      entry.ownTx = tr;
+      entry.openTx = null;
+    } else {
+      entry.ownTx = null;
+      entry.openTx = tr;
+      entry.openTxVersion = localTxVersion(doc, tr);
+    }
   }, origin);
   return id;
 }

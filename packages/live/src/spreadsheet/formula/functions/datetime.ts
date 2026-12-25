@@ -111,23 +111,88 @@ function holidaysOf(v: Val | undefined, env: Env): Set<number> | CellError {
 function workdays(start: number, end: number, weekend: boolean[], holidays: Set<number>, env: Env): number {
   const lo = Math.min(start, end);
   const hi = Math.max(start, end);
-  spend(env, hi - lo + 1);
+  spend(env, 1 + holidays.size);
   let n = 0;
-  for (let d = lo; d <= hi; d++) {
-    if (!weekend[serialDate(d).weekday] && !holidays.has(d)) n++;
+  let a = lo;
+  // Step serials <= 60 directly so Excel's fake 1900-02-29 (serial 60) matches serialDate(d) exactly.
+  const preEnd = Math.min(hi, 60);
+  for (; a <= preEnd; a++) {
+    if (!weekend[serialDate(a).weekday] && !holidays.has(a)) n++;
   }
-  return start <= end ? n : -n;
+  if (a <= hi) {
+    let workdaysPerWeek = 0;
+    for (let w = 0; w < 7; w++) if (!weekend[w]) workdaysPerWeek++;
+    const total = hi - a + 1;
+    const weeks = Math.floor(total / 7);
+    const rem = total - weeks * 7;
+    n += weeks * workdaysPerWeek;
+    const startW = (a + 6) % 7;
+    for (let i = 0; i < rem; i++) {
+      if (!weekend[(startW + i) % 7]) n++;
+    }
+    for (const h of holidays) {
+      if (h >= a && h <= hi && !weekend[(h + 6) % 7]) n--;
+    }
+  }
+  return n === 0 ? 0 : start <= end ? n : -n;
 }
 
 function addWorkdays(start: number, days: number, weekend: boolean[], holidays: Set<number>, env: Env): CellValue {
   let d = start;
   let left = Math.abs(days);
+  if (left === 0) return d;
   const step = days < 0 ? -1 : 1;
+  spend(env, 1 + holidays.size);
+  if (step > 0) {
+    while (left > 0 && d < 60) {
+      d++;
+      if (d > MAX_DATE_SERIAL) return ERR["#NUM!"];
+      if (!weekend[serialDate(d).weekday] && !holidays.has(d)) left--;
+    }
+    if (left === 0) return d;
+  }
+  let workdaysPerWeek = 0;
+  for (let w = 0; w < 7; w++) if (!weekend[w]) workdaysPerWeek++;
+  if (left > workdaysPerWeek && (step > 0 ? d >= 60 : d > 67)) {
+    let hols: number[] | null = null;
+    let hi = 0;
+    if (holidays.size > 0) {
+      hols = [];
+      for (const h of holidays) {
+        if (step > 0) {
+          if (h > d && h <= MAX_DATE_SERIAL && !weekend[(h + 6) % 7]) hols.push(h);
+        } else if (h < d && h >= 61 && !weekend[(h + 6) % 7]) {
+          hols.push(h);
+        }
+      }
+      if (hols.length > 1) hols.sort(step > 0 ? (x, y) => x - y : (x, y) => y - x);
+    }
+    while (left > workdaysPerWeek) {
+      let weeks = Math.floor((left - 1) / workdaysPerWeek);
+      if (step > 0) {
+        if (d + weeks * 7 >= MAX_DATE_SERIAL) return ERR["#NUM!"];
+      } else {
+        if (d - weeks * 7 <= 1) return ERR["#NUM!"];
+        const safeWeeks = Math.floor((d - 61) / 7);
+        if (safeWeeks < 1) break;
+        if (weeks > safeWeeks) weeks = safeWeeks;
+      }
+      const nextD = d + step * weeks * 7;
+      let skipped = 0;
+      if (hols) {
+        while (hi < hols.length && (step > 0 ? (hols[hi] as number) <= nextD : (hols[hi] as number) >= nextD)) {
+          hi++;
+          skipped++;
+        }
+      }
+      d = nextD;
+      left -= weeks * workdaysPerWeek - skipped;
+    }
+  }
   while (left > 0) {
     d += step;
-    spend(env, 1);
     if (d < 1 || d > MAX_DATE_SERIAL) return ERR["#NUM!"];
-    if (!weekend[serialDate(d).weekday] && !holidays.has(d)) left--;
+    if (!weekend[d <= 60 ? serialDate(d).weekday : (d + 6) % 7] && !holidays.has(d)) left--;
   }
   return d;
 }
