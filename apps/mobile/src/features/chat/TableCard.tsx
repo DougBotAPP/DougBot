@@ -1,9 +1,9 @@
 import { TABLE_PREVIEW_ROWS, tablePreviewed, tableTsv } from "@dougbot/client/lib/table";
-import * as ScreenOrientation from "expo-screen-orientation";
 import { memo, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { orientation } from "@/lib/orientation";
 import { EmptyState, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useColors } from "../shared/hooks";
@@ -62,10 +62,8 @@ export const TableCard = memo(function TableCard({ header, rows, align }: TableB
  */
 function useTurnsWithPhone() {
   useEffect(() => {
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.DEFAULT).catch(() => {});
-    return () => {
-      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
-    };
+    orientation.free();
+    return orientation.rest;
   }, []);
 }
 

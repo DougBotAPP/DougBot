@@ -1,18 +1,10 @@
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Modal,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { usePane } from "@/ui/pane";
 import { VideoPlayer } from "../files/VideoPlayer";
 import { clockOf } from "./logic";
 import { WA_FONT, WaGlyph } from "./look";
@@ -42,7 +34,7 @@ export function MediaPreview({
   const w = useWhatsAppWords();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height } = usePane();
   const [list, setList] = useState<OutgoingFile[]>([]);
   const [at, setAt] = useState(0);
   const [caption, setCaption] = useState("");

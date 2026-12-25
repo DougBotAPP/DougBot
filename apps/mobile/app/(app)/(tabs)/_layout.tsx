@@ -21,6 +21,7 @@ import { haptics, useTheme } from "@/ui";
 import { liquidHere } from "@/ui/Glass";
 import { stageLook } from "@/ui/glass-look";
 import type { SFSymbolName } from "@/ui/headerActions";
+import { useForm } from "@/ui/pane";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { tabGlyphKey } from "@/ui/tabGlyphs";
 import { tabGlyphFamily } from "@/ui/tabIcons";
@@ -63,6 +64,7 @@ export default function TabsLayout() {
         ? { fontSize: iosSize, fontWeight: "500" as const }
         : null;
   const simple = useSimpleMode();
+  const form = useForm();
   const lime = colors.accent ?? (simple ? colors.ink : TAB_LIME[scheme]);
   const stage = simple ? colors.bg : stageLook(scheme).base;
   const { backgroundColor, indicatorColor } = nativeTabBarChrome(
@@ -73,6 +75,8 @@ export default function TabsLayout() {
   );
   return (
     <NativeTabs
+      // A big screen has the places in its rail, or at the foot of its left page (features/wide).
+      hidden={form !== "phone"}
       tintColor={lime}
       iconColor={{ default: colors.faint, selected: lime }}
       labelStyle={{ default: { color: colors.faint, ...sized }, selected: { color: colors.ink, ...sized } }}

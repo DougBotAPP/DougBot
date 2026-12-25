@@ -22,7 +22,7 @@ import {
 } from "@dougbot/live/slides";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import type * as Y from "yjs";
 import {
@@ -37,6 +37,7 @@ import {
   useToast,
 } from "@/ui";
 import { goBack, router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { Face } from "../../shared/Face";
 import { errorHaptic } from "../../shared/parts";
 import { TextArea } from "../../shared/TextArea";
@@ -95,7 +96,7 @@ export function SlideFocus({
   const { colors: c } = useTheme();
   const toast = useToast();
   const reduced = useReducedMotion();
-  const { width: screen } = useWindowDimensions();
+  const { width: screen } = usePane();
   const deck = useDeck(room);
   const doc = room.doc;
   const edit = live.mode === "edit";

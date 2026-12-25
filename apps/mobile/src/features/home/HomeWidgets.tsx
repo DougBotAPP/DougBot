@@ -2,7 +2,7 @@ import { usePortalOverview } from "@dougbot/client";
 import { LinearGradient } from "expo-linear-gradient";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -28,6 +28,7 @@ import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
+import { usePane } from "@/ui/pane";
 import { SCREEN_X } from "@/ui/rhythm";
 import { QuickDecisions } from "../activity/QuickDecisions";
 import { usePortalOn } from "../portal/hooks";
@@ -52,7 +53,9 @@ const EDIT_ROOM = 12;
  */
 export function HomeWidgets() {
   const { t } = useTranslation();
-  const { width } = useWindowDimensions();
+  const { width, form } = usePane();
+  // A big screen's page has the height for them all: under one another, two by two, with nothing to swipe.
+  const stacked = form !== "phone";
   const { reducedMotion, scheme } = useTheme();
   const ink = glassInk(scheme);
   const { widgets, defaults, setWidgets } = useHomeWidgets();
@@ -164,14 +167,15 @@ export function HomeWidgets() {
         </View>
       ) : (
         <Animated.ScrollView
-          horizontal
+          horizontal={!stacked}
+          scrollEnabled={!stacked}
           onScroll={onScroll}
           scrollEventThrottle={16}
           showsHorizontalScrollIndicator={false}
-          snapToInterval={pageW + PAGE_GAP}
+          snapToInterval={stacked ? undefined : pageW + PAGE_GAP}
           decelerationRate="fast"
           disableIntervalMomentum
-          contentContainerStyle={[styles.track, editing ? styles.trackEditing : null]}
+          contentContainerStyle={[styles.track, stacked ? styles.stacked : null, editing ? styles.trackEditing : null]}
         >
           {pages.map((page, p) => (
             <View key={page.join(":")} style={[styles.page, { width: pageW }]}>
@@ -200,7 +204,7 @@ export function HomeWidgets() {
           ))}
         </Animated.ScrollView>
       )}
-      {pages.length > 1 ? <PageDots count={pages.length} x={x} step={pageW + PAGE_GAP} /> : null}
+      {pages.length > 1 && !stacked ? <PageDots count={pages.length} x={x} step={pageW + PAGE_GAP} /> : null}
       {!editing && shown.includes("decisions") ? <QuickDecisions meetingOnly /> : null}
       <AddWidgetSheet
         open={adding}
@@ -406,6 +410,7 @@ function Dot({ i, x, step }: { i: number; x: SharedValue<number>; step: number }
 
 const styles = StyleSheet.create({
   track: { paddingHorizontal: SIDE, gap: PAGE_GAP, paddingTop: 2, paddingBottom: 4 },
+  stacked: { gap: PAIR_GAP },
   trackEditing: { paddingTop: EDIT_ROOM, paddingBottom: 8 },
   page: { flexDirection: "row", gap: PAIR_GAP, height: WIDGET_H },
   editBar: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: SCREEN_X, paddingBottom: 4 },

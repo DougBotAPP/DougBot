@@ -46,6 +46,7 @@ import { useHeldMenu } from "@/ui/held-menu";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import type { AppColors, Scheme } from "@/ui/palette";
+import { usePane } from "@/ui/pane";
 import { type BadgePresence, badgeFills } from "@/ui/presence-badge";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { useTextScale } from "@/ui/text-scale";
@@ -61,6 +62,8 @@ import { AgentFace, agentBadgeInset, Face } from "../shared/Face";
 import { type Directory, useColors, useDirectory, useNow, useWhen } from "../shared/hooks";
 import { agentLook, displayCase } from "../shared/logic";
 import { usePresenceOf } from "../status/hooks";
+import { useInColumn } from "../wide/column";
+import { useOnPage } from "../wide/useWhere";
 import { agentDmWorkDisplay, type ConversationRow, type LastLine, opensAt, rowBadge, threadRowLines } from "./logic";
 import {
   cssColorToArgb,
@@ -336,7 +339,14 @@ const ConversationRowCore = memo(function ConversationRowCore({
     if (org && r.channelId && r.kind !== "thread" && r.kind !== "mission") prefetch(opensAt(r));
   };
   const peekHref = starts && r.kind === "dm" ? (`/agent/${r.with.id}` as const) : href;
-  const peeks = Platform.OS === "ios" && peekHref !== null;
+  // In the column beside the page a press changes the page, which the link's own push would not (`openOnPage`); its
+  // menu opens held, as Android's.
+  const inColumn = useInColumn();
+  const onPage = useOnPage(
+    r.channelId ? opensAt(r) : null,
+    r.kind === "thread" || r.kind === "mission" ? r.threadId : null,
+  );
+  const peeks = Platform.OS === "ios" && peekHref !== null && !inColumn;
   const canRenderNative =
     !peeks &&
     NativeChatRowView !== null &&
@@ -862,6 +872,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
       accessibilityRole="button"
       accessibilityLabel={a11y}
       convo={convo}
+      {...(onPage ? { background: c.chosen, accessibilityState: { selected: true } } : {})}
       unread={r.unread > 0}
       leading={leading}
       title={name}
@@ -1152,11 +1163,15 @@ function ActionPill({ label, scheme, onPress }: { label: string; scheme: Scheme;
 const ACTION_H = 30;
 const ACTION_RADIUS = 9;
 
+/** Under this width (an iPad mini's column) the bar is half as long, so the row still says what is being done. */
+const NARROW_ROW = 340;
+
 /** How far a planned work is: a thin bar in the agent's color and its percent in mono. */
 function ProgressMeter({ percent, color, colors: c }: { percent: number; color: string; colors: AppColors }) {
+  const narrow = usePane().width < NARROW_ROW;
   return (
     <View style={statusStyles.progress} accessibilityLabel={`${percent}%`}>
-      <View style={[statusStyles.track, { backgroundColor: c.line }]}>
+      <View style={[statusStyles.track, narrow ? statusStyles.shortTrack : null, { backgroundColor: c.line }]}>
         <View style={[statusStyles.fill, { width: `${percent}%`, backgroundColor: color }]} />
       </View>
       <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[statusStyles.mono, { color: c.muted }]}>
@@ -1191,6 +1206,7 @@ const statusStyles = StyleSheet.create({
   actionText: { fontFamily: DB_FONTES.texto600, fontSize: 13, lineHeight: 17 },
   progress: { flexDirection: "row", alignItems: "center", gap: 8 },
   track: { width: 56, height: 3, borderRadius: 2, overflow: "hidden" },
+  shortTrack: { width: 28 },
   fill: { height: 3, borderRadius: 2 },
   mono: { fontFamily: DB_FONTES.codigo500, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] },
   ok: { letterSpacing: 0.5 },

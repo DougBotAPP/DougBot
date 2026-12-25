@@ -176,7 +176,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     // The store version: one past the version Apple last approved (App Store Connect refuses a build whose version is not higher, error 90062). `runtimeVersion` follows it, so an update over the air only reaches
     // builds of the same version.
     version: "1.0.2",
-    // Upright everywhere (the plugin below); only the agent's screen, in control, lies down (`useSideways`).
+    // A phone upright everywhere (the plugin below), only the agent's screen, in control, lying down (`useSideways`);
+    // an iPad as it is held (`src/lib/orientation.ts`).
     orientation: "default",
     // The icon the app ships with (ADR 0179); the others a person may pick are added by ./plugins/with-app-icons.
     // All of them are the Doug (scripts/app-icons.ts, scripts/brand-assets.ts; docs/adr/doug-0010-doug-app-icons.md).
@@ -194,7 +195,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       },
       ...(process.env.APPLE_TEAM_ID ? { appleTeamId: process.env.APPLE_TEAM_ID } : {}),
       ...(process.env.IOS_BUILD_NUMBER ? { buildNumber: process.env.IOS_BUILD_NUMBER } : {}),
-      supportsTablet: false,
+      // The app has a layout of its own on a big screen (docs/adr/doug-0237-big-screens.md). Apple keeps an app on iPad
+      // once a version shipped there.
+      supportsTablet: true,
       usesAppleSignIn: true,
       associatedDomains: [`applinks:${linkHost}`],
       // App Store Connect asks about encryption on every build: only the system's HTTPS, so exempt (no export papers).

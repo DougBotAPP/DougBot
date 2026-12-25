@@ -20,6 +20,11 @@ const TASKS = [
   number: 40 + i,
   title,
   status,
+  labels: [],
+  priority: "normal",
+  dueDate: null,
+  criteria: [],
+  pullRequests: [],
   assignees: [{ type: "person", id: ME_ID }],
   createdAt: ago(60 * 24 * (i + 1)),
   updatedAt: ago(60 * (i + 1)),
@@ -35,6 +40,19 @@ const schedule = (rule: Record<string, unknown>, cron: string, description: stri
   cron,
   timezone: ZONE,
   description,
+});
+
+/** One of a routine's last runs, `n` days back. */
+const routineRun = (i: number, n: number) => ({
+  id: `00000000-0000-4000-8000-0000000009${i}${n}`,
+  at: ago(60 * 24 * n + 60 * (i + 1)),
+  status: "completed",
+  code: null,
+  summary: "Pronto, o resumo está na conversa.",
+  weight: 0.3 + ((i + n) % 4) * 0.2,
+  brain: "claude_code",
+  link: null,
+  finishedAt: ago(60 * 24 * n + 60 * (i + 1) - 4),
 });
 
 const ROUTINES = (
@@ -83,6 +101,16 @@ const ROUTINES = (
   pausedReason: null,
   failuresInRow: 0,
   waitingFor: null,
+  prompt: `${name}: junte os números e mande um resumo curto.`,
+  access: "act",
+  report: "always",
+  brain: { kind: "claude_code", machineName: "Mac do estúdio" },
+  health: { ok: 6, silent: 1, failed: 0, skipped: 0, missed: 0, total: 7 },
+  canSeeDetails: true,
+  canManage: true,
+  lastRun: routineRun(i, 0),
+  recentRuns: [0, 1, 2, 3, 4].map((n) => routineRun(i, n)),
+  usage: { runs: 7, tokens: 182_000, costNanoUsd: 0, billedTo: "plan" },
 }));
 
 /**

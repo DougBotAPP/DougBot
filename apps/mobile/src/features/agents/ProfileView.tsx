@@ -11,6 +11,7 @@ import { GlassCard } from "@/ui/GlassCard";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassInk } from "@/ui/glass-look";
 import { PressScale } from "@/ui/PressScale";
+import { READING_WIDTH } from "@/ui/pane-layout";
 import { SCREEN_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
@@ -161,7 +162,7 @@ export function ProfileView(p: ProfileViewProps) {
     <View style={styles.screen}>
       <Stage />
       <ScrollView
-        contentContainerStyle={{ paddingTop: p.top ?? 0, paddingBottom: insets.bottom + 32 }}
+        contentContainerStyle={[styles.column, { paddingTop: p.top ?? 0, paddingBottom: insets.bottom + 32 }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Its color's light around the face, faint (rule 9: almost no color on the stage). */}
@@ -510,6 +511,8 @@ export const card = (c: Colors): StyleProp<ViewStyle> => ({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  // A phone's width whole, a column in the middle of a wider page.
+  column: { width: "100%", maxWidth: READING_WIDTH, alignSelf: "center" },
   ambient: { position: "absolute", left: "50%", top: 0, width: 440, height: 380, marginLeft: -220 },
   // 16 from the sides; the face 4 under the bar.
   prof: { alignItems: "center", paddingHorizontal: SCREEN_X, paddingTop: 6, paddingBottom: 14 },

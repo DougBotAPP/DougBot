@@ -25,7 +25,6 @@ import {
   TextInput,
   type TextInputInstance,
   type TextStyle,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -46,6 +45,7 @@ import {
   weights,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { Face } from "../../shared/Face";
 import { useDirectory } from "../../shared/hooks";
 import { pickOne, showActionSheet } from "../../shared/PickerSheet";
@@ -761,7 +761,7 @@ function DocPicture({
 }) {
   const { colors: c } = useTheme();
   const picture = useFilePictures(orgId, fileId);
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const [ratio, setRatio] = useState(4 / 3);
   const w = (width - SCREEN_X * 2) * Math.max(0.1, Math.min(1, block.width ?? 1));
   return (

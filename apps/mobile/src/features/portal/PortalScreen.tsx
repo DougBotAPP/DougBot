@@ -23,6 +23,7 @@ import { DougLogo } from "@/ui/DougLogo";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { PaneGrid } from "@/ui/PaneGrid";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { matches } from "../search/logic";
 import { useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
@@ -173,7 +174,11 @@ function Clients() {
             ) : answers.length === 0 ? (
               <EmptyLine text={t("mobile.vidro.board.portal.noAnswers")} />
             ) : (
-              answers.map((e) => <AnswerCard key={`${e.kind}:${e.id}`} entry={e} />)
+              <PaneGrid min={CLIENT_MIN} gap={10} inset={16}>
+                {answers.map((e) => (
+                  <AnswerCard key={`${e.kind}:${e.id}`} entry={e} />
+                ))}
+              </PaneGrid>
             )}
           </>
         ) : view === "scheduled" ? (
@@ -186,9 +191,11 @@ function Clients() {
             ) : scheduled.length === 0 ? (
               <EmptyLine text={t("mobile.vidro.board.portal.noScheduled")} />
             ) : (
-              scheduled.map((e) => (
-                <EntryCard key={`${e.kind}:${e.id}`} entry={e} when={portalWhen(i18n.language, e.postOn)} />
-              ))
+              <PaneGrid min={CLIENT_MIN} gap={10} inset={16}>
+                {scheduled.map((e) => (
+                  <EntryCard key={`${e.kind}:${e.id}`} entry={e} when={portalWhen(i18n.language, e.postOn)} />
+                ))}
+              </PaneGrid>
             )}
           </>
         ) : (
@@ -208,11 +215,15 @@ function Clients() {
             {shown.length === 0 && query.trim() ? (
               <EmptyLine text={t("mobile.find.nothing", { q: query.trim() })} />
             ) : null}
-            {boards.clients.map(card)}
+            <PaneGrid min={CLIENT_MIN} gap={10} inset={16}>
+              {boards.clients.map(card)}
+            </PaneGrid>
             {boards.clients.length > 0 && boards.projects.length > 0 ? (
               <GlassLabel inset={16}>{t("lab.portal.projects")}</GlassLabel>
             ) : null}
-            {boards.projects.map(card)}
+            <PaneGrid min={CLIENT_MIN} gap={10} inset={16}>
+              {boards.projects.map(card)}
+            </PaneGrid>
             {answers[0] ? (
               <View>
                 <GlassLabel inset={16}>{t("mobile.vidro.board.portal.lastAnswer")}</GlassLabel>
@@ -440,6 +451,9 @@ const EntryCard = memo(function EntryCard({ entry, when }: { entry: PortalPipeli
     </Pressable>
   );
 });
+
+/** A client's card beside another: its name, line, count and ring whole. */
+const CLIENT_MIN = 330;
 
 const styles = StyleSheet.create({
   in: { paddingHorizontal: 16, gap: 10 },

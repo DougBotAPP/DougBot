@@ -158,14 +158,14 @@ describe("TabTop layout & HeaderStatusPill lifecycle guards", () => {
     const tab = src("features/shell/TabScreen.tsx");
     const rightStart = tab.indexOf("<View style={styles.right}>");
     expect(rightStart).toBeGreaterThan(-1);
-    const rightBlock = tab.slice(rightStart, tab.indexOf("</View>\n        </View>", rightStart));
+    const rightBlock = tab.slice(rightStart, tab.indexOf("</View>\n          </View>", rightStart));
     expect(rightBlock).not.toContain("HeaderStatusPill");
     expect(rightBlock).toContain("<HeaderUsageRing />");
     expect(rightBlock).toContain("<NoticesButton />");
 
     const topFn = tab.slice(tab.indexOf("export function TabTop("), tab.indexOf("function NoticesButton("));
     expect(topFn).toContain("styles.statusBannerSlot");
-    expect(topFn).toContain("top: tabHeaderHeight(safe.top)");
+    expect(topFn).toContain("{ top: end }");
     expect(topFn).toContain('<View pointerEvents="none" style={[styles.statusBannerSlot');
     expect(topFn).toMatch(
       /<SectionErrorBoundary component="HeaderStatusPill" silent>\s*<HeaderStatusPill paused=\{paused\} room=\{room\} \/>\s*<\/SectionErrorBoundary>/,

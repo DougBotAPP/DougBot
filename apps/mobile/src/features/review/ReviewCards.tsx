@@ -7,7 +7,10 @@ import { Button, Icon, PressScale, Text, useTheme, useToast } from "@/ui";
 import { slopOf } from "@/ui/Button";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassBox, glassLook } from "@/ui/glass-look";
-import { CARD_PAD } from "@/ui/rhythm";
+import { PaneGrid } from "@/ui/PaneGrid";
+import { usePane } from "@/ui/pane";
+import { columnsIn } from "@/ui/pane-layout";
+import { CARD_PAD, SCREEN_X } from "@/ui/rhythm";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors, useErrorToast, useOrgId, useWhen } from "../shared/hooks";
@@ -18,13 +21,37 @@ import { openReview } from "./open";
 
 // TabScreen owns the scroll view. Keep the first render small, including in a long history.
 const PAGE = 16;
+/** A piece beside another: its three actions whole. */
+const REVIEW_MIN = 340;
 
 export function ReviewCards({ rows, meId }: { rows: VideoReviewSummary[]; meId: string }) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState(PAGE);
+  const { width } = usePane();
+  const shown = rows.slice(0, limit);
+  const more =
+    rows.length > limit ? (
+      <View style={styles.more}>
+        <Button wide variant="secondary" label={t("mobile.activity.more")} onPress={() => setLimit(limit + PAGE)} />
+      </View>
+    ) : null;
+  // Where two fit side by side each piece is a card of its own.
+  if (columnsIn(width - 2 * SCREEN_X, REVIEW_MIN, 12) > 1)
+    return (
+      <>
+        <PaneGrid min={REVIEW_MIN} gap={12} inset={SCREEN_X}>
+          {shown.map((review) => (
+            <GlassCard key={`${review.id}:${review.version}`} style={styles.group}>
+              <ReviewCard review={review} first mine={review.sender?.id === meId} />
+            </GlassCard>
+          ))}
+        </PaneGrid>
+        {more}
+      </>
+    );
   return (
     <GlassCard style={styles.group}>
-      {rows.slice(0, limit).map((review, i) => (
+      {shown.map((review, i) => (
         <ReviewCard
           key={`${review.id}:${review.version}`}
           review={review}
@@ -32,11 +59,7 @@ export function ReviewCards({ rows, meId }: { rows: VideoReviewSummary[]; meId: 
           mine={review.sender?.id === meId}
         />
       ))}
-      {rows.length > limit ? (
-        <View style={styles.more}>
-          <Button wide variant="secondary" label={t("mobile.activity.more")} onPress={() => setLimit(limit + PAGE)} />
-        </View>
-      ) : null}
+      {more}
     </GlassCard>
   );
 }
