@@ -1,4 +1,12 @@
-import type { MachineTask, Mission, MissionDecision, MissionReview, PlanItem } from "@dougbot/client";
+import type {
+  MachineTask,
+  Mission,
+  MissionCommand,
+  MissionDecision,
+  MissionDelivery,
+  MissionReview,
+  PlanItem,
+} from "@dougbot/client";
 import type { TFunction } from "i18next";
 
 /**
@@ -57,9 +65,16 @@ export function waitingCount(m: Pick<Mission, "pending" | "canAct">) {
   );
 }
 
-/** The cards "Esperando você" shows on the mission: pending reviews, then pending decisions. */
-export function waitingCards(reviews: MissionReview[] | undefined, decisions: MissionDecision[] | undefined) {
+/** The cards "Esperando você" shows on the mission, one for each thing `waitingCount` counts, in this order. */
+export function waitingCards(
+  reviews: MissionReview[] | undefined,
+  decisions: MissionDecision[] | undefined,
+  commands: MissionCommand[] | undefined,
+  deliveries: MissionDelivery[] | undefined,
+) {
   return {
+    commands: (commands ?? []).filter((c) => c.state === "pending"),
+    deliveries: (deliveries ?? []).filter((d) => d.status === "pending"),
     reviews: (reviews ?? []).filter((r) => r.status === "pending"),
     decisions: (decisions ?? []).filter((d) => d.status === "pending" || d.status === "provisional"),
   };

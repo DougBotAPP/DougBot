@@ -8,6 +8,7 @@ import type {
   MachineAccountKind,
   PlanUsage,
 } from "@dougbot/client";
+import type { ConnectAiCard } from "@dougbot/client/lib/action-cards";
 import {
   type AccountChoice,
   accountAbout,
@@ -51,6 +52,29 @@ export const offersKeyNow = (gate: PlanGate, held: boolean) =>
     ? gate.view !== null && !held
     : !held &&
       (gate.state === "offline" || gate.state === "paused" || gate.state === "missing" || gate.state === "unsupported");
+
+/** What a Connect an AI card asks of `/connect-ai`: its step, its key's maker and the agents it names. */
+export const connectAiRequest = (card: Pick<ConnectAiCard, "what" | "provider" | "agentIds">) => ({
+  intent: card.what,
+  provider: card.provider,
+  ...(card.agentIds.length > 1 ? { agentIds: card.agentIds.join(",") } : { agentId: card.agentIds[0] }),
+});
+
+/**
+ * Of the agents a card names, the ones an account just signed in for `from` also goes to with no other sign-in: only
+ * an account that thinks for every agent on its computer, and only the agents on that computer. The rest sign in one
+ * at a time.
+ */
+export function sharesAccountWith(
+  account: Pick<MachineAccount, "shared"> | null,
+  from: string,
+  waiting: readonly string[],
+  machineOf: (agentId: string) => string | undefined,
+): string[] {
+  const machine = machineOf(from);
+  if (account?.shared !== true || machine === undefined) return [];
+  return waiting.filter((id) => id !== from && machineOf(id) === machine);
+}
 
 /** Where the flow is: the first page, the plans, one plan's page, the API key's, or that key's makers. */
 export type FlowView =

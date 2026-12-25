@@ -4,11 +4,11 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { Message, MissionCommand } from "@dougbot/client";
-import { machineTaskOf, missionAutoApprovedOf, missionCommandOf } from "@dougbot/client/lib/missions";
+import { machineTaskOf, missionAutoApprovedOf, missionCommandOf, ruleText } from "@dougbot/client/lib/missions";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { commandApprovalOptions } from "@/components/missions/MissionBits";
 import { AutoApprovedLine, groupAutoApproved } from "@/components/missions/MissionCards";
-import { BlockedCommands, MissionCommandCard, ruleText } from "@/components/missions/MissionCommandCard";
+import { BlockedCommands, MissionCommandCard } from "@/components/missions/MissionCommandCard";
 import { createI18n } from "@/i18n";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderPage, screen, settle } from "./render";

@@ -11,7 +11,7 @@ import {
 import { errorText } from "@dougbot/client/lib/errors";
 import { whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { executorName } from "@dougbot/client/lib/missions";
+import { executorName, ruleText } from "@dougbot/client/lib/missions";
 import { isAuto } from "@dougbot/client/lib/providers";
 import {
   AutonomyPixels,
@@ -39,7 +39,6 @@ import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { MissionAiSwitch } from "./MissionAiPicker";
 import { COMMAND_APPROVALS, ExecutorMark } from "./MissionBits";
-import { ruleText } from "./MissionCommandCard";
 
 /**
  * "Configurações da missão", opened from the

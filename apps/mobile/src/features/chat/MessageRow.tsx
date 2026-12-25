@@ -50,7 +50,7 @@ import { hasWideBlock } from "@dougbot/client/lib/markdown";
 import { isMediaAfterReply, messageMediaOf } from "@dougbot/client/lib/media";
 import { memberRoleColor } from "@dougbot/client/lib/member-groups";
 import { serverBody } from "@dougbot/client/lib/message-body";
-import { missionSetupOf } from "@dougbot/client/lib/missions";
+import { missionCommandOf, missionSetupOf, missionSuggestionOf } from "@dougbot/client/lib/missions";
 import { isStandInLine, noAiCardOf } from "@dougbot/client/lib/no-ai";
 import { isTalkerReply, routineReportText, talkerWaited } from "@dougbot/client/lib/notices";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
@@ -133,6 +133,7 @@ import { WaitToolOffAction } from "../devices/ToolOneClick";
 import { GenerationsInReply } from "../files/GenerationsInReply";
 import { MessageFiles } from "../files/MessageFiles";
 import { consultationHref, routineHref } from "../links/logic";
+import { CommandCard, DeliveryCard, SuggestionCard } from "../missions/asks";
 import { DecisionCard, MissionCard, PlanCard, ReviewCard, SetupFailedCard } from "../missions/cards";
 import { AwayPill, BrainWait } from "../outages/WaitCard";
 import { PhoneCallCard } from "../phone-call/PhoneCallCard";
@@ -537,6 +538,9 @@ function RowBody({
   const approvalId = approvalIdOf(meta);
   const review = missionCardRef(meta, "missionReview");
   const decision = missionCardRef(meta, "missionDecision");
+  const command = isAgent ? missionCommandOf(meta) : null;
+  const delivery = isAgent ? missionCardRef(meta, "missionDelivery") : null;
+  const suggestion = isAgent ? null : missionSuggestionOf(meta);
   const plan = missionPlanOf(meta);
   // Preparing the mission's copy of the project failed (ADR 0044): the card with "Tentar de novo".
   const setup = missionSetupOf(meta);
@@ -678,7 +682,15 @@ function RowBody({
       ) : null}
     </>
   );
-  const missionDecision = decision ? <DecisionCard missionId={decision.missionId} decisionId={decision.id} /> : null;
+  // What a mission waits on a person for: its answer last, as every card with buttons.
+  const missionAsks = (
+    <>
+      {decision ? <DecisionCard missionId={decision.missionId} decisionId={decision.id} /> : null}
+      {command ? <CommandCard missionId={command.missionId} commandId={command.id} /> : null}
+      {delivery ? <DeliveryCard missionId={delivery.missionId} deliveryId={delivery.id} /> : null}
+      {suggestion ? <SuggestionCard messageId={m.id} suggestion={suggestion} /> : null}
+    </>
+  );
   // A phone call Doug placed (the redesign's "Me ligue" and "Ligar para alguém"): its progress and transcript, a card.
   const phoneCall = phoneCallOf(meta as Record<string, unknown> | null | undefined);
   // Under everything: the thread it started, its reactions and whether it went out.
@@ -869,7 +881,7 @@ function RowBody({
             ) : null}
             {cards}
             {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}
-            {missionDecision}
+            {missionAsks}
             {foot}
           </View>
         </RowPartContext.Provider>
@@ -1399,7 +1411,7 @@ function RowBody({
               {question ? <QuestionCard key={`${question.id}:${question.status}`} question={question} /> : null}
               {secret ? <SecretCard key={secret.id} request={secret} /> : null}
             </BubbleHeadContext.Provider>
-            {missionDecision}
+            {missionAsks}
             {foot}
           </RowPartContext.Provider>
         </View>

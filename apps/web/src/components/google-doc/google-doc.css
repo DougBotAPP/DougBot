@@ -316,8 +316,8 @@
 .gdoc-action__line:hover {
   background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
-.gdoc-action__line:focus-visible {
-  outline: 2px solid #1a73e8;
+html:not([data-pointer]) .gdoc-action__line:focus-visible {
+  outline: 2px solid var(--focus-color);
   outline-offset: -2px;
 }
 .gdoc-action__line > svg {
@@ -900,9 +900,9 @@ html[data-sidebar-resizing] .gdoc-editor__frame {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--ink);
 }
-.gdoc-tab__pick:focus-visible,
-.gdoc-tab__close:focus-visible {
-  outline: 2px solid var(--accent, currentColor);
+html:not([data-pointer]) .gdoc-tab__pick:focus-visible,
+html:not([data-pointer]) .gdoc-tab__close:focus-visible {
+  outline: 2px solid var(--focus-color);
   outline-offset: -2px;
   border-radius: 7px;
 }
