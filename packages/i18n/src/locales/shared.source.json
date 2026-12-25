@@ -66751,6 +66751,18 @@
   "chat.wait.said": {
     "value": "“{{text}}”"
   },
+  "chat.wait.elapsed": {
+    "value": "Working for {{time}}"
+  },
+  "chat.wait.opaque": {
+    "value": "This model doesn't show its step by step. It's still working."
+  },
+  "chat.wait.show": {
+    "value": "Show details"
+  },
+  "chat.wait.hide": {
+    "value": "Hide details"
+  },
   "chat.retry.next": {
     "value": "Provider unavailable · trying again in {{seconds}} s (attempt {{attempt}})"
   },
