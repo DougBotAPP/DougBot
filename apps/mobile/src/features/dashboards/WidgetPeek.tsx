@@ -1,9 +1,10 @@
 import { useBuildOnceAi, useRefreshWidget, useRemoveWidget, type Widget, widgetNeedsAi } from "@dougbot/client";
 import { Link } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Alert, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Alert, Platform, StyleSheet, View } from "react-native";
 import { useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { widgetHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
 import { useOrgId } from "../shared/hooks";
@@ -37,7 +38,7 @@ export function WidgetPeek({
   compact?: boolean;
 }) {
   const { t } = useTranslation();
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const orgId = useOrgId();
   const toast = useToast();
   const failed = useFailed();

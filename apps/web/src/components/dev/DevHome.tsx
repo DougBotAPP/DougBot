@@ -10,11 +10,12 @@ import {
 } from "@dougbot/client/dev";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatBytes } from "@dougbot/client/lib/files";
-import { Alert, Button, Composer, ComposerFile, Icon, overLimit, Select } from "@dougbot/ui";
+import { Alert, Button, Composer, Icon, overLimit, Select } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { composerAttachments } from "@/components/ComposerAttachments";
 import { GitHubMark } from "@/components/GitHubMark";
 import { MissionAiPicker } from "@/components/missions/MissionAiPicker";
 import { CommandApprovalSelect } from "@/components/missions/MissionBits";
@@ -197,25 +198,24 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
             sendText={t("devArea.start")}
             attachLabel={t("bugReport.attach")}
             onFiles={add}
-            attachments={
-              draft.files.length > 0
-                ? draft.files.map((f) => (
-                    <ComposerFile
-                      key={f.key}
-                      name={f.file.name}
-                      icon={f.file.type.startsWith("video/") ? "video" : "file"}
-                      preview={f.preview ?? undefined}
-                      detail={formatBytes(i18n.language, f.file.size)}
-                      status={busy ? "uploading" : "done"}
-                      removeLabel={t("bugReport.remove", { name: f.file.name })}
-                      onRemove={() => {
-                        if (f.preview) URL.revokeObjectURL(f.preview);
-                        change({ files: draft.files.filter((x) => x.key !== f.key) });
-                      }}
-                    />
-                  ))
-                : undefined
-            }
+            attachments={composerAttachments(
+              t,
+              draft.files,
+              (update) => change({ files: update(devDraft(org.id).files) }),
+              (f) => ({
+                name: f.file.name,
+                icon: f.file.type.startsWith("video/") ? "video" : "file",
+                preview: f.preview ?? undefined,
+                detail: formatBytes(i18n.language, f.file.size),
+                status: busy ? "uploading" : "done",
+                removeLabel: t("bugReport.remove", { name: f.file.name }),
+                onRemove: () => {
+                  if (f.preview) URL.revokeObjectURL(f.preview);
+                  change({ files: draft.files.filter((x) => x.key !== f.key) });
+                },
+              }),
+              busy,
+            )}
             sendBlocked={busy || tooLong || noFolder || screen.recording || !agent}
             disabled={busy}
             notice={notice}

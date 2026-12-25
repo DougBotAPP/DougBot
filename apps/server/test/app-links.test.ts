@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { LOCAL_CLIENT_ID } from "@dougbot/engine";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import {
   APP_LINK_PATHS,
@@ -113,4 +114,36 @@ test("DougBot: with the app unnamed on the server, its own builds (app.dougbot) 
       (t) => t.target.package_name,
     ),
   ).toEqual(DOUGBOT_APP_IDS);
+});
+
+test("DougBot's site alone publishes the OAuth client of servers on people's own computers", async () => {
+  const at = async (PUBLIC_URL: string, path: string) => {
+    const app = new OpenAPIHono();
+    registerAppLinks(app, { PUBLIC_URL } as Parameters<typeof registerAppLinks>[1]);
+    return app.request(path);
+  };
+  const res = await at("https://dougbot.app", "/oauth/local-client-metadata.json");
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type")).toStartWith("application/json");
+  // No port: an authorization server takes any on a loopback address (RFC 8252 §7.3).
+  expect(await res.json()).toEqual({
+    client_id: LOCAL_CLIENT_ID,
+    client_name: "DougBot",
+    client_uri: "https://dougbot.app",
+    redirect_uris: [
+      "http://127.0.0.1/api/app/connectors/oauth/callback",
+      "http://localhost/api/app/connectors/oauth/callback",
+      "http://127.0.0.1:33418/dougbot/connectors/oauth",
+    ],
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+    application_type: "native",
+    token_endpoint_auth_method: "none",
+  });
+  expect((await at("https://chat.example.com", "/oauth/local-client-metadata.json")).status).toBe(404);
+  // Every server's own document stays as it was, with its own address alone.
+  const own = (await (await at("https://chat.example.com", "/oauth/client-metadata.json")).json()) as {
+    redirect_uris: string[];
+  };
+  expect(own.redirect_uris).toEqual(["https://chat.example.com/api/app/connectors/oauth/callback"]);
 });

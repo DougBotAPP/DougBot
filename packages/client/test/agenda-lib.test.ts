@@ -3,6 +3,7 @@ import type { Agenda, AgendaEvent, AgendaTask } from "../src/api/types";
 import {
   agendaDay,
   agendaNow,
+  agendaRange,
   atMinutes,
   clashAt,
   dayEnd,
@@ -22,6 +23,7 @@ import {
   withDone,
   withMoves,
 } from "../src/lib/agenda";
+import { agendaAnchor, calendarConflict, eventInstant, slotClock } from "../src/lib/calendar-conflict";
 
 const TODAY = "2026-12-21";
 const now = atMinutes(TODAY, 10 * 60 + 20);
@@ -218,5 +220,71 @@ describe("how full a day is", () => {
   test("a task's own length is always among the ones offered", () => {
     expect(lengthsFor({ minutes: 45 })).toEqual([15, 30, 45, 60, 120]);
     expect(lengthsFor({ minutes: 60 })).toEqual([15, 30, 60, 120]);
+  });
+});
+
+describe("a timed event on my agenda", () => {
+  const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const slot = { start: new Date(at(14)), end: new Date(at(14, 30)) };
+  const meeting = event("meeting", at(13, 30), at(14, 20));
+  test("keeps the duration and exact minute, and meetings touching either end are free", () => {
+    const data = agenda({ events: [meeting, event("after", at(14, 50), at(15))] });
+    const advice = calendarConflict(data, slot, local, null);
+    const next = { start: new Date(at(14, 20)), end: new Date(at(14, 50)) };
+    expect(advice?.next).toEqual(next);
+    expect(calendarConflict(data, next, local, null)).toBeNull();
+    expect(calendarConflict(data, { start: slot.end, end: slot.start }, local, null)).toBeNull();
+  });
+
+  test("skips a short gap, a connected event and a planned task even in an unsorted answer", () => {
+    const data = agenda({
+      events: [event("call", at(14, 40), at(15), { provider: "google_calendar" }), meeting],
+      tasks: [
+        task("planned", { at: at(14, 50), minutes: 45 }),
+        task("loose"),
+        task("done", { at: at(15, 40), status: "done" }),
+      ],
+    });
+    const advice = calendarConflict(data, slot, local, null);
+    expect(advice?.until.toISOString()).toBe(at(14, 20));
+    expect(advice?.next).toEqual({ start: new Date(at(15, 35)), end: new Date(at(16, 5)) });
+  });
+
+  test("excludes only the occurrence being edited, including when moved onto a sibling", () => {
+    const data = agenda({ events: [meeting, event(meeting.id, at(14, 40), at(15))] });
+    expect(calendarConflict(data, slot, local, meeting)).toBeNull();
+    expect(calendarConflict(data, { ...slot, end: new Date(at(15)) }, local, meeting)?.next?.start.toISOString()).toBe(
+      at(15),
+    );
+  });
+
+  test("all-day dates stay inclusive in the displayed zone, and no suggestion leaves the checked range", () => {
+    const trip = event("away", "2027-03-26T00:00Z", "2027-03-28T00:00Z", {
+      allDay: true,
+      startDate: "2027-03-26",
+      endDate: "2027-03-27",
+    });
+    const late = { start: new Date("2027-03-28T01:00Z"), end: new Date("2027-03-28T01:30Z") };
+    const zone = "America/Sao_Paulo";
+    expect(Date.parse(agendaRange(agendaAnchor(late.start)).from)).toBeLessThan(Date.parse(trip.end));
+    const advice = calendarConflict(agenda({ events: [trip] }), late, zone, null);
+    expect(advice?.next?.start.toISOString()).toBe("2027-03-28T03:00:00.000Z");
+    expect(advice?.next && slotClock("pt-BR", zone, advice.next.start, "2027-03-27")).toContain("28");
+    expect(
+      calendarConflict(agenda({ events: [{ ...trip, endDate: "2027-05-01" }] }), late, zone, null)?.next,
+    ).toBeNull();
+  });
+
+  test("preserves elapsed duration across a clock change, rejecting nonexistent times and keeping the repeated hour", () => {
+    const zone = "Europe/Lisbon";
+    const exact = new Date("2027-10-31T00:30Z");
+    expect(eventInstant("2027-10-31", "01:30", zone, exact)).toEqual(exact);
+    expect(eventInstant("2027-03-28", "01:30", zone)).toBeNull();
+    const start = new Date("2027-03-28T00:00Z");
+    const end = new Date("2027-03-28T00:45Z");
+    const data = agenda({ events: [event("late", start.toISOString(), "2027-03-28T00:30Z")] });
+    const advice = calendarConflict(data, { start, end }, zone, null);
+    expect(advice?.next?.end.toISOString()).toBe("2027-03-28T01:15:00.000Z");
+    expect(advice?.next && slotClock("pt-BR", zone, advice.next.end, "2027-03-28")).toBe("02:15");
   });
 });

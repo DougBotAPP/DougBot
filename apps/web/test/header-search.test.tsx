@@ -200,6 +200,41 @@ describe("the header search (Discord's)", () => {
     expect(results()).toBeTruthy();
   });
 
+  test("context loads on demand above and below the same marked hit, leaving the search and jump intact", async () => {
+    const state = seeded();
+    const reply = state.messages.find((m) => m.id === "m-reply");
+    if (!reply) throw new Error("Missing reply");
+    state.messages.push({ ...reply, id: "m-next", body: "Vamos publicar hoje." });
+    const api = createFakeApi(state);
+    const search = spyOn(api.search, "query");
+    const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(6);
+    await typeIn("zebra");
+    await enter();
+    const panel = results() as HTMLElement;
+    const card = panel.querySelector(".search-result") as HTMLElement;
+    const button = (name: string) => within(card).getByRole("button", { name });
+    const requests = () => search.mock.calls.filter(([, input]) => input.filters?.around);
+    expect(requests()).toHaveLength(0);
+    expect(button("Ver contexto").getAttribute("aria-expanded")).toBe("false");
+    await act(async () => fireEvent.click(button("Ver contexto")));
+    await settle(4);
+    expect(requests()).toHaveLength(1);
+    expect(requests()[0]?.[1].filters).toMatchObject({ in: [ENG_ID], around: "m-reply" });
+    expect(card.textContent).toMatch(/login está devolvendo 401.*zebra na resposta.*Vamos publicar hoje/);
+    expect(card.textContent).not.toContain("Achei a causa");
+    expect(card.querySelector(".search-hit__mark")?.textContent).toBe("zebra");
+    expect(button("Ocultar contexto").getAttribute("aria-expanded")).toBe("true");
+    await act(async () => fireEvent.click(button("Ocultar contexto")));
+    expect(card.textContent).not.toContain("Vamos publicar hoje");
+    expect(box().value).toBe("zebra");
+    expect(results()).toBe(panel);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
+    await act(async () => fireEvent.click(button("Ir para a mensagem de Ada")));
+    await settle(4);
+    expect(screen().getByRole("complementary", { name: "Thread" })).toBeTruthy();
+  });
+
   // Many renders/tool calls in one test: over 5 s on a loaded CI runner, well under alone.
   test("a message older than what's loaded: the conversation pages back to it, the buttons waiting meanwhile, then they close", async () => {
     const state = seedState();

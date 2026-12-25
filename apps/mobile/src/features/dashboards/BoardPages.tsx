@@ -14,7 +14,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,6 +21,7 @@ import { DB_FONTES } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
 import { Button, EmptyState, Glass, IconButton, PressScale, Text, usePlateEdge, useTheme } from "@/ui";
 import { goBack, router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { useOpenDm } from "../new/useOpenDm";
 import { FirstUse, useEmptyLook } from "../shared/FirstUse";
 import { useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
@@ -64,7 +64,7 @@ function Pages({ initial }: { initial: string }) {
   const { colors: c } = useTheme();
   const insets = useSafeAreaInsets();
   // A page is as wide as the pager itself (the window, on a phone): measured, so it holds in any frame.
-  const window = useWindowDimensions();
+  const window = usePane();
   const [width, setWidth] = useState(window.width);
   const orgId = useOrgId();
   const list = useDashboards(orgId);

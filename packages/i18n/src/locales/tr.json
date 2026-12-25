@@ -678,6 +678,12 @@
     "uploading": "yükleniyor…",
     "uploadFailed": "yüklenmedi",
     "removeFile": "{{name}} kaldır",
+    "fileOrder": {
+      "select": "{{name}} dosyasını seç, {{total}} ekten {{position}}. ek",
+      "position": "{{position}} / {{total}}",
+      "left": "Sola taşı",
+      "right": "Sağa taşı"
+    },
     "tooManyFiles": "Mesaj başına en fazla {{max}} dosya.",
     "reminder": "Hatırlatıcı",
     "reactions": "Tepkiler",
@@ -4057,7 +4063,14 @@
       "jumpLabel": "{{name}} adlı kişinin mesajına git",
       "threadIn": "#{{channel}} kanalındaki ileti dizisi"
     },
-    "dm": "{{name}} ile DM"
+    "dm": "{{name}} ile DM",
+    "context": {
+      "show": "Bağlamı göster",
+      "hide": "Bağlamı gizle",
+      "empty": "Bu sohbette yalnızca bu mesaj var.",
+      "unavailable": "Bu mesajın bağlamı kullanılamıyor.",
+      "failed": "Bağlam yüklenemedi."
+    }
   },
   "safety": {
     "report": "Bildir",
@@ -4481,7 +4494,9 @@
       "nextWeek": "Gelecek hafta",
       "toastHour": "1 saat sonra hatırlatacağım",
       "toastTomorrow": "Yarın saat 9'da hatırlatacağım",
-      "toastNextWeek": "Gelecek hafta hatırlatacağım"
+      "toastNextWeek": "Gelecek hafta hatırlatacağım",
+      "schedule": "Hatırlatıcı ayarla",
+      "scheduled": "Hatırlatıcı {{when}} için ayarlandı."
     },
     "toast": {
       "done": "Tamamlandı olarak işaretlendi",
@@ -6011,7 +6026,11 @@
     "htmlNote": "Sayfa, hesabınıza erişimi olmadan yalıtılmış olarak çalışır.",
     "htmlFailed": "Sayfa bu tarayıcıda açılmadı. Başka bir yerde açmak için indirin.",
     "htmlError": "Sayfada bir hata oluştu: {{message}}",
-    "markdownSource": "Markdown metni"
+    "markdownSource": "Markdown metni",
+    "compareImages": "Karşılaştır",
+    "imageVersion": "Sürüm {{version}}",
+    "compareWith": "Şununla karşılaştır",
+    "selectedVersion": "Seçilen sürüm"
   },
   "outage": {
     "region": "Çevrimdışı bilgisayarlar",
@@ -10948,6 +10967,11 @@
       "slidePublish": "Paylaşmak için kaydır",
       "slideAll": "Tümünü onaylamak için kaydır",
       "edited": "Sen düzenledin, henüz onaylanmadı",
+      "compare": "Düzenlemeleri karşılaştır",
+      "final": "Son metni gör",
+      "original": "Özgün metin",
+      "yours": "Metnin",
+      "empty": "Boş",
       "position": "{{n}} / {{total}}",
       "previous": "Önceki",
       "next": "Sonraki",
@@ -15034,6 +15058,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Yerel saati göster",
+    "hideLocalTime": "Yerel saati gizle",
+    "localTime": "Saatiniz ({{zone}})",
     "sleeps": {
       "title": "Bu bilgisayar uykuya geçince rutinler durur",
       "text": "Hep açık bir sunucu, ajanlarını gece gündüz çalıştırır.",
@@ -16198,6 +16225,13 @@
       "endDate": "Bitiş tarihi",
       "endTime": "Bitiş",
       "timeInvalid": "Bitiş, başlangıçtan sonra olmalı.",
+      "timeGap": "Bu tarihte böyle bir saat yok. Saat dilimini kontrol edin.",
+      "busy": "{{time}} saatine kadar meşgulsünüz.",
+      "useSlot": "{{start}}–{{end}} aralığını kullan",
+      "restore": "{{time}} saatine dön",
+      "free": "Takviminizde bu aralık boş.",
+      "checking": "Takviminiz kontrol ediliyor…",
+      "checkFailed": "Takviminiz kontrol edilemedi.",
       "repeat": "Yinelenme",
       "participants": "Katılımcılar",
       "participantsSearch": "Kişi ve ajan ara",
@@ -17418,6 +17452,12 @@
     "selected_other": "{{count}} seçildi",
     "clearSelection": "Seçimi temizle",
     "copyLinks": "Bağlantıları kopyala",
+    "restrictedLinks_one": "Erişimi kısıtlı {{count}} bağlantı",
+    "restrictedLinks_other": "Erişimi kısıtlı {{count}} bağlantı",
+    "keepAccess": "Bağlantıları kopyalamak mevcut izinleri değiştirmez.",
+    "reviewAccess": "Erişimi gözden geçir",
+    "specificAccess": "Belirli kişilerle paylaşıldı",
+    "linksFailed": "Bağlantılar kopyalanamadı. Tekrar dene.",
     "linksCopied_one": "Bağlantı kopyalandı.",
     "linksCopied_other": "{{count}} bağlantı kopyalandı.",
     "moveToTrash": "Çöp kutusuna taşı",
@@ -24086,7 +24126,12 @@
         "done": "Bugün bitenler"
       },
       "none": "{{name}} şu an boşta."
-    }
+    },
+    "groupBy": "Görevleri grupla",
+    "byAgent": "Aracıya göre",
+    "byConversation": "Sohbete göre",
+    "directWith": "{{name}} ile sohbet",
+    "conversation": "Sohbet"
   },
   "agentPicker": {
     "search": "Ajan ara",
@@ -24143,8 +24188,7 @@
     "undo": "Geri al",
     "fileRef": "Dosya {{title}}",
     "fileRefNone": "Erişim olmayan dosya",
-    "also": "{{text}}. {{who}} ile de paylaşıldı.",
-    "someOnlyHere": "Bu bağlantılardan bazılarını yalnızca dosyayı zaten görenler açabilir."
+    "also": "{{text}}. {{who}} ile de paylaşıldı."
   },
   "linkErrors": {
     "signIn": {

@@ -35,6 +35,8 @@ export const ICONS = {
   bell: [p("M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"), p("M10 20.5a2 2 0 0 0 4 0")],
   search: [c(11, 11, 6.5), p("m16 16 4 4")],
   plus: [p("M12 5v14M5 12h14")],
+  /** The column at the side, shown or put away. */
+  sidebar: [r(3.5, 5, 17, 14, 3), p("M9.5 5v14")],
   send: [p("M12 19V5M6 11l6-6 6 6")],
   back: [p("m15 5-7 7 7 7")],
   more: [c(6, 12, 1.3, true), c(12, 12, 1.3, true), c(18, 12, 1.3, true)],

@@ -17,7 +17,14 @@ import {
 } from "@dougbot/client";
 import { WORK_TICK_MS } from "@dougbot/client/lib/agent-work";
 import { canTalk } from "@dougbot/client/lib/audience";
-import { FOLDER_LIMIT, type ListGrouping, sectorFolders, sectorOfTab, sectorTab } from "@dougbot/client/lib/lab-list";
+import {
+  FOLDER_LIMIT,
+  inPartOrder,
+  type ListGrouping,
+  sectorFolders,
+  sectorOfTab,
+  sectorTab,
+} from "@dougbot/client/lib/lab-list";
 import { waitingComputerByAgent } from "@dougbot/client/lib/machine-outages";
 import { groupsAreClients } from "@dougbot/client/lib/portal";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
@@ -80,9 +87,11 @@ import { AndroidBlurTargetProvider } from "@/ui/android/BlurContext";
 import { androidLiveBlurEnabled } from "@/ui/android/glass-android";
 import { liquidHere } from "@/ui/Glass";
 import { glassInk } from "@/ui/glass-look";
+import type { HeaderAction } from "@/ui/headerActions";
 import { useEntranceStyle } from "@/ui/motion/light";
 import { PullDoug, useDougRefresh } from "@/ui/motion/PullDoug";
 import { router } from "@/ui/navigation";
+import { useForm } from "@/ui/pane";
 import { PAGE_X } from "@/ui/rhythm";
 import { SearchField } from "@/ui/SearchField";
 import { Stage } from "@/ui/Stage";
@@ -118,6 +127,8 @@ import { useTabPlaces } from "../shell/useTabPlaces";
 import { usePresenceOf } from "../status/hooks";
 import { AndroidAppUpdateNotice } from "../updates/AndroidAppUpdateNotice";
 import { useAndroidUpdateWatcher } from "../updates/useAndroidAppUpdate";
+import { useInColumn } from "../wide/column";
+import { setListHidden } from "../wide/list-hidden";
 import { ConversationRowView, UnreadPill } from "./ConversationRowView";
 import {
   buildChatsVirtualItems,
@@ -149,11 +160,13 @@ import { shouldShowPinnedDoug } from "./pinned-doug";
 import { usePins } from "./pins";
 import { type ChatsRowEnv, ChatsRowEnvContext } from "./row-env";
 import {
+  folderPart,
   groupingOf,
   openSectorOf,
   partOpen,
   partSummary,
   partsOpenByDefault,
+  sectorPart,
   sectorsShown,
   setAllParts,
   type TodasPart,
@@ -277,11 +290,33 @@ function Home() {
   const foldMenu = useFoldMenu(pinnedId ? () => startDm(pinnedId) : undefined);
   const foldPick = useRef(foldMenu.pick);
   foldPick.current = foldMenu.pick;
-  const foldActions = useMemo(
-    () => [
-      { icon: "more" as const, sf: "ellipsis" as const, label: foldMenu.label, onPress: () => foldPick.current() },
-    ],
-    [foldMenu.label],
+  // On a big screen the layout is the device's own: the list has the way to a new conversation, and an iPad's, the way
+  // to put it away.
+  const form = useForm();
+  const inColumn = useInColumn();
+  const foldActions = useMemo<HeaderAction[]>(
+    () =>
+      form === "phone"
+        ? [{ icon: "more", sf: "ellipsis", label: foldMenu.label, onPress: () => foldPick.current() }]
+        : [
+            ...(form === "ipad" && inColumn
+              ? [
+                  {
+                    icon: "sidebar",
+                    sf: "sidebar.left",
+                    label: t("shell.collapseNav"),
+                    onPress: () => setListHidden(true),
+                  } satisfies HeaderAction,
+                ]
+              : []),
+            {
+              icon: "plus",
+              sf: "plus",
+              label: t("mobile.find.action.newConversation"),
+              onPress: () => router.push("/new-chat"),
+            },
+          ],
+    [foldMenu.label, form, inColumn, t],
   );
   const allRows = withRightHand(list.rows, rightHand && canTalk(rightHand) ? rightHand : undefined);
   const rows = withoutPinnedAgent(allRows, pinnedId);
@@ -511,7 +546,12 @@ function Home() {
     },
   };
   const parts =
-    labList && onTodas ? todasParts(labList.pinned, labList.rest, grouping, labMenus.folders, sectors) : null;
+    labList && onTodas
+      ? todasParts(labList.pinned, labList.rest, grouping, labMenus.folders, sectors, labMenus.partOrder)
+      : null;
+  labMenus.shownOrder.current = (parts ?? []).flatMap((p) =>
+    p.kind === "folder" || p.kind === "sector" ? [p.id] : [],
+  );
   const unreadSplit = labList && onTodas && !parts ? splitUnreadLab(labList.pinned, labList.rest) : null;
   const partState = useCollapsedSections<string>(STORED.sectorParts, null);
   const agentsShown = new Set(labSource.flatMap((r) => (r.kind === "dm" && r.with.type === "agent" ? [r.with.id] : [])))
@@ -560,7 +600,7 @@ function Home() {
         menuDots={false}
         menu={{
           label: t("lab.folders.options", { name: title }),
-          onPress: () => labMenus.partsMenu(title, setAllOpen, sector?.id, arrange),
+          onPress: () => labMenus.partsMenu(title, setAllOpen, sector?.id, arrange, id),
         }}
         summary={
           said.length > 0
@@ -592,13 +632,18 @@ function Home() {
         items={[
           { key: ALL_TAB, label: t("lab.all") },
           { key: UNREAD_TAB, label: t("lab.unread"), ...(unreadCount > 0 ? { count: unreadCount } : {}) },
-          // The team's sectors, each with its mark, then the person's own categories.
-          ...sectors.map((g) => ({
-            key: sectorTab(g.id),
-            label: g.name,
-            mark: <SectorMark group={g} size={FILTER_MARK} />,
-          })),
-          ...labMenus.folders.map((f) => ({ key: f.id, label: f.name })),
+          // The team's sectors, each with its mark, then the person's own categories, or in the person's own order.
+          ...inPartOrder(
+            [
+              ...sectors.map((g) => ({
+                part: sectorPart(g.id) as string,
+                item: { key: sectorTab(g.id), label: g.name, mark: <SectorMark group={g} size={FILTER_MARK} /> },
+              })),
+              ...labMenus.folders.map((f) => ({ part: folderPart(f.id), item: { key: f.id, label: f.name } })),
+            ],
+            (x) => x.part,
+            labMenus.partOrder,
+          ).map((x) => x.item),
         ]}
         value={chosenTab}
         onChange={pickTab}
@@ -617,7 +662,7 @@ function Home() {
             }
             const sector = openSectorOf(k, sectors);
             if (sector) {
-              labMenus.partsMenu(sector.name, setAllOpen, sector.id);
+              labMenus.partsMenu(sector.name, setAllOpen, sector.id, undefined, sectorPart(sector.id));
               return;
             }
             const folder = labMenus.folders.find((f) => f.id === k);
@@ -740,7 +785,7 @@ function Home() {
       // person's own widgets small (each one's choice, the web's), the search a round glass button in the top bar.
       large={lab}
       // Where Buscar is the system's search tab beside the tab bar: no second search at the top.
-      noSearch={lab && searchTabShown(liquidHere, places.length)}
+      noSearch={lab && form === "phone" && searchTabShown(liquidHere, places.length)}
       {...(todayStripNode && !showHero ? { above: todayStripNode } : {})}
       below={query.trim() ? undefined : labChips}
       aboveWithScroll={
@@ -784,7 +829,7 @@ function Home() {
             <>
               {/* The redesign's widgets (rule 11): Decisões and Alterações first, two to a page, hold to edit. The
                   lab's list has them over its title. */}
-              {lab ? null : (
+              {lab || inColumn ? null : (
                 <SectionErrorBoundary component="HomeWidgets" screen="/">
                   <HomeWidgets />
                 </SectionErrorBoundary>

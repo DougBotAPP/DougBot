@@ -412,6 +412,28 @@ const stopCalls = (state: FakeState) =>
   state.calls.filter((c) => c.method === "agents.cancelRun").map((c) => c.args.slice(1));
 
 describe("the task manager page", () => {
+  test("by conversation brings two agents together and keeps their tasks selectable, searchable and separate from DMs", async () => {
+    await open(seedState({ taskManager: busy() }), "task-manager");
+    const choose = (name: string) => click(screen().getByRole("radio", { name }));
+    await choose("Por conversa");
+    const group = screen().getByRole("region", { name: "#eng" });
+    expect(group.querySelectorAll(".tm-row")).toHaveLength(2);
+    expect(rowOf("Investigar a lentidão da API").querySelector(".tm-hit")?.textContent).toBe(
+      "AtlasInvestigar a lentidão da API",
+    );
+    expect(group.textContent).toContain("Ada");
+    expect(group.textContent).not.toContain("Backups");
+    expect(screen().getByRole("region", { name: "Conversa com Ada" }).textContent).toContain("Corrigir o link");
+    await click(within(group).getByRole("button", { name: "Investigar a lentidão da API" }));
+    expect(rowOf("Investigar a lentidão da API").hasAttribute("data-selected")).toBe(true);
+    await type(screen().getByPlaceholderText("Buscar trabalho, agente ou programa"), "lentidão");
+    expect(group.querySelectorAll(".tm-row")).toHaveLength(1);
+    expect(screen().queryByRole("region", { name: "Conversa com Ada" })).toBeNull();
+    await choose("Por agente");
+    expect(screen().getByRole("region", { name: "Pedidas por pessoas" })).toBeTruthy();
+    expect(screen().queryByRole("region", { name: "#eng" })).toBeNull();
+  });
+
   test("the agents as cards, then the tasks by agent with what each uses and how long; no money", async () => {
     const state = seedState({ taskManager: busy() });
     await open(state, "task-manager");

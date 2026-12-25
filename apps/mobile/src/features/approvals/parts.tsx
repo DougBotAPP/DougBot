@@ -529,7 +529,7 @@ export function ApprovalEmailLetter({
               {r.label}
             </Text>
             <View style={[styles.emailChip, { backgroundColor: surface.chipBg, borderColor: surface.chipBorder }]}>
-              <Text variant="caption" tone="ink" numberOfLines={1}>
+              <Text variant="caption" tone="ink" numberOfLines={flat ? undefined : 1}>
                 {r.value}
               </Text>
             </View>

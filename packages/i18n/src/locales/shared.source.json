@@ -26066,6 +26066,21 @@
   "approval.draft.edited": {
     "value": "Edited by you, not approved yet"
   },
+  "approval.draft.compare": {
+    "value": "Compare edits"
+  },
+  "approval.draft.final": {
+    "value": "View final text"
+  },
+  "approval.draft.original": {
+    "value": "Original text"
+  },
+  "approval.draft.yours": {
+    "value": "Your text"
+  },
+  "approval.draft.empty": {
+    "value": "Blank"
+  },
   "approval.draft.position": {
     "value": "{{n}} of {{total}}"
   },
@@ -40925,6 +40940,24 @@
   },
   "drive.copyLinks": {
     "value": "Copy links"
+  },
+  "drive.restrictedLinks": {
+    "value": {
+      "one": "{{count}} link with restricted access",
+      "other": "{{count}} links with restricted access"
+    }
+  },
+  "drive.keepAccess": {
+    "value": "Copying the links keeps the current permissions."
+  },
+  "drive.reviewAccess": {
+    "value": "Review access"
+  },
+  "drive.specificAccess": {
+    "value": "Shared with specific people"
+  },
+  "drive.linksFailed": {
+    "value": "Couldn’t copy the links. Try again."
   },
   "drive.linksCopied": {
     "value": {

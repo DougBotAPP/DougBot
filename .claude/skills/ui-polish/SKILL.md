@@ -231,7 +231,7 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     release after it is no click, reduced motion lands at once. Every move is in the thing's menu too, for a finger and
     for the keys, and a menu the keys opened gives them back to what it was opened on when it closes (`MenuAt`'s
     `opener`), so the next move is the same keys again. `apps/web/test/side-drag.test.ts`, `lab-side.test.tsx` and
-    `packages/ui/test/menu-at.test.tsx` hold it; a row moved to another part of the list, `part-drag.test.ts` and
+    `packages/ui/test/menu-at.test.tsx` hold it; a row moved to another part of the list, or a part among the others, `part-drag.test.ts` and
     `lab-sectors.test.tsx`.
 77. A hairline or a gap that only ends a group (the pinned over the list) is drawn, never said: a plain box, or a
     hidden item where it stands in a list, never an `<hr>`, which a screen reader calls a separator (and the lint
@@ -335,6 +335,13 @@ A state that comes and goes (24 December 2026)
     lasts (`RECONNECT_GRACE_MS`): the socket closes with the app in the background, and every return to it read as a
     failure. A row that scrolls sideways inside a card runs to the card's edges, never cut by a line inside it.
     `apps/mobile/test/features/header-status.test.ts` and `today.test.ts` hold it.
+
+Big screens (24 December 2026, docs/adr/doug-0237-big-screens.md)
+96. A phone app's screen is laid out by the room it has (`usePane`), never by the window's width: on an iPad it stands
+    beside a rail and a list, on an iPhone Duo open it is one page of two and nothing pressable crosses the fold. A page
+    that needs both pages or its whole width is named in `wide/rooms.ts`, any other gets a column of reading. A
+    conversation, a page of words and a sheet never stretch over a big screen, and cards go in columns (`PaneGrid`).
+    `apps/mobile/test/big-screens.test.ts` and `apps/mobile/test/features/pane-layout.test.ts` hold it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing

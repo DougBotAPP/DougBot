@@ -720,6 +720,12 @@
     "uploading": "przesyłanie…",
     "uploadFailed": "nie został przesłany",
     "removeFile": "Usuń {{name}}",
+    "fileOrder": {
+      "select": "Wybierz {{name}}, załącznik {{position}} z {{total}}",
+      "position": "{{position}} z {{total}}",
+      "left": "Przesuń w lewo",
+      "right": "Przesuń w prawo"
+    },
     "tooManyFiles": "Do {{max}} plików na wiadomość.",
     "reminder": "Przypomnienie",
     "reactions": "Reakcje",
@@ -4427,7 +4433,14 @@
       "jumpLabel": "Przejdź do wiadomości od {{name}}",
       "threadIn": "wątek na #{{channel}}"
     },
-    "dm": "Wiadomość bezpośrednia z: {{name}}"
+    "dm": "Wiadomość bezpośrednia z: {{name}}",
+    "context": {
+      "show": "Pokaż kontekst",
+      "hide": "Ukryj kontekst",
+      "empty": "To jedyna wiadomość w tej rozmowie.",
+      "unavailable": "Kontekst tej wiadomości jest niedostępny.",
+      "failed": "Nie udało się wczytać kontekstu."
+    }
   },
   "safety": {
     "report": "Zgłoś",
@@ -4897,7 +4910,9 @@
       "nextWeek": "W przyszłym tygodniu",
       "toastHour": "Przypomnę ci za godzinę",
       "toastTomorrow": "Przypomnę ci jutro o 9",
-      "toastNextWeek": "Przypomnę ci w przyszłym tygodniu"
+      "toastNextWeek": "Przypomnę ci w przyszłym tygodniu",
+      "schedule": "Ustaw przypomnienie",
+      "scheduled": "Przypomnienie ustawione na {{when}}."
     },
     "toast": {
       "done": "Oznaczono jako załatwione",
@@ -6538,7 +6553,11 @@
     "htmlNote": "Strona działa w izolacji, bez dostępu do twojego konta.",
     "htmlFailed": "Strona nie otworzyła się w tej przeglądarce. Pobierz ją, żeby otworzyć gdzie indziej.",
     "htmlError": "Na stronie wystąpił błąd: {{message}}",
-    "markdownSource": "Tekst w Markdown"
+    "markdownSource": "Tekst w Markdown",
+    "compareImages": "Porównaj",
+    "imageVersion": "Wersja {{version}}",
+    "compareWith": "Porównaj z",
+    "selectedVersion": "Wybrana wersja"
   },
   "outage": {
     "region": "Komputery offline",
@@ -11760,6 +11779,11 @@
       "slidePublish": "Przesuń, aby opublikować",
       "slideAll": "Przesuń, aby zatwierdzić wszystko",
       "edited": "Edytowane przez Ciebie, jeszcze niezatwierdzone",
+      "compare": "Porównaj zmiany",
+      "final": "Zobacz ostateczny tekst",
+      "original": "Oryginał",
+      "yours": "Twój tekst",
+      "empty": "Puste",
       "position": "{{n}} z {{total}}",
       "previous": "Poprzednia",
       "next": "Następna",
@@ -16103,6 +16127,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Pokaż czas lokalny",
+    "hideLocalTime": "Ukryj czas lokalny",
+    "localTime": "Twój czas ({{zone}})",
     "sleeps": {
       "title": "Rutyny zatrzymują się, gdy ten komputer śpi",
       "text": "Serwer, który jest zawsze włączony, pozwala agentom pracować dniem i nocą.",
@@ -17313,6 +17340,13 @@
       "endDate": "Data zakończenia",
       "endTime": "Koniec",
       "timeInvalid": "Koniec musi być po początku.",
+      "timeGap": "Ta godzina nie występuje w tym dniu. Sprawdź strefę czasową.",
+      "busy": "Masz zajęty czas do {{time}}.",
+      "useSlot": "Wybierz od {{start}} do {{end}}",
+      "restore": "Wróć do {{time}}",
+      "free": "Ten termin jest wolny w Twoim kalendarzu.",
+      "checking": "Sprawdzanie kalendarza…",
+      "checkFailed": "Nie udało się sprawdzić kalendarza.",
       "repeat": "Powtarzanie",
       "participants": "Uczestnicy",
       "participantsSearch": "Szukaj osób i agentów",
@@ -18609,6 +18643,14 @@
     "selected_other": "Zaznaczono {{count}}",
     "clearSelection": "Wyczyść zaznaczenie",
     "copyLinks": "Kopiuj linki",
+    "restrictedLinks_one": "{{count}} link z ograniczonym dostępem",
+    "restrictedLinks_few": "{{count}} linki z ograniczonym dostępem",
+    "restrictedLinks_many": "{{count}} linków z ograniczonym dostępem",
+    "restrictedLinks_other": "{{count}} linku z ograniczonym dostępem",
+    "keepAccess": "Kopiowanie linków nie zmienia obecnych uprawnień.",
+    "reviewAccess": "Sprawdź dostęp",
+    "specificAccess": "Udostępniono wybranym osobom",
+    "linksFailed": "Nie udało się skopiować linków. Spróbuj ponownie.",
     "linksCopied_one": "Skopiowano {{count}} link.",
     "linksCopied_few": "Skopiowano {{count}} linki.",
     "linksCopied_many": "Skopiowano {{count}} linków.",
@@ -25518,7 +25560,12 @@
         "done": "Zrobione dzisiaj"
       },
       "none": "{{name}} nie ma teraz zadań."
-    }
+    },
+    "groupBy": "Grupuj zadania",
+    "byAgent": "Według agenta",
+    "byConversation": "Według rozmowy",
+    "directWith": "Czat z {{name}}",
+    "conversation": "Rozmowa"
   },
   "agentPicker": {
     "search": "Szukaj agentów",
@@ -25575,8 +25622,7 @@
     "undo": "Cofnij",
     "fileRef": "Plik {{title}}",
     "fileRefNone": "Plik bez dostępu",
-    "also": "{{text}}. Udostępniono też: {{who}}.",
-    "someOnlyHere": "Niektóre z tych linków otworzą tylko osoby, które już widzą plik."
+    "also": "{{text}}. Udostępniono też: {{who}}."
   },
   "linkErrors": {
     "signIn": {

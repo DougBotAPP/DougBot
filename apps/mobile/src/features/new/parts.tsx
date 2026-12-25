@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { IconButton, type IconName, Text } from "@/ui";
+import { openedFromColumn } from "@/ui/last-touch";
 import { router } from "@/ui/navigation";
 import type { AppHref } from "../links/logic";
 import { goBack } from "../shared/parts";
@@ -40,6 +41,8 @@ export function SheetHeader({
 
 /** Closes the sheets and screens over the tabs ("New" and its forms), then opens `href` (a new conversation) there. */
 export function closeSheetsAndOpen(href: AppHref) {
+  // From the column beside the page it takes the page, whatever is there: nothing to close first (features/wide).
+  if (openedFromColumn()) return router.push(href);
   if (router.canDismiss()) router.dismissAll();
   setTimeout(() => router.push(href), 60);
 }

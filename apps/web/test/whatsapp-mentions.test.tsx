@@ -477,7 +477,10 @@ describe("WhatsApp composer mentions, files and bubble highlights", () => {
     });
     expect(screen().getByText("tabela-precos.pdf")).toBeTruthy();
 
-    // Send with a caption!
+    // The caption goes with the new first file, even across sources.
+    await act(async () => {
+      fireEvent.click(screen().getByRole("button", { name: "Mover para a direita" }));
+    });
     await act(async () => {
       fireEvent.change(box, { target: { value: "Seguem os dois arquivos", selectionStart: 23, selectionEnd: 23 } });
     });
@@ -490,12 +493,13 @@ describe("WhatsApp composer mentions, files and bubble highlights", () => {
     expect(sentDrive[0]).toMatchObject({
       chatId: GROUP_CHAT_ID,
       artifactId: ARTIFACT_ID,
-      caption: "Seguem os dois arquivos",
     });
+    expect(sentDrive[0]?.caption).toBeUndefined();
     expect(sentWaFiles).toHaveLength(1);
     expect(sentWaFiles[0]).toMatchObject({
       chatId: GROUP_CHAT_ID,
       sourceMessageId: WA_FILE_MSG_ID,
+      caption: "Seguem os dois arquivos",
     });
   });
 

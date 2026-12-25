@@ -122,6 +122,51 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     expect(hintOf("Faz sozinha", fresh).text).toContain("Nos apps conectados, ela faz as mudanças comuns sem pedir");
   });
 
+  test("the upcoming runs show both clocks through DST, in details and while adjusting the schedule", async () => {
+    const name = "Resumo de Lisboa";
+    const { state } = await open(async (api) => {
+      await api.routines.create(ORG_ID, {
+        name,
+        agentId: seedState().agents[0]?.id ?? "",
+        prompt: "Resuma o dia.",
+        target: { type: "dm" },
+        trigger: { type: "schedule", rule: { freq: "daily", times: ["09:00"], timezone: "Europe/Lisbon" } },
+      });
+      const describe = api.routines.describeRule.bind(api.routines);
+      api.routines.describeRule = async (org, rule) => ({
+        ...(await describe(org, rule)),
+        nextRuns: ["2027-03-26T09:00:00Z", "2027-03-29T08:00:00Z", "2027-03-30T08:00:00Z"],
+      });
+    });
+    await menu(name, "Editar");
+    const page = screen().getByRole("dialog", { name });
+    const check = (scope: HTMLElement) => {
+      const table = within(scope).getByRole("table", { name: "Próximas" });
+      expect(table.textContent).toContain("Lisboa");
+      expect(table.textContent).toContain("horário de Brasília");
+      expect([...table.querySelectorAll("time")].map((time) => time.textContent)).toEqual([
+        "09:00",
+        "06:00",
+        "09:00",
+        "05:00",
+        "09:00",
+        "05:00",
+      ]);
+    };
+    check(page);
+    await click(within(page).getByRole("button", { name: "Ocultar hora local" }));
+    expect(within(page).queryByRole("table", { name: "Próximas" })).toBeNull();
+    expect(page.textContent).toContain("09:00");
+    await click(within(page).getByRole("button", { name: "Ver hora local" }));
+    check(page);
+    await quando(page);
+    const dialog = screen().getByRole("dialog", { name: "Quando" });
+    check(dialog);
+    await click(within(dialog).getByRole("button", { name: "Ajustar" }));
+    check(dialog);
+    expect(state.calls.some((c) => c.method === "routines.update")).toBe(false);
+  });
+
   test("nothing changed: Salvar just closes", async () => {
     const { state } = await open();
     await menu("Resumo da semana", "Editar");

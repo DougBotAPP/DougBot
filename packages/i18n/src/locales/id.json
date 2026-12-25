@@ -657,6 +657,12 @@
     "uploading": "mengunggah…",
     "uploadFailed": "tidak terunggah",
     "removeFile": "Hapus {{name}}",
+    "fileOrder": {
+      "select": "Pilih {{name}}, lampiran {{position}} dari {{total}}",
+      "position": "{{position}} dari {{total}}",
+      "left": "Pindahkan ke kiri",
+      "right": "Pindahkan ke kanan"
+    },
     "tooManyFiles": "Maksimal {{max}} file per pesan.",
     "reminder": "Pengingat",
     "reactions": "Reaksi",
@@ -3894,7 +3900,14 @@
       "jumpLabel": "Buka pesan dari {{name}}",
       "threadIn": "utas di #{{channel}}"
     },
-    "dm": "DM dengan {{name}}"
+    "dm": "DM dengan {{name}}",
+    "context": {
+      "show": "Lihat konteks",
+      "hide": "Sembunyikan konteks",
+      "empty": "Ini satu-satunya pesan dalam percakapan ini.",
+      "unavailable": "Konteks pesan ini tidak tersedia.",
+      "failed": "Konteks gagal dimuat."
+    }
   },
   "safety": {
     "report": "Laporkan",
@@ -4298,7 +4311,9 @@
       "nextWeek": "Minggu depan",
       "toastHour": "Aku akan mengingatkanmu dalam 1 jam",
       "toastTomorrow": "Aku akan mengingatkanmu besok pukul 9",
-      "toastNextWeek": "Aku akan mengingatkanmu minggu depan"
+      "toastNextWeek": "Aku akan mengingatkanmu minggu depan",
+      "schedule": "Atur pengingat",
+      "scheduled": "Pengingat diatur untuk {{when}}."
     },
     "toast": {
       "done": "Ditandai selesai",
@@ -5828,7 +5843,11 @@
     "htmlNote": "Halaman ini berjalan terisolasi, tanpa akses ke akunmu.",
     "htmlFailed": "Halaman tidak terbuka di browser ini. Unduh untuk membukanya di tempat lain.",
     "htmlError": "Halaman mengalami error: {{message}}",
-    "markdownSource": "Teks Markdown"
+    "markdownSource": "Teks Markdown",
+    "compareImages": "Bandingkan",
+    "imageVersion": "Versi {{version}}",
+    "compareWith": "Bandingkan dengan",
+    "selectedVersion": "Versi terpilih"
   },
   "outage": {
     "region": "Komputer offline",
@@ -10633,6 +10652,11 @@
       "slidePublish": "Geser untuk memposting",
       "slideAll": "Geser untuk menyetujui semua",
       "edited": "Diedit oleh Anda, belum disetujui",
+      "compare": "Bandingkan suntingan",
+      "final": "Lihat teks akhir",
+      "original": "Teks asli",
+      "yours": "Teks Anda",
+      "empty": "Kosong",
       "position": "{{n}} dari {{total}}",
       "previous": "Sebelumnya",
       "next": "Berikutnya",
@@ -14641,6 +14665,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Tampilkan waktu lokal",
+    "hideLocalTime": "Sembunyikan waktu lokal",
+    "localTime": "Waktu Anda ({{zone}})",
     "sleeps": {
       "title": "Rutinitas berhenti saat komputer ini tidur",
       "text": "Server yang selalu menyala membuat agenmu bekerja siang dan malam.",
@@ -15785,6 +15812,13 @@
       "endDate": "Tanggal selesai",
       "endTime": "Selesai",
       "timeInvalid": "Waktu selesai harus setelah waktu mulai.",
+      "timeGap": "Waktu ini tidak ada pada tanggal tersebut. Periksa zona waktu.",
+      "busy": "Anda memiliki jadwal hingga {{time}}.",
+      "useSlot": "Gunakan {{start}} hingga {{end}}",
+      "restore": "Kembali ke {{time}}",
+      "free": "Waktu ini kosong di kalender Anda.",
+      "checking": "Memeriksa kalender Anda…",
+      "checkFailed": "Kalender Anda tidak dapat diperiksa.",
       "repeat": "Berulang",
       "participants": "Peserta",
       "participantsSearch": "Cari orang dan agen",
@@ -16974,6 +17008,11 @@
     "selected_other": "{{count}} dipilih",
     "clearSelection": "Hapus pilihan",
     "copyLinks": "Salin tautan",
+    "restrictedLinks_other": "{{count}} tautan dengan akses terbatas",
+    "keepAccess": "Menyalin tautan tidak mengubah izin saat ini.",
+    "reviewAccess": "Tinjau akses",
+    "specificAccess": "Dibagikan kepada orang tertentu",
+    "linksFailed": "Tautan tidak dapat disalin. Coba lagi.",
     "linksCopied_other": "{{count}} tautan disalin.",
     "moveToTrash": "Pindahkan ke sampah",
     "details": "Detail {{title}}",
@@ -23562,7 +23601,12 @@
         "done": "Selesai hari ini"
       },
       "none": "{{name}} sedang luang."
-    }
+    },
+    "groupBy": "Kelompokkan tugas",
+    "byAgent": "Per agen",
+    "byConversation": "Per percakapan",
+    "directWith": "Obrolan dengan {{name}}",
+    "conversation": "Percakapan"
   },
   "agentPicker": {
     "search": "Cari agen",
@@ -23619,8 +23663,7 @@
     "undo": "Urungkan",
     "fileRef": "File {{title}}",
     "fileRefNone": "File tanpa akses",
-    "also": "{{text}}. Juga dibagikan dengan {{who}}.",
-    "someOnlyHere": "Beberapa tautan ini hanya bisa dibuka oleh orang yang sudah bisa melihat file-nya."
+    "also": "{{text}}. Juga dibagikan dengan {{who}}."
   },
   "linkErrors": {
     "signIn": {

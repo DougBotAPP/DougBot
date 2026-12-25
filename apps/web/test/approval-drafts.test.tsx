@@ -95,6 +95,7 @@ describe("an outbound message, edited before approving", () => {
     await click(within(review()).getByRole("button", { name: "Salvar" }));
     expect(within(review()).queryByRole("textbox", { name: "Mensagem" })).toBeNull();
     expect(review().textContent).not.toContain("Editado por você");
+    expect(within(review()).queryByRole("button", { name: "Comparar edições" })).toBeNull();
 
     await click(within(review()).getByRole("button", { name: "Editar" }));
     await type(field(), "  ");
@@ -114,6 +115,117 @@ describe("an outbound message, edited before approving", () => {
     expect(edits(state)).toEqual([["ap-x1", { body: "We ship on Monday." }]]);
   });
 
+  test("two changes within one sentence can be compared and closed before a guarded send", async () => {
+    const original = "O pacote sai por R$ 1.650 e fica pronto na quinta.";
+    const final = "O pacote sai por R$ 1.850 e fica pronto na sexta.";
+    const state = seeded(original);
+    const approval = state.approvals[0];
+    if (!approval) throw new Error("no approval");
+    approval.tool = "email_send";
+    approval.connector = "email";
+    approval.email = {
+      verb: "send",
+      mailbox: "Vendas",
+      provider: null,
+      from: "kiara@example.com",
+      to: ["ana@example.com"],
+      cc: [],
+      bcc: [],
+      subject: "Proposta",
+      body: original,
+      original: null,
+      attachments: ["Proposta.pdf"],
+    };
+    await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(state) });
+    await settle(4);
+    await click(document.querySelector('.ap-li[data-id="ap-x1"]') as HTMLElement);
+    const button = (name: string) => within(review()).getByRole("button", { name });
+    await click(button("Editar"));
+    await type(within(review()).getByRole("textbox", { name: "Mensagem" }), final);
+    await click(button("Salvar"));
+    expect(review().textContent).toContain("2 mudanças");
+    await click(button("Comparar edições"));
+    const [before, now] = review().querySelectorAll(".rq-draft__changes dd");
+    expect(before?.textContent).toBe(original);
+    expect(now?.textContent).toBe(final);
+    expect(Array.from(before?.querySelectorAll("del") ?? [], (e) => e.textContent)).toEqual(["1.650", "quinta."]);
+    expect(Array.from(now?.querySelectorAll("ins") ?? [], (e) => e.textContent)).toEqual(["1.850", "sexta."]);
+    expect(review().textContent).toContain("ana@example.com");
+    expect(review().textContent).toContain("Proposta.pdf");
+    const yes = () => review().querySelector('[data-approve="ap-x1"]') as HTMLElement;
+    expect(yes().getAttribute("role")).toBe("slider");
+    await click(yes());
+    await click(button("Ver texto final"));
+    expect(review().querySelector(".email-letter__body")?.textContent).toBe(final);
+    expect(review().textContent).not.toContain("1.650");
+    expect(edits(state)).toEqual([]);
+    await act(async () => fireEvent.keyDown(yes(), { key: " " }));
+    await settle(4);
+    expect(edits(state)).toEqual([["ap-x1", { body: final }]]);
+  });
+
+  test("comparison and final email use the actual sender, subject and normalized Bcc, even with no body edit", async () => {
+    const body = "Esta é a mensagem completa.";
+    const state = seeded(body);
+    const a = state.approvals[0];
+    if (!a?.editableDraft) throw new Error("no draft");
+    a.tool = "email_send";
+    a.connector = "email";
+    a.email = {
+      verb: "send",
+      mailbox: "Vendas",
+      provider: null,
+      from: "old@example.com",
+      to: ["ana@example.com"],
+      cc: [],
+      bcc: ["old-bcc@example.com"],
+      subject: "Proposta",
+      body: "Esta é…",
+      original: null,
+    };
+    a.editableDraft.from = { value: a.email.from, options: [a.email.from, "new@example.com"] };
+    a.editableDraft.bcc = { value: a.email.bcc, max: 5 };
+    a.editableDraft.subject = { value: a.email.subject, required: true, maxLength: 100 };
+    approvalDrafts.open(a.id, a.editableDraft);
+    approvalDrafts.set(a.id, {
+      from: "new@example.com",
+      bcc: " Nova@Example.com; nova@example.com ",
+      subject: "Segue anexo",
+    });
+    approvalDrafts.save(a.id);
+    await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(state) });
+    await settle(4);
+    await click(document.querySelector('.ap-li[data-id="ap-x1"]') as HTMLElement);
+    const button = (name: string) => within(review()).getByRole("button", { name });
+    await click(button("Comparar edições"));
+    expect(Array.from(review().querySelectorAll(".rq-draft__changes dd"), (e) => e.textContent)).toEqual([
+      "old@example.com",
+      "new@example.com",
+      "old-bcc@example.com",
+      "nova@example.com",
+      "Proposta",
+      "Segue anexo",
+    ]);
+    expect(review().querySelector(".email-files__none")).toBeTruthy();
+    await click(button("Ver texto final"));
+    const letter = review().querySelector(".email-letter") as HTMLElement;
+    expect(letter.textContent).toContain("new@example.com");
+    expect(letter.textContent).toContain("nova@example.com");
+    expect(letter.textContent).toContain("Segue anexo");
+    expect(letter.textContent).toContain(body);
+    expect(letter.textContent).not.toContain("old-bcc");
+    await click(button("Editar"));
+    await type(within(review()).getByRole("textbox", { name: "Cópia oculta" }), "");
+    await click(button("Salvar"));
+    await click(button("Comparar edições"));
+    expect(review().textContent).toContain("Em branco");
+    await act(async () =>
+      fireEvent.keyDown(review().querySelector('[data-approve="ap-x1"]') as HTMLElement, { key: " " }),
+    );
+    await settle(4);
+    expect(edits(state)).toEqual([["ap-x1", { from: "new@example.com", bcc: [], subject: "Segue anexo" }]]);
+  });
+
   test("a saved edit is dropped by Cancel editing", async () => {
     const state = seeded("We ship on Friday.");
     await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(state) });
@@ -122,6 +234,7 @@ describe("an outbound message, edited before approving", () => {
     await click(within(review()).getByRole("button", { name: "Editar" }));
     await type(within(review()).getByRole("textbox", { name: "Mensagem" }), "Changed");
     await click(within(review()).getByRole("button", { name: "Salvar" }));
+    await click(within(review()).getByRole("button", { name: "Comparar edições" }));
     await click(within(review()).getByRole("button", { name: "Cancelar edição" }));
     expect(review().textContent).not.toContain("Editado por você");
     await click(review().querySelector('[data-approve="ap-x1"]') as HTMLElement);

@@ -3,7 +3,7 @@ import { centralWorkspaces, showsDougCentralEntry } from "@dougbot/client/lib/do
 import type { Href } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Text as RNText, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { CORES_BOTS } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
 import { Count, SheetScreen, Text, useTheme } from "@/ui";
@@ -11,6 +11,7 @@ import { DougLogo } from "@/ui/DougLogo";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { CENTRAL_PATH } from "../doug-central/logic";
 import { goBack } from "../shared/parts";
@@ -30,7 +31,7 @@ export function WorkspacesSheet() {
   const open = useOpenWorkspaceRow();
   const { orgId } = useOrg();
   const me = useMe().data;
-  const { height } = useWindowDimensions();
+  const { height } = usePane();
   const rows = switcherRows(groups, orgId);
   const cap = Math.round(height * 0.62);
   // The mock's lines: "dougbot.app · ana@" on the open one, "· outra conta" on another account's.

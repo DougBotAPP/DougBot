@@ -40,10 +40,7 @@ export function initiativeStatus(t: TFunction, locale: string, item: Initiative)
   return t(`proactivity.status.${item.status}`);
 }
 
-export function validSnooze(at: Date, now = Date.now()) {
-  const wait = at.getTime() - now;
-  return wait > 0 && wait <= 365 * 86_400_000;
-}
+export { validSnooze } from "./snooze";
 
 export function tomorrowMorning(now = new Date()) {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9);

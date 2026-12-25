@@ -17,6 +17,7 @@ import { haptics } from "./haptics";
 import { hintBackOr } from "./hints";
 import { Icon, type IconName } from "./Icon";
 import { useLightMotion } from "./motion/light";
+import { usePane } from "./pane";
 import { useSimpleMode } from "./simple-mode";
 import { useReducedMotion, useTheme } from "./theme";
 import { CHROME_MAX_SCALE } from "./type-scale";
@@ -61,6 +62,7 @@ export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, g
   const { t } = useTranslation();
   const simple = useSimpleMode();
   const { scheme } = useTheme();
+  const pane = usePane();
   const reducedMotion = useReducedMotion();
   const lightMotion = useLightMotion();
   // Android springs open and shut even while the app keeps still (`CALM`), unless the system's Reduce Motion is on.
@@ -231,7 +233,11 @@ export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, g
           accessibilityLabel={t("mobile.common.close")}
         />
       </Animated.View>
-      <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      {/* Over the page it was opened from, never the one beside it. */}
+      <View
+        pointerEvents="box-none"
+        style={pane.form === "phone" ? StyleSheet.absoluteFill : [styles.page, { left: pane.x, width: pane.width }]}
+      >
         {anchor === "top-center" ? (
           <View pointerEvents="box-none" style={[styles.topCenterHost, { top: topOffset ?? 96 }]}>
             {cardNode}
@@ -251,6 +257,7 @@ export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, g
 }
 
 const styles = StyleSheet.create({
+  page: { position: "absolute", top: 0, bottom: 0 },
   topCenterHost: { position: "absolute", left: 16, right: 16, alignItems: "center" },
   topRightHost: { position: "absolute", right: 16, alignItems: "flex-end" },
   bottomLeftHost: { position: "absolute", left: 16, alignItems: "flex-start" },

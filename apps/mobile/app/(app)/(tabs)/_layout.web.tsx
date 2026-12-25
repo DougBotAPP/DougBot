@@ -6,6 +6,7 @@ import { WebTabBar } from "@/features/shell/WebTabBar";
 import { recordAction } from "@/lib/breadcrumbs";
 import { haptics, useTheme } from "@/ui";
 import { stageLook } from "@/ui/glass-look";
+import { useForm } from "@/ui/pane";
 import { useSimpleMode } from "@/ui/simple-mode";
 
 /**
@@ -19,7 +20,11 @@ export default function WebTabsLayout() {
   const simple = useSimpleMode();
   const tabs = useTabPlaces();
   const stage = simple ? colors.bg : stageLook(scheme).base;
-  const renderTabBar = useCallback((props: BottomTabBarProps) => <WebTabBar {...props} tabs={tabs} />, [tabs]);
+  const phone = useForm() === "phone";
+  const renderTabBar = useCallback(
+    (props: BottomTabBarProps) => (phone ? <WebTabBar {...props} tabs={tabs} /> : null),
+    [tabs, phone],
+  );
   return (
     <Tabs
       screenOptions={{

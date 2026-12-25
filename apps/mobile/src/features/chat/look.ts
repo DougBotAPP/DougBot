@@ -8,9 +8,10 @@ import {
 } from "@dougbot/client/lib/chat-look";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
-import { type LayoutChangeEvent, StyleSheet, useWindowDimensions } from "react-native";
+import { type LayoutChangeEvent, StyleSheet } from "react-native";
 import { useOrg } from "@/providers/org";
 import { useTheme } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { keepSize, keptSize } from "./kept-sizes";
 import {
@@ -83,7 +84,7 @@ export const useRhythm = () => CHAT_RHYTHM[useRowLook().style];
  * look (its insets and faces).
  */
 export function useLayoutKey(): string {
-  const { width, fontScale } = useWindowDimensions();
+  const { width, fontScale } = usePane();
   const { style, faces, text } = useRowLook();
   const simple = useSimpleMode();
   return `${Math.round(width)}:${fontScale}:${style}:${faces ? 1 : 0}:${text?.fontSize ?? 0}:${simple ? 1 : 0}`;

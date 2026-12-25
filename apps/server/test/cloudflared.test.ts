@@ -68,9 +68,10 @@ setInterval(() => {}, 1000);
   };
   const starts = (): Start[] =>
     existsSync(log)
-      ? readFileSync(log, "utf8")
-          .trim()
+      ? // Whole lines only: the fake may be halfway through writing the last one.
+        readFileSync(log, "utf8")
           .split("\n")
+          .slice(0, -1)
           .map((line) => JSON.parse(line))
       : [];
   const started = async (index: number) => {

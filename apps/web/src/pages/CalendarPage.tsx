@@ -452,7 +452,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
               onOpenKey={onOpenKey}
               details={details}
               onCreate={(r) => {
-                if (posts) setDialog({ draft: { start: fromView(r.start), end: fromView(r.end) }, event: null });
+                if (posts) setDialog({ draft: r, event: null });
               }}
               onMove={move}
               onFocusDay={setFocus}
@@ -553,6 +553,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
       {dialog && (
         <EventDialog
           open
+          viewZone={viewZone}
           draft={dialog.draft}
           event={dialog.event}
           onClose={() => setDialog(null)}

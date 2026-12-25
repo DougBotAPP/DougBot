@@ -678,6 +678,12 @@
     "uploading": "uploaden…",
     "uploadFailed": "is niet geüpload",
     "removeFile": "{{name}} verwijderen",
+    "fileOrder": {
+      "select": "{{name}} selecteren, bijlage {{position}} van {{total}}",
+      "position": "{{position}} van {{total}}",
+      "left": "Naar links verplaatsen",
+      "right": "Naar rechts verplaatsen"
+    },
     "tooManyFiles": "Maximaal {{max}} bestanden per bericht.",
     "reminder": "Herinnering",
     "reactions": "Reacties",
@@ -4081,7 +4087,14 @@
       "jumpLabel": "Ga naar het bericht van {{name}}",
       "threadIn": "thread in #{{channel}}"
     },
-    "dm": "DM met {{name}}"
+    "dm": "DM met {{name}}",
+    "context": {
+      "show": "Context tonen",
+      "hide": "Context verbergen",
+      "empty": "Dit is het enige bericht in het gesprek.",
+      "unavailable": "De context van dit bericht is niet beschikbaar.",
+      "failed": "Kan de context niet laden."
+    }
   },
   "safety": {
     "report": "Melden",
@@ -4508,7 +4521,9 @@
       "nextWeek": "Volgende week",
       "toastHour": "Ik herinner je er over 1 uur aan",
       "toastTomorrow": "Ik herinner je er morgen om 9 uur aan",
-      "toastNextWeek": "Ik herinner je er volgende week aan"
+      "toastNextWeek": "Ik herinner je er volgende week aan",
+      "schedule": "Herinnering instellen",
+      "scheduled": "Herinnering ingesteld voor {{when}}."
     },
     "toast": {
       "done": "Gemarkeerd als afgehandeld",
@@ -6086,7 +6101,11 @@
     "htmlNote": "De pagina draait afgeschermd, zonder toegang tot je account.",
     "htmlFailed": "De pagina opende niet in deze browser. Download hem om hem elders te openen.",
     "htmlError": "De pagina liep tegen een fout aan: {{message}}",
-    "markdownSource": "Markdown-tekst"
+    "markdownSource": "Markdown-tekst",
+    "compareImages": "Vergelijken",
+    "imageVersion": "Versie {{version}}",
+    "compareWith": "Vergelijken met",
+    "selectedVersion": "Geselecteerde versie"
   },
   "outage": {
     "region": "Offline computers",
@@ -11028,6 +11047,11 @@
       "slidePublish": "Veeg om te plaatsen",
       "slideAll": "Veeg om alles goed te keuren",
       "edited": "Door jou bewerkt, nog niet goedgekeurd",
+      "compare": "Wijzigingen vergelijken",
+      "final": "Definitieve tekst bekijken",
+      "original": "Origineel",
+      "yours": "Jouw tekst",
+      "empty": "Leeg",
       "position": "{{n}} van {{total}}",
       "previous": "Vorige",
       "next": "Volgende",
@@ -15176,6 +15200,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Lokale tijd tonen",
+    "hideLocalTime": "Lokale tijd verbergen",
+    "localTime": "Jouw tijd ({{zone}})",
     "sleeps": {
       "title": "Routines stoppen als deze computer slaapt",
       "text": "Een server die altijd aan staat, laat je agents dag en nacht werken.",
@@ -16340,6 +16367,13 @@
       "endDate": "Einddatum",
       "endTime": "Einde",
       "timeInvalid": "Het einde moet na het begin liggen.",
+      "timeGap": "Dit tijdstip bestaat niet op deze datum. Controleer de tijdzone.",
+      "busy": "Je hebt een afspraak tot {{time}}.",
+      "useSlot": "{{start}} tot {{end}} gebruiken",
+      "restore": "Terug naar {{time}}",
+      "free": "Dit tijdvak is vrij in je agenda.",
+      "checking": "Je agenda wordt gecontroleerd…",
+      "checkFailed": "Je agenda kon niet worden gecontroleerd.",
       "repeat": "Herhalen",
       "participants": "Deelnemers",
       "participantsSearch": "Mensen en agents zoeken",
@@ -17571,6 +17605,12 @@
     "selected_other": "{{count}} geselecteerd",
     "clearSelection": "Selectie wissen",
     "copyLinks": "Links kopiëren",
+    "restrictedLinks_one": "{{count}} link met beperkte toegang",
+    "restrictedLinks_other": "{{count}} links met beperkte toegang",
+    "keepAccess": "Bij het kopiëren van de links blijven de huidige rechten behouden.",
+    "reviewAccess": "Toegang controleren",
+    "specificAccess": "Gedeeld met specifieke personen",
+    "linksFailed": "Kopiëren van de links is mislukt. Probeer het opnieuw.",
     "linksCopied_one": "Link gekopieerd.",
     "linksCopied_other": "{{count}} links gekopieerd.",
     "moveToTrash": "Naar prullenbak",
@@ -24300,7 +24340,12 @@
         "done": "Vandaag klaar"
       },
       "none": "{{name}} is nu vrij."
-    }
+    },
+    "groupBy": "Taken groeperen",
+    "byAgent": "Per agent",
+    "byConversation": "Per gesprek",
+    "directWith": "Gesprek met {{name}}",
+    "conversation": "Gesprek"
   },
   "agentPicker": {
     "search": "Agents zoeken",
@@ -24357,8 +24402,7 @@
     "undo": "Ongedaan maken",
     "fileRef": "Bestand {{title}}",
     "fileRefNone": "Bestand zonder toegang",
-    "also": "{{text}}. Ook gedeeld met {{who}}.",
-    "someOnlyHere": "Sommige van deze links gaan alleen open voor wie het bestand al ziet."
+    "also": "{{text}}. Ook gedeeld met {{who}}."
   },
   "linkErrors": {
     "signIn": {

@@ -14,14 +14,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { localDay } from "@dougbot/client/lib/team-agenda";
 import { Fragment, memo, type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  RefreshControl,
-  ScrollView,
-  type ScrollViewInstance,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { RefreshControl, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
@@ -44,6 +37,8 @@ import {
 import { mediaRowAxis } from "@/ui/media-row";
 import { useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
+import { columnsIn } from "@/ui/pane-layout";
 import { mayCreate } from "../new/logic";
 import { Face } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
@@ -82,6 +77,8 @@ const LIVE_CARDS = 8;
 const COLUMN_GAP = 12;
 /** How much of the next column shows at the edge. */
 const PEEK = 41;
+/** The narrowest a stage gets beside the others on a big screen. */
+const COLUMN_MIN = 200;
 /** The list's leading column: the check sits where a row's face would. */
 const CHECK_BOX = 52;
 
@@ -393,7 +390,7 @@ function Board({
   const c = useColors();
   const orgId = useOrgId();
   const barTop = useClearBarTop();
-  const { width } = useWindowDimensions();
+  const { width, form } = usePane();
   const issues = useIssues(orgId, "", project);
   const columns = useIssueColumns(orgId);
   const pull = usePullRefresh(issues.refetch);
@@ -402,7 +399,12 @@ function Board({
   // A tab tapped: where the pager is going, so the columns it passes on the way don't light up.
   const going = useRef<number | null>(null);
   const board = useMemo(() => issueBoard(issues.data ?? [], columns.data ?? []), [issues.data, columns.data]);
-  const columnWidth = width - PEEK - SCREEN_X;
+  // A phone shows one stage and the next one's edge. A big screen shows as many as fit, all of them when they do.
+  const fit = form === "phone" ? 1 : columnsIn(width - SCREEN_X * 2, COLUMN_MIN, COLUMN_GAP);
+  const columnWidth =
+    fit > 1
+      ? Math.floor((width - SCREEN_X * 2 - (fit < board.length ? PEEK : 0) - COLUMN_GAP * (fit - 1)) / fit)
+      : width - PEEK - SCREEN_X;
   const step = columnWidth + COLUMN_GAP;
   const columnAt = (x: number) => Math.max(0, Math.min(board.length - 1, Math.round(x / step)));
   const onPagerScroll = (x: number) => {

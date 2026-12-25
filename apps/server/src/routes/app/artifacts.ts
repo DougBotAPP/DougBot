@@ -835,7 +835,13 @@ export function artifactRoutes(deps: AppDeps) {
         200: json(
           z.object({
             versions: z.array(
-              z.object({ version: z.number(), author: Author, note: z.string().nullable(), createdAt: z.string() }),
+              z.object({
+                version: z.number(),
+                author: Author,
+                note: z.string().nullable(),
+                createdAt: z.string(),
+                file: FileContent.pick({ contentType: true, size: true, width: true, height: true }).optional(),
+              }),
             ),
           }),
         ),

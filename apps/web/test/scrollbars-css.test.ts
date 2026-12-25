@@ -77,9 +77,12 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".wiki-doc .wiki-editor__bar": "strip",
   ".nac-band__path": "strip",
   ".ac-formatbar__row": "strip",
+  ".ac-composer__strip": "strip",
   ".cnv-dock": "strip",
   ".sheet-tabs__strip": "strip",
   ".sheet-tools": "strip",
+  // The Google files open beside the conversation, one tab each (ADR doug-0234).
+  ".gdoc-tabs": "strip",
   ".sl-tools": "strip",
   // A reply's gallery of generated files pages by its arrows and dots (ADR doug-0011).
   ".gen-card__track": "strip",
@@ -124,8 +127,6 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".cp-chips": "strip",
   ".dgc-mininav": "strip",
   ".dgc-roster[data-count=5] .dgc-roster__list": "strip",
-  // The Google Doc panel's open-file tab strip (ADR doug-0233) scrolls sideways with a hidden scrollbar.
-  ".gdoc-tabs": "strip",
   ".ig-strip": "strip",
   // The video studio's tracks, wider than their box once zoomed in (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
   ".vr-tl-scroll": "content",

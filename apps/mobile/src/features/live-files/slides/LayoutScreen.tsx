@@ -13,10 +13,11 @@ import {
 } from "@dougbot/live/slides";
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, StyleSheet, useWindowDimensions, View } from "react-native";
+import { FlatList, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Icon, PressScale, SCREEN_X, Text, usePulse, useTheme, useToast } from "@/ui";
 import { goBack, router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { errorHaptic, PushedHeader } from "../../shared/parts";
 import { liveClosed } from "../logic";
 import { LiveUnavailable } from "../shared/LiveBar";
@@ -62,7 +63,7 @@ const GAP = 16;
 function LayoutBones() {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
-  const { width: screen } = useWindowDimensions();
+  const { width: screen } = usePane();
   const pulse = usePulse();
   const w = (screen - SCREEN_X * 2 - GAP * (COLS - 1)) / COLS;
   return (
@@ -95,7 +96,7 @@ function Layouts({
 }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const { width: screen } = useWindowDimensions();
+  const { width: screen } = usePane();
   const deck = useDeck(room);
   const doc = room.doc;
   const width = (screen - SCREEN_X * 2 - GAP * (COLS - 1)) / COLS;
