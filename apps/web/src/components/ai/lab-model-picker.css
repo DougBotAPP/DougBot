@@ -1,39 +1,104 @@
 /* The lab's model picker (`LabModelPicker.tsx`): a pill in the conversation's header, a two-column card under it. */
 
-/* The pill: the AI's mark, "<AI>/<model>" cut at its room, the effort quieter, a chevron. 32 tall, a 10 corner. */
+/* The pill: at rest a 32×32 icon button (10 corner); on hover, keyboard focus or while the picker is open it expands
+   smoothly inline (`0fr → 1fr`) to reveal "<model> <effort>" and the chevron without opening the dropdown until clicked. */
 .mpl-trigger {
   --mpl-tint: color-mix(in srgb, var(--ink) 6%, transparent);
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  /* Its floor is the mark and the chevron with their padding (12 + 14 + 8 + 8 + 14 + 8): below it the chevron sat on
-     the pill's edge in a narrow header. */
-  min-width: calc(var(--space-3) + 14px + 3 * var(--space-2) + 14px);
+  min-width: var(--control-h-sm);
   max-width: 300px;
   height: var(--control-h-sm);
-  padding: 0 var(--space-2) 0 var(--space-3);
+  padding: 0 var(--space-2);
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--control-r-sm);
   background: var(--mpl-tint);
   color: var(--ink);
   font: inherit;
   font-size: var(--text-sm);
   line-height: 20px;
   white-space: nowrap;
+  transition:
+    background var(--dur-fast) var(--out),
+    box-shadow var(--dur-base) var(--out),
+    transform var(--dur-fast) var(--spring);
 }
 button.mpl-trigger {
   cursor: pointer;
-  transition: background 0.15s;
 }
-button.mpl-trigger:hover,
+.mpl-trigger:hover,
+html:not([data-pointer]) button.mpl-trigger:focus-visible,
 button.mpl-trigger[aria-expanded="true"] {
   background: color-mix(in srgb, var(--ink) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
 }
-.mpl-trigger[data-readonly] {
-  padding-right: var(--space-3);
+button.mpl-trigger:active {
+  transform: scale(0.97);
 }
-.mpl-trigger > :not(.mpl-trigger__text) {
+html:not([data-pointer]) button.mpl-trigger:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mpl-trigger__mark {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-4);
+  height: var(--space-4);
+  transition: transform var(--dur-base) var(--spring);
+}
+.mpl-trigger:hover .mpl-trigger__mark,
+html:not([data-pointer]) button.mpl-trigger:focus-visible .mpl-trigger__mark,
+button.mpl-trigger[aria-expanded="true"] .mpl-trigger__mark {
+  transform: scale(1.08);
+}
+.mpl-trigger__track {
+  display: grid;
+  grid-template-columns: 0fr;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 0;
+  visibility: hidden;
+  transition:
+    grid-template-columns var(--dur-base) var(--out),
+    margin-left var(--dur-base) var(--out),
+    visibility 0s linear var(--dur-base);
+}
+.mpl-trigger:hover .mpl-trigger__track,
+html:not([data-pointer]) button.mpl-trigger:focus-visible .mpl-trigger__track,
+button.mpl-trigger[aria-expanded="true"] .mpl-trigger__track {
+  grid-template-columns: 1fr;
+  margin-left: var(--space-2);
+  visibility: visible;
+  transition:
+    grid-template-columns var(--dur-msg) var(--out),
+    margin-left var(--dur-msg) var(--out),
+    visibility 0s linear 0s;
+}
+.mpl-trigger__reveal {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateX(6px);
+  transition:
+    opacity var(--dur-fast) var(--out),
+    transform var(--dur-fast) var(--out);
+}
+.mpl-trigger:hover .mpl-trigger__reveal,
+html:not([data-pointer]) button.mpl-trigger:focus-visible .mpl-trigger__reveal,
+button.mpl-trigger[aria-expanded="true"] .mpl-trigger__reveal {
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    opacity var(--dur-base) var(--out) 40ms,
+    transform var(--dur-msg) var(--out) 20ms;
+}
+.mpl-trigger[data-readonly] .mpl-trigger__reveal {
+  padding-right: var(--space-1);
 }
 /* The model reads quieter and its effort in full ink, "Opus 5.5 Alto" (the owner's reference). */
 .mpl-trigger__text {
@@ -43,12 +108,33 @@ button.mpl-trigger[aria-expanded="true"] {
   color: var(--muted);
 }
 .mpl-trigger__effort {
+  flex: none;
   margin-left: calc(var(--space-1) - var(--space-2));
   color: var(--ink);
   font-weight: 600;
 }
 .mpl-trigger__chevron {
+  flex: none;
   color: var(--muted);
+  transition:
+    transform var(--dur-base) var(--spring),
+    color var(--dur-fast) var(--out);
+}
+button.mpl-trigger[aria-expanded="true"] .mpl-trigger__chevron {
+  color: var(--ink);
+  transform: rotate(180deg);
+}
+/* On touch-only devices, a read-only pill has no hover or click to reveal its name, so it stays open. */
+@media (hover: none) {
+  .mpl-trigger[data-readonly] .mpl-trigger__track {
+    grid-template-columns: 1fr;
+    margin-left: var(--space-2);
+    visibility: visible;
+  }
+  .mpl-trigger[data-readonly] .mpl-trigger__reveal {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* The card, a wide dropdown (the owner's layout, 9 December 2026): the AIs, the account and its use in a column on a
@@ -334,6 +420,26 @@ html:not([data-pointer]) .mpl__model:focus-visible {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .mpl-trigger,
+  .mpl-trigger__mark,
+  .mpl-trigger__track,
+  .mpl-trigger__reveal,
+  .mpl-trigger__chevron,
+  .mpl-trigger:hover .mpl-trigger__track,
+  html:not([data-pointer]) button.mpl-trigger:focus-visible .mpl-trigger__track,
+  button.mpl-trigger[aria-expanded="true"] .mpl-trigger__track,
+  .mpl-trigger:hover .mpl-trigger__reveal,
+  html:not([data-pointer]) button.mpl-trigger:focus-visible .mpl-trigger__reveal,
+  button.mpl-trigger[aria-expanded="true"] .mpl-trigger__reveal {
+    transition: none;
+  }
+  .mpl-trigger:hover .mpl-trigger__mark,
+  html:not([data-pointer]) button.mpl-trigger:focus-visible .mpl-trigger__mark,
+  button.mpl-trigger[aria-expanded="true"] .mpl-trigger__mark,
+  button.mpl-trigger:active,
+  .mpl-trigger__reveal {
+    transform: none;
+  }
   .mpl__effort {
     animation: none;
   }
