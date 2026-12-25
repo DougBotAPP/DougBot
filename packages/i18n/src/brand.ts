@@ -125,11 +125,10 @@ const HELD = "\u0001";
  * build's (`DougBot Padaria`) from being taken for one more. A string branded by the language files when they load
  * and again for the tab's title is what needs it.
  */
-export function brandText(text: string): string {
-  const name = brandName();
-  const upstream = (text: string) => {
-    if (!text.includes("agentes")) return text;
-    let out = text.includes(UPSTREAM_NAME) ? renamed(text, UPSTREAM_WORD, name) : text;
+function brandTextWith(text: string, name: string): string {
+  const upstream = (t: string) => {
+    if (!t.includes("agentes")) return t;
+    let out = t.includes(UPSTREAM_NAME) ? renamed(t, UPSTREAM_WORD, name) : t;
     if (out.includes(UPSTREAM_HYPHEN_NAME)) out = renamed(out, UPSTREAM_HYPHEN, name);
     return out;
   };
@@ -140,13 +139,17 @@ export function brandText(text: string): string {
   const vendor = heldOut(text);
   const markers = vendor.held.includes(HELD) || text.includes(KEPT) || name.includes(KEPT);
   const brand = markers
-    ? (text: string) => upstream(renamed(text, BRAND_WORD, name))
-    : (text: string) => {
-        const parts = text.split(name);
+    ? (t: string) => upstream(renamed(t, BRAND_WORD, name))
+    : (t: string) => {
+        const parts = t.split(name);
         const branded = upstream(renamed(parts.join(KEPT), BRAND_WORD, name));
         return parts.length > 1 ? branded.split(KEPT).join(name) : branded;
       };
   return vendor.restore(brand(vendor.held));
+}
+
+export function brandText(text: string): string {
+  return brandTextWith(text, brandName());
 }
 
 /** `text` with each vendor phrase swapped for `HELD` and its position, to put back after the rename. */
@@ -169,10 +172,10 @@ function heldOut(text: string): { held: string; restore: (text: string) => strin
  * as the same object, so a tree that never names the product is returned untouched. Functions and other values stay.
  * A key in `KEPT_KEYS` names the vendor, not the product, and its string stays as written.
  */
-export function brandTree<T>(tree: T, path: readonly string[] = []): T {
+function brandTreeWith<T>(tree: T, path: readonly string[], name: string): T {
   const stack = [...path];
   const walk = (node: unknown): unknown => {
-    if (typeof node === "string") return keptKey(stack) ? node : brandText(node);
+    if (typeof node === "string") return keptKey(stack) ? node : brandTextWith(node, name);
     if (Array.isArray(node)) {
       let out: unknown[] | null = null;
       for (let i = 0; i < node.length; i++) {
@@ -217,4 +220,17 @@ export function brandTree<T>(tree: T, path: readonly string[] = []): T {
     return node;
   };
   return walk(tree) as T;
+}
+
+export function brandTree<T>(tree: T, path: readonly string[] = []): T {
+  return brandTreeWith(tree, path, brandName());
+}
+
+/**
+ * Brands a tree with the build's own `BRAND_NAME`, ignoring any active client product name override.
+ * Shared module catalogs (`STRINGS`, `resources`) use this so lazy-loading a locale produces the exact
+ * same result as eager module-load branding regardless of when `setClientProductName` is called.
+ */
+export function brandDefaultTree<T>(tree: T): T {
+  return brandTreeWith(tree, [], BRAND_NAME);
 }
