@@ -7,7 +7,7 @@ const src = (f: string) => readFileSync(new URL(`../../src/${f}`, import.meta.ur
 
 test("the phone hears the team and the channels change, whatever screen is open", () => {
   const events = src("features/shared/userEvents.ts");
-  expect(events).toContain("applyWorkspaceEvent(qc, orgId, event)");
+  expect(events).toContain("applyWorkspaceEvent(qc, orgId, event, api)");
   const qc = new QueryClient();
   const lists = [keys.agents("o1"), keys.channels("o1"), keys.dms("o1"), keys.roster("o1", "c1")];
   for (const key of lists) qc.setQueryData(key, []);

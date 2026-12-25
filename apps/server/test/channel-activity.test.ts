@@ -131,3 +131,35 @@ test("an agent's row read by id is the team list's row", async () => {
   // Nothing valid asked for: every agent, as before.
   expect(await read("?agentIds=nope")).toEqual(whole);
 });
+
+test("DM channel.activity omits the channel delta (DMs refresh their own list)", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner3@example.com");
+  const { orgId } = await seedOrg(owner);
+  const bia = await joinByInvitation(t, owner, orgId, "bia@example.com");
+  const api = (p: string) => `/api/app/organizations/${orgId}${p}`;
+  const biaMe = (await (await bia("/api/app/me")).json()) as { user: { id: string } };
+  const dm = (await (await owner(api("/dms"), { json: { userId: biaMe.user.id } })).json()) as {
+    channelId: string;
+  };
+  expect(dm.channelId).toBeTruthy();
+  const b = socket(`ws://127.0.0.1:${server.port}/api/ws?orgId=${orgId}`, bia.cookie());
+  await b.ready;
+  await owner(api(`/channels/${dm.channelId}/messages`), { json: { body: "private hello" } });
+  await until(() =>
+    b.frames.some((f) => {
+      const e = f.event as { type?: string; channelId?: string } | undefined;
+      return e?.type === "channel.activity" && e.channelId === dm.channelId;
+    }),
+  );
+  const dmEv = b.frames
+    .map(
+      (f) =>
+        f.event as
+          | { type?: string; channelId?: string; threadId?: string | null; dm?: boolean; message?: unknown }
+          | undefined,
+    )
+    .find((e) => e?.type === "channel.activity" && e.channelId === dm.channelId);
+  expect(dmEv).toEqual({ type: "channel.activity", channelId: dm.channelId, threadId: null, dm: true });
+  b.ws.close();
+});

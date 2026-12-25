@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { readBoot } from "../src/api/boot-queries";
 import { keys } from "../src/api/keys";
 import { applyUnreadEvent, openConversation, UNREAD_REFRESH_MS, UNREAD_SPREAD_MS } from "../src/api/queries";
 import type { AgentStatus, Channel, ChannelActivityDelta } from "../src/api/types";
-import { withAgentRows } from "../src/lib/agent-status-rows";
+import { MAX_AGENT_STATUS_IDS, withAgentRows } from "../src/lib/agent-status-rows";
 import {
   activityDeltaOf,
   CHANNELS_PATCHED_FOR_MS,
@@ -72,9 +73,19 @@ describe("channelsWithActivity: the list a read would answer", () => {
     expect(edited[0]).toMatchObject({ unreadCount: 1, lastMessage: { preview: "new words" } });
   });
 
-  test("read past it already (another device): its preview, no unread", () => {
+  test("read past it already (another device): its preview, no unread; backdated UUIDv7 posted after read still counts", () => {
     const read = [channel("c1", { lastReadAt: at(20) })];
-    expect((channelsWithActivity(read, "c1", delta("m1", 10)) as Channel[])[0]).toMatchObject({ unreadCount: 0 });
+    const uuid7At = (s: number) => {
+      const hex = Date.parse(at(s)).toString(16).padStart(12, "0");
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7000-8000-000000000001`;
+    };
+    expect((channelsWithActivity(read, "c1", delta(uuid7At(10), 10)) as Channel[])[0]).toMatchObject({
+      unreadCount: 0,
+    });
+    // Placed before `lastReadAt`, but inserted (UUIDv7) after it (`PLACE_KEPT_MS`): matches `landedAfterSql`.
+    expect((channelsWithActivity(read, "c1", delta(uuid7At(25), 10)) as Channel[])[0]).toMatchObject({
+      unreadCount: 1,
+    });
   });
 
   test("at most the server's cap", () => {
@@ -217,6 +228,31 @@ describe("applyUnreadEvent with the change in the event", () => {
     applyUnreadEvent(qc, ORG, ev("c1", delta("m5", 50)));
     expect(held()[0]).toMatchObject({ unreadCount: 5, lastMessage: { id: "m5" } });
   });
+
+  test("an event during an in-flight boot never blocks seedBoot from writing the boot channels", async () => {
+    let finishBoot!: (value: unknown) => void;
+    const bootApi = {
+      orgs: {
+        boot: () =>
+          new Promise((resolve) => {
+            finishBoot = resolve;
+          }),
+      },
+    } as never;
+    const booting = readBoot(qc, bootApi, ORG, { force: true });
+    // Event lands while GET /boot is still in flight: must not call setQueryData (which would bump dataUpdateCount).
+    applyUnreadEvent(qc, ORG, ev("c1", delta("m1", 10)));
+    finishBoot({
+      parts: {
+        channels: {
+          status: 200,
+          body: { channels: [channel("c1", { unreadCount: 7, lastMessage: last("m7", 70) })] },
+        },
+      },
+    });
+    await booting;
+    expect(held()[0]).toMatchObject({ unreadCount: 7, lastMessage: { id: "m7" } });
+  });
 });
 
 describe("agent.status reads only the agents it names", () => {
@@ -276,6 +312,119 @@ describe("agent.status reads only the agents it names", () => {
       jest.advanceTimersByTime(1000);
       for (let i = 0; i < 5; i++) await Promise.resolve();
       expect(wholeReads).toBe(1);
+    } finally {
+      off();
+      jest.runAllTimers();
+      jest.useRealTimers();
+      qc.clear();
+    }
+  });
+
+  test("out-of-order slow network answers never overwrite a newer answer or a whole-list read", async () => {
+    jest.useFakeTimers();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const pending: Array<{ ids: string[]; resolve: (rows: AgentStatus[]) => void }> = [];
+    let wholeReads = 0;
+    const api = {
+      agents: {
+        statuses: (_org: string, ids?: readonly string[]) =>
+          new Promise<AgentStatus[]>((resolve) => {
+            pending.push({ ids: [...(ids ?? [])], resolve });
+          }),
+      },
+    } as never;
+    qc.setQueryData(keys.agentStatus(ORG), [row("a1", "online"), row("a2", "online")]);
+    const initialUpdatedAt = qc.getQueryState(keys.agentStatus(ORG))?.dataUpdatedAt;
+    const off = new QueryObserver(qc, {
+      queryKey: keys.agentStatus(ORG),
+      queryFn: async () => {
+        wholeReads++;
+        return [row("a1", "away"), row("a2", "away")];
+      },
+      staleTime: Number.POSITIVE_INFINITY,
+    }).subscribe(() => {});
+    const flush = async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    };
+    try {
+      // Request 1 for a1 leaves immediately, stalls on a slow network.
+      applyWorkspaceEvent(qc, ORG, { type: "agent.status", agentId: "a1" } as never, api);
+      expect(pending).toHaveLength(1);
+      // Past the 500ms pacer gap, a newer event for a1 leaves (Request 2) and finishes first.
+      jest.advanceTimersByTime(600);
+      applyWorkspaceEvent(qc, ORG, { type: "agent.status", agentId: "a1" } as never, api);
+      expect(pending).toHaveLength(2);
+      pending[1]?.resolve([row("a1", "online")]);
+      await flush();
+      // Now Request 1 arrives late with stale "busy": must be discarded.
+      pending[0]?.resolve([row("a1", "busy")]);
+      await flush();
+      expect(qc.getQueryData<AgentStatus[]>(keys.agentStatus(ORG))?.find((s) => s.agentId === "a1")?.presence).toBe(
+        "online",
+      );
+      // Partial patches keep the list's last whole-read timestamp intact.
+      expect(qc.getQueryState(keys.agentStatus(ORG))?.dataUpdatedAt).toBe(initialUpdatedAt);
+
+      // Disjoint parallel requests (a1 slow, a2 fast): both apply cleanly.
+      jest.advanceTimersByTime(600);
+      applyWorkspaceEvent(qc, ORG, { type: "agent.status", agentId: "a1" } as never, api);
+      jest.advanceTimersByTime(600);
+      applyWorkspaceEvent(qc, ORG, { type: "agent.status", agentId: "a2" } as never, api);
+      pending[3]?.resolve([row("a2", "busy")]);
+      await flush();
+      pending[2]?.resolve([row("a1", "busy")]);
+      await flush();
+      expect(qc.getQueryData<AgentStatus[]>(keys.agentStatus(ORG))?.map((s) => s.presence)).toEqual(["busy", "busy"]);
+
+      // A whole-list refetch lands while a partial read is in flight: the stale partial answer is discarded.
+      jest.advanceTimersByTime(600);
+      applyWorkspaceEvent(qc, ORG, { type: "agent.status", agentId: "a1" } as never, api);
+      await qc.refetchQueries({ queryKey: keys.agentStatus(ORG) });
+      expect(wholeReads).toBe(1);
+      pending[4]?.resolve([row("a1", "busy")]);
+      await flush();
+      expect(qc.getQueryData<AgentStatus[]>(keys.agentStatus(ORG))?.map((s) => s.presence)).toEqual(["away", "away"]);
+    } finally {
+      off();
+      jest.runAllTimers();
+      jest.useRealTimers();
+      qc.clear();
+    }
+  });
+
+  test("more than MAX_AGENT_STATUS_IDS agents in one burst reads the whole list instead of dropping agents", async () => {
+    jest.useFakeTimers();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const all = Array.from({ length: MAX_AGENT_STATUS_IDS + 5 }, (_, i) => row(`a${i}`, "online"));
+    let wholeReads = 0;
+    const partialCalls: number[] = [];
+    const api = {
+      agents: {
+        statuses: async (_org: string, ids?: readonly string[]) => {
+          partialCalls.push(ids?.length ?? 0);
+          return [];
+        },
+      },
+    } as never;
+    qc.setQueryData(keys.agentStatus(ORG), all);
+    const off = new QueryObserver(qc, {
+      queryKey: keys.agentStatus(ORG),
+      queryFn: async () => {
+        wholeReads++;
+        return all;
+      },
+      staleTime: Number.POSITIVE_INFINITY,
+    }).subscribe(() => {});
+    try {
+      // First event fires immediately (1 id); next MAX_AGENT_STATUS_IDS + 1 queue inside the 500ms burst window.
+      applyWorkspaceEvent(qc, ORG, { type: "agent.status", agentId: "a0" } as never, api);
+      for (let i = 1; i <= MAX_AGENT_STATUS_IDS + 1; i++)
+        applyWorkspaceEvent(qc, ORG, { type: "agent.status", agentId: `a${i}` } as never, api);
+      jest.advanceTimersByTime(1000);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(partialCalls).toEqual([1]);
+      expect(wholeReads).toBe(1);
+      expect(qc.getQueryData<AgentStatus[]>(keys.agentStatus(ORG))).toHaveLength(all.length);
     } finally {
       off();
       jest.runAllTimers();

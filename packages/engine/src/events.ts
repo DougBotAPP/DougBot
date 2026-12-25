@@ -898,16 +898,22 @@ export async function publishMessageCreated(
   });
   if (options.activity === false) return;
   try {
-    await pubsub.publish(chatActivityTopic, {
-      type: "channel.activity",
+    const base = {
+      type: "channel.activity" as const,
       ...(options.orgId ? { orgId: options.orgId } : {}),
       channelId: message.channelId,
       threadId: message.threadId,
       authorUserId,
       mentionedUserIds: message.mentionedUserIds,
-      // What it changes in the members' lists, written into them as it comes (docs/adr/doug-0238-channel-activity-delta.md).
-      message: activityDelta(message),
-    });
+    };
+    // What it changes in the members' lists, written into them as it comes (docs/adr/doug-0238-channel-activity-delta.md).
+    // Kept under `INLINE_LIMIT` so many @mentions never push Postgres NOTIFY past its 8 KB cap.
+    const delta = activityDelta(message);
+    const withDelta = { ...base, message: delta };
+    await pubsub.publish(
+      chatActivityTopic,
+      delta && Buffer.byteLength(JSON.stringify(withDelta)) <= INLINE_LIMIT ? withDelta : { ...base, message: null },
+    );
   } catch {
     // Best effort: the lists catch up when they're read again.
   }

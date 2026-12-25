@@ -1,5 +1,8 @@
 import type { AgentStatus } from "../api/types";
 
+/** The most agent ids `GET …/agent-status?agentIds=` answers at once (mirrored on the server). */
+export const MAX_AGENT_STATUS_IDS = 50;
+
 /**
  * The team's statuses with the rows read for `asked` written in (docs/adr/doug-0238-channel-activity-delta.md): an
  * asked agent with no row left the team. An answer with rows nobody asked for is a whole list (an older server, which

@@ -49,11 +49,18 @@ export async function outOfOffice(
   const now = options.now ?? new Date();
   const ms = now.getTime();
   const computer = list.filter((a) => isComputerBrain(brainOf(a.brain)) && a.machineId);
+  const apiAgents = list.filter((a) => !isComputerBrain(brainOf(a.brain)));
+  const needOrgBudget = apiAgents.some((a) => a.monthlyBudgetNanoUsd === null);
   const [accounts, machines, spent, orgBudget] = await Promise.all([
     accountUsages(db, orgId, computer),
     machineUsages(db, orgId, computer),
-    spentThisMonth(db, orgId, now),
-    orgDefaultAgentBudget(db, orgId),
+    spentThisMonth(
+      db,
+      orgId,
+      now,
+      apiAgents.map((a) => a.id),
+    ),
+    needOrgBudget ? orgDefaultAgentBudget(db, orgId) : Promise.resolve(0),
   ]);
   const budgetSpent = (a: OutOfOfficeAgent) => {
     const budget = a.monthlyBudgetNanoUsd ?? orgBudget;
@@ -183,14 +190,21 @@ async function machineUsages(db: Database, orgId: string, list: OutOfOfficeAgent
   return out;
 }
 
-/** This UTC month's spend of every agent in the organization (nano-USD), as the gateway counts it. */
-async function spentThisMonth(db: Database, orgId: string, now: Date) {
+/** This UTC month's spend of the asked API agents (nano-USD), as the gateway counts it. */
+async function spentThisMonth(db: Database, orgId: string, now: Date, agentIds: readonly string[]) {
+  if (agentIds.length === 0) return new Map<string, number>();
   const { agentBudgetPeriods } = schema;
   const period = monthStartUtc(now).toISOString().slice(0, 10);
   const rows = await db
     .select({ agentId: agentBudgetPeriods.agentId, spent: agentBudgetPeriods.spentNanoUsd })
     .from(agentBudgetPeriods)
-    .where(and(eq(agentBudgetPeriods.orgId, orgId), eq(agentBudgetPeriods.periodStart, period)));
+    .where(
+      and(
+        eq(agentBudgetPeriods.orgId, orgId),
+        eq(agentBudgetPeriods.periodStart, period),
+        inArray(agentBudgetPeriods.agentId, [...agentIds]),
+      ),
+    );
   return new Map(rows.map((r) => [r.agentId, Number(r.spent)]));
 }
 

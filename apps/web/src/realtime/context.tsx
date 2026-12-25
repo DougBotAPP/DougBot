@@ -549,9 +549,11 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
   // Questions agents asked that are still out, as the server lists them with the active runs.
   useEffect(() => consultSeeds.subscribe(streams.reconcileConsults), [streams]);
   const [connection, setConnection] = useState<RealtimeConnection | null>(null);
-  // Latest `t` without reconnecting when the language changes.
+  // Latest `t` and `api` without reconnecting when they change.
   const tRef = useRef(t);
   tRef.current = t;
+  const apiRef = useRef(api);
+  apiRef.current = api;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: one socket per org; toast and language are read live
   useEffect(() => {
@@ -684,7 +686,7 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
       applyMachineEvent(qc, orgId, event);
       // The workspace's own computer on its way, its standing (the hold banner, the suspended screen), the groups of
       // agents (the sidebar's sections), and the lists anyone may have open (Drive, Wiki, calendar, routines, memory).
-      applyWorkspaceEvent(qc, orgId, event, api);
+      applyWorkspaceEvent(qc, orgId, event, apiRef.current);
       // Boards and widgets (ADR 0135): only ids come; the boards on screen refetch.
       applyDashboardEvent(qc, orgId, event);
       // A recording that won't become a message: its bubble goes, and the person hears why (ADR 0100).

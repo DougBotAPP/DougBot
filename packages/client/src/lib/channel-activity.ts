@@ -1,4 +1,5 @@
 import type { Channel, ChannelActivityDelta, ChannelLastMessage } from "../api/types";
+import { landedAfter } from "./timeline";
 
 /** The server counts at most this many unread per channel (`MAX_CHANNEL_UNREAD`; the apps show "99+"). */
 export const MAX_CHANNEL_UNREAD = 100;
@@ -62,7 +63,7 @@ export function channelsWithActivity(
     if (Number.isNaN(hadAt) || hadAt > at || (hadAt === at && had.id > delta.id)) return null;
   }
   const readAt = channel.lastReadAt ? Date.parse(channel.lastReadAt) : Number.NaN;
-  const unread = delta.unread && !(at <= readAt);
+  const unread = delta.unread && (Number.isNaN(readAt) || landedAfter({ id: delta.id, createdAt: delta.at }, readAt));
   const next: Channel = {
     ...channel,
     lastMessage: last,

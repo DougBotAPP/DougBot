@@ -498,15 +498,26 @@ export function createRealtime(deps: RealtimeDeps) {
         if (!orgId) return;
         const orgBrowsers = browsersByOrg.get(orgId);
         if (!orgBrowsers || orgBrowsers.size === 0) return;
+        let hasRecipient = false;
+        for (const ws of orgBrowsers) {
+          if (ws.readyState === 1 && ws.data.user.id !== authorUserId && userIds.has(ws.data.user.id)) {
+            hasRecipient = true;
+            break;
+          }
+        }
+        if (!hasRecipient) return;
         const event = { type: "channel.activity", channelId, threadId: thread, dm };
         // The change itself (docs/adr/doug-0238-channel-activity-delta.md): two frames, for whom it mentions and for
         // the rest, each written once for all their sockets. Its author's name is looked up once, not per member.
-        const name = delta?.last ? await activityAuthorName(deps.db, delta.last).catch(() => undefined) : null;
-        const plain = delta && name !== undefined ? { ...event, message: activityFor(delta, name, false) } : event;
-        const named = delta && name !== undefined ? { ...event, message: activityFor(delta, name, true) } : event;
+        // DMs refresh their own list and don't use the channel delta, so skip the lookup for them.
+        const name = !dm && delta?.last ? await activityAuthorName(deps.db, delta.last).catch(() => undefined) : null;
+        const withDelta = !dm && delta && name !== undefined;
+        const plain = withDelta ? { ...event, message: activityFor(delta, name, false) } : event;
+        const named = withDelta ? { ...event, message: activityFor(delta, name, true) } : event;
+        const mentionedSet = mentioned.length > 0 ? new Set(mentioned) : null;
         for (const ws of orgBrowsers)
           if (ws.readyState === 1 && ws.data.user.id !== authorUserId && userIds.has(ws.data.user.id))
-            sendEvent(ws, mentioned.includes(ws.data.user.id) ? named : plain, { scope: "user" });
+            sendEvent(ws, mentionedSet?.has(ws.data.user.id) ? named : plain, { scope: "user" });
       })
       .catch(() => {});
   });

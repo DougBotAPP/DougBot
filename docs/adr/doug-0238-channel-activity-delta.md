@@ -24,13 +24,14 @@ workspace read every agent's status again: one run of one agent, two events, was
    100, the server's cap), none when it was read past already, only the preview when the same message is said again.
 3. **Anything it can't tell has the list read, as before**: no `message` (an older server, a thread's reply, which
    counts only for its followers, a routine's call, which counts with no preview, a preview too big for NOTIFY), a
-   channel it doesn't list or isn't in, a list with a newer message, a read of the list on its way, the channel open on
+   channel it doesn't list or isn't in, a list with a newer message, a read or boot of the list on its way, the channel open on
    a screen there (its own reads decide what is unread), and a list last read over 5 minutes ago
    (`CHANNELS_PATCHED_FOR_MS`), so what no event says (a deletion, an edit, an event lost with the socket still up)
    is right again by then. A reconnect reads everything, as before.
 4. **`agent.status` reads only the agents it names**: `GET …/agent-status?agentIds=` answers their rows, which the app
    writes into the team's list, once per burst with every agent that moved. The whole list reads when none is held, a
-   read of it is on its way, or the row's read fails; an older server answers the whole list, which replaces it.
+   read or boot of it is on its way, more than 50 agents moved in one burst, or the row's read fails; out-of-order
+   answers never overwrite a newer answer or a whole read; an older server answers the whole list, which replaces it.
 5. Fields are only added: older apps ignore `message` and read their lists; the 30-second poll of the statuses stays.
 
 ## Consequences

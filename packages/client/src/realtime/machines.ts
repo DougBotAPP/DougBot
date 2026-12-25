@@ -1,4 +1,5 @@
 import type { InvalidateQueryFilters, QueryClient } from "@tanstack/react-query";
+import { isBooting } from "../api/boot-queries";
 import type { ApiClient } from "../api/client";
 import { invalidate, keys } from "../api/keys";
 import type {
@@ -18,7 +19,7 @@ import type {
 } from "../api/types";
 import { applyCrmEvent } from "../crm/queries";
 import { applyKanbanEvent } from "../kanban/queries";
-import { withAgentRows } from "../lib/agent-status-rows";
+import { MAX_AGENT_STATUS_IDS, withAgentRows } from "../lib/agent-status-rows";
 import { pacer } from "../lib/pace";
 import { isWorkspaceMode } from "../lib/workspace-mode";
 import { applyLocalAppsEvent } from "../local-apps/queries";
@@ -300,11 +301,33 @@ function readList(qc: QueryClient, list: string, filters: InvalidateQueryFilters
 /** The agents whose status moved since their rows were last read, per query client and workspace. */
 const statusMoved = new WeakMap<QueryClient, Map<string, Set<string>>>();
 
+interface StatusPatchTracker {
+  seq: number;
+  latest: Map<string, number>;
+  patchWrites: number;
+}
+const statusTrackers = new WeakMap<QueryClient, Map<string, StatusPatchTracker>>();
+const statusTrackerOf = (qc: QueryClient, orgId: string): StatusPatchTracker => {
+  let byOrg = statusTrackers.get(qc);
+  if (!byOrg) {
+    byOrg = new Map();
+    statusTrackers.set(qc, byOrg);
+  }
+  let tracker = byOrg.get(orgId);
+  if (!tracker) {
+    tracker = { seq: 0, latest: new Map(), patchWrites: 0 };
+    byOrg.set(orgId, tracker);
+  }
+  return tracker;
+};
+
 /**
  * An agent's status moved (`agent.status`): its row alone is read and written into the team's list
  * (docs/adr/doug-0238-channel-activity-delta.md), once per burst with every agent that moved in it. One run was two
  * reads of every agent's row by every app in the workspace. The whole list reads as before when none is held yet, a
- * read of it is on its way (it may predate the change), or the row's read fails.
+ * read or boot of it is on its way (it may predate the change), more than `MAX_AGENT_STATUS_IDS` agents moved in one
+ * burst, or the row's read fails. Out-of-order answers from a slow network never overwrite a newer answer or a whole
+ * read that landed meanwhile.
  */
 function readAgentStatuses(qc: QueryClient, api: ApiClient, orgId: string, agentId: string) {
   const moved = statusMoved.get(qc) ?? new Map<string, Set<string>>();
@@ -321,15 +344,66 @@ function readAgentStatuses(qc: QueryClient, api: ApiClient, orgId: string, agent
     const key = keys.agentStatus(orgId);
     const whole = () => void qc.invalidateQueries({ queryKey: key });
     const state = qc.getQueryState<AgentStatus[]>(key);
-    if (!state?.data || state.fetchStatus !== "idle" || state.isInvalidated) return whole();
+    if (
+      !state?.data ||
+      state.fetchStatus !== "idle" ||
+      state.isInvalidated ||
+      isBooting(orgId) ||
+      asked.size > MAX_AGENT_STATUS_IDS
+    ) {
+      return whole();
+    }
     // Read only where something shows it, as the invalidation it replaces would: a list off screen waits.
     if (!qc.getQueryCache().find({ queryKey: key, exact: true })?.isActive()) return whole();
-    api.agents.statuses(orgId, [...asked]).then((rows) => {
-      const now = qc.getQueryState<AgentStatus[]>(key);
-      // A read of the whole list started meanwhile answers for these rows too.
-      if (!now?.data || now.fetchStatus !== "idle") return;
-      qc.setQueryData<AgentStatus[]>(key, withAgentRows(now.data, asked, rows));
-    }, whole);
+    const tracker = statusTrackerOf(qc, orgId);
+    const mySeq = ++tracker.seq;
+    for (const id of asked) tracker.latest.set(id, mySeq);
+    const startWholeWrites = state.dataUpdateCount - tracker.patchWrites;
+    const clearLatest = () => {
+      for (const id of asked) if (tracker.latest.get(id) === mySeq) tracker.latest.delete(id);
+    };
+    api.agents.statuses(orgId, [...asked]).then(
+      (rows) => {
+        const now = qc.getQueryState<AgentStatus[]>(key);
+        // A read of the whole list (or boot) started or landed meanwhile answers for these rows too.
+        if (
+          !now?.data ||
+          now.fetchStatus !== "idle" ||
+          now.isInvalidated ||
+          isBooting(orgId) ||
+          now.dataUpdateCount - tracker.patchWrites !== startWholeWrites
+        ) {
+          clearLatest();
+          return;
+        }
+        const isWholeAnswer = rows.some((r) => !asked.has(r.agentId));
+        if (isWholeAnswer) {
+          clearLatest();
+          // An older server answered every agent: skip it if a newer status request left meanwhile.
+          if (mySeq !== tracker.seq) return;
+          tracker.patchWrites++;
+          qc.setQueryData<AgentStatus[]>(key, rows.slice(), { updatedAt: now.dataUpdatedAt });
+          return;
+        }
+        const freshAsked = new Set<string>();
+        for (const id of asked) {
+          if (tracker.latest.get(id) === mySeq) {
+            freshAsked.add(id);
+            tracker.latest.delete(id);
+          }
+        }
+        if (freshAsked.size === 0) return;
+        const freshRows = rows.filter((r) => freshAsked.has(r.agentId));
+        tracker.patchWrites++;
+        qc.setQueryData<AgentStatus[]>(key, withAgentRows(now.data, freshAsked, freshRows), {
+          updatedAt: now.dataUpdatedAt,
+        });
+      },
+      () => {
+        clearLatest();
+        whole();
+      },
+    );
   });
 }
 

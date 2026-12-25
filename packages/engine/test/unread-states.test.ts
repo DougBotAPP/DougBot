@@ -297,4 +297,23 @@ describe("live", () => {
       },
     ]);
   });
+
+  test("many mentions keep channel.activity under Postgres NOTIFY limit by dropping the delta", async () => {
+    f = await setup();
+    const events: RealtimeEvent[] = [];
+    f.pubsub.subscribe(chatActivityTopic, (e) => events.push(e));
+    const m = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "a".repeat(140),
+    });
+    const manyMentions = Array.from(
+      { length: 160 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    );
+    await publishMessageCreated(f.pubsub, { ...messageView(m), mentionedUserIds: manyMentions });
+    expect(events).toHaveLength(1);
+    expect((events[0] as { message?: unknown }).message).toBeNull();
+  });
 });

@@ -77,6 +77,7 @@ import {
   BOOT_SEEDS,
   channelsQuery,
   instanceQuery,
+  isBooting,
   legalFactsQuery,
   meQuery,
   onQueryEvent,
@@ -5825,10 +5826,13 @@ export function addDm(qc: QueryClient, orgId: string, dm: DirectMessage) {
 
 /** A conversation shows nothing unread in the cached lists (read here or on another device). */
 function clearUnread(qc: QueryClient, orgId: string, channelId: string) {
-  const channels = qc.getQueryData<Channel[]>(keys.channels(orgId));
-  if (channels?.some((c) => c.id === channelId && ((c.unreadCount ?? 0) > 0 || (c.mentionCount ?? 0) > 0))) {
-    qc.setQueryData<Channel[]>(keys.channels(orgId), (list) =>
-      list?.map((c) => (c.id === channelId ? { ...c, unreadCount: 0, mentionCount: 0 } : c)),
+  const chKey = keys.channels(orgId);
+  const chState = qc.getQueryState<Channel[]>(chKey);
+  if (chState?.data?.some((c) => c.id === channelId && ((c.unreadCount ?? 0) > 0 || (c.mentionCount ?? 0) > 0))) {
+    qc.setQueryData<Channel[]>(
+      chKey,
+      (list) => list?.map((c) => (c.id === channelId ? { ...c, unreadCount: 0, mentionCount: 0 } : c)),
+      chState.dataUpdatedAt ? { updatedAt: chState.dataUpdatedAt } : undefined,
     );
   }
   const dms = qc.getQueryData<DirectMessage[]>(keys.dms(orgId));
@@ -5847,8 +5851,12 @@ export function useMuteChannel(orgId: string) {
 }
 
 function setMuted(qc: QueryClient, orgId: string, channelId: string, muted: boolean) {
-  qc.setQueryData<Channel[]>(keys.channels(orgId), (list) =>
-    list?.map((c) => (c.id === channelId ? { ...c, muted } : c)),
+  const chKey = keys.channels(orgId);
+  const chState = qc.getQueryState<Channel[]>(chKey);
+  qc.setQueryData<Channel[]>(
+    chKey,
+    (list) => list?.map((c) => (c.id === channelId ? { ...c, muted } : c)),
+    chState?.dataUpdatedAt ? { updatedAt: chState.dataUpdatedAt } : undefined,
   );
 }
 
@@ -6091,7 +6099,7 @@ function patchChannels(qc: QueryClient, orgId: string, channelId: string, raw: u
   const key = keys.channels(orgId);
   const state = qc.getQueryState<Channel[]>(key);
   const list = state?.data;
-  if (!state || !list || state.fetchStatus !== "idle" || state.isInvalidated) return false;
+  if (!state || !list || state.fetchStatus !== "idle" || state.isInvalidated || isBooting(orgId)) return false;
   if (Date.now() - state.dataUpdatedAt > CHANNELS_PATCHED_FOR_MS) return false;
   if (openScreens.get(qc)?.has(`${orgId}:${channelId}`)) return false;
   const next = channelsWithActivity(list, channelId, delta);
