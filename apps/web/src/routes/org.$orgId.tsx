@@ -434,7 +434,13 @@ function OrgLayout() {
                         <PaletteHost />
                         <LeaveChannelHost />
                         {lab && <RailSetupHost />}
-                        <WorkspaceColumns key={membership.id} orgId={membership.id} lab={lab} focused={focused}>
+                        {/* Only Lab has a layout draft to discard. The classic sidebar stays mounted across workspaces. */}
+                        <WorkspaceColumns
+                          key={lab ? membership.id : undefined}
+                          orgId={membership.id}
+                          lab={lab}
+                          focused={focused}
+                        >
                           {membership.deletion && (
                             <Suspense fallback={null}>
                               <LazyDeletingBanner />
