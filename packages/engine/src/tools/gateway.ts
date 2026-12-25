@@ -1882,7 +1882,7 @@ export function createToolGateway(deps: {
         },
       })
       .where(sql`${approvals.id} = ${approval.id}`);
-    await recordToolRead(ctx, approval.tool, output, approval.params);
+    await recordToolRead(ctx, approval.tool, output, approval.params, toolUseId);
     await addRunStep(ctx.db, { id: ctx.runId, orgId: ctx.orgId }, "tool_result", {
       toolUseId,
       name: approval.tool,
@@ -2077,8 +2077,18 @@ export function createToolGateway(deps: {
       /** It ran without the card it would have opened, because its agent never asks (`unaskedAtNever`). */
       let unasked = false;
       /** The workspace's DLP found something in this call: its audit rows keep the input with it masked (ADR doug-0136). */
-      let dlpFound: DlpConfig | null = null;
-      const auditedInput = () => (dlpFound ? scanDlpInput(call.input, dlpFound).redactedInput : call.input);
+      let dlpFound: {
+        config: DlpConfig;
+        source: Record<string, unknown>;
+        redacted: Record<string, unknown>;
+      } | null = null;
+      const auditedInput = () => {
+        if (!dlpFound) return call.input;
+        if (call.input === dlpFound.source || call.input === dlpFound.redacted) return dlpFound.redacted;
+        const redacted = scanDlpInput(call.input, dlpFound.config).redactedInput;
+        dlpFound = { config: dlpFound.config, source: call.input, redacted };
+        return redacted;
+      };
       // The audit (agent-audit.ts): every call that matters, with how it ended. A routine's belongs where it
       // delivers, never to its room.
       const actionChannel =
@@ -2097,6 +2107,7 @@ export function createToolGateway(deps: {
         const kind = toolKind(tool).kind;
         if (!auditsCall(kind, tool, outcome)) return Promise.resolve();
         const at = tool;
+        const audited = auditedInput();
         return getDataCatalog(ctx.db, ctx.orgId).then((catalog) =>
           recordToolCall(ctx.db, {
             orgId: ctx.orgId,
@@ -2107,8 +2118,8 @@ export function createToolGateway(deps: {
             tool: at.name,
             kind,
             connector: at.connectorLabel ?? null,
-            title: callTitle(at, auditedInput()),
-            input: auditedInput(),
+            title: callTitle(at, audited),
+            input: audited,
             outcome,
             approvalRules: approvedBy,
             approvalGrants: approvedByGrants,
@@ -2130,7 +2141,7 @@ export function createToolGateway(deps: {
         const outside = ran && tool && readsOutsideText(tool, output) ? { outside: true } : null;
         const whole = ran && putRight.length > 0 ? { madeWhole: true } : null;
         const data = output.data || outside || whole ? { ...output.data, ...outside, ...whole } : null;
-        await recordToolRead(ctx, call.name, output, call.input);
+        await recordToolRead(ctx, call.name, output, call.input, call.toolUseId);
         await record(ctx.db, step, "tool_result", {
           toolUseId: call.toolUseId,
           name: call.name,
@@ -2411,7 +2422,7 @@ export function createToolGateway(deps: {
       if (guardrails.dlp.mode !== "off" && shouldScanToolForDlp(tool, guardrails.dlp.scope, outside)) {
         const scan = scanDlpInput(call.input, guardrails.dlp);
         if (scan.matched) {
-          dlpFound = guardrails.dlp;
+          dlpFound = { config: guardrails.dlp, source: call.input, redacted: scan.redactedInput };
           // Detectors and counts only: never the data itself, in the answer or the log.
           const found = scan.findings.map((f) => `${f.detector}(${f.count})`).join(", ");
           if (guardrails.dlp.mode === "block") {

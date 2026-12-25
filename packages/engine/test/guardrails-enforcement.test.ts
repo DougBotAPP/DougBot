@@ -353,6 +353,24 @@ describe("DLP", () => {
     expect(await outcome(ctx, NOTE, { text: `CPF ${CPF}` })).toBe("ran");
     expect(await auditRows(GUARDRAIL_AUDIT_ACTIONS.dlpDetected)).toEqual([]);
   });
+
+  test("audit and approve with custom terms mask every audit row without leaking why or payload data", async () => {
+    await world();
+    await policies({ dlp: { mode: "approve", customTerms: ["Projeto Fênix"] } });
+    const ctx = await personRun();
+    const res = await invoke(ctx, NOTE, {
+      text: `Dados do Projeto Fênix e CPF ${CPF}`,
+      why: `Enviar nota do Projeto Fênix (${CPF})`,
+    });
+    expect(res.type).toBe("approval");
+    const detected = await auditRows(GUARDRAIL_AUDIT_ACTIONS.dlpDetected);
+    expect(detected).toHaveLength(1);
+    expect(leaks(detected)).toBe(false);
+    expect(JSON.stringify(detected)).not.toContain("Projeto Fênix");
+    const toolRows = await toolCallsOf(NOTE.name);
+    expect(leaks(toolRows)).toBe(false);
+    expect(JSON.stringify(toolRows)).not.toContain("Projeto Fênix");
+  });
 });
 
 describe("approvals the workspace requires", () => {
