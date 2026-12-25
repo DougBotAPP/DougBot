@@ -83,8 +83,13 @@ export {
   hasVisibleDraft,
   isPureStreamingEvent,
   isStreamingEvent,
+  LIVE_CALL_WORK_KEYS,
+  LIVE_RUN_KEYS,
+  LIVE_STEER_WORK_KEYS,
   type LiveRunReader,
   runChangedStructurally,
+  runChangedVisibly,
+  STREAMS_STATE_KEYS,
   workChangedStructurally,
 } from "./live-store";
 
@@ -106,6 +111,15 @@ interface LiveState {
   /** Agents I named here that won't answer me (`agent.unavailable`): only for me, never stored. */
   notices: AgentUnavailableEvent[];
 }
+
+/** Exhaustive classification of every `LiveState` slice so new slices are explicitly accounted for at compile time. */
+export const LIVE_STATE_KEYS = {
+  streams: "streams",
+  consults: "structural",
+  receipts: "structural",
+  typing: "structural",
+  notices: "structural",
+} as const satisfies Record<keyof LiveState, "streams" | "structural">;
 
 type Action =
   | { type: "event"; event: ChannelEvent; at: number }

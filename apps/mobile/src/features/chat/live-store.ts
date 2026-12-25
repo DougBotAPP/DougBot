@@ -10,7 +10,138 @@ import { shownWhileWriting } from "@dougbot/ui/answer/cards";
  * notification per animation frame). Structural changes (run start/end, status/phase transitions, tool calls,
  * plan updates, draft appearance/disappearance, receipts, typing, consults, notices, reconnect reconciliation)
  * flush immediately and advance the structural snapshot that `ChatScreen` subscribes to.
+ *
+ * Every field of `StreamsState`, `LiveRun`, and `LiveWork` is classified in compile-time exhaustive key maps
+ * below so adding a field to any upstream type fails typecheck until its structural vs streaming behavior is
+ * explicitly decided.
  */
+
+type AssertExact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+
+type LiveSteerWork = Extract<LiveWork, { kind: "steer" }>;
+type LiveCallWork = Extract<LiveWork, { kind: "call" }>;
+
+/** Exhaustive classification of every `StreamsState` key. */
+export const STREAMS_STATE_KEYS = {
+  runs: "runs",
+  finished: "structural",
+  background: "structural",
+  landing: "structural",
+} as const satisfies Record<keyof StreamsState, "runs" | "structural">;
+
+type RunsStreamsKeys = {
+  [K in keyof StreamsState]-?: (typeof STREAMS_STATE_KEYS)[K] extends "runs" ? K : never;
+}[keyof StreamsState];
+const _assertRunsStreamsKeys: AssertExact<RunsStreamsKeys, "runs"> = true;
+void _assertRunsStreamsKeys;
+
+const STRUCTURAL_STREAMS_KEYS = (Object.keys(STREAMS_STATE_KEYS) as (keyof StreamsState)[]).filter(
+  (k): k is Exclude<keyof StreamsState, "runs"> => STREAMS_STATE_KEYS[k] === "structural",
+);
+
+/** Exhaustive classification of every `LiveSteerWork` key. */
+export const LIVE_STEER_WORK_KEYS = {
+  kind: "structural",
+  messageId: "structural",
+  now: "structural",
+} as const satisfies Record<keyof LiveSteerWork, "structural">;
+
+const STRUCTURAL_STEER_WORK_KEYS = Object.keys(LIVE_STEER_WORK_KEYS) as (keyof LiveSteerWork)[];
+
+/** Exhaustive classification of every `LiveCallWork` key. */
+export const LIVE_CALL_WORK_KEYS = {
+  kind: "structural",
+  id: "structural",
+  tool: "structural",
+  connector: "structural",
+  service: "structural",
+  serviceIcon: "structural",
+  detail: "structural",
+  code: "structural",
+  running: "structural",
+  since: "structural",
+  ms: "structural",
+  failed: "structural",
+  result: "structural",
+  outcome: "structural",
+  slip: "structural",
+  held: "structural",
+  command: "structural",
+  why: "structural",
+  refusal: "structural",
+  requestId: "structural",
+  autoApproved: "structural",
+  /** Transition between empty and non-empty affects `toolItemsLive` folding; further appends are streaming-only. */
+  output: "custom",
+} as const satisfies Record<keyof LiveCallWork, "structural" | "custom" | "stream">;
+
+type CustomCallWorkKeys = {
+  [K in keyof LiveCallWork]-?: (typeof LIVE_CALL_WORK_KEYS)[K] extends "custom" ? K : never;
+}[keyof LiveCallWork];
+const _assertCustomCallWorkKeys: AssertExact<CustomCallWorkKeys, "output"> = true;
+void _assertCustomCallWorkKeys;
+
+const STRUCTURAL_CALL_WORK_KEYS = (Object.keys(LIVE_CALL_WORK_KEYS) as (keyof LiveCallWork)[]).filter(
+  (k) => LIVE_CALL_WORK_KEYS[k] === "structural",
+);
+
+/**
+ * Exhaustive classification of every `LiveRun` key:
+ * - `structural`: compared by reference in `runChangedStructurally` (updates `ChatScreen` immediately) and visibly.
+ * - `custom`: compared by custom structural predicates (`draft`, `work`) and by reference in `runChangedVisibly`.
+ * - `stream`: streaming-only for `ChatScreen`, compared by reference in `runChangedVisibly` for per-run subscribers.
+ * - `silent`: non-rendered heartbeat metadata (`lastEventAt`), triggers neither structural nor per-run updates.
+ */
+export const LIVE_RUN_KEYS = {
+  runId: "structural",
+  agentId: "structural",
+  channelId: "structural",
+  threadId: "structural",
+  replyInThread: "structural",
+  status: "structural",
+  since: "structural",
+  startedAt: "structural",
+  workingSince: "structural",
+  triggerMessageId: "structural",
+  error: "structural",
+  errorCode: "structural",
+  errorParams: "structural",
+  provisional: "structural",
+  tool: "structural",
+  connector: "structural",
+  service: "structural",
+  serviceIcon: "structural",
+  toolDetail: "structural",
+  step: "structural",
+  stopping: "structural",
+  browserWait: "structural",
+  retry: "structural",
+  canceledBy: "structural",
+  code: "structural",
+  plan: "structural",
+  steerNow: "structural",
+  mediaAsked: "structural",
+  draft: "custom",
+  work: "custom",
+  output: "stream",
+  cards: "stream",
+  reasoning: "stream",
+  lastEventAt: "silent",
+} as const satisfies Record<keyof LiveRun, "structural" | "custom" | "stream" | "silent">;
+
+type CustomRunKeys = {
+  [K in keyof LiveRun]-?: (typeof LIVE_RUN_KEYS)[K] extends "custom" ? K : never;
+}[keyof LiveRun];
+const _assertCustomRunKeys: AssertExact<CustomRunKeys, "draft" | "work"> = true;
+void _assertCustomRunKeys;
+
+const STRUCTURAL_RUN_KEYS = (Object.keys(LIVE_RUN_KEYS) as (keyof LiveRun)[]).filter(
+  (k) => LIVE_RUN_KEYS[k] === "structural",
+);
+
+const VISIBLE_STREAM_RUN_KEYS = (Object.keys(LIVE_RUN_KEYS) as (keyof LiveRun)[]).filter(
+  (k) => LIVE_RUN_KEYS[k] === "stream" || LIVE_RUN_KEYS[k] === "custom",
+);
 
 /** Events that only ever modify `streams` (never consults, receipts, typing, or query caches). */
 export function isPureStreamingEvent(event: { type: string }): boolean {
@@ -50,37 +181,27 @@ export function workChangedStructurally(
     const wb = b[i] as LiveWork;
     if (wa === wb) continue;
     if (wa.kind !== wb.kind) return true;
-    if (wa.kind === "steer" && wb.kind === "steer") {
-      if (wa.messageId !== wb.messageId || wa.now !== wb.now) return true;
+    if (wa.kind === "steer") {
+      const sb = wb as LiveSteerWork;
+      for (let j = 0; j < STRUCTURAL_STEER_WORK_KEYS.length; j++) {
+        const k = STRUCTURAL_STEER_WORK_KEYS[j] as keyof LiveSteerWork;
+        if (wa[k] !== sb[k]) return true;
+      }
       continue;
     }
-    if (wa.kind === "call" && wb.kind === "call") {
-      if (
-        wa.id !== wb.id ||
-        wa.tool !== wb.tool ||
-        wa.connector !== wb.connector ||
-        wa.service !== wb.service ||
-        wa.serviceIcon !== wb.serviceIcon ||
-        wa.detail !== wb.detail ||
-        wa.code !== wb.code ||
-        wa.running !== wb.running ||
-        wa.since !== wb.since ||
-        wa.ms !== wb.ms ||
-        wa.failed !== wb.failed ||
-        wa.result !== wb.result ||
-        wa.outcome !== wb.outcome ||
-        wa.slip !== wb.slip ||
-        wa.held !== wb.held ||
-        wa.command !== wb.command ||
-        wa.why !== wb.why ||
-        wa.refusal !== wb.refusal ||
-        wa.requestId !== wb.requestId ||
-        wa.autoApproved !== wb.autoApproved ||
-        wa.output.length > 0 !== wb.output.length > 0
-      ) {
-        return true;
+    if (wa.kind === "call") {
+      const cb = wb as LiveCallWork;
+      for (let j = 0; j < STRUCTURAL_CALL_WORK_KEYS.length; j++) {
+        const k = STRUCTURAL_CALL_WORK_KEYS[j] as keyof LiveCallWork;
+        if (wa[k] !== cb[k]) return true;
       }
+      if (wa.output.length > 0 !== cb.output.length > 0) return true;
+      continue;
     }
+    // Compile-time guard if a new `LiveWork` variant is added; safe structural fallback at runtime.
+    const _exhaustive: never = wa;
+    void _exhaustive;
+    return true;
   }
   return false;
 }
@@ -90,51 +211,25 @@ export function workChangedStructurally(
  * reasoning deltas, tool output appends, answer cards updates, and `lastEventAt` heartbeats).
  */
 export function runChangedStructurally(a: LiveRun, b: LiveRun): boolean {
-  return (
-    a.runId !== b.runId ||
-    a.agentId !== b.agentId ||
-    a.channelId !== b.channelId ||
-    a.threadId !== b.threadId ||
-    a.replyInThread !== b.replyInThread ||
-    a.status !== b.status ||
-    a.since !== b.since ||
-    a.startedAt !== b.startedAt ||
-    a.workingSince !== b.workingSince ||
-    a.triggerMessageId !== b.triggerMessageId ||
-    a.error !== b.error ||
-    a.errorCode !== b.errorCode ||
-    a.errorParams !== b.errorParams ||
-    a.provisional !== b.provisional ||
-    a.tool !== b.tool ||
-    a.connector !== b.connector ||
-    a.service !== b.service ||
-    a.serviceIcon !== b.serviceIcon ||
-    a.toolDetail !== b.toolDetail ||
-    a.step !== b.step ||
-    a.stopping !== b.stopping ||
-    a.browserWait !== b.browserWait ||
-    a.retry !== b.retry ||
-    a.canceledBy !== b.canceledBy ||
-    a.code !== b.code ||
-    a.plan !== b.plan ||
-    a.steerNow !== b.steerNow ||
-    a.mediaAsked !== b.mediaAsked ||
-    hasDraftText(a) !== hasDraftText(b) ||
-    hasVisibleDraft(a) !== hasVisibleDraft(b) ||
-    workChangedStructurally(a.work, b.work)
-  );
+  if (a === b) return false;
+  for (let i = 0; i < STRUCTURAL_RUN_KEYS.length; i++) {
+    const k = STRUCTURAL_RUN_KEYS[i] as keyof LiveRun;
+    if (a[k] !== b[k]) return true;
+  }
+  if (a.draft !== b.draft && (hasDraftText(a) !== hasDraftText(b) || hasVisibleDraft(a) !== hasVisibleDraft(b))) {
+    return true;
+  }
+  return workChangedStructurally(a.work, b.work);
 }
 
 /** Whether a run changed in any field rendered by a per-run live subscriber (`DraftRow`, calm `WorkingLine`, `StepsSheet`). */
-function runChangedVisibly(a: LiveRun, b: LiveRun): boolean {
-  return (
-    a.draft !== b.draft ||
-    a.reasoning !== b.reasoning ||
-    a.output !== b.output ||
-    a.cards !== b.cards ||
-    a.work !== b.work ||
-    runChangedStructurally(a, b)
-  );
+export function runChangedVisibly(a: LiveRun, b: LiveRun): boolean {
+  if (a === b) return false;
+  for (let i = 0; i < VISIBLE_STREAM_RUN_KEYS.length; i++) {
+    const k = VISIBLE_STREAM_RUN_KEYS[i] as keyof LiveRun;
+    if (a[k] !== b[k]) return true;
+  }
+  return runChangedStructurally(a, b);
 }
 
 export interface LiveRunReader {
@@ -153,13 +248,16 @@ export interface LiveStoreOptions {
 
 const defaultBatchFrames = () => !(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
 
-const defaultScheduleFrame = (cb: () => void): unknown =>
-  typeof requestAnimationFrame === "function" ? requestAnimationFrame(cb) : setTimeout(cb, 16);
+const hasRaf = () => typeof requestAnimationFrame === "function" && typeof cancelAnimationFrame === "function";
+
+const defaultScheduleFrame = (cb: () => void): unknown => (hasRaf() ? requestAnimationFrame(cb) : setTimeout(cb, 16));
 
 const defaultCancelFrame = (handle: unknown): void => {
-  if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(handle as number);
+  if (hasRaf()) cancelAnimationFrame(handle as number);
   else clearTimeout(handle as ReturnType<typeof setTimeout>);
 };
+
+const noopUnsub = () => {};
 
 type StoreAction = { type: string; event?: { type: string } };
 
@@ -185,50 +283,76 @@ export function createLiveChannelStore<S extends { streams: StreamsState }, A ex
   let state = initial;
   let structuralStreams = initial.streams;
   let structural = initial;
+  let disposed = false;
 
   const structuralListeners = new Set<() => void>();
   const runListeners = new Map<string, Set<() => void>>();
   const pendingRuns = new Set<string>();
-  let frameHandle: unknown = null;
+  let hasScheduledFrame = false;
+  let frameHandle: unknown;
+  let frameToken = 0;
 
   const cancelFrame = () => {
-    if (frameHandle !== null) {
-      cancel(frameHandle);
-      frameHandle = null;
+    frameToken++;
+    if (hasScheduledFrame) {
+      const handle = frameHandle;
+      hasScheduledFrame = false;
+      frameHandle = undefined;
+      cancel(handle);
     }
   };
 
   const notifyRuns = () => {
-    if (pendingRuns.size === 0) return;
+    if (disposed || pendingRuns.size === 0) return;
     const ids = [...pendingRuns];
     pendingRuns.clear();
     for (const runId of ids) {
+      if (disposed) return;
       const set = runListeners.get(runId);
-      if (set) for (const listener of [...set]) listener();
+      if (set) {
+        for (const listener of [...set]) {
+          if (disposed) return;
+          listener();
+        }
+      }
     }
   };
 
   const notifyStructural = () => {
-    for (const listener of [...structuralListeners]) listener();
+    if (disposed) return;
+    for (const listener of [...structuralListeners]) {
+      if (disposed) return;
+      listener();
+    }
   };
 
   const flush = () => {
+    if (disposed) return;
     cancelFrame();
     notifyRuns();
   };
 
   const dispatch = (action: A) => {
+    if (disposed) return;
     const prev = state;
     const next = reduce(prev, action);
     if (next === prev) return;
     state = next;
 
-    // Check non-`streams` slices by reference.
+    // Check non-`streams` slices by reference (including removed optional slices).
     let otherSliceChanged = false;
     for (const key in next) {
       if (key !== "streams" && next[key] !== prev[key]) {
         otherSliceChanged = true;
         break;
+      }
+    }
+    if (!otherSliceChanged) {
+      for (const key in prev) {
+        if (key !== "streams" && !(key in next)) {
+          otherSliceChanged = true;
+          break;
+        }
       }
     }
 
@@ -237,25 +361,25 @@ export function createLiveChannelStore<S extends { streams: StreamsState }, A ex
       const prevRuns = prev.streams.runs;
       const nextRuns = next.streams.runs;
       const structRuns = structuralStreams.runs;
-      if (
-        next.streams.finished !== structuralStreams.finished ||
-        next.streams.landing !== structuralStreams.landing ||
-        next.streams.background !== structuralStreams.background
-      ) {
-        streamsStructural = true;
+      for (let i = 0; i < STRUCTURAL_STREAMS_KEYS.length; i++) {
+        const k = STRUCTURAL_STREAMS_KEYS[i] as Exclude<keyof StreamsState, "runs">;
+        if (next.streams[k] !== structuralStreams[k]) {
+          streamsStructural = true;
+          break;
+        }
       }
       for (const id in nextRuns) {
         const nr = nextRuns[id] as LiveRun;
         const pr = prevRuns[id];
         if (nr !== pr) {
-          if (!pr || runChangedVisibly(pr, nr)) pendingRuns.add(id);
+          if (runListeners.has(id) && (!pr || runChangedVisibly(pr, nr))) pendingRuns.add(id);
           const sr = structRuns[id];
           if (!sr || runChangedStructurally(sr, nr)) streamsStructural = true;
         }
       }
       for (const id in prevRuns) {
         if (!(id in nextRuns)) {
-          pendingRuns.add(id);
+          if (runListeners.has(id)) pendingRuns.add(id);
           if (id in structRuns) streamsStructural = true;
         }
       }
@@ -263,7 +387,7 @@ export function createLiveChannelStore<S extends { streams: StreamsState }, A ex
       if (!streamsStructural) {
         for (const id in structRuns) {
           if (!(id in nextRuns)) {
-            pendingRuns.add(id);
+            if (runListeners.has(id)) pendingRuns.add(id);
             streamsStructural = true;
           }
         }
@@ -284,11 +408,20 @@ export function createLiveChannelStore<S extends { streams: StreamsState }, A ex
 
     const streaming = action.type === "event" && action.event !== undefined && isStreamingEvent(action.event);
     if (streaming && shouldBatch()) {
-      if (frameHandle === null) {
-        frameHandle = schedule(() => {
-          frameHandle = null;
+      if (!hasScheduledFrame) {
+        const token = ++frameToken;
+        hasScheduledFrame = true;
+        let ranSync = false;
+        const handle = schedule(() => {
+          ranSync = true;
+          if (frameToken !== token || disposed) return;
+          hasScheduledFrame = false;
+          frameHandle = undefined;
           notifyRuns();
         });
+        if (!ranSync && frameToken === token && hasScheduledFrame) {
+          frameHandle = handle;
+        }
       }
       return;
     }
@@ -297,13 +430,16 @@ export function createLiveChannelStore<S extends { streams: StreamsState }, A ex
   };
 
   const reset = (nextInitial: S = initial) => {
+    if (disposed) return;
     cancelFrame();
+    pendingRuns.clear();
     const prevRuns = state.streams.runs;
     state = nextInitial;
     structuralStreams = nextInitial.streams;
     structural = nextInitial;
-    for (const id in prevRuns) pendingRuns.add(id);
-    for (const id in nextInitial.streams.runs) pendingRuns.add(id);
+    for (const id of runListeners.keys()) {
+      if (id in prevRuns || id in nextInitial.streams.runs) pendingRuns.add(id);
+    }
     notifyStructural();
     notifyRuns();
   };
@@ -311,6 +447,7 @@ export function createLiveChannelStore<S extends { streams: StreamsState }, A ex
   const getRun = (runId: string): LiveRun | undefined => state.streams.runs[runId];
 
   const subscribeRun = (runId: string, listener: () => void): (() => void) => {
+    if (disposed) return noopUnsub;
     let set = runListeners.get(runId);
     if (!set) {
       set = new Set();
@@ -321,11 +458,16 @@ export function createLiveChannelStore<S extends { streams: StreamsState }, A ex
       const cur = runListeners.get(runId);
       if (!cur) return;
       cur.delete(listener);
-      if (cur.size === 0) runListeners.delete(runId);
+      if (cur.size === 0) {
+        runListeners.delete(runId);
+        pendingRuns.delete(runId);
+        if (pendingRuns.size === 0) cancelFrame();
+      }
     };
   };
 
   const subscribeStructural = (listener: () => void): (() => void) => {
+    if (disposed) return noopUnsub;
     structuralListeners.add(listener);
     return () => {
       structuralListeners.delete(listener);
@@ -338,6 +480,8 @@ export function createLiveChannelStore<S extends { streams: StreamsState }, A ex
   };
 
   const dispose = () => {
+    if (disposed) return;
+    disposed = true;
     cancelPending();
     structuralListeners.clear();
     runListeners.clear();

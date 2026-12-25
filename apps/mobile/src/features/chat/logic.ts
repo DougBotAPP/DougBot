@@ -284,6 +284,43 @@ export function cardUnderWords(prev: Message | null, m: Message): boolean {
   );
 }
 
+const MS_PER_DAY = 86_400_000;
+
+/** Zero-allocation check for canonical 24-char UTC ISO strings (`YYYY-MM-DDTHH:mm:ss.sssZ`) with valid time digits. */
+function isFixedUtcIso(iso: string): boolean {
+  if (
+    iso.length !== 24 ||
+    iso.charCodeAt(4) !== 45 || // '-'
+    iso.charCodeAt(7) !== 45 || // '-'
+    iso.charCodeAt(10) !== 84 || // 'T'
+    iso.charCodeAt(13) !== 58 || // ':'
+    iso.charCodeAt(16) !== 58 || // ':'
+    iso.charCodeAt(19) !== 46 || // '.'
+    iso.charCodeAt(23) !== 90 // 'Z'
+  ) {
+    return false;
+  }
+  const d = (i: number) => iso.charCodeAt(i) - 48;
+  for (let i = 0; i < 23; i++) {
+    if (i === 4 || i === 7 || i === 10 || i === 13 || i === 16 || i === 19) continue;
+    const c = iso.charCodeAt(i);
+    if (c < 48 || c > 57) return false;
+  }
+  const mo = d(5) * 10 + d(6);
+  const dt = d(8) * 10 + d(9);
+  const hr = d(11) * 10 + d(12);
+  const mn = d(14) * 10 + d(15);
+  const sc = d(17) * 10 + d(18);
+  return mo >= 1 && mo <= 12 && dt >= 1 && dt <= 31 && hr <= 23 && mn <= 59 && sc <= 59;
+}
+
+/** Local midnight for `(y, mo, dt)`, preserving 0..99 years where `new Date(y, mo, dt)` maps to 1900+y. */
+function localMidnight(y: number, mo: number, dt: number): Date {
+  const d = new Date(y, mo, dt);
+  if (y >= 0 && y < 100) d.setFullYear(y, mo, dt);
+  return d;
+}
+
 /**
  * Day dividers and messages, oldest first (the list draws them newest at the bottom). What a routine
  * found, told by its agent, stands alone with its own header; the report it answers folds into it, and a
@@ -297,6 +334,8 @@ export function buildRows(messages: Message[], hidden: (m: Message) => boolean =
   let curDayEnd = Number.NaN;
   let curDayStartIso = "";
   let curDayEndIso = "";
+  let curDayStartDate = "";
+  let curDayEndDate = "";
   let prev: Message | null = null;
   let prevMs = Number.NaN;
   let prevStandsAlone = false;
@@ -314,10 +353,15 @@ export function buildRows(messages: Message[], hidden: (m: Message) => boolean =
     )
       continue;
     const iso = m.createdAt;
-    const isUtcIso = iso.length === 24 && iso.charCodeAt(23) === 90;
     let ms = Number.NaN;
     let day: string;
-    if (isUtcIso && curDayStartIso !== "" && iso >= curDayStartIso && iso < curDayEndIso) {
+    if (
+      curDayStartIso !== "" &&
+      isFixedUtcIso(iso) &&
+      (iso.startsWith(curDayStartDate) || iso.startsWith(curDayEndDate)) &&
+      iso >= curDayStartIso &&
+      iso < curDayEndIso
+    ) {
       day = lastDay;
     } else {
       ms = Date.parse(iso);
@@ -329,19 +373,56 @@ export function buildRows(messages: Message[], hidden: (m: Message) => boolean =
         const mo = d.getMonth();
         const dt = d.getDate();
         day = `${y}-${mo}-${dt}`;
-        curDayStart = new Date(y, mo, dt).getTime();
-        curDayEnd = new Date(y, mo, dt + 1).getTime();
-        // Fixed-width 24-char UTC bounds of this local calendar day (exact across timezones and DST transitions).
-        const startIso = new Date(curDayStart).toISOString();
-        const endIso = new Date(curDayEnd).toISOString();
-        curDayStartIso = startIso.length === 24 ? startIso : "";
-        curDayEndIso = endIso.length === 24 ? endIso : "";
+        const startDate = localMidnight(y, mo, dt);
+        const endDate = localMidnight(y, mo, dt + 1);
+        const startMs = startDate.getTime();
+        const endMs = endDate.getTime();
+        const startOff = startDate.getTimezoneOffset();
+        // Only cache the fast day range when this local calendar day is a standard 24-hour constant-offset day
+        // with no DST transition on or adjacent to either midnight boundary; DST transition days fall back to
+        // `new Date(ms)` directly for guaranteed parity across all IANA timezones (including midnight transitions).
+        const stableDay =
+          endMs - startMs === MS_PER_DAY &&
+          ms >= startMs &&
+          ms < endMs &&
+          startDate.getFullYear() === y &&
+          startDate.getMonth() === mo &&
+          startDate.getDate() === dt &&
+          endDate.getTimezoneOffset() === startOff &&
+          d.getTimezoneOffset() === startOff &&
+          new Date(startMs - 1).getTimezoneOffset() === startOff;
+        if (stableDay) {
+          curDayStart = startMs;
+          curDayEnd = endMs;
+          const startIso = startDate.toISOString();
+          const endIso = endDate.toISOString();
+          if (isFixedUtcIso(startIso) && isFixedUtcIso(endIso)) {
+            curDayStartIso = startIso;
+            curDayEndIso = endIso;
+            curDayStartDate = startIso.slice(0, 10);
+            curDayEndDate = endIso.slice(0, 10);
+          } else {
+            curDayStartIso = "";
+            curDayEndIso = "";
+            curDayStartDate = "";
+            curDayEndDate = "";
+          }
+        } else {
+          curDayStart = Number.NaN;
+          curDayEnd = Number.NaN;
+          curDayStartIso = "";
+          curDayEndIso = "";
+          curDayStartDate = "";
+          curDayEndDate = "";
+        }
       } else {
         day = dayKey(iso);
         curDayStart = Number.NaN;
         curDayEnd = Number.NaN;
         curDayStartIso = "";
         curDayEndIso = "";
+        curDayStartDate = "";
+        curDayEndDate = "";
       }
     }
     if (day !== lastDay) {
@@ -1332,7 +1413,15 @@ export function blocksOf(body: string, options?: { streaming?: boolean }): Block
     blocksKept.set(body, hit);
     return hit;
   }
-  const blocks = parseBlocks(body);
+  // When a streaming draft finishes and becomes a real persisted message with the same body, promote its parsed
+  // blocks directly into `blocksKept` and release the streaming slot so we avoid a redundant final parse.
+  let blocks: Block[];
+  if (lastStreamingBlocks && lastStreamingBlocks.body === body) {
+    blocks = lastStreamingBlocks.blocks;
+    lastStreamingBlocks = null;
+  } else {
+    blocks = parseBlocks(body);
+  }
   if (body.length > BLOCKS_KEPT_CHARS) return blocks;
   blocksKept.set(body, blocks);
   if (blocksKept.size > BLOCKS_KEPT) {
@@ -1530,11 +1619,11 @@ export function offersOptions(meta: Message["meta"] | null | undefined): boolean
   return Array.isArray(files) && files.length >= 2 && files.some((f: { id?: unknown } | null) => f?.id === pick);
 }
 
-/** Compares timestamps using fast ASCII order for fixed-width ISO UTC strings, falling back to `localeCompare`. */
+/** Compares timestamps using fast ASCII order for canonical fixed-width ISO UTC strings, falling back to `localeCompare`. */
 function compareCreatedAt(a: string, b: string): number {
   if (a === b) return 0;
-  // Standard `YYYY-MM-DDTHH:mm:ss.sssZ`: only digits differ at aligned offsets, where UTF-16 order matches every locale.
-  if (a.length === 24 && b.length === 24 && a.charCodeAt(23) === 90 && b.charCodeAt(23) === 90) {
+  // Canonical `YYYY-MM-DDTHH:mm:ss.sssZ`: only ASCII digits differ at aligned offsets, where UTF-16 order matches every locale.
+  if (isFixedUtcIso(a) && isFixedUtcIso(b)) {
     return a < b ? -1 : 1;
   }
   return a.localeCompare(b);
