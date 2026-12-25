@@ -4336,6 +4336,7 @@ export const ptBRRest = {
     viewLabel: "Visão da equipe",
     view: {
       now: "Agora",
+      office: "Escritório",
       list: "Lista",
       chart: "Organograma",
       map: "Mapa",
@@ -7301,6 +7302,42 @@ export const ptBRRest = {
     revokeText: "{{name}} deixa de usar {{app}} agora. Você pode devolver quando quiser.",
     revoke: "Tirar",
   },
+  teamOffice: {
+    search: "Buscar agente ou tarefa",
+    layout: "Visualização",
+    grid: "Mosaico",
+    list: "Lista compacta",
+    running: "Em execução",
+    waiting: "Em espera",
+    free: "Livres",
+    other: "Outros",
+    offline: "Indisponível",
+    private: "Privado",
+    noResults: "Nenhum agente encontrado",
+    clear: "Limpar filtros",
+    activity: "Atividade nos últimos 30 minutos",
+    calls_one: "{{count}} ação",
+    calls_other: "{{count}} ações",
+    last: "Última tarefa",
+    idle: "Sem tarefa em andamento",
+    since: "Há {{time}}",
+    eta: "Restam ≈ {{time}}",
+    soon: "Menos de 1 min restante",
+    unknown: "Sem previsão",
+    overdue: "Passou da previsão",
+    plan: "{{done}} de {{total}} etapas",
+    screen: "Ver tela",
+    execution: "Execução",
+    review: "Revisar pedido",
+    previous: "Agente anterior",
+    next: "Próximo agente",
+    profile: "Ver perfil",
+    task: "Tarefa em foco",
+    more_one: "+{{count}} tarefa",
+    more_other: "+{{count}} tarefas",
+    stale: "Atualização interrompida",
+    active: "Em atividade",
+  } as LooseWords,
   /** "Seu time agora" (docs/adr/doug-0017-agents-lean.md): the team's front, the right hand coordinating. */
   teamNow: {
     title: "Seu time agora",
@@ -26192,6 +26229,9 @@ export const ptBRRest = {
     },
     popover: {
       title: "Threads",
+      direct: "Conversas paralelas",
+      replyAside: "Responder em paralelo",
+      directEmpty: "Para separar um assunto, abra o menu de uma mensagem e escolha “Responder em paralelo”.",
       button_one: "Threads: {{count}} neste grupo",
       button_other: "Threads: {{count}} neste grupo",
       many: "{{count}}+",
@@ -26201,6 +26241,23 @@ export const ptBRRest = {
       empty: "Nenhuma thread neste grupo.",
       seeAll: "Ver todas em Threads",
     },
+    settle: {
+      button: "Limpar",
+      action: "Resolver",
+      one: "Resolver {{title}}",
+      stopOne: "Parar e resolver {{title}}",
+      menuLabel: "Limpar conversas",
+      idle: "Resolver paradas ({{count}})",
+      idleHint: "Arquiva as conversas sem atividade em andamento",
+      stuck: "Parar e resolver em andamento ({{count}})",
+      stuckHint: "Para o trabalho travado ou em andamento e arquiva",
+      all: "Resolver todas ({{count}})",
+      allHint: "Arquiva todas as conversas daqui",
+      select: "Selecionar conversas",
+      selectAll: "Selecionar todas",
+      confirm: "Resolver ({{count}})",
+      restoreConfirm: "Desarquivar ({{count}})",
+    } as LocaleStrings,
     side: {
       label: "Thread",
       expand: "Abrir em tela cheia",
@@ -26719,6 +26776,13 @@ export const ptBRRest = {
       held: "Esperando autorização…",
       /** The agent's own words for its step (what it wrote before the call), quoted. */
       said: "“{{text}}”",
+      /** How long the live run has been working (the expandable reasoning panel). */
+      elapsed: "Trabalhando há {{time}}",
+      /** Shown in the live panel when the model streams no reasoning text (opaque reasoning). */
+      opaque: "Este modelo não mostra o passo a passo. Ainda está trabalhando.",
+      /** Toggle labels for the live reasoning panel. */
+      show: "Ver detalhes",
+      hide: "Ocultar detalhes",
     },
     /** The provider failed the turn for now and the brain asks again: the attempt and the wait. */
     retry: {
@@ -27979,6 +28043,32 @@ export const ptBRRest = {
     useBackup: "Usar {{account}} como backup",
     backupSet: "{{account}} agora é o backup. Os agentes seguem com ela.",
     dismiss: "Fechar este aviso",
+  },
+  dmGuide: {
+    title: "Guia rápido",
+    skip: "Pular guia",
+    next: "Avançar",
+    done: "Concluir",
+    ask: {
+      title: "Comece com um pedido",
+      text: "Diga o que precisa e o formato da entrega. Experimente “Monte um plano de lançamento com prazos e responsáveis”.",
+    },
+    attach: {
+      title: "Mostre suas referências",
+      text: "Use o + ao lado do campo de mensagem para anexar um arquivo ou uma imagem ao pedido.",
+    },
+    reply: {
+      title: "Responda aqui mesmo",
+      text: "Na mensagem, escolha Responder para citar o trecho original e continuar nesta conversa.",
+    },
+    threads: {
+      title: "Retome uma conversa paralela",
+      text: "Use “Responder em paralelo” no menu da mensagem para separar um assunto. Para voltar a ele, abra Conversas paralelas no topo.",
+    },
+    find: {
+      title: "Encontre seu time",
+      text: "Abra a lista de conversas e procure pelo nome do agente, da pessoa ou do grupo. Para rever este guia, use o ? no topo.",
+    },
   },
   dm: {
     subtitle: "{{role}} · de {{owner}}",

@@ -4419,6 +4419,7 @@ export const enRest = {
     viewLabel: "Team view",
     view: {
       now: "Now",
+      office: "Office",
       list: "List",
       chart: "Org chart",
       map: "Map",
@@ -7416,6 +7417,42 @@ export const enRest = {
     revokeText: "{{name}} stops using {{app}} now. You can give it back anytime.",
     revoke: "Take away",
   },
+  teamOffice: {
+    search: "Search agents or tasks",
+    layout: "Layout",
+    grid: "Grid",
+    list: "Compact list",
+    running: "Running",
+    waiting: "Waiting",
+    free: "Idle",
+    other: "Other",
+    offline: "Unavailable",
+    private: "Private",
+    noResults: "No matching agents",
+    clear: "Clear filters",
+    activity: "Activity in the last 30 minutes",
+    calls_one: "{{count}} action",
+    calls_other: "{{count}} actions",
+    last: "Last task",
+    idle: "No current task",
+    since: "For {{time}}",
+    eta: "≈ {{time}} left",
+    soon: "Less than 1 min left",
+    unknown: "No estimate",
+    overdue: "Past estimate",
+    plan: "{{done}} of {{total}} steps",
+    screen: "View screen",
+    execution: "Execution",
+    review: "Review request",
+    previous: "Previous agent",
+    next: "Next agent",
+    profile: "View profile",
+    task: "Selected task",
+    more_one: "+{{count}} task",
+    more_other: "+{{count}} tasks",
+    stale: "Updates interrupted",
+    active: "Active",
+  } as LooseWords,
   /** "Your team now" (docs/adr/doug-0017-agents-lean.md): the team's front, the right hand coordinating. */
   teamNow: {
     title: "Your team now",
@@ -26440,6 +26477,9 @@ export const enRest = {
     },
     popover: {
       title: "Threads",
+      direct: "Side conversations",
+      replyAside: "Reply in a thread",
+      directEmpty: "To keep a topic separate, open a message’s menu and choose “Reply in a thread”.",
       button_one: "Threads: {{count}} in this group",
       button_other: "Threads: {{count}} in this group",
       many: "{{count}}+",
@@ -26449,6 +26489,23 @@ export const enRest = {
       empty: "No threads in this group.",
       seeAll: "See all in Threads",
     },
+    settle: {
+      button: "Settle",
+      action: "Settle",
+      one: "Settle {{title}}",
+      stopOne: "Stop and settle {{title}}",
+      menuLabel: "Settle conversations",
+      idle: "Settle finished ({{count}})",
+      idleHint: "Archives conversations with no active work",
+      stuck: "Stop and settle active ({{count}})",
+      stuckHint: "Stops running or stuck work and archives",
+      all: "Settle all ({{count}})",
+      allHint: "Archives every conversation here",
+      select: "Select conversations",
+      selectAll: "Select all",
+      confirm: "Settle ({{count}})",
+      restoreConfirm: "Unarchive ({{count}})",
+    } as LooseWords,
     side: {
       label: "Thread",
       expand: "Open full screen",
@@ -26981,6 +27038,13 @@ export const enRest = {
       held: "Waiting for approval…",
       /** The agent's own words for its step (what it wrote before the call), quoted. */
       said: "“{{text}}”",
+      /** How long the live run has been working (the expandable reasoning panel). */
+      elapsed: "Working for {{time}}",
+      /** Shown in the live panel when the model streams no reasoning text (opaque reasoning). */
+      opaque: "This model doesn't show its step by step. It's still working.",
+      /** Toggle labels for the live reasoning panel. */
+      show: "Show details",
+      hide: "Hide details",
     },
     /** The provider failed the turn for now and the brain asks again: the attempt and the wait. */
     retry: {
@@ -28259,6 +28323,32 @@ export const enRest = {
     backupSet: "{{account}} is the backup now. The agents go on with it.",
     dismiss: "Hide this notice",
   },
+  dmGuide: {
+    title: "Quick guide",
+    skip: "Skip guide",
+    next: "Next",
+    done: "Done",
+    ask: {
+      title: "Start with a request",
+      text: "Describe what you need and how you want it delivered. Try “Create a launch plan with deadlines and owners”.",
+    },
+    attach: {
+      title: "Share your references",
+      text: "Use the + beside the message box to attach a file or image to your request.",
+    },
+    reply: {
+      title: "Reply right here",
+      text: "Choose Reply on a message to quote it and keep talking in this chat.",
+    },
+    threads: {
+      title: "Resume a side conversation",
+      text: "Choose “Reply in a thread” from the message menu to keep a topic separate. To return to it, open Side conversations at the top.",
+    },
+    find: {
+      title: "Find your team",
+      text: "Open the chat list and search for an agent, person or group by name. Use the ? at the top to see this guide again.",
+    },
+  } as unknown as LooseWords,
   dm: {
     subtitle: "{{role}} · owned by {{owner}}",
     subtitleNoOwner: "{{role}} · no owner",

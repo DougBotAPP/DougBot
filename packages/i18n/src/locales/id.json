@@ -8462,6 +8462,7 @@
     "viewLabel": "Tampilan tim",
     "view": {
       "now": "Sekarang",
+      "office": "Kantor",
       "list": "Daftar",
       "chart": "Bagan organisasi",
       "map": "Peta",
@@ -11316,6 +11317,40 @@
     "revokeTitle": "Cabut {{app}} dari {{name}}?",
     "revokeText": "{{name}} berhenti memakai {{app}} sekarang. Kamu bisa memberikannya lagi kapan saja.",
     "revoke": "Cabut"
+  },
+  "teamOffice": {
+    "search": "Cari agen atau tugas",
+    "layout": "Tampilan",
+    "grid": "Kisi",
+    "list": "Daftar ringkas",
+    "running": "Berjalan",
+    "waiting": "Menunggu",
+    "free": "Senggang",
+    "other": "Lainnya",
+    "offline": "Tidak tersedia",
+    "private": "Pribadi",
+    "noResults": "Agen tidak ditemukan",
+    "clear": "Hapus filter",
+    "activity": "Aktivitas 30 menit terakhir",
+    "calls_other": "{{count}} tindakan",
+    "last": "Tugas terakhir",
+    "idle": "Tidak ada tugas berjalan",
+    "since": "Selama {{time}}",
+    "eta": "Tersisa sekitar {{time}}",
+    "soon": "Tersisa kurang dari 1 menit",
+    "unknown": "Tanpa perkiraan",
+    "overdue": "Melewati perkiraan",
+    "plan": "{{done}} dari {{total}} langkah",
+    "screen": "Lihat layar",
+    "execution": "Eksekusi",
+    "review": "Tinjau permintaan",
+    "previous": "Agen sebelumnya",
+    "next": "Agen berikutnya",
+    "profile": "Lihat profil",
+    "task": "Tugas terpilih",
+    "more_other": "+{{count}} tugas",
+    "stale": "Pembaruan terhenti",
+    "active": "Aktif"
   },
   "teamNow": {
     "title": "Timmu sekarang",
@@ -27049,6 +27084,9 @@
       "see": "Lihat"
     },
     "popover": {
+      "direct": "Percakapan terpisah",
+      "replyAside": "Balas di utas",
+      "directEmpty": "Untuk membahas topik secara terpisah, buka menu pesan dan pilih “Balas di utas”.",
       "title": "Utas",
       "button_other": "Utas: {{count}} di kanal ini",
       "many": "{{count}}+",
@@ -27120,6 +27158,23 @@
       "blockedText_other": "{{names}} tidak ada di #{{channel}}. Konteks hanya bisa dipindah ke tempat yang semua pembaca utasnya sudah bisa membacanya.",
       "someone": "Seseorang",
       "someAgent": "Sebuah agen"
+    },
+    "settle": {
+      "button": "Rapikan",
+      "action": "Selesaikan",
+      "one": "Selesaikan {{title}}",
+      "stopOne": "Hentikan dan selesaikan {{title}}",
+      "menuLabel": "Rapikan percakapan",
+      "idle": "Selesaikan yang selesai ({{count}})",
+      "idleHint": "Mengarsipkan percakapan tanpa aktivitas berjalan",
+      "stuck": "Hentikan dan selesaikan yang aktif ({{count}})",
+      "stuckHint": "Menghentikan tugas macet atau berjalan lalu mengarsipkan",
+      "all": "Selesaikan semua ({{count}})",
+      "allHint": "Mengarsipkan semua percakapan di sini",
+      "select": "Pilih percakapan",
+      "selectAll": "Pilih semua",
+      "confirm": "Selesaikan ({{count}})",
+      "restoreConfirm": "Batal arsipkan ({{count}})"
     }
   },
   "voice": {
@@ -27535,7 +27590,11 @@
     "wait": {
       "thinking": "Berpikir…",
       "held": "Menunggu persetujuan…",
-      "said": "“{{text}}”"
+      "said": "“{{text}}”",
+      "elapsed": "Bekerja selama {{time}}",
+      "opaque": "Model ini tidak menampilkan langkah demi langkah. Masih bekerja.",
+      "show": "Tampilkan detail",
+      "hide": "Sembunyikan detail"
     },
     "retry": {
       "next": "Penyedia tidak tersedia · mencoba lagi dalam {{seconds}} dtk (percobaan {{attempt}})",
@@ -28696,6 +28755,32 @@
     "useBackup": "Pakai {{account}} sebagai cadangan",
     "backupSet": "{{account}} sekarang jadi cadangan. Agen lanjut dengan akun itu.",
     "dismiss": "Sembunyikan pemberitahuan ini"
+  },
+  "dmGuide": {
+    "title": "Panduan singkat",
+    "skip": "Lewati panduan",
+    "next": "Berikutnya",
+    "done": "Selesai",
+    "ask": {
+      "title": "Mulai dengan permintaan",
+      "text": "Jelaskan kebutuhan dan formatnya. Coba “Buat rencana peluncuran dengan tenggat dan penanggung jawab”."
+    },
+    "attach": {
+      "title": "Bagikan referensi",
+      "text": "Gunakan + di samping kotak pesan untuk melampirkan berkas atau gambar."
+    },
+    "reply": {
+      "title": "Balas di sini",
+      "text": "Pilih Balas pada pesan untuk mengutipnya dan melanjutkan percakapan di sini."
+    },
+    "threads": {
+      "title": "Lanjutkan utas",
+      "text": "Pilih “Balas di utas” di menu pesan. Untuk kembali ke utas, buka Percakapan terpisah di bagian atas."
+    },
+    "find": {
+      "title": "Temukan tim Anda",
+      "text": "Cari nama di daftar percakapan. Gunakan tombol ? di atas untuk melihat panduan ini lagi."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · milik {{owner}}",

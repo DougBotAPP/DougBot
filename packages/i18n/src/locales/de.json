@@ -8752,6 +8752,7 @@
     "viewLabel": "Teamansicht",
     "view": {
       "now": "Jetzt",
+      "office": "Büro",
       "list": "Liste",
       "chart": "Organigramm",
       "map": "Karte",
@@ -11669,6 +11670,42 @@
     "revokeTitle": "{{app}} von {{name}} wegnehmen?",
     "revokeText": "{{name}} nutzt {{app}} ab jetzt nicht mehr. Du kannst es jederzeit zurückgeben.",
     "revoke": "Wegnehmen"
+  },
+  "teamOffice": {
+    "search": "Agent oder Aufgabe suchen",
+    "layout": "Ansicht",
+    "grid": "Raster",
+    "list": "Kompakte Liste",
+    "running": "In Arbeit",
+    "waiting": "Wartend",
+    "free": "Frei",
+    "other": "Sonstige",
+    "offline": "Nicht verfügbar",
+    "private": "Privat",
+    "noResults": "Keine passenden Agenten",
+    "clear": "Filter löschen",
+    "activity": "Aktivität der letzten 30 Minuten",
+    "calls_one": "{{count}} Aktion",
+    "calls_other": "{{count}} Aktionen",
+    "last": "Letzte Aufgabe",
+    "idle": "Keine laufende Aufgabe",
+    "since": "Seit {{time}}",
+    "eta": "Noch ca. {{time}}",
+    "soon": "Weniger als 1 Min. übrig",
+    "unknown": "Keine Schätzung",
+    "overdue": "Schätzung überschritten",
+    "plan": "{{done}} von {{total}} Schritten",
+    "screen": "Bildschirm ansehen",
+    "execution": "Ausführung",
+    "review": "Anfrage prüfen",
+    "previous": "Vorheriger Agent",
+    "next": "Nächster Agent",
+    "profile": "Profil ansehen",
+    "task": "Ausgewählte Aufgabe",
+    "more_one": "+{{count}} Aufgabe",
+    "more_other": "+{{count}} Aufgaben",
+    "stale": "Aktualisierung unterbrochen",
+    "active": "Aktiv"
   },
   "teamNow": {
     "title": "Dein Team jetzt",
@@ -27696,6 +27733,9 @@
       "see": "Ansehen"
     },
     "popover": {
+      "direct": "Nebengespräche",
+      "replyAside": "Im Thread antworten",
+      "directEmpty": "Um ein Thema getrennt zu besprechen, wähle im Nachrichtenmenü „Im Thread antworten“.",
       "title": "Threads",
       "button_one": "Threads: {{count}} in diesem Kanal",
       "button_other": "Threads: {{count}} in diesem Kanal",
@@ -27778,6 +27818,23 @@
       "blockedText_other": "{{names}} sind nicht in #{{channel}}. Kontext geht nur dorthin, wo alle, die den Thread lesen, ihn schon lesen konnten.",
       "someone": "Jemand",
       "someAgent": "Ein Agent"
+    },
+    "settle": {
+      "button": "Aufräumen",
+      "action": "Erledigen",
+      "one": "{{title}} erledigen",
+      "stopOne": "{{title}} stoppen und erledigen",
+      "menuLabel": "Unterhaltungen aufräumen",
+      "idle": "Abgeschlossene erledigen ({{count}})",
+      "idleHint": "Archiviert Unterhaltungen ohne laufende Arbeit",
+      "stuck": "Laufende stoppen und erledigen ({{count}})",
+      "stuckHint": "Stoppt hängende oder laufende Arbeit und archiviert",
+      "all": "Alle erledigen ({{count}})",
+      "allHint": "Archiviert alle Unterhaltungen hier",
+      "select": "Unterhaltungen auswählen",
+      "selectAll": "Alle auswählen",
+      "confirm": "Erledigen ({{count}})",
+      "restoreConfirm": "Wiederherstellen ({{count}})"
     }
   },
   "voice": {
@@ -28197,7 +28254,11 @@
     "wait": {
       "thinking": "Denkt nach…",
       "held": "Wartet auf Freigabe…",
-      "said": "„{{text}}“"
+      "said": "„{{text}}“",
+      "elapsed": "Arbeitet seit {{time}}",
+      "opaque": "Dieses Modell zeigt keine Einzelschritte. Es arbeitet weiter.",
+      "show": "Details anzeigen",
+      "hide": "Details ausblenden"
     },
     "retry": {
       "next": "Anbieter nicht verfügbar · neuer Versuch in {{seconds}} s (Versuch {{attempt}})",
@@ -29370,6 +29431,32 @@
     "useBackup": "{{account}} als Ersatz nutzen",
     "backupSet": "{{account}} ist jetzt das Ersatzkonto. Die Agenten machen damit weiter.",
     "dismiss": "Diesen Hinweis ausblenden"
+  },
+  "dmGuide": {
+    "title": "Kurzanleitung",
+    "skip": "Anleitung überspringen",
+    "next": "Weiter",
+    "done": "Fertig",
+    "ask": {
+      "title": "Beginne mit einer Bitte",
+      "text": "Nenne Ziel und Format. Probiere „Erstelle einen Plan für den Produktstart mit Terminen und Zuständigkeiten“."
+    },
+    "attach": {
+      "title": "Material hinzufügen",
+      "text": "Mit dem + neben dem Eingabefeld kannst du eine Datei oder ein Bild anhängen."
+    },
+    "reply": {
+      "title": "Hier antworten",
+      "text": "Wähle bei einer Nachricht „Antworten“, um sie zu zitieren und im Chat zu bleiben."
+    },
+    "threads": {
+      "title": "Einen Thread fortsetzen",
+      "text": "Wähle im Nachrichtenmenü „Im Thread antworten“. Über „Nebengespräche“ oben findest du den Thread wieder."
+    },
+    "find": {
+      "title": "Dein Team finden",
+      "text": "Suche in der Chatliste nach einem Namen. Über das ? oben kannst du die Anleitung erneut öffnen."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · gehört {{owner}}",

@@ -8391,6 +8391,7 @@
     "viewLabel": "チームの表示",
     "view": {
       "now": "いま",
+      "office": "オフィス",
       "list": "一覧",
       "chart": "組織図",
       "map": "マップ",
@@ -11240,6 +11241,40 @@
     "revokeTitle": "{{name}}から{{app}}を外しますか？",
     "revokeText": "{{name}}は今から{{app}}を使いません。いつでも戻せます。",
     "revoke": "外す"
+  },
+  "teamOffice": {
+    "search": "エージェントやタスクを検索",
+    "layout": "表示形式",
+    "grid": "グリッド",
+    "list": "コンパクトリスト",
+    "running": "実行中",
+    "waiting": "待機中",
+    "free": "空き",
+    "other": "その他",
+    "offline": "利用不可",
+    "private": "非公開",
+    "noResults": "該当するエージェントはいません",
+    "clear": "フィルターをクリア",
+    "activity": "過去30分間のアクティビティ",
+    "calls_other": "{{count}}件の操作",
+    "last": "前回のタスク",
+    "idle": "進行中のタスクなし",
+    "since": "{{time}}経過",
+    "eta": "残り約{{time}}",
+    "soon": "残り1分未満",
+    "unknown": "見積もりなし",
+    "overdue": "予定時間を超過",
+    "plan": "全{{total}}ステップ中{{done}}完了",
+    "screen": "画面を見る",
+    "execution": "実行内容",
+    "review": "依頼を確認",
+    "previous": "前のエージェント",
+    "next": "次のエージェント",
+    "profile": "プロフィールを見る",
+    "task": "選択中のタスク",
+    "more_other": "ほか{{count}}件のタスク",
+    "stale": "更新が中断されました",
+    "active": "作業中"
   },
   "teamNow": {
     "title": "いまのチーム",
@@ -26948,6 +26983,9 @@
       "see": "見る"
     },
     "popover": {
+      "direct": "サイドチャット",
+      "replyAside": "スレッドで返信",
+      "directEmpty": "話題を分けるには、メッセージのメニューで「スレッドで返信」を選びます。",
       "title": "スレッド",
       "button_other": "スレッド: このチャンネルに{{count}}件",
       "many": "{{count}}+",
@@ -27019,6 +27057,23 @@
       "blockedText_other": "{{names}}は#{{channel}}にいません。コンテキストは、スレッドを読む全員がすでに読めるものに限られます。",
       "someone": "誰か",
       "someAgent": "エージェント"
+    },
+    "settle": {
+      "button": "整理",
+      "action": "解決",
+      "one": "{{title}}を解決",
+      "stopOne": "{{title}}を停止して解決",
+      "menuLabel": "会話を整理",
+      "idle": "完了済みを解決 ({{count}})",
+      "idleHint": "進行中の作業がない会話をアーカイブします",
+      "stuck": "進行中を停止して解決 ({{count}})",
+      "stuckHint": "停止中または進行中の作業を止めてアーカイブします",
+      "all": "すべて解決 ({{count}})",
+      "allHint": "ここの会話をすべてアーカイブします",
+      "select": "会話を選択",
+      "selectAll": "すべて選択",
+      "confirm": "解決 ({{count}})",
+      "restoreConfirm": "アーカイブ解除 ({{count}})"
     }
   },
   "voice": {
@@ -27434,7 +27489,11 @@
     "wait": {
       "thinking": "考えています…",
       "held": "承認を待っています…",
-      "said": "「{{text}}」"
+      "said": "「{{text}}」",
+      "elapsed": "{{time}}間作業中",
+      "opaque": "このモデルは手順を表示しません。まだ作業中です。",
+      "show": "詳細を表示",
+      "hide": "詳細を隠す"
     },
     "retry": {
       "next": "プロバイダーが利用できません · {{seconds}} 秒後に再試行（{{attempt}} 回目）",
@@ -28595,6 +28654,32 @@
     "useBackup": "{{account}} を予備にする",
     "backupSet": "{{account}} が予備になりました。エージェントはこのアカウントで続けます。",
     "dismiss": "この通知を閉じる"
+  },
+  "dmGuide": {
+    "title": "クイックガイド",
+    "skip": "ガイドをスキップ",
+    "next": "次へ",
+    "done": "完了",
+    "ask": {
+      "title": "まずは依頼してみましょう",
+      "text": "目的と形式を伝えます。例えば「期限と担当者を明記した発売計画を作って」と頼んでみましょう。"
+    },
+    "attach": {
+      "title": "参考資料を共有",
+      "text": "入力欄の横の＋からファイルや画像を添付できます。"
+    },
+    "reply": {
+      "title": "ここで返信",
+      "text": "メッセージの「返信」を選ぶと、元の文を引用してこのチャットで会話を続けられます。"
+    },
+    "threads": {
+      "title": "スレッドに戻る",
+      "text": "メッセージのメニューで「スレッドで返信」を選びます。後で上部の「サイドチャット」からそのスレッドに戻れます。"
+    },
+    "find": {
+      "title": "チームを探す",
+      "text": "チャット一覧で名前を検索します。上部の「？」からこのガイドをもう一度開けます。"
+    }
   },
   "dm": {
     "subtitle": "{{role}} · オーナー: {{owner}}",

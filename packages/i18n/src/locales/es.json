@@ -9088,6 +9088,7 @@
     "viewLabel": "Vista del equipo",
     "view": {
       "now": "Ahora",
+      "office": "Oficina",
       "list": "Lista",
       "chart": "Organigrama",
       "map": "Mapa",
@@ -12056,6 +12057,42 @@
     "revokeTitle": "¿Quitar {{app}} a {{name}}?",
     "revokeText": "{{name}} deja de usar {{app}} ahora. Puedes devolvérselo cuando quieras.",
     "revoke": "Quitar"
+  },
+  "teamOffice": {
+    "search": "Buscar agente o tarea",
+    "layout": "Vista",
+    "grid": "Cuadrícula",
+    "list": "Lista compacta",
+    "running": "En ejecución",
+    "waiting": "En espera",
+    "free": "Libres",
+    "other": "Otros",
+    "offline": "No disponible",
+    "private": "Privado",
+    "noResults": "No se encontraron agentes",
+    "clear": "Borrar filtros",
+    "activity": "Actividad en los últimos 30 minutos",
+    "calls_one": "{{count}} acción",
+    "calls_other": "{{count}} acciones",
+    "last": "Última tarea",
+    "idle": "Sin tarea en curso",
+    "since": "Hace {{time}}",
+    "eta": "Quedan ≈ {{time}}",
+    "soon": "Queda menos de 1 min",
+    "unknown": "Sin estimación",
+    "overdue": "Se superó la previsión",
+    "plan": "{{done}} de {{total}} pasos",
+    "screen": "Ver pantalla",
+    "execution": "Ejecución",
+    "review": "Revisar solicitud",
+    "previous": "Agente anterior",
+    "next": "Siguiente agente",
+    "profile": "Ver perfil",
+    "task": "Tarea seleccionada",
+    "more_one": "+{{count}} tarea",
+    "more_other": "+{{count}} tareas",
+    "stale": "Actualizaciones interrumpidas",
+    "active": "En actividad"
   },
   "teamNow": {
     "title": "Tu equipo ahora",
@@ -28366,6 +28403,9 @@
       "see": "Ver"
     },
     "popover": {
+      "direct": "Conversaciones paralelas",
+      "replyAside": "Responder en un hilo",
+      "directEmpty": "Para separar un tema, abre el menú del mensaje y elige «Responder en un hilo».",
       "title": "Hilos",
       "button_one": "Hilos: {{count}} en este grupo",
       "button_many": "Hilos: {{count}} en este grupo",
@@ -28459,6 +28499,23 @@
       "blockedText_other": "{{names}} no están en #{{channel}}. El contexto solo va adonde todos los que leen el hilo ya podían leer.",
       "someone": "Alguien",
       "someAgent": "Un agente"
+    },
+    "settle": {
+      "button": "Limpiar",
+      "action": "Resolver",
+      "one": "Resolver {{title}}",
+      "stopOne": "Detener y resolver {{title}}",
+      "menuLabel": "Limpiar conversaciones",
+      "idle": "Resolver terminadas ({{count}})",
+      "idleHint": "Archiva las conversaciones sin actividad en curso",
+      "stuck": "Detener y resolver activas ({{count}})",
+      "stuckHint": "Detiene el trabajo bloqueado o en curso y archiva",
+      "all": "Resolver todas ({{count}})",
+      "allHint": "Archiva todas las conversaciones de aquí",
+      "select": "Seleccionar conversaciones",
+      "selectAll": "Seleccionar todas",
+      "confirm": "Resolver ({{count}})",
+      "restoreConfirm": "Desarchivar ({{count}})"
     }
   },
   "voice": {
@@ -28882,7 +28939,11 @@
     "wait": {
       "thinking": "Pensando…",
       "held": "Esperando aprobación…",
-      "said": "«{{text}}»"
+      "said": "«{{text}}»",
+      "elapsed": "Trabajando desde hace {{time}}",
+      "opaque": "Este modelo no muestra el paso a paso. Sigue trabajando.",
+      "show": "Ver detalles",
+      "hide": "Ocultar detalles"
     },
     "retry": {
       "next": "Proveedor no disponible · reintentando en {{seconds}} s (intento {{attempt}})",
@@ -30064,6 +30125,32 @@
     "useBackup": "Usar {{account}} como respaldo",
     "backupSet": "{{account}} es el respaldo ahora. Los agentes siguen con ella.",
     "dismiss": "Ocultar este aviso"
+  },
+  "dmGuide": {
+    "title": "Guía rápida",
+    "skip": "Omitir guía",
+    "next": "Siguiente",
+    "done": "Listo",
+    "ask": {
+      "title": "Empieza con una petición",
+      "text": "Indica qué necesitas y en qué formato. Prueba con «Prepara un plan de lanzamiento con fechas y responsables»."
+    },
+    "attach": {
+      "title": "Comparte referencias",
+      "text": "Usa el + junto al campo de mensaje para adjuntar un archivo o una imagen."
+    },
+    "reply": {
+      "title": "Responde aquí",
+      "text": "Elige Responder en un mensaje para citarlo y seguir en este chat."
+    },
+    "threads": {
+      "title": "Retoma un hilo",
+      "text": "Elige «Responder en un hilo» en el menú del mensaje. Para volver al hilo, abre Conversaciones paralelas en la parte superior."
+    },
+    "find": {
+      "title": "Encuentra a tu equipo",
+      "text": "Busca por nombre en la lista de conversaciones. Para volver a ver esta guía, usa el signo ? de arriba."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · de {{owner}}",

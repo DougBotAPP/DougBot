@@ -8727,6 +8727,7 @@
     "viewLabel": "Ekip görünümü",
     "view": {
       "now": "Şimdi",
+      "office": "Ofis",
       "list": "Liste",
       "chart": "Organizasyon şeması",
       "map": "Harita",
@@ -11640,6 +11641,42 @@
     "revokeTitle": "{{app}}, {{name}} ajanından alınsın mı?",
     "revokeText": "{{name}} artık {{app}} kullanmayacak. İstediğin zaman geri verebilirsin.",
     "revoke": "Al"
+  },
+  "teamOffice": {
+    "search": "Ajan veya görev ara",
+    "layout": "Görünüm",
+    "grid": "Izgara",
+    "list": "Kompakt liste",
+    "running": "Çalışıyor",
+    "waiting": "Bekliyor",
+    "free": "Boşta",
+    "other": "Diğer",
+    "offline": "Kullanılamıyor",
+    "private": "Özel",
+    "noResults": "Eşleşen ajan yok",
+    "clear": "Filtreleri temizle",
+    "activity": "Son 30 dakikadaki etkinlik",
+    "calls_one": "{{count}} işlem",
+    "calls_other": "{{count}} işlem",
+    "last": "Son görev",
+    "idle": "Devam eden görev yok",
+    "since": "Geçen süre {{time}}",
+    "eta": "Yaklaşık {{time}} kaldı",
+    "soon": "1 dakikadan az kaldı",
+    "unknown": "Tahmin yok",
+    "overdue": "Tahmini süre aşıldı",
+    "plan": "{{total}} adımın {{done}} kadarı tamamlandı",
+    "screen": "Ekranı gör",
+    "execution": "Yürütme",
+    "review": "İsteği incele",
+    "previous": "Önceki ajan",
+    "next": "Sonraki ajan",
+    "profile": "Profili gör",
+    "task": "Seçilen görev",
+    "more_one": "+{{count}} görev",
+    "more_other": "+{{count}} görev",
+    "stale": "Güncellemeler kesildi",
+    "active": "Etkin"
   },
   "teamNow": {
     "title": "Ekibiniz şu anda",
@@ -27629,6 +27666,9 @@
       "see": "Gör"
     },
     "popover": {
+      "direct": "Yan sohbetler",
+      "replyAside": "Konuda yanıtla",
+      "directEmpty": "Bir konuyu ayrı konuşmak için mesaj menüsünden “Konuda yanıtla” seçeneğini seçin.",
       "title": "İleti dizileri",
       "button_one": "İleti dizileri: bu kanalda {{count}}",
       "button_other": "İleti dizileri: bu kanalda {{count}}",
@@ -27711,6 +27751,23 @@
       "blockedText_other": "{{names}} #{{channel}} kanalında değil. Bağlam yalnızca ileti dizisini okuyan herkesin zaten okuyabildiği yere gider.",
       "someone": "Biri",
       "someAgent": "Bir ajan"
+    },
+    "settle": {
+      "button": "Temizle",
+      "action": "Çözümle",
+      "one": "{{title}} çözümle",
+      "stopOne": "{{title}} durdur ve çözümle",
+      "menuLabel": "Sohbetleri temizle",
+      "idle": "Bitenleri çözümle ({{count}})",
+      "idleHint": "Devam eden işi olmayan sohbetleri arşivler",
+      "stuck": "Aktif olanları durdur ve çözümle ({{count}})",
+      "stuckHint": "Takılan veya süren işi durdurur ve arşivler",
+      "all": "Tümünü çözümle ({{count}})",
+      "allHint": "Buradaki tüm sohbetleri arşivler",
+      "select": "Sohbet seç",
+      "selectAll": "Tümünü seç",
+      "confirm": "Çözümle ({{count}})",
+      "restoreConfirm": "Arşivden çıkar ({{count}})"
     }
   },
   "voice": {
@@ -28128,7 +28185,11 @@
     "wait": {
       "thinking": "Düşünüyor…",
       "held": "Onay bekleniyor…",
-      "said": "“{{text}}”"
+      "said": "“{{text}}”",
+      "elapsed": "{{time}} süredir çalışıyor",
+      "opaque": "Bu model adım adım göstermiyor. Hâlâ çalışıyor.",
+      "show": "Detayları göster",
+      "hide": "Detayları gizle"
     },
     "retry": {
       "next": "Sağlayıcı kullanılamıyor · {{seconds}} sn sonra yeniden deneniyor ({{attempt}}. deneme)",
@@ -29301,6 +29362,32 @@
     "useBackup": "{{account}} hesabını yedek yap",
     "backupSet": "{{account}} artık yedek. Ajanlar onunla devam ediyor.",
     "dismiss": "Bu bildirimi gizle"
+  },
+  "dmGuide": {
+    "title": "Hızlı rehber",
+    "skip": "Rehberi atla",
+    "next": "İleri",
+    "done": "Bitti",
+    "ask": {
+      "title": "Bir istekle başlayın",
+      "text": "İhtiyacınızı ve istediğiniz biçimi belirtin. Örneğin “Tarihleri ve sorumluları içeren bir lansman planı hazırla”."
+    },
+    "attach": {
+      "title": "Örneklerinizi paylaşın",
+      "text": "Mesaj kutusunun yanındaki + ile dosya veya resim ekleyin."
+    },
+    "reply": {
+      "title": "Burada yanıtlayın",
+      "text": "Bir mesajı alıntılayıp bu sohbette devam etmek için Yanıtla seçeneğini kullanın."
+    },
+    "threads": {
+      "title": "Bir konuya geri dönün",
+      "text": "Mesaj menüsünden “Konuda yanıtla” seçeneğini seçin. Konuya dönmek için üstteki Yan sohbetler bölümünü açın."
+    },
+    "find": {
+      "title": "Ekibinizi bulun",
+      "text": "Sohbet listesinde ada göre arama yapın. Bu rehberi tekrar açmak için üstteki ? düğmesini kullanın."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · sahibi: {{owner}}",

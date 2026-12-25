@@ -633,13 +633,43 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
 .vd-inl-list:has(> .calm-typing-wrap) {
   padding-left: calc(var(--name-face, 24px) + 8px);
 }
+/* On a phone the composer's 12px side padding leaves the Stop's 17px right side of its 44px target 5px off screen:
+   keep that 5px inside the list so the whole target stays on screen and still 1px clear of the toggle. */
+@media (max-width: 760px) {
+  .vd-inl-list:has(> .calm-typing-wrap) {
+    padding-right: 5px;
+  }
+}
 .calm-typing-wrap {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
   max-width: 100%;
   min-width: 0;
+}
+/* The expanded reasoning takes its own room above the line, in the flow of the working line: opening it makes the
+   composer area grow and never covers a message, bubble or card. It reads as a quiet card of its own (the glass
+   panels' `--surface` is transparent there) and keeps a usable width instead of the inline phrase's own. */
+.calm-typing-wrap > .calm-reasoning,
+.vd-inl-wrap > .calm-reasoning {
+  position: static;
+  order: -1;
+}
+/* Calm's line sits indented under the agent's face (`.vd-inl-list` pads left by `--name-face + 8px`), so on a phone
+   its panel subtracts that indent as well: at 390 px it is 302 px wide from x=53 (right=355), never cut off. */
+.calm-typing-wrap > .calm-reasoning {
+  width: min(560px, calc(100vw - 48px - var(--name-face, 24px) - 8px));
+  max-width: min(560px, calc(100vw - 48px - var(--name-face, 24px) - 8px));
+}
+/* Activity's line starts at the channel edge, with only the 24 px side margins to reserve; desktop keeps 560 px. */
+.vd-inl-wrap > .calm-reasoning {
+  width: min(560px, calc(100vw - 48px));
+  max-width: min(560px, calc(100vw - 48px));
+}
+.vd-inl-wrap {
+  position: relative;
 }
 .calm-typing {
   display: inline-flex;
@@ -668,6 +698,13 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   container-type: inline-size;
   max-height: 25dvh;
   overflow: auto;
+}
+/* The Stop's 44px target reaches past a 32/40px row; its 6px vertical room lives inside the strip so the strip never
+   scrolls by the few px the target overhangs the row. */
+.active-work-strip:has(.active-work-strip__row) {
+  padding-block: 6px;
+  margin-top: -6px;
+  margin-bottom: calc(var(--space-2) - 6px);
 }
 .active-work-strip__row.calm-work {
   flex: none;
@@ -726,16 +763,6 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   margin-left: auto;
   font-weight: 600;
 }
-.calm-work__stop {
-  width: var(--control-h-sm);
-  justify-content: center;
-  border-radius: var(--control-r-sm);
-  flex: none;
-}
-.calm-work__stop:hover {
-  color: var(--danger);
-  background: var(--raised);
-}
 .calm-work__details {
   display: flex;
   flex-direction: column;
@@ -759,12 +786,17 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
     min-height: calc(var(--control-h-md) - 2px);
     gap: var(--space-1);
   }
+  /* The strip's words end 4px before the stop: the 44px target starts at that edge and ends at the row's right edge. */
+  .active-work-strip__row.calm-work > .stop-run-wrap > .stop-run::before {
+    inset: -6px -8px -6px -4px;
+  }
 }
 /* A stuck run the reader may stop: the same pixel stop as the bar's, on the quiet line. */
 .calm-typing .stop-run-wrap {
   margin-left: 2px;
 }
 .calm-typing .stop-run {
+  --stop-size: 20px;
   width: 20px;
   height: 20px;
 }
@@ -891,13 +923,16 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   max-width: min(560px, 100%);
   max-height: 200px;
   overflow-y: auto;
-  padding: 8px 12px;
-  border-left: 2px solid var(--line2, var(--line));
-  border-radius: 0 8px 8px 0;
-  background: color-mix(in srgb, var(--surface2, var(--surface)) 65%, transparent);
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.45;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--db-palco-3, var(--vd-base, var(--raised, var(--surface))));
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    inset 0 0 0 1px color-mix(in srgb, var(--line) 85%, transparent);
+  color: var(--muted, var(--db-texto-2));
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 .calm-reasoning__steps {
   display: flex;
@@ -933,4 +968,18 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   white-space: pre-wrap;
   word-break: break-word;
   color: var(--muted);
+}
+.calm-reasoning__live {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.calm-reasoning__elapsed {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.calm-reasoning__opaque {
+  color: var(--muted);
+  font-size: 12px;
 }

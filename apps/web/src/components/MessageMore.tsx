@@ -58,7 +58,7 @@ export function MessageMoreMenu({ entries }: { entries: MenuEntry[] }) {
   );
 }
 
-/** "Responder" on the hover bar: the message's thread in the panel (a thread view: the composer). */
+/** "Responder" on the hover bar: in place for DMs and threads, in the panel for groups. */
 export function ReplyButton({ message }: { message: Message }) {
   const { t } = useTranslation();
   const actions = useChannelActions();
@@ -167,6 +167,15 @@ export function useMessageMenu(
           },
         ]
       : [];
+    if (actions?.replyInThread) {
+      reply.push({
+        kind: "item",
+        id: "reply-in-thread",
+        label: t("threads.popover.replyAside"),
+        icon: "thread",
+        run: () => actions.replyInThread?.(message),
+      });
+    }
     const copyLink: MenuEntry = {
       kind: "item",
       id: "copy-link",

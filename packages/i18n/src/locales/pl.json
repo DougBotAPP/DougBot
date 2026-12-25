@@ -9421,6 +9421,7 @@
     "viewLabel": "Widok zespołu",
     "view": {
       "now": "Teraz",
+      "office": "Biuro",
       "list": "Lista",
       "chart": "Schemat organizacyjny",
       "map": "Mapa",
@@ -12474,6 +12475,46 @@
     "revokeTitle": "Zabrać {{app}} agentowi {{name}}?",
     "revokeText": "{{name}} od teraz nie używa {{app}}. Możesz to przywrócić w każdej chwili.",
     "revoke": "Zabierz"
+  },
+  "teamOffice": {
+    "search": "Szukaj agenta lub zadania",
+    "layout": "Widok",
+    "grid": "Siatka",
+    "list": "Lista kompaktowa",
+    "running": "W trakcie",
+    "waiting": "Oczekiwanie",
+    "free": "Wolni",
+    "other": "Inne",
+    "offline": "Niedostępny",
+    "private": "Prywatne",
+    "noResults": "Nie znaleziono agentów",
+    "clear": "Wyczyść filtry",
+    "activity": "Aktywność z ostatnich 30 minut",
+    "calls_one": "{{count}} działanie",
+    "calls_few": "{{count}} działania",
+    "calls_many": "{{count}} działań",
+    "calls_other": "{{count}} działania",
+    "last": "Ostatnie zadanie",
+    "idle": "Brak bieżącego zadania",
+    "since": "Od {{time}}",
+    "eta": "Pozostało ok. {{time}}",
+    "soon": "Została mniej niż 1 min",
+    "unknown": "Brak prognozy",
+    "overdue": "Przekroczono przewidywany czas",
+    "plan": "{{done}} z {{total}} kroków",
+    "screen": "Pokaż ekran",
+    "execution": "Wykonanie",
+    "review": "Sprawdź prośbę",
+    "previous": "Poprzedni agent",
+    "next": "Następny agent",
+    "profile": "Zobacz profil",
+    "task": "Wybrane zadanie",
+    "more_one": "+{{count}} zadanie",
+    "more_few": "+{{count}} zadania",
+    "more_many": "+{{count}} zadań",
+    "more_other": "+{{count}} zadania",
+    "stale": "Aktualizacje wstrzymane",
+    "active": "Aktywny"
   },
   "teamNow": {
     "title": "Twój zespół teraz",
@@ -29176,6 +29217,9 @@
       "see": "Zobacz"
     },
     "popover": {
+      "direct": "Rozmowy poboczne",
+      "replyAside": "Odpowiedz w wątku",
+      "directEmpty": "Aby omówić temat osobno, otwórz menu wiadomości i wybierz „Odpowiedz w wątku”.",
       "title": "Wątki",
       "button_one": "Wątki: {{count}} na tym kanale",
       "button_few": "Wątki: {{count}} na tym kanale",
@@ -29280,6 +29324,23 @@
       "blockedText_other": "{{names}} nie ma na #{{channel}}. Kontekst trafia tylko tam, gdzie wszyscy czytający wątek mogli go już przeczytać.",
       "someone": "Ktoś",
       "someAgent": "Agent"
+    },
+    "settle": {
+      "button": "Uporządkuj",
+      "action": "Rozwiąż",
+      "one": "Rozwiąż {{title}}",
+      "stopOne": "Zatrzymaj i rozwiąż {{title}}",
+      "menuLabel": "Uporządkuj rozmowy",
+      "idle": "Rozwiąż zakończone ({{count}})",
+      "idleHint": "Archiwizuje rozmowy bez trwającej pracy",
+      "stuck": "Zatrzymaj i rozwiąż aktywne ({{count}})",
+      "stuckHint": "Zatrzymuje zawieszoną lub trwającą pracę i archiwizuje",
+      "all": "Rozwiąż wszystkie ({{count}})",
+      "allHint": "Archiwizuje wszystkie rozmowy tutaj",
+      "select": "Wybierz rozmowy",
+      "selectAll": "Zaznacz wszystkie",
+      "confirm": "Rozwiąż ({{count}})",
+      "restoreConfirm": "Przywróć ({{count}})"
     }
   },
   "voice": {
@@ -29705,7 +29766,11 @@
     "wait": {
       "thinking": "Myśli…",
       "held": "Czeka na zatwierdzenie…",
-      "said": "„{{text}}”"
+      "said": "„{{text}}”",
+      "elapsed": "Pracuje od {{time}}",
+      "opaque": "Ten model nie pokazuje kroków. Nadal pracuje.",
+      "show": "Pokaż szczegóły",
+      "hide": "Ukryj szczegóły"
     },
     "retry": {
       "next": "Dostawca niedostępny · ponowna próba za {{seconds}} s (próba {{attempt}})",
@@ -30914,6 +30979,32 @@
     "useBackup": "Użyj {{account}} jako zapasowego",
     "backupSet": "{{account}} jest teraz kontem zapasowym. Agenci działają dalej na nim.",
     "dismiss": "Ukryj to powiadomienie"
+  },
+  "dmGuide": {
+    "title": "Krótki przewodnik",
+    "skip": "Pomiń przewodnik",
+    "next": "Dalej",
+    "done": "Gotowe",
+    "ask": {
+      "title": "Zacznij od prośby",
+      "text": "Opisz cel i format. Spróbuj „Przygotuj plan premiery z terminami i osobami odpowiedzialnymi”."
+    },
+    "attach": {
+      "title": "Dodaj materiały",
+      "text": "Przyciskiem + obok pola wiadomości dołączysz plik lub obraz."
+    },
+    "reply": {
+      "title": "Odpowiedz tutaj",
+      "text": "Wybierz Odpowiedz przy wiadomości, aby ją zacytować i kontynuować rozmowę tutaj."
+    },
+    "threads": {
+      "title": "Wróć do wątku",
+      "text": "W menu wiadomości wybierz „Odpowiedz w wątku”. Aby wrócić do wątku, otwórz „Rozmowy poboczne” u góry."
+    },
+    "find": {
+      "title": "Znajdź swój zespół",
+      "text": "Wyszukaj nazwę na liście rozmów. Przycisk ? u góry ponownie otwiera przewodnik."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · odpowiada: {{owner}}",

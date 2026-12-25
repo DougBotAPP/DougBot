@@ -21,7 +21,7 @@ import { useOrg } from "@/components/org-context";
 import { ChannelPhoto } from "@/components/ProfilePhotoView";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { usePortalOn } from "@/components/sidebar-setup-hooks";
-import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
+import { useChannelThreadsPanel } from "@/components/threads/ThreadLines";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { entityMenu } from "@/lib/entity-menu";
@@ -77,7 +77,8 @@ export const ChannelHeader = memo(function ChannelHeader({
   const dir = useDirectory(org.id);
   const hasRightHand = dir.agents.some(isRightHand);
   const search = useHeaderSearch();
-  const [opened, setOpened] = useState<"threads" | "pins" | null>(null);
+  const threadsPanel = useChannelThreadsPanel();
+  const [pinsOpen, setPinsOpen] = useState(false);
   const client = usePortalClientOf(channel);
   const channelEntries = useChannelMenu();
   // The mock's header (docs/adr/doug-0055-redesign-vidro.md): two of its agents' faces, and who is in it under the
@@ -175,17 +176,10 @@ export const ChannelHeader = memo(function ChannelHeader({
             </>
           )}
           {isMember && (
-            <ChannelThreadsButton
-              channelId={channel.id}
-              channelName={channel.name}
-              control={{ open: opened === "threads", onOpenChange: (o) => setOpened(o ? "threads" : null) }}
-            />
-          )}
-          {isMember && (
             <ChannelPinsButton
               channelId={channel.id}
               channelName={channel.name}
-              control={{ open: opened === "pins", onOpenChange: (o) => setOpened(o ? "pins" : null) }}
+              control={{ open: pinsOpen, onOpenChange: setPinsOpen }}
             />
           )}
           {isMember && <HeaderSearch channelId={channel.id} onOpen={onSearch} searching={searching} />}
@@ -200,10 +194,10 @@ export const ChannelHeader = memo(function ChannelHeader({
                   <MenuItem icon="search" onSelect={() => focusSearchSoon(search?.field)}>
                     {t("places.header.search")}
                   </MenuItem>
-                  <MenuItem icon="thread" onSelect={() => setOpened("threads")}>
+                  <MenuItem icon="thread" onSelect={() => setTimeout(() => threadsPanel?.setOpen(true), 0)}>
                     {t("threads.popover.title")}
                   </MenuItem>
-                  <MenuItem icon="pin" onSelect={() => setOpened("pins")}>
+                  <MenuItem icon="pin" onSelect={() => setPinsOpen(true)}>
                     {t("channel.header.pins")}
                   </MenuItem>
                   {total > 0 && (

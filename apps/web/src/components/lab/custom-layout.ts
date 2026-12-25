@@ -14,11 +14,19 @@ export const DEFAULT_LAYOUT = {
 
 export function useLayoutEditor(orgId: string) {
   const view = useSidebarView(orgId);
-  const [draft, setDraft] = useState<SidebarLayout | null>(null);
+  const [session, setSession] = useState<{ orgId: string; draft: SidebarLayout } | null>(null);
+  // Discard only the editor's draft on a workspace switch, keeping the sidebar and work area mounted.
+  if (session && session.orgId !== orgId) setSession(null);
+  const draft = session?.orgId === orgId ? session.draft : null;
   const write = usePatchSidebarLayout(orgId);
   const layout = draft ?? view;
+  const change = (patch: SidebarLayout) => {
+    if (!write.isPending) {
+      setSession((now) => (now?.orgId === orgId ? { orgId, draft: { ...now.draft, ...patch } } : now));
+    }
+  };
   const close = () => {
-    setDraft(null);
+    setSession(null);
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>("[data-rail-more]")?.focus({ preventScroll: true }),
     );
@@ -30,22 +38,22 @@ export function useLayoutEditor(orgId: string) {
     failed: write.isError,
     begin() {
       write.reset();
-      setDraft({
-        rail: view.rail ?? null,
-        railSide: view.railSide ?? "right",
-        railLook: view.railLook ?? "icons",
-        chatSide: view.chatSide ?? "left",
-        chatWidth: view.chatWidth ?? currentWidth("lab"),
-        avatarSize: view.avatarSize ?? "medium",
+      setSession({
+        orgId,
+        draft: {
+          rail: view.rail ?? null,
+          railSide: view.railSide ?? "right",
+          railLook: view.railLook ?? "icons",
+          chatSide: view.chatSide ?? "left",
+          chatWidth: view.chatWidth ?? currentWidth("lab"),
+          avatarSize: view.avatarSize ?? "medium",
+        },
       });
     },
-    change(patch: SidebarLayout) {
-      if (!write.isPending) setDraft((now) => now && { ...now, ...patch });
-    },
+    change,
     resize(chatWidth: number) {
-      if (draft) {
-        if (!write.isPending) setDraft({ ...draft, chatWidth });
-      } else write.mutate({ layout: { chatWidth }, resize: true });
+      if (draft) change({ chatWidth });
+      else write.mutate({ layout: { chatWidth }, resize: true });
     },
     save() {
       if (draft && !write.isPending) write.mutate({ layout: draft }, { onSuccess: close });

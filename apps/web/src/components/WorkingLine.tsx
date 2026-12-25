@@ -13,7 +13,7 @@ import {
 } from "@dougbot/client/lib/activity";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
-import { liveCalmSummary } from "@dougbot/client/lib/work";
+import { formatDuration, liveCalmSummary } from "@dougbot/client/lib/work";
 import { Avatar, DougFace, Icon, Popover } from "@dougbot/ui";
 import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -111,6 +111,32 @@ export function TypingMark() {
 }
 
 /**
+ * The live reasoning body shared by calm chat and activity mode (doug-0226): elapsed time, the streamed reasoning
+ * as plain text, or the clear notice when the model sends none (opaque reasoning). Never stored or interpreted as
+ * markup: React renders it as text.
+ */
+export function LiveReasoningText({ run, now }: { run?: LiveRun; now?: number }) {
+  const { t } = useTranslation();
+  const at = now ?? Date.now();
+  const elapsed = Math.max(0, at - (run?.workingSince ?? run?.startedAt ?? at));
+  const text = run?.reasoning?.trim();
+  return (
+    <div className="calm-reasoning__live">
+      {run && (
+        <span className="calm-reasoning__elapsed" role="timer">
+          {t("chat.wait.elapsed", { time: formatDuration(t, Math.max(1000, elapsed)) })}
+        </span>
+      )}
+      {text ? (
+        <div className="calm-reasoning__text">{text}</div>
+      ) : run ? (
+        <div className="calm-reasoning__opaque">{t("chat.wait.opaque")}</div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * Calm chat's agent at work (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-13): the tiny
  * borderless hopping Doug mascot beside three small pulsing dots, a quiet live phrase (current step or latest
  * reasoning thought), and a collapsible disclosure revealing streamed reasoning and in-progress steps on tap.
@@ -167,6 +193,7 @@ export function CalmTyping({
               type="button"
               className="calm-typing__toggle"
               aria-expanded={open}
+              title={open ? t("chat.wait.hide") : t("chat.wait.show")}
               onClick={() => setOpen((was) => !was)}
             >
               <span className="calm-typing__phrase" role="status">
@@ -189,7 +216,8 @@ export function CalmTyping({
         {run && onStop && <StopButton run={run} onStop={onStop} place="calm" />}
       </div>
       {open && summary?.hasDetails && (
-        <div className="calm-reasoning">
+        <section className="calm-reasoning" aria-label={t("chat.wait.show")}>
+          <LiveReasoningText run={liveRun} now={now} />
           {summary.steps.length > 0 && (
             <ul className="calm-reasoning__steps">
               {summary.steps.map((s) => (
@@ -219,8 +247,7 @@ export function CalmTyping({
               ))}
             </ul>
           )}
-          {summary.reasoning && <div className="calm-reasoning__text">{summary.reasoning}</div>}
-        </div>
+        </section>
       )}
     </div>
   );
