@@ -81,12 +81,19 @@ const openMenu = async (trigger: HTMLElement) => {
   await settle(2);
   return within(screen().getByRole("menu"));
 };
-async function setup(kind: "spreadsheet" | "slides" | "canvas" = "spreadsheet", title = "Orçamento") {
+async function setup(
+  kind: "spreadsheet" | "slides" | "canvas" = "spreadsheet",
+  title = "Orçamento",
+  path: string[] = [],
+) {
   const state = seedState();
   const api = createFakeApi(state);
   const live = fakeLiveOf.get(api);
   if (!live) throw new Error("the fake API has no live fake");
   const file = await live.addFile(ORG_ID, { kind, title });
+  let parentId: string | null = null;
+  for (const name of path) parentId = (await api.artifacts.createFolder(ORG_ID, { name, parentId })).id;
+  if (parentId) await api.artifacts.file(ORG_ID, [file.id], parentId);
   const app = await renderApp(`/org/${ORG_ID}/drive/${file.id}`, { api });
   await live.server.settle();
   await settle(4);
@@ -148,6 +155,16 @@ describe("the live file's page", () => {
     // A spreadsheet has no Present.
     expect(header().queryByRole("button", { name: "Apresentar" })).toBeNull();
     expect(app.router.state.location.pathname).toMatch(/\/drive\/[^/]+$/);
+  });
+
+  test("a long path keeps a link back to each folder beside the file's actions", async () => {
+    const path = ["Equipe", "Comercial", "2026", "Campanhas regionais", "Orçamentos"];
+    await setup("spreadsheet", "Receitas", path);
+    const crumbs = within(header().getByRole("navigation", { name: "Onde está" }));
+    await waitFor(() =>
+      expect(crumbs.getAllByRole("link").map((link) => link.textContent)).toEqual(["Drive", ...path]),
+    );
+    expect(header().getByRole("button", { name: "Compartilhar" })).toBeTruthy();
   });
 
   test("renames where it is: Enter renames, Esc puts the name back", async () => {
