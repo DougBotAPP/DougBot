@@ -12,6 +12,7 @@
     "start": "bun run --filter '@dougbot/server' start",
     "build": "bun run --filter '@dougbot/web' build && bun run --filter '@dougbot/server' build",
     "test": "bun test",
+    "test:changed": "bun test --changed=origin/main",
     "typecheck": "bun run --filter '*' typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",
