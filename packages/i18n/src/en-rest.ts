@@ -28294,7 +28294,7 @@ export const enRest = {
       title: "Find your team",
       text: "Open the chat list and search for an agent, person or group by name. Use the ? at the top to see this guide again.",
     },
-  },
+  } as unknown as LooseWords,
   dm: {
     subtitle: "{{role}} · owned by {{owner}}",
     subtitleNoOwner: "{{role}} · no owner",
