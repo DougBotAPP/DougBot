@@ -176,6 +176,72 @@ export async function enqueuePush(
   return true;
 }
 
+/** A row `notify` would push, with the person's choices and the key its job is enqueued once under. */
+export interface PushAsk {
+  row: NotificationRow;
+  prefs: NoticePrefs;
+  dedupeKey?: string;
+}
+
+/** Rows one statement of `enqueuePushes` sends at most, keeping parameter counts well below Postgres's limit. */
+const PUSH_BATCH = 1000;
+
+/**
+ * `enqueuePush` for many rows in at most two statements per batch, whatever their number: who of them has a device
+ * (the cache first, the rest in one read) and one insert of their jobs. The same rows get the same jobs under the same
+ * keys.
+ */
+export async function enqueuePushes(db: Database, asks: PushAsk[], now = new Date()): Promise<number> {
+  const worthy = asks.filter((a) => pushWorthy(a.row, now, a.prefs));
+  if (worthy.length === 0) return 0;
+  const users = [...new Set(worthy.map((a) => a.row.userId))];
+  const hasDevice = new Map<string, boolean>();
+  if (cachesEnabled())
+    for (const u of users) {
+      const known = caches.orgResources.get(`user:pushDevices:${u}`);
+      if (typeof known === "boolean") hasDevice.set(u, known);
+    }
+  const unknown = users.filter((u) => !hasDevice.has(u));
+  if (unknown.length > 0) {
+    const found = new Set<string>();
+    for (let i = 0; i < unknown.length; i += PUSH_BATCH) {
+      const part = unknown.slice(i, i + PUSH_BATCH);
+      const devices = await db
+        .selectDistinct({ userId: pushDevices.userId })
+        .from(pushDevices)
+        .where(inArray(pushDevices.userId, part));
+      for (const d of devices) found.add(d.userId);
+    }
+    for (const u of unknown) {
+      hasDevice.set(u, found.has(u));
+      if (cachesEnabled()) caches.orgResources.set(`user:pushDevices:${u}`, found.has(u));
+    }
+  }
+  const jobs = worthy.filter((a) => hasDevice.get(a.row.userId));
+  if (jobs.length === 0) return 0;
+  const at = new Date();
+  let added = 0;
+  for (let i = 0; i < jobs.length; i += PUSH_BATCH) {
+    const part = jobs.slice(i, i + PUSH_BATCH);
+    const rows = await db
+      .insert(schema.outbox)
+      .values(
+        part.map((a) => ({
+          orgId: a.row.orgId,
+          kind: "push.send",
+          payload: { notificationId: a.row.id },
+          dedupeKey: a.dedupeKey ?? `push.send:${a.row.id}`,
+          nextAttemptAt: at,
+          maxAttempts: 4,
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ id: schema.outbox.id });
+    added += rows.length;
+  }
+  return added;
+}
+
 // ── Devices ───────────────────────────────────────────────────────────────────
 
 /** A subscription's keys without the base64 padding some browsers add. */
