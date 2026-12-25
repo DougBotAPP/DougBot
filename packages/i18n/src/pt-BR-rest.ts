@@ -26719,6 +26719,13 @@ export const ptBRRest = {
       held: "Esperando autorização…",
       /** The agent's own words for its step (what it wrote before the call), quoted. */
       said: "“{{text}}”",
+      /** How long the live run has been working (the expandable reasoning panel). */
+      elapsed: "Trabalhando há {{time}}",
+      /** Shown in the live panel when the model streams no reasoning text (opaque reasoning). */
+      opaque: "Este modelo não mostra o passo a passo. Ainda está trabalhando.",
+      /** Toggle labels for the live reasoning panel. */
+      show: "Ver detalhes",
+      hide: "Ocultar detalhes",
     },
     /** The provider failed the turn for now and the brain asks again: the attempt and the wait. */
     retry: {

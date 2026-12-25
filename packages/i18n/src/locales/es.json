@@ -308,6 +308,14 @@
       "taskManagerPersonal": "Lo que hacen tus agentes ahora, y detener lo que necesites",
       "homePersonal": "Tu día: lo que te espera y lo que hacen tus agentes"
     },
+    "customMode": {
+      "title": "Modo personalizado",
+      "notice": "Vas a entrar en el modo personalizado. Al pulsar Guardar, el diseño de este espacio se guardará en tu cuenta en todos tus dispositivos.",
+      "hint": "Arrastra las barras para cambiar de lado y los iconos para reordenarlos.",
+      "avatars": "Tamaño de los avatares",
+      "reset": "Restablecer interfaz",
+      "failed": "No se pudo guardar. Inténtalo de nuevo."
+    },
     "customizeSidebar": "Personalizar la barra lateral",
     "launcher": {
       "title": "Herramientas",
@@ -28874,7 +28882,11 @@
     "wait": {
       "thinking": "Pensando…",
       "held": "Esperando aprobación…",
-      "said": "«{{text}}»"
+      "said": "«{{text}}»",
+      "elapsed": "Trabajando desde hace {{time}}",
+      "opaque": "Este modelo no muestra el paso a paso. Sigue trabajando.",
+      "show": "Ver detalles",
+      "hide": "Ocultar detalles"
     },
     "retry": {
       "next": "Proveedor no disponible · reintentando en {{seconds}} s (intento {{attempt}})",

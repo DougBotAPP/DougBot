@@ -308,6 +308,14 @@
       "taskManagerPersonal": "Cosa fanno ora i tuoi agenti, e fermare ciò che serve",
       "homePersonal": "La tua giornata: cosa ti aspetta e cosa fanno i tuoi agenti"
     },
+    "customMode": {
+      "title": "Modalità personalizzata",
+      "notice": "Stai per entrare in modalità personalizzata. Premi Salva per salvare nel tuo account la disposizione di questo spazio su tutti i dispositivi.",
+      "hint": "Trascina le barre per cambiare lato e le icone per riordinarle.",
+      "avatars": "Dimensione degli avatar",
+      "reset": "Ripristina interfaccia",
+      "failed": "Salvataggio non riuscito. Riprova."
+    },
     "customizeSidebar": "Personalizza la barra laterale",
     "launcher": {
       "title": "Strumenti",
@@ -28995,7 +29003,11 @@
     "wait": {
       "thinking": "Sta pensando…",
       "held": "In attesa di approvazione…",
-      "said": "«{{text}}»"
+      "said": "«{{text}}»",
+      "elapsed": "Sta lavorando da {{time}}",
+      "opaque": "Questo modello non mostra i passaggi. Sta ancora lavorando.",
+      "show": "Mostra dettagli",
+      "hide": "Nascondi dettagli"
     },
     "retry": {
       "next": "Provider non disponibile · nuovo tentativo tra {{seconds}} s (tentativo {{attempt}})",

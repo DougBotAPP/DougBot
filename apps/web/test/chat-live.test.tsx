@@ -196,7 +196,7 @@ describe("typing bar above the composer", () => {
     expect(lines()).toEqual(["Atlas · Escrevendo"]);
     expect(document.querySelector(".vd-inl-list")?.textContent).not.toMatch(/\d+ s/);
     expect(
-      within(document.querySelector(".vd-inl-list") as HTMLElement).queryByRole("button", { name: "Parar" }),
+      within(document.querySelector(".vd-inl-list") as HTMLElement).queryByRole("button", { name: /Parar/ }),
     ).toBeNull();
     await push(socket, { type: "agent.idle", ...run });
     await settle();
@@ -307,7 +307,7 @@ describe("typing bar above the composer", () => {
     // Both agents named in one line, what they do (different steps: "Trabalhando"), and who types beside them.
     expect(lines()).toEqual(["Ada e Atlas · Trabalhando · João está digitando…"]);
     expect(typingBar().querySelector(".ac-typing__elapsed")).toBeNull();
-    expect(within(typingBar()).queryByRole("button", { name: "Parar" })).toBeNull();
+    expect(within(typingBar()).queryByRole("button", { name: /Parar/ })).toBeNull();
     // Each name opens its own pane.
     expect(document.querySelectorAll(".vd-inl__name")).toHaveLength(2);
     // One leaves: the other stays on the line with its own step, never with a clock.

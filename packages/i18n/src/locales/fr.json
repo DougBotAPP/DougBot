@@ -308,6 +308,14 @@
       "taskManagerPersonal": "Ce que font vos agents maintenant, et arrêter ce qu'il faut",
       "homePersonal": "Ta journée : ce qui t'attend et ce que font tes agents"
     },
+    "customMode": {
+      "title": "Mode personnalisé",
+      "notice": "Vous allez passer en mode personnalisé. Cliquez sur Enregistrer pour conserver cette disposition dans votre compte sur tous vos appareils pour cet espace.",
+      "hint": "Faites glisser les barres pour changer de côté et les icônes pour les réorganiser.",
+      "avatars": "Taille des avatars",
+      "reset": "Réinitialiser l’interface",
+      "failed": "Échec de l’enregistrement. Réessayez."
+    },
     "customizeSidebar": "Personnaliser la barre latérale",
     "launcher": {
       "title": "Outils",
@@ -28988,7 +28996,11 @@
     "wait": {
       "thinking": "Réflexion…",
       "held": "En attente d'approbation…",
-      "said": "« {{text}} »"
+      "said": "« {{text}} »",
+      "elapsed": "Travaille depuis {{time}}",
+      "opaque": "Ce modèle n'affiche pas son raisonnement étape par étape. Il travaille toujours.",
+      "show": "Afficher les détails",
+      "hide": "Masquer les détails"
     },
     "retry": {
       "next": "Fournisseur indisponible · nouvel essai dans {{seconds}} s (tentative {{attempt}})",

@@ -311,6 +311,14 @@
       "taskManagerPersonal": "Co teraz robią twoi agenci i zatrzymywanie tego, co trzeba",
       "homePersonal": "Twój dzień: co na ciebie czeka i co robią twoi agenci"
     },
+    "customMode": {
+      "title": "Tryb dostosowywania",
+      "notice": "Włączasz tryb dostosowywania. Wybierz Zapisz, aby zachować układ tego obszaru roboczego na swoim koncie na wszystkich urządzeniach.",
+      "hint": "Przeciągnij paski, aby zmienić stronę, a ikony, aby zmienić kolejność.",
+      "avatars": "Rozmiar awatarów",
+      "reset": "Przywróć domyślny układ",
+      "failed": "Nie udało się zapisać. Spróbuj ponownie."
+    },
     "customizeSidebar": "Dostosuj pasek boczny",
     "launcher": {
       "title": "Narzędzia",
@@ -29697,7 +29705,11 @@
     "wait": {
       "thinking": "Myśli…",
       "held": "Czeka na zatwierdzenie…",
-      "said": "„{{text}}”"
+      "said": "„{{text}}”",
+      "elapsed": "Pracuje od {{time}}",
+      "opaque": "Ten model nie pokazuje kroków. Nadal pracuje.",
+      "show": "Pokaż szczegóły",
+      "hide": "Ukryj szczegóły"
     },
     "retry": {
       "next": "Dostawca niedostępny · ponowna próba za {{seconds}} s (próba {{attempt}})",

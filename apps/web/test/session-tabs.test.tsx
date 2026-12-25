@@ -456,12 +456,13 @@ describe("a long work at it in a DM with tabs", () => {
     const live = document.querySelector(".calm-typing") as HTMLElement;
     expect(live.textContent).not.toContain("6 min");
     expect(live.querySelector(".calm-typing__phrase")).toBeTruthy();
-    expect(live.querySelectorAll("button.stop-run")).toHaveLength(1);
+    // The composer shows the Stop for r-new, so the calm line does not duplicate it; the strip keeps the other run.
+    expect(live.querySelectorAll("button.stop-run")).toHaveLength(0);
     await press(screen().getByRole("button", { name: "Parar trabalho: Subir a versão empilhada" }));
     expect(state.calls.filter((call) => call.method === "agents.cancelRun").map((call) => call.args[1])).toEqual([
       "r-up",
     ]);
-    await press(within(live).getByRole("button", { name: "Parar" }));
+    await press(document.querySelector(".ac-composer__stop") as HTMLElement);
     expect(state.calls.filter((call) => call.method === "agents.cancelRun").map((call) => call.args[1])).toEqual([
       "r-up",
       "r-new",

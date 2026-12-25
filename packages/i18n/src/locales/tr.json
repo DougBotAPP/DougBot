@@ -305,6 +305,14 @@
       "taskManagerPersonal": "Ajanlarınızın şu an ne yaptığı ve gerekeni durdurma",
       "homePersonal": "Günün: seni bekleyenler ve ajanlarının şu an yaptıkları"
     },
+    "customMode": {
+      "title": "Özelleştirme modu",
+      "notice": "Özelleştirme moduna geçiyorsunuz. Kaydet seçeneğiyle bu çalışma alanının düzeni tüm cihazlarınız için hesabınıza kaydedilir.",
+      "hint": "Taraf değiştirmek için çubukları, sıralamayı değiştirmek için simgeleri sürükleyin.",
+      "avatars": "Avatar boyutu",
+      "reset": "Arayüzü sıfırla",
+      "failed": "Kaydedilemedi. Tekrar deneyin."
+    },
     "customizeSidebar": "Kenar çubuğunu özelleştir",
     "launcher": {
       "title": "Araçlar",
@@ -28120,7 +28128,11 @@
     "wait": {
       "thinking": "Düşünüyor…",
       "held": "Onay bekleniyor…",
-      "said": "“{{text}}”"
+      "said": "“{{text}}”",
+      "elapsed": "{{time}} süredir çalışıyor",
+      "opaque": "Bu model adım adım göstermiyor. Hâlâ çalışıyor.",
+      "show": "Detayları göster",
+      "hide": "Detayları gizle"
     },
     "retry": {
       "next": "Sağlayıcı kullanılamıyor · {{seconds}} sn sonra yeniden deneniyor ({{attempt}}. deneme)",

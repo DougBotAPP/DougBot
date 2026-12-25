@@ -305,6 +305,14 @@
       "taskManagerPersonal": "Wat je agents nu doen, en stoppen wat nodig is",
       "homePersonal": "Je dag: wat op je wacht en wat je agents nu doen"
     },
+    "customMode": {
+      "title": "Aanpassingsmodus",
+      "notice": "Je gaat naar de aanpassingsmodus. Kies Opslaan om de indeling voor deze werkruimte in je account op al je apparaten te bewaren.",
+      "hint": "Sleep de balken naar de gewenste kant en de pictogrammen in de gewenste volgorde.",
+      "avatars": "Avatargrootte",
+      "reset": "Interface herstellen",
+      "failed": "Opslaan is mislukt. Probeer het opnieuw."
+    },
     "customizeSidebar": "Zijbalk aanpassen",
     "launcher": {
       "title": "Hulpmiddelen",
@@ -28335,7 +28343,11 @@
     "wait": {
       "thinking": "Denkt na…",
       "held": "Wacht op goedkeuring…",
-      "said": "‘{{text}}’"
+      "said": "‘{{text}}’",
+      "elapsed": "Werkt al {{time}}",
+      "opaque": "Dit model toont geen stappen. Het werkt nog steeds.",
+      "show": "Details tonen",
+      "hide": "Details verbergen"
     },
     "retry": {
       "next": "Provider niet beschikbaar · opnieuw over {{seconds}} s (poging {{attempt}})",

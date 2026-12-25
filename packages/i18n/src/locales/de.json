@@ -305,6 +305,14 @@
       "taskManagerPersonal": "Was deine Agenten gerade tun, und stoppen, was nötig ist",
       "homePersonal": "Dein Tag: was auf dich wartet und was deine Agenten gerade tun"
     },
+    "customMode": {
+      "title": "Anpassungsmodus",
+      "notice": "Du wechselst in den Anpassungsmodus. Mit Speichern wird das Layout dieses Arbeitsbereichs in deinem Konto auf allen Geräten gespeichert.",
+      "hint": "Ziehe die Leisten auf die gewünschte Seite und die Symbole in die gewünschte Reihenfolge.",
+      "avatars": "Avatargröße",
+      "reset": "Oberfläche zurücksetzen",
+      "failed": "Speichern fehlgeschlagen. Versuche es erneut."
+    },
     "customizeSidebar": "Seitenleiste anpassen",
     "launcher": {
       "title": "Werkzeuge",
@@ -28189,7 +28197,11 @@
     "wait": {
       "thinking": "Denkt nach…",
       "held": "Wartet auf Freigabe…",
-      "said": "„{{text}}“"
+      "said": "„{{text}}“",
+      "elapsed": "Arbeitet seit {{time}}",
+      "opaque": "Dieses Modell zeigt keine Einzelschritte. Es arbeitet weiter.",
+      "show": "Details anzeigen",
+      "hide": "Details ausblenden"
     },
     "retry": {
       "next": "Anbieter nicht verfügbar · neuer Versuch in {{seconds}} s (Versuch {{attempt}})",

@@ -9351,9 +9351,17 @@ export interface SidebarView {
   railLook?: "icons" | "names";
   /** Where the rail stands: right of the page, or the window's left edge, before the conversations. Absent: right. */
   railSide?: "right" | "left";
+  chatSide?: "left" | "right";
+  chatWidth?: number | null;
+  avatarSize?: "small" | "medium" | "large";
   /** Each of my WhatsApp numbers as a part of the conversations, what is unread there among the unread. Absent: no. */
   whatsapp?: boolean;
 }
+
+export type SidebarLayout = Pick<
+  SidebarView,
+  "rail" | "railSide" | "railLook" | "chatSide" | "chatWidth" | "avatarSize"
+>;
 
 export type SidebarFolder = AppApi.SidebarFolder;
 
