@@ -79,7 +79,6 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".ac-formatbar__row": "strip",
   ".ac-composer__strip": "strip",
   ".cnv-dock": "strip",
-  ".gdoc-tabs": "strip",
   ".sheet-tabs__strip": "strip",
   ".sheet-tools": "strip",
   // The Google files open beside the conversation, one tab each (ADR doug-0234).
