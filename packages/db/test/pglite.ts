@@ -1,9 +1,10 @@
+import { afterAll } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { type Logger, sql } from "drizzle-orm";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
@@ -51,16 +52,172 @@ export async function createTestDatabase(): Promise<{ db: Database; close: () =>
   const serverUrl = process.env.TEST_DATABASE_URL;
   if (serverUrl) return createOnServer(serverUrl);
 
-  // The built-in database's engine (`openPglite`): PGlite keeping its statements.
-  const client = new StatementCachePGlite({ extensions: { vector }, loadDataDir: await migratedTemplate() });
-  const db = drizzlePglite(client, { schema, casing: "snake_case", logger: testLogger });
+  const engine = idle.pop() ?? (await startEngine());
+  const lease = leaseOf(engine);
+  const db = drizzlePglite(lease.client, { schema, casing: "snake_case", logger: testLogger });
   const opened = trackOpen();
   let closing: Promise<void> | undefined;
   return {
     db: db as unknown as Database,
-    close: () => (closing ??= client.close().finally(() => closed(opened))),
-    pglite: client,
+    close: () => (closing ??= lease.end().finally(() => closed(opened))),
+    pglite: lease.client,
   };
+}
+
+/**
+ * Starting a PGlite costs about half a second of CPU, and most of the suite's ten thousand database tests take less
+ * than that for their own work. So a file's tests hand one engine on: when a test closes its database, the rows it
+ * wrote are deleted and its sequences set back, and the next `createTestDatabase` gets that engine. What can't be undone
+ * that way is not handed on: after a statement other than data and transactions (DDL, SET, LISTEN, ANALYZE, a session's
+ * advisory lock) the engine is closed, as before.
+ */
+interface Engine {
+  client: StatementCachePGlite;
+  /** What the migrations leave in the app's tables, and where each sequence stands. */
+  rows: Map<string, string>;
+  sequences: Map<string, string | null>;
+}
+
+/** Engines between two tests: one at most, since each holds its memory. */
+const idle: Engine[] = [];
+
+let started = 0;
+/** How many engines this process's test file has started (tests). */
+export const enginesStarted = () => started;
+
+async function startEngine(): Promise<Engine> {
+  started++;
+  // The built-in database's engine (`openPglite`): PGlite keeping its statements.
+  const client = new StatementCachePGlite({ extensions: { vector }, loadDataDir: await migratedTemplate() });
+  const rows = new Map<string, string>();
+  for (const table of await writtenTables(client)) rows.set(table, await contentsOf(client, table));
+  return { client, rows, sequences: await sequencesOf(client) };
+}
+
+/** The app's tables that hold rows, or room for some: a table nobody wrote since its last VACUUM takes no space. */
+async function writtenTables(client: PGlite): Promise<string[]> {
+  const { rows } = await client.query<{ name: string }>(
+    `select format('%I.%I', n.nspname, c.relname) as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where c.relkind = 'r' and n.nspname = 'public' and pg_relation_size(c.oid) > 0`,
+  );
+  return rows.map((r) => r.name);
+}
+
+async function contentsOf(client: PGlite, table: string): Promise<string> {
+  const { rows } = await client.query<{ all: string }>(
+    `select coalesce(json_agg(t), '[]')::text as all from ${table} t`,
+  );
+  return rows[0]?.all ?? "[]";
+}
+
+async function sequencesOf(client: PGlite) {
+  const { rows } = await client.query<{ name: string; at: string | null }>(
+    "select format('%I.%I', schemaname, sequencename) as name, last_value::text as at from pg_sequences",
+  );
+  return new Map(rows.map((r) => [r.name, r.at]));
+}
+
+/** Whether the engine is as it started. TRUNCATE would do, but its cascade reaches every table and costs more than a start. */
+async function restore({ client, rows, sequences }: Engine): Promise<boolean> {
+  const emptied: string[] = [];
+  for (const table of await writtenTables(client)) {
+    const kept = rows.get(table);
+    if (kept === undefined || kept === "[]") emptied.push(table);
+    // The migrations' own rows, changed by a test: not worth putting back.
+    else if ((await contentsOf(client, table)) !== kept) return false;
+  }
+  if (emptied.length) {
+    await client.transaction(async (tx) => {
+      // Triggers and foreign keys off: any order will do, and a table that refuses changes (the audit log) is emptied too.
+      await tx.query("select set_config('session_replication_role', 'replica', true)");
+      for (const table of emptied) await tx.query(`delete from ${table}`);
+    });
+    await client.exec(`vacuum ${emptied.join(", ")}`);
+  }
+  for (const [name, at] of await sequencesOf(client)) {
+    const before = sequences.get(name);
+    if (at === before) continue;
+    if (before) await client.query("select setval($1::regclass, $2::bigint)", [name, before]);
+    else
+      await client.query("select setval(seqrelid, seqstart, false) from pg_sequence where seqrelid = $1::regclass", [
+        name,
+      ]);
+  }
+  return true;
+}
+
+/** Statements whose effects `restore` undoes, or that have none past their transaction. */
+const UNDONE =
+  /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/|\()*(?:select|insert|update|delete|with|values|begin|start|commit|end|rollback|abort|savepoint|release|show|notify|lock|set\s+(?:local|transaction))\b/i;
+/** Inside one of those: what outlives its transaction. */
+const OUTLIVES = /\bpg_(?:try_)?advisory_lock(?:_shared)?\s*\(|\bset_config\s*\([^)]*\bfalse\s*\)/i;
+const SECOND_STATEMENT = /;\s*\S/;
+
+/** `single`: sent by `query`, which Postgres refuses with two statements, so a `;` there is only in a comment or a text. */
+export const undoneByReset = (statement: string, single = false) =>
+  UNDONE.test(statement) && !OUTLIVES.test(statement) && (single || !SECOND_STATEMENT.test(statement));
+
+/** One test's hold on an engine: it sees every statement, and nothing of it reaches the engine once ended. */
+function leaseOf(engine: Engine) {
+  const { client } = engine;
+  let ended = false;
+  let reusable = true;
+  const sees = (statement: unknown, single: boolean) => {
+    if (reusable && !(typeof statement === "string" && undoneByReset(statement, single))) reusable = false;
+  };
+  const refused = () => Promise.reject(new Error("PGlite is closed"));
+  const watched = (tx: Transaction): Transaction =>
+    // Over an object of its own: the transaction's `query` is a fixed property, which a proxy of it may not replace.
+    new Proxy({} as Transaction, {
+      get(_, key) {
+        const value = Reflect.get(tx, key, tx);
+        if (typeof value !== "function") return value;
+        if (key !== "query" && key !== "exec" && key !== "rollback") reusable = false;
+        return (...args: unknown[]) => {
+          if (key === "query" || key === "exec") sees(args[0], key === "query");
+          return value.apply(tx, args);
+        };
+      },
+    });
+  const lent = new Proxy(client, {
+    get(target, key) {
+      const value = Reflect.get(target, key, target);
+      if (key === "closed") return ended || value;
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        if (ended) return refused();
+        if (key === "query" || key === "exec") sees(args[0], key === "query");
+        else if (key === "transaction") {
+          const run = args[0] as (tx: Transaction) => Promise<unknown>;
+          return target.transaction((tx) => run(watched(tx)));
+        } else reusable = false;
+        return value.apply(target, args);
+      };
+    },
+  });
+  const end = async () => {
+    ended = true;
+    if (reusable && !idle.length) {
+      try {
+        if ((await restore(engine)) && reusable && !idle.length) {
+          idle.push(engine);
+          return;
+        }
+      } catch {
+        // An engine that can't be put back is closed, as every one was before.
+      }
+    }
+    await client.close();
+  };
+  return { client: lent, end };
+}
+
+try {
+  afterAll(async () => {
+    for (const engine of idle.splice(0)) await engine.client.close();
+  });
+} catch {
+  // Not under `bun test` (a script that opens a test database): its process ends with its engine.
 }
 
 /**
