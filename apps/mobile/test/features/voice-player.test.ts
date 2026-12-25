@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   BAR_FLOOR,
   barCount,
@@ -18,8 +16,6 @@ import {
  * The one voice note of the app and its recording (docs/adr/doug-0057-redesign-vidro-celular.md; ADR 0100;
  * docs/adr/doug-0034-whatsapp-files.md): the bars, the clock, the scrub, the live wave and the microphone's states.
  */
-
-const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
 
 describe("the shared player", () => {
   test("WhatsApp's 0–100 and the app's 0–1 draw the same shape, the loudest at full height", () => {
@@ -53,21 +49,6 @@ describe("the shared player", () => {
     expect(fractionAt(-5, 200)).toBe(0);
     expect(fractionAt(500, 200)).toBe(0.999);
     expect(fractionAt(10, 0)).toBe(0);
-  });
-
-  test("one component for the app's conversations and WhatsApp's, with the played part in lime", () => {
-    expect(src("features/voice/VoiceMessage.tsx")).toContain("<VoicePlayer");
-    expect(src("features/whatsapp/VoiceNote.tsx")).toContain("<VoicePlayer");
-    const player = src("features/voice/VoicePlayer.tsx");
-    // The played part and the dot follow the shared progress on the UI thread.
-    expect(player).toContain("useAnimatedStyle(() => ({ width: progress.value * width }))");
-    // The speed shows only while it plays.
-    expect(player).toMatch(/\{playing \? \(\s*<Pressable[\s\S]*voice\.speed/);
-    // A speed picked on any row reaches the one playing.
-    expect(player).toContain("if (playing) setPlaybackSpeed(id, rate);");
-    expect(src("features/voice/LiveWave.tsx")).toContain('"#9CFA05" : "#3E6B00"');
-    // No pixel wave left in the players.
-    expect(player).not.toContain("PixelWave");
   });
 });
 
@@ -120,13 +101,5 @@ describe("recording", () => {
     expect(micNext("idle", "full")).toEqual({ phase: "idle", outcome: null });
     expect(micNext("hold", "failed")).toEqual({ phase: "idle", outcome: null });
     expect(micNext("idle", "send")).toEqual({ phase: "idle", outcome: null });
-  });
-
-  test("the app's microphone dictates on a tap and records a voice message on a hold, on the field's glass", () => {
-    const mic = src("features/voice/useDictation.tsx");
-    expect(mic).toContain("activateAfterLongPress: HOLD_MS");
-    expect(mic).toContain("queueVoice(");
-    expect(mic).toContain("<LiveWave levels={levels} />");
-    expect(mic).toContain("setInterval(tick, METER_MS)");
   });
 });

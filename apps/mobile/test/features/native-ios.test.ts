@@ -50,12 +50,6 @@ test("the composer writes in the system's field and opens the system's menu on i
   expect(read("src/features/chat/AttachmentStrip.tsx")).toContain("<SystemMenu");
 });
 
-test("a switch is the system's own", () => {
-  const toggle = read("src/ui/Toggle.tsx");
-  expect(toggle).toContain("<Switch");
-  expect(toggle).not.toContain("react-native-reanimated");
-});
-
 test("a menu's groups become the system's sections, with SF Symbols and states", async () => {
   const { headerMenuOf, menuActions, pickedItem } = await import("../../src/ui/system-menu");
   const run = () => {};

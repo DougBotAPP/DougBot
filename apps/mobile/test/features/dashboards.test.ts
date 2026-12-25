@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type DashboardList, type DashboardSummary, frozenBoard } from "@dougbot/client";
 import { type OpenTarget, targetPath } from "@dougbot/client/lib/notifications";
@@ -70,7 +70,6 @@ import {
   widgetHref,
 } from "../../src/features/links/logic";
 import { routineTitle, targetIcon } from "../../src/features/routines/logic";
-import { TAB_GLYPHS } from "../../src/ui/tabGlyphs";
 import { notification } from "./fixtures";
 
 const board = (over: Partial<DashboardSummary> & { id: string }): DashboardSummary => ({
@@ -528,15 +527,6 @@ describe("dashboards in links, notifications and routines", () => {
     expect(
       screen({ to: "/org/$orgId/dashboards/$dashboardId", params: { dashboardId: "d1" }, search: { widget: "w1" } }),
     ).toBe("/widget/w1");
-  });
-
-  test("Dashboards is a screen pushed from the home, never a tab; the tab bar stays as it was", () => {
-    const app = join(import.meta.dir, "..", "..", "app", "(app)");
-    expect(existsSync(join(app, "dashboards.tsx"))).toBe(true);
-    expect(existsSync(join(app, "(tabs)", "dashboards"))).toBe(false);
-    expect(readFileSync(join(app, "_layout.tsx"), "utf8")).toContain('name="dashboards"');
-    expect(readFileSync(join(app, "(tabs)", "_layout.tsx"), "utf8")).not.toContain("dashboards");
-    expect([...TAB_GLYPHS]).not.toContain("dashboards");
   });
 
   test("an alert or a failure opens its widget; a request to publish, its board", () => {

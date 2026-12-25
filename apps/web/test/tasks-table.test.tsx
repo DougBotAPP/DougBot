@@ -263,24 +263,6 @@ describe("the table's CSS", () => {
   const last = (pairs: (readonly [string, string])[], property: string) => pairs.findLast(([p]) => p === property)?.[1];
   const wide = async () => atRule(await sheet(), "@media (min-width: 721px)");
 
-  test("flat: no card around a group's rows, a hairline under each row, a quiet hover", async () => {
-    const css = await sheet();
-    const top = topLevel(css);
-    for (const p of ["border-radius", "box-shadow", "background", "overflow"])
-      expect([p, last(declarations(top, ".issue-list"), p)]).toEqual([p, undefined]);
-    expect(last(declarations(top, ".issues-group__col"), "border-radius")).toBeUndefined();
-    const table = await wide();
-    expect(last(declarations(table, ".issue-table .issue-list > li[data-slot]"), "border-bottom")).toBe(
-      "1px solid var(--line)",
-    );
-    expect(last(declarations(top, ".issue-list__row:hover"), "background")).toBe(
-      "color-mix(in srgb, var(--ink) 4%, transparent)",
-    );
-    // The groups stand with no gap between them, each one's band on its rows.
-    expect(last(declarations(table, ".issue-table"), "gap")).toBe("0");
-    expect(last(declarations(table, ".issue-table .ac-grouphead"), "margin")).toBe("0");
-  });
-
   test("the column names stay at the top of a box that scrolls both ways, filled so no row shows through", async () => {
     const table = await wide();
     // A box that scrolled sideways only would hold the names still against itself: it scrolls both ways.

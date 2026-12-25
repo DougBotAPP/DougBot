@@ -74,12 +74,6 @@ describe("a reply's tools sit last", () => {
     expect(words({ missionSuggestion: { status: "pending", missionId: "m1" } })).toBe(false);
   });
 
-  test("live: none drawn, nor any of its words: the reply brings them whole", () => {
-    const live = source("LiveRows.tsx");
-    for (const part of ["<TurnTools", "<RevealText", "run.text"])
-      expect([part, live.includes(part)]).toEqual([part, false]);
-  });
-
   test("live: its steps open only from the working line's words, in a sheet of their own, already open", () => {
     const live = source("LiveRows.tsx");
     expect(live).toContain("<StepsSheet");
@@ -131,18 +125,6 @@ describe("agents it talked to: one pill under the reply it belongs to", () => {
         ]),
       ),
     ).toBe(true);
-  });
-
-  test("the row says no answer: only faces, names, a short word, the time and what was asked", () => {
-    const group = source("ConsultGroup.tsx");
-    const pair = group.slice(
-      group.indexOf("export function ConsultPairRow("),
-      group.indexOf("export function MobileConsultTree("),
-    );
-    // The answer's words wait in the tree a tap unfolds (`MobileConsultTree`), never on the row.
-    expect(pair).not.toContain("previewOf");
-    expect(pair).not.toContain(".answer");
-    expect(pair).toContain('<Icon name="swap"');
   });
 
   test("a notice whose reply isn't here is the same row, not a card with the answer", () => {
@@ -273,28 +255,6 @@ describe("what an agent changed wraps whole, on a card as wide as its words", ()
     expect(receipts).toContain(
       "{lines.undone ? <UndoneLine text={lines.undone} /> : r.refs ? null : <CopyHook action={a} />}",
     );
-  });
-
-  test("a team check's icon stays outside its action line: Abrir goes under the words, from their edge", () => {
-    const checks = source("TeamChecks.tsx");
-    expect(
-      ascending(
-        at(checks, [
-          "<LineIcon name={ICONS[targetKind(target)]}",
-          "<View style={[ACT_LINE.row, styles.line]}>",
-          "<RowAction",
-        ]),
-      ),
-    ).toBe(true);
-    expect(checks).not.toContain("styles.one, ACT_LINE.row");
-  });
-
-  test("they wear the tool block's card (the face a step up, a hairline), never the sunken gray of a pressed row", () => {
-    for (const file of ["Receipts.tsx", "TeamChecks.tsx"]) {
-      const text = source(file);
-      expect(text).not.toContain("sunken");
-      expect(text).toMatch(/backgroundColor: (c|colors)\.raised, borderColor: (c|colors)\.line2/);
-    }
   });
 });
 

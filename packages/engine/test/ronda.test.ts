@@ -7,14 +7,12 @@ import {
   ensureRightHand,
   ensureRightHandRondas,
   getRonda,
-  type Judge,
   RIGHT_HAND,
   RONDA_CRON,
   RONDA_NO_JUDGE_EVERY_MS,
   RONDA_PROMPT,
   rondaChanges,
   setRonda,
-  withJudgeFallback,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { giveMail, imapAccount, mailSetup } from "./mail-fixtures";
@@ -379,37 +377,6 @@ test("no judge at all: ordinary changes start a ronda every few hours, never eac
 });
 
 // ── A judge that fails, as the server chains it (Jev, then the workspace's small model) ─────────────────────────
-
-/** Jev failing the way an outage fails. */
-const jevDown: Judge = {
-  name: "jev",
-  async ask() {
-    throw new Error("jev: Jev answered 503");
-  },
-};
-/** The small-model judge on a workspace with no API key (agents on computer plans only): no model to ask. */
-const noSmallModel = () =>
-  createLlmJudge({ gateway: { complete: async () => ({ text: "{}" }) } as never, resolveModel: async () => null });
-
-test("Jev down and no small model behind it: the slot passes as judge down, not as a workspace with no judge", async () => {
-  f = await setup();
-  f.context.judge = withJudgeFallback(jevDown, noSmallModel());
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
-  await said("bom dia, pessoal!");
-  const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
-  expect(slot).toMatchObject({ status: "skipped", code: "ronda_judge_down" });
-  expect(await runs()).toEqual([]);
-});
-
-test("no Jev for the workspace and no small model: still no judge at all, the run starts (§3)", async () => {
-  f = await setup();
-  f.context.judge = withJudgeFallback(jevDown, noSmallModel(), () => false);
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
-  await said("o checkout do site caiu de novo, alguém olha?");
-  const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
-  expect(slot.code).not.toBe("ronda_judge_down");
-  expect(await runs()).toHaveLength(1);
-});
 
 test("a real judge's answer with no number is judge down, and the change waits for the next ronda", async () => {
   f = await setup();

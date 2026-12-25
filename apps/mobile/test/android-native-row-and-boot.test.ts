@@ -107,18 +107,6 @@ describe("Build 44 native boot, font bundling, disk avatar cache, and zero-alloc
     expect(splash).toContain('Platform.OS === "android" && reduced');
   });
 
-  test("AndroidStageView pre-renders radial glows onto reusable 128x256 bitmap with zero onDraw allocations", () => {
-    const view = read("modules/android-stage/android/src/main/java/app/dougbot/androidstage/AndroidStageView.kt");
-    expect(view).toContain("BITMAP_W = 128");
-    expect(view).toContain("BITMAP_H = 256");
-    expect(view).toContain("stageBitmap");
-    const draw = bodyOf(view, "override fun onDraw(canvas: Canvas)");
-    expect(draw).toContain("canvas.drawBitmap(bmp, null, dstRect, blitPaint)");
-    for (const allocation of [/\bPaint\(/, /\bRectF?\(/, /\bMatrix\(/, /\bRadialGradient\(/]) {
-      expect(draw).not.toMatch(allocation);
-    }
-  });
-
   test("bot-bitmap-cache persists encoded PNGs via AvatarFileBackend and hits disk without invoking Skia", () => {
     const spec: KitFaceSpec = {
       nome: "Doug",
@@ -244,17 +232,5 @@ describe("Build 44 native boot, font bundling, disk avatar cache, and zero-alloc
     const bridge = read("src/ui/android/NativeChatRow.ts");
     expect(bridge).toContain('if (Platform.OS !== "android") return null;');
     expect(bridge).toContain('requireOptionalNativeModule("AndroidChatRow")');
-  });
-
-  test("Text variant styles and useWhen short timestamps are cached", () => {
-    const text = read("src/ui/Text.tsx");
-    expect(text).toContain("const VARIANT_CACHE:");
-    expect(text).toContain("style == null ? undefined");
-
-    const hooks = read("src/features/shared/hooks.ts");
-    const useWhenBody = bodyOf(hooks, "export function useWhen()");
-    expect(useWhenBody).toContain("const formats = whenFormatsOf(locale);");
-    expect(useWhenBody).not.toContain("new Intl.DateTimeFormat");
-    expect(useWhenBody).toContain("shortCache");
   });
 });

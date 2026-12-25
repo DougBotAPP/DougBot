@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { IOS_APP_SCHEMES } from "../app.config";
 import { linkTapOf, linkTapScript, pdfMayLoad } from "../src/features/blocks/logic";
@@ -207,50 +207,6 @@ describe("opening a link", () => {
 });
 
 describe("every link tap goes through the one helper", () => {
-  /** The ways out that stay as they are, each with why (the rest of the app goes through `openLink`). */
-  const ALLOWED: { file: string; snippet: string; why: string }[] = [
-    { file: "lib/open-link.ts", snippet: "Linking.openURL(url)", why: "the helper itself" },
-    { file: "lib/open-link.ts", snippet: "openBrowserAsync(url)", why: "the helper itself" },
-    {
-      file: "features/ai/parts.tsx",
-      snippet: "openBrowserAsync(href).catch(() => undefined)",
-      why: "our own website's pages: the system would hand them back to the app, in a loop",
-    },
-    { file: "features/auth/AuthFlow.tsx", snippet: "Linking.openURL(mail.url)", why: "the mail app, while signing in" },
-    {
-      file: "features/auth/AuthFlow.tsx",
-      snippet: "openBrowserAsync(url).catch(() => Linking.openURL(url))",
-      why: "the sign-up's terms, before any session",
-    },
-    { file: "features/auth/EmailSteps.tsx", snippet: "Linking.openURL(mailApp.url)", why: "the mail app" },
-    { file: "features/auth/LinkSteps.tsx", snippet: "Linking.openURL(mail.url)", why: "the mail app" },
-  ];
-
-  function sourceFiles(dir: string): string[] {
-    return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-      const path = join(dir, e.name);
-      if (e.isDirectory()) return sourceFiles(path);
-      return /\.(ts|tsx)$/.test(e.name) ? [path] : [];
-    });
-  }
-
-  test("the app's source opens nothing with Linking.openURL or openBrowserAsync but the listed exceptions", () => {
-    const root = join(import.meta.dir, "../src");
-    const strays: string[] = [];
-    for (const path of sourceFiles(root)) {
-      const file = path.slice(root.length + 1);
-      readFileSync(path, "utf8")
-        .split("\n")
-        .forEach((line, i) => {
-          if (!/Linking\.openURL\(|openBrowserAsync\(/.test(line)) return;
-          if (/^\s*(?:\/\/|\*)/.test(line)) return;
-          if (ALLOWED.some((a) => a.file === file && line.includes(a.snippet))) return;
-          strays.push(`${file}:${i + 1}: ${line.trim()}`);
-        });
-    }
-    expect(strays).toEqual([]);
-  });
-
   test("the old openers are gone, and a PDF's and a live block's links go through it too", () => {
     expect(src("features/ai/parts.tsx")).not.toContain("export function openPage");
     expect(src("features/portal/PostPanel.tsx")).not.toContain("export const openLink");

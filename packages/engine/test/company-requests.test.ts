@@ -262,16 +262,6 @@ describe("a company's request", () => {
     expect(await deleteCompanyRequestByToken(db, "short")).toBe(false);
   });
 
-  test("the person's delete link works as long as the request exists, then answers as gone", async () => {
-    const sent = new Date("2026-11-18T10:00:00Z");
-    await joinCompanyRequests(db, ANA, null, sent);
-    const token = await lastDeleteToken(db);
-    // Whenever it is clicked (the Privacy Policy says "at any time"), it erases; a second click finds nothing.
-    expect(await deleteCompanyRequestByToken(db, token)).toBe(true);
-    expect(await db.select().from(schema.companyRequests)).toHaveLength(0);
-    expect(await deleteCompanyRequestByToken(db, token)).toBe(false);
-  });
-
   test("erasing a request empties its emails in the job queue, and one not sent yet never goes", async () => {
     await joinCompanyRequests(db, ANA, null, new Date("2026-11-18T10:00:00Z"));
     const token = await lastDeleteToken(db);

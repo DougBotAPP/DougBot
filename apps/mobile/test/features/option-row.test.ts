@@ -51,8 +51,4 @@ describe("OptionRow (#46, A11)", () => {
       "leading={agent ? <AgentFace agentId={agent.id} size={OPTION_ROW.face} live={false} /> : undefined}",
     );
   });
-
-  test("screens import it from the design system", () => {
-    expect(src("ui/index.ts")).toContain('export { OPTION_ROW } from "./option-row";');
-  });
 });

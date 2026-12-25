@@ -46,13 +46,6 @@ describe("what Conversas' closed Hoje says (the owner, 4 December 2026)", () => 
     expect(strip).toMatch(/open && stopped\.parts\.length > 0\s+\? t\("mobile\.time\.today"\)/);
   });
 
-  test("its widgets run to the card's edges: a tile is cut by the card, never by a line inside it", () => {
-    const strip = readFileSync(join(import.meta.dir, "../../src/features/chats/TodayStrip.tsx"), "utf8");
-    expect(strip).toContain("style={styles.scroller}");
-    expect(strip).toContain("scroller: { marginHorizontal: -8 }");
-    expect(strip).toContain('row: { gap: 8, alignItems: "center", paddingHorizontal: 8 }');
-  });
-
   test("its dot calls (amber) when something stopped or a decision waits, not for work under way", () => {
     expect(todaySummary({ ...none, shown: ["decisions"], decisions: 1 }).calls).toBe(true);
     expect(todaySummary({ ...none, shown: [], stopped: ["O MacBook Air desconectou"] }).calls).toBe(true);

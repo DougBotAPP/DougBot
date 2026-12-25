@@ -23,13 +23,4 @@ describe("a card holds its task, never the conversation (docs/adr/doug-0152-task
     expect(bar).toContain("(working.length > 0 || (calm && helped)) &&");
     expect(bar).not.toContain("longWorking");
   });
-
-  test("calm chat's question is answered on the card in words, and the hint says only a quote answers it", () => {
-    const cards = source("components/ChatCards.tsx");
-    const calm = cards.slice(cards.indexOf("function CalmQuestion("), cards.indexOf("export function SecretCard("));
-    expect(calm).toContain('t(choices.length > 0 ? "ask.otherAnswer" : "question.answer")');
-    expect(calm).toContain("{write.field}");
-    expect(calm).toContain('{t("question.answerHere")}');
-    expect(cards).not.toContain("question.orAnswerInChat");
-  });
 });

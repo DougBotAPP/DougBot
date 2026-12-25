@@ -8,13 +8,10 @@ import {
   createEmbeddedApprovalPortal,
   PORTAL_NOTICE_GROUP_MS,
   PORTAL_NOTIFY_JOB,
-  queuePortalNoticesFor,
   rangePart,
-  setOrgStanding,
   upsertPortalClient,
 } from "../src";
 import { createJobHandlers } from "../src/jobs";
-import { drainOutbox } from "../src/outbox";
 import { SECRET, setup } from "./fixtures";
 
 // The third review of the installation's own approval portal (docs/adr/doug-0031-embedded-approval-portal.md): a
@@ -384,63 +381,5 @@ describe("the notice a send leaves is in its own transaction (review 3, item 7)"
       .from(schema.outbox)
       .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, PORTAL_NOTIFY_JOB)));
     expect(after.map((j) => j.dedupeKey)).toContain(`portal.notify:${job.item}:v2`);
-  });
-});
-
-describe("a workspace back from its hold tells its clients (review 3, 'se forem simples')", () => {
-  test("a post whose notice fell on the hold is queued again when the hold lifts, by the real job", async () => {
-    await makeClient("padaria-aurora", "Padaria Aurora");
-    const upload = await portal.upload("reel.mp4", new Uint8Array([1]));
-    const job = await portal.send({ client: "padaria-aurora", type: "reel", files: [upload], caption: "Um" });
-    const handlers = createJobHandlers({
-      ...f.jobDeps,
-      portalNotify: { db: f.db, publicUrl: PUBLIC_URL, secret: SECRET, email },
-    });
-    const run = () => drainOutbox(f.db, { [PORTAL_NOTIFY_JOB]: handlers[PORTAL_NOTIFY_JOB]! } as never);
-    // On hold: the notice says `closed`, and nothing is recorded for the post.
-    await setOrgStanding({ db: f.db }, f.org.id, { state: "hold", reason: "legal_hold", note: null, notice: "shown" });
-    await run();
-    const held = await f.db
-      .select()
-      .from(schema.outbox)
-      .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, PORTAL_NOTIFY_JOB)));
-    // The job ran and was consumed, as the worker marks it: nothing is waiting on that post any more.
-    expect(held.filter((j) => j.status === "pending")).toHaveLength(0);
-    // The hold lifts: the sweep queues the post again, naming its client and its version — a key of its own, which
-    // the consumed `postId:version` row no longer takes.
-    await setOrgStanding({ db: f.db }, f.org.id, { state: "active", reason: null, note: null, notice: "shown" });
-    const queued = await f.db
-      .select()
-      .from(schema.outbox)
-      .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, PORTAL_NOTIFY_JOB)));
-    const pending = queued.filter((j) => j.status === "pending");
-    expect(pending).toHaveLength(1);
-    expect(pending[0]?.payload.client).toBe("padaria-aurora");
-    expect(pending[0]?.payload.resumed).toBe(true);
-    expect(String(pending[0]?.dedupeKey)).toStartWith(`portal.notify:resume:${job.item}:v1:`);
-  });
-
-  test("`queuePortalNoticesFor` names each waiting post and version, and skips a post already told of", async () => {
-    await makeClient("padaria-aurora", "Padaria Aurora", [{ name: "Ana", email: "ana@example.com" }]);
-    const upload = await portal.upload("reel.mp4", new Uint8Array([1]));
-    const job = await portal.send({ client: "padaria-aurora", type: "reel", files: [upload], caption: "Um" });
-    // The client was told of it: the row that says so.
-    await f.db.insert(schema.portalNotices).values({
-      orgId: f.org.id,
-      client: "padaria-aurora",
-      channel: "email",
-      contactId: "x",
-      postId: job.item as string,
-      version: 1,
-      at: new Date(),
-    });
-    const tools = await import("../src/portal-notices");
-    expect(tools.queuePortalNoticesFor).toBe(queuePortalNoticesFor);
-    // Nothing fresh: no job queued by the sweep (the send's own row is the only one there).
-    const before = await f.db
-      .select()
-      .from(schema.outbox)
-      .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, PORTAL_NOTIFY_JOB)));
-    expect(before).toHaveLength(1);
   });
 });

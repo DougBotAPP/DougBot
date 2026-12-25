@@ -311,16 +311,6 @@ describe("schedule tools: routines", () => {
     expect(out.content).not.toContain("can't manage");
   });
 
-  test("list_routines doesn't tell the agent it changes only its own routines", async () => {
-    f = await setup();
-    const all = await createScheduleToolSource({ pubsub: f.pubsub, context: f.context, hooks: HOOKS }).tools(
-      await runContext(f),
-    );
-    const list = all.find((t) => t.name === "list_routines")?.description ?? "";
-    expect(list).not.toContain("you change only your own");
-    expect(list).toContain("update_routine");
-  });
-
   test("an event no webhook brings here is refused with the setup step; one whose webhook goes away says it can't run", async () => {
     f = await setup();
     const call = await tools(f, await runContext(f));

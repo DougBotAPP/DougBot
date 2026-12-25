@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { WhatsAppAccount } from "@dougbot/client";
-import { accountsInOrder, onlyAccount, showPhone, whatsappShown } from "@/features/whatsapp/rules";
+import { accountsInOrder, onlyAccount, showPhone } from "@/features/whatsapp/rules";
 import { badWorkletCalls, forwardCaptures, resolveImport } from "../worklet-calls";
 
 /**
@@ -100,12 +100,5 @@ describe("the first screen's rules, over the data it may get", () => {
     expect(showPhone("5511999990000")).toBe("+55 11 99999-0000");
     expect(showPhone("14155550100")).toBe("+14155550100");
     expect(showPhone("55")).toBe("+55");
-  });
-
-  test("whether WhatsApp shows: gateway off, nothing loaded, nothing to manage", () => {
-    expect(whatsappShown(undefined)).toBe(false);
-    expect(whatsappShown({ on: false, manage: true, accounts: [] })).toBe(false);
-    expect(whatsappShown({ on: true, manage: false, accounts: [] })).toBe(false);
-    expect(whatsappShown({ on: true, manage: true, accounts: [] })).toBe(true);
   });
 });

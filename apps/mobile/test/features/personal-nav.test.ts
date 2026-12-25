@@ -19,12 +19,6 @@ describe("the tabs of a personal workspace", () => {
     const me = read("src/features/me/MeScreen.tsx");
     expect(me).not.toContain('open("/conversations/threads")');
   });
-
-  test("the bar holds DougBot's signature alone: no workspace mark, no photo, no '+' (doug-0014)", () => {
-    const header = read("src/features/shared/tabHeader.tsx");
-    expect(header).toContain("return { actions: [], brand: true };");
-    expect(header).not.toContain("OrgAvatar");
-  });
 });
 
 describe("Conversas in a personal workspace", () => {

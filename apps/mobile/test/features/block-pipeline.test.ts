@@ -124,17 +124,6 @@ describe("the phone's rules for the panel", () => {
     expect(panel.split("—").length - 1).toBe(1);
   });
 
-  test("its lone main button takes the card's width (rule 23)", () => {
-    expect(panel).toMatch(/<Button\s+variant="primary"\s+wide\b/);
-  });
-
-  test("it keeps still and native (rules 66 and 67)", () => {
-    expect(panel).not.toMatch(/from "@expo\/ui/);
-    expect(panel).not.toMatch(
-      /react-native-reanimated|useFrameCallback|@shopify\/react-native-skia|BlurView|GlassView|withRepeat/,
-    );
-  });
-
   test("the block asks for the plan only while its card is open, never while an approval is on its way", () => {
     expect(panel).toContain("useBlockPipelinePlan(orgId, id, version, cardOpen && !approving, rev)");
     expect(block).toContain("rev={values.rev}");

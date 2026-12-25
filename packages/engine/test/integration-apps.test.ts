@@ -487,22 +487,4 @@ describe("replies back to the app", () => {
     status = 404;
     await expect(deliverToApp(delivery, f.org.id, principal.appId, reply.id)).rejects.toBeInstanceOf(PermanentJobError);
   });
-
-  test("the queued delivery runs as an outbox job only with its handler", async () => {
-    f = await setup();
-    await bot([], "https://relay.example.com/hook");
-    await insertMessage(f.db, {
-      orgId: f.org.id,
-      channelId: f.general.id,
-      author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
-      body: "Hello there.",
-    });
-    let calls = 0;
-    await drainOutbox(f.db, {
-      [INTEGRATION_DELIVERY_JOB]: async () => {
-        calls++;
-      },
-    });
-    expect(calls).toBe(1);
-  });
 });

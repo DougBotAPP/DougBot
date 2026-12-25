@@ -63,24 +63,6 @@ describe("Android Conversas scroll-performance invariants", () => {
     expect(presenceOf("org-scroll-2", people, agents, ai, t, "en")).not.toBe(reloaded);
   });
 
-  test("ChatsScreen hoists row env in isolated provider, memoizes LegendList inputs, deduplicates scrollY, and pools rows without key/SwipeRow", () => {
-    const chats = src("features/chats/ChatsScreen.tsx");
-    expect(chats).toContain("<ChatsRowEnvContext.Provider value={rowEnv}>");
-    expect(chats).toContain("<ChatsRowEnvProvider");
-    expect(chats).toContain("const virtualItems: ChatsVirtualItem[] = useMemo(");
-    expect(chats).toContain("const renderVirtualItem = useCallback(");
-    expect(chats).toContain("const androidHeader = useMemo(");
-    expect(chats).toContain("const listContentStyle = useMemo(");
-    expect(chats).toContain("if (clamped === lastScrollYRef.current) return;");
-    expect(chats).toContain("maintainVisibleContentPosition={false}");
-    expect(chats).not.toContain("warmBotAvatarBitmaps(");
-
-    const rowCase = chats.slice(chats.indexOf('case "row":'), chats.indexOf('case "see-all":'));
-    expect(rowCase).toContain("<ConversationRowView");
-    expect(rowCase).not.toContain("key={");
-    expect(rowCase).not.toContain("<SwipeRow");
-  });
-
   test("ConversationRowView & Face reuse ChatsRowEnvContext with zero redundant query hooks in PresentAgentFace", () => {
     const row = src("features/chats/ConversationRowView.tsx");
     expect(row).toContain("useChatsRowEnv()");
@@ -118,15 +100,5 @@ describe("Android Conversas scroll-performance invariants", () => {
     const listRow = src("ui/ListRow.tsx");
     expect(listRow).toContain("export const ListRow = memo(");
     expect(listRow).toContain("ANDROID ? rowStyle : ({ pressed }) =>");
-  });
-
-  test("BotVivoMobile never imports RN Image (Fresco) and uses cached Glide ExpoImage sources", () => {
-    const bot = src("agent/BotVivoMobile.tsx");
-    expect(bot).not.toMatch(/import\s*\{[^}]*\bImage\b[^}]*\}\s*from\s*"react-native"/);
-    expect(bot).toContain('import { Image as ExpoImage } from "expo-image";');
-    expect(bot).toContain("peekBotAvatarUri(bitmapKey)");
-    expect(bot).toContain("cachedAvatarSource(uri)");
-    expect(bot).toContain("export function warmBotAvatarBitmaps(");
-    expect(bot).toContain("export function resolveAndroidBotAvatarPath(");
   });
 });

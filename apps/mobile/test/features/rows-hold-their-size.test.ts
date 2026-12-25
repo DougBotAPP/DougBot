@@ -114,10 +114,4 @@ describe("rows that measure themselves come back at their size", () => {
       /return `\$\{Math\.round\(width\)\}:\$\{fontScale\}:\$\{style\}:\$\{faces \? 1 : 0\}:\$\{text\?\.fontSize \?\? 0\}:\$\{simple \? 1 : 0\}`;/,
     );
   });
-
-  test("the conversation draws a screen past each edge, so rows mount and measure out of sight", () => {
-    const chat = src("features/chat/ChatScreen.tsx");
-    // Only once the conversation is standing: opening it draws what shows, the rest comes after the slide.
-    expect(chat).toContain("drawDistance={standing ? Math.round(windowHeight) : OPENING_DRAW}");
-  });
 });

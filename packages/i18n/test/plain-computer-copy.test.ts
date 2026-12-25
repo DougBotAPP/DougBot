@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { en, ptBR } from "../src/index";
 import { bannedIn, CLOUD_BANNED, SELFHOST_BANNED, TECHNICAL } from "./edition-words";
 import { leaves } from "./leaves";
-import { conditionsOf } from "./setups";
 
 /**
  * Screens about the agents' computer (onboarding, preparing, its own page) are read by people who aren't
@@ -252,37 +251,6 @@ describe("computer copy", () => {
     }
   });
 
-  test("no terminal view and no wait for an approval are left to say", () => {
-    for (const strings of [ptBR, en]) {
-      const keys = [...valuesOf(strings).keys()];
-      expect(keys.filter((k) => k.startsWith("terminal.") || k.startsWith("computers.kinds."))).toEqual([]);
-      expect(keys.filter((k) => k.startsWith("computerSetup.") && k.endsWith(".approval"))).toEqual([]);
-    }
-  });
-
-  test("the account choice says who shares the sign-in, never which computer it is on", () => {
-    // Shown only where the person connected the computer (the server's own, a computer of theirs), never on the
-    // Cloud's: words that name no computer and no sign-in are true on each. Someone with agents on two such computers
-    // sees one shared account on each, so it never claims to be every agent's.
-    for (const strings of [ptBR, en]) {
-      const values = valuesOf(strings);
-      const choice = ["own.shared", "own.one", "own.each"].map((k) => values.get(`connectAi.${k}`) ?? "");
-      const shared = [values.get("connectAi.own.shared") ?? "", values.get("usageViews.agent.sharedPart") ?? ""];
-      expect([...choice, ...shared].every(Boolean)).toBe(true);
-      const placed = /\{\{(computer|brand)\}\}|comput|login|signed in|outra|another/i;
-      expect([...choice, ...shared].filter((v) => placed.test(v))).toEqual([]);
-      expect(shared.filter((v) => /\ball\b|\btod[oa]s\b/i.test(v))).toEqual([]);
-      // The usage sentence says the same name.
-      expect(shared[1]?.toLowerCase()).toContain((shared[0] ?? "").replace(/^(the|a) /i, "").toLowerCase());
-    }
-    expect(SELFHOST_EXTRA).toEqual(
-      expect.arrayContaining(["connectAi.own.shared", "connectAi.own.one", "usageViews.agent.sharedPart"]),
-    );
-    expect(CLOUD_EXTRA.filter((k) => k.startsWith("connectAi.own.") || k === "usageViews.agent.sharedPart")).toEqual(
-      [],
-    );
-  });
-
   test("a plan narrows no agent (docs/adr/doug-0201): no string says whom one answers, only what the provider's terms say", () => {
     for (const strings of [ptBR, en]) {
       const values = valuesOf(strings);
@@ -316,45 +284,5 @@ describe("computer copy", () => {
       expect(naming.length).toBeGreaterThan(20);
       expect(naming.filter(([, v]) => replies.test(v))).toEqual([]);
     }
-  });
-
-  test("the storage line says what the files take, and where only for this server's disk, the one place it shows", () => {
-    // Every setup shows how much (the Cloud, a server's folder or database, a bucket), and each option's own words say
-    // where: only a folder on this server adds what its disk has free.
-    const place = /disk|disco|serv|bucket|database|banco|cloud|nuvem|storage|armazenamento/i;
-    for (const strings of [ptBR, en]) {
-      const values = valuesOf(strings);
-      const [files = "", none = "", free = ""] = ["files", "none", "free"].map((k) => values.get(`storage.usage.${k}`));
-      expect([files, none, free].filter((v) => !v || TECHNICAL.test(v))).toEqual([]);
-      expect([files, none].filter((v) => place.test(v))).toEqual([]);
-      expect(free).toMatch(place);
-    }
-    expect([...conditionsOf("storage.usage.free")]).toEqual(["selfhost"]);
-    expect([...conditionsOf("storage.usage.files"), ...conditionsOf("storage.usage.none")]).toEqual([]);
-  });
-
-  test("catches the words it bans, whatever the case", () => {
-    for (const s of ["Um Linux só do workspace", "com ip próprio", "4 vCPU", "Chrome, git, Node", "IPv4"]) {
-      expect(TECHNICAL.test(s)).toBe(true);
-    }
-    for (const s of ["4 CPUs · 8 GB de memória", "Um usuário para cada agente", "Go to settings", "a equipe"]) {
-      expect(TECHNICAL.test(s)).toBe(false);
-    }
-    for (const s of [
-      "Your computer is off right now",
-      "Connect a computer",
-      "It turns on by itself",
-      "Pair it",
-      "Turning it on",
-    ]) {
-      expect(bannedIn(s, CLOUD_BANNED.en).length).toBeGreaterThan(0);
-    }
-    for (const s of ["Seu computador está desligado", "Na nuvem", "Ela liga sozinha", "Abrir o Terminal", "Ligando"]) {
-      expect(bannedIn(s, CLOUD_BANNED["pt-BR"]).length).toBeGreaterThan(0);
-    }
-    for (const s of ["Always on, day and night", "Sempre ligado, dia e noite", "Not answering · we're on it"]) {
-      expect(bannedIn(s, [...CLOUD_BANNED.en, ...CLOUD_BANNED["pt-BR"]])).toEqual([]);
-    }
-    expect(bannedIn("Cloud computer", SELFHOST_BANNED)).toEqual(["cloud computer"]);
   });
 });

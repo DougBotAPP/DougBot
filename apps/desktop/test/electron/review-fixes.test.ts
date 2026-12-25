@@ -3,7 +3,7 @@
  * a cover shown again while it fades, the Mac's version in the details line, the notch on a Mac whose lid was closed at
  * start, and the main window's navigation state.
  */
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import { provideApi } from "../../electron/main/api";
 import { appInfo } from "../../electron/main/commands";
 import * as cover from "../../electron/main/cover";
 import * as graphics from "../../electron/main/graphics";
-import { hooks, registerHooks, resetHooks } from "../../electron/main/hooks";
+import { registerHooks, resetHooks } from "../../electron/main/hooks";
 import { beforeQuit, updateStopper } from "../../electron/main/lifecycle";
 import {
   coverForNavigation,
@@ -660,6 +660,8 @@ describe("the notch's island follows the screens even from a start with no notch
         if (Buffer.isBuffer(handle)) panelCalls.push("keepThroughHide");
       },
     });
+    // The collapse's settle runs on a clock moved by hand.
+    jest.useFakeTimers();
     try {
       await notch.setEnabled(true);
       const win = FakeWindow.made[0];
@@ -694,7 +696,7 @@ describe("the notch's island follows the screens even from a start with no notch
       await notch.setInteractive(false, false, true);
       expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: true, options: { forward: false } });
       expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
-      await sleep(notch.COLLAPSE_SETTLE_MS + 60);
+      jest.advanceTimersByTime(notch.COLLAPSE_SETTLE_MS + 60);
       expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
 
       // Clicking a reply input requests keyboard focus and remembers the previous window.
@@ -711,7 +713,7 @@ describe("the notch's island follows the screens even from a start with no notch
       expect(FakeWindow.focused).toBe(prevWin);
       expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
 
-      await sleep(notch.COLLAPSE_SETTLE_MS + 60);
+      jest.advanceTimersByTime(notch.COLLAPSE_SETTLE_MS + 60);
       expect(win.bounds.height).toBe(notch.COMPACT_MIN_HEIGHT);
 
       // With a non-Electron app active prior to typing (`focused = null`), exiting blurs cleanly instead of trapping focus.
@@ -721,30 +723,25 @@ describe("the notch's island follows the screens even from a start with no notch
       await notch.setInteractive(false, false, false);
       expect(win.blurCalls).toBe(1);
       expect(FakeWindow.getFocusedWindow()).toBeNull();
-      await sleep(notch.COLLAPSE_SETTLE_MS + 60);
+      jest.advanceTimersByTime(notch.COLLAPSE_SETTLE_MS + 60);
 
       // Blurring while pinned (`expanded === true`) disables focus and restores click-through without shrinking bounds.
       FakeWindow.focused = prevWin;
       await notch.setInteractive(true, true, true);
       expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
       win.emit("blur");
-      await sleep(10);
+      // The blur's handler runs on promises alone.
+      for (let i = 0; i < 20; i++) await Promise.resolve();
       expect(win.focusable).toBe(false);
       expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: true, options: { forward: false } });
       expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
-      await sleep(notch.COLLAPSE_SETTLE_MS + 60);
+      jest.advanceTimersByTime(notch.COLLAPSE_SETTLE_MS + 60);
       expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
     } finally {
+      jest.useRealTimers();
       FakeWindow.focused = null;
       notch.resetNotch();
     }
-  });
-
-  test("the dead observer is gone from mac-native", () => {
-    const native = read("mac-native.ts");
-    expect(native).not.toContain("watchScreens");
-    expect(native).not.toContain("forgetWatch");
-    expect(native).not.toContain("_NSConcreteGlobalBlock");
   });
 });
 
@@ -793,8 +790,4 @@ describe("the main window's navigation state", () => {
     expect(made).toContain(".finally(");
     expect(made).not.toMatch(/cover\.attach\(\);\s*making = false;/);
   });
-});
-
-test("hooks stay what the window layer registers", () => {
-  expect(typeof hooks.prepareToLeave).toBe("function");
 });

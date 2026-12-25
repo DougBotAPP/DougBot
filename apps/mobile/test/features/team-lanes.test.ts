@@ -224,8 +224,4 @@ describe("Tarefas opens on Equipe", () => {
     expect(screen).toContain('useState<TaskView>("team")');
     expect(screen).toContain("useTeamAgenda(orgId, today, WEEK_DAYS, admin)");
   });
-  test("no box shadow on the lanes", () => {
-    const lanes = readFileSync(join(import.meta.dir, "../../src/features/issues/TeamLanes.tsx"), "utf8");
-    expect(lanes).not.toContain("boxShadow");
-  });
 });

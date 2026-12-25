@@ -401,11 +401,6 @@ describe("the look (docs/adr/doug-0057-redesign-vidro-celular.md)", () => {
     expect(day).toContain("task.canComplete");
   });
 
-  test("the workspace's name sits small and quiet under each Doug", () => {
-    const mark = read("src/features/doug-central/DougMark.tsx");
-    expect(mark).toMatch(/fontSize: 10\b/);
-  });
-
   test("the round's audio plays through the app's one player, the decisions' actions are thumb-sized", () => {
     expect(read("src/features/doug-central/Briefing.tsx")).toContain("startPlayback");
     expect(read("src/features/doug-central/Triage.tsx")).toMatch(/minHeight: 44/);

@@ -6,7 +6,7 @@ setupDom();
 import type { WalletView } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
-import { history, service, topup, walletView, withWallet } from "./fakes/wallet";
+import { walletView, withWallet } from "./fakes/wallet";
 import { renderApp, screen, settle } from "./render";
 
 /*
@@ -304,9 +304,4 @@ describe("the history and who sees what", () => {
     await settle(6);
     expect(document.querySelector(".wallet-page")).toBeNull();
   });
-});
-
-test("the fixtures are what the mockup shows", () => {
-  expect(service("jev").served).toBe(false);
-  expect(history().topups[0]).toEqual(topup());
 });

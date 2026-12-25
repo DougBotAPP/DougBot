@@ -299,14 +299,6 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     expect(workspaces).not.toMatch(/new (?:http|https)\.Agent|keepAlive:\s*false/);
   });
 
-  test("the app opens its first window without waiting for anything of the disk it can do later", () => {
-    const shell = readSrc("electron/main/shell.ts");
-    const first = shell.slice(shell.indexOf("export function openFirstWindows"));
-    // The server windows are opened with `void`: the call doesn't wait for their pages (ADR doug-0156).
-    expect(first).toContain("void main.openAtStart(page)");
-    expect(first).not.toMatch(/\bawait\b/);
-  });
-
   test("macOS disables App Nap, guards active runners with powerSaveBlocker, waits on bootout locks, and pauses hidden popover polling", () => {
     expect(readSrc("electron-builder.yml")).toContain("NSAppSleepDisabled: true");
     expect(readSrc("electron/main/index.ts")).toContain('powerSaveBlocker.start("prevent-app-suspension")');

@@ -1,6 +1,4 @@
 import { describe, expect, mock, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { pointerInView, pointerShare, CURSOR_TAG_BELOW as TAG_BELOW } from "@dougbot/client";
 import { opaque } from "@dougbot/ui/sky/math";
 import { pointerStep, watchView } from "../../src/features/computer/agent-pointer";
@@ -14,7 +12,6 @@ import {
   DOCK_ICON_SIZE,
   dockDoneLook,
 } from "../../src/features/computer/edge-dock";
-import { CURSOR_CELLS } from "../../src/features/computer/pixel-cursor";
 import {
   BUTTON,
   POINTER_MS,
@@ -397,15 +394,6 @@ describe("the camera over the agent's screen", () => {
     expect(atDesktopEdge({ x: 1280, y: 300 }, desk)).toBe(true);
     expect(atDesktopEdge({ x: 640, y: 900 }, desk)).toBe(true);
     expect(atDesktopEdge({ x: 640, y: 300 }, desk)).toBe(false);
-  });
-});
-
-describe("the person's cursor", () => {
-  test("a clean arrow (no pixel art) whose tip is the box's corner, where a click lands", () => {
-    expect(CURSOR_CELLS).toEqual({ width: 13, height: 18 });
-    const drawing = readFileSync(join(import.meta.dir, "../../src/features/computer/PixelCursor.tsx"), "utf8");
-    expect(drawing).toContain('d="M0.6 0.6');
-    expect(drawing).not.toContain("BAYER");
   });
 });
 

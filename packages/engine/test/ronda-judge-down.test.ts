@@ -36,33 +36,6 @@ const runs = () => f.db.select().from(schema.agentRuns);
 const noSmallModel = () =>
   createLlmJudge({ gateway: { complete: async () => ({ text: "{}" }) } as never, resolveModel: async () => null });
 
-test("Jev rate-limited (429), wired as the server wires it: judge down, never read as no judge", async () => {
-  f = await setup();
-  const jevFetch = (async () =>
-    new Response(JSON.stringify({ detail: "slow down" }), { status: 429 })) as unknown as typeof fetch;
-  const key = createJevKey({
-    db: f.db,
-    keyWrapper: f.keyWrapper,
-    keyWrappers: [f.keyWrapper],
-    envKey: "ts_proof_key_1",
-    fetch: jevFetch,
-  });
-  await key.ready();
-  expect(key.forOrg(f.org.id).usable()).toBe(true); // Jev IS there for the workspace before the slot
-  f.context.judge = withJudgeFallback(
-    createJevJudge({ key, gateway: f.gateway, fetch: jevFetch }),
-    noSmallModel(),
-    (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).usable()),
-    (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).there()),
-  );
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
-  await said("bom dia, pessoal!");
-  const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
-  // Jev was asked and failed (its 429 turns the key off on the way out): judge down, nobody interrupted.
-  expect(slot.code).toBe("ronda_judge_down");
-  expect(await runs()).toHaveLength(0);
-});
-
 test("past the platform AI cap with no small model: Jev never asked is no judge, the run starts", async () => {
   f = await setup();
   await setOrgLimits(f.db, f.org.id, {

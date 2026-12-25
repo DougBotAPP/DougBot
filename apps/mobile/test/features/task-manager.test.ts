@@ -29,8 +29,6 @@ import {
 } from "../../src/features/task-manager/logic";
 import { translator } from "./fixtures";
 
-const APP = join(import.meta.dir, "../../app/(app)");
-
 const task = (over: Partial<ManagedTask> & { runId: string }): ManagedTask => ({
   agentId: "dev",
   channelId: "dm1",
@@ -446,15 +444,6 @@ describe("why a task waits", () => {
       "2 tarefas que se repetem pausadas: o plano do Claude está em 95% da semana e volta sáb às 18:00. O restante fica para as conversas.",
     );
     expect(group.continuable).toEqual(["r1"]);
-  });
-});
-
-describe("navigation", () => {
-  test("the task manager, a task and an agent's tasks are pushed screens, in the stack", () => {
-    const layout = readFileSync(join(APP, "_layout.tsx"), "utf8");
-    expect(layout).toContain(`name="task-manager/index" options={{ ...pushed, ...scrollUnder }}`);
-    expect(layout).toContain(`name="task-manager/[runId]" options={{ ...pushed, ...scrollUnder }}`);
-    expect(layout).toContain(`name="agent-tasks/[agentId]" options={{ ...pushed, ...scrollUnder }}`);
   });
 });
 

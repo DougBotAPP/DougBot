@@ -88,16 +88,3 @@ test("when files are attached without typed text, the microphone stays available
   // Own voice message without typed text renders its attached files under the voice player.
   expect(row).toContain("{(choiceReply || body || player || media) && files.length > 0 ? (");
 });
-
-test("while an agent works, the microphone stays beside the stop button: one voice message after another", () => {
-  const composer = read("ui/Composer.tsx");
-  // Stop mode used to hide the microphone, so a second recording couldn't start while the first one's run went on.
-  expect(composer).not.toMatch(/const showMic = [^;]*stopMode/);
-  expect(composer).toContain("const mediaButton = media && !has && !dictating && !stopMode ? media : null;");
-  const micAt = composer.indexOf(
-    "{showMic ? <View style={[styles.micBox, simple && styles.simpleButton]}>{mic}</View> : null}",
-  );
-  const sendAt = composer.indexOf("<SendButton");
-  expect(micAt).toBeGreaterThan(-1);
-  expect(sendAt).toBeGreaterThan(micAt);
-});

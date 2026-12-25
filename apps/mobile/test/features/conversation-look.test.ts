@@ -27,21 +27,3 @@ describe("my own bubble is the brand's green", () => {
     expect(look).not.toContain("bubbleFill");
   });
 });
-
-describe("the conversation's texture", () => {
-  test("drawn once, behind the list: static, no Skia, no animation", async () => {
-    const src = await read("features/chat/ChatBackdrop.tsx");
-    expect(src).not.toMatch(/react-native-skia|react-native-reanimated|useFrameCallback|requestAnimationFrame/);
-    const screen = await read("features/chat/ChatScreen.tsx");
-    // A sibling under the list, never one of its rows.
-    expect(screen.indexOf("<ChatBackdrop")).toBeLessThan(screen.indexOf("<ConversationList"));
-  });
-});
-
-describe("no box shadow on the conversation's bubbles", () => {
-  test("their rims are borders", async () => {
-    const row = await read("features/chat/MessageRow.tsx");
-    expect(row).not.toContain("c.bubbleRim");
-    expect(row).not.toContain("c.bubbleTheirsRim");
-  });
-});

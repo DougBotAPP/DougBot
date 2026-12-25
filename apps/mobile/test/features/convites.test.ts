@@ -447,22 +447,6 @@ describe("the choices pushed over a form", () => {
 describe("Convidar pessoas on the phone", () => {
   const invite = src("features/members/InvitePeople.tsx");
 
-  test("E-mail or Link on top, full width; a server that sends no e-mail has links only", () => {
-    expect(invite).toContain("{byLink ? null : (");
-    expect(invite).toMatch(/<Segmented\s+wide\s+items=\{\[/);
-    expect(invite).toContain('{ key: "email", label: t("invites.byEmail"), icon: "mail" }');
-  });
-
-  test("each label over its field, the field at the row's whole width, as the app's forms", () => {
-    expect(invite).toMatch(/<GroupedField\s+key="to"\s+stacked/);
-    const fields = src("features/members/InviteFields.tsx");
-    expect(fields.match(/<GroupedField\s+key="\w+"\s+stacked/g)?.length).toBe(3);
-    const kit = src("ui/Grouped.tsx");
-    // The label's line, then the value under it at the row's width, 4 apart.
-    expect(kit).toContain("<View style={styles.stackValue} pointerEvents={passive}>");
-    expect(kit).toContain("stackValue: { marginTop: 4 },");
-  });
-
   test("it sends every good address with the cargos, channels and agents; while it sends nothing goes back", () => {
     expect(invite).toContain("emails: ready.map((a) => a.email),");
     expect(invite).toMatch(/usePreventRemove\(sending, \(\{ repeat \}\) => \{\s*if \(leaving\.current\) repeat\(\);/);

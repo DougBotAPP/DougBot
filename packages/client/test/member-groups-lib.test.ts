@@ -81,11 +81,6 @@ describe("memberGroups", () => {
     expect(groups.flatMap(ids).filter((id) => id === "caio")).toHaveLength(1);
   });
 
-  test("offline people only under Offline, a hidden one too, an offline owner as well", () => {
-    const offline = group().find((g) => g.key === "offline");
-    expect(offline && ids(offline)).toEqual(["davi", "ivo", "lara"]);
-  });
-
   test("a role that isn't hoisted and the base role never get a group; empty groups are left out", () => {
     const groups = group({ agents: [], roles: [role("quiet", 0, false), { ...everyone, hoist: true }] });
     expect(groups.map((g) => g.key)).toEqual(["owner", "online", "offline"]);

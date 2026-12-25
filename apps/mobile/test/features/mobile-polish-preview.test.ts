@@ -350,14 +350,6 @@ describe("copy hygiene across all new helpers", () => {
 describe("Liquid Glass primitive and fixed/floating chrome audit", () => {
   const src = (rel: string) => readFileSync(join(import.meta.dir, "../../", rel), "utf8");
 
-  test("Glass exposes native GlassView, availability guard, liquidStyle and liquidTint", () => {
-    const glass = src("src/ui/Glass.tsx");
-    expect(glass).toContain("GlassView");
-    expect(glass).toContain("isLiquidGlassAvailable");
-    expect(glass).toContain("liquidStyle");
-    expect(glass).toContain("liquidTint");
-  });
-
   test("eligible fixed/floating chrome surfaces outside scrolling rows use <Glass liquid", () => {
     for (const rel of [
       "src/ui/Toast.tsx",

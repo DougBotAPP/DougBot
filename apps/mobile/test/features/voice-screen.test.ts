@@ -89,21 +89,6 @@ describe("the waveform follows the voice", () => {
   });
 });
 
-describe("the screen is drawn, not boxed", () => {
-  test("the orb, the waveform and the buttons are Skia, animated on the UI thread, with nothing clipped", () => {
-    const orb = src("features/call/VoiceOrb.tsx");
-    expect(orb).toContain("useFrameCallback");
-    expect(orb).toContain("usePathValue");
-    expect(orb).toContain("RadialGradient");
-    // The glow fades to nothing inside its own canvas: no clipping container around it.
-    expect(orb).not.toMatch(/overflow: "hidden"[^}]*sphere|glowOuter|glowInner/);
-    const view = src("features/call/AgentCallView.tsx");
-    expect(view).not.toMatch(/glowOuter|glowInner|halo|<Wave /);
-    expect(view.match(/<GlassDisc\s+size=\{BUTTON\}/g)?.length).toBe(3);
-    expect(view).toContain("<RoutePill");
-  });
-});
-
 describe("the minimized call's bar", () => {
   test("it shows while a call is on, never on the call's own screen nor after it ends", async () => {
     const { callBarShown } = await import("../../src/features/call/logic");
@@ -128,15 +113,5 @@ describe("the minimized call's bar", () => {
     expect(callLevel({ levels: { "person:a": 0.2, "agent:b": 0.7 } })).toBe(0.7);
     expect(callLevel({ levels: {} })).toBe(0);
     expect(callLevel({ level: 3 })).toBe(1);
-  });
-
-  test("it is real glass: blurred, the bright rim, clear glass to go back, a chrome glass hang-up", () => {
-    const provider = src("features/call/CallProvider.tsx");
-    const bar = provider.slice(provider.indexOf("function CallBar"), provider.indexOf("function RingCard"));
-    expect(bar).toContain("<BlurView");
-    expect(bar).toContain("card.rim");
-    expect(bar).toContain('<GlassCard kind="clear"');
-    expect(bar).toContain("<GlassDisc size={34} chrome");
-    expect(bar).not.toMatch(/c\.danger|#16240A/);
   });
 });

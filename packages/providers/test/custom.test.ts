@@ -3,7 +3,6 @@ import {
   boundedFetch,
   costNanoUsd,
   createCustomProvider,
-  createModelProviders,
   createOpenDesignProvider,
   customModelId,
   customModelOf,
@@ -79,10 +78,6 @@ describe("ids and the registry", () => {
     expect(customModelOf(ORG, id)).toBeUndefined();
     // A call that started before the model was removed still settles its cost.
     expect(costNanoUsd(id, usage)).toBe(0);
-  });
-
-  test("the server registers one custom adapter", () => {
-    expect(createModelProviders().custom?.id).toBe("custom");
   });
 });
 

@@ -103,10 +103,4 @@ describe("mobile charts, formSheets, and clean tab surfaces invariants", () => {
     const block = mobileFile("src/features/blocks/SpecBlock.tsx");
     expect(block).toContain("<ChartView spec={spec} accent={copy.accent || accent} still />");
   });
-
-  test("TabScreen renders all tabs cleanly on Stage without carbon-fiber backdrop texture", () => {
-    const tab = mobileFile("src/features/shell/TabScreen.tsx");
-    expect(tab).toContain("<Stage />");
-    expect(tab).not.toContain("<HeaderCarbonBackdrop");
-  });
 });

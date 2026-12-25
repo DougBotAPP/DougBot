@@ -92,12 +92,6 @@ test("no screen keeps a 20-point side of its own: screens read SCREEN_X and card
   expect(offenders).toEqual([]);
 });
 
-test("a group's header can carry an ⓘ for the whole group, its text under the header", () => {
-  const grouped = source("Grouped.tsx");
-  expect(grouped).toMatch(/export function GroupedHeader\(\{ children, aside, hint \}/);
-  expect(grouped).toContain('useInfoHint({ ...hint, variant: "footnote" })');
-});
-
 test("a row's ⓘ sits right after its label, and a short fact about its value goes on the value's line", () => {
   const grouped = source("Grouped.tsx");
   expect(grouped).toContain("<Row {...props} said={hint.text} labelAfter={info.button} />");

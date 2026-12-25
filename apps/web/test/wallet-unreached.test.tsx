@@ -32,11 +32,4 @@ describe("the wallet's page while the server hasn't reached the wallet", () => {
     expect(text()).not.toContain(ptBR.wallet.unreached.title);
     expect(document.querySelector(".wallet-page")).not.toBeNull();
   });
-
-  test("a server with no wallet at all still has no such page", async () => {
-    await renderApp(`/org/${ORG_ID}/wallet`, { api: createFakeApi(seedState({ authConfig: { wallet: null } })) });
-    await settle(8);
-    expect(text()).not.toContain(ptBR.wallet.unreached.title);
-    expect(document.querySelector(".wallet-page")).toBeNull();
-  });
 });

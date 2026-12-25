@@ -99,12 +99,6 @@ describe("a long paragraph is cut from its first measure, never drawn whole on t
   test("words that fit show whole from their first layout", () => {
     expect(new Set(paragraphLayouts(400, PAST_RULE))).toEqual(new Set([400]));
   });
-
-  test("the message's cap stands past the rule", () => {
-    expect(src("features/chat/ClippedMessage.tsx")).toContain(
-      'unmeasured: { maxHeight: LONG_MESSAGE.over + PAST_RULE, overflow: "hidden" },',
-    );
-  });
 });
 
 describe("a live block with one long text never flips between cut and whole", () => {

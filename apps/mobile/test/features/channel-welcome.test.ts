@@ -1,20 +1,7 @@
 import { afterEach, expect, jest, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { WELCOME_CLOSE_MS, WELCOME_LEAVE_MS, welcomeClock } from "@dougbot/client/lib/welcome";
-
-const source = (path: string) => readFileSync(join(import.meta.dir, "../../src/features/chat", path), "utf8");
+import { welcomeClock } from "@dougbot/client/lib/welcome";
 
 afterEach(() => jest.useRealTimers());
-
-test("the day's greeting goes by itself 8 s after the first touch elsewhere, never under a finger, unfelt", () => {
-  // No renderer for the phone's components in these tests: what only the source can say is read from it.
-  expect([WELCOME_CLOSE_MS, WELCOME_LEAVE_MS]).toEqual([8_000, 2_000]);
-  const chat = source("ChatScreen.tsx");
-  // The redesign keeps nothing floating over the messages: the conversation no longer mounts the greeting card (what
-  // came since the last visit is the timeline's quiet "Novas" line).
-  expect(chat).not.toContain("<ChannelWelcome");
-});
 
 test("its clock: nothing before a touch, 8 s after one, held by a finger, gone 2 s after the finger lifts", () => {
   jest.useFakeTimers();

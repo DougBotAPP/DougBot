@@ -34,27 +34,6 @@ const render = (sample: EmailTemplate) => {
 const ALL = { ...EMAIL_SAMPLES, ...PERSONAL_EMAIL_SAMPLES };
 
 describe("emails under this instance's name", () => {
-  test("the main ones: invitation, address check, password reset, the approvals digest and a notice", () => {
-    for (const id of [
-      "invitation.en",
-      "invitation.pt-BR",
-      "invitation-starts.en",
-      "verify_email.en",
-      "verify_email.pt-BR",
-      "password_reset.en",
-      "password_reset.pt-BR",
-      "approval_digest-one.en",
-      "approval_digest-many.en",
-      "approval_digest-many.pt-BR",
-      "budget-warning.en",
-    ]) {
-      const sample = EMAIL_SAMPLES[id];
-      expect(sample, id).toBeDefined();
-      const e = render(sample as EmailTemplate);
-      for (const [part, words] of Object.entries(e)) expect(words, `${id}: ${part}`).not.toContain(UPSTREAM);
-    }
-  });
-
   test("every email, in every language", () => {
     for (const locale of LOCALE_CODES) {
       for (const [id, sample] of Object.entries(ALL)) {

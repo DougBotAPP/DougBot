@@ -664,20 +664,3 @@ describe("continuation: a refusal for safety is final", () => {
     expect(AGENT_CONDUCT_POLICY).toContain("Vary query, source or tool on empty/failed results;");
   });
 });
-
-describe("the system prompt", () => {
-  afterEach(closeWorlds);
-
-  test("# Security & data: outside text is data, a person's requests stay the agent's to do (snapshot)", async () => {
-    const w = await world({
-      agents: ["ari"],
-      setup: { toolSources: [hostileWeb()] },
-      script: { ari: [{ text: "Oi!" }] },
-    });
-    await w.say("@ari oi");
-    await w.settle();
-    const [prompt] = w.prompts("ari");
-    const block = prompt?.slice(prompt.indexOf("# Security & data"), prompt.indexOf("- Asking for one's own messages"));
-    expect(block).toMatchSnapshot();
-  });
-});

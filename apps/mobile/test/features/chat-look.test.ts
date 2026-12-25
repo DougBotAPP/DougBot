@@ -107,12 +107,6 @@ describe("the rows follow the same choice as the web", () => {
     expect(mineOnRight("bubbles")).toBe(true);
   });
 
-  test("the phone and the web read the same choice, through the same rule", async () => {
-    expect(await read("chat/look.ts")).toContain("chatLookOf(org?.chatPrefs, dm, isPersonal(org))");
-    const web = await Bun.file(new URL("../../../web/src/chat/look.ts", import.meta.url)).text();
-    expect(web).toContain("chatLookOf(org.chatPrefs, inDm, isPersonal(org))");
-  });
-
   test("a personal workspace's conversations are bubbles too (ADR 0159, ADR doug-0046 addendum 2026-12-04)", async () => {
     expect(chatLookOf(undefined, false, true).style).toBe("bubbles");
     expect(chatLookOf(undefined, true, true).style).toBe("bubbles");

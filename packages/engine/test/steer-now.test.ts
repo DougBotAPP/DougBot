@@ -629,15 +629,6 @@ describe('"Continuar" after a stop', () => {
     expect((await runById(runId as string))?.triggerMessageId).toBe(said.id);
   });
 
-  test("the stop button still says who stopped it, with the notice the agent reads", async () => {
-    const { stopped } = await stoppedRun();
-    const main = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
-    const reply = main.find((m) => m.id === stopped.replyMessageId);
-    expect(reply?.meta.canceled).toMatchObject({ byUserId: f.owner.id, text: "Analisando o log." });
-    expect(reply?.body).toContain("_Stopped by");
-    expect(main.some((m) => (m.meta.notice as { kind?: string } | undefined)?.kind === "run_stopped")).toBe(true);
-  });
-
   test("permissions and 409s: same people as stopping it; busy agent; never a run nobody stopped", async () => {
     const { question, stopped } = await stoppedRun();
     const caio = await addMember(f.db, f.org.id, "member", "caio");

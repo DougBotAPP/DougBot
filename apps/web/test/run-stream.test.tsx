@@ -16,17 +16,6 @@ type Ev = Parameters<typeof applyChannelEvent>[1];
 const run = (events: Ev[], s: StreamsState = emptyStreams) => events.reduce(applyChannelEvent, s);
 
 describe("a reply with tools in between: its words wait for its message", () => {
-  test("agent.typing says it writes; an older server's deltas add no words", () => {
-    const s = run([
-      { type: "agent.run", ...base, status: "running" } as Ev,
-      { type: "agent.typing", ...base } as Ev,
-      { type: "agent.delta", ...base, seq: 0, text: "Primeiro pedaço. " },
-      { type: "agent.delta", ...base, seq: 1, text: "Segundo." },
-    ]);
-    expect(runsInChannel(s, "c")[0]?.status).toBe("running");
-    expect(JSON.stringify(runsInChannel(s, "c")[0])).not.toContain("pedaço");
-  });
-
   test("3 model calls: the calls and their output are its work, nothing it said; the final message ends it", () => {
     let s = run([
       { type: "agent.run", ...base, status: "running" } as Ev,

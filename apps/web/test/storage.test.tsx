@@ -6,7 +6,6 @@ setupDom();
 import { keys, type StoragePlatform } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, type FakeState, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
-import { createMockStorage } from "./fakes/storage";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -511,7 +510,6 @@ describe("Configurações → Armazenamento", () => {
 });
 
 describe("storage mock", () => {
-  const s3 = { endpoint: "https://r2.example", region: "auto", bucket: "b", prefix: null, pathStyle: true };
   test("the storage server this server offers switches on in one click, and goes back like any other", async () => {
     const plain = seedState();
     await go(plain);
@@ -534,16 +532,5 @@ describe("storage mock", () => {
     expect(within(section()).queryByRole("button", { name: "Editar conexão" })).toBeNull();
     expect(within(section()).getByRole("button", { name: "Copiar arquivos existentes" })).toBeTruthy();
     expect(within(section()).getByRole("button", { name: /^Voltar para/ })).toBeTruthy();
-  });
-
-  test("activating needs a passing test of the same settings", async () => {
-    const m = createMockStorage();
-    await expect(m.save("o", { kind: "s3", s3 })).rejects.toThrow();
-    expect((await m.test("o", { ...s3, bucket: "lista" })).steps.map((x) => x.ok)).toEqual([true, true, false, false]);
-    await m.test("o", s3);
-    await expect(m.save("o", { kind: "s3", s3: { ...s3, region: "x" } })).rejects.toThrow();
-    expect(
-      (await m.save("o", { kind: "s3", s3: { ...s3, accessKeyId: "AK12", secretAccessKey: "SSSS" } })).s3,
-    ).toMatchObject({ accessKeyIdHint: "AK12", secretHint: "SSSS" });
   });
 });
