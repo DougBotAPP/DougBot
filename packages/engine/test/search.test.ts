@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createPostgresSearchResolver } from "@dougbot/adapters";
 import { schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   agentVisibleChannels,
   archiveThread,
@@ -140,5 +141,51 @@ describe("search index (Postgres, hybrid)", () => {
 
     await unarchiveThread({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, root.id);
     expect(await found()).toEqual(["rollback drill on monday", "the rollback plan is ready"]);
+  });
+
+  test("a hit reads only what it shows: the same snippet by text, date and vector, never the vector or the tsv", async () => {
+    f = await setup();
+    const index = await createPostgresSearchResolver(f.db).forOrg(f.org.id);
+    const embedding = Array.from({ length: 1024 }, (_, i) => (i === 0 ? 1 : 0));
+    // The emoji is two UTF-16 units, the 300th and the 301st: Postgres counts it as one character, the snippet as two.
+    const start = "launch ".padEnd(299, "a");
+    const body = `${start}\u{1F680}${"b".repeat(400)}`;
+    await index.upsert([
+      {
+        orgId: f.org.id,
+        kind: "wiki",
+        sourceId: crypto.randomUUID(),
+        channelIds: [f.general.id],
+        title: "Launch plan",
+        keywords: "rocket schedule",
+        body,
+        embedding,
+        embeddingModel: "test",
+        createdAt: new Date(),
+      },
+    ]);
+    const visibleChannelIds = [f.general.id];
+    const paths = {
+      text: { text: "launch", visibleChannelIds },
+      date: { text: "launch", visibleChannelIds, sort: "newest" as const },
+      vector: { text: "", embedding, visibleChannelIds },
+    };
+    for (const [path, query] of Object.entries(paths)) {
+      let hits: Awaited<ReturnType<typeof index.query>> = [];
+      const statements = await statementsDuring(async () => {
+        hits = await index.query(query);
+      });
+      expect({ path, hits: hits.map((h) => [h.title, h.snippet]) }).toEqual({
+        path,
+        hits: [["Launch plan", body.slice(0, 300)]],
+      });
+      const reads = statements.filter((s) => /^select .*"body"/s.test(s) && s.includes('from "search_documents"'));
+      expect({ path, reads: reads.length }).toEqual({ path, reads: 1 });
+      const columns = reads[0]?.split(' from "search_documents"')[0] ?? "";
+      expect(columns).not.toContain('"embedding"');
+      expect(columns).not.toContain('"tsv"');
+      // Cut by Postgres only where nothing is sorted: before a sort it would cut every match.
+      expect({ path, cut: columns.includes("left(") }).toEqual({ path, cut: path === "vector" });
+    }
   });
 });

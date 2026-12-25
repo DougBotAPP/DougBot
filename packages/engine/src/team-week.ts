@@ -36,15 +36,7 @@ import { getMessage, postPersonMessage } from "./messages";
 import { maySql } from "./permissions";
 import { pushStrings } from "./push-messages";
 import { taskEndToldSql } from "./right-hand-follow";
-import {
-  knownZonesSql,
-  type LodiPrefs,
-  lodiPrefsOf,
-  lodiPrefsSql,
-  readLodiPrefs,
-  setLodiPrefs,
-  zoneSql,
-} from "./right-hand-prefs";
+import { type LodiPrefs, lodiPrefsOf, lodiPrefsSql, readLodiPrefs, setLodiPrefs, zoneSql } from "./right-hand-prefs";
 import { lodiFor, postFromLodi, setCardOnMessage } from "./right-hand-proactive";
 import { createRoutine, type RoutineDeps } from "./routines";
 import { localDate, nextOccurrence, type ScheduleRule } from "./rrule";
@@ -52,6 +44,7 @@ import { runErrorDetail } from "./runs";
 import { userVisibleChannels } from "./search";
 import { openOrg } from "./standing";
 import { channelReaderSql, taskSeenSql } from "./task-access";
+import { knownZones } from "./time-zone-names";
 import { listWaiting } from "./waiting";
 
 /**
@@ -1200,7 +1193,7 @@ export async function nearTeamWeeks(db: Database, now: Date): Promise<NearTeamWe
   const weekly = sql`(not ${lodiPrefsSql.weekOff}
     and ${lodiPrefsSql.day} in (${weekday(at)}, ${weekday(sql`(${at} - make_interval(hours => ${window}))`)}))`;
   return rowsOf<NearTeamWeek>(
-    await db.execute(sql`with ${knownZonesSql}
+    await db.execute(sql`with ${await knownZones(db)}
       select org_id, user_id, team_week, tz, day_tz, admin from (
         select near.*, case when near.weekly
           then ${maySql(sql`near.org_id`, sql`near.user_id`, "administrator")} else false end as admin
