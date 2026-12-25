@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   actionsFor,
   addChannelMember,
+  archiveChannel,
   askProposal,
+  cardOf,
+  cardsOf,
+  createAgent,
   createAgentGroup,
   createChannel,
   createRole,
@@ -930,5 +935,198 @@ describe("an agent asks for its own settings on the same card (request_settings_
     const unknown = await ask(f, ctx, { add_skills: ["planilhas"], reason: "pediu" });
     expect(unknown.content).toContain("skill-19, +5 more.");
     expect(unknown.content).not.toContain("skill-20");
+  });
+});
+
+describe("the cards of a list of proposals, read in one query (cardsOf)", () => {
+  type Row = typeof schema.contextProposals.$inferSelect;
+  const at = <T>(list: T[], i: number): T => {
+    const item = list[i];
+    if (item === undefined) throw new Error(`nothing at ${i}`);
+    return item;
+  };
+  const T0 = new Date("2026-06-10T12:00:00.000Z");
+  const after = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
+
+  /** Open settings rows of @dev that `requester` asked for and hasn't sent on. */
+  const propose = (requester: string, n = 1, more: Partial<typeof schema.contextProposals.$inferInsert> = {}) =>
+    f.db
+      .insert(schema.contextProposals)
+      .values(
+        Array.from({ length: n }, (_, i) => ({
+          orgId: f.org.id,
+          target: "agent_settings" as const,
+          agentId: f.agent.id,
+          proposedByAgentId: f.agent.id,
+          requestedByUserId: requester,
+          baseHash: "",
+          proposedText: "",
+          diff: "",
+          rationale: "asked",
+          settings: [{ field: "name" as const, from: "Dev", to: `Dev ${i}` }],
+          createdAt: T0,
+          ...more,
+        })),
+      )
+      .returning();
+
+  async function show(
+    meta: Record<string, unknown>,
+    options: { channelId?: string; agentId?: string; runId?: string | null; createdAt?: Date } = {},
+  ) {
+    const message = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: options.channelId ?? f.general.id,
+      author: {
+        type: "agent",
+        agentId: options.agentId ?? f.agent.id,
+        runId: options.runId ?? null,
+        hop: 1,
+        stretchId: null,
+      },
+      body: "Here is the card.",
+      meta,
+    });
+    await f.db
+      .update(schema.messages)
+      .set({ createdAt: options.createdAt ?? after(1) })
+      .where(eq(schema.messages.id, message.id));
+    return message;
+  }
+  const settingsCard = (...rows: Row[]) => ({
+    actionCard: { kind: "settings_proposal", proposalIds: rows.map((r) => r.id) },
+  });
+
+  async function runId() {
+    const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev oi",
+    });
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, trigger.id));
+    if (!run) throw new Error("no run");
+    return run.id;
+  }
+
+  /** The batch's cards, each held to what `cardOf` reads for that row alone. */
+  async function cardsHeld(rows: Row[]) {
+    const cards = await cardsOf(f.db, f.org.id, rows);
+    for (const row of rows) expect(cards.get(row.id) ?? null).toEqual(await cardOf(f.db, row));
+    return cards;
+  }
+  const listedFor = async (userId: string) =>
+    (await listProposals(f.db, userId, f.org.id, { status: "pending" })).map((p) => p.id);
+
+  test("an unsent row is listed for who asked and who reads the card's channel, for nobody else", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "Bia Rocha");
+    const admin = await addMember(f.db, f.org.id, "admin", "Theo Dias");
+    const outsider = await addMember(f.db, f.org.id, "member", "Lia Prado");
+    const reader = await addMember(f.db, f.org.id, "member", "Rui Melo");
+    const dm = await openPersonAgentDm(f.db, f.org.id, bia.id, f.agent.id);
+    const room = await createChannel(f.db, f.owner.id, f.org.id, { name: "sala", visibility: "private" });
+    await addChannelMember(f.db, f.owner.id, f.org.id, room.id, { userId: reader.id });
+    await addChannelMember(f.db, f.owner.id, f.org.id, room.id, { agentId: f.agent.id });
+    const rows = await propose(bia.id, 3);
+    const [inDm, inRoom, onNoCard] = [at(rows, 0), at(rows, 1), at(rows, 2)];
+    await show(settingsCard(inDm), { channelId: dm.id });
+    await show(settingsCard(inRoom), { channelId: room.id });
+    const cards = await cardsHeld(rows);
+    expect(cards.get(inDm.id)?.channelId).toBe(dm.id);
+    expect(cards.get(inRoom.id)?.channelId).toBe(room.id);
+    expect(cards.has(onNoCard.id)).toBe(false);
+    expect((await listedFor(bia.id)).sort()).toEqual(rows.map((r) => r.id).sort());
+    // Nobody but who asked reads a DM, an administrator included, and a row no message shows is hidden from them all.
+    expect(await listedFor(admin.id)).toEqual([inRoom.id]);
+    expect(await listedFor(reader.id)).toEqual([inRoom.id]);
+    expect(await listedFor(outsider.id)).toEqual([]);
+    await archiveChannel(f.db, f.owner.id, f.org.id, room.id);
+    expect((await cardsHeld(rows)).get(inRoom.id)?.channelId).toBe(room.id);
+    expect(await listedFor(reader.id)).toEqual([]);
+    expect(await listedFor(admin.id)).toEqual([]);
+  });
+
+  test("a card no run posted counts only with its ids; a receipt's rows are its own, named one by one or together", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "Bia Rocha");
+    const rows = await propose(bia.id, 7);
+    const [weekly, runless, alone, first, second, empty, both] = [0, 1, 2, 3, 4, 5, 6].map((i) => at(rows, i)) as [
+      Row,
+      Row,
+      Row,
+      Row,
+      Row,
+      Row,
+      Row,
+    ];
+    const run = await runId();
+    await show(settingsCard(weekly));
+    await show({ memoryUpdates: [{ kind: "proposal", proposalId: runless.id }] });
+    await show({ memoryUpdates: [{ kind: "item" }, { kind: "proposal", proposalId: alone.id }] }, { runId: run });
+    await show({ memoryUpdates: [{ kind: "proposal", proposalIds: [first.id, second.id] }] }, { runId: run });
+    await show({ memoryUpdates: [{ proposalId: empty.id, proposalIds: [] }] }, { runId: run });
+    await show({ memoryUpdates: [{ proposalId: both.id }], ...settingsCard(weekly) }, { runId: run });
+    const cards = await cardsHeld(rows);
+    expect(cards.get(weekly.id)).toMatchObject({ runId: null, ids: [weekly.id] });
+    expect(cards.has(runless.id)).toBe(false);
+    expect(await listedFor(f.owner.id)).not.toContain(runless.id);
+    expect(cards.get(alone.id)).toMatchObject({ runId: run, ids: [alone.id] });
+    expect(cards.get(first.id)?.ids).toEqual([first.id, second.id]);
+    expect(cards.get(second.id)?.ids).toEqual([first.id, second.id]);
+    expect(cards.get(empty.id)?.ids).toEqual([empty.id]);
+    expect(cards.get(both.id)?.ids).toEqual([weekly.id]);
+  });
+
+  test("each row takes its own agent's first message, from a minute before its own date", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "Bia Rocha");
+    const other = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Ana", handle: "ana", role: "", instructions: "" },
+      { model: "claude-sonnet-5-5" },
+    );
+    const dm = await openPersonAgentDm(f.db, f.org.id, bia.id, f.agent.id);
+    const [mine] = await propose(bia.id);
+    const [theirs] = await propose(bia.id, 1, { proposedByAgentId: other.id });
+    const [late] = await propose(bia.id, 1, { createdAt: after(3600) });
+    const [edge] = await propose(bia.id, 1, { createdAt: after(7200) });
+    const [orphan] = await propose(bia.id, 1, { proposedByAgentId: null });
+    if (!mine || !theirs || !late || !edge || !orphan) throw new Error("no rows");
+    // Another agent's message naming the row is not its card, however early.
+    await show(settingsCard(mine, theirs, orphan), { agentId: other.id, createdAt: after(1) });
+    // Of two cards the first wins, here the one in the DM: the later one in #general opens it to nobody.
+    const card = await show(settingsCard(mine, late), { channelId: dm.id, createdAt: after(10) });
+    await show(settingsCard(mine), { createdAt: after(20) });
+    // Inside the batch's range (its oldest row's), but before what this row itself may take.
+    const lateCard = await show(settingsCard(late), { createdAt: after(3600 + 5) });
+    await show(settingsCard(edge), { channelId: dm.id, createdAt: new Date(after(7200 - 60).getTime() - 1) });
+    const edgeCard = await show(settingsCard(edge), { createdAt: after(7200 - 60) });
+    const cards = await cardsHeld([edge, mine, late, orphan, theirs]);
+    expect(cards.get(mine.id)?.messageId).toBe(card.id);
+    expect(cards.get(theirs.id)?.ids).toEqual([mine.id, theirs.id, orphan.id]);
+    expect(cards.get(late.id)?.messageId).toBe(lateCard.id);
+    expect(cards.get(edge.id)?.messageId).toBe(edgeCard.id);
+    expect(cards.has(orphan.id)).toBe(false);
+    expect((await listedFor(f.owner.id)).sort()).toEqual([theirs.id, late.id, edge.id].sort());
+  });
+
+  test("a list costs the same statements with 1 unsent row and with 20, and none for who asked", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "Bia Rocha");
+    const rows = await propose(bia.id, 20);
+    for (const row of rows) await show(settingsCard(row));
+    const count = async (userId: string, ids: string[]) => {
+      let listed = 0;
+      const statements = await statementsDuring(async () => {
+        listed = (await listProposals(f.db, userId, f.org.id, { ids })).length;
+      });
+      expect(listed).toBe(ids.length);
+      return { all: statements.length, cards: statements.filter((s) => s.includes("'memoryUpdates'")).length };
+    };
+    const ids = rows.map((r) => r.id);
+    const one = await count(f.owner.id, ids.slice(0, 1));
+    expect(await count(f.owner.id, ids)).toEqual(one);
+    expect(one.cards).toBe(1);
+    expect((await count(bia.id, ids)).cards).toBe(0);
   });
 });
