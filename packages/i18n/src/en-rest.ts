@@ -26018,8 +26018,7 @@ export const enRest = {
       voice: "Voice in the call",
       voiceAuto: "Automatic (default)",
       voicePaidOwn: "Using your own API key.",
-      voicePaidWallet:
-        "Billed through Doug Wallet. To use your own OpenAI account without credits, add your OpenAI API key in Settings.",
+      voicePaidWallet: "Billed through Doug Wallet. Add your OpenAI API key in Settings to use it without credits.",
       voiceMissing: "Add your OpenAI API key in Settings or Doug Wallet credits to enable voice in calls.",
       voiceLocalOnly: "Live voice is off in “Local only” mode so no audio goes to outside providers.",
       relay: "DougBot's bot on Google Meet",
