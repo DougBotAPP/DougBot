@@ -2129,6 +2129,10 @@ html:not([data-pointer]) .lab-usage__open:focus-visible {
   .lab-rail.lab-rail--left {
     margin: 0 calc(-1 * var(--rail-air)) 0 0;
   }
+  /* The rail can only use the shell's gap while the lab layout supplies it. */
+  html:not([data-shape="lab"]) .shell > .lab-rail {
+    margin-inline: 0;
+  }
 }
 /* What waits stands on the icon's corner, not the button's. */
 .lab-rail--names :is(.lab-rail__dot, .lab-rail-usage__dot) {

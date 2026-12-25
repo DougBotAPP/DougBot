@@ -131,8 +131,14 @@
   padding: 8px 10px 4px;
 }
 .search-menu__filter {
-  align-items: center;
   gap: 12px;
+}
+/* Keep the mark on the filter's name even when its example wraps. */
+.search-menu__filter > .ac-menu__leading {
+  align-self: flex-start;
+  align-items: center;
+  height: 1lh;
+  translate: 0 calc(-1 * var(--cap-mid));
 }
 .search-menu__icon {
   flex: none;
