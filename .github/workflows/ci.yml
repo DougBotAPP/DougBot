@@ -183,7 +183,7 @@ jobs:
         if: success() || failure()
         run: |
           bun test scripts/check-ci-tests.test.ts scripts/doug-texts-from-image.test.ts scripts/i18n*.test.ts \
-            scripts/source-offer.test.ts
+            scripts/source-offer.test.ts scripts/good-tests.test.ts
       - name: Invariants verifier and dead-code auditor
         if: success() || failure()
         run: |
