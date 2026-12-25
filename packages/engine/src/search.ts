@@ -199,12 +199,15 @@ export async function reindexOrg(
   }
   for (const [kind, builder] of builders) {
     if (kind === "message" || kind === "context_item" || !wanted(kind)) continue;
-    for (const id of (await extraSources.get(kind)?.(deps.db, orgId)) ?? []) {
-      const doc = await builder(deps.db, orgId, id);
-      if (doc) {
-        await upsertWithEmbeddings(deps, orgId, [doc]);
-        indexed++;
+    const ids = (await extraSources.get(kind)?.(deps.db, orgId)) ?? [];
+    for (let i = 0; i < ids.length; i += page) {
+      const docs: SearchDocument[] = [];
+      for (const id of ids.slice(i, i + page)) {
+        const doc = await builder(deps.db, orgId, id);
+        if (doc) docs.push(doc);
       }
+      await upsertWithEmbeddings(deps, orgId, docs);
+      indexed += docs.length;
     }
   }
   return indexed;
