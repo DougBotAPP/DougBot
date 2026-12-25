@@ -395,6 +395,10 @@ export function dueLabel(_t: TFunction, locale: string, ymd: string, now = new D
   return days === 0 || days === -1 ? relativeDay(locale, days === 0 ? 0 : 1) : formatShortDate(locale, iso);
 }
 
+/** When something a day long at most ends: its hour, with tomorrow's word before it when it ends then ("amanhã, 09:42"). */
+export const untilTime = (locale: string, iso: string, now = new Date()) =>
+  `${daysBetween(iso, now) < 0 ? `${relativeDay(locale, 1)}, ` : ""}${formatTime(locale, iso)}`;
+
 /** How close a due date is: past (`late`), today or tomorrow (`soon`), else null (an open task's date in its tone). */
 export function dueTone(ymd: string, now = new Date()): "late" | "soon" | null {
   const days = daysBetween(dateOnly(ymd).toISOString(), now);

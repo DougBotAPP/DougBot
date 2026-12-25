@@ -134,8 +134,15 @@ export interface Detach {
  * `resumeRunWithResult`), and the run is queued once; it resumes and reads
  * the queued message at its loop top. The wait itself stays open (the card,
  * the consultation). False: the run doesn't wait on any of them (anymore).
+ * `still`: read once the run is held still, whether they are worth leaving
+ * (a secret given at this very moment is read as the call's own result).
  */
-export async function detachWaits(db: Database, runId: string, waits: Detach[]): Promise<boolean> {
+export async function detachWaits(
+  db: Database,
+  runId: string,
+  waits: Detach[],
+  still?: (tx: Executor) => Promise<boolean>,
+): Promise<boolean> {
   if (waits.length === 0) return false;
   return db.transaction(async (tx) => {
     const [row] = await tx
@@ -146,10 +153,11 @@ export async function detachWaits(db: Database, runId: string, waits: Detach[]):
     if (!row || (row.status !== "waiting_input" && row.status !== "waiting_approval")) return false;
     const t = row.transcript as StoredTranscript | null;
     if (!t?.pending) return false;
+    if (still && !(await still(tx))) return false;
     const at = new Date().toISOString();
     const detached: DetachedWait[] = [];
     for (const w of waits) {
-      const call = t.pending.calls.find((c) => c.waitId === w.waitId && !c.result);
+      const call = t.pending.calls.find((c) => (c.waitId ?? c.secretRequestId) === w.waitId && !c.result);
       if (!call) continue;
       call.result = { content: w.text, isError: false };
       detached.push({ waitId: w.waitId, kind: w.kind, from: w.from, at });

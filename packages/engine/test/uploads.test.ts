@@ -445,10 +445,13 @@ describe("upload_file", () => {
     expect(up).toMatchObject({ status: "done", path: "out/chart.png", runId: ctx.runId, artifactId: a?.id });
     expect(up?.computer).toBe(`machine:${paired.machineId}`);
 
-    // A picture has no versions: said before anything moves, so the agent shares it again as a new file.
+    // A picture has no versions: sent over the one before, it goes as a file of its own, and the answer says so.
     const v2 = await call(ctx, "upload_file", { path: "out/chart.png", artifact_id: a?.id, note: "cores" });
-    expect(v2).toMatchObject({ isError: true });
-    expect(v2.content).toContain("without artifact_id");
+    expect(v2.isError).toBeFalsy();
+    const again = (v2.data as { artifact: { id: string; version: number } }).artifact;
+    expect(again).toMatchObject({ version: 1 });
+    expect(again.id).not.toBe(a?.id as string);
+    expect(v2.content).toContain(`so this is a new file: ${a?.id} is still there as it was.`);
     runner.files.set("out/dados.csv", bytesOf("a,b\n"));
     const csv = await call(ctx, "upload_file", { path: "out/dados.csv" });
     const csvId = (csv.data as { artifact: { id: string } }).artifact.id;

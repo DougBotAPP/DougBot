@@ -80,3 +80,13 @@ guessing new words. Two causes had a fix in the reader. A list of alternatives w
 each one has. A phrase the page wraps over two or more lines is found at the line it starts on. When nothing matches,
 the answer still says so and adds up to five lines with the most of the words asked, verbatim and labelled as such, so
 the next step starts from the page's own wording.
+
+## Addendum 2026-12-24 — An address that doesn't exist leads to the page it meant
+
+An agent opens an address it remembers or guesses, and the site keeps that page somewhere else. In 30 days of one server, `web_fetch` met 155 "not found" answers in 93 runs, and the answer said nothing of where the page was.
+
+1. **The site is asked what it has.** On a 404 or 410, `openPage` in `web-tools.ts` reads what the site lists of itself (`nearest-page.ts`): the folders above the address, its start page, its `sitemap.xml` and the maps its `robots.txt` names. Only that site, public pages only, each hop checked (`public-read.ts`), for at most 8 seconds.
+2. **No doubt which page: it is read in the same call**, and the answer says where it is now. In doubt: the answer keeps "not found" and names up to eight real pages, the nearest first.
+3. **A link's words are outside text**, inside the envelope of what `web_fetch` reads. A link whose words give orders to an agent is named by its address alone (ADR 0117).
+
+The addresses of those 30 days outside GitHub, opened again: 96 are still missing. 6 were read at once and 80 answered with the site's own nearest pages, so 86 of 96 (90%) lead somewhere; median 1.0 s more, 3.1 s at the 90th percentile. GitHub's 404 (a private repository looks the same), a page that says "not found" with a 200, and the browser's and `web_map`'s own misses are as before.

@@ -4,7 +4,7 @@ import { serviceKey } from "./activity";
 import { aheadPhase, approvalAction, emailTitleWords, fileRuleOf, isSlidesEdit, sqlReadsTarget } from "./approval-kind";
 import { CODE_APPROVAL_TOOLS, codeApprovalAction, heldCommandKind, isCodeApprovalTitle } from "./approval-lead";
 import { humanize } from "./custom-tools";
-import { formatShortDate, formatTime, isUuid, lowerFirst, relativeDay } from "./format";
+import { formatShortDate, isUuid, lowerFirst, untilTime } from "./format";
 import { agentGrammar } from "./grammar";
 import { catalogLabel, labelIsName, toolKey } from "./tool-labels";
 import { partsOf, toolName } from "./tool-review";
@@ -754,10 +754,7 @@ export function delegateLine(
 
 /** "Desfazer arquiva a Triagem. Vale até 09:42.": what Desfazer does, and until when. */
 export function delegateUndoLine(t: TFunction, locale: string, d: CardDelegate, agentName: string | null) {
-  const end = d.undoUntil ? new Date(d.undoUntil) : null;
-  // It lasts a day: tomorrow's word ("amanhã", "tomorrow") before the hour when it ends then.
-  const tomorrow = end && end.toDateString() !== new Date().toDateString() ? `${relativeDay(locale, 1)}, ` : "";
-  const until = end ? `${tomorrow}${formatTime(locale, end.toISOString())}` : "";
+  const until = d.undoUntil ? untilTime(locale, d.undoUntil) : "";
   return agentName
     ? t("rightHandApprovals.card.undoArchives", { name: agentName, until })
     : t("rightHandApprovals.card.undoSettings", { until });

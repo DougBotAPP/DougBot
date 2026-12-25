@@ -7,6 +7,7 @@ import {
   drainOutbox,
   FOLLOW_UP_TOOL,
   NOT_A_QUESTION,
+  pendingReturns,
   postPersonMessage,
   wakeFollowUp,
 } from "../src";
@@ -425,11 +426,12 @@ describe("a promise that rests on what an earlier run set", () => {
     expect((await runs()).map((r) => r.status)).toEqual(["done", "done"]);
   });
 
-  test("a new promise beside long work is still told to act; once told, the wake keeps it", async () => {
+  /** A message to the agent beside long work of its own, which talks in its own thread; it always replies `reply`. */
+  const besideLongWork = async (reply: string) => {
     f = await setup({
       askUser: true,
       judge: (kind) => (kind === "follow_through" ? "continue" : kind === "ask_check" ? "none" : undefined),
-      reply: () => ({ chunks: [LOOP] }),
+      reply: () => ({ chunks: [reply] }),
     });
     await f.db.insert(schema.agentWorks).values({
       orgId: f.org.id,
@@ -444,6 +446,17 @@ describe("a promise that rests on what an earlier run set", () => {
     });
     await say("@dev traduz esse texto");
     await drainOutbox(f.db, f.handlers);
+  };
+
+  test("a promise that gives a time beside long work gets its return from the server: one turn, no nudge", async () => {
+    await besideLongWork("A rolagem continua em segundo plano e eu volto em 2 horas com o resultado.");
+    expect(f.provider.calls).toHaveLength(1);
+    expect((await pendingReturns(f.db, f.owner.id, f.org.id)).length).toBe(1);
+    expect(await questions()).toHaveLength(0);
+  });
+
+  test("a new promise beside long work is still told to act; once told, the wake keeps it", async () => {
+    await besideLongWork("A rolagem continua em segundo plano e eu volto com o resultado.");
     expect(f.provider.calls).toHaveLength(2);
     expect(JSON.stringify(f.provider.calls[1]?.request.messages)).toContain("You ended saying you would do more");
     expect(await questions()).toHaveLength(0);

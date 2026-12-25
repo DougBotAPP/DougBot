@@ -1,9 +1,8 @@
 import { decodeEntities, htmlToText } from "@dougbot/adapters";
 import { TtlCache } from "../cache";
 import { type HiddenInstructions, pageHost, screenHtmlPage } from "../hidden-instructions";
-import { assertPublicHttpsUrl, type ResolveHost } from "../net-guard";
+import { createPublicReader, type PublicReadDeps } from "../public-read";
 import { cnpjsIn } from "./cnpj";
-import { bodyOf } from "./http";
 import { domainOf, isMailProvider } from "./mail-domains";
 import { type Company, phoneText } from "./register";
 import { digits, plain, squeezed } from "./text";
@@ -13,8 +12,6 @@ import { digits, plain, squeezed } from "./text";
  * publishes (docs/adr/doug-0199-people-search.md §5). Nothing is guessed: an address shown is one somebody wrote on
  * that site for the public to use.
  */
-
-type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 export interface SitePage {
   url: string;
@@ -44,52 +41,15 @@ export interface CompanySite {
   hidden: HiddenInstructions[];
 }
 
-const USER_AGENT = "Mozilla/5.0 (compatible; DougBot; +https://dougbot.app)";
-const MAX_BYTES = 700 * 1024;
-const MAX_HOPS = 4;
-const PAGE_MS = 4000;
-
-/** Opens public pages only, every hop checked, and only their first part. */
-export function createSiteReader(deps: {
-  fetch: Fetch;
-  resolveHost?: ResolveHost | undefined;
-  /** The workspace's own way out, when it has one (`EgressFetch.wayOut`). */
-  lent?: ((orgId: string) => Promise<Fetch | null>) | undefined;
-}) {
+/** Opens public pages only (`createPublicReader`), what each hid for agents cut out. */
+export function createSiteReader(deps: PublicReadDeps) {
+  const open = createPublicReader(deps);
   return async (raw: string, orgId: string, signal?: AbortSignal): Promise<SitePage | null> => {
-    const wait = AbortSignal.timeout(PAGE_MS);
-    const stop = signal ? AbortSignal.any([signal, wait]) : wait;
-    const lent = await deps.lent?.(orgId).catch(() => null);
-    let next = raw;
-    try {
-      for (let hop = 0; hop <= MAX_HOPS; hop++) {
-        const at = await assertPublicHttpsUrl(next.replace(/^http:\/\//i, "https://"), deps.resolveHost);
-        const init: RequestInit = {
-          redirect: "manual",
-          headers: { "user-agent": USER_AGENT, accept: "text/html,*/*;q=0.5", "accept-language": "pt-BR,pt;q=0.9" },
-          signal: stop,
-        };
-        const res = await (lent
-          ? lent(at.toString(), init).catch(() => deps.fetch(at.toString(), init))
-          : deps.fetch(at.toString(), init));
-        const location = res.headers.get("location");
-        if (res.status >= 300 && res.status < 400 && location) {
-          await res.body?.cancel();
-          next = new URL(location, at).toString();
-          continue;
-        }
-        if (!res.ok || !/html/i.test(res.headers.get("content-type") ?? "text/html")) {
-          await res.body?.cancel();
-          return null;
-        }
-        const html = new TextDecoder().decode(await bodyOf(res, MAX_BYTES, { cut: true, signal: stop }));
-        const screened = screenHtmlPage(at.toString(), html);
-        return { url: at.toString(), host: at.host, html: screened.html, text: screened.text, hidden: screened.report };
-      }
-    } catch {
-      signal?.throwIfAborted();
-    }
-    return null;
+    const got = await open(raw, orgId, { signal });
+    if (!got) return null;
+    const url = got.url.toString();
+    const screened = screenHtmlPage(url, got.body);
+    return { url, host: got.url.host, html: screened.html, text: screened.text, hidden: screened.report };
   };
 }
 export type SiteReader = ReturnType<typeof createSiteReader>;

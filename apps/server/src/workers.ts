@@ -109,6 +109,7 @@ import {
   refreshPlanModels,
   refreshTunedBars,
   releaseJobs,
+  releaseSecretWaits,
   remindInitiatives,
   remindPlannedTasks,
   renewGoogleMailWatches,
@@ -755,6 +756,8 @@ export function startWorkers(deps: WorkerDeps) {
   every("secrets", WORKER_INTERVALS_MS.approvals, async () => {
     const expired = await expireSecretRequests({ db, pubsub: deps.pubsub });
     if (expired > 0) log.info("secret requests expired", { expired });
+    const released = await releaseSecretWaits({ db });
+    if (released > 0) log.info("runs went on without a secret nobody gave yet", { released });
   });
 
   let bootRecoveryPending = true;

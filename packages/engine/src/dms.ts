@@ -286,6 +286,9 @@ export async function openPersonAgentDm(db: Executor, orgId: string, userId: str
   return channel;
 }
 
+/** The DM key of a conversation between two people. */
+export const peopleDmKey = (a: string, b: string) => keyOf([`u:${a}`, `u:${b}`]);
+
 /** The DM key of a conversation between a person and an agent. */
 export const personAgentDmKey = (userId: string, agentId: string) => keyOf([`u:${userId}`, `a:${agentId}`]);
 

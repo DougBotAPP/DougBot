@@ -814,6 +814,8 @@ export interface RunContext {
   checkClaims?: boolean;
   /** Non-synthetic answered consultations drained directly into this person-triggered turn (ADR doug-0090). */
   drainedConsultationIds?: string[];
+  /** The teammates who can lift what came back blocked in them (`DrainedPersonHandOffs.unblock`). */
+  unblock?: string[];
   /**
    * What a computer brain's system prompt holds that only a setting changes (the org's context, the agent's
    * name, role and instructions, the team's roster and its skills): kept for backward-compatible pre-deploy lookups.
@@ -1637,6 +1639,7 @@ export async function buildRunContext(
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
   // the agent's block per agent.
   let drainedConsultationIds: string[] = [];
+  let unblock: string[] = [];
   const capBlock: ContextBlock | null = capabilities ? { text: capabilities } : null;
   const teamBlock: ContextBlock | null = team ? { conversation: true, text: team } : null;
   const skillsBlock: ContextBlock | null =
@@ -1941,6 +1944,7 @@ export async function buildRunContext(
               const now = new Date();
               adjusted = rows.map((r) => (ids.has(r.id) ? { ...r, reportedAt: now } : r));
               drainedConsultationIds = drained.realConsultationIds;
+              unblock = drained.unblock?.split(", ") ?? [];
             }
           }
           const text = handOffsBlock(adjusted, zone, new Date(), personal);
@@ -1998,6 +2002,7 @@ export async function buildRunContext(
     standingPrompt: system.slice(0, 3).map((b) => b.text),
     personal,
     ...(drainedConsultationIds.length > 0 ? { drainedConsultationIds } : {}),
+    ...(unblock.length > 0 ? { unblock } : {}),
   };
 }
 

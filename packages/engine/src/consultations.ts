@@ -42,6 +42,7 @@ import {
   CONSULT_REPORT_RULES,
   consultReplyMetaOf,
   isHeadsUp,
+  liftRules,
   type Notice,
   type NoticeKind,
   realReplyIds,
@@ -70,6 +71,7 @@ import { channelReaderSql } from "./task-access";
 import { noAgentText } from "./team";
 import { incidentReader } from "./team-incident-reader";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { unblockStep, whoLifts } from "./unblock";
 import { untrustedBlock } from "./untrusted";
 import { checkUsageCap, formatUsageCapMessage } from "./usage-caps";
 import { USAGE_WAIT_CODES } from "./usage-pause";
@@ -1104,6 +1106,7 @@ export function consultationNotice(
     wake?: boolean;
     pending?: string;
     unanswered?: string;
+    lifts?: Lifts;
     batch?: number;
     consultationIds?: string[];
     syntheticFailure?: boolean;
@@ -1162,6 +1165,7 @@ export function consultationNotice(
       ...(options.wake ? { wake: "1" } : {}),
       ...(options.pending ? { pending: options.pending } : {}),
       ...(options.unanswered ? { unanswered: options.unanswered } : {}),
+      ...options.lifts,
       ...(options.batch && options.batch > 1 ? { batch: String(options.batch) } : {}),
       ...(options.consultationIds?.length ? { consultationIds: options.consultationIds.join(",") } : {}),
       ...(isSynthetic ? { syntheticFailure: "1" } : {}),
@@ -1680,6 +1684,44 @@ async function settleOwed(
   return closed;
 }
 
+/** Who can lift what came back blocked, as the notice's `refs` carry it (`liftRules`): handles, joined. */
+type Lifts = { unblock?: string; unblockYours?: string };
+
+/**
+ * What the blocked answers of `rows` wait on (`whoLifts`): the teammates who can lift it, and the colleagues who wait on
+ * the asker itself. Left out: one the asker answers to (it can't hand that agent anything back) and one this turn's
+ * hand-offs reach already (`reached`), which may be on it. The team is read only when an answer came back unfinished.
+ */
+async function liftsOf(
+  db: Executor,
+  asker: { orgId: string; agentId: string },
+  rows: readonly AgentConsultationRow[],
+  reached: readonly string[],
+): Promise<Lifts> {
+  const stuck = rows.filter((r) => r.status === "answered" && r.answer && unblockStep(r.answer));
+  if (stuck.length === 0) return {};
+  const team = await db
+    .select({ id: agents.id, handle: agents.handle, name: agents.name })
+    .from(agents)
+    .where(and(eq(agents.orgId, asker.orgId), isNull(agents.archivedAt)));
+  const can = new Set<string>();
+  const waiting = new Set<string>();
+  for (const row of stuck) {
+    const who = whoLifts(
+      row.answer ?? "",
+      team.filter((a) => a.id !== row.targetAgentId),
+    );
+    if (who?.id === asker.agentId) {
+      const waits = team.find((a) => a.id === row.targetAgentId);
+      if (waits) waiting.add(`@${waits.handle}`);
+    } else if (who && !row.chain.includes(who.id) && !reached.includes(who.id)) can.add(`@${who.handle}`);
+  }
+  return {
+    ...(can.size > 0 ? { unblock: [...can].join(", ") } : {}),
+    ...(waiting.size > 0 ? { unblockYours: [...waiting].join(", ") } : {}),
+  };
+}
+
 /**
  * Report once (ADR 0095, ADR doug-0090): the results of all hand-offs (`ask_agent` and `tell_agent` with
  * `expects_reply = true`) that `asker` sent come back together under `pg_advisory_xact_lock`, once none of them is
@@ -1714,7 +1756,7 @@ export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: A
       .returning();
     if (claimed.length === 0) return [];
     const waiting = await tx
-      .selectDistinct({ handle: agents.handle })
+      .selectDistinct({ id: agents.id, handle: agents.handle })
       .from(agentConsultations)
       .innerJoin(agents, eq(agents.id, agentConsultations.targetAgentId))
       .where(
@@ -1742,6 +1784,8 @@ export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: A
     ];
     const unanswered = unansweredHandles.join(", ");
     const consultationIds = claimed.map((c) => c.id);
+    const reached = [...claimed.map((c) => c.targetAgentId), ...waiting.map((w) => w.id)];
+    const lifts = await liftsOf(tx, asker, claimed, reached);
     const out: Awaited<ReturnType<typeof deliverNoticeToRun>>[] = [];
     for (const [i, row] of claimed.entries()) {
       const wake = i === claimed.length - 1;
@@ -1751,6 +1795,7 @@ export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: A
         hidden: await keptFromPeople(tx, row),
         ...(wake && pending ? { pending } : {}),
         ...(wake && unanswered ? { unanswered } : {}),
+        ...(wake ? { lifts } : {}),
         batch: claimed.length,
         ...(wake ? { consultationIds } : {}),
         syntheticFailure: row.syntheticFailure,
@@ -1789,6 +1834,8 @@ export interface DrainedPersonHandOffs {
   consultationIds: string[];
   /** Non-synthetic answered consultation ids eligible to be marked handled on turn completion. */
   realConsultationIds: string[];
+  /** The teammates who can lift what came back blocked (`Lifts`): this turn tells them. */
+  unblock?: string;
 }
 
 /**
@@ -1841,7 +1888,7 @@ export async function flushReadyHandOffsForPersonTurn(
     if (claimed.length === 0) return null;
     claimed.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1));
     const openSiblings = await tx
-      .selectDistinct({ handle: agents.handle })
+      .selectDistinct({ id: agents.id, handle: agents.handle })
       .from(agentConsultations)
       .innerJoin(agents, eq(agents.id, agentConsultations.targetAgentId))
       .where(
@@ -1876,6 +1923,8 @@ export async function flushReadyHandOffsForPersonTurn(
     }
     const uniqueUnanswered = [...new Set(unansweredHandles)];
     const stillWorking = openSiblings.map((w) => `@${w.handle}`);
+    const reached = [...claimed.map((c) => c.targetAgentId), ...openSiblings.map((w) => w.id)];
+    const lifts = await liftsOf(tx, run, claimed, reached);
     const blocks = [
       "# Completed hand-offs ready for this turn",
       "These colleague replies finished before the person's message and are delivered directly into this turn (they will not wake a separate turn):",
@@ -1886,12 +1935,13 @@ export async function flushReadyHandOffsForPersonTurn(
           ]
         : []),
       ...(stillWorking.length > 0 ? [`Still working: ${stillWorking.join(", ")}.`] : []),
-      CONSULT_REPORT_RULES,
+      `${CONSULT_REPORT_RULES}${liftRules(lifts)}`,
     ];
     return {
       text: blocks.join("\n"),
       consultationIds: claimed.map((c) => c.id),
       realConsultationIds: claimed.filter((c) => c.status === "answered" && !c.syntheticFailure).map((c) => c.id),
+      ...(lifts.unblock ? { unblock: lifts.unblock } : {}),
     };
   });
 }

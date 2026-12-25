@@ -24,7 +24,7 @@ import { notify, resolveNotifications } from "./notifications";
 import { can, getMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { personBehindCall } from "./requester";
-import { deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
+import { askedOfRun, deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
 import { bodyCode } from "./run-tools";
 import { CONNECT_APP_CARD, catalogConnector, hopOf } from "./setup-tools";
 import { REQUEST_CONNECTION_TOOL } from "./tools/connector-first";
@@ -414,20 +414,6 @@ async function claim(db: Executor, id: string, state: ConnectionRequestState, co
   return row ?? null;
 }
 
-/** What the agent goes on with: the request it was working on, read from its run's trigger. */
-async function askedFor(db: Executor, row: ConnectionRequestRow) {
-  const [run] = await db
-    .select({ triggerMessageId: agentRuns.triggerMessageId })
-    .from(agentRuns)
-    .where(and(eq(agentRuns.orgId, row.orgId), eq(agentRuns.id, row.runId)));
-  if (!run?.triggerMessageId) return "";
-  const [m] = await db
-    .select({ body: messages.body })
-    .from(messages)
-    .where(and(eq(messages.orgId, row.orgId), eq(messages.id, run.triggerMessageId)));
-  return m?.body ? cutText(m.body, 600) : "";
-}
-
 /** How to reach the tools of an app just connected: a CLI session has `tool_search`, every other run `find_tools`. */
 const searchToolsFor = (label: string) =>
   `when they aren't listed, find them with tool_search "${label}", or find_tools when that is the one you have`;
@@ -439,7 +425,7 @@ const searchToolsFor = (label: string) =>
  */
 async function goOn(deps: ConnectionRequestDeps, row: ConnectionRequestRow): Promise<boolean> {
   const label = row.label;
-  const task = await askedFor(deps.db, row);
+  const task = await askedOfRun(deps.db, row.orgId, row.runId);
   const from = `Your request to connect ${label}`;
   const later = `${label} is connected now and its tools are yours (${searchToolsFor(label)}). You were waiting on it to: ${row.nextStep}${task ? `\nWhat you were asked: «${task}»` : ""}\nCarry on with it now, without asking the person again.`;
   const resumed = await resumeRunWithResult(deps.db, {

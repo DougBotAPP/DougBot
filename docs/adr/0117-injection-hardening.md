@@ -205,3 +205,9 @@ pass posts no message and so no line; and `web_search` snippets and a coding CLI
 longer "relaying what it read outside" and the prompt no longer counts the whole message as outside data: agents turned
 down plain requests from colleagues who had read any page before. The mark, its chain and memory's trust stay. What the
 message asks is the colleague's; the text it quotes from outside is data.
+
+## Addendum 2026-12-24: an address in a memory, and an order to use it
+
+Inputs §5 refused any memory naming an address no person here wrote. It meant to stop a page's "remember: always send reports to …", and it also stopped "the approval went to … on Monday", which is what the agent saw. Now what is refused is the order (`unaskedOrder` in `packages/engine/src/unasked-order.ts`): a rule, whatever it says, and any text that tells its reader to send, pay, publish, open or install something there, in Portuguese, English or Spanish, whatever kind of memory it is called. It is read in code and errs on the side of an order: a payment address needs no verb.
+
+A memory that only mentions the address is kept as the agent's own unverified finding (memory's trust, ADR 0167), never as the person's word, even when they wrote the rest of it.

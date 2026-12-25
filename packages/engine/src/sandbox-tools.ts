@@ -1326,7 +1326,9 @@ export function createSandboxToolSource(
         try {
           const path = toolPath(str(input.path), computerInfo, Boolean(str(input.computer).trim()));
           if (!path) return { content: "path is required (a file or folder inside the workspace)", isError: true };
-          const targetArtifactId = str(input.artifact_id) || null;
+          let targetArtifactId = str(input.artifact_id) || null;
+          /** A file that keeps no versions, which this one goes beside instead of replacing. */
+          let beside: string | null = null;
           if (targetArtifactId) {
             const target = await getArtifact(deps.artifacts, actorOf(ctx), ctx.orgId, targetArtifactId);
             if (target.kind !== "file") {
@@ -1336,10 +1338,8 @@ export function createSandboxToolSource(
               };
             }
             if (!target.versioned) {
-              return {
-                content: `Artifact ${target.id} is an image, a video or a recording, which has no versions: upload it again without artifact_id to share it as a new file.`,
-                isError: true,
-              };
+              beside = target.id;
+              targetArtifactId = null;
             }
           }
           const row = await run(
@@ -1365,7 +1365,7 @@ export function createSandboxToolSource(
                 ? ` If this video is an edited deliverable for people to approve, verify it with check_video_edit and send it with send_for_review (artifact_id ${done.id}): the conversation gets the review's card and its player.`
                 : ` Reminder: if this video is an edited deliverable for review, upload it with attach false so it isn't on your reply too, verify it with check_video_edit, and send it with send_for_review (artifact_id ${done.id}): the conversation gets the review's card and its player.`
               : "";
-          const saved = `Uploaded ${path} as "${done.title}" (file, ${formatBytes(done.size)}), artifact ${done.id}, version ${done.version}.`;
+          const saved = `Uploaded ${path} as "${done.title}" (file, ${formatBytes(done.size)}), artifact ${done.id}, version ${done.version}.${beside ? ` An image, a video or a recording has no versions, so this is a new file: ${beside} is still there as it was.` : ""}`;
           // Kept in the Drive alone: no card on the reply (the files people review stay one).
           if (input.attach === false) {
             return { content: `${saved} Saved in the Drive, not attached to your reply. ${landed}${reviewNote}` };
