@@ -3,13 +3,20 @@ import { type RealtimeEvent, userTopic } from "@dougbot/adapters";
 import { and, eq, schema, sql } from "@dougbot/db";
 import { statementsDuring } from "@dougbot/db/testing";
 import {
+  CACHE_TOPIC,
+  caches,
+  clearIssueNotifications,
+  enableCaches,
+  enqueuePushes,
   insertMessage,
   notificationCounts,
   notify,
   notifyMessage,
   REQUEST_PERMISSION_TOOL,
+  registerPushDevice,
   resolveNotifications,
   setMyCover,
+  shareCacheInvalidations,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 
@@ -18,6 +25,7 @@ import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
+  enableCaches(false);
   const current = f;
   f = undefined as unknown as Fixture;
   await current?.close();
@@ -483,4 +491,284 @@ test("chunking past 1000 recipients, duplicates, empty lists, and non-merging re
     .from(schema.outbox)
     .where(eq(schema.outbox.kind, "push.send"));
   expect(pushesAfter).toHaveLength(total / 2);
+});
+
+/**
+ * Deterministically pauses a single `selectDistinct` or `selectDistinctOn` query right after the database returns its
+ * snapshot and before the caller processes it, letting tests interleave a concurrent write in the exact race window.
+ */
+function pauseOnceAfterRead(
+  db: Fixture["db"],
+  method: "selectDistinct" | "selectDistinctOn",
+  between: () => Promise<void>,
+): Fixture["db"] {
+  let armed = true;
+  return new Proxy(db, {
+    get(target, prop, receiver) {
+      if (prop === method && armed) {
+        return (...args: unknown[]) => {
+          armed = false;
+          const builder = (target[method] as (...a: unknown[]) => unknown)(...args) as {
+            from: (...a: unknown[]) => { where: (...w: unknown[]) => unknown };
+          };
+          return {
+            from(...fromArgs: unknown[]) {
+              const q = builder.from(...fromArgs);
+              const origWhere = q.where.bind(q);
+              return new Proxy(q, {
+                get(qt, qp, qr) {
+                  if (qp === "where") {
+                    return (...whereArgs: unknown[]) => {
+                      const query = origWhere(...whereArgs) as PromiseLike<unknown> & {
+                        orderBy?: (...o: unknown[]) => PromiseLike<unknown>;
+                      };
+                      const intercept = (inner: PromiseLike<unknown>) =>
+                        (async () => {
+                          const rows = await inner;
+                          await between();
+                          return rows;
+                        })();
+                      if (typeof query.orderBy === "function") {
+                        const origOrderBy = query.orderBy.bind(query);
+                        return new Proxy(query, {
+                          get(wt, wp, wr) {
+                            if (wp === "orderBy")
+                              return (...orderArgs: unknown[]) => intercept(origOrderBy(...orderArgs));
+                            if (wp === "then") {
+                              return (onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) =>
+                                intercept(query).then(onFulfilled, onRejected);
+                            }
+                            return Reflect.get(wt, wp, wr);
+                          },
+                        });
+                      }
+                      return intercept(query);
+                    };
+                  }
+                  return Reflect.get(qt, qp, qr);
+                },
+              });
+            },
+          };
+        };
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+}
+
+test("concurrent registerPushDevice racing with enqueuePushes never caches a stale false", async () => {
+  f = await setup();
+  enableCaches(true);
+  const newcomer = (await addMember(f.db, f.org.id, "member", "bia-race")).id;
+  const remoteUser = (await addMember(f.db, f.org.id, "member", "caio-remote")).id;
+  const noDevice = (await addMember(f.db, f.org.id, "member", "dora-none")).id;
+
+  const seeded = await notify(deps(), {
+    orgId: f.org.id,
+    userIds: [newcomer, remoteUser, noDevice],
+    kind: "mention",
+    groupKey: "mention:race-1",
+    actor: { type: "user", id: f.owner.id },
+    source: { channelId: f.general.id, label: "geral" },
+    latest: { text: "oi" },
+  });
+  expect(seeded).toHaveLength(3);
+  caches.orgResources.clear();
+
+  const rows = await f.db
+    .select()
+    .from(schema.notifications)
+    .where(eq(schema.notifications.groupKey, "mention:race-1"));
+  const asks = rows.map((row) => ({ row, prefs: {} }));
+
+  // Share cache invalidations over pubsub to verify cross-replica invalidation retires the batch load too.
+  const stopSharing = shareCacheInvalidations(f.pubsub);
+  try {
+    const queryRead = Promise.withResolvers<void>();
+    const releaseRead = Promise.withResolvers<void>();
+    const racedDb = pauseOnceAfterRead(f.db, "selectDistinct", async () => {
+      queryRead.resolve();
+      await releaseRead.promise;
+    });
+
+    const batchPromise = enqueuePushes(racedDb, asks);
+    await queryRead.promise;
+
+    // 1) Local process registers newcomer's very first push device while selectDistinct's empty snapshot is in flight.
+    expect(
+      await registerPushDevice(f.db, newcomer, { token: "tok-newcomer-race", platform: "android", locale: "pt-BR" }),
+    ).toBe(true);
+    // 2) Another replica registers remoteUser's device and broadcasts its cache invalidation over pubsub.
+    await f.db
+      .insert(schema.pushDevices)
+      .values({ userId: remoteUser, token: "tok-remote-race", platform: "android", locale: "pt-BR" });
+    await f.pubsub.publish(CACHE_TOPIC, {
+      type: "cache.invalidate",
+      cache: "orgResources",
+      op: "delete",
+      key: `user:pushDevices:${remoteUser}`,
+    });
+
+    releaseRead.resolve();
+    expect(await batchPromise).toBe(0);
+
+    // Neither raced user may be poisoned with `false`; the bystander with no device is still cached as `false`.
+    expect(caches.orgResources.get(`user:pushDevices:${newcomer}`)).toBeUndefined();
+    expect(caches.orgResources.get(`user:pushDevices:${remoteUser}`)).toBeUndefined();
+    expect(caches.orgResources.get(`user:pushDevices:${noDevice}`)).toBe(false);
+
+    // The very next push enqueue immediately sees both newly registered devices and caches `true`.
+    const second = await enqueuePushes(
+      f.db,
+      asks.map((a) => ({ ...a, dedupeKey: `push.send:${a.row.id}:after-register` })),
+    );
+    expect(second).toBe(2);
+    expect(caches.orgResources.get(`user:pushDevices:${newcomer}`)).toBe(true);
+    expect(caches.orgResources.get(`user:pushDevices:${remoteUser}`)).toBe(true);
+    expect(caches.orgResources.get(`user:pushDevices:${noDevice}`)).toBe(false);
+  } finally {
+    stopSharing();
+  }
+});
+
+test("enqueuePushes with caches enabled stays O(1) statements on 1000 recipients", async () => {
+  f = await setup();
+  enableCaches(true);
+  const total = 1000;
+  const ids = Array.from({ length: total }, (_, i) => `push_cache_u_${i}`);
+  for (let i = 0; i < total; i += 500) {
+    const part = ids.slice(i, i + 500);
+    await f.db.insert(schema.users).values(part.map((id) => ({ id, name: id, email: `${id}@example.com` })));
+    await f.db
+      .insert(schema.organizationMembers)
+      .values(part.map((userId) => ({ orgId: f.org.id, userId, role: "member" as const })));
+    await f.db
+      .insert(schema.pushDevices)
+      .values(
+        part
+          .filter((_, j) => (i + j) % 2 === 0)
+          .map((userId) => ({ userId, token: `tok-${userId}`, platform: "android" as const, locale: "pt-BR" })),
+      );
+  }
+  await notify(deps(), {
+    orgId: f.org.id,
+    userIds: ids,
+    kind: "mention",
+    groupKey: "mention:push-1000",
+    actor: { type: "user", id: f.owner.id },
+    source: { channelId: f.general.id, label: "geral" },
+    latest: { text: "alerta" },
+  });
+  await f.db.delete(schema.outbox).where(eq(schema.outbox.kind, "push.send"));
+  caches.orgResources.clear();
+
+  const rows = await f.db
+    .select()
+    .from(schema.notifications)
+    .where(eq(schema.notifications.groupKey, "mention:push-1000"));
+  const asks = rows.map((row) => ({ row, prefs: {} }));
+
+  // Cold cache: 1 selectDistinct + 1 outbox insert = 2 statements.
+  let coldCount = 0;
+  const coldStmts = await statementsDuring(async () => {
+    coldCount = await enqueuePushes(f.db, asks);
+  });
+  expect(coldCount).toBe(total / 2);
+  expect(coldStmts).toHaveLength(2);
+
+  // Warm cache: 0 selectDistinct + 1 outbox insert = 1 statement.
+  let warmCount = 0;
+  const warmStmts = await statementsDuring(async () => {
+    warmCount = await enqueuePushes(
+      f.db,
+      asks.map((a) => ({ ...a, dedupeKey: `push.send:${a.row.id}:warm` })),
+    );
+  });
+  expect(warmCount).toBe(total / 2);
+  expect(warmStmts).toHaveLength(1);
+});
+
+test("merging notify racing with resolveNotifications opens a fresh row instead of updating a done row", async () => {
+  f = await setup();
+  const u1 = await person("bia-done-race");
+  const u2 = await person("caio-done-race");
+
+  await notify(deps(), {
+    orgId: f.org.id,
+    userIds: [u1, u2],
+    kind: "thread_reply",
+    groupKey: "thread:done-race",
+    actor: { type: "user", id: f.owner.id },
+    source: { channelId: f.general.id, threadId: "done-race", label: "geral" },
+    latest: { text: "primeira" },
+  });
+
+  // Pause right after upsertMany's selectDistinctOn reads both open rows, then resolve u1's row before the UPDATE runs.
+  const racedDb = pauseOnceAfterRead(f.db, "selectDistinctOn", async () => {
+    await resolveNotifications(deps(), f.org.id, { groupKey: "thread:done-race", userIds: [u1] });
+  });
+  await notify(
+    { db: racedDb, pubsub: f.pubsub },
+    {
+      orgId: f.org.id,
+      userIds: [u1, u2],
+      kind: "thread_reply",
+      groupKey: "thread:done-race",
+      actor: { type: "user", id: f.owner.id },
+      source: { channelId: f.general.id, threadId: "done-race", label: "geral" },
+      latest: { text: "segunda" },
+    },
+  );
+
+  // u1's resolved row stayed done with count 1 and a fresh open row was created; u2's open row merged to count 2.
+  const u1Rows = await f.db
+    .select()
+    .from(schema.notifications)
+    .where(and(eq(schema.notifications.groupKey, "thread:done-race"), eq(schema.notifications.userId, u1)));
+  expect(u1Rows).toHaveLength(2);
+  expect(u1Rows.filter((r) => r.doneAt !== null).map((r) => r.count)).toEqual([1]);
+  expect(u1Rows.filter((r) => r.doneAt === null).map((r) => [r.count, r.latest])).toEqual([[1, { text: "segunda" }]]);
+
+  const u2Rows = await f.db
+    .select()
+    .from(schema.notifications)
+    .where(and(eq(schema.notifications.groupKey, "thread:done-race"), eq(schema.notifications.userId, u2)));
+  expect(u2Rows).toHaveLength(1);
+  expect(u2Rows[0]?.count).toBe(2);
+  expect(u2Rows[0]?.doneAt).toBeNull();
+});
+
+test("resolveNotifications empty matchers and clearIssueNotifications grouped counts", async () => {
+  f = await setup();
+  // Empty arrays short-circuit without touching the database.
+  const emptyStmts = await statementsDuring(async () => {
+    expect(await resolveNotifications(deps(), f.org.id, { groupKey: [] })).toBe(0);
+    expect(await resolveNotifications(deps(), f.org.id, { groupKey: "g", ids: [] })).toBe(0);
+    expect(await resolveNotifications(deps(), f.org.id, { groupKey: "g", userIds: [] })).toBe(0);
+    expect(await resolveNotifications(deps(), f.org.id, { place: { channelId: f.general.id, threadIds: [] } })).toBe(0);
+  });
+  expect(emptyStmts).toEqual([]);
+
+  // clearIssueNotifications across many users clears all rows and emits zeroed counts in constant statements.
+  const users: string[] = [];
+  for (let i = 0; i < 6; i++) users.push(await person(`iss-${i}`));
+  const heard = new Map(users.map((u) => [u, hear(u)]));
+  const issueId = crypto.randomUUID();
+  await notify(deps(), {
+    orgId: f.org.id,
+    userIds: users,
+    kind: "issue_comment",
+    groupKey: `issue:${issueId}`,
+    actor: { type: "user", id: f.owner.id },
+    source: { issueId, issueNumber: 1, label: "Bug" },
+    latest: { text: "olhando" },
+  });
+  const clearStmts = await statementsDuring(() => clearIssueNotifications(deps(), f.org.id, [issueId]));
+  // 1 delete + 1 grouped count query (with orgHasApprovals bypassed when caches are off) = 2 statements.
+  expect(clearStmts).toHaveLength(2);
+  for (const u of users) {
+    const last = (heard.get(u) ?? []).filter((e) => e.type === "notification.counts").at(-1);
+    expect(last).toMatchObject({ unread: 0, waiting: 0 });
+  }
 });

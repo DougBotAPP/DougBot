@@ -724,7 +724,7 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
   if (wanted.length === 0) return [];
   // People of this organization only (an agent's id never matches a member).
   let members: { userId: string; prefs: unknown }[];
-  if (cachesEnabled() && wanted.length === 1) {
+  if (cachesEnabled() && !("rollback" in deps.db) && wanted.length === 1) {
     const uid = wanted[0] as string;
     const cached = (await caches.orgResources.getOrLoad(`${input.orgId}:noticePrefs:${uid}`, async () => {
       const [row] = await deps.db
@@ -946,6 +946,7 @@ async function upsertMany(
           .where(
             and(
               eq(notifications.id, sql`m.m_id`),
+              isNull(notifications.doneAt),
               eq(notifications.updatedAt, sql`m.m_seen`),
               eq(notifications.count, sql`m.m_count`),
             ),
@@ -957,7 +958,11 @@ async function upsertMany(
         if (!isMergeContention(error)) throw error;
       }
     }
-    for (const row of await insert(pending.filter((u) => !has.has(u)))) out.set(row.userId, row);
+    try {
+      for (const row of await insert(pending.filter((u) => !has.has(u)))) out.set(row.userId, row);
+    } catch (error) {
+      if (!isMergeContention(error)) throw error;
+    }
     pending = pending.filter((u) => !out.has(u));
   }
   for (const u of pending) {
@@ -1016,6 +1021,7 @@ async function upsertOne(
           .where(
             and(
               eq(notifications.id, open.id),
+              isNull(notifications.doneAt),
               eq(notifications.updatedAt, open.updatedAt),
               eq(notifications.count, open.count),
             ),
@@ -1053,8 +1059,12 @@ export async function resolveNotifications(
     through?: Date;
   },
 ): Promise<number> {
-  if (!match.groupKey && !match.groupKeyPrefix && !match.ids?.length && !match.place) return 0;
+  const groupKeys = match.groupKey ? [match.groupKey].flat() : null;
+  if (!groupKeys?.length && !match.groupKeyPrefix && !match.ids?.length && !match.place) return 0;
+  if (groupKeys && groupKeys.length === 0) return 0;
+  if (match.ids && match.ids.length === 0) return 0;
   if (match.userIds && match.userIds.length === 0) return 0;
+  if (match.place?.threadIds && match.place.threadIds.length === 0) return 0;
   const rows = await deps.db
     .update(notifications)
     .set({ doneAt: nowOf(deps) })
@@ -1062,7 +1072,7 @@ export async function resolveNotifications(
       and(
         eq(notifications.orgId, orgId),
         isNull(notifications.doneAt),
-        match.groupKey ? inArray(notifications.groupKey, [match.groupKey].flat()) : undefined,
+        groupKeys ? inArray(notifications.groupKey, groupKeys) : undefined,
         match.groupKeyPrefix ? like(notifications.groupKey, `${escapeLike(match.groupKeyPrefix)}%`) : undefined,
         match.ids ? inArray(notifications.id, match.ids) : undefined,
         match.userIds ? inArray(notifications.userId, match.userIds) : undefined,
@@ -1869,12 +1879,13 @@ export async function notificationCountsByOrg(
  */
 async function publishCountsOf(deps: NotificationDeps, orgId: string, userIds: string[]) {
   if (!deps.pubsub || userIds.length === 0) return;
-  if (userIds.length === 1) return publishCounts(deps, orgId, userIds[0] as string);
+  const unique = [...new Set(userIds)];
+  if (unique.length === 1) return publishCounts(deps, orgId, unique[0] as string);
   const now = nowOf(deps);
   const withApprovals = await orgHasApprovals(deps.db, orgId).catch(() => null);
   if (withApprovals === null) return;
-  for (let i = 0; i < userIds.length; i += NOTIFY_BATCH) {
-    const part = userIds.slice(i, i + NOTIFY_BATCH);
+  for (let i = 0; i < unique.length; i += NOTIFY_BATCH) {
+    const part = unique.slice(i, i + NOTIFY_BATCH);
     const rows = await deps.db
       .select({
         userId: notifications.userId,
