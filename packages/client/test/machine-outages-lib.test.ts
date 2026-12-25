@@ -204,6 +204,116 @@ describe("offline computers", () => {
     ]);
     expect([...hide].sort()).toEqual(["n1"]);
   });
+
+  test("supersededBrainNotices handles 0 notices, invalid dates, system authors and 250 randomized fuzz trials", () => {
+    type Msg = {
+      id: string;
+      threadId: string | null;
+      author: { type: string; id: string | null };
+      meta?: Record<string, unknown> | null;
+      createdAt: string;
+    };
+    const reference = (messages: readonly Msg[]) => {
+      const newest = new Map<string, { id: string; at: number }>();
+      const hide = new Set<string>();
+      const lastSaid = new Map<string, number>();
+      for (const m of messages) {
+        if (m.author.type !== "agent" || !m.author.id) continue;
+        const key = `${m.threadId ?? ""}|${m.author.id}`;
+        lastSaid.set(key, Math.max(lastSaid.get(key) ?? 0, Date.parse(m.createdAt)));
+      }
+      for (const m of messages) {
+        const info = brainUnavailableOf(m.meta);
+        if (!info) continue;
+        const agent = info.agentId ?? (m.author.type === "agent" ? m.author.id : null);
+        if (!agent) continue;
+        const key = `${m.threadId ?? ""}|${agent}|${info.machineId ?? info.brain}`;
+        const at = Date.parse(m.createdAt);
+        if ((lastSaid.get(`${m.threadId ?? ""}|${agent}`) ?? 0) > at) hide.add(m.id);
+        const prev = newest.get(key);
+        if (!prev) newest.set(key, { id: m.id, at });
+        else if (at >= prev.at) {
+          hide.add(prev.id);
+          newest.set(key, { id: m.id, at });
+        } else hide.add(m.id);
+      }
+      return hide;
+    };
+
+    expect(supersededBrainNotices([])).toEqual(new Set());
+    // 0 outages fast path returns a fresh empty Set.
+    const emptyA = supersededBrainNotices([
+      { id: "a", threadId: null, author: { type: "agent", id: "ada" }, createdAt: "2026-12-01T10:00:00.000Z" },
+    ]);
+    expect(emptyA).toEqual(new Set());
+
+    // Invalid date and calendar rollover edge cases match reference `Date.parse`.
+    const noteMeta = {
+      bodyCode: "brain_unavailable",
+      brainUnavailable: { brain: "claude_code", code: "offline", machineId: "air", agentId: "ada" },
+    };
+    const edgeMsgs: Msg[] = [
+      {
+        id: "n1",
+        threadId: null,
+        author: { type: "system", id: null },
+        meta: noteMeta,
+        createdAt: "2026-02-28T10:00:00.000Z",
+      },
+      { id: "a1", threadId: null, author: { type: "agent", id: "ada" }, createdAt: "2026-02-31T10:00:00.000Z" },
+      { id: "a2", threadId: null, author: { type: "agent", id: "ada" }, createdAt: "not-a-date" },
+    ];
+    expect(supersededBrainNotices(edgeMsgs)).toEqual(reference(edgeMsgs));
+
+    let seed = 0xabcdef01;
+    const rnd = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+    const agents = ["ada", "theo", "nova"];
+    const threads = [null, "t1", "t2"];
+    const machines = ["air", "pro", null];
+    const brains = ["claude_code", "codex"] as const;
+    const baseMs = Date.parse("2026-12-01T00:00:00.000Z");
+
+    for (let trial = 0; trial < 250; trial++) {
+      const n = Math.floor(rnd() * 50);
+      const msgs: Msg[] = [];
+      for (let i = 0; i < n; i++) {
+        const isNotice = rnd() < 0.25;
+        const type = rnd() < 0.55 ? "agent" : rnd() < 0.85 ? "person" : "system";
+        const agent = agents[Math.floor(rnd() * agents.length)] as string;
+        const bucket = Math.floor(rnd() * 12);
+        const createdAt =
+          rnd() < 0.04
+            ? "invalid-ts"
+            : rnd() < 0.1
+              ? `2026-12-01T10:${String(bucket).padStart(2, "0")}:00Z`
+              : new Date(baseMs + bucket * 60_000).toISOString();
+        const meta = isNotice
+          ? {
+              bodyCode: "brain_unavailable",
+              brainUnavailable: {
+                brain: brains[Math.floor(rnd() * brains.length)],
+                code: rnd() < 0.5 ? "offline" : "busy",
+                machineId: machines[Math.floor(rnd() * machines.length)],
+                ...(rnd() < 0.5 ? { agentId: agents[Math.floor(rnd() * agents.length)] } : {}),
+              },
+            }
+          : rnd() < 0.2
+            ? { bodyCode: "other" }
+            : undefined;
+        msgs.push({
+          id: `m-${i}`,
+          threadId: threads[Math.floor(rnd() * threads.length)] ?? null,
+          author: { type, id: type === "system" ? null : agent },
+          meta,
+          createdAt,
+        });
+      }
+      expect(supersededBrainNotices(msgs)).toEqual(reference(msgs));
+    }
+  });
 });
 
 describe("the switch an agent's message needs (its one-click card)", () => {

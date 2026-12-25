@@ -174,6 +174,7 @@ import { hasWideBlock } from "@dougbot/client/lib/markdown";
 import { isMediaAfterReply, isMediaAlone, messageMediaOf, quoteText } from "@dougbot/client/lib/media";
 import { serverBody } from "@dougbot/client/lib/message-body";
 import { joinDrafts, tooLongToSend } from "@dougbot/client/lib/message-length";
+import { getMessageAppendLineage, recordMessageAppend } from "@dougbot/client/lib/message-order";
 import {
   groupAutoApproved,
   isOpenMission,
@@ -238,7 +239,14 @@ import {
   rangeCandidates,
   threadStartOf,
 } from "@dougbot/client/lib/threads";
-import { buildTimeline, lastPostedId, mergeTimeline, type TimelineItem } from "@dougbot/client/lib/timeline";
+import {
+  appendTimelineMessages,
+  buildTimeline,
+  lastPostedId,
+  mergeTimeline,
+  recordTimelineAppend,
+  type TimelineItem,
+} from "@dougbot/client/lib/timeline";
 import { usageWaitOf } from "@dougbot/client/lib/usage-pause";
 import { usePrintQueue } from "@dougbot/client/lib/use-print-review";
 import { appAuthor, appVia, fromWhatsApp } from "@dougbot/client/lib/via";
@@ -1797,16 +1805,61 @@ function ChannelView({
     }
     return lines;
   }, [threadList]);
+  const channelListCacheRef = useRef<{
+    older: MessageType[];
+    data: MessageType[] | undefined;
+    threadList: ThreadInfo[];
+    threadLines: Map<string, { thread: ThreadInfo; count: number }>;
+    session: typeof session;
+    archivedIds: Set<string>;
+    result: {
+      visible: MessageType[];
+      lines: Map<string, { thread: ThreadInfo; count: number }>;
+      late: ReturnType<typeof lateRepliesIn>;
+    };
+  } | null>(null);
   // The channel's messages: only what was said in the channel (agents asked there answer there).
   const channelList = useMemo(() => {
-    if (thread) return null;
-    const top = [...older, ...(channelMessages.data ?? [])];
+    if (thread) {
+      channelListCacheRef.current = null;
+      return null;
+    }
+    const prev = channelListCacheRef.current;
+    const data = channelMessages.data;
+    if (
+      prev &&
+      data &&
+      prev.older === older &&
+      prev.threadList === threadList &&
+      prev.threadLines === threadLines &&
+      prev.session === session &&
+      !session?.heldRunIds.length
+    ) {
+      const lineage = getMessageAppendLineage(data);
+      if (lineage && lineage.base === prev.data && !threadStartOf(lineage.added.meta)) {
+        const added = lineage.added;
+        const show = !added.threadId && !prev.archivedIds.has(added.id) && inCurrentSession(added, session);
+        const visible = show ? prev.result.visible.slice() : prev.result.visible;
+        if (show) {
+          visible.push(added);
+          recordMessageAppend(visible, prev.result.visible, added);
+        }
+        const result = { visible, lines: threadLines, late: prev.result.late };
+        channelListCacheRef.current = { ...prev, data, result };
+        return result;
+      }
+    }
+    const top = older.length > 0 ? [...older, ...(data ?? [])] : (data ?? []);
     const hidden = hiddenByThreads(threadList, top);
     // My replies from the panel wait in the channel's page until sent: they belong to the thread.
     const visible = top.filter((m) => !m.threadId && !hidden(m) && inCurrentSession(m, session));
     // What a run of the session before answered after the pencil: one quiet line per run where it landed.
     const late = lateRepliesIn(top, session);
-    return { visible, lines: threadLines, late };
+    const archivedIds = new Set<string>();
+    for (const t of threadList) if (t.state === "archived") archivedIds.add(t.id);
+    const result = { visible, lines: threadLines, late };
+    channelListCacheRef.current = { older, data, threadList, threadLines, session, archivedIds, result };
+    return result;
   }, [thread, older, channelMessages.data, threadList, threadLines, session]);
   const lateLines = useMemo(
     () =>
@@ -1828,18 +1881,35 @@ function ChannelView({
     };
   }, [thread, threadList, threadLines, panel?.id]);
   // Messages that are a thread's context and still in the channel: the gutter mark.
-  const contextMarkIds = useMemo(
-    () => (thread ? NO_MARKS : contextMarks(threadList, [...older, ...(channelMessages.data ?? [])], channel.id)),
-    [thread, threadList, older, channelMessages.data, channel.id],
-  );
+  const contextMarkIds = useMemo(() => {
+    if (thread) return NO_MARKS;
+    const hasContext = threadList.some(
+      (t) => t.context && !t.context.moved && t.context.channelId === channel.id && t.state !== "archived",
+    );
+    if (!hasContext) return NO_MARKS;
+    const top = older.length > 0 ? [...older, ...(channelMessages.data ?? [])] : (channelMessages.data ?? []);
+    return contextMarks(threadList, top, channel.id);
+  }, [thread, threadList, older, channelMessages.data, channel.id]);
   // Approvals with nothing left to see or do leave the conversation (doug-0046, addendum 2026-12-24).
   const hiddenApprovals = useHiddenApprovals(
     org.id,
     org,
     thread ? (threadMessages.data ?? NO_MESSAGES) : (channelList?.visible ?? NO_MESSAGES),
   );
+  const timelineCacheRef = useRef<{
+    visible: MessageType[];
+    threadsView: ChannelThreadsView | null;
+    org: typeof org;
+    threadLines: Map<string, { thread: ThreadInfo; count: number }>;
+    hiddenApprovals: typeof hiddenApprovals;
+    hadBrainUnavailable: boolean;
+    rawItems: TimelineItem[];
+    items: TimelineItem[];
+    lastMessageSpecial: boolean;
+  } | null>(null);
   const timeline = useMemo(() => {
     if (thread) {
+      timelineCacheRef.current = null;
       // The thread's conversation. One made from a range: not its root (the channel's marker) nor the
       // moved messages (written before the root; the context block lists them).
       const mine = (channelMessages.data ?? []).filter((m) => m.local && m.threadId === thread.id);
@@ -1861,23 +1931,93 @@ function ChannelView({
       );
     }
     const visible = channelList?.visible ?? [];
-    const passed = supersededBrainNotices(visible);
-    const items = buildTimeline(
-      // A background work's own anchor with nothing left to say (`silentWorkAnchor`) or a settled approval is not a
-      // row, unless its thread line hangs from it.
-      visible.filter(
-        (m) =>
-          !passed.has(m.id) && ((!silentWorkAnchor(org, m) && !hiddenApprovals.has(m.id)) || threadLines.has(m.id)),
-      ),
-      [],
-      [],
-    );
     // A marker, a closed line or a thread's line is not a message: nothing groups under it.
     const special = (m: MessageType) =>
       Boolean(threadStartOf(m.meta)) ||
       threadsView?.byId.get(m.id)?.state === "closed" ||
       Boolean(channelList?.lines.has(m.id));
-    return ungroupAfter(items, special);
+    const prev = timelineCacheRef.current;
+    if (
+      prev &&
+      !prev.hadBrainUnavailable &&
+      prev.threadsView === threadsView &&
+      prev.org === org &&
+      prev.threadLines === threadLines &&
+      prev.hiddenApprovals === hiddenApprovals
+    ) {
+      if (visible === prev.visible) return prev.items;
+      const lineage = getMessageAppendLineage(visible);
+      if (lineage && lineage.base === prev.visible && lineage.added.meta?.bodyCode !== "brain_unavailable") {
+        const added = lineage.added;
+        const keep = (!silentWorkAnchor(org, added) && !hiddenApprovals.has(added.id)) || threadLines.has(added.id);
+        if (!keep) {
+          timelineCacheRef.current = { ...prev, visible };
+          return prev.items;
+        }
+        const nextRaw = appendTimelineMessages(prev.rawItems, [added], [], []);
+        if (nextRaw !== null) {
+          const baseLen = prev.rawItems.length;
+          if (nextRaw.length === baseLen) {
+            timelineCacheRef.current = { ...prev, visible, rawItems: nextRaw };
+            return prev.items;
+          }
+          const nextItems = prev.items.slice();
+          let after = prev.lastMessageSpecial;
+          for (let i = baseLen; i < nextRaw.length; i++) {
+            const item = nextRaw[i] as TimelineItem;
+            if (item.kind !== "message") {
+              after = false;
+              nextItems.push(item);
+            } else {
+              nextItems.push(after && item.grouped ? { ...item, grouped: false } : item);
+              after = special(item.message);
+            }
+          }
+          recordTimelineAppend(nextItems, prev.items, prev.items.length);
+          timelineCacheRef.current = {
+            ...prev,
+            visible,
+            rawItems: nextRaw,
+            items: nextItems,
+            lastMessageSpecial: after,
+          };
+          return nextItems;
+        }
+      }
+    }
+    let hadBrainUnavailable = false;
+    for (let i = 0; i < visible.length; i++) {
+      if (visible[i]?.meta?.bodyCode === "brain_unavailable") {
+        hadBrainUnavailable = true;
+        break;
+      }
+    }
+    const passed = hadBrainUnavailable ? supersededBrainNotices(visible) : null;
+    const rawItems = buildTimeline(
+      // A background work's own anchor with nothing left to say (`silentWorkAnchor`) or a settled approval is not a
+      // row, unless its thread line hangs from it.
+      visible.filter(
+        (m) =>
+          !passed?.has(m.id) && ((!silentWorkAnchor(org, m) && !hiddenApprovals.has(m.id)) || threadLines.has(m.id)),
+      ),
+      [],
+      [],
+    );
+    const items = ungroupAfter(rawItems, special);
+    const tailItem = rawItems[rawItems.length - 1];
+    const lastMessageSpecial = tailItem?.kind === "message" ? special(tailItem.message) : false;
+    timelineCacheRef.current = {
+      visible,
+      threadsView,
+      org,
+      threadLines,
+      hiddenApprovals,
+      hadBrainUnavailable,
+      rawItems,
+      items,
+      lastMessageSpecial,
+    };
+    return items;
   }, [thread, channelList, channelMessages.data, threadMessages.data, threadsView, org, threadLines, hiddenApprovals]);
 
   // The agents' blocks (one per run, from "pensando" to its final message: `chat/run-slots.ts`), at the end. They
@@ -1888,11 +2028,14 @@ function ChannelView({
       .map((r) => `${r.runId}\t${r.agentId}\t${r.provisional ? 1 : 0}`)
       .join("\n"),
   );
-  const landedRuns = useMemo(
-    () =>
-      new Set(timeline.flatMap((i) => (i.kind === "message" && i.message.agentRunId ? [i.message.agentRunId] : []))),
-    [timeline],
-  );
+  const landedRuns = useMemo(() => {
+    const out = new Set<string>();
+    for (let i = 0; i < timeline.length; i++) {
+      const item = timeline[i];
+      if (item?.kind === "message" && item.message.agentRunId) out.add(item.message.agentRunId);
+    }
+    return out;
+  }, [timeline]);
   const slotsRef = useRef<RunSlot[]>([]);
   // Every block's key by run (the final message is drawn under it), kept for this view, and every key handed out:
   // a new block never takes one a landed message is still drawn under (`nextSlots`'s `taken`).
@@ -3485,21 +3628,20 @@ function ChannelView({
     toast.show(t("attachRecall.addedFile", { name: ref.title }));
     composer.current?.focus();
   };
-  const recallMessages = useMemo(
-    () =>
-      [...(thread ? [] : older), ...(messages.data ?? [])].map((m) => ({
-        id: m.id,
-        body: m.body,
-        createdAt: m.createdAt,
-        local: m.local,
-        author: dir.authorName(m.author, m.meta),
-      })),
-    [thread, older, messages.data, dir],
-  );
+  // The message speaks of a file it doesn't carry: one question before it goes (`lib/forgotten-attachment.ts`).
+  const [forgotten, setForgotten] = useState<null | {
+    kind: NonNullable<ReturnType<typeof forgottenAttachment>>;
+    text: string;
+    interrupt?: boolean;
+  }>(null);
+  const recallAuthorOf = useCallback((m: MessageType) => dir.authorName(m.author, m.meta), [dir]);
   const recall = useAttachRecall({
     orgId: org.id,
     channelId: channel.id,
-    messages: recallMessages,
+    olderMessages: thread ? NO_MESSAGES : older,
+    messages: messages.data ?? NO_MESSAGES,
+    authorOf: recallAuthorOf,
+    active: forgotten !== null,
     enabled: !chrome?.locked,
     onFile: addRecalledFile,
     onText: (join) => {
@@ -3507,12 +3649,6 @@ function ChannelView({
       composer.current?.focus();
     },
   });
-  // The message speaks of a file it doesn't carry: one question before it goes (`lib/forgotten-attachment.ts`).
-  const [forgotten, setForgotten] = useState<null | {
-    kind: NonNullable<ReturnType<typeof forgottenAttachment>>;
-    text: string;
-    interrupt?: boolean;
-  }>(null);
   const uploading = files.some((f) => f.status === "uploading");
   const failedFiles = files.filter((f) => f.status === "failed");
   const hasFailedFiles = failedFiles.length > 0;
@@ -5465,22 +5601,25 @@ const Timeline = memo(function Timeline({
   // A block slides in once, when it first shows (not the ones already working when the page opened).
   const blockEnters = useRef(new Map<string, boolean>());
   const threadsView = useChannelThreadsView();
+  const shownMessages = useMemo(() => {
+    const out: MessageType[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item?.kind === "message") out.push(item.message);
+    }
+    return out;
+  }, [items]);
   // Threads a mission link card already points to (the agent's reply): their start marker stays out.
-  const linked = useMemo(
-    () =>
-      new Set(
-        items.flatMap((i) => {
-          const link = i.kind === "message" ? missionLinkOf(i.message.meta) : null;
-          return link ? [link.threadId] : [];
-        }),
-      ),
-    [items],
-  );
+  const linked = useMemo(() => {
+    const out = new Set<string>();
+    for (let i = 0; i < shownMessages.length; i++) {
+      const link = missionLinkOf(shownMessages[i]?.meta);
+      if (link) out.add(link.threadId);
+    }
+    return out;
+  }, [shownMessages]);
   // Commands allowed without a card, a minute apart: one line for the run of them.
-  const autoApproved = useMemo(
-    () => groupAutoApproved(items.flatMap((i) => (i.kind === "message" ? [i.message] : []))),
-    [items],
-  );
+  const autoApproved = useMemo(() => groupAutoApproved(shownMessages), [shownMessages]);
   /** A closed thread is one line; the root of a thread made from a range is its marker (or stub). */
   const threadRow = (key: string, m: MessageType) => {
     // What reached an agent's conversation (a routine's report nobody answered yet, another agent's
@@ -5571,7 +5710,6 @@ const Timeline = memo(function Timeline({
       }),
     [heldPlaces, channelId, runVisible, slots, lastByRun],
   );
-  const shownMessages = useMemo(() => items.flatMap((i) => (i.kind === "message" ? [i.message] : [])), [items]);
   const hasQueuedWaits = useLiveSlice(
     "receipts",
     (receipts) =>
@@ -5579,7 +5717,10 @@ const Timeline = memo(function Timeline({
       shownMessages.some((m) => receipts[m.id]?.agents.some(([, phase]) => phase === "queued")),
   );
   // The agent's options nobody answered yet: only they show "Usar a 1ª" and "Mudar algo" (PickedFiles).
-  const openPick = useMemo(() => openPickOf(shownMessages), [shownMessages]);
+  const openPick = useMemo(
+    () => openPickOf(shownMessages, { ordered: shownMessages.at(-1)?.local !== "pending" }),
+    [shownMessages],
+  );
   // One stop, one pill: a stopped task's notice goes into its reply's pill while that reply (or its block) is here.
   const stops = useMemo(() => stopsOf(shownMessages, slots), [shownMessages, slots]);
   const rows: ReactElement<{ message?: MessageType }>[] = [];
