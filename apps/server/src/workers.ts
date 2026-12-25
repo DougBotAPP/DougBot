@@ -771,14 +771,7 @@ export function startWorkers(deps: WorkerDeps) {
     const trigger = bootRecoveryPending ? "boot" : "sweep";
     bootRecoveryPending = false;
     const rev = await revisitOpenWork({ db, pubsub: deps.pubsub }, { trigger });
-    if (
-      rev.resumedRuns.length +
-        rev.continuedRuns.length +
-        rev.reopenedWorks.length +
-        rev.kickedWorks.length +
-        rev.kickedWakes.length >
-      0
-    ) {
+    if (rev.resumedRuns.length + rev.continuedRuns.length + rev.reopenedWorks.length + rev.kickedWorks.length > 0) {
       log.info("open works revisited by recovery sweep", { trigger, ...rev });
     }
     // Long work whose run ended without closing it (a crash between the two) gets its end, once (ADR 0121 §7).

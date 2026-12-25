@@ -6,6 +6,8 @@ import {
   chatList,
   deleteFolder,
   folderOf,
+  inPartOrder,
+  movePart,
   moveToFolder,
   renameFolder,
   setFolderItems,
@@ -128,5 +130,21 @@ describe("the lab's list: pinned first, the person's categories, then the rest, 
     expect(renameFolder(two, "f2", "Equipe")[1]?.name).toBe("Equipe");
     expect(renameFolder(two, "f2", " ")[1]?.name).toBe("Time");
     expect(deleteFolder(two, "f1").map((f) => f.id)).toEqual(["f2"]);
+  });
+});
+
+describe("the categories and the sectors in the person's order", () => {
+  const same = (x: string) => x;
+  test("what has no place in it comes after, as it came", () => {
+    expect(inPartOrder(["f1", "f2", "g1"], same)).toEqual(["f1", "f2", "g1"]);
+    expect(inPartOrder(["f1", "f2", "g1", "g2"], same, ["g1", "gone", "f1"])).toEqual(["g1", "f1", "f2", "g2"]);
+  });
+  test("a move among the ones shown leaves the others their place, and one that moves nothing is none", () => {
+    const all = ["f1", "empty", "f2", "g1"];
+    const shown = ["f1", "f2", "g1"];
+    expect(movePart(all, shown, "g1", 0)).toEqual(["g1", "f1", "empty", "f2"]);
+    expect(movePart(all, shown, "f1", 2)).toEqual(["empty", "f2", "g1", "f1"]);
+    expect(movePart(all, shown, "f2", 1)).toBeNull();
+    expect(movePart(all, shown, "gone", 0)).toBeNull();
   });
 });

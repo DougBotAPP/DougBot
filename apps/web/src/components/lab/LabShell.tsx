@@ -9,7 +9,7 @@
  * anything new: it draws the lists the app already loads.
  */
 
-import type { Agent, Channel, DirectMessage, Member, SidebarFolder } from "@dougbot/client";
+import type { Agent, Channel, DirectMessage, Member, SidebarFolder, SidebarView } from "@dougbot/client";
 import {
   RECENT_PREFETCH,
   reviewFeedRows,
@@ -45,18 +45,22 @@ import {
   deleteFolder,
   FOLDER_NAME_MAX,
   folderOf,
+  folderPart,
   groupsFirst,
+  inPartOrder,
   kindOfKey,
   LIST_GROUPINGS,
   type ListArrangement,
   type Listed,
   type ListGrouping,
+  movePart,
   moveToFolder,
   PINS_LOOKS,
   type PinsLook,
   renameFolder,
   sectorFolders,
   sectorOfTab,
+  sectorPart,
   sectorsWith,
   sectorTab,
   setFolderItems,
@@ -152,7 +156,7 @@ import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 import { ConversationsGhost, ConversationsLoading, GHOST_NAMES } from "./ConversationsGhost";
 import { useSlidingIndicator, useSpecularPointer } from "./lab-motion";
-import { attachPartDrag, type PartDragOptions } from "./part-drag";
+import { attachPartDrag, type PartDrag, type PartDragOptions } from "./part-drag";
 import { RAIL_KEYS, RailCaption, RailLabel } from "./RailLabel";
 import { RailSetupDialog } from "./RailSetup";
 import { RailUsage } from "./RailUsage";
@@ -207,8 +211,8 @@ function openRow(r: Row, userId: string, orgId: string) {
 /** What a category dialog is for: a new one (with a conversation to put in it), or renaming one. */
 /** A part's id, as `section[data-part]` says it (`ListPartOf.id`). */
 const PINNED_PART = "lab:pinned" satisfies SectionId;
-const FOLDER_PART = "lab:folder:";
-const SECTOR_PART = "group:";
+const FOLDER_PART = folderPart("");
+const SECTOR_PART = sectorPart("");
 const REST_PART = "lab:rest" satisfies SectionId;
 const KIND_PART = "lab:kind:";
 
@@ -495,22 +499,28 @@ export function LabSidebar() {
         : grouped.sectors;
     for (const { folder: f, rows: inFolder } of inFolders)
       listParts.push({
-        id: `lab:folder:${f.id}`,
+        id: folderPart(f.id),
         label: f.name,
         mark: <Icon name="folder" className="lab-side__part-rest" />,
         rows: inFolder,
         byDefault: true,
-        entries: () => [...folderEntries(f), { kind: "separator" }, ...partEntries(null)],
+        entries: () => [
+          ...folderEntries(f, orderEntries(folderPart(f.id))),
+          { kind: "separator" },
+          ...partEntries(null),
+        ],
       });
     for (const { sector: g, rows: inSector } of inSectors)
       listParts.push({
-        id: `group:${g.id}`,
+        id: sectorPart(g.id),
         label: g.name,
         mark: <SectorMark group={g} />,
         rows: inSector,
         byDefault: partsOpen,
-        entries: () => partEntries(g.name),
+        entries: () => partEntries(g.name, orderEntries(sectorPart(g.id))),
       });
+    // In the person's own order (addendum 2026-12-25), the tabs' too.
+    listParts.splice(0, listParts.length, ...inPartOrder(listParts, (p) => p.id, view.partOrder));
     if (listParts.length > 0 || pinnedPart.length > 0)
       listParts.push({
         id: REST_PART,
@@ -542,6 +552,48 @@ export function LabSidebar() {
   const shownParts = listParts.filter((p) => p.rows.length > 0 || holding);
   const inParts = shownParts.length > 0;
   const partIds: SectionId[] = shownParts.map((p) => p.id);
+  // The categories and the sectors move among themselves, by their title (`part-drag.ts`) or by their menu.
+  const moving = partIds.filter((id) => id.startsWith(FOLDER_PART) || id.startsWith(SECTOR_PART));
+  const orderPart = (id: string, to: number) => {
+    const next = (now: SidebarView) =>
+      movePart(
+        inPartOrder(
+          [...(now.folders ?? []).map((f) => folderPart(f.id)), ...groups.map((g) => sectorPart(g.id))],
+          (x) => x,
+          now.partOrder,
+        ),
+        moving,
+        id,
+        to,
+      );
+    if (!next(view)) return;
+    setView((now) => {
+      const partOrder = next(now);
+      return partOrder ? { ...now, partOrder } : now;
+    });
+  };
+  const orderEntries = (id: SectionId): MenuEntry[] => {
+    const at = moving.indexOf(id);
+    if (at < 0 || moving.length < 2) return [];
+    return [
+      {
+        kind: "item",
+        id: "part-up",
+        label: t("sidebarPins.moveUp"),
+        icon: "chevronUp",
+        disabled: at === 0,
+        run: () => orderPart(id, at - 1),
+      },
+      {
+        kind: "item",
+        id: "part-down",
+        label: t("sidebarPins.moveDown"),
+        icon: "chevronDown",
+        disabled: at === moving.length - 1,
+        run: () => orderPart(id, at + 1),
+      },
+    ];
+  };
   const arrangeEntries = (): MenuEntry[] => [
     { kind: "separator" },
     { kind: "header", label: t("lab.arrange.groupBy") },
@@ -567,8 +619,10 @@ export function LabSidebar() {
       }),
     ),
   ];
-  const partEntries = (label: string | null): MenuEntry[] => [
+  const partEntries = (label: string | null, order: MenuEntry[] = []): MenuEntry[] => [
     ...(label ? ([{ kind: "header", label }] satisfies MenuEntry[]) : []),
+    ...order,
+    ...(order.length > 0 ? ([{ kind: "separator" }] satisfies MenuEntry[]) : []),
     {
       kind: "item",
       id: "parts-close",
@@ -761,7 +815,7 @@ export function LabSidebar() {
     setFolders((now) => deleteFolder(now, f.id));
     setTab("all");
   };
-  const folderEntries = (f: SidebarFolder): MenuEntry[] => [
+  const folderEntries = (f: SidebarFolder, order: MenuEntry[] = []): MenuEntry[] => [
     { kind: "header", label: f.name },
     {
       kind: "item",
@@ -770,6 +824,7 @@ export function LabSidebar() {
       icon: "edit",
       run: () => setFolderDialog({ mode: "rename", folder: f }),
     },
+    ...order,
     {
       kind: "item",
       id: "delete",
@@ -864,15 +919,27 @@ export function LabSidebar() {
       ordered: (part) => part === PINNED_PART,
       onDrop: (key, part, index) => dropOnPart(key as ConversationKey, part, index),
       onHold: setHolding,
+      rows: () => !stripOn,
+      onOrder: orderPart,
     };
   });
-  const partsDraggable = inParts && !stripOn && !railed;
+  const partDragRef = useRef<PartDrag | null>(null);
+  const partsDraggable = inParts && !railed;
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !partsDraggable) return;
     const drag = attachPartDrag(el, () => partDragWith.current);
-    return () => drag.detach();
+    partDragRef.current = drag;
+    return () => {
+      partDragRef.current = null;
+      drag.detach();
+    };
   }, [partsDraggable]);
+  const movingKeys = moving.join(" ");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: whenever the parts' order changes, in the same frame.
+  useLayoutEffect(() => {
+    partDragRef.current?.settle();
+  }, [movingKeys]);
   const stripKeys = shownPins.join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: whenever the strip's faces change, in the same frame.
   useLayoutEffect(() => {
@@ -900,6 +967,7 @@ export function LabSidebar() {
     <ListPart
       key={p.id}
       id={p.id}
+      orders={moving.length > 1 && moving.includes(p.id)}
       label={p.label}
       mark={p.mark}
       rows={p.rows}
@@ -1097,35 +1165,43 @@ export function LabSidebar() {
               <TabWord>{t("lab.unread")}</TabWord>
               {unreadCount > 0 && <span className="lab-side__tab-count">{badgeCount(unreadCount)}</span>}
             </button>
-            {/* The team's sectors, each a tab of its own with its mark: its agents alone, newest first. */}
-            {sectors.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                role="tab"
-                aria-selected={openSector?.id === g.id}
-                onClick={() => setTab(sectorTab(g.id))}
-                {...entityMenu(() => partEntries(g.name))}
-              >
-                <SectorMark group={g} size={16} />
-                <TabWord>{g.name}</TabWord>
-                <UsageBadge usage={usageOf(`sector:${g.id}`)} period="today" />
-              </button>
-            ))}
-            {/* The person's categories, each a tab of its own: the list filtered to it, still newest first. */}
-            {folders.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                role="tab"
-                aria-selected={openFolder?.id === f.id}
-                onClick={() => setTab(f.id)}
-                {...entityMenu(() => folderEntries(f))}
-              >
-                <TabWord>{f.name}</TabWord>
-                <UsageBadge usage={usageOf(`folder:${f.id}`)} period="today" />
-              </button>
-            ))}
+            {/* The team's sectors (each with its mark, its agents alone) and the person's categories, each a tab of its
+                own: the list filtered to it, still newest first. In the order the person gave them. */}
+            {inPartOrder(
+              [
+                ...sectors.map((g) => ({ part: sectorPart(g.id), sector: g, folder: null })),
+                ...folders.map((f) => ({ part: folderPart(f.id), sector: null, folder: f })),
+              ],
+              (x) => x.part,
+              view.partOrder,
+            ).map(({ part, sector: g, folder: f }) =>
+              g ? (
+                <button
+                  key={part}
+                  type="button"
+                  role="tab"
+                  aria-selected={openSector?.id === g.id}
+                  onClick={() => setTab(sectorTab(g.id))}
+                  {...entityMenu(() => partEntries(g.name))}
+                >
+                  <SectorMark group={g} size={16} />
+                  <TabWord>{g.name}</TabWord>
+                  <UsageBadge usage={usageOf(`sector:${g.id}`)} period="today" />
+                </button>
+              ) : (
+                <button
+                  key={part}
+                  type="button"
+                  role="tab"
+                  aria-selected={openFolder?.id === f.id}
+                  onClick={() => setTab(f.id)}
+                  {...entityMenu(() => folderEntries(f))}
+                >
+                  <TabWord>{f.name}</TabWord>
+                  <UsageBadge usage={usageOf(`folder:${f.id}`)} period="today" />
+                </button>
+              ),
+            )}
           </div>
         )}
         {/* The open category's own menu, in sight only while it is the one open. */}
@@ -1427,6 +1503,7 @@ export function PartFrame({
   count,
   activity,
   drops = false,
+  orders = false,
   open,
   onToggle,
   entries,
@@ -1440,6 +1517,8 @@ export function PartFrame({
   activity?: ReactNode;
   /** A row may be let go in it (`part-drag.ts`). */
   drops?: boolean;
+  /** It moves among the other categories and sectors, by its title (`part-drag.ts`). */
+  orders?: boolean;
   open: boolean;
   onToggle: () => void;
   entries: () => MenuEntry[];
@@ -1450,6 +1529,7 @@ export function PartFrame({
     <section
       className="lab-side__part"
       data-part={drops ? id : undefined}
+      data-order={orders ? "" : undefined}
       data-open={open || undefined}
       aria-label={label}
     >
@@ -1482,6 +1562,7 @@ export function PartFrame({
 
 function ListPart({
   id,
+  orders,
   label,
   mark,
   rows,
@@ -1492,6 +1573,7 @@ function ListPart({
   children,
 }: {
   id: SectionId;
+  orders: boolean;
   label: string;
   mark?: ReactNode;
   rows: readonly Row[];
@@ -1509,6 +1591,7 @@ function ListPart({
     <PartFrame
       id={id}
       drops
+      orders={orders}
       label={label}
       mark={mark ?? <Icon name="layers" className="lab-side__part-rest" />}
       open={open}

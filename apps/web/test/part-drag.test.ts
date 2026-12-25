@@ -3,7 +3,14 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { attachPartDrag, type PartDrag, type PartDragOptions, partAt, placeAt } from "@/components/lab/part-drag";
+import {
+  attachPartDrag,
+  carryAt,
+  type PartDrag,
+  type PartDragOptions,
+  partAt,
+  placeAt,
+} from "@/components/lab/part-drag";
 import { pointerEvent } from "./side-layout";
 
 /*
@@ -272,5 +279,117 @@ describe("a row moved to another part", () => {
     s.press("d", 338);
     s.moveTo(214);
     expect(s.row("d").dataset.moving).toBeUndefined();
+  });
+});
+
+describe("a category moved among the others", () => {
+  // A long one (0-700) over two short ones (708-908, 916-1016).
+  const boxes = [
+    { top: 0, bottom: 700 },
+    { top: 708, bottom: 908 },
+    { top: 916, bottom: 1016 },
+  ];
+  test("it passes another once its leading edge is past that one's middle, and never leaves the parts", () => {
+    expect(carryAt(boxes, 0, 50)).toEqual({ by: 50, index: 0, land: 0 });
+    // Its foot past the middle of the next one: a long part need not go all its length.
+    expect(carryAt(boxes, 0, 110)).toEqual({ by: 110, index: 1, land: 208 });
+    expect(carryAt(boxes, 0, 5000)).toEqual({ by: 316, index: 2, land: 316 });
+    expect(carryAt(boxes, 1, -300)).toEqual({ by: -300, index: 1, land: 0 });
+    expect(carryAt(boxes, 1, -400)).toEqual({ by: -400, index: 0, land: -708 });
+    expect(carryAt(boxes, 2, -5000)).toEqual({ by: -916, index: 0, land: -916 });
+  });
+
+  /** The parts' own places on the page (`offsetTop`), which no transform moves: each 100 high, 8 apart. */
+  function ordering(options: Partial<PartDragOptions> = {}) {
+    const orders: [string, number][] = [];
+    const s = setup({ onOrder: (part, index) => orders.push([part, index]), ...options });
+    const sections = () => [...s.scroller.querySelectorAll<HTMLElement>("section")];
+    for (const id of ["lab:pinned", "lab:folder:f1"]) s.section(id).dataset.order = "";
+    for (const el of sections()) {
+      Object.defineProperty(el, "offsetTop", { get: () => sections().indexOf(el) * 108 });
+      Object.defineProperty(el, "offsetHeight", { get: () => 100 });
+    }
+    const title = (id: string) => s.section(id).querySelector(".lab-side__part-toggle") as HTMLElement;
+    const pressTitle = (id: string, y: number, more: PointerEventInit = {}) =>
+      title(id).dispatchEvent(pointerEvent("pointerdown", 20, y, more));
+    return { ...s, orders, title, pressTitle };
+  }
+  const landed = () => new Promise((done) => setTimeout(done, 420));
+
+  test("its title takes the whole part, the others make room, and let go it lands before the list is told", async () => {
+    const s = ordering();
+    const f1 = s.section("lab:folder:f1");
+    s.pressTitle("lab:folder:f1", 120);
+    s.moveTo(118);
+    expect(f1.dataset.carried).toBeUndefined();
+    s.moveTo(40);
+    expect(f1.dataset.carried).toBe("");
+    expect(f1.style.transform).toBe("translate3d(0, -80px, 0)");
+    expect(s.section("lab:pinned").style.transform).toBe("translate3d(0, 108px, 0)");
+    expect(s.scroller.style.getPropertyValue("--order-top")).toBe("0px");
+    // No row is held: nothing hidden comes to take it.
+    expect(s.holds).toEqual([]);
+    s.release(40);
+    expect(f1.dataset.carried).toBe("landing");
+    expect(f1.style.transform).toBe("translate3d(0, -108px, 0)");
+    expect(s.orders).toEqual([]);
+    await landed();
+    expect(s.orders).toEqual([["lab:folder:f1", 0]]);
+    expect(s.drops).toEqual([]);
+  });
+
+  test("a click is still a click, and one let go where it was glides back and changes nothing", async () => {
+    const s = ordering();
+    let clicks = 0;
+    s.title("lab:folder:f1").addEventListener("click", () => clicks++);
+    s.pressTitle("lab:folder:f1", 120);
+    s.release(121);
+    s.title("lab:folder:f1").click();
+    expect(clicks).toBe(1);
+    s.pressTitle("lab:folder:f1", 120);
+    s.moveTo(110);
+    s.release(110);
+    s.title("lab:folder:f1").click();
+    expect(clicks).toBe(1);
+    expect(s.section("lab:folder:f1").dataset.carried).toBe("landing");
+    await landed();
+    expect(s.section("lab:folder:f1").style.transform).toBe("");
+    expect(s.orders).toEqual([]);
+  });
+
+  test("Esc puts every part back", () => {
+    const s = ordering();
+    s.pressTitle("lab:folder:f1", 120);
+    s.moveTo(40);
+    const { KeyboardEvent } = document.defaultView as unknown as typeof globalThis;
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    for (const id of ["lab:folder:f1", "lab:pinned"]) expect(s.section(id).style.transform).toBe("");
+    s.release(40);
+    expect(s.orders).toEqual([]);
+  });
+
+  test("a part that doesn't move and a finger take nothing; with the strip shown a title moves and a row doesn't", () => {
+    const s = ordering({ rows: () => false });
+    s.pressTitle("lab:rest", 280);
+    s.moveTo(40);
+    s.pressTitle("lab:folder:f1", 120, { pointerType: "touch" });
+    s.moveTo(40);
+    s.press("d", 338);
+    s.moveTo(40);
+    expect(document.body.classList.contains("lab-side-dragging")).toBe(false);
+    s.pressTitle("lab:folder:f1", 120);
+    s.moveTo(40);
+    expect(s.section("lab:folder:f1").dataset.carried).toBe("");
+  });
+
+  test("the list closed while a part lands keeps its place", () => {
+    const s = ordering();
+    s.pressTitle("lab:folder:f1", 120);
+    s.moveTo(40);
+    s.release(40);
+    detach?.();
+    detach = null;
+    expect(s.orders).toEqual([["lab:folder:f1", 0]]);
+    expect(s.section("lab:folder:f1").style.transform).toBe("");
   });
 });
