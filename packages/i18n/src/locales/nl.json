@@ -27966,6 +27966,23 @@
       "blockedText_other": "{{names}} zitten niet in #{{channel}}. Context gaat alleen naar plekken waar iedereen die de thread leest, het al kon lezen.",
       "someone": "Iemand",
       "someAgent": "Een agent"
+    },
+    "settle": {
+      "button": "Opruimen",
+      "action": "Afhandelen",
+      "one": "{{title}} afhandelen",
+      "stopOne": "{{title}} stoppen en afhandelen",
+      "menuLabel": "Gesprekken opruimen",
+      "idle": "Afgeronde afhandelen ({{count}})",
+      "idleHint": "Archiveert gesprekken zonder actief werk",
+      "stuck": "Actieve stoppen en afhandelen ({{count}})",
+      "stuckHint": "Stopt vastgelopen of actief werk en archiveert",
+      "all": "Alles afhandelen ({{count}})",
+      "allHint": "Archiveert alle gesprekken hier",
+      "select": "Gesprekken selecteren",
+      "selectAll": "Alles selecteren",
+      "confirm": "Afhandelen ({{count}})",
+      "restoreConfirm": "Uit archief halen ({{count}})"
     }
   },
   "voice": {

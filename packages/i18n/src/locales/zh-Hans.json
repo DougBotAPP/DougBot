@@ -27206,6 +27206,23 @@
       "blockedText_other": "{{names}} 不在 #{{channel}} 中。上下文只能放在所有阅读话题的人本来就能看到的地方。",
       "someone": "某人",
       "someAgent": "一个智能体"
+    },
+    "settle": {
+      "button": "清理",
+      "action": "解决",
+      "one": "解决 {{title}}",
+      "stopOne": "停止并解决 {{title}}",
+      "menuLabel": "清理对话",
+      "idle": "解决已完成的 ({{count}})",
+      "idleHint": "归档没有进行中任务的对话",
+      "stuck": "停止并解决进行中的 ({{count}})",
+      "stuckHint": "停止卡住或进行中的任务并归档",
+      "all": "全部解决 ({{count}})",
+      "allHint": "归档这里的所有对话",
+      "select": "选择对话",
+      "selectAll": "全选",
+      "confirm": "解决 ({{count}})",
+      "restoreConfirm": "取消归档 ({{count}})"
     }
   },
   "voice": {
