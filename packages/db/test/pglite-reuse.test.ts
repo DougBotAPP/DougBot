@@ -9,16 +9,22 @@ const rows = async (d: { execute: (q: ReturnType<typeof sql>) => Promise<unknown
 const contents = sql`select c.relname as name, (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from %I', c.relname), false, true, '')))[1]::text as n
   from pg_class c join pg_namespace s on s.oid = c.relnamespace where c.relkind = 'r' and s.nspname = 'public' order by 1`;
 
+/** What the planner knows of a table's size: another figure, and a test's statements run by another plan. */
+const counted = sql`select relname as name, reltuples as rows, relpages as pages from pg_class c
+  join pg_namespace s on s.oid = c.relnamespace where c.relkind = 'r' and s.nspname = 'public' order by 1`;
+
 describe.skipIf(Boolean(process.env.TEST_DATABASE_URL))("one engine handed from test to test", () => {
   test("the next database starts as a new one: no rows of the last, the migrations' own kept", async () => {
     const first = await createTestDatabase();
     const fresh = await rows(first.db, contents);
+    const counts = await rows(first.db, counted);
     await first.db.execute(
       sql`insert into users (id, name, email) values (gen_random_uuid(), 'ana', 'ana@example.com')`,
     );
     await first.close();
     const second = await createTestDatabase();
     expect(await rows(second.db, contents)).toEqual(fresh);
+    expect(await rows(second.db, counted)).toEqual(counts);
     expect(enginesStarted()).toBe(1);
     await second.close();
   });

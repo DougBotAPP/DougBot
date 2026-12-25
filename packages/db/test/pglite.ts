@@ -21,6 +21,7 @@ import {
 import { StatementCachePGlite } from "../src/pglite-statements";
 import * as schema from "../src/schema";
 import { tracingLogger } from "../src/trace";
+import { type TemplateEntry, TemplateFS, templateEntries } from "./template-fs";
 
 // pg_prepared_statements sees only the current connection. Observe the actual statements on every
 // connection used by the test, without recording parameter values or concurrent tests' queries.
@@ -88,7 +89,7 @@ export const enginesStarted = () => started;
 async function startEngine(): Promise<Engine> {
   started++;
   // The built-in database's engine (`openPglite`): PGlite keeping its statements.
-  const client = new StatementCachePGlite({ extensions: { vector }, loadDataDir: await migratedTemplate() });
+  const client = new StatementCachePGlite({ extensions: { vector }, fs: new TemplateFS(await migratedTemplate()) });
   const rows = new Map<string, string>();
   for (const table of await writtenTables(client)) rows.set(table, await contentsOf(client, table));
   return { client, rows, sequences: await sequencesOf(client) };
@@ -133,6 +134,11 @@ async function restore({ client, rows, sequences }: Engine): Promise<boolean> {
       for (const table of emptied) await tx.query(`delete from ${table}`);
     });
     await client.exec(`vacuum ${emptied.join(", ")}`);
+    // VACUUM notes the tables as empty, where a new database's were never counted: the planner would take other plans.
+    await client.query(
+      "update pg_class set reltuples = -1, relpages = 0, relallvisible = 0 where oid = any($1::text[]::regclass[])",
+      [emptied],
+    );
   }
   for (const [name, at] of await sequencesOf(client)) {
     const before = sequences.get(name);
@@ -260,8 +266,8 @@ function closed(id: symbol) {
  * temporary folder, named after the migrations and the PGlite version: `bun test --parallel` gives every test
  * file modules of its own, so without the file each one would migrate again.
  */
-let template: Promise<Blob> | undefined;
-function migratedTemplate(): Promise<Blob> {
+let template: Promise<TemplateEntry[]> | undefined;
+function migratedTemplate(): Promise<TemplateEntry[]> {
   template ??= loadTemplate().catch((error) => {
     // A failed build is not kept: the next database tries again.
     template = undefined;
@@ -270,9 +276,9 @@ function migratedTemplate(): Promise<Blob> {
   return template;
 }
 
-async function loadTemplate(): Promise<Blob> {
+async function loadTemplate(): Promise<TemplateEntry[]> {
   const file = join(tmpdir(), `dougbot-test-template-${templateKey()}.tar`);
-  if (existsSync(file)) return new Blob([readFileSync(file)]);
+  if (existsSync(file)) return templateEntries(readFileSync(file));
 
   const client = new PGlite({ extensions: { vector } });
   await migrateInSteps(drizzlePglite(client, { schema, casing: "snake_case" }), migrationsFolder);
@@ -280,9 +286,10 @@ async function loadTemplate(): Promise<Blob> {
   await client.close();
   // Written beside its final name and moved there: a process starting meanwhile never reads half a file.
   const partial = `${file}.${process.pid}.${crypto.randomUUID()}`;
-  writeFileSync(partial, Buffer.from(await dump.arrayBuffer()));
+  const tar = Buffer.from(await dump.arrayBuffer());
+  writeFileSync(partial, tar);
   renameSync(partial, file);
-  return dump;
+  return templateEntries(tar);
 }
 
 /** What the template depends on: every migration, their journal and the PGlite version this package pins. */
