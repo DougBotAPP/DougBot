@@ -90,3 +90,29 @@ listed (HeyGen, whose registration is broken, stays listed). The document is ser
 own `PUBLIC_URL` (`apps/server/src/app-links.ts`), and names only the connectors' callback as its redirect URI, so a
 server over http keeps answering `not_approved`. This makes ElevenLabs a one-click preset (`elevenlabs`, its global
 server); workspaces in an ElevenLabs data residency region connect their region's server by address.
+
+## Addendum 2026-12-24: signing in from a person's own computer, and a server that takes no key
+
+The addendum above left a server over http out: an authorization server can't fetch a document from
+`http://127.0.0.1:4310`, so a DougBot installed on a person's computer still answered `not_approved` for ElevenLabs and
+asked for an API key. ElevenLabs' hosted server refuses every key (401, "OAuth bearer token required for the hosted
+MCP.", checked 2026-12-24), so the key was stored, its first listing failed and the connection went straight to "Needs
+reconnecting", each time.
+
+1. **One document for local servers.** DougBot's site publishes `https://dougbot.app/oauth/local-client-metadata.json`
+   (`LOCAL_CLIENT_ID` in `connectors/oauth-mcp.ts`, served by `apps/server/src/app-links.ts` on that site alone): a
+   native app's client whose redirect URIs are the connectors' callback on `127.0.0.1` and `localhost`, with no port,
+   since an authorization server takes any port on a loopback address (RFC 8252 §7.3). Claude Code signs in to the same
+   servers with a document of this shape. `cimdClientId` gives it when this server's callback is on one of those hosts;
+   the code, the tokens and the requests never go through DougBot's site. A server that registers clients still gets a
+   registration.
+2. **What it does not cover.** Plain http on any other address (a local network's) still answers `not_approved`, and an
+   https address only a private network reaches (Tailscale) names its own document, which the vendor can't fetch.
+3. **What it exposes.** As with any native app, another program on the person's computer could present this client_id
+   with its own port. The person still approves on the vendor's page, and PKCE keeps a code useless to anyone but the
+   server that asked for it.
+4. **`oauthOnly` on a preset** (ElevenLabs): the catalog offers the sign-in only, a key is refused before anything is
+   stored (`connector.oauth_only`), and where no sign-in can start the person is told so instead of being shown a key's
+   form. A connection made with a key before this keeps its row, name and grants: Reconnect signs in.
+
+The document has to be live on DougBot's site before a local server that names it can sign in.

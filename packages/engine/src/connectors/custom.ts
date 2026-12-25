@@ -956,9 +956,9 @@ export async function connectCustomServer(
   };
   if (apiKey && apiKey.length < 8) throw new ValidationError("The key looks too short", "connector.key_too_short");
   // The vendor's terms forbid asking for a token: on the Cloud it signs in only (ADR 0107). A service whose sign-in
-  // ends on the person's computer (`pasteBack`) takes no key anywhere.
+  // ends on the person's computer (`pasteBack`), or whose server refuses every key (`oauthOnly`), takes none anywhere.
   const preset = presetForServer(serverUrl);
-  if (apiKey && preset?.pasteBack) throw signInOnly();
+  if (apiKey && (preset?.pasteBack || preset?.oauthOnly)) throw signInOnly();
   if ((apiKey || headers) && preset?.cloudOAuthOnly && isAgentesCloud(deps.publicUrl)) {
     throw signInOnly();
   }
@@ -974,7 +974,7 @@ export async function connectCustomServer(
       "connector.headers_with_sign_in",
     );
   }
-  return beginMcpOAuth(deps, actorId, orgId, {
+  const started = await beginMcpOAuth(deps, actorId, orgId, {
     connector: "custom",
     serverUrl,
     label,
@@ -985,6 +985,16 @@ export async function connectCustomServer(
     connectionId: input.connectionId,
     personal,
   });
+  // `needs_key` opens the key's form, which this server would refuse whatever is typed.
+  if (started.status === "needs_key" && preset?.oauthOnly) {
+    throw started.reason === "not_approved"
+      ? new ValidationError(
+          `${preset.label} doesn't take sign-ins from this server's address`,
+          "connector.not_approved",
+        )
+      : new ValidationError(`Couldn't read how ${preset.label} signs in`, "connector.mcp_unreachable");
+  }
+  return started;
 }
 
 /**
