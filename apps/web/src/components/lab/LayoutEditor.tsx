@@ -23,9 +23,7 @@ export function LayoutNotice({ close }: { close: () => void }) {
     >
       <DialogBody>{t("shell.customMode.notice")}</DialogBody>
       <DialogFooter>
-        <Button variant="ghost" onClick={close}>
-          {t("common.cancel")}
-        </Button>
+        <Button onClick={close}>{t("common.cancel")}</Button>
         <Button
           variant="primary"
           onClick={() => {
