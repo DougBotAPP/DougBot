@@ -2522,6 +2522,17 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       sidebarView: async () =>
         structuredClone(state.sidebarView ?? { agentSort: "recent", showAllAgents: false, pins: null }),
+      patchSidebarLayout: async (orgId, layout) => {
+        log("orgs.patchSidebarLayout", orgId, layout);
+        state.sidebarView = {
+          agentSort: "recent",
+          showAllAgents: false,
+          pins: null,
+          ...state.sidebarView,
+          ...structuredClone(layout),
+        };
+        return structuredClone(state.sidebarView);
+      },
       setSidebarView: async (orgId, view) => {
         log("orgs.setSidebarView", orgId, view);
         state.sidebarView = structuredClone(view);
