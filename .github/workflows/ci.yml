@@ -289,13 +289,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The backend suite (PGlite, servers) on eight runners at once (five until 2026-12-03, when the shards began to
-  # hit their 25 minutes as the suite grew: eight put each one's share back near the 9 to 17 minutes of before). One file after another, a third of it took
+  # The backend suite (PGlite, servers) on twenty runners at once (eight until 2026-12-25, when a shard took 12 to 18
+  # minutes, five until 2026-12-03). GitHub's Team plan runs 60 jobs at a time, so a whole pull request still fits. One file after another, a third of it took
   # 13 to 20 minutes on a runner whose other cores sat idle (2026-11-10), so each runner now spreads its files
   # over its cores and Bun does the split. In three, a shard took 9 to 17 minutes on GitHub's 4 vCPU runners
-  # (2026-11-11), so the split went to five, then to eight. The paths select the same test files as before.
+  # (2026-11-11), so the split went to five, to eight, then to twenty. The paths select the same test files as before.
   test-backend:
-    name: Test (backend ${{ matrix.shard }}/8)
+    name: Test (backend ${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
     if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.backend == 'true'
     runs-on: &pr-large ${{ github.event.repository.private && !contains(github.event.pull_request.labels.*.name, 'ci:github-hosted') && vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
@@ -303,7 +303,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     env:
       # Whole folders, so a suite in a new subfolder runs too (scripts/check-ci-tests.test.ts).
       PATHS: >-
@@ -317,11 +317,11 @@ jobs:
       - *cache-bun
       - *install
       # Test files run on every core, each in a process and with modules of its own (--parallel), and Bun splits
-      # them in eight by count. Splitting by each file's measured time was tried (2026-11-10): the shards then
+      # them by count. Splitting by each file's measured time was tried (2026-11-10): the shards then
       # opened with their heaviest files all at once and ran 40 to 60% longer.
       - name: Test
         timeout-minutes: 45
-        run: bun test --parallel --shard=${{ matrix.shard }}/8 $PATHS 2>&1 | tee test.log
+        run: bun test --parallel --shard=${{ matrix.shard }}/${{ strategy.job-total }} $PATHS 2>&1 | tee test.log
       - &keep-test-errors
         name: Keep errors
         if: always()
