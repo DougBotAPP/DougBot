@@ -51,6 +51,7 @@ import { ClientFaces } from "@/components/sidebar-helpers";
 import { usePortalOn, useProjectManagementOff } from "@/components/sidebar-setup-hooks";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { useAncestorFlag } from "@/lib/dom-flag";
 import { useScrollEdges } from "@/lib/scroll-edges";
 import "./issues.css";
 import "./portal.css";
@@ -170,6 +171,7 @@ function PortalHere() {
   const tabsRow = useRef<HTMLDivElement>(null);
   const tabsTrack = useRef<HTMLElement | null>(null);
   const tabsShown = Boolean(client && board.data);
+  useAncestorFlag(tabsRow, ".shell", "data-portal-tabs", tabsShown);
   useLayoutEffect(() => {
     tabsTrack.current = tabsShown ? (tabsRow.current?.querySelector<HTMLElement>(".ac-seg") ?? null) : null;
   }, [tabsShown]);

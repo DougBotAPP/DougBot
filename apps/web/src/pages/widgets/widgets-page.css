@@ -1,4 +1,4 @@
-.shell__main:has(> .widgets-page) {
+.shell__main[data-widgets-page] {
   display: flex;
   flex-direction: column;
   min-height: 0;

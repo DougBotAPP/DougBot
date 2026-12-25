@@ -76,11 +76,13 @@ export function SkeletonGroup({
   label,
   delayMs = SKELETON_DELAY_MS,
   className,
+  "data-rail-side": dataRailSide,
   children,
 }: {
   label: string;
   delayMs?: number;
   className?: string;
+  "data-rail-side"?: string;
   children: ReactNode;
 }) {
   const [takesOver] = useState(skeletonOnScreen);
@@ -100,6 +102,7 @@ export function SkeletonGroup({
       aria-label={label}
       className={cx("ac-skeleton-group", className)}
       data-visible={visible || undefined}
+      data-rail-side={dataRailSide}
     >
       {children}
     </div>

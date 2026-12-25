@@ -127,6 +127,7 @@ import { requestAgentPanel } from "@/lib/agent-panel-ask";
 import { requestChannelDetails } from "@/lib/channel-details";
 import type { MenuEntry } from "@/lib/context-menu";
 import { thisMac, useWarmDesktopDmRoutes } from "@/lib/desktop";
+import { useAncestorAttr } from "@/lib/dom-flag";
 import { entityMenu } from "@/lib/entity-menu";
 import { markOpen } from "@/lib/perf";
 import { useKeepWithNext, useScrollEdges } from "@/lib/scroll-edges";
@@ -562,6 +563,7 @@ export function Sidebar() {
   // closes first), a press outside it and focus leaving it (Tab past its end would
   // land on the page under it).
   const sideRef = useRef<HTMLElement>(null);
+  useAncestorAttr(sideRef, ".shell", "data-sidebar-float", float ? "true" : null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new page or width closes it
   useEffect(() => closeTabletSidebar(), [pathname, tablet]);
   useEffect(() => {

@@ -1,10 +1,23 @@
 import { Button, Icon } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAncestorAttr } from "@/lib/dom-flag";
 import { storage } from "@/lib/storage";
 import { useOrg } from "./org-context";
 import "./dm-guide.css";
+
+function DmGuideFrame({ step, label, children }: { step: string; label: string; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useAncestorAttr(ref, ".channel__col", "data-dm-guide", step);
+  useAncestorAttr(ref, ".shell__main--chat", "data-dm-guide", step);
+  useAncestorAttr(ref, ".shell", "data-dm-guide", step);
+  return (
+    <section ref={ref} className="dm-guide" aria-label={label} data-step={step}>
+      {children}
+    </section>
+  );
+}
 
 const steps = [
   { key: "ask", icon: "message" },
@@ -45,7 +58,7 @@ export function useDmGuide(enabled: boolean) {
       />
     ),
     steps: step && (
-      <section className="dm-guide" aria-label={t("dmGuide.title")} data-step={step.key}>
+      <DmGuideFrame step={step.key} label={t("dmGuide.title")}>
         <div className="dm-guide__copy" aria-live="polite" aria-atomic="true">
           <strong className="ac-iconline">
             <Icon name={step.icon} size={16} />
@@ -98,7 +111,7 @@ export function useDmGuide(enabled: boolean) {
             />
           )}
         </div>
-      </section>
+      </DmGuideFrame>
     ),
   };
 }

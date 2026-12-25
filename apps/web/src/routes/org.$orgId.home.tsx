@@ -22,9 +22,10 @@ export const Route = createFileRoute("/org/$orgId/home")({
   component: function Home() {
     // The lab's "Esperando por você" (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26); Modo Dev keeps Início.
     const { org } = useOrg();
-    const Page = labShape(org) ? LazyLabHome : LazyHomePage;
+    const lab = labShape(org);
+    const Page = lab ? LazyLabHome : LazyHomePage;
     return (
-      <Main>
+      <Main ownScrollPad={lab}>
         <Suspense fallback={null}>
           <Page />
         </Suspense>

@@ -593,7 +593,7 @@ html[data-desktop] .ac-menu__reaction--more > .ac-icon:last-child {
   .shell[data-arrives] .lab-rail__group > * {
     animation: ac-after-skeleton var(--dur-base) var(--out) both;
   }
-  html:has(.shell[data-arrives]) .titlebar__nav {
+  html[data-shell-arrives] .titlebar__nav {
     --nav-arrives: ac-after-skeleton var(--dur-base) var(--out) both;
   }
   .titlebar__nav > * {

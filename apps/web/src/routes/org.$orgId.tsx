@@ -5,7 +5,7 @@ import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
 import { conversationReady, KeptChannels } from "@/chat/channel-keep-alive";
 import { usePageTextSize } from "@/chat/page-text-size";
@@ -31,6 +31,7 @@ import { DeferredHeaderSearchProvider } from "@/hooks/DeferredHeaderSearchProvid
 import { useServerLocale } from "@/i18n";
 import { useAfterBoot } from "@/lib/after-boot";
 import { inDesktopApp } from "@/lib/desktop-env";
+import { isTextFocusTarget, useDomFlag } from "@/lib/dom-flag";
 import { inExtension } from "@/lib/extension-env";
 import { allReady, readyLazy } from "@/lib/ready-lazy";
 import { notePlace } from "@/lib/return-to";
@@ -98,11 +99,13 @@ function WorkspaceColumns({
   orgId,
   lab,
   focused,
+  shellRef,
   children,
 }: {
   orgId: string;
   lab: boolean;
   focused: boolean;
+  shellRef: RefObject<HTMLDivElement | null>;
   children: ReactNode;
 }) {
   const editor = useLayoutEditor(orgId);
@@ -111,6 +114,19 @@ function WorkspaceColumns({
   const { layout, editing } = editor;
   const chatRight = wide && layout.chatSide === "right";
   const railLeft = layout.railSide === "left";
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    if (wide && railLeft) shell.setAttribute("data-rail-side", "left");
+    else shell.removeAttribute("data-rail-side");
+    return () => shell.removeAttribute("data-rail-side");
+  }, [shellRef, wide, railLeft]);
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    shell.toggleAttribute("data-layout-editing", wide && editing);
+    return () => shell.removeAttribute("data-layout-editing");
+  }, [shellRef, wide, editing]);
   const side =
     !focused &&
     (lab ? (
@@ -369,6 +385,16 @@ function OrgLayout() {
   }, [accent, palette, resolved, simpleMode]);
   // Taking the skeleton's place (ShellGhost): what fills the panels fades up over its shapes, the conversations first.
   const [arrives] = useState(ghostOnScreen);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const shellActive = !gone && Boolean(membership) && membership?.standing?.state !== "suspended";
+  useDomFlag("html", "data-shell", shellActive);
+  useDomFlag("html", "data-shell-arrives", shellActive && !simpleMode && arrives);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-check focus containment on route changes
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    if (!shell.contains(document.activeElement)) shell.removeAttribute("data-text-focus");
+  }, [path]);
   // The banners and the overlays come at the first quiet moment after the first screen (`afterBoot`).
   const deferredReady = useAfterBoot();
   // Outside the shell the app's window has no title bar: the page's top drags it.
@@ -426,15 +452,29 @@ function OrgLayout() {
                     {/* One new agent's dialog for every way in (ADR 0164): the sidebar, the pages and the menus. */}
                     <NewAgentProvider>
                       <div
+                        ref={shellRef}
                         className="shell"
                         data-shape={lab ? "lab" : undefined}
                         data-arrives={(!simpleMode && arrives) || undefined}
+                        onFocusCapture={(e) => {
+                          e.currentTarget.toggleAttribute(
+                            "data-text-focus",
+                            isTextFocusTarget(e.target instanceof Element ? e.target : null),
+                          );
+                        }}
+                        onBlurCapture={(e) => {
+                          const next =
+                            e.relatedTarget instanceof Element && e.currentTarget.contains(e.relatedTarget)
+                              ? e.relatedTarget
+                              : null;
+                          e.currentTarget.toggleAttribute("data-text-focus", isTextFocusTarget(next));
+                        }}
                       >
                         <RefetchBar />
                         <PaletteHost />
                         <LeaveChannelHost />
                         {lab && <RailSetupHost />}
-                        <WorkspaceColumns orgId={membership.id} lab={lab} focused={focused}>
+                        <WorkspaceColumns orgId={membership.id} lab={lab} focused={focused} shellRef={shellRef}>
                           {membership.deletion && (
                             <Suspense fallback={null}>
                               <LazyDeletingBanner />

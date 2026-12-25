@@ -232,7 +232,7 @@
    as wide as the conversation docks (`LIVE_TALK_DOCKED`): narrower, it is the task's panel over the page, and the page
    keeps the whole width. */
 @media (min-width: 1100px) {
-  .shell__work:has(> .shell__pages .lf-page[data-talk]) {
+  .shell .shell__work.shell__work[data-lf-talk] {
     padding-right: calc(var(--lf-talk-w) + var(--space-4));
   }
 }

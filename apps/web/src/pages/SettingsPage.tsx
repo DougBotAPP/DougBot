@@ -144,6 +144,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useTextLimit } from "@/hooks/useTextLimit";
+import { usePageSplitRef } from "@/lib/dom-flag";
 import { useOpenParam } from "@/lib/open-param";
 import { lastNonSettings } from "@/lib/settings-return";
 import { useToast } from "@/lib/toast";
@@ -394,8 +395,10 @@ function Settings({
     sections
   );
 
+  const pageSplitRef = usePageSplitRef();
+
   return (
-    <div className="settings page-split">
+    <div ref={pageSplitRef} className="settings page-split">
       <nav className="settings__nav" data-scroll-restoration-id="settings-nav" aria-label={t("settings.nav")}>
         <div className="settings__head">
           {/* Back to where the person was before the settings, or the workspace home when opened directly. */}

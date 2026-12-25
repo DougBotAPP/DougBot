@@ -4,13 +4,13 @@
  * `data-fit` on the page, from its own width.
  */
 @media (min-width: 761px) {
-  [data-theme] .shell__pages:has(> .devpage) {
+  [data-theme] .shell__pages[data-dev-page] {
     border-color: transparent;
     background: none;
     box-shadow: none;
     overflow: visible;
   }
-  [data-theme] .shell__pages:has(> .devpage)::before {
+  [data-theme] .shell__pages[data-dev-page]::before {
     content: none;
   }
   [data-theme] .devpage > .dev-work {
@@ -23,7 +23,7 @@
     box-shadow: var(--vd-shadow);
   }
 }
-.shell__pages:has(> .devpage > .dev-pull) {
+.shell__pages[data-dev-pull] {
   container: dev-page / inline-size;
 }
 /* Its panels end where the list beside them ends: the room a page leaves under itself isn't for these. */
@@ -204,11 +204,11 @@ html:not([data-pointer]) .dev-head__team:focus-visible {
   }
 }
 @container dev-page (width < 680px) {
-  .shell__main.devpage:has(> .dev-pull) {
+  .shell__main.devpage[data-dev-pull] {
     flex-direction: column;
     overflow-y: auto;
   }
-  .devpage:has(> .dev-pull) > :is(.dev-work, .dev-pull) {
+  .devpage[data-dev-pull] > :is(.dev-work, .dev-pull) {
     flex: none;
     width: auto;
     height: 100%;
@@ -1084,11 +1084,11 @@ button.dev-line__n:hover {
     padding-left: var(--space-3);
   }
   /* The tab bar's room goes inside what scrolls, never under the whole page: the panes glide under its glass. */
-  [data-theme] .shell:has(.vd-tabbar) .shell__pages > .shell__main.devpage {
+  [data-theme] .shell[data-vd-tabbar] .shell__pages > .shell__main.devpage {
     padding-bottom: 0;
   }
   [data-theme]
-    .shell:has(.vd-tabbar)
+    .shell[data-vd-tabbar]
     .devpage
     :is(.dev-talk, .dev-diff, .dev-result, .dev-term, .dev-pull--inline > .dev-pull__foot, .dev-pull__body:last-child) {
     padding-bottom: var(--vd-tabbar-room);
@@ -1136,12 +1136,12 @@ button.dev-line__n:hover {
 /* A notice stands over the work it speaks of, never on the panel whose button it answers: past the panel and the pages'
    rail, above the page's foot. On a phone's PR pane, whose button is at the foot, it comes from the top. */
 @media (min-width: 761px) {
-  [data-theme] body:has(.devpage:is([data-fit="wide"], [data-fit="mid"]) > .dev-pull) .ac-toasts {
+  [data-theme] body[data-dev-pull="docked"] .ac-toasts {
     right: calc(var(--control-h-sm) + 6 * var(--space-3) + 300px);
     bottom: 64px;
   }
 }
-[data-theme] body:has(.devpage .dev-pull--inline) .ac-toasts {
+[data-theme] body[data-dev-pull="inline"] .ac-toasts {
   top: calc(env(safe-area-inset-top, 0px) + 72px);
   bottom: auto;
 }

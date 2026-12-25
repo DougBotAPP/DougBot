@@ -1860,12 +1860,12 @@ button.vd-fold {
    own glass steps back, the conversation's glass is drawn once behind its header and messages (a grid item of its own,
    so it costs no extra DOM), and the pane takes the full height beside it. */
 @media (min-width: 761px) {
-  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) {
+  [data-theme] .shell__main--chat[data-right-pane="dm"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr);
   }
-  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float))::before {
+  [data-theme] .shell__main--chat[data-right-pane="dm"]::before {
     content: "";
     grid-column: 1;
     grid-row: 1 / -1;
@@ -1877,20 +1877,14 @@ button.vd-fold {
       var(--vd-rim) border-box;
     box-shadow: var(--vd-shadow);
   }
-  [data-theme]
-    .shell__main--chat
-    > :is(
-      .channel__body:has(> .dm-side:not(.dm-side--float)),
-      .channel__body:has(> .dm-side:not(.dm-side--float)) ~ :where([class]),
-      :has(~ .channel__body > .dm-side:not(.dm-side--float))
-    ) {
+  [data-theme] .shell__main--chat[data-right-pane="dm"] > :where([class]) {
     grid-column: 1;
     position: relative;
   }
-  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) > .channel__header {
+  [data-theme] .shell__main--chat[data-right-pane="dm"] > .channel__header {
     grid-row: 1;
   }
-  [data-theme] .shell__main--chat > .channel__body:has(> .dm-side:not(.dm-side--float)) {
+  [data-theme] .shell__main--chat[data-right-pane="dm"] > .channel__body {
     display: contents;
   }
   [data-theme] .shell__main--chat > .channel__body > .channel__col {
@@ -1920,12 +1914,12 @@ button.vd-fold {
     box-shadow: var(--vd-shadow);
     overflow: hidden;
   }
-  [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked) {
+  [data-theme] .shell__main--chat[data-right-pane="thread"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr);
   }
-  [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked)::before {
+  [data-theme] .shell__main--chat[data-right-pane="thread"]::before {
     content: "";
     grid-column: 1;
     grid-row: 1 / -1;
@@ -1937,20 +1931,14 @@ button.vd-fold {
       var(--vd-rim) border-box;
     box-shadow: var(--vd-shadow);
   }
-  [data-theme]
-    .shell__main--chat
-    > :is(
-      .channel__body:has(> .thread-panel--docked),
-      .channel__body:has(> .thread-panel--docked) ~ :where([class]),
-      :has(~ .channel__body > .thread-panel--docked)
-    ) {
+  [data-theme] .shell__main--chat[data-right-pane="thread"] > :where([class]) {
     grid-column: 1;
     position: relative;
   }
-  [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked) > .channel__header {
+  [data-theme] .shell__main--chat[data-right-pane="thread"] > .channel__header {
     grid-row: 1;
   }
-  [data-theme] .shell__main--chat > .channel__body:has(> .thread-panel--docked) {
+  [data-theme] .shell__main--chat[data-right-pane="thread"] > .channel__body {
     display: contents;
   }
   [data-theme] .shell__main--chat > .channel__body > .channel__col {
@@ -2408,12 +2396,10 @@ html[data-theme] .ac-composer .ac-btn {
    is in it, the glass pill), the rest of the header's buttons in the pill's "···". Small controls keep their drawing
    and get a 44 px hit area around it (WCAG 2.5.5). */
 @media (max-width: 760px) {
-  [data-theme] .shell:is(:has(.channel__header:not([data-kept-away] *)), :has(.wa[data-open="chat"])) .vd-tabbar {
+  [data-theme] .shell:is([data-channel-header], [data-wa-chat]) .vd-tabbar {
     display: none;
   }
-  [data-theme]
-    .shell.shell:is(:has(.channel__header:not([data-kept-away] *)), :has(.wa[data-open="chat"]))
-    :is(.shell__work, .shell__pages) {
+  [data-theme] .shell.shell:is([data-channel-header], [data-wa-chat]) :is(.shell__work, .shell__pages) {
     padding-bottom: 0;
   }
   /* Who is in a group, under its name, as the phone mock's ("Rosa, Sony, Doug e você"). Only where the two faces
@@ -2555,31 +2541,29 @@ html[data-theme] .ac-composer .ac-btn {
 /* The pages leave the tab bar's room inside their scroll container so content glides under the Liquid Glass capsule
    and the last row scrolls completely above it. */
 @media (max-width: 760px) {
-  [data-theme] .shell:has(.vd-tabbar) {
+  [data-theme] .shell[data-vd-tabbar] {
     --vd-tabbar-room: calc(88px + env(safe-area-inset-bottom, 0px));
   }
   /* A live file's page is no conversation, though laid out as one: the bar stays, so the page ends above it (its
      versions' "Salvar versão" sat behind the bar). */
-  [data-theme] .shell:has(.vd-tabbar) .shell__main:is(:not(.shell__main--chat), .lf-main) {
+  [data-theme] .shell[data-vd-tabbar] .shell__main:is(:not(.shell__main--chat), .lf-main) {
     padding-bottom: var(--vd-tabbar-room);
   }
-  [data-theme] .shell:has(.vd-tabbar) :is(.cal, .wa__list, .wiki__body, .lab-home, .lab-page) {
+  [data-theme] .shell[data-vd-tabbar] :is(.cal, .wa__list, .wiki__body, .lab-home, .lab-page) {
     padding-bottom: var(--vd-tabbar-room);
   }
   /* A page that scrolls in a box of its own leaves the room there alone. Left on the work area too, the box ended over
      the bar and its last 88 px were a dead black band the page was cut by. */
-  [data-theme]
-    .shell:has(.vd-tabbar)
-    .shell__main:has(> * :is(.wiki__body, .lab-home, .lab-page), > :is(.lab-home, .lab-page)) {
+  [data-theme] .shell[data-vd-tabbar] .shell__main[data-own-scroll-pad] {
     padding-bottom: 0;
   }
   .lab-home__wrap > .vd-roster {
     margin-top: 0;
   }
-  [data-theme] .shell:has(.vd-tabbar) .agp-savebar {
+  [data-theme] .shell[data-vd-tabbar] .agp-savebar {
     bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
-  [data-theme] .shell:is(:has(.channel__header:not([data-kept-away] *)), :has(.wa[data-open="chat"])) .shell__main {
+  [data-theme] .shell.shell:is([data-channel-header], [data-wa-chat]) .shell__main {
     padding-bottom: 0;
   }
 }
@@ -2853,18 +2837,7 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 }
 /* Hide the floating tab bar when a chat screen is open OR a text composer/input is focused (on-screen keyboard). */
 @media (max-width: 760px) {
-  [data-theme]
-    .shell:is(
-      :has(.ac-composer :focus),
-      :has(textarea:focus),
-      :has(
-        input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not(
-            [type="submit"]
-          ):focus
-      ),
-      :has([contenteditable="true"]:focus)
-    )
-    .vd-tabbar.ac-tabbar {
+  [data-theme] .shell[data-text-focus] .vd-tabbar.ac-tabbar {
     opacity: 0;
     pointer-events: none;
     transform: translate3d(0, calc(100% + 24px), 0);
@@ -4803,7 +4776,7 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 }
 @media (min-width: 761px) {
   [data-theme] .dm-side:not(.dm-side--float),
-  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float))::before {
+  [data-theme] .shell__main--chat[data-right-pane="dm"]::before {
     border: 1px solid;
     border-color: var(--vd-edge);
     background: var(--vd-grain), var(--vd-pane-sheen), var(--vd-pane);
@@ -4817,7 +4790,7 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 }
 @media (min-width: 1280px) {
   [data-theme] .thread-panel--docked,
-  [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked)::before {
+  [data-theme] .shell__main--chat[data-right-pane="thread"]::before {
     border: 1px solid;
     border-color: var(--vd-edge);
     background: var(--vd-grain), var(--vd-pane-sheen), var(--vd-pane);
@@ -4887,27 +4860,22 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 }
 /* With the pane docked the page steps back (its glass is the conversation's panel). */
 @media (min-width: 761px) {
-  [data-theme]
-    .shell__pages:has(.shell__main--chat:not([data-kept-away]) > .channel__body > .dm-side:not(.dm-side--float)) {
+  [data-theme] .shell__pages[data-right-pane="dm"] {
     border-color: transparent;
     background: none;
     box-shadow: none;
   }
-  [data-theme]
-    .shell__pages:has(
-      .shell__main--chat:not([data-kept-away]) > .channel__body > .dm-side:not(.dm-side--float)
-    )::before {
+  [data-theme] .shell__pages[data-right-pane="dm"]::before {
     content: none;
   }
 }
 @media (min-width: 1280px) {
-  [data-theme] .shell__pages:has(.shell__main--chat:not([data-kept-away]) > .channel__body > .thread-panel--docked) {
+  [data-theme] .shell__pages[data-right-pane="thread"] {
     border-color: transparent;
     background: none;
     box-shadow: none;
   }
-  [data-theme]
-    .shell__pages:has(.shell__main--chat:not([data-kept-away]) > .channel__body > .thread-panel--docked)::before {
+  [data-theme] .shell__pages[data-right-pane="thread"]::before {
     content: none;
   }
 }
@@ -6180,14 +6148,14 @@ html[data-theme] .ac-menu .ac-mo__item,
   max-width: min(400px, calc(100% - 32px));
 }
 /* Over what floats at the foot: a list's selection bar, whose buttons it covered, and the phone's tab bar. */
-[data-theme] body:has(.drive-selbar) .ac-toasts {
+[data-theme] body[data-drive-selbar] .ac-toasts {
   bottom: 84px;
 }
 @media (max-width: 760px) {
-  [data-theme] body:has(.vd-tabbar) .ac-toasts {
+  [data-theme] body[data-vd-tabbar] .ac-toasts {
     bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   }
-  [data-theme] body:has(.vd-tabbar):has(.drive-selbar) .ac-toasts {
+  [data-theme] body[data-vd-tabbar][data-drive-selbar] .ac-toasts {
     bottom: calc(160px + env(safe-area-inset-bottom, 0px));
   }
 }

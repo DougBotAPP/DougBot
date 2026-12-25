@@ -475,7 +475,7 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     expect(vidroCss).toContain("prefers-reduced-transparency: reduce");
     expect(vidroCss).toContain("prefers-reduced-motion: reduce");
     expect(vidroCss).toContain("env(safe-area-inset-bottom");
-    expect(vidroCss).toContain(":has(.ac-composer :focus)");
+    expect(vidroCss).toContain(".shell[data-text-focus] .vd-tabbar.ac-tabbar");
 
     // Zero JS scroll listeners for the tab bar.
     expect(placesTsx).not.toMatch(/addEventListener\(\s*["']scroll["']/);

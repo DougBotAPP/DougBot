@@ -1,4 +1,12 @@
-import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { cx } from "../cx";
 import { prefersReducedMotion } from "../sky/engine";
 
@@ -176,11 +184,37 @@ export function MobilePlaceIcon({
  * bottom safe area, specular top rim, sliding brand-lime active pill, SF-like icon and label
  * proportions, haptic-like press scale, and graceful fallbacks. Zero JS scroll listeners.
  */
+/** Ref-counted `data-vd-tabbar` markers on `body` and `.shell` so vidro.css never needs `:has(.vd-tabbar)`. */
+const tabBarCounts = new WeakMap<Element, number>();
+function markTabBar(el: Element | null, delta: 1 | -1) {
+  if (!el) return;
+  const next = (tabBarCounts.get(el) ?? 0) + delta;
+  if (next <= 0) {
+    tabBarCounts.delete(el);
+    el.removeAttribute("data-vd-tabbar");
+  } else {
+    tabBarCounts.set(el, next);
+    if (next === 1 && delta === 1) el.setAttribute("data-vd-tabbar", "");
+  }
+}
+
 export function MobileTabBar({ items, label, hidden = false, className, renderLink }: MobileTabBarProps) {
+  const navRef = useRef<HTMLElement>(null);
   const activeIndex = items.findIndex((item) => item.active);
   const prevActiveRef = useRef(activeIndex);
   const glideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [gliding, setGliding] = useState(false);
+
+  useLayoutEffect(() => {
+    const body = typeof document !== "undefined" ? document.body : null;
+    const shell = navRef.current?.closest(".shell") ?? null;
+    markTabBar(body, 1);
+    markTabBar(shell, 1);
+    return () => {
+      markTabBar(body, -1);
+      markTabBar(shell, -1);
+    };
+  }, []);
 
   useEffect(() => {
     const prev = prevActiveRef.current;
@@ -209,6 +243,7 @@ export function MobileTabBar({ items, label, hidden = false, className, renderLi
 
   return (
     <nav
+      ref={navRef}
       className={cx("vd-tabbar", "ac-tabbar", className)}
       aria-label={label}
       data-hidden={hidden ? "true" : undefined}
