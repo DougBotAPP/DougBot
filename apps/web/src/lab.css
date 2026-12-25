@@ -2152,7 +2152,7 @@ html:not([data-pointer]) .lab-usage__open:focus-visible {
 .channel__header.lab-head,
 html[data-shape="lab"] .channel__header.lab-head {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 66px;
@@ -2236,7 +2236,7 @@ html[data-shape="lab"] .channel__header.lab-head {
    scrolls sideways by drag, wheel, arrows or the sessions menu, while "+" and "⌄" stay. */
 .lab-sessions {
   flex: 1 1 0%;
-  min-width: 0;
+  min-width: 128px;
   container: lab-sessions / inline-size;
   display: flex;
   align-items: center;
@@ -2439,9 +2439,26 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   color: var(--ink);
   font-weight: 600;
 }
+/* Leave the session strip a whole row when the name and the tools need the first one. */
+@container lab-head (max-width: 520px) {
+  .lab-head__brain.mpl-trigger {
+    min-width: var(--control-h-sm);
+    width: var(--control-h-sm);
+    justify-content: center;
+    padding: 0;
+  }
+  .lab-head__brain > :is(.mpl-trigger__text, .mpl-trigger__effort, .mpl-trigger__chevron) {
+    display: none;
+  }
+}
+@container lab-head (max-width: 420px) {
+  .lab-sessions {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
 .lab-head__end {
   flex: none;
-  min-width: 0;
   margin-left: auto;
   display: flex;
   align-items: center;
@@ -2454,7 +2471,8 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   .lab-head .lab-head__brain {
     display: none;
   }
-  html[data-shape="lab"] .channel__header.lab-head {
+  html[data-shape="lab"] .shell .channel__header.lab-head {
+    flex-wrap: wrap;
     padding: calc(env(safe-area-inset-top, 0px) + 8px) 8px 8px;
   }
   /* The name gives way by wrapping inside its pill, which keeps its place after the way back: never cut or dropped. */
@@ -2464,9 +2482,9 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
     min-width: 0;
     padding: 0;
   }
-  /* With no session beside it, the name has the header but the way back and the pane's button. */
+  /* Leave room for Back, side conversations, the guide and the pane toggle. */
   html .shell[data-shape="lab"] .channel__header.lab-head:not(:has(.lab-sessions__title)) .dm-who {
-    max-width: calc(100% - 104px);
+    max-width: calc(100% - 176px);
   }
   [data-shape="lab"] .lab-head .lab-head__pill > .ac-avatar {
     margin-inline-end: 0;
@@ -2739,27 +2757,33 @@ html[data-shape="lab"] .dm-side__scroll:not([data-scrolling]) {
   --scroll-thumb: transparent;
 }
 
-/* An agent's reply in the lab: its bar is the same three flat icons as mine (Reagir, Responder, "…"), on its bubble's
-   first line (past the bubble's 7px top), just past the widest its bubble goes (`--bubble-w`, looks.css), so it sits in
-   the row instead of over the message above, and in one column on every reply. */
+/* Keep the three actions in the row, outside the bubble. Its limit changes with the theme and window,
+   and even a wide window can have a narrow conversation beside a docked panel. */
 @media not ((hover: none) or (pointer: coarse)) {
-  /* The bar measures from the reply's own column, as the words do, not from the row with its face. */
-  html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body {
+  html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body:has(> .ac-msg__actions) {
+    --reply-button: 28px;
+    --reply-width: min(var(--bubble-w), 100% - 3 * var(--reply-button) - var(--space-2));
     position: relative;
+  }
+  html[data-shape="lab"]
+    .ac-msg[data-look="bubbles"]:not(.ac-msg--own)
+    > .ac-msg__body:has(> .ac-msg__actions)
+    > .ac-msg__text {
+    max-width: var(--reply-width);
   }
   html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > .ac-msg__actions {
     top: calc(var(--dg-s3, 12px) + var(--msg-line) / 2 - var(--cap-mid, 0px) - 14px);
     right: auto;
-    left: calc(min(76%, 680px) + 8px);
+    left: calc(var(--reply-width) + var(--space-2));
     padding: 0;
     background: transparent;
     box-shadow: none;
     transform: none;
   }
   html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > .ac-msg__actions .ac-btn--sm {
-    min-width: 28px;
-    width: 28px;
-    height: 28px;
+    min-width: var(--reply-button);
+    width: var(--reply-button);
+    height: var(--reply-button);
     border-radius: 14px;
     color: var(--faint);
   }

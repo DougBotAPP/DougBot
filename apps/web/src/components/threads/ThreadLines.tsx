@@ -469,7 +469,8 @@ export function ChannelThreadsButton({
   control,
 }: {
   channelId: string;
-  channelName: string;
+  /** Groups have a public name. A DM never shows its internal channel name. */
+  channelName?: string;
   /**
    * Opened from the conversation's "···" (docs/adr/doug-0055-redesign-vidro.md): no icon of its own, the list opens
    * under an invisible anchor at the header's end.
@@ -483,6 +484,8 @@ export function ChannelThreadsButton({
   const [own, setOwn] = useState(false);
   const open = control?.open ?? own;
   const setOpen = control?.onOpenChange ?? setOwn;
+  const dm = channelName === undefined;
+  const title = t(dm ? "threads.popover.direct" : "threads.popover.title");
   const list = useChannelThreads(org.id, channelId, "all");
   const archived = useChannelThreads(org.id, channelId, "archived", open);
   const threads = list.data?.threads ?? [];
@@ -501,16 +504,16 @@ export function ChannelThreadsButton({
       side="bottom"
       align="end"
       className="thread-pop"
-      label={t("threads.popover.label", { channel: channelName })}
+      label={dm ? title : t("threads.popover.label", { channel: channelName })}
       trigger={
         control ? (
           <span className="vd-pop-anchor" aria-hidden="true" />
         ) : (
           <button
             type="button"
-            className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__threads"
-            aria-label={t("threads.popover.button", { count: threads.length })}
-            title={t("threads.popover.title")}
+            className={`ac-btn ac-btn--ghost ac-btn--icon channel__icon ${dm ? "dm-threads" : "channel__threads"}`}
+            aria-label={dm ? title : t("threads.popover.button", { count: threads.length })}
+            title={title}
           >
             <Icon name="thread" />
             {threads.length > 0 && <CountBadge className="channel__icon-count">{count}</CountBadge>}
@@ -519,14 +522,22 @@ export function ChannelThreadsButton({
       }
     >
       <div className="thread-pop__head">
-        <b>{t("threads.popover.in", { channel: channelName })}</b>
+        <b>{dm ? title : t("threads.popover.in", { channel: channelName })}</b>
         <small>
           {archivedCount > 0
             ? t("threads.popover.countArchived", { count: threads.length, archived: archivedCount })
             : threads.length}
         </small>
       </div>
-      {threads.length === 0 && <p className="thread-pop__empty">{t("threads.popover.empty")}</p>}
+      {list.isPending ? (
+        <p className="thread-pop__empty">{t("common.loading")}</p>
+      ) : list.isError ? (
+        <Button size="sm" onClick={() => void list.refetch()}>
+          {t("common.retry")}
+        </Button>
+      ) : threads.length === 0 ? (
+        <p className="thread-pop__empty">{t(dm ? "threads.popover.directEmpty" : "threads.popover.empty")}</p>
+      ) : null}
       <div className="thread-pop__list">
         {threads.map((thread) => (
           <button key={thread.id} type="button" className="thread-pop__row ac-mediarow" onClick={() => go(thread.id)}>

@@ -393,8 +393,7 @@ html[data-simple-mode]
   border-top-right-radius: 4px;
 }
 @media (min-width: 601px) {
-  html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text,
-  html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text + .ac-eventpill {
+  html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] > .ac-msg__body {
     --bubble-w: var(--simple-bubble-width);
   }
   html[data-simple-mode] .channel__messages .ac-msg--own[data-look="bubbles"] > .ac-msg__body {

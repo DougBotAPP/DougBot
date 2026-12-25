@@ -2446,12 +2446,12 @@ html[data-theme] .ac-composer .ac-btn {
     flex-wrap: nowrap;
     margin: 0;
   }
-  /* Only the pill on the row, as the mock: the agent's pane opens from the working line's "ver", the queue from the
+  /* The pill and the DM’s threads and guide stay on the row: the agent's pane opens from the working line's "ver", the queue from the
      page; `.search-sheet` renders inside `.channel__acts` as a modal overlay so it stays visible when opened. */
   [data-theme]
     .channel__header:not(.mh):not(.thread-head)
     .channel__acts
-    > :not(.vd-convpill, .vd-pop-anchor, .search-sheet) {
+    > :not(.vd-convpill, .vd-pop-anchor, .search-sheet, .dm-threads, .dm-guide-toggle) {
     display: none;
   }
   [data-theme] .channel__header:not(.mh):not(.thread-head) .nav-back {
@@ -4140,6 +4140,9 @@ html[data-theme="light"]
   [data-theme] .channel__header .channel__acts {
     gap: 0;
     padding: 0;
+  }
+  [data-theme] .channel__header .channel__acts:has(> .dm-threads) {
+    gap: var(--space-2);
   }
   [data-theme] .channel__header .dm-who {
     padding-right: 8px;
