@@ -1,12 +1,19 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { sql } from "drizzle-orm";
-import { readMigrationFiles } from "drizzle-orm/migrator";
+import type { MigrationMeta } from "drizzle-orm/migrator";
 import type { PgDatabase, PgDialect, PgQueryResultHKT, PgSession } from "drizzle-orm/pg-core";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { assertMigrationsMatch } from "./migration-guard";
+import {
+  type AppliedMigration,
+  appliedMigrations,
+  assertMigrationsMatch,
+  isUndefinedTable,
+  loadMigrations,
+  pgErrorCode,
+} from "./migration-guard";
 import { openPglite, pgliteFolder } from "./pglite";
 import * as schema from "./schema";
 import { tracingLogger } from "./trace";
@@ -57,6 +64,29 @@ export interface DatabaseHandle {
   close: () => Promise<void>;
 }
 
+/** True only when `applied` matches every migration in `expected` by count, order, hash and journal timestamp. */
+function allMigrationsApplied(applied: readonly AppliedMigration[], expected: readonly MigrationMeta[]): boolean {
+  if (expected.length === 0 || applied.length !== expected.length) return false;
+  for (let i = 0; i < expected.length; i++) {
+    const a = applied[i];
+    const m = expected[i];
+    if (!a || !m || a.hash !== m.hash || a.createdAt !== m.folderMillis) return false;
+  }
+  return true;
+}
+
+export interface MigrateInStepsOptions {
+  /** Already-fetched `drizzle.__drizzle_migrations` rows (from `assertMigrationsMatch` under the migrations lock). */
+  applied?: readonly AppliedMigration[];
+  /** Already-read migration files (from `loadMigrations`), avoiding a second disk read and SHA-256 pass. */
+  files?: readonly MigrationMeta[];
+  /**
+   * Skip `REPAIRS_ROWS` when `drizzle.__extra_schema` already matches this build. Only sound when an exclusive
+   * process lock guarantees no older version can write concurrently (the built-in PGlite database, `lockFolder`).
+   */
+  skipRepairsWhenCurrent?: boolean;
+}
+
 /** A statement, not a comment that names one: a migration is taken out of its transaction on this alone. */
 const CONCURRENT_INDEX = /^\s*(?:create(?:\s+unique)?|drop)\s+index\s+concurrently\b/im;
 
@@ -72,31 +102,42 @@ const CONCURRENT_INDEX = /^\s*(?:create(?:\s+unique)?|drop)\s+index\s+concurrent
  * unrecorded and runs whole again, so each of its statements has to stand being run twice, and a concurrent build
  * that failed leaves an invalid index under its name, which only a DROP before the CREATE clears.
  */
-export async function migrateInSteps(db: unknown, folder: string, upTo?: number) {
+export async function migrateInSteps(db: unknown, folder: string, upTo?: number, options: MigrateInStepsOptions = {}) {
   // Both of Drizzle's Postgres migrators are `dialect.migrate(readMigrationFiles(config), session, config)`.
   const { dialect, session } = db as { dialect: PgDialect; session: PgSession };
-  // 0001 is immutable. Only retire its helper if this very run creates it. During a rolling upgrade the
-  // previous server still calls it, and both versions must serialize partition creation on the same lock.
-  const fresh =
-    upTo === undefined &&
-    rowsOf<{ fresh: boolean }>(
-      await session.execute(sql`select to_regclass('messages') is null and
-      to_regprocedure('agenteschat_ensure_message_partitions(integer)') is null as fresh`),
-    )[0]?.fresh;
-  const all = readMigrationFiles({ migrationsFolder: folder }).slice(0, upTo);
-  // Drizzle's migrate with its transaction taken away: each statement, then the migration's record, commits alone.
-  const outside = Object.create(session, { transaction: { value: (run: (tx: PgSession) => unknown) => run(session) } });
-  const alone = (i: number) => all[i]?.sql.some((s) => CONCURRENT_INDEX.test(s)) ?? false;
-  const ends = all.flatMap((m, i) => {
-    if (alone(i)) return [i, i + 1];
-    return m.sql.some((s) => /\bADD VALUE\b/i.test(s)) ? [i + 1] : [];
-  });
-  for (const end of [...ends, all.length]) {
-    await dialect.migrate(all.slice(0, end), alone(end - 1) ? outside : session, { migrationsFolder: folder });
+  const source = options.files ?? loadMigrations(folder).files;
+  const all = upTo === undefined ? source : source.slice(0, upTo);
+  const applied = options.applied ?? (await appliedMigrations(db as Database));
+
+  if (!allMigrationsApplied(applied, all)) {
+    // 0001 is immutable. Only retire its helper if this very run creates it. During a rolling upgrade the
+    // previous server still calls it, and both versions must serialize partition creation on the same lock.
+    const fresh =
+      upTo === undefined &&
+      rowsOf<{ fresh: boolean }>(
+        await session.execute(sql`select to_regclass('messages') is null and
+        to_regprocedure('agenteschat_ensure_message_partitions(integer)') is null as fresh`),
+      )[0]?.fresh;
+    // Drizzle's migrate with its transaction taken away: each statement, then the migration's record, commits alone.
+    const outside = Object.create(session, {
+      transaction: { value: (run: (tx: PgSession) => unknown) => run(session) },
+    });
+    const alone = (i: number) => all[i]?.sql.some((s) => CONCURRENT_INDEX.test(s)) ?? false;
+    const ends = all.flatMap((m, i) => {
+      if (alone(i)) return [i, i + 1];
+      return m.sql.some((s) => /\bADD VALUE\b/i.test(s)) ? [i + 1] : [];
+    });
+    for (const end of [...ends, all.length]) {
+      await dialect.migrate(all.slice(0, end), alone(end - 1) ? outside : session, { migrationsFolder: folder });
+    }
+    if (fresh) await session.execute(sql`drop function if exists agenteschat_ensure_message_partitions(integer)`);
   }
   // This fork's own columns and tables, outside Drizzle's journal so the project's migrations keep their numbers.
-  if (fresh) await session.execute(sql`drop function if exists agenteschat_ensure_message_partitions(integer)`);
-  if (upTo === undefined) await applyExtraSchema(db as Database, all.map((m) => m.hash).join());
+  if (upTo === undefined) {
+    await applyExtraSchema(db as Database, all.map((m) => m.hash).join(), {
+      skipRepairsWhenCurrent: options.skipRepairsWhenCurrent,
+    });
+  }
 }
 
 /** An extra statement that puts stored rows right, not the schema: see `applyExtraSchema`. */
@@ -104,12 +145,23 @@ const REPAIRS_ROWS = /^\s*(?:update|with)\b/i;
 /** How long a statement of the extra schema waits for its table's lock before letting the queue behind it through. */
 const EXTRA_LOCK_TIMEOUT_MS = 5_000;
 
+let cachedExtraHash: { journal: string; hash: string } | undefined;
+function extraSchemaHash(journal: string, statements: readonly string[]): string {
+  if (statements === EXTRA_COLUMNS && cachedExtraHash?.journal === journal) return cachedExtraHash.hash;
+  const hash = createHash("sha256")
+    .update(JSON.stringify([journal, statements]))
+    .digest("hex");
+  if (statements === EXTRA_COLUMNS) cachedExtraHash = { journal, hash };
+  return hash;
+}
+
 /**
  * Applies `statements` (docs/adr/doug-0203-boot-schema-guard.md). Each one can run twice, and a boot used to run them
  * all: hundreds of ALTERs, each asking for a lock that waits for every reader of its table while every new reader waits
  * for it. Now the schema's statements run only when they, or the journal's migrations under them, changed since this
- * database last took them (their hash in `drizzle.__extra_schema`). The ones that repair rows run at every boot: the
- * version before keeps writing while this one migrates.
+ * database last took them (their hash in `drizzle.__extra_schema`). The ones that repair rows run at every boot on
+ * PostgreSQL (the version before keeps writing during a rolling upgrade); the built-in single-process database skips
+ * them once the hash matches (`skipRepairsWhenCurrent`).
  *
  * A statement that can't have its lock in `lockTimeoutMs` gives way and asks again a moment later, for as long as it
  * takes: giving up would fail the boot over a dump that is still running.
@@ -120,17 +172,23 @@ export async function applyExtraSchema(
   {
     statements = EXTRA_COLUMNS,
     lockTimeoutMs = EXTRA_LOCK_TIMEOUT_MS,
-  }: { statements?: readonly string[]; lockTimeoutMs?: number } = {},
+    skipRepairsWhenCurrent = false,
+  }: { statements?: readonly string[]; lockTimeoutMs?: number; skipRepairsWhenCurrent?: boolean } = {},
 ) {
-  const hash = createHash("sha256")
-    .update(JSON.stringify([journal, statements]))
-    .digest("hex");
-  await db.execute(sql`create schema if not exists drizzle`);
-  await db.execute(sql`create table if not exists drizzle.__extra_schema
-    (id int primary key default 1 check (id = 1), hash text not null, applied_at timestamptz not null default now())`);
-  const [applied] = rowsOf<{ hash: string }>(await db.execute(sql`select hash from drizzle.__extra_schema`));
+  const hash = extraSchemaHash(journal, statements);
+  let applied: { hash: string } | undefined;
+  try {
+    [applied] = rowsOf<{ hash: string }>(await db.execute(sql`select hash from drizzle.__extra_schema`));
+  } catch (error) {
+    if (!isUndefinedTable(error)) throw error;
+    await db.execute(sql`create schema if not exists drizzle`);
+    await db.execute(sql`create table if not exists drizzle.__extra_schema
+      (id int primary key default 1 check (id = 1), hash text not null, applied_at timestamptz not null default now())`);
+  }
   if (applied?.hash === hash) {
-    for (const statement of statements) if (REPAIRS_ROWS.test(statement)) await db.execute(sql.raw(statement));
+    if (!skipRepairsWhenCurrent) {
+      for (const statement of statements) if (REPAIRS_ROWS.test(statement)) await db.execute(sql.raw(statement));
+    }
     return;
   }
   // Nothing recorded while they run: after a failure halfway, this version and the one before both start over.
@@ -159,8 +217,7 @@ export async function applyExtraSchema(
 
 /** Postgres's `lock_not_available`, also inside Drizzle's own error. */
 function lockNotAvailable(error: unknown): boolean {
-  for (let e = error; e instanceof Error; e = e.cause) if ((e as { code?: unknown }).code === "55P03") return true;
-  return false;
+  return pgErrorCode(error) === "55P03";
 }
 
 /**
@@ -3626,8 +3683,9 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
         // build the same way (SELF_HOSTING.md, Upgrades).
         while (!(await lock`select pg_try_advisory_lock(${MIGRATIONS_LOCK}::bigint) as ok`)[0]?.ok)
           await Bun.sleep(500);
-        await assertMigrationsMatch(db as unknown as Database, migrationsFolder);
-        await migrateInSteps(db, migrationsFolder);
+        const loaded = loadMigrations(migrationsFolder);
+        const applied = await assertMigrationsMatch(db as unknown as Database, migrationsFolder, loaded);
+        await migrateInSteps(db, migrationsFolder, undefined, { applied, files: loaded.files });
         const [unlocked] = await lock`select pg_advisory_unlock(${MIGRATIONS_LOCK}::bigint) as ok`;
         // Not held any more: the lock's session ended on the way, and another process may have migrated meanwhile.
         if (!unlocked?.ok) throw new Error("the migrations lock was lost while migrating");
@@ -3656,14 +3714,26 @@ export function serializeDates(client: postgres.Sql) {
 function createPgliteDatabase(folder: string): DatabaseHandle {
   const { pg, ready } = openPglite(folder);
   const db = drizzlePglite(pg, { schema, casing: "snake_case", logger: tracingLogger });
+  let migrating: Promise<void> = Promise.resolve();
   return {
     db: db as unknown as Database,
     client: null,
     listenClient: null,
-    migrate: async () => {
-      await ready;
-      await assertMigrationsMatch(db as unknown as Database, migrationsFolder);
-      await migrateInSteps(db, migrationsFolder);
+    migrate: () => {
+      const run = migrating.then(async () => {
+        await ready;
+        const loaded = loadMigrations(migrationsFolder);
+        const applied = await assertMigrationsMatch(db as unknown as Database, migrationsFolder, loaded);
+        await migrateInSteps(db, migrationsFolder, undefined, {
+          applied,
+          files: loaded.files,
+          // `lockFolder` gives this process exclusive ownership of the folder, so no older version can write
+          // concurrently after this build's extra-schema hash is recorded (docs/adr/doug-0203-boot-schema-guard.md).
+          skipRepairsWhenCurrent: true,
+        });
+      });
+      migrating = run.catch(() => undefined);
+      return run;
     },
     ping: async () => {
       await ready;

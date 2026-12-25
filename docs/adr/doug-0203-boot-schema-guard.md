@@ -29,3 +29,16 @@ workspace for as long as someone's report ran. With no `lock_timeout`, nothing e
   `drizzle.__extra_schema` and restart.
 - Drizzle's numbered migrations run as before, in their own transaction and with no `lock_timeout`: they are run once,
   by `migrate`, and one interrupted halfway is worse than one that waits.
+
+## Addendum 2026-12-25: warm-boot fast path
+
+- `assertMigrationsMatch` and `migrateInSteps` share one read of the journal and migration SQL files and one read of
+  `drizzle.__drizzle_migrations`. When every expected migration is already recorded with the exact count, order, hash
+  and journal timestamp, `migrateInSteps` skips the stepped `dialect.migrate` loop (and its empty transactions) and
+  goes straight to `applyExtraSchema`. Any missing, extra or changed row falls straight through to the stepped migrator.
+- `applyExtraSchema` queries `drizzle.__extra_schema` directly and only issues `create schema`/`create table` when the
+  table does not exist yet (`42P01`).
+- On the built-in single-process database (`pglite://`, guarded by `lockFolder`), no older version can write
+  concurrently while this build runs, so `REPAIRS_ROWS` is skipped once `drizzle.__extra_schema` already matches this
+  build (`skipRepairsWhenCurrent`). Multi-process PostgreSQL still runs `REPAIRS_ROWS` on every boot to cover rolling
+  upgrades.
