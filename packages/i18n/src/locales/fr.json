@@ -28635,6 +28635,23 @@
       "blockedText_other": "{{names}} ne sont pas dans #{{channel}}. Le contexte ne va que là où tous ceux qui lisent le fil pouvaient déjà lire.",
       "someone": "Quelqu'un",
       "someAgent": "Un agent"
+    },
+    "settle": {
+      "button": "Nettoyer",
+      "action": "Régler",
+      "one": "Régler {{title}}",
+      "stopOne": "Arrêter et régler {{title}}",
+      "menuLabel": "Nettoyer les conversations",
+      "idle": "Régler les terminées ({{count}})",
+      "idleHint": "Archive les conversations sans travail en cours",
+      "stuck": "Arrêter et régler les actives ({{count}})",
+      "stuckHint": "Arrête le travail bloqué ou en cours puis archive",
+      "all": "Tout régler ({{count}})",
+      "allHint": "Archive toutes les conversations ici",
+      "select": "Sélectionner des conversations",
+      "selectAll": "Tout sélectionner",
+      "confirm": "Régler ({{count}})",
+      "restoreConfirm": "Désarchiver ({{count}})"
     }
   },
   "voice": {

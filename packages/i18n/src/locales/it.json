@@ -28644,6 +28644,23 @@
       "blockedText_other": "{{names}} non sono in #{{channel}}. Il contesto va solo dove tutti quelli che leggono il thread potevano già leggere.",
       "someone": "Qualcuno",
       "someAgent": "Un agente"
+    },
+    "settle": {
+      "button": "Pulisci",
+      "action": "Risolvi",
+      "one": "Risolvi {{title}}",
+      "stopOne": "Ferma e risolvi {{title}}",
+      "menuLabel": "Pulisci conversazioni",
+      "idle": "Risolvi concluse ({{count}})",
+      "idleHint": "Archivia le conversazioni senza attività in corso",
+      "stuck": "Ferma e risolvi attive ({{count}})",
+      "stuckHint": "Ferma il lavoro bloccato o in corso e archivia",
+      "all": "Risolvi tutte ({{count}})",
+      "allHint": "Archivia tutte le conversazioni qui",
+      "select": "Seleziona conversazioni",
+      "selectAll": "Seleziona tutte",
+      "confirm": "Risolvi ({{count}})",
+      "restoreConfirm": "Ripristina ({{count}})"
     }
   },
   "voice": {

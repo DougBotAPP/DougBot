@@ -27773,6 +27773,23 @@
       "blockedText_other": "{{names}} #{{channel}} kanalında değil. Bağlam yalnızca ileti dizisini okuyan herkesin zaten okuyabildiği yere gider.",
       "someone": "Biri",
       "someAgent": "Bir ajan"
+    },
+    "settle": {
+      "button": "Temizle",
+      "action": "Çözümle",
+      "one": "{{title}} çözümle",
+      "stopOne": "{{title}} durdur ve çözümle",
+      "menuLabel": "Sohbetleri temizle",
+      "idle": "Bitenleri çözümle ({{count}})",
+      "idleHint": "Devam eden işi olmayan sohbetleri arşivler",
+      "stuck": "Aktif olanları durdur ve çözümle ({{count}})",
+      "stuckHint": "Takılan veya süren işi durdurur ve arşivler",
+      "all": "Tümünü çözümle ({{count}})",
+      "allHint": "Buradaki tüm sohbetleri arşivler",
+      "select": "Sohbet seç",
+      "selectAll": "Tümünü seç",
+      "confirm": "Çözümle ({{count}})",
+      "restoreConfirm": "Arşivden çıkar ({{count}})"
     }
   },
   "voice": {

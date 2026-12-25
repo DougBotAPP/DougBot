@@ -29346,6 +29346,23 @@
       "blockedText_other": "{{names}} nie ma na #{{channel}}. Kontekst trafia tylko tam, gdzie wszyscy czytający wątek mogli go już przeczytać.",
       "someone": "Ktoś",
       "someAgent": "Agent"
+    },
+    "settle": {
+      "button": "Uporządkuj",
+      "action": "Rozwiąż",
+      "one": "Rozwiąż {{title}}",
+      "stopOne": "Zatrzymaj i rozwiąż {{title}}",
+      "menuLabel": "Uporządkuj rozmowy",
+      "idle": "Rozwiąż zakończone ({{count}})",
+      "idleHint": "Archiwizuje rozmowy bez trwającej pracy",
+      "stuck": "Zatrzymaj i rozwiąż aktywne ({{count}})",
+      "stuckHint": "Zatrzymuje zawieszoną lub trwającą pracę i archiwizuje",
+      "all": "Rozwiąż wszystkie ({{count}})",
+      "allHint": "Archiwizuje wszystkie rozmowy tutaj",
+      "select": "Wybierz rozmowy",
+      "selectAll": "Zaznacz wszystkie",
+      "confirm": "Rozwiąż ({{count}})",
+      "restoreConfirm": "Przywróć ({{count}})"
     }
   },
   "voice": {

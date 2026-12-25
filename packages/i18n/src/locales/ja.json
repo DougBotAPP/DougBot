@@ -27079,6 +27079,23 @@
       "blockedText_other": "{{names}}は#{{channel}}にいません。コンテキストは、スレッドを読む全員がすでに読めるものに限られます。",
       "someone": "誰か",
       "someAgent": "エージェント"
+    },
+    "settle": {
+      "button": "整理",
+      "action": "解決",
+      "one": "{{title}}を解決",
+      "stopOne": "{{title}}を停止して解決",
+      "menuLabel": "会話を整理",
+      "idle": "完了済みを解決 ({{count}})",
+      "idleHint": "進行中の作業がない会話をアーカイブします",
+      "stuck": "進行中を停止して解決 ({{count}})",
+      "stuckHint": "停止中または進行中の作業を止めてアーカイブします",
+      "all": "すべて解決 ({{count}})",
+      "allHint": "ここの会話をすべてアーカイブします",
+      "select": "会話を選択",
+      "selectAll": "すべて選択",
+      "confirm": "解決 ({{count}})",
+      "restoreConfirm": "アーカイブ解除 ({{count}})"
     }
   },
   "voice": {
