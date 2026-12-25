@@ -5,7 +5,7 @@ import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import type { Message, ReplyRef } from "./messages";
 import { holdsMessages } from "./run-hold";
-import { ACTIVE_RUN_STATUSES, queueOnRun } from "./run-inbox";
+import { ACTIVE_RUN_STATUSES, queueOnRun, SIBLING_RUN_COLUMNS, type SiblingRun } from "./run-inbox";
 import { inChannelRun } from "./run-scope";
 import { type AgentRun, addRunStep, replyThreadOf } from "./runs";
 import { withoutSteerNote } from "./steer-framing";
@@ -51,12 +51,33 @@ export async function activeHere(
 /** What a run works on, as its judges read it: its request, grown with what the person added, else its trigger. */
 export async function taskOf(
   db: Executor,
-  run: Pick<AgentRun, "orgId" | "triggerMessageId" | "transcript">,
+  run: Pick<AgentRun, "orgId" | "triggerMessageId"> & { id?: string; transcript?: AgentRun["transcript"] },
 ): Promise<string | null> {
-  const request = (run.transcript as { request?: unknown } | null)?.request;
-  if (typeof request === "string") {
-    const clean = withoutSteerNote(request);
-    if (clean) return clean;
+  if (run.transcript === undefined && run.id) {
+    const [row] = await db
+      .select({
+        request: sql<string | null>`${agentRuns.transcript}->>'request'`,
+        body: sql<string | null>`case when (${agentRuns.transcript}->>'request') is null then (
+          select ${messages.body} from ${messages}
+          where ${messages.orgId} = ${agentRuns.orgId} and ${messages.id} = ${agentRuns.triggerMessageId}
+          limit 1
+        ) end`,
+      })
+      .from(agentRuns)
+      .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.id)))
+      .limit(1);
+    if (typeof row?.request === "string") {
+      const clean = withoutSteerNote(row.request);
+      if (clean) return clean;
+    } else if (row) {
+      return row.body?.trim() || null;
+    }
+  } else {
+    const request = (run.transcript as { request?: unknown } | null)?.request;
+    if (typeof request === "string") {
+      const clean = withoutSteerNote(request);
+      if (clean) return clean;
+    }
   }
   const [trigger] = await db
     .select({ body: messages.body })
@@ -74,17 +95,17 @@ export async function taskOf(
 export async function siblingRuns(
   db: Executor,
   run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
-  read?: AgentRun[],
-): Promise<{ run: AgentRun; task: string | null }[]> {
+  read?: readonly SiblingRun[],
+): Promise<{ run: SiblingRun; task: string | null }[]> {
   const rows = read
     ? read.filter((r) => r.id !== run.id && !r.background && r.agentId === run.agentId).slice(0, MAX_PARALLEL_RUNS)
     : await db
-        .select()
+        .select(SIBLING_RUN_COLUMNS)
         .from(agentRuns)
         .where(and(sameConversation(run), ne(agentRuns.id, run.id)))
         .orderBy(asc(agentRuns.createdAt))
         .limit(MAX_PARALLEL_RUNS);
-  const out: { run: AgentRun; task: string | null }[] = [];
+  const out: { run: SiblingRun; task: string | null }[] = [];
   for (const row of rows) {
     if (await holdsMessages(db, row)) continue;
     out.push({ run: row, task: await taskOf(db, row).catch(() => null) });
@@ -123,7 +144,7 @@ export async function moveToSibling(
   db: Database,
   pubsub: PubSub | undefined,
   from: AgentRun,
-  to: AgentRun,
+  to: Pick<AgentRun, "id" | "orgId" | "agentId">,
   message: Message,
 ): Promise<boolean> {
   const moved = await db
@@ -207,7 +228,7 @@ async function steeredInto(
 export async function alongsideHere(
   db: Executor,
   run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
-  read?: AgentRun[],
+  read?: readonly SiblingRun[],
 ): Promise<string | null> {
   const others = await siblingRuns(db, run, read);
   if (others.length === 0) return null;

@@ -1,4 +1,5 @@
-import { type SQL, schema, sql } from "@dougbot/db";
+import { and, type Executor, eq, type SQL, schema, sql } from "@dougbot/db";
+import { cachesEnabled, hasOrgResource } from "./cache";
 import type { AgentRun } from "./runs";
 
 /**
@@ -31,17 +32,41 @@ export const repliesInThreadSql = (channelId: string, threadId: string | null, p
 export const isPanelSession = (meta: Record<string, unknown> | null | undefined): boolean =>
   meta?.panelSession === true;
 
-/** SQL: the message `id` starts a panel session. */
-export const panelSessionRootSql = (orgId: string | SQL, id: string | SQL) =>
-  sql`exists (select 1 from messages psr where psr.org_id = ${orgId}::uuid and psr.id = ${id}::uuid
+/**
+ * Whether `orgId` has any DougBot panel session root (`meta.panelSession = true`).
+ * Cached per org via `hasOrgResource(orgId, "panelSessions")` when caches are enabled, and invalidated
+ * by `markOrgResource(orgId, "panelSessions")` whenever a panel session message is inserted.
+ * When caches are disabled (or inside an open transaction), returns `true` so `panelSessionRootSql` always runs.
+ */
+export async function orgHasPanelSessions(db: Executor, orgId: string): Promise<boolean> {
+  if (!cachesEnabled() || "rollback" in db) return true;
+  return hasOrgResource(orgId, "panelSessions", async () => {
+    const [row] = await db
+      .select({ id: schema.messages.id })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.orgId, orgId), sql`${schema.messages.meta}->>'panelSession' = 'true'`))
+      .limit(1);
+    return Boolean(row);
+  });
+}
+
+/** SQL: the message `id` starts a panel session. Passing `channelId` lets Postgres use `(org_id, channel_id, id)` / channel-scoped probes when panel sessions exist. */
+export const panelSessionRootSql = (orgId: string | SQL, id: string | SQL, channelId?: string | SQL) =>
+  sql`exists (select 1 from messages psr where psr.org_id = ${orgId}::uuid
+    ${channelId ? sql`and psr.channel_id = ${channelId}::uuid` : sql``}
+    and psr.id = ${id}::uuid
+    and psr.thread_id is null
     and psr.meta->>'panelSession' = 'true')`;
 
 /** The main timeline excludes the roots of browser panels. Prompt context may also include ordinary replies. */
-export function mainTimelineSql(includeReplies = false): SQL {
+export function mainTimelineSql(includeReplies = false, options: { hasPanelSessions?: boolean } = {}): SQL {
   const m = schema.messages;
+  if (options.hasPanelSessions === false) {
+    return includeReplies ? sql`true` : sql`${m.threadId} is null`;
+  }
   const root = sql`${m.meta}->>'panelSession' is distinct from 'true'`;
   return includeReplies
-    ? sql`(${root} and (${m.threadId} is null or not ${panelSessionRootSql(sql`${m.orgId}`, sql`${m.threadId}`)}))`
+    ? sql`(${root} and (${m.threadId} is null or not ${panelSessionRootSql(sql`${m.orgId}`, sql`${m.threadId}`, sql`${m.channelId}`)}))`
     : sql`(${m.threadId} is null and ${root})`;
 }
 

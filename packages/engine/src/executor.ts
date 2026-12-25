@@ -208,14 +208,7 @@ import { agentBrowserProfiles } from "./browser/profiles";
 import { browsersPrompt } from "./browser/tools";
 import { BROWSER_SCOPE, DESKTOP_SCOPE } from "./browser/types";
 import { typingLogFor, waitForBurst } from "./burst";
-import {
-  caches,
-  cachesEnabled,
-  clearRunReadMemo,
-  invalidateChannelLatest,
-  markOrgResource,
-  withRunReadMemo,
-} from "./cache";
+import { caches, cachesEnabled, clearRunReadMemo, invalidateChannelLatest, withRunReadMemo } from "./cache";
 import {
   isShutdown,
   RUN_HEARTBEAT_MS,
@@ -5092,7 +5085,6 @@ async function executeRunInner(
           : m;
       if (published && cachesEnabled()) {
         caches.recentMessages.set(`${published.orgId}:${published.id}`, published);
-        if (published.meta.readOutside === true) markOrgResource(published.orgId, "readOutsideMessages");
         invalidateChannelLatest(published.orgId, published.channelId);
       }
       const [view] = published ? await withWikiLinks(db, run.orgId, [messageView(published)]) : [];
@@ -10846,8 +10838,6 @@ async function executeRunInner(
         const [view] = await withWikiLinks(db, run.orgId, [messageView(publishedReply)]);
         if (cachesEnabled()) {
           caches.recentMessages.set(`${publishedReply.orgId}:${publishedReply.id}`, publishedReply);
-          if (publishedReply.meta.readOutside === true) markOrgResource(publishedReply.orgId, "readOutsideMessages");
-          if (publishedReply.body.includes("card=")) markOrgResource(publishedReply.orgId, "portalCardLinks");
           const isPlainReply =
             view &&
             !publishedReply.threadId &&

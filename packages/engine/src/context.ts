@@ -116,7 +116,7 @@ import {
 import { WEBHOOK_EVENT, webhookEventText } from "./routine-hooks";
 import { agentGoalBlock, agentGoalOf } from "./run-goal";
 import { othersHere } from "./run-inbox";
-import { inChannelRun, isPanelSession, mainTimelineSql, panelSessionRootSql } from "./run-scope";
+import { inChannelRun, isPanelSession, mainTimelineSql, orgHasPanelSessions, panelSessionRootSql } from "./run-scope";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { screenRefLine } from "./screen-ref";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
@@ -391,6 +391,10 @@ type ActionRow = {
 /** At most this many lines of "Recent actions" and of "Your recent work", after repeats are folded. */
 const RECENT_ACTIONS_MAX = 12;
 const WORK_ELSEWHERE_MAX = 10;
+/** Recent runs scanned per branch in `buildRunContext` actions before falling back to an unbounded widen query. */
+export const ACTION_RUN_WINDOW = 50;
+const HERE_ACTIONS_LIMIT = 40;
+const ELSEWHERE_ACTIONS_LIMIT = 30;
 
 /**
  * The same call with the same result, repeated (a routine checking every 30
@@ -959,6 +963,7 @@ export async function buildRunContext(
     portalNames,
     people,
     computer,
+    hasPanelSessionsRaw,
   ] = await Promise.all([
     getOrgCached(db, run.orgId),
     getChannelCached(db, run.orgId, run.channelId),
@@ -987,6 +992,8 @@ export async function buildRunContext(
     peopleHere(db, run.orgId).catch(() => []),
     // Use one view of the seat for the tool list and the right hand's instructions (ADR 0175).
     isRightHand(agent) ? seatState(db, run) : null,
+    // Skip panel-session root probes on orgs that have never started a browser panel session.
+    orgHasPanelSessions(db, run.orgId).catch(() => true),
   ]);
   const personal = mode === "personal";
   // A range from another channel counts only while everyone here can still see it (re-checked, cached).
@@ -1100,48 +1107,58 @@ export async function buildRunContext(
   const earlierSessions = session
     ? earlierSessionsBlock(db, run.orgId, run.channelId, session.from, session.spans, session.tab).catch(() => null)
     : null;
+  const hasPanelSessions = hasPanelSessionsRaw || isPanelSession(trigger.meta);
   const surroundingChat = and(
     sql`${messages.threadId} is distinct from ${run.threadRootId}::uuid`,
     rootIsTrigger
       ? isPanelSession(trigger.meta)
         ? sql`false`
         : undefined
-      : sql`not ${panelSessionRootSql(run.orgId, run.threadRootId)}`,
-    mainTimelineSql(true),
+      : hasPanelSessions
+        ? sql`not ${panelSessionRootSql(run.orgId, run.threadRootId, run.channelId)}`
+        : undefined,
+    hasPanelSessions ? mainTimelineSql(true) : undefined,
     session ? inSessionSql(session, run.id) : undefined,
   );
   const rootTime = rootIsTrigger
     ? sql`${trigger.createdAt.toISOString()}::timestamptz`
     : sql`(select ${messages.createdAt} from ${messages} where ${messages.id} = ${run.threadRootId} and ${messages.orgId} = ${run.orgId})`;
+  const beforeCap = Math.max(1, options.maxMessages - 1);
   const [rootRows, thread, before] =
     !background && !range && rootIsTrigger
-      ? await db
-          .select()
-          .from(messages)
-          .where(
-            and(
-              scope,
-              upToTrigger,
-              ne(messages.id, run.threadRootId),
-              or(eq(messages.threadId, run.threadRootId), surroundingChat),
-            ),
-          )
-          .orderBy(
-            sql`(${messages.threadId} is not distinct from ${run.threadRootId}::uuid) desc`,
-            desc(messages.createdAt),
-            desc(messages.id),
-          )
-          .limit(options.maxMessages)
-          .then((rows) => {
-            const t: Message[] = [];
-            const b: Message[] = [];
-            const beforeCap = Math.max(1, options.maxMessages - 1);
-            for (const row of rows) {
-              if (row.threadId === run.threadRootId) t.push(row);
-              else if (b.length < beforeCap) b.push(row);
-            }
-            return [[trigger] as Message[], t, b] as const;
-          })
+      ? await (() => {
+          // Two index-friendly branches (`(channel_id, thread_id, created_at)` and `(org_id, channel_id, created_at desc, id desc)`)
+          // instead of `ORDER BY (thread_id IS NOT DISTINCT FROM root) DESC`, which defeated index scans across partitions.
+          const threadBranch = db
+            .select()
+            .from(messages)
+            .where(and(scope, upToTrigger, ne(messages.id, run.threadRootId), eq(messages.threadId, run.threadRootId)))
+            .orderBy(desc(messages.createdAt), desc(messages.id))
+            .limit(options.maxMessages);
+          if (isPanelSession(trigger.meta)) {
+            return threadBranch.then((t) => [[trigger] as Message[], t, [] as Message[]] as const);
+          }
+          const beforeBranch = db
+            .select()
+            .from(messages)
+            .where(and(scope, upToTrigger, ne(messages.id, run.threadRootId), surroundingChat))
+            .orderBy(desc(messages.createdAt), desc(messages.id))
+            .limit(beforeCap);
+          return threadBranch
+            .unionAll(beforeBranch)
+            .orderBy(sql`created_at desc, id desc`)
+            .then((rows) => {
+              const t: Message[] = [];
+              const b: Message[] = [];
+              for (const row of rows) {
+                if (row.threadId === run.threadRootId) t.push(row);
+                else b.push(row);
+              }
+              const bLimit = Math.min(beforeCap, Math.max(0, options.maxMessages - t.length));
+              if (b.length > bLimit) b.length = bLimit;
+              return [[trigger] as Message[], t, b] as const;
+            });
+        })()
       : await Promise.all([
           rootIsTrigger || background
             ? Promise.resolve([trigger])
@@ -1169,7 +1186,7 @@ export async function buildRunContext(
                     and(
                       eq(messages.orgId, run.orgId),
                       eq(messages.channelId, range.channelId),
-                      mainTimelineSql(),
+                      mainTimelineSql(false, { hasPanelSessions }),
                       isNull(messages.deletedAt),
                       // The bounds from the row itself (exact to the microsecond, unlike a JS Date).
                       sql`${messages.createdAt} >= (select t.context_first_at from ${schema.threads} t
@@ -1181,7 +1198,7 @@ export async function buildRunContext(
                     ),
                   )
                   .orderBy(desc(messages.createdAt), desc(messages.id))
-                  .limit(Math.max(1, options.maxMessages - 1))
+                  .limit(beforeCap)
               : // The channel as people see it: top-level messages and the replies shown under them
                 // (agents answer in a thread per message), minus this thread (read above).
                 db
@@ -1196,7 +1213,7 @@ export async function buildRunContext(
                     ),
                   )
                   .orderBy(desc(messages.createdAt), desc(messages.id))
-                  .limit(Math.max(1, options.maxMessages - 1)),
+                  .limit(beforeCap),
         ]);
   const root = rootRows[0];
   // Other agents waiting (their plan, budget or computer) on what it answers, its thread's root included: it may let
@@ -1261,7 +1278,7 @@ export async function buildRunContext(
     talks,
     personLines,
     origins,
-    actionRowsResult,
+    actionRows,
     handedToYouRows,
     activeMeetingLine,
     taskOfRoot,
@@ -1279,7 +1296,7 @@ export async function buildRunContext(
     // No person reads the agents' DM: the asking agent words the answer for its person.
     personNotes(db, run, trigger.authorUserId ?? noticePerson, { language: !background, style: !agentsDm }),
     originNotes(db, run.orgId, agent.id, run.channelId, history, trigger.authorUserId),
-    (async () => {
+    (async (): Promise<ActionRow[]> => {
       if (cachesEnabled()) {
         const hasToolSteps = await hasOrgResource(run.orgId, "toolResultSteps", async () => {
           const [row] = await db
@@ -1289,56 +1306,167 @@ export async function buildRunContext(
             .limit(1);
           return Boolean(row);
         });
-        if (!hasToolSteps) return { rows: [] };
+        if (!hasToolSteps) return [];
       }
-      return db.execute(sql`with here_readers as materialized ${channelReadersOfKindSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`, channel.kind)}
-      (select s.data, s.created_at, a.handle, false as elsewhere, c.kind, c.name, r.id as run_id
-        from agent_run_steps s
-        join agent_runs r on r.id = s.run_id
-        join agents a on a.id = r.agent_id
-        join channels c on c.id = r.channel_id
-        where r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid
-          ${
-            // A new session starts fresh: what was done here before it is in its summary and memory, not here.
-            session ? sql`and ${runInSessionSql(session, sql`r`)}` : sql``
-          }
-          ${
-            isPanelSession(root?.meta)
-              ? sql`and ${sameConversation}`
-              : channel.kind !== "channel"
-                ? sql`and not ${panelSessionRootSql(run.orgId, sql`r.thread_root_id`)}`
-                : quotedId
-                  ? sql`and (${sameConversation} or r.id = (select q.agent_run_id from messages q
-                    where q.id = ${quotedId}::uuid and q.org_id = ${run.orgId}::uuid))`
-                  : sql`and ${sameConversation}`
-          }
-          and r.id <> ${run.id}::uuid and s.kind = 'tool_result'
-        order by s.created_at desc limit 40)
-      union all
-      (select s.data, s.created_at, null as handle, true as elsewhere, c.kind, c.name, r.id as run_id
-        from agent_run_steps s
-        join agent_runs r on r.id = s.run_id
-        join channels c on c.id = r.channel_id
-        where r.org_id = ${run.orgId}::uuid and r.agent_id = ${agent.id}::uuid
-          and r.created_at > now() - interval '14 days'
-          and ${workedFor && !options.routine && !background && !isPanelSession(root?.meta) ? sql`true` : sql`false`}
-          and not ${panelSessionRootSql(run.orgId, sql`r.thread_root_id`)}
-          and s.kind = 'tool_result'
-          and coalesce(s.data->>'name', '') not in (${sql.join(
-            QUIET_TOOLS.map((n) => sql`${n}`),
-            sql`, `,
-          )})
-          and coalesce((s.data->>'isError')::boolean, false) = false
-          and not (r.channel_id = ${run.channelId}::uuid
-            ${channel.kind !== "channel" ? sql`` : sql`and ${sameConversation}`})
-          and exists (select 1 from channel_members m
-            where m.channel_id = r.channel_id and m.user_id = ${workedFor ?? ""})
-          -- Everyone who reads here reads the reply (administrators outside a channel too): what stayed in a DM or a
-          -- private channel shows only if they all read it there too. Where the person is a member, a channel or a DM:
-          -- their two rules alone (memberConversationReaderSql), as here this conversation's kind's alone.
-          and ((c.kind = 'channel' and c.visibility = 'public') or not exists (
-            select 1 from here_readers h where not ${memberConversationReaderSql("c", sql`h.user_id`)}))
-        order by s.created_at desc limit 30)`);
+      const includeElsewhere = Boolean(workedFor && !options.routine && !background && !isPanelSession(root?.meta));
+      const quietToolsSql = sql.join(
+        QUIET_TOOLS.map((n) => sql`${n}`),
+        sql`, `,
+      );
+      // A new session starts fresh: what was done here before it is in its summary and memory, not here.
+      const hereSessionSql = session ? sql`and ${runInSessionSql(session, sql`r`)}` : sql``;
+      const hereConversationSql = isPanelSession(root?.meta)
+        ? sql`and ${sameConversation}`
+        : channel.kind !== "channel"
+          ? hasPanelSessions
+            ? sql`and not ${panelSessionRootSql(run.orgId, sql`r.thread_root_id`, sql`r.channel_id`)}`
+            : sql``
+          : quotedId
+            ? sql`and (${sameConversation} or r.id = (select q.agent_run_id from messages q
+              where q.id = ${quotedId}::uuid and q.org_id = ${run.orgId}::uuid))`
+            : sql`and ${sameConversation}`;
+      // Bound candidate runs first (indexed by `(org_id, channel_id, created_at)` and `(org_id, agent_id, created_at)`)
+      // so Postgres probes `agent_run_steps_run_kind_seq_idx` via nested loop instead of scanning `agent_run_steps`.
+      const hereRunsCte =
+        !isPanelSession(root?.meta) && channel.kind === "channel" && quotedId
+          ? sql`((select r.id, r.agent_id, r.channel_id
+              from agent_runs r
+              where r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid
+                ${hereSessionSql}
+                and ${sameConversation}
+                and r.id <> ${run.id}::uuid
+              order by r.created_at desc limit ${ACTION_RUN_WINDOW})
+            union
+            (select r.id, r.agent_id, r.channel_id
+              from agent_runs r
+              where r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid
+                ${hereSessionSql}
+                and r.id = (select q.agent_run_id from messages q
+                  where q.id = ${quotedId}::uuid and q.org_id = ${run.orgId}::uuid)
+                and r.id <> ${run.id}::uuid))`
+          : sql`(select r.id, r.agent_id, r.channel_id
+              from agent_runs r
+              where r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid
+                ${hereSessionSql}
+                ${hereConversationSql}
+                and r.id <> ${run.id}::uuid
+              order by r.created_at desc limit ${ACTION_RUN_WINDOW})`;
+      const elsewhereFilterSql = sql`r.org_id = ${run.orgId}::uuid and r.agent_id = ${agent.id}::uuid
+        and r.created_at > now() - interval '14 days'
+        ${hasPanelSessions ? sql`and not ${panelSessionRootSql(run.orgId, sql`r.thread_root_id`, sql`r.channel_id`)}` : sql``}
+        and not (r.channel_id = ${run.channelId}::uuid
+          ${channel.kind !== "channel" ? sql`` : sql`and ${sameConversation}`})
+        and exists (select 1 from channel_members m
+          where m.channel_id = r.channel_id and m.user_id = ${workedFor ?? ""})
+        -- Everyone who reads here reads the reply (administrators outside a channel too): what stayed in a DM or a
+        -- private channel shows only if they all read it there too. Where the person is a member, a channel or a DM:
+        -- their two rules alone (memberConversationReaderSql), as here this conversation's kind's alone.
+        and ((c.kind = 'channel' and c.visibility = 'public') or not exists (
+          select 1 from here_readers h where not ${memberConversationReaderSql("c", sql`h.user_id`)}))`;
+
+      const bounded = await db.execute(
+        includeElsewhere
+          ? sql`with here_readers as materialized ${channelReadersOfKindSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`, channel.kind)},
+              here_runs as materialized ${hereRunsCte},
+              elsewhere_runs as materialized (
+                select r.id, c.kind, c.name
+                from agent_runs r
+                join channels c on c.id = r.channel_id
+                where ${elsewhereFilterSql}
+                order by r.created_at desc limit ${ACTION_RUN_WINDOW}
+              )
+              (select s.data, s.created_at, a.handle, false as elsewhere, c.kind, c.name, r.id as run_id
+                from here_runs r
+                join agent_run_steps s on s.run_id = r.id and s.kind = 'tool_result'
+                join agents a on a.id = r.agent_id
+                join channels c on c.id = r.channel_id
+                order by s.created_at desc limit ${HERE_ACTIONS_LIMIT})
+              union all
+              (select s.data, s.created_at, null as handle, true as elsewhere, r.kind, r.name, r.id as run_id
+                from elsewhere_runs r
+                join agent_run_steps s on s.run_id = r.id and s.kind = 'tool_result'
+                where coalesce(s.data->>'name', '') not in (${quietToolsSql})
+                  and coalesce((s.data->>'isError')::boolean, false) = false
+                order by s.created_at desc limit ${ELSEWHERE_ACTIONS_LIMIT})
+              union all
+              select jsonb_build_object(
+                  'hereRuns', (select count(*)::int from here_runs),
+                  'elsewhereRuns', (select count(*)::int from elsewhere_runs)
+                ) as data,
+                now() as created_at, null as handle, null::boolean as elsewhere, null as kind, null as name, null::uuid as run_id`
+          : sql`with here_runs as materialized ${hereRunsCte}
+              (select s.data, s.created_at, a.handle, false as elsewhere, c.kind, c.name, r.id as run_id
+                from here_runs r
+                join agent_run_steps s on s.run_id = r.id and s.kind = 'tool_result'
+                join agents a on a.id = r.agent_id
+                join channels c on c.id = r.channel_id
+                order by s.created_at desc limit ${HERE_ACTIONS_LIMIT})
+              union all
+              select jsonb_build_object(
+                  'hereRuns', (select count(*)::int from here_runs),
+                  'elsewhereRuns', 0
+                ) as data,
+                now() as created_at, null as handle, null::boolean as elsewhere, null as kind, null as name, null::uuid as run_id`,
+      );
+      const raw = rowsOf<ActionRow & { elsewhere: boolean | null }>(bounded);
+      let hereRunsCount = 0;
+      let elsewhereRunsCount = 0;
+      let hereRows: ActionRow[] = [];
+      let elsewhereRows: ActionRow[] = [];
+      for (const row of raw) {
+        if (row.elsewhere === null) {
+          const counts = (typeof row.data === "string" ? JSON.parse(row.data) : row.data) as {
+            hereRuns?: number;
+            elsewhereRuns?: number;
+          } | null;
+          hereRunsCount = counts?.hereRuns ?? 0;
+          elsewhereRunsCount = counts?.elsewhereRuns ?? 0;
+        } else if (row.elsewhere) {
+          elsewhereRows.push(row as ActionRow);
+        } else {
+          hereRows.push(row as ActionRow);
+        }
+      }
+      // Parity safeguard: when the bounded run window hit its cap and yielded fewer than the target actions
+      // (for example, 50 recent chat-only runs with zero tool calls), widen that branch so older actions are never lost.
+      const widenHere = hereRunsCount >= ACTION_RUN_WINDOW && hereRows.length < HERE_ACTIONS_LIMIT;
+      const widenElsewhere =
+        includeElsewhere && elsewhereRunsCount >= ACTION_RUN_WINDOW && elsewhereRows.length < ELSEWHERE_ACTIONS_LIMIT;
+      if (widenHere || widenElsewhere) {
+        const [wideHere, wideElsewhere] = await Promise.all([
+          widenHere
+            ? db
+                .execute(sql`select s.data, s.created_at, a.handle, false as elsewhere, c.kind, c.name, r.id as run_id
+                  from agent_run_steps s
+                  join agent_runs r on r.id = s.run_id
+                  join agents a on a.id = r.agent_id
+                  join channels c on c.id = r.channel_id
+                  where r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid
+                    ${hereSessionSql}
+                    ${hereConversationSql}
+                    and r.id <> ${run.id}::uuid and s.kind = 'tool_result'
+                  order by s.created_at desc limit ${HERE_ACTIONS_LIMIT}`)
+                .then((res) => rowsOf<ActionRow>(res))
+            : null,
+          widenElsewhere
+            ? db
+                .execute(sql`with here_readers as materialized ${channelReadersOfKindSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`, channel.kind)}
+                  select s.data, s.created_at, null as handle, true as elsewhere, c.kind, c.name, r.id as run_id
+                  from agent_run_steps s
+                  join agent_runs r on r.id = s.run_id
+                  join channels c on c.id = r.channel_id
+                  where ${elsewhereFilterSql}
+                    and s.kind = 'tool_result'
+                    and coalesce(s.data->>'name', '') not in (${quietToolsSql})
+                    and coalesce((s.data->>'isError')::boolean, false) = false
+                  order by s.created_at desc limit ${ELSEWHERE_ACTIONS_LIMIT}`)
+                .then((res) => rowsOf<ActionRow>(res))
+            : null,
+        ]);
+        if (wideHere) hereRows = wideHere;
+        if (wideElsewhere) elsewhereRows = wideElsewhere;
+      }
+      return [...hereRows, ...elsewhereRows];
     })(),
     workedFor && !options.routine && !background
       ? handedToYou(db, { orgId: run.orgId, agentId: agent.id, runId: run.id, personId: workedFor }).catch(() => [])
@@ -1365,7 +1493,6 @@ export async function buildRunContext(
         })
       : null,
   ]);
-  const actionRows = rowsOf<ActionRow>(actionRowsResult);
   // A result read from outside never shows here (ADR 0117): only that the tool read it.
   const firstLine = (d: { content?: unknown; data?: { outside?: unknown } }) =>
     d.data?.outside === true
