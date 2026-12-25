@@ -1,18 +1,29 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
+  createGptLiveVoice,
   DEFAULT_VOICE_OUT,
+  GPT_LIVE_DEFAULT_MODEL,
   GPT_LIVE_SAMPLE_RATE,
+  type GptLiveVoice,
   isGptLiveVoiceId,
   isVoiceOutId,
+  type KeyWrapper,
   MEETING_MEDIA_DEFAULTS,
   VOICE_OUT_FAST_MODEL,
   VOICE_OUT_MAX_CHARS,
+  VOICE_OUT_MODEL,
   VOICE_OUT_NANO_USD_PER_CHAR,
+  type VoiceOut,
+  VoiceOutError,
+  type WalletRelayClient,
+  WalletRelayError,
 } from "@dougbot/adapters";
-import { and, eq, inArray, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, inArray, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { LIVE_VOICE_NANO_USD_PER_SECOND } from "@dougbot/providers/live-voice";
 import { clipWhole } from "@dougbot/ui/clip";
 import { recordAudit } from "./audit";
+import { decryptCredential, defaultCredentials, providerKeyOf } from "./credentials";
+import { openSecret } from "./crypto";
 import { checkGuardrailDlp, checkGuardrailPause } from "./guardrails";
 import {
   isBackpressure,
@@ -32,7 +43,306 @@ import {
 import { pcmChunks, toMeetingPcm } from "./meeting-media";
 import type { MeetingDeps } from "./meetings";
 
-const { meetingTurns, meetingUtterances, meetingUsage } = schema;
+const { liveVoiceKeys, meetingTurns, meetingUtterances, meetingUsage, providerCredentials } = schema;
+
+/** Resolved GPT-Live 1.2 access for one workspace: BYOK (free of wallet credits) or Cloud house key (metered). */
+export interface MeetingGptLiveAccess {
+  voice: GptLiveVoice;
+  paidBy: "own" | "wallet";
+  /** Billed once per utterance when `paidBy === "wallet"` and real audio was generated. */
+  charge?: (input: { utteranceId: string; costNanoUsd: number }) => Promise<void>;
+}
+
+/** Per-workspace GPT-Live 1.2 voice resolver shared across Cloud (Doug Wallet) and Self-Host (BYOK / relay / env). */
+export interface MeetingGptLiveResolver {
+  forOrg(orgId: string): Promise<MeetingGptLiveAccess | null>;
+  availableFor(orgId: string): Promise<boolean>;
+  paidByFor(orgId: string): Promise<"own" | "wallet" | "none">;
+  closeSession(sessionId: string): void;
+  closeAll(): void;
+}
+
+export interface MeetingGptLiveRelayDeps {
+  ready(orgId: string): Promise<"ready" | "off" | "empty" | "unserved" | "unavailable">;
+  forget(orgId: string): void;
+  client: Pick<WalletRelayClient, "request">;
+}
+
+export interface MeetingGptLiveResolverDeps {
+  db: Database;
+  keyWrappers: KeyWrapper[];
+  /** Server-level OpenAI key (`LIVE_VOICE_OPENAI_KEY`). On Cloud (`wallet` set), gated and billed to Doug Wallet. */
+  houseApiKey?: string | null;
+  /** Cloud Doug Wallet gate & meter; absent on Self-Host where `houseApiKey` belongs to the installation. */
+  wallet?: {
+    ready(orgId: string, service: "gpt-live"): Promise<"ready" | "off" | "empty" | "unserved" | "unavailable">;
+    charge(input: { orgId: string; costNanoUsd: number; key: string }): Promise<void>;
+  } | null;
+  /** Self-Host Doug Wallet relay client: streams GPT-Live 1.2 through DougBot's relay paid by the workspace's wallet. */
+  relay?: MeetingGptLiveRelayDeps | null;
+  /** Owner's saved OpenAI speech key (`speech.openaiKey`); null on Agentes Cloud (`envOnly`). */
+  sharedOpenAiKey?: () => Promise<{ key: string; hint: string } | null>;
+  /** Override for tests; defaults to `createGptLiveVoice`. */
+  createVoice?: (apiKey: string) => GptLiveVoice;
+}
+
+const BYOK_POOL_MAX = 32;
+const LIVE_VOICE_KEY_AAD = (orgId: string) => `live-voice-key|${orgId}`;
+
+/**
+ * Streams GPT-Live 1.2 24 kHz mono PCM16LE from DougBot's wallet relay (`POST speech/gpt-live`) for Self-Host
+ * workspaces without their own OpenAI API key, billed directly to their Doug Wallet on the relay side.
+ */
+export function createRelayGptLiveVoice(relay: MeetingGptLiveRelayDeps, orgId: string): GptLiveVoice {
+  return {
+    id: "gpt-live",
+    model: GPT_LIVE_DEFAULT_MODEL,
+    async *speakStream(input) {
+      const res = await relay.client.request("speech/gpt-live", {
+        method: "POST",
+        org: orgId,
+        body: JSON.stringify({
+          text: input.text.slice(0, VOICE_OUT_MAX_CHARS),
+          ...(input.voice ? { voice: input.voice } : {}),
+          ...(input.language ? { language: input.language } : {}),
+          ...(input.sessionKey ? { sessionKey: input.sessionKey } : {}),
+        }),
+        headers: { accept: "application/octet-stream" },
+        timeoutMs: 60_000,
+      });
+      if (!res.ok) {
+        const refusal = await WalletRelayError.from(res);
+        if (res.status === 402) relay.forget(orgId);
+        throw new Error(`Doug Wallet GPT-Live relay refused (${res.status} ${refusal.code})`);
+      }
+      if (!res.body) throw new Error("Doug Wallet GPT-Live relay returned an empty stream");
+      const reader = res.body.getReader();
+      const onAbort = () => {
+        void reader.cancel().catch(() => {});
+      };
+      input.signal?.addEventListener("abort", onAbort, { once: true });
+      try {
+        for (;;) {
+          if (input.signal?.aborted) break;
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.byteLength > 0) yield value;
+        }
+      } finally {
+        input.signal?.removeEventListener("abort", onAbort);
+        reader.releaseLock();
+      }
+    },
+    async speakPcm(input) {
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for await (const chunk of this.speakStream(input)) {
+        chunks.push(chunk);
+        total += chunk.byteLength;
+      }
+      const pcm = new Uint8Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        pcm.set(c, offset);
+        offset += c.byteLength;
+      }
+      const durationMs = Math.round((total / (GPT_LIVE_SAMPLE_RATE * 2)) * 1000);
+      return {
+        pcm,
+        model: GPT_LIVE_DEFAULT_MODEL,
+        voice: input.voice ?? (input.language === "en" ? "cedar" : "tempo"),
+        durationMs,
+      };
+    },
+    closeSession() {},
+    closeAll() {},
+  };
+}
+
+/**
+ * Resolves GPT-Live 1.2 voice access for any deployment (Cloud or Self-Host):
+ * 1. Workspace's own OpenAI key (`live_voice_keys` -> owner's `speech.openaiKey` -> org's OpenAI `provider_credentials`).
+ *    Uses an isolated per-(org, key) connection pool with zero Doug Wallet billing.
+ * 2. Server's `LIVE_VOICE_OPENAI_KEY`:
+ *    - On Cloud (`wallet` present): requires `wallet.ready(orgId, "gpt-live") === "ready"` and bills spoken seconds via
+ *      `wallet.charge({ orgId, costNanoUsd, key: "meeting-speech:" + utteranceId })`.
+ *    - On Self-Host (`!wallet`): usable directly by workspaces on this installation with no wallet required.
+ * 3. Self-Host without own key (`relay` present): streams GPT-Live 1.2 through DougBot's wallet relay, billed to the
+ *    workspace's Doug Wallet (`paidBy: "wallet"`).
+ */
+export function createMeetingGptLiveResolver(deps: MeetingGptLiveResolverDeps): MeetingGptLiveResolver {
+  const makeVoice = deps.createVoice ?? createGptLiveVoice;
+  const byokPool = new Map<string, GptLiveVoice>();
+  let houseVoice: GptLiveVoice | null = null;
+
+  const getHouseVoice = () => {
+    if (!deps.houseApiKey) return null;
+    houseVoice ??= makeVoice(deps.houseApiKey);
+    return houseVoice;
+  };
+
+  const getByokVoice = (orgId: string, apiKey: string): GptLiveVoice => {
+    const hash = createHash("sha256").update(`${orgId}\0${apiKey}`).digest("hex");
+    const existing = byokPool.get(hash);
+    if (existing) {
+      // Refresh LRU position.
+      byokPool.delete(hash);
+      byokPool.set(hash, existing);
+      return existing;
+    }
+    if (byokPool.size >= BYOK_POOL_MAX) {
+      const oldestKey = byokPool.keys().next().value;
+      if (oldestKey !== undefined) {
+        byokPool.get(oldestKey)?.closeAll();
+        byokPool.delete(oldestKey);
+      }
+    }
+    const created = makeVoice(apiKey);
+    byokPool.set(hash, created);
+    return created;
+  };
+
+  async function ownOpenAiKey(orgId: string): Promise<string | null> {
+    const [lvRow] = await deps.db.select().from(liveVoiceKeys).where(eq(liveVoiceKeys.orgId, orgId));
+    if (lvRow) {
+      const decrypted = await openSecret(deps.keyWrappers, lvRow, LIVE_VOICE_KEY_AAD(orgId)).catch(() => null);
+      if (decrypted) return decrypted;
+    }
+    const shared = await deps.sharedOpenAiKey?.().catch(() => null);
+    if (shared?.key) return shared.key;
+    const [rows, defaults] = await Promise.all([
+      deps.db
+        .select({
+          id: providerCredentials.id,
+          provider: providerCredentials.provider,
+          revokedAt: providerCredentials.revokedAt,
+        })
+        .from(providerCredentials)
+        .where(
+          and(
+            eq(providerCredentials.orgId, orgId),
+            eq(providerCredentials.provider, "openai"),
+            isNull(providerCredentials.revokedAt),
+          ),
+        )
+        .orderBy(asc(providerCredentials.createdAt)),
+      defaultCredentials(deps.db, orgId),
+    ]);
+    const picked = providerKeyOf(rows, defaults, "openai");
+    if (!picked) return null;
+    const cred = await decryptCredential(deps.db, deps.keyWrappers, orgId, picked.id).catch(() => null);
+    return cred?.apiKey ?? null;
+  }
+
+  async function hasOwnOpenAiKey(orgId: string): Promise<boolean> {
+    const [lvRow] = await deps.db
+      .select({ orgId: liveVoiceKeys.orgId })
+      .from(liveVoiceKeys)
+      .where(eq(liveVoiceKeys.orgId, orgId));
+    if (lvRow) return true;
+    const shared = await deps.sharedOpenAiKey?.().catch(() => null);
+    if (shared?.key) return true;
+    const [credRow] = await deps.db
+      .select({ id: providerCredentials.id })
+      .from(providerCredentials)
+      .where(
+        and(
+          eq(providerCredentials.orgId, orgId),
+          eq(providerCredentials.provider, "openai"),
+          isNull(providerCredentials.revokedAt),
+        ),
+      )
+      .limit(1);
+    return Boolean(credRow);
+  }
+
+  const paidByFor = async (orgId: string): Promise<"own" | "wallet" | "none"> => {
+    if (await hasOwnOpenAiKey(orgId)) return "own";
+    if (deps.houseApiKey) {
+      if (!deps.wallet) return "own";
+      return (await deps.wallet.ready(orgId, "gpt-live").catch(() => "unavailable")) === "ready" ? "wallet" : "none";
+    }
+    if (deps.relay) {
+      return (await deps.relay.ready(orgId).catch(() => "unavailable")) === "ready" ? "wallet" : "none";
+    }
+    return "none";
+  };
+
+  return {
+    paidByFor,
+    async availableFor(orgId: string): Promise<boolean> {
+      return (await paidByFor(orgId)) !== "none";
+    },
+    async forOrg(orgId: string): Promise<MeetingGptLiveAccess | null> {
+      const own = await ownOpenAiKey(orgId);
+      if (own) return { voice: getByokVoice(orgId, own), paidBy: "own" };
+      const house = getHouseVoice();
+      if (house) {
+        if (!deps.wallet) return { voice: house, paidBy: "own" };
+        const ready = await deps.wallet.ready(orgId, "gpt-live").catch(() => "unavailable" as const);
+        if (ready !== "ready") return null;
+        const wallet = deps.wallet;
+        return {
+          voice: house,
+          paidBy: "wallet",
+          charge: ({ utteranceId, costNanoUsd }) =>
+            wallet.charge({ orgId, costNanoUsd, key: `meeting-speech:${utteranceId}` }),
+        };
+      }
+      if (deps.relay) {
+        const ready = await deps.relay.ready(orgId).catch(() => "unavailable" as const);
+        if (ready !== "ready") return null;
+        return { voice: createRelayGptLiveVoice(deps.relay, orgId), paidBy: "wallet" };
+      }
+      return null;
+    },
+    closeSession(sessionId: string): void {
+      houseVoice?.closeSession(sessionId);
+      for (const v of byokPool.values()) v.closeSession(sessionId);
+    },
+    closeAll(): void {
+      houseVoice?.closeAll();
+      for (const v of byokPool.values()) v.closeAll();
+      byokPool.clear();
+    },
+  };
+}
+
+/**
+ * Wraps a server-key ElevenLabs `VoiceOut` on Cloud (`direct` wallet servers) so meeting speech is gated by the
+ * workspace's Doug Wallet (`tts` service) and billed per character rather than allowing unbilled usage.
+ */
+export function createMeteredMeetingVoiceOut(
+  base: VoiceOut,
+  wallet: {
+    ready(orgId: string): Promise<"ready" | "off" | "empty" | "unserved" | "unavailable">;
+    charge(input: { orgId: string; costNanoUsd: number; key: string }): Promise<void>;
+  },
+): VoiceOut {
+  const ready = async (orgId: string) => (await wallet.ready(orgId).catch(() => "unavailable")) === "ready";
+  return {
+    id: base.id,
+    voices: () => base.voices(),
+    defaultVoice: (gender) => base.defaultVoice(gender),
+    availableFor: ready,
+    async speak(input) {
+      if (input.orgId && !(await ready(input.orgId))) {
+        throw new VoiceOutError(402, "Doug Wallet can't pay for meeting voice here");
+      }
+      const res = await base.speak(input);
+      if (input.orgId && input.text.length > 0) {
+        const model = input.model ?? VOICE_OUT_MODEL;
+        const costNanoUsd = Math.round(input.text.length * VOICE_OUT_NANO_USD_PER_CHAR[model]);
+        if (costNanoUsd > 0) {
+          await wallet.charge({ orgId: input.orgId, costNanoUsd, key: `meeting-tts:${randomUUID()}` }).catch(() => {});
+        }
+      }
+      return res;
+    },
+    stream: (input) => base.stream(input),
+    preview: (voice, orgId) => base.preview(voice, orgId),
+  };
+}
 
 /**
  * The assistant's voice in an external call (docs/adr/doug-0235-meeting-live-assistant.md): one line at a time per
@@ -83,18 +393,55 @@ function makerOf(maker: object) {
   return known;
 }
 
+export type MeetingVoiceEngineKind = "local" | "gpt-live" | "elevenlabs" | "none";
+export type MeetingVoicePaidBy = "own" | "wallet" | "none";
+
+async function resolveGptLive(
+  deps: Pick<MeetingDeps, "gptLiveVoice" | "gptLiveVoiceFor">,
+  orgId: string,
+): Promise<MeetingGptLiveAccess | null> {
+  if (deps.gptLiveVoiceFor) return deps.gptLiveVoiceFor.forOrg(orgId);
+  if (deps.gptLiveVoice) return { voice: deps.gptLiveVoice, paidBy: "own" };
+  return null;
+}
+
+/** Which voice engine speaks for this workspace and who pays for it (`own` key vs Doug `wallet`). */
+export async function meetingVoiceInfo(
+  deps: Pick<MeetingDeps, "voiceOut" | "gptLiveVoice" | "gptLiveVoiceFor" | "synthesizeSpeech">,
+  orgId: string,
+  speechMode: string,
+): Promise<{ engine: MeetingVoiceEngineKind; paidBy: MeetingVoicePaidBy }> {
+  if (deps.synthesizeSpeech) return { engine: "local", paidBy: "own" };
+  // "Local only": the words of the workspace go to no outside engine, the assistant's included.
+  if (speechMode === "local_only") return { engine: "none", paidBy: "none" };
+  if (deps.gptLiveVoiceFor) {
+    const paidBy = await deps.gptLiveVoiceFor.paidByFor(orgId);
+    if (paidBy !== "none") return { engine: "gpt-live", paidBy };
+  } else if (deps.gptLiveVoice) {
+    return { engine: "gpt-live", paidBy: "own" };
+  }
+  if (deps.voiceOut && ((await deps.voiceOut.availableFor?.(orgId)) ?? true)) {
+    return { engine: "elevenlabs", paidBy: deps.voiceOut.availableFor ? "wallet" : "own" };
+  }
+  return { engine: "none", paidBy: "none" };
+}
+
+/** Which voice synthesis engine will speak for this workspace under its audio rule. */
+export async function meetingVoiceEngine(
+  deps: Pick<MeetingDeps, "voiceOut" | "gptLiveVoice" | "gptLiveVoiceFor" | "synthesizeSpeech">,
+  orgId: string,
+  speechMode: string,
+): Promise<MeetingVoiceEngineKind> {
+  return (await meetingVoiceInfo(deps, orgId, speechMode)).engine;
+}
+
 /** Whether this session could be heard at all: a voice engine, and one its audio rule allows. */
 export async function meetingVoiceAvailable(
-  deps: Pick<MeetingDeps, "voiceOut" | "gptLiveVoice" | "synthesizeSpeech">,
+  deps: Pick<MeetingDeps, "voiceOut" | "gptLiveVoice" | "gptLiveVoiceFor" | "synthesizeSpeech">,
   orgId: string,
   speechMode: string,
 ): Promise<boolean> {
-  if (deps.synthesizeSpeech) return true;
-  // "Local only": the words of the workspace go to no outside engine, the assistant's included.
-  if (speechMode === "local_only") return false;
-  if (deps.gptLiveVoice) return true;
-  if (!deps.voiceOut) return false;
-  return (await deps.voiceOut.availableFor?.(orgId)) ?? true;
+  return (await meetingVoiceEngine(deps, orgId, speechMode)) !== "none";
 }
 
 type SoundSource =
@@ -104,6 +451,7 @@ type SoundSource =
       stream: AsyncIterable<Uint8Array>;
       chars: number;
       cacheKey: string | null;
+      gptAccess: MeetingGptLiveAccess;
     };
 
 async function configuredVoiceOf(deps: MeetingDeps, orgId: string): Promise<string | null> {
@@ -129,10 +477,11 @@ async function soundOf(
   signal: AbortSignal,
 ): Promise<SoundSource> {
   const chosen = await configuredVoiceOf(deps, session.orgId);
-  const maker = deps.synthesizeSpeech ?? deps.gptLiveVoice ?? deps.voiceOut;
+  const gptAccess = deps.synthesizeSpeech ? null : await resolveGptLive(deps, session.orgId);
+  const maker = deps.synthesizeSpeech ?? gptAccess?.voice ?? deps.voiceOut;
   if (!maker) throw new Error("no voice engine");
 
-  const useGptLive = !deps.synthesizeSpeech && Boolean(deps.gptLiveVoice);
+  const useGptLive = !deps.synthesizeSpeech && Boolean(gptAccess);
   const lang = languageHintOf(line.text);
   const voice = useGptLive
     ? chosen && isGptLiveVoiceId(chosen)
@@ -146,7 +495,8 @@ async function soundOf(
         ? DEFAULT_VOICE_OUT
         : ((await deps.voiceOut?.defaultVoice("male")) ?? DEFAULT_VOICE_OUT);
 
-  const key = CACHED_KINDS.includes(line.kind) ? `${makerOf(maker)}|${voice}|${line.text}` : null;
+  // Scope cached audio per organization so tenants never share synthesized phrases or bypass wallet readiness.
+  const key = CACHED_KINDS.includes(line.kind) ? `${session.orgId}|${makerOf(maker)}|${voice}|${line.text}` : null;
   const kept = key ? soundCache.get(key) : undefined;
   if (kept) return { kind: "buffer", pcm: kept, chars: 0, costNanoUsd: 0 };
 
@@ -157,11 +507,11 @@ async function soundOf(
     return { kind: "buffer", pcm, chars: line.text.length, costNanoUsd: 0 };
   }
 
-  if (deps.gptLiveVoice) {
+  if (gptAccess) {
     // True real-time streaming PCM from GPT-Live 1.2 (24 kHz mono PCM16, zero ffmpeg transcoding).
     return {
       kind: "live_stream",
-      stream: deps.gptLiveVoice.speakStream({
+      stream: gptAccess.voice.speakStream({
         sessionKey: session.id,
         voice,
         text: line.text,
@@ -170,6 +520,7 @@ async function soundOf(
       }),
       chars: line.text.length,
       cacheKey: key,
+      gptAccess,
     };
   }
 
@@ -533,14 +884,16 @@ async function streamLive(
 
 /** Pre-warms GPT-Live 1.2 WebSocket while the LLM thinks so Doug speaks <400 ms after generating/sharing. */
 export async function warmMeetingVoice(
-  deps: Pick<MeetingDeps, "db" | "gptLiveVoice" | "synthesizeSpeech">,
+  deps: Pick<MeetingDeps, "db" | "gptLiveVoice" | "gptLiveVoiceFor" | "synthesizeSpeech">,
   session: Pick<MeetingSessionRow, "id" | "orgId" | "speechMode">,
   language: "pt" | "en" = "pt",
 ): Promise<void> {
-  if (deps.synthesizeSpeech || !deps.gptLiveVoice?.warmSession || session.speechMode === "local_only") return;
+  if (deps.synthesizeSpeech || session.speechMode === "local_only") return;
+  const access = await resolveGptLive(deps, session.orgId).catch(() => null);
+  if (!access?.voice.warmSession) return;
   const chosen = await configuredVoiceOf(deps as MeetingDeps, session.orgId).catch(() => null);
   const voice = chosen && isGptLiveVoiceId(chosen) ? chosen : language === "en" ? "cedar" : "tempo";
-  deps.gptLiveVoice.warmSession({ sessionKey: session.id, voice, language });
+  access.voice.warmSession({ sessionKey: session.id, voice, language });
 }
 
 /** Checks whether a queued/about-to-speak line has been superseded by a finished/cancelled turn or a newer screen. */
@@ -695,6 +1048,15 @@ async function sayLine(
           ending = live.ending;
           const sec = Math.max(1, Math.ceil(live.bytesSpoken / (GPT_LIVE_SAMPLE_RATE * 2)));
           costNanoUsd = live.bytesSpoken > 0 ? sec * LIVE_VOICE_NANO_USD_PER_SECOND : 0;
+          if (costNanoUsd > 0 && ready.gptAccess.charge) {
+            await ready.gptAccess.charge({ utteranceId: line.id, costNanoUsd }).catch((err) => {
+              deps.log?.warn("meeting gpt-live wallet charge failed", {
+                sessionId: session.id,
+                utteranceId: line.id,
+                error: String(err),
+              });
+            });
+          }
         }
       }
     }
@@ -815,7 +1177,7 @@ export async function speakInMeeting(
   };
   // Buffer-based engines synthesize eagerly while waiting in queue; live streaming engines open only at their turn.
   const eagerSound =
-    deps.synthesizeSpeech || !deps.gptLiveVoice
+    deps.synthesizeSpeech || (!deps.gptLiveVoice && !deps.gptLiveVoiceFor)
       ? soundOf(deps, asked, line, signal).catch((error) => {
           if (!signal.aborted) deps.log?.warn("meeting speech not made", { sessionId: asked.id, error: String(error) });
           return null;
@@ -845,13 +1207,17 @@ export async function speakInMeeting(
 }
 
 /** Immediately aborts the in-process speech lane on worker barge-in so `pause()` wakes up at once. */
-export function abortMeetingSpeechLane(deps: Pick<MeetingDeps, "gptLiveVoice">, sessionId: string): void {
+export function abortMeetingSpeechLane(
+  deps: Pick<MeetingDeps, "gptLiveVoice" | "gptLiveVoiceFor">,
+  sessionId: string,
+): void {
   const lane = lanes.get(sessionId);
   if (lane) {
     lane.stop.abort();
     lane.stop = new AbortController();
   }
   deps.gptLiveVoice?.closeSession(sessionId);
+  deps.gptLiveVoiceFor?.closeSession(sessionId);
 }
 
 /**

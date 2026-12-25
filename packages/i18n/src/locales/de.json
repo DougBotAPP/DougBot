@@ -27167,7 +27167,8 @@
       "viaDougBot": "An diesem Anruf nimmt der eigene Bot von DougBot teil. Der Ton läuft über dougbot.app hierher und wird dort nicht gespeichert.",
       "descriptionInteractive": "DougBot tritt sichtbar bei, transkribiert den Anruf, antwortet laut, wenn es beim Namen gerufen wird, und kann seinen Bildschirm teilen. Es kündigt das vor dem Start mit <code>notes stop</code> im Chat an.",
       "interactive": "Live-Assistent (Sprache & Bildschirm)",
-      "interactiveHint": "Antwortet beim Namen, sucht Daten im Workspace heraus und teilt seinen Bildschirm."
+      "interactiveHint": "Antwortet beim Namen, sucht Daten im Workspace heraus und teilt seinen Bildschirm.",
+      "interactiveGuestHint": "Der interaktive Modus nutzt den eigenen Bot dieses Servers (nicht dougbot.app). Ohne angemeldetes Google-Konto auf dem Worker tritt er als Gast bei."
     },
     "capture": {
       "action": "Meeting aufnehmen",
@@ -27268,7 +27269,13 @@
       "leave": "Verlassen",
       "transcript": "Transkript →",
       "interactive": "Live-Assistent standardmäßig (Sprache & Bildschirm)",
-      "interactiveHint": "Lässt den Assistenten beim Namen laut antworten, Daten im Workspace suchen und seinen Bildschirm teilen."
+      "interactiveHint": "Lässt den Assistenten beim Namen laut antworten, Daten im Workspace suchen und seinen Bildschirm teilen.",
+      "voice": "Stimme im Anruf",
+      "voiceAuto": "Automatisch (Standard)",
+      "voicePaidOwn": "Verwendet deinen eigenen API-Schlüssel.",
+      "voicePaidWallet": "Abrechnung über Doug Wallet. Füge deinen eigenen OpenAI-API-Schlüssel in den Einstellungen hinzu, um dein Konto ohne Guthaben zu nutzen.",
+      "voiceMissing": "Füge deinen OpenAI-API-Schlüssel in den Einstellungen oder Doug-Wallet-Guthaben hinzu, um Sprache in Anrufen zu aktivieren.",
+      "voiceLocalOnly": "Live-Sprache ist im Modus „Nur lokal“ deaktiviert, damit kein Audio diesen Server verlässt."
     },
     "hub": {
       "title": "Besprechungen",

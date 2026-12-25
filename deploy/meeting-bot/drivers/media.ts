@@ -37,8 +37,12 @@ async function controls(teams: boolean, action: "observe" | "mic" | "start" | "s
     const b = mic();
     if (!b) return null;
     if (b.dataset.isMuted) return b.dataset.isMuted === "false";
-    if (/^(unmute|turn on|ativar|activar|activer)/i.test(label(b))) return false;
-    if (/^(mute|turn off|desativar|desactivar|désactiver)/i.test(label(b))) return true;
+    const l = label(b);
+    // "Desativar mudo" / "Desactivar silencio" means currently muted (click to unmute); check before generic "desativar/ativar".
+    if (/^(desativar\s+mudo|desactivar\s+(el\s+)?silencio|r[eé]activer\s+le\s+(son|micro))/i.test(l)) return false;
+    if (/^(ativar\s+mudo|silenciar|couper\s+le\s+(son|micro))/i.test(l)) return true;
+    if (/^(unmute|turn on|ativar|activar|activer)/i.test(l)) return false;
+    if (/^(mute|turn off|desativar|desactivar|désactiver)/i.test(l)) return true;
     const attr = b.ariaChecked ?? b.ariaPressed;
     return attr === null ? null : attr === "true";
   }
@@ -84,7 +88,7 @@ async function controls(teams: boolean, action: "observe" | "mic" | "start" | "s
     if (!selected) {
       const choice = match(
         teams
-          ? /^screen(\s|$)/i
+          ? /^(screen|tela|pantalla|[eé]cran)(\s|$)/i
           : /^(your entire screen|entire screen|a window|a tab|tela inteira|uma janela|uma guia)\b/i,
       );
       if (choice) {

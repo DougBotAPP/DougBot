@@ -3,6 +3,9 @@ import {
   createFfmpegSpeechAudio,
   DEFAULT_VOICE_OUT,
   firstWords,
+  GPT_LIVE_SAMPLE_RATE,
+  type GptLiveVoice,
+  isGptLiveVoiceId,
   isRecommendedVoice,
   isVoiceOutModel,
   maxSecondsOfBytes,
@@ -16,6 +19,7 @@ import {
   type VoiceOutModel,
 } from "@dougbot/adapters";
 import { VOICE_MAX_BYTES, WALLET_SPEECH_MAX_TERMS } from "@dougbot/engine";
+import { LIVE_VOICE_NANO_USD_PER_SECOND } from "@dougbot/providers/live-voice";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
@@ -43,6 +47,8 @@ export interface WalletRelaySpeechDeps {
   engines: () => SpeechEngine[];
   /** ElevenLabs on this server's `ELEVENLABS_API_KEY`; null: `tts` isn't served. */
   voiceOut: VoiceOut | null;
+  /** GPT-Live 1.2 on this server's `LIVE_VOICE_OPENAI_KEY` for meeting speech; null: off. */
+  gptLiveVoice?: GptLiveVoice | null;
   /** A recording measured and made into what the engine hears (tests fake it); default: ffmpeg's decode. */
   prepare?: SpeechAudio;
   /** The decode bounds (tests shorten them); default `WALLET_SPEECH_DECODES`. */
@@ -140,6 +146,13 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
   );
   app.use(
     "/speech/speak",
+    bodyLimit({
+      maxSize: SPEAK_BODY_BYTES,
+      onError: (c) => relayError(c, 413, "too_large", "The text is too long"),
+    }),
+  );
+  app.use(
+    "/speech/gpt-live",
     bodyLimit({
       maxSize: SPEAK_BODY_BYTES,
       onError: (c) => relayError(c, 413, "too_large", "The text is too long"),
@@ -357,6 +370,140 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
     } finally {
       await deps.charges.release(holdId).catch(() => {});
     }
+  });
+
+  // Real-time GPT-Live 1.2 speech for self-hosted workspaces paying through Doug Wallet (doug-0235).
+  app.post("/speech/gpt-live", async (c) => {
+    const gptLive = slot?.gptLiveVoice ?? null;
+    if (!gptLive) return relayError(c, 404, "service_off", "This relay has no GPT-Live speech");
+    const body = (await c.req.json().catch(() => null)) as {
+      text?: unknown;
+      voice?: unknown;
+      language?: unknown;
+      sessionKey?: unknown;
+    } | null;
+    const text = typeof body?.text === "string" ? body.text.trim() : "";
+    if (!text) return relayError(c, 400, "invalid_request", "Send the `text` to say");
+    if (text.length > VOICE_OUT_MAX_CHARS) {
+      return relayError(c, 400, "too_long", `A speech line says at most ${VOICE_OUT_MAX_CHARS} characters`);
+    }
+    const language = body?.language === "en" ? "en" : "pt";
+    const voice =
+      body?.voice === undefined || body?.voice === null
+        ? language === "en"
+          ? "cedar"
+          : "tempo"
+        : isGptLiveVoiceId(body.voice)
+          ? body.voice
+          : null;
+    if (!voice) return relayError(c, 400, "unknown_voice", "Not a GPT-Live voice of this relay");
+    const rawKey = typeof body?.sessionKey === "string" ? body.sessionKey.trim().slice(0, 64) : "";
+    const sessionKey = rawKey ? `${c.get("installation").id}:${rawKey}` : undefined;
+    const tooMany = await limited(c, "speak");
+    if (tooMany) return tooMany;
+
+    const wallet = c.get("wallet");
+    // Hold worst-case duration (~10 chars/sec, capped at 45 s) before opening OpenAI so concurrent calls can't overspend.
+    const maxSec = Math.min(45, Math.max(5, Math.ceil(text.length / 10)));
+    const holdCost = maxSec * LIVE_VOICE_NANO_USD_PER_SECOND;
+    const holdId = crypto.randomUUID();
+    const held = await deps.charges.hold({
+      id: holdId,
+      wallet,
+      credits: Math.max(1, Math.ceil(await deps.charges.creditsFor(holdCost))),
+      ttlMs: SPEAK_HOLD_MS,
+    });
+    if (held === "unknown") return walletUnknown(c);
+    if (held === "short") {
+      const left = await deps.charges.available(wallet);
+      return relayError(c, 402, "no_credit", "The workspace's Doug Wallet has no credits for GPT-Live speech", {
+        balance: Math.max(0, Math.floor(left ?? 0)),
+      });
+    }
+
+    const abort = new AbortController();
+    const onReqAbort = () => abort.abort();
+    c.req.raw.signal.addEventListener("abort", onReqAbort, { once: true });
+    const iter = gptLive
+      .speakStream({ sessionKey, voice, text, language, signal: abort.signal })
+      [Symbol.asyncIterator]();
+    let first: Uint8Array | null = null;
+    try {
+      while (!first) {
+        const next = await iter.next();
+        if (next.done) break;
+        if (next.value.byteLength > 0) first = next.value;
+      }
+    } catch {
+      abort.abort();
+      c.req.raw.signal.removeEventListener("abort", onReqAbort);
+      await iter.return?.().catch(() => {});
+      await deps.charges.release(holdId).catch(() => {});
+      return relayError(c, 503, "gpt_live_unavailable", "GPT-Live voice isn't answering now", { retryable: true });
+    }
+    if (!first) {
+      c.req.raw.signal.removeEventListener("abort", onReqAbort);
+      await iter.return?.().catch(() => {});
+      await deps.charges.release(holdId).catch(() => {});
+      return relayError(c, 503, "gpt_live_unavailable", "GPT-Live voice returned no audio", { retryable: true });
+    }
+
+    const firstChunk = first;
+    let totalBytes = 0;
+    let settled = false;
+    const settle = async () => {
+      if (settled) return;
+      settled = true;
+      c.req.raw.signal.removeEventListener("abort", onReqAbort);
+      try {
+        if (totalBytes > 0) {
+          const sec = Math.max(1, Math.ceil(totalBytes / (GPT_LIVE_SAMPLE_RATE * 2)));
+          await deps.charges.charge({
+            wallet,
+            service: "gpt-live",
+            costNanoUsd: sec * LIVE_VOICE_NANO_USD_PER_SECOND,
+            key: `gpt-live-speak:${crypto.randomUUID()}`,
+          });
+        }
+      } finally {
+        await deps.charges.release(holdId).catch(() => {});
+      }
+    };
+
+    const bodyStream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        try {
+          totalBytes += firstChunk.byteLength;
+          controller.enqueue(firstChunk);
+          for (;;) {
+            const next = await iter.next();
+            if (next.done) break;
+            if (next.value.byteLength > 0) {
+              totalBytes += next.value.byteLength;
+              controller.enqueue(next.value);
+            }
+          }
+          controller.close();
+        } catch (err) {
+          controller.error(err);
+        } finally {
+          await iter.return?.().catch(() => {});
+          await settle();
+        }
+      },
+      async cancel() {
+        abort.abort();
+        await iter.return?.().catch(() => {});
+        await settle();
+      },
+    });
+    return new Response(bodyStream, {
+      status: 200,
+      headers: {
+        "content-type": "application/octet-stream",
+        "x-sample-rate": String(GPT_LIVE_SAMPLE_RATE),
+      },
+    });
   });
 
   // A recommended voice's sample, to hear before picking it: the provider's own file, which costs nothing to send.

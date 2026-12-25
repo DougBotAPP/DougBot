@@ -25664,6 +25664,8 @@ export const ptBRRest = {
       namePlaceholder: "Ex.: Sync de Produto",
       interactive: "Assistente ao vivo (voz e tela)",
       interactiveHint: "Responde quando chamado pelo nome, busca dados do workspace e compartilha a tela.",
+      interactiveGuestHint:
+        "O modo interativo usa o bot próprio da instalação (não o do dougbot.app). Sem conta Google conectada no worker, ele entra como convidado.",
       submit: "Entrar na reunião",
       /** Under the link, where DougBot's own bot answers for this server's. */
       viaDougBot:
@@ -25764,6 +25766,14 @@ export const ptBRRest = {
       interactive: "Assistente ao vivo por padrão (voz e tela)",
       interactiveHint:
         "Permite que o assistente responda por voz quando chamado pelo nome, busque dados do workspace e compartilhe a tela.",
+      voice: "Voz na chamada",
+      voiceAuto: "Automática (padrão)",
+      voicePaidOwn: "Usando sua própria chave de API.",
+      voicePaidWallet:
+        "Cobrado pela Carteira Doug. Para usar sua conta OpenAI sem gastar créditos, adicione sua chave de API em Configurações.",
+      voiceMissing:
+        "Adicione sua chave de API da OpenAI em Configurações ou créditos na Carteira Doug para habilitar voz nas chamadas.",
+      voiceLocalOnly: "Voz ao vivo desativada em “Somente local” para que nenhum áudio vá para provedores externos.",
       relay: "Bot do DougBot no Google Meet",
       relayHint:
         "Entra com a conta Google dele quando o seu bot não tem uma. O áudio passa pelo dougbot.app e não fica guardado lá.",

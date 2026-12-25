@@ -28609,7 +28609,8 @@
       "viaDougBot": "Do tej rozmowy dołącza własny bot DougBot. Dźwięk przechodzi przez dougbot.app i nie jest tam przechowywany.",
       "descriptionInteractive": "DougBot dołącza w widoczny sposób, transkrybuje rozmowę, odpowiada głosowo po wywołaniu po imieniu i może udostępniać ekran. Przed rozpoczęciem informuje o tym na czacie rozmowy, z poleceniem <code>notes stop</code>.",
       "interactive": "Asystent na żywo (głos i ekran)",
-      "interactiveHint": "Odpowiada po wywołaniu po imieniu, sprawdza dane z przestrzeni roboczej i udostępnia ekran."
+      "interactiveHint": "Odpowiada po wywołaniu po imieniu, sprawdza dane z przestrzeni roboczej i udostępnia ekran.",
+      "interactiveGuestHint": "Tryb interaktywny używa własnego bota tego serwera (nie dougbot.app). Bez zalogowanego konta Google na workerze dołącza jako gość."
     },
     "capture": {
       "action": "Nagraj spotkanie",
@@ -28710,7 +28711,13 @@
       "leave": "Wyjdź",
       "transcript": "Zapis →",
       "interactive": "Asystent na żywo domyślnie (głos i ekran)",
-      "interactiveHint": "Pozwala asystentowi odpowiadać głosowo po wywołaniu, wyszukiwać dane w przestrzeni roboczej i udostępniać ekran."
+      "interactiveHint": "Pozwala asystentowi odpowiadać głosowo po wywołaniu, wyszukiwać dane w przestrzeni roboczej i udostępniać ekran.",
+      "voice": "Głos w rozmowie",
+      "voiceAuto": "Automatyczny (domyślny)",
+      "voicePaidOwn": "Używa Twojego własnego klucza API.",
+      "voicePaidWallet": "Rozliczane przez Doug Wallet. Dodaj swój klucz API OpenAI w Ustawieniach, aby korzystać z własnego konta bez kredytów.",
+      "voiceMissing": "Dodaj swój klucz API OpenAI w Ustawieniach lub doładuj Doug Wallet, aby włączyć głos w rozmowach.",
+      "voiceLocalOnly": "Głos na żywo jest wyłączony w trybie „Tylko lokalnie”, aby żaden dźwięk nie opuszczał tego serwera."
     },
     "hub": {
       "title": "Spotkania",

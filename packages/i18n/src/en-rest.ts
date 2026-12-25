@@ -25914,11 +25914,13 @@ export const enRest = {
       namePlaceholder: "E.g. Product sync",
       interactive: "Live assistant (voice & screen)",
       interactiveHint: "Answers when called by name, looks up workspace data and shares its screen.",
+      interactiveGuestHint:
+        "Interactive mode uses the installation's own bot (not dougbot.app). Without a Google account signed in on the worker, it joins as a guest.",
       submit: "Join meeting",
       /** Under the link, where DougBot's own bot answers for this server's. */
       viaDougBot:
         "DougBot's own bot joins this call. The audio passes through dougbot.app on its way here and isn't kept there.",
-    },
+    } as unknown as LooseWords,
     /** A meeting recorded by the person's browser, with no bot in the room. */
     capture: {
       action: "Record meeting",
@@ -25963,7 +25965,7 @@ export const enRest = {
       gap: "Gap",
       participant: "Participant",
       reason: "Reason: {{reason}}",
-    },
+    } as unknown as LooseWords,
     status: {
       requested: "Getting ready to join…",
       joining: "Joining the meeting…",
@@ -25982,7 +25984,7 @@ export const enRest = {
       thinking: "Looking up data…",
       speaking: "Speaking in the call",
       sharing: "Sharing screen",
-    },
+    } as unknown as LooseWords,
     failure: {
       captcha: "The platform showed a CAPTCHA, and the bot never gets around one.",
       bot_blocked:
@@ -26013,6 +26015,13 @@ export const enRest = {
       interactive: "Live assistant by default (voice & screen)",
       interactiveHint:
         "Lets the assistant answer aloud when called by name, look up workspace data and share its screen.",
+      voice: "Voice in the call",
+      voiceAuto: "Automatic (default)",
+      voicePaidOwn: "Using your own API key.",
+      voicePaidWallet:
+        "Billed through Doug Wallet. To use your own OpenAI account without credits, add your OpenAI API key in Settings.",
+      voiceMissing: "Add your OpenAI API key in Settings or Doug Wallet credits to enable voice in calls.",
+      voiceLocalOnly: "Live voice is off in “Local only” mode so no audio goes to outside providers.",
       relay: "DougBot's bot on Google Meet",
       relayHint:
         "It joins with its own Google account when your own bot has none. The audio passes through dougbot.app and isn't kept there.",

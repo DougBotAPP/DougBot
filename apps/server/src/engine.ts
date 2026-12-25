@@ -115,8 +115,10 @@ import {
   createMarketplaceToolSource,
   createMediaGenerationToolSource,
   createMediaToolSource,
+  createMeetingGptLiveResolver,
   createMeetingHubToolSource,
   createMeetingToolSource,
+  createMeteredMeetingVoiceOut,
   createMissionHooks,
   createMissionRunToolSource,
   createMissionToolSource,
@@ -1626,9 +1628,11 @@ export function buildEngine(o: EngineOptions) {
     walletEngine: dougWallet?.mode === "relay" ? createWalletSpeechEngine(dougWallet) : null,
   });
   // Doug Wallet's speech (doug-0135 §8.6): what the relay serves other installations, and the wallet page's hooks.
+  const relayGptLiveVoice = config.LIVE_VOICE_OPENAI_KEY ? createGptLiveVoice(config.LIVE_VOICE_OPENAI_KEY) : null;
   walletRelayServices.speech = {
     engines: () => speechEnvEngines,
     voiceOut: config.ELEVENLABS_API_KEY ? whatsappVoiceOut(config.ELEVENLABS_API_KEY) : null,
+    gptLiveVoice: relayGptLiveVoice,
   };
   walletOwn.speech = async () => speech.available();
   walletOwn.tts = async () => Boolean(config.ELEVENLABS_API_KEY);
@@ -1643,14 +1647,47 @@ export function buildEngine(o: EngineOptions) {
   // An audio file an agent opens is heard by the same engines as a voice message.
   artifacts.speech = speech.chain;
   meetings.speech = speech;
-  meetings.gptLiveVoice =
+  meetings.gptLiveVoice = o.meetingGptLiveVoice !== undefined ? o.meetingGptLiveVoice : null;
+  meetings.gptLiveVoiceFor =
     o.meetingGptLiveVoice !== undefined
-      ? o.meetingGptLiveVoice
-      : config.LIVE_VOICE_OPENAI_KEY
-        ? createGptLiveVoice(config.LIVE_VOICE_OPENAI_KEY)
-        : null;
-  meetings.voiceOut =
+      ? null
+      : createMeetingGptLiveResolver({
+          db,
+          keyWrappers,
+          houseApiKey: config.LIVE_VOICE_OPENAI_KEY ?? null,
+          // Cloud (`directWallet`): house OpenAI key is strictly gated & billed to each workspace's Doug Wallet.
+          // Workspaces with their own OpenAI key always bypass the wallet and use their own key directly.
+          wallet:
+            directWallet && walletCharges && dougWallet
+              ? {
+                  ready: (orgId, svc) => dougWallet.ready(orgId, svc),
+                  charge: ({ orgId, costNanoUsd, key }) =>
+                    walletCharges.charge({ wallet: orgId, service: "gpt-live", costNanoUsd, key }),
+                }
+              : null,
+          // Self-Host without an OpenAI key: pays via Doug Wallet through DougBot's wallet relay (`POST speech/gpt-live`).
+          relay:
+            !directWallet && dougWallet?.mode === "relay" && dougWallet.relay
+              ? {
+                  ready: (orgId) => dougWallet.ready(orgId, "gpt-live"),
+                  forget: (orgId) => dougWallet.forget(orgId),
+                  client: dougWallet.relay,
+                }
+              : null,
+          sharedOpenAiKey: speech.openaiKey,
+        });
+  const baseMeetingVoiceOut =
     o.meetingVoiceOut !== undefined ? o.meetingVoiceOut : whatsappVoiceOut(config.ELEVENLABS_API_KEY, dougWallet);
+  meetings.voiceOut =
+    o.meetingVoiceOut !== undefined
+      ? o.meetingVoiceOut
+      : baseMeetingVoiceOut && config.ELEVENLABS_API_KEY && directWallet && walletCharges && dougWallet
+        ? createMeteredMeetingVoiceOut(baseMeetingVoiceOut, {
+            ready: (orgId) => dougWallet.ready(orgId, "tts"),
+            charge: ({ orgId, costNanoUsd, key }) =>
+              walletCharges.charge({ wallet: orgId, service: "tts", costNanoUsd, key }),
+          })
+        : baseMeetingVoiceOut;
   // A video an agent opens: frames and its sound's words, where ffmpeg is installed (the image has it).
   artifacts.glance = createFfmpegVideoGlance();
   const localSpeech = speechEnvEngines.find((engine) => engine.id === "local");

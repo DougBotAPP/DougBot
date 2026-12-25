@@ -26539,7 +26539,8 @@
       "viaDougBot": "Bot milik DougBot sendiri yang masuk ke panggilan ini. Audionya melewati dougbot.app sebelum sampai ke sini dan tidak disimpan di sana.",
       "descriptionInteractive": "DougBot bergabung secara terlihat, mentranskripsi panggilan, menjawab dengan suara saat dipanggil namanya, dan bisa membagikan layarnya. Itu diumumkan di chat panggilan, dengan <code>notes stop</code>, sebelum mulai.",
       "interactive": "Asisten langsung (suara & layar)",
-      "interactiveHint": "Menjawab saat dipanggil namanya, mencari data ruang kerja, dan membagikan layarnya."
+      "interactiveHint": "Menjawab saat dipanggil namanya, mencari data ruang kerja, dan membagikan layarnya.",
+      "interactiveGuestHint": "Mode interaktif menggunakan bot milik server ini (bukan dougbot.app). Tanpa akun Google yang masuk di worker, bot bergabung sebagai tamu."
     },
     "capture": {
       "action": "Rekam rapat",
@@ -26640,7 +26641,13 @@
       "leave": "Keluar",
       "transcript": "Transkrip →",
       "interactive": "Asisten langsung secara bawaan (suara & layar)",
-      "interactiveHint": "Memungkinkan asisten menjawab dengan suara saat dipanggil namanya, mencari data ruang kerja, dan membagikan layarnya."
+      "interactiveHint": "Memungkinkan asisten menjawab dengan suara saat dipanggil namanya, mencari data ruang kerja, dan membagikan layarnya.",
+      "voice": "Suara dalam panggilan",
+      "voiceAuto": "Otomatis (default)",
+      "voicePaidOwn": "Menggunakan kunci API Anda sendiri.",
+      "voicePaidWallet": "Ditagih melalui Doug Wallet. Tambahkan kunci API OpenAI Anda di Pengaturan untuk memakai akun sendiri tanpa kredit.",
+      "voiceMissing": "Tambahkan kunci API OpenAI di Pengaturan atau kredit Doug Wallet untuk mengaktifkan suara di panggilan.",
+      "voiceLocalOnly": "Suara langsung nonaktif pada mode “Lokal saja” agar tidak ada audio yang keluar dari server ini."
     },
     "hub": {
       "title": "Rapat",

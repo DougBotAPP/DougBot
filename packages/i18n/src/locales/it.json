@@ -27939,7 +27939,8 @@
       "viaDougBot": "In questa chiamata entra il bot di DougBot. L’audio passa da dougbot.app prima di arrivare qui e non viene conservato lì.",
       "descriptionInteractive": "DougBot entra in modo visibile, trascrive la chiamata, risponde a voce quando viene chiamato per nome e può condividere lo schermo. Lo annuncia nella chat della chiamata, con <code>notes stop</code>, prima di iniziare.",
       "interactive": "Assistente dal vivo (voce e schermo)",
-      "interactiveHint": "Risponde quando viene chiamato per nome, cerca dati nello spazio di lavoro e condivide lo schermo."
+      "interactiveHint": "Risponde quando viene chiamato per nome, cerca dati nello spazio di lavoro e condivide lo schermo.",
+      "interactiveGuestHint": "La modalità interattiva usa il bot di questo server (non dougbot.app). Senza un account Google connesso sul worker, entra come ospite."
     },
     "capture": {
       "action": "Registra riunione",
@@ -28040,7 +28041,13 @@
       "leave": "Esci",
       "transcript": "Trascrizione →",
       "interactive": "Assistente dal vivo per impostazione predefinita (voce e schermo)",
-      "interactiveHint": "Permette all’assistente di rispondere a voce quando chiamato per nome, cercare dati nello spazio di lavoro e condividere lo schermo."
+      "interactiveHint": "Permette all’assistente di rispondere a voce quando chiamato per nome, cercare dati nello spazio di lavoro e condividere lo schermo.",
+      "voice": "Voce nella chiamata",
+      "voiceAuto": "Automatica (predefinita)",
+      "voicePaidOwn": "Usa la tua chiave API.",
+      "voicePaidWallet": "Addebitato tramite Doug Wallet. Aggiungi la tua chiave API OpenAI in Impostazioni per usare il tuo account senza crediti.",
+      "voiceMissing": "Aggiungi la tua chiave API OpenAI in Impostazioni o crediti Doug Wallet per attivare la voce nelle chiamate.",
+      "voiceLocalOnly": "La voce dal vivo è disattivata in modalità “Solo locale” così nessun audio esce da questo server."
     },
     "hub": {
       "title": "Riunioni",

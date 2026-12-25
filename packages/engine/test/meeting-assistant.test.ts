@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as pathTo } from "node:path";
-import { createFakeMeetingBridge, type SpeechEngine } from "@dougbot/adapters";
+import { createFakeMeetingBridge, createFakeVoiceOut, type GptLiveVoice, type SpeechEngine } from "@dougbot/adapters";
 import { and, asc, eq, schema } from "@dougbot/db";
 import { type ModelRequest, systemText } from "@dougbot/providers";
 import type { FakeReply } from "@dougbot/providers/testing";
@@ -14,7 +14,10 @@ import {
   createDashboard,
   createFileArtifact,
   createIssue,
+  createMeetingGptLiveResolver,
   createMeetingToolSource,
+  createMeteredMeetingVoiceOut,
+  createOrganization,
   detectMeetingWake,
   drainOutbox,
   ensureRightHand,
@@ -23,6 +26,7 @@ import {
   fromMeeting,
   fromOutside,
   getMeetingSessionView,
+  grantScopes,
   insertMessage,
   isIncompleteUtterance,
   isMeetingBackchannel,
@@ -37,6 +41,8 @@ import {
   meetingAssistantIdle,
   meetingLanguage,
   meetingSettingsView,
+  meetingVoiceInfo,
+  onMeetingBargeIn,
   onMeetingSegment,
   pickMeetingLine,
   pollDueMeetingSessions,
@@ -46,6 +52,7 @@ import {
   resetWorkspace,
   runAuthorityById,
   type SpeechSettings,
+  sealSecret,
   setWorkspacePause,
   silenceMeetingSession,
   speakInMeeting,
@@ -1597,4 +1604,330 @@ describe("human turn-taking, barge-in, GPT-Live 1.2 streaming & conversation int
     expect(heard(w)).not.toContain("Ah, pera aí, vou buscar esses dados...");
     await silenceAll(w, id);
   }, 15_000);
+
+  test("Cloud Doug Wallet & Self-Host BYOK OpenAI key resolution, billing, cache isolation, and ElevenLabs fallback", async () => {
+    const w = await world();
+    // Switch speechMode to chain so external voice engines are permitted.
+    await updateMeetingSettings(w.deps, f.owner.id, f.org.id, { speechMode: "chain" });
+    w.deps.synthesizeSpeech = undefined;
+
+    const usedKeys: string[] = [];
+    const makeFakeGpt = (apiKey: string, failBeforeFirst = false): GptLiveVoice => ({
+      id: "gpt-live",
+      model: "gpt-live-1.2",
+      async *speakStream() {
+        usedKeys.push(apiKey);
+        if (failBeforeFirst) throw new Error("ws connect failed");
+        // 1 second of 24 kHz mono PCM16LE
+        yield new Uint8Array(24_000 * 2);
+      },
+      async speakPcm() {
+        usedKeys.push(apiKey);
+        return { pcm: new Uint8Array(24_000 * 2), model: "gpt-live-1.2", voice: "tempo", durationMs: 1000 };
+      },
+      closeSession() {},
+      closeAll() {},
+    });
+
+    // 1. Cloud with funded Doug Wallet (no org OpenAI key): uses house key and bills Doug Wallet.
+    const charges: { orgId: string; service: string; costNanoUsd: number; key: string }[] = [];
+    let walletStatus: "ready" | "empty" = "ready";
+    w.deps.gptLiveVoiceFor = createMeetingGptLiveResolver({
+      db: f.db,
+      keyWrappers: [f.keyWrapper],
+      houseApiKey: "sk-house-cloud-key",
+      wallet: {
+        ready: async () => walletStatus,
+        charge: async (input) => {
+          charges.push({ ...input, service: "gpt-live" });
+        },
+      },
+      createVoice: (apiKey) => makeFakeGpt(apiKey),
+    });
+    const baseEleven = createFakeVoiceOut();
+    w.deps.voiceOut = createMeteredMeetingVoiceOut(baseEleven, {
+      ready: async () => walletStatus,
+      charge: async (input) => {
+        charges.push({ ...input, service: "tts" });
+      },
+    });
+
+    const cloudFunded = await meetingSettingsView(w.deps, f.owner.id, f.org.id);
+    expect(cloudFunded.voiceEngine).toBe("gpt-live");
+    expect(cloudFunded.voicePaidBy).toBe("wallet");
+    expect(cloudFunded.interactiveAvailable).toBe(true);
+
+    const id = await join(w);
+    const spokenCloud = await speakInMeeting(w.deps, await row(id), {
+      text: "Oi pessoal, tudo bem?",
+      kind: "greeting",
+    });
+    expect(spokenCloud.ok).toBe(true);
+    expect(usedKeys).toEqual(["sk-house-cloud-key"]);
+    expect(charges).toHaveLength(1);
+    expect(charges[0]?.service).toBe("gpt-live");
+    expect(charges[0]?.costNanoUsd).toBeGreaterThan(0);
+
+    // 2. Cloud with EMPTY Doug Wallet and no own OpenAI key: refuses BOTH house GPT-Live and metered ElevenLabs
+    // (even for a phrase previously cached by another org!).
+    const { organization: otherOrg } = await createOrganization(f.db, f.owner.id, { name: "Unfunded Org" });
+    await updateMeetingSettings(w.deps, f.owner.id, otherOrg.id, { speechMode: "chain" });
+    walletStatus = "empty";
+    const cloudEmpty = await meetingSettingsView(w.deps, f.owner.id, otherOrg.id);
+    expect(cloudEmpty.voiceEngine).toBe("none");
+    expect(cloudEmpty.voicePaidBy).toBe("none");
+    expect(cloudEmpty.interactiveAvailable).toBe(false);
+
+    const emptySpeak = await speakInMeeting(
+      w.deps,
+      { ...(await row(id)), orgId: otherOrg.id },
+      { text: "Oi pessoal, tudo bem?", kind: "greeting" },
+    );
+    expect(emptySpeak).toEqual({ ok: false, reason: "no_voice" });
+    expect(charges).toHaveLength(1);
+
+    // 3. BYOK via workspace OpenAI `provider_credentials`: works EVEN when Doug Wallet is empty, with ZERO wallet debit!
+    const credId = crypto.randomUUID();
+    const sealedCred = await sealSecret(
+      f.keyWrapper,
+      "sk-org-own-openai-key-123456",
+      `provider-credential|${otherOrg.id}|${credId}`,
+    );
+    await f.db.insert(schema.providerCredentials).values({
+      id: credId,
+      orgId: otherOrg.id,
+      provider: "openai",
+      label: "Minha OpenAI",
+      keyHint: "3456",
+      secretCiphertext: sealedCred.ciphertext,
+      wrappedDataKey: sealedCred.wrappedDataKey,
+      kekId: sealedCred.kekId,
+    });
+    const byokSettings = await meetingSettingsView(w.deps, f.owner.id, otherOrg.id);
+    expect(byokSettings.voiceEngine).toBe("gpt-live");
+    expect(byokSettings.voicePaidBy).toBe("own");
+    expect(byokSettings.interactiveAvailable).toBe(true);
+    const byokAccess = await w.deps.gptLiveVoiceFor.forOrg(otherOrg.id);
+    expect(byokAccess?.paidBy).toBe("own");
+    expect(byokAccess?.charge).toBeUndefined();
+
+    // 4. BYOK via `live_voice_keys` takes priority over `provider_credentials` and house key.
+    const sealedLv = await sealSecret(f.keyWrapper, "sk-org-live-voice-key-9999", `live-voice-key|${f.org.id}`);
+    await f.db.insert(schema.liveVoiceKeys).values({
+      orgId: f.org.id,
+      ...sealedLv,
+      keyHint: "9999",
+      updatedBy: f.owner.id,
+    });
+    usedKeys.length = 0;
+    const lvSpeak = await speakInMeeting(w.deps, await row(id), {
+      text: "Agora usando minha chave OpenAI.",
+      kind: "answer",
+    });
+    expect(lvSpeak.ok).toBe(true);
+    expect(usedKeys).toEqual(["sk-org-live-voice-key-9999"]);
+    expect(charges).toHaveLength(1); // still 1: zero wallet debit for BYOK!
+
+    // 5. Self-Host with `LIVE_VOICE_OPENAI_KEY` and no Cloud wallet -> own, zero wallet requirement.
+    const selfHostResolver = createMeetingGptLiveResolver({
+      db: f.db,
+      keyWrappers: [f.keyWrapper],
+      houseApiKey: "sk-selfhost-env-key",
+      wallet: null,
+      createVoice: (apiKey) => makeFakeGpt(apiKey),
+    });
+    expect(await meetingVoiceInfo({ gptLiveVoiceFor: selfHostResolver }, f.org.id, "chain")).toEqual({
+      engine: "gpt-live",
+      paidBy: "own",
+    });
+
+    // 6. Self-Host with local_only -> zero external voice egress even when keys exist.
+    expect(await meetingVoiceInfo({ gptLiveVoiceFor: selfHostResolver }, f.org.id, "local_only")).toEqual({
+      engine: "none",
+      paidBy: "none",
+    });
+
+    // 7. GPT-Live 1.2 WebSocket failure before first audio -> transparent fallback to ElevenLabs `voiceOut`!
+    walletStatus = "ready";
+    const wavBytes = await drawn("fallback.wav", ["-f", "lavfi", "-i", "sine=f=440:d=0.4", "-ar", "24000", "-ac", "1"]);
+    const fallbackEleven = createFakeVoiceOut();
+    const origSpeak = fallbackEleven.speak.bind(fallbackEleven);
+    fallbackEleven.speak = async (input) => {
+      await origSpeak(input);
+      return { bytes: wavBytes, mimeType: "audio/wav" };
+    };
+    // Clear liveVoiceKeys for f.org so the broken house key is tried first and triggers fallback to ElevenLabs.
+    await f.db.delete(schema.liveVoiceKeys).where(eq(schema.liveVoiceKeys.orgId, f.org.id));
+    w.deps.gptLiveVoiceFor = createMeetingGptLiveResolver({
+      db: f.db,
+      keyWrappers: [f.keyWrapper],
+      houseApiKey: "sk-broken-live",
+      wallet: {
+        ready: async () => "ready",
+        charge: async (input) => {
+          charges.push({ ...input, service: "gpt-live" });
+        },
+      },
+      createVoice: (apiKey) => makeFakeGpt(apiKey, true),
+    });
+    w.deps.voiceOut = fallbackEleven;
+    const fallbackSpeak = await speakInMeeting(w.deps, await row(id), {
+      text: "Fallback automático funcionando.",
+      kind: "answer",
+    });
+    expect(fallbackSpeak.ok).toBe(true);
+    expect(fallbackEleven.spoken.some((s) => s.text.includes("Fallback automático"))).toBe(true);
+    expect(charges).toHaveLength(1); // broken GPT-Live never charged!
+
+    await silenceAll(w, id);
+  }, 20_000);
+
+  test("hardening: rapid 3x acoustic barge-ins stay responsive, and Chrome epoch reload mid-share reconciles cleanly", async () => {
+    const w = await world();
+    const id = await join(w);
+    w.deps.synthesizeSpeech = async () => ({ pcm: new Uint8Array(24_000 * 2 * 12) });
+    let queued = 0;
+    const origPush = w.bridge.media!.pushSpeechPcm.bind(w.bridge.media);
+    w.bridge.media!.pushSpeechPcm = async (...args) => {
+      queued += args[4].byteLength / 48;
+      return { ...(await origPush(...args)), queuedMs: queued };
+    };
+
+    // 3 rapid consecutive acoustic barge-ins must never deadlock or leave speaking stuck.
+    for (let i = 0; i < 3; i++) {
+      queued = 0;
+      const speaking = speakInMeeting(w.deps, await row(id), {
+        text: `Resposta longa número ${i + 1} que será interrompida pelo participante.`,
+        kind: "answer",
+      });
+      await until(
+        `barge-in turn ${i}`,
+        () => w.bridge.speechTurns.length === i + 1 && w.bridge.speechTurns[i]!.pcmChunks.length > 0,
+      );
+      await onMeetingBargeIn(w.deps, await row(id), w.bridge.speechTurns[i]!.turnId);
+      const res = await speaking;
+      expect(res.ok).toBe(false);
+      expect((await row(id)).followUpUntil).not.toBeNull();
+    }
+
+    // Immediate next short utterance succeeds cleanly after 3 barge-ins.
+    w.deps.synthesizeSpeech = async () => ({ pcm: new Uint8Array(12_000) });
+    w.bridge.media!.pushSpeechPcm = origPush;
+    expect((await speakInMeeting(w.deps, await row(id), { text: "Entendi, pode falar!", kind: "answer" })).ok).toBe(
+      true,
+    );
+
+    // Chrome reload / epoch rotation during active screen share reconciles DB state and next share succeeds on new epoch!
+    const imgBytes = await drawn("epoch-slide.png", [
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=green:s=640x360:d=1",
+      "-frames:v",
+      "1",
+    ]);
+    const art = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Slide Epoch",
+      name: "epoch.png",
+      contentType: "image/png",
+      channelId: f.general.id,
+      bytes: imgBytes,
+    } as never);
+    const started = await startMeetingScreenShare(w.deps, {
+      session: await row(id),
+      source: "artifact",
+      artifactId: art.id,
+      label: "Slide Epoch",
+    });
+    expect(started.ok).toBe(true);
+    expect((await row(id)).screenShare?.label).toBe("Slide Epoch");
+    // Simulate Chrome tab reload (new worker epoch, screen stopped on old document).
+    w.bridge.rotateEpoch(id, "epoch-reloaded-2");
+    w.bridge.pushEvent(id, {
+      kind: "media_state",
+      epoch: "epoch-reloaded-2",
+      channel: "screen",
+      state: "ended",
+      id: started.ok ? started.shareId : "x",
+      reason: "device_lost",
+    });
+    await poll(w);
+    expect((await row(id)).screenShare).toBeNull();
+    // Next screen share automatically renews worker epoch and succeeds!
+    const reshared = await startMeetingScreenShare(w.deps, {
+      session: await row(id),
+      source: "artifact",
+      artifactId: art.id,
+      label: "Slide Pós-Reload",
+    });
+    expect(reshared.ok).toBe(true);
+    expect((await row(id)).workerEpoch).toBe("epoch-reloaded-2");
+    expect((await row(id)).screenShare?.label).toBe("Slide Pós-Reload");
+
+    // Real MachineHub capture path (`desktop.session.start` + `desktop.capture`) + refusal of a person's connected Mac!
+    const hubCalls: string[] = [];
+    const vmMachineId = crypto.randomUUID();
+    const macMachineId = crypto.randomUUID();
+    await f.db.insert(schema.machines).values([
+      {
+        id: vmMachineId,
+        orgId: f.org.id,
+        name: "VM do Doug",
+        kind: "managed",
+        tokenHash: `vm-${vmMachineId}`,
+        protocol: 25,
+        executors: { mode: "system", desktop: { available: true } },
+        access: { folders: [], tools: { claude: false, codex: false, commands: true, desktop: true, terminal: true } },
+        lastSeenAt: new Date(),
+      },
+      {
+        id: macMachineId,
+        orgId: f.org.id,
+        name: "Mac Pessoal",
+        kind: "connected",
+        tokenHash: `mac-${macMachineId}`,
+        protocol: 25,
+        executors: { desktop: { available: true } },
+        access: { folders: [], tools: { claude: false, codex: false, commands: true, desktop: true, terminal: true } },
+        lastSeenAt: new Date(),
+      },
+    ]);
+    await grantScopes(f.db, f.org.id, w.doug.id, [{ connectionId: null, scope: "desktop:use" }]);
+    await f.db.insert(schema.rightHandSeats).values({
+      id: crypto.randomUUID(),
+      orgId: f.org.id,
+      userId: "shared",
+    });
+    await f.db.update(schema.agents).set({ machineId: vmMachineId }).where(eq(schema.agents.id, w.doug.id));
+    w.deps.captureDesktop = undefined;
+    w.deps.machines = {
+      isLocal: (mid: string) => mid === vmMachineId || mid === macMachineId,
+      call: async (_mid: string, req: { op: string }) => {
+        hubCalls.push(req.op);
+        if (req.op === "desktop.capture") return { data: Buffer.from(imgBytes).toString("base64") };
+        return { ok: true };
+      },
+    } as unknown as MeetingDeps["machines"];
+
+    const vmShare = await startMeetingScreenShare(w.deps, {
+      session: await row(id),
+      source: "vm_browser",
+    });
+    expect(vmShare.ok).toBe(true);
+    // Honest labelling (Opus M2): full desktop capture is labeled "Computador do Doug", never mislabeled as browser-only!
+    if (vmShare.ok) expect(vmShare.label).toBe("Computador do Doug");
+    expect(hubCalls).toContain("desktop.session.start");
+    expect(hubCalls).toContain("desktop.capture");
+
+    // Remove the managed VM so only the personal connected Mac remains -> refused!
+    await stopMeetingScreenShare(w.deps, await row(id));
+    await f.db.update(schema.agents).set({ machineId: macMachineId }).where(eq(schema.agents.id, w.doug.id));
+    await f.db.delete(schema.machines).where(eq(schema.machines.id, vmMachineId));
+    const macRefused = await startMeetingScreenShare(w.deps, {
+      session: await row(id),
+      source: "vm_desktop",
+    });
+    expect(macRefused.ok).toBe(false);
+    await silenceAll(w, id);
+  }, 20_000);
 });

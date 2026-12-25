@@ -1,10 +1,12 @@
-import { createGptLiveVoice, MEETING_SESSION_PLATFORMS } from "@dougbot/adapters";
+import { MEETING_SESSION_PLATFORMS } from "@dougbot/adapters";
 import {
   actingFor,
   askMeetingsHistory,
   CAPTURE_MAX_PIECE_BYTES,
   cancelScheduledMeeting,
   cancelShareTurns,
+  createMeetingGptLiveResolver,
+  createMeteredMeetingVoiceOut,
   ForbiddenError,
   generateMeetingFollowUp,
   generateMeetingStructuredSummary,
@@ -201,6 +203,9 @@ const SettingsSchema = z.object({
   relay: z.object({ on: z.boolean(), next: z.boolean() }).nullable(),
   interactive: z.boolean(),
   voice: z.string().nullable(),
+  voiceEngine: z.enum(["local", "gpt-live", "elevenlabs", "none"]),
+  voicePaidBy: z.enum(["own", "wallet", "none"]),
+  hasBotAccount: z.boolean(),
   interactiveAvailable: z.boolean(),
   canConfigure: z.boolean(),
 });
@@ -862,16 +867,51 @@ export function meetingRoutes(deps: AppDeps) {
   const router = createAppRouter(deps);
   router.use("/organizations/:orgId/meetings*", requireSession(deps.auth));
 
-  const meetingDeps = (): MeetingDeps =>
-    deps.extras?.meetings ?? {
+  let fallbackMeetings: MeetingDeps | null = null;
+  const meetingDeps = (): MeetingDeps => {
+    if (deps.extras?.meetings) return deps.extras.meetings;
+    if (fallbackMeetings) return fallbackMeetings;
+    const keyWrappers = [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers];
+    const wallet = deps.extras?.wallet?.wallet ?? null;
+    const directCharges = wallet?.mode === "direct" ? (wallet.charges ?? null) : null;
+    const baseVoice = whatsappVoiceOut(deps.config.ELEVENLABS_API_KEY, wallet);
+    fallbackMeetings = {
       db: deps.db,
       bridge: deps.adapters.meeting ?? null,
       pubsub: deps.adapters.pubsub,
       keyWrapper: deps.adapters.keyWrapper,
-      keyWrappers: [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
+      keyWrappers,
       speech: deps.extras?.speech ?? null,
-      gptLiveVoice: deps.config.LIVE_VOICE_OPENAI_KEY ? createGptLiveVoice(deps.config.LIVE_VOICE_OPENAI_KEY) : null,
-      voiceOut: whatsappVoiceOut(deps.config.ELEVENLABS_API_KEY, deps.extras?.wallet?.wallet),
+      gptLiveVoiceFor: createMeetingGptLiveResolver({
+        db: deps.db,
+        keyWrappers,
+        houseApiKey: deps.config.LIVE_VOICE_OPENAI_KEY ?? null,
+        wallet:
+          directCharges && wallet
+            ? {
+                ready: (orgId, svc) => wallet.ready(orgId, svc),
+                charge: ({ orgId, costNanoUsd, key }) =>
+                  directCharges.charge({ wallet: orgId, service: "gpt-live", costNanoUsd, key }),
+              }
+            : null,
+        relay:
+          wallet?.mode === "relay" && wallet.relay
+            ? {
+                ready: (orgId) => wallet.ready(orgId, "gpt-live"),
+                forget: (orgId) => wallet.forget(orgId),
+                client: wallet.relay,
+              }
+            : null,
+        sharedOpenAiKey: deps.extras?.speech?.openaiKey,
+      }),
+      voiceOut:
+        baseVoice && deps.config.ELEVENLABS_API_KEY && directCharges && wallet
+          ? createMeteredMeetingVoiceOut(baseVoice, {
+              ready: (orgId) => wallet.ready(orgId, "tts"),
+              charge: ({ orgId, costNanoUsd, key }) =>
+                directCharges.charge({ wallet: orgId, service: "tts", costNanoUsd, key }),
+            })
+          : baseVoice,
       stitchWaitMs: 1300,
       artifacts: deps.extras?.artifacts ?? null,
       fixedIpAvailable: Boolean(deps.adapters.zimMedia?.proxy),
@@ -879,6 +919,8 @@ export function meetingRoutes(deps: AppDeps) {
       lobbyTimeoutSec: deps.config.MEETING_LOBBY_TIMEOUT_SEC,
       log: deps.log,
     };
+    return fallbackMeetings;
+  };
 
   const hubDeps = (): MeetingHubDeps =>
     deps.extras?.meetingsHub ?? {

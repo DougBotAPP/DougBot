@@ -19,7 +19,10 @@ const { meetingSessions, meetingTurns, meetingUtterances } = schema;
 export type MeetingSessionRow = typeof meetingSessions.$inferSelect;
 
 /** What stopping needs: nothing that speaks, reads files or thinks. */
-export type MeetingStopDeps = Pick<MeetingDeps, "db" | "bridge" | "now" | "log" | "pubsub" | "gptLiveVoice">;
+export type MeetingStopDeps = Pick<
+  MeetingDeps,
+  "db" | "bridge" | "now" | "log" | "pubsub" | "gptLiveVoice" | "gptLiveVoiceFor"
+>;
 
 /** Why the assistant can't speak or show something, as a word the tools and the logs share. */
 export type MeetingMediaRefusal =

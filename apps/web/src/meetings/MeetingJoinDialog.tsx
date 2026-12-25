@@ -48,8 +48,9 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
     },
     onError: (e) => setError(errorText(t, e)),
   });
-  const viaDougBot =
-    Boolean(settings?.relay?.next) && !interactiveOn && /^https:\/\/meet\.google\.com\//i.test(url.trim());
+  const isGoogleMeet = /^https:\/\/meet\.google\.com\//i.test(url.trim());
+  const viaDougBot = Boolean(settings?.relay?.next) && !interactiveOn && isGoogleMeet;
+  const interactiveGuest = interactiveOn && settings?.hasBotAccount === false && isGoogleMeet;
 
   const ready = /^https:\/\/(meet\.google\.com|teams\.live\.com|teams\.microsoft\.com)\//i.test(url.trim());
 
@@ -74,7 +75,13 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
         <Field
           label={t("meetings.join.url")}
           error={error ?? undefined}
-          example={viaDougBot ? t("meetings.join.viaDougBot") : undefined}
+          example={
+            viaDougBot
+              ? t("meetings.join.viaDougBot")
+              : interactiveGuest
+                ? t("meetings.join.interactiveGuestHint")
+                : undefined
+          }
         >
           <Input
             value={url}

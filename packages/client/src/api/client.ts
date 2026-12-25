@@ -708,6 +708,9 @@ export interface MeetingSettingsInfo {
   /** Whether the bot answers aloud when called by name and may share a screen (doug-0235). */
   interactive?: boolean;
   voice?: string | null;
+  voiceEngine?: "local" | "gpt-live" | "elevenlabs" | "none";
+  voicePaidBy?: "own" | "wallet" | "none";
+  hasBotAccount?: boolean;
   interactiveAvailable?: boolean;
   canConfigure: boolean;
 }

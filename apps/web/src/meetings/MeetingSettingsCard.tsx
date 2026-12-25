@@ -1,7 +1,7 @@
 import { useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatDuration } from "@dougbot/client/lib/work";
-import { Button, Card, CardFooter, CardHeader, Chip, Field, Input, List, Segmented } from "@dougbot/ui";
+import { Button, Card, CardFooter, CardHeader, Chip, Field, Input, List, Segmented, Select } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
@@ -10,6 +10,26 @@ import { useOrg } from "@/components/org-context";
 import { platformName } from "./hub-format";
 import { MeetingJoinDialog } from "./MeetingJoinDialog";
 import { meetingFailureText, meetingStatusText } from "./words";
+
+const GPT_LIVE_VOICE_OPTIONS = [
+  { value: "tempo", label: "Tempo (PT-BR)" },
+  { value: "bossa", label: "Bossa (PT-BR)" },
+  { value: "cedar", label: "Cedar (EN)" },
+  { value: "marin", label: "Marin (EN)" },
+  { value: "vesper", label: "Vesper" },
+  { value: "beacon", label: "Beacon" },
+  { value: "willow", label: "Willow" },
+] as const;
+
+const ELEVENLABS_VOICE_OPTIONS = [
+  { value: "nLSNxtDmAgEDCV5VA6oz", label: "Bruno" },
+  { value: "ORgG8rwdAiMYRug8RJwR", label: "Ana Alice" },
+  { value: "oKjhFXrxXZ8tn8QugsEI", label: "Andhy" },
+  { value: "sXSV9RZ095VZyL64w3ap", label: "Alexa" },
+  { value: "xHUwLsLfyqiYOIVTzLRW", label: "Adryan" },
+  { value: "4NRXT5DGqWzIcL6iVqtF", label: "Carolina" },
+  { value: "mPDAoQyGzxBSkE0OAOKw", label: "Carla" },
+] as const;
 
 /**
  * Settings › Voice panel for controlling the external Meeting Bot inside DougBot
@@ -135,24 +155,67 @@ export function MeetingSettingsCard() {
         </div>
 
         {(settings.interactiveAvailable || settings.interactive) && (
-          <div
-            className="ac-list__row"
-            style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
-          >
+          <>
+            <div
+              className="ac-list__row"
+              style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
+            >
+              <div>
+                <b>{t("meetings.settings.interactive")}</b>
+                <small style={{ display: "block", opacity: 0.72 }}>{t("meetings.settings.interactiveHint")}</small>
+              </div>
+              <Segmented
+                label={t("meetings.settings.interactive")}
+                value={settings.interactive ? "on" : "off"}
+                disabled={!settings.canConfigure || update.isPending}
+                options={[
+                  { value: "on", label: t("meetings.settings.on") },
+                  { value: "off", label: t("meetings.settings.off") },
+                ]}
+                onValueChange={(v) => update.mutate({ interactive: v === "on" })}
+              />
+            </div>
+
+            {(settings.voiceEngine === "gpt-live" || settings.voiceEngine === "elevenlabs") && (
+              <div
+                className="ac-list__row"
+                style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
+              >
+                <div>
+                  <b>{t("meetings.settings.voice")}</b>
+                  <small style={{ display: "block", opacity: 0.72 }}>
+                    {settings.voicePaidBy === "wallet"
+                      ? t("meetings.settings.voicePaidWallet")
+                      : t("meetings.settings.voicePaidOwn")}
+                  </small>
+                </div>
+                <div style={{ minWidth: 180 }}>
+                  <Select
+                    aria-label={t("meetings.settings.voice")}
+                    value={settings.voice ?? ""}
+                    disabled={!settings.canConfigure || update.isPending}
+                    options={[
+                      { value: "", label: t("meetings.settings.voiceAuto") },
+                      ...(settings.voiceEngine === "elevenlabs" ? ELEVENLABS_VOICE_OPTIONS : GPT_LIVE_VOICE_OPTIONS),
+                    ]}
+                    onValueChange={(v) => update.mutate({ voice: v || null })}
+                  />
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {!settings.interactiveAvailable && settings.workersOnline > 0 && (
+          <div className="ac-list__row">
             <div>
               <b>{t("meetings.settings.interactive")}</b>
-              <small style={{ display: "block", opacity: 0.72 }}>{t("meetings.settings.interactiveHint")}</small>
+              <small style={{ display: "block", opacity: 0.72 }}>
+                {settings.speechMode === "local_only"
+                  ? t("meetings.settings.voiceLocalOnly")
+                  : t("meetings.settings.voiceMissing")}
+              </small>
             </div>
-            <Segmented
-              label={t("meetings.settings.interactive")}
-              value={settings.interactive ? "on" : "off"}
-              disabled={!settings.canConfigure || update.isPending}
-              options={[
-                { value: "on", label: t("meetings.settings.on") },
-                { value: "off", label: t("meetings.settings.off") },
-              ]}
-              onValueChange={(v) => update.mutate({ interactive: v === "on" })}
-            />
           </div>
         )}
 

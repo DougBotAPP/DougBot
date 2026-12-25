@@ -76,8 +76,12 @@ import {
   stopMeetingScreenShare,
 } from "./meeting-screen";
 import {
+  type MeetingGptLiveResolver,
   type MeetingSpeechSound,
+  type MeetingVoiceEngineKind,
+  type MeetingVoicePaidBy,
   meetingVoiceAvailable,
+  meetingVoiceInfo,
   speakInMeeting,
   utteranceHeard,
   utteranceStopped,
@@ -199,8 +203,10 @@ export interface MeetingDeps {
   completeSummary?: (orgId: string, system: string, prompt: string) => Promise<string | null>;
   /** The voice the assistant answers with in an interactive call (docs/adr/doug-0235-meeting-live-assistant.md). */
   voiceOut?: VoiceOut | null;
-  /** Full-duplex GPT-Live 1.2 voice streamer (preferred over `voiceOut` when configured). */
+  /** Full-duplex GPT-Live 1.2 voice streamer (single-instance injection for tests/custom setups). */
   gptLiveVoice?: GptLiveVoice | null;
+  /** Per-workspace GPT-Live 1.2 voice resolver (BYOK + Cloud Doug Wallet billing). */
+  gptLiveVoiceFor?: MeetingGptLiveResolver | null;
   /** Optional multi-chunk utterance stitch window in ms (default 0 in unit tests, 900 in live server). */
   stitchWaitMs?: number;
   /** A voice made on this server instead of `voiceOut`'s: the only one a "local only" workspace is spoken with. */
@@ -423,6 +429,12 @@ export interface MeetingSettingsView {
   interactive: boolean;
   /** The voice it answers with; null: the server's usual one. */
   voice: string | null;
+  /** Which voice engine speaks for this workspace right now under its audio rule. */
+  voiceEngine: MeetingVoiceEngineKind;
+  /** Who pays for the active meeting voice: workspace's own key (`own`), Doug Wallet (`wallet`), or `none`. */
+  voicePaidBy: MeetingVoicePaidBy;
+  /** Whether an installation-owned worker currently has a signed-in Google account. */
+  hasBotAccount: boolean;
   /** Whether it could answer aloud, as things stand: a voice engine its audio rule allows, and a bot of this server's. */
   interactiveAvailable: boolean;
   canConfigure: boolean;
@@ -616,17 +628,19 @@ export async function meetingSettingsView(
   const workers = deps.bridge ? await deps.bridge.health().catch(() => []) : [];
   const offered = deps.bridge?.relay ? await deps.bridge.relay.offered().catch(() => false) : false;
   const allowed = offered && relayAllowed({ ...cfg, relayOn });
+  const voice = await meetingVoiceInfo(deps, orgId, cfg.speechMode);
   return {
     available: deps.bridge?.relay?.alone ? allowed : Boolean(deps.bridge),
     // DougBot's bot counts as one more: whether another server has it now is only known by asking for it.
     workersOnline: workers.length + (allowed ? 1 : 0),
     workersBusy: workers.filter((w) => w.busy).length,
     ...cfg,
+    voiceEngine: voice.engine,
+    voicePaidBy: voice.paidBy,
+    hasBotAccount: workers.some((w) => w.account),
     relay: offered ? { on: relayOn, next: allowed && !workers.some((w) => w.account && !w.busy) } : null,
     interactiveAvailable:
-      Boolean(deps.bridge?.media) &&
-      workers.some((w) => w.media?.microphone) &&
-      (await meetingVoiceAvailable(deps, orgId, cfg.speechMode)),
+      Boolean(deps.bridge?.media) && workers.some((w) => w.media?.microphone) && voice.engine !== "none",
     canConfigure: can(membership, "configure"),
   };
 }

@@ -26438,7 +26438,8 @@
       "viaDougBot": "この通話には DougBot 自身のボットが参加します。音声は dougbot.app を経由してここに届き、そこには保存されません。",
       "descriptionInteractive": "DougBotは見える形で参加し、通話を文字起こしして、名前を呼ばれると声で答え、画面も共有できます。開始前に通話のチャットへ<code>notes stop</code>付きでお知らせします。",
       "interactive": "ライブアシスタント（音声と画面）",
-      "interactiveHint": "名前を呼ばれると応答し、ワークスペースのデータを調べて画面を共有します。"
+      "interactiveHint": "名前を呼ばれると応答し、ワークスペースのデータを調べて画面を共有します。",
+      "interactiveGuestHint": "インタラクティブモードはこのサーバー独自のボットを使います（dougbot.app ではありません）。ワーカーに Google アカウントがない場合はゲストとして参加します。"
     },
     "capture": {
       "action": "会議を録音",
@@ -26539,7 +26540,13 @@
       "leave": "退出する",
       "transcript": "文字起こし →",
       "interactive": "ライブアシスタントを標準でオン（音声と画面）",
-      "interactiveHint": "名前を呼ばれたときに声で答え、ワークスペースのデータを調べて画面を共有できるようにします。"
+      "interactiveHint": "名前を呼ばれたときに声で答え、ワークスペースのデータを調べて画面を共有できるようにします。",
+      "voice": "通話中の音声",
+      "voiceAuto": "自動（デフォルト）",
+      "voicePaidOwn": "自分の API キーを使用しています。",
+      "voicePaidWallet": "Doug Wallet から課金されます。クレジットを使わずに自分の OpenAI アカウントを使うには設定で API キーを追加してください。",
+      "voiceMissing": "通話で音声を使うには、設定で OpenAI API キーを追加するか Doug Wallet にクレジットをチャージしてください。",
+      "voiceLocalOnly": "音声がサーバー外に出ないよう、「ローカルのみ」モードではライブ音声が無効です。"
     },
     "hub": {
       "title": "会議",

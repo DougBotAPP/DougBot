@@ -26431,7 +26431,8 @@
       "viaDougBot": "이 통화에는 DougBot의 자체 봇이 들어가요. 오디오는 dougbot.app을 거쳐 여기로 오고 그곳에 저장되지 않아요.",
       "descriptionInteractive": "DougBot이 보이는 상태로 참여해 통화를 받아 적고, 이름을 부르면 음성으로 답하며 화면도 공유할 수 있어요. 시작하기 전에 통화 채팅에 <code>notes stop</code>과 함께 안내해요.",
       "interactive": "실시간 어시스턴트 (음성 및 화면)",
-      "interactiveHint": "이름을 부르면 답하고, 워크스페이스 데이터를 찾아 화면을 공유해요."
+      "interactiveHint": "이름을 부르면 답하고, 워크스페이스 데이터를 찾아 화면을 공유해요.",
+      "interactiveGuestHint": "대화형 모드는 dougbot.app이 아니라 이 서버의 자체 봇을 사용합니다. 워커에 Google 계정이 로그인되어 있지 않으면 게스트로 참가합니다."
     },
     "capture": {
       "action": "회의 녹음",
@@ -26532,7 +26533,13 @@
       "leave": "나가기",
       "transcript": "녹취록 →",
       "interactive": "실시간 어시스턴트 기본 사용 (음성 및 화면)",
-      "interactiveHint": "이름을 부르면 어시스턴트가 음성으로 답하고 워크스페이스 데이터를 조회하며 화면을 공유할 수 있게 해요."
+      "interactiveHint": "이름을 부르면 어시스턴트가 음성으로 답하고 워크스페이스 데이터를 조회하며 화면을 공유할 수 있게 해요.",
+      "voice": "통화 음성",
+      "voiceAuto": "자동(기본값)",
+      "voicePaidOwn": "내 API 키를 사용 중입니다.",
+      "voicePaidWallet": "Doug Wallet에서 결제됩니다. 크레딧 없이 본인 OpenAI 계정을 쓰려면 설정에서 API 키를 추가하세요.",
+      "voiceMissing": "통화 음성을 켜려면 설정에서 OpenAI API 키를 추가하거나 Doug Wallet 크레딧을 충전하세요.",
+      "voiceLocalOnly": "오디오가 서버 밖으로 나가지 않도록 “로컬 전용” 모드에서는 실시간 음성이 꺼집니다."
     },
     "hub": {
       "title": "회의",

@@ -27315,7 +27315,8 @@
       "viaDougBot": "De eigen bot van DougBot neemt deel aan dit gesprek. Het geluid gaat via dougbot.app hierheen en wordt daar niet bewaard.",
       "descriptionInteractive": "DougBot neemt zichtbaar deel, transcribeert het gesprek, antwoordt hardop als het bij naam wordt geroepen en kan het scherm delen. Het meldt dit vooraf in de gesprekschat, met <code>notes stop</code>.",
       "interactive": "Live-assistent (stem en scherm)",
-      "interactiveHint": "Antwoordt als het bij naam wordt geroepen, zoekt gegevens in de werkruimte op en deelt het scherm."
+      "interactiveHint": "Antwoordt als het bij naam wordt geroepen, zoekt gegevens in de werkruimte op en deelt het scherm.",
+      "interactiveGuestHint": "De interactieve modus gebruikt de eigen bot van deze server (niet dougbot.app). Zonder ingelogd Google-account op de worker doet hij als gast mee."
     },
     "capture": {
       "action": "Vergadering opnemen",
@@ -27416,7 +27417,13 @@
       "leave": "Verlaten",
       "transcript": "Transcriptie →",
       "interactive": "Live-assistent standaard aan (stem en scherm)",
-      "interactiveHint": "Laat de assistent hardop antwoorden als hij bij naam wordt geroepen, gegevens uit de werkruimte opzoeken en zijn scherm delen."
+      "interactiveHint": "Laat de assistent hardop antwoorden als hij bij naam wordt geroepen, gegevens uit de werkruimte opzoeken en zijn scherm delen.",
+      "voice": "Stem in gesprek",
+      "voiceAuto": "Automatisch (standaard)",
+      "voicePaidOwn": "Gebruikt je eigen API-sleutel.",
+      "voicePaidWallet": "Gefactureerd via Doug Wallet. Voeg je eigen OpenAI-API-sleutel toe in Instellingen om zonder credits te werken.",
+      "voiceMissing": "Voeg je OpenAI-API-sleutel toe in Instellingen of zet tegoed in Doug Wallet om spraak in gesprekken in te schakelen.",
+      "voiceLocalOnly": "Live spraak is uitgeschakeld in de modus “Alleen lokaal” zodat geen audio deze server verlaat."
     },
     "hub": {
       "title": "Vergaderingen",

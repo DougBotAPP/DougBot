@@ -73,10 +73,17 @@ An audit of `doug-0126` revealed three V1 defects fixed alongside V2:
     queue a cached holding phrase ("Ah, pera aí, vou buscar esses dados da operação e já volto com vocês. Podem ir falando aí!")
     while launching a background Doug run in parallel so transcription never stalls.
 - `meeting-speech.ts` serializes one utterance at a time per session (DB partial unique index on `meeting_utterances`),
-  synthesizes via server-side `VoiceOut.speak` (`VOICE_OUT_FAST_MODEL`) or configured TTS adapter, transcodes to 24 kHz
-  mono PCM16LE, streams 200 ms chunks to `meeting-bot`, tracks `tts_chars`/`tts_cost_nano_usd` on `meeting_usage`, and
-  records spoken utterances as `kind: "assistant"` segments using the bot's feed sequence (zero sequence collisions).
-- `meeting-screen.ts` manages a single cancellable presentation pump per session supporting:
+  supports real-time full-duplex `gpt-live-1.2` streaming (`packages/adapters/src/gpt-live-voice.ts`, 24 kHz mono PCM16LE
+  with zero ffmpeg transcoding and acoustic barge-in cancellation) with automatic fallback to `VoiceOut.speak`
+  (`VOICE_OUT_FAST_MODEL`), tracks `tts_chars`/`tts_cost_nano_usd` on `meeting_usage`, and records spoken utterances as
+  `kind: "assistant"` segments using the bot's feed sequence (zero sequence collisions).
+  - **Voice billing & BYOK (Cloud & Self-Host):** Workspaces with their own OpenAI API key (`live_voice_keys`,
+    `speech.openaiKey`, or non-revoked `provider_credentials` `provider="openai"`, or Self-Host `LIVE_VOICE_OPENAI_KEY`)
+    speak directly on their own key with zero Doug Wallet debit (isolated per-org connection pool). Workspaces without an
+    OpenAI key pay through Doug Wallet: on Cloud (`direct`), metered by spoken seconds via `walletCharges` (`gpt-live` /
+    `tts`); on Self-Host (`relay`), streamed via `POST /api/wallet-relay/v1/speech/gpt-live` (or `speech/speak` fallback).
+- `meeting-screen.ts` manages a single cancellable presentation pump per session (continuous in-place frame hot-swap
+  plus screen-speech turn fencing via `cancelStaleSpeechForTurn`) supporting:
   - `vm_desktop` / `vm_browser`: captures Doug's VM desktop (`desktop.capture` via `machineHub`, resolved via
     `viewerScope` for the sponsoring member or shared seat; personal Macs excluded by default).
   - `artifact`: Drive files scoped to the session's workspace, sponsor, and channel — images/Rosa artwork (normalized to

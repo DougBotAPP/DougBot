@@ -27100,7 +27100,8 @@
       "viaDougBot": "Bu aramaya DougBot’un kendi botu katılıyor. Ses buraya dougbot.app üzerinden gelir ve orada saklanmaz.",
       "descriptionInteractive": "DougBot görünür şekilde katılır, görüşmeyi yazıya döker, adıyla seslenildiğinde sesli yanıt verir ve ekranını paylaşabilir. Başlamadan önce görüşme sohbetinde <code>notes stop</code> komutuyla bunu bildirir.",
       "interactive": "Canlı asistan (ses ve ekran)",
-      "interactiveHint": "Adıyla çağrıldığında yanıt verir, çalışma alanı verilerini arar ve ekranını paylaşır."
+      "interactiveHint": "Adıyla çağrıldığında yanıt verir, çalışma alanı verilerini arar ve ekranını paylaşır.",
+      "interactiveGuestHint": "Etkileşimli mod bu sunucunun kendi botunu kullanır (dougbot.app değil). Worker üzerinde Google hesabı yoksa misafir olarak katılır."
     },
     "capture": {
       "action": "Toplantıyı kaydet",
@@ -27201,7 +27202,13 @@
       "leave": "Ayrılın",
       "transcript": "Döküm →",
       "interactive": "Varsayılan olarak canlı asistan (ses ve ekran)",
-      "interactiveHint": "Asistanın adıyla çağrıldığında sesli yanıt vermesine, çalışma alanı verilerini aramasına ve ekranını paylaşmasına izin verir."
+      "interactiveHint": "Asistanın adıyla çağrıldığında sesli yanıt vermesine, çalışma alanı verilerini aramasına ve ekranını paylaşmasına izin verir.",
+      "voice": "Çağrı sesi",
+      "voiceAuto": "Otomatik (varsayılan)",
+      "voicePaidOwn": "Kendi API anahtarınız kullanılıyor.",
+      "voicePaidWallet": "Doug Wallet üzerinden ücretlendirilir. Kredi harcamadan kendi OpenAI hesabınızı kullanmak için Ayarlar’dan API anahtarınızı ekleyin.",
+      "voiceMissing": "Çağrılarda sesi etkinleştirmek için Ayarlar’dan OpenAI API anahtarınızı ekleyin veya Doug Wallet kredisi yükleyin.",
+      "voiceLocalOnly": "Sesin bu sunucudan çıkmaması için “Yalnızca yerel” modunda canlı ses kapalıdır."
     },
     "hub": {
       "title": "Toplantılar",

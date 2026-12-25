@@ -817,6 +817,8 @@ export interface FakeMeetingBridge extends MeetingBridge {
   ): void;
   /** Simulate a remote participant interrupting Doug mid-utterance (emits media_state cancelled/barge_in). */
   triggerBargeIn(sessionId: string): boolean;
+  /** Simulate Chrome tab reload / media epoch rotation on the fake worker. */
+  rotateEpoch(sessionId: string, epoch: string): void;
 }
 
 export function createFakeMeetingBridge(
@@ -1083,6 +1085,11 @@ export function createFakeMeetingBridge(
     },
     setAccount(next) {
       account = next;
+    },
+    rotateEpoch(sessionId, epoch) {
+      epochs.set(sessionId, epoch);
+      activeSpeechBySession.set(sessionId, null);
+      activeScreenBySession.set(sessionId, null);
     },
     setMediaCapabilities(caps) {
       mediaCaps = caps;
