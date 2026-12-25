@@ -137,8 +137,13 @@
 .search-menu__filter > .ac-menu__leading {
   align-self: flex-start;
   align-items: center;
-  height: 1lh;
+  height: 20px;
   translate: 0 calc(-1 * var(--cap-mid));
+}
+@supports (top: 1lh) {
+  .search-menu__filter > .ac-menu__leading {
+    height: 1lh;
+  }
 }
 .search-menu__icon {
   flex: none;
