@@ -477,7 +477,7 @@ import { hiddenInPageRef } from "./page-ref";
 import { assertPersonUnderLimit } from "./person-usage";
 import { createProfiler, type StageTiming } from "./profile";
 import { createProgressLine, progressWords } from "./progress-line";
-import { type PromptCacheTtlSetting, promptCacheTtl } from "./prompt-cache-ttl";
+import { cacheLifeMs, type PromptCacheTtlSetting, promptCacheTtl } from "./prompt-cache-ttl";
 import { isPrefixHashes, type PrefixHashes, prefixCheck } from "./prompt-prefix";
 import { PURCHASE_TOOL } from "./purchases";
 import { ASK_USER_TOOL, QUESTION_MAX_CHARS, questionResult } from "./questions";
@@ -975,6 +975,8 @@ export interface Transcript {
   toolGroups?: string[];
   /** On a CLI session the bridge lists a smaller catalog for this run. The granted set is unchanged. */
   answerCatalog?: true;
+  /** Short API answer ran with compact system prompt / deferred tools: no full-text API prefix was warmed. */
+  answerCompact?: true;
   /** Short non-local question: uses lightweight answer launch (`--system-prompt` + `ToolSearch`). */
   readAnswer?: true;
   /** Small talk, or a short question: a computer brain on "Automático" thinks less over it. */
@@ -2917,39 +2919,6 @@ async function executeRunInner(
       if (granted[i]?.name === "save_how_to") granted.splice(i, 1);
     }
   }
-  // Keep the advertised core consistent while the optional group prediction runs. The same choice is stored
-  // below for subsequent calls. A small catalog already fits and gains nothing from an extra search.
-  const direct = needsContext && deps.toolsOnDemand && !trigger?.meta.via && !run.workId && !run.issueId;
-  const shortAnswer = direct && asksForAnswer(question);
-  const largeCatalog = granted.length > DIRECTORY_MAX_TOOLS;
-  const answering = largeCatalog && shortAnswer && deps.context?.judge && !every && agent?.brain === "model";
-  const quickQuestion = shortAnswer && cliPure && (chatOnly || !needsLocalTools(question));
-  // The short text and toolbox only while the full ones would have to be written for it (`fullTextAtHand`).
-  const readAnswerTurn = quickQuestion && !fullText;
-  const answerCatalog = readAnswerTurn && largeCatalog;
-  const answerCompact =
-    shortAnswer &&
-    !run.background &&
-    Boolean(agent) &&
-    !isRightHand(agent) &&
-    (agent?.brain === "model" || readAnswerTurn);
-  const answerPrompt = answering || answerCatalog || answerCompact;
-  if (answering) ctx.loadedGroups = [ANSWER_TOOLS];
-  const toolsForTurn = () =>
-    control ? granted : presentTools(granted, isSensitive, ctx.loadedGroups, undefined, listing?.deferred);
-  // A cold server alone must not lower an automatic model's effort floor.
-  const hasTools = granted.length > 0 || listing?.deferred === true;
-  let tools = toolsForTurn();
-  /**
-   * Only Claude Code defers our tools itself: a run that lists every tool and thinks with another brain (the model
-   * brain, a mission's Codex) lists the core tools instead, the rest behind `find_tools`.
-   */
-  const onDemandForOtherBrain = (t: Transcript) => {
-    if (!listsEveryTool(ctx) && !(listing?.deferred && ctx.loadedGroups == null)) return;
-    ctx.loadedGroups = [];
-    t.toolGroups = [];
-    tools = toolsForTurn();
-  };
   if (fresh && trigger)
     deps.onTiming?.("trigger_to_claim_ms", claimedAt - trigger.createdAt.getTime(), { runId: run.id });
   if (!agent || agent.archivedAt) return fail("agent_archived");
@@ -2957,30 +2926,12 @@ async function executeRunInner(
   // before the judges below, any context or a model call.
   if (initialAi?.state === "no_ai")
     return failNoAi(initialAi.reason ?? "no_key", initialAi.own, undefined, undefined, initialAi);
-  if (!askingForRoom) await publishChannelEvent(deps.pubsub, event("running"));
-  // Tools on demand (ADR 0043): a new run lists the core tools and the groups the judge expects it to need.
-  let toolChoice = null as ToolGroupChoice | null;
-  const judge = deps.context?.judge;
-  /** The latest messages where the run answers, read once for every judge that needs them. */
-  let recentRead: Promise<string[]> | null = null;
-  const recentMessages = () => {
-    recentRead ??= recentForJudge(db, run, trigger, channelRow).catch(() => [] as string[]);
-    return recentRead;
-  };
+  // A cold server alone must not lower an automatic model's effort floor.
+  const hasTools = granted.length > 0 || listing?.deferred === true;
   // The voice relay already supplied a standalone desktop request. Route only
   // with the owner's granted native tools. The actual call is checked again
   // after context, steering and the run's brain have been resolved.
   const voiceDesktop = needsContext && nativeListing;
-  // Small talk ("oi", "valeu"): nothing to size, so neither judge below is asked (docs/adr/doug-0037). A "sim" or an
-  // "ok" to the agent's own question is the go-ahead for work, sized like any request (doug-0052, addendum 2026-11-24).
-  const smallTalkWords =
-    needsContext && isSmallTalk(trigger?.body ?? topTrigger?.body ?? "", (trigger ?? topTrigger)?.meta);
-  const goAhead = smallTalkWords && isGoAheadWord(trigger?.body ?? topTrigger?.body ?? "");
-  const smallTalkKnown: Promise<boolean> = goAhead
-    ? recentMessages()
-        .then((recent) => !answersAgentQuestion(recent))
-        .catch(() => true)
-    : Promise.resolve(smallTalkWords);
   const chooseGroups = needsContext && deps.toolsOnDemand && !cliPure && hasTools && !every && !control;
   const chooseModel = needsContext && autoWanted(agent);
   /** Read the previous prefix, tool names and model pick in one snapshot, only as needed. */
@@ -2995,6 +2946,80 @@ async function executeRunInner(
   const cacheTtl = promptCacheTtl(deps.promptCacheTtl, run.background);
   /** The thread's previous pick under "Automático" (`stickyChoice`): kept while its prompt cache is warm. */
   const threadPick = () => previousRun().then((p) => p?.pick ?? null);
+  // Keep the advertised core consistent while the optional group prediction runs. The same choice is stored
+  // below for subsequent calls. A small catalog already fits and gains nothing from an extra search.
+  const direct = needsContext && deps.toolsOnDemand && !trigger?.meta.via && !run.workId && !run.issueId;
+  const shortAnswer = direct && asksForAnswer(question);
+  const largeCatalog = granted.length > DIRECTORY_MAX_TOOLS;
+  // For API agents on Automático (`autoWanted`; a computer brain keeps one model, `pinnedPlanChoice`), short direct
+  // questions without external app/local-tool lookups take the fast small-tier lane with zero judge wait.
+  const directAnswerFast =
+    shortAnswer &&
+    !run.background &&
+    !isRightHand(agent) &&
+    agent.brain === "model" &&
+    (chatOnly || (!needsLocalTools(question) && !needsExternalLookup(question) && !namedAppGroup(question, granted)));
+  // Mirror `fullTextAtHand` for API models: when the previous run in this conversation warmed the full prompt and
+  // tool prefix within `cacheLifeMs`, keep the full text and core tools instead of swapping to compact text/tools and
+  // busting the prompt cache. Under "Automático", a direct answer after a large-tier run still drops two tiers to the
+  // small model (`stickyChoice`), so it cannot read the large model's cache and stays compact.
+  let apiFullText = false;
+  if (shortAnswer && !run.background && !isRightHand(agent) && agent.brain === "model") {
+    const prev = await previousRun();
+    if (prev && isPrefixHashes(prev.prefix) && !prev.compact) {
+      const warmModel = chooseModel ? (prev.pick?.apiModel ?? prev.model ?? undefined) : agent.model;
+      const since = Date.now() - prev.at;
+      const warm = since >= 0 && since < cacheLifeMs(warmModel, cacheTtl);
+      const twoTierDrop = chooseModel && directAnswerFast && prev.pick?.tier === "large";
+      apiFullText = warm && !twoTierDrop;
+    }
+  }
+  const answering =
+    largeCatalog && shortAnswer && deps.context?.judge && !every && agent.brain === "model" && !apiFullText;
+  const quickQuestion = shortAnswer && cliPure && (chatOnly || !needsLocalTools(question));
+  // The short text and toolbox only while the full ones would have to be written for it (`fullTextAtHand`).
+  const readAnswerTurn = quickQuestion && !fullText;
+  const answerCatalog = readAnswerTurn && largeCatalog;
+  const answerCompact =
+    shortAnswer &&
+    !run.background &&
+    !isRightHand(agent) &&
+    ((agent.brain === "model" && !apiFullText) || readAnswerTurn);
+  const answerPrompt = answering || answerCatalog || answerCompact;
+  if (answering) ctx.loadedGroups = [ANSWER_TOOLS];
+  const toolsForTurn = () =>
+    control ? granted : presentTools(granted, isSensitive, ctx.loadedGroups, undefined, listing?.deferred);
+  let tools = toolsForTurn();
+  /**
+   * Only Claude Code defers our tools itself: a run that lists every tool and thinks with another brain (the model
+   * brain, a mission's Codex) lists the core tools instead, the rest behind `find_tools`.
+   */
+  const onDemandForOtherBrain = (t: Transcript) => {
+    if (!listsEveryTool(ctx) && !(listing?.deferred && ctx.loadedGroups == null)) return;
+    ctx.loadedGroups = [];
+    t.toolGroups = [];
+    tools = toolsForTurn();
+  };
+  if (!askingForRoom) await publishChannelEvent(deps.pubsub, event("running"));
+  // Tools on demand (ADR 0043): a new run lists the core tools and the groups the judge expects it to need.
+  let toolChoice = null as ToolGroupChoice | null;
+  const judge = deps.context?.judge;
+  /** The latest messages where the run answers, read once for every judge that needs them. */
+  let recentRead: Promise<string[]> | null = null;
+  const recentMessages = () => {
+    recentRead ??= recentForJudge(db, run, trigger, channelRow).catch(() => [] as string[]);
+    return recentRead;
+  };
+  // Small talk ("oi", "valeu"): nothing to size, so neither judge below is asked (docs/adr/doug-0037). A "sim" or an
+  // "ok" to the agent's own question is the go-ahead for work, sized like any request (doug-0052, addendum 2026-11-24).
+  const smallTalkWords =
+    needsContext && isSmallTalk(trigger?.body ?? topTrigger?.body ?? "", (trigger ?? topTrigger)?.meta);
+  const goAhead = smallTalkWords && isGoAheadWord(trigger?.body ?? topTrigger?.body ?? "");
+  const smallTalkKnown: Promise<boolean> = goAhead
+    ? recentMessages()
+        .then((recent) => !answersAgentQuestion(recent))
+        .catch(() => true)
+    : Promise.resolve(smallTalkWords);
   // "Automático": the judge picks the run's model tier and effort while the context is built; the
   // choice is applied once the brain is known, before the first model call. Never blocks: no answer in time
   // is medium/medium.
@@ -3030,22 +3055,20 @@ async function executeRunInner(
       )
       .catch(() => fallbackChoice("error"));
   };
-  // For API agents on Automático (`autoWanted`; a computer brain keeps one model, `pinnedPlanChoice`), short direct
-  // questions without external app/local-tool lookups take the fast small-tier lane with zero judge wait.
-  const answerFast =
-    shortAnswer &&
-    !run.background &&
-    !isRightHand(agent) &&
-    agent.brain === "model" &&
-    (chatOnly || (!needsLocalTools(question) && !needsExternalLookup(question) && !namedAppGroup(question, granted)));
+  const answerFast = directAnswerFast;
   const autoAsked = chooseModel
     ? smallTalkKnown.then((smallTalk) =>
         smallTalk
           ? threadPick().then((previous) => stickyChoice(SMALL_TALK_CHOICE, previous, { cacheTtl }))
-          : // The fast lane reads its own compact prompt, never the thread's: holding it to the thread's model
-            // would cost more and cache nothing (`ANSWER_FAST_CHOICE`).
+          : // When the thread's full prompt is already warm, hold a fast answer to the thread's tier within one step
+            // (`stickyChoice` with `holdAnswer`) so the prompt cache hits; on a cold thread (or two tiers below large),
+            // take the small fast lane with its own compact prompt (`ANSWER_FAST_CHOICE`).
             answerFast
-            ? ANSWER_FAST_CHOICE
+            ? apiFullText
+              ? threadPick().then((previous) =>
+                  stickyChoice(ANSWER_FAST_CHOICE, previous, { cacheTtl, holdAnswer: true }),
+                )
+              : ANSWER_FAST_CHOICE
             : askAuto(),
       )
     : null;
@@ -3759,7 +3782,9 @@ async function executeRunInner(
           defaultKnowledge: hasLoadSkill,
           // Granted: `find_agent` is on demand (token-trim B3), and "# Your team" stays.
           team: granted.some((t) => t.name === FIND_AGENT_TOOL),
-          expand: tools.some((t) => t.name === EXPAND_TOOL),
+          // Granted is enough: on demand (ADR 0043) `expand` stays one `use_tool` away, so compact answers keep long
+          // old messages cut instead of un-truncating them and bloating input tokens.
+          expand: granted.some((t) => t.name === EXPAND_TOOL),
           // Granted is enough: on demand (ADR 0043) it is one `use_tool` away.
           issueTools: granted.some((t) => t.name === UPDATE_ISSUE_TOOL),
           trigger,
@@ -4037,6 +4062,7 @@ async function executeRunInner(
       messages: context.messages,
       notesAt: context.messages.length - 1,
       ...(toolChoice ? { toolGroups: toolChoice.groups } : every ? { toolGroups: [EVERY_TOOL] } : {}),
+      ...(answerCompact || answering ? { answerCompact: true } : {}),
       ...(answerCatalog ? { answerCatalog: true } : {}),
       ...(readAnswerTurn ? { readAnswer: true } : {}),
       ...(quickQuestion || chatting ? { lightTurn: true } : {}),

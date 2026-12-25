@@ -76,9 +76,9 @@ export function threadAutoPick(record: unknown, at: Date | number): ThreadAutoPi
   const r = record as Record<string, unknown>;
   const tier = r.tier as ModelTier;
   if (!MODEL_TIERS.includes(tier)) return null;
-  const smallTalk = r.source === "small_talk";
-  if (r.source === "answer" || (smallTalk && !r.held)) return null;
-  const effort = !smallTalk && AUTO_EFFORTS.includes(r.effort as AutoEffort) ? (r.effort as AutoEffort) : undefined;
+  const light = r.source === "small_talk" || r.source === "answer";
+  if (light && !r.held) return null;
+  const effort = !light && AUTO_EFFORTS.includes(r.effort as AutoEffort) ? (r.effort as AutoEffort) : undefined;
   return {
     tier,
     ...(effort ? { effort } : {}),
@@ -191,13 +191,13 @@ export const CLEAR_TIER_P = 0.75;
 export function stickyChoice(
   choice: AutoChoice,
   previous: ThreadAutoPick | null | undefined,
-  options: { cacheTtl?: "1h"; now?: number } = {},
+  options: { cacheTtl?: "1h"; now?: number; holdAnswer?: boolean } = {},
 ): AutoChoice {
-  if (choice.source === "answer") return choice;
+  if (choice.source === "answer" && !options.holdAnswer) return choice;
   if (!previous || !MODEL_TIERS.includes(previous.tier) || choice.tier === previous.tier) return choice;
   const since = (options.now ?? Date.now()) - previous.at;
   if (since < 0 || since >= cacheLifeMs(previous.apiModel, options.cacheTtl)) return choice;
-  const asked = choice.source === "judge" || choice.source === "small_talk";
+  const asked = choice.source === "judge" || choice.source === "small_talk" || choice.source === "answer";
   const gap = MODEL_TIERS.indexOf(choice.tier) - MODEL_TIERS.indexOf(previous.tier);
   if (asked && Math.abs(gap) >= 2) return choice;
   if (asked && gap === 1 && (choice.p ?? 0) >= CLEAR_TIER_P) return choice;

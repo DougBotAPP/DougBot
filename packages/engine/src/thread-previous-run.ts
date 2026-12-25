@@ -13,6 +13,12 @@ export interface PreviousThreadRun {
   id: string;
   /** `Transcript.prefix` of that run, unchecked (older rows have none). */
   prefix: unknown;
+  /** When that run last worked (ms since epoch), for `cacheLifeMs` warm-prefix checks. */
+  at: number;
+  /** True when that run used compact answer text/tools and did not warm the full API prefix. */
+  compact: boolean;
+  /** `Transcript.autoModel.apiModel` of that latest run when present (for `cacheLifeMs` under "Automático"). */
+  model: string | null;
   /** Tool calls on that run alone. The caller still intersects these with the current grants. */
   tools: string[];
   /**
@@ -50,6 +56,8 @@ export async function previousThreadRun(
       finishedAt: r.finishedAt,
       updatedAt: r.updatedAt,
       prefix: sql<unknown>`case when ${first} then ${r.transcript}->'prefix' end`,
+      compact: sql<boolean>`case when ${first} then (${r.transcript}->'answerCompact') is not null end`,
+      latestModel: sql<string | null>`case when ${first} then ${r.transcript}->'autoModel'->>'apiModel' end`,
       autoModel: model ? sql<unknown>`${r.transcript}->'autoModel'` : sql`null`,
       tools: tools
         ? sql<string[] | null>`case when ${first} then (
@@ -83,5 +91,13 @@ export async function previousThreadRun(
     pick = threadAutoPick(row.autoModel, row.finishedAt ?? row.updatedAt);
     if (pick) break;
   }
-  return { id: latest.id, prefix: latest.prefix ?? null, tools: latest.tools ?? [], pick };
+  return {
+    id: latest.id,
+    prefix: latest.prefix ?? null,
+    at: (latest.finishedAt ?? latest.updatedAt).getTime(),
+    compact: Boolean(latest.compact),
+    model: typeof latest.latestModel === "string" ? latest.latestModel : null,
+    tools: latest.tools ?? [],
+    pick,
+  };
 }

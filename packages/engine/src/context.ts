@@ -1209,13 +1209,18 @@ export async function buildRunContext(
   // A range longer than that loses its oldest messages (the thread summary, when the
   // thread itself is long, covers the thread, not the range).
   const fetched = before.length;
+  const threadFetched = thread.length;
   before.splice(Math.max(0, options.maxMessages - thread.length - 1));
+  const beforeCut = before.length < fetched || fetched >= Math.max(1, options.maxMessages - 1);
   // Older messages were left out: start at an anchor, so the history's start (and its cached prefix) stays the same
-  // for several runs instead of moving by one message every time (token-trim B8).
-  if (!range && fetched >= Math.max(1, options.maxMessages - 1)) {
+  // for several runs instead of moving by one or two messages every time (token-trim B8).
+  if (!range && beforeCut && before.length > 0) {
     before.splice(before.length - historyStart([...before].reverse().map((m) => m.id)));
   }
-  const rangeCut = range !== null && (before.length < fetched || fetched >= Math.max(1, options.maxMessages - 1));
+  if (!background && threadFetched >= options.maxMessages && thread.length > 1) {
+    thread.splice(thread.length - historyStart([...thread].reverse().map((m) => m.id)));
+  }
+  const rangeCut = range !== null && beforeCut;
   const fullHistory: Message[] = background
     ? [trigger]
     : [...before.reverse(), ...(root ? [rangeRoot(root, range !== null)] : []), ...thread.reverse()];
@@ -1979,9 +1984,9 @@ export async function buildRunContext(
     }),
     stats: {
       historyMessages: history.length,
-      threadMessages: thread.length,
+      threadMessages: threadFetched,
       systemChars,
-      truncated: thread.length >= options.maxMessages,
+      truncated: threadFetched >= options.maxMessages,
       // The thread is oldest first here (reversed above), the part a thread summary stands in for.
       firstShownAt: thread[0]?.createdAt ?? null,
       lastShownAt: thread.at(-1)?.createdAt ?? null,

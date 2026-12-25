@@ -12,6 +12,7 @@ import {
   like,
   ne,
   or,
+  type SQLWrapper,
   schema,
   sql,
 } from "@dougbot/db";
@@ -196,8 +197,8 @@ export const CRAFT_KINDS: readonly ContextItem["kind"][] = ["lesson", "preferenc
 /** How far a memory goes among the agent's copies: its own `reach`, else what its kind is. */
 export const memoryReach = (i: Pick<ContextItem, "kind" | "reach">): "all" | "here" =>
   i.reach === "all" || i.reach === "here" ? i.reach : CRAFT_KINDS.includes(i.kind) ? "all" : "here";
-export const accessSql = () =>
-  sql`(${contextItems.kind} = 'fact' and ${contextItems.agentId} is null and ${ACCESS_WORD} = any(string_to_array(${contextItems.subjectKey}, ' ')))`;
+export const accessSql = (t: { kind: SQLWrapper; agentId: SQLWrapper; subjectKey: SQLWrapper } = contextItems) =>
+  sql`(${t.kind} = 'fact' and ${t.agentId} is null and ${ACCESS_WORD} = any(string_to_array(${t.subjectKey}, ' ')))`;
 /**
  * Learning with no chat receipt (ADR 0120): the agent's playbook, and anything it found on its own (no person's words
  * among the evidence), like where a script lives. It stays in the Memory tab and in later runs.
@@ -229,8 +230,8 @@ export function savedReceiptLine(res: Pick<ConsolidateResult, "action" | "item" 
     return receiptLine(res.item);
   return res.item.title.trim() || p.title.trim() || p.content;
 }
-export const howToSql = () =>
-  sql`(${contextItems.kind} = 'note' and ${HOW_TO_WORD} = any(string_to_array(${contextItems.subjectKey}, ' ')))`;
+export const howToSql = (t: { kind: SQLWrapper; subjectKey: SQLWrapper } = contextItems) =>
+  sql`(${t.kind} = 'note' and ${HOW_TO_WORD} = any(string_to_array(${t.subjectKey}, ' ')))`;
 
 /** A text's words: lower case, accents and punctuation removed. */
 export const wordList = (text: string) =>

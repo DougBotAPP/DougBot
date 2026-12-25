@@ -376,6 +376,52 @@ export const deniedError = (code?: string | null, said = "") =>
 /** Rough token estimate (≈ 4 characters per token), used only when the provider gave no count. */
 export const estimateTokens = (chars: number) => Math.ceil(chars / 4);
 
+/** Direct unescaped JSON character length without allocating serialized strings; `images` arrays count via `toolImageChars`. */
+function jsonValueChars(value: unknown, depth = 0): number {
+  if (value === null) return 4;
+  switch (typeof value) {
+    case "string":
+      return value.length + 2;
+    case "number":
+      return Number.isFinite(value) ? String(value).length : 4;
+    case "boolean":
+      return value ? 4 : 5;
+    case "object": {
+      if (depth >= 64) return 0;
+      if (Array.isArray(value)) {
+        let n = 2;
+        for (let i = 0; i < value.length; i++) {
+          if (i > 0) n++;
+          const item = value[i];
+          n +=
+            item === undefined || typeof item === "function" || typeof item === "symbol"
+              ? 4
+              : jsonValueChars(item, depth + 1);
+        }
+        return n;
+      }
+      if (value instanceof Date) return 26;
+      const rec = value as Record<string, unknown>;
+      let n = 2;
+      let fields = 0;
+      for (const key in rec) {
+        if (!Object.hasOwn(rec, key)) continue;
+        const prop = rec[key];
+        if (prop === undefined || typeof prop === "function" || typeof prop === "symbol") continue;
+        if (key === "images" && Array.isArray(prop)) {
+          for (const img of prop as ToolImage[]) n += toolImageChars(img);
+          continue;
+        }
+        if (fields++ > 0) n++;
+        n += key.length + 3 + jsonValueChars(prop, depth + 1);
+      }
+      return n;
+    }
+    default:
+      return 0;
+  }
+}
+
 /** Characters of a request's prompt (system, messages, tools), for estimates. */
 export function promptChars(request: Pick<ModelRequest, "system" | "messages" | "tools">): number {
   const system =
@@ -383,19 +429,42 @@ export function promptChars(request: Pick<ModelRequest, "system" | "messages" | 
   let messages = 0;
   for (const m of request.messages)
     messages += typeof m.content === "string" ? m.content.length : blocksChars(m.content);
-  const tools = request.tools ? JSON.stringify(request.tools).length : 0;
+  const tools = request.tools ? jsonValueChars(request.tools) : 0;
   return system + messages + tools;
 }
 
 /** Characters of a message's blocks, an image as `IMAGE_CHARS` and a PDF by its pages (`toolImageChars`). */
 export function blocksChars(content: ContentBlock[]): number {
-  let images = 0;
-  const json = JSON.stringify(content, (key, value) => {
-    if (key !== "images" || !Array.isArray(value)) return value;
-    for (const i of value as ToolImage[]) images += toolImageChars(i);
-    return undefined;
-  });
-  return json.length + images;
+  let total = 2;
+  for (let i = 0; i < content.length; i++) {
+    if (i > 0) total++;
+    const b = content[i];
+    if (!b) continue;
+    const restart = b.restart !== undefined ? 13 + b.restart.length : 0;
+    switch (b.type) {
+      case "text":
+        total += 25 + b.text.length + (b.cache !== undefined ? (b.cache ? 13 : 14) : 0) + restart;
+        break;
+      case "tool_result": {
+        total +=
+          50 + b.toolUseId.length + b.content.length + (b.isError !== undefined ? (b.isError ? 15 : 16) : 0) + restart;
+        if (Array.isArray(b.images)) {
+          for (const img of b.images) total += toolImageChars(img);
+        }
+        break;
+      }
+      case "tool_use":
+        total += 46 + b.id.length + b.name.length + jsonValueChars(b.input) + restart;
+        break;
+      case "opaque":
+        total += 39 + b.provider.length + jsonValueChars(b.data) + restart;
+        break;
+      default:
+        total += jsonValueChars(b);
+        break;
+    }
+  }
+  return total;
 }
 
 /** Tools in the order providers send them: the stable ones, then the others, each part sorted by name. */
