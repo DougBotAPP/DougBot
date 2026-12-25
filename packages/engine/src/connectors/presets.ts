@@ -59,6 +59,8 @@ export interface McpPreset {
    * signs in only: its server takes no key either.
    */
   pasteBack?: true;
+  /** Its server takes a sign-in's token only and refuses every API key (ElevenLabs): no key is offered or taken. */
+  oauthOnly?: true;
   /** How its server takes an API key in `Authorization` (Semrush: `Apikey <key>`); default `Bearer`. */
   keyScheme?: string;
   /**
@@ -1181,6 +1183,8 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     description: "ElevenLabs voices, speech and voice agents, paid in its credits.",
     icon: "elevenlabs",
     serverUrl: "https://api.elevenlabs.io/v1/mcp",
+    // Any key answers 401 "OAuth bearer token required for the hosted MCP." (checked 2026-12-24).
+    oauthOnly: true,
     aliases: ["text to speech", "texto para fala", "voice generation", "geração de voz", "voice agents"],
   },
   {

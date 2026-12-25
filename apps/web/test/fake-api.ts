@@ -5166,6 +5166,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
               author: m.author.id && m.author.type !== "app" ? { type: m.author.type, id: m.author.id, name } : null,
             };
           });
+        if (f?.around) {
+          const hit = messages.find((m) => m.messageId === f.around);
+          if (!hit) return [];
+          const timeline = messages.filter((m) => m.threadId === hit.threadId || m.messageId === hit.threadId);
+          const index = timeline.indexOf(hit);
+          return timeline.slice(Math.max(0, index - 1), index + 2);
+        }
         const items = state.memories
           .filter((m) => m.text.toLowerCase().includes(q))
           .map((m) => ({

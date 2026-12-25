@@ -1169,7 +1169,9 @@ html:not([data-pointer]) .team-line__toggle:focus-visible {
   .team-table .team-table__row:last-child {
     border-bottom: 0;
   }
-  .team-table .team-table__row > td {
+  .team-table-card .team-table .team-table__row > td {
+    display: flex;
+    align-items: center;
     max-width: none;
     min-width: 0;
     padding: 0;

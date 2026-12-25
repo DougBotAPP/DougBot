@@ -28,11 +28,23 @@ function Board() {
     onDrop: () => ({ changed: false }),
   });
   return (
-    <div ref={d.root} className="issues-boardwrap">
-      <div className="issues-col__cards" data-drop="g">
-        <div data-slot="a">
-          <div data-card="" {...d.card(item, "g")}>
-            task
+    <div className="page issues">
+      <div className="issues__main">
+        <div ref={d.root} className="issues-body">
+          <div className="issues-boardframe page-split">
+            <div className="issues-boardwrap">
+              <div className="issues-board">
+                <section className="issues-col">
+                  <div className="issues-col__cards" data-drop="g">
+                    <div className="issues-col__slot" data-slot="a">
+                      <div data-card="" {...d.card(item, "g")}>
+                        task
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </div>
           </div>
         </div>
       </div>

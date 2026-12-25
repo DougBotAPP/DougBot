@@ -703,7 +703,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a drop zone for photos; the note box's Attach does the same. */}
         <div
           className="dr-board"
-          style={{ width: size.w * k, height: size.h * k }}
+          style={{ width: size.w * k, aspectRatio: `${size.w} / ${size.h}` }}
           data-mode={mode}
           onDragOver={(e) => {
             if (!open || mode !== "comment" || !carries(e.dataTransfer)) return;

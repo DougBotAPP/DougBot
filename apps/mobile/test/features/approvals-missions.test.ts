@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { MachineTask } from "@dougbot/client";
+import type { MachineTask, MissionCommand, MissionDelivery } from "@dougbot/client";
 import {
   approvalCardItems,
   approvalCards,
@@ -316,6 +316,28 @@ describe("missions", () => {
     expect(waitingCount(mission({ id: "m", pending, canAct: false }))).toBe(0);
   });
 
+  test("whatever is counted as waiting has its card: commands and deliveries too", () => {
+    const pending = {
+      decisions: 1,
+      provisional: 0,
+      reviews: 0,
+      suggestions: 0,
+      joinRequests: 0,
+      commands: 1,
+      deliveries: 1,
+    };
+    const cards = waitingCards(
+      [],
+      [decision({ id: "d" })],
+      [{ id: "c1", state: "pending" } as MissionCommand, { id: "c2", state: "allowed" } as MissionCommand],
+      [{ id: "e1", status: "pending" } as MissionDelivery, { id: "e2", status: "superseded" } as MissionDelivery],
+    );
+    expect(cards.commands.map((c) => c.id)).toEqual(["c1"]);
+    expect(cards.deliveries.map((d) => d.id)).toEqual(["e1"]);
+    const shown = Object.values(cards).reduce((n, list) => n + list.length, 0);
+    expect(shown).toBe(waitingCount(mission({ id: "m", pending })));
+  });
+
   test("decisions: waiting ones, taken ones newest first, the recommended option", () => {
     const list = [
       decision({ id: "p" }),
@@ -323,7 +345,7 @@ describe("missions", () => {
       decision({ id: "t2", status: "taken", chosen: "Expo", chosenAt: "2026-10-14T10:00:00.000Z" }),
       decision({ id: "t0", status: "taken", chosen: null }),
     ];
-    expect(waitingCards([], list).decisions.map((d) => d.id)).toEqual(["p"]);
+    expect(waitingCards([], list, [], []).decisions.map((d) => d.id)).toEqual(["p"]);
     expect(takenDecisions(list).map((d) => d.id)).toEqual(["t2", "t1"]);
     expect(recommendedOption(decision({ id: "x" }))).toBe("Início");
     expect(recommendedOption(decision({ id: "x", recommendation: "Outra" }))).toBeNull();

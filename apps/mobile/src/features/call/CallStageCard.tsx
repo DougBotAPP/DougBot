@@ -7,9 +7,10 @@ import {
 } from "@dougbot/client";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, IconButton, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { ScreenWatch } from "../computer/ScreenWatch";
 import { LIVE_ICON, liveRoute } from "../live-files/routes";
 import { PresentFaces } from "../live-files/shared/HereFaces";
@@ -42,7 +43,7 @@ export function CallStageCard({
   const { colors: c } = useTheme();
   const orgId = useOrgId();
   const dir = useDirectory();
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const [prefer, setPrefer] = useState<"file" | "screen">("file");
   const [screenState, setScreenState] = useState<DesktopViewState>("connecting");
   const lastFileId = useRef<string | null>(null);

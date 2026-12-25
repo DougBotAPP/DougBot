@@ -65,6 +65,7 @@ import { activityVerb, consultDetails, lineStep, listNames } from "@dougbot/clie
 import { handoffAsk } from "@dougbot/client/lib/agent-work";
 import { artifactRefs } from "@dougbot/client/lib/artifacts";
 import type { RecallItem } from "@dougbot/client/lib/attach-recall";
+import { moveAttachment } from "@dougbot/client/lib/attachment-order";
 import { canTalk, managesAgent } from "@dougbot/client/lib/audience";
 import { viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
 import { runPosition, screenAboveEnd } from "@dougbot/client/lib/chat";
@@ -143,7 +144,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -206,6 +206,8 @@ import { androidLiveBlurEnabled } from "@/ui/android/glass-android";
 import { ComposerFloat, createComposerFloat, PILLS_ROOM } from "@/ui/Composer";
 import { useLightMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
+import { PaneWidth, usePane } from "@/ui/pane";
+import { CONVERSATION_WIDTH } from "@/ui/pane-layout";
 import { SETTLE_MS } from "@/ui/settled-focus";
 import { headerMenuOf } from "@/ui/system-menu";
 import { openAgentInfo } from "../agents/AgentInfoSheet";
@@ -2041,6 +2043,9 @@ function Chat({
   };
   /** Uploads what waits above the field; null when one failed (they stay, the failed ones marked). */
   const uploadPending = async (files: PendingFile[]): Promise<ArtifactRef[] | null> => {
+    // The send has taken its snapshot, including while a screenshot is being reviewed.
+    const sending = new Set(files.map((file) => file.id));
+    setPending((now) => now.map((f) => (sending.has(f.id) ? { ...f, state: "sending" } : f)));
     const approved: PendingFile[] = [];
     const discardCopies = () => {
       approved.forEach((item, index) => {
@@ -2054,14 +2059,11 @@ function Chat({
       const checked = !file.ref && printCandidate(file) ? await prints.review(file) : file;
       if (!checked) {
         discardCopies();
-        setPending((now) =>
-          now.map((item) => (files.some((picked) => picked.id === item.id) ? { ...item, state: "waiting" } : item)),
-        );
+        setPending((now) => now.map((f) => (sending.has(f.id) ? { ...f, state: "waiting" } : f)));
         return null;
       }
       approved.push(checked);
     }
-    setPending((now) => now.map((f): PendingFile => ({ ...f, state: "sending" })));
     const results = await Promise.allSettled(approved.map(uploadOne));
     discardCopies();
     const failed = new Set(files.filter((_, i) => results[i]?.status === "rejected").map((f) => f.id));
@@ -3433,6 +3435,7 @@ function Chat({
           <AttachmentStrip
             files={pending}
             onRemove={removeFromStrip}
+            onMove={(id, by) => setPending((now) => moveAttachment(now, id, by, (file) => file.id))}
             onAdd={canAttach ? plusFromField : undefined}
             addMenu={plusMenuGroups}
           />
@@ -3480,10 +3483,15 @@ function Chat({
     !peeking && member && !org?.deletion && !(dmAgent && !canTalk(dmAgent)) && channel?.can?.post !== false;
   const pillsRoom = composerShown && suggestions.length > 0 ? PILLS_ROOM : 0;
   const posture = usePosture();
-  const { height: windowHeight, width: windowWidth, fontScale } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth, fontScale, form, side } = usePane();
+  const alone = (form !== "phone" || Platform.OS !== "android") && posture.choice === "auto";
+  // On a wide page the conversation stands in its middle, at a length the eye follows.
+  const capped = form !== "phone" && windowWidth > CONVERSATION_WIDTH;
+  const sides = capped ? (windowWidth - CONVERSATION_WIDTH) / 2 : 0;
   const [composerHeight, setComposerHeight] = useState(0);
   const { rail, gap, lower } = panels(
-    peeking ? "single" : posture.choice,
+    // On a big screen the conversations stand beside the page already (features/wide): only a table's fold is the chat's.
+    peeking || (alone && posture.fold.axis !== "table") ? "single" : posture.choice,
     posture.fold,
     windowWidth - insets.left - insets.right,
     windowHeight,
@@ -4147,6 +4155,13 @@ function Chat({
         <View style={[styles.screen, { backgroundColor: c.bg, marginLeft: rail ? rail + gap + insets.left : 0 }]}>
           {/* The redesign's stage under everything: its soft lights, no texture. */}
           <ChatBackdrop accent={accent} />
+          {/* A closed iPhone Duo's bar starts below the screen's top: without this, the conversation shows over it. */}
+          {side > 0 ? (
+            <View
+              pointerEvents="none"
+              style={[styles.barGround, { height: headerHeight, right: -side, backgroundColor: c.bg }]}
+            />
+          ) : null}
           {/* The agent picker at the right edge wraps the conversation: a swipe to the left anywhere over it opens the
             picker (docs/adr/doug-0163-edge-agent-picker.md). A conversation the picker opened slides in from the
             side the wheel turned to, over the same stage. */}
@@ -4160,10 +4175,10 @@ function Chat({
             composer={composerHeight}
             keyboard={keyboardAt.height}
           >
-            <Animated.View style={[styles.screen, arrivalStyle]}>
+            <Animated.View style={[styles.screen, capped ? styles.capped : null, arrivalStyle]}>
               {/* A clear bar on every conversation (DM, channel, thread): the band behind it is ours, below, so the
             system's scroll edge never makes one look different from another. */}
-              <PushedHeader title={pill ?? title} glass actions={barActionsShown} />
+              <PushedHeader title={pill ?? title} glass ground={side > 0} actions={barActionsShown} />
               {hasPin ? (
                 // The bar is see-through (the conversation runs under it): an open mission's card starts below it. Pinned
                 // messages have no bar here: they wait above the first message, revealed by pulling down (`PinnedLines`).
@@ -4447,7 +4462,8 @@ function Chat({
                           pointerEvents="none"
                           colors={[withOpacity(c.bg, 0), withOpacity(c.bg, 0.9), c.bg]}
                           locations={[0, 0.3, 1]}
-                          style={StyleSheet.absoluteFill}
+                          // From side to side of the page, the conversation in its middle or not.
+                          style={[StyleSheet.absoluteFill, { left: -sides, right: -sides - side }]}
                         />
                         <Connection status={realtime} />
                         {/* A call with this agent, had here (its bar at the top is on every other screen). */}
@@ -4569,13 +4585,15 @@ function Chat({
                 topOffset={menuTop}
                 groups={optionsMenuGroups}
               />
-              <FloatingMenu
-                open={menu === "plus"}
-                onClose={() => setMenu(null)}
-                anchor="bottom-left"
-                bottomOffset={menuBottom}
-                groups={plusMenuGroups}
-              />
+              <PaneWidth width={capped ? CONVERSATION_WIDTH : windowWidth} inset={sides}>
+                <FloatingMenu
+                  open={menu === "plus"}
+                  onClose={() => setMenu(null)}
+                  anchor="bottom-left"
+                  bottomOffset={menuBottom}
+                  groups={plusMenuGroups}
+                />
+              </PaneWidth>
             </Animated.View>
           </EdgePicker>
         </View>
@@ -4863,7 +4881,9 @@ function Connection({ status }: { status: ConnectionStatus }) {
 const styles = StyleSheet.create({
   // Under the agent's words, like a card on its message.
   browserRow: { paddingRight: 16 },
+  barGround: { position: "absolute", top: 0, left: 0, zIndex: 1 },
   screen: { flex: 1 },
+  capped: { width: CONVERSATION_WIDTH, alignSelf: "center" },
   grow: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   failed: { gap: 10 },

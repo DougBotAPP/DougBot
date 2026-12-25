@@ -80,9 +80,11 @@ import { AndroidBlurTargetProvider } from "@/ui/android/BlurContext";
 import { androidLiveBlurEnabled } from "@/ui/android/glass-android";
 import { liquidHere } from "@/ui/Glass";
 import { glassInk } from "@/ui/glass-look";
+import type { HeaderAction } from "@/ui/headerActions";
 import { useEntranceStyle } from "@/ui/motion/light";
 import { PullDoug, useDougRefresh } from "@/ui/motion/PullDoug";
 import { router } from "@/ui/navigation";
+import { useForm } from "@/ui/pane";
 import { PAGE_X } from "@/ui/rhythm";
 import { SearchField } from "@/ui/SearchField";
 import { Stage } from "@/ui/Stage";
@@ -118,6 +120,8 @@ import { useTabPlaces } from "../shell/useTabPlaces";
 import { usePresenceOf } from "../status/hooks";
 import { AndroidAppUpdateNotice } from "../updates/AndroidAppUpdateNotice";
 import { useAndroidUpdateWatcher } from "../updates/useAndroidAppUpdate";
+import { useInColumn } from "../wide/column";
+import { setListHidden } from "../wide/list-hidden";
 import { ConversationRowView, UnreadPill } from "./ConversationRowView";
 import {
   buildChatsVirtualItems,
@@ -277,11 +281,33 @@ function Home() {
   const foldMenu = useFoldMenu(pinnedId ? () => startDm(pinnedId) : undefined);
   const foldPick = useRef(foldMenu.pick);
   foldPick.current = foldMenu.pick;
-  const foldActions = useMemo(
-    () => [
-      { icon: "more" as const, sf: "ellipsis" as const, label: foldMenu.label, onPress: () => foldPick.current() },
-    ],
-    [foldMenu.label],
+  // On a big screen the layout is the device's own: the list has the way to a new conversation, and an iPad's, the way
+  // to put it away.
+  const form = useForm();
+  const inColumn = useInColumn();
+  const foldActions = useMemo<HeaderAction[]>(
+    () =>
+      form === "phone"
+        ? [{ icon: "more", sf: "ellipsis", label: foldMenu.label, onPress: () => foldPick.current() }]
+        : [
+            ...(form === "ipad" && inColumn
+              ? [
+                  {
+                    icon: "sidebar",
+                    sf: "sidebar.left",
+                    label: t("shell.collapseNav"),
+                    onPress: () => setListHidden(true),
+                  } satisfies HeaderAction,
+                ]
+              : []),
+            {
+              icon: "plus",
+              sf: "plus",
+              label: t("mobile.find.action.newConversation"),
+              onPress: () => router.push("/new-chat"),
+            },
+          ],
+    [foldMenu.label, form, inColumn, t],
   );
   const allRows = withRightHand(list.rows, rightHand && canTalk(rightHand) ? rightHand : undefined);
   const rows = withoutPinnedAgent(allRows, pinnedId);
@@ -740,7 +766,7 @@ function Home() {
       // person's own widgets small (each one's choice, the web's), the search a round glass button in the top bar.
       large={lab}
       // Where Buscar is the system's search tab beside the tab bar: no second search at the top.
-      noSearch={lab && searchTabShown(liquidHere, places.length)}
+      noSearch={lab && form === "phone" && searchTabShown(liquidHere, places.length)}
       {...(todayStripNode && !showHero ? { above: todayStripNode } : {})}
       below={query.trim() ? undefined : labChips}
       aboveWithScroll={
@@ -784,7 +810,7 @@ function Home() {
             <>
               {/* The redesign's widgets (rule 11): Decisões and Alterações first, two to a page, hold to edit. The
                   lab's list has them over its title. */}
-              {lab ? null : (
+              {lab || inColumn ? null : (
                 <SectionErrorBoundary component="HomeWidgets" screen="/">
                   <HomeWidgets />
                 </SectionErrorBoundary>

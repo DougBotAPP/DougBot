@@ -18,6 +18,7 @@ import { BarLeft } from "./BarLeft";
 import { IconButton } from "./IconButton";
 import { useLightMotion } from "./motion/light";
 import { sheetColors } from "./palette";
+import { ClearSide } from "./pane";
 import { useSimpleMode } from "./simple-mode";
 import { useTheme } from "./theme";
 
@@ -29,7 +30,15 @@ import { useTheme } from "./theme";
 
 const legacyBlur = needsHeaderBlur(Platform.OS, Platform.Version);
 
-const push = pushOnce((...args: Parameters<typeof expoRouter.push>) => expoRouter.push(...args));
+/** Where a push goes while a column stands beside the page (features/wide): it answers whether it took it whole. */
+let columnPush: ((href: unknown) => boolean) | null = null;
+export const setColumnPush = (to: typeof columnPush) => {
+  columnPush = to;
+};
+
+const push = pushOnce((...args: Parameters<typeof expoRouter.push>) => {
+  if (!columnPush?.(args[0])) expoRouter.push(...args);
+});
 /**
  * The app's router: expo-router's, whose screens a quick double tap would push twice (its stack only folds a push of a
  * screen marked `singular`), pushing each screen once per tap (`pushOnce`). expo-router binds its methods after the
@@ -140,11 +149,14 @@ export function TabStack({ title }: { title: string }) {
   // The redesign's tab roots draw their own top (`TabScreen`: the logo, "+", the face, the small title and search),
   // so the stack shows no native bar; the title still names the screen for VoiceOver and the back buttons.
   return (
-    <Stack screenOptions={TAB_ROOT_OPTIONS}>
+    <Stack screenOptions={TAB_ROOT_OPTIONS} screenLayout={clearLayout}>
       <Stack.Screen name="index" options={{ title }} />
     </Stack>
   );
 }
+
+/** A tab's page keeps clear of a closed iPhone Duo's column; the system's bar around it finds its own place. */
+export const clearLayout = ({ children }: { children: ReactNode }) => <ClearSide>{children}</ClearSide>;
 
 const TAB_ROOT_OPTIONS: NativeStackNavigationOptions = {
   headerShown: false,
@@ -237,6 +249,12 @@ export function useGlassPushedOptions(): NativeStackNavigationOptions {
     [colors.bg, scheme, simple],
   );
 }
+
+/**
+ * On a closed iPhone Duo the system's bar starts below the screen's top: its glass would leave a strip over itself, so
+ * the conversation draws the whole ground (`barGround` in `ChatScreen`).
+ */
+export const ON_GROUND = { headerBlurEffect: "none" } as const;
 
 /** Over a full-bleed cover (the agent's sky): a clear bar on both platforms, the back button over the art. */
 export const coverBarOptions: NativeStackNavigationOptions = {

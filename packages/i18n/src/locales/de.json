@@ -678,6 +678,12 @@
     "uploading": "wird hochgeladen…",
     "uploadFailed": "wurde nicht hochgeladen",
     "removeFile": "{{name}} entfernen",
+    "fileOrder": {
+      "select": "{{name}} auswählen, Anhang {{position}} von {{total}}",
+      "position": "{{position}} von {{total}}",
+      "left": "Nach links verschieben",
+      "right": "Nach rechts verschieben"
+    },
     "tooManyFiles": "Bis zu {{max}} Dateien pro Nachricht.",
     "reminder": "Erinnerung",
     "reactions": "Reaktionen",
@@ -4075,7 +4081,14 @@
       "jumpLabel": "Zur Nachricht von {{name}} springen",
       "threadIn": "Thread in #{{channel}}"
     },
-    "dm": "Direktnachricht mit {{name}}"
+    "dm": "Direktnachricht mit {{name}}",
+    "context": {
+      "show": "Kontext anzeigen",
+      "hide": "Kontext ausblenden",
+      "empty": "Dies ist die einzige Nachricht in dieser Unterhaltung.",
+      "unavailable": "Für diese Nachricht ist kein Kontext verfügbar.",
+      "failed": "Der Kontext konnte nicht geladen werden."
+    }
   },
   "safety": {
     "report": "Melden",
@@ -4502,7 +4515,9 @@
       "nextWeek": "Nächste Woche",
       "toastHour": "Ich erinnere dich in 1 Stunde",
       "toastTomorrow": "Ich erinnere dich morgen um 9",
-      "toastNextWeek": "Ich erinnere dich nächste Woche"
+      "toastNextWeek": "Ich erinnere dich nächste Woche",
+      "schedule": "Erinnerung einstellen",
+      "scheduled": "Erinnerung für {{when}} eingestellt."
     },
     "toast": {
       "done": "Als erledigt markiert",
@@ -6036,7 +6051,11 @@
     "htmlNote": "Die Seite läuft isoliert, ohne Zugriff auf dein Konto.",
     "htmlFailed": "Die Seite ließ sich in diesem Browser nicht öffnen. Lade sie herunter, um sie anderswo zu öffnen.",
     "htmlError": "Auf der Seite ist ein Fehler aufgetreten: {{message}}",
-    "markdownSource": "Markdown-Text"
+    "markdownSource": "Markdown-Text",
+    "compareImages": "Vergleichen",
+    "imageVersion": "Version Nr. {{version}}",
+    "compareWith": "Vergleichen mit",
+    "selectedVersion": "Ausgewählte Version"
   },
   "outage": {
     "region": "Offline-Computer",
@@ -10977,6 +10996,11 @@
       "slidePublish": "Zum Posten wischen",
       "slideAll": "Zum Genehmigen aller wischen",
       "edited": "Von dir bearbeitet, noch nicht genehmigt",
+      "compare": "Änderungen vergleichen",
+      "final": "Endfassung anzeigen",
+      "original": "Original",
+      "yours": "Dein Text",
+      "empty": "Leer",
       "position": "{{n}} von {{total}}",
       "previous": "Zurück",
       "next": "Weiter",
@@ -15086,6 +15110,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Ortszeit anzeigen",
+    "hideLocalTime": "Ortszeit ausblenden",
+    "localTime": "Deine Zeit ({{zone}})",
     "sleeps": {
       "title": "Routinen stoppen, wenn dieser Computer schläft",
       "text": "Ein Server, der immer an ist, lässt deine Agenten Tag und Nacht arbeiten.",
@@ -16253,6 +16280,13 @@
       "endDate": "Enddatum",
       "endTime": "Ende",
       "timeInvalid": "Das Ende muss nach dem Beginn liegen.",
+      "timeGap": "Diese Uhrzeit gibt es an diesem Tag nicht. Prüfe die Zeitzone.",
+      "busy": "Du hast bis {{time}} einen Termin.",
+      "useSlot": "{{start}} bis {{end}} übernehmen",
+      "restore": "Zurück zu {{time}}",
+      "free": "Dieser Zeitraum ist in deinem Kalender frei.",
+      "checking": "Dein Kalender wird geprüft…",
+      "checkFailed": "Dein Kalender konnte nicht geprüft werden.",
       "repeat": "Wiederholung",
       "participants": "Teilnehmende",
       "participantsSearch": "Personen und Agenten suchen",
@@ -17474,6 +17508,12 @@
     "selected_other": "{{count}} ausgewählt",
     "clearSelection": "Auswahl aufheben",
     "copyLinks": "Links kopieren",
+    "restrictedLinks_one": "{{count}} Link mit eingeschränktem Zugriff",
+    "restrictedLinks_other": "{{count}} Links mit eingeschränktem Zugriff",
+    "keepAccess": "Beim Kopieren der Links bleiben die bisherigen Berechtigungen erhalten.",
+    "reviewAccess": "Zugriff prüfen",
+    "specificAccess": "Mit bestimmten Personen geteilt",
+    "linksFailed": "Die Links konnten nicht kopiert werden. Versuch es erneut.",
     "linksCopied_one": "Link kopiert.",
     "linksCopied_other": "{{count}} Links kopiert.",
     "moveToTrash": "In den Papierkorb",
@@ -24152,7 +24192,12 @@
         "done": "Heute erledigt"
       },
       "none": "{{name}} ist gerade frei."
-    }
+    },
+    "groupBy": "Aufgaben gruppieren",
+    "byAgent": "Nach Agent",
+    "byConversation": "Nach Chat",
+    "directWith": "Chat mit {{name}}",
+    "conversation": "Unterhaltung"
   },
   "agentPicker": {
     "search": "Agenten suchen",
@@ -24209,8 +24254,7 @@
     "undo": "Rückgängig",
     "fileRef": "Datei {{title}}",
     "fileRefNone": "Datei ohne Zugriff",
-    "also": "{{text}}. Auch geteilt mit {{who}}.",
-    "someOnlyHere": "Einige dieser Links öffnen sich nur für Personen, die die Datei schon sehen."
+    "also": "{{text}}. Auch geteilt mit {{who}}."
   },
   "linkErrors": {
     "signIn": {

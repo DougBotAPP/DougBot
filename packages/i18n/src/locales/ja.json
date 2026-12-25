@@ -657,6 +657,12 @@
     "uploading": "アップロード中…",
     "uploadFailed": "アップロードされませんでした",
     "removeFile": "{{name}}を削除",
+    "fileOrder": {
+      "select": "{{name}}を選択、添付ファイル{{total}}件中{{position}}件目",
+      "position": "{{total}}件中{{position}}件目",
+      "left": "左へ移動",
+      "right": "右へ移動"
+    },
     "tooManyFiles": "1つのメッセージに添付できるファイルは{{max}}個までです。",
     "reminder": "リマインダー",
     "reactions": "リアクション",
@@ -3874,7 +3880,14 @@
       "jumpLabel": "{{name}} のメッセージに移動",
       "threadIn": "#{{channel}}のスレッド"
     },
-    "dm": "{{name}}とのDM"
+    "dm": "{{name}}とのDM",
+    "context": {
+      "show": "前後のメッセージを表示",
+      "hide": "前後のメッセージを非表示",
+      "empty": "この会話には他のメッセージがありません。",
+      "unavailable": "このメッセージの前後は表示できません。",
+      "failed": "前後のメッセージを読み込めませんでした。"
+    }
   },
   "safety": {
     "report": "報告",
@@ -4275,7 +4288,9 @@
       "nextWeek": "来週",
       "toastHour": "1時間後にお知らせします",
       "toastTomorrow": "明日の9時にお知らせします",
-      "toastNextWeek": "来週お知らせします"
+      "toastNextWeek": "来週お知らせします",
+      "schedule": "リマインダーを設定",
+      "scheduled": "{{when}}にリマインダーを設定しました。"
     },
     "toast": {
       "done": "完了にしました",
@@ -5757,7 +5772,11 @@
     "htmlNote": "このページは隔離された環境で動作し、あなたのアカウントにはアクセスできません。",
     "htmlFailed": "このブラウザではページを開けませんでした。ダウンロードして別の場所で開いてください。",
     "htmlError": "ページでエラーが発生しました: {{message}}",
-    "markdownSource": "Markdownテキスト"
+    "markdownSource": "Markdownテキスト",
+    "compareImages": "比較",
+    "imageVersion": "バージョン {{version}}",
+    "compareWith": "比較対象",
+    "selectedVersion": "選択したバージョン"
   },
   "outage": {
     "region": "オフラインのコンピューター",
@@ -10557,6 +10576,11 @@
       "slidePublish": "スライドして投稿",
       "slideAll": "スライドしてすべて承認",
       "edited": "編集済み・未承認",
+      "compare": "編集内容を比較",
+      "final": "最終テキストを表示",
+      "original": "元のテキスト",
+      "yours": "編集後のテキスト",
+      "empty": "空欄",
       "position": "{{n}}/{{total}}",
       "previous": "前へ",
       "next": "次へ",
@@ -14543,6 +14567,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "現地時刻を表示",
+    "hideLocalTime": "現地時刻を非表示",
+    "localTime": "あなたの時刻（{{zone}}）",
     "sleeps": {
       "title": "このコンピューターがスリープするとルーティンは止まります",
       "text": "常時稼働のサーバーなら、エージェントが昼も夜も働き続けます。",
@@ -15687,6 +15714,13 @@
       "endDate": "終了日",
       "endTime": "終了",
       "timeInvalid": "終了は開始より後にしてください。",
+      "timeGap": "この日には指定した時刻が存在しません。タイムゾーンを確認してください。",
+      "busy": "{{time}}まで予定があります。",
+      "useSlot": "{{start}}から{{end}}に変更",
+      "restore": "{{time}}に戻す",
+      "free": "この時間帯は空いています。",
+      "checking": "予定を確認中…",
+      "checkFailed": "予定を確認できませんでした。",
       "repeat": "繰り返し",
       "participants": "参加者",
       "participantsSearch": "人とエージェントを検索",
@@ -16874,6 +16908,11 @@
     "selected_other": "{{count}}件を選択中",
     "clearSelection": "選択を解除",
     "copyLinks": "リンクをコピー",
+    "restrictedLinks_other": "アクセス制限のあるリンク {{count}} 件",
+    "keepAccess": "リンクをコピーしても現在の権限は変わりません。",
+    "reviewAccess": "アクセス権を確認",
+    "specificAccess": "特定のユーザーと共有",
+    "linksFailed": "リンクをコピーできませんでした。もう一度お試しください。",
     "linksCopied_other": "{{count}}件のリンクをコピーしました。",
     "moveToTrash": "ゴミ箱に移動",
     "details": "{{title}}の詳細",
@@ -23462,7 +23501,12 @@
         "done": "今日完了"
       },
       "none": "{{name}}は今、手が空いています。"
-    }
+    },
+    "groupBy": "タスクのグループ化",
+    "byAgent": "エージェント別",
+    "byConversation": "会話別",
+    "directWith": "{{name}}とのチャット",
+    "conversation": "会話"
   },
   "agentPicker": {
     "search": "エージェントを検索",
@@ -23519,8 +23563,7 @@
     "undo": "元に戻す",
     "fileRef": "ファイル {{title}}",
     "fileRefNone": "アクセスできないファイル",
-    "also": "{{text}}。{{who}}とも共有しています。",
-    "someOnlyHere": "これらのリンクの一部は、すでにファイルを見られる人しか開けません。"
+    "also": "{{text}}。{{who}}とも共有しています。"
   },
   "linkErrors": {
     "signIn": {

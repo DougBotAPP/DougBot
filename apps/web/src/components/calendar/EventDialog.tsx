@@ -1,7 +1,15 @@
-import type { Actor, CalendarEvent, CalendarEventPatch } from "@dougbot/client";
+import { type Actor, type CalendarEvent, type CalendarEventPatch, useAgenda } from "@dougbot/client";
+import {
+  agendaAnchor,
+  calendarConflict,
+  type EventSlot,
+  eventInstant,
+  shiftDay,
+  slotClock,
+} from "@dougbot/client/lib/calendar-conflict";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
-import { toYmd } from "@dougbot/client/lib/format";
-import { browserTimezone } from "@dougbot/client/lib/routines";
+import { dateOnly, daysBetween, toYmd } from "@dougbot/client/lib/format";
+import { zoneInstant, zoneWall } from "@dougbot/client/lib/zone-clock";
 import {
   Button,
   DatePicker,
@@ -9,6 +17,7 @@ import {
   DialogBody,
   DialogFooter,
   Field,
+  Icon,
   Input,
   Locked,
   overLimit,
@@ -21,7 +30,6 @@ import {
 } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useActors } from "@/components/actors";
 import { PeoplePicker, type PickKey } from "@/components/MemberPicker";
 import { useOrg } from "@/components/org-context";
 import { ZoneSelect } from "@/components/ZoneSelect";
@@ -29,18 +37,16 @@ import { useEdited } from "@/hooks/useEdited";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { fromApiRule, recurrenceLabels, ruleSentence, toApiRule, upcomingLabels } from "@/lib/recurrence";
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const hm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const at = (ymd: string, time: string) => {
-  const [y, m, d] = ymd.split("-").map(Number);
-  const [h, mi] = time.split(":").map(Number);
-  return new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1, h ?? 0, mi ?? 0);
-};
-
-export interface EventDraft {
-  start: Date;
-  end: Date;
+/** A new event has the wall times the person chose on the calendar grid. */
+export interface EventDraft extends EventSlot {
   allDay?: boolean;
+}
+
+function fields({ start, end }: EventSlot, zone?: string) {
+  const wall = (d: Date) => (zone && zoneWall(d, zone)) || { day: toYmd(d), time: d.toTimeString().slice(0, 5) };
+  const a = wall(start);
+  const b = wall(end);
+  return { startDay: a.day, startTime: a.time, endDay: b.day, endTime: b.time };
 }
 
 export interface EventSave {
@@ -57,6 +63,7 @@ export interface EventSave {
 export function EventDialog({
   open,
   draft,
+  viewZone,
   event,
   onClose,
   onSave,
@@ -65,6 +72,7 @@ export function EventDialog({
   open: boolean;
   /** A new event's slot (from a drag or N). */
   draft: EventDraft | null;
+  viewZone: string;
   /** The event being edited (an occurrence of a series keeps its own times). */
   event: CalendarEvent | null;
   onClose: () => void;
@@ -73,21 +81,30 @@ export function EventDialog({
 }) {
   const { t, i18n } = useTranslation();
   const { me } = useOrg();
-  const actors = useActors();
-  const myZone = actors.dir.memberById.get(me.user.id)?.timezone || browserTimezone() || "America/Sao_Paulo";
+  const zone = event?.timezone || viewZone;
   const start0 = event ? new Date(event.start) : (draft?.start ?? new Date());
   const end0 = event ? new Date(event.end) : (draft?.end ?? new Date(start0.getTime() + 30 * 60_000));
   const [title, setTitle] = useState(event?.title ?? "");
   const [allDay, setAllDay] = useState(event?.allDay ?? draft?.allDay ?? false);
-  // All-day events carry their days (`startDate`/`endDate`, the end inclusive).
-  const [startDay, setStartDay] = useState(event?.allDay && event.startDate ? event.startDate : toYmd(start0));
-  const [startTime, setStartTime] = useState(hm(start0));
-  const [endDay, setEndDay] = useState(
-    event?.allDay && event.endDate
-      ? event.endDate
-      : toYmd(event?.allDay ? new Date(end0.getTime() - 86_400_000) : end0),
-  );
-  const [endTime, setEndTime] = useState(hm(end0));
+  const [initial] = useState(() => {
+    const times = fields({ start: start0, end: end0 }, event ? zone : undefined);
+    if (event?.allDay) {
+      times.startDay = event.startDate ?? times.startDay;
+      times.endDay = event.endDate ?? shiftDay(times.endDay, -1);
+    }
+    return times;
+  });
+  const [when, setWhen] = useState(initial);
+  const { startDay, startTime, endDay, endTime } = when;
+  const [move, setMove] = useState<{ before: EventSlot; after: EventSlot } | null>(null);
+  const change = (patch: Partial<typeof when>) => {
+    setMove(null);
+    setWhen({ ...when, ...patch });
+  };
+  const changeDay = (day: string) => {
+    const days = daysBetween(dateOnly(startDay).toISOString(), dateOnly(endDay));
+    change({ startDay: day, endDay: shiftDay(day, days) });
+  };
   const [location, setLocation] = useState(event?.location ?? "");
   const [description, setDescription] = useState(event?.description ?? "");
   const descriptionLimit = useTextLimit(FIELD_LIMITS.eventDescription);
@@ -100,11 +117,10 @@ export function EventDialog({
           .map((p) => `${p.type}:${p.id}` as PickKey),
       ),
   );
-  const zone = event?.timezone || myZone;
   const [rule, setRule] = useState<RecurrenceRule>(() =>
     event?.rule
-      ? fromApiRule(event.rule, toYmd(start0))
-      : { freq: "once", interval: 1, times: [hm(start0)], timezone: zone, start: toYmd(start0) },
+      ? fromApiRule(event.rule, initial.startDay)
+      : { freq: "once", interval: 1, times: [initial.startTime], timezone: zone, start: initial.startDay },
   );
   // The rule follows the event's first day and time.
   const syncedRule: RecurrenceRule = {
@@ -125,9 +141,14 @@ export function EventDialog({
     endDay,
     endTime,
   ]);
-  const start = at(startDay, allDay ? "00:00" : startTime);
-  const end = allDay ? at(endDay, "00:00") : at(endDay, endTime);
-  const timeOk = allDay ? end >= start : end > start;
+  const tz = syncedRule.timezone;
+  const start = allDay
+    ? zoneInstant(startDay, "00:00", tz)
+    : eventInstant(startDay, startTime, tz, move?.after.start ?? (event ? start0 : undefined));
+  const end = allDay
+    ? zoneInstant(shiftDay(endDay, 1), "00:00", tz)
+    : eventInstant(endDay, endTime, tz, move?.after.end ?? (event ? end0 : undefined));
+  const timeOk = start && end && end > start;
   const participants: Actor[] = [
     { type: "person", id: me.user.id },
     ...[...picked].map((k) => {
@@ -137,11 +158,10 @@ export function EventDialog({
   ];
   const submit = () => {
     if (!title.trim() || !timeOk || tooLong) return;
-    const endAt = allDay ? new Date(end.getTime() + 86_400_000) : end;
     const input = {
       title: title.trim(),
       start: start.toISOString(),
-      end: endAt.toISOString(),
+      end: end.toISOString(),
       allDay,
       timezone: syncedRule.timezone,
       participants,
@@ -155,6 +175,7 @@ export function EventDialog({
       if (input.title !== event.title) patch.title = input.title;
       if (input.start !== new Date(event.start).toISOString()) patch.start = input.start;
       if (input.end !== new Date(event.end).toISOString()) patch.end = input.end;
+      if (input.timezone !== event.timezone) patch.timezone = input.timezone;
       if (input.allDay !== event.allDay) patch.allDay = input.allDay;
       if (allDay && (startDay !== event.startDate || endDay !== event.endDate)) {
         patch.startDate = startDay;
@@ -162,7 +183,7 @@ export function EventDialog({
       }
       if (input.location !== (event.location ?? null)) patch.location = input.location;
       if (input.description !== (event.description ?? "")) patch.description = input.description;
-      const before = event.rule ? JSON.stringify(toApiRule(fromApiRule(event.rule, toYmd(start0)))) : "null";
+      const before = event.rule ? JSON.stringify(toApiRule(fromApiRule(event.rule, initial.startDay))) : "null";
       if (JSON.stringify(input.rule) !== before) patch.rule = input.rule;
       const keys = (list: Actor[]) =>
         list
@@ -204,32 +225,29 @@ export function EventDialog({
               />
             </Field>
             <label className="cal-form__switch" htmlFor="ev-allday">
-              <Switch id="ev-allday" checked={allDay} onCheckedChange={setAllDay} />
+              <Switch
+                id="ev-allday"
+                checked={allDay}
+                onCheckedChange={(v) => {
+                  setMove(null);
+                  setAllDay(v);
+                }}
+              />
               <span>{t("calendar.form.allDay")}</span>
             </label>
             <div className="cal-form__when">
               <Field label={t("calendar.form.startDate")} id="ev-sd">
-                <DatePicker
-                  value={startDay}
-                  onChange={(v) => {
-                    // The end keeps the same length.
-                    const shift = at(v, "00:00").getTime() - at(startDay, "00:00").getTime();
-                    setStartDay(v);
-                    setEndDay(toYmd(new Date(at(endDay, "00:00").getTime() + shift)));
-                  }}
-                  locale={i18n.language}
-                  labels={dateLabels}
-                />
+                <DatePicker value={startDay} onChange={changeDay} locale={i18n.language} labels={dateLabels} />
               </Field>
               {!allDay && (
                 <Field label={t("calendar.form.startTime")} id="ev-st">
-                  <TimeSelect value={startTime} onChange={setStartTime} />
+                  <TimeSelect value={startTime} onChange={(v) => change({ startTime: v })} />
                 </Field>
               )}
               <Field label={t("calendar.form.endDate")} id="ev-ed">
                 <DatePicker
                   value={endDay}
-                  onChange={setEndDay}
+                  onChange={(v) => change({ endDay: v })}
                   locale={i18n.language}
                   labels={dateLabels}
                   min={startDay}
@@ -239,17 +257,37 @@ export function EventDialog({
                 <Field
                   label={t("calendar.form.endTime")}
                   id="ev-et"
-                  error={timeOk ? undefined : t("calendar.form.timeInvalid")}
+                  error={timeOk ? undefined : t(!start || !end ? "calendar.form.timeGap" : "calendar.form.timeInvalid")}
                 >
-                  <TimeSelect value={endTime} onChange={setEndTime} />
+                  <TimeSelect value={endTime} onChange={(v) => change({ endTime: v })} />
                 </Field>
               )}
             </div>
+            {!allDay && timeOk && (
+              <SlotAdvice
+                slot={{ start, end }}
+                event={event}
+                zone={tz}
+                before={move?.before}
+                onMove={(after) => {
+                  setMove({ before: { start, end }, after });
+                  setWhen(fields(after, tz));
+                }}
+                onUndo={() => {
+                  if (move) setWhen(fields(move.before, tz));
+                  setMove(null);
+                }}
+              />
+            )}
             <div className="cal-form__repeat">
               <span className="ac-field__label">{t("calendar.form.repeat")}</span>
               <RecurrencePicker
                 value={syncedRule}
-                onChange={setRule}
+                onChange={(v) => {
+                  if (v.start !== startDay) changeDay(v.start);
+                  if (v.timezone !== tz) setMove(null);
+                  setRule(v);
+                }}
                 labels={recurrenceLabels(t, i18n.language, syncedRule)}
                 locale={i18n.language}
                 renderTimezone={(value, change) => (
@@ -300,5 +338,65 @@ export function EventDialog({
         </DialogFooter>
       </form>
     </Dialog>
+  );
+}
+
+/** The requested day can be outside the visible week. Never offer a slot from a previous day's cached answer. */
+function SlotAdvice({
+  slot,
+  event,
+  zone,
+  before,
+  onMove,
+  onUndo,
+}: {
+  slot: EventSlot;
+  event: CalendarEvent | null;
+  zone: string;
+  before: EventSlot | undefined;
+  onMove: (slot: EventSlot) => void;
+  onUndo: () => void;
+}) {
+  const { org } = useOrg();
+  const { t, i18n } = useTranslation();
+  const read = useAgenda(org.id, agendaAnchor(slot.start));
+  const agenda = !read.isPlaceholderData && !read.isError ? read.data : null;
+  const conflict = agenda && calendarConflict(agenda, slot, zone, event);
+  if (!conflict && !before && !read.isError) return null;
+  const checking = !agenda || read.isFetching || agenda.calendar.syncing;
+  const day = zoneWall(slot.start, zone)?.day ?? "";
+  const clock = (at: Date) => slotClock(i18n.language, zone, at, day);
+  const next = !checking && conflict?.next;
+  const nextDay = next && zoneWall(next.start, zone)?.day;
+  return (
+    <div className="cal-form__advice ac-actline small" aria-live="polite">
+      <span className="ac-iconline">
+        <Icon name={conflict || read.isError ? "alert" : checking ? "clock" : "check"} size={16} />
+        <span>
+          {read.isError
+            ? t("calendar.form.checkFailed")
+            : conflict
+              ? t("calendar.form.busy", { time: clock(conflict.until) })
+              : t(checking ? "calendar.form.checking" : "calendar.form.free")}
+        </span>
+      </span>
+      {read.isError ? (
+        <Button size="sm" onClick={() => void read.refetch()}>
+          {t("common.retry")}
+        </Button>
+      ) : next ? (
+        <Button size="sm" variant="primary" onClick={() => onMove(next)}>
+          {nextDay && nextDay !== day
+            ? t("agenda.write.use", {
+                time: `${clock(next.start)}–${slotClock(i18n.language, zone, next.end, nextDay)}`,
+              })
+            : t("calendar.form.useSlot", { start: clock(next.start), end: clock(next.end) })}
+        </Button>
+      ) : before ? (
+        <Button size="sm" onClick={onUndo}>
+          {t("calendar.form.restore", { time: clock(before.start) })}
+        </Button>
+      ) : null}
+    </div>
   );
 }

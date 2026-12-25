@@ -77,9 +77,12 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".wiki-doc .wiki-editor__bar": "strip",
   ".nac-band__path": "strip",
   ".ac-formatbar__row": "strip",
+  ".ac-composer__strip": "strip",
   ".cnv-dock": "strip",
   ".sheet-tabs__strip": "strip",
   ".sheet-tools": "strip",
+  // The Google files open beside the conversation, one tab each (ADR doug-0234).
+  ".gdoc-tabs": "strip",
   ".sl-tools": "strip",
   // A reply's gallery of generated files pages by its arrows and dots (ADR doug-0011).
   ".gen-card__track": "strip",

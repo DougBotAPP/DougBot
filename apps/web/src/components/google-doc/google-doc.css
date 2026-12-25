@@ -47,13 +47,13 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
   min-height: 52px;
   padding: 8px 10px 8px 14px;
 }
 .gdoc-head--slim {
-  min-height: 40px;
-  padding: 4px 10px 6px 12px;
+  min-height: var(--control-h-lg);
+  padding: var(--space-2) var(--space-3);
 }
 .gdoc-head__spacer {
   flex: 1 1 auto;
@@ -104,7 +104,6 @@
 .gdoc-head__changes.ac-btn,
 .gdoc-head__account {
   flex: none;
-  margin-inline-end: 4px;
 }
 .gdoc-head__as {
   display: inline-flex;
@@ -137,6 +136,10 @@
   }
 }
 @container thread-dock (max-width: 559px) {
+  .gdoc-head__changes.ac-btn {
+    width: var(--control-h-sm);
+    padding-inline: 0;
+  }
   .gdoc-head__changes .gdoc-head__words {
     position: absolute;
     width: 1px;
@@ -149,6 +152,11 @@
 @media (max-width: 860px) {
   .gdoc-head__expand.ac-btn {
     display: none;
+  }
+  /* The document fills the window. Keep the covered conversation out of the tab order. */
+  .shell__main--chat:has(> .channel__body > .gdoc-panel:not([hidden])) > .channel__header,
+  .channel__body:has(> .gdoc-panel:not([hidden])) > .channel__col {
+    visibility: hidden;
   }
 }
 
@@ -174,6 +182,9 @@
     0 14px 34px -14px rgb(0 0 0 / 70%);
 }
 
+.gdoc-stage:last-child {
+  margin-bottom: var(--space-2);
+}
 .gdoc-stage__doc {
   display: flex;
   flex: 1 1 auto;
@@ -316,13 +327,13 @@
 .gdoc-action__line:hover {
   background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
-.gdoc-action__line:focus-visible {
-  outline: 2px solid #1a73e8;
+html:not([data-pointer]) .gdoc-action__line:focus-visible {
+  outline: 2px solid var(--focus-color);
   outline-offset: -2px;
 }
 .gdoc-action__line > svg {
   flex: none;
-  margin-top: 3px;
+  align-self: center;
   color: var(--faint);
   transition: transform 0.15s ease;
 }
@@ -490,11 +501,6 @@ html[data-sidebar-resizing] .gdoc-editor__frame {
 }
 
 .gdoc-panel__state {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
   margin: 0;
   padding: 8px 12px;
   border-radius: var(--radius-item, 8px);
@@ -504,7 +510,6 @@ html[data-sidebar-resizing] .gdoc-editor__frame {
   background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 .gdoc-panel__state > p {
-  flex: 1 1 200px;
   margin: 0;
 }
 .gdoc-panel__to {
@@ -542,8 +547,6 @@ html[data-sidebar-resizing] .gdoc-editor__frame {
 /* The page: the frame round it is its sheet of paper; readable at any width, light or dark. */
 .gdoc-page {
   width: 100%;
-  max-width: 760px;
-  margin-inline: auto;
   padding: 8px 10px;
   box-sizing: border-box;
   color: var(--ink);
@@ -621,16 +624,11 @@ html[data-sidebar-resizing] .gdoc-editor__frame {
 
 /* Under the frame, quiet: the way out to Google, the edit's news, and its undo. */
 .gdoc-foot {
-  display: flex;
   flex: none;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  row-gap: var(--space-1);
   min-height: 44px;
   padding: 6px 12px 6px 16px;
-}
-.gdoc-foot > .ac-btn {
-  margin-inline-start: auto;
 }
 .gdoc-panel__google {
   display: inline-flex;
@@ -670,31 +668,21 @@ html[data-sidebar-resizing] .gdoc-editor__frame {
 /* A seal: a dot of the state's color and a few words. Good news goes by itself. */
 .gdoc-panel__state.gdoc-seal {
   --seal: var(--ok);
-  flex-wrap: nowrap;
-  justify-content: flex-start;
-  min-width: 0;
-  margin-inline: auto;
-  padding: 4px 11px;
-  border-radius: 999px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
   font-size: 12px;
   line-height: 17px;
   color: var(--ink);
   background: color-mix(in srgb, var(--seal) 13%, transparent);
 }
-.gdoc-seal + .ac-btn {
-  margin-inline-start: 0;
-}
-.gdoc-seal::before {
+.gdoc-seal > p::before {
   content: "";
-  flex: none;
+  display: inline-block;
   width: 6px;
   height: 6px;
-  margin-inline-end: -4px;
+  margin-inline-end: var(--space-2);
   border-radius: 50%;
   background: var(--seal);
-}
-.gdoc-seal > p {
-  flex: 0 1 auto;
 }
 .gdoc-seal[data-state="pending"] {
   --seal: var(--gdoc-pending);
@@ -782,14 +770,14 @@ html[data-sidebar-resizing] .gdoc-editor__frame {
   flex: none;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
-  padding: 6px 10px;
+  min-height: var(--control-h-lg);
+  padding: var(--space-2) var(--space-3);
 }
 .gdoc-bar__tools {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
 }
 .gdoc-chrome {
   display: flex;
@@ -900,9 +888,9 @@ html[data-sidebar-resizing] .gdoc-editor__frame {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--ink);
 }
-.gdoc-tab__pick:focus-visible,
-.gdoc-tab__close:focus-visible {
-  outline: 2px solid var(--accent, currentColor);
+html:not([data-pointer]) .gdoc-tab__pick:focus-visible,
+html:not([data-pointer]) .gdoc-tab__close:focus-visible {
+  outline: 2px solid var(--focus-color);
   outline-offset: -2px;
   border-radius: 7px;
 }

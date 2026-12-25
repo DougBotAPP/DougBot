@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, haptics, Icon, Text } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { useColors } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { MONO } from "../shared/parts";
@@ -16,7 +17,7 @@ export function PassageSheet({ body, onQuote }: { body: string; onQuote: (passag
   const { t } = useTranslation();
   const c = useColors();
   const sheet = useSheet();
-  const { height } = useWindowDimensions();
+  const { height } = usePane();
   const pieces = useMemo(() => passagePieces(body), [body]);
   const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set(pieces.length === 1 ? [0] : []));
   const toggle = (i: number) => {

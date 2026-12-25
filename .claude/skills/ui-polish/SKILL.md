@@ -336,6 +336,13 @@ A state that comes and goes (24 December 2026)
     failure. A row that scrolls sideways inside a card runs to the card's edges, never cut by a line inside it.
     `apps/mobile/test/features/header-status.test.ts` and `today.test.ts` hold it.
 
+Big screens (24 December 2026, docs/adr/doug-0237-big-screens.md)
+96. A phone app's screen is laid out by the room it has (`usePane`), never by the window's width: on an iPad it stands
+    beside a rail and a list, on an iPhone Duo open it is one page of two and nothing pressable crosses the fold. A page
+    that needs both pages or its whole width is named in `wide/rooms.ts`, any other gets a column of reading. A
+    conversation, a page of words and a sheet never stretch over a big screen, and cards go in columns (`PaneGrid`).
+    `apps/mobile/test/big-screens.test.ts` and `apps/mobile/test/features/pane-layout.test.ts` hold it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words

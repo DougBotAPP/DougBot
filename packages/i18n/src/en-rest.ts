@@ -1259,6 +1259,10 @@ export const enRest = {
     history: "Versions",
     viewing: "Viewing v{{version}}. The latest is v{{latest}}.",
     backToLatest: "See the latest",
+    compareImages: "Compare",
+    imageVersion: "Version {{version}}",
+    compareWith: "Compare with",
+    selectedVersion: "Selected version",
     versionBy: "v{{version}} · {{name}} · {{when}}",
     latest: "Current",
     noNote: "No note",
@@ -1346,6 +1350,13 @@ export const enRest = {
       jump: "Jump",
       jumpLabel: "Jump to {{name}}'s message",
       threadIn: "thread in #{{channel}}",
+    },
+    context: {
+      show: "Show context",
+      hide: "Hide context",
+      empty: "This is the only message in the conversation.",
+      unavailable: "Context is unavailable for this message.",
+      failed: "Couldn’t load the context.",
     },
     dm: "DM with {{name}}",
   },
@@ -6370,6 +6381,11 @@ export const enRest = {
       slidePublish: "Slide to post",
       slideAll: "Slide to approve all",
       edited: "Edited by you, not approved yet",
+      compare: "Compare edits",
+      final: "View final text",
+      original: "Original text",
+      yours: "Your text",
+      empty: "Blank",
       position: "{{n}} of {{total}}",
       previous: "Previous",
       next: "Next",
@@ -7145,6 +7161,8 @@ export const enRest = {
       send: "Send",
     },
     snoozeMenu: {
+      schedule: "Set reminder",
+      scheduled: "Reminder set for {{when}}.",
       heading: "Remind me again",
       hour: "In 1 hour",
       tomorrow: "Tomorrow at 9",
@@ -10830,6 +10848,9 @@ export const enRest = {
     },
   },
   routines: {
+    showLocalTime: "Show local time",
+    hideLocalTime: "Hide local time",
+    localTime: "Your time ({{zone}})",
     /** Where the server runs inside a person's computer (`Instance.personalComputer`, docs/adr/doug-0154-start-here.md). */
     sleeps: {
       title: "Routines stop when this computer sleeps",
@@ -12618,6 +12639,13 @@ export const enRest = {
       endDate: "End date",
       endTime: "End",
       timeInvalid: "The end must be after the start.",
+      timeGap: "This time doesn’t exist on this date. Check the time zone.",
+      busy: "You have a commitment until {{time}}.",
+      useSlot: "Use {{start}} to {{end}}",
+      restore: "Back to {{time}}",
+      free: "This time is free on your calendar.",
+      checking: "Checking your calendar…",
+      checkFailed: "Couldn’t check your calendar.",
       repeat: "Repeats",
       participants: "Participants",
       participantsSearch: "Search people and agents",
@@ -14785,6 +14813,12 @@ export const enRest = {
     selected_other: "{{count}} selected",
     clearSelection: "Clear selection",
     copyLinks: "Copy links",
+    restrictedLinks_one: "{{count}} link with restricted access",
+    restrictedLinks_other: "{{count}} links with restricted access",
+    keepAccess: "Copying the links keeps the current permissions.",
+    reviewAccess: "Review access",
+    specificAccess: "Shared with specific people",
+    linksFailed: "Couldn’t copy the links. Try again.",
     linksCopied_one: "Link copied.",
     linksCopied_other: "{{count}} links copied.",
     moveToTrash: "Move to trash",
@@ -21772,6 +21806,11 @@ export const enRest = {
     },
   },
   taskManager: {
+    groupBy: "Group tasks",
+    byAgent: "By agent",
+    byConversation: "By conversation",
+    directWith: "Chat with {{name}}",
+    conversation: "Conversation",
     title: "Agent activity",
     /** Under the title when no agent is working or waiting on you. */
     subtitle: "What the agents are doing now and what ended today.",
@@ -22281,8 +22320,6 @@ export const enRest = {
     fileRefNone: "File without access",
     /** Who sees the file (`text`, no full stop) and who Compartilhar added. */
     also: "{{text}}. Also shared with {{who}}.",
-    /** Copiar links of several files, some only their conversation opens: the toast, with Compartilhar. */
-    someOnlyHere: "Some of these links open only for who already sees the file.",
   },
   /**
    * A link a person opens in a browser that the server refuses (ADR 0157): each cause's title and words, the button

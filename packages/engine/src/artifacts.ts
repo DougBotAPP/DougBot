@@ -310,6 +310,8 @@ function detail(artifact: ArtifactView, shownVersion: number, content: ArtifactC
 
 export interface ArtifactVersionView {
   version: number;
+  /** A file may change type between versions. The viewer can find comparable pictures without opening every file. */
+  file?: Pick<FileContent, "contentType" | "size" | "width" | "height">;
   author: ArtifactAuthor;
   note: string | null;
   createdAt: string;
@@ -2815,6 +2817,13 @@ export async function listArtifactVersions(
     author: { type: v.authorType as ArtifactAuthor["type"], id: v.authorId },
     note: v.note,
     createdAt: v.createdAt.toISOString(),
+    ...(a.kind === "file" && {
+      file: {
+        contentType: fileContentType(v.fileName ?? "file", v.contentType),
+        size: v.size,
+        ...(v.width && v.height ? { width: v.width, height: v.height } : {}),
+      },
+    }),
   }));
 }
 

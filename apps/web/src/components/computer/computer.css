@@ -811,7 +811,14 @@
 
 /* ---------- what the agent keeps running (keep_running, ADR 0176) ---------- */
 
-/* A fact row whose value is the holds: each one's line, then its ⋯ for who may stop it. */
+/* A list can have several holds with their own notes and menus. Give it the full row under the icon and label. */
+.agp-ficha__card .agp-frow.cmp-kept {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "key label"
+    "value value";
+  row-gap: var(--space-1);
+}
 .cmp-kept__list {
   display: flex;
   flex-direction: column;

@@ -86,8 +86,7 @@ html[data-desktop] .dev-side__top [data-sidebar-toggle] {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: 0;
-  padding: 0 var(--space-2) var(--space-2);
+  margin: 0 0 var(--space-2);
   font-size: 13px;
   line-height: 20px;
   font-weight: 500;
@@ -152,6 +151,8 @@ html[data-desktop] .dev-side__top [data-sidebar-toggle] {
   box-sizing: border-box;
   min-height: 48px;
   padding: var(--space-2);
+  font-size: 14px;
+  line-height: 20px;
   border-radius: 14px;
   color: var(--ink);
   text-decoration: none;
@@ -183,8 +184,6 @@ html:not([data-pointer]) :is(.dev-side__row, .dev-side__fold):focus-visible {
   flex-direction: column;
 }
 .dev-side__text > b {
-  font-size: 14px;
-  line-height: 20px;
   font-weight: 550;
   overflow-wrap: anywhere;
 }

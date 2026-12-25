@@ -164,7 +164,8 @@ export function SendPop({
         shockEffect ? (
           <Canvas
             pointerEvents="none"
-            style={[
+            // Flat: on the web the canvas takes one object, never a list.
+            style={StyleSheet.flatten([
               styles.bleed,
               {
                 left: -SHOCKWAVE_BLEED,
@@ -173,7 +174,7 @@ export function SendPop({
                 height: canvasSide,
                 opacity: active ? 1 : 0,
               },
-            ]}
+            ])}
           >
             <Fill>
               <Shader source={shockEffect} uniforms={waveUniforms} />

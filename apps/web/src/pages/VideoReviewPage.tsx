@@ -21,6 +21,7 @@ import {
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { relativeTime } from "@dougbot/client/lib/format";
+import { useCommentSteps } from "@dougbot/client/lib/review-comments";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import {
@@ -51,6 +52,7 @@ import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { carries, dropped, linksIn, NoteAttachments, useAttachments } from "@/components/video-review/Attachments";
 import { ChangesBox } from "@/components/video-review/ChangesBox";
+import { CommentSteps } from "@/components/video-review/CommentSteps";
 import { ReviewLog, roundLine, useWhen, WhatsAppNotice } from "@/components/video-review/ReviewRounds";
 import { useNoteRecorder } from "@/components/video-review/recorder";
 import { SendNextVersion, SendWorkDialog } from "@/components/video-review/SendWork";
@@ -692,7 +694,7 @@ function NoteRow({
   sentTo?: string;
   mine: boolean;
   active: boolean;
-  onSeek: (ms: number) => void;
+  onSeek: () => void;
   onRemove: () => void;
 }) {
   return (
@@ -700,7 +702,7 @@ function NoteRow({
       {note.atMs === null ? (
         <span className="vr-note__time vr-note__time--whole">{w.whole}</span>
       ) : (
-        <button type="button" className="vr-note__time" onClick={() => onSeek(note.atMs ?? 0)}>
+        <button type="button" className="vr-note__time" onClick={onSeek}>
           {where(note.atMs, note.endMs, w)}
         </button>
       )}
@@ -868,7 +870,6 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
 
   // A new version arrived while the page was open: show it.
   const latest = review.version;
-  useEffect(() => setVersion(latest), [latest]);
 
   const shown = review.versions.find((v) => v.version === version) ?? review.versions.at(-1);
   // The light copy plays unless the person asks for the original (HD); switching keeps the place.
@@ -893,7 +894,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     } else setHd(true);
   };
   const fps = useFrameRate(videoEl);
-  const notes = review.notes.filter((n) => n.version === version);
+  const notes = useMemo(() => review.notes.filter((n) => n.version === version), [review.notes, version]);
   const isLatest = version === review.version;
   const open = isLatest && review.status === "in_review";
   const failed = () => toast.show(w.failed, "error");
@@ -952,6 +953,24 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     },
     [duration],
   );
+  const comments = useCommentSteps(
+    review.notes,
+    version,
+    nowMs,
+    (ms) => {
+      video.current?.pause();
+      seek(ms);
+    },
+    w,
+  );
+  const changeVersion = useCallback((v: number) => {
+    setVersion(v);
+    setNowMs(0);
+    setDuration(0);
+    setPlaying(false);
+    resumeAt.current = null;
+  }, []);
+  useEffect(() => changeVersion(latest), [changeVersion, latest]);
   const step = useCallback(
     (frames: number) => {
       const v = video.current;
@@ -1424,6 +1443,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
             </Tip>
           )}
         </div>
+        {shown && <CommentSteps steps={comments} w={w} />}
         {tools && <p className="vr-muted vr-keys">{open ? w.keys : w.keysClosed}</p>}
 
         {/* A person's video has no agent's brief: its task says what was asked. */}
@@ -1457,7 +1477,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
                 value={String(version)}
                 onValueChange={(v) => {
                   closeDraft();
-                  setVersion(Number(v));
+                  if (Number(v) !== version) changeVersion(Number(v));
                 }}
                 options={review.versions.map((v) => ({ value: String(v.version), label: w.version(v.version) }))}
               />
@@ -1470,7 +1490,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
                 variant="ghost"
                 onClick={() => {
                   closeDraft();
-                  setVersion(isLatest ? (review.versions.at(-2)?.version ?? version) : review.version);
+                  changeVersion(isLatest ? (review.versions.at(-2)?.version ?? version) : review.version);
                 }}
               >
                 {isLatest ? t("reviewHome.previousVersion") : t("reviewHome.currentVersion")}
@@ -1536,11 +1556,8 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
                   sentTo={
                     review.sender ? w.editor.sentTo(review.sender.name.split(" ")[0] || review.sender.name) : undefined
                   }
-                  active={nearNote(note)}
-                  onSeek={(ms) => {
-                    video.current?.pause();
-                    seek(ms);
-                  }}
+                  active={comments.current ? comments.current.id === note.id : nearNote(note)}
+                  onSeek={() => comments.go(note)}
                   onRemove={() => removeNote.mutate(note.id, { onError: failed })}
                 />
               ))}

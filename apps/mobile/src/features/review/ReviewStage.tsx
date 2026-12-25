@@ -1,16 +1,11 @@
 import { timecode, type VideoReviewNote } from "@dougbot/client";
+import { useCommentSteps } from "@dougbot/client/lib/review-comments";
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { type ComponentRef, type MutableRefObject, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  type GestureResponderEvent,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
-import { Button, Icon, Text } from "@/ui";
+import { ActivityIndicator, type GestureResponderEvent, Pressable, StyleSheet, View } from "react-native";
+import { Button, Icon, IconButton, Text } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
 import { fraction, pictureBox, REVIEW_FPS, ringsAt } from "./logic";
@@ -29,7 +24,7 @@ export interface PicturePoint {
 
 /** What the screen around the player may do with it. */
 export interface StageControls {
-  seek: (ms: number) => void;
+  seekNote: (note: VideoReviewNote) => void;
   pause: () => void;
   now: () => number;
 }
@@ -42,6 +37,7 @@ export interface StageControls {
  */
 export function ReviewStage({
   uri,
+  version,
   notes,
   draft,
   controls,
@@ -50,6 +46,7 @@ export function ReviewStage({
   startMs = 0,
 }: {
   uri: string;
+  version: number;
   /** Where to start: the place kept when the light copy and the original (HD) swap. */
   startMs?: number;
   notes: VideoReviewNote[];
@@ -61,7 +58,7 @@ export function ReviewStage({
 }) {
   const w = useReviewWords();
   const c = useColors();
-  const screen = useWindowDimensions();
+  const screen = usePane();
   // Read once per file: a renewed cookie must not load the video again mid-review.
   const source = useMemo(() => ownSource(uri), [uri]);
   const player = useVideoPlayer(source, (p) => {
@@ -124,9 +121,19 @@ export function ReviewStage({
     setMs(at);
     onTime?.(at);
   };
+  const comments = useCommentSteps(
+    notes,
+    version,
+    ms,
+    (at) => {
+      player.pause();
+      seek(at);
+    },
+    w,
+  );
   useEffect(() => {
     controls.current = {
-      seek: (to) => seek(to),
+      seekNote: comments.go,
       pause: () => player.pause(),
       now: () => player.currentTime * 1000,
     };
@@ -234,6 +241,30 @@ export function ReviewStage({
       <Text variant="footnote" tone="muted" style={styles.clock}>
         {`${timecode(ms)} / ${duration > 0 ? timecode(duration) : "–"}`}
       </Text>
+      {comments.count > 0 && !failed && (
+        <View style={styles.comments}>
+          <View style={styles.steps}>
+            <Text variant="subhead" style={styles.count} accessibilityLiveRegion="polite">
+              {comments.label}
+            </Text>
+            <IconButton
+              small
+              icon="left"
+              label={w.previousComment}
+              disabled={!comments.previous}
+              onPress={() => comments.go(comments.previous)}
+            />
+            <IconButton
+              small
+              icon="right"
+              label={w.nextComment}
+              disabled={!comments.next}
+              onPress={() => comments.go(comments.next)}
+            />
+          </View>
+          {comments.text ? <Text variant="subhead">{comments.text}</Text> : null}
+        </View>
+      )}
     </View>
   );
 }
@@ -385,6 +416,9 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     borderWidth: 2,
   },
+  comments: { alignSelf: "stretch", gap: 8, paddingVertical: 8 },
+  steps: { flexDirection: "row", alignItems: "center", gap: 12 },
+  count: { flex: 1, fontWeight: "600" },
   controls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
   key: { width: 48, height: 48, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   keyMark: { fontVariant: ["tabular-nums"], lineHeight: 14 },

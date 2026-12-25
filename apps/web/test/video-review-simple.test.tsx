@@ -190,3 +190,79 @@ test("only the current version shows, the previous one a quiet click away", asyn
   await settle(2);
   expect(m.getByRole("button", { name: "Aprovar" })).toBeTruthy();
 });
+
+test("comment arrows pause and seek by note, including ties, without mixing versions or whole-video notes", async () => {
+  const { main } = await go(
+    review({
+      version: 2,
+      versions: [version(1), version(2)],
+      notes: [
+        note({ version: 2, atMs: 12001, endMs: 15000, body: "Alongar o corte" }),
+        note({ version: 1, atMs: 100, body: "Antes" }),
+        note({ version: 2, atMs: null, body: "Vídeo todo" }),
+        note({ version: 2, atMs: 12000, body: "Abrir a cena" }),
+        note({ version: 2, atMs: 12000, body: "Acertar a legenda" }),
+      ],
+    }),
+  );
+  const m = within(main);
+  const video = main.querySelector("video") as HTMLVideoElement;
+  let paused = false;
+  video.pause = () => {
+    paused = true;
+  };
+  const nav = () => within(main.querySelector(".vr-comments") as HTMLElement);
+  const next = () => nav().getByRole("button", { name: "Próximo comentário" }) as HTMLButtonElement;
+  const previous = () => nav().getByRole("button", { name: "Comentário anterior" }) as HTMLButtonElement;
+  expect(nav().getByText("3 comentários")).toBeTruthy();
+  expect(previous().disabled).toBe(true);
+  await act(async () => fireEvent.click(next()));
+  expect(paused).toBe(true);
+  expect(video.currentTime).toBe(12);
+  expect(nav().getByText("Comentário 1 de 3")).toBeTruthy();
+  expect(nav().getByText("Abrir a cena")).toBeTruthy();
+  expect(previous().disabled).toBe(true);
+  await act(async () => fireEvent.click(next()));
+  expect(nav().getByText("Acertar a legenda")).toBeTruthy();
+  expect(video.currentTime).toBe(12);
+  await act(async () => fireEvent.click(next()));
+  expect(nav().getByText("Comentário 3 de 3")).toBeTruthy();
+  expect(next().disabled).toBe(true);
+  expect(video.currentTime).toBe(12.001);
+  await act(async () => fireEvent.click(previous()));
+  expect(nav().getByText("Comentário 2 de 3")).toBeTruthy();
+  await act(async () => fireEvent.click(m.getByRole("button", { name: "Ver versão anterior" })));
+  expect(nav().getByText("1 comentário")).toBeTruthy();
+  await act(async () => fireEvent.click(next()));
+  expect(nav().getByText("Comentário 1 de 1")).toBeTruthy();
+  expect((main.querySelector("video") as HTMLVideoElement).currentTime).toBe(0.1);
+  expect(next().disabled).toBe(true);
+  expect(previous().disabled).toBe(true);
+});
+
+test("no comment controls for notes about the whole video", async () => {
+  const { main } = await go(review({ notes: [note({ body: "Ajustar as cores" })] }));
+  expect(main.querySelector(".vr-comments")).toBeNull();
+});
+
+test("scrubbing between two comments makes the arrows seek to either side, including the first frame", async () => {
+  const { main } = await go(
+    review({
+      notes: [note({ atMs: 0, body: "Abertura" }), note({ atMs: 6400, body: "Fechamento" })],
+    }),
+  );
+  const video = main.querySelector("video") as HTMLVideoElement;
+  const middle = async () => {
+    video.currentTime = 3.2;
+    await act(async () => fireEvent.seeked(video));
+  };
+  const nav = within(main.querySelector(".vr-comments") as HTMLElement);
+  await middle();
+  await act(async () => fireEvent.click(nav.getByRole("button", { name: "Comentário anterior" })));
+  expect(video.currentTime).toBe(0);
+  expect(nav.getByText("Comentário 1 de 2")).toBeTruthy();
+  await middle();
+  await act(async () => fireEvent.click(nav.getByRole("button", { name: "Próximo comentário" })));
+  expect(video.currentTime).toBe(6.4);
+  expect(nav.getByText("Comentário 2 de 2")).toBeTruthy();
+});

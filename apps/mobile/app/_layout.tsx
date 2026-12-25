@@ -5,7 +5,6 @@ import { serverHost } from "@dougbot/client/lib/server";
 import { skyHourOf } from "@dougbot/ui/sky/workspace";
 import { useQueryClient } from "@tanstack/react-query";
 import { type Href, ThemeProvider as NavigationThemeProvider, Stack, usePathname } from "expo-router";
-import * as ScreenOrientation from "expo-screen-orientation";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
@@ -34,6 +33,7 @@ import { catchGlobalErrors, setErrorScope, startErrorReports } from "@/lib/error
 import { keepLastCrash } from "@/lib/last-crash";
 import { newWorkspaceDone, newWorkspaceMade, newWorkspaceShown, useNewWorkspaceAsk } from "@/lib/new-workspace";
 import { enteringShown, firstRunMounted, suspendedOf } from "@/lib/org-choice";
+import { orientation } from "@/lib/orientation";
 import { usePlace, useServer } from "@/lib/server";
 import { installUiThreadGuard } from "@/lib/ui-thread-errors";
 import { AppProviders } from "@/providers/AppProviders";
@@ -47,8 +47,9 @@ import { router, useNavigationTheme } from "@/ui/navigation";
 import { useTheme } from "@/ui/theme";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
-// Upright everywhere but the agent's screen (`useSideways`). iOS starts this way (the plugin); Android only from here.
-void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+// A phone stands upright everywhere but the agent's screen (`useSideways`), an iPad and an iPhone Duo as they are held.
+// iOS starts upright (the plugin); Android only from here.
+orientation.rest();
 keepLastCrash();
 // A notification's button pressed with the app closed starts it in the background: the press is sent before any screen.
 startPushButtons();

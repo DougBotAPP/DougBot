@@ -1,9 +1,10 @@
 import { useWikiGraph } from "@dougbot/client";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Filters, Icon, Text, useTheme } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { Stage } from "@/ui/Stage";
 import { Constellation } from "../constellation/Constellation";
 import { linkCount, mostLinked, pagesMap, type StarMap } from "../constellation/logic";
@@ -41,7 +42,7 @@ export function WikiMapScreen() {
   const orgId = useOrgId();
   const graph = useWikiGraph(orgId, true);
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height } = usePane();
   const [filter, setFilter] = useState<MapFilter>("all");
   const [picked, setPicked] = useState<string | null>(null);
   const full = useMemo(() => (graph.data ? pagesMap(graph.data) : null), [graph.data]);

@@ -720,6 +720,12 @@ export const ptBRBoot = {
     uploading: "enviando…",
     uploadFailed: "não foi enviado",
     removeFile: "Remover {{name}}",
+    fileOrder: {
+      select: "Selecionar {{name}}, anexo {{position}} de {{total}}",
+      position: "{{position}} de {{total}}",
+      left: "Mover para a esquerda",
+      right: "Mover para a direita",
+    },
     tooManyFiles: "Até {{max}} arquivos por mensagem.",
     reminder: "Lembrete",
     reactions: "Reações",

@@ -1407,7 +1407,7 @@ function MarkSheet({
       }
     >
       <div className="cp-sheet__body">
-        <div className="cp-wherecard">
+        <div className="cp-wherecard ac-faceline">
           <span className="cp-wherecard__thumb">
             {slide && slide.kind === "image" ? (
               <img src={ctx.files.media(slide.id)} alt="" />
@@ -1419,7 +1419,7 @@ function MarkSheet({
             )}
           </span>
           <span className="cp-line__words">
-            <strong>
+            <strong className="ac-captop">
               {video ? w.ofVideo(clock(where.atSeconds ?? 0)) : where.page ? w.slide(where.page) : w.wholePost}
             </strong>
             <small>{video ? w.momentOfVideo : w.pointOnImage}</small>

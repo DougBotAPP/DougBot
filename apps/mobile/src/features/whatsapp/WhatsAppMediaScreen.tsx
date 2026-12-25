@@ -11,7 +11,6 @@ import {
   Pressable,
   Text as RNText,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { ScrollView } from "react-native-gesture-handler";
@@ -19,6 +18,7 @@ import Animated, { type SharedValue, useAnimatedStyle, useSharedValue } from "re
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAndroidBackDismiss } from "@/ui/android/useAndroidBackDismiss";
 import { goBack } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { VideoPlayer } from "../files/VideoPlayer";
 import { ZoomableImage } from "../files/ZoomableImage";
 import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
@@ -51,7 +51,7 @@ export function WhatsAppMediaScreen({
   const dir = useDirectory();
   const when = useWhen();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height } = usePane();
   const query = useWhatsAppMessages(orgId, accountId, chatId);
   const items = useMemo(() => viewerItems(query.data?.pages.flatMap((p) => p.messages) ?? []), [query.data]);
   // The item on screen, by id: older pages loading in front of it never move what the person looks at (F42 of the

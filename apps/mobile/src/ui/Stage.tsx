@@ -4,6 +4,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { NativeStageView } from "./android/NativeStageView";
 import { stageLook } from "./glass-look";
 import { stageRadialStops } from "./motion/vidro-lima";
+import { usePane } from "./pane";
 import { useSimpleMode } from "./simple-mode";
 import { useTheme } from "./theme";
 
@@ -23,6 +24,9 @@ export const Stage = memo(function Stage() {
   const look = stageLook(scheme);
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9]/g, "");
+  const { width, height, side } = usePane();
+  // The ground goes under what the system keeps at the right, though the page doesn't.
+  const fixed = side ? [styles.fixed, { right: -side }] : styles.fixed;
 
   const { topLeftStops, bottomRightStops, webBackground } = useMemo(() => {
     const tl = stageRadialStops(look.topLeftGreen.rgba);
@@ -65,7 +69,7 @@ export const Stage = memo(function Stage() {
     return (
       <View
         pointerEvents="none"
-        style={[styles.fixed, { backgroundColor: simple ? colors.bg : look.base }]}
+        style={[fixed, { backgroundColor: simple ? colors.bg : look.base }]}
         accessibilityElementsHidden
         importantForAccessibility="no"
       />
@@ -76,7 +80,7 @@ export const Stage = memo(function Stage() {
     return (
       <View
         pointerEvents="none"
-        style={[styles.fixed, { backgroundColor: simple ? colors.bg : look.base }]}
+        style={[fixed, { backgroundColor: simple ? colors.bg : look.base }]}
         accessibilityElementsHidden
         importantForAccessibility="no"
       >
@@ -91,11 +95,18 @@ export const Stage = memo(function Stage() {
   return (
     <View
       pointerEvents="none"
-      style={[styles.fixed, { backgroundColor: simple ? colors.bg : look.base }]}
+      style={[fixed, { backgroundColor: simple ? colors.bg : look.base }]}
       accessibilityElementsHidden
       importantForAccessibility="no"
     >
-      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
+      {/* A new drawing for a new size: iOS keeps the old one's lights where they were when a phone unfolds or turns. */}
+      <Svg
+        key={`${width + side}x${height}`}
+        width="100%"
+        height="100%"
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      >
         <Defs>
           <RadialGradient
             id={tlId}

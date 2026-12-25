@@ -5,19 +5,11 @@ import * as ImagePicker from "expo-image-picker";
 import { usePreventRemove } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Glass, Icon, type IconName, Sheet, Text, useFieldText, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { useOrgId } from "../shared/hooks";
 import { PushedHeader, successHaptic, tapHaptic } from "../shared/parts";
 import { type PieceHandle, PieceView, usePieceSource } from "./DesignPiece";
@@ -100,7 +92,7 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
   const toast = useToast();
   const field = useFieldText("body");
   const insets = useSafeAreaInsets();
-  const { width: screen } = useWindowDimensions();
+  const { width: screen } = usePane();
   const review = useVideoReview(orgId, id).data;
   const source = usePieceSource(id, version, true);
   const save = useSaveDesign(orgId, id);

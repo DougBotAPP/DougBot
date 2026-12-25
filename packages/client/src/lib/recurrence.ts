@@ -184,3 +184,40 @@ export const proposedRoutineWhen = (
   r.rule
     ? ruleSentence(t, locale, fromApiRule(r.rule, toYmd(now)), now, withZone)
     : (cronSaid(t, r.cron) ?? r.schedule);
+
+/** The form previews its current rule while the server is working, never the previous rule's answer. */
+export function upcomingRuns(rule: RecurrenceRule, described?: string[], now = new Date()) {
+  return described?.slice(0, 3) ?? nextOccurrences(rule, now, 3).map((d) => d.toISOString());
+}
+
+/** Format each execution in both zones. Comparing today's offsets would miss daylight saving changes. */
+export function runClocks(locale: string, runs: string[], zone: string | undefined, localZone: string) {
+  const key = (name: string) => (name === "Etc/UTC" ? "UTC" : name);
+  if (!zone || !runs.length || key(zone) === key(localZone)) return null;
+  const clock = (timeZone: string) =>
+    new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit", timeZone });
+  const own = clock(zone);
+  const local = clock(localZone);
+  if (own.resolvedOptions().timeZone === local.resolvedOptions().timeZone) return null;
+  const date = (timeZone: string) =>
+    new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone });
+  const there = date(zone);
+  const here = date(localZone);
+  const short = (day: string) => day.replace(/\./g, "").replace(/ de /g, " ");
+  return {
+    zone: timezoneName(zone, locale),
+    localZone: timezoneName(localZone, locale),
+    rows: runs.map((iso) => {
+      const at = new Date(iso);
+      const day = short(there.format(at));
+      const localDay = short(here.format(at));
+      return {
+        iso,
+        day,
+        time: own.format(at),
+        localTime: local.format(at),
+        localDay: localDay === day ? null : localDay,
+      };
+    }),
+  };
+}

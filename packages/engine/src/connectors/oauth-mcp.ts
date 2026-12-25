@@ -1,5 +1,6 @@
 import { and, type Database, eq, gt, inArray, isNull, schema } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
+import { BRAND_SITE } from "@dougbot/i18n/docs";
 import { openSecret, sealSecret } from "../crypto";
 import { ValidationError } from "../errors";
 import { oneLine } from "../mail/text";
@@ -189,9 +190,20 @@ export async function authServerMetadata(deps: McpOAuthDeps, issuer: string): Pr
 export const clientAad = (orgId: string, id: string) => `oauth-client|${orgId}|${id}`;
 
 /**
+ * The client_id of every DougBot on a person's own computer (`http://127.0.0.1:4310`): an authorization server can't
+ * fetch a document from there, so DougBot's site publishes one for them (apps/server app-links.ts), a native app's,
+ * whose redirect URIs are this computer's own addresses on any port (RFC 8252 §7.3).
+ */
+export const LOCAL_CLIENT_ID = `${BRAND_SITE}/oauth/local-client-metadata.json`;
+/** The hosts that document names: the person's own computer. */
+export const LOCAL_CLIENT_HOSTS: readonly string[] = ["127.0.0.1", "localhost"];
+
+/**
  * Our metadata document's address (the client_id) when `issuer` takes one and either is in `MCP_CIMD_ISSUERS` or has
  * no registration endpoint at all (ElevenLabs: a metadata document is its only way in, so there is nothing to prefer
- * it over); else null. A listed issuer takes the document even when it also registers (HeyGen).
+ * it over); else null. A listed issuer takes the document even when it also registers (HeyGen). The document is this
+ * server's own over https, and `LOCAL_CLIENT_ID` on a person's computer; plain http anywhere else has none (its
+ * sign-in ends on the person's computer instead: `beginMcpOAuth`).
  */
 export function cimdClientId(issuer: string, meta: AuthServerMetadata, redirectUri: string): string | null {
   if ((meta as { client_id_metadata_document_supported?: unknown }).client_id_metadata_document_supported !== true) {
@@ -202,8 +214,9 @@ export function cimdClientId(issuer: string, meta: AuthServerMetadata, redirectU
     .map((s) => s.trim().replace(/\/$/, ""))
     .filter(Boolean);
   if (meta.registration_endpoint && !listed.includes(issuer.replace(/\/$/, ""))) return null;
-  const origin = new URL(redirectUri).origin;
-  return origin.startsWith("https://") ? `${origin}/oauth/client-metadata.json` : null;
+  const { origin, protocol, hostname } = new URL(redirectUri);
+  if (protocol === "https:") return `${origin}/oauth/client-metadata.json`;
+  return LOCAL_CLIENT_HOSTS.includes(hostname) ? LOCAL_CLIENT_ID : null;
 }
 
 /** It has OAuth but only takes clients it approved; `detail`: how it refused our registration, in its words. */

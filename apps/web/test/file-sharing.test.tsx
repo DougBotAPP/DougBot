@@ -42,7 +42,7 @@ const pick = async (scope: HTMLElement, trigger: string | RegExp, item: string) 
  * A report Atlas left in its DM with me, a manual I made in the Drive itself (the whole workspace's until I choose,
  * ADR 0157 amendment 2026-11-17), and minutes in #general, a public channel.
  */
-async function drive() {
+async function drive(manualSharing?: Artifact["sharing"]) {
   const state = seedState();
   state.dms.push({ channelId: "dm-atlas", with: { type: "agent", id: ATLAS_ID, name: "Atlas", handle: "atlas" } });
   const api = createFakeApi(state);
@@ -55,6 +55,7 @@ async function drive() {
     title: "Manual do time",
     content: { kind: "table", columns: ["Passo", "Quem"], rows: [["Abrir o turno", "Walter"]] },
   });
+  if (manualSharing) await api.artifacts.setSharing(ORG_ID, manual.id, manualSharing);
   const minutes = await api.artifacts.create(ORG_ID, {
     title: "Ata da reunião",
     channelId: GENERAL_ID,
@@ -81,6 +82,87 @@ const pressed = (dialog: HTMLElement) =>
     .getAllByRole("button")
     .filter((b) => b.getAttribute("aria-pressed") === "true")
     .map((b) => b.querySelector(".ac-option__title")?.textContent);
+
+describe("copying the Drive selection", () => {
+  const select = (name: string) => click(screen().getByRole("checkbox", { name: `Selecionar ${name}` }));
+  const copy = () => click(screen().getByRole("button", { name: "Copiar links" }));
+  const warning = () => screen().getByRole("dialog", { name: /com acesso restrito/ });
+
+  test("review every restricted file, cancel, then copy all the links without changing access", async () => {
+    const { state, report, manual, minutes } = await drive({ mode: "conversation", userIds: [], roleIds: [] });
+    const writes = () => state.calls.filter((c) => c.method === "artifacts.setSharing");
+    const initial = writes();
+    for (const file of [report, minutes, manual]) await select(file.title);
+    await copy();
+    expect(warning().textContent).toContain("2 links com acesso restrito");
+    expect(warning().textContent).toContain("3 selecionados");
+    expect(warning().textContent).toContain("Copiar os links mantém as permissões atuais.");
+    expect(warning().textContent).not.toContain(minutes.title);
+    for (const [file, access] of [
+      [manual, "Só você"],
+      [report, "Só a conversa"],
+    ] as const) {
+      expect(copied).toEqual([]);
+      const row = within(warning()).getByText(file.title).closest("button") as HTMLElement;
+      expect(row.textContent).toContain(access);
+      await click(row);
+      expect(pressed(shareDialog(file.title))).toEqual([access]);
+      await click(within(shareDialog(file.title)).getByRole("button", { name: "Concluir" }));
+      await settle(2);
+    }
+    await click(within(warning()).getByRole("button", { name: "Cancelar" }));
+    expect(copied).toEqual([]);
+    await copy();
+    expect(copied).toEqual([]);
+    await click(within(warning()).getByRole("button", { name: "Copiar links" }));
+    await settle(2);
+    expect(copied).toHaveLength(1);
+    expect(copied[0]?.split("\n").sort()).toEqual(
+      [minutes, report, manual].map((file) => `http://localhost:3000${filePath(ORG_ID, file.id)}`).sort(),
+    );
+    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(writes()).toEqual(initial);
+  });
+
+  test("access for specific people is restricted too, and explicitly sharing never copies a link", async () => {
+    const { manual, minutes } = await drive({ mode: "people", userIds: ["u-joao"], roleIds: [] });
+    await select(manual.title);
+    await select(minutes.title);
+    await copy();
+    expect(warning().textContent).toContain("1 link com acesso restrito");
+    expect(warning().textContent).toContain("Compartilhado com algumas pessoas");
+    await click(within(warning()).getByText(manual.title));
+    const share = shareDialog(manual.title);
+    await click(within(share).getByRole("button", { name: "Todos no workspace" }));
+    await settle(4);
+    await click(within(share).getByRole("button", { name: "Concluir" }));
+    await settle(3);
+    const open = screen().getByRole("dialog", { name: "Todos no workspace" });
+    expect(open.textContent).not.toContain(manual.title);
+    expect(copied).toEqual([]);
+    await click(within(open).getByRole("button", { name: "Copiar links" }));
+    expect(copied[0]?.split("\n")).toHaveLength(2);
+  });
+
+  test("a refused clipboard write leaves the warning open for a retry", async () => {
+    const { report } = await drive();
+    await select(report.title);
+    await copy();
+    const write = navigator.clipboard.writeText;
+    try {
+      navigator.clipboard.writeText = async () => {
+        throw new Error("Clipboard unavailable");
+      };
+      await click(within(warning()).getByRole("button", { name: "Copiar links" }));
+      expect(copied).toEqual([]);
+      expect(document.body.textContent).toContain("Não deu para copiar os links.");
+    } finally {
+      navigator.clipboard.writeText = write;
+    }
+    await click(within(warning()).getByRole("button", { name: "Copiar links" }));
+    expect(copied[0]).toBe(`http://localhost:3000${filePath(ORG_ID, report.id)}`);
+  });
+});
 
 describe("Compartilhar (ADR 0157)", () => {
   test("a DM's file: only the conversation, said plainly beside Copiar link, which copies the app's address", async () => {

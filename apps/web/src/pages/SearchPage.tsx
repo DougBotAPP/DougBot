@@ -17,6 +17,7 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SearchBox } from "@/components/search/SearchBox";
+import { SearchHitContext } from "@/components/search/SearchHitContext";
 import { groupHits, hitLink, type SearchFilter, useWorkspaceSearch } from "@/hooks/useWorkspaceSearch";
 
 /**
@@ -299,6 +300,27 @@ function HitRow({
     );
   const link = hitLink(orgId, hit, channelId, dm);
   if (!link) return <div className="ac-list__row">{body}</div>;
+  if (hit.kind === "message" && hit.messageId) {
+    return (
+      <div className="ac-list__row">
+        <SearchHitContext
+          orgId={orgId}
+          hit={hit}
+          jump={
+            <Button asChild size="sm">
+              <Link {...link} onClick={onOpen}>
+                {t("searchPage.panel.jump")}
+              </Link>
+            </Button>
+          }
+        >
+          <Link {...link} onClick={onOpen} className="search-context__link">
+            {body}
+          </Link>
+        </SearchHitContext>
+      </div>
+    );
+  }
   return (
     <Link {...link} onClick={onOpen} className="ac-list__row">
       {body}

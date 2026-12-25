@@ -1,7 +1,7 @@
 import { SHIMMER_MS, SHIMMER_PAUSE_MS } from "@dougbot/ui/motion/micro";
 import { LinearGradient } from "expo-linear-gradient";
 import { createContext, type ReactNode, useContext, useEffect } from "react";
-import { type DimensionValue, StyleSheet, useWindowDimensions, View } from "react-native";
+import { type DimensionValue, StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -13,6 +13,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useLivePaused } from "@/agent/live";
+import { usePane } from "../pane";
 import { useReducedMotion, useTheme } from "../theme";
 
 /** The sweep's position across the screen (0 → 1), shared by every bone of one list so the sheen crosses them as one. */
@@ -69,7 +70,7 @@ export function Bone({
 }) {
   const { scheme } = useTheme();
   const sweep = useContext(Sweep);
-  const screen = useWindowDimensions().width;
+  const screen = usePane().width;
   const c = sheenColors(scheme === "dark");
   const band = useAnimatedStyle(() => {
     const at = sweep ? sweep.value : -1;

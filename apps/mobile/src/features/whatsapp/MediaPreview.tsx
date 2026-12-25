@@ -1,18 +1,21 @@
+import { moveAttachment } from "@dougbot/client/lib/attachment-order";
 import { Image } from "expo-image";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Modal,
   Pressable,
   Text as RNText,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Icon } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { VideoPlayer } from "../files/VideoPlayer";
 import { clockOf } from "./logic";
 import { WA_FONT, WaGlyph } from "./look";
@@ -42,8 +45,9 @@ export function MediaPreview({
   const w = useWhatsAppWords();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height } = usePane();
   const [list, setList] = useState<OutgoingFile[]>([]);
+  const strip = useRef<ScrollViewInstance>(null);
   const [at, setAt] = useState(0);
   const [caption, setCaption] = useState("");
   const [asDocument, setAsDocument] = useState(false);
@@ -54,6 +58,12 @@ export function MediaPreview({
     setAsDocument(false);
   }, [files]);
   const shown = list[Math.min(at, list.length - 1)];
+  const move = (by: -1 | 1) => {
+    if (!shown || !list[at + by]) return;
+    setList(moveAttachment(list, shown.uri, by, (file) => file.uri));
+    setAt(at + by);
+    strip.current?.scrollTo({ x: Math.max(0, at + by - 1) * (THUMB + 8), animated: false });
+  };
   const notes = list
     .map((f) => ({ f, note: outgoingNote(f) }))
     .filter((n): n is { f: OutgoingFile; note: "too_large" | "as_document" } => n.note !== null);
@@ -94,7 +104,33 @@ export function MediaPreview({
           >
             <WaGlyph name="close" size={22} color={WHITE} weight={2} />
           </Pressable>
-          <View style={styles.flex} />
+          <View style={[styles.flex, styles.order]}>
+            {list.length > 1 && (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("channel.fileOrder.left")}
+                  disabled={at === 0}
+                  onPress={() => move(-1)}
+                  style={[styles.round, at === 0 && styles.off]}
+                >
+                  <Icon name="left" color={WHITE} />
+                </Pressable>
+                <RNText accessibilityLiveRegion="polite" style={styles.position}>
+                  {t("channel.fileOrder.position", { position: at + 1, total: list.length })}
+                </RNText>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("channel.fileOrder.right")}
+                  disabled={at === list.length - 1}
+                  onPress={() => move(1)}
+                  style={[styles.round, at === list.length - 1 && styles.off]}
+                >
+                  <Icon name="right" color={WHITE} />
+                </Pressable>
+              </>
+            )}
+          </View>
           {shown ? (
             <Pressable
               onPress={() => remove(at)}
@@ -128,14 +164,23 @@ export function MediaPreview({
         </View>
         <KeyboardAvoidingView behavior="padding" style={styles.foot}>
           {list.length > 1 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
+            <ScrollView
+              ref={strip}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.strip}
+            >
               {list.map((f, i) => (
                 <Pressable
                   key={f.uri}
                   onPress={() => setAt(i)}
                   accessibilityRole="button"
                   accessibilityState={{ selected: i === at }}
-                  accessibilityLabel={f.name}
+                  accessibilityLabel={t("channel.fileOrder.select", {
+                    name: f.name,
+                    position: i + 1,
+                    total: list.length,
+                  })}
                   style={[styles.thumb, i === at ? { borderColor: LIME } : null]}
                 >
                   {f.kind === "image" ? (
@@ -207,6 +252,9 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.12)",
   },
   flex: { flex: 1, minWidth: 0 },
+  order: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  off: { opacity: 0.4 },
+  position: { color: WHITE, fontFamily: WA_FONT.m, fontSize: 14, fontVariant: ["tabular-nums"] },
   stage: { alignItems: "center", justifyContent: "center" },
   doc: { alignItems: "center", gap: 8, paddingHorizontal: 32 },
   docName: { fontFamily: WA_FONT.s, fontSize: 16, color: WHITE, textAlign: "center" },

@@ -122,6 +122,24 @@ test("a piece shows its slides, the pins of the slide in view and its notes numb
   expect(within(main).getByText("Peça toda")).toBeTruthy();
 });
 
+test("the slide and its pins keep the picture's proportions when fit gives way to zoom", async () => {
+  await go(review());
+  const main = screen().getByRole("main");
+  const board = main.querySelector(".dr-board") as HTMLElement;
+  const picture = main.querySelector(".dr-picture") as HTMLImageElement;
+  Object.defineProperties(picture, { naturalWidth: { value: 1440 }, naturalHeight: { value: 900 } });
+  await act(async () => fireEvent.load(picture));
+  const fit = Number.parseFloat(board.style.width);
+  expect(board.style.aspectRatio).toBe("1440 / 900");
+  expect(board.style.height).toBe("");
+  expect(main.querySelector(".dr-canvas[data-zoomed]")).toBeNull();
+  await act(async () => fireEvent.click(within(main).getByRole("radio", { name: "200%" })));
+  expect(board.closest(".dr-canvas[data-zoomed]")).toBeTruthy();
+  expect(Number.parseFloat(board.style.width)).toBeCloseTo(fit * 2);
+  expect(board.style.aspectRatio).toBe("1440 / 900");
+  expect(board.querySelector(".dr-hit .dr-pin")?.textContent).toBe("1");
+});
+
 test("a tap on the slide opens a note there; saving sends its slide", async () => {
   const calls = await go(review({ notes: [] }));
   const main = screen().getByRole("main");

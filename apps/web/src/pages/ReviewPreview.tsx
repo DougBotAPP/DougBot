@@ -7,6 +7,7 @@ import {
   type VideoReviewSummary,
 } from "@dougbot/client";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { useCommentSteps } from "@dougbot/client/lib/review-comments";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Dialog, DialogBody, Icon, Spinner, Textarea } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
@@ -15,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { CommentSteps } from "@/components/video-review/CommentSteps";
 import type { ReviewWords } from "@/components/video-review/words";
 import { useToast } from "@/lib/toast";
 import "@/components/video-review/timeline-studio.css";
@@ -164,6 +166,16 @@ function FeaturedBody({
     [span],
   );
 
+  const comments = useCommentSteps(
+    review.notes,
+    review.version,
+    nowMs,
+    (ms) => {
+      video.current?.pause();
+      seek(ms);
+    },
+    w,
+  );
   const startComment = () => {
     video.current?.pause();
     setDraft({ atMs: design ? null : Math.round((video.current?.currentTime ?? nowMs / 1000) * 1000) });
@@ -317,7 +329,12 @@ function FeaturedBody({
         </div>
       </div>
 
-      {!design && <Timeline nowMs={nowMs} span={span} notes={timed} all={notes} onSeek={seek} w={w} />}
+      {!design && (
+        <>
+          <Timeline nowMs={nowMs} span={span} notes={timed} all={notes} onSeek={seek} onNote={comments.go} w={w} />
+          {latest && <CommentSteps steps={comments} w={w} />}
+        </>
+      )}
 
       <div className="rh-notes vd-card">
         {notes.length === 0 ? (
@@ -330,10 +347,8 @@ function FeaturedBody({
                   <button
                     type="button"
                     className="rh-tc"
-                    onClick={() => {
-                      video.current?.pause();
-                      seek(n.atMs ?? 0);
-                    }}
+                    onClick={() => comments.go(n)}
+                    aria-current={comments.current?.id === n.id || undefined}
                   >
                     {where(n)}
                   </button>
@@ -466,6 +481,7 @@ function Timeline({
   notes,
   all,
   onSeek,
+  onNote,
   w,
 }: {
   nowMs: number;
@@ -473,6 +489,7 @@ function Timeline({
   notes: VideoReviewNote[];
   all: VideoReviewNote[];
   onSeek: (ms: number) => void;
+  onNote: (note: VideoReviewNote) => void;
   w: ReviewWords;
 }) {
   const { t } = useTranslation();
@@ -524,7 +541,7 @@ function Timeline({
                 type="button"
                 className="rh-pin"
                 aria-label={t("reviewHome.pin", { n: number, time: clock(n.atMs ?? 0) })}
-                onClick={() => onSeek(n.atMs ?? 0)}
+                onClick={() => onNote(n)}
               >
                 {number}
               </button>
