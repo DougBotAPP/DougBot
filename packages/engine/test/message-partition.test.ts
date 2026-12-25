@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { type Database, eq, rowsOf, schema, sql } from "@dougbot/db";
+import { countQueries, type Database, eq, rowsOf, schema, sql } from "@dougbot/db";
 import {
   announceMessageMemories,
   consolidateItem,
@@ -141,18 +141,30 @@ describe("27-partition pruning and zero-missed-rows fallbacks", () => {
       body: "Partition pruning root",
     });
 
-    // 1. getMessage bounded query hits 1..2 partitions instead of 27.
+    // 1. getMessage single-statement UNION ALL hits execute only 1..2 partitions (fallback branch never executed),
+    //    and both hits and misses execute in exactly 1 SQL statement.
     const bounds = messagePartitionBounds([root.id]);
     expect(bounds).not.toBeNull();
     const getPlan = rowsOf<{ "QUERY PLAN": string }>(
       await f.db.execute(
-        sql`EXPLAIN (ANALYZE, BUFFERS) select * from messages
-          where id = ${root.id}::uuid and org_id = ${f.org.id}::uuid
-            and created_at >= ${bounds?.from.toISOString()}::timestamptz
-            and created_at <= ${bounds?.to.toISOString()}::timestamptz`,
+        sql`EXPLAIN (ANALYZE, BUFFERS)
+          (select * from messages
+            where id = ${root.id}::uuid and org_id = ${f.org.id}::uuid
+              and created_at >= ${bounds?.from.toISOString()}::timestamptz
+              and created_at <= ${bounds?.to.toISOString()}::timestamptz
+            limit 1)
+          union all
+          (select * from messages where id = ${root.id}::uuid and org_id = ${f.org.id}::uuid limit 1)
+          limit 1`,
       ),
     ).map((r) => r["QUERY PLAN"]);
-    expect(uniquePartitionsInPlan(getPlan).length).toBeLessThanOrEqual(2);
+    const executedGetParts = uniquePartitionsInPlan(getPlan.filter((line) => !line.includes("(never executed)")));
+    expect(executedGetParts.length).toBeLessThanOrEqual(2);
+    expect(await countQueries(() => getMessage(f.db, f.org.id, root.id))).toMatchObject({ queries: 1 });
+    expect(await countQueries(() => getMessage(f.db, Bun.randomUUIDv7(), root.id))).toEqual({
+      queries: 1,
+      result: null,
+    });
 
     // 2. insertMessageWithRuns (agent thread reply) prunes 27 -> 1..2 partitions via thread_root CTE.
     let capturedSql: ReturnType<typeof sql> | null = null;
@@ -288,9 +300,13 @@ describe("27-partition pruning and zero-missed-rows fallbacks", () => {
       },
     ]);
 
-    // 1. getMessage finds both backdated UUIDv7 and legacy UUIDv4 rows.
-    expect((await getMessage(f.db, f.org.id, backdatedId))?.body).toBe("Backdated historical root");
-    expect((await getMessage(f.db, f.org.id, legacyV4Id))?.body).toBe("Legacy UUIDv4 root");
+    // 1. getMessage finds both backdated UUIDv7 and legacy UUIDv4 rows in 1 SQL statement each.
+    const backdatedHit = await countQueries(() => getMessage(f.db, f.org.id, backdatedId));
+    expect(backdatedHit.queries).toBe(1);
+    expect(backdatedHit.result?.body).toBe("Backdated historical root");
+    const v4Hit = await countQueries(() => getMessage(f.db, f.org.id, legacyV4Id));
+    expect(v4Hit.queries).toBe(1);
+    expect(v4Hit.result?.body).toBe("Legacy UUIDv4 root");
 
     // 2. insertMessageWithRuns / postPersonMessage replies to backdated & UUIDv4 thread roots + clientId idempotency.
     const replyBackdated = await postPersonMessage(deps, f.owner.id, f.org.id, f.general.id, {

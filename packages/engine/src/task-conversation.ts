@@ -103,8 +103,9 @@ export async function linkTaskThread(
     const [issue] = await tx.select().from(issues).where(eq(issues.id, issueId)).for("update");
     if (!issue || issue.threadRootId || issue.conversationRootId) return null;
     if (await taskOfThread(tx, issue.orgId, thread.rootId)) return null;
-    const loadRoot = async (bounded: boolean) => {
-      const [row] = await tx
+    const rootBounds = messagePartitionBounds([thread.rootId]);
+    const selectRoot = (bounded: boolean) =>
+      tx
         .select({ threadId: messages.threadId, kind: channels.kind })
         .from(messages)
         .innerJoin(channels, eq(channels.id, messages.channelId))
@@ -113,13 +114,11 @@ export async function linkTaskThread(
             eq(messages.orgId, issue.orgId),
             eq(messages.channelId, thread.channelId),
             eq(messages.id, thread.rootId),
-            messagesCreatedAtIn(bounded ? messagePartitionBounds([thread.rootId]) : null),
+            messagesCreatedAtIn(bounded ? rootBounds : null),
           ),
-        );
-      return row;
-    };
-    const rootBounds = messagePartitionBounds([thread.rootId]);
-    const root = (rootBounds ? await loadRoot(true) : undefined) ?? (await loadRoot(false));
+        )
+        .limit(1);
+    const [root] = await (rootBounds ? selectRoot(true).unionAll(selectRoot(false)).limit(1) : selectRoot(false));
     // A root of a conversation's own timeline (threads don't nest), and never a task's room.
     if (!root || root.threadId || root.kind === "task") return null;
     await tx

@@ -2280,8 +2280,8 @@ async function replyRefFor(
   messageId: string,
   threadId?: string | null,
 ): Promise<{ ref: ReplyRef; agentRunId: string | null }> {
-  const load = async (bounded: boolean) => {
-    const [r] = await db
+  const selectRef = (bounded: boolean) =>
+    db
       .select({
         id: messages.id,
         channelId: messages.channelId,
@@ -2305,11 +2305,10 @@ async function replyRefFor(
           eq(messages.orgId, orgId),
           messagesCreatedAtIn(bounded ? messagePartitionBounds([messageId]) : null),
         ),
-      );
-    return r;
-  };
+      )
+      .limit(1);
   const bounds = messagePartitionBounds([messageId]);
-  const row = (bounds ? await load(true) : undefined) ?? (await load(false));
+  const [row] = await (bounds ? selectRef(true).unionAll(selectRef(false)).limit(1) : selectRef(false));
   const elsewhere = threadId && row?.id !== threadId && row?.threadId !== threadId;
   if (!row || row.deletedAt || row.channelId !== channelId || elsewhere) {
     throw new ValidationError("replyTo must be a message of this conversation", "message.reply_not_found");
@@ -2404,17 +2403,25 @@ interface ChannelLatestPage {
 export async function getMessage(db: Executor, orgId: string, messageId: string): Promise<Message | null> {
   const load = async () => {
     const bounds = messagePartitionBounds([messageId]);
-    if (bounds) {
-      const [bounded] = await db
+    const unpruned = () =>
+      db
         .select()
         .from(messages)
-        .where(and(eq(messages.id, messageId), eq(messages.orgId, orgId), messagesCreatedAtIn(bounds)));
-      if (bounded) return bounded;
+        .where(and(eq(messages.id, messageId), eq(messages.orgId, orgId)))
+        .limit(1);
+    if (bounds) {
+      // Single-statement pruned-first lookup: hits stop after 1..2 partitions (`limit 1`, fallback branch never
+      // executed), while misses and pre-existing backdated rows still complete in 1 SQL statement with 0 missed rows.
+      const [row] = await db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.id, messageId), eq(messages.orgId, orgId), messagesCreatedAtIn(bounds)))
+        .limit(1)
+        .unionAll(unpruned())
+        .limit(1);
+      return row ?? null;
     }
-    const [row] = await db
-      .select()
-      .from(messages)
-      .where(and(eq(messages.id, messageId), eq(messages.orgId, orgId)));
+    const [row] = await unpruned();
     return row ?? null;
   };
   if ("rollback" in db) return load();
