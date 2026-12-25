@@ -3620,6 +3620,42 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   gap: 8px;
   padding: 0 0 8px;
 }
+/* The activity-mode working line with its expandable reasoning panel below (doug-0226). */
+.vd-inl-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+.vd-inl__expand {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--vd-ink-2, var(--muted));
+  cursor: pointer;
+}
+.vd-inl__expand:hover {
+  color: var(--vd-ink, var(--ink2));
+}
+.vd-inl__expand:focus-visible {
+  outline: 2px solid var(--focus, #2563eb);
+  outline-offset: 2px;
+}
+.vd-inl__expand svg {
+  transition: transform 0.16s ease;
+}
+.vd-inl__expand[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
 .vd-inl {
   position: relative;
   isolation: isolate;
@@ -3644,6 +3680,10 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 }
 .vd-inl:has(> .vd-inl__see) {
   padding-inline-end: 4px;
+}
+/* The reasoning chevron is the line's last ink: its 14px glyph already carries 5px of air in its 24px button. */
+.vd-inl:has(> .vd-inl__expand):not(:has(> .vd-inl__see)) {
+  padding-inline-end: 1px;
 }
 .vd-inl--ask,
 .vd-inl:not(:has(> .vd-inl__faces)) {

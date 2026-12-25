@@ -28996,7 +28996,11 @@
     "wait": {
       "thinking": "Réflexion…",
       "held": "En attente d'approbation…",
-      "said": "« {{text}} »"
+      "said": "« {{text}} »",
+      "elapsed": "Travaille depuis {{time}}",
+      "opaque": "Ce modèle n'affiche pas son raisonnement étape par étape. Il travaille toujours.",
+      "show": "Afficher les détails",
+      "hide": "Masquer les détails"
     },
     "retry": {
       "next": "Fournisseur indisponible · nouvel essai dans {{seconds}} s (tentative {{attempt}})",
