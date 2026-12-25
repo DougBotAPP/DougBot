@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { withLocalCopies } from "../lib/message-order";
 import { SIDEBAR_VIEW_DEFAULT } from "../lib/sidebar-view";
 import { BACK_TO_TAB, channelsQuery, unlessBooting } from "./boot-queries";
@@ -9,7 +9,7 @@ import { keys } from "./keys";
 import { MESSAGES_PAGE, markMessagesServed } from "./messages-page-meta";
 import { outbox } from "./outbox";
 import { CHAT_KEPT_MS } from "./snapshot";
-import type { Agent, Message, SearchFilterInput, SearchKind, SidebarView } from "./types";
+import type { Agent, Message, SearchFilterInput, SearchKind, SidebarLayout, SidebarView } from "./types";
 
 export { channelsQuery };
 
@@ -143,3 +143,26 @@ export const fastMessagesQuery = (api: ApiClient, orgId: string, channelId: stri
     gcTime: CHAT_KEPT_MS,
     retryDelay: 300,
   });
+
+/** Resizing and explicit saves share the sidebar's write queue. Only a resize previews in the shared cache. */
+export function usePatchSidebarLayout(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const key = keys.sidebarView(orgId);
+  const mutationKey = ["sidebar-view", orgId];
+  return useMutation({
+    mutationKey,
+    scope: { id: `sidebar-view:${orgId}` },
+    mutationFn: ({ layout }: { layout: SidebarLayout; resize?: boolean }) => api.orgs.patchSidebarLayout(orgId, layout),
+    onMutate: ({ layout, resize }) => {
+      void qc.cancelQueries({ queryKey: key });
+      if (resize) qc.setQueryData<SidebarView>(key, (view) => view && { ...view, ...layout });
+    },
+    onError: () => {
+      if (qc.isMutating({ mutationKey }) <= 1) void qc.invalidateQueries({ queryKey: key });
+    },
+    onSuccess: (view) => {
+      if (qc.isMutating({ mutationKey }) <= 1) qc.setQueryData(key, view);
+    },
+  });
+}

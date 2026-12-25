@@ -83,6 +83,9 @@ test("a stored sidebar view is never trusted as is: known orders only, each pin 
     partOrder: [],
     railLook: "icons",
     railSide: "right",
+    chatSide: "left",
+    chatWidth: null,
+    avatarSize: "medium",
     whatsapp: false,
   });
   expect(
@@ -102,6 +105,9 @@ test("a stored sidebar view is never trusted as is: known orders only, each pin 
     partOrder: [],
     railLook: "icons",
     railSide: "right",
+    chatSide: "left",
+    chatWidth: null,
+    avatarSize: "medium",
     whatsapp: false,
   });
   // The old default every view saved reads as the latest message first (doug-0014); the arranged order is kept.
@@ -376,6 +382,9 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     partOrder: [],
     railLook: "icons",
     railSide: "right",
+    chatSide: "left",
+    chatWidth: null,
+    avatarSize: "medium",
     whatsapp: false,
   });
   await owner(sidebar, { method: "PATCH", json: { item: "wiki", place: "always" } });
@@ -390,6 +399,9 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     partOrder: ["group:g1", "lab:folder:f1"],
     railLook: "names",
     railSide: "left",
+    chatSide: "right",
+    chatWidth: 360,
+    avatarSize: "large",
     whatsapp: true,
   };
   const saved = await put({ view: mine });
@@ -419,6 +431,9 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     partOrder: _parts,
     railLook: _look,
     railSide: _side,
+    chatSide: _chat,
+    chatWidth: _width,
+    avatarSize: _avatars,
     whatsapp: _whatsapp,
     ...older
   } = mine;
@@ -459,6 +474,31 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
   expect(sidebarViewOf({ railLook: "huge", railSide: "top" })).toMatchObject({ railLook: "icons", railSide: "right" });
   await put({ view: mine });
 
+  const layout = (json: unknown) => owner(`${sidebar}/view`, { method: "PATCH", json });
+  for (const invalid of [
+    { chatWidth: 239 },
+    { chatWidth: 481 },
+    { chatWidth: 300.5 },
+    { avatarSize: "huge" },
+    { chatSide: "top" },
+    { pins: null },
+  ]) {
+    expect((await layout(invalid)).status).toBe(400);
+  }
+  expect(await view()).toEqual(mine);
+  const reset = {
+    chatSide: "left",
+    chatWidth: 300,
+    avatarSize: "medium",
+    rail: null,
+    railLook: "icons",
+    railSide: "right",
+  };
+  expect((await layout(reset)).status).toBe(200);
+  expect(await view()).toEqual({ ...mine, ...reset });
+  expect((await layout({ chatWidth: 320 })).status).toBe(200);
+  expect(await view()).toEqual({ ...mine, ...reset, chatWidth: 320 });
+
   // Someone else keeps their own.
   const member = await joinByInvitation(t, owner, orgId, "member@example.com");
   expect(await view(member)).toEqual({
@@ -472,6 +512,9 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     partOrder: [],
     railLook: "icons",
     railSide: "right",
+    chatSide: "left",
+    chatWidth: null,
+    avatarSize: "medium",
     whatsapp: false,
   });
 });

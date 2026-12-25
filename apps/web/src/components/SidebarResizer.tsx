@@ -1,14 +1,17 @@
 import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  clampWidth,
   dragTo,
   keyTo,
   type SidebarShape,
   type SidebarSize,
   setChosenWidth,
+  useSidebarLimits,
   useSidebarWidth,
   widthLimits,
 } from "@/lib/sidebar-width";
+import { useCustomLayout } from "./lab/custom-layout";
 import { COMPACT_QUERY, useMediaQuery } from "./NavDrawer";
 import { setSidebarCollapsed, useSidebarCollapsed } from "./shell-events";
 
@@ -46,8 +49,13 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const fine = useMediaQuery(FINE_POINTER);
-  const width = useSidebarWidth(shape);
-  const [collapsed] = useSidebarCollapsed();
+  const editor = useCustomLayout();
+  const right = editor?.layout.chatSide === "right";
+  const railLeft = editor?.layout.railSide === "left";
+  const editing = editor?.editing;
+  const width = useSidebarWidth(shape, editor?.layout.chatWidth);
+  const [shrunk] = useSidebarCollapsed();
+  const collapsed = !editing && shrunk;
   const [dragging, setDragging] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
   const drag = useRef<{ x: number; from: number; at: SidebarSize; frame: number; raw: number } | null>(null);
@@ -64,10 +72,11 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
     };
   }, [width]);
 
-  // Over the gap: from the sidebar's right edge to the page's left one, measured whenever either moves.
+  // Moving either column can shift the gap without resizing a single element.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: remeasure after the rail changes edges
   useLayoutEffect(() => {
     const el = ref.current?.parentElement;
-    if (!el || !fine) {
+    if (!el || (!fine && !editing)) {
       setPlace(null);
       return;
     }
@@ -82,8 +91,8 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
       const side = sidebar.getBoundingClientRect();
       const page = work.getBoundingClientRect();
       const next: Place = {
-        left: side.right - box.left,
-        gap: Math.max(0, page.left - side.right),
+        left: (right ? page.right : side.right) - box.left,
+        gap: Math.max(0, right ? side.left - page.right : page.left - side.right),
         top: side.top - box.top,
         height: side.height,
       };
@@ -115,18 +124,23 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
       sizes.disconnect();
       children.disconnect();
     };
-  }, [fine]);
+  }, [fine, right, railLeft, editing]);
 
   const limits = () => widthLimits(shape, window.innerWidth);
   const now = (): SidebarSize => ({ width, rail: collapsed });
 
+  const sizeAt = (raw: number) => (editing ? { width: clampWidth(raw, limits()), rail: false } : dragTo(raw, limits()));
+  const keepWidth = (value: number | null) => {
+    if (editor?.layout.chatWidth != null) editor.resize(value ?? limits().def);
+    else setChosenWidth(shape, value);
+  };
   const apply = (to: SidebarSize, from: SidebarSize) => {
     if (to.rail !== from.rail) setSidebarCollapsed(to.rail);
     if (!to.rail) shell()?.style.setProperty("--side-w", `${to.width}px`);
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || editor?.saving) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     const sidebar = shell()?.querySelector<HTMLElement>(":scope > .sidebar");
@@ -138,11 +152,11 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d) return;
-    d.raw = d.from + (e.clientX - d.x);
+    d.raw = d.from + (right ? -1 : 1) * (e.clientX - d.x);
     if (d.frame) return;
     d.frame = requestAnimationFrame(() => {
       d.frame = 0;
-      const to = dragTo(d.raw, limits());
+      const to = sizeAt(d.raw);
       apply(to, d.at);
       d.at = to;
     });
@@ -155,24 +169,25 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     delete document.documentElement.dataset.sidebarResizing;
     setDragging(false);
-    const to = dragTo(d.raw, limits());
+    const to = sizeAt(d.raw);
     apply(to, d.at);
-    if (!to.rail && d.raw !== d.from) setChosenWidth(shape, to.width);
+    if (!to.rail && d.raw !== d.from) keepWidth(to.width);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const at = now();
-    const to = keyTo(e.key, e.shiftKey, at, limits());
-    if (!to) return;
+    const key = right && e.key === "ArrowRight" ? "ArrowLeft" : right && e.key === "ArrowLeft" ? "ArrowRight" : e.key;
+    const to = keyTo(key, e.shiftKey, at, limits());
+    if (!to || (editing && to.rail) || editor?.saving) return;
     e.preventDefault();
     apply(to, at);
-    if (!to.rail) setChosenWidth(shape, to.width);
+    if (!to.rail) keepWidth(to.width);
   };
   const reset = () => {
-    setChosenWidth(shape, null);
+    keepWidth(null);
     if (collapsed) setSidebarCollapsed(false);
   };
 
-  const l = widthLimits(shape, typeof window === "undefined" ? 1280 : window.innerWidth);
+  const l = useSidebarLimits(shape);
   const shown = place !== null;
   // The hit area: the gap and 4 more on each side, so a slightly short reach still takes it.
   const hit = Math.max(8, place?.gap ?? 0) + 8;
@@ -184,7 +199,7 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
       role="separator"
       aria-orientation="vertical"
       aria-label={t("shell.resizeNav")}
-      aria-valuemin={l.rail}
+      aria-valuemin={editing ? l.min : l.rail}
       aria-valuemax={l.max}
       aria-valuenow={collapsed ? l.rail : width}
       tabIndex={shown ? 0 : -1}

@@ -217,11 +217,13 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
     }
     setAsking(true);
     try {
-      await widgetApi.ask(clean);
+      const result = await widgetApi.ask(clean);
       setQuestion("");
       setLocalMessage(null);
       close();
-      toast("Pergunta respondida");
+      const used = result && typeof result.used === "number" ? result.used : null;
+      const limit = result && typeof result.limit === "number" && result.limit > 0 ? result.limit : 30;
+      toast(used === null ? "Pergunta respondida" : `Pergunta respondida · ${used} de ${limit} hoje`);
     } catch (error) {
       toast(msgOf(error));
     } finally {
