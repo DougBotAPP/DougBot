@@ -133,16 +133,13 @@
 .search-menu__filter {
   gap: 12px;
 }
-/* Keep the mark on the filter's name even when its example wraps. */
 .search-menu__filter > .ac-menu__leading {
   align-self: flex-start;
-  align-items: center;
-  height: 20px;
-  translate: 0 calc(-1 * var(--cap-mid));
+  translate: 0 calc(10px - var(--cap-mid) - 50%);
 }
 @supports (top: 1lh) {
   .search-menu__filter > .ac-menu__leading {
-    height: 1lh;
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
 .search-menu__icon {
