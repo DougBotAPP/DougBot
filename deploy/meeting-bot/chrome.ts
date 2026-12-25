@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACCOUNT_CHROME_FLAGS, keepAccount, lendAccount } from "./account";
@@ -276,9 +276,25 @@ export interface BrowserHandle {
   close(): Promise<void>;
 }
 
-async function waitForPageWs(port: number, timeoutMs = 15_000): Promise<string> {
+async function waitForXvfb(displayNum: number, xvfb: Bun.Subprocess, timeoutMs = 5_000): Promise<void> {
+  const socketPath = `/tmp/.X11-unix/X${displayNum}`;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    if (xvfb.exitCode !== null || xvfb.signalCode !== null) {
+      throw new Error(`Xvfb :${displayNum} exited before becoming ready`);
+    }
+    if (existsSync(socketPath)) return;
+    await Bun.sleep(50);
+  }
+  throw new Error(`Timed out waiting for Xvfb :${displayNum}`);
+}
+
+async function waitForPageWs(port: number, chrome?: Bun.Subprocess, timeoutMs = 15_000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (chrome && (chrome.exitCode !== null || chrome.signalCode !== null)) {
+      throw new Error("Chrome exited before DevTools became ready");
+    }
     try {
       const res = await fetch(`http://127.0.0.1:${port}/json/list`);
       if (res.ok) {
@@ -287,7 +303,7 @@ async function waitForPageWs(port: number, timeoutMs = 15_000): Promise<string> 
         if (page?.webSocketDebuggerUrl) return page.webSocketDebuggerUrl;
       }
     } catch {}
-    await Bun.sleep(200);
+    await Bun.sleep(150);
   }
   throw new Error("Timed out waiting for Chrome DevTools");
 }
@@ -337,7 +353,16 @@ export async function launchMeetingBrowser(opts: {
     stdout: "ignore",
     stderr: "ignore",
   });
-  await Bun.sleep(400);
+  try {
+    // Wait for the X11 UNIX socket instead of a blind sleep so Chrome never starts before Xvfb under heavy CPU load.
+    await waitForXvfb(opts.displayNum, xvfb);
+  } catch (err) {
+    try {
+      xvfb.kill();
+    } catch {}
+    rmSync(userDataDir, { recursive: true, force: true });
+    throw err;
+  }
 
   const chromeBin = opts.chromeBin || process.env.CHROME_BIN || "google-chrome";
   const flags = buildMeetingChromeFlags({
@@ -371,7 +396,7 @@ export async function launchMeetingBrowser(opts: {
   const attach = async () => {
     if (closed) throw new Error("CDP closed");
     cdp?.close();
-    const wsUrl = await waitForPageWs(opts.debugPort);
+    const wsUrl = await waitForPageWs(opts.debugPort, chrome);
     const client = await CdpClient.connect(wsUrl);
     await client.send("Page.enable");
     const { frameTree } = await client.send<{ frameTree: { frame: { id: string } } }>("Page.getFrameTree");
@@ -496,6 +521,8 @@ export async function launchMeetingBrowser(opts: {
       } catch {}
       try {
         xvfb.kill();
+        await Promise.race([xvfb.exited, Bun.sleep(1_000)]);
+        if (xvfb.exitCode === null && xvfb.signalCode === null) xvfb.kill("SIGKILL");
       } catch {}
       if (signedIn) {
         try {

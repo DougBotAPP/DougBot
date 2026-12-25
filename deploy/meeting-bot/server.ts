@@ -121,7 +121,9 @@ async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: Wo
       return 900 + Math.floor(Math.random() * 90);
     };
     const displayNum = pickDisplay();
-    const debugPort = 19200 + Math.floor(Math.random() * 5000);
+    const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+    const debugPort = probe.port ?? 19200 + Math.floor(Math.random() * 5000);
+    probe.stop(true);
 
     const setState = (state: string, reason?: string) => {
       // A knock tried again is still the same "joining": the card has nothing new to say.
