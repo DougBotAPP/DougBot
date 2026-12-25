@@ -28480,6 +28480,9 @@
       "see": "Voir"
     },
     "popover": {
+      "direct": "Conversations parallèles",
+      "replyAside": "Répondre dans un fil",
+      "directEmpty": "Pour traiter un sujet à part, ouvrez le menu du message et choisissez « Répondre dans un fil ».",
       "title": "Fils",
       "button_one": "Fils : {{count}} dans ce canal",
       "button_many": "Fils : {{count}} dans ce canal",
@@ -30190,6 +30193,32 @@
     "useBackup": "Utiliser {{account}} en secours",
     "backupSet": "{{account}} est le compte de secours maintenant. Les agents continuent avec lui.",
     "dismiss": "Masquer cet avis"
+  },
+  "dmGuide": {
+    "title": "Guide rapide",
+    "skip": "Passer le guide",
+    "next": "Suivant",
+    "done": "Terminer",
+    "ask": {
+      "title": "Commencez par une demande",
+      "text": "Précisez le résultat et le format souhaités. Essayez « Prépare un plan de lancement avec les dates et les responsables »."
+    },
+    "attach": {
+      "title": "Partagez vos références",
+      "text": "Le + près du champ de saisie permet de joindre un fichier ou une image."
+    },
+    "reply": {
+      "title": "Répondez ici",
+      "text": "Choisissez Répondre sur un message pour le citer et poursuivre cette conversation."
+    },
+    "threads": {
+      "title": "Reprenez un fil",
+      "text": "Choisissez « Répondre dans un fil » dans le menu du message. Pour retrouver le fil, ouvrez Conversations parallèles en haut."
+    },
+    "find": {
+      "title": "Retrouvez votre équipe",
+      "text": "Recherchez un nom dans la liste des conversations. Le bouton ? en haut permet de revoir ce guide."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · géré par {{owner}}",

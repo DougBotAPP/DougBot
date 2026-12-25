@@ -28366,6 +28366,9 @@
       "see": "Ver"
     },
     "popover": {
+      "direct": "Conversaciones paralelas",
+      "replyAside": "Responder en un hilo",
+      "directEmpty": "Para separar un tema, abre el menú del mensaje y elige «Responder en un hilo».",
       "title": "Hilos",
       "button_one": "Hilos: {{count}} en este grupo",
       "button_many": "Hilos: {{count}} en este grupo",
@@ -30064,6 +30067,32 @@
     "useBackup": "Usar {{account}} como respaldo",
     "backupSet": "{{account}} es el respaldo ahora. Los agentes siguen con ella.",
     "dismiss": "Ocultar este aviso"
+  },
+  "dmGuide": {
+    "title": "Guía rápida",
+    "skip": "Omitir guía",
+    "next": "Siguiente",
+    "done": "Listo",
+    "ask": {
+      "title": "Empieza con una petición",
+      "text": "Indica qué necesitas y en qué formato. Prueba con «Prepara un plan de lanzamiento con fechas y responsables»."
+    },
+    "attach": {
+      "title": "Comparte referencias",
+      "text": "Usa el + junto al campo de mensaje para adjuntar un archivo o una imagen."
+    },
+    "reply": {
+      "title": "Responde aquí",
+      "text": "Elige Responder en un mensaje para citarlo y seguir en este chat."
+    },
+    "threads": {
+      "title": "Retoma un hilo",
+      "text": "Elige «Responder en un hilo» en el menú del mensaje. Para volver al hilo, abre Conversaciones paralelas en la parte superior."
+    },
+    "find": {
+      "title": "Encuentra a tu equipo",
+      "text": "Busca por nombre en la lista de conversaciones. Para volver a ver esta guía, usa el signo ? de arriba."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · de {{owner}}",

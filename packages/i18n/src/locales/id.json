@@ -27049,6 +27049,9 @@
       "see": "Lihat"
     },
     "popover": {
+      "direct": "Percakapan terpisah",
+      "replyAside": "Balas di utas",
+      "directEmpty": "Untuk membahas topik secara terpisah, buka menu pesan dan pilih “Balas di utas”.",
       "title": "Utas",
       "button_other": "Utas: {{count}} di kanal ini",
       "many": "{{count}}+",
@@ -28696,6 +28699,32 @@
     "useBackup": "Pakai {{account}} sebagai cadangan",
     "backupSet": "{{account}} sekarang jadi cadangan. Agen lanjut dengan akun itu.",
     "dismiss": "Sembunyikan pemberitahuan ini"
+  },
+  "dmGuide": {
+    "title": "Panduan singkat",
+    "skip": "Lewati panduan",
+    "next": "Berikutnya",
+    "done": "Selesai",
+    "ask": {
+      "title": "Mulai dengan permintaan",
+      "text": "Jelaskan kebutuhan dan formatnya. Coba “Buat rencana peluncuran dengan tenggat dan penanggung jawab”."
+    },
+    "attach": {
+      "title": "Bagikan referensi",
+      "text": "Gunakan + di samping kotak pesan untuk melampirkan berkas atau gambar."
+    },
+    "reply": {
+      "title": "Balas di sini",
+      "text": "Pilih Balas pada pesan untuk mengutipnya dan melanjutkan percakapan di sini."
+    },
+    "threads": {
+      "title": "Lanjutkan utas",
+      "text": "Pilih “Balas di utas” di menu pesan. Untuk kembali ke utas, buka Percakapan terpisah di bagian atas."
+    },
+    "find": {
+      "title": "Temukan tim Anda",
+      "text": "Cari nama di daftar percakapan. Gunakan tombol ? di atas untuk melihat panduan ini lagi."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · milik {{owner}}",

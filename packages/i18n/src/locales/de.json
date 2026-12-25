@@ -27696,6 +27696,9 @@
       "see": "Ansehen"
     },
     "popover": {
+      "direct": "Nebengespräche",
+      "replyAside": "Im Thread antworten",
+      "directEmpty": "Um ein Thema getrennt zu besprechen, wähle im Nachrichtenmenü „Im Thread antworten“.",
       "title": "Threads",
       "button_one": "Threads: {{count}} in diesem Kanal",
       "button_other": "Threads: {{count}} in diesem Kanal",
@@ -29370,6 +29373,32 @@
     "useBackup": "{{account}} als Ersatz nutzen",
     "backupSet": "{{account}} ist jetzt das Ersatzkonto. Die Agenten machen damit weiter.",
     "dismiss": "Diesen Hinweis ausblenden"
+  },
+  "dmGuide": {
+    "title": "Kurzanleitung",
+    "skip": "Anleitung überspringen",
+    "next": "Weiter",
+    "done": "Fertig",
+    "ask": {
+      "title": "Beginne mit einer Bitte",
+      "text": "Nenne Ziel und Format. Probiere „Erstelle einen Plan für den Produktstart mit Terminen und Zuständigkeiten“."
+    },
+    "attach": {
+      "title": "Material hinzufügen",
+      "text": "Mit dem + neben dem Eingabefeld kannst du eine Datei oder ein Bild anhängen."
+    },
+    "reply": {
+      "title": "Hier antworten",
+      "text": "Wähle bei einer Nachricht „Antworten“, um sie zu zitieren und im Chat zu bleiben."
+    },
+    "threads": {
+      "title": "Einen Thread fortsetzen",
+      "text": "Wähle im Nachrichtenmenü „Im Thread antworten“. Über „Nebengespräche“ oben findest du den Thread wieder."
+    },
+    "find": {
+      "title": "Dein Team finden",
+      "text": "Suche in der Chatliste nach einem Namen. Über das ? oben kannst du die Anleitung erneut öffnen."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · gehört {{owner}}",

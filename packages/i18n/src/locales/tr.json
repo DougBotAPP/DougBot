@@ -27629,6 +27629,9 @@
       "see": "Gör"
     },
     "popover": {
+      "direct": "Yan sohbetler",
+      "replyAside": "Konuda yanıtla",
+      "directEmpty": "Bir konuyu ayrı konuşmak için mesaj menüsünden “Konuda yanıtla” seçeneğini seçin.",
       "title": "İleti dizileri",
       "button_one": "İleti dizileri: bu kanalda {{count}}",
       "button_other": "İleti dizileri: bu kanalda {{count}}",
@@ -29301,6 +29304,32 @@
     "useBackup": "{{account}} hesabını yedek yap",
     "backupSet": "{{account}} artık yedek. Ajanlar onunla devam ediyor.",
     "dismiss": "Bu bildirimi gizle"
+  },
+  "dmGuide": {
+    "title": "Hızlı rehber",
+    "skip": "Rehberi atla",
+    "next": "İleri",
+    "done": "Bitti",
+    "ask": {
+      "title": "Bir istekle başlayın",
+      "text": "İhtiyacınızı ve istediğiniz biçimi belirtin. Örneğin “Tarihleri ve sorumluları içeren bir lansman planı hazırla”."
+    },
+    "attach": {
+      "title": "Örneklerinizi paylaşın",
+      "text": "Mesaj kutusunun yanındaki + ile dosya veya resim ekleyin."
+    },
+    "reply": {
+      "title": "Burada yanıtlayın",
+      "text": "Bir mesajı alıntılayıp bu sohbette devam etmek için Yanıtla seçeneğini kullanın."
+    },
+    "threads": {
+      "title": "Bir konuya geri dönün",
+      "text": "Mesaj menüsünden “Konuda yanıtla” seçeneğini seçin. Konuya dönmek için üstteki Yan sohbetler bölümünü açın."
+    },
+    "find": {
+      "title": "Ekibinizi bulun",
+      "text": "Sohbet listesinde ada göre arama yapın. Bu rehberi tekrar açmak için üstteki ? düğmesini kullanın."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · sahibi: {{owner}}",

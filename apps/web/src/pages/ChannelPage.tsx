@@ -815,6 +815,8 @@ export interface ChannelChrome {
    * there, away from its end.
    */
   dm?: boolean;
+  /** The right hand’s quick guide, below the header and clear of any docked panel. */
+  guide?: ReactNode;
   /** A DM with this agent: it answers every message (optimistic "pensando…" is allowed). */
   dmAgentId?: string;
   /** A DM with this person: their face on my latest message once they read it. */
@@ -1219,7 +1221,7 @@ function ChannelView({
   });
   // The thread open in the panel beside the channel ("Responder", a thread's line); `reply`: to its composer.
   const [panel, setPanel] = useThreadPanel(!thread);
-  // "Responder" in a thread view: the next message from here answers this one (`meta.replyTo`).
+  // "Responder" in a DM or thread: the next message from here answers this one (`meta.replyTo`).
   const [quote, setQuote] = useState<MessageType | null>(null);
   // Before the panel's Esc, whose close the bar holds back (`data-esc-layer`): spent here, it sees it taken.
   useEffect(() => {
@@ -3412,7 +3414,7 @@ function ChannelView({
   // The whole conversation takes a drop, not only the composer's card: files attach as from the clip, any type, and a
   // link dragged from a page goes into the message as text. A drop on the composer stays its own (its files, or a
   // link the browser types into the box itself).
-  const takesDrop =
+  const canCompose =
     !adjustThreadId &&
     !org.deletion &&
     !chrome?.composerReplacement &&
@@ -3446,7 +3448,7 @@ function ChannelView({
   const windowDrop = useRef(addFiles);
   windowDrop.current = addFiles;
   useEffect(() => {
-    if (!takesDrop) return;
+    if (!canCompose) return;
     const isFiles = (e: globalThis.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
     const elsewhere = (e: globalThis.DragEvent) =>
       e.defaultPrevented || (e.target instanceof Element && e.target.closest("[role='dialog'], [role='alertdialog']"));
@@ -3468,7 +3470,7 @@ function ChannelView({
       window.removeEventListener("dragover", over);
       window.removeEventListener("drop", drop);
     };
-  }, [takesDrop]);
+  }, [canCompose]);
   const attached = files.flatMap((f) => (f.status === "done" && f.ref ? [f.ref] : []));
   // A file of this conversation brought back (the clip that goes back in time, or the forgotten-file question): it is
   // already on the server, so it goes straight in as done. The same file twice stays once.
@@ -3942,19 +3944,16 @@ function ChannelView({
     },
     letGo,
     channelAgents,
-    // "Responder": in a thread view the next message answers this one (there are no threads in a thread); in a
-    // channel, the message's thread opens in the panel (a reply there starts it).
-    reply: thread
-      ? (message) => {
-          setMissionReply(null);
-          setQuote(message);
-          composer.current?.focus();
-        }
-      : (message) => {
-          if (profileKeeps()) return;
-          setSearchOpen(false);
-          setPanel({ id: message.threadId ?? message.id, reply: true });
-        },
+    reply: (message) => {
+      setMissionReply(null);
+      setQuote(message);
+      composer.current?.focus();
+    },
+    replyInThread: (message) => {
+      if (profileKeeps()) return;
+      setSearchOpen(false);
+      setPanel({ id: message.threadId ?? message.id, reply: true });
+    },
     openThread: (id, focus) => {
       if (profileKeeps()) return;
       setSearchOpen(false);
@@ -3980,11 +3979,12 @@ function ChannelView({
     saveSkill: (runId) => setSavingSkillRunId(runId),
   };
   const inThread = Boolean(thread);
-  // A thread with no composer (archived, read only here) has nothing for "Responder" to do.
-  const replies =
-    !thread || !(chrome?.composerReplacement || chrome?.locked || channel.can?.post === false || org.deletion);
+  const direct = Boolean(chrome?.dm) && !inThread;
+  // In a DM or thread Reply uses this composer. Groups still open the thread panel.
   const actions = useMemo<ChannelActions>(() => {
     const now = () => latestActions.current;
+    const quoteHere = canCompose ? (message: MessageType) => now().reply(message) : undefined;
+    const replyInThread = (message: MessageType) => now().replyInThread(message);
     return {
       insertMention: (handle) => now().insertMention(handle),
       retry: (local) => now().retry(local),
@@ -3992,12 +3992,13 @@ function ChannelView({
       resend: (body, source) => now().resend(body, source),
       focusComposer: () => now().focusComposer(),
       fillComposer: (text) => now().fillComposer(text),
-      addToComposer: takesDrop ? (text) => now().addToComposer(text) : undefined,
-      quotePassages: takesDrop ? (passages) => now().quotePassages(passages) : undefined,
+      addToComposer: canCompose ? (text) => now().addToComposer(text) : undefined,
+      quotePassages: canCompose ? (passages) => now().quotePassages(passages) : undefined,
       followBottom: () => now().followBottom(),
       letGo: () => now().letGo(),
       channelAgents,
-      reply: replies ? (message) => now().reply(message) : undefined,
+      reply: direct || inThread ? quoteHere : replyInThread,
+      replyInThread: direct && canCompose ? replyInThread : undefined,
       // A thread view has no panel: its links go to the thread's page.
       openThread: inThread ? undefined : (id, focus) => now().openThread(id, focus),
       openConsultation: (id, group) => now().openConsultation(id, group),
@@ -4007,7 +4008,7 @@ function ChannelView({
       replyToMission: (missionId, label) => now().replyToMission(missionId, label),
       saveSkill: (runId) => now().saveSkill(runId),
     };
-  }, [channelAgents, inThread, replies, takesDrop]);
+  }, [channelAgents, direct, inThread, canCompose]);
 
   // A DM with an agent (not one of its threads): its side column.
   const agentDm = Boolean(chrome?.dmAgentId) && !thread;
@@ -4141,12 +4142,13 @@ function ChannelView({
                     {/* biome-ignore lint/a11y/noStaticElementInteractions: a drop target only; the clip and paste stay the keyboard's way to attach */}
                     <div
                       className="channel__col"
-                      onDragOver={takesDrop ? onConversationDragOver : undefined}
-                      onDrop={takesDrop ? onConversationDrop : undefined}
+                      onDragOver={canCompose ? onConversationDragOver : undefined}
+                      onDrop={canCompose ? onConversationDrop : undefined}
                       onFocus={(e) => {
                         if (composer.current?.contains(e.target)) wroteHere.current = true;
                       }}
                     >
+                      {chrome?.guide}
                       {docMinimized && docTabs && (
                         <div className="gdoc-back">
                           <Button size="sm" variant="ghost" icon="file" onClick={() => setDocMinimized(false)}>

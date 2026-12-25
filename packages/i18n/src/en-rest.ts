@@ -26440,6 +26440,9 @@ export const enRest = {
     },
     popover: {
       title: "Threads",
+      direct: "Side conversations",
+      replyAside: "Reply in a thread",
+      directEmpty: "To keep a topic separate, open a message’s menu and choose “Reply in a thread”.",
       button_one: "Threads: {{count}} in this group",
       button_other: "Threads: {{count}} in this group",
       many: "{{count}}+",
@@ -28258,6 +28261,32 @@ export const enRest = {
     useBackup: "Use {{account}} as backup",
     backupSet: "{{account}} is the backup now. The agents go on with it.",
     dismiss: "Hide this notice",
+  },
+  dmGuide: {
+    title: "Quick guide",
+    skip: "Skip guide",
+    next: "Next",
+    done: "Done",
+    ask: {
+      title: "Start with a request",
+      text: "Describe what you need and how you want it delivered. Try “Create a launch plan with deadlines and owners”.",
+    },
+    attach: {
+      title: "Share your references",
+      text: "Use the + beside the message box to attach a file or image to your request.",
+    },
+    reply: {
+      title: "Reply right here",
+      text: "Choose Reply on a message to quote it and keep talking in this chat.",
+    },
+    threads: {
+      title: "Resume a side conversation",
+      text: "Choose “Reply in a thread” from the message menu to keep a topic separate. To return to it, open Side conversations at the top.",
+    },
+    find: {
+      title: "Find your team",
+      text: "Open the chat list and search for an agent, person or group by name. Use the ? at the top to see this guide again.",
+    },
   },
   dm: {
     subtitle: "{{role}} · owned by {{owner}}",

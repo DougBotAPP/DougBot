@@ -26192,6 +26192,9 @@ export const ptBRRest = {
     },
     popover: {
       title: "Threads",
+      direct: "Conversas paralelas",
+      replyAside: "Responder em paralelo",
+      directEmpty: "Para separar um assunto, abra o menu de uma mensagem e escolha “Responder em paralelo”.",
       button_one: "Threads: {{count}} neste grupo",
       button_other: "Threads: {{count}} neste grupo",
       many: "{{count}}+",
@@ -27979,6 +27982,32 @@ export const ptBRRest = {
     useBackup: "Usar {{account}} como backup",
     backupSet: "{{account}} agora é o backup. Os agentes seguem com ela.",
     dismiss: "Fechar este aviso",
+  },
+  dmGuide: {
+    title: "Guia rápido",
+    skip: "Pular guia",
+    next: "Avançar",
+    done: "Concluir",
+    ask: {
+      title: "Comece com um pedido",
+      text: "Diga o que precisa e o formato da entrega. Experimente “Monte um plano de lançamento com prazos e responsáveis”.",
+    },
+    attach: {
+      title: "Mostre suas referências",
+      text: "Use o + ao lado do campo de mensagem para anexar um arquivo ou uma imagem ao pedido.",
+    },
+    reply: {
+      title: "Responda aqui mesmo",
+      text: "Na mensagem, escolha Responder para citar o trecho original e continuar nesta conversa.",
+    },
+    threads: {
+      title: "Retome uma conversa paralela",
+      text: "Use “Responder em paralelo” no menu da mensagem para separar um assunto. Para voltar a ele, abra Conversas paralelas no topo.",
+    },
+    find: {
+      title: "Encontre seu time",
+      text: "Abra a lista de conversas e procure pelo nome do agente, da pessoa ou do grupo. Para rever este guia, use o ? no topo.",
+    },
   },
   dm: {
     subtitle: "{{role}} · de {{owner}}",

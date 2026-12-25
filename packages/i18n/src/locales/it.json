@@ -28489,6 +28489,9 @@
       "see": "Vedi"
     },
     "popover": {
+      "direct": "Conversazioni parallele",
+      "replyAside": "Rispondi in un thread",
+      "directEmpty": "Per trattare un argomento a parte, apri il menu del messaggio e scegli “Rispondi in un thread”.",
       "title": "Thread",
       "button_one": "Thread: {{count}} in questo canale",
       "button_many": "Thread: {{count}} in questo canale",
@@ -30197,6 +30200,32 @@
     "useBackup": "Usa {{account}} come riserva",
     "backupSet": "{{account}} ora è la riserva. Gli agenti continuano con questo account.",
     "dismiss": "Nascondi questo avviso"
+  },
+  "dmGuide": {
+    "title": "Guida rapida",
+    "skip": "Salta la guida",
+    "next": "Avanti",
+    "done": "Fine",
+    "ask": {
+      "title": "Inizia con una richiesta",
+      "text": "Indica cosa ti serve e in che formato. Prova “Crea un piano di lancio con scadenze e responsabili”."
+    },
+    "attach": {
+      "title": "Condividi i riferimenti",
+      "text": "Usa il + accanto al campo del messaggio per allegare un file o un’immagine."
+    },
+    "reply": {
+      "title": "Rispondi qui",
+      "text": "Scegli Rispondi su un messaggio per citarlo e continuare in questa chat."
+    },
+    "threads": {
+      "title": "Riprendi un thread",
+      "text": "Scegli “Rispondi in un thread” nel menu del messaggio. Per ritrovare il thread, apri Conversazioni parallele in alto."
+    },
+    "find": {
+      "title": "Trova il tuo team",
+      "text": "Cerca per nome nell’elenco delle chat. Per rivedere la guida, usa il pulsante ? in alto."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · di {{owner}}",

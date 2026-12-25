@@ -27844,6 +27844,9 @@
       "see": "Bekijken"
     },
     "popover": {
+      "direct": "Zijgesprekken",
+      "replyAside": "Antwoorden in een thread",
+      "directEmpty": "Kies ‘Antwoorden in een thread’ in het berichtmenu om een onderwerp apart te bespreken.",
       "title": "Threads",
       "button_one": "Threads: {{count}} in dit kanaal",
       "button_other": "Threads: {{count}} in dit kanaal",
@@ -29528,6 +29531,32 @@
     "useBackup": "{{account}} als reserve gebruiken",
     "backupSet": "{{account}} is nu de reserve. De agents gaan ermee verder.",
     "dismiss": "Deze melding verbergen"
+  },
+  "dmGuide": {
+    "title": "Snelgids",
+    "skip": "Gids overslaan",
+    "next": "Volgende",
+    "done": "Klaar",
+    "ask": {
+      "title": "Begin met een verzoek",
+      "text": "Geef aan wat je nodig hebt en in welke vorm. Probeer ‘Maak een lanceringsplan met deadlines en verantwoordelijken’."
+    },
+    "attach": {
+      "title": "Deel je voorbeelden",
+      "text": "Met de + naast het berichtvak voeg je een bestand of afbeelding toe."
+    },
+    "reply": {
+      "title": "Hier antwoorden",
+      "text": "Kies Antwoorden bij een bericht om het te citeren en in deze chat te blijven."
+    },
+    "threads": {
+      "title": "Ga verder in een thread",
+      "text": "Kies ‘Antwoorden in een thread’ in het berichtmenu. Open bovenaan Zijgesprekken om de thread terug te vinden."
+    },
+    "find": {
+      "title": "Vind je team",
+      "text": "Zoek op naam in de chatlijst. Met het vraagteken bovenaan open je deze gids opnieuw."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · eigenaar {{owner}}",
