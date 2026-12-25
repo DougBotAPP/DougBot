@@ -2365,7 +2365,7 @@ async function hydrateConsultations(
             waitingMachineId: agentRuns.waitingMachineId,
             handedOn: handedOnSql,
             outage: outageParkedSql,
-            since: waitSinceSql(),
+            since: heldSinceSql(),
             startedAt: agentRuns.startedAt,
             finishedAt: agentRuns.finishedAt,
           })
@@ -2535,8 +2535,8 @@ type ConsultationRow = Pick<
   "id" | "kind" | "targetRunId" | "status" | "question" | "answer" | "createdAt" | "answeredAt" | "expiresAt"
 > & { runId: string; agentId: string; consultedAgentId: string };
 
-/** What a consulted run is held on, and since when (`waitSinceSql`, ms); null while it works. */
-const heldOn = (run: Parameters<typeof consultationWait>[0] & { since: string | number }) => {
+/** What a consulted run is held on, and since when (`heldSinceSql`, ms); null while it works. */
+const heldOn = (run: Parameters<typeof consultationWait>[0] & { since: string | number | null }) => {
   const waiting = consultationWait(run);
   return waiting ? { waiting, since: new Date(Number(run.since)) } : null;
 };
@@ -2676,7 +2676,7 @@ export async function consultationConversation(
             waitingMachineId: agentRuns.waitingMachineId,
             handedOn: handedOnSql,
             outage: outageParkedSql,
-            since: waitSinceSql(),
+            since: heldSinceSql(),
             createdAt: agentRuns.createdAt,
             startedAt: agentRuns.startedAt,
             finishedAt: agentRuns.finishedAt,
@@ -2946,6 +2946,13 @@ function stuckOn(
  * import this one, so it may not be loaded yet when this module is.
  */
 const waitSinceSql = () => sql<string>`(extract(epoch from ${waitSinceIn("agent_runs")}) * 1000)::bigint`;
+
+/**
+ * `waitSinceSql` for a select over `agent_runs`, only where `consultationWait` may say the run waits; null for one
+ * ended with nothing out. The wait unpacks the run's transcript, stored out of line, and most consulted runs ended.
+ */
+const heldSinceSql = () => sql<string | null>`case when ${agentRuns.status} not in ('done', 'failed', 'canceled')
+  or ${handedOnSql} then ${waitSinceSql()} end`;
 
 /**
  * The worker's sweep, every minute (ADR 0095). A colleague at it (queued, running, waiting on a person, or done but

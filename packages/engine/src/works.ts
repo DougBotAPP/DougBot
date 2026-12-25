@@ -294,7 +294,6 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
     .from(agentWorks)
     .where(and(eq(agentWorks.orgId, orgId), inArray(agentWorks.id, unique)));
   if (rows.length === 0) return out;
-
   const workIds = rows.map((r) => r.id);
   const liveWorkIds = new Set(rows.filter((r) => r.status === "live").map((r) => r.id));
   const queued = rows.filter((r) => r.status === "queued");

@@ -382,14 +382,16 @@ export async function lastFiringSteps(
   const [last] = await db
     .select({ id: agentRuns.id, channelId: agentRuns.channelId })
     .from(agentRuns)
-    .innerJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
     .where(
       and(
         eq(agentRuns.orgId, run.orgId),
         eq(agentRuns.agentId, run.agentId),
         ne(agentRuns.id, run.id),
         eq(agentRuns.status, "done"),
-        sql`coalesce(${messages.meta}->'routineBrief'->>'routineId', ${messages.meta}->'routine'->>'id') = ${routineId}`,
+        // Each run's trigger read by its id, newest run first: joined, the planner reads every workspace's messages for
+        // the routine. A value and not `exists` or `in`, which it may turn back into that join; `limit 1` because a
+        // message's id is unique only with its date.
+        sql`(select coalesce(m.meta->'routineBrief'->>'routineId', m.meta->'routine'->>'id') from ${messages} m where m.org_id = ${agentRuns.orgId} and m.id = ${agentRuns.triggerMessageId} limit 1) = ${routineId}`,
         sql`exists (select 1 from ${agentRunSteps} s where s.run_id = ${agentRuns.id} and s.kind = 'tool_call')`,
       ),
     )

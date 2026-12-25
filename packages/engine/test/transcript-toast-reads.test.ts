@@ -796,9 +796,11 @@ describe("transcript TOAST-guarded reads: behavioral equivalence", () => {
     expect(byId.get(doneRunId)).toMatchObject({
       shown: "done",
       accountId: movedAccount,
-      waitCode: null,
+      // `operator-runs` preserves `waitingForBrain` fields across statuses (e.g. parked runs canceled by a routine's
+      // next firing) while keeping `shown` strictly based on active status.
+      waitCode: "plan_limit",
       waitSource: null,
-      waitResetsAt: null,
+      waitResetsAt: new Date("2026-12-30T00:00:00.000Z"),
     });
     expect(byId.get(waitRunId)).toMatchObject({
       shown: "waiting_budget",

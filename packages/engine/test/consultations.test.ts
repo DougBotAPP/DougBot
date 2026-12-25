@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { sealSecret, secretAad } from "@dougbot/adapters";
 import { asc, eq, inArray, ne, schema, sql } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import type { ModelRequest } from "@dougbot/providers";
 import { systemText } from "@dougbot/providers";
 import type { FakeReply } from "@dougbot/providers/testing";
@@ -2270,6 +2271,72 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
     expect(events.slice(mark)).toContainEqual(expect.objectContaining({ type: "agent.consultation", runId: dev.id }));
     // QA still waits on what it handed on: Max's "never got to it" waits to go out with the rest.
     expect(await notesBack()).toEqual([]);
+  });
+
+  test("since when a consulted run waits is worked out only for one that waits, and reads the same", async () => {
+    f = await setup({ askAgent: true });
+    const infra = await addInfra();
+    const ops = await addAgent("Ops");
+    const qa = await addAgent("QA");
+    const dev = await devRun("@dev confere tudo do deploy");
+    await ended(dev.id);
+    for (const handle of ["@infra", "@ops", "@qa"]) await tell(dev, handle, `Confere o deploy (${handle}).`);
+    const rowOf = async (agentId: string) => {
+      const row = (await consultations()).find((c) => c.targetAgentId === agentId && c.askerRunId === dev.id);
+      if (!row) throw new Error("no consultation");
+      return row;
+    };
+    const infraRow = await rowOf(infra.id);
+    const opsRow = await rowOf(ops.id);
+    const qaRow = await rowOf(qa.id);
+    const at = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    const [handedAt, computerAt, endedAt] = [at(7), at(12), at(20)];
+    // QA ended and still waits on what it handed on; Infra asks its computer again; Ops ended with nothing out.
+    const qaRun = await runFor(qaRow);
+    await tell(qaRun, "@infra", "Quanto tempo o deploy levou?");
+    const set = (id: string, values: Partial<typeof schema.agentRuns.$inferInsert>) =>
+      f.db.update(schema.agentRuns).set(values).where(eq(schema.agentRuns.id, id));
+    await set(qaRun.id, { status: "done", updatedAt: handedAt });
+    await set((await runFor(opsRow)).id, { status: "done", updatedAt: endedAt });
+    const machineId = Bun.randomUUIDv7();
+    await set((await runFor(infraRow)).id, {
+      status: "running",
+      waitingMachineId: machineId,
+      transcript: {
+        messages: [],
+        postedUpTo: 0,
+        postedCount: 0,
+        deltaSeq: 0,
+        waitingForBrain: {
+          kind: "claude_code",
+          machineId,
+          code: "machine_offline",
+          waitId: Bun.randomUUIDv7(),
+          since: computerAt.getTime(),
+        },
+      },
+    });
+
+    const expected = [
+      { id: qaRow.id, waiting: "agents", waitingSince: handedAt },
+      { id: infraRow.id, waiting: "computer", waitingSince: computerAt },
+      { id: opsRow.id, waiting: null, waitingSince: null },
+    ];
+    const reads = await statementsDuring(async () => {
+      const listed = await consultationsIn(f.db, f.org.id, f.general.id);
+      for (const want of expected) {
+        expect(listed.find((c) => c.id === want.id)).toMatchObject(want);
+        const one = await consultationConversation(f.db, f.org.id, f.general.id, want.id, f.owner.id);
+        expect(one?.consultation).toMatchObject(want);
+      }
+    });
+    // The wait unpacks the run's transcript, stored out of line: never for an ended run with nothing out.
+    const waits = reads.filter((s) => s.includes("roomWaitSince"));
+    expect(waits).toHaveLength(1 + expected.length);
+    for (const s of waits)
+      expect(s).toMatch(
+        /case when [^ ]*"status" not in \('done', 'failed', 'canceled'\)\s+or exists \([^)]*\)\s+then \(extract\(epoch from coalesce\(/,
+      );
   });
 
   test("a note the stretch held is taken by the run Continuar starts, and its result comes back", async () => {

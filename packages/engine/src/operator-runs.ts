@@ -145,12 +145,12 @@ const runColumns = {
   turns: agentRuns.turns,
   status: agentRuns.status,
   passed: passedSql,
-  // Read at most once per run from the TOASTed transcript: `accountMove` applies across statuses, while wait/outage
-  // markers are only extracted when `status = 'waiting_input'`.
+  // Read at most once per run from the TOASTed transcript: `accountMove` and `waitingForBrain` (for parked runs
+  // stopped by a routine's next firing) apply across statuses, while `outage` only matters while waiting on input.
   transcriptMeta: sql<RunTranscriptMeta | null>`case
     when ${agentRuns.transcript} is not null
     then (select jsonb_build_object(
-      'wait', case when ${agentRuns.status} = 'waiting_input' then tr."waitingForBrain" end,
+      'wait', tr."waitingForBrain",
       'outage', case when ${agentRuns.status} = 'waiting_input' and ${agentRuns.waitingMachineId} is null
         then tr."outage" end,
       'accountId', tr."accountMove"->>'to'
@@ -197,7 +197,7 @@ function errorCodeOf(error: string | null, canceled: boolean) {
 }
 
 function runOf({ error, model, passed, transcriptMeta, ...run }: RunRow) {
-  const rawWait = run.status === "waiting_input" ? (transcriptMeta?.wait ?? null) : null;
+  const rawWait = transcriptMeta?.wait ?? null;
   const waitObj =
     rawWait !== null && typeof rawWait === "object" && !Array.isArray(rawWait)
       ? (rawWait as Record<string, unknown>)
