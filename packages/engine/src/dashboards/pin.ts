@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNotNull, isNull, like, schema } from "@dougbot/db";
+import { and, desc, eq, gte, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import {
   chartBlocksOf,
   chartBlockToWidgetSpec,
@@ -176,10 +176,10 @@ export async function listPinnableBlocks(
         eq(messages.orgId, orgId),
         gte(messages.createdAt, since),
         isNull(messages.deletedAt),
-        eq(messages.authorType, "agent"),
+        sql`${messages.authorType} = 'agent'`,
         isNotNull(messages.authorAgentId),
         isNull(channels.archivedAt),
-        like(messages.body, "%```chart%"),
+        sql`${messages.body} like '%\`\`\`chart%'`,
       ),
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))

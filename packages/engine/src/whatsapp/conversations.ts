@@ -1218,7 +1218,7 @@ export async function listWhatsAppStickers(deps: WhatsAppDeps, userId: string, o
   const rows = await deps.db
     .select({ id: messages.id, raw: messages.raw, at: messages.at })
     .from(messages)
-    .where(and(eq(messages.accountId, accountId), eq(messages.kind, "sticker"), sql`${messages.raw} is not null`))
+    .where(and(eq(messages.accountId, accountId), sql`${messages.kind} = 'sticker'`, sql`${messages.raw} is not null`))
     .orderBy(desc(messages.at))
     .limit(WHATSAPP_STICKERS * 5);
   const seen = new Set<string>();
@@ -2098,7 +2098,7 @@ export async function listWhatsAppAccountFiles(
       and(
         eq(messages.accountId, accountId),
         eq(chats.ignored, false),
-        inArray(messages.kind, ["image", "video", "audio", "document"]),
+        sql`${messages.kind} in ('image', 'video', 'audio', 'document')`,
         isNotNull(messages.media),
         isNotNull(messages.raw),
         q

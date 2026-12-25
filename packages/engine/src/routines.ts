@@ -2776,9 +2776,9 @@ export async function fireRoutineEvent(
     .where(
       and(
         eq(routines.orgId, orgId),
-        eq(routines.active, true),
+        sql`${routines.active} = true`,
         isNull(routines.deletedAt),
-        eq(routines.triggerType, "event"),
+        sql`${routines.triggerType} = 'event'`,
         eq(routines.event, event),
       ),
     );

@@ -46,18 +46,43 @@ describe("migrations", () => {
       "whatsapp_messages_chat_order",
       "agent_runs_ended_inbox_idx",
       "portal_post_notes_draft_idx",
+      "agent_run_steps_org_tool_result_idx",
+      "agent_run_steps_run_tool_result_created_idx",
+      "audit_log_org_pending_id_idx",
+      "secret_requests_org_pending_idx",
+      "audit_log_org_run_idx",
+      "audit_log_org_action_created_idx",
+      "calendar_events_org_end_at_idx",
+      "calendar_events_override_of_idx",
+      "routines_active_event_org_idx",
+      "routine_runs_event_dedupe_keys_gin_idx",
+      "whatsapp_messages_account_at_idx",
+      "whatsapp_messages_account_media_at_idx",
+      "house_ai_uses_owed_idx",
+      "agent_runs_interrupted_recovery_idx",
+      "agent_runs_org_agent_last_activity_idx",
+      "outbox_active_org_kind_agent_idx",
+      "issues_org_portal_card_idx",
+      "artifact_versions_org_sha256_size_idx",
+      "dashboard_widget_updates_org_routine_run_idx",
+      "accounts_provider_account_idx",
+      "portal_cards_org_item_idx",
+      "portal_cards_list_idx",
+      "agent_actions_org_proposal_idx",
+      "live_activities_ended_at_idx",
+      "live_activities_open_user_org_since_idx",
+      "messages_org_chart_created_id_idx",
+      "notifications_waiting_idx",
+      "messages_panel_session_idx",
     ];
     const rows = rowsOf<{ indexname: string }>(
       await db.execute(sql`
         select indexname from pg_indexes
         where schemaname = 'public'
-          and indexname in (
-            'whatsapp_chats_lid',
-            'whatsapp_messages_sender_name',
-            'whatsapp_messages_chat_order',
-            'agent_runs_ended_inbox_idx',
-            'portal_post_notes_draft_idx'
-          )
+          and indexname in (${sql.join(
+            wanted.map((n) => sql`${n}`),
+            sql`, `,
+          )})
         order by indexname`),
     );
     expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
