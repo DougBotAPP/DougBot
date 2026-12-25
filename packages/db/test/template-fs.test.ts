@@ -8,7 +8,10 @@ test("a database opened from a dump has its rows, and what it writes stays its o
   const dump = await source.dumpDataDir("none");
   await source.close();
 
-  const entries = templateEntries(new Uint8Array(await dump.arrayBuffer()));
+  // A Buffer, as reading the template's file gives: its `slice` copies nothing.
+  const tar = Buffer.from(await dump.arrayBuffer());
+  const before = Bun.hash(tar);
+  const entries = templateEntries(tar);
   const [first, second] = [new PGlite({ fs: new TemplateFS(entries) }), new PGlite({ fs: new TemplateFS(entries) })];
   try {
     await first.exec("insert into notes values (2, 'only here'); checkpoint");
@@ -24,6 +27,7 @@ test("a database opened from a dump has its rows, and what it writes stays its o
   const third = new PGlite({ fs: new TemplateFS(entries) });
   expect((await third.query("select id from notes")).rows).toEqual([{ id: 1 }]);
   await third.close();
+  expect(Bun.hash(tar)).toBe(before);
 }, 60_000);
 
 test("a broken template is refused, never opened as an empty database", () => {
