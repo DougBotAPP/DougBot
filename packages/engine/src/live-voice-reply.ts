@@ -26,14 +26,20 @@ const NAMED = 3;
 const TITLE_CHARS = 80;
 const QUESTIONS_CHARS = 400;
 
-/** An answer written for a screen, as something to say: no markdown, links or code read out. */
-export function speakable(text: string) {
+/**
+ * An answer written for a screen, as something to say: no markdown, links or code read out. `left` is what stands for
+ * a block of code and for a link: a voice model's cue by default, nothing where the words are said as they are.
+ */
+export function speakable(
+  text: string,
+  left = { code: " (the code is in the chat) ", link: " (the link is in the chat) " },
+) {
   return text
-    .replace(/```[\s\S]*?```/g, " (the code is in the chat) ")
+    .replace(/```[\s\S]*?```/g, left.code)
     .replace(/`([^`]+)`/g, "$1")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/https?:\/\/\S+/g, " (the link is in the chat) ")
+    .replace(/https?:\/\/\S+/g, left.link)
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/^\s*[-*•]\s+/gm, "")
     .replace(/\*\*|__|~~/g, "")
@@ -172,4 +178,99 @@ export function spokenDelegationReply(messages: AgentReplyMessage[]): string {
     .filter(Boolean)
     .join("\n");
   return clipWhole(cue, SPOKEN_REPLY_CHARS);
+}
+
+/** The longest answer said in a call with other people in it: past that they stop listening. */
+const MEETING_REPLY_CHARS = 420;
+
+const MEETING_WORDS = {
+  pt: {
+    file: (titles: string) => `Deixei ${titles} na conversa da equipe.`,
+    aFile: "o arquivo",
+    more: "O resto deixei escrito na conversa da equipe.",
+    written: "Deixei a resposta escrita na conversa da equipe.",
+    approval: "Isso precisa do ok de alguém da equipe. Deixei o pedido na conversa.",
+    waiting: "Deixei um pedido na conversa da equipe, esperando alguém responder.",
+  },
+  en: {
+    file: (titles: string) => `I left ${titles} in the team's conversation.`,
+    aFile: "the file",
+    more: "The rest is written in the team's conversation.",
+    written: "I left the answer written in the team's conversation.",
+    approval: "That needs someone on the team to approve it. The request is in the conversation.",
+    waiting: "I left a request in the team's conversation, waiting for someone to answer.",
+  },
+} as const;
+
+/** Whole sentences of `text` up to `max`, and whether any was left out. */
+function firstSentences(text: string, max: number): { said: string; cut: boolean } {
+  if (text.length <= max) return { said: text, cut: false };
+  const start = text.slice(0, max + 1);
+  const ends = [...start.matchAll(/[.!?…](?=\s)/g)].map((m) => (m.index ?? 0) + 1);
+  const end = ends.at(-1) ?? 0;
+  return { said: end > max / 4 ? start.slice(0, end) : clipWhole(text, max), cut: true };
+}
+
+/**
+ * An agent's answer as it is said aloud in an external call (docs/adr/doug-0235-meeting-live-assistant.md): these words
+ * go straight to a voice engine, with no model in between, so they are the sentence itself and never a cue. Short, with
+ * nothing that only a screen shows; what was written, attached or left to approve is said to be in the team's
+ * conversation. Null when there is nothing to say.
+ */
+export function formatMeetingSpokenReply(messages: AgentReplyMessage[], language: "pt" | "en" = "pt"): string | null {
+  const words = MEETING_WORDS[language];
+  const prose: string[] = [];
+  const files: string[] = [];
+  let left = false;
+  let approval = false;
+  let waiting = false;
+  for (const m of messages) {
+    if (!isAnswerMessage(m)) continue;
+    const meta = m.meta ?? {};
+    if (Array.isArray(meta.artifacts)) {
+      for (const a of meta.artifacts) {
+        const title = record(a)?.title;
+        files.push(typeof title === "string" && title.trim() ? clipWhole(title.trim(), 60) : words.aFile);
+      }
+    }
+    if (meta.approvalId) {
+      approval = true;
+      continue;
+    }
+    if (meta.secretRequestId || meta.actionCard) {
+      waiting = true;
+      continue;
+    }
+    if (hasResults(meta)) left = true;
+    const text = readableWords(m.body, meta).trim();
+    const lines = text.replace(/(```|~~~)[\s\S]*?(\1|$)/g, "\n").split("\n");
+    if (CODE_BLOCK.test(text)) left = true;
+    for (const line of lines) {
+      if (TABLE_RULE.test(line) || line.trim().startsWith("|")) {
+        left = true;
+        continue;
+      }
+      const said = speakable(line, { code: " ", link: " " })
+        // A citation, an emoji and an at sign are read out as noise.
+        .replace(/\[#?\d+\]/g, " ")
+        .replace(/\p{Extended_Pictographic}|\u{FE0F}|\u{200D}/gu, " ")
+        .replace(/(^|\s)@(?=\p{L})/gu, "$1")
+        .replace(/^\s*(?:>|\d{1,3}[.)])\s*/, "")
+        .replace(/\s+/g, " ")
+        .replace(/\s+([,.!?;:])/g, "$1")
+        .replace(/\(\s*\)/g, "")
+        .trim();
+      // A line of a list ends where the screen broke it: said, it needs its pause.
+      if (said) prose.push(/[.!?…:;,]$/.test(said) ? said : `${said}.`);
+    }
+  }
+  const { said, cut } = firstSentences(prose.join(" "), MEETING_REPLY_CHARS);
+  const out = [
+    said,
+    files.length > 0 && words.file(files.slice(0, 2).join(language === "pt" ? " e " : " and ")),
+    approval && words.approval,
+    waiting && words.waiting,
+    files.length === 0 && (cut || left) && (said ? words.more : words.written),
+  ].filter(Boolean);
+  return out.length > 0 ? out.join(" ") : null;
 }

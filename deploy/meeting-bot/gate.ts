@@ -91,3 +91,10 @@ export class ParticipantTracker {
     return hasNew;
   }
 }
+
+/** Outbound media has no grace period, even when the room poller tolerates a transient redraw. */
+export function permitsOutput(
+  snapshot: { inCall: boolean; chat: { chatReadable: boolean; stopRequested: boolean } } | null,
+) {
+  return !!snapshot?.inCall && snapshot.chat.chatReadable && !snapshot.chat.stopRequested;
+}

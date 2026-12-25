@@ -131,6 +131,28 @@ export function MeetingSettingsCard() {
           />
         </div>
 
+        {(settings.interactiveAvailable || settings.interactive) && (
+          <div
+            className="ac-list__row"
+            style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
+          >
+            <div>
+              <b>{t("meetings.settings.interactive")}</b>
+              <small style={{ display: "block", opacity: 0.72 }}>{t("meetings.settings.interactiveHint")}</small>
+            </div>
+            <Segmented
+              label={t("meetings.settings.interactive")}
+              value={settings.interactive ? "on" : "off"}
+              disabled={!settings.canConfigure || update.isPending}
+              options={[
+                { value: "on", label: t("meetings.settings.on") },
+                { value: "off", label: t("meetings.settings.off") },
+              ]}
+              onValueChange={(v) => update.mutate({ interactive: v === "on" })}
+            />
+          </div>
+        )}
+
         {settings.relay && (
           <div
             className="ac-list__row"

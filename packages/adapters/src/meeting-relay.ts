@@ -3,6 +3,7 @@ import {
   type MeetingBridge,
   MeetingBridgeError,
   type MeetingFeedResponse,
+  type MeetingMediaBridge,
   type MeetingStartResult,
 } from "./meeting";
 import { type WalletRelayClient, WalletRelayError, type WalletRelayRequest } from "./wallet-relay";
@@ -77,12 +78,46 @@ export function withRelayedMeetings(
     return own;
   };
 
+  const ownMedia = (workerUrl: string): MeetingMediaBridge => {
+    if (isRelayedMeeting(workerUrl) || !own?.media) {
+      throw new MeetingBridgeError(
+        "unsupported",
+        "Interactive voice and screen sharing require an installation-owned meeting worker (not DougBot's shared relay).",
+      );
+    }
+    return own.media;
+  };
+
   return {
     name: own ? `${own.name}+relay` : "relay",
     relay: { alone: !own, offered },
+    ...(own?.media
+      ? {
+          media: {
+            startSpeech: (w, s, t, o) => ownMedia(w).startSpeech(w, s, t, o),
+            pushSpeechPcm: (w, s, t, seq, pcm, o) => ownMedia(w).pushSpeechPcm(w, s, t, seq, pcm, o),
+            stopSpeech: (w, s, t, o) => ownMedia(w).stopSpeech(w, s, t, o),
+            startScreen: (w, s, sh, o) => ownMedia(w).startScreen(w, s, sh, o),
+            pushScreenFrame: (w, s, sh, seq, j, o) => ownMedia(w).pushScreenFrame(w, s, sh, seq, j, o),
+            pushScreenPcm: (w, s, sh, seq, p, o) => ownMedia(w).pushScreenPcm(w, s, sh, seq, p, o),
+            stopScreen: (w, s, sh, o) => ownMedia(w).stopScreen(w, s, sh, o),
+            mediaStatus: (w, s) => ownMedia(w).mediaStatus(w, s),
+          },
+        }
+      : {}),
     health: async () => (own ? await own.health() : []),
 
     async startSession(tunnel, session, route) {
+      // Interactive voice/screen sharing runs strictly on installation-owned workers; DougBot's shared relay stays listen-only.
+      if (session.interactive) {
+        if (!own) {
+          throw new MeetingBridgeError(
+            "unsupported",
+            "Interactive voice and screen sharing require a self-hosted meeting worker.",
+          );
+        }
+        return own.startSession(tunnel, session, route);
+      }
       const relayable =
         route?.relay === true &&
         session.platform === "google_meet" &&

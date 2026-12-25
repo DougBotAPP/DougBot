@@ -11,13 +11,16 @@ import {
   createFfmpegVideoMeasurer,
   createGarageStorageHost,
   createGoogleDriveBackup,
+  createGptLiveVoice,
   createPointRecognizer,
   createSpeechEngine,
   type ErrorReporter,
+  type GptLiveVoice,
   type S3Fetch,
   type SpeechFetch,
   STREAM_CLOSE,
   type StorageHost,
+  type VoiceOut,
 } from "@dougbot/adapters";
 import { type Config, connectorOAuthApps, githubAppConfig, mcpCallerIdentity } from "@dougbot/config";
 import type { Database } from "@dougbot/db";
@@ -241,6 +244,7 @@ import {
   shareSavedFile,
   smallModelFor,
   standingJudge,
+  stopOrgActiveMeetings,
   streamClosed,
   type ToolSource,
   type VaultDeps,
@@ -311,6 +315,12 @@ export interface EngineOptions {
   speechFetch?: SpeechFetch;
   /** The Meetings hub's connected calendars, in place of the connections' (tests; docs/adr/doug-0127-meetings-hub.md). */
   meetingCalendarClients?: MeetingHubDeps["calendarClients"];
+  /** Tests: override the voice or screen capture used by the interactive meeting assistant (doug-0235). */
+  meetingVoiceOut?: VoiceOut | null;
+  meetingGptLiveVoice?: GptLiveVoice | null;
+  meetingSynthesizeSpeech?: MeetingDeps["synthesizeSpeech"];
+  meetingCaptureDesktop?: MeetingDeps["captureDesktop"];
+  meetingRenderHtmlFrame?: MeetingDeps["renderHtmlFrame"];
   resolveHost?: ResolveHost;
   /** Per-run stage breakdown (debug log). */
   onRunProfile?: RunExecutorDeps["onRunProfile"];
@@ -727,6 +737,17 @@ export function buildEngine(o: EngineOptions) {
     fixedIpAvailable: Boolean(adapters.zimMedia?.proxy),
     maxDurationMin: config.MEETING_MAX_DURATION_MIN,
     lobbyTimeoutSec: config.MEETING_LOBBY_TIMEOUT_SEC,
+    stitchWaitMs: 1300,
+    ...(o.meetingSynthesizeSpeech ? { synthesizeSpeech: o.meetingSynthesizeSpeech } : {}),
+    ...(o.meetingCaptureDesktop ? { captureDesktop: o.meetingCaptureDesktop } : {}),
+    ...(o.meetingRenderHtmlFrame
+      ? { renderHtmlFrame: o.meetingRenderHtmlFrame }
+      : pageWork
+        ? {
+            renderHtmlFrame: async ({ html }) =>
+              pageWork(async (page) => ((await page.open(html, false)) ? page.shot("body") : null)),
+          }
+        : {}),
     // The minutes and follow-ups of the Meetings hub (docs/adr/doug-0127-meetings-hub.md, phase 2): the workspace's
     // small model through the Model Gateway, billed and recorded as a summary; none, and code writes them.
     completeSummary: async (orgId, system, prompt) => {
@@ -772,6 +793,7 @@ export function buildEngine(o: EngineOptions) {
   });
   // An agent's pictures drawn on a ChatGPT or Gemini plan go through the computers (docs/adr/doug-0159).
   media.machines = machineHub;
+  meetings.machines = machineHub;
   // Live files (ADR 0196): the documents this process hosts, for people's sockets and for agents' tools, which may run
   // in any process. A change crosses processes through the database and pub/sub, so it names this one (`replicaId`).
   // Late-bound live voice deps so live-file presence, browser/desktop auto-share and call tools reach liveVoice
@@ -1616,6 +1638,14 @@ export function buildEngine(o: EngineOptions) {
   // An audio file an agent opens is heard by the same engines as a voice message.
   artifacts.speech = speech.chain;
   meetings.speech = speech;
+  meetings.gptLiveVoice =
+    o.meetingGptLiveVoice !== undefined
+      ? o.meetingGptLiveVoice
+      : config.LIVE_VOICE_OPENAI_KEY
+        ? createGptLiveVoice(config.LIVE_VOICE_OPENAI_KEY)
+        : null;
+  meetings.voiceOut =
+    o.meetingVoiceOut !== undefined ? o.meetingVoiceOut : whatsappVoiceOut(config.ELEVENLABS_API_KEY, dougWallet);
   // A video an agent opens: frames and its sound's words, where ffmpeg is installed (the image has it).
   artifacts.glance = createFfmpegVideoGlance();
   const localSpeech = speechEnvEngines.find((engine) => engine.id === "local");
@@ -1848,6 +1878,9 @@ export function buildEngine(o: EngineOptions) {
     skills: skillDeps,
     // A workspace's deletion revokes its grants at GitHub and Composio, and leaves a line in the log.
     connectors: connectorDeps,
+    onBeforeReset: async (orgId) => {
+      await stopOrgActiveMeetings(meetings, orgId, "limit");
+    },
     githubApp: githubAppAccess,
     // External Vault sources synced every few minutes (ADR 0144).
     vault,

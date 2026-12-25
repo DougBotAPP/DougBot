@@ -482,6 +482,15 @@ export * from "./marketplace";
 export * from "./media";
 export * from "./media-generation";
 export * from "./media-tools";
+export * from "./meeting-assistant";
+export {
+  type MeetingMediaRefusal,
+  type MeetingSessionRow,
+  type MeetingStopDeps,
+  readMeetingSession,
+} from "./meeting-live";
+export * from "./meeting-screen";
+export * from "./meeting-speech";
 export * from "./meetings";
 export * from "./meetings-capture";
 export * from "./meetings-hub";

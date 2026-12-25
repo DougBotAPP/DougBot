@@ -28511,7 +28511,10 @@
       "name": "Tytuł spotkania (opcjonalnie)",
       "namePlaceholder": "Np. synchronizacja produktu",
       "submit": "Dołącz do spotkania",
-      "viaDougBot": "Do tej rozmowy dołącza własny bot DougBot. Dźwięk przechodzi przez dougbot.app i nie jest tam przechowywany."
+      "viaDougBot": "Do tej rozmowy dołącza własny bot DougBot. Dźwięk przechodzi przez dougbot.app i nie jest tam przechowywany.",
+      "descriptionInteractive": "DougBot dołącza w widoczny sposób, transkrybuje rozmowę, odpowiada głosowo po wywołaniu po imieniu i może udostępniać ekran. Przed rozpoczęciem informuje o tym na czacie rozmowy, z poleceniem <code>notes stop</code>.",
+      "interactive": "Asystent na żywo (głos i ekran)",
+      "interactiveHint": "Odpowiada po wywołaniu po imieniu, sprawdza dane z przestrzeni roboczej i udostępnia ekran."
     },
     "capture": {
       "action": "Nagraj spotkanie",
@@ -28550,7 +28553,10 @@
       "showTranscript": "Zobacz zapis (fragmenty: {{n}})",
       "gap": "Luka",
       "participant": "Uczestnik",
-      "reason": "Powód: {{reason}}"
+      "reason": "Powód: {{reason}}",
+      "silence": "Wycisz",
+      "stopShare": "Zatrzymaj ekran",
+      "sharingScreen": "Udostępnia: {{label}}"
     },
     "status": {
       "requested": "Przygotowanie do dołączenia…",
@@ -28607,7 +28613,9 @@
       "platformState": "{{name}}: {{state}}",
       "active": "Trwające spotkania ({{n}})",
       "leave": "Wyjdź",
-      "transcript": "Zapis →"
+      "transcript": "Zapis →",
+      "interactive": "Asystent na żywo domyślnie (głos i ekran)",
+      "interactiveHint": "Pozwala asystentowi odpowiadać głosowo po wywołaniu, wyszukiwać dane w przestrzeni roboczej i udostępniać ekran."
     },
     "hub": {
       "title": "Spotkania",
@@ -28800,6 +28808,13 @@
         "meetings_many": "{{count}} spotkań",
         "meetings_other": "{{count}} spotkania"
       }
+    },
+    "assistant": {
+      "idle": "Asystent czeka",
+      "listening": "Nasłuchuje imienia",
+      "thinking": "Szuka danych…",
+      "speaking": "Mówi na spotkaniu",
+      "sharing": "Udostępnia ekran"
     }
   },
   "presence": {
@@ -30025,7 +30040,9 @@
         "thinking": "Myślenie",
         "typing": "Pisanie",
         "recordingVoice": "Nagrywanie dźwięku",
-        "writing": "Pisanie"
+        "writing": "Pisanie",
+        "speakingInMeeting": "Wypowiedział się na spotkaniu",
+        "sharingMeetingScreen": "Udostępnił ekran na spotkaniu"
       }
     },
     "activity": {
@@ -30178,7 +30195,9 @@
       "updatingThread": "aktualizowanie wątku",
       "addingAgent": "dodawanie agenta do kanału",
       "readingConversation": "czytanie rozmowy",
-      "usingTool": "korzystanie z narzędzia"
+      "usingTool": "korzystanie z narzędzia",
+      "speakingInMeeting": "mówienie na spotkaniu",
+      "sharingMeetingScreen": "udostępnianie ekranu na spotkaniu"
     },
     "tokens": "{{value}} tokenów",
     "sayHiAgent": "Przywitaj się z {{name}}",

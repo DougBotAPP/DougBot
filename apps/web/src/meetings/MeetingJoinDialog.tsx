@@ -1,8 +1,8 @@
 import { useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import { Button, Dialog, DialogBody, DialogFooter, Field, Input } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, DialogFooter, Field, Input, Segmented } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 
@@ -17,21 +17,8 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
   const qc = useQueryClient();
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
+  const [interactive, setInteractive] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  const join = useMutation({
-    mutationFn: () =>
-      api.meetings!.join(org.id, {
-        meetingUrl: url.trim(),
-        title: title.trim() || undefined,
-        channelId,
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["meetings", org.id] });
-      onClose();
-    },
-    onError: (e) => setError(errorText(t, e)),
-  });
 
   // Whose bot goes: where it is DougBot's own, the audio crosses its site, and whoever sends it is told before.
   const settings = useQuery({
@@ -39,7 +26,30 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
     enabled: Boolean(api.meetings),
     queryFn: () => api.meetings!.status(org.id),
   }).data;
-  const viaDougBot = Boolean(settings?.relay?.next) && /^https:\/\/meet\.google\.com\//i.test(url.trim());
+  const interactiveOn = interactive ?? Boolean(settings?.interactive && settings?.interactiveAvailable);
+
+  useEffect(() => {
+    if (interactive === null && settings) {
+      setInteractive(Boolean(settings.interactive && settings.interactiveAvailable));
+    }
+  }, [interactive, settings]);
+
+  const join = useMutation({
+    mutationFn: () =>
+      api.meetings!.join(org.id, {
+        meetingUrl: url.trim(),
+        title: title.trim() || undefined,
+        channelId,
+        ...(settings?.interactiveAvailable ? { interactive: interactiveOn } : {}),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["meetings", org.id] });
+      onClose();
+    },
+    onError: (e) => setError(errorText(t, e)),
+  });
+  const viaDougBot =
+    Boolean(settings?.relay?.next) && !interactiveOn && /^https:\/\/meet\.google\.com\//i.test(url.trim());
 
   const ready = /^https:\/\/(meet\.google\.com|teams\.live\.com|teams\.microsoft\.com)\//i.test(url.trim());
 
@@ -51,7 +61,11 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
       }}
       title={t("meetings.join.title")}
       description={
-        <Trans t={t} i18nKey="meetings.join.description" components={{ code: <code className="ac-inlinecode" /> }} />
+        <Trans
+          t={t}
+          i18nKey={interactiveOn ? "meetings.join.descriptionInteractive" : "meetings.join.description"}
+          components={{ code: <code className="ac-inlinecode" /> }}
+        />
       }
       closeLabel={t("common.close")}
       width={480}
@@ -79,6 +93,19 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
             placeholder={t("meetings.join.namePlaceholder")}
           />
         </Field>
+        {settings?.interactiveAvailable && (
+          <Field label={t("meetings.join.interactive")} example={t("meetings.join.interactiveHint")}>
+            <Segmented
+              label={t("meetings.join.interactive")}
+              value={interactiveOn ? "on" : "off"}
+              options={[
+                { value: "on", label: t("meetings.settings.on") },
+                { value: "off", label: t("meetings.settings.off") },
+              ]}
+              onValueChange={(v) => setInteractive(v === "on")}
+            />
+          </Field>
+        )}
       </DialogBody>
       <DialogFooter>
         <Button onClick={onClose}>{t("common.cancel")}</Button>

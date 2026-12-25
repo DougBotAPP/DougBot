@@ -6,7 +6,7 @@ import { AUTO_MODEL, isAutoModel, isCustomModel } from "@dougbot/providers";
 import { policyViolation, readAgentBrainChain, usedPercentOf } from "./account-policy";
 import type { Agent } from "./agents";
 import { recordAudit } from "./audit";
-import { accountablePerson, fedByRoutine, fromApp, personOfMessage, runAuthorityById } from "./authority";
+import { accountablePerson, fedByRoutine, fromOutside, personOfMessage, runAuthorityById } from "./authority";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
 import { caches } from "./cache";
 import { loadEndpointModels } from "./endpoints";
@@ -350,15 +350,15 @@ export const RIGHT_HAND_TURN = { mode: "chat" } as const;
 
 /**
  * Whether a computer turn is locked to DougBot's tools (`RIGHT_HAND_TURN`): the right hand's, and one of a run an
- * integration app's message started (ADR 0252), where the CLI's own shell and files would read the computer, unasked,
- * for someone outside.
+ * integration app's message or an external call's words started (ADR 0252, doug-0235), where the CLI's own shell and
+ * files would read the computer, unasked, for someone outside.
  */
 export async function locksTurn(
   db: Executor,
   agent: Parameters<typeof isRightHand>[0],
   turn: { orgId: string; runId: string },
 ): Promise<boolean> {
-  return isRightHand(agent) || fromApp(await runAuthorityById(db, turn.orgId, turn.runId));
+  return isRightHand(agent) || fromOutside(await runAuthorityById(db, turn.orgId, turn.runId));
 }
 
 type ThinkingAgent = Pick<Agent, "orgId" | "brainAccountId" | "machineId"> &

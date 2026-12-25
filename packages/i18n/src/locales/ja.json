@@ -26349,7 +26349,10 @@
       "name": "会議のタイトル(任意)",
       "namePlaceholder": "例: プロダクト定例",
       "submit": "会議に参加する",
-      "viaDougBot": "この通話には DougBot 自身のボットが参加します。音声は dougbot.app を経由してここに届き、そこには保存されません。"
+      "viaDougBot": "この通話には DougBot 自身のボットが参加します。音声は dougbot.app を経由してここに届き、そこには保存されません。",
+      "descriptionInteractive": "DougBotは見える形で参加し、通話を文字起こしして、名前を呼ばれると声で答え、画面も共有できます。開始前に通話のチャットへ<code>notes stop</code>付きでお知らせします。",
+      "interactive": "ライブアシスタント（音声と画面）",
+      "interactiveHint": "名前を呼ばれると応答し、ワークスペースのデータを調べて画面を共有します。"
     },
     "capture": {
       "action": "会議を録音",
@@ -26388,7 +26391,10 @@
       "showTranscript": "文字起こしを見る(抜粋: {{n}})",
       "gap": "欠落",
       "participant": "参加者",
-      "reason": "理由: {{reason}}"
+      "reason": "理由: {{reason}}",
+      "silence": "黙らせる",
+      "stopShare": "画面を止める",
+      "sharingScreen": "共有中: {{label}}"
     },
     "status": {
       "requested": "参加の準備をしています…",
@@ -26445,7 +26451,9 @@
       "platformState": "{{name}}: {{state}}",
       "active": "進行中の会議({{n}})",
       "leave": "退出する",
-      "transcript": "文字起こし →"
+      "transcript": "文字起こし →",
+      "interactive": "ライブアシスタントを標準でオン（音声と画面）",
+      "interactiveHint": "名前を呼ばれたときに声で答え、ワークスペースのデータを調べて画面を共有できるようにします。"
     },
     "hub": {
       "title": "会議",
@@ -26626,6 +26634,13 @@
         "speakers": "話者ごとの参加",
         "meetings_other": "{{count}} 件の会議"
       }
+    },
+    "assistant": {
+      "idle": "待機中",
+      "listening": "名前を待機中",
+      "thinking": "データを検索中…",
+      "speaking": "通話で発言中",
+      "sharing": "画面を共有中"
     }
   },
   "presence": {
@@ -27728,7 +27743,9 @@
         "thinking": "考えました",
         "typing": "書きました",
         "recordingVoice": "音声を録音しました",
-        "writing": "書きました"
+        "writing": "書きました",
+        "speakingInMeeting": "会議で発言しました",
+        "sharingMeetingScreen": "会議で画面を共有しました"
       }
     },
     "activity": {
@@ -27881,7 +27898,9 @@
       "updatingThread": "スレッドを更新中",
       "addingAgent": "エージェントをチャンネルに追加中",
       "readingConversation": "会話を読み中",
-      "usingTool": "ツールを使用中"
+      "usingTool": "ツールを使用中",
+      "speakingInMeeting": "会議で発言中",
+      "sharingMeetingScreen": "会議で画面を共有中"
     },
     "tokens": "{{value}}トークン",
     "sayHiAgent": "{{name}}にあいさつしましょう",

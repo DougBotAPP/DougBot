@@ -27008,7 +27008,10 @@
       "name": "Toplantı başlığı (isteğe bağlı)",
       "namePlaceholder": "Örn. ürün eşgüdümü",
       "submit": "Toplantıya katılın",
-      "viaDougBot": "Bu aramaya DougBot’un kendi botu katılıyor. Ses buraya dougbot.app üzerinden gelir ve orada saklanmaz."
+      "viaDougBot": "Bu aramaya DougBot’un kendi botu katılıyor. Ses buraya dougbot.app üzerinden gelir ve orada saklanmaz.",
+      "descriptionInteractive": "DougBot görünür şekilde katılır, görüşmeyi yazıya döker, adıyla seslenildiğinde sesli yanıt verir ve ekranını paylaşabilir. Başlamadan önce görüşme sohbetinde <code>notes stop</code> komutuyla bunu bildirir.",
+      "interactive": "Canlı asistan (ses ve ekran)",
+      "interactiveHint": "Adıyla çağrıldığında yanıt verir, çalışma alanı verilerini arar ve ekranını paylaşır."
     },
     "capture": {
       "action": "Toplantıyı kaydet",
@@ -27047,7 +27050,10 @@
       "showTranscript": "Dökümü görün (bölüm: {{n}})",
       "gap": "Boşluk",
       "participant": "Katılımcı",
-      "reason": "Neden: {{reason}}"
+      "reason": "Neden: {{reason}}",
+      "silence": "Sustur",
+      "stopShare": "Ekranı durdur",
+      "sharingScreen": "Paylaşılıyor: {{label}}"
     },
     "status": {
       "requested": "Katılım hazırlanıyor…",
@@ -27104,7 +27110,9 @@
       "platformState": "{{name}}: {{state}}",
       "active": "Süren toplantılar ({{n}})",
       "leave": "Ayrılın",
-      "transcript": "Döküm →"
+      "transcript": "Döküm →",
+      "interactive": "Varsayılan olarak canlı asistan (ses ve ekran)",
+      "interactiveHint": "Asistanın adıyla çağrıldığında sesli yanıt vermesine, çalışma alanı verilerini aramasına ve ekranını paylaşmasına izin verir."
     },
     "hub": {
       "title": "Toplantılar",
@@ -27289,6 +27297,13 @@
         "meetings_one": "{{count}} toplantı",
         "meetings_other": "{{count}} toplantı"
       }
+    },
+    "assistant": {
+      "idle": "Asistan beklemede",
+      "listening": "Adını dinliyor",
+      "thinking": "Veriler aranıyor…",
+      "speaking": "Görüşmede konuşuyor",
+      "sharing": "Ekran paylaşıyor"
     }
   },
   "presence": {
@@ -28427,7 +28442,9 @@
         "thinking": "Düşündü",
         "typing": "Yazdı",
         "recordingVoice": "Ses kaydetti",
-        "writing": "Yazdı"
+        "writing": "Yazdı",
+        "speakingInMeeting": "Toplantıda konuştu",
+        "sharingMeetingScreen": "Toplantıda ekran paylaştı"
       }
     },
     "activity": {
@@ -28580,7 +28597,9 @@
       "updatingThread": "bir ileti dizisini güncelliyor",
       "addingAgent": "bir kanala ajan ekliyor",
       "readingConversation": "sohbeti okuyor",
-      "usingTool": "bir araç kullanıyor"
+      "usingTool": "bir araç kullanıyor",
+      "speakingInMeeting": "toplantıda konuşuyor",
+      "sharingMeetingScreen": "toplantıda ekran paylaşıyor"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "{{name}} ajanına merhaba deyin",

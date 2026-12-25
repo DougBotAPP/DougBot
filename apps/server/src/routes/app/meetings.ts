@@ -1,8 +1,11 @@
-import { MEETING_SESSION_PLATFORMS } from "@dougbot/adapters";
+import { createGptLiveVoice, MEETING_SESSION_PLATFORMS } from "@dougbot/adapters";
 import {
+  actingFor,
   askMeetingsHistory,
   CAPTURE_MAX_PIECE_BYTES,
   cancelScheduledMeeting,
+  cancelShareTurns,
+  ForbiddenError,
   generateMeetingFollowUp,
   generateMeetingStructuredSummary,
   getMeetingHubRules,
@@ -18,20 +21,33 @@ import {
   MEETING_AUTO_JOIN_MODES,
   MEETING_AUTO_JOIN_OVERRIDES,
   MEETING_INSIGHT_RANGES,
+  MEETING_SCREEN_SOURCES,
   MEETING_SUMMARY_TEMPLATES,
   type MeetingDeps,
   type MeetingHubDeps,
+  meetingRefusalWords,
   meetingSettingsView,
+  NotFoundError,
+  readMeetingSession,
+  recordAudit,
+  requireChannelAccess,
   scheduleMeeting,
   searchMeetingHistory,
   sendMeetingActionItemToProject,
+  sessionRowToView,
   setScheduledEventAutoJoin,
+  silenceMeetingAssistant,
+  speakable,
+  speakInMeeting,
   startCapturedMeeting,
+  startMeetingScreenShare,
   startMeetingSession,
+  stopMeetingScreenShare,
   syncUpcomingMeetings,
   updateMeetingHubRules,
   updateMeetingSettings,
   updateScheduledMeeting,
+  ValidationError,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import {
@@ -44,6 +60,7 @@ import {
   requireSession,
   routineConnectorDeps,
   security,
+  whatsappVoiceOut,
 } from "./context";
 
 /**
@@ -65,7 +82,7 @@ const ParticipantSchema = z.object({
 const SegmentSchema = z.object({
   id: z.uuid(),
   seq: z.number().int(),
-  kind: z.enum(["speech", "gap", "system"]),
+  kind: z.enum(["speech", "assistant", "gap", "system"]),
   speakerName: z.string(),
   speakerConfidence: z.enum(["high", "medium", "low"]),
   text: z.string(),
@@ -73,6 +90,30 @@ const SegmentSchema = z.object({
   endMs: z.number().int(),
   sttProvider: z.string().nullable(),
   createdAt: z.string(),
+});
+
+const AssistantStateEnum = z.enum(["idle", "listening", "thinking", "speaking", "sharing"]);
+const ScreenSourceEnum = z.enum(
+  MEETING_SCREEN_SOURCES as [string, ...string[]] as ["vm_desktop", "vm_browser", "artifact", "dashboard"],
+);
+
+const MediaCapabilitiesSchema = z.object({
+  version: z.literal(2),
+  microphone: z.boolean(),
+  screen: z.boolean(),
+  screenAudio: z.boolean(),
+  maxWidth: z.number().int(),
+  maxHeight: z.number().int(),
+  maxFps: z.number().int(),
+});
+
+const ScreenShareSchema = z.object({
+  shareId: z.string(),
+  source: ScreenSourceEnum,
+  label: z.string(),
+  artifactId: z.string().optional(),
+  dashboardId: z.string().optional(),
+  startedAt: z.string(),
 });
 
 // The structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2).
@@ -133,6 +174,11 @@ const SessionSchema = z.object({
   createdAt: z.string(),
   templateId: z.enum(MEETING_SUMMARY_TEMPLATES),
   summaryJson: StructuredSummarySchema.nullable(),
+  interactive: z.boolean(),
+  assistantState: AssistantStateEnum,
+  followUpUntil: z.string().nullable(),
+  mediaCapabilities: MediaCapabilitiesSchema.nullable(),
+  screenShare: ScreenShareSchema.nullable(),
   recentSegments: z.array(SegmentSchema).optional(),
 });
 
@@ -153,6 +199,9 @@ const SettingsSchema = z.object({
   displayName: z.string(),
   useLogoCamera: z.boolean(),
   relay: z.object({ on: z.boolean(), next: z.boolean() }).nullable(),
+  interactive: z.boolean(),
+  voice: z.string().nullable(),
+  interactiveAvailable: z.boolean(),
   canConfigure: z.boolean(),
 });
 
@@ -185,6 +234,8 @@ const updateSettingsRoute = createRoute({
         displayName: z.string().min(2).max(48).optional(),
         useLogoCamera: z.boolean().optional(),
         relay: z.boolean().optional(),
+        interactive: z.boolean().optional(),
+        voice: z.string().min(1).max(80).nullable().optional(),
       }),
     ),
   },
@@ -222,6 +273,7 @@ const joinRoute = createRoute({
         title: z.string().max(120).optional(),
         channelId: z.uuid().optional(),
         threadId: z.uuid().optional(),
+        interactive: z.boolean().optional(),
       }),
     ),
   },
@@ -299,6 +351,68 @@ const leaveRoute = createRoute({
   security,
   request: { params: SessionParams },
   responses: { 200: json(SessionSchema, "Meeting leave requested"), ...errors },
+});
+
+const speakRoute = createRoute({
+  method: "post",
+  path: "/organizations/{orgId}/meetings/{sessionId}/speak",
+  tags: ["Meetings"],
+  security,
+  request: {
+    params: SessionParams,
+    body: body(z.object({ text: z.string().min(1).max(600) })),
+  },
+  responses: {
+    200: json(z.object({ ok: z.literal(true), utteranceId: z.string() }), "Assistant line queued to speak"),
+    ...errors,
+  },
+});
+
+const silenceRoute = createRoute({
+  method: "post",
+  path: "/organizations/{orgId}/meetings/{sessionId}/silence",
+  tags: ["Meetings"],
+  security,
+  request: { params: SessionParams },
+  responses: { 200: json(SessionSchema, "Assistant silenced in the call"), ...errors },
+});
+
+const shareRoute = createRoute({
+  method: "post",
+  path: "/organizations/{orgId}/meetings/{sessionId}/share",
+  tags: ["Meetings"],
+  security,
+  request: {
+    params: SessionParams,
+    body: body(
+      z.object({
+        source: ScreenSourceEnum,
+        artifactId: z.uuid().optional(),
+        dashboardId: z.uuid().optional(),
+        label: z.string().max(120).optional(),
+        includeAudio: z.boolean().optional(),
+      }),
+    ),
+  },
+  responses: {
+    200: json(
+      z.object({ ok: z.literal(true), shareId: z.string(), label: z.string(), session: SessionSchema }),
+      "Screen sharing started in the call",
+    ),
+    ...errors,
+  },
+});
+
+const stopShareRoute = createRoute({
+  method: "delete",
+  path: "/organizations/{orgId}/meetings/{sessionId}/share",
+  tags: ["Meetings"],
+  security,
+  request: { params: SessionParams },
+  responses: {
+    200: json(z.object({ stopped: z.boolean(), session: SessionSchema }), "Screen sharing stopped in the call"),
+    ...errors,
+  },
 });
 
 // ─── Meetings hub (docs/adr/doug-0127-meetings-hub.md) ───────────────────────
@@ -756,6 +870,9 @@ export function meetingRoutes(deps: AppDeps) {
       keyWrapper: deps.adapters.keyWrapper,
       keyWrappers: [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
       speech: deps.extras?.speech ?? null,
+      gptLiveVoice: deps.config.LIVE_VOICE_OPENAI_KEY ? createGptLiveVoice(deps.config.LIVE_VOICE_OPENAI_KEY) : null,
+      voiceOut: whatsappVoiceOut(deps.config.ELEVENLABS_API_KEY, deps.extras?.wallet?.wallet),
+      stitchWaitMs: 1300,
       artifacts: deps.extras?.artifacts ?? null,
       fixedIpAvailable: Boolean(deps.adapters.zimMedia?.proxy),
       maxDurationMin: deps.config.MEETING_MAX_DURATION_MIN,
@@ -900,6 +1017,7 @@ export function meetingRoutes(deps: AppDeps) {
       channelId: input.channelId ?? null,
       threadId: input.threadId ?? null,
       source: "ui",
+      ...(input.interactive !== undefined ? { interactive: input.interactive } : {}),
     });
     return c.json(result, 200);
   });
@@ -959,6 +1077,86 @@ export function meetingRoutes(deps: AppDeps) {
   router.openapi(leaveRoute, async (c) => {
     const { orgId, sessionId } = c.req.valid("param");
     return c.json(await leaveMeetingSession(meetingDeps(), c.get("user").id, orgId, sessionId), 200);
+  });
+
+  const requireOwnedSession = async (userId: string, orgId: string, sessionId: string) => {
+    const session = await readMeetingSession(meetingDeps(), orgId, sessionId);
+    if (!session) throw new NotFoundError("Meeting session not found");
+    await requireChannelAccess(deps.db, userId, orgId, session.channelId);
+    return session;
+  };
+
+  router.openapi(speakRoute, async (c) => {
+    const { orgId, sessionId } = c.req.valid("param");
+    const { text } = c.req.valid("json");
+    const userId = c.get("user").id;
+    const session = await requireOwnedSession(userId, orgId, sessionId);
+    const cleaned = speakable(text, { code: " ", link: " " }).slice(0, 600);
+    if (!cleaned) throw new ValidationError("Provide plain spoken text.", "meeting.speak_empty");
+    const said = await speakInMeeting(meetingDeps(), session, { text: cleaned, kind: "tool" });
+    if (!said.ok) {
+      const msg =
+        said.reason === "no_voice"
+          ? "This workspace has no voice that may speak here."
+          : meetingRefusalWords(said.reason);
+      throw new ValidationError(msg, `meeting.speak_${said.reason}`);
+    }
+    return c.json({ ok: true as const, utteranceId: said.utteranceId }, 200);
+  });
+
+  router.openapi(silenceRoute, async (c) => {
+    const { orgId, sessionId } = c.req.valid("param");
+    const userId = c.get("user").id;
+    const mDeps = meetingDeps();
+    const session = await requireOwnedSession(userId, orgId, sessionId);
+    await silenceMeetingAssistant(mDeps, session);
+    await recordAudit(deps.db, {
+      orgId,
+      ...actingFor(userId),
+      action: "meeting.silenced",
+      target: { type: "meeting_session", id: sessionId },
+      channelId: session.channelId,
+    });
+    const updated = (await readMeetingSession(mDeps, orgId, sessionId)) ?? session;
+    return c.json(sessionRowToView(updated), 200);
+  });
+
+  router.openapi(shareRoute, async (c) => {
+    const { orgId, sessionId } = c.req.valid("param");
+    const input = c.req.valid("json");
+    const userId = c.get("user").id;
+    const mDeps = meetingDeps();
+    const session = await requireOwnedSession(userId, orgId, sessionId);
+    const shared = await startMeetingScreenShare(mDeps, {
+      session,
+      source: input.source,
+      artifactId: input.artifactId ?? null,
+      dashboardId: input.dashboardId ?? null,
+      label: input.label ?? null,
+      actorUserId: userId,
+      includeAudio: input.includeAudio !== false,
+    });
+    if (!shared.ok) {
+      if (shared.reason === "not_found") throw new NotFoundError(shared.message);
+      if (shared.reason === "not_allowed") throw new ForbiddenError(shared.message);
+      throw new ValidationError(shared.message, `meeting.share_${shared.reason}`);
+    }
+    const updated = (await readMeetingSession(mDeps, orgId, sessionId)) ?? session;
+    return c.json(
+      { ok: true as const, shareId: shared.shareId, label: shared.label, session: sessionRowToView(updated) },
+      200,
+    );
+  });
+
+  router.openapi(stopShareRoute, async (c) => {
+    const { orgId, sessionId } = c.req.valid("param");
+    const userId = c.get("user").id;
+    const mDeps = meetingDeps();
+    const session = await requireOwnedSession(userId, orgId, sessionId);
+    const cancelledPending = await cancelShareTurns(mDeps, session.id);
+    const stopped = await stopMeetingScreenShare(mDeps, session, "ui");
+    const updated = (await readMeetingSession(mDeps, orgId, sessionId)) ?? session;
+    return c.json({ stopped: stopped || cancelledPending, session: sessionRowToView(updated) }, 200);
   });
 
   return router;

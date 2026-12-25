@@ -1296,40 +1296,49 @@ async function boot(
 
   for (const module of modules) await module.onStart?.(ctx);
 
-  // External meeting bot pull loop (docs/adr/doug-0126-meeting-bot.md): runs outside the outbox so 4 h calls never
-  // block SIGUSR2 restart-hold; uses 30 s DB leases and pauses immediately when holding for restart or stopping.
-  // It runs with no bot too: it writes the minutes of what people's browsers recorded (`meetings-capture.ts`).
-  let meetingPollRunning = false;
+  // External meeting bot pull loop (docs/adr/doug-0126-meeting-bot.md, doug-0235): runs outside the outbox so 4 h
+  // calls never block SIGUSR2 restart-hold; uses 30 s DB leases and pauses immediately when holding for restart or
+  // stopping. Interactive sessions re-poll quickly (~150 ms) after returning events so voice replies stay snappy.
+  let meetingPollTimer: ReturnType<typeof setTimeout> | null = null;
   let lastAutoJoinAt = 0;
-  const meetingPoller = setInterval(() => {
-    if (meetingPollRunning || stopping || hold.held()) return;
-    meetingPollRunning = true;
-    void pollDueMeetingSessions(engine.meetings, engine.machineHub.replicaId, {
-      // Under the 10 s after which a bot image from before 2026-12-15 cut a pull with nothing to say.
-      waitSec: 8,
-      isStopping: () => stopping || hold.held(),
-    })
-      // The Meetings hub's auto-join (docs/adr/doug-0127-meetings-hub.md): calls whose rules say "join", at their
-      // lead time, looked for every 30 s rather than on each 2 s pull.
-      .then(async () => {
-        if (stopping || hold.held() || Date.now() - lastAutoJoinAt < 30_000) return 0;
-        lastAutoJoinAt = Date.now();
-        await saveMissingTranscripts(engine.meetings).catch((error: unknown) =>
-          log.warn("saving missing transcripts failed", { error: String(error) }),
-        );
-        if (!adapters.meeting) return 0;
-        return autoJoinDueMeetings(engine.meetingsHub);
+  const scheduleMeetingPoll = (delayMs: number) => {
+    if (stopping) return;
+    meetingPollTimer = setTimeout(() => {
+      meetingPollTimer = null;
+      if (stopping) return;
+      if (hold.held()) {
+        scheduleMeetingPoll(1_000);
+        return;
+      }
+      void pollDueMeetingSessions(engine.meetings, engine.machineHub.replicaId, {
+        // Under the 10 s after which a bot image from before 2026-12-15 cut a pull with nothing to say.
+        waitSec: 8,
+        isStopping: () => stopping || hold.held(),
       })
-      .catch((error: unknown) => log.warn("meeting pull loop failed", { error: String(error) }))
-      .finally(() => {
-        meetingPollRunning = false;
-      });
-  }, 2_000);
+        // The Meetings hub's auto-join (docs/adr/doug-0127-meetings-hub.md): calls whose rules say "join", at their
+        // lead time, looked for every 30 s rather than on each pull.
+        .then(async (handled) => {
+          if (!stopping && !hold.held() && Date.now() - lastAutoJoinAt >= 30_000) {
+            lastAutoJoinAt = Date.now();
+            await saveMissingTranscripts(engine.meetings).catch((error: unknown) =>
+              log.warn("saving missing transcripts failed", { error: String(error) }),
+            );
+            if (adapters.meeting) await autoJoinDueMeetings(engine.meetingsHub);
+          }
+          scheduleMeetingPoll(handled > 0 ? 150 : 2_000);
+        })
+        .catch((error: unknown) => {
+          log.warn("meeting pull loop failed", { error: String(error) });
+          scheduleMeetingPoll(2_000);
+        });
+    }, delayMs);
+  };
+  scheduleMeetingPoll(2_000);
 
   const shutdown = async (signal: string) => {
     if (stopping) return;
     stopping = true;
-    clearInterval(meetingPoller);
+    if (meetingPollTimer) clearTimeout(meetingPollTimer);
     if (sweepTimer) clearInterval(sweepTimer);
     await publicTunnel?.stop().catch(() => log.warn("could not stop the public address connector"));
     log.info("shutting down", { signal });

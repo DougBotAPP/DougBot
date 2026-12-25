@@ -9,7 +9,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { platformName } from "./hub-format";
 import { MeetingCaptureDialog } from "./MeetingCaptureDialog";
-import { meetingFailureText, meetingStatusText } from "./words";
+import { meetingAssistantStateText, meetingFailureText, meetingStatusText } from "./words";
 
 /**
  * Live meeting card inside a conversation (`meta.meeting`, docs/adr/doug-0126-meeting-bot.md).
@@ -52,6 +52,24 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
     },
   });
 
+  const silence = useMutation({
+    mutationFn: () => api.meetings!.silence!(org.id, card.meeting.sessionId),
+    onSuccess: (updated) => {
+      qc.setQueryData(queryKey, (prev: typeof updated | undefined) =>
+        prev?.recentSegments ? { ...updated, recentSegments: prev.recentSegments } : updated,
+      );
+    },
+  });
+
+  const stopShare = useMutation({
+    mutationFn: () => api.meetings!.stopShare!(org.id, card.meeting.sessionId),
+    onSuccess: ({ session: updated }) => {
+      qc.setQueryData(queryKey, (prev: typeof updated | undefined) =>
+        prev?.recentSegments ? { ...updated, recentSegments: prev.recentSegments } : updated,
+      );
+    },
+  });
+
   const status = session?.status ?? "joining";
   const active = !TERMINAL.has(status);
   const recorded = card.meeting.platform === "computer";
@@ -75,9 +93,21 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
           </small>
         </div>
         {active && (
-          <Button size="sm" variant="danger" loading={leave.isPending} onClick={() => leave.mutate()}>
-            {t(recorded ? "meetings.capture.stop" : "meetings.card.leave")}
-          </Button>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {!recorded && session?.interactive && api.meetings?.silence && (
+              <Button size="sm" variant="ghost" loading={silence.isPending} onClick={() => silence.mutate()}>
+                {t("meetings.card.silence")}
+              </Button>
+            )}
+            {!recorded && session?.screenShare && api.meetings?.stopShare && (
+              <Button size="sm" variant="ghost" loading={stopShare.isPending} onClick={() => stopShare.mutate()}>
+                {t("meetings.card.stopShare")}
+              </Button>
+            )}
+            <Button size="sm" variant="danger" loading={leave.isPending} onClick={() => leave.mutate()}>
+              {t(recorded ? "meetings.capture.stop" : "meetings.card.leave")}
+            </Button>
+          </div>
         )}
       </div>
 
@@ -86,6 +116,16 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
           <Chip tone={session?.transparencyPostedAt ? "done" : "neutral"}>
             {session?.transparencyPostedAt ? t("meetings.card.noticeConfirmed") : t("meetings.card.noticeWaiting")}
           </Chip>
+        )}
+        {!recorded && session?.interactive && (
+          <Chip
+            tone={session.assistantState === "speaking" || session.assistantState === "sharing" ? "done" : "neutral"}
+          >
+            {meetingAssistantStateText(t, session.assistantState ?? "listening")}
+          </Chip>
+        )}
+        {!recorded && session?.screenShare && (
+          <Chip tone="done">{t("meetings.card.sharingScreen", { label: session.screenShare.label })}</Chip>
         )}
         {!recorded && participants.length > 0 && (
           <Chip tone="neutral">{t("meetings.card.participants", { n: participants.length })}</Chip>
@@ -135,7 +175,11 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
                 <li key={seg.id}>
                   <b>
                     [{fmtTime(seg.startMs)}]{" "}
-                    {seg.kind === "gap" ? t("meetings.card.gap") : seg.speakerName || t("meetings.card.participant")}
+                    {seg.kind === "gap"
+                      ? t("meetings.card.gap")
+                      : seg.kind === "assistant"
+                        ? seg.speakerName || card.meeting.displayName
+                        : seg.speakerName || t("meetings.card.participant")}
                   </b>{" "}
                   {seg.text}
                 </li>

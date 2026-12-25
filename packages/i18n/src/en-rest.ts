@@ -25833,9 +25833,13 @@ export const enRest = {
       title: "Join an outside meeting",
       description:
         "DougBot Notes joins in plain sight and only listens. It says so in the call's chat, with <code>notes stop</code>, before transcribing, and puts the minutes and the full transcript in the Drive at the end.",
+      descriptionInteractive:
+        "DougBot joins in plain sight, transcribes the call, answers aloud when called by name and can share its screen. It says so in the call's chat, with <code>notes stop</code>, before starting.",
       url: "Meeting link (Google Meet or Microsoft Teams)",
       name: "Meeting title (optional)",
       namePlaceholder: "E.g. Product sync",
+      interactive: "Live assistant (voice & screen)",
+      interactiveHint: "Answers when called by name, looks up workspace data and shares its screen.",
       submit: "Join meeting",
       /** Under the link, where DougBot's own bot answers for this server's. */
       viaDougBot:
@@ -25868,6 +25872,9 @@ export const enRest = {
     } as unknown as LooseWords,
     card: {
       leave: "Leave meeting",
+      silence: "Silence",
+      stopShare: "Stop screen",
+      sharingScreen: "Sharing: {{label}}",
       admitHint: "Meet may show only Deny for a bot. Whoever is in the call opens the ⋮ menu beside it and lets it in.",
       noticeConfirmed: "Notice confirmed in the chat",
       noticeWaiting: "Waiting for the notice in the chat",
@@ -25894,6 +25901,13 @@ export const enRest = {
       ended: "Meeting ended",
       interrupted: "Ended partway",
       failed: "Couldn't go on",
+    },
+    assistant: {
+      idle: "Assistant idle",
+      listening: "Listening for its name",
+      thinking: "Looking up data…",
+      speaking: "Speaking in the call",
+      sharing: "Sharing screen",
     },
     failure: {
       captcha: "The platform showed a CAPTCHA, and the bot never gets around one.",
@@ -25922,6 +25936,9 @@ export const enRest = {
       displayNameHint: "No parentheses, so it works with Teams.",
       logo: "DougBot's official logo on camera (1 FPS)",
       logoHint: "Shows DougBot's official icon on the call's tile, even when it joins as a guest.",
+      interactive: "Live assistant by default (voice & screen)",
+      interactiveHint:
+        "Lets the assistant answer aloud when called by name, look up workspace data and share its screen.",
       relay: "DougBot's bot on Google Meet",
       relayHint:
         "It joins with its own Google account when your own bot has none. The audio passes through dougbot.app and isn't kept there.",
@@ -27301,6 +27318,8 @@ export const enRest = {
         sendingWhatsApp: "Sent a WhatsApp message",
         joiningMeeting: "Joined a meeting",
         followingMeeting: "Followed the meeting",
+        speakingInMeeting: "Spoke in the meeting",
+        sharingMeetingScreen: "Shared a screen in the meeting",
         leavingMeeting: "Left the meeting",
         checkingMeetings: "Looked at upcoming meetings",
         schedulingMeeting: "Scheduled a meeting",
@@ -27459,6 +27478,8 @@ export const enRest = {
       sendingWhatsApp: "sending a WhatsApp message",
       joiningMeeting: "joining a meeting",
       followingMeeting: "following the meeting",
+      speakingInMeeting: "speaking in the meeting",
+      sharingMeetingScreen: "sharing a screen in the meeting",
       leavingMeeting: "leaving the meeting",
       checkingMeetings: "checking upcoming meetings",
       schedulingMeeting: "scheduling a meeting",

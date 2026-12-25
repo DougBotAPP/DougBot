@@ -27847,7 +27847,10 @@
       "name": "Titolo della riunione (facoltativo)",
       "namePlaceholder": "Es.: sync di prodotto",
       "submit": "Entra nella riunione",
-      "viaDougBot": "In questa chiamata entra il bot di DougBot. L’audio passa da dougbot.app prima di arrivare qui e non viene conservato lì."
+      "viaDougBot": "In questa chiamata entra il bot di DougBot. L’audio passa da dougbot.app prima di arrivare qui e non viene conservato lì.",
+      "descriptionInteractive": "DougBot entra in modo visibile, trascrive la chiamata, risponde a voce quando viene chiamato per nome e può condividere lo schermo. Lo annuncia nella chat della chiamata, con <code>notes stop</code>, prima di iniziare.",
+      "interactive": "Assistente dal vivo (voce e schermo)",
+      "interactiveHint": "Risponde quando viene chiamato per nome, cerca dati nello spazio di lavoro e condivide lo schermo."
     },
     "capture": {
       "action": "Registra riunione",
@@ -27886,7 +27889,10 @@
       "showTranscript": "Vedi la trascrizione (estratti: {{n}})",
       "gap": "Lacuna",
       "participant": "Partecipante",
-      "reason": "Motivo: {{reason}}"
+      "reason": "Motivo: {{reason}}",
+      "silence": "Silenzia",
+      "stopShare": "Ferma schermo",
+      "sharingScreen": "Condivisione: {{label}}"
     },
     "status": {
       "requested": "Preparazione dell’ingresso…",
@@ -27943,7 +27949,9 @@
       "platformState": "{{name}}: {{state}}",
       "active": "Riunioni attive ({{n}})",
       "leave": "Esci",
-      "transcript": "Trascrizione →"
+      "transcript": "Trascrizione →",
+      "interactive": "Assistente dal vivo per impostazione predefinita (voce e schermo)",
+      "interactiveHint": "Permette all’assistente di rispondere a voce quando chiamato per nome, cercare dati nello spazio di lavoro e condividere lo schermo."
     },
     "hub": {
       "title": "Riunioni",
@@ -28132,6 +28140,13 @@
         "meetings_many": "{{count}} riunioni",
         "meetings_other": "{{count}} riunioni"
       }
+    },
+    "assistant": {
+      "idle": "Assistente in attesa",
+      "listening": "In ascolto del suo nome",
+      "thinking": "Ricerca dati…",
+      "speaking": "Parla nella chiamata",
+      "sharing": "Condivide lo schermo"
     }
   },
   "presence": {
@@ -29316,7 +29331,9 @@
         "thinking": "Ha pensato",
         "typing": "Ha scritto",
         "recordingVoice": "Ha registrato un audio",
-        "writing": "Ha scritto"
+        "writing": "Ha scritto",
+        "speakingInMeeting": "Ha parlato nella riunione",
+        "sharingMeetingScreen": "Ha condiviso lo schermo nella riunione"
       }
     },
     "activity": {
@@ -29469,7 +29486,9 @@
       "updatingThread": "aggiornando un thread",
       "addingAgent": "aggiungendo un agente a un canale",
       "readingConversation": "leggendo la conversazione",
-      "usingTool": "usando uno strumento"
+      "usingTool": "usando uno strumento",
+      "speakingInMeeting": "parlando nella riunione",
+      "sharingMeetingScreen": "condividendo lo schermo nella riunione"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Saluta {{name}}",

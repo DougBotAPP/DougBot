@@ -43,6 +43,7 @@ describe.skipIf(!Bun.which("google-chrome") || !Bun.which("Xvfb"))("Google Meet 
       proxyPass: "p",
       displayNum: 200 + slot,
       debugPort: 20000 + slot,
+      interactive: true,
       fixturePages(url) {
         if (url.split("?")[0] === input.meetingUrl) return meetPage(page(++visits));
         if (url === "https://accounts.google.com/") return "<!doctype html><body>Sign in</body>";
@@ -101,6 +102,56 @@ describe.skipIf(!Bun.which("google-chrome") || !Bun.which("Xvfb"))("Google Meet 
     expect(await browser.eval(`document.querySelector("#g-recaptcha-response").value`)).toBe("");
     expect(await browser.eval(`document.querySelector("aside textarea").value`)).toBe("");
   }
+
+  for (const presentation of ["direct", "menu"] as const)
+    test(`in-call mic, repost and presentation via ${presentation}`, async () => {
+      await admitted({ presentation });
+      await postedOnce();
+      expect(await driver.setMicrophone(browser, true)).toBe(true);
+      expect(
+        await driver.postAndConfirmNotice(browser, input.transparencyNotice, input.sessionCode, { keepMicOpen: true }),
+      ).toEqual({ ok: true });
+      expect((await driver.observeMedia(browser)).micEnabled).toBe(true);
+      await browser.eval('__dougMedia.startSpeech("active",24000)');
+      expect(await post()).toEqual({ ok: true });
+      expect((await driver.observeMedia(browser)).micEnabled).toBe(true);
+      await browser.eval('__dougMedia.stopSpeech("active");meet.organizerMute()');
+      expect((await driver.observeMedia(browser)).micEnabled).toBe(false);
+      expect(await browser.eval('__dougMedia.armScreen("deck")')).toBe(true);
+      expect(await driver.startPresentation(browser, "deck")).toBe(true);
+      expect((await driver.observeMedia(browser)).presenting).toBe(true);
+      if (presentation === "menu") await browser.eval("meet.takeover()");
+      else await browser.eval('__dougMedia.stopScreen("deck")');
+      expect((await driver.observeMedia(browser)).presenting).toBe(false);
+      await driver.stopPresentation(browser, "deck");
+      expect(await browser.eval(`!!document.querySelector("[aria-label='Present now']")`)).toBe(true);
+      expect(await state()).toMatchObject({ wrongClicks: [] });
+    });
+
+  test("media calls stay in their original document and sign-in pages never receive the bus", async () => {
+    await admitted();
+    const before = (await driver.observeMedia(browser)).documentId;
+    const pending = browser
+      .callOnPage("async function(){await new Promise(r=>setTimeout(r,1500));return true;}", [])
+      .catch(() => false);
+    await browser.reload();
+    expect(await pending).toBe(false);
+    const until = Date.now() + 2000;
+    let after = before;
+    while (Date.now() < until && after === before) {
+      await Bun.sleep(40);
+      after = await driver.observeMedia(browser).then(
+        (s) => s.documentId,
+        () => before,
+      );
+    }
+    expect(after).toBeTruthy();
+    expect(after).not.toBe(before);
+    expect(await browser.eval("window.__dougMedia.getState().presenting")).toBe(false);
+    await join({ onLoad: "signin" });
+    expect(await browser.eval("location.hostname")).toBe("accounts.google.com");
+    expect(await browser.eval("typeof window.__dougMedia")).toBe("undefined");
+  });
 
   test("waits for a slow guest form and mutes the mic before asking", async () => {
     expect(MEET_TIMINGS.prejoinMs).toBeGreaterThan(8000);

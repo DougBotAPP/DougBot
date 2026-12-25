@@ -15,7 +15,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { audienceSql } from "./audience";
-import { messageRoot, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
+import { fromMeeting, messageRoot, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
 import { effectiveBusyMessageModeInTx } from "./busy-mode";
 import { caches, cachesEnabled } from "./cache";
 import { agentLineRank, frontOfLine } from "./computer-queue";
@@ -722,13 +722,19 @@ export async function mayJoin(
     if ((msgLane || runLane) && msgLane !== runLane) return false;
   }
   if (!agentsDm && author.type === "person") {
+    // A person's words never join what an external call's words started: they start a run of their own, as them.
+    if (fromMeeting(await runAuthorityById(tx, message.orgId, runId))) return false;
     // Background work acts on its asker's access: another person's own words never join it (`steerWork`).
     if (author.workId) return author.asker !== null && author.asker === author.userId;
     return author.userId ? sharesWorkings(tx, message.orgId, runId, author.userId) : true;
   }
   const root = await messageRoot(tx, message.orgId, message.id);
-  if (root.kind === "agent" && !agentsDm) return true;
+  // An external call's words always start a run of their own (docs/adr/doug-0235-meeting-live-assistant.md): in a
+  // person's run they would act as that person.
+  if (root.kind === "meeting") return false;
   const behind = await runAuthorityById(tx, message.orgId, runId);
+  if (fromMeeting(behind)) return false;
+  if (root.kind === "agent" && !agentsDm) return true;
   if (root.kind === "person") return behind.personId === root.personId;
   if (root.kind === "agent") return behind.personId === null;
   // An integration app's message joins only a run that answers that same app (ADR 0251).

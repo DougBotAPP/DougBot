@@ -26450,7 +26450,10 @@
       "name": "Judul rapat (opsional)",
       "namePlaceholder": "Mis. sinkronisasi produk",
       "submit": "Gabung rapat",
-      "viaDougBot": "Bot milik DougBot sendiri yang masuk ke panggilan ini. Audionya melewati dougbot.app sebelum sampai ke sini dan tidak disimpan di sana."
+      "viaDougBot": "Bot milik DougBot sendiri yang masuk ke panggilan ini. Audionya melewati dougbot.app sebelum sampai ke sini dan tidak disimpan di sana.",
+      "descriptionInteractive": "DougBot bergabung secara terlihat, mentranskripsi panggilan, menjawab dengan suara saat dipanggil namanya, dan bisa membagikan layarnya. Itu diumumkan di chat panggilan, dengan <code>notes stop</code>, sebelum mulai.",
+      "interactive": "Asisten langsung (suara & layar)",
+      "interactiveHint": "Menjawab saat dipanggil namanya, mencari data ruang kerja, dan membagikan layarnya."
     },
     "capture": {
       "action": "Rekam rapat",
@@ -26489,7 +26492,10 @@
       "showTranscript": "Lihat transkrip (cuplikan: {{n}})",
       "gap": "Celah",
       "participant": "Peserta",
-      "reason": "Alasan: {{reason}}"
+      "reason": "Alasan: {{reason}}",
+      "silence": "Bisukan",
+      "stopShare": "Hentikan layar",
+      "sharingScreen": "Berbagi: {{label}}"
     },
     "status": {
       "requested": "Bersiap bergabung…",
@@ -26546,7 +26552,9 @@
       "platformState": "{{name}}: {{state}}",
       "active": "Rapat berjalan ({{n}})",
       "leave": "Keluar",
-      "transcript": "Transkrip →"
+      "transcript": "Transkrip →",
+      "interactive": "Asisten langsung secara bawaan (suara & layar)",
+      "interactiveHint": "Memungkinkan asisten menjawab dengan suara saat dipanggil namanya, mencari data ruang kerja, dan membagikan layarnya."
     },
     "hub": {
       "title": "Rapat",
@@ -26727,6 +26735,13 @@
         "speakers": "Partisipasi per pembicara",
         "meetings_other": "{{count}} rapat"
       }
+    },
+    "assistant": {
+      "idle": "Asisten siaga",
+      "listening": "Mendengarkan namanya",
+      "thinking": "Mencari data…",
+      "speaking": "Berbicara di panggilan",
+      "sharing": "Berbagi layar"
     }
   },
   "presence": {
@@ -27829,7 +27844,9 @@
         "thinking": "Berpikir",
         "typing": "Menulis",
         "recordingVoice": "Merekam audio",
-        "writing": "Menulis"
+        "writing": "Menulis",
+        "speakingInMeeting": "Berbicara di rapat",
+        "sharingMeetingScreen": "Membagikan layar di rapat"
       }
     },
     "activity": {
@@ -27982,7 +27999,9 @@
       "updatingThread": "memperbarui utas",
       "addingAgent": "menambahkan agen ke kanal",
       "readingConversation": "membaca percakapan",
-      "usingTool": "memakai alat"
+      "usingTool": "memakai alat",
+      "speakingInMeeting": "berbicara di rapat",
+      "sharingMeetingScreen": "membagikan layar di rapat"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Sapa {{name}}",

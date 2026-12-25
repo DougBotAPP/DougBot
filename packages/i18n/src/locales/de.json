@@ -27075,7 +27075,10 @@
       "name": "Titel des Meetings (optional)",
       "namePlaceholder": "Z. B. Produkt-Sync",
       "submit": "Meeting beitreten",
-      "viaDougBot": "An diesem Anruf nimmt der eigene Bot von DougBot teil. Der Ton läuft über dougbot.app hierher und wird dort nicht gespeichert."
+      "viaDougBot": "An diesem Anruf nimmt der eigene Bot von DougBot teil. Der Ton läuft über dougbot.app hierher und wird dort nicht gespeichert.",
+      "descriptionInteractive": "DougBot tritt sichtbar bei, transkribiert den Anruf, antwortet laut, wenn es beim Namen gerufen wird, und kann seinen Bildschirm teilen. Es kündigt das vor dem Start mit <code>notes stop</code> im Chat an.",
+      "interactive": "Live-Assistent (Sprache & Bildschirm)",
+      "interactiveHint": "Antwortet beim Namen, sucht Daten im Workspace heraus und teilt seinen Bildschirm."
     },
     "capture": {
       "action": "Meeting aufnehmen",
@@ -27114,7 +27117,10 @@
       "showTranscript": "Transkript ansehen (Ausschnitte: {{n}})",
       "gap": "Lücke",
       "participant": "Teilnehmende Person",
-      "reason": "Grund: {{reason}}"
+      "reason": "Grund: {{reason}}",
+      "silence": "Stummschalten",
+      "stopShare": "Bildschirm stoppen",
+      "sharingScreen": "Teilt: {{label}}"
     },
     "status": {
       "requested": "Beitritt wird vorbereitet…",
@@ -27171,7 +27177,9 @@
       "platformState": "{{name}}: {{state}}",
       "active": "Laufende Meetings ({{n}})",
       "leave": "Verlassen",
-      "transcript": "Transkript →"
+      "transcript": "Transkript →",
+      "interactive": "Live-Assistent standardmäßig (Sprache & Bildschirm)",
+      "interactiveHint": "Lässt den Assistenten beim Namen laut antworten, Daten im Workspace suchen und seinen Bildschirm teilen."
     },
     "hub": {
       "title": "Besprechungen",
@@ -27356,6 +27364,13 @@
         "meetings_one": "{{count}} Meeting",
         "meetings_other": "{{count}} Meetings"
       }
+    },
+    "assistant": {
+      "idle": "Assistent im Leerlauf",
+      "listening": "Hört auf seinen Namen",
+      "thinking": "Sucht Daten…",
+      "speaking": "Spricht im Anruf",
+      "sharing": "Teilt Bildschirm"
     }
   },
   "presence": {
@@ -28496,7 +28511,9 @@
         "thinking": "Nachgedacht",
         "typing": "Geschrieben",
         "recordingVoice": "Audio aufgenommen",
-        "writing": "Geschrieben"
+        "writing": "Geschrieben",
+        "speakingInMeeting": "Im Meeting gesprochen",
+        "sharingMeetingScreen": "Bildschirm im Meeting geteilt"
       }
     },
     "activity": {
@@ -28649,7 +28666,9 @@
       "updatingThread": "Aktualisieren eines Threads",
       "addingAgent": "Hinzufügen eines Agenten zu einem Kanal",
       "readingConversation": "Lesen der Unterhaltung",
-      "usingTool": "Nutzen eines Tools"
+      "usingTool": "Nutzen eines Tools",
+      "speakingInMeeting": "spricht im Meeting",
+      "sharingMeetingScreen": "teilt Bildschirm im Meeting"
     },
     "tokens": "{{value}} Token",
     "sayHiAgent": "Sag {{name}} Hallo",

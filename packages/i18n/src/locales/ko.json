@@ -26342,7 +26342,10 @@
       "name": "회의 제목(선택)",
       "namePlaceholder": "예: 제품 싱크",
       "submit": "회의 참여",
-      "viaDougBot": "이 통화에는 DougBot의 자체 봇이 들어가요. 오디오는 dougbot.app을 거쳐 여기로 오고 그곳에 저장되지 않아요."
+      "viaDougBot": "이 통화에는 DougBot의 자체 봇이 들어가요. 오디오는 dougbot.app을 거쳐 여기로 오고 그곳에 저장되지 않아요.",
+      "descriptionInteractive": "DougBot이 보이는 상태로 참여해 통화를 받아 적고, 이름을 부르면 음성으로 답하며 화면도 공유할 수 있어요. 시작하기 전에 통화 채팅에 <code>notes stop</code>과 함께 안내해요.",
+      "interactive": "실시간 어시스턴트 (음성 및 화면)",
+      "interactiveHint": "이름을 부르면 답하고, 워크스페이스 데이터를 찾아 화면을 공유해요."
     },
     "capture": {
       "action": "회의 녹음",
@@ -26381,7 +26384,10 @@
       "showTranscript": "녹취록 보기(발췌: {{n}})",
       "gap": "빈 구간",
       "participant": "참여자",
-      "reason": "이유: {{reason}}"
+      "reason": "이유: {{reason}}",
+      "silence": "음소거",
+      "stopShare": "화면 중지",
+      "sharingScreen": "공유 중: {{label}}"
     },
     "status": {
       "requested": "참여를 준비하는 중…",
@@ -26438,7 +26444,9 @@
       "platformState": "{{name}}: {{state}}",
       "active": "진행 중인 회의({{n}})",
       "leave": "나가기",
-      "transcript": "녹취록 →"
+      "transcript": "녹취록 →",
+      "interactive": "실시간 어시스턴트 기본 사용 (음성 및 화면)",
+      "interactiveHint": "이름을 부르면 어시스턴트가 음성으로 답하고 워크스페이스 데이터를 조회하며 화면을 공유할 수 있게 해요."
     },
     "hub": {
       "title": "회의",
@@ -26619,6 +26627,13 @@
         "speakers": "발언자별 참여",
         "meetings_other": "회의 {{count}}개"
       }
+    },
+    "assistant": {
+      "idle": "대기 중",
+      "listening": "호출 대기 중",
+      "thinking": "데이터 조회 중…",
+      "speaking": "통화에서 말하는 중",
+      "sharing": "화면 공유 중"
     }
   },
   "presence": {
@@ -27721,7 +27736,9 @@
         "thinking": "생각했어요",
         "typing": "작성했어요",
         "recordingVoice": "오디오를 녹음했어요",
-        "writing": "작성했어요"
+        "writing": "작성했어요",
+        "speakingInMeeting": "회의에서 말했어요",
+        "sharingMeetingScreen": "회의에서 화면을 공유했어요"
       }
     },
     "activity": {
@@ -27874,7 +27891,9 @@
       "updatingThread": "스레드를 업데이트하는 중",
       "addingAgent": "에이전트를 채널에 추가하는 중",
       "readingConversation": "대화를 읽는 중",
-      "usingTool": "도구를 사용하는 중"
+      "usingTool": "도구를 사용하는 중",
+      "speakingInMeeting": "회의에서 말하는 중",
+      "sharingMeetingScreen": "회의에서 화면 공유 중"
     },
     "tokens": "토큰 {{value}}개",
     "sayHiAgent": "{{name}}에게 인사하기",

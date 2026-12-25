@@ -199,7 +199,29 @@ function buildTeamsFixtureHtml(scenario: TeamsScenario): string {
       }, "Leave");
       hangupBtn.addEventListener("click", () => { window.__metrics.leaveClicks++; });
 
-      toolbar.append(peopleBtn, reactBtn, hangupBtn);
+      const mic = el("button",{id:"microphone-button","data-tid":"toggle-mute","aria-label":"Unmute"});
+      mic.onclick=()=>{
+        window.__metrics.micChecked=!window.__metrics.micChecked;
+        mic.ariaLabel=window.__metrics.micChecked?"Mute":"Unmute";
+      };
+      const share = el("button",{"data-tid":"share-button","aria-label":"Share"});
+      let display;
+      share.onclick=()=>{
+        if (display) {
+          display.getTracks().forEach(t=>t.stop());
+          display=null;
+          share.ariaLabel="Share";
+          return;
+        }
+        const screen=el("button",{"data-tid":"share-screen"},"Screen");
+        screen.onclick=async()=>{
+          screen.remove();
+          display=await navigator.mediaDevices.getDisplayMedia();
+          share.ariaLabel="Stop sharing";
+        };
+        toolbar.append(screen);
+      };
+      toolbar.append(peopleBtn, reactBtn, hangupBtn,mic,share);
 
       const stage = el("div", { "data-tid": "call-stage" });
       const p1 = el("div", {
@@ -388,6 +410,7 @@ describe("microsoftTeamsDriver (real Chrome scripted Teams fixtures)", () => {
       proxyPass: "p",
       displayNum,
       debugPort,
+      interactive: true,
       fixturePages: (url) => {
         try {
           const u = new URL(url);
@@ -413,6 +436,33 @@ describe("microsoftTeamsDriver (real Chrome scripted Teams fixtures)", () => {
     scenarios.set(id, scenario);
     return `https://teams.live.com/light-meetings/launch?case=${encodeURIComponent(id)}`;
   };
+
+  test("controls the in-call Teams microphone and Screen tray", async () => {
+    if (!browser) return;
+    const driver = createMicrosoftTeamsDriver(fastTimings);
+    const res = await driver.joinAndWaitLobby(
+      browser,
+      {
+        meetingUrl: urlFor("media", { lobbyOutcome: "admit" }),
+        displayName: "DougBot",
+        transparencyNotice: "Notes",
+        sessionCode: "media",
+        lobbyTimeoutSec: 5,
+        useLogoCamera: true,
+      },
+      () => {},
+      () => false,
+    );
+    expect(res.ok).toBe(true);
+    expect(await driver.setMicrophone(browser, true)).toBe(true);
+    expect((await driver.observeMedia(browser)).micEnabled).toBe(true);
+    expect(await driver.setMicrophone(browser, false)).toBe(true);
+    expect(await browser.eval('__dougMedia.armScreen("teams")')).toBe(true);
+    expect(await driver.startPresentation(browser, "teams")).toBe(true);
+    expect((await driver.observeMedia(browser)).presenting).toBe(true);
+    await driver.stopPresentation(browser, "teams");
+    expect((await driver.observeMedia(browser)).presenting).toBe(false);
+  }, 10000);
 
   test("lobby with a Leave button is never the call, waits for late admission, then gates cleanly", async () => {
     if (!available || !browser) return;

@@ -27838,7 +27838,10 @@
       "name": "Titre de la réunion (facultatif)",
       "namePlaceholder": "Ex. : point produit",
       "submit": "Rejoindre la réunion",
-      "viaDougBot": "C’est le bot de DougBot lui-même qui rejoint cet appel. L’audio passe par dougbot.app avant d’arriver ici et n’y est pas conservé."
+      "viaDougBot": "C’est le bot de DougBot lui-même qui rejoint cet appel. L’audio passe par dougbot.app avant d’arriver ici et n’y est pas conservé.",
+      "descriptionInteractive": "DougBot rejoint la réunion de façon visible, transcrit l’appel, répond à voix haute lorsqu’on l’appelle par son nom et peut partager son écran. Il le signale dans le chat de l’appel, avec <code>notes stop</code>, avant de commencer.",
+      "interactive": "Assistant en direct (voix et écran)",
+      "interactiveHint": "Répond lorsqu’on l’appelle par son nom, recherche des données dans l’espace de travail et partage son écran."
     },
     "capture": {
       "action": "Enregistrer la réunion",
@@ -27877,7 +27880,10 @@
       "showTranscript": "Voir la transcription (extraits : {{n}})",
       "gap": "Lacune",
       "participant": "Intervenant",
-      "reason": "Motif : {{reason}}"
+      "reason": "Motif : {{reason}}",
+      "silence": "Couper la voix",
+      "stopShare": "Arrêter l’écran",
+      "sharingScreen": "Partage : {{label}}"
     },
     "status": {
       "requested": "Préparation de l’entrée…",
@@ -27934,7 +27940,9 @@
       "platformState": "{{name}} : {{state}}",
       "active": "Réunions en cours ({{n}})",
       "leave": "Quitter",
-      "transcript": "Transcription →"
+      "transcript": "Transcription →",
+      "interactive": "Assistant en direct par défaut (voix et écran)",
+      "interactiveHint": "Permet à l’assistant de répondre à voix haute lorsqu’on l’appelle, de chercher des données dans l’espace de travail et de partager son écran."
     },
     "hub": {
       "title": "Réunions",
@@ -28123,6 +28131,13 @@
         "meetings_many": "{{count}} réunions",
         "meetings_other": "{{count}} réunions"
       }
+    },
+    "assistant": {
+      "idle": "Assistant en attente",
+      "listening": "À l’écoute de son nom",
+      "thinking": "Recherche de données…",
+      "speaking": "Parle dans l’appel",
+      "sharing": "Partage son écran"
     }
   },
   "presence": {
@@ -29309,7 +29324,9 @@
         "thinking": "A réfléchi",
         "typing": "A écrit",
         "recordingVoice": "A enregistré un audio",
-        "writing": "A écrit"
+        "writing": "A écrit",
+        "speakingInMeeting": "A parlé dans la réunion",
+        "sharingMeetingScreen": "A partagé son écran dans la réunion"
       }
     },
     "activity": {
@@ -29462,7 +29479,9 @@
       "updatingThread": "mise à jour d'un fil",
       "addingAgent": "ajout d'un agent à un canal",
       "readingConversation": "lecture de la conversation",
-      "usingTool": "utilisation d'un outil"
+      "usingTool": "utilisation d'un outil",
+      "speakingInMeeting": "prise de parole dans la réunion",
+      "sharingMeetingScreen": "partage d’écran dans la réunion"
     },
     "tokens": "{{value}} jetons",
     "sayHiAgent": "Dites bonjour à {{name}}",

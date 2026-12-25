@@ -1,5 +1,6 @@
 import { type BrowserHandle, isAllowedNavigationUrl } from "../chrome";
 import { isStopCommand } from "../gate";
+import { mediaControls } from "./media";
 import type { DriverFailureCode, MeetingPlatformDriver } from "./types";
 
 /**
@@ -533,6 +534,7 @@ export function createMicrosoftTeamsDriver(partialTimings: Partial<TeamsTimings>
 
   return {
     platform: "microsoft_teams",
+    ...mediaControls(true),
 
     async joinAndWaitLobby(browser, input, onState, isCancelled) {
       onState("joining");

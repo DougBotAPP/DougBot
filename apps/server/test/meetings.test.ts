@@ -3,7 +3,13 @@ import { randomUUID } from "node:crypto";
 import { createFakeMeetingBridge } from "@dougbot/adapters";
 import { actionCardOf } from "@dougbot/client/lib/action-cards";
 import { eq, schema } from "@dougbot/db";
-import { createChannel, type ExternalCalendarClient, pollDueMeetingSessions } from "@dougbot/engine";
+import {
+  createChannel,
+  createDocument,
+  type ExternalCalendarClient,
+  meetingAssistantIdle,
+  pollDueMeetingSessions,
+} from "@dougbot/engine";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 let activeServer: TestServer | null = null;
@@ -518,5 +524,177 @@ describe("meeting bot routes (ADR doug-0126)", () => {
     expect((await owner(`${otherOrg}/insights`)).status).toBe(403);
     expect((await browser(t)(`${base}/search?q=piloto`)).status).toBe(401);
     expect((await browser(t)(`${base}/insights`)).status).toBe(401);
+  });
+
+  test("interactive assistant routes (doug-0235): settings, wake greeting, speak, silence, screen share, and private isolation", async () => {
+    const bridge = createFakeMeetingBridge();
+    const fakeSpeechFetch = (async () =>
+      new Response(JSON.stringify({ text: "Oi Doug, tudo bem?" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as unknown as typeof fetch;
+
+    const spokenTexts: string[] = [];
+    const tinyPcm = new Uint8Array(24000 * 2); // 0.5 s of 24 kHz mono PCM16
+    // Valid 1x1 JPEG for desktop capture fake
+    const tinyJpeg = Buffer.from(
+      "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==",
+      "base64",
+    );
+
+    const t = await createTestServer({
+      meeting: bridge,
+      env: { LOCAL_SPEECH_URL: "http://local-speech.test" },
+      speechFetch: fakeSpeechFetch,
+      meetingSynthesizeSpeech: async ({ text }) => {
+        spokenTexts.push(text);
+        return { pcm: tinyPcm };
+      },
+      meetingCaptureDesktop: async () => new Uint8Array(tinyJpeg),
+    });
+    activeServer = t;
+
+    const owner = browser(t);
+    await signUp(owner, "owner@example.com");
+    const { orgId, channelId } = await seedOrg(owner);
+    const member = await joinByInvitation(t, owner, orgId, "member@example.com", { role: "member" });
+    const [ownerRow] = await t.db.select().from(schema.users).where(eq(schema.users.email, "owner@example.com"));
+    const secretChannel = await createChannel(t.db, ownerRow!.id, orgId, {
+      name: "diretoria-live",
+      visibility: "private",
+    });
+    const base = `/api/app/organizations/${orgId}/meetings`;
+
+    // Enable interactive mode on workspace settings
+    const settingsRes = await owner(`${base}/settings`, {
+      method: "PUT",
+      json: { interactive: true, speechMode: "local_only" },
+    });
+    expect(settingsRes.status).toBe(200);
+    expect(await settingsRes.json()).toMatchObject({
+      interactive: true,
+      interactiveAvailable: true,
+    });
+
+    // Join interactive meeting in #general
+    const joinedRes = await owner(`${base}/join`, {
+      json: {
+        meetingUrl: "https://meet.google.com/liv-assi-stt",
+        channelId,
+        title: "Review de Operação",
+        interactive: true,
+      },
+    });
+    expect(joinedRes.status).toBe(200);
+    const joined = (await joinedRes.json()) as {
+      session: { id: string; interactive: boolean; assistantState: string };
+    };
+    expect(joined.session.interactive).toBe(true);
+    const sessionId = joined.session.id;
+
+    // Move session live and push a wake-word audio segment ("Oi Doug, tudo bem?")
+    bridge.pushEvent(sessionId, { kind: "transparency_posted", code: "abc123" });
+    bridge.pushEvent(sessionId, { kind: "state_changed", state: "live" });
+    bridge.pushEvent(sessionId, {
+      kind: "audio_ready",
+      startMs: 0,
+      endMs: 2500,
+      durationMs: 2500,
+      contentType: "audio/ogg",
+      speakers: [{ name: "Bruno", shareMs: 2500 }],
+      confidence: "high",
+      audio: new Uint8Array(Buffer.from("OggS-fake-opus")),
+    });
+
+    await pollDueMeetingSessions(t.engine.meetings, "test-worker", { waitSec: 0 });
+    await meetingAssistantIdle();
+    // Poll once more to ingest utterance_started emitted by fake bridge -> assistant segment
+    await pollDueMeetingSessions(t.engine.meetings, "test-worker", { waitSec: 0 });
+
+    expect(spokenTexts.some((line) => line.includes("Eu sou o Doug"))).toBe(true);
+    expect(bridge.speechTurns.filter((s) => s.sessionId === sessionId).length).toBeGreaterThanOrEqual(1);
+
+    const detailAfterWake = (await (await owner(`${base}/${sessionId}`)).json()) as {
+      recentSegments?: { kind: string; text: string }[];
+    };
+    expect(detailAfterWake.recentSegments?.some((s) => s.kind === "assistant" && s.text.includes("Doug"))).toBe(true);
+
+    // Direct speak route + silence route
+    const speakRes = await member(`${base}/${sessionId}/speak`, { json: { text: "Já trouxe os dados do trimestre." } });
+    expect(speakRes.status).toBe(200);
+    const silenceRes = await member(`${base}/${sessionId}/silence`, { json: {} });
+    expect(silenceRes.status).toBe(200);
+
+    // Create a Drive artifact (Rosa's artwork brief) in the same channel and share it on screen via HTTP route
+    const artDoc = await createDocument(t.engine.artifacts, { type: "person", userId: ownerRow!.id }, orgId, {
+      channelId,
+      title: "Arte da Rosa - Campanha Verão",
+      markdown: "# Campanha Verão\nCriativo aprovado pela Rosa para feed e reels.",
+    });
+    const shareRes = await member(`${base}/${sessionId}/share`, {
+      json: { source: "artifact", artifactId: artDoc.id, label: "Arte da Rosa" },
+    });
+    expect(shareRes.status).toBe(200);
+    const shareBody = (await shareRes.json()) as {
+      ok: boolean;
+      shareId: string;
+      label: string;
+      session: { screenShare: { shareId: string; label: string } | null };
+    };
+    expect(shareBody.ok).toBe(true);
+    expect(shareBody.label).toBe("Arte da Rosa");
+    expect(shareBody.session.screenShare?.shareId).toBe(shareBody.shareId);
+    const shareRecord = bridge.screenShares.find((s) => s.sessionId === sessionId && s.shareId === shareBody.shareId);
+    expect(shareRecord).toBeDefined();
+    expect(shareRecord!.frames.length).toBeGreaterThanOrEqual(1);
+
+    // Stop screen share cleanly via DELETE /share
+    const stopShareRes = await member(`${base}/${sessionId}/share`, { method: "DELETE" });
+    expect(stopShareRes.status).toBe(200);
+    const stopShareBody = (await stopShareRes.json()) as {
+      stopped: boolean;
+      session: { screenShare: unknown };
+    };
+    expect(stopShareBody.stopped).toBe(true);
+    expect(stopShareBody.session.screenShare).toBeNull();
+    expect(shareRecord!.stopped).toBe(true);
+
+    // Private channel isolation: a session in secretChannel is invisible, un-deduplicable, and uncontrollable by member
+    const secretSessionId = randomUUID();
+    const secretUrl = "https://meet.google.com/sec-rett-xyz";
+    const secretHash = new Bun.CryptoHasher("sha256").update(secretUrl).digest("hex");
+    await t.db.insert(schema.meetingSessions).values({
+      id: secretSessionId,
+      orgId,
+      agentId: (await t.db.select().from(schema.agents).where(eq(schema.agents.orgId, orgId)))[0]!.id,
+      channelId: secretChannel.id,
+      requestedByUserId: ownerRow!.id,
+      source: "ui",
+      platform: "google_meet",
+      urlHash: secretHash,
+      urlCiphertext: "x",
+      urlWrappedDataKey: "x",
+      urlKekId: "x",
+      urlLabel: "meet.google.com/sec-rett-xyz",
+      title: "Reunião Secreta",
+      status: "live",
+      interactive: true,
+      sessionCode: "sec999",
+    });
+
+    const memberList = (await (await member(base)).json()) as { sessions: { id: string }[] };
+    expect(memberList.sessions.some((s) => s.id === secretSessionId)).toBe(false);
+    // Attempting to join the same private meeting URL must NOT leak the private session via deduplication (Astra H1)
+    const dedupLeak = await member(`${base}/join`, { json: { meetingUrl: secretUrl, channelId } });
+    expect(dedupLeak.status).toBe(409);
+    expect(await dedupLeak.text()).not.toContain("Reunião Secreta");
+    expect((await member(`${base}/${secretSessionId}`)).status).toBe(403);
+    expect((await member(`${base}/${secretSessionId}/speak`, { json: { text: "Oi" } })).status).toBe(403);
+    expect((await member(`${base}/${secretSessionId}/silence`, { json: {} })).status).toBe(403);
+    expect((await member(`${base}/${secretSessionId}/share`, { json: { source: "vm_desktop" } })).status).toBe(403);
+    expect((await member(`${base}/${secretSessionId}/share`, { method: "DELETE" })).status).toBe(403);
+
+    // Cleanly leave the active meeting
+    await owner(`${base}/${sessionId}/leave`, { json: {} });
   });
 });
