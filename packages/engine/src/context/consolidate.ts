@@ -22,7 +22,7 @@ import { proposeFromItem } from "./proposals";
 import { REFLECT_DEFAULTS } from "./reflect";
 import { type ContextDeps, ensurePeriodSummary, judgeOf, summaryModelReady } from "./summaries";
 
-const { contextItems, messages, threadReflections, channels } = schema;
+const { contextItems, messages, organizations, organizationSettings, threadReflections, channels } = schema;
 
 /** Relevance decays this much per run for items unused in a week; archived below the floor after a month. */
 export const DECAY = { factor: 0.95, unusedDays: 7, archiveBelow: 0.1, archiveAfterDays: 30 };
@@ -475,33 +475,59 @@ export async function consolidateByMeaning(deps: ContextDeps, orgId: string, now
  */
 export async function enqueueIdleReflections(deps: ContextDeps, now = new Date()) {
   const cfg = { ...REFLECT_DEFAULTS, ...deps.reflect };
+  // Orgs with background memory review enabled (`interval` in 10/20/40) disable thread reflection (ADR doug-0096).
+  // Filter to reflection-enabled orgs first so workspaces using memory review skip scanning `messages` altogether.
+  const eligibleOrgs = await deps.db
+    .select({ id: organizations.id })
+    .from(organizations)
+    .leftJoin(organizationSettings, eq(organizationSettings.orgId, organizations.id))
+    .where(sql`coalesce(${organizationSettings.memoryReviewInterval}, 0) not in (10, 20, 40)`);
+  if (eligibleOrgs.length === 0) return 0;
+
   const idleBefore = new Date(now.getTime() - cfg.idleMinutes * 60_000);
   const lookback = new Date(now.getTime() - 7 * 86_400_000);
-  const threads = await deps.db
+  const idle = deps.db
     .select({
       orgId: messages.orgId,
       threadId: messages.threadId,
-      last: sql<string>`max(${messages.createdAt})`,
-      n: sql<number>`count(*)::int`,
+      last: sql<string>`max(${messages.createdAt})`.as("last"),
     })
     .from(messages)
     .where(
-      and(sql`${messages.threadId} is not null`, sql`${messages.createdAt} >= ${lookback.toISOString()}::timestamptz`),
+      and(
+        inArray(
+          messages.orgId,
+          eligibleOrgs.map((o) => o.id),
+        ),
+        sql`${messages.threadId} is not null`,
+        sql`${messages.createdAt} >= ${lookback.toISOString()}::timestamptz`,
+      ),
     )
     .groupBy(messages.orgId, messages.threadId)
     .having(sql`max(${messages.createdAt}) < ${idleBefore.toISOString()}::timestamptz and count(*) >= 2`)
+    .as("idle");
+
+  // Filter out threads already at cap or covered up to their latest message before LIMIT 500 so they neither
+  // waste round trips nor starve newer idle threads behind them.
+  const threads = await deps.db
+    .select({
+      orgId: idle.orgId,
+      threadId: idle.threadId,
+      last: idle.last,
+    })
+    .from(idle)
+    .leftJoin(threadReflections, eq(threadReflections.threadRootId, idle.threadId))
+    .where(
+      sql`${threadReflections.threadRootId} is null or (
+        ${threadReflections.runs} < ${cfg.maxPerThread}
+        and (${threadReflections.coveredUntil} is null
+          or date_trunc('milliseconds', ${threadReflections.coveredUntil}) < date_trunc('milliseconds', ${idle.last}))
+      )`,
+    )
     .limit(500);
+  if (threads.length === 0) return 0;
+
   let queued = 0;
-  // Every thread's state in one read: most of a sweep's threads are already covered, and come back on each sweep for
-  // a week, so asking one at a time was up to 500 round trips every time to queue nothing.
-  const roots = threads.flatMap((t) => (t.threadId ? [t.threadId] : []));
-  const states = new Map(
-    roots.length === 0
-      ? []
-      : (await deps.db.select().from(threadReflections).where(inArray(threadReflections.threadRootId, roots))).map(
-          (s) => [s.threadRootId, s] as const,
-        ),
-  );
   // Per workspace, once a sweep: no model to reflect with, no job that would only fail (ADR 0167).
   const ready = new Map<string, boolean>();
   for (const t of threads) {
@@ -512,9 +538,6 @@ export async function enqueueIdleReflections(deps: ContextDeps, now = new Date()
       ready.set(t.orgId, !paused && review.interval === 0 && (await summaryModelReady(deps, t.orgId)));
     }
     if (!ready.get(t.orgId)) continue;
-    const state = states.get(t.threadId);
-    if (state && (state.runs >= cfg.maxPerThread || (state.coveredUntil && state.coveredUntil >= new Date(t.last))))
-      continue;
     await enqueue(deps.db, {
       orgId: t.orgId,
       kind: "context.reflect",
