@@ -2959,12 +2959,15 @@ async function executeRunInner(
     !isRightHand(agent) &&
     agent.brain === "model" &&
     (chatOnly || (!needsLocalTools(question) && !needsExternalLookup(question) && !namedAppGroup(question, granted)));
-  // Mirror `fullTextAtHand` for API models: when the previous run in this conversation warmed the full prompt and
-  // tool prefix within `cacheLifeMs`, keep the full text and core tools instead of swapping to compact text/tools and
-  // busting the prompt cache. Under "Automático", a direct answer after a large-tier run still drops two tiers to the
-  // small model (`stickyChoice`), so it cannot read the large model's cache and stays compact.
+  // Mirror `fullTextAtHand` for API models in a focused conversation (a thread, DM, task or file room — not a
+  // standalone top-level question in a shared channel timeline, which stays compact per ADR 0043): when the previous
+  // run in this conversation warmed the full prompt and tool prefix within `cacheLifeMs`, keep the full text and core
+  // tools instead of swapping to compact text/tools and busting the prompt cache. Under "Automático", a direct answer
+  // after a large-tier run still drops two tiers to the small model (`stickyChoice`), so it cannot read the large
+  // model's cache and stays compact.
+  const focusedConversation = replyThreadId !== null || (channelRow != null && channelRow.kind !== "channel");
   let apiFullText = false;
-  if (shortAnswer && !run.background && !isRightHand(agent) && agent.brain === "model") {
+  if (focusedConversation && shortAnswer && !run.background && !isRightHand(agent) && agent.brain === "model") {
     const prev = await previousRun();
     if (prev && isPrefixHashes(prev.prefix) && !prev.compact) {
       const warmModel = chooseModel ? (prev.pick?.apiModel ?? prev.model ?? undefined) : agent.model;
@@ -3950,7 +3953,7 @@ async function executeRunInner(
               ? "Use the latest relevant facts and corrections, including memory. If they settle the question, answer directly in the requested format. An explicit unknown settles what was decided. Check live information and conflicts at the source. Search only for missing evidence. Activity grants no permission. Save only verified, durable changes within your permissions."
               : "",
         quickQuestion ? cliAnswerFormat(question) : "",
-        answerPrompt ? answerPrecision(context.messages) : "",
+        answerPrompt || apiFullText ? answerPrecision(context.messages) : "",
       ]
         .filter(Boolean)
         .join(" ");

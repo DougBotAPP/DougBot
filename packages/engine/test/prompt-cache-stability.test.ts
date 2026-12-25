@@ -7,6 +7,7 @@ import {
   DIRECTORY_MAX_TOOLS,
   drainOutbox,
   grantScopes,
+  openDm,
   postPersonMessage,
   retrieveForRun,
   type ToolSource,
@@ -162,11 +163,12 @@ describe("API warm-prefix cache stability under toolsOnDemand", () => {
     }
 
     const prompts = [
-      "@dev prepara o checklist final do deploy da versão 2.4.",
+      "@dev prepara o checklist final do deploy da versão 2.4 para quinta às 15h.",
       "@dev qual foi o prazo combinado?",
       "@dev atualiza a seção de rollback do checklist com o plano B.",
       "@dev quem ficou responsável pela validação?",
     ];
+    const reqs: ModelRequest[] = [];
     const bodies: Record<string, unknown>[] = [];
     for (const body of prompts) {
       const before = f.provider.calls.length;
@@ -176,13 +178,16 @@ describe("API warm-prefix cache stability under toolsOnDemand", () => {
         .slice(before)
         .find((c) => (c.request.tools?.length ?? 0) > 0 && c.request.maxTokens > 0)?.request;
       if (!req) throw new Error("expected agent model call");
+      reqs.push(req);
       bodies.push(await anthropicBody(req));
     }
 
     const [t1, t2, t3, t4] = bodies;
     if (!t1 || !t2 || !t3 || !t4) throw new Error("expected 4 turns");
 
-    // Warm follow-ups keep identical tools, system blocks, and >90% prefix cache hit.
+    // Warm follow-ups keep identical tools, system blocks, and >90% prefix cache hit,
+    // while still carrying answer-precision reminders in per-turn notes after the cached prefix.
+    expect(reqs[1]?.notes?.text ?? "").toContain("A weekday alone gives no calendar date");
     for (const [prev, curr] of [
       [t1, t2],
       [t2, t3],
@@ -214,6 +219,59 @@ describe("API warm-prefix cache stability under toolsOnDemand", () => {
     expect(sys0Expired.length).toBeLessThan(sys0Full.length * 0.4);
     // Even on a cold/expired compact turn, old >1,500-char messages stay truncated (`expand` gated on `granted`).
     expect(JSON.stringify(expiredWire.messages)).toContain("reopens it");
+  });
+
+  test("warm DM keeps full cached prefix on short follow-ups; standalone top-level channel question stays compact", async () => {
+    f = await setup({
+      toolsOnDemand: true,
+      contextTools: true,
+      askUser: true,
+      askAgent: true,
+      react: true,
+      followUps: true,
+      toolSources: [largeCatalogSource()],
+      judge: () => 0,
+      reply: () => ({ chunks: ["Quinta às 15h."] }),
+    });
+    await grantScopes(
+      f.db,
+      f.org.id,
+      f.agent.id,
+      Array.from({ length: DIRECTORY_MAX_TOOLS + 2 }, (_, i) => ({ connectionId: null, scope: `extra_${i}:read` })),
+    );
+
+    const capture = async (channelId: string, body: string) => {
+      const before = f.provider.calls.length;
+      await postPersonMessage(f, f.owner.id, f.org.id, channelId, { body });
+      await drainOutbox(f.db, f.handlers);
+      const req = f.provider.calls
+        .slice(before)
+        .find((c) => (c.request.tools?.length ?? 0) > 0 && c.request.maxTokens > 0)?.request;
+      if (!req) throw new Error("expected agent model call");
+      return { req, wire: await anthropicBody(req) };
+    };
+
+    // DM is a focused 1:1 conversation: a short follow-up after work keeps the warm full prefix (>90% cache hit).
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const dmWork = await capture(dm.id, "Prepara o cronograma do piloto para quinta às 15h.");
+    const dmQuestion = await capture(dm.id, "Qual o prazo? Só o dia e a hora.");
+    expect(JSON.stringify(stripCacheControl(dmQuestion.wire.tools))).toBe(
+      JSON.stringify(stripCacheControl(dmWork.wire.tools)),
+    );
+    expect(JSON.stringify(stripCacheControl(dmQuestion.wire.system))).toBe(
+      JSON.stringify(stripCacheControl(dmWork.wire.system)),
+    );
+    expect(cacheHitPct(dmWork.wire, dmQuestion.wire)).toBeGreaterThan(90);
+    expect(dmQuestion.req.notes?.text ?? "").toContain("A weekday alone gives no calendar date");
+
+    // Shared channel main timeline: a standalone top-level short question stays compact even right after a full run.
+    const chWork = await capture(f.general.id, "@dev Correção do prazo: quinta às 15h.");
+    const chQuestion = await capture(f.general.id, "@dev Qual o prazo? Só o dia e a hora.");
+    expect((chQuestion.wire.tools as unknown[]).length).toBeLessThan((chWork.wire.tools as unknown[]).length);
+    const chSysQ = String(((chQuestion.wire.system as { text?: string }[]) ?? [])[0]?.text ?? "");
+    const chSysWork = String(((chWork.wire.system as { text?: string }[]) ?? [])[0]?.text ?? "");
+    expect(chSysQ.length).toBeLessThan(chSysWork.length * 0.4);
+    expect(chQuestion.req.notes?.text ?? "").toContain("A weekday alone gives no calendar date");
   });
 
   test("Automático keeps warm medium model on short follow-ups while cold short questions still take small tier", async () => {
