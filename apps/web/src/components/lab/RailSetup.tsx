@@ -41,9 +41,6 @@ export function RailSetupDialog({
   const { t } = useTranslation();
   const view = useSidebarView(orgId);
   const setView = useSetSidebarView(orgId);
-  const { bar } = railSplit(pages, view.rail, byDefault);
-  const barIds = bar.map((p) => p.id);
-  const rows = [...bar, ...pages.filter((p) => !barIds.includes(p.id))].filter((p) => p.id !== RAIL_FIXED);
   const save = (change: (rail: string[] | null | undefined) => string[] | null) =>
     setView((now) => ({ ...now, rail: change(now.rail) }));
   const compact = useMediaQuery(COMPACT_QUERY);
@@ -55,7 +52,7 @@ export function RailSetupDialog({
   const whatsapp = useWhatsApp(orgId).data;
   const phone = Boolean(useNavDrawer()?.mobileWeb);
   const hasNumber = !phone && !hiddenTools.includes("whatsapp") && whatsappMine(whatsapp).length > 0;
-  const shownOnBar = barIds.filter((id) => id !== RAIL_FIXED);
+
   return (
     <Dialog
       open
@@ -126,56 +123,7 @@ export function RailSetupDialog({
             )}
           </div>
         )}
-        <ul className="sidebar-setup" data-rail-setup>
-          {rows.map((p) => {
-            const on = barIds.includes(p.id);
-            const at = shownOnBar.indexOf(p.id);
-            // An arrow shows only where it moves something: a page under "…" has no place on the bar to change.
-            const up = on && at > 0;
-            const down = on && at < shownOnBar.length - 1;
-            return (
-              <li key={p.id} className="sidebar-setup__row" data-page={p.id}>
-                <span className="settings-row__icon" aria-hidden="true">
-                  {p.mark ?? <Icon name={p.icon} size={16} />}
-                </span>
-                <span className="sidebar-setup__name">{p.label}</span>
-                <Segmented<Place>
-                  block
-                  size="sm"
-                  label={p.label}
-                  value={on ? "always" : "more"}
-                  onValueChange={(place) => save((rail) => withRailPage(rail, p.id, place === "always", byDefault))}
-                  options={[
-                    { value: "always", label: t("shell.sidebarSetup.always") },
-                    { value: "more", label: t("shell.sidebarSetup.more") },
-                  ]}
-                />
-                <span className="sidebar-setup__moves">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    iconOnly
-                    icon="chevronUp"
-                    aria-label={`${t("contextMenu.moveUp")}: ${p.label}`}
-                    disabled={!up}
-                    data-idle={!up || undefined}
-                    onClick={() => save((rail) => moveRailPage(rail, barIds, p.id, -1, byDefault))}
-                  />
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    iconOnly
-                    icon="chevronDown"
-                    aria-label={`${t("contextMenu.moveDown")}: ${p.label}`}
-                    disabled={!down}
-                    data-idle={!down || undefined}
-                    onClick={() => save((rail) => moveRailPage(rail, barIds, p.id, 1, byDefault))}
-                  />
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <RailPageChoices pages={pages} byDefault={byDefault} rail={view.rail} save={save} />
       </DialogBody>
       <DialogFooter>
         <Button
@@ -190,5 +138,75 @@ export function RailSetupDialog({
         </Button>
       </DialogFooter>
     </Dialog>
+  );
+}
+
+export function RailPageChoices({
+  pages,
+  byDefault,
+  rail,
+  save,
+}: {
+  pages: readonly RailSetupPage[];
+  byDefault: readonly string[];
+  rail: SidebarView["rail"];
+  save: (change: (rail: SidebarView["rail"]) => string[] | null) => void;
+}) {
+  const { t } = useTranslation();
+  const { bar } = railSplit(pages, rail, byDefault);
+  const barIds = bar.map((p) => p.id);
+  const rows = [...bar, ...pages.filter((p) => !barIds.includes(p.id))].filter((p) => p.id !== RAIL_FIXED);
+  const shownOnBar = barIds.filter((id) => id !== RAIL_FIXED);
+  return (
+    <ul className="sidebar-setup" data-rail-setup>
+      {rows.map((p) => {
+        const on = barIds.includes(p.id);
+        const at = shownOnBar.indexOf(p.id);
+        // An arrow shows only where it moves something: a page under "…" has no place on the bar to change.
+        const up = on && at > 0;
+        const down = on && at < shownOnBar.length - 1;
+        return (
+          <li key={p.id} className="sidebar-setup__row" data-page={p.id}>
+            <span className="settings-row__icon" aria-hidden="true">
+              {p.mark ?? <Icon name={p.icon} size={16} />}
+            </span>
+            <span className="sidebar-setup__name">{p.label}</span>
+            <Segmented<Place>
+              block
+              size="sm"
+              label={p.label}
+              value={on ? "always" : "more"}
+              onValueChange={(place) => save((rail) => withRailPage(rail, p.id, place === "always", byDefault))}
+              options={[
+                { value: "always", label: t("shell.sidebarSetup.always") },
+                { value: "more", label: t("shell.sidebarSetup.more") },
+              ]}
+            />
+            <span className="sidebar-setup__moves">
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                icon="chevronUp"
+                aria-label={`${t("contextMenu.moveUp")}: ${p.label}`}
+                disabled={!up}
+                data-idle={!up || undefined}
+                onClick={() => save((rail) => moveRailPage(rail, barIds, p.id, -1, byDefault))}
+              />
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                icon="chevronDown"
+                aria-label={`${t("contextMenu.moveDown")}: ${p.label}`}
+                disabled={!down}
+                data-idle={!down || undefined}
+                onClick={() => save((rail) => moveRailPage(rail, barIds, p.id, 1, byDefault))}
+              />
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

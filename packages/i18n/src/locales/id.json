@@ -302,6 +302,14 @@
       "taskManagerPersonal": "Apa yang dikerjakan agenmu sekarang, dan hentikan yang perlu",
       "homePersonal": "Harimu: apa yang menunggumu dan apa yang sedang dikerjakan agenmu"
     },
+    "customMode": {
+      "title": "Mode kustom",
+      "notice": "Anda akan masuk ke mode kustom. Pilih Simpan untuk menyimpan tata letak ruang kerja ini di akun Anda pada semua perangkat.",
+      "hint": "Seret bilah untuk berpindah sisi dan ikon untuk mengubah urutan.",
+      "avatars": "Ukuran avatar",
+      "reset": "Atur ulang antarmuka",
+      "failed": "Gagal menyimpan. Coba lagi."
+    },
     "customizeSidebar": "Sesuaikan sidebar",
     "launcher": {
       "title": "Alat",

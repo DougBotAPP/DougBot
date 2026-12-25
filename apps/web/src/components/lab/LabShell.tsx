@@ -155,6 +155,8 @@ import { UpdatesPanel, useUnseenUpdates, useUpdatesWords } from "../updates/Upda
 import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 import { ConversationsGhost, ConversationsLoading, GHOST_NAMES } from "./ConversationsGhost";
+import { useCustomLayout } from "./custom-layout";
+import { ColumnGrip, EditablePages, LayoutEditor, LayoutNotice } from "./LayoutEditor";
 import { useSlidingIndicator, useSpecularPointer } from "./lab-motion";
 import { attachPartDrag, type PartDrag, type PartDragOptions } from "./part-drag";
 import { RAIL_KEYS, RailCaption, RailLabel } from "./RailLabel";
@@ -896,7 +898,9 @@ export function LabSidebar() {
       edgeRoom: EDGE_ROOM,
     };
   });
-  const railed = !compact && collapsed;
+  const custom = useCustomLayout();
+  const editing = custom?.editing;
+  const railed = !compact && collapsed && !editing;
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !stripOn || railed) return;
@@ -1037,8 +1041,14 @@ export function LabSidebar() {
   }
 
   return (
-    <nav className="sidebar lab-side" aria-label={t("shell.nav")} {...drawer?.navProps}>
-      <div className="lab-side__top">
+    <nav
+      className="sidebar lab-side"
+      data-avatars={custom?.layout.avatarSize}
+      aria-label={t("shell.nav")}
+      {...drawer?.navProps}
+    >
+      <ColumnGrip column="chatSide" />
+      <div className="lab-side__top" inert={editing}>
         <Menu
           align="start"
           className="profile-menu"
@@ -1102,7 +1112,7 @@ export function LabSidebar() {
         />
       </div>
 
-      <div className="lab-side__tabs">
+      <div className="lab-side__tabs" inert={editing}>
         {searching ? (
           <label className="lab-side__search">
             <Icon name="search" size={16} />
@@ -1242,7 +1252,7 @@ export function LabSidebar() {
         />
       </div>
 
-      <div ref={scrollRef} className={cx("lab-side__scroll", listArrived && "ac-after-skeleton")}>
+      <div ref={scrollRef} inert={editing} className={cx("lab-side__scroll", listArrived && "ac-after-skeleton")}>
         {listLoading && <ConversationsLoading />}
         {doug && <DougHero row={doug} onPrefetch={prefetch} />}
         {/* On Todas the strip is there with nothing pinned too (out of sight, `data-empty`): where a row dragged up
@@ -2005,6 +2015,8 @@ function ConversationsRail({
   creating: ReactNode;
 }) {
   const { t } = useTranslation();
+  const custom = useCustomLayout();
+  const beside = custom?.layout.chatSide === "right" ? "left" : "right";
   const navRef = useRef<HTMLElement>(null);
   const move = (e: KeyboardEvent<HTMLUListElement>) => {
     const faces = [...e.currentTarget.querySelectorAll<HTMLElement>(".lab-side__rail-face")];
@@ -2015,7 +2027,12 @@ function ConversationsRail({
     faces[Math.max(0, Math.min(faces.length - 1, to))]?.focus();
   };
   return (
-    <nav ref={navRef} className="sidebar lab-side lab-side--rail" aria-label={t("shell.nav")}>
+    <nav
+      ref={navRef}
+      className="sidebar lab-side lab-side--rail"
+      data-avatars={custom?.layout.avatarSize}
+      aria-label={t("shell.nav")}
+    >
       <Button
         variant="ghost"
         iconOnly
@@ -2042,7 +2059,7 @@ function ConversationsRail({
       </ul>
       <Menu
         align="end"
-        side="right"
+        side={beside}
         label={t("lab.new")}
         trigger={
           <Button
@@ -2059,7 +2076,7 @@ function ConversationsRail({
         {createItems}
       </Menu>
       {creating}
-      <RailLabel rail={navRef} side="right" />
+      <RailLabel rail={navRef} side={beside} />
     </nav>
   );
 }
@@ -2292,7 +2309,10 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const navigate = useNavigate();
   const compact = useMediaQuery(COMPACT_QUERY);
   const unread = useNotificationCount(orgId).data?.unread ?? 0;
-  const view = useSidebarView(orgId);
+  const saved = useSidebarView(orgId);
+  const custom = useCustomLayout();
+  const [notice, setNotice] = useState(false);
+  const view = custom?.layout ?? saved;
   const { pages: allPages, byDefault } = useRailPages();
   const { bar: pages, more } = railSplit(allPages, view.rail, byDefault);
   // Each page with its name under it and its count (docs/adr/doug-0227-sidebar-choices.md); never the drawer's row.
@@ -2309,13 +2329,21 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const mainGroupRef = useRef<HTMLDivElement>(null);
   const endGroupRef = useRef<HTMLDivElement>(null);
   const railSelector = '.lab-rail__button[data-status="active"], .lab-rail__button[aria-expanded="true"]';
-  const animateRail = !inline && !compact && !simpleModeOf(org.chatPrefs);
+  const animateRail = !inline && !compact && !custom?.editing && !simpleModeOf(org.chatPrefs);
   const mainLens = useSlidingIndicator(mainGroupRef, railSelector, "y", animateRail, [
     pages.map((p) => p.id).join(),
     names,
   ]);
   const endLens = useSlidingIndicator(endGroupRef, railSelector, "y", animateRail, [unread, names]);
   if (!inline && compact) return null;
+
+  if (custom?.editing)
+    return (
+      <nav ref={railRef} className={railClass(view)} aria-label={t("lab.pages")}>
+        <RailLabel rail={railRef} side={beside} />
+        <EditablePages pages={allPages} byDefault={byDefault} />
+      </nav>
+    );
 
   const others = me.organizations.length - 1;
   const go = (to: string, params: Record<string, string> = {}) =>
@@ -2371,6 +2399,11 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             </MenuItem>
           ))}
           {more.length > 0 && <MenuSeparator />}
+          {custom && (
+            <MenuItem icon="settings" onSelect={() => setNotice(true)}>
+              {t("shell.customMode.title")}
+            </MenuItem>
+          )}
           <MenuItem icon="edit" onSelect={openRailSetup}>
             {t("shell.customizeSidebar")}
           </MenuItem>
@@ -2396,6 +2429,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         </Menu>
       </div>
       {/* Doug Wallet's balance right above the foot's buttons, outside their group (the owner, 4 December 2026). */}
+      {notice && <LayoutNotice close={() => setNotice(false)} />}
       <RailWallet inline={inline} />
       <div
         ref={endGroupRef}
@@ -2445,6 +2479,11 @@ export function RailSetup({ onClose }: { onClose: () => void }) {
   const { org } = useOrg();
   const { pages, byDefault } = useRailPages();
   return <RailSetupDialog orgId={org.id} pages={pages} byDefault={byDefault} onClose={onClose} />;
+}
+
+export function LayoutPanel() {
+  const { pages, byDefault } = useRailPages();
+  return <LayoutEditor pages={pages} byDefault={byDefault} />;
 }
 
 function RailLens({ lens }: { lens: { active: boolean; pos: number; size: number; glide: boolean } }) {
