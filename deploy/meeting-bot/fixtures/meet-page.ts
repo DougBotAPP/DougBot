@@ -259,7 +259,9 @@ function guestPage(scenario: MeetPage, label: (typeof labels)[keyof typeof label
     toggle("microphone", label.mic);
     const start = async () => {
       display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-      present.ariaLabel = "Stop presenting";
+      if (display.getTracks().some((t) => t.readyState === "live")) {
+        present.ariaLabel = "Stop presenting";
+      }
     };
     const present = button("Present now", () => {
       if (display || present.ariaLabel === "Stop presenting") {
