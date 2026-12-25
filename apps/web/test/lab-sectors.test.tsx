@@ -442,3 +442,67 @@ describe("a conversation moved to another part by hand", () => {
     expect(namesIn("Atendimento")).toContain("Solto");
   });
 });
+
+describe("the categories and the sectors in the person's own order (addendum 2026-12-25)", () => {
+  const ORDER = ["group:cri", "lab:folder:f1", "group:atd", "group:vazio"];
+  test("the parts and the tabs stand in it, the other conversations last", async () => {
+    const state = scene();
+    if (state.sidebarView) state.sidebarView.partOrder = ORDER;
+    await go(state);
+    expect(parts()).toEqual(["Criação", "Minha pasta", "Atendimento", "Outras conversas"]);
+    expect(tabs()).toEqual(["Todas", "Não lidas2", "Criação", "Minha pasta", "Atendimento"]);
+  });
+
+  test("a title dragged up puts its part there and saves it, the ones out of sight keeping their place", async () => {
+    const state = scene();
+    await go(state);
+    const sections = () => all("section[data-part]");
+    const win = document.defaultView as unknown as typeof globalThis;
+    const proto = win.HTMLElement.prototype;
+    const was = (["offsetTop", "offsetHeight"] as const).map(
+      (name) => [name, Object.getOwnPropertyDescriptor(proto, name) as PropertyDescriptor] as const,
+    );
+    Object.defineProperty(proto, "offsetTop", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return sections().indexOf(this) * 108;
+      },
+    });
+    Object.defineProperty(proto, "offsetHeight", { configurable: true, get: () => 100 });
+    try {
+      expect(part("Outras conversas").hasAttribute("data-order")).toBe(false);
+      await act(async () => {
+        part("Criação")
+          .querySelector(".lab-side__part-toggle")
+          ?.dispatchEvent(pointerEvent("pointerdown", 40, 230));
+        document.dispatchEvent(pointerEvent("pointermove", 40, 20));
+        document.dispatchEvent(pointerEvent("pointerup", 40, 20));
+        await new Promise((done) => setTimeout(done, 420));
+      });
+      await settle(4);
+      expect(parts()).toEqual(["Criação", "Minha pasta", "Atendimento", "Outras conversas"]);
+      expect(state.sidebarView?.partOrder).toEqual(ORDER);
+      // The page has it there: nothing of the hand's is left on it.
+      expect(sections().map((el) => el.style.transform)).toEqual(["", "", "", ""]);
+      expect(all("[data-carried]")).toHaveLength(0);
+      expect(part("Criação").hasAttribute("data-open")).toBe(true);
+    } finally {
+      for (const [name, own] of was) Object.defineProperty(proto, name, own);
+    }
+  });
+
+  test("its menu moves it too, one place at a time", async () => {
+    const state = scene();
+    await go(state);
+    const open = async () => {
+      const title = part("Minha pasta").querySelector(".lab-side__part-toggle") as HTMLElement;
+      await act(async () => fireEvent.contextMenu(title, { clientX: 120, clientY: 300 }));
+      return within(screen().getByRole("menu"));
+    };
+    const menu = await open();
+    expect(menu.getByRole("menuitem", { name: "Mover para cima" }).hasAttribute("data-disabled")).toBe(true);
+    await click(menu.getByRole("menuitem", { name: "Mover para baixo" }));
+    await settle(4);
+    expect(parts()).toEqual(["Atendimento", "Minha pasta", "Criação", "Outras conversas"]);
+  });
+});
