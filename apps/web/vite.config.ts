@@ -27,7 +27,13 @@ export default defineConfig({
   plugins: [
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
-    babel({ presets: [reactCompilerPreset()] }),
+    // The text catalogs (packages/i18n, no React in them) stay out: two of them pass 1.3 MB, which cost Babel about
+    // 3.6 s of CPU and a styling deoptimization each build for nothing the compiler could memoize.
+    babel({
+      presets: [reactCompilerPreset()],
+      // The plugin's own default first (node_modules and Rolldown's runtime), then the catalogs.
+      exclude: [/[/\\]node_modules[/\\]|^\0rolldown\/runtime\.js$/, /[/\\]packages[/\\]i18n[/\\]/],
+    }),
     preloadLocale(),
     // The pages the address opens load beside the app, not after it (vite-route-preload.ts).
     preloadRoutes(),
