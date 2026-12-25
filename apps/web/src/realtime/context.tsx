@@ -1082,6 +1082,9 @@ export function applyThreadEvent(
   if (["created", "context", "moved", "returned", "deleted"].includes(event.change)) {
     void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", event.channelId] });
   }
+  if (["moved", "returned", "deleted"].includes(event.change)) {
+    void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
+  }
 }
 
 /**

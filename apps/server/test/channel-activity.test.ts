@@ -101,6 +101,38 @@ test("the list written from each message's event is the list the server reads", 
   expect(held.find((c) => c.id === channelId)?.lastMessage?.authorType).toBe("agent");
   expect(held.find((c) => c.id === channelId)?.lastMessage?.authorName).toBe("Dev");
 
+  // Muted channel: delta still matches server unreadCount/mentionCount/lastMessage while muted=true stays intact.
+  expect((await ana(api(`/channels/${channelId}/mute`), { method: "PUT", json: {} })).status).toBe(204);
+  held = await list();
+  expect(held.find((c) => c.id === channelId)?.muted).toBe(true);
+  await owner(api(`/channels/${channelId}/messages`), { json: { body: "@ana muted ping" } });
+  await until(() => activities(a.frames).length > heard);
+  await Bun.sleep(100);
+  for (const event of activities(a.frames).slice(heard)) {
+    const delta = activityDeltaOf(event.message);
+    expect(delta).not.toBeNull();
+    const next = delta && channelsWithActivity(held, event.channelId, delta);
+    expect(Array.isArray(next)).toBe(true);
+    if (Array.isArray(next)) held = next;
+  }
+  heard = activities(a.frames).length;
+  expect(shown(held.find((c) => c.id === channelId))).toEqual(shown((await list()).find((c) => c.id === channelId)));
+  expect(held.find((c) => c.id === channelId)).toMatchObject({ muted: true, mentionCount: 2 });
+
+  // Deleting a thread root emits channel.activity with no delta so apps clear the deleted preview immediately.
+  const firstId = (activities(a.frames).at(0)?.message as { id: string } | undefined)?.id ?? "";
+  expect(firstId).not.toBe("");
+  const madeThread = (await (
+    await owner(api("/threads"), {
+      json: { channelId, firstMessageId: firstId, lastMessageId: firstId },
+    })
+  ).json()) as { id: string };
+  await until(() => activities(a.frames).length > heard);
+  heard = activities(a.frames).length;
+  expect((await owner(api(`/threads/${madeThread.id}`), { method: "DELETE" })).status).toBe(204);
+  await until(() => activities(a.frames).length > heard);
+  expect(activities(a.frames).at(-1)?.message).toBeUndefined();
+
   // A thread's reply carries no change (only its followers count it): the apps read their lists.
   const root = activities(a.frames).at(0)?.message as { id: string };
   await owner(api(`/channels/${channelId}/messages`), { json: { body: "@ana in a thread", threadId: root.id } });
@@ -130,6 +162,12 @@ test("an agent's row read by id is the team list's row", async () => {
   expect(withAgentRows(whole, new Set([agentId]), one)).toEqual(whole);
   // Nothing valid asked for: every agent, as before.
   expect(await read("?agentIds=nope")).toEqual(whole);
+  // Archiving an agent: `?agentIds=<archived>` returns `[]`, dropping its row via `withAgentRows`.
+  const archiveRes = await owner(api(`/agents/${agentId}`), { method: "DELETE" });
+  expect(archiveRes.status).toBe(204);
+  const afterArchive = await read(`?agentIds=${agentId}`);
+  expect(afterArchive).toEqual([]);
+  expect(withAgentRows(whole, new Set([agentId]), afterArchive)).toEqual(whole.filter((s) => s.agentId !== agentId));
 });
 
 test("DM channel.activity omits the channel delta (DMs refresh their own list)", async () => {

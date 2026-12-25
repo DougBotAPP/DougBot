@@ -882,6 +882,32 @@ export async function publishTyping(
   );
 }
 
+/**
+ * Top-level messages were removed from or returned to a channel's timeline (a thread deleted, or messages moved into
+ * or back from one): tell members' apps to read their channel list without waiting for `CHANNELS_PATCHED_FOR_MS`,
+ * since no single-message delta can recompute the previous `lastMessage` or unread count.
+ */
+export async function publishChannelActivityReset(
+  pubsub: PubSub | undefined,
+  orgId: string,
+  channelId: string,
+): Promise<void> {
+  if (!pubsub) return;
+  try {
+    await pubsub.publish(chatActivityTopic, {
+      type: "channel.activity" as const,
+      orgId,
+      channelId,
+      threadId: null,
+      authorUserId: null,
+      mentionedUserIds: [],
+      message: null,
+    });
+  } catch {
+    // Best effort: the lists catch up when they're read again.
+  }
+}
+
 /** `activity: false`: a message changed in place, which the conversation lists don't hear (nothing new to count). */
 export async function publishMessageCreated(
   pubsub: PubSub,

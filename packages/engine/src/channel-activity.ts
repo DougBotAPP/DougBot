@@ -46,7 +46,7 @@ export function activityDelta(message: MessageView): ActivityDelta | null {
   // neither; a routine's call (a person's message the chat hides) counts but is no preview.
   const hidden = isQuietNotice(meta) || meta.mediaAfter != null || isSilentAutoWork(meta);
   if (hidden) return { id: message.id, at: message.createdAt, unread: false, last: null };
-  if (message.author.type === "person" && meta.routine != null) return null;
+  if (message.author.type === "person" && "routine" in meta && meta.routine !== undefined) return null;
   const last: ActivityPreview = {
     authorType: message.author.type,
     authorId: message.author.type === "app" ? null : message.author.id,

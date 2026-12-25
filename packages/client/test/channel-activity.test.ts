@@ -12,6 +12,7 @@ import {
   MAX_CHANNEL_UNREAD,
 } from "../src/lib/channel-activity";
 import { LiveQueryClient } from "../src/lib/live-query-client";
+import { looksUnread, unreadTotal } from "../src/lib/unread";
 import { applyWorkspaceEvent } from "../src/realtime/machines";
 
 // docs/adr/doug-0238-channel-activity-delta.md
@@ -110,6 +111,15 @@ describe("channelsWithActivity: the list a read would answer", () => {
     expect(activityDeltaOf({ id: "m1" })).toBeNull();
     expect(activityDeltaOf({ id: "m1", at: "yesterday", unread: true, last: null })).toBeNull();
     expect(activityDeltaOf({ id: "m1", at: at(1), unread: true, last: { id: "m1" } })).toBeNull();
+    // Missing nullable fields on `last` fall back to a list read rather than writing `undefined`.
+    expect(
+      activityDeltaOf({
+        id: "m1",
+        at: at(1),
+        unread: true,
+        last: { id: "m1", preview: "hi", authorType: "person", createdAt: at(1) },
+      }),
+    ).toBeNull();
     expect(activityDeltaOf({ id: "m1", at: at(1), unread: false, last: null })).toEqual({
       id: "m1",
       at: at(1),
@@ -117,6 +127,19 @@ describe("channelsWithActivity: the list a read would answer", () => {
       mention: false,
       last: null,
     });
+  });
+
+  test("muted channel preserves muted=true, counts unread and mentions like listChannels, hides unread pill, keeps mention badge", () => {
+    const muted = [channel("c1", { muted: true })];
+    const afterPlain = channelsWithActivity(muted, "c1", delta("m1", 10)) as Channel[];
+    expect(afterPlain[0]).toMatchObject({ muted: true, unreadCount: 1, mentionCount: 0 });
+    expect(looksUnread(afterPlain[0] as Channel)).toBe(false);
+    expect(unreadTotal(afterPlain, [])).toBe(0);
+
+    const afterMention = channelsWithActivity(afterPlain, "c1", delta("m2", 11, { mention: true })) as Channel[];
+    expect(afterMention[0]).toMatchObject({ muted: true, unreadCount: 2, mentionCount: 1 });
+    expect(looksUnread(afterMention[0] as Channel)).toBe(false);
+    expect(unreadTotal(afterMention, [])).toBe(1);
   });
 });
 
@@ -130,7 +153,7 @@ describe("applyUnreadEvent with the change in the event", () => {
   const held = () => qc.getQueryData<Channel[]>(keys.channels(ORG)) ?? [];
   const pastBurst = () => jest.advanceTimersByTime(UNREAD_REFRESH_MS + UNREAD_SPREAD_MS);
   const flush = async () => {
-    for (let i = 0; i < 5; i++) await Promise.resolve();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
   };
 
   beforeEach(() => {
@@ -252,6 +275,63 @@ describe("applyUnreadEvent with the change in the event", () => {
     });
     await booting;
     expect(held()[0]).toMatchObject({ unreadCount: 7, lastMessage: { id: "m7" } });
+  });
+
+  test("channel.read advances lastReadAt even at 0 unread so a delayed older activity never miscounts unread", () => {
+    applyUnreadEvent(qc, ORG, {
+      type: "channel.read",
+      channelId: "c1",
+      userId: "me",
+      lastReadAt: at(20),
+    } as never);
+    // Synchronously advanced in cache even though unreadCount was already 0.
+    expect(held()[0]?.lastReadAt).toBe(at(20));
+    const uuid7At = (s: number) => {
+      const hex = Date.parse(at(s)).toString(16).padStart(12, "0");
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7000-8000-000000000001`;
+    };
+    const next = channelsWithActivity(held(), "c1", delta(uuid7At(15), 15)) as Channel[];
+    expect(next[0]).toMatchObject({ unreadCount: 0, lastReadAt: at(20), lastMessage: { id: uuid7At(15) } });
+  });
+
+  test("an activity while a slow GET /channels stays in flight past the burst timer triggers a follow-up fetch", async () => {
+    let resolveSlow!: (rows: Channel[]) => void;
+    let slowReads = 0;
+    const slowQc = new LiveQueryClient({ defaultOptions: { queries: { retry: false } } });
+    slowQc.setQueryData(keys.channels(ORG), [channel("c1")]);
+    const stop = new QueryObserver(slowQc, {
+      queryKey: keys.channels(ORG),
+      queryFn: () => {
+        slowReads++;
+        if (slowReads === 1) {
+          return new Promise<Channel[]>((resolve) => {
+            resolveSlow = resolve;
+          });
+        }
+        return Promise.resolve([channel("c1", { unreadCount: 1, lastMessage: last("m1", 10) })]);
+      },
+      staleTime: Number.POSITIVE_INFINITY,
+    }).subscribe(() => {});
+    try {
+      void slowQc.refetchQueries({ queryKey: keys.channels(ORG) });
+      expect(slowReads).toBe(1);
+      // Event arrives while slow fetch 1 is still running; burst timer fires while fetch 1 is STILL in flight.
+      applyUnreadEvent(slowQc, ORG, ev("c1", delta("m1", 10)));
+      pastBurst();
+      await flush();
+      expect(slowReads).toBe(1);
+      // Stale fetch 1 finishes -> follow-up invalidation must trigger fetch 2 automatically.
+      resolveSlow([channel("c1", { unreadCount: 0 })]);
+      await flush();
+      expect(slowReads).toBe(2);
+      expect(slowQc.getQueryData<Channel[]>(keys.channels(ORG))?.[0]).toMatchObject({
+        unreadCount: 1,
+        lastMessage: { id: "m1" },
+      });
+    } finally {
+      stop();
+      slowQc.clear();
+    }
   });
 });
 
@@ -425,6 +505,103 @@ describe("agent.status reads only the agents it names", () => {
       expect(partialCalls).toEqual([1]);
       expect(wholeReads).toBe(1);
       expect(qc.getQueryData<AgentStatus[]>(keys.agentStatus(ORG))).toHaveLength(all.length);
+    } finally {
+      off();
+      jest.runAllTimers();
+      jest.useRealTimers();
+      qc.clear();
+    }
+  });
+
+  test("archived/deleted agent disappears on partial status read; new agent row is added and refreshes agents directory once", async () => {
+    jest.useFakeTimers();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const api = {
+      agents: {
+        statuses: async (_org: string, ids?: readonly string[]) => {
+          // a2 was archived/deleted (no row); a3 is a brand-new agent.
+          return (ids ?? []).filter((id) => id === "a3").map((id) => row(id, "online"));
+        },
+      },
+    } as never;
+    qc.setQueryData(keys.agents(ORG), [{ id: "a1" }, { id: "a2" }]);
+    qc.setQueryData(keys.agentStatus(ORG), [row("a1", "online"), row("a2", "busy")]);
+    const off = new QueryObserver(qc, {
+      queryKey: keys.agentStatus(ORG),
+      queryFn: async () => [],
+      staleTime: Number.POSITIVE_INFINITY,
+    }).subscribe(() => {});
+    const flush = async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    };
+    try {
+      // Archived/deleted agent a2 returns empty rows -> dropped from agentStatus, agents cache untouched.
+      applyWorkspaceEvent(qc, ORG, { type: "agent.status", agentId: "a2" } as never, api);
+      await flush();
+      expect(qc.getQueryData<AgentStatus[]>(keys.agentStatus(ORG))?.map((s) => s.agentId)).toEqual(["a1"]);
+      expect(qc.getQueryState(keys.agents(ORG))?.isInvalidated).toBe(false);
+
+      // Brand-new agent a3 arrives before agents.changed -> row appended AND agents directory marked stale once.
+      jest.advanceTimersByTime(600);
+      applyWorkspaceEvent(qc, ORG, { type: "agent.status", agentId: "a3" } as never, api);
+      await flush();
+      expect(qc.getQueryData<AgentStatus[]>(keys.agentStatus(ORG))?.map((s) => s.agentId)).toEqual(["a1", "a3"]);
+      expect(qc.getQueryState(keys.agents(ORG))?.isInvalidated).toBe(true);
+
+      // agents.changed refreshes agentStatus immediately using its own pacer key even during an agent.status gap.
+      qc.setQueryData(keys.agentStatus(ORG), [row("a1", "online")]);
+      applyWorkspaceEvent(qc, ORG, { type: "agent.status", agentId: "a1" } as never, api);
+      applyWorkspaceEvent(qc, ORG, { type: "agents.changed" } as never, api);
+      expect(qc.getQueryState(keys.agentStatus(ORG))?.isInvalidated).toBe(true);
+    } finally {
+      off();
+      jest.runAllTimers();
+      jest.useRealTimers();
+      qc.clear();
+    }
+  });
+
+  test("agent.status arriving while a whole GET /agent-status fetch is in flight triggers a follow-up fetch", async () => {
+    jest.useFakeTimers();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    let resolveSlow!: (rows: AgentStatus[]) => void;
+    let wholeReads = 0;
+    const api = {
+      agents: {
+        statuses: async () => {
+          throw new Error("partial read must not run while whole fetch is in flight");
+        },
+      },
+    } as never;
+    qc.setQueryData(keys.agentStatus(ORG), [row("a1", "online")]);
+    const off = new QueryObserver(qc, {
+      queryKey: keys.agentStatus(ORG),
+      queryFn: () => {
+        wholeReads++;
+        if (wholeReads === 1) {
+          return new Promise<AgentStatus[]>((resolve) => {
+            resolveSlow = resolve;
+          });
+        }
+        return Promise.resolve([row("a1", "busy")]);
+      },
+      staleTime: Number.POSITIVE_INFINITY,
+    }).subscribe(() => {});
+    const flush = async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
+    try {
+      void qc.refetchQueries({ queryKey: keys.agentStatus(ORG) });
+      expect(wholeReads).toBe(1);
+      // Event lands while stale whole fetch 1 is still in flight.
+      applyWorkspaceEvent(qc, ORG, { type: "agent.status", agentId: "a1" } as never, api);
+      await flush();
+      expect(wholeReads).toBe(1);
+      // Stale whole fetch 1 resolves -> follow-up invalidation must immediately run fetch 2.
+      resolveSlow([row("a1", "online")]);
+      await flush();
+      expect(wholeReads).toBe(2);
+      expect(qc.getQueryData<AgentStatus[]>(keys.agentStatus(ORG))?.[0]?.presence).toBe("busy");
     } finally {
       off();
       jest.runAllTimers();

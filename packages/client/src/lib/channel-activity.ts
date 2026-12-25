@@ -17,6 +17,10 @@ const isLast = (v: unknown): v is ChannelLastMessage => {
     typeof l.id === "string" &&
     typeof l.preview === "string" &&
     typeof l.authorType === "string" &&
+    (l.authorId === null || typeof l.authorId === "string") &&
+    (l.authorName === null || typeof l.authorName === "string") &&
+    (l.mediaKind === null || typeof l.mediaKind === "string") &&
+    (l.meta === null || typeof l.meta === "object") &&
     typeof l.createdAt === "string"
   );
 };

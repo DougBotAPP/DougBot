@@ -466,7 +466,11 @@ export function createRealtime(deps: RealtimeDeps) {
   /** A published activity's delta, if it has a well-formed one (an older replica publishes none). */
   const deltaOf = (v: unknown): ActivityDelta | null => {
     const d = v as Partial<ActivityDelta> | null | undefined;
-    return d && typeof d.id === "string" && typeof d.at === "string" && typeof d.unread === "boolean"
+    return d &&
+      typeof d.id === "string" &&
+      typeof d.at === "string" &&
+      typeof d.unread === "boolean" &&
+      (d.last === null || (typeof d.last === "object" && d.last !== null))
       ? (d as ActivityDelta)
       : null;
   };
@@ -510,8 +514,9 @@ export function createRealtime(deps: RealtimeDeps) {
         // The change itself (docs/adr/doug-0238-channel-activity-delta.md): two frames, for whom it mentions and for
         // the rest, each written once for all their sockets. Its author's name is looked up once, not per member.
         // DMs refresh their own list and don't use the channel delta, so skip the lookup for them.
-        const name = !dm && delta?.last ? await activityAuthorName(deps.db, delta.last).catch(() => undefined) : null;
-        const withDelta = !dm && delta && name !== undefined;
+        const name =
+          !dm && !thread && delta?.last ? await activityAuthorName(deps.db, delta.last).catch(() => undefined) : null;
+        const withDelta = !dm && !thread && delta && name !== undefined;
         const plain = withDelta ? { ...event, message: activityFor(delta, name, false) } : event;
         const named = withDelta ? { ...event, message: activityFor(delta, name, true) } : event;
         const mentionedSet = mentioned.length > 0 ? new Set(mentioned) : null;

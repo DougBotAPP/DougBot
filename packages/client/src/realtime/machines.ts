@@ -300,6 +300,8 @@ function readList(qc: QueryClient, list: string, filters: InvalidateQueryFilters
 
 /** The agents whose status moved since their rows were last read, per query client and workspace. */
 const statusMoved = new WeakMap<QueryClient, Map<string, Set<string>>>();
+/** Workspaces waiting for an in-flight whole `agent-status` fetch to settle before invalidating it again. */
+const pendingStatusRefetch = new WeakMap<QueryClient, Set<string>>();
 
 interface StatusPatchTracker {
   seq: number;
@@ -342,7 +344,25 @@ function readAgentStatuses(qc: QueryClient, api: ApiClient, orgId: string, agent
     moved.delete(orgId);
     if (asked.size === 0) return;
     const key = keys.agentStatus(orgId);
-    const whole = () => void qc.invalidateQueries({ queryKey: key });
+    const whole = () => {
+      if (qc.getQueryState(key)?.fetchStatus !== "fetching") {
+        void qc.invalidateQueries({ queryKey: key });
+        return;
+      }
+      let pending = pendingStatusRefetch.get(qc);
+      if (!pending) {
+        pending = new Set();
+        pendingStatusRefetch.set(qc, pending);
+      }
+      if (pending.has(orgId)) return;
+      pending.add(orgId);
+      void qc
+        .refetchQueries({ queryKey: key, exact: true, fetchStatus: "fetching" }, { cancelRefetch: false })
+        .finally(() => {
+          pending?.delete(orgId);
+          void qc.invalidateQueries({ queryKey: key });
+        });
+    };
     const state = qc.getQueryState<AgentStatus[]>(key);
     if (
       !state?.data ||
@@ -398,6 +418,14 @@ function readAgentStatuses(qc: QueryClient, api: ApiClient, orgId: string, agent
         qc.setQueryData<AgentStatus[]>(key, withAgentRows(now.data, freshAsked, freshRows), {
           updatedAt: now.dataUpdatedAt,
         });
+        // A newly created agent whose status arrived before `agents.changed`: refresh the directory once if missing.
+        if (freshRows.length > 0) {
+          readUnknownMembers(
+            qc,
+            orgId,
+            freshRows.map((r) => ({ type: "agent" as const, id: r.agentId })),
+          );
+        }
       },
       () => {
         clearLatest();
@@ -563,6 +591,8 @@ export function applyWorkspaceEvent(
   if (event.type === "agents.changed") {
     // Under `agents`: the former ones. The DMs name each agent as the server knows it.
     readList(qc, `${orgId}:agents`, { queryKey: keys.agents(orgId) });
+    // Distinct pacer key from `readAgentStatuses` so a burst of `agent.status` never suppresses a full roster refresh.
+    readList(qc, `${orgId}:agent-status-whole`, { queryKey: keys.agentStatus(orgId) });
     readList(qc, `${orgId}:dms`, { queryKey: keys.dms(orgId) });
     readList(qc, `${orgId}:team`, { queryKey: keys.team(orgId) });
     readList(qc, `${orgId}:overview`, { queryKey: keys.overview(orgId) });

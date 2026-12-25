@@ -324,6 +324,8 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
       void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
       if (["created", "context", "moved", "returned", "deleted"].includes(event.change))
         void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", event.channelId] });
+      if (["moved", "returned", "deleted"].includes(event.change))
+        void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
       break;
     case "mission.updated":
       void qc.invalidateQueries({ queryKey: keys.missions(orgId) });
