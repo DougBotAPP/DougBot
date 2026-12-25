@@ -1,5 +1,6 @@
 import { and, type Database, type Executor, eq, inArray, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
 import { hasOrgResource } from "./cache";
+import { messagePartitionBounds, messagesCreatedAtIn, uuidv7At } from "./message-partition";
 import { quietNoticeSql } from "./notices";
 import { admitTaskAgents } from "./task-access";
 
@@ -61,6 +62,7 @@ export async function ensureTaskConversation(db: Database, issueId: string): Pro
     const [root] = await tx
       .insert(messages)
       .values({
+        id: uuidv7At(issue.createdAt),
         createdAt: issue.createdAt,
         orgId: issue.orgId,
         channelId: channel.id,
@@ -101,13 +103,23 @@ export async function linkTaskThread(
     const [issue] = await tx.select().from(issues).where(eq(issues.id, issueId)).for("update");
     if (!issue || issue.threadRootId || issue.conversationRootId) return null;
     if (await taskOfThread(tx, issue.orgId, thread.rootId)) return null;
-    const [root] = await tx
-      .select({ threadId: messages.threadId, kind: channels.kind })
-      .from(messages)
-      .innerJoin(channels, eq(channels.id, messages.channelId))
-      .where(
-        and(eq(messages.orgId, issue.orgId), eq(messages.channelId, thread.channelId), eq(messages.id, thread.rootId)),
-      );
+    const loadRoot = async (bounded: boolean) => {
+      const [row] = await tx
+        .select({ threadId: messages.threadId, kind: channels.kind })
+        .from(messages)
+        .innerJoin(channels, eq(channels.id, messages.channelId))
+        .where(
+          and(
+            eq(messages.orgId, issue.orgId),
+            eq(messages.channelId, thread.channelId),
+            eq(messages.id, thread.rootId),
+            messagesCreatedAtIn(bounded ? messagePartitionBounds([thread.rootId]) : null),
+          ),
+        );
+      return row;
+    };
+    const rootBounds = messagePartitionBounds([thread.rootId]);
+    const root = (rootBounds ? await loadRoot(true) : undefined) ?? (await loadRoot(false));
     // A root of a conversation's own timeline (threads don't nest), and never a task's room.
     if (!root || root.threadId || root.kind === "task") return null;
     await tx
@@ -188,6 +200,7 @@ async function moveComments(tx: Executor, issue: IssueRow, channelId: string, ro
     });
     const agent = c.authorType === "agent";
     return {
+      // Preserves `issue_activity.id` (already minted as UUIDv7 at comment creation); readers fall back unpruned on any mismatch.
       id: c.id,
       createdAt: c.createdAt,
       orgId: issue.orgId,

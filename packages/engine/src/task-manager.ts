@@ -23,6 +23,7 @@ import { computerQueue as lineOfComputer, seesRunSql } from "./computer-queue";
 import { isAgentOnlyDm } from "./dms";
 import { NotFoundError } from "./errors";
 import { type CanceledReturn, canceledReturns, type PendingReturn, pendingReturns } from "./follow-through";
+import { messagePartitionBounds, messagesCreatedAtIn } from "./message-partition";
 import { replyExcerpt } from "./messages";
 import { requireActiveMembership, requirePermission } from "./organizations";
 import { pendingIds } from "./recovery";
@@ -388,7 +389,7 @@ function visibleRunsSql(userId: string, orgId: string, which: TaskList, central 
     : sql`r.error, c.name,
         array_to_json(r.pending_message_ids || r.after_message_ids) as pending, r.brain,
         a.owner_user_id, a.machine_id, mc.name as machine_name,
-        trig.author_user_id as requester_id, ru.name as requester_name, trig.author_agent_id as asker_agent_id,
+        null::text as requester_id, null::text as requester_name, null::uuid as asker_agent_id,
         ${which.active ? sql`consult.question` : sql`null`} as question,
         w.plan as work_plan, w.estimate_at,
         ${which.active ? sql`(select count(*) from ${agentRunSteps} s where s.run_id = r.id and s.kind = 'tool_call')` : sql`0`} as steps,
@@ -412,11 +413,6 @@ function visibleRunsSql(userId: string, orgId: string, which: TaskList, central 
     ? sql``
     : sql`
       left join ${machines} mc on mc.org_id = ${orgId}::uuid and mc.id = a.machine_id
-      left join lateral (
-        select m.author_user_id, m.author_agent_id from ${messages} m
-        where m.org_id = ${orgId}::uuid and m.id = r.trigger_message_id
-        limit 1
-      ) trig on true
       ${
         which.active
           ? sql`left join lateral (
@@ -426,7 +422,6 @@ function visibleRunsSql(userId: string, orgId: string, which: TaskList, central 
       ) consult on true`
           : sql``
       }
-      left join ${users} ru on ru.id = trig.author_user_id
       left join ${users} su on su.id = ${canceledBySql(sql`r.error`)}
       left join lateral (
         select s.data->'pause' as data from ${agentRunSteps} s
@@ -456,8 +451,63 @@ function visibleRunsSql(userId: string, orgId: string, which: TaskList, central 
       limit ${central ? ACTIVITY_PER_WORKSPACE : limit}`;
 }
 
+/**
+ * Batch-loads trigger message authors for active runs with UUIDv7 partition pruning on `messages` and an automatic
+ * unpruned fallback for any missing IDs (e.g. historical backdated rows or non-UUIDv7 IDs).
+ */
+async function loadTriggerAuthors(db: Database, orgId: string, messageIds: readonly string[]) {
+  const unique = [...new Set(messageIds)];
+  const out = new Map<
+    string,
+    { authorUserId: string | null; authorAgentId: string | null; requesterName: string | null }
+  >();
+  if (unique.length === 0) return out;
+  const fetch = (ids: string[], bounded: boolean) =>
+    db
+      .select({
+        id: messages.id,
+        authorUserId: messages.authorUserId,
+        authorAgentId: messages.authorAgentId,
+        requesterName: users.name,
+      })
+      .from(messages)
+      .leftJoin(users, eq(users.id, messages.authorUserId))
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          inArray(messages.id, ids),
+          messagesCreatedAtIn(bounded ? messagePartitionBounds(ids) : null),
+        ),
+      );
+  const bounds = messagePartitionBounds(unique);
+  for (const r of await fetch(unique, bounds !== null)) {
+    out.set(r.id, { authorUserId: r.authorUserId, authorAgentId: r.authorAgentId, requesterName: r.requesterName });
+  }
+  if (bounds !== null && out.size < unique.length) {
+    const missing = unique.filter((id) => !out.has(id));
+    for (const r of await fetch(missing, false)) {
+      out.set(r.id, { authorUserId: r.authorUserId, authorAgentId: r.authorAgentId, requesterName: r.requesterName });
+    }
+  }
+  return out;
+}
+
 async function visibleRuns(db: Database, userId: string, orgId: string, which: TaskList) {
-  return rowsOf<Row>(await db.execute(visibleRunsSql(userId, orgId, which)));
+  const rows = rowsOf<Row>(await db.execute(visibleRunsSql(userId, orgId, which)));
+  if (!which.active || rows.length === 0) return rows;
+  const authors = await loadTriggerAuthors(
+    db,
+    orgId,
+    rows.map((r) => r.trigger_message_id),
+  );
+  for (const r of rows) {
+    const trig = authors.get(r.trigger_message_id);
+    if (!trig) continue;
+    r.requester_id = trig.authorUserId;
+    r.requester_name = trig.requesterName;
+    r.asker_agent_id = trig.authorAgentId;
+  }
+  return rows;
 }
 
 /** How many of the runs the caller sees ended done since `since`. */

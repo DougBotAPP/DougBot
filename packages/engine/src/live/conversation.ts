@@ -2,6 +2,7 @@ import { and, type Database, type Executor, eq, rowsOf, schema, sql } from "@dou
 import { type ArtifactDeps, fileRefOf, isLiveArtifactKind, type LiveArtifactKind, liveFileAccess } from "../artifacts";
 import { caches, markOrgResource } from "../cache";
 import { NotFoundError, ValidationError } from "../errors";
+import { uuidv7At } from "../message-partition";
 import { quietNoticeSql } from "../notices";
 import { neutralizeUntrusted, untrustedBlock } from "../untrusted";
 
@@ -242,6 +243,7 @@ export async function ensureFileConversation(db: Database, artifactId: string): 
       const [root] = await tx
         .insert(messages)
         .values({
+          id: uuidv7At(file.createdAt),
           createdAt: file.createdAt,
           orgId: file.orgId,
           channelId: channel.id,

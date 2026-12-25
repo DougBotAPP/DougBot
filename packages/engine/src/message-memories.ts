@@ -1,6 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, arrayOverlaps, type Database, eq, inArray, isNotNull, isNull, ne, schema } from "@dougbot/db";
+import { and, arrayOverlaps, type Database, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import { publishChannelEvent } from "./events";
+import { messagePartitionBounds, messagesCreatedAtIn } from "./message-partition";
 
 const { contextItems, messages } = schema;
 
@@ -47,12 +48,14 @@ export async function memoriesFor(
     .where(
       and(
         eq(contextItems.orgId, orgId),
-        eq(contextItems.status, "active"),
+        sql`${contextItems.status} = 'active'`,
         isNotNull(contextItems.agentId),
         isNull(contextItems.supersededBy),
         // What the agent learned on its own stays quiet: a receipt with Undo, no mark (ADR 0120).
-        ne(contextItems.createdByKind, "agent"),
+        // Literals + cardinality match `context_items_person_source_ids_gin_idx`.
+        sql`${contextItems.createdByKind} <> 'agent'`,
         inArray(contextItems.kind, [...SHOWN]),
+        sql`cardinality(${contextItems.sourceIds}) > 0`,
         arrayOverlaps(contextItems.sourceIds, [...byId.keys()]),
       ),
     );
@@ -86,10 +89,26 @@ export async function announceMessageMemories(
   item: { agentId: string | null; sourceIds: string[] },
 ) {
   if (!deps.pubsub || !item.agentId || item.sourceIds.length === 0) return;
-  const sources = await deps.db
-    .select({ id: messages.id, channelId: messages.channelId, authorType: messages.authorType })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), inArray(messages.id, item.sourceIds), eq(messages.authorType, "person")));
+  const uniqueIds = [...new Set(item.sourceIds)];
+  const loadSources = (ids: string[], bounded: boolean) =>
+    deps.db
+      .select({ id: messages.id, channelId: messages.channelId, authorType: messages.authorType })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          inArray(messages.id, ids),
+          messagesCreatedAtIn(bounded ? messagePartitionBounds(ids) : null),
+        ),
+      );
+  const bounds = messagePartitionBounds(uniqueIds);
+  const loaded = await loadSources(uniqueIds, bounds !== null);
+  if (bounds !== null && loaded.length < uniqueIds.length) {
+    const found = new Set(loaded.map((r) => r.id));
+    const missing = uniqueIds.filter((id) => !found.has(id));
+    if (missing.length > 0) loaded.push(...(await loadSources(missing, false)));
+  }
+  const sources = loaded.filter((m) => m.authorType === "person");
   if (sources.length === 0) return;
   const marks = await memoriesFor(deps.db, orgId, sources);
   for (const m of sources) {
