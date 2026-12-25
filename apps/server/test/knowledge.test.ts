@@ -340,8 +340,9 @@ test("the team week's reasons reach people as codes, and the list ends an inbox 
       rationale: OVER_BUDGET_REASON,
     })
     .returning();
-  const list = async () =>
-    ((await (await api("/proposals")).json()) as { proposals: { why: string; whyCode: string | null }[] }).proposals;
+  const list = async (query = "") =>
+    ((await (await api(`/proposals${query}`)).json()) as { proposals: { why: string; whyCode: string | null }[] })
+      .proposals;
   expect(await list()).toMatchObject([{ why: "", whyCode: "budget" }]);
 
   await t.db.insert(schema.notifications).values({
@@ -356,11 +357,25 @@ test("the team week's reasons reach people as codes, and the list ends an inbox 
       (n) => n.doneAt === null,
     );
   await list();
+  await list("?status=pending");
   expect(await open()).toHaveLength(1);
   await t.db
     .update(schema.contextProposals)
     .set({ status: "stale" })
     .where(eq(schema.contextProposals.id, row?.id ?? ""));
+  // A read that leaves the open ones out says nothing about what still waits.
+  for (const part of ["accepted", "refused"]) await list(`?status=${part}`);
+  await list(`?ids=${row?.id}`);
+  await list(`?status=pending&ids=${row?.id}`);
+  await list(`?agentId=${agentId}`);
+  await list(`?status=pending&agentId=${agentId}`);
+  expect(await open()).toHaveLength(1);
+  // The open ones alone, what most screens read, end it as the whole list does.
+  expect(await list("?status=pending")).toEqual([]);
+  expect(await open()).toEqual([]);
+
+  await t.db.update(schema.notifications).set({ doneAt: null }).where(eq(schema.notifications.groupKey, WAITING_GROUP));
+  expect(await open()).toHaveLength(1);
   await list();
   expect(await open()).toEqual([]);
 });

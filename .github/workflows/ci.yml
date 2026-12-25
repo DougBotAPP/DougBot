@@ -142,12 +142,18 @@ jobs:
           jq -nc '"web_suites=\($ARGS.positional)"' -r --args "${suites[@]}" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
+  # Five jobs at once, by kind of check: one after another they took 8 to 12 minutes, most of it the typecheck, the
+  # build and the deploy scripts' tests waiting for each other. A step names its job in `if`; one with none runs in all.
   check:
-    name: Lint, boundaries, typecheck, build
+    name: Check (${{ matrix.task }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ github.event.repository.private && !contains(github.event.pull_request.labels.*.name, 'ci:github-hosted') && vars.CI_RUNNER_BUILD || 'ubuntu-latest' }}
-    timeout-minutes: 25
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [lint, typecheck, typecheck apps, build, deploy]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # A tag publishes exactly the version /api/health reports; a tag that disagrees with
@@ -155,7 +161,7 @@ jobs:
       # (v1.2.3 or v1.2.3-rc.1, no leading zeros): the image tags come from metadata-action's
       # semver patterns, which give nothing for any other shape.
       - name: Tag must be semver and match the server version
-        if: github.ref_type == 'tag'
+        if: matrix.task == 'lint' && github.ref_type == 'tag'
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]
           test "v$(jq -r .version apps/server/package.json)" = "$GITHUB_REF_NAME"
@@ -173,44 +179,51 @@ jobs:
       - &install
         run: bun install --frozen-lockfile
       - name: Lint and format
+        if: matrix.task == 'lint'
         run: bun run lint
       - name: Shell scripts
-        if: success() || failure()
+        if: (success() || failure()) && matrix.task == 'lint'
         run: shellcheck install.sh deploy/*.sh deploy/backup/*.sh deploy/updater/*.sh deploy/apps-domain/*.sh scripts/*.sh
       # No test shard covers scripts/, so the checks' own tests run here. The boundaries check itself runs in
       # the secrets job, which docs-only changes run too.
       - name: Boundaries check's own test
-        if: success() || failure()
+        if: (success() || failure()) && matrix.task == 'lint'
         run: bun test scripts/check-boundaries.test.ts
       - name: Geometry check's own test
-        if: success() || failure()
+        if: (success() || failure()) && matrix.task == 'lint'
         run: bun test scripts/geometry/check.test.ts
       # A test file no job runs breaks unseen: check-ci-tests fails on one, and on a test of two connections that the
       # PostgreSQL job leaves out.
       - name: Every test file has a job, and the other scripts' own tests
-        if: success() || failure()
+        if: (success() || failure()) && matrix.task == 'lint'
         run: |
           bun test scripts/check-ci-tests.test.ts scripts/doug-texts-from-image.test.ts scripts/i18n*.test.ts \
             scripts/source-offer.test.ts scripts/good-tests.test.ts
       - name: Invariants verifier and dead-code auditor
-        if: success() || failure()
+        if: (success() || failure()) && matrix.task == 'lint'
         run: |
           bun test scripts/verify-invariants.test.ts scripts/dead-code-report.test.ts
           bun run check:invariants
       - name: Dependency licenses (no GPL, AGPL, source-available or unlicensed packages)
-        if: success() || failure()
+        if: (success() || failure()) && matrix.task == 'lint'
         run: |
           bun test scripts/check-licenses.test.ts
           bun run check:licenses
       - name: Typecheck
-        if: success() || failure()
+        if: startsWith(matrix.task, 'typecheck')
         # One package at a time, each within 5 minutes: a package whose check hangs is named here, instead of the whole
-        # job running out of time with no log.
+        # job running out of time with no log. Two jobs share the packages, half the time each: the large ones checked
+        # side by side on one runner ran it out of its 16 GB. `typecheck` takes every package that isn't an app's.
         run: |
           set +e
           status=0
           for dir in $(git ls-files '*/package.json' | xargs -n1 dirname | sort); do
             jq -e '.scripts.typecheck' "$dir/package.json" >/dev/null || continue
+            case "$dir" in
+              apps/web | apps/desktop | apps/mobile | packages/ui) task="typecheck apps" ;;
+              *) task="typecheck" ;;
+            esac
+            [ "$task" = "${{ matrix.task }}" ] || continue
             start=$(date +%s)
             (cd "$dir" && timeout 300 bun run typecheck) > typecheck-one.log 2>&1
             code=$?
@@ -224,7 +237,7 @@ jobs:
           exit $status
       - name: Build web and server
         id: build
-        if: success() || failure()
+        if: matrix.task == 'build'
         run: bun run build
       # Mermaid's bundle and mermaid-frame.js are files of their own, which only the sandboxed frame loads
       # (apps/web/src/lib/mermaid.ts): the app's chunks name both, and none of mermaid's code is in them.
@@ -245,7 +258,7 @@ jobs:
       # Doug: the tables of our own (WhatsApp, portal, voice, twins...) are made at boot in packages/db/src/client.ts,
       # outside drizzle's journal, so here this check always fails by design (SYNC-DOUG.md). Ours is check:migrations.
       - name: Migrations are up to date with the schema
-        if: github.repository == 'agentes-chat/agentes-chat' && (success() || failure())
+        if: github.repository == 'agentes-chat/agentes-chat' && (success() || failure()) && matrix.task == 'lint'
         timeout-minutes: 2
         run: |
           bun run db:generate ci-drift-check
@@ -254,37 +267,38 @@ jobs:
       # A deploy migrates while the previous version still serves, and a rollback runs that version on the
       # migrated database: a new migration that drops, renames, retypes or sets NOT NULL needs its marker.
       - name: Migrations keep the running version working
-        if: success() || failure()
+        if: (success() || failure()) && matrix.task == 'lint'
         run: |
           bun test scripts/check-migrations.test.ts
           bun run check:migrations
-      # The meeting bot builds its virtual camera frame with FFmpeg during the deploy tests.
+      # The meeting bot builds its virtual camera frame with FFmpeg during the deploy tests. (The backend job, which
+      # has no `task`, runs this step too.)
       - &video-test-deps
         name: Install video test dependencies
-        if: (success() || failure()) && runner.environment == 'github-hosted'
+        if: (!matrix.task || matrix.task == 'deploy') && runner.environment == 'github-hosted'
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; then
             sudo apt-get -qq update
             sudo apt-get -qq install -y --no-install-recommends ffmpeg fonts-dejavu-core
           fi
       - name: Deploy and backup scripts
-        if: success() || failure()
+        if: matrix.task == 'deploy'
         run: bun test --parallel ./deploy
       # Its logic with fake models: routing by the language heard, the queue and busy answers, OpenAI's shape.
       - name: Speech server
-        if: success() || failure()
+        if: (success() || failure()) && matrix.task == 'deploy'
         run: python3 -m unittest discover -s deploy/speech
       # GitHub's log storage sometimes loses logs; keep the errors as an artifact and in the summary.
       - name: Keep errors
-        if: always()
+        if: always() && startsWith(matrix.task, 'typecheck')
         run: |
           { echo '### Typecheck errors'; echo '```'; grep -E 'error TS' typecheck.log 2>/dev/null | head -80 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           { echo '### Typecheck time per package'; echo '```'; cat typecheck-times.log 2>/dev/null || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload logs
-        if: always()
+        if: always() && startsWith(matrix.task, 'typecheck')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-logs-check
+          name: ci-logs-check-${{ strategy.job-index }}
           path: |
             typecheck.log
             typecheck-times.log

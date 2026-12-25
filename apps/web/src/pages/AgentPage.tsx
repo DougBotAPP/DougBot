@@ -8,7 +8,7 @@ import {
   useAgentSkills,
   useCredentials,
   useModels,
-  useProposals,
+  useOpenProposals,
   useRuns,
   useSettings,
   useUpdateAgent,
@@ -312,7 +312,7 @@ function AgentProfile({
   const repos = useAgentRepos(org.id, agent.id);
   const groups = useAgentGroups(org.id);
   const library = useAgentSkills(org.id, agent.id);
-  const proposals = useProposals(org.id);
+  const proposals = useOpenProposals(org.id);
   const runs = useRuns(org.id, agent.id, ownsOrManages(viewer));
   const visible = useVisibleChannels();
   const items = useConnectedById();

@@ -13,7 +13,7 @@ import {
   whatsappMediaOf,
   whatsappWaveOf,
 } from "@dougbot/adapters";
-import { and, asc, desc, eq, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
+import { and, asc, desc, eq, inArray, isNotNull, lt, ne, or, rowsOf, schema, sql } from "@dougbot/db";
 import type { ArtifactDeps } from "../artifacts";
 import { sniffImage } from "../avatars";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
@@ -501,12 +501,16 @@ export async function listWhatsAppChats(
 async function lastStatuses(deps: WhatsAppDeps, chatIds: string[]) {
   const found = new Map<string, MessageRow["status"]>();
   if (chatIds.length === 0) return found;
-  const messages = schema.whatsappMessages;
-  const rows = await deps.db
-    .selectDistinctOn([messages.chatId], { chatId: messages.chatId, status: messages.status })
-    .from(messages)
-    .where(inArray(messages.chatId, chatIds))
-    .orderBy(messages.chatId, desc(messages.at), desc(messages.createdAt));
+  // One step into the (chat_id, at) index per conversation: a `distinct on` reads and sorts their whole histories.
+  const rows = rowsOf<{ chatId: string; status: MessageRow["status"] }>(
+    await deps.db.execute(sql`
+      select c.chat_id as "chatId", l.status
+      from unnest(${`{${chatIds.join(",")}}`}::uuid[]) as c(chat_id)
+      cross join lateral (
+        select m.status from whatsapp_messages m where m.chat_id = c.chat_id
+        order by m.at desc, m.created_at desc limit 1
+      ) l`),
+  );
   for (const row of rows) found.set(row.chatId, row.status);
   return found;
 }

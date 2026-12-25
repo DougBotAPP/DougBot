@@ -333,7 +333,36 @@ export interface SkillDetail extends SkillView {
   changes: SkillAgentChange[];
 }
 
-const view = (s: SkillRow): SkillView => ({
+/** The columns `view` reads: what a list shows of a skill, without its text (`body`, `linkBase`). */
+const viewColumns = {
+  id: skills.id,
+  name: skills.name,
+  description: skills.description,
+  version: skills.version,
+  source: skills.source,
+  sourceUrl: skills.sourceUrl,
+  sourceVia: skills.sourceVia,
+  defaultForNewAgents: skills.defaultForNewAgents,
+  metadata: skills.metadata,
+  origin: skills.origin,
+  ownerAgentId: skills.ownerAgentId,
+  ownerUserId: skills.ownerUserId,
+  locked: skills.locked,
+  houseSkill: skills.houseSkill,
+  useCount: skills.useCount,
+  lastUsedAt: skills.lastUsedAt,
+  autoUpdate: skills.autoUpdate,
+  checkedAt: skills.checkedAt,
+  pendingUpdate: skills.pendingUpdate,
+  updateError: skills.updateError,
+  lastUpdate: skills.lastUpdate,
+  agentsImprove: skills.agentsImprove,
+  createdAt: skills.createdAt,
+  updatedAt: skills.updatedAt,
+};
+type ViewedSkill = Pick<SkillRow, keyof typeof viewColumns>;
+
+const view = (s: ViewedSkill): SkillView => ({
   id: s.id,
   name: s.name,
   description: s.description,
@@ -1747,7 +1776,13 @@ export async function listSkills(db: Database, actorId: string, orgId: string, o
 /** `listSkills`' rows once its caller checked who may see everyone else's personal skills (`others`). */
 async function skillsWithCounts(db: Database, actorId: string, orgId: string, others: boolean) {
   const rows = await db
-    .select()
+    .select({
+      ...viewColumns,
+      slug: skills.slug,
+      marketplaceSource: skills.marketplaceSource,
+      // Only a skill from the Marketplace has its text compared (`marketplaceOriginForSkills`); the list shows none.
+      body: sql<string | null>`case when ${skills.marketplaceSource} is not null then ${skills.body} end`,
+    })
     .from(skills)
     .where(
       and(
@@ -1774,7 +1809,7 @@ async function skillsWithCounts(db: Database, actorId: string, orgId: string, ot
 }
 
 /** A skill as `actorId` may see it: someone else's personal skill shows its name and person only, never its text. */
-function othersView(s: SkillRow, actorId: string, marketplace: MarketplaceOriginView | null = null): SkillView {
+function othersView(s: ViewedSkill, actorId: string, marketplace: MarketplaceOriginView | null = null): SkillView {
   const v = view(s);
   if (!s.ownerUserId || s.ownerUserId === actorId) return { ...v, marketplace };
   return {
