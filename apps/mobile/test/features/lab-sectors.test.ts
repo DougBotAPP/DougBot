@@ -225,6 +225,21 @@ describe("Todas grouped as the person chose (addendum 2026-12-18)", () => {
     ]);
   });
 
+  test("the categories and the sectors in the person's own order, moved from their menu (addendum 2026-12-25)", () => {
+    const todas = labHome(rows, { ...NO_PINS, people: ["paula"] }, folders, "doug", nameOf);
+    const order = [sectorPart("vendas"), folderPart("f1")];
+    expect(todasParts(todas.pinned, todas.rest, "category", folders, shown(), order)?.map((p) => p.id)).toEqual([
+      PINNED_PART,
+      sectorPart("vendas"),
+      folderPart("f1"),
+      sectorPart("atd"),
+      REST_PART,
+    ]);
+    const menus = readFileSync(join(import.meta.dir, "../../src/features/chats/lab-menus.tsx"), "utf8");
+    expect(menus).toContain("orderSteps(folderPart(folder.id))");
+    expect(menus).toContain("partId ? orderSteps(partId) : []");
+  });
+
   test("by kind: Fixadas, then agents, people and groups; none: one list", () => {
     const todas = labHome(rows, { ...NO_PINS, agents: ["teo"] }, folders, "doug", nameOf);
     const parts = todasParts(todas.pinned, todas.rest, "kind", folders, shown());
