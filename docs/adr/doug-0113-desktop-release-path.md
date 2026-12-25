@@ -67,6 +67,7 @@ into the app.
    token, no deploy key), the `server`, `macos`, `windows` (x64, arm64) and `linux` (x64, arm64) jobs build, and
    `publish` makes the release. The macOS job takes about 35 minutes (two notarizations).
 6. The server reads the release within five minutes (`/api/desktop/latest`); installed apps update at their next check.
+   After a quiet spell the first request still gets the old answer and starts that read, so ask twice, seconds apart.
    Check `GET https://dougbot.app/api/desktop/update?target=darwin&arch=aarch64&current=0.8.19` answers with 0.8.20,
    and with `current=0.8.20` answers 204.
 

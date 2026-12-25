@@ -67,6 +67,7 @@ import {
   SIDEBAR_FOLDER_LIMIT,
   SIDEBAR_FOLDER_NAME_MAX,
   SIDEBAR_ITEMS,
+  SIDEBAR_PART_LIMIT,
   SIDEBAR_PIN_KINDS,
   SIDEBAR_PIN_LIMIT,
   SIDEBAR_PLACES,
@@ -1234,6 +1235,10 @@ export function managementRoutes(deps: AppDeps) {
           description:
             "Your pinned conversations in your own order, whatever their kind: `a:<agent id>`, `p:<user id>` or `c:<channel id>`, only of what `pins` holds. One with no place here stands before the others, agents then people then groups. Left out, what you saved stays.",
         }),
+      partOrder: z.array(z.string().min(3).max(80)).max(SIDEBAR_PART_LIMIT).optional().openapi({
+        description:
+          "Your categories (`lab:folder:<id>`) and the team's sectors (`group:<id>`) on the list, in your own order. One with no place here stands after the others. Left out, what you saved stays.",
+      }),
       railLook: z.enum(RAIL_LOOKS).optional().openapi({
         description:
           "The rail of pages as icons alone, or each with its name under it and how many wait in it. Left out, what you saved stays.",

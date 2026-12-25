@@ -675,3 +675,18 @@ The top of the phone's page, the same day (the owner, from an Android phone: the
 - The widgets inside an open "Hoje" scroll to the card's own edges.
 
 Held by `apps/mobile/test/features/header-status.test.ts` and `today.test.ts`.
+
+## Addendum 2026-12-25: the categories and the sectors, moved by hand
+
+The owner, from the sidebar: "let me drag a category up or down to change the sequence". On Todas grouped by category,
+the title of a category or of a sector, taken with the mouse or a pen, moves the whole part among the others: it
+follows the pointer, the others make room, a quiet plate shows where it would land, and let go it glides there. A click
+still opens and closes it, and Esc puts everything back. A long part passes the next one once its own edge is past
+that one's middle. Fixadas and WhatsApp's numbers stay on top and Outras conversas last.
+
+The order is each person's own, a sector's too (nobody else's list changes), the same on every device, and the tabs
+follow it: `SidebarView.partOrder`, the parts' ids, read through `inPartOrder` and changed by `movePart`
+(`packages/client/src/lib/lab-list.ts`). A category made later stands after the ones that have a place. Mover para cima
+and Mover para baixo are in the part's menu on the web and in its long press on the phone, which is how a finger and
+the keys do it. Held by `apps/web/test/part-drag.test.ts`, `apps/web/test/lab-sectors.test.tsx`,
+`packages/client/test/lab-shape.test.ts` and `apps/mobile/test/features/lab-sectors.test.ts`.
