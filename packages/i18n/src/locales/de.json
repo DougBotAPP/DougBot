@@ -28200,7 +28200,11 @@
     "wait": {
       "thinking": "Denkt nach…",
       "held": "Wartet auf Freigabe…",
-      "said": "„{{text}}“"
+      "said": "„{{text}}“",
+      "elapsed": "Arbeitet seit {{time}}",
+      "opaque": "Dieses Modell zeigt keine Einzelschritte. Es arbeitet weiter.",
+      "show": "Details anzeigen",
+      "hide": "Details ausblenden"
     },
     "retry": {
       "next": "Anbieter nicht verfügbar · neuer Versuch in {{seconds}} s (Versuch {{attempt}})",
