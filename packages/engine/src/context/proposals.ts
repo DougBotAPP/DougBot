@@ -568,13 +568,21 @@ function proposalsShown<T extends Proposal>(
  * A settings row the right hand made from a person's request and not yet sent on (ADR 0137): until they send it,
  * only they and whoever reads the conversation its card is in hear of it.
  */
-async function unsentHidden(db: Database, actorId: string, p: Proposal, getVisibleChannels?: () => Promise<string[]>) {
-  if (p.target !== "agent_settings" || p.askedAt || p.requestedByUserId === actorId) return false;
-  const card = await cardOf(db, p);
+async function unsentHidden(
+  db: Database,
+  actorId: string,
+  p: Proposal,
+  list?: { cards: ReadonlyMap<string, ProposalCard>; getVisibleChannels: () => Promise<string[]> },
+) {
+  if (!unsentBySomeoneElse(actorId, p)) return false;
+  const card = list ? list.cards.get(p.id) : await cardOf(db, p);
   if (!card) return true;
-  const visible = getVisibleChannels ? await getVisibleChannels() : await userVisibleChannels(db, p.orgId, actorId);
+  const visible = list ? await list.getVisibleChannels() : await userVisibleChannels(db, p.orgId, actorId);
   return !visible.includes(card.channelId);
 }
+
+const unsentBySomeoneElse = (actorId: string, p: Proposal) =>
+  p.target === "agent_settings" && !p.askedAt && p.requestedByUserId !== actorId;
 
 interface DecidePreloaded {
   agents?: ReadonlyMap<string, Agent>;
@@ -725,9 +733,14 @@ export async function listProposals(
     unsentChecked: true,
     visibleChecked: !reviewMemory,
   };
+  const cards = await cardsOf(
+    db,
+    orgId,
+    rows.filter((r) => unsentBySomeoneElse(actorId, r)),
+  );
   const out: (Proposal & { canDecide: boolean })[] = [];
   for (const r of rows) {
-    if (await unsentHidden(db, actorId, r, getVisibleChannels)) continue;
+    if (await unsentHidden(db, actorId, r, { cards, getVisibleChannels })) continue;
     if (outdated.has(r.id)) out.push({ ...r, status: "stale", canDecide: false });
     else
       out.push({ ...r, canDecide: r.status === "pending" && (await mayDecide(db, actorId, r, membership, preloaded)) });
@@ -1356,7 +1369,7 @@ async function cardResult(db: Executor, proposerId: string, rows: Proposal[], vi
  * `meta.actionCard`): the run that proposed it and every row on the card. None before that message is posted, or for
  * a proposal no message shows.
  */
-async function cardOf(db: Executor, p: Proposal) {
+export async function cardOf(db: Executor, p: Proposal): Promise<ProposalCard | null> {
   if (!p.proposedByAgentId) return null;
   const has = (update: Record<string, unknown>) =>
     sql`${messages.meta}->'memoryUpdates' @> ${JSON.stringify([update])}::jsonb`;
@@ -1368,22 +1381,99 @@ async function cardOf(db: Executor, p: Proposal) {
       and(
         eq(messages.orgId, p.orgId),
         eq(messages.authorAgentId, p.proposedByAgentId),
-        // Written after the proposal; the minute only covers clocks that disagree.
-        gte(messages.createdAt, new Date(p.createdAt.getTime() - 60_000)),
+        gte(messages.createdAt, cardSince(p)),
         or(has({ proposalIds: [p.id] }), has({ proposalId: p.id }), onSettingsCard),
       ),
     )
     .orderBy(asc(messages.createdAt))
     .limit(1);
   if (!message) return null;
+  const { actionCard, memoryUpdates } = message.meta as {
+    actionCard?: { proposalIds?: unknown };
+    memoryUpdates?: unknown;
+  };
+  return cardOn({ ...message, listed: actionCard?.proposalIds, updates: memoryUpdates }, p.id);
+}
+
+/**
+ * `cardOf` for a list, in one query however many proposals: each one's card by its id, absent where `cardOf` finds
+ * none. A proposal is matched only with its own agent's messages, from its own date on, the first of them winning.
+ */
+export async function cardsOf(db: Executor, orgId: string, proposals: Proposal[]): Promise<Map<string, ProposalCard>> {
+  const cards = new Map<string, ProposalCard>();
+  const asked = proposals.filter((p) => p.proposedByAgentId);
+  if (asked.length === 0) return cards;
+  // One array parameter each, so the statement is the same for any number of proposals.
+  const anyOf = (values: unknown[]) =>
+    sql`any(${`{${values.map((v) => JSON.stringify(JSON.stringify(v))).join(",")}}`}::jsonb[])`;
+  const agentIds = [...new Set(asked.map((p) => p.proposedByAgentId))];
+  const rows = await db
+    .select({
+      id: messages.id,
+      channelId: messages.channelId,
+      agentRunId: messages.agentRunId,
+      authorAgentId: messages.authorAgentId,
+      createdAt: messages.createdAt,
+      updates: sql<unknown>`${messages.meta}->'memoryUpdates'`.mapWith(messages.meta),
+      listed: sql<unknown>`${messages.meta}->'actionCard'->'proposalIds'`.mapWith(messages.meta),
+    })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        sql`${messages.authorAgentId} = any(${`{${agentIds.join(",")}}`}::uuid[])`,
+        gte(messages.createdAt, new Date(Math.min(...asked.map((p) => cardSince(p).getTime())))),
+        or(
+          sql`${messages.meta}->'memoryUpdates' @> ${anyOf(asked.map((p) => [{ proposalIds: [p.id] }]))}`,
+          sql`${messages.meta}->'memoryUpdates' @> ${anyOf(asked.map((p) => [{ proposalId: p.id }]))}`,
+          sql`${messages.meta}->'actionCard'->'proposalIds' @> ${anyOf(asked.map((p) => [p.id]))}`,
+        ),
+      ),
+    )
+    .orderBy(asc(messages.createdAt));
+  for (const p of asked) {
+    const first = rows.find(
+      (m) =>
+        m.authorAgentId === p.proposedByAgentId &&
+        m.createdAt >= cardSince(p) &&
+        (updateOf(m.updates, p.id) || (Array.isArray(m.listed) && m.listed.includes(p.id))),
+    );
+    const card = first && cardOn(first, p.id);
+    if (card) cards.set(p.id, card);
+  }
+  return cards;
+}
+
+/** Written after the proposal; the minute only covers clocks that disagree. */
+const cardSince = (p: Proposal) => new Date(p.createdAt.getTime() - 60_000);
+
+interface ProposalCard {
+  runId: string | null;
+  messageId: string;
+  channelId: string;
+  ids: string[];
+}
+
+/** The receipt in a message's `meta.memoryUpdates` that names the proposal. */
+const updateOf = (updates: unknown, id: string) =>
+  Array.isArray(updates)
+    ? (updates as ({ proposalId?: unknown; proposalIds?: unknown } | null)[]).find(
+        (u) => u?.proposalId === id || (Array.isArray(u?.proposalIds) && u.proposalIds.includes(id)),
+      )
+    : undefined;
+
+/** The card a message that shows a proposal is, from its `meta.actionCard.proposalIds` and `meta.memoryUpdates`. */
+function cardOn(
+  message: { id: string; channelId: string; agentRunId: string | null; listed: unknown; updates: unknown },
+  proposalId: string,
+): ProposalCard | null {
   // Lodi's weekly card (ADR 0137 §9) is posted by no run: its receipts carry none and no notice follows a decision.
   const at = { runId: message.agentRunId, messageId: message.id, channelId: message.channelId };
-  const listed = (message.meta.actionCard as { proposalIds?: unknown } | undefined)?.proposalIds;
-  if (Array.isArray(listed)) return { ...at, ids: listed.filter((id): id is string => typeof id === "string") };
+  if (Array.isArray(message.listed))
+    return { ...at, ids: message.listed.filter((id): id is string => typeof id === "string") };
   if (!at.runId) return null;
-  const updates = (message.meta.memoryUpdates ?? []) as { proposalId?: string; proposalIds?: string[] }[];
-  const update = updates.find((u) => u.proposalId === p.id || u.proposalIds?.includes(p.id));
-  return { ...at, ids: update?.proposalIds?.length ? update.proposalIds : [p.id] };
+  const listed = updateOf(message.updates, proposalId)?.proposalIds as string[] | undefined;
+  return { ...at, ids: listed?.length ? listed : [proposalId] };
 }
 
 /**
