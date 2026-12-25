@@ -53,7 +53,7 @@ import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
 import { StopTaskButton, useTaskStop } from "@/components/tasks/TaskBits";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useLive, useLiveSlice } from "@/realtime/context";
+import { useLiveSlice, useStreamsStructural } from "@/realtime/context";
 import { useAgentMachineId, useAgentsMachineId } from "./computer/agent-machine";
 import "./computer-queue.css";
 
@@ -354,6 +354,9 @@ export function QueuedWords({ message, fallback }: { message: Message; fallback:
   return <span>{next ? queuedNextText(t, next) : fallback}</span>;
 }
 
+const EMPTY_WAITS: ConversationWait[] = [];
+const neverHasRow = () => false;
+
 const sameWaits = (a: ConversationWait[], b: ConversationWait[]) =>
   a.length === b.length && a.every((w, i) => w.agentId === b[i]?.agentId && w.runId === b[i]?.runId);
 
@@ -363,7 +366,16 @@ const sameWaits = (a: ConversationWait[], b: ConversationWait[]) =>
  * waits, and its computer's line only adds to it.
  */
 export function QueueWaitTurns({ channelId, messages }: { channelId: string; messages: readonly Message[] }) {
-  const waits = useLive((s) => conversationWaits(messages, s.receipts, (id) => id in s.streams.runs), sameWaits);
+  const queuedWaits = useLiveSlice(
+    "receipts",
+    (receipts) => conversationWaits(messages, receipts, neverHasRow),
+    sameWaits,
+  );
+  const waits = useStreamsStructural(
+    (streams) =>
+      queuedWaits.length === 0 ? EMPTY_WAITS : queuedWaits.filter((w) => !w.runId || !(w.runId in streams.runs)),
+    sameWaits,
+  );
   return (
     <>
       {waits.map((w) => (

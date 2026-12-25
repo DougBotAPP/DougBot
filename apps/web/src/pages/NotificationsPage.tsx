@@ -106,10 +106,12 @@ import type { TFunction } from "i18next";
 import {
   Fragment,
   type MouseEvent,
+  memo,
   type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -150,6 +152,16 @@ const LEAVE_MS = 450;
 
 type SnoozeChoice = keyof ReturnType<typeof snoozeTimes> | "custom";
 
+const shortWeekdayFormats = new Map<string, Intl.DateTimeFormat>();
+function formatShortWeekday(locale: string, date: Date): string {
+  let fmt = shortWeekdayFormats.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { weekday: "short" });
+    shortWeekdayFormats.set(locale, fmt);
+  }
+  return fmt.format(date);
+}
+
 /** "agora", "há 25 min", "há 2 h", "ontem 18:02", "sex 14:20", "12 out". */
 function whenText(t: TFunction, locale: string, iso: string, now = new Date()) {
   const diff = now.getTime() - new Date(iso).getTime();
@@ -158,8 +170,7 @@ function whenText(t: TFunction, locale: string, iso: string, now = new Date()) {
   const days = daysBetween(iso, now);
   if (days <= 0) return t("format.hoursAgo", { count: Math.floor(diff / 3_600_000) });
   if (days === 1) return t("format.yesterdayAt", { time: formatTime(locale, iso) });
-  if (days < 7)
-    return `${new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(iso))} ${formatTime(locale, iso)}`;
+  if (days < 7) return `${formatShortWeekday(locale, new Date(iso))} ${formatTime(locale, iso)}`;
   return formatShortDate(locale, iso);
 }
 
@@ -323,23 +334,28 @@ function placeholderFor(t: TFunction, n: AppNotification, dir: Dir, channelName:
 function Composer({
   id,
   placeholder,
-  draft,
   sending,
+  loadDraft,
   onDraft,
   onSend,
   onCancel,
 }: {
   id: string;
   placeholder: string;
-  draft: string;
   sending: boolean;
-  onDraft: (text: string) => void;
-  onSend: () => void;
+  loadDraft: (id: string) => string;
+  onDraft: (id: string, text: string) => void;
+  onSend: (text: string) => void;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
   const deleting = Boolean(useOrg().org.deletion);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const [draft, setDraft] = useState("");
+  useLayoutEffect(() => {
+    const saved = loadDraft(id);
+    if (saved) setDraft(saved);
+  }, [id, loadDraft]);
   useEffect(() => {
     const ta = ref.current;
     if (!ta) return;
@@ -381,11 +397,15 @@ function Composer({
           value={draft}
           placeholder={placeholder}
           aria-label={placeholder}
-          onChange={(e) => onDraft(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            setDraft(next);
+            onDraft(id, next);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
-              onSend();
+              onSend(draft);
             } else if (e.key === "Escape") {
               e.preventDefault();
               onCancel();
@@ -408,7 +428,7 @@ function Composer({
             icon="arrowUp"
             loading={sending}
             disabled={!draft.trim()}
-            onClick={onSend}
+            onClick={() => onSend(draft)}
           >
             {t("notifications.composer.send")}
           </Button>
@@ -469,7 +489,7 @@ function SnoozeDialog({ onClose, onPick, busy }: { onClose: () => void; onPick: 
 function SnoozeMenu({ trigger, onPick }: { trigger: ReactNode; onPick: (choice: SnoozeChoice) => void }) {
   const { t, i18n } = useTranslation();
   const times = snoozeTimes();
-  const day = (d: Date) => new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d);
+  const day = (d: Date) => formatShortWeekday(i18n.language, d);
   return (
     <Menu trigger={trigger} align="end" label={t("notifications.snooze")}>
       <MenuHeading>{t("notifications.snoozeMenu.heading")}</MenuHeading>
@@ -591,7 +611,8 @@ interface RowHandlers {
   onToggleRead: (n: AppNotification) => void;
   onSend: (n: AppNotification, text: string, choice?: boolean) => void;
   onCancel: () => void;
-  onDraft: (n: AppNotification, text: string) => void;
+  loadDraft: (id: string) => string;
+  onDraft: (id: string, text: string) => void;
 }
 
 interface RowState {
@@ -599,7 +620,7 @@ interface RowState {
   open: boolean;
   replying: boolean;
   sending: boolean;
-  draft: string;
+  sendingText?: string;
   replied?: string;
   fresh: boolean;
   pulse: boolean;
@@ -733,16 +754,19 @@ function PlanOnlyMe({ n }: { n: AppNotification }) {
   if (!accountId || n.doneAt) return null;
   const onlyMe = async () => {
     setBusy(true);
+    let ok = false;
     try {
       await api.machines.setAccountServes(org.id, accountId, "owner");
+      ok = true;
+    } catch (error) {
+      toast.show(errorText(t, error), "error");
+    }
+    if (ok) {
       toast.show(t("notifications.planServes.done"), "success");
       for (const key of [keys.aiAccounts(org.id), keys.planUsage(org.id), keys.agents(org.id), keys.aiStatus(org.id)])
         void qc.invalidateQueries({ queryKey: key });
-    } catch (error) {
-      toast.show(errorText(t, error), "error");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   return (
     <div className="nt-steprow">
@@ -765,16 +789,19 @@ function PlanTakeBack({ n }: { n: AppNotification }) {
   if (!accountId || n.doneAt) return null;
   const take = async (agentId?: string) => {
     setBusy(true);
+    let ok = false;
     try {
       await api.machines.takeBackPlan(org.id, accountId, agentId);
+      ok = true;
+    } catch (error) {
+      toast.show(errorText(t, error), "error");
+    }
+    if (ok) {
       toast.show(t("notifications.planLent.done"), "success");
       for (const key of [keys.aiAccounts(org.id), keys.agents(org.id), keys.aiStatus(org.id)])
         void qc.invalidateQueries({ queryKey: key });
-    } catch (error) {
-      toast.show(errorText(t, error), "error");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   return (
     <div className="nt-steprow">
@@ -789,16 +816,32 @@ function PlanTakeBack({ n }: { n: AppNotification }) {
 }
 
 /** One item in a day group. */
-function Row({
+const Row = memo(function Row({
   n,
-  s,
+  cur,
+  open,
+  replying,
+  sending,
+  replied,
+  fresh,
+  pulse,
+  leaving,
+  busy,
   h,
   dir,
   mine,
   channelName,
 }: {
   n: AppNotification;
-  s: RowState;
+  cur: boolean;
+  open: boolean;
+  replying: boolean;
+  sending: boolean;
+  replied?: string;
+  fresh: boolean;
+  pulse: boolean;
+  leaving: boolean;
+  busy: boolean;
   h: RowHandlers;
   dir: Dir;
   mine: string | null;
@@ -904,11 +947,11 @@ function Row({
         "nt-item ac-mediarow ac-mediarow--row",
         reaction && "nt-item--rx",
         unread && "is-unread",
-        s.cur && "is-cur",
-        s.replying && "is-replying",
-        s.fresh && "is-new",
-        s.pulse && "is-pulse",
-        s.leaving && "is-leaving",
+        cur && "is-cur",
+        replying && "is-replying",
+        fresh && "is-new",
+        pulse && "is-pulse",
+        leaving && "is-leaving",
       )}
       role="group"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a focusable item (J/K, E, R, Enter) with its own actions inside
@@ -1010,14 +1053,14 @@ function Row({
                 <button
                   type="button"
                   className="nt-more"
-                  aria-expanded={s.open}
+                  aria-expanded={open}
                   onClick={(e) => {
                     e.stopPropagation();
                     h.onToggle(n);
                   }}
                 >
                   <Icon name="chevronDown" size={14} />
-                  {s.open
+                  {open
                     ? t("notifications.hide")
                     : n.kind === "issue_comment"
                       ? t("notifications.showComments", { count: n.count })
@@ -1025,7 +1068,7 @@ function Row({
                         ? t("notifications.showAgents", { count: runFailedGroupOf(n)?.agents ?? n.count })
                         : t("notifications.showReplies", { count: n.count })}
                 </button>
-                {s.open &&
+                {open &&
                   (n.kind === "issue_comment" ? (
                     <IssueComments n={n} dir={dir} mine={mine} />
                   ) : n.kind === "run_failed" ? (
@@ -1035,30 +1078,30 @@ function Row({
                   ))}
               </>
             )}
-            {s.replied && (
+            {replied && (
               <div className="nt-replied ac-iconline">
                 <Icon name="check" size={14} />
-                <span>{t("notifications.youReplied", { text: s.replied })}</span>
+                <span>{t("notifications.youReplied", { text: replied })}</span>
               </div>
             )}
-            {s.replying && (
+            {replying && (
               <Composer
                 id={n.id}
                 placeholder={placeholderFor(t, n, dir, channelName)}
-                draft={s.draft}
-                sending={s.sending}
-                onDraft={(text) => h.onDraft(n, text)}
-                onSend={() => h.onSend(n, s.draft)}
+                sending={sending}
+                loadDraft={h.loadDraft}
+                onDraft={h.onDraft}
+                onSend={(text) => h.onSend(n, text)}
                 onCancel={h.onCancel}
               />
             )}
           </>
         )}
       </div>
-      <RowActions n={n} h={h} busy={s.busy} />
+      <RowActions n={n} h={h} busy={busy} />
     </div>
   );
-}
+});
 
 /**
  * A request waiting for me, as the conversation draws it (`RequestCard`): its kind and "esperando você" on top
@@ -1205,11 +1248,10 @@ function WaitCard({
                 {/* The agent's suggested answers: one a line with its key; a pick answers. */}
                 {suggestions.length > 0 && (
                   <RequestChoices
-                    choices={suggestions.map((label) => ({ label, busy: s.sending && s.draft === label }))}
+                    choices={suggestions.map((label) => ({ label, busy: s.sending && s.sendingText === label }))}
                     onPick={(i) => {
                       const sug = suggestions[i];
                       if (sug === undefined) return;
-                      h.onDraft(n, sug);
                       h.onSend(n, sug, true);
                     }}
                     disabled={s.sending}
@@ -1220,10 +1262,10 @@ function WaitCard({
                   <Composer
                     id={n.id}
                     placeholder={placeholderFor(t, n, dir, channelName)}
-                    draft={s.draft}
                     sending={s.sending}
-                    onDraft={(text) => h.onDraft(n, text)}
-                    onSend={() => h.onSend(n, s.draft, suggestions.includes(s.draft.trim()))}
+                    loadDraft={h.loadDraft}
+                    onDraft={h.onDraft}
+                    onSend={(text) => h.onSend(n, text, suggestions.includes(text.trim()))}
                     onCancel={h.onCancel}
                   />
                 )}
@@ -1726,6 +1768,31 @@ function useArrivals(items: AppNotification[], filter: NotificationFilter, ready
  * found by the search, each opening its card to answer it in place as here, then the clients' change requests and the
  * team's ideas.
  */
+/** Stable facade around fresh row handlers so memoized rows skip re-renders when unrelated page state changes. */
+function useLatestRowHandlers(handlers: RowHandlers): RowHandlers {
+  const ref = useRef<RowHandlers | null>(null);
+  useLayoutEffect(() => {
+    ref.current = handlers;
+  });
+  return useMemo<RowHandlers>(
+    () => ({
+      onSelect: (n) => ref.current?.onSelect(n),
+      onReply: (n) => ref.current?.onReply(n),
+      onDone: (n) => ref.current?.onDone(n),
+      onSnooze: (n, choice) => ref.current?.onSnooze(n, choice),
+      onOpen: (n) => ref.current?.onOpen(n),
+      onOpenNew: (n) => ref.current?.onOpenNew(n),
+      onToggle: (n) => ref.current?.onToggle(n),
+      onToggleRead: (n) => ref.current?.onToggleRead(n),
+      onSend: (n, text, choice) => ref.current?.onSend(n, text, choice),
+      onCancel: () => ref.current?.onCancel(),
+      loadDraft: (id) => ref.current?.loadDraft(id) ?? "",
+      onDraft: (id, text) => ref.current?.onDraft(id, text),
+    }),
+    [],
+  );
+}
+
 /**
  * `embedded`: Decisões as a part of another page (Revisão in the lab's shape, docs/adr/doug-0045-simple-mode.md,
  * addendum 2026-11-27): the same rows and actions, without a title of its own, the page's padding or the tab's title.
@@ -1759,31 +1826,74 @@ export function NotificationsPage({
   const reply = useNotificationReply(org.id);
   const [cur, setCur] = useState<string | null>(null);
   const [replying, setReplying] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draftsRef = useRef<Record<string, string>>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const [replied, setReplied] = useState<Record<string, string>>({});
   const [resolving, setResolving] = useState<string | null>(null);
-  const [sending, setSending] = useState<string | null>(null);
+  const [sending, setSending] = useState<{ id: string; text: string } | null>(null);
   // Decisões' chips and search (docs/adr/doug-0055-redesign-vidro.md §9): the rows shown, nothing asked of the server.
   const [kindFilter, setKindFilter] = useState<DecisionFilter>("all");
   const [query, setQuery] = useState("");
   const later = useLater();
 
-  const items = allItems(list.data);
+  const items = useMemo(() => allItems(list.data), [list.data]);
   const counts = list.data?.pages[0]?.counts;
   const { fresh, pulse } = useArrivals(items, filter, list.isSuccess && !list.isPlaceholderData);
   const mine = dir.memberById.get(me.user.id)?.handle ?? null;
   // What everyone sees (a client's room is "Café Aurora", never its slug "cafe-aurora").
-  const channelName = (id: string) => {
-    const c = channels.data?.find((x) => x.id === id);
-    return c ? channelTitle(c) : "";
-  };
+  const channelNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of channels.data ?? []) map.set(c.id, channelTitle(c));
+    return map;
+  }, [channels.data]);
+  const channelName = useCallback((id: string) => channelNames.get(id) ?? "", [channelNames]);
   // "Concluídas": by when each was marked done, waiting or not.
   const doneView = filter === "done";
-  const waiting = doneView ? [] : sortWaiting(items.filter((n) => n.waiting));
-  const rest = doneView ? items : items.filter((n) => !n.waiting);
-  const days = groupByDay(rest, undefined, doneView ? (n) => n.doneAt ?? n.updatedAt : undefined);
+  const waiting = useMemo(() => (doneView ? [] : sortWaiting(items.filter((n) => n.waiting))), [doneView, items]);
+  const rest = useMemo(() => (doneView ? items : items.filter((n) => !n.waiting)), [doneView, items]);
+  const days = useMemo(
+    () => groupByDay(rest, undefined, doneView ? (n) => n.doneAt ?? n.updatedAt : undefined),
+    [rest, doneView],
+  );
+  const itemById = useMemo(() => new Map(items.map((x) => [x.id, x])), [items]);
+  // Proposals have their own section (Ideias do time): their pointer row would say them twice.
+  const decisions = useMemo(
+    () => (waitingOnly ? waiting.filter((n) => n.kind !== "proposal_waiting") : []),
+    [waitingOnly, waiting],
+  );
+  const shown = useMemo(
+    () =>
+      waitingOnly
+        ? decisions.filter(
+            (n) =>
+              inDecisionFilter(
+                kindFilter,
+                n,
+                n.kind === "approval" ? approvalList?.find((x) => x.id === n.source.approvalId) : undefined,
+              ) &&
+              matchesQuery(
+                query,
+                notificationTexts(n, [nameOf(t, dir, n.actors[0]), sourceOf(t, n, channelName)?.[1]]),
+              ),
+          )
+        : [],
+    [waitingOnly, decisions, kindFilter, approvalList, query, t, dir, channelName],
+  );
+  const orderedIds = useMemo(() => {
+    if (waitingOnly) return shown.map((n) => n.id);
+    const ids: string[] = [];
+    for (const n of waiting) ids.push(n.id);
+    for (const [, rows] of days) {
+      for (const n of rows) ids.push(n.id);
+    }
+    return ids;
+  }, [waitingOnly, shown, waiting, days]);
+  const idIndex = useMemo(() => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < orderedIds.length; i++) map.set(orderedIds[i] as string, i);
+    return map;
+  }, [orderedIds]);
   const unreadTotal = counts?.unread ?? badge.data?.unread ?? 0;
   const waitingTotal = counts?.waiting ?? badge.data?.waiting ?? 0;
   const nothing = list.isSuccess && (counts?.all ?? 0) === 0 && items.length === 0;
@@ -1809,9 +1919,8 @@ export function NotificationsPage({
   /** Slide out, fold the space, then change the lists (the next item takes the cursor). */
   const leave = (n: AppNotification, then: () => void) => {
     if (replying === n.id) setReplying(null);
-    const rows = [...document.querySelectorAll<HTMLElement>("[data-n]")];
-    const i = rows.findIndex((r) => r.dataset.n === n.id);
-    const next = rows[i + 1]?.dataset.n ?? rows[i - 1]?.dataset.n ?? null;
+    const i = idIndex.get(n.id) ?? -1;
+    const next = i >= 0 ? (orderedIds[i + 1] ?? orderedIds[i - 1] ?? null) : null;
     const finish = () => {
       then();
       setLeaving((s) => {
@@ -1945,16 +2054,13 @@ export function NotificationsPage({
     const target = replyTarget(n);
     const body = text.trim();
     if (!target || !body) return;
-    setSending(n.id);
+    setSending({ id: n.id, text: body });
     reply.mutate(
       { target, text: body, choice },
       {
         onSuccess: (res) => {
           setReplying(null);
-          setDrafts((d) => {
-            const { [n.id]: _, ...others } = d;
-            return others;
-          });
+          delete draftsRef.current[n.id];
           markRead(n);
           const name = nameOf(t, dir, n.actors[0]);
           if (res.kind === "question") {
@@ -2082,21 +2188,44 @@ export function NotificationsPage({
     onToggleRead: toggleRead,
     onSend: send,
     onCancel: cancelReply,
-    onDraft: (n, text) => setDrafts((d) => ({ ...d, [n.id]: text })),
+    loadDraft: (id) => draftsRef.current[id] ?? "",
+    onDraft: (id, text) => {
+      draftsRef.current[id] = text;
+    },
   };
-
+  const stableHandlers = useLatestRowHandlers(handlers);
   // J/K (and arrows) move, E done, R reply, Enter opens, Escape closes the composer; Atalhos' rows press the same keys.
-  const keyState = useRef({ items, cur, replying, handlers });
-  keyState.current = { items, cur, replying, handlers };
+  const keyState = useRef<{
+    itemById: Map<string, AppNotification>;
+    orderedIds: string[];
+    idIndex: Map<string, number>;
+    cur: string | null;
+    replying: string | null;
+    handlers: RowHandlers;
+  } | null>(null);
+  useLayoutEffect(() => {
+    keyState.current = { itemById, orderedIds, idIndex, cur, replying, handlers };
+  });
   /** A key on `here` (or the current item); false when it means nothing there. */
-  const pressKey = useCallback((key: string, here: HTMLElement | null, newTab = false) => {
-    const { items: all, cur: current, handlers: h } = keyState.current;
-    const at = here ?? (current ? element(current) : null);
+  const pressKey = (key: string, here: HTMLElement | null, newTab = false) => {
+    const st = keyState.current;
+    if (!st) return false;
+    const { itemById: byId, orderedIds: ids, idIndex: idxMap, cur: current, handlers: h } = st;
+    const atId = here?.dataset.n ?? current ?? null;
     if (key === "j" || key === "k" || key === "arrowdown" || key === "arrowup") {
-      const rows = [...document.querySelectorAll<HTMLElement>(".nt [data-n]")];
-      const i = at ? rows.indexOf(at) : -1;
       const down = key === "j" || key === "arrowdown";
-      const next = rows[i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + (down ? 1 : -1)))];
+      const knownIndex = atId ? idxMap.get(atId) : undefined;
+      let next: HTMLElement | null = null;
+      if (ids.length > 0 && (atId === null || knownIndex !== undefined)) {
+        const i = knownIndex ?? -1;
+        const nextId = ids[i < 0 ? 0 : Math.max(0, Math.min(ids.length - 1, i + (down ? 1 : -1)))];
+        next = nextId ? element(nextId) : null;
+      } else {
+        const at = here ?? (current ? element(current) : null);
+        const rows = [...document.querySelectorAll<HTMLElement>(".nt [data-n]")];
+        const i = at ? rows.indexOf(at) : -1;
+        next = rows[i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + (down ? 1 : -1)))] ?? null;
+      }
       if (next?.dataset.n) {
         setCur(next.dataset.n);
         next.focus({ preventScroll: true });
@@ -2104,7 +2233,7 @@ export function NotificationsPage({
       }
       return true;
     }
-    const n = all.find((x) => x.id === at?.dataset.n);
+    const n = atId ? byId.get(atId) : undefined;
     if (!n) return false;
     if (key === "e") h.onDone(n);
     else if (key === "u") h.onToggleRead(n);
@@ -2114,7 +2243,11 @@ export function NotificationsPage({
       else h.onOpen(n);
     } else return false;
     return true;
-  }, []);
+  };
+  const pressKeyRef = useRef(pressKey);
+  useLayoutEffect(() => {
+    pressKeyRef.current = pressKey;
+  });
   // Atalhos' Mover moved the cursor: the row takes the focus the closing menu would give back to its button.
   const movedByMenu = useRef(false);
   const menuPress = (key: string) => {
@@ -2123,7 +2256,9 @@ export function NotificationsPage({
   };
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      const { cur: current, replying: open, handlers: h } = keyState.current;
+      const st = keyState.current;
+      if (!st) return;
+      const { cur: current, replying: open, handlers: h } = st;
       const target = e.target instanceof Element ? e.target : null;
       if (embedded && !target?.closest(".dc--part")) return;
       if (e.key === "Escape" && open) {
@@ -2139,18 +2274,18 @@ export function NotificationsPage({
       const key = e.key.toLowerCase();
       // Arrows move only from an item; J and K from anywhere on the page.
       if ((key === "arrowdown" || key === "arrowup") && !here) return;
-      if (pressKey(key, here, newTab)) e.preventDefault();
+      if (pressKeyRef.current(key, here, newTab)) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pressKey, embedded]);
+  }, [embedded]);
 
   const stateOf = (n: AppNotification): RowState => ({
     cur: cur === n.id,
     open: open.has(n.id),
     replying: replying === n.id,
-    sending: sending === n.id,
-    draft: drafts[n.id] ?? "",
+    sending: sending?.id === n.id,
+    sendingText: sending?.id === n.id ? sending.text : undefined,
     replied: replied[n.id],
     fresh: fresh.has(n.id),
     pulse: pulse.has(n.id),
@@ -2168,12 +2303,12 @@ export function NotificationsPage({
         .join(" · ");
   const calmLook = lookOf(dir.agents[0]) ?? true;
   // What the keys act on: Atalhos' rows other than moving wait for one.
-  const onCur = cur !== null && items.some((x) => x.id === cur);
+  const onCur = cur !== null && itemById.has(cur);
 
   /** Atalhos: the keys' menu, its rows pressing the same keys. */
   // The keys' list: its own menu on the inbox, the end of Decisões' "···" there.
   const onKeysClosed = () => {
-    const moved = movedByMenu.current ? keyState.current.cur : null;
+    const moved = movedByMenu.current ? (keyState.current?.cur ?? null) : null;
     if (moved) element(moved)?.focus({ preventScroll: true });
     movedByMenu.current = false;
   };
@@ -2215,16 +2350,6 @@ export function NotificationsPage({
     />
   );
   if (waitingOnly) {
-    // Proposals have their own section (Ideias do time): their pointer row would say them twice.
-    const decisions = waiting.filter((n) => n.kind !== "proposal_waiting");
-    const shown = decisions.filter(
-      (n) =>
-        inDecisionFilter(
-          kindFilter,
-          n,
-          n.kind === "approval" ? approvalList?.find((x) => x.id === n.source.approvalId) : undefined,
-        ) && matchesQuery(query, notificationTexts(n, [nameOf(t, dir, n.actors[0]), sourceOf(t, n, channelName)?.[1]])),
-    );
     const narrowed = kindFilter !== "all" || query.trim() !== "";
     return (
       <div className={embedded ? "nt dc dc--part" : "page page--list nt dc"}>
@@ -2274,8 +2399,8 @@ export function NotificationsPage({
                     n={n}
                     dir={dir}
                     when={whenText(t, i18n.language, n.createdAt)}
-                    busy={stateOf(n).busy}
-                    sending={sending === n.id}
+                    busy={bulk}
+                    sending={sending?.id === n.id}
                     cur={cur === n.id}
                     fresh={fresh.has(n.id)}
                     leaving={leaving.has(n.id)}
@@ -2289,7 +2414,7 @@ export function NotificationsPage({
                     key={n.id}
                     n={n}
                     s={stateOf(n)}
-                    h={handlers}
+                    h={stableHandlers}
                     dir={dir}
                     mine={mine}
                     resolving={resolving === n.id}
@@ -2418,7 +2543,7 @@ export function NotificationsPage({
                   key={n.id}
                   n={n}
                   s={stateOf(n)}
-                  h={handlers}
+                  h={stableHandlers}
                   dir={dir}
                   mine={mine}
                   resolving={resolving === n.id}
@@ -2439,7 +2564,23 @@ export function NotificationsPage({
               />
               <div className="list-card nt-list">
                 {rows.map((n) => (
-                  <Row key={n.id} n={n} s={stateOf(n)} h={handlers} dir={dir} mine={mine} channelName={channelName} />
+                  <Row
+                    key={n.id}
+                    n={n}
+                    cur={cur === n.id}
+                    open={open.has(n.id)}
+                    replying={replying === n.id}
+                    sending={sending?.id === n.id}
+                    replied={replied[n.id]}
+                    fresh={fresh.has(n.id)}
+                    pulse={pulse.has(n.id)}
+                    leaving={leaving.has(n.id)}
+                    busy={bulk}
+                    h={stableHandlers}
+                    dir={dir}
+                    mine={mine}
+                    channelName={channelName}
+                  />
                 ))}
               </div>
             </section>

@@ -1,12 +1,15 @@
 import type { Peer, PeerUser } from "@dougbot/live/awareness";
-import type { DeckView, SlideTheme } from "@dougbot/live/slides";
+import type { DeckView, SlideTheme, SlideView } from "@dougbot/live/slides";
 import { Button, cx, Icon, Menu, MenuItem, MenuSeparator, useMatchMedia } from "@dougbot/ui";
 import {
   type KeyboardEvent,
   type MouseEvent,
+  memo,
   type PointerEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -53,6 +56,156 @@ const THUMB_MIN = 96;
 const DRAG_SLOP = 4;
 /** Faces shown on a thumbnail. */
 const THUMB_FACES = 3;
+const EMPTY_PEERS: readonly Peer[] = [];
+
+interface RailSlideHandlers {
+  onPick(id: string): void;
+  onMove(id: string, to: number): void;
+  onNewAfter(id: string): void;
+  onDuplicate(id: string): void;
+  onHide(id: string, hidden: boolean): void;
+  onDelete(id: string): void;
+  onPresentFrom(id: string): void;
+  onContextMenu(e: MouseEvent, id: string, index: number, hidden: boolean): void;
+  onThumbClick(id: string): void;
+  onKeyDown(e: KeyboardEvent<HTMLButtonElement>, id: string, index: number): void;
+  onPointerDown(e: PointerEvent<HTMLButtonElement>, id: string): void;
+  onPointerMove(e: PointerEvent<HTMLButtonElement>): void;
+  onPointerUp(e: PointerEvent<HTMLButtonElement>): void;
+  onPointerCancel(): void;
+}
+
+const RailSlide = memo(function RailSlide({
+  slide,
+  index,
+  count,
+  isCurrent,
+  isDragged,
+  readOnly,
+  theme,
+  width,
+  deckSize,
+  here,
+  looks,
+  h,
+}: {
+  slide: SlideView;
+  index: number;
+  count: number;
+  isCurrent: boolean;
+  isDragged: boolean;
+  readOnly: boolean;
+  theme: SlideTheme;
+  width: number;
+  deckSize: { w: number; h: number };
+  here: readonly Peer[];
+  looks?: (user: PeerUser) => PeerLook;
+  h: RailSlideHandlers;
+}) {
+  const { t } = useTranslation();
+  const label = slide.hidden
+    ? t("live.slides.rail.slideHidden", { n: index + 1 })
+    : t("live.slides.rail.slide", { n: index + 1 });
+  const hidden = !!slide.hidden;
+  const moreLabel = t("live.slides.rail.more", { n: index + 1 });
+  return (
+    <li
+      className={cx("sl-rail__item", isCurrent && "is-current", slide.hidden && "is-hidden", isDragged && "is-dragged")}
+      data-slide={slide.id}
+      onContextMenu={(e: MouseEvent) => h.onContextMenu(e, slide.id, index, hidden)}
+    >
+      <span className="sl-rail__side">
+        <span className="sl-rail__num tabular" aria-hidden="true">
+          {index + 1}
+          {slide.hidden && <Icon name="eyeOff" size={14} className="sl-rail__hidden" />}
+        </span>
+        <Menu
+          label={moreLabel}
+          align="start"
+          trigger={
+            <Button
+              size="sm"
+              variant="ghost"
+              iconOnly
+              icon="more"
+              className="sl-rail__more"
+              aria-label={moreLabel}
+              title={moreLabel}
+              tabIndex={-1}
+            />
+          }
+        >
+          {!readOnly && (
+            <>
+              <MenuItem icon="plus" onSelect={() => h.onNewAfter(slide.id)}>
+                {t("live.slides.rail.newAfter")}
+              </MenuItem>
+              <MenuItem icon="copy" onSelect={() => h.onDuplicate(slide.id)}>
+                {t("live.slides.rail.duplicate")}
+              </MenuItem>
+              <MenuItem icon={hidden ? "eye" : "eyeOff"} onSelect={() => h.onHide(slide.id, !hidden)}>
+                {hidden ? t("live.slides.rail.show") : t("live.slides.rail.hide")}
+              </MenuItem>
+            </>
+          )}
+          <MenuItem icon="present" onSelect={() => h.onPresentFrom(slide.id)}>
+            {t("live.slides.rail.presentFrom")}
+          </MenuItem>
+          {!readOnly && (
+            <>
+              <MenuSeparator />
+              <MenuItem icon="arrowUp" disabled={index === 0} onSelect={() => h.onMove(slide.id, index - 1)}>
+                {t("live.slides.rail.moveUp")}
+              </MenuItem>
+              <MenuItem icon="arrowDown" disabled={index >= count - 1} onSelect={() => h.onMove(slide.id, index + 1)}>
+                {t("live.slides.rail.moveDown")}
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem icon="trash" danger onSelect={() => h.onDelete(slide.id)}>
+                {t("live.slides.rail.delete")}
+              </MenuItem>
+            </>
+          )}
+        </Menu>
+      </span>
+      <span className="sl-rail__frame">
+        <button
+          type="button"
+          className="sl-rail__thumb"
+          aria-label={label}
+          aria-current={isCurrent ? "true" : undefined}
+          onClick={() => h.onThumbClick(slide.id)}
+          onKeyDown={(e) => h.onKeyDown(e, slide.id, index)}
+          onPointerDown={(e) => h.onPointerDown(e, slide.id)}
+          onPointerMove={h.onPointerMove}
+          onPointerUp={h.onPointerUp}
+          onPointerCancel={h.onPointerCancel}
+        >
+          <SlideThumb slide={slide} theme={theme} width={width} deck={deckSize} />
+        </button>
+        {here.length > 0 && looks && (
+          <span className="sl-rail__faces">
+            {here.slice(0, THUMB_FACES).map((p) => {
+              const look = looks(p.user);
+              return (
+                <PeerFace
+                  key={p.clientId}
+                  user={p.user}
+                  name={look.name}
+                  color={look.color}
+                  size="xs"
+                  working={peerWorking(p)}
+                  ring
+                  labelled
+                />
+              );
+            })}
+          </span>
+        )}
+      </span>
+    </li>
+  );
+});
 
 interface Drag {
   id: string;
@@ -85,7 +238,10 @@ export function Rail(props: RailProps) {
   const press = useRef<{ id: string; x: number; y: number; pointer: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
-  dragRef.current = drag;
+  useLayoutEffect(() => {
+    dragRef.current = drag;
+  }, [drag]);
+  const deckSize = useMemo(() => ({ w: deck.w, h: deck.h }), [deck.w, deck.h]);
   /** The click that ends a drag doesn't also pick the slide. */
   const swallow = useRef(false);
   const count = deck.slides.length;
@@ -132,7 +288,10 @@ export function Rail(props: RailProps) {
     if (!dragRef.current && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_SLOP) return;
     if (!dragRef.current) e.currentTarget.setPointerCapture?.(e.pointerId);
     const next = target(p.id, e.clientX, e.clientY);
-    if (next) setDrag(next);
+    if (next) {
+      dragRef.current = next;
+      setDrag(next);
+    }
     // Near the rail's ends it scrolls along.
     const host = list.current;
     if (host) {
@@ -149,12 +308,14 @@ export function Rail(props: RailProps) {
     const done = dragRef.current;
     if (!p || !done) return;
     e.currentTarget.releasePointerCapture?.(e.pointerId);
+    dragRef.current = null;
     setDrag(null);
     swallow.current = true;
     if (done.to !== done.from) props.onMove(done.id, done.to);
   };
   const onPointerCancel = () => {
     press.current = null;
+    dragRef.current = null;
     setDrag(null);
   };
 
@@ -260,112 +421,77 @@ export function Rail(props: RailProps) {
     return out;
   };
 
+  const handlersRef = useRef<RailSlideHandlers | null>(null);
+  const currentHandlers: RailSlideHandlers = {
+    onPick: props.onPick,
+    onMove: props.onMove,
+    onNewAfter: props.onNewAfter,
+    onDuplicate: props.onDuplicate,
+    onHide: props.onHide,
+    onDelete: props.onDelete,
+    onPresentFrom: props.onPresentFrom,
+    onContextMenu: (e, id, index, hidden) => {
+      e.preventDefault();
+      props.onPick(id);
+      openContextMenu(e.clientX, e.clientY, entries(id, index, hidden), e.target);
+    },
+    onThumbClick: (id) => {
+      if (swallow.current) {
+        swallow.current = false;
+        return;
+      }
+      props.onPick(id);
+    },
+    onKeyDown,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel,
+  };
+  useLayoutEffect(() => {
+    handlersRef.current = currentHandlers;
+  });
+  const stableHandlers = useMemo<RailSlideHandlers>(
+    () => ({
+      onPick: (id) => handlersRef.current?.onPick(id),
+      onMove: (id, to) => handlersRef.current?.onMove(id, to),
+      onNewAfter: (id) => handlersRef.current?.onNewAfter(id),
+      onDuplicate: (id) => handlersRef.current?.onDuplicate(id),
+      onHide: (id, hidden) => handlersRef.current?.onHide(id, hidden),
+      onDelete: (id) => handlersRef.current?.onDelete(id),
+      onPresentFrom: (id) => handlersRef.current?.onPresentFrom(id),
+      onContextMenu: (e, id, index, hidden) => handlersRef.current?.onContextMenu(e, id, index, hidden),
+      onThumbClick: (id) => handlersRef.current?.onThumbClick(id),
+      onKeyDown: (e, id, index) => handlersRef.current?.onKeyDown(e, id, index),
+      onPointerDown: (e, id) => handlersRef.current?.onPointerDown(e, id),
+      onPointerMove: (e) => handlersRef.current?.onPointerMove(e),
+      onPointerUp: (e) => handlersRef.current?.onPointerUp(e),
+      onPointerCancel: () => handlersRef.current?.onPointerCancel(),
+    }),
+    [],
+  );
+
   return (
     <nav className="sl-rail" aria-label={t("live.slides.rail.label")} data-dragging={drag ? "true" : undefined}>
       <ol ref={placeList} className="sl-rail__list">
         {deck.slides.map((slide, index) => {
-          const here = props.peersBySlide.get(slide.id) ?? [];
-          const isCurrent = slide.id === current;
-          const label = slide.hidden
-            ? t("live.slides.rail.slideHidden", { n: index + 1 })
-            : t("live.slides.rail.slide", { n: index + 1 });
+          const here = props.peersBySlide.get(slide.id) ?? EMPTY_PEERS;
           return (
-            <li
+            <RailSlide
               key={slide.id}
-              className={cx(
-                "sl-rail__item",
-                isCurrent && "is-current",
-                slide.hidden && "is-hidden",
-                drag?.id === slide.id && "is-dragged",
-              )}
-              data-slide={slide.id}
-              onContextMenu={(e: MouseEvent) => {
-                e.preventDefault();
-                props.onPick(slide.id);
-                openContextMenu(e.clientX, e.clientY, entries(slide.id, index, !!slide.hidden), e.target);
-              }}
-            >
-              <span className="sl-rail__side">
-                <span className="sl-rail__num tabular" aria-hidden="true">
-                  {index + 1}
-                  {slide.hidden && <Icon name="eyeOff" size={14} className="sl-rail__hidden" />}
-                </span>
-                <Menu
-                  label={t("live.slides.rail.more", { n: index + 1 })}
-                  align="start"
-                  trigger={
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      iconOnly
-                      icon="more"
-                      className="sl-rail__more"
-                      aria-label={t("live.slides.rail.more", { n: index + 1 })}
-                      title={t("live.slides.rail.more", { n: index + 1 })}
-                      tabIndex={-1}
-                    />
-                  }
-                >
-                  {entries(slide.id, index, !!slide.hidden).map((entry, i) =>
-                    entry.kind === "separator" ? (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: separators of one fixed menu
-                      <MenuSeparator key={`sep${i}`} />
-                    ) : entry.kind === "item" ? (
-                      <MenuItem
-                        key={entry.id}
-                        icon={entry.icon}
-                        danger={entry.danger}
-                        disabled={entry.disabled}
-                        onSelect={entry.run}
-                      >
-                        {entry.label}
-                      </MenuItem>
-                    ) : null,
-                  )}
-                </Menu>
-              </span>
-              <span className="sl-rail__frame">
-                <button
-                  type="button"
-                  className="sl-rail__thumb"
-                  aria-label={label}
-                  aria-current={isCurrent ? "true" : undefined}
-                  onClick={() => {
-                    if (swallow.current) {
-                      swallow.current = false;
-                      return;
-                    }
-                    props.onPick(slide.id);
-                  }}
-                  onKeyDown={(e) => onKeyDown(e, slide.id, index)}
-                  onPointerDown={(e) => onPointerDown(e, slide.id)}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={onPointerUp}
-                  onPointerCancel={onPointerCancel}
-                >
-                  <SlideThumb slide={slide} theme={props.theme} width={width} deck={deck} />
-                </button>
-                {here.length > 0 && (
-                  <span className="sl-rail__faces">
-                    {here.slice(0, THUMB_FACES).map((p) => {
-                      const look = props.looks(p.user);
-                      return (
-                        <PeerFace
-                          key={p.clientId}
-                          user={p.user}
-                          name={look.name}
-                          color={look.color}
-                          size="xs"
-                          working={peerWorking(p)}
-                          ring
-                          labelled
-                        />
-                      );
-                    })}
-                  </span>
-                )}
-              </span>
-            </li>
+              slide={slide}
+              index={index}
+              count={count}
+              isCurrent={slide.id === current}
+              isDragged={drag?.id === slide.id}
+              readOnly={readOnly}
+              theme={props.theme}
+              width={width}
+              deckSize={deckSize}
+              here={here}
+              looks={here.length > 0 ? props.looks : undefined}
+              h={stableHandlers}
+            />
           );
         })}
         {drag && (

@@ -7,6 +7,7 @@ import {
   delegationText,
   endedState,
   taskPlace,
+  taskSince,
   taskState,
   taskTime,
   taskTitle,
@@ -25,9 +26,18 @@ import { TaskStepsBlock } from "@/components/ToolCalls";
 import { TaskUsage } from "@/components/UsageLine";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEscClose } from "@/hooks/useEscClose";
+import { useNow } from "@/hooks/useNow";
 import { inlineWords } from "@/lib/markdown";
 import { SayWhy, StopTaskButton, TaskStateChip, UsingNow, useOpenTask } from "./TaskBits";
 import "@/components/threads/threads.css";
+
+function PanelTaskTime({ task }: { task: ManagedTask }) {
+  const { t } = useTranslation();
+  const waiting = taskState(task) === "waiting";
+  const since = waiting && task.wait?.since ? Date.parse(task.wait.since) : taskSince(task);
+  const now = useNow(waiting ? (at) => (at - since < 60_000 ? 1_000 : 30_000) : 1_000);
+  return <>{taskTime(t, task, now)}</>;
+}
 
 /**
  * A task opened from the task manager ("Ver passos", ADR 0128), over the page like a thread beside its channel: the
@@ -41,7 +51,6 @@ export function TaskPanel({
   ended,
   stopping,
   said,
-  now,
   onStop,
   onClose,
 }: {
@@ -54,7 +63,6 @@ export function TaskPanel({
   stopping: boolean;
   /** The reason said with that stop. */
   said: string | undefined;
-  now: number;
   onStop: () => void;
   onClose: () => void;
 }) {
@@ -118,7 +126,10 @@ export function TaskPanel({
   const using = task ? <UsingNow task={task} /> : "—";
   const facts: [string, ReactNode][] = [
     [t("taskManager.columns.state"), state],
-    [t("taskManager.columns.time"), task ? taskTime(t, task, now) : took !== null ? formatDuration(t, took) : "—"],
+    [
+      t("taskManager.columns.time"),
+      task ? <PanelTaskTime key="time" task={task} /> : took !== null ? formatDuration(t, took) : "—",
+    ],
     [t("taskManager.columns.using"), using],
   ];
   if (source.usage) facts.push([t("peopleUsage.view.usage"), <TaskUsage key="usage" usage={source.usage} />]);
