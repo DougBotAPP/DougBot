@@ -89,9 +89,16 @@ import {
 } from "./boot-queries";
 import type { ApiClient } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
-import { ApiError } from "./http";
+import { ApiError, clearEtagCache } from "./http";
 import { dropIssueFromLists, isIssue, issueListsOf, writeIssueIntoLists, writeIssueToOne } from "./issue-cache";
 import { invalidate, keys, ME_HASH } from "./keys";
+import {
+  MESSAGES_PAGE,
+  markMessagesServed,
+  messagesPageHasMore,
+  messagesPageLimit,
+  messagesServed,
+} from "./messages-page-meta";
 import { keepSending, outbox } from "./outbox";
 import { CHAT_KEPT_MS } from "./snapshot";
 import type {
@@ -99,6 +106,7 @@ import type {
   AdminAsk,
   Agent,
   AgentAction,
+  AgentDetail,
   AgentGroup,
   AgentGroupPatch,
   AgentInput,
@@ -599,6 +607,7 @@ export function useResetWorkspace(orgId: string) {
   const api = useApi();
   return useMutation({
     mutationFn: (proof: DeletionProofInput) => api.orgs.reset(orgId, proof),
+    onSuccess: () => clearEtagCache(),
     meta: { silent: true },
   });
 }
@@ -1181,7 +1190,22 @@ function agentPhotoChanged(qc: QueryClient, orgId: string, agentId: string) {
 export function useUpdateAgent(orgId: string, agentId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: Partial<AgentInput>) => api.agents.update(orgId, agentId, input),
-    onSuccess: () => agentChanged(qc, orgId, agentId),
+    onSuccess: (next, input) => {
+      if (input.instructions !== undefined) {
+        qc.setQueryData<AgentDetail>(keys.agentDetail(orgId, agentId), (old) =>
+          old ? { ...old, instructions: next.instructions } : old,
+        );
+        qc.setQueryData<Agent[]>(keys.agents(orgId), (list) =>
+          list?.map((a) => {
+            if (a.id !== agentId) return a;
+            const merged: Agent = { ...a, ...next };
+            delete merged.instructionsTruncated;
+            return merged;
+          }),
+        );
+      }
+      agentChanged(qc, orgId, agentId);
+    },
   }));
 }
 
@@ -1530,8 +1554,7 @@ export const useChannelMembers = (orgId: string, channelId: string, enabled = tr
 export const useAgentChannels = (orgId: string, agentId: string, enabled = true) =>
   useApiQuery(keys.agentChannels(orgId, agentId), (api) => api.agents.channels(orgId, agentId), { enabled });
 
-/** Messages per page: the latest page, then older pages on scroll-up. */
-export const MESSAGES_PAGE = 100;
+export { MESSAGES_PAGE, messagesPageHasMore, messagesPageLimit, messagesServed };
 /** Messages fetched per conversation during idle background prefetch (covers 3–4 viewports while cutting transfer 3.3x). */
 export const PREFETCH_MESSAGES_PAGE = 30;
 /** A thread's root and replies, in one read. */
@@ -1654,7 +1677,7 @@ export const messagesQuery = (
         const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards, background });
         if (newer.length < MESSAGES_PAGE) {
           letOldChatsGo(client);
-          servedLists(client).add(`${orgId}:${channelId}`);
+          markMessagesServed(client, orgId, channelId);
           reopened(client).delete(`${orgId}:${channelId}`);
           syncOlderPageWorks(client, orgId, channelId, newer);
           const now = client.getQueryData<Message[]>(queryKey);
@@ -1663,8 +1686,7 @@ export const messagesQuery = (
       }
       const read = await api.chat.messages(orgId, channelId, { limit, onCards, background });
       letOldChatsGo(client);
-      servedLists(client).add(`${orgId}:${channelId}`);
-      servedPageLimits(client).set(`${orgId}:${channelId}`, limit);
+      markMessagesServed(client, orgId, channelId, limit, read.length >= limit);
       reopened(client).delete(`${orgId}:${channelId}`);
       syncOlderPageWorks(client, orgId, channelId, read);
       if (session !== null && liveSession(client, orgId, channelId) === session)
@@ -2104,8 +2126,7 @@ async function newerThanKept(api: ApiClient, qc: QueryClient, orgId: string, cha
   const newest = newestKept(list);
   if (!newest) {
     const full = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
-    servedLists(qc).add(`${orgId}:${channelId}`);
-    servedPageLimits(qc).set(`${orgId}:${channelId}`, MESSAGES_PAGE);
+    markMessagesServed(qc, orgId, channelId, MESSAGES_PAGE, full.length >= MESSAGES_PAGE);
     return full;
   }
   const newestMs = Date.parse(newest.createdAt);
@@ -2120,38 +2141,8 @@ async function newerThanKept(api: ApiClient, qc: QueryClient, orgId: string, cha
   const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards });
   if (newer.length < MESSAGES_PAGE) return newer;
   const full = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
-  servedLists(qc).add(`${orgId}:${channelId}`);
-  servedPageLimits(qc).set(`${orgId}:${channelId}`, MESSAGES_PAGE);
+  markMessagesServed(qc, orgId, channelId, MESSAGES_PAGE, full.length >= MESSAGES_PAGE);
   return full;
-}
-
-/**
- * Lists of a channel read from the server by this query client (a whole page, or what came after one), as opposed to a
- * copy brought back from the disk, which keeps only the newest `SNAPSHOT_MESSAGES`: a short copy is no conversation's
- * start, a short page read is.
- */
-const servedListSets = new WeakMap<QueryClient, Set<string>>();
-const servedLists = (qc: QueryClient) => {
-  const set = servedListSets.get(qc) ?? new Set<string>();
-  servedListSets.set(qc, set);
-  return set;
-};
-
-const servedPageLimitMaps = new WeakMap<QueryClient, Map<string, number>>();
-const servedPageLimits = (qc: QueryClient) => {
-  const map = servedPageLimitMaps.get(qc) ?? new Map<string, number>();
-  servedPageLimitMaps.set(qc, map);
-  return map;
-};
-
-/** Page size of the latest server-fetched page for a channel (`PREFETCH_MESSAGES_PAGE` when prefetched, else `MESSAGES_PAGE`). */
-export function messagesPageLimit(qc: QueryClient, orgId: string, channelId: string): number {
-  return servedPageLimitMaps.get(qc)?.get(`${orgId}:${channelId}`) ?? MESSAGES_PAGE;
-}
-
-/** Whether a channel's latest page in the cache was read from the server (see `servedLists`). */
-export function messagesServed(qc: QueryClient, orgId: string, channelId: string): boolean {
-  return servedListSets.get(qc)?.has(`${orgId}:${channelId}`) ?? false;
 }
 
 /**

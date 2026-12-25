@@ -121,7 +121,7 @@ export function AgentSetupIntro({ agent, channelId }: { agent: Agent; channelId:
   // A ready-made role's name, else the role it was given (a template's "Atendimento"); only an agent with neither
   // says back what it was asked (as on the web).
   const own = agent.role.trim();
-  const asked = role || own ? null : askedLine(agent.instructions);
+  const asked = role || own || agent.instructionsTruncated ? null : askedLine(agent.instructions);
   const roleName = role
     ? roleInSentence(t(`newAgent.roles.${role}.name`), i18n.language)
     : own

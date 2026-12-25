@@ -127,6 +127,7 @@ function InstructionsBody({ agentId }: { agentId: string }) {
     );
   }
   const save = () => {
+    if (loadingInstructions) return;
     if (!changed) return goBack();
     update.mutate(
       {
@@ -197,7 +198,9 @@ function InstructionsBody({ agentId }: { agentId: string }) {
       <GroupedHeader>{t("agentSetup.how.instructions")}</GroupedHeader>
       <TextArea
         value={value}
-        onChangeText={setText}
+        onChangeText={(next) => {
+          if (!loadingInstructions) setText(next);
+        }}
         placeholder={t("newAgent.instructionsPlaceholder")}
         accessibilityLabel={t("simpleMode.agent.does")}
         limit={LIMIT}

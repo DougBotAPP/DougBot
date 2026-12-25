@@ -6,6 +6,7 @@ import { cardsInto } from "./cards-seed";
 import type { ApiClient } from "./client";
 import { useApi } from "./context";
 import { keys } from "./keys";
+import { MESSAGES_PAGE, markMessagesServed } from "./messages-page-meta";
 import { outbox } from "./outbox";
 import { CHAT_KEPT_MS } from "./snapshot";
 import type { Agent, Message, SearchFilterInput, SearchKind, SidebarView } from "./types";
@@ -131,7 +132,11 @@ export const fastMessagesQuery = (api: ApiClient, orgId: string, channelId: stri
     queryKey: keys.messages(orgId, channelId),
     queryFn: async ({ client, queryKey }) => {
       const start = client.getQueryData<Message[]>(queryKey);
-      const read = await api.chat.messages(orgId, channelId, { limit: 100, onCards: cardsInto(client, orgId) });
+      const read = await api.chat.messages(orgId, channelId, {
+        limit: MESSAGES_PAGE,
+        onCards: cardsInto(client, orgId),
+      });
+      markMessagesServed(client, orgId, channelId, MESSAGES_PAGE, read.length >= MESSAGES_PAGE);
       return withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start);
     },
     staleTime: 30_000,

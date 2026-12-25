@@ -456,8 +456,9 @@ function HowStep({ agent }: { agent: Agent }) {
   const budgetOk = amount === null || (Number.isFinite(amount) && amount >= 0);
   const save = () =>
     run(async () => {
+      if (loadingInstructions) return;
       const patch: Parameters<typeof update.mutateAsync>[0] = {};
-      if (!loadingInstructions && instructions !== savedInstructions) patch.instructions = instructions;
+      if (instructions !== savedInstructions) patch.instructions = instructions;
       if (seesBudget && amount !== (agent.monthlyBudgetUsd ?? null)) patch.monthlyBudgetUsd = amount;
       if (Object.keys(patch).length > 0) await update.mutateAsync(patch);
     });
@@ -473,7 +474,9 @@ function HowStep({ agent }: { agent: Agent }) {
       <GroupedHeader>{t("agentSetup.how.instructions")}</GroupedHeader>
       <TextArea
         value={instructions}
-        onChangeText={setEditedInstructions}
+        onChangeText={(next) => {
+          if (!loadingInstructions) setEditedInstructions(next);
+        }}
         placeholder={t("newAgent.instructionsPlaceholder")}
         accessibilityLabel={t("agentSetup.how.instructions")}
         minHeight={180}

@@ -203,7 +203,7 @@ test("a direct conversation's messages are asked for as soon as the boot says wh
     await Bun.sleep(5);
     // The app still reads the boot's answer itself.
     const early = win.__agentesEarlyFetch as Record<string, Promise<Response>>;
-    expect((await early["/api/app/organizations/a1/boot"])?.bodyUsed).toBe(false);
+    expect((await early["/api/app/organizations/a1/boot?summary=1"])?.bodyUsed).toBe(false);
     return calls.filter((url) => url.includes("/messages"));
   };
   const dms = [

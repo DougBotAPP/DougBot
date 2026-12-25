@@ -82,6 +82,17 @@ const MAX_ETAG_ENTRIES = 64;
 const MAX_ETAG_ENTRY_CHARS = 1024 * 1024;
 const MAX_ETAG_TOTAL_CHARS = 4 * 1024 * 1024;
 
+/**
+ * Module-wide invalidation epoch bumped by `clearEtagCache()` on sign-out, account switch, or workspace reset so
+ * every live requester (including auth/session flows that bypass `createRequester`) drops cached payloads immediately.
+ */
+let globalEtagEpoch = 0;
+
+/** Clears every active requester's conditional-GET ETag cache (use on sign-out, account switch, or workspace reset). */
+export function clearEtagCache(): void {
+  globalEtagEpoch++;
+}
+
 interface EtagEntry {
   etag: string;
   data: unknown;
@@ -109,7 +120,8 @@ function authFingerprint(headers: Record<string, string>): string {
   const cookie = headerValue(headers, "cookie") ?? "";
   const auth = headerValue(headers, "authorization") ?? "";
   const apiKey = headerValue(headers, "x-api-key") ?? "";
-  return `${cookie}\0${auth}\0${apiKey}`;
+  const csrf = headerValue(headers, "x-csrf-token") ?? headerValue(headers, "x-xsrf-token") ?? "";
+  return `${cookie}\0${auth}\0${apiKey}\0${csrf}`;
 }
 
 function etagKeyOf(url: string, headers: Record<string, string>): string {
@@ -122,6 +134,7 @@ function createEtagStore(): EtagStore {
   const entries = new Map<string, EtagEntry>();
   let totalChars = 0;
   let cacheEpoch = 0;
+  let seenGlobalEpoch = globalEtagEpoch;
   let lastAuth: string | null = null;
   let lastUserId: string | null = null;
 
@@ -130,6 +143,13 @@ function createEtagStore(): EtagStore {
     entries.clear();
     totalChars = 0;
     lastUserId = null;
+  };
+
+  const syncGlobal = () => {
+    if (seenGlobalEpoch !== globalEtagEpoch) {
+      seenGlobalEpoch = globalEtagEpoch;
+      clear();
+    }
   };
 
   const evict = () => {
@@ -141,14 +161,19 @@ function createEtagStore(): EtagStore {
   };
 
   return {
-    epoch: () => cacheEpoch,
+    epoch: () => {
+      syncGlobal();
+      return cacheEpoch;
+    },
     clear,
     syncAuth(headers) {
+      syncGlobal();
       const fp = authFingerprint(headers);
       if (lastAuth !== null && fp !== lastAuth) clear();
       lastAuth = fp;
     },
     get(key) {
+      syncGlobal();
       const hit = entries.get(key);
       if (!hit) return undefined;
       entries.delete(key);
@@ -156,6 +181,7 @@ function createEtagStore(): EtagStore {
       return hit;
     },
     set(key, etag, data, chars) {
+      syncGlobal();
       if (chars > MAX_ETAG_ENTRY_CHARS) return;
       const old = entries.get(key);
       if (old) {
@@ -167,6 +193,7 @@ function createEtagStore(): EtagStore {
       evict();
     },
     noteMe(data) {
+      syncGlobal();
       const id =
         data && typeof data === "object" && "user" in data && (data as { user?: { id?: unknown } }).user?.id
           ? String((data as { user: { id: unknown } }).user.id)
@@ -178,7 +205,10 @@ function createEtagStore(): EtagStore {
 }
 
 const isAuthChangePath = (path: string) =>
-  path.startsWith("/api/auth/") || path.startsWith("/api/app/device-accounts/");
+  path.startsWith("/api/auth/") ||
+  path.startsWith("/api/app/device-accounts/") ||
+  path === "/api/app/account" ||
+  /^\/api\/app\/organizations\/[^/]+\/(?:reset|deletion)(?:\/|$)/.test(path);
 
 /**
  * One deadline for session headers, the first complete answer and all concurrent attempts.
@@ -240,15 +270,22 @@ function firstAnswer<T>(
               end(() => resolve(cached.data as T));
               return;
             }
-            // Auth/account changed while this conditional read was in flight: re-fetch unconditionally.
+            // Auth/account changed while this conditional read was in flight: refresh headers and re-fetch unconditionally.
+            const freshHeaders: Record<string, string> = {
+              ...(t.headers ? await t.headers() : {}),
+              ...options.headers,
+              accept: "application/json",
+            };
+            if (over) return;
+            etags.syncAuth(freshHeaders);
             res = await t.fetch(url, {
               method: "GET",
-              headers: baseHeaders,
+              headers: freshHeaders,
               credentials: t.credentials,
               signal: stop.signal,
             });
           }
-          if (res.status === 401) etags.clear();
+          if (res.status === 401 || res.status === 403) etags.clear();
           const { data, chars } = await parseResponseWithSize<T>(res);
           const epochBeforeNote = etags.epoch();
           if (isMePath) etags.noteMe(data);
@@ -397,7 +434,7 @@ export function createRequester(options: TransportOptions = {}) {
         onUploadProgress && xhr && body !== undefined
           ? await sendWithProgress(xhr, url, { ...init, body }, onUploadProgress)
           : await t.fetch(url, { ...init, method, body });
-      if (res.status === 401) etags.clear();
+      if (res.status === 401 || res.status === 403) etags.clear();
       return await parseResponse<T>(res);
     } finally {
       if (authChange) etags.clear();

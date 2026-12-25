@@ -162,7 +162,7 @@ export function AgentSetupIntro({ agent }: { agent: Agent }) {
   const own = agent.role.trim();
   // Made from its card (ADR 0164): it says what it said there, in its own voice.
   const hello = agent.setup?.hello?.trim() || null;
-  const asked = hello || role || own ? null : askedLine(agent.instructions);
+  const asked = hello || role || own || agent.instructionsTruncated ? null : askedLine(agent.instructions);
   const roleName = role
     ? roleInSentence(t(`newAgent.roles.${role}.name`), i18n.language)
     : own
@@ -885,8 +885,9 @@ function HowDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
   );
   const save = () =>
     run(async () => {
+      if (loadingInstructions) return;
       const patch: Parameters<typeof update.mutateAsync>[0] = {};
-      if (!loadingInstructions && instructions !== savedInstructions) patch.instructions = instructions;
+      if (instructions !== savedInstructions) patch.instructions = instructions;
       if (seesBudget && amount !== (agent.monthlyBudgetUsd ?? null)) patch.monthlyBudgetUsd = amount;
       if (picksModel && model !== agent.model) patch.model = model;
       if (Object.keys(patch).length > 0) await update.mutateAsync(patch);
@@ -908,7 +909,9 @@ function HowDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
           rows={6}
           disabled={loadingInstructions}
           value={instructions}
-          onChange={(e) => setEditedInstructions(e.target.value)}
+          onChange={(e) => {
+            if (!loadingInstructions) setEditedInstructions(e.target.value);
+          }}
         />
       </Field>
       {seesBudget && (

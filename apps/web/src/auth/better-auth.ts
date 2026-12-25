@@ -1,3 +1,4 @@
+import { clearEtagCache } from "@dougbot/client/boot";
 import {
   earlyAccessHeaders,
   earlyAccessState,
@@ -55,35 +56,45 @@ export function createBetterAuthClient(origin = window.location.origin, language
       },
     },
   });
+  const clearAnd = <T>(call: Promise<T>): Promise<T> => {
+    clearEtagCache();
+    return call.finally(clearEtagCache);
+  };
   return {
     signIn: ({ email, password }, humanCheck) =>
-      toResult(client.signIn.email({ email, password, fetchOptions: { headers: humanCheckHeaders(humanCheck) } })),
+      clearAnd(
+        toResult(client.signIn.email({ email, password, fetchOptions: { headers: humanCheckHeaders(humanCheck) } })),
+      ),
     signUp: ({ name, email, password, access, invitation }, humanCheck) =>
-      toResult(
-        client.signUp.email({
-          name,
-          email,
-          password,
-          fetchOptions: {
-            headers: {
-              ...humanCheckHeaders(humanCheck),
-              ...earlyAccessHeaders(access),
-              ...(invitation ? { [INVITATION_TOKEN_HEADER]: invitation.token } : {}),
-              ...(invitation?.mail ? { [INVITATION_MAIL_HEADER]: invitation.mail } : {}),
+      clearAnd(
+        toResult(
+          client.signUp.email({
+            name,
+            email,
+            password,
+            fetchOptions: {
+              headers: {
+                ...humanCheckHeaders(humanCheck),
+                ...earlyAccessHeaders(access),
+                ...(invitation ? { [INVITATION_TOKEN_HEADER]: invitation.token } : {}),
+                ...(invitation?.mail ? { [INVITATION_MAIL_HEADER]: invitation.mail } : {}),
+              },
             },
-          },
-        }),
+          }),
+        ),
       ),
     updateName: (name) => toResult(client.updateUser({ name })),
     sendVerificationEmail: (email) => toResult(client.sendVerificationEmail({ email })),
     signInSocial: (provider, callbackURL, earlyAccess, errorCallbackURL = "/login") =>
-      toResult(
-        client.signIn.social({
-          provider,
-          callbackURL,
-          errorCallbackURL,
-          ...earlyAccessState(earlyAccess),
-        }),
+      clearAnd(
+        toResult(
+          client.signIn.social({
+            provider,
+            callbackURL,
+            errorCallbackURL,
+            ...earlyAccessState(earlyAccess),
+          }),
+        ),
       ),
     requestPasswordReset: ({ email, redirectTo }, humanCheck) =>
       toResult(
@@ -95,19 +106,24 @@ export function createBetterAuthClient(origin = window.location.origin, language
     // again from the start as that person (`leaveFor`), and this never settles, so no caller goes on as if nobody
     // were signed in.
     signOut: async () => {
-      const out = await fetch(`${origin}/api/app/device-accounts/sign-out`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: "{}",
-      }).catch(() => null);
-      const left = out?.ok ? ((await out.json().catch(() => null)) as { signedIn?: boolean } | null) : null;
-      if (!left) return;
-      if (left.signedIn) {
-        loadAs(leaveFor(window.location.pathname, window.location.search));
-        await new Promise(() => {});
+      clearEtagCache();
+      try {
+        const out = await fetch(`${origin}/api/app/device-accounts/sign-out`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+        }).catch(() => null);
+        const left = out?.ok ? ((await out.json().catch(() => null)) as { signedIn?: boolean } | null) : null;
+        if (!left) return;
+        if (left.signedIn) {
+          loadAs(leaveFor(window.location.pathname, window.location.search));
+          await new Promise(() => {});
+        }
+        announceAccountChange();
+      } finally {
+        clearEtagCache();
       }
-      announceAccountChange();
     },
     desktopOpen: (challenge) =>
       dataOr(
@@ -122,23 +138,25 @@ export function createBetterAuthClient(origin = window.location.origin, language
         )
       )?.code ?? null,
     desktopHandoff: (requestId) => toResult(client.$fetch("/desktop/handoff", { method: "POST", body: { requestId } })),
-    signInOneTime: (token) => toResult(client.$fetch("/sign-in/one-time-token", { method: "POST", body: { token } })),
+    signInOneTime: (token) =>
+      clearAnd(toResult(client.$fetch("/sign-in/one-time-token", { method: "POST", body: { token } }))),
     desktopRedeem: async (verifier) =>
       (
-        await dataOr(
-          client.$fetch<{ signedIn: boolean }>("/desktop/redeem", { method: "POST", body: { verifier } }),
-          null,
+        await clearAnd(
+          dataOr(client.$fetch<{ signedIn: boolean }>("/desktop/redeem", { method: "POST", body: { verifier } }), null),
         )
       )?.signedIn === true,
-    ownerClaim: (input) => toResult(client.$fetch("/owner-claim", { method: "POST", body: input })),
+    ownerClaim: (input) => clearAnd(toResult(client.$fetch("/owner-claim", { method: "POST", body: input }))),
     ownerGoogle: (token) =>
-      toResult(
-        client.$fetch("/google-relay/owner", {
-          method: "POST",
-          mode: "same-origin",
-          redirect: "error",
-          body: { token },
-        }),
+      clearAnd(
+        toResult(
+          client.$fetch("/google-relay/owner", {
+            method: "POST",
+            mode: "same-origin",
+            redirect: "error",
+            body: { token },
+          }),
+        ),
       ),
   };
 }

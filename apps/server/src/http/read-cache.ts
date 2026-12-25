@@ -221,18 +221,41 @@ export function pickEncoding(header: string | null | undefined): Coding {
 const VARY_ACCEPT_ENCODING = /(?:^|,)\s*accept-encoding\s*(?:,|$)/i;
 const EXPOSE_ETAG = /(?:^|,)\s*(?:\*|etag)\s*(?:,|$)/i;
 
-function stripWeak(tag: string): string {
-  return tag.startsWith("W/") || tag.startsWith("w/") ? tag.slice(2) : tag;
+function isEntityTag(token: string): boolean {
+  const s = token.startsWith("W/") ? token.slice(2) : token;
+  return s.length >= 2 && s.startsWith('"') && s.endsWith('"');
 }
 
-/** RFC 9110 §13.1.2 weak ETag comparison for `If-None-Match` (`*` or comma-separated entity tags). */
+function stripWeak(tag: string): string {
+  return tag.startsWith("W/") ? tag.slice(2) : tag;
+}
+
+/**
+ * RFC 9110 §13.1.2 weak ETag comparison for `If-None-Match` (`*` or comma-separated entity tags).
+ * Scans quoted strings so commas inside an entity-tag never split it.
+ */
 export function matchesIfNoneMatch(header: string | null | undefined, etag: string): boolean {
-  if (!header) return false;
+  if (!header || !isEntityTag(etag)) return false;
   const target = stripWeak(etag);
-  if (header === etag || header === target) return true;
-  for (const raw of header.split(",")) {
-    const token = raw.trim();
-    if (token === "*" || stripWeak(token) === target) return true;
+  const trimmed = header.trim();
+  if (trimmed === "*") return true;
+  if (trimmed === etag || trimmed === target) return true;
+  let i = 0;
+  const len = trimmed.length;
+  while (i < len) {
+    while (i < len && (trimmed[i] === " " || trimmed[i] === "\t" || trimmed[i] === ",")) i++;
+    if (i >= len) break;
+    const start = i;
+    let inQuotes = false;
+    while (i < len) {
+      const ch = trimmed[i];
+      if (ch === '"') inQuotes = !inQuotes;
+      else if (ch === "," && !inQuotes) break;
+      i++;
+    }
+    const token = trimmed.slice(start, i).trim();
+    if (token === "*") return true;
+    if (isEntityTag(token) && stripWeak(token) === target) return true;
   }
   return false;
 }
@@ -247,6 +270,15 @@ function computeEtag(plain: Uint8Array, userId: string | null): string {
   if (userId) hasher.update(userId);
   hasher.update("\0");
   hasher.update(plain);
+  return `W/"${hasher.digest("base64url").slice(0, 22)}"`;
+}
+
+function bindRouteEtag(routeEtag: string, userId: string | null): string {
+  if (!userId) return routeEtag.startsWith("W/") ? routeEtag : `W/${routeEtag}`;
+  const hasher = new Bun.CryptoHasher("sha256");
+  hasher.update(userId);
+  hasher.update("\0");
+  hasher.update(routeEtag);
   return `W/"${hasher.digest("base64url").slice(0, 22)}"`;
 }
 
@@ -566,6 +598,7 @@ export function createReadCache(options: ReadCacheOptions) {
           lower === "vary" ||
           lower === "cache-control" ||
           lower === "access-control-allow-origin" ||
+          lower === "access-control-allow-credentials" ||
           lower === "access-control-expose-headers"
         ) {
           headers.append(name, value);
@@ -612,11 +645,7 @@ export function createReadCache(options: ReadCacheOptions) {
       if (!UNKEPT_HEADERS.has(name.toLowerCase())) headers.push([name, value]);
     });
     const routeEtag = res.headers.get("etag");
-    const etag = routeEtag
-      ? routeEtag.startsWith("W/") || routeEtag.startsWith("w/")
-        ? routeEtag
-        : `W/${routeEtag}`
-      : computeEtag(plain, userId);
+    const etag = routeEtag ? bindRouteEtag(routeEtag, userId) : computeEtag(plain, userId);
     const entry: Entry = {
       key,
       status: res.status,

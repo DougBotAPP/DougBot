@@ -626,15 +626,25 @@ function AgentProfile({
         const next = await update.mutateAsync(patch);
         // Show the saved values at once (the lists refetch behind).
         qc.setQueryData<Agent[]>(keys.agents(org.id), (list) =>
-          list?.map((a) => (a.id === agent.id ? { ...a, ...next } : a)),
+          list?.map((a) => {
+            if (a.id !== agent.id) return a;
+            const merged: Agent = { ...a, ...next };
+            delete merged.instructionsTruncated;
+            return merged;
+          }),
         );
-        if (patch.credentialId !== undefined || patch.monthlyBudgetUsd !== undefined) {
+        if (
+          patch.credentialId !== undefined ||
+          patch.monthlyBudgetUsd !== undefined ||
+          patch.instructions !== undefined
+        ) {
           qc.setQueryData<AgentDetail>(keys.agentDetail(org.id, agent.id), (old) =>
             old
               ? {
                   ...old,
                   ...(patch.credentialId !== undefined ? { credentialId: patch.credentialId } : {}),
                   ...(patch.monthlyBudgetUsd !== undefined ? { monthlyBudgetUsd: patch.monthlyBudgetUsd } : {}),
+                  ...(patch.instructions !== undefined ? { instructions: next.instructions } : {}),
                 }
               : old,
           );

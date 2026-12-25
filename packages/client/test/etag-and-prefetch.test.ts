@@ -1,12 +1,19 @@
 import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { QueryClient } from "@tanstack/react-query";
 import {
   type ApiClient,
   ApiError,
+  cacheMessage,
+  clearEtagCache,
   createHttpApi,
   createRequester,
+  fastMessagesQuery,
+  keys,
   MESSAGES_PAGE,
   type Message,
+  messagesPageHasMore,
   messagesPageLimit,
   messagesQuery,
   messagesServed,
@@ -196,6 +203,109 @@ describe("http.ts conditional GET (ETag / 304)", () => {
     expect(seenInm.get("/api/app/item/0")?.at(-1)).toBeNull();
     expect(seenInm.get("/api/app/item/69")?.at(-1)).toBe('W/"/api/app/item/69"');
   });
+
+  test("clears ETag cache on 403, CSRF header change, workspace reset, account deletion, and explicit clearEtagCache()", async () => {
+    let csrf = "csrf-1";
+    let fail403 = false;
+    const seenInm: (string | null)[] = [];
+    const request = createRequester({
+      headers: () => ({ "x-csrf-token": csrf }),
+      fetch: async (_url, init) => {
+        seenInm.push(new Headers(init.headers).get("if-none-match"));
+        if (fail403) {
+          return new Response(JSON.stringify({ error: { code: "forbidden", message: "revoked" } }), { status: 403 });
+        }
+        if (init.method !== "GET") return new Response(null, { status: 204 });
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "content-type": "application/json", etag: 'W/"ok-1"' },
+        });
+      },
+    });
+
+    const warm = async () => {
+      await request("/api/app/organizations/o1/boot");
+      await request("/api/app/organizations/o1/boot");
+      expect(seenInm.at(-1)).toBe('W/"ok-1"');
+    };
+
+    // 1. 403 on GET clears cache.
+    await warm();
+    fail403 = true;
+    await expect(request("/api/app/organizations/o1/agents")).rejects.toBeInstanceOf(ApiError);
+    fail403 = false;
+    await request("/api/app/organizations/o1/boot");
+    expect(seenInm.at(-1)).toBeNull();
+
+    // 2. 403 on write clears cache.
+    await warm();
+    fail403 = true;
+    await expect(
+      request("/api/app/organizations/o1/channels", { method: "POST", json: { name: "x" } }),
+    ).rejects.toBeInstanceOf(ApiError);
+    fail403 = false;
+    await request("/api/app/organizations/o1/boot");
+    expect(seenInm.at(-1)).toBeNull();
+
+    // 3. CSRF token header change clears cache.
+    await warm();
+    csrf = "csrf-2";
+    await request("/api/app/organizations/o1/boot");
+    expect(seenInm.at(-1)).toBeNull();
+
+    // 4. Workspace reset clears cache.
+    await warm();
+    await request("/api/app/organizations/o1/reset", { method: "POST", json: {} });
+    await request("/api/app/organizations/o1/boot");
+    expect(seenInm.at(-1)).toBeNull();
+
+    // 5. Account deletion clears cache.
+    await warm();
+    await request("/api/app/account", { method: "DELETE" });
+    await request("/api/app/organizations/o1/boot");
+    expect(seenInm.at(-1)).toBeNull();
+
+    // 6. Explicit clearEtagCache() clears every live requester (e.g. Better Auth sign-out bypassing createRequester).
+    await warm();
+    clearEtagCache();
+    await request("/api/app/organizations/o1/boot");
+    expect(seenInm.at(-1)).toBeNull();
+  });
+
+  test("mid-flight 304 after mobile cookie/account change refreshes auth headers on unconditional retry", async () => {
+    let cookie = "session=user-a";
+    const firstBoot = Promise.withResolvers<Response>();
+    const calls: { cookie: string | null; inm: string | null }[] = [];
+
+    const request = createRequester({
+      headers: () => ({ cookie }),
+      fetch: async (_url, init) => {
+        const h = new Headers(init.headers);
+        calls.push({ cookie: h.get("cookie"), inm: h.get("if-none-match") });
+        if (calls.length === 1) {
+          return new Response(JSON.stringify({ user: "A" }), { status: 200, headers: { etag: 'W/"a1"' } });
+        }
+        if (calls.length === 2) return firstBoot.promise;
+        return new Response(JSON.stringify({ user: "B" }), { status: 200, headers: { etag: 'W/"b1"' } });
+      },
+    });
+
+    expect(await request("/api/app/organizations/o1/boot")).toEqual({ user: "A" });
+    const inFlight = request("/api/app/organizations/o1/boot");
+    await Bun.sleep(5);
+    // Simulate out-of-band account switch (e.g. mobile place switch / sign-out + sign-in) while request 2 is in flight.
+    cookie = "session=user-b";
+    clearEtagCache();
+    firstBoot.resolve(new Response(null, { status: 304, headers: { etag: 'W/"a1"' } }));
+
+    expect(await inFlight).toEqual({ user: "B" });
+    expect(calls).toEqual([
+      { cookie: "session=user-a", inm: null },
+      { cookie: "session=user-a", inm: 'W/"a1"' },
+      // Unconditional retry MUST carry the refreshed user-b cookie, never the stale user-a cookie!
+      { cookie: "session=user-b", inm: null },
+    ]);
+  });
 });
 
 describe("prefetch budget, background no-hedge, and seamless cache hit", () => {
@@ -260,6 +370,220 @@ describe("prefetch budget, background no-hedge, and seamless cache hit", () => {
     await qc.fetchQuery({ ...messagesQuery(api, "o1", "c1"), staleTime: 0 });
     expect(asked[1]).toEqual({ limit: MESSAGES_PAGE, background: false });
     expect(messagesPageLimit(qc, "o1", "c1")).toBe(MESSAGES_PAGE);
+    expect(messagesPageHasMore(qc, "o1", "c1")).toBe(false);
     qc.clear();
+  });
+
+  test("30-message prefetched page preserves pagination across new messages, local deletions, short chats, snapshot reloads, and qc.clear()", async () => {
+    const qc = new QueryClient();
+    const thirty = Array.from({ length: PREFETCH_MESSAGES_PAGE }, (_, i) => msg(`m-${i}`, i));
+    const shortList = Array.from({ length: 12 }, (_, i) => msg(`s-${i}`, i));
+    const api = {
+      chat: {
+        messages: async (_o: string, channelId: string, opts: { limit?: number } = {}) => {
+          if (channelId === "c-short") return shortList;
+          return thirty.slice(0, opts.limit ?? MESSAGES_PAGE);
+        },
+      },
+    } as unknown as ApiClient;
+
+    // 1. Full 30-message prefetched channel sets served=true, pageLimit=30, hasMore=true.
+    await qc.prefetchQuery(messagesQuery(api, "o1", "c1", { limit: PREFETCH_MESSAGES_PAGE, background: true }));
+    expect(messagesServed(qc, "o1", "c1")).toBe(true);
+    expect(messagesPageLimit(qc, "o1", "c1")).toBe(PREFETCH_MESSAGES_PAGE);
+    expect(messagesPageHasMore(qc, "o1", "c1")).toBe(true);
+
+    // 2. Receiving a new message via WebSocket preserves pageLimit and hasMore.
+    cacheMessage(qc, "o1", msg("m-new", 99));
+    expect(qc.getQueryData<Message[]>(keys.messages("o1", "c1"))).toHaveLength(PREFETCH_MESSAGES_PAGE + 1);
+    expect(messagesPageLimit(qc, "o1", "c1")).toBe(PREFETCH_MESSAGES_PAGE);
+    expect(messagesPageHasMore(qc, "o1", "c1")).toBe(true);
+
+    // 3. Deleting messages below 30 keeps hasMore=true so scroll-up never falsely stops at conversation start.
+    qc.setQueryData<Message[]>(keys.messages("o1", "c1"), (list) => list?.slice(2));
+    expect(qc.getQueryData<Message[]>(keys.messages("o1", "c1"))).toHaveLength(PREFETCH_MESSAGES_PAGE - 1);
+    expect(messagesPageHasMore(qc, "o1", "c1")).toBe(true);
+
+    // 4. Short channel (< 30 messages) prefetched sets served=true and hasMore=false.
+    await qc.prefetchQuery(messagesQuery(api, "o1", "c-short", { limit: PREFETCH_MESSAGES_PAGE, background: true }));
+    expect(messagesServed(qc, "o1", "c-short")).toBe(true);
+    expect(messagesPageLimit(qc, "o1", "c-short")).toBe(PREFETCH_MESSAGES_PAGE);
+    expect(messagesPageHasMore(qc, "o1", "c-short")).toBe(false);
+
+    // 5. fastMessagesQuery marks served=true and pageLimit=100.
+    await qc.prefetchQuery(fastMessagesQuery(api, "o1", "c-fast"));
+    expect(messagesServed(qc, "o1", "c-fast")).toBe(true);
+    expect(messagesPageLimit(qc, "o1", "c-fast")).toBe(MESSAGES_PAGE);
+    expect(messagesPageHasMore(qc, "o1", "c-fast")).toBe(false);
+
+    // 6. Clearing the query cache resets served/pageLimit/hasMore so a later disk snapshot reload waits for the server.
+    qc.clear();
+    expect(messagesServed(qc, "o1", "c1")).toBe(false);
+    expect(messagesPageLimit(qc, "o1", "c1")).toBe(MESSAGES_PAGE);
+    expect(messagesPageHasMore(qc, "o1", "c1")).toBe(false);
+
+    // Hydrating 30 messages directly (like snapshot.restore()) leaves served=false until server answers.
+    qc.setQueryData(keys.messages("o1", "c1"), thirty);
+    expect(messagesServed(qc, "o1", "c1")).toBe(false);
+    expect(messagesPageHasMore(qc, "o1", "c1")).toBe(false);
+    qc.clear();
+  });
+});
+
+describe("mechanical invariant: summary-truncated agent.instructions cannot be silently overwritten", () => {
+  const REPO_ROOT = resolve(import.meta.dir, "../../..");
+  const SCAN_ROOTS = [
+    "apps/web/src",
+    "apps/mobile/src",
+    "apps/mobile/app",
+    "apps/desktop/src",
+    "apps/extension/src",
+    "packages/client/src",
+    "packages/ui/src",
+  ];
+  const SOURCE_EXT = /\.(?:[jt]sx?)$/;
+
+  /** Files that read and save `Agent.instructions`: each must load full detail and guard while truncated/loading. */
+  const AGENT_INSTRUCTION_EDITORS: Record<string, RegExp[]> = {
+    "apps/web/src/pages/AgentPage.tsx": [/useAgentDetail/, /instructionsTruncated/],
+    "apps/web/src/pages/agent/InstructionsTab.tsx": [
+      /saved\.instructions === undefined/,
+      /disabled=\{loadingInstructions\}/,
+    ],
+    "apps/web/src/lib/agent-edit.ts": [/saved\.instructions !== undefined/],
+    "apps/web/src/components/AgentSetup.tsx": [/useAgentDetail/, /instructionsTruncated/, /loadingInstructions/],
+    "apps/mobile/src/features/agents/InstructionsScreen.tsx": [
+      /useAgentDetail/,
+      /instructionsTruncated/,
+      /loadingInstructions/,
+    ],
+    "apps/mobile/src/features/agents/setup/SetupStepScreen.tsx": [
+      /useAgentDetail/,
+      /instructionsTruncated/,
+      /loadingInstructions/,
+    ],
+  };
+
+  /** Read-only previews, excerpts, and classifiers of `Agent.instructions`: must never save instructions back. */
+  const AGENT_INSTRUCTION_PREVIEWS = new Set([
+    "apps/mobile/src/features/agents/AgentInfoSheet.tsx",
+    "apps/mobile/src/features/agents/AgentProfileScreen.tsx",
+    "apps/mobile/src/features/agents/AgentSettingsScreen.tsx",
+    "apps/mobile/src/features/agents/setup/SetupCard.tsx",
+    "apps/mobile/src/features/chat/intent.ts",
+    "apps/mobile/src/features/team/SectorScreen.tsx",
+    "apps/web/src/components/team/TeamMap.tsx",
+    "apps/web/src/pages/agent/LabProfile.tsx",
+    "apps/web/src/pages/agent/OverviewTab.tsx",
+  ]);
+
+  /** Non-Agent `.instructions` accesses (common/group/handoff/WhatsApp/marketplace/import/new-agent drafts/voice/i18n). */
+  const NON_AGENT_INSTRUCTIONS = new Set([
+    "apps/mobile/src/features/agents/AgentNewScreen.tsx",
+    "apps/mobile/src/features/agents/ProposalEditScreen.tsx",
+    "apps/mobile/src/features/browser/BrowserCard.tsx",
+    "apps/mobile/src/features/browser/HandoffCard.tsx",
+    "apps/mobile/src/features/chat/asks.tsx",
+    "apps/mobile/src/features/computer/AgentScreen.tsx",
+    "apps/mobile/src/features/right-hand/TeamCard.tsx",
+    "apps/mobile/src/features/settings/GeneralScreen.tsx",
+    "apps/mobile/src/features/settings/MachineScreen.tsx",
+    "apps/mobile/src/features/whatsapp/WhatsAppNumberScreen.tsx",
+    "apps/mobile/src/features/whatsapp/settings-rules.ts",
+    "apps/web/src/components/AgentGroups.tsx",
+    "apps/web/src/components/CommonInstructionsCard.tsx",
+    "apps/web/src/components/TeamPlan.tsx",
+    "apps/web/src/components/browser/BrowserCard.tsx",
+    "apps/web/src/components/browser/BrowserHandoffCard.tsx",
+    "apps/web/src/components/browser/MachineBrowserCard.tsx",
+    "apps/web/src/components/computer/ComputerDialogModal.tsx",
+    "apps/web/src/components/desktop/DesktopView.tsx",
+    "apps/web/src/components/marketplace/BotDetailDialog.tsx",
+    "apps/web/src/components/marketplace/PublishMarketplaceDialog.tsx",
+    "apps/web/src/components/new-agent/NewAgentDialogModal.tsx",
+    "apps/web/src/components/whatsapp/GroupAutopilotPanel.tsx",
+    "apps/web/src/components/whatsapp/WhatsAppDialogs.tsx",
+    "apps/web/src/live-voice/leg-house.ts",
+    "apps/web/src/pages/NewAgentPage.tsx",
+    "apps/web/src/pages/SharedItemPage.tsx",
+    "apps/web/src/pages/widgets/app.js",
+    "packages/client/src/api/queries.ts",
+    "packages/client/src/browser/index.ts",
+    "packages/client/src/lib/agent-computer.ts",
+    "packages/client/src/lib/import/dougbot.ts",
+    "packages/client/src/lib/import/index.ts",
+    "packages/client/src/lib/import/openbot.ts",
+    "packages/client/src/lib/import/openbotrun.ts",
+    "packages/client/src/lib/import/openmausbot.ts",
+    "packages/client/src/lib/import/shared.ts",
+  ]);
+
+  function walk(dir: string, out: string[] = []): string[] {
+    let entries: string[];
+    try {
+      entries = readdirSync(dir);
+    } catch {
+      return out;
+    }
+    for (const name of entries) {
+      const full = join(dir, name);
+      const st = statSync(full);
+      if (st.isDirectory()) walk(full, out);
+      else if (SOURCE_EXT.test(name)) out.push(full);
+    }
+    return out;
+  }
+
+  test("every .instructions usage across client apps/packages is reviewed and every editor guards instructionsTruncated", () => {
+    const files = SCAN_ROOTS.flatMap((root) => walk(join(REPO_ROOT, root)));
+    const found = new Map<string, string>();
+    for (const full of files) {
+      const text = readFileSync(full, "utf8");
+      if (/\.instructions\b/.test(text)) {
+        found.set(relative(REPO_ROOT, full).replaceAll("\\", "/"), text);
+      }
+    }
+
+    const allowed = new Set([
+      ...Object.keys(AGENT_INSTRUCTION_EDITORS),
+      ...AGENT_INSTRUCTION_PREVIEWS,
+      ...NON_AGENT_INSTRUCTIONS,
+    ]);
+    const unreviewed = [...found.keys()].filter((p) => !allowed.has(p)).sort();
+    expect(
+      unreviewed,
+      `Unreviewed .instructions usage found (summary=1 truncates list instructions; load useAgentDetail and guard instructionsTruncated before editing): ${unreviewed.join(", ")}`,
+    ).toEqual([]);
+
+    for (const [path, rules] of Object.entries(AGENT_INSTRUCTION_EDITORS)) {
+      const text = found.get(path);
+      expect(text, `Expected editor file to exist: ${path}`).toBeDefined();
+      for (const rule of rules) {
+        expect(text, `${path} must satisfy truncation guard ${rule}`).toMatch(rule);
+      }
+    }
+
+    // Read-only previews must never submit agent instructions in an agent update payload.
+    for (const path of AGENT_INSTRUCTION_PREVIEWS) {
+      const text = found.get(path);
+      expect(text, `Expected preview file to exist: ${path}`).toBeDefined();
+      if (/(?:useUpdateAgent|agents\.update)\b/.test(text ?? "")) {
+        expect(text, `${path} is allowlisted as preview-only and must not patch agent instructions`).not.toMatch(
+          /agents\.update\([^)]*instructions|patch\.instructions\s*=|\{\s*instructions\s*[,}:]/,
+        );
+      }
+    }
+
+    // Verify no non-editor file anywhere passes `instructions` to `agents.update` or `useUpdateAgent`.
+    for (const full of files) {
+      const rel = relative(REPO_ROOT, full).replaceAll("\\", "/");
+      if (rel in AGENT_INSTRUCTION_EDITORS || rel === "packages/client/src/api/queries.ts") continue;
+      const text = readFileSync(full, "utf8");
+      if (/(?:useUpdateAgent|agents\.update)\b/.test(text)) {
+        expect(text, `${rel} updates agent instructions without being in AGENT_INSTRUCTION_EDITORS`).not.toMatch(
+          /(?:patch\.instructions\s*=|agents\.update\([^;]*\binstructions\b|update\.mutate(?:Async)?\(\s*\{[^}]*\binstructions\b)/,
+        );
+      }
+    }
   });
 });

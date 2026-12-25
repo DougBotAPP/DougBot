@@ -141,7 +141,7 @@ function Profile({ id }: { id: string }) {
   const name = agent?.name ?? detail.data?.name ?? "";
   const { removing, chooseRemove } = useRemoveAgent(id, name);
   const roleName = (agent?.role || detail.data?.role || "").trim();
-  const plain = plainRole(detail.data?.instructions || agent?.instructions);
+  const plain = plainRole(detail.data?.instructions ?? agent?.instructions);
   // One line under the name (the mockup's "Faz as capas e posts do estúdio"): what it does in plain words, else its
   // role's name; the right hand's one role word, as its conversation's header and its "···" sheet say it.
   const role = rightHand ? (rightHandRole(roleName, t("rightHand.label")) ?? null) : plain || roleName || null;

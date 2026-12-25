@@ -1,3 +1,4 @@
+import { clearEtagCache } from "@dougbot/client/boot";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -12,7 +13,9 @@ import { STORAGE_KEYS, storage } from "@/lib/storage";
  * owner's click instead of signing them in again at once (`AuthPage`), and nothing cached of the session stays.
  */
 export async function signOutByHand(auth: AuthClient, qc: QueryClient) {
+  clearEtagCache();
   await auth.signOut().catch(() => {});
+  clearEtagCache();
   storage.set(STORAGE_KEYS.signedOut, "1");
   qc.clear();
 }
