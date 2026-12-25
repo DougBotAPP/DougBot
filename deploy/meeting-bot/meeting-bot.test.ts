@@ -702,7 +702,7 @@ test("interactive audio capturer tracks participant speech activity and triggers
   };
   const quiet = (frames: number) => Buffer.alloc(frames * frameBytes);
 
-  cap.observeSpeaker("Gabriel");
+  cap.observeSpeaker("Lucas");
   cap.setAssistantSpeaking(true);
   // Brief 80 ms click/cough (4 frames) must NOT trigger barge-in
   cap.acceptPcm(loud(4));
@@ -713,11 +713,11 @@ test("interactive audio capturer tracks participant speech activity and triggers
 
   // Sustained 300 ms participant speech (15 frames >= 260 ms) DOES trigger barge-in once!
   cap.acceptPcm(loud(15));
-  expect(bargeIns).toEqual(["Gabriel"]);
+  expect(bargeIns).toEqual(["Lucas"]);
   expect(cap.getSpeechActivity().speaking).toBe(true);
   expect(cap.getSpeechActivity().silenceMs).toBe(0);
   // Continuing to talk does not fire duplicate barge-ins for the same utterance
   cap.acceptPcm(loud(10));
-  expect(bargeIns).toEqual(["Gabriel"]);
+  expect(bargeIns).toEqual(["Lucas"]);
   cap.setAssistantSpeaking(false);
 });

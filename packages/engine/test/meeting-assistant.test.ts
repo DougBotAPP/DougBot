@@ -1298,7 +1298,7 @@ describe("human turn-taking, barge-in, GPT-Live 1.2 streaming & conversation int
   test("floor-wait: Doug waits politely while a participant is speaking before unmuting", async () => {
     const w = await world();
     const id = await join(w);
-    w.bridge.setParticipantSpeaking(id, true, { speaker: "Gabriel" });
+    w.bridge.setParticipantSpeaking(id, true, { speaker: "Lucas" });
     const startedAt = Date.now();
     let spokeAt = 0;
     const origStart = w.bridge.media!.startSpeech.bind(w.bridge.media);
@@ -1307,7 +1307,7 @@ describe("human turn-taking, barge-in, GPT-Live 1.2 streaming & conversation int
       return origStart(...args);
     };
     setTimeout(() => w.bridge.setParticipantSpeaking(id, false, { silenceMs: 1200 }), 450);
-    const res = await speakInMeeting(w.deps, await row(id), { text: "Oi Gabriel, já estou aqui.", kind: "answer" });
+    const res = await speakInMeeting(w.deps, await row(id), { text: "Oi Lucas, já estou aqui.", kind: "answer" });
     expect(res.ok).toBe(true);
     expect(spokeAt - startedAt).toBeGreaterThanOrEqual(400);
   });
@@ -1317,7 +1317,7 @@ describe("human turn-taking, barge-in, GPT-Live 1.2 streaming & conversation int
     const w = await world({
       answer: (request) => {
         seenPrompt = JSON.stringify(request.messages);
-        return { chunks: ["Boa, Gabriel, indo direto pro churn: fechou em 1,8 por cento."] };
+        return { chunks: ["Boa, Lucas, indo direto pro churn: fechou em 1,8 por cento."] };
       },
     });
     w.deps.synthesizeSpeech = async () => ({ pcm: new Uint8Array(24_000 * 2 * 10) });
@@ -1344,7 +1344,7 @@ describe("human turn-taking, barge-in, GPT-Live 1.2 streaming & conversation int
     w.bridge.setParticipantSpeaking(id, false, { silenceMs: 1200 });
     w.deps.synthesizeSpeech = async () => ({ pcm: new Uint8Array(9600) });
     w.bridge.media!.pushSpeechPcm = push;
-    await says(w, id, "Qual foi o churn do mês?", "Gabriel");
+    await says(w, id, "Qual foi o churn do mês?", "Lucas");
     await until("its run", async () => (await turns(id)).at(-1)?.noticeMessageId);
     await drainOutbox(f.db, f.handlers);
     await meetingAssistantIdle();
@@ -1429,13 +1429,13 @@ describe("human turn-taking, barge-in, GPT-Live 1.2 streaming & conversation int
     const id = await join(w);
     const s = await row(id);
     // Speaker says "Oi Doug" then pauses 80 ms before finishing the request!
-    const p1 = onMeetingSegment(w.deps, s, { seq: 10, kind: "speech", text: "Oi Doug", speakerName: "Gabriel" });
+    const p1 = onMeetingSegment(w.deps, s, { seq: 10, kind: "speech", text: "Oi Doug", speakerName: "Lucas" });
     await Bun.sleep(80);
     const p2 = onMeetingSegment(w.deps, s, {
       seq: 11,
       kind: "speech",
       text: "quanto fechou o MRR desse mês?",
-      speakerName: "Gabriel",
+      speakerName: "Lucas",
     });
     await Promise.all([p1, p2]);
     await drainOutbox(f.db, f.handlers);
@@ -1446,19 +1446,19 @@ describe("human turn-taking, barge-in, GPT-Live 1.2 streaming & conversation int
 
     // 3-chunk split while participant is actively speaking holds past stitchWaitMs and stitches all 3 into ONE turn!
     seenRequest = "";
-    w.bridge.setParticipantSpeaking(id, true, { speaker: "Gabriel" });
+    w.bridge.setParticipantSpeaking(id, true, { speaker: "Lucas" });
     const q1 = onMeetingSegment(w.deps, s, {
       seq: 20,
       kind: "speech",
       text: "Opa, peraí Doug, rapidinho",
-      speakerName: "Gabriel",
+      speakerName: "Lucas",
     });
     await Bun.sleep(320); // longer than stitchWaitMs=250 — held because participantSpeaking=true!
     const q2 = onMeetingSegment(w.deps, s, {
       seq: 21,
       kind: "speech",
       text: "Antes das tarefas técnicas, já troca...",
-      speakerName: "Gabriel",
+      speakerName: "Lucas",
     });
     await Bun.sleep(100);
     w.bridge.setParticipantSpeaking(id, false, { silenceMs: 1200 });
@@ -1466,7 +1466,7 @@ describe("human turn-taking, barge-in, GPT-Live 1.2 streaming & conversation int
       seq: 22,
       kind: "speech",
       text: "para a arte da Rosa.",
-      speakerName: "Gabriel",
+      speakerName: "Lucas",
     });
     await Promise.all([q1, q2, q3]);
     await drainOutbox(f.db, f.handlers);
