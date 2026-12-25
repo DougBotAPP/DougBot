@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { and, type Executor, eq, schema } from "@dougbot/db";
+import { caches, cachesEnabled } from "../cache";
 
 /**
  * One listing of an agent's tools asks every tool source at once (`createToolGateway`'s `allTools`), and many of them
@@ -48,6 +49,12 @@ export function onceInListing<T>(key: string, load: () => Promise<T>): Promise<T
 /** Panel tools and background work need the same message. A call outside the listing reads it again. */
 export function listingMessage(db: Executor, orgId: string, id: string) {
   return onceInListing(`message:${orgId}:${id}`, async () => {
+    if (cachesEnabled() && !("rollback" in db)) {
+      const cached = caches.recentMessages.get(`${orgId}:${id}`) as
+        | { threadId: string | null; meta: (typeof schema.messages.$inferSelect)["meta"] }
+        | undefined;
+      if (cached) return { threadId: cached.threadId, meta: cached.meta };
+    }
     const m = schema.messages;
     const [row] = await db
       .select({ threadId: m.threadId, meta: m.meta })

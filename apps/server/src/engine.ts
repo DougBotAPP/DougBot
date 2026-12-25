@@ -332,6 +332,8 @@ export interface EngineOptions {
   replicaId?: string;
   /** Tools on demand (ADR 0043; default on). Tests turn it off: every granted tool is listed. */
   toolsOnDemand?: boolean;
+  /** Safety TTL (ms) for the run-scoped `listRunTools` cache; 0 disables it (tests / benchmarks). */
+  toolListCacheTtlMs?: number;
   /** Where emails get their pictures (`emailArtFor` at boot); default: linked from `PUBLIC_URL`'s `/email/`. */
   emailArt?: EmailArt;
   log?: {
@@ -1975,6 +1977,7 @@ export function buildEngine(o: EngineOptions) {
     conductJudges,
     // Tools on demand (ADR 0043): each run lists what the judge expects it to need; the rest behind `find_tools`.
     toolsOnDemand: o.toolsOnDemand ?? true,
+    ...(o.toolListCacheTtlMs !== undefined ? { toolListCacheTtlMs: o.toolListCacheTtlMs } : {}),
     warmBrowser,
     brains,
     prepareCode,

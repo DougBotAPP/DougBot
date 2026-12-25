@@ -3,8 +3,10 @@ import { nameWords } from "@dougbot/ui/tool-names";
 import { decidesAgentApprovals } from "../approval-rules";
 import { fedByRoutine, fromApp, fromMeeting, type RunAuthority } from "../authority";
 import { batchById } from "../batch-by-id";
+import { getChannelCached } from "../channel-cache";
 import { directoryRole } from "./directory";
 import type { JsonSchema } from "./json-schema";
+import { onceInListing } from "./listing-memo";
 import type { ToolDefinition } from "./types";
 
 /**
@@ -166,10 +168,9 @@ export async function effectiveApprovalsLevel(
   if (!agent) return DEFAULT_APPROVALS_LEVEL;
   const base = agent.level;
   if (base !== "never" || agent.builtin !== "right_hand") return base;
-  const [ch] = await db
-    .select({ kind: schema.channels.kind })
-    .from(schema.channels)
-    .where(and(eq(schema.channels.orgId, input.orgId), eq(schema.channels.id, input.channelId)));
+  const ch = await onceInListing(`channel-kind:${input.orgId}:${input.channelId}`, () =>
+    getChannelCached(db, input.orgId, input.channelId),
+  );
   if (ch?.kind !== "channel") return base;
   const personId = authority?.personId ?? null;
   if (personId && (await decidesAgentApprovals(db, input.orgId, personId, agent.ownerUserId))) {
