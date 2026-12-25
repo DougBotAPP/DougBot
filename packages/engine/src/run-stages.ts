@@ -1185,6 +1185,8 @@ async function isEligibleForStages(
         background: schema.agentRuns.background,
         status: schema.agentRuns.status,
         transcript: schema.agentRuns.transcript,
+        bridgeCalls: schema.agentRuns.bridgeCalls,
+        bridgeEffects: schema.agentRuns.bridgeEffects,
       })
       .from(schema.agentRuns)
       .where(and(eq(schema.agentRuns.id, ctx.runId), eq(schema.agentRuns.orgId, ctx.orgId)))
@@ -1210,10 +1212,10 @@ async function isEligibleForStages(
   if (Array.isArray(pending?.calls) && pending.calls.length > 0) {
     return { ok: false, reason: "Cannot finish a stage while tool calls are still pending." };
   }
-  const bridgeEffects = (t.bridgeEffects ?? {}) as Record<string, unknown>;
+  const bridgeEffects = (run.bridgeEffects ?? t.bridgeEffects ?? {}) as Record<string, unknown>;
   const executedCalls =
     (typeof t.executedCalls === "number" ? t.executedCalls : 0) +
-    (typeof t.bridgeCalls === "number" ? t.bridgeCalls : 0);
+    (typeof run.bridgeCalls === "number" ? run.bridgeCalls : typeof t.bridgeCalls === "number" ? t.bridgeCalls : 0);
   return {
     ok: true,
     executedCalls,

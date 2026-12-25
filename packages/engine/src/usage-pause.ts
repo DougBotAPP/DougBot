@@ -614,7 +614,13 @@ export async function usageGranted(db: Executor, runId: string, t?: { usageGrant
   if (t?.usageGrant) return true;
   const { agentRuns } = schema;
   const [row] = await db
-    .select({ granted: sql<boolean>`${agentRuns.transcript} ? 'usageGrant'` })
+    .select({
+      granted: sql<boolean>`case
+        when ${agentRuns.usageGrant} is not null then true
+        when ${agentRuns.bridgeCalls} is not null then false
+        else coalesce(${agentRuns.transcript} ? 'usageGrant', false)
+      end`,
+    })
     .from(agentRuns)
     .where(eq(agentRuns.id, runId));
   return row?.granted === true;
@@ -945,10 +951,12 @@ export async function overrideUsagePause(
 ): Promise<boolean> {
   const { agentRuns } = schema;
   const override = { until: p.until, by: p.userId };
-  const grant = p.grant ? { usageGrant: { by: p.userId, at: new Date().toISOString() } } : {};
+  const grantRecord = p.grant ? { by: p.userId, at: new Date().toISOString() } : null;
+  const grant = grantRecord ? { usageGrant: grantRecord } : {};
   const [moved] = await tx
     .update(agentRuns)
     .set({
+      ...(grantRecord ? { usageGrant: grantRecord } : {}),
       transcript: sql`${agentRuns.transcript} || jsonb_build_object('usagePause',
         coalesce(${agentRuns.transcript}->'usagePause', '{}'::jsonb) || jsonb_build_object('override', ${JSON.stringify(override)}::jsonb))
         || ${JSON.stringify(grant)}::jsonb`,
@@ -1120,6 +1128,7 @@ export async function grantUsageOverride(
   await db
     .update(agentRuns)
     .set({
+      usageGrant: grant,
       transcript: sql`${agentRuns.transcript} || jsonb_build_object('usageGrant', ${JSON.stringify(grant)}::jsonb)`,
     })
     .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));

@@ -37,6 +37,7 @@ import { lodiSwitches } from "./right-hand-proactive";
 import { isRoutineRoomKey } from "./routine-brief";
 import type { RoutineTarget } from "./routines";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
+import { transcriptMeta } from "./run-tools";
 import { type AgentRun, NO_AI, replyThreadOf, runErrorDetail, STALLED_ERROR, transitionRun } from "./runs";
 import { closedRefusal, orgStanding, standingErrorDetail } from "./standing";
 import { noAgentText } from "./team";
@@ -1270,6 +1271,9 @@ export async function retryThread(
         hop: stoppedRun.hop,
         stretchId: stoppedRun.stretchId ?? newRunId,
         transcript: nextTranscript,
+        ...transcriptMeta(nextTranscript),
+        bridgeCalls: 0,
+        profiles: [],
         issueId: stoppedRun.issueId,
         brainSessionId: stoppedRun.brainSessionId,
         workId: stoppedRun.workId,

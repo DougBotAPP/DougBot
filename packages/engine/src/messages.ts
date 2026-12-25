@@ -1394,10 +1394,10 @@ export async function insertMessageWithRuns(
         startRuns,
         sql`
         insert into ${agentRuns} (id, org_id, agent_id, channel_id, thread_root_id, trigger_message_id, trigger, hop,
-          stretch_id, reply_in_thread)
+          stretch_id, reply_in_thread, bridge_calls, profiles)
         select gen_random_uuid(), ${input.orgId}::uuid, an.agent_id, ${input.channelId}::uuid,
           coalesce(${threadId}::uuid, ${id}::uuid), ${id}::uuid, an.trig::agent_run_trigger, ${hop} + 1, ${id}::uuid,
-          ${repliesInThreadSql(input.channelId, threadId, panelSession)}
+          ${repliesInThreadSql(input.channelId, threadId, panelSession)}, 0, '[]'::jsonb
         from (select agent_id, trig from answering
           union select agent_id, 'mention' from held where agent_id not in (select agent_id from answering)) an
         where exists (select 1 from m)

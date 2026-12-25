@@ -39,6 +39,7 @@ import { withdrawQuestion } from "./questions";
 import { releaseInbox } from "./run-inbox";
 import { resumeRunWithResult } from "./run-resume";
 import { joinsRun, placeAfter } from "./run-scope";
+import { transcriptMeta } from "./run-tools";
 import { type AgentRun, addRunStep, computerWaitOf, replyThreadOf, transitionRun, usageWaitOf } from "./runs";
 import { withdrawSecretRequest } from "./secrets";
 import type { ToolDefinition, ToolSource } from "./tools/types";
@@ -426,6 +427,9 @@ async function closeAside(deps: ParkedDeps, run: AgentRun, r: Release): Promise<
           stretchId: run.stretchId ?? last.id,
           status: "running",
           transcript: pgSafeJson(carried) as unknown as Record<string, unknown>,
+          ...transcriptMeta(carried),
+          bridgeCalls: 0,
+          profiles: [],
         })
         .onConflictDoNothing()
         .returning({ id: agentRuns.id });

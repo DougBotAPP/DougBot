@@ -75,6 +75,10 @@ export const outbox = pgTable(
       .on(t.dedupeKey.op("text_pattern_ops"))
       .where(sql`${t.kind} = 'agent_run.execute'`)
       .concurrently(),
+    // Open `agent_run.execute` jobs by `payload->>'runId'` (`recovery`, `parked-asks`, `usage-pause`; `EXTRA_COLUMNS`).
+    index("outbox_run_id_open_idx")
+      .on(sql`(${t.payload}->>'runId')`)
+      .where(sql`${t.kind} = 'agent_run.execute' and ${t.status} in ('pending', 'processing')`),
   ],
 );
 
@@ -193,6 +197,22 @@ export const agentRuns = pgTable(
      * work's thread and its end goes home; the newest run with this id is the work's current one.
      */
     workId: uuid().references((): AnyPgColumn => agentWorks.id, { onDelete: "set null" }),
+    /** Mirrored from `transcript.promptKey` so session checks avoid detoasting `transcript`. Created by `EXTRA_COLUMNS`. */
+    promptKey: text(),
+    /** Mirrored from `transcript.standingKey` so session checks avoid detoasting `transcript`. Created by `EXTRA_COLUMNS`. */
+    standingKey: text(),
+    /** Bridged tool call count for the active turn; 0+ on post-migration rows, null on legacy rows. Created by `EXTRA_COLUMNS`. */
+    bridgeCalls: integer(),
+    /** Side effects recorded by bridged calls during a turn until taken by `takeBridgeResult`. Created by `EXTRA_COLUMNS`. */
+    bridgeEffects: jsonb().$type<Record<string, unknown>>(),
+    /** Usage-limit override granted from chat (`grantUsageOverride`). Created by `EXTRA_COLUMNS`. */
+    usageGrant: jsonb().$type<{ by: string; at: string }>(),
+    /** Per-claim stage timings and computer-start profiles (`workAnalytics`). Created by `EXTRA_COLUMNS`. */
+    profiles: jsonb().$type<Record<string, unknown>[]>(),
+    /** GitHub repository worked in (`owner/name`), mirrored from `transcript.repo`. Created by `EXTRA_COLUMNS`. */
+    repo: text(),
+    /** Refused GitHub repository (`owner/name`), mirrored from `transcript.deniedRepo`. Created by `EXTRA_COLUMNS`. */
+    deniedRepo: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     startedAt: timestamp({ withTimezone: true }),
     finishedAt: timestamp({ withTimezone: true }),
@@ -225,6 +245,14 @@ export const agentRuns = pgTable(
       .where(
         sql`${t.status} in ('done', 'failed', 'canceled') and (cardinality(${t.pendingMessageIds}) + cardinality(${t.afterMessageIds})) > 0`,
       ),
+    // Waiting runs checked by browser handoff recovery and work recovery sweeps (`EXTRA_COLUMNS`).
+    index("agent_runs_waiting_status_idx")
+      .on(t.status)
+      .where(sql`${t.status} in ('waiting_input', 'waiting_approval')`),
+    // Latest prompt/standing key in a thread for `resolveBrain` without detoasting `transcript` (`EXTRA_COLUMNS`).
+    index("agent_runs_org_agent_thread_prompt_key_idx")
+      .on(t.orgId, t.agentId, t.threadRootId, t.createdAt.desc())
+      .where(sql`${t.standingKey} is not null or ${t.promptKey} is not null`),
   ],
 );
 
@@ -284,6 +312,8 @@ export const agentWorks = pgTable(
     index().on(t.orgId, t.status).where(sql`${t.status} in ('queued', 'live')`),
     index().on(t.agentId, t.status).where(sql`${t.status} in ('queued', 'live')`),
     index().on(t.issueId).where(sql`${t.issueId} is not null`),
+    // Open background works ordered by creation time (`reconcileWorks`; `EXTRA_COLUMNS`).
+    index("agent_works_open_created_idx").on(t.createdAt).where(sql`${t.status} in ('live', 'queued')`),
   ],
 );
 
@@ -356,6 +386,8 @@ export const agentRunSteps = pgTable(
     // A workspace's tool calls in a range of dates, for the operator API (only those steps are indexed). Built
     // concurrently: every step of every run is a row here, and a plain build keeps them all waiting until it ends.
     index("agent_run_steps_tool_calls_idx").on(t.orgId, t.createdAt).where(sql`${t.kind} = 'tool_call'`).concurrently(),
+    // Keyset sweep order for `pruneRunSteps` (`EXTRA_COLUMNS`).
+    index("agent_run_steps_created_id_idx").on(t.createdAt, t.id),
   ],
 );
 

@@ -17,7 +17,6 @@ import {
   eq,
   gt,
   inArray,
-  isNotNull,
   isNull,
   lt,
   ne,
@@ -579,7 +578,7 @@ import {
   publishPauseCards,
   type RunToolScope,
   runMessageMeta,
-  storedTranscript,
+  storedRunTranscript,
   takeBridgeResult,
   waitOf,
 } from "./run-tools";
@@ -1852,21 +1851,15 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
         const brain = prof.brain.length > 0 ? { brain: prof.brain } : {};
         const parts = prof.parts.length > 0 ? { parts: prof.parts } : {};
         const kept = JSON.stringify([{ stages: prof.stages, total: prof.total(), ...parts, ...brain }]);
-        const list = sql`coalesce(${agentRuns.transcript}->'profiles', '[]'::jsonb) || ${kept}::jsonb`;
+        // Write directly to `agent_runs.profiles` (without detoasting or rewriting `agent_runs.transcript`);
+        // `COALESCE` short-circuits when `profiles` is non-null and carries over pre-migration `transcript->'profiles'`.
+        const list = sql`coalesce(${agentRuns.profiles}, ${agentRuns.transcript}->'profiles', '[]'::jsonb) || ${kept}::jsonb`;
         await deps.db
           .update(agentRuns)
           .set({
-            transcript: sql`jsonb_set(coalesce(${agentRuns.transcript}, '{}'::jsonb), '{profiles}',
-              case when jsonb_array_length(${list}) > ${RUN_PROFILES_KEPT} then (${list}) - 0 else ${list} end)`,
+            profiles: sql`case when jsonb_array_length(${list}) > ${RUN_PROFILES_KEPT} then (${list}) - 0 else ${list} end`,
           })
-          .where(
-            and(
-              eq(agentRuns.orgId, prof.run.orgId),
-              eq(agentRuns.id, prof.run.id),
-              // A run starting again has no transcript on purpose: a profile alone would pass for one.
-              or(isNotNull(agentRuns.transcript), ne(agentRuns.status, "running")),
-            ),
-          )
+          .where(and(eq(agentRuns.orgId, prof.run.orgId), eq(agentRuns.id, prof.run.id)))
           .catch(() => {});
       }
     }
@@ -2521,7 +2514,7 @@ async function executeRunInner(
         db
           .update(agentRuns)
           .set({
-            ...(t0 ? { transcript: storedTranscript(t0) } : {}),
+            ...(t0 ? storedRunTranscript(t0) : {}),
             ...(brain ? { brain } : {}),
             updatedAt: new Date(),
             ...worked(),
@@ -3611,7 +3604,7 @@ async function executeRunInner(
   const saveTranscript = (tx: Executor, t: Transcript) =>
     tx
       .update(agentRuns)
-      .set({ transcript: storedTranscript(t), updatedAt: new Date(), ...worked() })
+      .set({ ...storedRunTranscript(t), updatedAt: new Date(), ...worked() })
       .where(eq(agentRuns.id, run.id));
 
   // What the bridge kept stays on the row until taken (`takeBridgeResult`); this copy never carries it.
@@ -4196,7 +4189,7 @@ async function executeRunInner(
       runAt: new Date(at),
       maxAttempts: 4,
     });
-    const waiting = { transcript: storedTranscript(t), ...(machineId ? { waitingMachineId: machineId } : {}) };
+    const waiting = { ...storedRunTranscript(t), ...(machineId ? { waitingMachineId: machineId } : {}) };
     if (!(await transitionRun(db, run.id, "running", "waiting_input", waiting)))
       throw new PermanentJobError("run changed state while executing");
     const outage = machineId ? undefined : true;
@@ -4416,7 +4409,7 @@ async function executeRunInner(
       await addRunStep(db, run, "error", stopStep);
       await db
         .update(agentRuns)
-        .set({ transcript: storedTranscript(t), updatedAt: new Date() })
+        .set({ ...storedRunTranscript(t), updatedAt: new Date() })
         .where(eq(agentRuns.id, run.id));
       // Stopped by a person: "stopped" with who. Any other stop (a pause, a delete, the next slot) is
       // closed by whoever stopped it, with its own reason.
@@ -4484,7 +4477,7 @@ async function executeRunInner(
       await addRunStep(tx, run, "error", { ...stopStep, ...(m ? { messageId: m.id } : {}) });
       const [canceledRow] = await tx
         .update(agentRuns)
-        .set({ ...(m ? { replyMessageId: m.id } : {}), transcript: storedTranscript(t), updatedAt: new Date() })
+        .set({ ...(m ? { replyMessageId: m.id } : {}), ...storedRunTranscript(t), updatedAt: new Date() })
         .where(eq(agentRuns.id, run.id))
         .returning();
       return { message: m, canceledRow: canceledRow ?? null };
@@ -4609,7 +4602,7 @@ async function executeRunInner(
         .update(agentRuns)
         .set({
           turns: sql`${agentRuns.turns} + 1`,
-          transcript: storedTranscript(t),
+          ...storedRunTranscript(t),
           updatedAt: new Date(),
           ...worked(),
         })
@@ -4775,7 +4768,7 @@ async function executeRunInner(
       const write = () =>
         db
           .update(agentRuns)
-          .set({ transcript: storedTranscript(t0), updatedAt: new Date(), ...worked(), ...setBrain })
+          .set({ ...storedRunTranscript(t0), updatedAt: new Date(), ...worked(), ...setBrain })
           .where(eq(agentRuns.id, run.id));
       // When a computer brain is already unavailable, await the write so blip/outage waits and status checks see `brain` immediately.
       if (brainPlan.unavailable) await write();
@@ -5079,7 +5072,7 @@ async function executeRunInner(
       const done = await transitionRun(tx, run.id, "running", "done", {
         replyMessageId: m.id,
         error: null,
-        transcript: storedTranscript(t),
+        ...storedRunTranscript(t),
       });
       if (!done) throw new PermanentJobError("run changed state while executing");
       return { posted: [lead, m], done };
@@ -5169,7 +5162,7 @@ async function executeRunInner(
     await addRunStep(db, run, "context", {
       passed: { how, ...(reason ? { reason } : {}), ...(silent ? { silent } : {}) },
     });
-    const done = await transitionRun(db, run.id, "running", "done", { error: null, transcript: storedTranscript(t) });
+    const done = await transitionRun(db, run.id, "running", "done", { error: null, ...storedRunTranscript(t) });
     if (!done) throw new PermanentJobError("run changed state while executing");
     await closeWorkNow("done", done);
     // Said nothing at all: the apps drop its "thinking" and show nobody is answering.
@@ -5230,7 +5223,7 @@ async function executeRunInner(
       addRunStep(db, run, "error", { reason: "background_finish", message: String(error) }),
     );
     t.postedUpTo = t.messages.length;
-    const done = await transitionRun(db, run.id, "running", "done", { error: null, transcript: storedTranscript(t) });
+    const done = await transitionRun(db, run.id, "running", "done", { error: null, ...storedRunTranscript(t) });
     if (!done) throw new PermanentJobError("run changed state while executing");
     await publishChannelEvent(deps.pubsub, event("done"));
     await finished("done");
@@ -6364,7 +6357,7 @@ async function executeRunInner(
       });
     }
     const moved = await transitionRun(db, run.id, "running", "waiting_input", {
-      transcript: storedTranscript(t),
+      ...storedRunTranscript(t),
       waitingMachineId: machineId,
     });
     if (!moved) throw new PermanentJobError("run changed state while executing");
@@ -6565,7 +6558,7 @@ async function executeRunInner(
     t.postedUpTo = t.messages.length;
     await db
       .update(agentRuns)
-      .set({ transcript: storedTranscript(t), updatedAt: new Date() })
+      .set({ ...storedRunTranscript(t), updatedAt: new Date() })
       .where(and(eq(agentRuns.id, run.id), inArray(agentRuns.status, ["waiting_approval", "waiting_input"])));
     if (message) {
       const [view] = await withWikiLinks(db, run.orgId, [messageView(message)]);
@@ -6636,7 +6629,7 @@ async function executeRunInner(
       const done = await transitionRun(tx, run.id, "running", "done", {
         replyMessageId: m.id,
         error: null,
-        transcript: storedTranscript(t),
+        ...storedRunTranscript(t),
       });
       if (!done) throw new PermanentJobError("run changed state while executing");
       return { reply: m, done };
@@ -6687,7 +6680,7 @@ async function executeRunInner(
       ...(serverStop ? { serverStop: true } : {}),
     });
     const moved = await transitionRun(db, run.id, "running", "waiting_input", {
-      transcript: storedTranscript(t),
+      ...storedRunTranscript(t),
       waitingMachineId: machineId,
     });
     if (!moved) throw new PermanentJobError("run changed state while executing");
@@ -6803,7 +6796,7 @@ async function executeRunInner(
       workRecovery: { attempt: nextAttempt, reason },
     });
     const moved = await transitionRun(db, run.id, "running", "waiting_input", {
-      transcript: storedTranscript(t),
+      ...storedRunTranscript(t),
       waitingMachineId: machineId,
     });
     if (!moved) throw new PermanentJobError("run changed state while executing");
@@ -7334,7 +7327,7 @@ async function executeRunInner(
     }
     await flushPendingBrain();
     const moved = await transitionRun(db, run.id, "running", "waiting_input", {
-      transcript: storedTranscript(t),
+      ...storedRunTranscript(t),
       waitingMachineId: null,
     });
     if (!moved) throw new PermanentJobError("run changed state while executing");
@@ -7444,7 +7437,7 @@ async function executeRunInner(
     if (plan.kind !== "model" && nextPrompt) t.continued = { prompt: nextPrompt };
     await flushPendingBrain();
     const moved = await transitionRun(db, run.id, "running", "waiting_input", {
-      transcript: storedTranscript(t),
+      ...storedRunTranscript(t),
       waitingMachineId: null,
     });
     if (!moved) throw new PermanentJobError("run changed state while executing");
@@ -8097,7 +8090,7 @@ async function executeRunInner(
           }),
           db
             .update(agentRuns)
-            .set({ transcript: storedTranscript(transcript), updatedAt: new Date(), ...worked(), ...setBrain })
+            .set({ ...storedRunTranscript(transcript), updatedAt: new Date(), ...worked(), ...setBrain })
             .where(eq(agentRuns.id, run.id)),
         ]).then(() => {});
         if (admitted && !admitted.fromLine)
@@ -8933,7 +8926,7 @@ async function executeRunInner(
         // Only while the run is running: never over the pending calls of a bridged pause.
         await db
           .update(agentRuns)
-          .set({ transcript: storedTranscript(transcript), updatedAt: new Date() })
+          .set({ ...storedRunTranscript(transcript), updatedAt: new Date() })
           .where(and(eq(agentRuns.id, run.id), eq(agentRuns.status, "running")))
           .catch(() => {});
         // The person behind it is at their monthly limit (ADR 0141) or agent budget exhausted: never trigger failover.
@@ -10115,7 +10108,7 @@ async function executeRunInner(
                 .update(agentRuns)
                 .set({
                   brainSessionId: freshId,
-                  transcript: storedTranscript(transcript),
+                  ...storedRunTranscript(transcript),
                   updatedAt: new Date(),
                   ...worked(),
                 })
@@ -10830,7 +10823,7 @@ async function executeRunInner(
         const done = await transitionRun(tx, run.id, "running", "done", {
           ...(message ? { replyMessageId: message.id } : {}),
           error: null,
-          transcript: storedTranscript(t),
+          ...storedRunTranscript(t),
           skipReleaseProfiles: !hadTools,
         });
         if (!done) throw new PermanentJobError("run changed state while executing");

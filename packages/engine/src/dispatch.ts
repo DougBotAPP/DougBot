@@ -371,6 +371,8 @@ export async function startOrJoinRun(
       trigger,
       hop: options.granted ? 1 : message.hop + 1,
       stretchId: options.granted ?? stretchOf(message),
+      bridgeCalls: 0,
+      profiles: [],
       ...(options.background ? { background: true } : {}),
     })
     .onConflictDoNothing()

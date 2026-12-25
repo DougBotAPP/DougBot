@@ -197,7 +197,7 @@ export async function scriptFor(ctx: ToolContext, brief: RoutineBrief, standingK
       at: routineRuns.at,
       status: routineRuns.status,
       done: agentRuns.status,
-      standing: sql<string>`${agentRuns.transcript}->>'standingKey'`,
+      standing: sql<string>`coalesce(${agentRuns.standingKey}, ${agentRuns.transcript}->>'standingKey')`,
       script: sql<RoutineScript | null>`${agentRuns.transcript}->'routineScript'`,
     })
     .from(routineRuns)
