@@ -6106,21 +6106,7 @@ function getUnreadStore<T extends { unread: number; mentions: number }>(
   return store;
 }
 
-/**
- * The tasks whose conversation has a reply I haven't read (ADR 0145), with the ones that mention me. Under the tasks'
- * key, so whatever reads the boards again reads it too; a notice about a task and my reads refresh it as well.
- */
-export function useUnreadTasks(orgId: string) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.unreadTasks(orgId),
-    queryFn: () => api.reads?.unreadTasks?.(orgId) ?? Promise.resolve([]),
-    enabled: Boolean(api.reads?.unreadTasks),
-    staleTime: 30_000,
-  });
-}
-
-/** One task's unread replies and mentions of me in its conversation; none: zeros. */
+/** One task's unread replies and mentions of me in its conversation (ADR 0145); none: zeros. */
 export function useTaskUnread(orgId: string, issueId: string): UnreadCounts {
   const api = useApi();
   const qc = useQueryClient();
@@ -6152,21 +6138,7 @@ export function useTaskUnread(orgId: string, issueId: string): UnreadCounts {
   );
 }
 
-/**
- * The live files whose conversation has a reply I haven't read (ADR 0199), with the ones that mention me. Under the
- * Drive's key, so whatever reads the Drive again reads it too; a notice about a file and my reads refresh it as well.
- */
-export function useUnreadFiles(orgId: string) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.unreadFiles(orgId),
-    queryFn: () => api.reads?.unreadFiles?.(orgId) ?? Promise.resolve([]),
-    enabled: Boolean(api.reads?.unreadFiles),
-    staleTime: 30_000,
-  });
-}
-
-/** One live file's unread replies and mentions of me in its conversation (its "Conversation" toggle); none: zeros. */
+/** One live file's unread replies and mentions of me in its conversation (ADR 0199, its "Conversation" toggle); none: zeros. */
 export function useFileUnread(orgId: string, artifactId: string): UnreadCounts {
   const api = useApi();
   const qc = useQueryClient();
