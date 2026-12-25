@@ -7,7 +7,7 @@
   "scripts": {
     "build": "bun scripts/build.ts",
     "zip": "bun scripts/build.ts --zip",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/typecheck/tsconfig.tsbuildinfo"
   },
   "dependencies": {
     "@dougbot/tokens": "workspace:*"
