@@ -996,6 +996,12 @@ function liveComputer() {
   const run = (home: string, o: LookOptions, display: string, failsAt = 1_000_000, panelStaysOff = false) => {
     const { argv, input } = lookCommand(home, o, true);
     writeFileSync(panelUp, "");
+    if (panelStaysOff) {
+      // The same give-up after 3 tries of 0.1 s instead of 5 s of them: a panel that never comes is never found.
+      const script = argv[2] as string;
+      argv[2] = script.replace("[ $i -lt 50 ] || exit 4", "[ $i -lt 3 ] || exit 4");
+      expect(argv[2]).not.toBe(script);
+    }
     const done = spawnSync(argv[0] as string, [...argv.slice(1, -1), proc], {
       env: {
         PATH: `${bin}:/usr/bin:/bin`,

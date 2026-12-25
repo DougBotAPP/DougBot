@@ -358,8 +358,10 @@ describe("pairing from the app", () => {
         await act(async () => button(el, "Connect")?.click());
         await act(async () => button(el, "Cancel")?.click());
         expect(el.textContent).not.toContain("Waiting for Sam Rivera");
-        // Longer than the fake maker takes to let it in.
-        await act(() => new Promise((resolve) => setTimeout(resolve, 2500)));
+        // Longer than the fake maker takes to let it in: its 1500 ms first, then the status it would send. Two waits,
+        // so that a blocked process still fires them after the fake's own timers.
+        await act(() => new Promise((resolve) => setTimeout(resolve, 1500)));
+        await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
         expect(pairedWith(store, "o-norte")).toBe(false);
         expect([...host.runners.values()].some((r) => r.pendingCode)).toBe(false);
         expect(await host.autostart()).toBe(false);

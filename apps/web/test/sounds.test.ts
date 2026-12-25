@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { DEFAULT_SOUND_STYLE, SOUNDS } from "@dougbot/ui/sfx";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
@@ -8,8 +8,10 @@ let origAudioContext: unknown;
 let origFetch: typeof fetch;
 let origSetTimeout: typeof setTimeout;
 let origClearTimeout: typeof clearTimeout;
+let clock: { mockRestore(): void } | undefined;
 
 afterEach(() => {
+  clock?.mockRestore();
   if (origAudioContext !== undefined) (globalThis as { AudioContext?: unknown }).AudioContext = origAudioContext;
   if (origFetch) globalThis.fetch = origFetch;
   if (origSetTimeout) globalThis.setTimeout = origSetTimeout;
@@ -72,9 +74,30 @@ test("sounds suspend AudioContext after release delay, resume to play cues, and 
 
   const currentState = (): "suspended" | "running" => state;
 
+  // The module's timers and its clock are moved by hand.
+  let now = performance.now();
+  clock = spyOn(performance, "now").mockImplementation(() => now);
+  const timers = new Map<number, { at: number; run: () => void }>();
+  let nextTimer = 1;
+  globalThis.setTimeout = ((run: () => void, ms = 0) => {
+    timers.set(nextTimer, { at: now + ms, run });
+    return nextTimer++;
+  }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((id: number) => void timers.delete(id)) as unknown as typeof clearTimeout;
+  const advance = (ms: number) => {
+    now += ms;
+    for (const [id, t] of timers) {
+      if (t.at > now) continue;
+      timers.delete(id);
+      t.run();
+    }
+  };
+  /** Lets the fetch, decode and resume promises run. */
+  const flush = () => new Promise((r) => origSetTimeout(r, 20));
+
   // First gesture unlocks and schedules suspend after 1500 ms.
   window.dispatchEvent(new Event("pointerdown"));
-  await new Promise((r) => setTimeout(r, 20));
+  await flush();
   expect(resumes).toBe(1);
   expect(currentState()).toBe("running");
   // The style in use is read ahead, each sound once.
@@ -83,23 +106,25 @@ test("sounds suspend AudioContext after release delay, resume to play cues, and 
 
   // Playing a cue resumes when suspended and schedules auto-suspend again.
   setSoundChoice(DEFAULT_SOUND_STYLE);
-  await new Promise((r) => setTimeout(r, 20));
+  await flush();
   expect(starts).toBe(1);
   expect(asked.length).toBe(SOUNDS.length);
 
   // A style whose files don't come stays quiet, and they are asked for again the next time.
-  await new Promise((r) => setTimeout(r, 160));
+  advance(160);
   online = false;
   setSoundChoice("harp");
-  await new Promise((r) => setTimeout(r, 160));
+  await flush();
+  advance(160);
   expect(starts).toBe(1);
   online = true;
   setSoundChoice("harp");
-  await new Promise((r) => setTimeout(r, 20));
+  await flush();
   expect(starts).toBe(2);
 
   // Wait past RELEASE_MS (1500ms + margin) and verify AudioContext suspended automatically.
-  await new Promise((r) => setTimeout(r, 1650));
+  advance(1650);
+  await flush();
   expect(suspends).toBeGreaterThanOrEqual(1);
   expect(currentState()).toBe("suspended");
 });

@@ -152,10 +152,13 @@ describe("Preferences › This Mac", () => {
     }));
 });
 
+/** How often the window asks the fake Mac here, so that each new state shows at once. */
+const ASK_MS = 50;
+
 describe("the iPhone setup window", () => {
   test("Preferences' Show me how opens it in the welcome window; the Mac downloads what Xcode needs by itself", async () => {
     writePref(IPHONE_SETUP_PREF, true);
-    await mount("welcome", <WindowView name="welcome" />, async (el, host) => {
+    await mount("welcome", <WindowView name="welcome" iphoneAskMs={ASK_MS} />, async (el, host) => {
       await until(() => el.querySelector('[data-screen="iphone"]') && el.querySelector('[aria-current="step"]'));
       expect(readPref(IPHONE_SETUP_PREF, true)).toBe(false);
       // Asked again while it shows: taken at once, so the next welcome window is the first run again.
@@ -200,7 +203,7 @@ describe("the iPhone setup window", () => {
 
   test("every iPhone state names its way out, and a step that sits still says what most likely holds it", async () => {
     writePref(IPHONE_SETUP_PREF, true);
-    await mount("welcome", <WindowView name="welcome" />, async (el, host) => {
+    await mount("welcome", <WindowView name="welcome" iphoneAskMs={ASK_MS} />, async (el, host) => {
       const step = () => el.querySelector('[aria-current="step"]');
       const at = (name: string) => until(() => step()?.querySelector("b")?.textContent === name);
       const phone = (over: Partial<RunnerPhone>) => {
@@ -216,7 +219,7 @@ describe("the iPhone setup window", () => {
       for (const runner of host.runners.values()) runner.iphone = { ...runner.iphone, sdk: "26.2" };
       phone({ reason: "xcode_too_old", osVersion: "27.0" });
       await at("Xcode");
-      // The SDK comes with the next ask of the Mac (every 2 s), after the phone's own report.
+      // The SDK comes with the next ask of the Mac, after the phone's own report.
       await until(() => step()?.textContent?.includes("knows iOS 26.2 at most"));
       expect(step()?.textContent).toContain("Sam's iPhone 16 runs iOS 27.0 and Xcode on");
       expect(step()?.textContent).toContain("knows iOS 26.2 at most. Install Xcode 27, then run this in Terminal.");
@@ -250,14 +253,13 @@ describe("the iPhone setup window", () => {
         setSystemTime();
       }
     });
-    // The window asks the Mac every 2 s and this walks six states, each seen on the next ask: up to 12 s of
-    // waiting, past the 5 s a test gets. Cut short, it went on running under the files after it (its window still
-    // mounted, the clock moved 46 s on) and failed their tests.
+    // Six states, each with its own wait: past the 5 s a test gets on a loaded machine. Cut short, it went on running
+    // under the files after it (its window still mounted, the clock moved 46 s on) and failed their tests.
   }, 30_000);
 
   test("Developer Mode: a restart keeps the step, check again asks the Mac, and why the switch may be missing", async () => {
     writePref(IPHONE_SETUP_PREF, true);
-    await mount("welcome", <WindowView name="welcome" />, async (el, host) => {
+    await mount("welcome", <WindowView name="welcome" iphoneAskMs={ASK_MS} />, async (el, host) => {
       const step = () => el.querySelector('[aria-current="step"]');
       await until(() => step()?.querySelector("b")?.textContent === "Turn on Developer Mode");
       const runners = [...host.runners.values()];

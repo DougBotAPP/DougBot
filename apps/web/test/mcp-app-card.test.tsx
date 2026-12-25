@@ -1,10 +1,11 @@
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, jest, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
 import type { ArtifactDetail, Message } from "@dougbot/client";
 import { PAGE_SANDBOX } from "@dougbot/client/lib/isolated-page";
+import { MCP_APP_INITIALIZED_WAIT_MS } from "@dougbot/client/lib/mcp-apps";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { ATLAS_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -299,9 +300,19 @@ describe("a connected app's view in a conversation", () => {
     await open();
     await waitFor(() => expect(frameOf("Quadro alfa")).toBeTruthy());
     const frame = frameOf("Quadro alfa");
-    await from(frame, rpc("ui/initialize", {}, 1));
-    expect(posted.get(frame)).toHaveLength(1);
-    await pause(1700);
+    jest.useFakeTimers();
+    try {
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", { source: windowOf(frame), data: rpc("ui/initialize", {}, 1) }),
+        );
+      });
+      act(() => jest.advanceTimersByTime(MCP_APP_INITIALIZED_WAIT_MS - 1));
+      expect(posted.get(frame)).toHaveLength(1);
+      act(() => jest.advanceTimersByTime(1));
+    } finally {
+      jest.useRealTimers();
+    }
     expect(posted.get(frame)).toMatchObject([
       { id: 1 },
       { method: "ui/notifications/tool-input" },

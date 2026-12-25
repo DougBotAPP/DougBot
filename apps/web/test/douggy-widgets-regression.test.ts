@@ -269,7 +269,14 @@ beforeAll(async () => {
     }
     return response(200, {});
   }) as typeof fetch;
-  tab = mountWidgets(appDocument, { orgId: ORG, userId: "u1", locale: "pt-BR", logo: "", onView: () => {} });
+  tab = mountWidgets(appDocument, {
+    orgId: ORG,
+    userId: "u1",
+    locale: "pt-BR",
+    logo: "",
+    onView: () => {},
+    retryBaseMs: 200,
+  });
   await flushUntil(() => !!appDocument.querySelector(".wlist"));
 });
 
@@ -448,7 +455,7 @@ test("L-2 5xx sync shows a friendly message, keeps the queue and retries with ba
   expect(appDocument.querySelector('[data-w-act="a-inc"]')).toBeTruthy();
   const queueRaw = [...Object.keys(localStorage)].map((k) => localStorage.getItem(k)).join("") || "";
   expect(queueRaw).toContain("agua");
-  // The automatic retry (1.5 s) runs without another tap and clears the queue.
+  // The automatic retry runs without another tap and clears the queue.
   await flushUntil(() => stateRetries > before + 1, 3500);
   await flushUntil(
     () =>

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import type { ArtifactDetail } from "@dougbot/client";
 import { fakeMicrophone } from "@dougbot/ui/testing";
 import { setupDom } from "@dougbot/ui/testing/dom";
@@ -57,13 +57,26 @@ async function open({ voice = true, dictate }: { voice?: boolean; dictate?: () =
 const field = () => screen().getByRole("textbox", { name: "Sua resposta" }) as HTMLTextAreaElement;
 const button = (name: string) => screen().getByRole("button", { name }) as HTMLButtonElement;
 const write = (value: string) => act(async () => fireEvent.change(field(), { target: { value } }));
+const realNow = performance.now.bind(performance);
+let ahead = 0;
 async function record() {
   await act(async () => {
     fireEvent.pointerDown(button("Gravar áudio"), { button: 0 });
     fireEvent.pointerUp(window);
   });
-  // Long enough to be a take (0.7 s).
-  await act(() => Bun.sleep(800));
+  await act(async () => {
+    await screen().findByRole("group", { name: "Gravando áudio" });
+    // A few frames, for the microphone to be heard.
+    await Bun.sleep(100);
+  });
+  // Long enough to be a take (0.7 s), on the recorder's clock.
+  ahead += 800;
+  const clock = spyOn(performance, "now").mockImplementation(() => realNow() + ahead);
+  const microphone = restore;
+  restore = () => {
+    clock.mockRestore();
+    microphone();
+  };
 }
 
 test("⌘/Ctrl+Enter sends what was written, from the field and from any of its buttons; the keys are shown", async () => {

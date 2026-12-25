@@ -402,7 +402,7 @@ describe("what the voice says of an answer in the chat", () => {
       postMessage: async () => {
         agentSays(200, "Já vou escrever.", { sayNow: {} });
         // Well past the quiet time that would end the wait on the first line.
-        agentSays(7000, "```\nOi João, RASCUNHO-COMPLETO\n```");
+        agentSays(5000, "```\nOi João, RASCUNHO-COMPLETO\n```");
         return { id: Bun.randomUUIDv7() };
       },
     });

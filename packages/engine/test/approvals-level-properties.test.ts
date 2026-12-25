@@ -61,7 +61,8 @@ test("bb024413fb 9551a99560: every CLI access and agent level respects the share
 
   for (const approvalsLevel of APPROVALS_LEVELS) {
     for (const cliAccess of CLI_ACCESS_LEVELS) {
-      for (const cliSession of [true, false]) {
+      // Without a CLI session the access isn't read at all, so one access stands for them there.
+      for (const cliSession of cliAccess === "ask" ? [true, false] : [true]) {
         await db
           .update(schema.agents)
           .set({ approvalsLevel, cliSession, cliAccess })

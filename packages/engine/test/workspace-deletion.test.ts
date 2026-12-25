@@ -695,7 +695,7 @@ describe("restoring a workspace", () => {
     const waits = {
       transaction: (run: (tx: unknown) => Promise<unknown>) =>
         f.db.transaction(async (tx) => {
-          await Bun.sleep(600);
+          await Bun.sleep(400);
           return run(tx);
         }),
     } as unknown as DeletionDeps["db"];

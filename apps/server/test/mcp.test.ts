@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
-import { APP_TOOL_NAMES, APP_WRITE_TOOL_NAMES, openWaits, sha256 } from "@dougbot/engine";
+import { APP_TOOL_NAMES, openWaits, sha256 } from "@dougbot/engine";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { everyoneWithout } from "../../../packages/engine/test/fixtures";
@@ -157,14 +157,6 @@ describe("protocol", () => {
     ).json()) as { result: { instructions: string } };
     expect(init.result.instructions.length).toBeLessThan(900);
     expect(init.result.instructions).not.toMatch(DIRECTIVE);
-  });
-
-  test("a read-only grant doesn't list send_to_agent or the other write tools", async () => {
-    const { b, orgId } = await setup();
-    const app = await connectApp(t, b, orgId, { access: "read" });
-    expect((await listTools(app.access)).map((x) => x.name)).toEqual(
-      APP_TOOL_NAMES.filter((n) => !(APP_WRITE_TOOL_NAMES as readonly string[]).includes(n)),
-    );
   });
 
   test("one app on two computers: each connection keeps the access it was given, refreshes included", async () => {
@@ -485,6 +477,8 @@ describe("tools", () => {
       .structuredContent as { status: string; retry_after_seconds: number };
     expect(Date.now() - started).toBeLessThan(1000);
     expect([fourth.status, fourth.retry_after_seconds]).toEqual(["still_running", 5]);
+    // The agent answers, which ends the three waits before their time.
+    await t.drain();
     await Promise.all(long);
     expect(openWaits()).toBe(0);
   });

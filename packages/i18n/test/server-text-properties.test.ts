@@ -11,8 +11,11 @@ test("every plural on the server uses the same count form and number as the app"
   for (const lng of LOCALE_CODES) {
     const plurals = flatten(STRINGS[lng]).filter(([key]) => key.endsWith("_other"));
     expect(plurals.length).toBeGreaterThan(0);
+    // Zero, a fraction and a grouped number, plus one count for each other plural form the language has.
+    const rules = new Intl.PluralRules(lng);
+    const forms = new Map([1, 2, 5, 11, 21, 22, 101].map((n) => [rules.select(n), n]));
     for (const [key] of plurals)
-      for (const count of [0, 1, 2, 5, 11, 21, 22, 101, 0.5, 1_000_000]) {
+      for (const count of [0, 0.5, 1_000_000, ...forms.values()]) {
         const base = key.slice(0, -"_other".length);
         // The server fills plain variables. Other values and nested calls stay in the template.
         const client = instance.t(base, { lng, count, nest: false });

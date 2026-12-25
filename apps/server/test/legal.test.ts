@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { browser, createTestServer } from "./harness";
+import { testConfig } from "@dougbot/config";
+import { legalFacts } from "@dougbot/engine";
+import { browser, createTestServer, ORIGIN } from "./harness";
 
 const NO_SERVICES = {
   platformKey: false,
@@ -22,6 +24,9 @@ const NO_SERVICES = {
   houseVoice: false,
   walletRelay: false,
 };
+
+/** What the route answers for these settings (it is `legalFacts` of the config), with no server booted. */
+const factsOf = (env: Record<string, string>) => legalFacts(testConfig({ PUBLIC_URL: ORIGIN, ...env }));
 
 describe("GET /api/app/legal", () => {
   test("public, with nothing signed in: a fresh installation has no company details, and its retention numbers", async () => {
@@ -113,16 +118,12 @@ describe("GET /api/app/legal", () => {
       LEGAL_DPO_EMAIL: "dpo@example.com",
       LEGAL_SERVER_LOCATION: "Brasil (São Paulo)",
     };
-    const draftOf = async (env: Record<string, string>) => {
-      const t = await createTestServer({ env });
-      const facts = (await (await browser(t)("/api/app/legal")).json()) as { draft: boolean };
-      await t.close();
-      return facts.draft;
-    };
-    expect(await draftOf({ ...company, LEGAL_DRAFT: "false" })).toBe(false);
-    expect(await draftOf(company)).toBe(true);
+    const t = await createTestServer({ env: { ...company, LEGAL_DRAFT: "false" } });
+    expect(await (await browser(t)("/api/app/legal")).json()).toMatchObject({ draft: false });
+    await t.close();
+    expect(factsOf(company).draft).toBe(true);
     const { LEGAL_DPO_EMAIL: _gone, ...missing } = company;
-    expect(await draftOf({ ...missing, LEGAL_DRAFT: "false" })).toBe(true);
+    expect(factsOf({ ...missing, LEGAL_DRAFT: "false" }).draft).toBe(true);
   });
 
   test("each service is on by its own setting, and the answer never holds a key or an address", async () => {
@@ -184,29 +185,28 @@ describe("GET /api/app/legal", () => {
 
   test("Doug Wallet through DougBot's relay: on with no wallet service of its own, off with its own or with the relay off", async () => {
     // A test server reaches no relay unless it asks (doug-0135, addendum 2026-12-05): the installation's default.
-    const servicesOf = async (env: Record<string, string> = {}) => {
-      const t = await createTestServer({
-        env: { WALLET_RELAY_URL: "https://dougbot.app/api/wallet-relay/v1", ...env },
-      });
-      const facts = (await (await browser(t)("/api/app/legal")).json()) as {
-        services: { walletRelay: boolean; media: boolean };
-      };
-      await t.close();
-      return [facts.services.walletRelay, facts.services.media];
+    const relay = { WALLET_RELAY_URL: "https://dougbot.app/api/wallet-relay/v1" };
+    const servicesOf = (env: Record<string, string>) => {
+      const { services } = factsOf({ ...relay, ...env });
+      return [services.walletRelay, services.media];
     };
     // Through the relay, images and videos exist too.
-    expect(await servicesOf()).toEqual([true, true]);
+    const t = await createTestServer({ env: relay });
+    expect(await (await browser(t)("/api/app/legal")).json()).toMatchObject({
+      services: { walletRelay: true, media: true },
+    });
+    await t.close();
     // A server with its own wallet service reaches its providers itself: media, and nothing through dougbot.app.
     expect(
-      await servicesOf({
+      servicesOf({
         ZIM_MEDIA_URL: "https://midia.example.com",
         ZIM_MEDIA_SECRET: "zim-secret-0123456789abcdefghijklmnop",
       }),
     ).toEqual([false, true]);
-    expect(await servicesOf({ WALLET_RELAY_URL: "off" })).toEqual([false, false]);
+    expect(servicesOf({ WALLET_RELAY_URL: "off" })).toEqual([false, false]);
     // A relay at this server's own address is no relay (as `walletModeOf` decides).
     expect(
-      await servicesOf({
+      servicesOf({
         PUBLIC_URL: "https://dougbot.example.com",
         WALLET_RELAY_URL: "https://dougbot.example.com/api/wallet-relay/v1",
       }),
@@ -229,21 +229,16 @@ describe("GET /api/app/legal", () => {
   });
 
   test("the waiting list's retention reads as its setting: 365 by default, the value given, and none on the Cloud", async () => {
-    const daysOf = async (env: Record<string, string> = {}) => {
-      const t = await createTestServer({ env });
-      const facts = (await (await browser(t)("/api/app/legal")).json()) as {
-        companyRequestsRetentionDays: number | null;
-      };
-      await t.close();
-      return facts.companyRequestsRetentionDays;
-    };
-    expect(await daysOf()).toBe(365);
-    expect(await daysOf({ COMPANY_REQUESTS_RETENTION_DAYS: "180" })).toBe(180);
+    const daysOf = (env: Record<string, string>) => factsOf(env).companyRequestsRetentionDays;
+    const t = await createTestServer();
+    expect(await (await browser(t)("/api/app/legal")).json()).toMatchObject({ companyRequestsRetentionDays: 365 });
+    await t.close();
+    expect(daysOf({ COMPANY_REQUESTS_RETENTION_DAYS: "180" })).toBe(180);
     // The form is self-hosting's own: on DougBot's own servers the Policy says nothing of it, whatever the value.
-    expect(await daysOf({ PUBLIC_URL: "https://app.agentes.chat", COMPANY_REQUESTS_RETENTION_DAYS: "180" })).toBeNull();
+    expect(daysOf({ PUBLIC_URL: "https://app.agentes.chat", COMPANY_REQUESTS_RETENTION_DAYS: "180" })).toBeNull();
     // A retention of 0 promised nothing to erase, so the setting no longer takes it: below 1, the server refuses it at
     // boot instead of quietly promising what the sweep wouldn't do.
-    await expect(createTestServer({ env: { COMPANY_REQUESTS_RETENTION_DAYS: "0" } })).rejects.toThrow();
+    expect(() => daysOf({ COMPANY_REQUESTS_RETENTION_DAYS: "0" })).toThrow();
   });
 
   test("it is listed in the OpenAPI document", async () => {

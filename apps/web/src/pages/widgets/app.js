@@ -2,7 +2,7 @@ import { widgetIcons } from "@dougbot/ui/home-widgets/icons";
 
 // One controller per mounted tab. The shadow root isolates the declarative widget markup
 // from workspace styles and keeps input, focus and scrolling inside the tab.
-export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
+export function mountWidgets(root, { orgId, userId, locale, logo, onView, retryBaseMs = 1500 }) {
   const life = new AbortController();
   const { signal } = life;
   const panel = root.querySelector(".widget-space");
@@ -1053,7 +1053,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       updateQueuedBadges();
       if (navigator.onLine && !HW.sessionExpired && retryable) {
         HW.retryAttempts = (HW.retryAttempts || 0) + 1;
-        const delay = Math.min(30000, 1500 * 2 ** Math.min(HW.retryAttempts - 1, 4));
+        const delay = Math.min(30000, retryBaseMs * 2 ** Math.min(HW.retryAttempts - 1, 4));
         if (HW.retryTimer) clearTimeout(HW.retryTimer);
         HW.retryTimer = setTimeout(() => {
           HW.retryTimer = null;

@@ -757,7 +757,15 @@ describe("Obsidian vaults", () => {
       },
     } as unknown as Parameters<typeof sendVaultNotes>[0];
     const notes = Array.from({ length: 347 }, (_, i) => ({ title: `N${i}`, body: "x" }));
-    const r = await sendVaultNotes(api, ORG_ID, { name: "V", onConflict: "keep_both", importId: "imp", notes });
+    // Two new tries as in the app, with no wait between them.
+    const r = await sendVaultNotes(
+      api,
+      ORG_ID,
+      { name: "V", onConflict: "keep_both", importId: "imp", notes },
+      undefined,
+      undefined,
+      [0, 0],
+    );
     expect(r.created).toHaveLength(200);
     expect(r.retry).toHaveLength(147);
     expect(r.failures.filter((f) => f.reason === "batch")).toHaveLength(147);
@@ -772,7 +780,7 @@ describe("Obsidian vaults", () => {
     );
     expect(stopped.retry).toHaveLength(347);
     expect(stopped.failures.every((f) => f.reason === "stopped")).toBe(true);
-  }, 15_000);
+  });
 
   test("homeOf: the vault's home note, else the first", () => {
     const p = (title: string) => ({

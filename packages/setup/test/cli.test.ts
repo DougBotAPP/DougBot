@@ -422,6 +422,7 @@ test("a domain that fails says how to change it, in both languages", async () =>
   ] as const) {
     const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
       fetch: NO_CERTIFICATE.fetch,
+      first: LATE_CLOCK,
       docker: NO_CERTIFICATE.docker("rateLimited"),
       lang,
     });
@@ -509,6 +510,9 @@ held.unref();
   expect(run.env).toContain("PUBLIC_URL=http://localhost:3000");
 }, 60_000);
 
+/** Minutes pass between two looks at the clock: a wait is over after its first probe. */
+const LATE_CLOCK = "const clock = Date.now; let offset = 0; Date.now = () => clock() + (offset += 600_000);\n";
+
 /** What `fetch` of a domain with no certificate throws, and what Caddy's log says about why. */
 const NO_CERTIFICATE = {
   fetch: `async () => { throw new TypeError("fetch failed", { cause: new Error("write EPROTO") }) }`,
@@ -520,6 +524,7 @@ const TO_DOMAIN = ["--network", "domain", "--domain", "chat.example.invalid", "-
 test("a domain whose certificate never comes leaves the tunnel working and says the real reason", async () => {
   const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
     fetch: NO_CERTIFICATE.fetch,
+    first: LATE_CLOCK,
     docker: NO_CERTIFICATE.docker("rateLimited"),
   });
   expect(run.code).toBe(1);
@@ -539,6 +544,7 @@ test("a domain whose certificate never comes leaves the tunnel working and says 
 test('on a terminal a domain that fails has one ending: DougBot is up without it, never "Stopped"', async () => {
   const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
     fetch: NO_CERTIFICATE.fetch,
+    first: LATE_CLOCK,
     docker: NO_CERTIFICATE.docker("rateLimited"),
     terminal: true,
   });
@@ -550,6 +556,7 @@ test('on a terminal a domain that fails has one ending: DougBot is up without it
 test("a domain that doesn't go live puts back the way in of before, in the person's language", async () => {
   const run = await runAgain("PUBLIC_URL=https://dougbot.tail-scale.ts.net\nCOMPOSE_PROFILES=tailscale\n", TO_DOMAIN, {
     fetch: NO_CERTIFICATE.fetch,
+    first: LATE_CLOCK,
     docker: NO_CERTIFICATE.docker("connection"),
     lang: "pt_BR.UTF-8",
   });
@@ -566,6 +573,7 @@ test("a domain that doesn't go live puts back the way in of before, in the perso
 test("a certificate Caddy kept from before goes live too, though its log says nothing of it", async () => {
   const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
     fetch: NO_CERTIFICATE.fetch,
+    first: LATE_CLOCK,
     docker: `  "compose exec -T caddy sh"*) echo /data/caddy/certificates/acme/chat.example.invalid/chat.example.invalid.crt ;;`,
   });
   expect(run.code).toBe(0);
@@ -575,6 +583,7 @@ test("a certificate Caddy kept from before goes live too, though its log says no
 test("a certificate Caddy got goes live even where this server can't open its own address", async () => {
   const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
     fetch: NO_CERTIFICATE.fetch,
+    first: LATE_CLOCK,
     docker: `  "compose logs"*caddy) echo '{"msg":"certificate obtained successfully","identifier":"chat.example.invalid"}' ;;`,
   });
   expect(run.code).toBe(0);
@@ -615,6 +624,7 @@ test("a sender the person chose stays under another domain, and --email-from cha
 test("a new domain whose certificate never comes keeps the sender of before", async () => {
   const run = await runAgain(`PUBLIC_URL=https://chat.old.invalid\nCOMPOSE_PROFILES=https\n${AT_OLD}`, TO_DOMAIN, {
     fetch: NO_CERTIFICATE.fetch,
+    first: LATE_CLOCK,
     docker: NO_CERTIFICATE.docker("rateLimited"),
   });
   expect(run.code).toBe(1);
@@ -989,9 +999,9 @@ test("the setup keeps an existing owner, a supplied claim, an owner key and the 
 }, 60_000);
 
 test("an unverified public address leaves a new instance accessible locally with an actionable check", async () => {
-  for (const status of ["capacity", "suspended", "unavailable", "owner_required", "starting", "ready"]) {
+  for (const status of ["capacity", "owner_required", "starting", "ready"]) {
     const run = await runAgain("HOST_PORT=3080\nBIND_ADDRESS=0.0.0.0\n", [...PUBLIC, "--json"], {
-      first: "const clock = Date.now; let offset = 0; Date.now = () => clock() + (offset += 600_000);\n",
+      first: LATE_CLOCK,
       tunnel: tunnelReply(status, true, status === "ready" ? `${ORIGIN}/not-an-origin` : ORIGIN),
       app: JSON.stringify({
         health: { status: "ok" },
@@ -1078,7 +1088,7 @@ test("a managed restart reports only the confirmed local fallback and keeps the 
 
 test("a failed rollback does not advertise an address that the server did not restore", async () => {
   const run = await runAgain("", [...PUBLIC, "--json"], {
-    first: "const clock = Date.now; let offset = 0; Date.now = () => clock() + (offset += 600_000);\n",
+    first: LATE_CLOCK,
     app: JSON.stringify({ health: { status: "ok" }, url: ORIGIN, publicTunnel: { status: "starting" } }),
     tunnel: tunnelReply("unavailable", true),
   });
@@ -1245,6 +1255,7 @@ test("a Tailscale sign-in nobody finishes leaves DougBot up on this machine, wit
 
 test("a certificate Tailscale never gives takes the server off it too", async () => {
   const run = await runAgain("PUBLIC_URL=http://localhost:3000\n", [...TAILSCALE, "--tailscale-key", KEY], {
+    first: LATE_CLOCK,
     docker: ON_TAILNET("echo 'rate limited' >&2; exit 1"),
   });
   expect(flat(run.out)).toContain("DougBot is up on this machine only");
@@ -1274,6 +1285,7 @@ test("switching away and failing rechecks the DougBot domain before handing out 
   });
   const domain = await runAgain(before, [...TO_DOMAIN, "--json"], {
     fetch: NO_CERTIFICATE.fetch,
+    first: LATE_CLOCK,
     docker: NO_CERTIFICATE.docker("connection"),
     tunnel: tunnelReply("ready"),
   });

@@ -4044,7 +4044,7 @@ test.if(posix)(
       );
       expect(old.stdin.writableEnded).toBe(false);
       socket.frame({ type: "request", id: "new-work", ...exec(ANA) });
-      await new Promise((r) => setTimeout(r, 700));
+      await new Promise((r) => setTimeout(r, 200));
       expect(socket.of("result").some((r) => r.id === "new-work")).toBe(false);
       // Keep the old UID alive until the failed desktop stop has been retried.
       old.stdin.removeAllListeners("end");

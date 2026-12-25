@@ -1677,13 +1677,13 @@ test.if(posix)("a new Chrome's first command waits for its traffic counter to at
     held.stop();
   }
 
-  // An endpoint that never answers holds the first command a second, no more.
+  // An endpoint that never answers holds the first command for the attach wait, no more.
   const silent = fakeDevtools([], () => {});
   try {
-    const t = setup({ startChrome: chromesAt(silent).start });
+    const t = setup({ startChrome: chromesAt(silent).start, trafficAttachMs: 500 });
     const at = Date.now();
     expect(await t.act("open", ["https://b.example/"])).toMatchObject({ success: true });
-    expect(Date.now() - at).toBeGreaterThanOrEqual(950);
+    expect(Date.now() - at).toBeGreaterThanOrEqual(450);
   } finally {
     silent.stop();
   }
@@ -2622,7 +2622,7 @@ test.if(posix)(
     const devtools = fakeDevtools([]);
     try {
       const chromes = chromesAt(devtools);
-      const t = setup({ startChrome: chromes.start });
+      const t = setup({ startChrome: chromes.start, chromeQuitMs: 500 });
       await t.act("open", ["https://shop.example.com/"]);
       await t.manager.stop(dev);
       expect(devtools.asked).toContain("Browser.close");
@@ -2634,7 +2634,7 @@ test.if(posix)(
       const at = Date.now();
       await t.manager.stop(dev);
       expect(chromes.started[1]).toMatchObject({ closed: false, killed: true });
-      expect(Date.now() - at).toBeGreaterThanOrEqual(1900);
+      expect(Date.now() - at).toBeGreaterThanOrEqual(450);
     } finally {
       devtools.stop();
     }
@@ -3002,7 +3002,8 @@ test.if(posix)(
       t.manager.act(dev, folder, { op: "browser.act", command, args, timeoutSeconds: 30, desktop: true });
     const first = await act("open", ["https://a.example/"]);
     expect(first).toMatchObject({ success: true });
-    expect(Object.keys(first.setup ?? {}).sort()).toEqual(["desktop", "launch"]);
+    // `install` too when a busy machine takes 10 ms to get it ready.
+    expect(Object.keys(first.setup ?? {})).toEqual(expect.arrayContaining(["desktop", "launch"]));
     for (const ms of Object.values(first.setup ?? {})) expect(ms).toBeGreaterThanOrEqual(10);
     expect((await act("click", ["@e1"])).setup).toBeUndefined();
     // A batch says it too; the runner's log puts it in words.
@@ -4482,7 +4483,7 @@ test.if(posix)(
 test.if(posix)(
   "a live view on a browser that didn't answer says so, not that the browser is closed",
   async () => {
-    const t = setup();
+    const t = setup({ quickTimeoutMs: 300 });
     await t.act("open", ["https://shop.example.com"]);
     t.page({ delayMs: 20_000 });
     expect(await t.manager.streamStart(dev, "watch").catch((e: unknown) => e)).toMatchObject({
@@ -5139,14 +5140,14 @@ describe("one deadline for a whole command", () => {
       const startedAt = performance.now();
       const { answers } = await t.manager.batch(dev, await t.folder(), {
         op: "browser.batch",
-        commands: [{ command: "snapshot", args: [], timeoutSeconds: 2 }],
+        commands: [{ command: "snapshot", args: [], timeoutSeconds: 1 }],
       });
       const took = performance.now() - startedAt;
-      expect(took).toBeGreaterThan(1_500);
-      expect(took).toBeLessThan(4_000);
+      expect(took).toBeGreaterThan(750);
+      expect(took).toBeLessThan(3_000);
       expect(stuckIn(answers.at(-1))).toEqual({
         code: "browser_stuck",
-        error: `The browser didn't answer within 2 s: stuck on "snapshot"`,
+        error: `The browser didn't answer within 1 s: stuck on "snapshot"`,
       });
       // What was running stopped with it: the next command runs at once.
       t.page({ hang: null });

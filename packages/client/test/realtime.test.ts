@@ -67,10 +67,12 @@ describe("RealtimeConnection", () => {
 
   test("watches agents' browsers answering frames: on the realtime socket, then on their own frame socket", async () => {
     const { factory, sockets } = fakeSockets();
+    const clock = manualTimers();
     const conn = new RealtimeConnection({
       url: "wss://app.example.com/api/ws?orgId=o",
       createSocket: factory,
       pingMs: 0,
+      timers: clock.timers,
     });
     const views: Record<string, unknown>[] = [];
     conn.onBrowserFrame((frame) => views.push(frame));
@@ -108,7 +110,8 @@ describe("RealtimeConnection", () => {
 
     // The last view leaves: its frame socket goes with the unwatch.
     release();
-    for (let i = 0; i < 400 && !frames.closed; i++) await Bun.sleep(5);
+    expect(frames.closed).toBe(false);
+    clock.pending.find((p) => p.ms === BROWSER_UNWATCH_DELAY_MS)?.fn();
     expect(frames.closed).toBe(true);
     conn.stop();
   });

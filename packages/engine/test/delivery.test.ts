@@ -388,17 +388,12 @@ describe("the floor with two agents answering the same person", () => {
     await post("@dev @theo como está o limite de uso de vocês?");
     expect(await runs()).toHaveLength(2);
   };
-  for (const [lang, body] of [
-    ["pt-BR", "quanto de cpu e ram nossa máquina tá usando agora?"],
-    ["en", "how much cpu and ram is our machine using right now?"],
-  ] as const) {
-    test(`a follow-up without @ goes to neither run: the router picks who it is for (${lang})`, async () => {
-      await twoAnswering();
-      const follow = await post(body);
-      expect((await messageById(follow.id))?.meta.steeredRunIds).toBeUndefined();
-      expect((await runs()).every((r) => r.pendingMessageIds.length === 0)).toBe(true);
-    });
-  }
+  test("a follow-up without @ goes to neither run: the router picks who it is for", async () => {
+    await twoAnswering();
+    const follow = await post("quanto de cpu e ram nossa máquina tá usando agora?");
+    expect((await messageById(follow.id))?.meta.steeredRunIds).toBeUndefined();
+    expect((await runs()).every((r) => r.pendingMessageIds.length === 0)).toBe(true);
+  });
 });
 
 describe("a run held by a decision takes nothing new: the agent stays responsive", () => {

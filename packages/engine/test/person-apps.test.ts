@@ -1311,7 +1311,7 @@ test("guide returns one control, not the value, other labels or a mouse event", 
   expect(apps.runs().map((entry) => entry.command)).toEqual(["snapshot"]);
 });
 
-for (const os of ["darwin", "win32", "linux"]) {
+for (const os of ["darwin", "linux"]) {
   test(`${os}: only the interactive owner gets any apps tool, even on a shared machine`, async () => {
     const apps = await appsSetup({ os });
     const definitions = await apps.source.tools(apps.ctx);

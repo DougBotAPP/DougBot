@@ -570,18 +570,21 @@ describe("New widget (ADR 0135 §3)", () => {
 
       const still = card(dialog).querySelector(".nw-build__still") as HTMLElement;
       const clock = () => within(card(dialog)).getByRole("timer").textContent;
-      const tick = async (seconds: number) => {
+      // The clock redraws once a second: wait for that redraw, not for a fixed time.
+      const tick = async (seconds: number, shown: RegExp) => {
         setSystemTime(new Date(began + seconds * 1000));
-        await act(async () => {
-          await new Promise((r) => setTimeout(r, 1100));
-        });
+        for (let i = 0; i < 100 && !shown.test(clock() ?? ""); i++) {
+          await act(async () => {
+            await new Promise((r) => setTimeout(r, 50));
+          });
+        }
       };
       expect(still.hasAttribute("data-on")).toBe(false);
       expect(still.getAttribute("aria-hidden")).toBe("true");
-      await tick(40);
+      await tick(40, /^0:4[0-2]$/);
       expect(clock()).toMatch(/^0:4[0-2]$/);
       expect(still.hasAttribute("data-on")).toBe(false);
-      await tick(106);
+      await tick(106, /^1:4[6-8]$/);
       expect(clock()).toMatch(/^1:4[6-8]$/);
       expect(still.hasAttribute("data-on")).toBe(true);
       expect(still.getAttribute("aria-hidden")).toBe("false");

@@ -51,6 +51,7 @@ function stub(bin: string, name: string, body: string) {
 //                     then ignores the signal, so `ready` never comes back
 //   removidos         the containers `docker rm -f` was asked to remove
 //   slow-dump         the next pg_dump takes a while, once; slow-migrate: the same for the migration
+//   segura, solta     with `segura`, a slow step lasts until the test writes `solta` (after its kill), not a fixed time
 //   dump-count        what each pg_dump found in the client's backups folder (the .dump files), one number per line
 //   stdin-calls       what every compose call had as stdin
 //   df-livre-kb       the free KB that `df` says
@@ -69,6 +70,10 @@ fi
 printf '%s\\n' "docker[$here] $*" >>"$state/calls"
 if [[ $here != - ]]; then printf '%s\\n' "$* stdin=$(readlink /proc/$$/fd/0)" >>"$state/stdin-calls"; fi
 now=$(( $(date +%s%N) / 1000000 ))
+devagar() {
+  if [[ ! -e $state/segura ]]; then sleep 1.5; return; fi
+  for _ in {1..200}; do [[ -e $state/solta ]] && return; sleep 0.05; done
+}
 case "$*" in
 "image inspect "*) grep -qx "$3" "$state/images" ;;
 "inspect --format {{.Config.Image}} dougbot-dougbot-1") cat "$state/principal" 2>/dev/null || exit 1 ;;
@@ -99,7 +104,7 @@ case "$*" in
   sh -ec "$@" || exit 1
   if grep -qx "$here" "$state/dump-fails" 2>/dev/null; then echo "pg_dump: erro" >&2; exit 1; fi
   ls "$DOUG_CLIENTES_DIR/backups/\${here%%-*}" 2>/dev/null | grep -c '[.]dump$' >>"$state/dump-count" || true
-  if [[ -e $state/slow-dump ]]; then rm -f "$state/slow-dump"; touch "$state/dump-started"; sleep 1.5; fi
+  if [[ -e $state/slow-dump ]]; then rm -f "$state/slow-dump"; touch "$state/dump-started"; devagar; fi
   echo "PGDMP de $here" ;;
 "compose config --services")
   echo postgres; sed -nE 's/^  (dougbot|agentes):$/\\1/p' "$dir/compose.yml"
@@ -112,8 +117,8 @@ case "$*" in
 "compose up -d"|"compose up -d postgres dougbot")
   n=$(( $(cat "$state/up-count-$here" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$state/up-count-$here"
   if [[ -e $state/up-falha-$n ]]; then echo "Error response from daemon: port is already allocated" >&2; exit 1; fi
-  if [[ -e $state/slow-up ]]; then rm -f "$state/slow-up"; touch "$state/up-started"; sleep 1.5; fi
-  if [[ -e $state/slow-up-$n ]]; then rm -f "$state/slow-up-$n"; touch "$state/up-started-$n"; sleep 1.5; fi
+  if [[ -e $state/slow-up ]]; then rm -f "$state/slow-up"; touch "$state/up-started"; devagar; fi
+  if [[ -e $state/slow-up-$n ]]; then rm -f "$state/slow-up-$n"; touch "$state/up-started-$n"; devagar; fi
   sed -nE 's/^(export +)?DOUG_IMAGE=//p' "$dir/.env" | tail -n1 | tr -d "\\"'" >"$state/running-$here"
   rm -f "$state/signaled-$here"
   if [[ -s $state/tira-do-registro ]]; then
@@ -1025,8 +1030,8 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
     const migra = d.findIndex((l) => l.includes("migrate"));
     expect(migra).toBeGreaterThanOrEqual(0);
     expect(migra).toBeLessThan(d.indexOf("compose up -d"));
-    // every spelling that the config's boolean reads as false, in any case, and the default (unset) and true: all migrate
-    for (const valor of ["false", "FALSE", "0", "off", "No", "n", "disabled", "Disabled", "true", ""]) {
+    // the script never reads the variable: true and the default (unset) migrate like false
+    for (const valor of ["true", ""]) {
       const e = ambiente([c1], {
         env: (c) =>
           `DOUG_IMAGE=${OLD}\n${valor === "" ? "" : `RUN_MIGRATIONS_ON_BOOT=${valor}\n`}DOUG_HOST_PORT=${c.porta}\n`,
@@ -1093,6 +1098,7 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
   test("SIGTERM no meio da troca: o .env volta ao que era, o guarda some e o servidor é devolvido", async () => {
     const a = ambiente([c1]);
     a.marca("slow-up", "1");
+    a.marca("segura", "1");
     const proc = Bun.spawn(["bash", script, NEW], { env: a.ambienteDoScript(), stdout: "pipe", stderr: "pipe" });
     const fim = Date.now() + 8000;
     while (Date.now() < fim && !existsSync(join(a.state, "up-started"))) await Bun.sleep(20);
@@ -1101,6 +1107,7 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
     expect(a.env(c1)).toContain(`DOUG_IMAGE=${NEW}`);
     expect(existsSync(`${a.pasta(c1)}/.env.antes-atualizar`)).toBe(true);
     proc.kill("SIGTERM");
+    a.marca("solta", "1");
     const code = await proc.exited;
     const out = `${await new Response(proc.stdout).text()}${await new Response(proc.stderr).text()}`;
     expect(code).toBe(143);
@@ -1438,7 +1445,6 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
 
     test("dentro do prazo (o padrão, 30 min): um só sinal, um só backup, nada de reenvio", () => {
       const a = ambiente([c1]);
-      a.marca("slow-dump", "1");
       const { code, out } = a.rodar([NEW]);
       expect(code).toBe(0);
       expect(out).not.toContain("mando o sinal de novo");
@@ -1498,10 +1504,12 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
       espera: string,
       sinal: "SIGTERM" | "SIGHUP" = "SIGTERM",
     ) {
+      a.marca("segura", "1");
       const proc = Bun.spawn(["bash", script, NEW], { env: a.ambienteDoScript(extra), stdout: "pipe", stderr: "pipe" });
       await aguardar(join(a.state, espera));
       await Bun.sleep(150);
       proc.kill(sinal);
+      a.marca("solta", "1");
       const code = await proc.exited;
       const out = `${await new Response(proc.stdout).text()}${await new Response(proc.stderr).text()}`;
       return { code, out };
@@ -1644,7 +1652,7 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
       lento,
       "awk",
       `#!/usr/bin/env bash
-if [[ -e $STUB_STATE/slow-registro && " $* " == *" -v i="* ]]; then touch "$STUB_STATE/registro-comecou"; sleep 1.5; fi
+if [[ -e $STUB_STATE/slow-registro && " $* " == *" -v i="* ]]; then touch "$STUB_STATE/registro-comecou"; for _ in {1..200}; do [[ -e $STUB_STATE/solta ]] && break; sleep 0.05; done; fi
 exec /usr/bin/awk "$@"
 `,
     );
@@ -1653,6 +1661,7 @@ exec /usr/bin/awk "$@"
     while (Date.now() < fim && !existsSync(join(a.state, "registro-comecou"))) await Bun.sleep(20);
     expect(existsSync(join(a.state, "registro-comecou"))).toBe(true);
     proc.kill("SIGTERM");
+    a.marca("solta", "1");
     const code = await proc.exited;
     const out = `${await new Response(proc.stdout).text()}${await new Response(proc.stderr).text()}`;
     expect(code).toBe(143);

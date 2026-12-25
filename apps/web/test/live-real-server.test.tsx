@@ -197,6 +197,11 @@ const real = async (ms = 400) => {
 const live = () => real(900);
 /** Past the longest wait of a list read again on a new message or task (a burst is one read). */
 const burst = () => real(UNREAD_REFRESH_MS + UNREAD_SPREAD_MS + 300);
+/** The same window, left as soon as `done`: for what only has to appear. */
+const soon = async (done: () => unknown) => {
+  const until = Date.now() + UNREAD_REFRESH_MS + UNREAD_SPREAD_MS + 300;
+  while (!done() && Date.now() < until) await real(50);
+};
 
 const column = () => shown("aside.members-side");
 const memberNames = () =>
@@ -362,7 +367,7 @@ describe("other things that appear after my socket connected", () => {
     // Tarefas, a page of the rail (doug-0045's addendum of 2026-11-26).
     await click(document.querySelector('nav.lab-rail a[href$="/issues"]'));
     expect((await w.as.admin("/issues", { json: { title: "Revisar contrato" } })).status).toBe(201);
-    await burst();
+    await soon(() => mainText().includes("Revisar contrato"));
     expect(mainText()).toContain("Revisar contrato");
   });
 
@@ -374,7 +379,7 @@ describe("other things that appear after my socket connected", () => {
     };
     await live();
     await w.as.admin(`/channels/${w.general}/messages`, { json: { body: "resposta", threadId: root.id } });
-    await burst();
+    await soon(() => /1 repl/i.test(mainText()));
     expect(mainText()).toMatch(/1 repl/i);
   });
 });
@@ -432,7 +437,7 @@ describe("my own presence", () => {
     expect(rowPresence(w.names.member)).toBe("offline");
     sockets[0]?.close();
     await otherDevice(w.people.member, w.orgId);
-    await real(2000);
+    await soon(() => rowPresence(w.names.member) === "online");
     expect(rowPresence(w.names.member)).toBe("online");
   });
 });

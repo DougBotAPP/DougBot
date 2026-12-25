@@ -191,6 +191,8 @@ describe("the skills job", () => {
     if (!first) throw new Error("no item");
     for (const size of [1, 2, 5]) {
       for (const order of ["forward", "reverse"]) {
+        // One item reversed is the same list.
+        if (size === 1 && order === "reverse") continue;
         const items = Array.from({ length: size }, (_, n) => {
           const slug = `reader-${size}-${order}-${n}`;
           return { ...first, slug, dir: `skills/${slug}`, source: `${payload.url}/${slug}` };

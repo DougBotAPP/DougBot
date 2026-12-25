@@ -51,8 +51,6 @@ describe("while it works its quiet line alone says it: no row in the conversatio
   test("on a step: its line says what it does, no clock and no stop there; nothing else in the conversation", async () => {
     const { state, ev } = await open();
     await thinking(ev);
-    await act(() => new Promise((r) => setTimeout(r, 2100)));
-    await settle(2);
     expect(row()).toBeNull();
     expect(document.querySelector(".ac-msg--waiting")).toBeNull();
     expect(bar().dataset.active).toBe("false");

@@ -935,6 +935,8 @@ test.skipIf(!posix)(
       runnerHome: home,
       spawn: fakeSpawn,
       silenceMs: 400,
+      // It never answers the cancel either: killed without the full wait.
+      stopWaitMs: 200,
     };
     await runOpencodeTurn(input, opts);
     // As at a limit the provider refused out loud: the run moves to the next account of its order.
@@ -1056,6 +1058,8 @@ test.skipIf(!posix)(
       runnerHome: home,
       spawn: fakeSpawn,
       exitGraceMs: 400,
+      // Long enough for a loaded machine to log the SIGTERM it ignores.
+      termWaitMs: 1_000,
     };
     // Its input closed, it exits a moment later: by then its answer is out, and the turn returns after.
     await runOpencodeTurn({ ...input, prompt: "LINGER" }, opts);

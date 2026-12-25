@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -27,7 +27,27 @@ import { renderApp, screen, settle } from "./render";
  */
 
 beforeEach(() => localStorage.clear());
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  restoreClock();
+  restoreClock = () => {};
+});
+
+let restoreClock = () => {};
+/** The list's clock goes past "just opened" (1.5 s) with no wait; time still runs from there. */
+function later() {
+  const total = ahead + 1600;
+  restoreClock();
+  ahead = total;
+  const real = Date.now.bind(Date);
+  const spy = spyOn(Date, "now").mockImplementation(() => real() + ahead);
+  restoreClock = () => {
+    spy.mockRestore();
+    ahead = 0;
+    restoreClock = () => {};
+  };
+}
+let ahead = 0;
 
 const EPOCH = "1970-01-01T00:00:00.000Z";
 let clock = Date.parse("2026-12-10T12:00:00.000Z");
@@ -581,7 +601,8 @@ async function openLong(lastReadAt?: string) {
     log.scrollTop = opts.top ?? 0;
   }) as typeof log.scrollTo;
   // Long after the conversation opened: rows that arrive now would glide.
-  await act(() => new Promise((r) => setTimeout(r, 1600)));
+  later();
+  await settle(6);
   return { log, box, glides };
 }
 
@@ -593,7 +614,8 @@ describe("going to another tab", () => {
     // The new tab is empty: the list swapped to nothing, as a browser leaves its scroll at the top.
     box.height = 500;
     log.scrollTop = 0;
-    await act(() => new Promise((r) => setTimeout(r, 1600)));
+    later();
+    await settle(6);
 
     box.height = 3000;
     await press(tabs()[0] as HTMLElement);

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, type Mock, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -17,6 +17,7 @@ beforeEach(() => {
   assign = spyOn(window.location, "assign").mockImplementation(() => {});
 });
 afterEach(() => {
+  jest.useRealTimers();
   assign.mockRestore();
   cleanup();
 });
@@ -83,12 +84,16 @@ describe("/autorizar: an AI app asks to act as this person (ADR 0119)", () => {
     await click(within(page()).getByRole("radio", { name: /Só ler/ }));
     // Read only: sending leaves the list.
     expect(page().querySelector(".consent__list--can")?.textContent).not.toContain("Mandar mensagens");
-    await click(within(page()).getByRole("button", { name: "Permitir" }));
+    // From here the page's clock is the test's: the leave delay passes without being waited out.
+    jest.useFakeTimers();
+    const pass = (ms: number) => act(async () => void jest.advanceTimersByTime(ms));
+    await act(async () => fireEvent.click(within(page()).getByRole("button", { name: "Permitir" })));
+    for (let i = 0; i < 4; i++) await pass(0);
     expect(calls(state, "apps.decide")).toEqual([[REQ, { decision: "allow", orgId: ORG_ID, access: "read" }]]);
     expect(page().textContent).toContain("Pronto");
     expect(page().textContent).toContain("Pode voltar ao Claude.");
     expect(assign).not.toHaveBeenCalled();
-    await wait(LEAVE_MS + 50);
+    await pass(LEAVE_MS + 50);
     expect(assign).toHaveBeenCalledTimes(1);
     const to = new URL(String(assign.mock.calls[0]?.[0]));
     expect([to.searchParams.get("code"), to.searchParams.get("state"), to.searchParams.get("iss")]).toEqual([
@@ -98,7 +103,7 @@ describe("/autorizar: an AI app asks to act as this person (ADR 0119)", () => {
     ]);
     // A custom scheme leaves the page open: nothing goes twice.
     rerender(<div />);
-    await wait(LEAVE_MS + 50);
+    await pass(LEAVE_MS + 50);
     expect(assign).toHaveBeenCalledTimes(1);
   });
 

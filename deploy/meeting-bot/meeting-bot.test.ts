@@ -271,6 +271,13 @@ describe("meeting-bot invariants (doug-0126)", () => {
       body: JSON.stringify({ mode: "direct", proxyUser: "u", proxyPass: "p", ttlSec: 300 }),
     });
 
+    // `navigate` returns before the page's script has run.
+    const scripted = async (browser: Awaited<ReturnType<typeof launchMeetingBrowser>>) => {
+      const until = Date.now() + 5000;
+      const ready = () => browser.eval<boolean>('typeof window.__runRtc === "function"').catch(() => false);
+      while (!(await ready()) && Date.now() < until) await Bun.sleep(50);
+    };
+
     // 1) Production policy: zero UDP leaks + 640x360 DougBot logo camera + webdriver=false
     const prodBrowser = await launchMeetingBrowser({
       proxyUrl: `http://127.0.0.1:${egress.proxyPort}`,
@@ -282,7 +289,7 @@ describe("meeting-bot invariants (doug-0126)", () => {
     });
     cleanups.push(() => prodBrowser.close());
     await prodBrowser.navigate(`http://127.0.0.1:${fixture.port}/`);
-    await Bun.sleep(600);
+    await scripted(prodBrowser);
     const prodRes = await prodBrowser.eval<{
       width: number;
       height: number;
@@ -308,7 +315,7 @@ describe("meeting-bot invariants (doug-0126)", () => {
     });
     cleanups.push(() => rtcBrowser.close());
     await rtcBrowser.navigate(`http://127.0.0.1:${fixture.port}/`);
-    await Bun.sleep(600);
+    await scripted(rtcBrowser);
     const rtcRes = await rtcBrowser.eval<{ width: number; height: number; audioPkts: number }>("window.__runRtc()");
     expect(rtcRes.width).toBe(640);
     expect(rtcRes.height).toBe(360);

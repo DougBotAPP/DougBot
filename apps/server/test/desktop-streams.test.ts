@@ -105,6 +105,7 @@ const SESSION: Record<string, unknown> = {
     started: false,
   },
   "desktop.session.stop": { stopped: true },
+  "desktop.capture": { data: "AA==", width: 1, height: 1 },
   "browser.warm": { started: true },
 };
 

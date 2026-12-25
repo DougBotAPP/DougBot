@@ -307,6 +307,7 @@ function relay(
     heartbeatMs?: number;
     /** The relay's house voice key: null where the relay doesn't serve it (`WALLET_RELAY_HOUSE_VOICE` off). */
     houseKey?: string | null;
+    reconnectMs?: number;
   } = {},
 ) {
   const fake: FakeZimMedia = createFakeZimMedia({ credits: options.credits ?? 1000 });
@@ -325,6 +326,7 @@ function relay(
     ...(options.fetch ? { fetch: options.fetch } : {}),
     retryMs: 0,
     attachWaitMs: 200,
+    ...(options.reconnectMs !== undefined ? { reconnectMs: options.reconnectMs } : {}),
     ...(options.heartbeatMs ? { heartbeatMs: options.heartbeatMs } : {}),
     now: () => clock.at,
   });
@@ -1118,7 +1120,7 @@ describe("a GPT-Live session the relay lost", () => {
       queueMicrotask(() => on.close());
       return { send: () => {}, close: () => {} };
     }) as NonNullable<LiveVoiceDeps["openSideband"]>;
-    const r = relay({ credits: 1000, fetch: ai.fetch, sideband: never });
+    const r = relay({ credits: 1000, fetch: ai.fetch, sideband: never, reconnectMs: 0 });
     const body = request();
     const made = await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body });
     if (!made.ok) throw new Error(made.code);

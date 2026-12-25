@@ -18,11 +18,11 @@ const LazyPopover = lazy(() => import("./windows/Popover").then((m) => ({ defaul
 const LazyPrefs = lazy(() => import("./windows/Prefs").then((m) => ({ default: m.Prefs })));
 
 /** One bundle, four windows: each secondary window lazy-loads so small helper panels stay lightweight. */
-export function WindowView({ name }: { name: WindowName }) {
+export function WindowView({ name, iphoneAskMs }: { name: WindowName; iphoneAskMs?: number }) {
   useEffect(() => {
     document.body.dataset.window = name;
   }, [name]);
-  if (name === "welcome") return <Welcome />;
+  if (name === "welcome") return <Welcome iphoneAskMs={iphoneAskMs} />;
   if (name === "prefs") {
     return (
       <Suspense fallback={null}>
@@ -53,7 +53,7 @@ type PrepareFor = { org: string; server: string; resumed?: boolean };
  * agent's work waits on (`PERMISSION_ASK_PREF`), each cleared once it shows: there, else the first run. A Prepare
  * step or a permission's sheet macOS quit the app in the middle of comes back first (`resumed`).
  */
-function Welcome() {
+function Welcome({ iphoneAskMs }: { iphoneAskMs: number | undefined }) {
   const host = useHost();
   const [iphone, setIphone] = useState(() => readPref(IPHONE_SETUP_PREF, false));
   const [offer, setOffer] = useState(() => readPref<PairTarget | null>(PAIR_OFFER_PREF, null));
@@ -127,7 +127,7 @@ function Welcome() {
     setIphone(true);
   });
   const hide = () => void host.hideWindow("welcome").catch(() => {});
-  if (iphone) return <IphoneSetup onClose={hide} />;
+  if (iphone) return <IphoneSetup onClose={hide} askMs={iphoneAskMs} />;
   if (permission)
     return (
       <Framed>

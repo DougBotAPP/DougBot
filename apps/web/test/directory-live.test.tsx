@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { act, cleanup, fireEvent } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { COMPACT_QUERY, DESKTOP_QUERY } from "@/components/NavDrawer";
 import {
   ADA_ID,
@@ -78,6 +78,21 @@ const gapEnds = async () => {
   await act(() => new Promise((r) => setTimeout(r, 600)));
   await settle(6);
 };
+
+/** Drops the socket, does what nobody hears, waits out the reconnect backoff and opens the new one. */
+async function reconnect(
+  sockets: { sockets: unknown[]; last: () => { drop: () => void; open: () => void } },
+  meanwhile?: () => void,
+) {
+  const before = sockets.sockets.length;
+  await act(async () => sockets.last().drop());
+  meanwhile?.();
+  for (let i = 0; i < 200 && sockets.sockets.length === before; i++)
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+  expect(sockets.sockets.length).toBeGreaterThan(before);
+  await act(async () => sockets.last().open());
+  await settle(8);
+}
 
 const column = (channel: string) => screen().queryByRole("complementary", { name: `Membros de #${channel}` });
 const memberNames = (channel: string) =>
@@ -265,23 +280,16 @@ describe("a burst is a read at once and a read when it ends, on any screen", () 
 describe("what happened while nobody could hear", () => {
   test("a reconnect reads the agents and the channels again", async () => {
     const app = await open();
-    await act(async () => app.sockets.last().drop());
-    lodiMakes(app.state);
-    await act(() => new Promise((r) => setTimeout(r, 1200)));
-    await act(async () => app.sockets.last().open());
-    await settle(8);
-    expect(channelLink("vendas")).toBeTruthy();
+    await reconnect(app.sockets, () => lodiMakes(app.state));
+    await waitFor(() => expect(channelLink("vendas")).toBeTruthy(), { timeout: 4000 });
     expect(app.agentReads.mock.calls.length).toBeGreaterThan(1);
   });
 
   test("a reconnect names who joined the workspace meanwhile", async () => {
     const app = await open();
     const readsOfPeople = spyOn(app.api.orgs, "members");
-    await act(async () => app.sockets.last().drop());
-    await act(() => new Promise((r) => setTimeout(r, 1200)));
-    await act(async () => app.sockets.last().open());
-    await settle(8);
-    expect(readsOfPeople.mock.calls.length).toBeGreaterThan(0);
+    await reconnect(app.sockets);
+    await waitFor(() => expect(readsOfPeople.mock.calls.length).toBeGreaterThan(0), { timeout: 4000 });
   });
 
   test("back to a tab hidden for a while: the same, with the socket still up", async () => {

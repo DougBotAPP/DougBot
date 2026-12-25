@@ -62,11 +62,16 @@ const goneWithin = (exited: Promise<unknown>, ms: number) =>
 export type ExitError = Error & { exit?: { code: number | null; error?: Error } };
 
 /** Give ACP clients time to shut down their bridge before the turn's token expires (ADR 0032). */
-export async function finishBrainProcess(child: ChildProcess, exited: Promise<unknown>, graceMs = 3000) {
+export async function finishBrainProcess(
+  child: ChildProcess,
+  exited: Promise<unknown>,
+  graceMs = 3000,
+  termWaitMs = 2000,
+) {
   child.stdin?.end();
   if (await goneWithin(exited, graceMs)) return;
   killTree(child, "SIGTERM");
-  if (await goneWithin(exited, 2000)) return;
+  if (await goneWithin(exited, termWaitMs)) return;
   killTree(child, "SIGKILL");
   await goneWithin(exited, 2000);
 }

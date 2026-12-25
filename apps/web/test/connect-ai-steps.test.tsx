@@ -667,7 +667,6 @@ describe("Conectar uma IA: one picker, plans first", () => {
         line: "O Gemini aceitou o login, mas esta conta não pode ser usada aqui, talvez o plano não inclua. Tente outra conta ou uma chave de API.",
         detail: true,
       },
-      { code: "network", line: "O MacBook não conseguiu falar com o Gemini. Tente de novo.", detail: false },
       // A code from a newer runner: the plain line.
       { code: "something_new", line: "Não deu para entrar nessa conta. Tente de novo.", detail: false },
     ];

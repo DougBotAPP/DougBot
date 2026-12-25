@@ -43,6 +43,9 @@ export interface FirecrawlLocalOptions {
   port: number;
   cloud: "off" | "auto" | "search";
   log: Log;
+  /** How long it has to answer, then to end. */
+  startMs?: number;
+  stopMs?: number;
 }
 
 /**
@@ -214,7 +217,7 @@ export async function createFirecrawlLocal(options: FirecrawlLocalOptions): Prom
       log.warn("firecrawl local stopped: starting it again", { code, inMs: wait });
       later();
     });
-    while (!ended && !closed && Date.now() - at < START_MS) {
+    while (!ended && !closed && Date.now() - at < (options.startMs ?? START_MS)) {
       if (await answers()) return !ended;
       await Bun.sleep(HEALTH_EVERY_MS);
     }
@@ -253,7 +256,10 @@ export async function createFirecrawlLocal(options: FirecrawlLocalOptions): Prom
       await p.exited;
     } else if (p) {
       p.kill("SIGTERM");
-      const over = await Promise.race([p.exited.then(() => true), Bun.sleep(STOP_MS).then(() => false)]);
+      const over = await Promise.race([
+        p.exited.then(() => true),
+        Bun.sleep(options.stopMs ?? STOP_MS).then(() => false),
+      ]);
       if (!over) {
         stopNow(p);
         await p.exited;

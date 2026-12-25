@@ -605,12 +605,14 @@ export interface OpencodeTurnOptions {
   runnerHome: string;
   env?: Record<string, string>;
   redact?: (text: string) => string;
-  /** Tests: the executable, how it starts, the system, the silence limit, and the exit grace. */
+  /** Tests: the executable, how it starts, the system, the silence limit, the exit grace and the waits to kill. */
   bin?: string;
   spawn?: Spawn;
   platform?: NodeJS.Platform;
   silenceMs?: number;
   exitGraceMs?: number;
+  stopWaitMs?: number;
+  termWaitMs?: number;
   /** Tests: the key's own usage endpoint, read to know whether an OpenCode key has the Go plan. */
   fetch?: typeof fetch;
 }
@@ -910,7 +912,10 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     s.stopping = why;
     if (s.sessionId) conn.notify("session/cancel", { sessionId: s.sessionId });
     // A tool of its own in a `chat` turn: no waiting for it to run.
-    s.killTimer = setTimeout(() => killTree(child, "SIGKILL"), why === "breach" ? 0 : STOP_WAIT_MS);
+    s.killTimer = setTimeout(
+      () => killTree(child, "SIGKILL"),
+      why === "breach" ? 0 : (opts.stopWaitMs ?? STOP_WAIT_MS),
+    );
   }
   const onAbort = () => stop("canceled");
   if (opts.signal.aborted) onAbort();
@@ -1163,7 +1168,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     if (!ended) fail("opencode_failed", "OpenCode ended without an answer.", true);
     // Done: its input closed, it exits by itself; still running after the grace, it is ended with its tree. The turn
     // returns once it has gone, so nothing it started (our bridge's process among them) outlives the turn's token.
-    await finishBrainProcess(child, exited, s.stopping === "breach" ? 0 : opts.exitGraceMs);
+    await finishBrainProcess(child, exited, s.stopping === "breach" ? 0 : opts.exitGraceMs, opts.termWaitMs);
   }
 }
 

@@ -666,21 +666,21 @@ test("B11: the quiet window ends early when the person isn't typing, and lasts w
 
   const typing = await sent("@dev oi");
   setTimeout(() => void typed(), 300);
-  await waitForBurst(f.db, typing, 2500, undefined, log);
-  expect(Date.now() - typing.createdAt.getTime()).toBeGreaterThanOrEqual(2490);
+  await waitForBurst(f.db, typing, 1000, undefined, log);
+  expect(Date.now() - typing.createdAt.getTime()).toBeGreaterThanOrEqual(990);
 
   // Typed while the run still read its context, before its wait started: still heard.
   const early = await sent("@dev oi");
   await Bun.sleep(300);
   await typed();
-  await Bun.sleep(1100);
-  await waitForBurst(f.db, early, 2500, undefined, log);
-  expect(Date.now() - early.createdAt.getTime()).toBeGreaterThanOrEqual(2490);
+  await Bun.sleep(400);
+  await waitForBurst(f.db, early, 1500, undefined, log);
+  expect(Date.now() - early.createdAt.getTime()).toBeGreaterThanOrEqual(1490);
 
   // Sent through a connected AI app (ADR 0119): no typing ever comes from there, so the whole window.
   const viaApp = await sent("@dev oi");
-  await waitForBurst(f.db, { ...viaApp, meta: { via: { kind: "app", name: "Claude" } } }, 2500, undefined, log);
-  expect(Date.now() - viaApp.createdAt.getTime()).toBeGreaterThanOrEqual(2490);
+  await waitForBurst(f.db, { ...viaApp, meta: { via: { kind: "app", name: "Claude" } } }, 1000, undefined, log);
+  expect(Date.now() - viaApp.createdAt.getTime()).toBeGreaterThanOrEqual(990);
 
   // Recording a voice message after it ("gravando áudio…") holds the window as typing does.
   const recording = await sent("@dev oi");
@@ -688,8 +688,8 @@ test("B11: the quiet window ends early when the person isn't typing, and lasts w
     () => void publishTyping(f.pubsub, { channelId: f.general.id, threadId: null, userId: f.owner.id, kind: "voice" }),
     300,
   );
-  await waitForBurst(f.db, recording, 2500, undefined, log);
-  expect(Date.now() - recording.createdAt.getTime()).toBeGreaterThanOrEqual(2490);
+  await waitForBurst(f.db, recording, 1000, undefined, log);
+  expect(Date.now() - recording.createdAt.getTime()).toBeGreaterThanOrEqual(990);
 }, 25_000);
 
 /**
