@@ -82,6 +82,27 @@ test("the page, the switch and the history, each with its permission", async () 
   });
 });
 
+test("one opening of the page reads the catalog once, the phone's price included", async () => {
+  const media = createFakeZimMedia({ credits: 300 });
+  const { owner, base } = await start(media, {
+    EMPIRIO_API_KEY: "house-voice-key",
+    HOUSE_AI_DEEPSEEK_KEY: "house-ai-key",
+    PHONE_SERVICE_URL: "https://phone.test",
+    PHONE_SERVICE_SECRET: "s".repeat(32),
+  });
+  // The first opening also reads the meter's settings, kept in memory for ten minutes.
+  await owner(`${base}/wallet`);
+  media.calls.length = 0;
+  const view = (await (await owner(`${base}/wallet`)).json()) as {
+    services: { id: string; price: { unit: string; credits: number } | null }[];
+  };
+  const priceOf = (id: string) => view.services.find((s) => s.id === id)?.price;
+  expect(priceOf("phone-call")).toEqual({ unit: "minute", credits: 30 });
+  expect(priceOf("house-voice")).toEqual({ unit: "minute", credits: 20 });
+  expect(priceOf("house-ai")).toEqual({ unit: "million_tokens", credits: 400 });
+  expect(media.calls.filter((c) => c === "catalog")).toHaveLength(1);
+});
+
 test("a top-up comes back to the page it was asked from, when it is this workspace's", async () => {
   const media = createFakeZimMedia();
   const { owner, base, orgId } = await start(media);

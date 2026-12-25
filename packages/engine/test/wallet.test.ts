@@ -640,6 +640,103 @@ describe("the wallet's page (§9)", () => {
     expect([owner.canTopUp, owner.editable]).toEqual([true, true]);
   });
 
+  /** The wallet service with every read counted, and how many times the page went back to it after it had answered. */
+  function watched(fake: ReturnType<typeof createFakeZimMedia>) {
+    const asked: string[] = [];
+    let rounds = 0;
+    let inFlight = 0;
+    const slow =
+      <A extends unknown[], T>(name: string, call: (...args: A) => Promise<T>) =>
+      async (...args: A): Promise<T> => {
+        asked.push(name);
+        if (inFlight++ === 0) rounds++;
+        try {
+          await Bun.sleep(20);
+          return await call(...args);
+        } finally {
+          inFlight--;
+        }
+      };
+    const media: ZimMedia = {
+      ...fake,
+      catalog: slow("catalog", fake.catalog),
+      balance: slow("balance", fake.balance),
+      usage: slow("usage", fake.usage),
+      proxy: { ...fake.proxy, get: slow("proxy", fake.proxy.get) },
+    };
+    const reset = () => {
+      asked.length = 0;
+      rounds = 0;
+    };
+    return { media, asked, rounds: () => rounds, reset };
+  }
+  const priced = {
+    "house-voice": () => true,
+    "house-ai": () => true,
+    "fixed-ip": () => true,
+    "phone-call": () => true,
+  };
+
+  test("one opening reads the catalog once and asks the wallet service everything in one round", async () => {
+    f = await setup();
+    const { media, asked, rounds, reset } = watched(createFakeZimMedia({ credits: 2000 }));
+    const wallet = createDougWallet({ mode: "direct", db: f.db, media, served: { ...noneServed, ...priced } });
+    // The meter's settings stay in memory for ten minutes, with a read of their own: not what an opening repeats.
+    await wallet.pricing();
+    reset();
+    const view = await walletView(
+      {
+        db: f.db,
+        wallet,
+        price: {
+          "phone-call": async (_pricing, _orgId, catalog) => {
+            const credits = catalog?.calls?.qwen?.creditsPerMinute;
+            return credits ? { unit: "minute", credits } : null;
+          },
+        },
+      },
+      f.owner.id,
+      f.org.id,
+    );
+    expect(asked.sort()).toEqual(["balance", "catalog", "proxy", "usage"]);
+    expect(rounds()).toBe(1);
+    const prices = Object.fromEntries(view.services.filter((s) => s.price).map((s) => [s.id, s.price]));
+    expect(prices).toEqual({
+      "fixed-ip": { unit: "month", credits: 500 },
+      "house-voice": { unit: "minute", credits: 20 },
+      "house-ai": { unit: "million_tokens", credits: 400 },
+      "phone-call": { unit: "minute", credits: 30 },
+    });
+    expect(view.packs.length).toBeGreaterThan(0);
+  });
+
+  test("a catalog or a fixed IP that fails leaves the page up, with no price and no packs; an IP not served isn't asked", async () => {
+    f = await setup();
+    const fake = createFakeZimMedia({ credits: 2000 });
+    const { media, asked, reset } = watched({
+      ...fake,
+      catalog: async () => {
+        throw new Error("the catalog is away");
+      },
+      proxy: {
+        ...fake.proxy,
+        get: async () => {
+          throw new Error("the fixed IP is away");
+        },
+      },
+    });
+    const served = { ...noneServed, ...priced };
+    const wallet = createDougWallet({ mode: "direct", db: f.db, media, served });
+    const view = await walletView({ db: f.db, wallet }, f.owner.id, f.org.id);
+    expect(view).toMatchObject({ available: true, balance: 2000, packs: [], canTopUp: false });
+    expect(view.services.every((s) => s.price === null)).toBe(true);
+
+    served["fixed-ip"] = () => false;
+    reset();
+    await walletView({ db: f.db, wallet }, f.owner.id, f.org.id);
+    expect(asked).not.toContain("proxy");
+  });
+
   test("switching needs configure and is audited; the history needs manage_billing", async () => {
     f = await setup();
     const media = createFakeZimMedia();

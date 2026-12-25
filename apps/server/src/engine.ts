@@ -649,10 +649,10 @@ export function buildEngine(o: EngineOptions) {
       publicUrl: config.PUBLIC_URL,
     };
   walletOwn["phone-call"] = (orgId) => hasOwnerPhoneLine({ db }, orgId);
-  walletPrice["phone-call"] = async (pricing, orgId) => {
+  walletPrice["phone-call"] = async (pricing, orgId, catalog) => {
     const engine = await phoneEngineOf({ db }, orgId);
     if (engine === "qwen") {
-      const perMinute = (await adapters.zimMedia?.catalog())?.calls?.qwen?.creditsPerMinute;
+      const perMinute = catalog?.calls?.qwen?.creditsPerMinute;
       return typeof perMinute === "number" && perMinute > 0 ? { unit: "minute", credits: perMinute } : null;
     }
     const credits = Math.ceil(creditsAt(HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE, pricing));
