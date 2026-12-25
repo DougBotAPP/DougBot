@@ -6,6 +6,15 @@ import type { WalletHistory, WalletServiceId, WalletServiceView, WalletView } fr
  * bonus, the price rule and the last top-up. No words here: each app says them with `wallet.*`.
  */
 
+/** Fixed IP subscriptions are quoted in hundredths of a real, before top-up bonuses. */
+export function fixedIpPrice(monthlyCredits: number | null | undefined, language: string) {
+  if (!monthlyCredits || monthlyCredits < 0 || !Number.isSafeInteger(monthlyCredits)) return null;
+  return {
+    amount: (monthlyCredits / 100).toLocaleString(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    credits: monthlyCredits.toLocaleString(language),
+  };
+}
+
 /**
  * Ids the wallet service reports outside the services' list and the service whose row shows them, so the rows sum to
  * the month's total: phone calls on the house voice (`phone`) are the house voice's ("Voz da casa e ligações").

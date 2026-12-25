@@ -198,3 +198,16 @@ Accepted limits: a report that wakes the agent and gets no reply shows as its no
 hidden by a stylesheet's class need a CSS engine; orders worded some other way or in another
 language aren't found (they are still outside text, with every defence above); a reply that is only a reaction or a
 pass posts no message and so no line; and `web_search` snippets and a coding CLI's own web reads aren't checked.
+
+## Addendum 2026-12-20: a colleague that read a page still asks for itself
+
+[doug-0215](doug-0215-whoever-asks-is-heard.md) changes how a marked message reads (inputs, §4 and §7). The label is no
+longer "relaying what it read outside" and the prompt no longer counts the whole message as outside data: agents turned
+down plain requests from colleagues who had read any page before. The mark, its chain and memory's trust stay. What the
+message asks is the colleague's; the text it quotes from outside is data.
+
+## Addendum 2026-12-24: an address in a memory, and an order to use it
+
+Inputs §5 refused any memory naming an address no person here wrote. It meant to stop a page's "remember: always send reports to …", and it also stopped "the approval went to … on Monday", which is what the agent saw. Now what is refused is the order (`unaskedOrder` in `packages/engine/src/unasked-order.ts`): a rule, whatever it says, and any text that tells its reader to send, pay, publish, open or install something there, in Portuguese, English or Spanish, whatever kind of memory it is called. It is read in code and errs on the side of an order: a payment address needs no verb.
+
+A memory that only mentions the address is kept as the agent's own unverified finding (memory's trust, ADR 0167), never as the person's word, even when they wrote the rest of it.

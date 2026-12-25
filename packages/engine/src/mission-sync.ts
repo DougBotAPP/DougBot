@@ -6,6 +6,7 @@ import { formatDuration, getTask, isAgentTask, type MachineTaskRow, taskEndNotic
 import { getMachineById } from "./machines";
 import {
   ensureMissionWorktree,
+  localProject,
   missionCwd,
   missionFilesDir,
   onSetupEnded,
@@ -288,7 +289,13 @@ export async function syncMissionFiles(deps: MissionDeps, missionId: string) {
 export async function readNotesBack(deps: MissionDeps, mission: MissionRow, task: Pick<MachineTaskRow, "cwd">) {
   if (!deps.hub || !mission.machineId) return null;
   // The task's own folder, the mission's folder, then the repository (where the planning ran).
-  const places = [...new Set([task.cwd ?? missionCwd(mission), missionCwd(mission), mission.repoDir])];
+  const places = [
+    ...new Set([
+      task.cwd ?? missionCwd(mission),
+      missionCwd(mission),
+      ...(localProject(mission) ? [] : [mission.repoDir]),
+    ]),
+  ];
   for (const dir of places) {
     const text = await readOnMachine(deps, mission, missionFilePath(dir, "notes.md")).catch(() => null);
     if (text === null) continue;

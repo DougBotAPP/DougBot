@@ -6,7 +6,7 @@ setupDom();
 import type { Message } from "@dougbot/client";
 import type { TeamWeekCard } from "@dougbot/client/lib/team-week";
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
-import { ADA_ID, createFakeApi, GENERAL_ID, LODI_ID, ORG_ID, seedDm, seedState, withRightHand } from "./fake-api";
+import { ADA_ID, createFakeApi, GENERAL_ID, LODI_ID, ORG_ID, seedDm, seedLegacyState, withRightHand } from "./fake-api";
 import { renderApp, settle } from "./render";
 
 afterEach(cleanup);
@@ -49,7 +49,7 @@ const card = (over: Partial<TeamWeekCard> = {}): TeamWeekCard => ({
 });
 
 function lodiWeek(c: TeamWeekCard) {
-  const s = withRightHand(seedState());
+  const s = withRightHand(seedLegacyState());
   const ch = seedDm(s, { type: "agent", id: LODI_ID });
   s.messages = s.messages.filter((m) => m.channelId !== ch);
   s.messages.push({

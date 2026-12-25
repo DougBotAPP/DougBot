@@ -95,6 +95,21 @@ const key = (on: Element, init: KeyboardEventInit) => {
 };
 
 describe("record, attach, then send", () => {
+  test("an agent at work: the microphone stands beside its stop, and an audio goes without stopping it", async () => {
+    const stops = mock(() => {});
+    const out = setup("", { working: { stopLabel: "Parar o Theo", onStop: stops } });
+    expect(button("Parar o Theo").getAttribute("data-mode")).toBe("stop");
+    await record();
+    expect(recorder()).not.toBeNull();
+    await finish();
+    await act(async () => fireEvent.click(button(LABELS.send)));
+    expect(out.takes).toHaveLength(1);
+    expect(stops).not.toHaveBeenCalled();
+    // Sent, the box is empty again: stop and microphone, ready for the next one.
+    expect(button("Parar o Theo").getAttribute("data-mode")).toBe("stop");
+    expect(button(LABELS.record)).not.toBeNull();
+  });
+
   test("the touch that started recording cannot click Finish in the microphone's old place", async () => {
     const out = setup();
     const microphone = button(LABELS.record);

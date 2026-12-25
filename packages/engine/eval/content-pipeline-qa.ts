@@ -193,6 +193,7 @@ const brain = { model: "claude-sonnet-5-5" } as const;
 async function studio(options: { judge?: "jev" | "none" | Judge; team?: "doug" | "custom" } = {}) {
   const t = await setup({ reply: () => ({ chunks: ["Fechado! Para qual cliente e qual semana vai esse post?"] }) });
   const portal = createEmbeddedApprovalPortal({
+    orgId: t.org.id,
     db: t.db,
     blobs: createMemoryBlobStore(),
     publicUrl: PUBLIC_URL,

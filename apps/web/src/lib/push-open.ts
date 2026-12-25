@@ -34,6 +34,12 @@ export function fallbackTarget(data: PushOpenData): OpenTarget | null {
           ...(data.widgetId ? { search: { widget: data.widgetId } } : {}),
         }
       : { to: "/org/$orgId/dashboards" };
+  // A WhatsApp conversation: it. Its messages are never in the inbox, so their push always opens from here.
+  if (kind === "whatsapp_message" || kind === "whatsapp_needs_person")
+    return {
+      to: "/org/$orgId/whatsapp",
+      search: data.accountId && data.chatId ? { account: data.accountId, chat: data.chatId } : {},
+    };
   // A help request's card may be in a DM, which a push can't tell from a channel (`/c/<dm id>` doesn't exist).
   if (kind === "browser_handoff") return null;
   const at = data.messageId ? { search: { m: data.messageId } } : {};

@@ -5,7 +5,7 @@ setupDom();
 
 import type { ManagedTask } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle, showIn } from "./render";
 
 afterEach(() => cleanup());
@@ -17,7 +17,7 @@ const LONG_VALUE =
 
 /** The seed's request in #eng at its worst: an address that never breaks on its own, code in its why, a long value. */
 function worst(status: "pending" | "approved") {
-  const state = seedState();
+  const state = seedLegacyState();
   const first = state.approvals[0];
   if (!first) throw new Error("no approval");
   Object.assign(first, {
@@ -219,7 +219,7 @@ const lineOf = () => {
 
 describe("headers at their worst: the name wraps whole, the glyphs go under it as one group", () => {
   test("a DM with a person: the face and the name, then the search", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.members.push({
       userId: "u-maria",
       name: LONG_PERSON,
@@ -239,7 +239,7 @@ describe("headers at their worst: the name wraps whole, the glyphs go under it a
   });
 
   test("a DM with an agent: the side panel's toggle and the glass pill (its tasks in the docked pane)", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (!ada) throw new Error("no Ada");
     ada.name = LONG_AGENT;

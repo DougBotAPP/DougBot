@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup } from "@testing-library/react";
-import { createFakeApi, fakePortalOf, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, fakePortalOf, ORG_ID, seedLegacyState } from "./fake-api";
 import { type FakePortal, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
 
@@ -22,7 +22,7 @@ const part = () => {
 };
 
 async function go(portal: boolean) {
-  const state = seedState({ authConfig: { approvalPortal: portal } });
+  const state = seedLegacyState({ authConfig: { approvalPortal: portal } });
   const api = createFakeApi(state);
   // A portal client whose key is the #eng group's name: that group is its room.
   if (portal) (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
@@ -41,7 +41,7 @@ describe("the groups' part: Grupos, or the person's own word for it, with the cl
   });
 
   test("while the portal's clients load the part's title is a quiet bar, then Grupos: the clients lead it", async () => {
-    const state = seedState({ authConfig: { approvalPortal: true } });
+    const state = seedLegacyState({ authConfig: { approvalPortal: true } });
     const api = createFakeApi(state);
     (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
     // The clients' read held until the test lets it go.
@@ -68,7 +68,7 @@ describe("the groups' part: Grupos, or the person's own word for it, with the cl
   });
 
   test("a clients' read that fails leaves the bar for Grupos at once", async () => {
-    const state = seedState({ authConfig: { approvalPortal: true } });
+    const state = seedLegacyState({ authConfig: { approvalPortal: true } });
     const api = createFakeApi(state);
     const portal = api.portal as NonNullable<typeof api.portal>;
     portal.overview = async () => {

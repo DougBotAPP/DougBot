@@ -6,7 +6,7 @@ setupDom();
 import { type AppNotification, keys } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ideaHeadline } from "../src/pages/Decisions";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakePortalOf, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakePortalOf, ORG_ID, seedLegacyState } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { type FakePortal, portalCard, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
@@ -67,7 +67,7 @@ function inbox(): AppNotification[] {
 
 /** The seed with the inbox, the merge carrying a carousel's picture, and the deploy decided. */
 function state(notifications = inbox()) {
-  const s = seedState({ notifications, authConfig: { approvalPortal: true } });
+  const s = seedLegacyState({ notifications, authConfig: { approvalPortal: true } });
   for (const a of s.approvals) {
     if (a.id === "ap-merge") a.params = { type: "carousel", artifact_ids: [PICTURE] };
     if (a.id === "ap-deploy") a.status = "approved";
@@ -285,6 +285,25 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     expect(approve.classList.contains("ac-btn--primary")).toBe(true);
     await click(approve);
     expect(s.calls.some((c) => c.method === "approvals.approve" && c.args[1] === "ap-merge")).toBe(true);
+  });
+
+  test("what a row's button says isn't said again on a chip beside it", async () => {
+    await go(
+      state([
+        notification({
+          id: "n-limit",
+          kind: "usage_limit",
+          waiting: true,
+          actors: [{ type: "agent", id: ADA_ID }],
+          source: {},
+          latest: { text: "Ada chegou ao limite do mês." },
+          createdAt: ago(2),
+        }),
+      ]),
+    );
+    const row = document.querySelector<HTMLElement>('[data-n="n-limit"]') as HTMLElement;
+    expect(row.querySelector(".dc-row__act")?.textContent).toBe("Revisar limite");
+    expect(row.querySelector(".dc-row__need")).toBeNull();
   });
 
   test("a click on a row opens its whole card under it, with every way to answer it, and another folds it", async () => {

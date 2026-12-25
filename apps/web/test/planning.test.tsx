@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { mondayOf } from "@/pages/CalendarPage";
 import { splitCriteria } from "@/pages/IssuesPage";
 import { pinClockInDescribe } from "./clock";
-import { ADA_ID, ATLAS_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { nextCronRun, parseSchedulePhrase } from "./fakes/planning";
 import { renderApp, screen, settle } from "./render";
 
@@ -30,7 +30,7 @@ const pick = async (combobox: HTMLElement, option: string | RegExp) => {
   await click(within(screen().getByRole("listbox")).getByRole("option", { name: option }));
   await settle(3);
 };
-const go = async (path: string, api = createFakeApi(seedState())) => {
+const go = async (path: string, api = createFakeApi(seedLegacyState())) => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api });
   await settle(8);
   return { ...r, api };
@@ -171,7 +171,7 @@ describe("Issues (board and list)", () => {
   });
 
   test("Filtro: who has it and the priority, as chips; the search; the list from Exibição", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     await go("issues", createFakeApi(state));
     const filterMenu = async (name: string) => {
       const trigger = screen().getByRole("button", { name });
@@ -540,7 +540,7 @@ describe("Issue detail", () => {
     // "Ver no calendário" went from under the field to the date's own popover.
     await click(within(strip).getByRole("button", { name: "Prazo" }));
     expect(screen().getByRole("link", { name: "Ver no calendário" }).getAttribute("href")).toBe(
-      `/org/${ORG_ID}/calendar`,
+      `/org/${ORG_ID}/calendar?view=calendar`,
     );
   });
 
@@ -1150,7 +1150,7 @@ describe("Calendário", () => {
     const api = createFakeApi(seedState());
     const monday = mondayOf(new Date());
     await api.issues.create(ORG_ID, { title: "Fechar a release", dueDate: toYmd(monday) });
-    await go("calendar", api);
+    await go("calendar?view=calendar", api);
     expect(screen().getByRole("heading", { level: 1, name: "Calendário" })).toBeTruthy();
     expect(document.querySelectorAll(".cal-week__col")).toHaveLength(7);
     expect(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" })).toBeTruthy();
@@ -1185,7 +1185,7 @@ describe("Calendário", () => {
   });
 
   test("an event opens its details in a popover; an agent's proposal is confirmed by a person", async () => {
-    await go("calendar");
+    await go("calendar?view=calendar");
     await click(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" }));
     await settle(2);
     const details = screen().getByRole("region", { name: "Daily de produto" });

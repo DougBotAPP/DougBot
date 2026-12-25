@@ -256,3 +256,14 @@ email for each one.
 - **When the original project changes that workflow,** the daily merge (`acompanhar-oficial.yml`) meets a
   modify/delete conflict on it; it is resolved by keeping it deleted.
 
+## Addendum 2026-12-19: the speech and WhatsApp images publish again
+
+`speech` had not been published since 2026-12-16 and `whatsapp` failed about every other time; the update only warned.
+
+- **Parakeet's files come from our own image.** Their author rewrote the repository on Hugging Face and the revision
+  `models.txt` pins answers 404. The same files are in the speech image published on 2026-12-16, so the Dockerfile takes
+  them from it by digest and still checks each sha256. That image must stay in the registry. The newer export upstream
+  is another model file, and taking it needs its transcriptions checked first.
+- **The WhatsApp gateway is cross-compiled.** Go's compiler ran under emulation for arm64 and often stopped for good,
+  until the 25-minute limit ended the build. Its build stage now runs on the machine's own platform with `xx`, clang and
+  the target's libraries, and `xx-verify` refuses a binary of the wrong platform.

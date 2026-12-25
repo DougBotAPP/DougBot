@@ -667,7 +667,7 @@ describe("the agent's AI", () => {
     expect(oc.map((r) => [r.label, r.sub ?? null, r.checked])).toEqual([
       ["Automático", "Escolhe o modelo e o esforço para cada tarefa", false],
       ["Big Pickle", "Grátis", true],
-      ["glm-5.3", null, false],
+      ["glm-5.3", "OpenCode Zen", false],
     ]);
     // An OpenCode key: the computer listed its CLI's models with no key (the free tier), so OpenCode Go's models come
     // after them, as its CLI names them with that key. DeepSeek V4.1 Flash is there, with the region it needs.
@@ -686,6 +686,7 @@ describe("the agent's AI", () => {
     expect(keyed.find((r) => r.checked)).toMatchObject({
       value: "opencode-go/deepseek-v4.1-flash",
       label: "DeepSeek V4.1 Flash 1214",
+      sub: "OpenCode Go · Econômico",
       maker: "deepseek",
       needs: "globalRegion",
     });
@@ -806,7 +807,10 @@ describe("the agent's AI", () => {
     expect(screen).toContain("router.push(`/agent-model/");
     expect(screen).toContain("onPress={() => openAgentModel(agentId)}");
     expect(screen).toContain("void save(modelInput(r.value, view), done);");
-    expect(screen).toContain("modelSections(rows).map(");
+    expect(screen).toContain("modelSections(shown).map(");
+    expect(screen).toContain("const searchable = rows.length > MODEL_SEARCH_FROM;");
+    expect(screen).toContain("matchesModelQuery(r, query)");
+    expect(screen).toContain("<SearchField");
     expect(screen).toContain("<GroupedHeader>{providerLabel(s.maker)}</GroupedHeader>");
     expect(screen).toContain('hint: { name: t("common.about", { label: r.label }), text: r.note }');
     // The effort right under the model checked, never floating at the foot; none where the model's name says it.

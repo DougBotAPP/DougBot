@@ -1856,8 +1856,10 @@ describe("the dialog's size (computer.css)", () => {
     expect(desktop).toContain("--titlebar-h: calc(48px / var(--app-zoom, 1))");
     const field = desktop.split("\n.titlebar__search {")[1]?.split("}")[0] ?? "";
     expect(field).toContain("height: 32px");
-    // Centred on the window, whatever the Mac's buttons take on the left.
-    expect(field).toContain("translateX(calc((var(--titlebar-end-pad) - var(--titlebar-lights)) / 2))");
+    // Centred on the window, whatever the Mac's buttons take on the left, where the workspace's name leaves the room.
+    expect(desktop).toMatch(
+      /@media \(min-width: 1340px\) \{\s*\.titlebar__search \{\s*translate: calc\(\(var\(--titlebar-end-pad\) - var\(--titlebar-lights\)\) \/ 2\);/,
+    );
     expect(desktop.split("\n.titlebar {")[1]?.split("}")[0]).toContain("align-items: center");
   });
 
@@ -2201,5 +2203,37 @@ describe("a browser card's view of the screen (ADR 0058 §7)", () => {
     expect(t.states.at(-1)).toBe("busy");
     await act(() => new Promise((r) => setTimeout(r, 1_200)));
     expect(t.sockets.desktops).toHaveLength(count);
+  });
+
+  test("preview peeks by default, while preview with wake wakes standby and passes wake=1 on the watch socket", async () => {
+    const tPeek = await card();
+    expect(tPeek.fake.desktopPeeks).toEqual([true]);
+    expect((tPeek.sockets.desktops.at(-1) as DesktopSocket).url).not.toContain("wake=1");
+    cleanup();
+
+    const b = await backend(RUNNING);
+    const states: DesktopViewState[] = [];
+    await renderPage(
+      <DesktopView
+        preview
+        wake
+        agentId={ADA_ID}
+        name="Ada"
+        computer="Servidor de casa"
+        edition="selfhost"
+        machine={b.machine}
+        canTakeOver={false}
+        onView={(state) => void states.push(state)}
+      />,
+      { api: b.api, org: true, createSocket: b.sockets.factory },
+    );
+    await settle(6);
+    expect(b.fake.desktopPeeks).toEqual([false]);
+    const socket = b.sockets.desktops.at(-1) as DesktopSocket;
+    expect(socket.url).toContain("preview=1&wake=1&mode=watch");
+    expect(socket.url).not.toContain("switch=1");
+    await connected();
+    expect(states.at(-1)).toBe("live");
+    expect(rfb().viewOnly).toBe(true);
   });
 });

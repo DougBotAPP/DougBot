@@ -5,13 +5,13 @@ setupDom();
 
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { ExecutorMark } from "@/components/missions/MissionBits";
-import { ADA_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { proceed, startAs, title } from "./new-agent-flow";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
-const open = async (path: string, state = seedState()) => {
+const open = async (path: string, state = seedLegacyState()) => {
   await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(8);
   // DougBot opens an agent's DM with its side panel beside it, whose Como pensa says how it thinks: the header's own
@@ -100,7 +100,7 @@ describe("provider marks where a provider is named", () => {
 
   test("the brain line: Claude's mark for Claude Code, Z.ai's for a GLM plan account, the model's maker's for the API", async () => {
     const withBrain = (brain: NonNullable<ReturnType<typeof seedState>["agents"][number]["brain"]> | undefined) => {
-      const state = seedState();
+      const state = seedLegacyState();
       const ada = state.agents.find((a) => a.id === ADA_ID);
       if (ada) ada.brain = brain;
       return state;

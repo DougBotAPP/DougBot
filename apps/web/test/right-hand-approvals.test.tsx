@@ -13,6 +13,7 @@ import {
   LODI_ID,
   NOW,
   ORG_ID,
+  seedLegacyState,
   seedState,
   withRightHand,
 } from "./fake-api";
@@ -70,7 +71,7 @@ const proposal = (delegate: CardDelegate, card: Partial<AgentProposalCard> = {})
 
 describe("Doug's page: what it does for me without asking (ADR 0139 §2)", () => {
   test("one switch in the flat list, what never leaves me under it, then two kinds, the budget and the guidance", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     withRightHand(state);
     await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}`, { api: createFakeApi(state) });
     await settle(6);
@@ -120,7 +121,7 @@ describe("Doug's page: what it does for me without asking (ADR 0139 §2)", () =>
   });
 
   test("a kind the person can't decide is greyed, and a pause says why", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     withRightHand(state);
     state.rightHandApprovals = {
       enabled: true,

@@ -1,4 +1,5 @@
 import { and, type Database, eq, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { ValidationError } from "./errors";
 import { requirePermission } from "./organizations";
 import { isPersonalWorkspace } from "./workspace-mode";
@@ -27,7 +28,6 @@ export const SIDEBAR_ITEMS = [
   "routines",
   "calendar",
   "team",
-  "dashboards",
   "taskManager",
 ] as const;
 export type SidebarItem = (typeof SIDEBAR_ITEMS)[number];
@@ -49,7 +49,6 @@ export const PERSONAL_SIDEBAR_ITEMS: readonly SidebarItem[] = [
   "threads",
   "team",
   "wiki",
-  "dashboards",
   "taskManager",
 ];
 export const SIDEBAR_PLACES = ["always", "more", "auto"] as const;
@@ -192,11 +191,6 @@ async function defaultsOf(db: Database, orgId: string) {
   };
 }
 
-/** The person's section order in this workspace. */
-export async function mySidebarOrder(db: Database, orgId: string, userId: string): Promise<SidebarSection[]> {
-  return (await mySidebarOrderState(db, orgId, userId)).order;
-}
-
 /**
  * The person's section order and whether they saved one (`saved: false`: the mode's default, which an app may place
  * otherwise for a workspace's state, as a team with no clients' rooms showing its Time first; a saved order is theirs).
@@ -313,6 +307,12 @@ export const LEGACY_AGENT_SORT = "workspace";
 /** At most this many pinned rows on top of each section ("Fixar no topo"). */
 export const SIDEBAR_PIN_LIMIT = 5;
 export const SIDEBAR_PIN_KINDS = ["agents", "channels", "people"] as const;
+/** How the rail draws its pages: the icons alone (the default), or each with its name under it and its count. */
+export const RAIL_LOOKS = ["icons", "names"] as const;
+export type RailLook = (typeof RAIL_LOOKS)[number];
+/** Where the rail stands: right of the page (the default), or at the window's left edge, before the conversations. */
+export const RAIL_SIDES = ["right", "left"] as const;
+export type RailSide = (typeof RAIL_SIDES)[number];
 export type SidebarPins = Record<(typeof SIDEBAR_PIN_KINDS)[number], string[]>;
 
 /**
@@ -345,6 +345,17 @@ export interface SidebarView {
    * the kinds' order (agents, people, groups), which is the whole order while this is empty.
    */
   pinOrder: string[];
+  /**
+   * The person's categories and the team's sectors on Todas in the person's own order
+   * (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-25): `lab:folder:<category id>` or `group:<sector id>`. One
+   * with no place here stands after the others; empty, the categories come before the sectors.
+   */
+  partOrder: string[];
+  /** The rail with its pages' names and counts, or the icons alone (docs/adr/doug-0227-sidebar-choices.md). */
+  railLook: RailLook;
+  railSide: RailSide;
+  /** Each of the person's WhatsApp numbers as a part of the conversations, and what is unread there among the unread. */
+  whatsapp: boolean;
 }
 
 /** At most this many pages on the rail, each id this long. */
@@ -360,11 +371,7 @@ function railOf(raw: unknown): string[] | null {
   );
 }
 
-export interface SidebarFolder {
-  id: string;
-  name: string;
-  items: string[];
-}
+export type SidebarFolder = AppApi.SidebarFolder;
 
 /** At most this many categories, names this long, conversations in one. */
 export const SIDEBAR_FOLDER_LIMIT = 20;
@@ -429,6 +436,19 @@ function pinOrderOf(raw: unknown, pins: SidebarPins | null): string[] {
   return [...new Set(raw.filter((x): x is string => typeof x === "string" && FOLDER_ITEM.test(x) && pinned(x)))];
 }
 
+/** At most this many categories and sectors in the person's order. */
+export const SIDEBAR_PART_LIMIT = 200;
+const PART_ID = /^(?:lab:folder|group):[\w-]{1,64}$/;
+
+/** The parts' own order: each id once, only of a category or a sector. */
+const partOrderOf = (raw: unknown): string[] =>
+  Array.isArray(raw)
+    ? [...new Set(raw.filter((x): x is string => typeof x === "string" && PART_ID.test(x)))].slice(
+        0,
+        SIDEBAR_PART_LIMIT,
+      )
+    : [];
+
 /** Only what the apps know, each pin list once per id and at most `SIDEBAR_PIN_LIMIT`: a row is never trusted as is. */
 export function sidebarViewOf(raw: unknown): SidebarView {
   const v = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
@@ -452,6 +472,10 @@ export function sidebarViewOf(raw: unknown): SidebarView {
     folders: foldersOf(v.folders),
     rail: railOf(v.rail),
     pinOrder: pinOrderOf(v.pinOrder, pins),
+    partOrder: partOrderOf(v.partOrder),
+    railLook: RAIL_LOOKS.find((look) => look === v.railLook) ?? "icons",
+    railSide: RAIL_SIDES.find((side) => side === v.railSide) ?? "right",
+    whatsapp: v.whatsapp === true,
   };
 }
 
@@ -467,7 +491,7 @@ export async function mySidebarView(db: Database, orgId: string, userId: string)
 
 /**
  * Replaces the person's sidebar view in this workspace; the tools' places and both orders stay. A field an older app
- * doesn't send (`hiddenAgents`, `folders`, `rail`, `pinOrder`: it doesn't know them) keeps what was saved: pinning a
+ * doesn't send (every optional one of `view`: it doesn't know them) keeps what was saved: pinning a
  * conversation on an older phone never empties the person's categories, the agents they hid, their rail or the order
  * they gave their pins (the owner's pass of 4 December 2026). `rail: null` sent on purpose goes back to the default.
  * The kept order is read against the pins sent now, so what that phone took off loses its place.
@@ -477,17 +501,28 @@ export async function setMySidebarView(
   orgId: string,
   userId: string,
   // `hiddenAgents` and `folders` may be left out and `agentSort` be the old default (older apps).
-  view: Omit<SidebarView, "hiddenAgents" | "agentSort" | "folders" | "rail" | "pinOrder"> & {
+  view: Pick<SidebarView, "showAllAgents" | "pins"> & {
     agentSort: AgentSort | typeof LEGACY_AGENT_SORT;
     hiddenAgents?: string[];
     folders?: SidebarFolder[];
     rail?: string[] | null;
     pinOrder?: string[];
+    partOrder?: string[];
+    railLook?: RailLook;
+    railSide?: RailSide;
+    whatsapp?: boolean;
   },
 ): Promise<SidebarView> {
   await requirePermission(db, userId, orgId, "read");
   const saved =
-    view.hiddenAgents && view.folders && view.rail !== undefined && view.pinOrder
+    view.hiddenAgents &&
+    view.folders &&
+    view.rail !== undefined &&
+    view.pinOrder &&
+    view.partOrder &&
+    view.railLook &&
+    view.railSide &&
+    view.whatsapp !== undefined
       ? null
       : await mySidebarView(db, orgId, userId);
   const clean = sidebarViewOf({
@@ -496,6 +531,10 @@ export async function setMySidebarView(
     folders: view.folders ?? saved?.folders,
     rail: view.rail === undefined ? saved?.rail : view.rail,
     pinOrder: view.pinOrder ?? saved?.pinOrder,
+    partOrder: view.partOrder ?? saved?.partOrder,
+    railLook: view.railLook ?? saved?.railLook,
+    railSide: view.railSide ?? saved?.railSide,
+    whatsapp: view.whatsapp ?? saved?.whatsapp,
   });
   const items = organizationMembers.sidebarItems;
   await db

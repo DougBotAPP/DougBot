@@ -31,6 +31,7 @@ import {
   OrgParams,
   requireSession,
   security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Connectors"];
@@ -137,7 +138,7 @@ const ConnectStart = z.union([
     authorizeUrl: z.string(),
     pasteBack: z.literal(true).optional().openapi({
       description:
-        "The sign-in comes back to the person's computer, where nothing listens (Frame.io takes no other redirect): open `authorizeUrl` in a new tab, then send the `state` and `code` of the address that tab ends on to `oauth/complete`.",
+        "The sign-in comes back to the person's computer, where nothing listens (Frame.io takes no other redirect; ElevenLabs, when only a private network reaches this server): open `authorizeUrl` in a new tab, then send the `state` and `code` of the address that tab ends on to `oauth/complete`.",
     }),
   }),
   z.object({
@@ -165,6 +166,7 @@ const ReconnectId = z.uuid().optional().openapi({
 export function customConnectorRoutes(deps: AppDeps) {
   const { db, config, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   app.use("/connector-icons/*", requireSession(deps.auth));
   const composio = composioConnectorsOf(adapters.mail);
@@ -195,16 +197,13 @@ export function customConnectorRoutes(deps: AppDeps) {
     ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/connectors/custom",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/connectors/custom",
+    {
       summary: "Custom MCP servers and their tools",
       request: { params: OrgParams, query: OthersQuery },
       responses: { 200: json(z.object({ servers: z.array(CustomServer) })), ...errors },
-    }),
+    },
     async (c) =>
       c.json(
         {
@@ -216,12 +215,9 @@ export function customConnectorRoutes(deps: AppDeps) {
       ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/connectors/custom",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/connectors/custom",
+    {
       summary: "Connect an https MCP server: connected, OAuth to finish, or an API key is needed",
       description:
         "A server's account is every agent's, whole (`connector:*`): its tools reach them once classified, and sensitive ones still ask for approval. The same address again is another account (\"Stripe 2\"), every agent's too; the same account again (the provider says) refreshes its sign-in (`outcome: same_account`). With `connectionId`, that account gets the new sign-in in place (`reconnected`); signing in to another account there is a 409 `connector.other_account`, and a sign-in whose account can't be checked a 409 `connector.account_unknown` (try again). `headers` (ADR 0186) are sent with every request to the server, the key's `Authorization` on top; without a key, a server that answers with them is connected by them alone, and one that asks for a sign-in is a 400 `connector.headers_with_sign_in`. A header that isn't taken is a 400 whose `params` name it (`header`, and `index`, its place in the list): `connector.header_name`, `connector.header_value`, `connector.header_reserved`, `connector.header_twice`, `connector.header_and_key` (`Authorization` beside a key), or `connector.headers_too_many`. With `connectionId` and no `headers`, saved ones that can no longer be read are a 400 `connector.headers_unreadable`: send them again, or `[]`.",
@@ -246,7 +242,7 @@ export function customConnectorRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(ConnectStart), ...errors },
-    }),
+    },
     async (c) => {
       const started = await connectCustomServer(
         custom,
@@ -268,16 +264,13 @@ export function customConnectorRoutes(deps: AppDeps) {
       soon: z.boolean().openapi({ description: "The vendor hasn't approved DougBot yet: it can't be connected." }),
     })
     .openapi("McpPreset");
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/connectors/presets",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/connectors/presets",
+    {
       summary: "One-click connectors: official MCP servers with OAuth and dynamic registration",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ presets: z.array(Preset) })), ...errors },
-    }),
+    },
     async (c) => {
       await requirePermission(db, c.get("user").id, c.req.valid("param").orgId, "read");
       const presets = MCP_PRESETS.map((p) => ({
@@ -292,12 +285,9 @@ export function customConnectorRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/connectors/presets/{presetId}/connect",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/connectors/presets/{presetId}/connect",
+    {
       summary:
         "Connect a one-click connector (the team's by admins, a personal one by any member): returns the OAuth URL to open",
       description:
@@ -309,7 +299,7 @@ export function customConnectorRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(ConnectStart), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, presetId } = c.req.valid("param");
       const preset = mcpPreset(presetId);
@@ -332,28 +322,22 @@ export function customConnectorRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/connectors/custom/{serverId}/refresh",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/connectors/custom/{serverId}/refresh",
+    {
       summary: "List the server's tools again (new ones come back unclassified)",
       request: { params: ServerParams },
       responses: { 200: json(CustomServer), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, serverId } = c.req.valid("param");
       return c.json(await refreshCustomServer(custom, c.get("user").id, orgId, serverId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/connectors/custom/{serverId}/tools",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/connectors/custom/{serverId}/tools",
+    {
       summary: "Save the label and the classification of each tool",
       description:
         "Sensitive tools may only be `approval` or `off` (400 otherwise). `confirmed: false` applies a suggestion but leaves an ambiguous tool waiting for a decision.",
@@ -376,19 +360,16 @@ export function customConnectorRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(CustomServer), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, serverId } = c.req.valid("param");
       return c.json(await saveCustomTools(custom, c.get("user").id, orgId, serverId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/connectors/custom/{serverId}/accept-suggestion",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/connectors/custom/{serverId}/accept-suggestion",
+    {
       summary: "Classify every pending tool as suggested, in one call; lists agents that could get access",
       request: { params: ServerParams },
       responses: {
@@ -401,23 +382,20 @@ export function customConnectorRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, serverId } = c.req.valid("param");
       return c.json(await acceptCustomSuggestion(custom, c.get("user").id, orgId, serverId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/connectors/custom/{serverId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/connectors/custom/{serverId}",
+    {
       summary: "Disconnect a custom server (agents lose its scopes)",
       request: { params: ServerParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, serverId } = c.req.valid("param");
       await revokeConnection(db, c.get("user").id, orgId, serverId, composio);

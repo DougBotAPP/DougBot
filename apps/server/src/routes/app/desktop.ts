@@ -6,13 +6,19 @@ import {
   stopAgentHold,
   TooManyError,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { BrowserHandoff, SEAT_NOTE, SeatQuery } from "./browser";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Agent desktop"];
 
 const AgentParams = OrgParams.extend({ agentId: z.uuid() });
+
+const PeekQuery = SeatQuery.extend({
+  peek: z.literal("1").optional().openapi({
+    description: "Said on a card, a header or a profile: a computer in standby isn't woken for it.",
+  }),
+});
 
 const DesktopStatus = z
   .object({
@@ -96,38 +102,34 @@ const PICTURES_PER_MINUTE = { limit: 120, windowMs: 60_000 };
 export function desktopRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const desktopDeps = () => ({ db, hub: deps.extras?.sandbox?.machines?.hub, streams: deps.extras?.streams });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/desktop",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/desktop",
+    {
       summary: "An agent's desktop: whether it can be shown and runs, who is in control, what this person may do",
       description: SEAT_NOTE,
-      request: { params: AgentParams, query: SeatQuery },
+      request: { params: AgentParams, query: PeekQuery },
       responses: { 200: json(DesktopStatus), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      const shared = c.req.valid("query").seat === SHARED_SEAT;
-      return c.json(await desktopStatus(desktopDeps(), c.get("user").id, orgId, agentId, shared), 200);
+      const { seat, peek } = c.req.valid("query");
+      const shared = seat === SHARED_SEAT;
+      return c.json(await desktopStatus(desktopDeps(), c.get("user").id, orgId, agentId, shared, peek === "1"), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/desktop/picture",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/desktop/picture",
+    {
       summary: "A recent picture of an agent's screen, for whoever may watch it; never starts a stopped one",
       description: SEAT_NOTE,
       request: { params: AgentParams, query: SeatQuery },
       responses: { 200: json(DesktopPicture), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -138,32 +140,26 @@ export function desktopRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/holds",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/holds",
+    {
       summary: "What the agent keeps running on its computer (keep_running, ADR 0176), for whoever may watch it",
       request: { params: AgentParams },
       responses: { 200: json(AgentHolds), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await agentHoldsFor({ db, pubsub: deps.adapters.pubsub }, c.get("user").id, orgId, agentId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/agents/{agentId}/holds/{holdId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/agents/{agentId}/holds/{holdId}",
+    {
       summary: "Stop what the agent keeps running: the hold ends, and its program stops (or its browser closes)",
       request: { params: AgentParams.extend({ holdId: z.uuid() }) },
       responses: { 204: { description: "Stopped" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId, holdId } = c.req.valid("param");
       await stopAgentHold(

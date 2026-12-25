@@ -38,7 +38,7 @@ import {
   TASKS_PROTOCOL,
   type Unsubscribe,
 } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, lt, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, lt, schema, sql } from "@dougbot/db";
 import type { ToolImage } from "@dougbot/providers";
 import { getAgentCached } from "./agents";
 import { UUID } from "./authority";
@@ -604,6 +604,7 @@ export function createMachineHub(deps: MachineHubDeps) {
   const rpcLivenessMs = deps.rpcLivenessMs ?? 5000;
   /** Sockets on this replica, by machine id. */
   const local = new Map<string, MachineConnection>();
+  const personalControlWrites = new Map<string, Promise<void>>();
   /** Cross-replica requests this replica is running, to cancel them. */
   const running = new Map<string, AbortController>();
   /** `mcp.call`s this process answers, by machine and `callId`: a copy sent here waits on the same answer. */
@@ -788,6 +789,9 @@ export function createMachineHub(deps: MachineHubDeps) {
       // mid-request lost them all (its requests die with its session).
       await closeConn(old, { code: MACHINE_CLOSE.replaced, reason: "replaced" });
     }
+    const pendingControl = personalControlWrites.get(machine.id);
+    if (pendingControl) await pendingControl;
+    if (conn.closed || local.get(machine.id) !== conn) return;
     const now = new Date();
     // Protocol 19: the own sign-ins' usage it knows, over the last known (a runner that just started knows none).
     const ownUsage = { ...(machine.executors?.ownUsage ?? {}), ...(frame.ownUsage ?? {}) };
@@ -854,7 +858,7 @@ export function createMachineHub(deps: MachineHubDeps) {
                   : {}),
               },
             }
-          : {}),
+          : { executors: sql`${machines.executors} - 'apps' - 'desktopUse'` }),
         paused: conn.pause !== null,
         pausedUntil: conn.pause?.until ? new Date(conn.pause.until) : null,
         pausedByUserId: conn.pause?.by ?? null,
@@ -862,6 +866,8 @@ export function createMachineHub(deps: MachineHubDeps) {
         access: frame.access ?? null,
         // Protocol 22: its size (an older runner says nothing: kept, unknown if it never did).
         ...(frame.size ? { size: frame.size } : {}),
+        // Its other disks (an older runner says nothing: unknown); a runner still reading them says so in a pong.
+        disks: frame.disks ?? null,
         updatedAt: now,
       })
       .where(eq(machines.id, machine.id));
@@ -891,6 +897,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         : null;
     conn.lastSeenWrite = Date.now();
     conn.lastPong = Date.now();
+    conn.authing = false;
     send(conn, {
       type: "welcome",
       machineId: machine.id,
@@ -1013,6 +1020,37 @@ export function createMachineHub(deps: MachineHubDeps) {
     const deleted =
       conn.protocol >= CLAUDE_SHARED_PROTOCOL ? await deletedAgentIds(db, conn.orgId).catch(() => []) : [];
     send(conn, { type: "agents", agents, ...(deleted.length ? { deleted } : {}) });
+  }
+
+  async function personalControlChanged(
+    conn: MachineConnection,
+    frame: Extract<RunnerFrame, { type: "personalControl.changed" }>,
+  ) {
+    const { machineId } = conn;
+    if (!machineId || conn.authing || conn.closed || local.get(machineId) !== conn) return;
+    const previous = personalControlWrites.get(machineId) ?? Promise.resolve();
+    const write = previous
+      .then(async () => {
+        if (conn.closed || local.get(machineId) !== conn) return;
+        const next = JSON.stringify({ apps: frame.apps, desktopUse: frame.desktopUse });
+        const [row] = await db
+          .update(machines)
+          .set({ executors: sql`${machines.executors} || ${next}::jsonb`, updatedAt: new Date() })
+          .where(
+            and(
+              eq(machines.id, machineId),
+              eq(machines.connectedReplica, replicaId),
+              eq(machines.online, true),
+              isNull(machines.deletedAt),
+            ),
+          )
+          .returning({ orgId: machines.orgId });
+        if (row) await publishMachineUpdated(pubsub, row.orgId, machineId, { executors: true });
+      })
+      .catch((error) => deps.log?.warn("personalControl.changed failed", { machineId, error: String(error) }));
+    personalControlWrites.set(machineId, write);
+    await write;
+    if (personalControlWrites.get(machineId) === write) personalControlWrites.delete(machineId);
   }
 
   /** `runner.state` (protocol 9): paused, resumed or a new `until`; stored and told to the org. */
@@ -1203,6 +1241,7 @@ export function createMachineHub(deps: MachineHubDeps) {
    */
   async function touch(conn: MachineConnection, frame?: Partial<Extract<RunnerFrame, { type: "pong" }>>) {
     let { load, browserTraffic, egress, networkTransition } = frame ?? {};
+    const disks = frame?.disks;
     if (!conn.machineId) return;
     // The authenticated database kind is authoritative, including for an older or modified personal runner.
     if (conn.kind !== "managed") {
@@ -1214,6 +1253,7 @@ export function createMachineHub(deps: MachineHubDeps) {
       !load &&
       !browserTraffic &&
       !egress &&
+      !disks &&
       networkTransition === undefined &&
       Date.now() - conn.lastSeenWrite < minWriteGapMs
     )
@@ -1253,6 +1293,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         ...(networkTransition !== undefined ? { networkTransition } : {}),
         ...(next ? { load: { ...next, ...(diskWarned ? { diskWarned } : {}), at } } : {}),
         ...(browserTraffic ? { browserTraffic: { ...browserTraffic, at } } : {}),
+        ...(disks ? { disks } : {}),
         ...(conn.kind !== "managed" ? { egress: null } : egress ? { egress: { ...egress, at } } : {}),
       })
       .where(and(eq(machines.id, machineId), eq(machines.connectedReplica, replicaId)))
@@ -1746,6 +1787,8 @@ export function createMachineHub(deps: MachineHubDeps) {
             );
           }
         }
+      } else if (frame.type === "personalControl.changed") {
+        await personalControlChanged(conn, frame);
       } else if (frame.type === "access.changed" || frame.type === "executors.changed") {
         const machineId = conn.machineId;
         await (frame.type === "access.changed"

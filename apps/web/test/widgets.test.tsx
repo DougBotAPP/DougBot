@@ -14,6 +14,7 @@ import {
   fakeDashboardsOf,
   LODI_ID,
   ORG_ID,
+  seedLegacyState,
   seedState,
   withRightHand,
 } from "./fake-api";
@@ -53,7 +54,7 @@ const ORDERS: WidgetSpec = { kind: "bars", labels: ["Novos", "Enviados", "Atrasa
 const BUILDS: WidgetSpec = { kind: "line", labels: ["1", "2", "3"], values: [6.1, 4.9, 3.9] };
 
 /** My Home with its two tiles and three widgets of Ada's: sales (S), orders (S), builds (M, failed). */
-function setup(state: FakeState = seedState()) {
+function setup(state: FakeState = seedLegacyState()) {
   const api = createFakeApi(state);
   const fake = fakeDashboardsOf.get(api) as FakeDashboards;
   const home = fake.addBoard({
@@ -264,9 +265,7 @@ describe("My Home as a mural (ADR 0135)", () => {
     await open(`/org/${ORG_ID}/home`, member.s);
     const locked = widget("Visitas");
     expect(locked.textContent).toContain("O plano de Ada foi desconectado.");
-    expect(locked.textContent).toContain(
-      "Quem conecta a IA de Ada: um admin, com uma chave de API, ou João, com o próprio plano.",
-    );
+    expect(locked.textContent).toContain("Quem conecta a IA de Ada: João ou um admin.");
     expect(within(locked).queryByRole("button", { name: "Conectar" })).toBeNull();
     cleanup();
 
@@ -351,9 +350,7 @@ describe("My Home as a mural (ADR 0135)", () => {
     await open(`/org/${ORG_ID}/home`, member);
     const locked = widget("Resumo");
     expect(within(locked).queryByRole("button", { name: "Conectar" })).toBeNull();
-    expect(locked.textContent).toContain(
-      "Quem conecta a IA de Doug: um admin, com uma chave de API, ou João, com o próprio plano.",
-    );
+    expect(locked.textContent).toContain("Quem conecta a IA de Doug: João ou um admin.");
   });
 
   test("a refresh that waits says what for and stands still; Update now on it says why it can't go sooner", async () => {

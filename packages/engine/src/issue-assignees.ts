@@ -57,15 +57,23 @@ export const assigneesOfIssue = async (db: Executor, issueId: string) =>
   (await assigneesOf(db, [issueId])).get(issueId) ?? [];
 
 /**
- * Replaces who has the task with `list`, in its order. Whoever stays keeps their place in their queue; someone new
+ * Replaces who has the task with `list`, in its order. Whoever stays keeps their place in their queue and their plan; someone new
  * gets the task at the end of theirs (ADR doug-0022, addendum 2026-11-20).
  */
 export async function setAssignees(tx: Executor, issue: { id: string; orgId: string }, list: readonly Assignee[]) {
   const had = await tx
-    .select({ type: issueAssignees.assigneeType, id: issueAssignees.assigneeId, queue: issueAssignees.queuePosition })
+    .select({
+      type: issueAssignees.assigneeType,
+      id: issueAssignees.assigneeId,
+      queue: issueAssignees.queuePosition,
+      planDay: issueAssignees.planDay,
+      planAt: issueAssignees.planAt,
+      planMinutes: issueAssignees.planMinutes,
+      planRemindedAt: issueAssignees.planRemindedAt,
+    })
     .from(issueAssignees)
     .where(eq(issueAssignees.issueId, issue.id));
-  const placeOf = new Map(had.map((r) => [`${r.type}:${r.id}`, r.queue]));
+  const placeOf = new Map(had.map((r) => [`${r.type}:${r.id}`, r]));
   await tx.delete(issueAssignees).where(eq(issueAssignees.issueId, issue.id));
   if (list.length === 0) return;
   await tx.insert(issueAssignees).values(
@@ -77,7 +85,11 @@ export async function setAssignees(tx: Executor, issue: { id: string; orgId: str
         assigneeType: a.type,
         assigneeId: a.id,
         position,
-        queuePosition: kept !== undefined && kept !== null ? kept : queueEndSql(issue.orgId, a),
+        queuePosition: kept?.queue ?? queueEndSql(issue.orgId, a),
+        planDay: kept?.planDay ?? null,
+        planAt: kept?.planAt ?? null,
+        planMinutes: kept?.planMinutes ?? null,
+        planRemindedAt: kept?.planRemindedAt ?? null,
       };
     }),
   );

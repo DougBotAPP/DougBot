@@ -1,5 +1,5 @@
 import type { NotificationEvent } from "@dougbot/client";
-import { createIsland, type OnScreen, raisesIsland, settledBy } from "@dougbot/client/lib/island";
+import { createIsland, isOnScreen, type OnScreen, raisesIsland, settledBy } from "@dougbot/client/lib/island";
 
 /**
  * The island in this tab (ADR 0071 §9): one list for the workspace on screen, fed by the socket
@@ -7,7 +7,7 @@ import { createIsland, type OnScreen, raisesIsland, settledBy } from "@dougbot/c
  */
 export const island = createIsland();
 
-/** The conversations on screen (a channel, a DM, a thread beside it): nothing shows for them. */
+/** The conversations on screen (a channel, a DM, a thread beside it, a WhatsApp one): nothing shows for them. */
 const screens = new Set<OnScreen>();
 
 /** This conversation is on screen until the returned release. */
@@ -17,6 +17,10 @@ export function holdOnScreen(screen: OnScreen): () => void {
     screens.delete(screen);
   };
 }
+
+/** Whether an arriving notice is about a conversation this tab shows. */
+export const onScreenHere = (event: Extract<NotificationEvent, { type: "notification.upserted" }>) =>
+  isOnScreen(event.notification, [...screens]);
 
 /**
  * A notification event, for the island: what was read, done or removed leaves it; something new shows, only in a

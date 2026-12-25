@@ -67,9 +67,18 @@ export function FeedbackOfferRow({ message }: { message: Message }) {
         note={always && !offer.auto ? t("feedback.offer.alwaysOn") : undefined}
       >
         {offer.auto ? (
-          <Trans i18nKey="feedback.offer.sentAuto" values={{ summary: offer.summary }} components={{ b: <b /> }} />
+          <Trans
+            t={t}
+            i18nKey="feedback.offer.sentAuto"
+            values={{ summary: offer.summary }}
+            components={{ b: <b /> }}
+          />
         ) : (
-          <Trans i18nKey={cloud ? "feedback.offer.sentCloud" : "feedback.offer.sentServer"} components={{ b: <b /> }} />
+          <Trans
+            t={t}
+            i18nKey={cloud ? "feedback.offer.sentCloud" : "feedback.offer.sentServer"}
+            components={{ b: <b /> }}
+          />
         )}
       </RequestDone>
     );
@@ -86,7 +95,12 @@ export function FeedbackOfferRow({ message }: { message: Message }) {
         <span className="ac-actline">
           <span className="ag-rc__tx">
             <span className="ag-rc__sentence">
-              <Trans i18nKey="feedback.offer.ready" values={{ summary: offer.summary }} components={{ b: <b /> }} />
+              <Trans
+                t={t}
+                i18nKey="feedback.offer.ready"
+                values={{ summary: offer.summary }}
+                components={{ b: <b /> }}
+              />
             </span>
             <span className="ag-rc__by">
               {t(cloud ? "feedback.offer.goesCloud" : "feedback.offer.goesServer")}

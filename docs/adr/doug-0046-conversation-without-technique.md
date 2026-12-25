@@ -154,7 +154,8 @@ work in progress, nor a Parar.
   hopping Doug head beside three 4 px dots pulsing in turn (height 22 px): no border, no words (a screen reader hears
   "escrevendo"), no name, no clock, no Parar. An agent in its browser is the dots too; its browser card stays in its
   row.
-- Esc on the web and the agent's own panel still stop it.
+- The composer's stop button and the agent's own panel still stop it. Esc no longer does (2026-12-22, the owner's
+  request): a key people press to close things stopped agents by accident.
 
 With "Mostrar o que os agentes fizeram em cada resposta" on, the working line, the anchor's line with its steps and
 task, and the bar over the composer stay as before.
@@ -210,3 +211,19 @@ Showing only three silent dots while an agent runs multi-step work made users th
 ## Adendo (2026-12-14): agent-to-agent handoff chain visible in calm chat
 
 Users need transparency into which agent delegated to another agent and what each hop returned, including parallel and nested chains (`A → B → C`), without turning on technical tool logs. Agent-to-agent handoffs (`ConsultPairRow`, `LiveConsultTree`, `ConsultExecutionTree` on Web/Desktop and `MobileConsultTree` on Android/iOS, plus task timelines via `GET .../issues/{issueId}/consultations`) now remain visible as a compact expandable chain in calm chat too, showing initiating and receiving agents, purpose, status, returned result, execution duration, and token usage when available. Technical tool calls, receipts, and stand-in lines remain hidden in calm chat.
+
+## Adendo (2026-12-24): a settled approval leaves calm chat
+
+This amends "What is for the person never folds" for approval cards. Folded to a title and "Aprovado por você", a card
+still took a row of the conversation for good, with nothing left on it to see or do.
+
+- **One rule**, `approvalSettled` in `packages/client/src/lib/approval-card.ts`, read by the web and the phone through
+  `useHiddenApprovals`: an approval is settled once refused, once approved and its action ran (`result.ok`), or once a
+  newer request took its place. A card with several requests leaves only when all are settled.
+- **It stays** while waiting, running, scheduled ahead (it can still be canceled), expired, canceled without a
+  replacement, or approved with an action that failed or never ran.
+- **Only the drawing changes.** The message, the approval and the audit row stay on the server, and Aprovações lists the
+  request as before. A link to a card that left opens its request there.
+- With "Mostrar o que os agentes fizeram em cada resposta" on, nothing leaves. A message people replied to in a thread
+  also stays, because the thread hangs from it.
+- Every other card (connect an app, a secret, a proposed agent, a question) keeps its rule.

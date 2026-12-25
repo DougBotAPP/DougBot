@@ -32,7 +32,7 @@ head -c 4 "$new" | grep -q 'ELF' || fail "the new AppImage is not an ELF file (t
 if [ -n "${BRIDGE_INSTALLER:-}" ]; then
   cp -- "$BRIDGE_INSTALLER" "$work/$OLD_NAME"
 else
-  curl -fsSL --retry 3 -o "$work/$OLD_NAME" "https://dougbot.app/api/desktop/download/$OLD_VERSION/$OLD_NAME"
+  curl -fsSL --retry 3 --retry-all-errors -o "$work/$OLD_NAME" "https://dougbot.app/api/desktop/download/$OLD_VERSION/$OLD_NAME"
 fi
 echo "$OLD_SHA256  $work/$OLD_NAME" | sha256sum -c -
 chmod 755 "$work/$OLD_NAME"

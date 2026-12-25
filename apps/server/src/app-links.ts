@@ -1,92 +1,10 @@
+import { APP_LINK_PATHS, APP_LINK_WEB_QUERIES } from "@dougbot/client/lib/app-links";
 import type { Config } from "@dougbot/config";
+import { LOCAL_CLIENT_HOSTS, LOCAL_CLIENT_ID, LOOPBACK_OAUTH_REDIRECT, oauthRedirectUri } from "@dougbot/engine";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
 
-/**
- * Links to the website that open the phone app when it is installed (iOS universal links, Android App Links): an
- * invitation, "Esqueci a senha", an early-access sign-up, and a workspace's pages the app has a screen for (a
- * conversation and its message `?m=`, a DM, a thread, an agent, tasks, routines, approvals, the inbox, search, Drive,
- * the wiki, people, the task manager, the settings sections the app has). Without the app they stay links to the
- * website. The files
- * below are what iOS and Android fetch from our domain to trust the app with those paths.
- *
- * iOS reads the paths from here (`*` is any text); Android from the app's build (`APP_LINK_PATTERNS` in
- * apps/mobile/app.config.ts, kept equal by a test). The app maps each one to its screen
- * (apps/mobile/src/features/links/app-links.ts). The API, sign-in callbacks, billing and the pages the app lacks
- * (the settings sections not listed) are left out: they open the website.
- */
-export const APP_LINK_PATHS = [
-  "/invite/*",
-  "/reset-password",
-  "/signup",
-  "/org/*/home",
-  "/org/*/dashboards",
-  "/org/*/dashboards/*",
-  "/org/*/review",
-  "/org/*/review/*",
-  "/org/*/c/*",
-  "/org/*/dm/*",
-  "/org/*/threads",
-  "/org/*/threads/*",
-  "/org/*/agents/*",
-  "/org/*/approvals",
-  "/org/*/proposals",
-  "/org/*/task-manager",
-  "/org/*/notifications",
-  "/org/*/issues",
-  "/org/*/issues/*",
-  "/org/*/calendar",
-  "/org/*/kanban",
-  "/org/*/kanban/*",
-  "/org/*/whatsapp",
-  "/org/*/media",
-  "/org/*/media/*",
-  "/org/*/portal",
-  "/org/*/ai",
-  "/org/*/routines",
-  "/org/*/search",
-  "/org/*/drive",
-  "/org/*/drive/*",
-  "/org/*/wiki",
-  "/org/*/wiki/*",
-  "/org/*/members",
-  "/org/*/settings",
-  "/org/*/settings/account",
-  "/org/*/settings/notifications",
-  "/org/*/settings/apps",
-  "/org/*/settings/integrations",
-  "/org/*/settings/general",
-  "/org/*/settings/members",
-  "/org/*/settings/invites",
-  "/org/*/settings/audit",
-  "/org/*/settings/access",
-  "/org/*/settings/connectors",
-  "/org/*/settings/skills",
-  "/org/*/settings/keys",
-  "/org/*/settings/storage",
-  "/org/*/settings/computers",
-  "/org/*/settings/devices",
-  "/org/*/settings/usage",
-  "/org/*/settings/import",
-  "/org/*/settings/media",
-  "/org/*/settings/voice",
-  "/org/*/settings/approvals",
-  "/org/*/settings/right_hand",
-  "/org/*/settings/roles",
-  "/org/*/settings/governance",
-  "/org/*/settings/vault",
-  "/org/*/settings/about",
-  "/org/*/settings/computers/*",
-  "/org/*/settings/devices/*",
-];
-
-/**
- * A settings address carrying a sign-in's result or an action only the website runs (`?mail=`, `?connected=`…, read by
- * apps/web/src/routes/org.$orgId.settings_.$section.tsx): iOS leaves it to the website. Android can't match a query,
- * so the app sends those to the browser itself (`WEB_ONLY_QUERIES` in apps/mobile/src/features/links/app-links.ts,
- * kept equal by a test).
- */
-export const APP_LINK_WEB_QUERIES = ["mail", "connected", "outcome", "review", "install"];
+export { APP_LINK_PATHS, APP_LINK_WEB_QUERIES };
 
 /** A comma-separated variable's entries (several apps: the store's and its preview or development builds). */
 export const listOf = (value: string | undefined) =>
@@ -148,19 +66,35 @@ export function registerAppLinks(app: OpenAPIHono, config: Config) {
   app.get("/.well-known/apple-app-site-association", apple);
   app.get("/apple-app-site-association", apple);
   // OAuth Client ID Metadata Document: our client to servers that take one instead of a registration
-  // (`MCP_CIMD_ISSUERS`, packages/engine connectors/oauth-mcp.ts); its address is the client_id.
+  // (`cimdClientId`, packages/engine connectors/oauth-mcp.ts); its address is the client_id.
+  const client = (clientId: string, redirectUris: string[]) => ({
+    client_id: clientId,
+    client_name: "DougBot",
+    client_uri: new URL(clientId).origin,
+    redirect_uris: redirectUris,
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+    token_endpoint_auth_method: "none",
+  });
   app.get(CIMD_PATH, (c) => {
     const origin = new URL(config.PUBLIC_URL).origin;
-    return c.json({
-      client_id: `${origin}${CIMD_PATH}`,
-      client_name: "DougBot",
-      client_uri: origin,
-      redirect_uris: [`${origin}/api/app/connectors/oauth/callback`],
-      grant_types: ["authorization_code", "refresh_token"],
-      response_types: ["code"],
-      token_endpoint_auth_method: "none",
-    });
+    return c.json(client(`${origin}${CIMD_PATH}`, [oauthRedirectUri(origin)]));
   });
+  // The client of every DougBot on a person's own computer, which no authorization server can reach: published by
+  // DougBot's site alone, the address it names. No port: any is taken on a loopback address (RFC 8252 §7.3).
+  const local = new URL(LOCAL_CLIENT_ID);
+  app.get(local.pathname, (c) =>
+    new URL(config.PUBLIC_URL).origin === local.origin
+      ? c.json({
+          ...client(LOCAL_CLIENT_ID, [
+            ...LOCAL_CLIENT_HOSTS.map((host) => oauthRedirectUri(`http://${host}`)),
+            // Where a server only its own network reaches ends its sign-in: the person pastes the address back.
+            LOOPBACK_OAUTH_REDIRECT,
+          ]),
+          application_type: "native",
+        })
+      : c.text("Not found", 404),
+  );
   app.get("/.well-known/assetlinks.json", (c) => {
     const body = androidAssetLinks(config);
     return body ? c.json(body) : c.text("Not found", 404);

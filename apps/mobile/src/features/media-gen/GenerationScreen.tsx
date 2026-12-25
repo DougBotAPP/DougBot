@@ -1,10 +1,11 @@
 import { type MediaGenerationView, useApi, useMediaOverview } from "@dougbot/client";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GroupedHeader, GroupedList, GroupedRow, SkeletonList, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { encodeFileList } from "../files/logic";
 import { VideoPlayer } from "../files/VideoPlayer";
 import { ownSource } from "../review/media";
@@ -134,7 +135,7 @@ function Preview({ g, onOpen }: { g: MediaGenerationView; onOpen: () => void }) 
   const c = useColors();
   const api = useApi();
   const orgId = useOrgId();
-  const { width: screen } = useWindowDimensions();
+  const { width: screen } = usePane();
   const width = screen - 32;
   const look = tileLook(g);
   const ratio = aspectRatioOf(g.options.aspect) ?? 1;

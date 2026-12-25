@@ -54,7 +54,7 @@ export function SearchField({
   const open = useOpenMotion();
   const look = glassLook(scheme, raised ? "card" : "well", simple);
   const [focused, setFocused] = useState(false);
-  const rim = focused ? focusRim(scheme, simple) : look.rim;
+  const rim = focused ? focusRim(scheme, simple, colors.accent) : look.rim;
   const { t } = useTranslation();
   const input = useRef<TextInputInstance | null>(null);
   useImperativeHandle(ref, () => input.current as TextInputInstance, []);
@@ -83,7 +83,7 @@ export function SearchField({
           borderWidth: look.rimWidth,
         }}
       >
-        <Icon name="search" size={18} color={focused ? colors.ink : colors.faint} />
+        <Icon name="search" size={20} color={focused ? colors.ink : colors.faint} />
         <TextInput
           {...rest}
           ref={input}

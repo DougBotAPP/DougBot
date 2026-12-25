@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { type ActionRecord, type AgentActionParams, actWithUndo } from "./agent-actions";
 import { issueDiff, issueSnapshot } from "./agent-undo";
 import { currentHandles } from "./agents";
+import { portalOf } from "./approval-portal-source";
 import { type ArtifactDeps, fileRefOf, shareArtifact } from "./artifacts";
 import { canTalkTo, speakerFor } from "./audience";
 import { UUID } from "./authority";
@@ -27,6 +28,7 @@ import {
 import { fileIdsOf, getMessage } from "./messages";
 import { can, getMembership, listMembers } from "./organizations";
 import { collectTaskAttachments, formatAttachmentLines } from "./portal-attachments";
+import { projectManagementOn } from "./project-management";
 import { chosenAudience, personBehindCall, visibleToField } from "./requester";
 import { isRightHand, rightHandReader } from "./right-hand";
 import { replyThreadOf } from "./runs";
@@ -41,7 +43,7 @@ export const UPDATE_ISSUE_TOOL = "update_issue";
 const GITHUB_URL_FIELD = {
   type: "string",
   maxLength: 500,
-  description: 'The GitHub issue or PR this is about; "" removes it',
+  description: 'GitHub issue or PR. "" removes it',
 };
 
 const filesField = (description: string) => ({
@@ -95,11 +97,11 @@ const line = (i: IssueView, names: Map<string, string>) =>
 const projectField = (unset: string) => ({
   type: "string",
   maxLength: 80,
-  description: `The task's one project, an existing one's name (list_issues shows them). ${unset}`,
+  description: `Existing name from list_issues. ${unset}`,
 });
 const newProjectField = {
   type: "boolean",
-  description: "Makes the project named in `project` if none has that name: only when the person asked for a new one.",
+  description: "Create missing `project` only if explicitly requested.",
 };
 const projectOf = (input: Record<string, unknown>) => str(input.project).trim();
 
@@ -129,14 +131,15 @@ async function handOverLine(deps: IssueDeps, ctx: ToolContext, i: IssueView, add
 
 async function describeIssue(deps: ArtifactDeps, ctx: ToolContext, i: IssueView) {
   const criteria = i.criteria.map((c, k) => `${k + 1}. [${c.done ? "x" : " "}] ${c.text}`).join("\n");
+  const portal = await portalOf(deps.db, deps.portal, ctx.orgId);
   const portalLine =
-    i.source.type === "portal"
+    i.source.type === "portal" && (await projectManagementOn(deps.db, ctx.orgId))
       ? (() => {
           const synced = (i.source.synced as { card?: { item?: string } } | undefined)?.card;
           return `Gestão de projetos: client ${i.source.client}, card ${i.source.cardId}${synced?.item ? `, item ${synced.item}` : ""}`;
         })()
       : "";
-  const attachments = await collectTaskAttachments(deps.db, ctx.orgId, i, deps.portal);
+  const attachments = await collectTaskAttachments(deps.db, ctx.orgId, i, portal);
   return [
     await lineOf(deps, ctx, i),
     `Priority: ${i.priority}${i.dueDate ? ` · due ${i.dueDate}` : ""}${i.labels.length ? ` · ${i.labels.join(", ")}` : ""}${i.project ? ` · project ${i.project.name}` : ""}`,
@@ -262,7 +265,7 @@ const assigneesField = {
   type: "array",
   items: { type: "string", minLength: 1, maxLength: 200 },
   maxItems: 20,
-  description: 'Who has it, the whole list: "me" or handles (@ana). [] for nobody.',
+  description: 'Full list: "me" or @handles. [] clears.',
 };
 
 const STATUSES = ["todo", "in_progress", "in_review", "done", "canceled"];
@@ -511,7 +514,7 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
     {
       name: "create_issue",
       description:
-        "Create a task on this workspace's board: task, tarefa or backlog mean this board, never GitHub or another tool unless the person names it (criar tarefa no backlog). A title, a description, acceptance criteria (a checklist), and optionally priority, labels, project, assignees and due date. No permission needed: when work should be tracked, create it; the person sees it with Undo.",
+        "Create a task on this workspace's board: task, tarefa or backlog mean this board, never GitHub or another tool unless the person names it (criar tarefa no backlog). Track work directly with Undo. Criteria are an acceptance checklist.",
       scope: "issues:write",
       inputSchema: {
         type: "object",
@@ -524,12 +527,10 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
           project: projectField("Left out: no project."),
           new_project: newProjectField,
           assignees: assigneesField,
-          due_date: { type: "string", maxLength: 10, description: "Due date as YYYY-MM-DD" },
+          due_date: { type: "string", maxLength: 10, description: "YYYY-MM-DD" },
           github_url: GITHUB_URL_FIELD,
           visible_to: visibleToField,
-          files: filesField(
-            "File ids to attach (in text, name files, never ids). Left out: the files on the message you answer; [] for none.",
-          ),
+          files: filesField("File ids (name files in text, never ids). Defaults to message attachments. [] for none."),
         },
         required: ["title"],
         additionalProperties: false,
@@ -623,7 +624,7 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
     {
       name: UPDATE_ISSUE_TOOL,
       description:
-        "Change an issue's status, priority, title, description, assignees, labels, project or due date, check criteria you met, attach files or link a pull request. A linked PR, a final deliverable, a review or the portal's steps (client approval, adjustment, published) move its status on their own: don't override those unless asked. No permission needed: the person sees the change with Undo.",
+        "Update a task directly with Undo. Linked PRs, final deliverables, reviews and portal events move status automatically. Override only when asked.",
       scope: "issues:write",
       inputSchema: {
         type: "object",
@@ -640,12 +641,12 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
             maxItems: 10,
             description: "Replaces the labels",
           },
-          project: projectField('"none" takes it out of its project.'),
+          project: projectField('"none" unsets.'),
           new_project: newProjectField,
           due_date: {
             type: "string",
             maxLength: 10,
-            description: 'Due date as YYYY-MM-DD; "" removes it',
+            description: 'YYYY-MM-DD; "" removes it',
           },
           github_url: GITHUB_URL_FIELD,
           pull_request_url: { type: "string", maxLength: 500 },
@@ -654,7 +655,7 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
             type: "array",
             items: { type: "integer", minimum: 1 },
             maxItems: 50,
-            description: "Criteria now met, by number as list_issues shows them.",
+            description: "Met criteria numbers from list_issues.",
           },
           files: filesField("File ids to attach."),
         },

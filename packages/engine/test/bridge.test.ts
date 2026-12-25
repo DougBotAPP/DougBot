@@ -4,6 +4,7 @@ import { and, eq, schema } from "@dougbot/db";
 import {
   createMission,
   createMissionRunToolSource,
+  EVERY_TOOL,
   grantScopes,
   issueRunToolToken,
   type MachineHub,
@@ -326,6 +327,182 @@ describe("mission tools through the bridge", () => {
     expect(names(listed).some((n) => n.startsWith("ads_tool_"))).toBe(false);
   });
 
+  test("many native tools never push connector directories or discovery tools past MCP_TOOLS_MAX", async () => {
+    const bigConnId = crypto.randomUUID();
+    const smallConnId = crypto.randomUUID();
+    let nativeCount = MCP_TOOLS_MAX + 20;
+    const manyNative: ToolSource = {
+      name: "many-native",
+      tools: async () =>
+        Array.from({ length: nativeCount }, (_, i) => ({
+          name: `native_extra_${String(i).padStart(4, "0")}`,
+          description: "An extra native tool",
+          scope: "issues:read",
+          inputSchema: { type: "object", properties: {} },
+          execute: async () => ({ content: "ok" }),
+        })),
+    };
+    const bigConnector: ToolSource = {
+      name: "big-ext-connector",
+      tools: async () =>
+        Array.from({ length: 80 }, (_, i) => ({
+          name: `t3_code_tool_${i}`,
+          description: "External connector tool",
+          scope: "t3:read",
+          connectionId: bigConnId,
+          toolPrefix: "t3_code",
+          connectorLabel: "T3 Code",
+          inputSchema: { type: "object", properties: {} },
+          execute: async () => ({ content: "ok" }),
+        })),
+    };
+    const smallConnector: ToolSource = {
+      name: "small-ext-connector",
+      tools: async () => [
+        {
+          name: "small_ext_ping",
+          description: "Small direct connector tool",
+          scope: "small:read",
+          connectionId: smallConnId,
+          inputSchema: { type: "object", properties: {} },
+          execute: async () => ({ content: "ok" }),
+        },
+      ],
+    };
+    f = await setup({
+      machines: true,
+      toolSources: [manyNative, bigConnector, smallConnector],
+      reply: () => ({ chunks: ["ok"] }),
+    });
+    const paired = await pairedMachine(f);
+    const runner = bridgeRunner(f.machineHub as MachineHub);
+    await runner.hello(paired.token);
+    await grantScopes(f.db, f.org.id, f.agent.id, [
+      { connectionId: null, scope: "issues:read" },
+      { connectionId: bigConnId, scope: "connector:*" },
+      { connectionId: smallConnId, scope: "connector:*" },
+    ]);
+    const msg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: `@${f.agent.handle} usa o conector`,
+    });
+    const [run] = await f.db
+      .select()
+      .from(schema.agentRuns)
+      .where(and(eq(schema.agentRuns.orgId, f.org.id), eq(schema.agentRuns.triggerMessageId, msg.id)));
+    if (!run) throw new Error("no run");
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
+    const listed = await runner.list(
+      await issueRunToolToken(f.db, {
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        machineId: paired.machineId,
+        runId: run.id,
+      }),
+    );
+    expect(listed.ok).toBe(true);
+    expect(listed.ok && listed.tools.length).toBe(MCP_TOOLS_MAX);
+    // Connector directory tools are prioritized ahead of regular native tools so truncation never drops them.
+    expect(names(listed)).toEqual(expect.arrayContaining(["t3_code_find_tools", "t3_code_use_tool"]));
+
+    // With on-demand tool groups enabled (`find_tools`/`use_tool`), global discovery tools also survive truncation.
+    await f.db
+      .update(schema.agentRuns)
+      .set({ transcript: { toolGroups: ["issues"] } })
+      .where(eq(schema.agentRuns.id, run.id));
+    const listedWithDiscovery = await runner.list(
+      await issueRunToolToken(f.db, {
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        machineId: paired.machineId,
+        runId: run.id,
+      }),
+    );
+    expect(listedWithDiscovery.ok).toBe(true);
+    expect(listedWithDiscovery.ok && listedWithDiscovery.tools.length).toBe(MCP_TOOLS_MAX);
+    expect(names(listedWithDiscovery)).toEqual(expect.arrayContaining(["find_tools", "use_tool"]));
+
+    // 714dbf07f0: Claude's cached list keeps its original order exactly up to the cap.
+    // Beyond it, both the global directory and each connector's pair survive the cut.
+    await f.db
+      .update(schema.agentRuns)
+      .set({ transcript: { toolGroups: [EVERY_TOOL] } })
+      .where(eq(schema.agentRuns.id, run.id));
+    const token = await issueRunToolToken(f.db, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      machineId: paired.machineId,
+      runId: run.id,
+    });
+    nativeCount = 0;
+    const fixed = names(await runner.list(token)).length;
+    for (const delta of [-2, -1, 0, 1, 2, 20]) {
+      nativeCount = MCP_TOOLS_MAX - fixed + delta;
+      const result = await runner.list(token);
+      if (!result.ok) throw Error(result.error.message);
+      const listed = result.tools.map((t) => t.name);
+      expect(listed).toHaveLength(Math.min(MCP_TOOLS_MAX, fixed + nativeCount));
+      expect(new Set(listed).size).toBe(listed.length);
+      const pair = ["find_tools", "use_tool"];
+      expect(listed).toEqual(expect.arrayContaining([...pair, "t3_code_find_tools", "t3_code_use_tool"]));
+      expect(delta <= 0 ? listed.slice(-2) : listed.slice(0, 2)).toEqual(pair);
+    }
+  });
+
+  test("more than 200 native tools still keep direct external connector tools inside MCP_TOOLS_MAX", async () => {
+    const connId = crypto.randomUUID();
+    const native250: ToolSource = {
+      name: "native-250",
+      tools: async () =>
+        Array.from({ length: 250 }, (_, i) => ({
+          name: `native_mid_${String(i).padStart(4, "0")}`,
+          description: "A native tool",
+          scope: "issues:read",
+          inputSchema: { type: "object", properties: {} },
+          execute: async () => ({ content: "ok" }),
+        })),
+    };
+    const ext: ToolSource = {
+      name: "ext-direct",
+      tools: async () => [
+        {
+          name: "ext_direct_action",
+          description: "Direct external connector tool",
+          scope: "ext:read",
+          connectionId: connId,
+          inputSchema: { type: "object", properties: {} },
+          execute: async () => ({ content: "ok" }),
+        },
+      ],
+    };
+    f = await setup({ machines: true, toolSources: [native250, ext], reply: () => ({ chunks: ["ok"] }) });
+    const paired = await pairedMachine(f);
+    const runner = bridgeRunner(f.machineHub as MachineHub);
+    await runner.hello(paired.token);
+    await grantScopes(f.db, f.org.id, f.agent.id, [
+      { connectionId: null, scope: "issues:read" },
+      { connectionId: connId, scope: "connector:*" },
+    ]);
+    const msg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: `@${f.agent.handle} usa o conector direto`,
+    });
+    const [run] = await f.db
+      .select()
+      .from(schema.agentRuns)
+      .where(and(eq(schema.agentRuns.orgId, f.org.id), eq(schema.agentRuns.triggerMessageId, msg.id)));
+    if (!run) throw new Error("no run");
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
+    const listed = await runner.list(
+      await issueRunToolToken(f.db, {
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        machineId: paired.machineId,
+        runId: run.id,
+      }),
+    );
+    expect(listed.ok).toBe(true);
+    expect(names(listed)).toEqual(expect.arrayContaining(["ext_direct_action", "native_mid_0249"]));
+  });
+
   test("a computer-brain run's machine mission tools (start_task, upload_artifact, get_context) only in its mission's thread", async () => {
     const { view, paired } = await proposed();
     const run = await runningRun(view.threadId as string);
@@ -484,12 +661,12 @@ describe("a kept-alive computer brain after a grant (the Vega CRM case)", () => 
     expect(names(await runner.list(token2))).toEqual(
       expect.arrayContaining(["vega_crm_find_tools", "vega_crm_use_tool"]),
     );
-    // The same process still has `harness`: its search says the directory is listed, and how to run it if not.
+    // The same process still has `harness`: its search names the connector's own tools, inputs included, and how to
+    // run them from the list it has, with no second search inside the directory.
     const found = await runner.call(token2, "find_tools", { query: "Vega CRM" });
-    expect(found.ok && found.text).toStartWith(
-      `Already in your tool list for "Vega CRM": call them directly (if your list doesn't show them yet, use_tool runs them too).`,
-    );
-    expect(found.ok && found.text).toContain("- vega_crm_find_tools:");
+    expect(found.ok && found.text).toStartWith(`other tools for "Vega CRM" (call one with use_tool):`);
+    expect(found.ok && found.text).toContain("- vega_crm_buscar_atendimentos:");
+    expect(found.ok && found.text).not.toContain("portal_do_colaborador");
     // The call that failed then, as it was made: the directory's search through use_tool, by the name it had.
     const search = await runner.call(token2, "use_tool", {
       tool: "vega_find_tools",

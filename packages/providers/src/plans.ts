@@ -262,7 +262,9 @@ export const FAST_MODE_MODELS: readonly string[] = [
 
 /**
  * Claude Code models that support Fast Mode (`fastMode` flag setting, docs/adr/doug-0172-composer-slash-commands.md).
- * Matches Fable and Opus models (including `auto` when the pinned plan defaults to Opus).
+ * Matches Fable and Opus models (including `auto` when the pinned plan defaults to Opus). Opus 5.6 by its own id is
+ * not here: Anthropic serves no Fast Mode for it (code.claude.com/docs/en/fast-mode, 2026-12-21). The `opus` alias
+ * stays, since Claude Code itself answers a session with Fast Mode on with Opus 5.5 or at standard speed.
  */
 export const CLAUDE_FAST_MODE_MODELS: readonly string[] = [
   "fable",
@@ -603,6 +605,9 @@ export const SHARED_SIGN_INS: Readonly<Record<"claude_code" | "codex" | "antigra
  * Antigravity: Google forbids automating account rotation (ADR 0143). Not Grok, Cursor or OpenCode.
  */
 export const NEXT_ACCOUNT_KINDS: readonly string[] = ["claude_code", "codex"];
+
+/** Explicit order across all of one person's computers and providers, primary included. */
+export const STAND_IN_ORDER_MAX = 12;
 
 /** Whether a new sign-in of an account (its CLI's kind, and a coding plan's `provider`) is made for all agents. */
 export const sharedSignIn = (kind: string, provider?: string | null) =>

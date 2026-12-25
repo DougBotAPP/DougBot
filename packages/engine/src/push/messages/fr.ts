@@ -31,10 +31,18 @@ export const strings: Partial<PushStrings> = {
   planResetUnknownBody: (a) => `Le travail de ${a} attend toujours.`,
   aiLimitTitle: (a) => `Votre compte ${a} a atteint sa limite`,
   aiLimitBody: "Les agents qui l’utilisent se sont arrêtés. Changez leur IA ou ajoutez un compte de secours.",
+  taskReminderTitle: "Votre tâche approche",
+  taskReminderBody: (time) => `À ${time}`,
   whatsappNeedsPersonTitle: (a) => `${a} a besoin de vous sur WhatsApp`,
   whatsappHandedBody: (c) => `Il vous a passé la conversation avec ${c}.`,
   whatsappFailedBody: (c) =>
     `Il n’a pas pu répondre à ${c}, même en réessayant. Répondez-y ou rendez-lui la conversation.`,
+  walletLowTitle: (n) => `Vos crédits Doug Wallet sont bientôt épuisés (il en reste ${n})`,
+  walletLowBody:
+    "Les appels, les images et le reste continuent tant qu’il y a du solde. Les recharges se font sur la page Portefeuille.",
+  walletEmptyTitle: "Vos crédits Doug Wallet sont épuisés",
+  walletEmptyBody:
+    "Les appels, les images et le reste s’arrêtent jusqu’à ce que le portefeuille ait de nouveau du solde.",
   machineConnectedTitle: "Un nouvel ordinateur a rejoint l’espace de travail",
   computerReadyTitle: "L’ordinateur de votre espace de travail est prêt",
   computerReadyBody: "Ouvrez la page d’un agent pour le voir en direct.",
@@ -118,6 +126,7 @@ export const strings: Partial<PushStrings> = {
   joinSuggestionTitlePersonal: (by, name) => `${by} a proposé d’inviter ${name}`,
   teamWeekReadyPersonal: "Votre semaine est prête",
   teamWatchStill: (n) => (n === 1 ? "1 chose vous attend encore" : `${n} choses vous attendent encore`),
+  openAction: "Ouvrir",
   liveWorking: "Au travail",
   liveQueued: "En file d’attente",
   liveWaitsOnYou: "Vous attend",

@@ -1,5 +1,6 @@
-import { useAgentDetail, useAgentGroups, useModels, useSettings, useUsage } from "@dougbot/client";
+import { useAgentBrain, useAgentDetail, useAgentGroups, useModels, useSettings, useUsage } from "@dougbot/client";
 import { groupOf, NO_GROUP } from "@dougbot/client/lib/agent-groups";
+import { planLeavesWithOwner } from "@dougbot/client/lib/ai-accounts";
 import { editorsMode, editorsPatch, editorsSummary } from "@dougbot/client/lib/audience";
 import { modelUnpriced } from "@dougbot/client/lib/endpoints";
 import { formatMonth, formatPercent, formatTokensShort, formatUsd } from "@dougbot/client/lib/format";
@@ -529,7 +530,8 @@ export function OwnerEditor() {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  const { draft, set, can } = useAgentEdit();
+  const { agent, draft, set, can } = useAgentEdit();
+  const brain = useAgentBrain(org.id, agent.id, can("owner")).data;
   const owner = draft.owner === NO_OWNER ? undefined : dir.memberById.get(draft.owner);
   const ownerId = draft.owner === NO_OWNER ? null : draft.owner;
   return (
@@ -553,6 +555,9 @@ export function OwnerEditor() {
         <OwnerValue member={owner} meId={me.user.id} />
       )}
       <span className="small muted">{ownerId ? t("newAgent.ownerHelp") : t("newAgent.noOwnerHelp")}</span>
+      {brain && !isRightHand(agent) && planLeavesWithOwner(brain, agent.ownerUserId, ownerId) && (
+        <SettingNote icon="alert">{t("newAgent.ownerPlanLeaves")}</SettingNote>
+      )}
     </>
   );
 }

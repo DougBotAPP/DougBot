@@ -34,6 +34,10 @@ export const CAR_STATE_EVERY_MS = 900;
 export const CAR_INTERRUPTED_MS = 30_000;
 /** How often requests for approval are looked for while the agent works. */
 export const CAR_APPROVALS_EVERY_MS = 5_000;
+/** And for this long after it stops: work that stops at an approval stops being work as the request is made. */
+export const CAR_APPROVALS_AFTER_MS = 20_000;
+/** How often the microphone's permission is read again while the car says there is none. */
+export const CAR_MIC_EVERY_MS = 2_000;
 /** No answer while getting ready: said, with a way to try again. */
 export const CAR_GIVE_UP_MS = 15_000;
 /** Some cars show no more rows than this. */
@@ -48,9 +52,11 @@ export function carState(call: {
   level: number;
 }): CarState {
   if (call.phase === "connecting") return "connecting";
+  // Before what the Doug is doing: the mute button is drawn on this state alone, and a screen that says the microphone
+  // is on while it is off has the next press turn it back on.
+  if (!call.micOn) return "muted";
   if (speakingNow(call.caption?.who ?? null, call.level)) return "speaking";
   if (call.working) return "thinking";
-  if (!call.micOn) return "muted";
   return "listening";
 }
 
@@ -79,9 +85,13 @@ export function carEnded(closedBy: string | null): CarNotice {
   return "ended";
 }
 
-/** Notices with a button that tries again. The others need something done on the phone some other time: the notice says the condition and never asks for it. */
+/**
+ * Notices with a button that tries again. The others need something done on the phone some other time: the notice says
+ * the condition and never asks for it. The microphone's permission can be given on the phone while the car waits (and
+ * is read again on its own), so it gets the button.
+ */
 export const carRetries = (notice: CarNotice) =>
-  notice !== "signedOut" && notice !== "noMic" && notice !== "voiceOff" && notice !== "noCredits";
+  notice !== "signedOut" && notice !== "voiceOff" && notice !== "noCredits";
 
 /** The agents to choose from in the car: who is talked to first, then who answers by default, then the rest. */
 export function carAgents<A extends { id: string }>(agents: readonly A[], currentId: string | null, max: number): A[] {

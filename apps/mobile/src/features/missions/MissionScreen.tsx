@@ -1,7 +1,9 @@
 import {
   useDms,
   useMission,
+  useMissionCommands,
   useMissionDecisions,
+  useMissionDeliveries,
   useMissionReviews,
   useThreadInfo,
   useThreadTasks,
@@ -35,6 +37,7 @@ import { useColors, useDirectory, useEdition, useNamesComputers, useNow, useOrgI
 import { agentLook } from "../shared/logic";
 import { MONO, PushedHeader, Tile } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
+import { CommandCardView, DeliveryCardView } from "./asks";
 import { DecisionCardView, ReviewCardView, SetupFailedCard } from "./cards";
 import {
   hoursSince,
@@ -77,6 +80,8 @@ function Mission({ id }: { id: string }) {
   const tasks = useThreadTasks(orgId, m?.threadId);
   const reviews = useMissionReviews(orgId, id);
   const decisions = useMissionDecisions(orgId, id);
+  const commands = useMissionCommands(orgId, id);
+  const deliveries = useMissionDeliveries(orgId, id);
   const computer = useComputerKind(orgId, m?.machine?.id);
   const cloud = useEdition() === "cloud";
   const names = useNamesComputers();
@@ -106,8 +111,11 @@ function Mission({ id }: { id: string }) {
   const { done, total } = planProgress(m);
   const hours = hoursSince(m.startedAt, now);
   const sessions = liveSessions(tasks.data, m.id);
-  const waiting = m.canAct ? waitingCards(reviews.data, decisions.data) : { reviews: [], decisions: [] };
-  const waitingN = waiting.reviews.length + waiting.decisions.length;
+  const waiting = m.canAct
+    ? waitingCards(reviews.data, decisions.data, commands.data?.commands, deliveries.data)
+    : waitingCards([], [], [], []);
+  const waitingN =
+    waiting.commands.length + waiting.deliveries.length + waiting.reviews.length + waiting.decisions.length;
   const rows = planRows(m.plan.items);
   const taken = takenDecisions(decisions.data);
   const home = thread.data ? threadHome(thread.data, dms.data) : null;
@@ -236,6 +244,16 @@ function Mission({ id }: { id: string }) {
             <Animated.View {...fade} layout={layout}>
               <Section title={t("mobile.home.waiting")} count={waitingN}>
                 <View style={styles.stack}>
+                  {waiting.commands.map((cmd) => (
+                    <Animated.View key={cmd.id} {...fade} layout={layout}>
+                      <CommandCardView command={cmd} mission={m} />
+                    </Animated.View>
+                  ))}
+                  {waiting.deliveries.map((d) => (
+                    <Animated.View key={d.id} {...fade} layout={layout}>
+                      <DeliveryCardView delivery={d} mission={m} />
+                    </Animated.View>
+                  ))}
                   {waiting.reviews.map((r) => (
                     <Animated.View key={r.id} {...fade} layout={layout}>
                       <ReviewCardView review={r} mission={m} />

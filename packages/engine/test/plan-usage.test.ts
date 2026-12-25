@@ -549,7 +549,7 @@ test("the computer's own sign-in stays a row of its own as another account, or i
 
 test("an agent with no account where the computer never proved its own sign-in counts on the account that thinks for it", async () => {
   const { machineId, atlas } = await scene();
-  // No CLI signed in at the terminal: Atlas's turns think with Pessoal (`ownSignInStandIn`).
+  // No CLI signed in at the terminal: Atlas's turns think with Pessoal (`accountWithNonePicked`).
   await f.db.update(schema.machines).set({ executors: {} }).where(eq(schema.machines.id, machineId));
 
   const view = await orgPlanUsage(f.db, f.owner.id, f.org.id);

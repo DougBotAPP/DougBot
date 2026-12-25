@@ -127,10 +127,12 @@ function TextBody({
   text?: ReactNode;
 }) {
   const placeholder = usePlaceholder(el);
+  const style = textStyle(theme, el);
+  const hint = style.justifyContent === "flex-end" ? "auto 0" : "0 auto";
   return (
     <div
       className="sl-text"
-      style={{ ...textStyle(theme, el), "--rt-placeholder": theme.colors.muted } as CSSProperties}
+      style={{ ...style, "--rt-placeholder": theme.colors.muted, "--rt-hint-inset": hint } as CSSProperties}
     >
       {text ?? <RichView doc={el.text ?? []} placeholder={mode === "edit" ? placeholder : undefined} />}
     </div>

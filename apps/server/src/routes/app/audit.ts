@@ -9,8 +9,8 @@ import {
   requirePermission,
   verifyAuditChain,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Audit"];
 
@@ -147,14 +147,12 @@ const AuditFilterQuery = z.object({
 export function auditRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/audit",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/audit",
+    {
       summary: "The audit log, newest first: agents' tool calls and people's changes (admins)",
       request: {
         params: OrgParams,
@@ -171,19 +169,16 @@ export function auditRoutes(deps: AppDeps) {
         200: json(z.object({ rows: z.array(AuditRow), next: z.string().nullable() }).openapi("AuditPage")),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await listAudit(db, c.get("user").id, orgId, filterOf(c.req.valid("query"))), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/audit/export",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/audit/export",
+    {
       summary: "The audit log as a CSV or JSON file, newest first, with the same filters and what the reader is shown",
       request: {
         params: OrgParams,
@@ -202,7 +197,7 @@ export function auditRoutes(deps: AppDeps) {
         },
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { format, ...query } = c.req.valid("query");
@@ -215,12 +210,9 @@ export function auditRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/audit/integrity",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/audit/integrity",
+    {
       summary: "Whether the workspace's audit trail is whole: its hash chain walked and its signed checkpoints checked",
       request: {
         params: OrgParams,
@@ -234,7 +226,7 @@ export function auditRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(AuditIntegrity), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       // Who may read the trail may check it (docs/adr/doug-0152-auditable-ai-governance.md).

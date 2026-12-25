@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import type { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -24,7 +23,7 @@ import MEASURE_PY from "./calibrate/scripts/medir.py" with { type: "text" };
 import CORE_C from "./calibrate/scripts/nucleo.c" with { type: "text" };
 import PANEL_PY from "./calibrate/scripts/painel.py" with { type: "text" };
 import RECOMMEND_PY from "./calibrate/scripts/recomendar.py" with { type: "text" };
-import { killTree } from "./exec";
+import { killTree, onProgramExit } from "./exec";
 import { type ChildProcess, spawn, spawnSync } from "./spawn";
 
 /**
@@ -245,12 +244,6 @@ export class Calibrator {
     }
     this.child = child;
     const ran = this.run;
-    let said = "";
-    const keep = (chunk: Buffer) => {
-      said = `${said}${chunk.toString("utf8")}`.slice(-4000);
-    };
-    child.stdout?.on("data", keep);
-    child.stderr?.on("data", keep);
     this.timer = setTimeout(
       () => {
         if (this.child !== child) return;
@@ -261,18 +254,11 @@ export class Calibrator {
       (this.opts.runMs ?? ((m) => CALIBRATION_RUN_MS[m]))(mode),
     );
     this.timer.unref?.();
-    const finish = (code: number | null) => {
+    onProgramExit(child, 300, (message) => {
       if (this.child !== child) return;
       this.end();
-      if (code !== 0) {
-        const last =
-          said
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .filter(Boolean)
-            .at(-1)
-            ?.slice(0, 300) ?? "";
-        this.run = { ...ran, state: "failed", message: last || `exit code ${code}` };
+      if (message !== null) {
+        this.run = { ...ran, state: "failed", message };
         this.opts.log(`calibrate: failed: ${this.run.message}`);
         return;
       }
@@ -281,13 +267,7 @@ export class Calibrator {
         ? { ...ran, state: "done", result }
         : { ...ran, state: "failed", message: "The measurement left no recommendation" };
       this.opts.log(`calibrate: ${this.run.state}`);
-    };
-    const events = child as unknown as EventEmitter;
-    events.on("error", (err: Error) => {
-      said = err.message;
-      finish(null);
     });
-    events.on("close", finish);
     this.opts.log(`calibrate: ${area} ${mode} started`);
     return { ...this.run };
   }

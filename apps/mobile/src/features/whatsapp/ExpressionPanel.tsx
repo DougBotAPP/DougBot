@@ -2,17 +2,9 @@ import { useSendWhatsAppSticker, useWhatsAppStickers, whatsappFileUrl } from "@d
 import { EMOJI_CATEGORIES, EMOJIS, type EmojiCategoryId } from "@dougbot/ui/emoji-data";
 import { Image } from "expo-image";
 import { useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { useToast } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { useOrgId } from "../shared/hooks";
 import { ownFile, useWhatsAppSay } from "./logic";
 import { useWa, WA_FONT, WaGlyph } from "./look";
@@ -99,7 +91,7 @@ export function ExpressionPanel({
 
 function EmojiGrid({ onEmoji }: { onEmoji: (emoji: string) => void }) {
   const wa = useWa();
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const size = Math.floor((width - 16) / EMOJI_COLS);
   const [category, setCategory] = useState<EmojiCategoryId>(EMOJI_CATEGORIES[0] ?? "smileys");
   const list = useMemo(() => EMOJIS.filter((e) => e.category === category), [category]);

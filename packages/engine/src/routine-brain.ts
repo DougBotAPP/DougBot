@@ -32,6 +32,7 @@ import type { ModelGateway } from "./gateway";
 import { listMachineAccounts } from "./machine-accounts";
 import { getMachine, type MachineRow, machineOnline } from "./machines";
 import { type Membership, requirePermission } from "./organizations";
+import { accountServes, ownSignInServes } from "./plan-access";
 import { isRightHand } from "./right-hand";
 
 /**
@@ -167,7 +168,27 @@ export async function runOriginOf(
 }
 
 /**
+ * Whether the run is a routine's own, or work a routine's run asked a colleague for. Nobody waits for either, so at its
+ * plan's limit it waits for that plan and never spends a backup one, which people's messages may need (ADR doug-0003,
+ * addendum 2026-12-23).
+ */
+export async function waitsForItsPlan(
+  db: Executor,
+  run: { orgId: string; id: string; background?: boolean },
+  origin: AccountRunOrigin,
+): Promise<boolean> {
+  if (origin !== "handoff") return origin === "routine";
+  const { runAuthorityById } = await import("./authority");
+  const authority = await runAuthorityById(db, run.orgId, run.id).catch(() => null);
+  return (
+    authority?.kind === "routine" ||
+    (authority?.kind === "unattended" && (authority.reason === "routine" || authority.reason === "routine_report"))
+  );
+}
+
+/**
  * Resolves the effective thinker for a run:
+ * - A run in an open mission's thread applies the AI picked for it (`missions.ai`, docs/adr/doug-0217-dev-area.md);
  * - Bot-to-bot consultations (`agent_consultations.target_run_id`) apply `agent.handoffBrain` when configured;
  * - Routine runs apply per-routine `authority.brief.brain`, else legacy `authority.brief.model`, else agent-level
  *   `agent.routineBrain` (docs/adr/doug-0085-routine-brain.md, docs/adr/doug-0171-surgical-plan-control.md).
@@ -177,7 +198,21 @@ export async function withRoutineBrain<
     routineBrain?: unknown;
     handoffBrain?: unknown;
   },
->(db: Executor, agent: T, run: { orgId: string; id: string; background?: boolean }): Promise<T> {
+>(
+  db: Executor,
+  agent: T,
+  run: {
+    orgId: string;
+    id: string;
+    background?: boolean;
+    agentId?: string;
+    threadRootId?: string | null;
+    triggerMessageId?: string | null;
+  },
+): Promise<T> {
+  const { missionThinker } = await import("./mission-ai");
+  const programs = await missionThinker(db, agent, run);
+  if (programs) return programs;
   const handoff = routineBrainOf(agent.handoffBrain);
   if (handoff && (!cachesEnabled() || "rollback" in db || (await orgHasConsultations(db, run.orgId)))) {
     const [consult] = await db
@@ -296,7 +331,12 @@ async function resolveAgentMachine(
  * live API keys (id + provider only) and, if the agent already uses a computer plan, only that exact plan and account
  * so `model`/`effort` can be tuned without switching to another person's plan or account.
  */
-async function restrictedBaseView(db: Database, userId: string, orgId: string, agent: Agent): Promise<AgentBrainView> {
+export async function restrictedBaseView(
+  db: Database,
+  userId: string,
+  orgId: string,
+  agent: Agent,
+): Promise<AgentBrainView> {
   const agentBrain = brainOf(agent.brain);
   const [machine, keys] = await Promise.all([
     resolveAgentMachine(db, orgId, agent),
@@ -341,12 +381,13 @@ async function restrictedBaseView(db: Database, userId: string, orgId: string, a
     accountsSupported: Boolean(machine),
     onlyOwner: true,
     canUsePlans: false,
+    canConnectPlans: false,
     canUseOthersPlans: false,
     ownSignIn:
       agentBrain !== "model" &&
       agent.brainAccountId === null &&
-      Boolean(machine?.pairedByUserId) &&
-      machine?.pairedByUserId === agent.ownerUserId,
+      machine != null &&
+      ownSignInServes(machine, agent.ownerUserId),
     ownUsage: machine?.executors?.ownUsage ?? {},
     autonomy: "always",
     keys,
@@ -555,7 +596,8 @@ export async function resolveRoutineBrainInput(
       (a) =>
         a.id === account &&
         a.kind === kind &&
-        ((a.ownerId !== null && a.serves === "everyone") || a.ownerId === userId || a.id === agent.brainAccountId),
+        (accountServes({ createdBy: a.ownerId, serves: a.serves }, isRightHand(agent) ? userId : agent.ownerUserId) ||
+          a.id === agent.brainAccountId),
     );
     if (!listed) {
       throw new ValidationError("Choose one of the workspace's accounts of that kind", "account.invalid");

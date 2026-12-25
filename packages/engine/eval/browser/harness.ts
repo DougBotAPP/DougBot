@@ -3,10 +3,13 @@
  * and the real Jev, driving `agent-browser` on this computer the way the runner does, with a
  * simulated server↔runner round trip. Test pages are local (`pages/`, Acme), served on 127.0.0.1.
  */
+
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { captureDetails } from "@dougbot/tokens/browser-capture";
+import { jpegSize } from "@dougbot/tokens/images";
 import type { BrowserLink, BrowserReply } from "../../src/browser/surface";
 import { createJevJudge, type Judge } from "../../src/judge";
 import type { ScreenImage } from "../../src/screen";
@@ -109,27 +112,6 @@ export function errorText(error: string) {
   return `The browser said: ${error}`;
 }
 
-function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
-  let i = 2;
-  while (i + 9 < bytes.length) {
-    if (bytes[i] !== 0xff) {
-      i++;
-      continue;
-    }
-    const marker = bytes[i + 1] as number;
-    const length = ((bytes[i + 2] as number) << 8) | (bytes[i + 3] as number);
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      return {
-        height: ((bytes[i + 5] as number) << 8) | (bytes[i + 6] as number),
-        width: ((bytes[i + 7] as number) << 8) | (bytes[i + 8] as number),
-      };
-    }
-    i += 2 + length;
-  }
-  return null;
-}
-
 /** `browser.capture` as the runner does it: an annotated JPEG, its size, the page's size and the marks. */
 export async function capture(meter?: Meter): Promise<ScreenImage | null> {
   const file = path.join(os.tmpdir(), `agentes-eval-${randomUUID()}.jpg`);
@@ -149,27 +131,8 @@ export async function capture(meter?: Meter): Promise<ScreenImage | null> {
     const size = jpegSize(bytes);
     if (!size) return null;
     const sized = await cli(["eval", "[innerWidth, innerHeight]"]);
-    const inner = (sized.data as { result?: unknown } | null)?.result;
-    const viewport =
-      Array.isArray(inner) && typeof inner[0] === "number" && typeof inner[1] === "number"
-        ? { width: inner[0], height: inner[1] }
-        : size;
     meter?.commands.push({ command: "capture", ms: Math.round(performance.now() - t0), ok: true });
-    const annotations = (shot.data as { annotations?: unknown[] } | null)?.annotations ?? [];
-    const marks = annotations.flatMap((a) => {
-      const m = a as { ref?: string; number?: number; role?: string; name?: string; box?: Record<string, number> };
-      if (!m.ref || !m.box) return [];
-      return [
-        {
-          ref: m.ref.replace(/^@/, ""),
-          number: m.number ?? 0,
-          role: m.role ?? "",
-          ...(m.name ? { name: m.name } : {}),
-          box: { x: m.box.x ?? 0, y: m.box.y ?? 0, width: m.box.width ?? 0, height: m.box.height ?? 0 },
-        },
-      ];
-    });
-    return { data: Buffer.from(bytes).toString("base64"), width: size.width, height: size.height, viewport, marks };
+    return { data: Buffer.from(bytes).toString("base64"), ...captureDetails(size, shot.data, sized.data) };
   } finally {
     rmSync(file, { force: true });
   }

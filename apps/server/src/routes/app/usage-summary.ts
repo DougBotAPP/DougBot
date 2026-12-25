@@ -9,8 +9,8 @@ import {
   sectionsUsage,
   sidebarUsage,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, sessionRoutes } from "./context";
 
 const tags = ["Usage"];
 
@@ -112,19 +112,17 @@ const ConversationQuery = z.object({
 
 export function usageSummaryRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/conversation",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage/conversation",
+    {
       summary: "What a conversation's model calls used: tokens, and the cost for who may see money",
       description:
         "A thread's runs (`threadId`), or a channel's top-level ones. Tokens of every model call, and their cost: an API call's real cost, or a plan's tokens at list prices (`estimated`). Nothing for a conversation with no call.",
       request: { params: OrgParams, query: ConversationQuery },
       responses: { 200: json(UsageSummary), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { channelId, threadId } = c.req.valid("query");
@@ -138,12 +136,9 @@ export function usageSummaryRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/bots",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage/bots",
+    {
       summary: "Each bot in a conversation and what it used in the last 7 days",
       description:
         "One entry per agent in the conversation, with the model calls of all its conversations over the last seven days: an API call's real cost, or a plan's tokens at list prices (`estimated`). Money only for who may see it.",
@@ -166,19 +161,16 @@ export function usageSummaryRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await botsUsage(deps.db, c.get("user").id, orgId, c.req.valid("query").channelId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/sections",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage/sections",
+    {
       summary: "Each sidebar section's use today: tokens, and the cost for who may see money",
       description:
         "The channels this viewer may read, grouped by their sidebar category (`null`: the ones with none). Only today, in the workspace's own time zone. A DM is never in a section, and a private channel's use never counts for a section its reader can't read.",
@@ -197,19 +189,16 @@ export function usageSummaryRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await sectionsUsage(deps.db, c.get("user").id, orgId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/usage/sidebar",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/usage/sidebar",
+    {
       summary: "Each sidebar section's use today, for the conversations the client puts in it",
       description:
         "The lab sidebar's sections (a folder, a sector): each key with its conversations' channels. The server keeps only the channels the reader may read, so a private channel never counts. Only today, in the workspace's own time zone.",
@@ -242,25 +231,22 @@ export function usageSummaryRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await sidebarUsage(deps.db, c.get("user").id, orgId, c.req.valid("json").sections), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/runs",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage/runs",
+    {
       summary: "Usage run by run: each agent run of a period with its tokens by kind, its task and its tool calls",
       description:
         "Newest first, only runs with a model call. A run whose place the reader can't read is listed only to who may see the workspace's usage, with no place or task. Money only for who may see it.",
       request: { params: OrgParams, query: RunUsageQuery },
       responses: { 200: json(RunUsageList), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const q = c.req.valid("query");
@@ -276,12 +262,9 @@ export function usageSummaryRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/runs/export",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage/runs/export",
+    {
       summary: "Usage run by run as a CSV file, the four kinds of token apart",
       request: {
         params: OrgParams,
@@ -297,7 +280,7 @@ export function usageSummaryRoutes(deps: AppDeps) {
         },
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const q = c.req.valid("query");
@@ -316,12 +299,9 @@ export function usageSummaryRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/runs/{runId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage/runs/{runId}",
+    {
       summary: "One run's usage step by step: each model call's tokens and each tool it called",
       description:
         "Its model calls in order (a computer's AI records one per turn), and its tools with how many calls, failures, pictures and characters their results put before the model.",
@@ -336,6 +316,14 @@ export function usageSummaryRoutes(deps: AppDeps) {
                   at: z.string(),
                   turn: z.number().int().nullable(),
                   model: z.string().nullable(),
+                  provider: z.string().optional(),
+                  account: z
+                    .object({ label: z.string(), plan: z.string().nullable(), workspace: z.string().nullable() })
+                    .optional(),
+                  resumed: z.boolean().optional(),
+                  route: z
+                    .enum(["limit", "ceiling", "near", "extra", "provider", "reserve", "restart", "afterWait"])
+                    .optional(),
                   inputTokens: z.number().int(),
                   outputTokens: z.number().int(),
                   cacheReadTokens: z.number().int(),
@@ -356,7 +344,7 @@ export function usageSummaryRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, runId } = c.req.valid("param");
       return c.json(await runUsageDetail(deps.db, c.get("user").id, orgId, runId), 200);

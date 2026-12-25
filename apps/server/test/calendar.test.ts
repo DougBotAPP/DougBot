@@ -61,3 +61,42 @@ test("calendar API: a task's due date says who has it", async () => {
     ["Textos", []],
   ]);
 });
+
+test("agenda API: write a task as mine, plan it, stop its repeat; nobody signed out reads it", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const api = (path: string, init?: Parameters<typeof owner>[1]) =>
+    owner(`/api/app/organizations/${orgId}${path}`, init);
+  type Read = { tasks: Record<string, unknown>[]; events: unknown[]; calendar: { connected: boolean } };
+  const read = async () =>
+    (await (await api("/agenda?from=2026-12-21T03:00:00Z&to=2026-12-28T03:00:00Z&lastDay=2026-12-27")).json()) as Read;
+  const made = await api("/agenda/tasks", {
+    json: {
+      title: "Fechar as horas",
+      day: "2026-12-21",
+      repeat: { freq: "weekly", byWeekday: ["MO"], timezone: "America/Sao_Paulo" },
+    },
+  });
+  expect(made.status).toBe(201);
+  const { id } = (await made.json()) as { id: string };
+  expect(await read()).toMatchObject({
+    tasks: [{ id, title: "Fechar as horas", day: "2026-12-21", at: null, own: true, repeat: { freq: "weekly" } }],
+    calendar: { connected: false },
+  });
+
+  const moves = [{ issueId: id, day: "2026-12-22", at: "2026-12-22T17:00:00.000Z", minutes: 45 }];
+  expect((await api("/agenda/plan", { method: "PUT", json: { moves } })).status).toBe(204);
+  expect((await api(`/agenda/tasks/${id}/repeat`, { method: "DELETE" })).status).toBe(204);
+  const [task] = (await read()).tasks;
+  expect(task).toMatchObject({ day: "2026-12-22", minutes: 45, repeat: null });
+  expect(new Date(String(task?.at)).toISOString()).toBe("2026-12-22T17:00:00.000Z");
+
+  // A day that isn't one, and nobody signed in.
+  const wrong = [{ ...moves[0], day: "amanhã" }];
+  expect((await api("/agenda/plan", { method: "PUT", json: { moves: wrong } })).status).toBe(400);
+  const nobody = await browser(t)(
+    `/api/app/organizations/${orgId}/agenda?from=2026-12-21&to=2026-12-28&lastDay=2026-12-27`,
+  );
+  expect(nobody.status).toBe(401);
+});

@@ -5,16 +5,18 @@ import { serverHost } from "@dougbot/client/lib/server";
 import { skyHourOf } from "@dougbot/ui/sky/workspace";
 import { useQueryClient } from "@tanstack/react-query";
 import { type Href, ThemeProvider as NavigationThemeProvider, Stack, usePathname } from "expo-router";
-import * as ScreenOrientation from "expo-screen-orientation";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentRef, memo, useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { AppLockOverlay, AppLockProvider, useAppLock } from "@/features/app-lock";
 import { Entering } from "@/features/auth/Entering";
 import { forgetInvite, loadPendingInvite, waitingAsk } from "@/features/auth/invite";
 import { resumesAsk } from "@/features/auth/invite-steps";
+import { CompactSummary, useCompactSurface } from "@/features/chat/CompactSummary";
+import { FoldSession } from "@/features/chat/FoldSession";
+import { type CoverIntent, coverAction, type LayoutChoice } from "@/features/chat/fold-layout";
 import { setAppBackdropRef } from "@/features/launch/backdrop-ref";
 import { LaunchSplash } from "@/features/launch/LaunchSplash";
 import { launchPhaseOf } from "@/features/launch/launch-words";
@@ -31,7 +33,8 @@ import { catchGlobalErrors, setErrorScope, startErrorReports } from "@/lib/error
 import { keepLastCrash } from "@/lib/last-crash";
 import { newWorkspaceDone, newWorkspaceMade, newWorkspaceShown, useNewWorkspaceAsk } from "@/lib/new-workspace";
 import { enteringShown, firstRunMounted, suspendedOf } from "@/lib/org-choice";
-import { useServer } from "@/lib/server";
+import { orientation } from "@/lib/orientation";
+import { usePlace, useServer } from "@/lib/server";
 import { installUiThreadGuard } from "@/lib/ui-thread-errors";
 import { AppProviders } from "@/providers/AppProviders";
 import { useAppFonts } from "@/providers/fonts";
@@ -44,8 +47,9 @@ import { router, useNavigationTheme } from "@/ui/navigation";
 import { useTheme } from "@/ui/theme";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
-// Upright everywhere but the agent's screen (`useSideways`). iOS starts this way (the plugin); Android only from here.
-void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+// A phone stands upright everywhere but the agent's screen (`useSideways`), an iPad and an iPhone Duo as they are held.
+// iOS starts upright (the plugin); Android only from here.
+orientation.rest();
 keepLastCrash();
 // A notification's button pressed with the app closed starts it in the background: the press is sent before any screen.
 startPushButtons();
@@ -231,7 +235,8 @@ function Gate() {
   );
 }
 
-function GateContent({
+/** Memoized: the gate reads the address, which changes on every navigation, and nothing here does with it. */
+const GateContent = memo(function GateContent({
   launching,
   down,
   scheme,
@@ -283,7 +288,31 @@ function GateContent({
   pressWaiting: boolean;
 }) {
   const appLock = useAppLock();
+  const compact = useCompactSurface();
+  const session = useSession();
+  const place = usePlace();
+  const owner = signedIn && session.user && orgState ? JSON.stringify([place, session.user.id, orgState.orgId]) : null;
+  const summary = compact && inApp && !!orgState && ready && !launching;
   const covered = baseCovered || appLock.locked || appLock.privacyCurtain;
+  const [intent, setIntent] = useState<CoverIntent | null>(null);
+  const [choice, choose] = useState<LayoutChoice>("auto");
+  const previousOwner = useRef(owner);
+  const consumed = useRef<CoverIntent | null>(null);
+  const blocked =
+    covered || !ready || launching || !!suspended || !!accountDeletionDueAt || !!down || entering || firstRun;
+  useEffect(() => {
+    if (owner !== previousOwner.current) {
+      previousOwner.current = owner;
+      choose("auto");
+    }
+    const action = coverAction(intent, owner, compact, blocked);
+    if (!intent || action.keep) return;
+    setIntent(null);
+    if (action.open && consumed.current !== intent) {
+      consumed.current = intent;
+      router.navigate(action.open);
+    }
+  }, [intent, owner, compact, blocked]);
 
   return (
     <>
@@ -293,18 +322,33 @@ function GateContent({
         ref={appViewRef}
         collapsable={false}
         style={{ flex: 1 }}
-        accessibilityElementsHidden={covered}
-        importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+        pointerEvents={summary ? "none" : "auto"}
+        accessibilityElementsHidden={covered || summary}
+        importantForAccessibility={covered || summary ? "no-hide-descendants" : "auto"}
       >
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colorsBg } }}>
-          <Stack.Protected guard={inApp} redirectTo="/sign-in">
-            <Stack.Screen name="(app)" />
-          </Stack.Protected>
-          <Stack.Protected guard={!inApp} redirectTo="/">
-            <Stack.Screen name="(auth)" />
-          </Stack.Protected>
-        </Stack>
+        <FoldSession.Provider value={{ choice, choose }}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colorsBg } }}>
+            <Stack.Protected guard={inApp} redirectTo="/sign-in">
+              <Stack.Screen name="(app)" />
+            </Stack.Protected>
+            <Stack.Protected guard={!inApp} redirectTo="/">
+              <Stack.Screen name="(auth)" />
+            </Stack.Protected>
+          </Stack>
+        </FoldSession.Provider>
       </View>
+      {summary && orgState ? (
+        covered ? (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: colorsBg }]} />
+        ) : (
+          <CompactSummary
+            key={owner ?? orgState.orgId}
+            orgId={orgState.orgId}
+            selected={intent?.owner === owner ? intent.route : null}
+            pick={(route) => setIntent(route && owner ? { owner, route } : null)}
+          />
+        )
+      ) : null}
       {/* No workspace to open yet (none, or one still being set up): the first run, over the navigator (a waiting
           invitation is accepted instead). */}
       {firstRun ? (
@@ -335,7 +379,7 @@ function GateContent({
       ) : null}
     </>
   );
-}
+});
 
 /**
  * A request made through a link still waits on this phone (ADR 0090 §3): opening the app returns to its screen, once,

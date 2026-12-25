@@ -4,14 +4,16 @@ import { recordAudit } from "./audit";
 import { markOrgResource } from "./cache";
 import { isAbsoluteMachinePath, pathInOwnFolder } from "./machine-access";
 import { type ComputerHandle, requireComputerManager } from "./sandbox";
+import { SECRET_HOLD_MS } from "./secret-hold";
 import {
   MAX_PENDING_SECRETS,
   REQUEST_SECRET_TOOL,
   requesterOfRun,
-  SECRET_TTL_MS,
   secretLabelOf,
   secretOnComputer,
+  secretResult,
   secretStillHeld,
+  secretTtlMs,
   supersedeOlderSecretRequests,
 } from "./secrets";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
@@ -102,8 +104,8 @@ export function requestSecretTool(opts: {
     name: REQUEST_SECRET_TOOL,
     description: [
       opts.browserOnly
-        ? "Ask the person who asked you for a password or code to sign in on a site in your browser, and whenever they ask to send one privately. They type it in a private card, encrypted to your computer, never through the chat or you, and typed only on that one site (`site`). Never ask for passwords or codes in a normal message. `name` is UPPER_SNAKE_CASE. Your run pauses until they answer (15 minutes at most) and learns only whether it arrived. Type it with `browser_type_secret`. Not for an account you make yourself: `browser_make_password`."
-        : "Ask the person who asked you for a secret your computer needs (a key no connector covers, the code that finishes a sign-in, .env values): they type it in a private card, encrypted to your computer, never through the chat or you. Never ask for passwords, tokens or codes in a normal message. `name` is UPPER_SNAKE_CASE; `target` env (a variable in your commands) or file (a workspace path like `.env`, mode 600). A site your browser signs in to: `site`. Your run pauses until they answer (15 minutes at most) and learns only whether it arrived; use it by name, never print it. Vault first (`vault_list`) when you have it; a password you can make: `browser_make_password`, `vault_make_password`.",
+        ? "Ask the person who asked you for a password or code to sign in on a site in your browser, and whenever they ask to send one privately. They type it in a private card, encrypted to your computer, never through the chat or you, and typed only on that one site (`site`). Never ask for passwords or codes in a normal message. `name` is UPPER_SNAKE_CASE. Your run pauses until they answer, 15 minutes at most (the card stays open and you are told later), and learns only whether it arrived. Type it with `browser_type_secret`. Not for an account you make yourself: `browser_make_password`."
+        : "Ask the person who asked you for a secret your computer needs (a key no connector covers, the code that finishes a sign-in, .env values): they type it in a private card, encrypted to your computer, never through the chat or you. Never ask for passwords, tokens or codes in a normal message. `name` is UPPER_SNAKE_CASE; `target` env (a variable in your commands) or file (a workspace path like `.env`, mode 600). A site your browser signs in to: `site`. Your run pauses until they answer, 15 minutes at most (the card stays open and you are told later), and learns only whether it arrived; use it by name, never print it. Vault first (`vault_list`) when you have it; a password you can make: `browser_make_password`, `vault_make_password`.",
       AGAIN,
     ].join(" "),
     scope: opts.scope,
@@ -183,12 +185,7 @@ export function requestSecretTool(opts: {
         // card for the same key, answered twice. The open one is waited on again; one this run was already given
         // isn't asked for until it was tried (a refused key's replacement goes on below).
         const mine = await ctx.db
-          .select({
-            id: schema.secretRequests.id,
-            status: schema.secretRequests.status,
-            replaces: schema.secretRequests.replaces,
-            deliveredAt: schema.secretRequests.deliveredAt,
-          })
+          .select()
           .from(schema.secretRequests)
           .where(
             and(
@@ -208,6 +205,8 @@ export function requestSecretTool(opts: {
             ),
           );
         const pending = mine.find((r) => r.status === "pending");
+        // It stopped waiting on that one already (`releaseSecretWaits`): the answer reaches it by itself.
+        if (pending && Date.now() - pending.createdAt.getTime() >= SECRET_HOLD_MS) return secretResult(pending);
         if (pending) {
           return {
             content: `This is the same request for ${name} that is still open: waiting for the person's answer to it.`,
@@ -283,7 +282,7 @@ export function requestSecretTool(opts: {
             };
           }
           const id = Bun.randomUUIDv7();
-          const { publicKey, sites } = await secretOnComputer(computer, { action: "keypair", requestId: id });
+          const { publicKey, sites, keepsMs } = await secretOnComputer(computer, { action: "keypair", requestId: id });
           if (!publicKey) throw new Error("the computer made no key");
           // A site's password is for the browser alone where the runner keeps it so; an older one gets a variable.
           const kind = file ? "file" : origin && sites === true ? "site" : "env";
@@ -314,7 +313,7 @@ export function requestSecretTool(opts: {
               machineId: computer.machineId,
               publicKey,
               replaces: held !== undefined,
-              expiresAt: new Date(Date.now() + SECRET_TTL_MS),
+              expiresAt: new Date(Date.now() + secretTtlMs(digits, keepsMs)),
             })
             .returning();
           if (!inserted) throw new Error("the request was not saved");

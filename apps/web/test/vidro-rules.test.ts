@@ -30,6 +30,19 @@ const rulesOf = (css: string) =>
   [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: (m[1] ?? "").trim(), body: m[2] ?? "" }));
 
 describe("the glass's rules in every stylesheet", () => {
+  test("an ⓘ's note keeps its ink plate: a rule that repaints every glass leaves it out, or its words vanish", () => {
+    // The simple interface put its dark plate under the note's dark words (21 December 2026).
+    const found = sheets.flatMap(({ path, css }) =>
+      path.endsWith("simple-mode.css")
+        ? rulesOf(css)
+            .filter(({ body }) => /(^|[;\s])background(-color)?\s*:/.test(body))
+            .flatMap(({ selector }) => [...selector.matchAll(/\.ac-glass(?![-\w])(?!:not\(\.ac-hint__bubble\))/g)])
+            .map(() => path)
+        : [],
+    );
+    expect(found).toEqual([]);
+  });
+
   test("a button over the conversation is opaque: the words under it read through its label", () => {
     const vidro = sheets.find((s) => s.path.endsWith("styles/vidro.css"))?.css ?? "";
     for (const name of [".ac-new-messages", ".channel__latest-btn"]) {
@@ -41,9 +54,16 @@ describe("the glass's rules in every stylesheet", () => {
     }
   });
 
-  test("words on an ink block read --on-ink: --bg and --surface turn see-through inside the glass panels and the words vanished", () => {
-    const found = sheets.flatMap(({ path, css }) =>
-      [...css.matchAll(/(?<![-\w])color:\s*var\(--(bg|surface)(?=[,)\s])/g)].map((m) => `${path}: ${m[0]}`),
+  test("words on an ink block read --on-ink: the ground's tokens turn see-through inside the glass panels and the words vanished", () => {
+    // A picked option's letter (A, B, C) read --raised: an answered question card showed an empty white square.
+    const seeThrough = "bg|surface|pane|raised|raised-2|surface-raised";
+    const inked = new RegExp(`(?<![-\\w])(?:color|stroke):\\s*["']?var\\(--(?:${seeThrough})(?=[,)\\s])`, "g");
+    const icons = ["extra.ts"].map((name) => {
+      const path = `packages/ui/src/icons/${name}`;
+      return { path, css: readFileSync(join(ROOT, path), "utf8") };
+    });
+    const found = [...sheets, ...icons].flatMap(({ path, css }) =>
+      [...css.matchAll(inked)].map((m) => `${path}: ${m[0]}`),
     );
     expect(found).toEqual([]);
   });
@@ -83,12 +103,15 @@ describe("the glass's rules in every stylesheet", () => {
     expect(found).toEqual([]);
   });
 
-  test("attaching files leaves the microphone available until text is typed or Send is stopping an agent", () => {
-    const vidro = sheets.find((s) => s.path.endsWith("styles/vidro.css"))?.css ?? "";
-    expect(vidro).not.toMatch(/\.ac-composer:has\(\.ac-composer__send\[data-ready\]\)\s*\.ac-composer__mic/);
-    expect(vidro).toMatch(
-      /\.ac-composer:is\(\[data-typed\],\s*:has\(\.ac-composer__send\[data-mode="stop"\]\)\)\s*\.ac-composer__mic/,
+  test("only typed text takes the microphone away: not files, not an agent at work (its stop stands beside it)", () => {
+    const hides = sheets.flatMap(({ path, css }) =>
+      rulesOf(css)
+        .filter(({ selector, body }) => selector.includes(".ac-composer__mic") && /display\s*:\s*none/.test(body))
+        .map(({ selector }) => `${path.split("/").at(-1)}: ${selector.trim().replace(/\s+/g, " ")}`),
     );
+    expect(hides).toEqual([
+      'vidro.css: .ac-composer[data-typed] .ac-composer__mic:not([data-on], [aria-pressed="true"], [data-state="working"])',
+    ]);
   });
 
   test("floating overlay panels and dropzones inside glass panels restore --vd-base", () => {

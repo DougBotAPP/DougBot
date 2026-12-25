@@ -14,6 +14,7 @@ import {
   knownAboutMe,
   memoryOrigin,
   plainRole,
+  rightHandAiLabel,
   usesOf,
   type WorkItem,
 } from "../../src/features/agents/logic";
@@ -546,5 +547,78 @@ describe("the light profile (the phone keeps no agents' setup)", () => {
     expect(t("mobile.agentLite.raiseBudgetF", { name: "ROSA" })).toBe("Aumenta o orçamento da ROSA");
     expect(t("mobile.agentLite.askDoug", { name: "Doug" })).toBe("Pedir ao Doug");
     expect(t("mobile.teamNow.lead", { name: "Doug", count: 5 })).toBe("Doug coordena 5 agentes");
+  });
+
+  test("Doug's AI in Info and Profile reads the person's own right-hand brain (never phantom Claude) and opens Doug's settings directly", async () => {
+    const t = await translator("pt-BR");
+    const doug = agent({
+      id: "doug",
+      name: "Doug",
+      kind: "right_hand",
+      brain: { maker: "anthropic", model: "Claude", auto: true } as never,
+    });
+    const opencodeView = {
+      scope: "mine" as const,
+      brain: "opencode" as const,
+      account: "oc-2",
+      effectiveModel: "opencode/deepseek-v4.1-flash-free",
+      accounts: [
+        {
+          id: "oc-2",
+          kind: "opencode" as const,
+          label: "OpenCode 2",
+          email: null,
+          plan: null,
+          status: "active" as const,
+          ownerId: "u1",
+          ownerName: "Você",
+          mine: true,
+          usedBy: ["Doug"],
+          provider: "zen",
+          keyHint: "Ab12",
+          usage: null,
+        },
+      ],
+      options: [
+        {
+          kind: "opencode" as const,
+          available: true,
+          models: [{ value: "opencode/deepseek-v4.1-flash-free", label: "DeepSeek V4.1 Flash Free", free: true }],
+          defaultModel: null,
+        },
+      ],
+    } as never;
+    expect(rightHandAiLabel(t, opencodeView, "u1", false, doug)).toBe("OpenCode 2 · DeepSeek V4.1 Flash Free");
+    expect(rightHandAiLabel(t, opencodeView, "u1", false, doug)).not.toContain("Claude");
+
+    const noBrainView = {
+      scope: "mine" as const,
+      brain: "model" as const,
+      account: null,
+      effectiveModel: null,
+      accounts: [],
+      options: [],
+      workspaceAi: { brain: "model" as const, ownerId: null, servesYou: false, key: null },
+    } as never;
+    expect(rightHandAiLabel(t, noBrainView, "u1", false, doug)).toBe("Ninguém te responde aqui ainda");
+    expect(rightHandAiLabel(t, undefined, "u1", false, doug)).toBeNull();
+
+    const [info, profile, changeAi, rhSettings] = await Promise.all([
+      read("src/features/agents/AgentInfoSheet.tsx"),
+      read("src/features/agents/AgentProfileScreen.tsx"),
+      read("src/features/ai/ChangeAiSheet.tsx"),
+      read("src/features/right-hand/SettingsScreen.tsx"),
+    ]);
+    // Both Info and Profile fetch Doug's personal brain and show rightHandAiLabel.
+    expect(info).toContain("useAgentBrain(orgId, id, details && (picksAi || rightHand))");
+    expect(info).toContain('rightHandAiLabel(t, brain, meId ?? "", platform, agent)');
+    expect(info).toContain("rightHand ? openRightHandSettings() : openChangeAi(id)");
+    expect(profile).toContain("useAgentBrain(orgId, id, details && (picksAi || rightHand))");
+    expect(profile).toContain('rightHandAiLabel(t, brainSetting, meId ?? "", platform, agent)');
+    // ChangeAiSheet auto-redirects Doug straight to his settings (no intermediate notice button).
+    expect(changeAi).toContain("openRightHandSettings()");
+    expect(changeAi).not.toContain("mobile.changeAi.rightHand");
+    // Leaving Doug's settings refreshes the agents list so cached views stay in sync.
+    expect(rhSettings).toContain("qc.invalidateQueries({ queryKey: keys.agents(orgId) })");
   });
 });

@@ -140,15 +140,6 @@ describe("mid-round queueing (ADR 0029 section 1)", () => {
 describe("messages in a row (ADR 0112)", () => {
   const postIn = (channelId: string, body: string, threadId?: string) =>
     postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, channelId, { body, threadId });
-  // A loaded CI machine can take more than 5 s to start a run on PGlite: wait up to 20 s, the test's own limit below.
-  const waitRunning = async () => {
-    const start = Date.now();
-    while (!(await runs()).some((r) => r.status === "running")) {
-      if (Date.now() - start > 20_000) throw new Error("the run never started");
-      await Bun.sleep(5);
-    }
-  };
-
   test.each([
     ["a DM", "dm"],
     ["a thread", "thread"],
@@ -167,11 +158,25 @@ describe("messages in a row (ADR 0112)", () => {
       const root = where === "thread" ? await post("o relatório de ontem") : null;
       const channelId = dm ?? f.general.id;
       await postIn(channelId, dm ? "oi" : "@dev oi", root?.id);
-      const drained = drainOutbox(f.db, f.handlers);
-      await waitRunning();
-      await postIn(channelId, "preciso de uma coisa", root?.id);
-      await postIn(channelId, "olha o relatório de ontem e me diz se bate com o quadro", root?.id);
-      await drained;
+      // Deliver the next lines on the actual running event. Polling can miss the whole run when
+      // context preparation has already taken the quiet window on a busy machine.
+      const publish = f.pubsub.publish.bind(f.pubsub);
+      let posted = false;
+      const events = spyOn(f.pubsub, "publish").mockImplementation(async (topic, event) => {
+        await publish(topic, event);
+        if (posted || event.type !== "agent.run" || event.status !== "running" || event.channelId !== channelId) return;
+        posted = true;
+        const [active] = await runs();
+        expect(active?.status).toBe("running");
+        await postIn(channelId, "preciso de uma coisa", root?.id);
+        await postIn(channelId, "olha o relatório de ontem e me diz se bate com o quadro", root?.id);
+      });
+      try {
+        await drainOutbox(f.db, f.handlers);
+      } finally {
+        events.mockRestore();
+      }
+      expect(posted).toBe(true);
       await drainOutbox(f.db, f.handlers);
       expect(await runs()).toHaveLength(1);
       expect(f.provider.calls).toHaveLength(1);

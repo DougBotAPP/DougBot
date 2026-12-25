@@ -187,7 +187,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "app",
         heading: "Dall’app DougBot",
         blocks: [
-          "Installa l’app sul computer, aprila e accedi al tuo spazio di lavoro. Ti chiede **Lasciare che gli agenti di <workspace> usino questo Mac?** (questo PC su Windows, questo computer su Linux). Scegli chi può usarlo e premi **Consenti**. Tutto qui.",
+          "Installa l’app sul computer, aprila e accedi al tuo spazio di lavoro. Ti chiede **Lasciare che gli agenti di Acme usino questo Mac?** (questo PC su Windows, questo computer su Linux). Scegli chi può usarlo e premi **Consenti**. Tutto qui.",
           "Hai già fatto l’accesso? Apri **Preferenze\u00a0›\u00a0Generali** e premi **Consenti** nella riga dello spazio di lavoro, nella prima scheda. Non c’è? Premi **Aggiungi uno spazio di lavoro…** in fondo a quella scheda e accedi.",
         ],
       },
@@ -390,6 +390,40 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Porta un vault di Obsidian",
         blocks: [
           "Trascina la cartella del vault, o un suo .zip, nel passo Contesto della configurazione o nell’importazione del wiki. [[Link]], [[nota|alias]] e [[nota#sezione]] continuano a funzionare. I tag vengono dal frontmatter e dal testo. Gli allegati vanno nel Drive, e immagini e file incorporati diventano schede nella pagina. I callout restano callout. Le query di Dataview arrivano come testo: chiedi a un agente di costruire la tabella. I canvas e le impostazioni di Obsidian (.obsidian) restano fuori.",
+        ],
+      },
+    ],
+  },
+  conversations: {
+    title: "Conversazioni con un agente",
+    summary: "Iniziare una nuova conversazione, tornare a una precedente e cosa ricorda un agente dall’una all’altra.",
+    sections: [
+      {
+        id: "go-back",
+        heading: "Tornare a una conversazione precedente",
+        blocks: [
+          "La cronologia non sparisce quando inizia una nuova conversazione. Apri la conversazione con l’agente e cerca quella precedente:",
+          {
+            list: [
+              "**Sul sito e nell’app per computer**: le conversazioni sono le schede in alto, accanto al nome dell’agente. La freccia in giù, dopo il **+**, elenca quelle che non sono tra le schede, in **Altre sessioni**. Fai clic su una per riprendere da dove eri rimasto.",
+              "**Sul telefono**: tocca **···** in alto nella conversazione e poi **Sessioni precedenti**.",
+            ],
+          },
+          "L’agente può anche mandarti il link della conversazione. Si apre lì, nell’app in cui ti trovi.",
+        ],
+      },
+      {
+        id: "new",
+        heading: "Iniziare una nuova conversazione",
+        blocks: [
+          "Il **+** accanto alle schede apre una conversazione vuota con lo stesso agente. Quella precedente resta salvata e può continuare a lavorare. L’agente inizia la nuova senza ciò che è stato detto nell’altra, ma conserva quello che ha imparato, vedi [Memoria](/help/memory).",
+        ],
+      },
+      {
+        id: "everywhere",
+        heading: "Sul computer e sul telefono",
+        blocks: [
+          "Le conversazioni sono le stesse sul sito, nell’app per computer e sul telefono. Solo l’estensione del browser ha una conversazione propria con ogni agente.",
         ],
       },
     ],
@@ -661,10 +695,35 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
               "`cancel_task`: ferma un lavoro in corso, come il pulsante Ferma. Solo con l’accesso **Leggere e mandare attività agli agenti**.",
               "`list_files`: i file del Drive che vedi, per parola, cartella o agente.",
               "`read_file`: il testo di un file del Drive: un documento, una tabella, un report.",
+              "`dev_agents`: gli agenti che programmano, su quale computer e con quali IA.",
+              "`dev_projects`: i progetti che un agente raggiunge: le cartelle consentite sul suo computer.",
+              "`dev_new`: chiede a un agente una modifica al codice in un repository GitHub o in una cartella consentita, e lui risponde con un piano. Solo con l’accesso **Leggere e mandare attività agli agenti**.",
+              "`dev_list`: le tue richieste di codice.",
+              "`dev_status`: a che punto è una richiesta di codice: piano, file modificati, branch e pull request.",
+              "`dev_diff`: le righe modificate da una richiesta di codice.",
+              "`dev_start`: avvia una richiesta di codice con il piano pronto, dopo il tuo sì. Solo con l’accesso **Leggere e mandare attività agli agenti**.",
+              "`dev_pull_request`: apre la pull request della richiesta su GitHub. Non fa mai il merge. Solo con l’accesso **Leggere e mandare attività agli agenti**.",
+              "`dev_apply`: porta il lavoro della richiesta nella cartella del progetto sul tuo computer. Se c’è un conflitto, la cartella resta com’era. Solo con l’accesso **Leggere e mandare attività agli agenti**.",
             ],
           },
           "Mentre l’agente lavora, la risposta dice cosa sta facendo ora: lo strumento in uso, quanti passi ha già fatto e quante approvazioni e domande aspettano qualcuno. L’app legge anche due risorse, `dougbot://agents` e `dougbot://channels`, e offre due richieste pronte: `ask_bot` (manda un’istruzione a un agente) e `daily_briefing` (un riepilogo della giornata degli agenti).",
           "L’app agisce a nome tuo e vede solo quello che vedi tu. Non approva mai le azioni degli agenti: quando un agente si ferma per chiedere un’approvazione, la risposta lo dice con un link, e una persona decide in DougBot. Non cambia nemmeno impostazioni, membri o permessi.",
+        ],
+      },
+      {
+        id: "terminal",
+        heading: "Dal terminale",
+        blocks: [
+          "Il comando `doug` chiede codice ai tuoi agenti dalla cartella di qualsiasi progetto, con gli stessi permessi di un’app collegata. Installalo una volta:",
+          {
+            list: [
+              "**Mac e Linux:** `curl -fsSL https://dougbot.app/install/doug.sh | sh`",
+              "**Windows (PowerShell):** `irm https://dougbot.app/install/doug.ps1 | iex`",
+              "**Con l’app DougBot:** **Preferenze\u00a0›\u00a0Generali**, nella riga del comando del terminale.",
+            ],
+          },
+          "Su un DougBot tuo, usa il suo indirizzo al posto di `https://dougbot.app`.",
+          'Poi entra nella cartella del progetto ed esegui `doug dev "sistema il login"`. `doug help` mostra gli altri comandi, e `doug skill` insegna a Claude Code e Codex a usarlo.',
         ],
       },
       {

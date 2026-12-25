@@ -234,7 +234,7 @@ export function InstallFrames({ build, release }: { build: InstallBuild; release
       <p className="ifr__lead ac-iconline">
         <Icon name="info" size={16} />
         <span>
-          <Trans i18nKey={why} components={{ b: <strong /> }} />
+          <Trans t={t} i18nKey={why} components={{ b: <strong /> }} />
         </span>
       </p>
       <div className="ifr__pic">

@@ -154,13 +154,15 @@ function TableScroll({
     if (!el) return;
     const standing = Array.from(el.querySelectorAll<HTMLElement>("thead th")).slice(0, stick);
     const measure = () => {
-      el.style.setProperty("--table-card-stick", `${standing[0]?.offsetWidth ?? 0}px`);
-      el.style.scrollPaddingLeft = `${standing.reduce((w, th) => w + th.offsetWidth, 0)}px`;
-      // The fade stops above our scrollbar, which it would otherwise cover at its end.
-      box.current?.style.setProperty("--table-card-bar", `${Math.max(0, el.offsetHeight - el.clientHeight)}px`);
+      // Finish the geometry reads before changing any style that can invalidate the next read.
+      const widths = standing.map((th) => th.offsetWidth);
+      const bar = Math.max(0, el.offsetHeight - el.clientHeight);
+      el.style.setProperty("--table-card-stick", `${widths[0] ?? 0}px`);
+      el.style.scrollPaddingLeft = `${widths.reduce((w, width) => w + width, 0)}px`;
+      box.current?.style.setProperty("--table-card-bar", `${bar}px`);
     };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
+    // ResizeObserver also delivers the initial sizes, before paint.
+    if (typeof ResizeObserver === "undefined") return measure();
     const resize = new ResizeObserver(measure);
     resize.observe(el);
     for (const th of standing) resize.observe(th);

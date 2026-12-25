@@ -149,11 +149,16 @@ try {
     gifs: null,
     whatsapp: null,
     meeting: null,
-    approvalPortal: enginePkg.createEmbeddedApprovalPortal({
+    approvalPortal: enginePkg.createWorkspacePortals({
       db,
-      blobs: platformBlobs,
-      publicUrl: config.PUBLIC_URL,
-      secret: config.DOUGBOT_SECRET,
+      own: (orgId) =>
+        enginePkg.createEmbeddedApprovalPortal({
+          db,
+          blobs: platformBlobs,
+          publicUrl: config.PUBLIC_URL,
+          secret: config.DOUGBOT_SECRET,
+          orgId,
+        }),
     }),
     approvalPortalEmbedded: true,
     zimMedia: null,

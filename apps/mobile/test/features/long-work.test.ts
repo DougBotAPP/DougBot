@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import type { AgentStatusLine, WorkView } from "@dougbot/client";
+import type { AgentStatusLine, Message, WorkView } from "@dougbot/client";
 import {
   autoUpdateText,
   blockedText,
+  conversationWorks,
   workAnchorBody,
   workChatLine,
   workContinuable,
@@ -458,5 +459,40 @@ describe("quiet in-chat work line (ADR doug-0101)", () => {
     expect(serverBody(en, "fallback", { bodyCode: "work_computer_resumed" })).toBe(
       "I'm back. Picking up where I left off.",
     );
+  });
+
+  test("conversationWorks drops stale live duplicates and works whose matching meta.workEnd already landed, while keeping reopened works", () => {
+    const msg = (over: Partial<Message>): Message => ({
+      id: "m",
+      channelId: "c1",
+      threadId: null,
+      author: { type: "agent", id: "ada" },
+      body: "ok",
+      mentionedAgentIds: [],
+      agentRunId: "r1",
+      meta: {},
+      createdAt: NOW.toISOString(),
+      ...over,
+    });
+    const staleOlder = msg({ id: "a1", longWork: work({ status: "live", state: "working" }) });
+    const freshDone = msg({ id: "a1", longWork: work({ status: "done", state: null, finishedAt: NOW.toISOString() }) });
+    expect(conversationWorks([staleOlder, freshDone], null).active).toEqual([]);
+
+    const delivery = msg({
+      id: "d1",
+      agentRunId: "r1",
+      body: "Vídeo entregue!",
+      meta: { workEnd: { id: "w1", status: "done" } },
+    });
+    expect(conversationWorks([staleOlder, delivery], null).active).toEqual([]);
+
+    // Reopened work (`runId: "r2"`): previous failed `workEnd` from `r1` must NOT hide the active work.
+    const reopenedAnchor = msg({ id: "a1", longWork: work({ runId: "r2", status: "live", state: "working" }) });
+    const oldFail = msg({
+      id: "f1",
+      agentRunId: "r1",
+      meta: { workEnd: { id: "w1", status: "failed" } },
+    });
+    expect(conversationWorks([reopenedAnchor, oldFail], null).active.map((w) => w.id)).toEqual(["w1"]);
   });
 });

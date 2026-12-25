@@ -1,9 +1,23 @@
 import type { GifProvider, PubSub } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, gt, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  or,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { cachesEnabled } from "./cache";
 import { cliSessionOn } from "./cli-session/on";
 import { getChannelCached } from "./context";
+import { currentSessionFilters } from "./conversation-sessions";
 import { isAgentOnlyDm } from "./dms";
 import { publishMessageCreated } from "./events";
 import type { Judge, JudgeQuestion } from "./judge";
@@ -25,7 +39,7 @@ import { getMessage, insertMessage, type Message, messageView } from "./messages
 import { missionOfThread } from "./missions";
 import { enqueue } from "./outbox";
 import { routineBriefOf } from "./routine-brief";
-import { inChannelRun } from "./run-scope";
+import { inChannelRun, mainTimelineSql } from "./run-scope";
 import { standingRefusal } from "./standing";
 import { isPersonalWorkspace } from "./workspace-mode";
 
@@ -403,12 +417,27 @@ export async function judgeAgentMedia(
 
 // ── Reads ─────────────────────────────────────────────────────────────────────
 
-/** The reply's conversation: its thread (the root included), or the channel's main timeline. */
-const inConversation = (m: Pick<Message, "channelId" | "threadId">) =>
-  and(
-    eq(messages.channelId, m.channelId),
-    m.threadId ? or(eq(messages.threadId, m.threadId), eq(messages.id, m.threadId)) : isNull(messages.threadId),
-  );
+interface MediaScope {
+  history: SQL;
+  busy: SQL;
+}
+
+/** A thread keeps its own root. The main conversation leaves out browser panels
+ * and closed sessions, including late messages and work held in them. */
+async function mediaScope(db: Executor, reply: Message): Promise<MediaScope> {
+  const thread = reply.threadId;
+  const session = thread ? null : await currentSessionFilters(db, reply.orgId, reply.channelId);
+  return {
+    history: and(
+      eq(messages.orgId, reply.orgId),
+      eq(messages.channelId, reply.channelId),
+      isNull(messages.deletedAt),
+      thread ? or(eq(messages.threadId, thread), eq(messages.id, thread)) : mainTimelineSql(),
+      session?.messages,
+    ) as SQL,
+    busy: thread ? eq(agentRuns.threadRootId, thread) : (and(inChannelRun(sql`${agentRuns}`), session?.runs) as SQL),
+  };
+}
 
 /**
  * The run behind the reply: over, with this reply as its last word, started by a person's own message, and with no
@@ -464,171 +493,101 @@ async function conversationSkip(
   db: Executor,
   reply: Message,
   at: Date,
-  options: { withConversation?: boolean } = {},
+  scope: MediaScope,
+  withConversation = false,
 ): Promise<{ skip: AgentMediaSkip | null; conversation?: AgentMediaInput["conversation"] }> {
-  const [last, mineRows, busyRows] = await Promise.all([
-    options.withConversation
-      ? db
-          .select({
-            id: messages.id,
-            body: messages.body,
-            meta: messages.meta,
-            authorType: messages.authorType,
-            media: sql<string | null>`${messages.meta}->'media'->>'kind'`,
-            name: sql<string | null>`coalesce(${users.name}, ${agents.name})`,
-          })
-          .from(messages)
-          .leftJoin(users, eq(users.id, messages.authorUserId))
-          .leftJoin(agents, eq(agents.id, messages.authorAgentId))
-          .where(
-            and(
-              eq(messages.orgId, reply.orgId),
-              inConversation(reply),
-              isNull(messages.deletedAt),
-              gt(messages.createdAt, new Date(at.getTime() - WEEK_MS)),
-            ),
-          )
-          .orderBy(desc(messages.createdAt), desc(messages.id))
-          .limit(MEDIA_QUIET_MESSAGES)
-      : db
-          .select({
-            id: messages.id,
-            authorType: messages.authorType,
-            media: sql<string | null>`${messages.meta}->'media'->>'kind'`,
-          })
-          .from(messages)
-          .where(
-            and(
-              eq(messages.orgId, reply.orgId),
-              inConversation(reply),
-              isNull(messages.deletedAt),
-              gt(messages.createdAt, new Date(at.getTime() - WEEK_MS)),
-            ),
-          )
-          .orderBy(desc(messages.createdAt), desc(messages.id))
-          .limit(MEDIA_QUIET_MESSAGES),
+  // The cooldown is channel-wide, even when two different threads want a reaction.
+  const recent = db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, reply.orgId),
+        eq(messages.channelId, reply.channelId),
+        eq(messages.authorAgentId, reply.authorAgentId as string),
+        isNull(messages.deletedAt),
+        gt(messages.createdAt, new Date(at.getTime() - MEDIA_AGENT_GAP_MS)),
+        sql`${messages.meta}->'media' is not null`,
+      ),
+    );
+  const working = db
+    .select({ id: agentRuns.id })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.orgId, reply.orgId),
+        eq(agentRuns.channelId, reply.channelId),
+        inArray(agentRuns.status, ["queued", "running"]),
+        eq(agentRuns.background, false),
+        scope.busy,
+      ),
+    );
+  const read = (withoutNotices: boolean) =>
     db
-      .select({ id: messages.id })
+      .select({
+        id: messages.id,
+        authorType: messages.authorType,
+        media: sql<string | null>`${messages.meta}->'media'->>'kind'`,
+        recent: sql<boolean>`exists (${recent})`,
+        busy: sql<boolean>`exists (${working})`,
+        ...(withConversation
+          ? {
+              body: messages.body,
+              meta: messages.meta,
+              name: sql<string | null>`coalesce(${users.name}, ${agents.name})`,
+            }
+          : {}),
+      })
       .from(messages)
+      .leftJoin(users, eq(users.id, messages.authorUserId))
+      .leftJoin(agents, eq(agents.id, messages.authorAgentId))
       .where(
         and(
-          eq(messages.orgId, reply.orgId),
-          eq(messages.channelId, reply.channelId),
-          eq(messages.authorAgentId, reply.authorAgentId as string),
-          isNull(messages.deletedAt),
-          gt(messages.createdAt, new Date(at.getTime() - MEDIA_AGENT_GAP_MS)),
-          sql`${messages.meta}->'media' is not null`,
+          scope.history,
+          gt(messages.createdAt, new Date(at.getTime() - WEEK_MS)),
+          withoutNotices ? sql`${messages.meta}->'notice' is null` : undefined,
         ),
       )
-      .limit(1),
-    db
-      .select({ id: agentRuns.id })
-      .from(agentRuns)
-      .where(
-        and(
-          eq(agentRuns.orgId, reply.orgId),
-          eq(agentRuns.channelId, reply.channelId),
-          inArray(agentRuns.status, ["queued", "running"]),
-          eq(agentRuns.background, false),
-          reply.threadId ? eq(agentRuns.threadRootId, reply.threadId) : inChannelRun(sql`${agentRuns}`),
-        ),
-      )
-      .limit(1),
-  ]);
-  // Still the conversation's last word, in the database's own order (its clock is finer than a `Date`).
-  if (last[0]?.id !== reply.id) return { skip: "newer" };
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(withoutNotices ? MEDIA_STATE_MESSAGES + 1 : MEDIA_QUIET_MESSAGES);
+  const last = await read(false);
+  // Keep the database's own ordering (its clock is finer than a Date).
+  const head = last[0];
+  if (head?.id !== reply.id) return { skip: "newer" };
   if (last.some((m) => m.authorType === "agent" && m.media != null)) return { skip: "recent_media" };
-  if (mineRows[0]) return { skip: "agent_gap" };
-  if (busyRows[0]) return { skip: "busy" };
-  if (!options.withConversation) return { skip: null };
-  type FullRow = {
-    id: string;
-    body: string;
-    meta: Record<string, unknown>;
-    authorType: string;
-    media: string | null;
-    name: string | null;
-  };
-  const full = last as FullRow[];
-  const beforeNonNotice = full.slice(1).filter((r) => r.meta.notice == null);
-  if (full.length === MEDIA_QUIET_MESSAGES && beforeNonNotice.length < MEDIA_STATE_MESSAGES) {
-    return { skip: null };
+  if (head.recent) return { skip: "agent_gap" };
+  if (head.busy) return { skip: "busy" };
+  if (!withConversation) return { skip: null };
+  let before = last.slice(1).filter((r) => r.meta?.notice == null);
+  if (last.length === MEDIA_QUIET_MESSAGES && before.length < MEDIA_STATE_MESSAGES) {
+    const visible = await read(true);
+    if (visible[0]?.id !== reply.id) return { skip: "newer" };
+    before = visible.slice(1);
   }
-  const conversation = beforeNonNotice
+  const conversation = before
     .slice(0, MEDIA_STATE_MESSAGES)
     .reverse()
     .map((r) => {
-      const media = mediaOf(r.meta);
+      const media = mediaOf(r.meta ?? {});
       return {
         from: r.name ?? (r.authorType === "person" ? "a person" : "an agent"),
         kind: r.authorType === "agent" ? ("agent" as const) : ("person" as const),
-        text: r.body,
+        text: r.body ?? "",
         ...(media ? { media: media.kind } : {}),
       };
     });
   return { skip: null, conversation };
 }
 
-/** Whether a GIF may go after this reply: the server's search now, the workspace's GIFs on, and people's GIFs here. */
-const gifAllowed = (deps: AgentMediaDeps, settings: MediaSettings, reply: Message, at: Date) =>
-  deps.gifs?.available() && settings.gifs ? peopleSendGifs(deps.db, reply, at) : Promise.resolve(false);
-
 /** Whether people send GIFs in this conversation: a person's GIF among its last messages, lately. */
-async function peopleSendGifs(db: Executor, reply: Message, at: Date): Promise<boolean> {
+async function peopleSendGifs(db: Executor, scope: MediaScope, at: Date): Promise<boolean> {
   const rows = await db
     .select({ authorType: messages.authorType, media: sql<string | null>`${messages.meta}->'media'->>'kind'` })
     .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, reply.orgId),
-        inConversation(reply),
-        isNull(messages.deletedAt),
-        gt(messages.createdAt, new Date(at.getTime() - MEDIA_PEOPLE_GIFS.ms)),
-      ),
-    )
-    .orderBy(desc(messages.createdAt))
+    .where(and(scope.history, gt(messages.createdAt, new Date(at.getTime() - MEDIA_PEOPLE_GIFS.ms))))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(MEDIA_PEOPLE_GIFS.messages);
   return rows.some((r) => r.authorType === "person" && r.media === "gif");
-}
-
-/**
- * The messages before the reply that Jev reads, oldest first, with who wrote them (notices are for agents). The
- * reply was just checked to be the conversation's last word: the rows after it in the database's order.
- */
-async function conversationBefore(db: Executor, reply: Message, at: Date): Promise<AgentMediaInput["conversation"]> {
-  const rows = await db
-    .select({
-      id: messages.id,
-      body: messages.body,
-      meta: messages.meta,
-      authorType: messages.authorType,
-      name: sql<string | null>`coalesce(${users.name}, ${agents.name})`,
-    })
-    .from(messages)
-    .leftJoin(users, eq(users.id, messages.authorUserId))
-    .leftJoin(agents, eq(agents.id, messages.authorAgentId))
-    .where(
-      and(
-        eq(messages.orgId, reply.orgId),
-        inConversation(reply),
-        isNull(messages.deletedAt),
-        gt(messages.createdAt, new Date(at.getTime() - WEEK_MS)),
-        sql`${messages.meta}->'notice' is null`,
-      ),
-    )
-    .orderBy(desc(messages.createdAt), desc(messages.id))
-    .limit(MEDIA_STATE_MESSAGES + 1);
-  const own = rows.findIndex((r) => r.id === reply.id);
-  const before = (own >= 0 ? rows.slice(own + 1) : rows).slice(0, MEDIA_STATE_MESSAGES);
-  return before.reverse().map((r) => {
-    const media = mediaOf(r.meta);
-    return {
-      from: r.name ?? (r.authorType === "person" ? "a person" : "an agent"),
-      kind: r.authorType === "agent" ? ("agent" as const) : ("person" as const),
-      text: r.body,
-      ...(media ? { media: media.kind } : {}),
-    };
-  });
 }
 
 // ── The GIF ───────────────────────────────────────────────────────────────────
@@ -704,20 +663,16 @@ export async function maybeSendAgentMedia(
   if (!reply) return skip("not_reply");
   const free = replySkip(reply);
   if (free) return skip(free);
-  if (now().getTime() - reply.createdAt.getTime() > MEDIA_LATE_MS) return skip("late");
+  const expired = () => now().getTime() - reply.createdAt.getTime() > MEDIA_LATE_MS;
+  if (expired()) return skip("late");
   const agentId = reply.authorAgentId as string;
   const runId = reply.agentRunId as string;
 
   const settings = await mediaSettings(db, reply.orgId);
   const level = settings.agentMedia;
   if (level === "never") return skip("off");
-  // Read once, and only when needed.
-  let gifCheck: Promise<boolean> | null = null;
-  const gifPossible = () => {
-    gifCheck ??= gifAllowed(deps, settings, reply, now());
-    return gifCheck;
-  };
-  if (!settings.agentStickers && !(await gifPossible())) return skip("nothing_to_send");
+  const canSearch = settings.gifs && deps.gifs?.available();
+  if (!settings.agentStickers && !canSearch) return skip("nothing_to_send");
 
   const agent = cachesEnabled()
     ? await getAgentCached(db, reply.orgId, agentId)
@@ -741,11 +696,13 @@ export async function maybeSendAgentMedia(
   const place = channelSkip(channel);
   if (place || !channel) return skip(place ?? "channel");
 
+  const scope = await mediaScope(db, reply);
   const at = now();
-  const conv = await conversationSkip(db, reply, at, { withConversation: Boolean(deps.judge) });
+  const conv = await conversationSkip(db, reply, at, scope, Boolean(deps.judge));
   if (conv.skip) return skip(conv.skip);
 
-  const gif = await gifPossible();
+  const gif = !!canSearch && (await peopleSendGifs(db, scope, at));
+  if (!settings.agentStickers && !gif) return skip("nothing_to_send");
   if (await standingRefusal(db, reply.orgId, agentId)) return skip("standing");
   if (!deps.judge) return skip("no_judge");
 
@@ -753,7 +710,7 @@ export async function maybeSendAgentMedia(
   const asked: AgentMediaInput = {
     agent: { name: agent.name, role: agent.role },
     where: channel.kind === "dm" ? "dm" : "channel",
-    conversation: conv.conversation ?? (await conversationBefore(db, reply, at)),
+    conversation: conv.conversation ?? [],
     reply: reply.body,
     personal,
   };
@@ -773,13 +730,16 @@ export async function maybeSendAgentMedia(
   const media = await chooseMedia(deps, reply, settings, judged, gif);
   if (!media) return skip("no_choice");
 
-  const lockKey = `agent-media:${reply.channelId}:${reply.threadId ?? ""}`;
+  const lockKey = `agent-media:${reply.channelId}`;
   const posted = await db.transaction(async (tx) => {
-    // One reaction per conversation at a time: two replies judged together can't both add one.
+    // Serialize the channel-wide cooldown. A new session and a main-timeline
+    // reaction also share the session lock until the last check and insert finish.
+    if (!reply.threadId) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`session:${reply.channelId}`}))`);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${lockKey}))`);
     // Someone may have written while Jev answered: the moment is theirs then.
-    const meanwhile = (await conversationSkip(tx, reply, now())).skip;
+    const meanwhile = (await conversationSkip(tx, reply, now(), scope)).skip;
     if (meanwhile) return meanwhile;
+    if (expired()) return "late";
     return insertMessage(tx, {
       orgId: reply.orgId,
       channelId: reply.channelId,

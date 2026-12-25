@@ -24,7 +24,7 @@ import { notify, resolveNotifications } from "./notifications";
 import { can, getMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { personBehindCall } from "./requester";
-import { deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
+import { askedOfRun, deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
 import { bodyCode } from "./run-tools";
 import { CONNECT_APP_CARD, catalogConnector, hopOf } from "./setup-tools";
 import { REQUEST_CONNECTION_TOOL } from "./tools/connector-first";
@@ -138,30 +138,20 @@ export function createConnectionRequestToolSource(deps: { pubsub?: PubSub; catal
   const tool: ToolDefinition = {
     name: REQUEST_CONNECTION_TOOL,
     description:
-      "When the task needs an app or service this workspace hasn't connected (Google Ads, HubSpot, Notion, Google Drive…), call this instead of saying you have no access or stopping. It posts a one-tap Connect card in this conversation (it opens the app's own connect dialog; whoever can't connect apps sees who can, and they are asked) and your run pauses. Once it's connected you go on by yourself, here, with what you said in `next`: the person never asks again. A day with nobody connecting it ends the wait. Not for a key a command needs (request_secret), nor for an app that is connected but not given to you (request_permission).",
+      "Post a Connect card for an unconnected app/service and pause until connected, then resume with `next`. Not for keys (request_secret) or existing connections (request_permission).",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
-        service: {
-          type: "string",
-          minLength: 1,
-          maxLength: 80,
-          description: "The app or service by name or id (Google Ads, HubSpot, notion).",
-        },
+        service: { type: "string", minLength: 1, maxLength: 80, description: "App/service name or id." },
         why: {
           type: "string",
           minLength: 1,
           maxLength: 300,
           description:
-            "One short line on the card for the person, in their language: what you need it for ('Para puxar os gastos da campanha de março.').",
+            "The card's words, in the language of the person's latest message, 1-2 sentences: what you can't see or do because it isn't connected, and what you bring once it is.",
         },
-        next: {
-          type: "string",
-          minLength: 1,
-          maxLength: 500,
-          description: "What you'll do once it's connected, in your words: you read it again when you go on.",
-        },
+        next: { type: "string", minLength: 1, maxLength: 500, description: "What you will do once connected." },
       },
       required: ["service", "why", "next"],
       additionalProperties: false,
@@ -424,20 +414,6 @@ async function claim(db: Executor, id: string, state: ConnectionRequestState, co
   return row ?? null;
 }
 
-/** What the agent goes on with: the request it was working on, read from its run's trigger. */
-async function askedFor(db: Executor, row: ConnectionRequestRow) {
-  const [run] = await db
-    .select({ triggerMessageId: agentRuns.triggerMessageId })
-    .from(agentRuns)
-    .where(and(eq(agentRuns.orgId, row.orgId), eq(agentRuns.id, row.runId)));
-  if (!run?.triggerMessageId) return "";
-  const [m] = await db
-    .select({ body: messages.body })
-    .from(messages)
-    .where(and(eq(messages.orgId, row.orgId), eq(messages.id, run.triggerMessageId)));
-  return m?.body ? cutText(m.body, 600) : "";
-}
-
 /** How to reach the tools of an app just connected: a CLI session has `tool_search`, every other run `find_tools`. */
 const searchToolsFor = (label: string) =>
   `when they aren't listed, find them with tool_search "${label}", or find_tools when that is the one you have`;
@@ -449,7 +425,7 @@ const searchToolsFor = (label: string) =>
  */
 async function goOn(deps: ConnectionRequestDeps, row: ConnectionRequestRow): Promise<boolean> {
   const label = row.label;
-  const task = await askedFor(deps.db, row);
+  const task = await askedOfRun(deps.db, row.orgId, row.runId);
   const from = `Your request to connect ${label}`;
   const later = `${label} is connected now and its tools are yours (${searchToolsFor(label)}). You were waiting on it to: ${row.nextStep}${task ? `\nWhat you were asked: «${task}»` : ""}\nCarry on with it now, without asking the person again.`;
   const resumed = await resumeRunWithResult(deps.db, {

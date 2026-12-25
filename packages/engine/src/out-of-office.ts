@@ -6,6 +6,7 @@ import { brainOf } from "./brain-settings";
 import { effectiveFallbackMode } from "./brains/fallback-chain";
 import { planLimitOf } from "./brains/select";
 import { isComputerBrain } from "./brains/types";
+import { accountServes } from "./plan-access";
 import { isRightHand } from "./right-hand";
 import { monthStartUtc, orgDefaultAgentBudget } from "./usage";
 import { nextMonthStart } from "./usage-pause";
@@ -86,7 +87,7 @@ export async function outOfOffice(
     let room = false;
     for (const r of next) {
       if (r.machineId !== own.machineId || r.kind !== own.kind || r.id === own.id) continue;
-      if (r.createdBy !== a.ownerUserId && r.serves !== "everyone") continue;
+      if (!accountServes(r, a.ownerUserId)) continue;
       const limit = planLimitOf(own.machineId, brainOf(a.brain), r.id, r.usage as PlanUsage | null, ms, a.brainModel);
       if (!limit) {
         room = true;

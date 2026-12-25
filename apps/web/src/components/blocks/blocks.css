@@ -274,7 +274,7 @@
   height: 18px;
   border-radius: 6px;
   box-shadow: inset 0 0 0 1.6px var(--faint);
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
 }
 .poll__option[aria-pressed="true"] .poll__box {
   background: var(--ink);
@@ -366,7 +366,7 @@
 .choices__picked .choices__letter {
   background: var(--ink);
   box-shadow: none;
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
 }
 .choices__label {
   font-size: 14px;
@@ -437,16 +437,9 @@
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
-/* "Outra resposta" open: the field under the rows, then Enviar and Cancelar. */
+/* "Outra resposta" open: the answer's field (AnswerField.tsx) under the rows. */
 .choices__write {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
   padding: 0 var(--space-4) var(--space-4);
-}
-.choices__write-acts {
-  display: flex;
-  gap: var(--space-2);
 }
 .choices__closed {
   display: flex;

@@ -1,5 +1,6 @@
 import type { BlobStore, EmailSender, InlinePart } from "@dougbot/adapters";
 import { and, count, type Database, type Executor, eq, gt, inArray, isNull, lt, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { randomToken, sha256 } from "./crypto";
 import { rethrowEmailError } from "./email";
 import { NotFoundError, TooManyError, ValidationError } from "./errors";
@@ -82,14 +83,7 @@ export interface FeedbackFileRef {
 }
 
 /** The thing a feedback is about, picked with a right click: what it is, and what it says. */
-export interface FeedbackAbout {
-  /** `message`, `card`, `button`…: the app's own word for it. */
-  kind: string;
-  /** Its name on screen (an author, a title). */
-  label?: string;
-  /** What it says, as the person saw it and agreed to send. */
-  text?: string;
-}
+export type FeedbackAbout = AppApi.FeedbackAbout;
 
 export interface Feedback {
   /** Whoever runs the server (`FEEDBACK_EMAIL`), or the DougBot team's inbox (a URL, `isFeedbackRelay`). */

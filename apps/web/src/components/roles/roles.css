@@ -145,6 +145,8 @@ html:not([data-pointer]) .roles-row__open:focus-visible {
   color: var(--muted);
 }
 .roles-row__end > .ac-icon {
+  /* The row's own ⋯ stands in its place where there is one (`--role-chevron`, below). */
+  display: var(--role-chevron, block);
   color: var(--faint);
 }
 .roles-row__people {
@@ -217,8 +219,8 @@ html:not([data-pointer]) .roles-row__open:focus-visible {
   .roles-row:has(> .roles-row__more) > .roles-row__open {
     padding-inline-end: var(--space-2);
   }
-  .roles-row:has(> .roles-row__more) .roles-row__end > .ac-icon {
-    display: none;
+  .roles-row:has(> .roles-row__more) {
+    --role-chevron: none;
   }
 }
 @container (max-width: 360px) {
@@ -244,8 +246,8 @@ html:not([data-pointer]) .roles-row__open:focus-visible {
   .roles-row:has(> .roles-row__more) > .roles-row__open {
     padding-inline-end: var(--space-2);
   }
-  .roles-row:has(> .roles-row__more) .roles-row__end > .ac-icon {
-    display: none;
+  .roles-row:has(> .roles-row__more) {
+    --role-chevron: none;
   }
 }
 
@@ -798,14 +800,6 @@ html:not([data-pointer]) .roles-iconpick:focus-visible {
   opacity: 0.5;
 }
 
-/* A person's cargos as chips (Membros, the profile card). */
-.roles-chips {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-}
 .roles-chip.ac-chip {
   height: 24px;
   gap: 6px;

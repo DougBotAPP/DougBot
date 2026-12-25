@@ -1,6 +1,7 @@
 import type {
   Agent,
   AgentAccess,
+  AgentBrain,
   AgentForYouItem,
   AgentSkill,
   AgentUsage,
@@ -9,8 +10,11 @@ import type {
   Routine,
 } from "@dougbot/client";
 import { asksAt, levelOf, resourcesOf } from "@dougbot/client/lib/access-levels";
+import { modelRows } from "@dougbot/client/lib/brain-picker";
 import { formatMonth, formatPercent, formatUsd } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
+import { brainPlan } from "@dougbot/client/lib/plans";
+import { mineStatus } from "@dougbot/client/lib/right-hand";
 import type { ExactAi } from "@dougbot/client/lib/simple-mode";
 import type { WorkItem } from "@dougbot/client/lib/working";
 import type { TFunction } from "i18next";
@@ -100,6 +104,30 @@ export function aiValue(t: TFunction, ai: ExactAi): string {
 }
 
 /**
+ * What the right hand's "Modelo" row shows in Informações and Perfil: the viewer's own AI (`mineStatus`, ADR 0137 §11)
+ * with its chosen model (e.g. "OpenCode 2 · DeepSeek V4.1 Flash Free"), or the workspace's AI when they use that,
+ * never a phantom "Claude" from the base agent row. Returns null while the personal brain view is still loading.
+ */
+export function rightHandAiLabel(
+  t: TFunction,
+  view: AgentBrain | undefined,
+  meId: string,
+  platform: boolean,
+  agent: Pick<Agent, "brain">,
+): string | null {
+  const status = mineStatus(view, meId, platform, agent.brain?.maker);
+  if (!status || !view) return null;
+  if (status.kind === "own") {
+    const label = status.label ?? t(`aiAccounts.connect.${status.brain}`);
+    const model = modelRows(t, view, brainPlan(view)).find((r) => r.checked)?.label ?? view.effectiveModel ?? undefined;
+    return [label, model].filter(Boolean).join(" · ");
+  }
+  if (status.kind === "key") return status.label ?? t("rightHand.settings.mineKeyName");
+  if (status.kind === "plan") return t(`aiAccounts.connect.${status.brain}`);
+  return t("rightHand.settings.mineNobody");
+}
+
+/**
  * Its role in one plain sentence, from what someone wrote it should do: the first sentence that isn't the
  * prompt's self-introduction ("Você é o Theo, desenvolvedor…" keeps what follows the comma), short, without
  * markdown, starting in upper case. Null when nothing plain is left (the profile then shows only the role).
@@ -135,13 +163,6 @@ export function canEditMemories(
   if (can(viewer.org, "review_memory")) return true;
   return Boolean(agent?.ownerUserId && agent.ownerUserId === viewer.id);
 }
-
-/** Where a memory came from, said from the viewer's side. */
-export type MemoryOrigin =
-  | { kind: "saidDm"; at: string }
-  | { kind: "saidChannel"; channel: string | null; at: string }
-  | { kind: "wrote"; at: string }
-  | { kind: "learned"; at: string };
 
 export function memoryOrigin(m: Pick<Memory, "from" | "origin" | "editedByUserId" | "updatedAt">, meId: string | null) {
   if (m.from)

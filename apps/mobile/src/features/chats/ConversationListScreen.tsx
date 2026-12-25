@@ -21,7 +21,7 @@ import { useHidesQuietGeneral } from "./useLabSource";
 import { useWaitingItems } from "./useWaitingItems";
 
 /** A row's height (`ListRow`'s 76): the list's guess before it measures, so a long list opens at once. */
-const ROW_HEIGHT = 76;
+const ROW_HEIGHT = 62;
 
 /**
  * Every conversation of one kind, pushed from a section's "Ver todos" on Conversas (agents, channels,
@@ -97,7 +97,7 @@ export function ConversationListScreen({ kind, categoryId }: { kind: ListKind; c
           ListEmptyComponent={
             list.loading ? (
               // The quiet rows of the list, the same height as the ones that replace them.
-              <SkeletonList rows={6} />
+              <SkeletonList convo rows={6} />
             ) : list.failed ? (
               <LoadFailed onRetry={() => void list.refetch()} />
             ) : (

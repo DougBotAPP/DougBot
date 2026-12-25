@@ -1,6 +1,5 @@
 /**
- * Floating screen pointer & quick-ask overlay: point DougBot at anything on your screen or press Option+Space /
- * Alt+Space to ask without switching apps.
+ * Point DougBot at anything on your screen or use the quick-ask shortcut without switching apps.
  *
  * - Full-screen transparent, frameless, always-on-top, non-activating panel window (`pointer`) placed over the display
  *   under the cursor.
@@ -11,13 +10,38 @@
  */
 import { execFile } from "node:child_process";
 import { join } from "node:path";
-import type { BrowserWindow } from "electron";
+import { SCREEN_LIMITS } from "@dougbot/ui/screen-ref";
+import type { BrowserWindow, Display } from "electron";
+import {
+  defaultHold,
+  type HoldControl,
+  type PointerShortcutKind,
+  type PointerShortcutUpdate,
+  parseHold,
+} from "../shared/pointer-shortcut";
+import type {
+  PointerAgent,
+  PointerAskInput,
+  PointerAskResult,
+  PointerCreateTaskInput,
+  PointerCreateTaskResult,
+  PointerHandoffInput,
+  PointerMessage,
+  PointerOpenMode,
+  PointerOpenPayload,
+  PointerPollResult,
+  PointerTargets,
+  PointerTranscribeInput,
+  PointerWorkspace,
+  ScreenHitRect,
+  ScreenHitTarget,
+} from "../shared/pointer-types";
 import { api } from "./api";
 import { goodId } from "./ids";
 import { register } from "./ipc";
 import { type IslandMessage, MESSAGE_EVENT as NOTCH_MESSAGE_EVENT } from "./island";
 import { exists as notchExists } from "./notch";
-import { appRoot, inspectorBuild, isMac } from "./paths";
+import { appRoot, inspectorBuild, isLinux, isMac } from "./paths";
 import { PointerShortcuts } from "./pointer-shortcuts";
 import { appPage, isAppPage } from "./protocol";
 import {
@@ -26,8 +50,6 @@ import {
   hitTestScreen,
   isHoldTriggerPressed,
   prepareScreenHitWorker,
-  type ScreenHitRect,
-  type ScreenHitTarget,
   screenRefFromHit,
 } from "./screen-hit";
 import * as servers from "./servers";
@@ -39,51 +61,7 @@ export const OPEN_EVENT = "pointer://open";
 export { SHORTCUT_POINT, SHORTCUT_QUICK } from "../shared/pointer-shortcut";
 export const ASK_MAX = 4000;
 
-export type PointerOpenMode = "pointing" | "quick";
-
-export interface PointerOpenPayload {
-  mode: PointerOpenMode;
-  display: ScreenHitRect;
-  cursor: { x: number; y: number };
-}
-
-export interface PointerAgent {
-  id: string;
-  name: string;
-  handle: string;
-  isRightHand: boolean;
-  look?: { color?: string; eyes?: string; accessory?: string };
-}
-
-export interface PointerWorkspace {
-  server: string;
-  orgId: string;
-  orgName: string;
-  agents: PointerAgent[];
-}
-
-export interface PointerTargets {
-  workspaces: PointerWorkspace[];
-  defaultServer: string | null;
-  defaultOrgId: string | null;
-  defaultAgentId: string | null;
-}
-
-export interface PointerMessage {
-  id: string;
-  authorType: "person" | "agent" | "system";
-  authorId: string;
-  authorName: string;
-  body: string;
-  createdAt: string;
-  screen?: { app: string; label?: string; text?: string } | null;
-}
-
-export interface PointerPollResult {
-  messages: PointerMessage[];
-  statusText: string | null;
-  working: boolean;
-}
+export type * from "../shared/pointer-types";
 
 type Json = Record<string, unknown>;
 
@@ -95,8 +73,7 @@ const str = (value: unknown): string => (typeof value === "string" ? value.trim(
 let win: BrowserWindow | null = null;
 let shortcuts = new PointerShortcuts(activateShortcut);
 let waitForRelease = false;
-let currentDisplay: ScreenHitRect = { x: 0, y: 0, width: 1440, height: 900 };
-let currentScaleFactor = 1;
+let currentDisplay: Display | null = null;
 let hitInFlight = false;
 let lastHitAt = 0;
 let lastHitResult: ScreenHitTarget | null = null;
@@ -106,13 +83,23 @@ let holdPollInFlight = false;
 let holdDownSince: number | null = null;
 let openedByHold = false;
 let selectionLocked = false;
+let setupPending = false;
 
 /** Minimum hold duration (ms) before Right Option / Right Alt activates Point Mode, avoiding accidental AltGr taps. */
-export const HOLD_ACTIVATE_MS = 140;
+export const HOLD_ACTIVATE_MS = defaultHold.delay;
 
 export const window = (): BrowserWindow | null => (win && !win.isDestroyed() ? win : null);
 export const isVisible = (): boolean => window()?.isVisible() === true;
 export const shortcutsEnabled = (): boolean => shortcuts.settings.on;
+export const needsSetup = (): boolean => !shortcuts.settings.configured;
+export const requestSetup = (): void => {
+  setupPending = true;
+};
+export const takeSetupPending = (): boolean => {
+  const pending = setupPending;
+  setupPending = false;
+  return pending;
+};
 
 /** Parses `GET …/agents` into a sorted list with the right-hand agent (Doug) first. */
 export function parseAgents(body: unknown): PointerAgent[] {
@@ -287,7 +274,10 @@ async function ensureWindow(bounds: ScreenHitRect): Promise<BrowserWindow> {
   });
   made.on("closed", () => {
     unregisterPage(LABEL, contents);
-    if (win === made) win = null;
+    if (win === made) {
+      win = null;
+      endSelection();
+    }
   });
   if (isMac()) {
     try {
@@ -319,22 +309,23 @@ export async function open(mode: PointerOpenMode, fromHold = false): Promise<voi
   const { screen } = api();
   const cursor = screen.getCursorScreenPoint();
   const display = screen.getDisplayNearestPoint(cursor);
-  currentDisplay = { ...display.bounds };
-  currentScaleFactor = display.scaleFactor || 1;
+  currentDisplay = display;
+  const { bounds } = display;
   lastHitAt = 0;
   lastHitResult = null;
   openedByHold = fromHold;
   selectionLocked = mode === "quick";
-  const target = await ensureWindow(currentDisplay);
-  target.setBounds(currentDisplay, false);
+  const target = await ensureWindow(bounds);
+  if (display !== currentDisplay) return;
+  target.setBounds(bounds, false);
   target.setIgnoreMouseEvents(false);
   target.setFocusable(true);
   target.show();
   target.focus();
   const payload: PointerOpenPayload = {
     mode,
-    display: currentDisplay,
-    cursor: { x: cursor.x - currentDisplay.x, y: cursor.y - currentDisplay.y },
+    display: bounds,
+    cursor: { x: cursor.x - bounds.x, y: cursor.y - bounds.y },
   };
   emitTo(LABEL, OPEN_EVENT, payload);
 }
@@ -348,8 +339,15 @@ export async function toggle(mode: PointerOpenMode): Promise<void> {
   await open(mode);
 }
 
+function endSelection() {
+  currentDisplay = null;
+  lastHitResult = null;
+  if (isLinux()) disposeScreenHitWorkers();
+}
+
 /** Hides the overlay cleanly without activating DougBot's main window. */
 export function hide(): void {
+  endSelection();
   openedByHold = false;
   selectionLocked = false;
   const found = window();
@@ -367,13 +365,17 @@ export function stepHoldState(
   pressed: boolean,
   now: number,
   state: { downSince: number | null; visible: boolean; openedByHold: boolean; locked: boolean },
+  control: HoldControl = defaultHold,
 ): "open" | "hide" | null {
   if (pressed) {
     if (state.downSince === null) return null;
-    if (!state.visible && now - state.downSince >= HOLD_ACTIVATE_MS) return "open";
+    if (now - state.downSince < control.delay) return null;
+    if (control.toggle && state.locked) return null;
+    if (!state.visible) return "open";
+    if (control.toggle) return "hide";
     return null;
   }
-  if (state.visible && state.openedByHold && !state.locked) return "hide";
+  if (!control.toggle && state.visible && state.openedByHold && !state.locked) return "hide";
   return null;
 }
 
@@ -383,7 +385,8 @@ function startHoldWatcher(): void {
   holdTimer = setInterval(() => {
     if (holdPollInFlight) return;
     holdPollInFlight = true;
-    void isHoldTriggerPressed()
+    const control = process.platform === "win32" ? (shortcuts.settings.holdControl ?? defaultHold) : defaultHold;
+    void isHoldTriggerPressed(control.key)
       .then(async (pressed) => {
         if (holdTimer === null) return;
         if (!pressed) waitForRelease = false;
@@ -398,13 +401,19 @@ function startHoldWatcher(): void {
         } else {
           holdDownSince = null;
         }
-        const action = stepHoldState(pressed, now, {
-          downSince: holdDownSince,
-          visible: isVisible(),
-          openedByHold,
-          locked: selectionLocked,
-        });
-        if (action === "open") await open("pointing", true);
+        const action = stepHoldState(
+          pressed,
+          now,
+          {
+            downSince: holdDownSince,
+            visible: isVisible(),
+            openedByHold,
+            locked: selectionLocked,
+          },
+          control,
+        );
+        if (control.toggle && action) waitForRelease = true;
+        if (action === "open") await open("pointing", !control.toggle);
         else if (action === "hide") hide();
       })
       .catch(() => {})
@@ -432,13 +441,17 @@ function stopHoldWatcher(): void {
  */
 export async function hitAt(clientX: number, clientY: number): Promise<ScreenHitTarget | null> {
   const now = Date.now();
+  const display = currentDisplay;
+  if (!display) return null;
+  const { bounds } = display;
   if (hitInFlight || now - lastHitAt < 65) return lastHitResult;
   hitInFlight = true;
   lastHitAt = now;
-  const screenX = Math.round(currentDisplay.x + clientX);
-  const screenY = Math.round(currentDisplay.y + clientY);
+  const screenX = Math.round(bounds.x + clientX);
+  const screenY = Math.round(bounds.y + clientY);
   try {
-    const hit = await hitTestScreen(screenX, screenY, process.pid, currentScaleFactor);
+    const hit = await hitTestScreen(screenX, screenY, process.pid, display.scaleFactor || 1);
+    if (display !== currentDisplay) return null;
     if (!hit) {
       lastHitResult = null;
       return null;
@@ -447,8 +460,8 @@ export async function hitAt(clientX: number, clientY: number): Promise<ScreenHit
     lastHitResult = {
       ...hit,
       rect: {
-        x: hit.rect.x - currentDisplay.x,
-        y: hit.rect.y - currentDisplay.y,
+        x: hit.rect.x - bounds.x,
+        y: hit.rect.y - bounds.y,
         width: hit.rect.width,
         height: hit.rect.height,
       },
@@ -501,64 +514,6 @@ export async function targets(): Promise<PointerTargets> {
   };
 }
 
-export interface PointerAskInput {
-  server: string;
-  orgId: string;
-  agentId: string;
-  channelId?: string | null;
-  text: string;
-  screen?: ScreenHitTarget | null;
-  pins?: ScreenHitTarget[] | null;
-  captureRect?: ScreenHitRect | null;
-}
-
-export interface PointerAskResult {
-  server: string;
-  orgId: string;
-  agentId: string;
-  channelId: string;
-  messageId: string;
-  createdAt: string;
-}
-
-export interface PointerTranscribeInput {
-  server: string;
-  orgId: string;
-  agentId: string;
-  channelId?: string | null;
-  audioBase64: string;
-  mimeType: string;
-  durationMs: number;
-  language?: string;
-}
-
-export interface PointerHandoffInput {
-  server: string;
-  orgId: string;
-  orgName?: string;
-  agentId: string;
-  agentName: string;
-  agentLook?: unknown;
-  channelId: string;
-  text: string;
-  label?: string;
-}
-
-export interface PointerCreateTaskInput {
-  server: string;
-  orgId: string;
-  agentId?: string | null;
-  title: string;
-  description?: string;
-}
-
-export interface PointerCreateTaskResult {
-  id: string;
-  number: number;
-  title: string;
-  path: string;
-}
-
 async function resolveDmChannel(
   server: string,
   orgId: string,
@@ -581,25 +536,26 @@ export async function ask(input: PointerAskInput): Promise<PointerAskResult> {
   if (!bodyText || Array.from(bodyText).length > ASK_MAX) throw "bad_text";
 
   lastChosen = { server, orgId, agentId };
+  const display = currentDisplay;
   const channelId = await resolveDmChannel(server, orgId, agentId, input.channelId);
 
   const validPins = Array.isArray(input.pins)
-    ? input.pins.filter((p) => p && typeof p.app === "string").slice(0, 5)
+    ? input.pins.filter((p) => p && typeof p.app === "string").slice(0, SCREEN_LIMITS.maxItems)
     : [];
   const primaryScreen = input.screen ?? validPins[0] ?? null;
 
   // Optional cropped screenshot of the pointed element/region (converted back to global screen coords).
   let attachmentId: string | null = null;
   const captureLocal = input.captureRect ?? primaryScreen?.rect ?? null;
-  if (captureLocal && captureLocal.width >= 8 && captureLocal.height >= 8) {
+  if (display && display === currentDisplay && captureLocal && captureLocal.width >= 8 && captureLocal.height >= 8) {
     const globalRect: ScreenHitRect = {
-      x: Math.round(currentDisplay.x + captureLocal.x),
-      y: Math.round(currentDisplay.y + captureLocal.y),
-      width: Math.round(captureLocal.width),
-      height: Math.round(captureLocal.height),
+      x: display.bounds.x + captureLocal.x,
+      y: display.bounds.y + captureLocal.y,
+      width: captureLocal.width,
+      height: captureLocal.height,
     };
-    const png = await captureRegionPng(globalRect).catch(() => null);
-    if (png) {
+    const png = await captureRegionPng(globalRect, display).catch(() => null);
+    if (png && display === currentDisplay) {
       attachmentId = await uploadArtifactWithSession(
         server,
         orgId,
@@ -798,7 +754,7 @@ export function installShortcuts(): void {
   shortcuts.install();
   if (!shortcutsEnabled()) return;
   prepareScreenHitWorker();
-  startHoldWatcher();
+  if (shortcuts.settings.holdToPoint) startHoldWatcher();
 }
 
 /** Unregisters global shortcuts on quit or when turned off in Preferences. */
@@ -808,19 +764,30 @@ export function uninstallShortcuts(): void {
   shortcuts.uninstall();
 }
 
-/** Enables or disables the global shortcuts from Preferences. */
-export function setShortcutsEnabled(on: boolean, accelerator?: unknown) {
+/** Updates pointer shortcut settings from Preferences or first-run setup. */
+export function setShortcuts(update: PointerShortcutUpdate) {
   const wasOn = shortcutsEnabled();
-  const settings = shortcuts.save(on, accelerator);
-  if (on && !wasOn) {
-    prepareScreenHitWorker();
-    startHoldWatcher();
-  } else if (!on) {
-    stopHoldWatcher();
+  const settings = shortcuts.save(update);
+  if (settings.on && !wasOn) prepareScreenHitWorker();
+  if (update.holdControl !== undefined) {
+    holdDownSince = null;
+    waitForRelease = true;
+  }
+  if (settings.on && settings.holdToPoint) startHoldWatcher();
+  else stopHoldWatcher();
+  if (!settings.on) {
     disposeScreenHitWorkers();
     hide();
   }
   return settings;
+}
+
+/** Enables or disables the global shortcuts from Preferences. */
+export function setShortcutsEnabled(on: boolean, accelerator?: unknown) {
+  return setShortcuts({
+    on,
+    ...(accelerator !== undefined ? { accelerator: accelerator as string } : {}),
+  });
 }
 
 /** Registers all IPC commands for the floating pointer overlay and triggers from other app windows. */
@@ -918,28 +885,60 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
     },
     pointerOnly,
   );
-  register("pointer_open", (args) => open(args.mode === "quick" ? "quick" : "pointing"), ["popover", "prefs", LABEL]);
+  register("pointer_open", (args) => open(args.mode === "quick" ? "quick" : "pointing"), [
+    "popover",
+    "prefs",
+    "welcome",
+    LABEL,
+  ]);
   register(
     "pointer_shortcuts_set",
     (args) => {
-      if (typeof args.on !== "boolean") throw "invalid_shortcut";
-      return setShortcutsEnabled(args.on, args.accelerator);
+      const update: PointerShortcutUpdate = {};
+      if (args.on !== undefined) {
+        if (typeof args.on !== "boolean") throw "invalid_shortcut";
+        update.on = args.on;
+      }
+      if (args.accelerator !== undefined) update.accelerator = args.accelerator as string;
+      if (args.quickAccelerator !== undefined) update.quickAccelerator = args.quickAccelerator as string;
+      if (args.holdControl !== undefined) {
+        const control = parseHold(args.holdControl);
+        if (process.platform !== "win32" || !control) throw "invalid_shortcut";
+        update.holdControl = control;
+      }
+      if (args.holdToPoint !== undefined) {
+        if (typeof args.holdToPoint !== "boolean") throw "invalid_shortcut";
+        update.holdToPoint = args.holdToPoint;
+      }
+      if (args.configured !== undefined) {
+        if (typeof args.configured !== "boolean") throw "invalid_shortcut";
+        update.configured = args.configured;
+      }
+      return setShortcuts(update);
     },
-    ["prefs"],
+    ["prefs", "welcome"],
   );
-  register("pointer_shortcuts_get", () => shortcuts.settings, ["prefs"]);
-  register("pointer_shortcut_preview", (args) => shortcuts.preview(args.accelerator), ["prefs"]);
+  register("pointer_shortcuts_get", () => shortcuts.settings, ["prefs", "welcome"]);
+  register(
+    "pointer_shortcut_preview",
+    (args) => {
+      const kind: PointerShortcutKind = args.kind === "quick" ? "quick" : "point";
+      return shortcuts.preview(args.accelerator, kind);
+    },
+    ["prefs", "welcome"],
+  );
+  register("pointer_setup_take", () => takeSetupPending(), ["welcome"]);
 }
 
 /** For tests. */
 export function resetPointer(): void {
   stopHoldWatcher();
+  setupPending = false;
   win = null;
   shortcuts.uninstall();
   shortcuts = new PointerShortcuts(activateShortcut);
-  currentDisplay = { x: 0, y: 0, width: 1440, height: 900 };
+  endSelection();
   hitInFlight = false;
   lastHitAt = 0;
-  lastHitResult = null;
   lastChosen = null;
 }

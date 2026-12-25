@@ -3,8 +3,8 @@ import { and, asc, type Database, desc, type Executor, eq, gte, inArray, isNull,
 import { serverText } from "@dougbot/i18n";
 import { recordAudit } from "./audit";
 import { RUNNER_RESTARTING } from "./brains/claude-code";
+import { invalidateChannelLatest } from "./cache";
 import { hasUnrecoveredFailure, type RunStepSummary } from "./continuation";
-import { kickParkedWakes } from "./dispatch";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import {
   continuedTranscript,
@@ -105,8 +105,6 @@ export interface RevisitOpenWorkResult {
   reopenedWorks: string[];
   /** Live background works kicked because `next_update_at` passed long ago with no progress. */
   kickedWorks: string[];
-  /** Agent IDs whose parked wakes were kicked. */
-  kickedWakes: string[];
   /** Number of resumes scheduled in the future by per-agent / per-computer rate limiting. */
   staggered: number;
 }
@@ -381,7 +379,7 @@ async function hasRealWorkResult(tx: Executor, work: WorkRow): Promise<boolean> 
  * 2. Background works still open or wrongly closed by such a failure (including those marked `done` without a real
  *    result message) — reopens and resumes them with a full progress brief.
  * 3. Live background works whose `next_update_at` passed long ago with no active progress.
- * 4. Parked waits (`waiting_machine_id`) and parked wakes (`kickParkedWakes`) tied to that machine.
+ * 4. Parked waits (`waiting_machine_id`) tied to that machine.
  *
  * Every resume is transactionally locked + deduplicated (idempotent across replicas/concurrent sweeps), rate-limited
  * per agent and per computer, bounded by max retries + backoff, never touches person-canceled or stale (> 6 h) works,
@@ -409,7 +407,6 @@ export async function revisitOpenWork(
     continuedRuns: [],
     reopenedWorks: [],
     kickedWorks: [],
-    kickedWakes: [],
     staggered: 0,
   };
 
@@ -492,7 +489,7 @@ export async function revisitOpenWork(
   const handledRunIds = new Set<string>();
 
   // ---------------------------------------------------------------------------
-  // Category (4a): Parked runs waiting on this machine (or online machines on boot)
+  // Category (4): Parked runs waiting on this machine (or online machines on boot)
   // ---------------------------------------------------------------------------
   const waitingRuns = await db
     .select()
@@ -802,29 +799,6 @@ export async function revisitOpenWork(
         handledRunIds.add(continued.newRunId);
       }
     }
-
-    // ---------------------------------------------------------------------------
-    // Category (4b): Parked wakes tied to agents on this computer
-    // ---------------------------------------------------------------------------
-    for (const agent of scopedAgentRows) {
-      const [parked] = await db
-        .select({ id: outbox.id })
-        .from(outbox)
-        .where(
-          and(
-            eq(outbox.orgId, agent.orgId),
-            eq(outbox.kind, "agent_inbox.wake"),
-            eq(outbox.status, "pending"),
-            sql`${outbox.payload}->>'agentId' = ${agent.id}`,
-            sql`${outbox.nextAttemptAt} > ${now.toISOString()}::timestamptz`,
-          ),
-        )
-        .limit(1);
-      if (parked) {
-        await kickParkedWakes(db, agent.orgId, agent.id).catch(() => {});
-        result.kickedWakes.push(agent.id);
-      }
-    }
   }
 
   result.staggered = limiter.staggered;
@@ -1085,6 +1059,7 @@ async function continueInterruptedTarget(
     }).catch(() => {});
   }
   if (created.freshWork) {
+    invalidateChannelLatest(created.freshWork.orgId, created.freshWork.channelId);
     if (created.freshWork.issueId) {
       await setWorkIssueState(deps, created.freshWork, {
         update: serverText(created.locale, "chat.body.work_computer_resumed"),

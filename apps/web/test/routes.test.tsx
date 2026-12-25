@@ -13,6 +13,7 @@ import {
   GENERAL_ID,
   ORG_ID,
   seedDm,
+  seedLegacyState,
   seedState,
   withRightHand,
 } from "./fake-api";
@@ -167,7 +168,7 @@ describe("route guards", () => {
   });
 
   test("the sidebar's workspace line says where it lives: one's own server, not the Cloud", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.instance = { cloud: false };
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle();
@@ -178,7 +179,7 @@ describe("route guards", () => {
   });
 
   test("the sidebar lists channels, DMs (people and agents) and the pending approvals count, proposals in it", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     for (const id of [ADA_ID, ATLAS_ID]) seedDm(state, { type: "agent", id });
     seedDm(state, { type: "person", id: "u-joao" });
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
@@ -204,7 +205,7 @@ describe("route guards", () => {
   });
 
   test("under the person's name only their status line: no budget bar (ADR 0084)", async () => {
-    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi() });
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedLegacyState()) });
     await settle();
     // DougBot: the person is on top (the head), the workspace under the name; no budget bar there either.
     const me = document.querySelector(".sidebar__org-button--me");

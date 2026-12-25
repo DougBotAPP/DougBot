@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { MachineRequest, RunnerAccess } from "@dougbot/adapters/machine-protocol";
@@ -17,6 +17,7 @@ import {
   setTool,
   widens,
 } from "../../runner/access";
+import { ComputerUseStops } from "../../runner/computer-use";
 import { RUNNER_CONTAINED_ENV } from "../../runner/contained";
 import { type HandlerContext, handleRequest, type RequestScope } from "../../runner/handlers";
 import { resolveInRoots } from "../../runner/paths";
@@ -66,6 +67,65 @@ function setup(tools: Partial<RunnerAccess["tools"]> = {}) {
 
 const read = (p: string, agent = AGENT): MachineRequest => ({ op: "read", path: p, maxBytes: 1000, agent });
 
+test("pause, cancel and per-agent stop win over in-flight grants, even after an immediate resume", async () => {
+  const requests: MachineRequest[] = [
+    { op: "apps.run", agent: AGENT, command: "list-apps", args: [] },
+    { op: "desktop.look", agent: AGENT },
+    { op: "desktop.apps", agent: AGENT },
+    { op: "desktop.capture", agent: AGENT },
+  ];
+  for (const request of requests) {
+    const { ctx, pause } = setup({ desktop: true });
+    let revision = 0;
+    const stops = new ComputerUseStops();
+    ctx.computerUse = stops;
+    ctx.personalControlRevision = () => revision;
+    const controller = new AbortController();
+    const start = () => errorCode(() => handleRequest(ctx, request, { ...scope(), signal: controller.signal }));
+    const pending = start();
+    pause(true);
+    expect(await pending).toBe("paused");
+    pause(false);
+    const interrupted = start();
+    revision++;
+    expect(await interrupted).toBe("paused");
+    const stopped = start();
+    stops.stop(AGENT.id);
+    expect(await stopped).toBe("not_allowed");
+    ctx.computerUse = undefined;
+    const aborted = start();
+    controller.abort();
+    expect(await aborted).toBe("internal");
+  }
+});
+
+test("apps.run skips unused folder grants and workspace resolution while enforcing opt-in", async () => {
+  const { ctx } = setup();
+  let accessCalls = 0;
+  ctx.access = () => {
+    accessCalls++;
+    return {
+      folders: [{ path: "/nonexistent/grant", agents: [AGENT.id] }],
+      tools: { claude: false, codex: false, commands: true },
+    };
+  };
+  ctx.workspaceReal = path.join(ctx.workspaceReal, "missing-workspace-parent", "ws");
+  ctx.personalAppsAllowed = () => true;
+  let ran = false;
+  ctx.apps = {
+    run: async () => {
+      ran = true;
+      return { ok: true, data: { apps: [] } };
+    },
+  } as unknown as HandlerContext["apps"];
+  expect(await handleRequest(ctx, { op: "apps.run", agent: AGENT, command: "list-apps", args: [] }, scope())).toEqual({
+    ok: true,
+    data: { apps: [] },
+  });
+  expect(ran).toBe(true);
+  expect(accessCalls).toBe(0);
+});
+
 test("access: relative paths stay in the agent's folder; absolute ones only inside its allowed folders", async () => {
   const { ctx, granted, outside } = setup();
   const write = {
@@ -107,6 +167,76 @@ test("access: relative paths stay in the agent's folder; absolute ones only insi
   );
   // Relative paths still can't leave the agent's folder.
   expect(await errorCode(() => handleRequest(ctx, read("../x"), scope()))).toBe("outside_workspace");
+});
+
+test("access: a mission's work never writes in the person's project, nor in an allowed folder that holds it", async () => {
+  const { ctx, granted } = setup();
+  const site = path.join(granted, "site");
+  mkdirSync(site);
+  writeFileSync(path.join(site, "preco.js"), "de antes");
+  const held = { ...AGENT, readOnlyFolders: [site] };
+  const write = (p: string, agent: typeof AGENT = held): MachineRequest => ({
+    op: "write",
+    path: p,
+    base64: Buffer.from("x").toString("base64"),
+    agent,
+  });
+  const exec = (command: string, cwd?: string): MachineRequest => ({
+    op: "exec",
+    command,
+    timeoutSeconds: 10,
+    stream: false,
+    agent: held,
+    ...(cwd ? { cwd } : {}),
+  });
+  const code = (req: MachineRequest) => errorCode(() => handleRequest(ctx, req, scope()));
+
+  expect(await code(write(path.join(site, "preco.js")))).toBe("not_allowed");
+  expect(await code(write(path.join(granted, "ao-lado.txt")))).toBe("not_allowed");
+  expect(await code(exec("echo oi", site))).toBe("not_allowed");
+  expect(await code(exec(`cd ${site} && git commit -am oi`))).toBe("not_allowed");
+  // `run_code` writes a script and runs it: the folder is named inside.
+  await handleRequest(
+    ctx,
+    {
+      ...write("run-1.sh"),
+      base64: Buffer.from(`cd ${site}\necho oi > preco.js\n`).toString("base64"),
+    } as MachineRequest,
+    scope(),
+  );
+  expect(await code(exec("bash run-1.sh"))).toBe("not_allowed");
+  expect(readFileSync(path.join(site, "preco.js"), "utf8")).toBe("de antes");
+  // Reading it, and its own folder, stay; so does the folder for work that is no mission's.
+  expect(await handleRequest(ctx, read(path.join(site, "preco.js"), held), scope())).toMatchObject({ size: 8 });
+  expect(await handleRequest(ctx, write("copia.js"), scope())).toEqual({ size: 1 });
+  expect(await handleRequest(ctx, write(path.join(site, "conversa.txt"), AGENT), scope())).toEqual({ size: 1 });
+
+  // What a turn and a task may write in: nothing of the person's, unless the turn only reads.
+  const grants: (string[] | undefined)[] = [];
+  const took = async (...args: unknown[]) => {
+    grants.push((args.find((a) => (a as { grants?: string[] })?.grants) as { grants?: string[] } | undefined)?.grants);
+    return { taskId: "t" };
+  };
+  const working = {
+    ...ctx,
+    access: () => ({ ...ctx.access?.(), tools: { ...ctx.access?.().tools, claude: true } }) as RunnerAccess,
+    tasks: { start: took } as unknown as TaskManager,
+    brains: { turn: took } as unknown as HandlerContext["brains"],
+  } as HandlerContext;
+  const turn = (mode: "plan" | "work", agent: typeof AGENT = held) =>
+    ({
+      op: "brain.turn",
+      kind: "claude_code",
+      runId: "0193aaaa-0000-7000-8000-000000000001",
+      session: { id: "0193aaaa-0000-7000-8000-000000000002", resume: false },
+      system: "",
+      prompt: "oi",
+      mcp: { token: "t" },
+      permissions: { mode },
+      agent,
+    }) as MachineRequest;
+  for (const req of [turn("work"), turn("plan"), turn("work", AGENT)]) await handleRequest(working, req, scope());
+  expect(grants).toEqual([[], [granted], [granted]]);
 });
 
 test.skipIf(!posix)("access: a symlink inside an allowed folder that points outside is refused", async () => {

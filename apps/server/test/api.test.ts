@@ -123,7 +123,9 @@ describe("sign-up policy (self-host)", () => {
         createdAt: expect.any(String),
         // The tools an admin took out of the sidebar for everyone, and whether the approval portal is this workspace's.
         hiddenTools: [],
+        projectManagement: true,
         portal: false,
+        portalEmbedded: false,
       },
     ] as never);
   });

@@ -1,12 +1,22 @@
-// DougBot service worker: notifications in this browser (Web Push, ADR 0071), nothing else.
-// It has no fetch handler and caches nothing, so the app loads exactly as it does without it. The page
-// registers it only when the person turns notifications on (apps/web/src/lib/web-push.ts).
+// DougBot service worker: notifications in this browser (Web Push, ADR 0071), the app's own built files, and the page a
+// workspace opens with (docs/adr/doug-0224-reopen-from-this-computer.md). Never an answer of the API: what the app shows
+// before the server answers is the app's own snapshot. Registered by apps/web/src/lib/page-worker.ts and web-push.ts.
 
 /** What a click on a notification asks of a tab already open (`PUSH_OPEN_MESSAGE` in web-push.ts). */
 const OPEN_MESSAGE = "agentes.push.open";
 const ICON = "/email/doug-mark-2.png";
 const BADGE = "/push-badge.png";
 const ASSETS_CACHE = "dougbot-assets-v1";
+const PAGE_CACHE = "dougbot-page-v1";
+/** One page for every address of a workspace: the server sends the same file to each. */
+const PAGE = "/index.html";
+/** The build's own list of its files (apps/web/vite-app-files.ts). */
+const FILES = "/app-files.json";
+const FETCHES_AT_ONCE = 4;
+/** What the page is told when the server has a newer build than the one it opened with (`PAGE_MESSAGE`, page-worker.ts). */
+const NEW_BUILD_MESSAGE = "dougbot.page.new";
+/** A build's files not asked again for this long are from versions nobody opens any more. */
+const ASSET_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 const IMMUTABLE_ASSET = /^\/assets\/.+-[A-Za-z0-9_-]{6,}\.(js|css|woff2|woff|svg|png|webp)$/;
 
 // A new version takes over at once and clears superseded asset caches.
@@ -27,12 +37,133 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Cache-first only for immutable content-hashed Vite bundles; API, HTML, and unhashed URLs bypass cleanly.
+/** An address inside a workspace. Everything else (sign-in, the landing, a client's page) always comes from the server. */
+const isWorkspace = (url) => /^\/org\/[^/]+(\/|$)/.test(url.pathname);
+/** The app's module script a page names (`entryOf` in apps/web/src/lib/app-version.ts); null when it isn't the app's page. */
+const entryOf = (html) => /<script\b[^>]*\bsrc="(\/assets\/[^"]+\.js)"/.exec(html)?.[1] ?? null;
+/** A built file's name without its version (`chat-qpz8KK-5.js` → `chat.js`). */
+const plainName = (path) => path.replace(/^.*\//, "").replace(/-[A-Za-z0-9_-]{8}(\.\w+)$/, "$1");
+
+/** Puts here the files that aren't yet, a few at a time so the conversation on screen has the connection. */
+async function fetchAssets(files) {
+  const cache = await caches.open(ASSETS_CACHE);
+  const queue = [...new Set(files)];
+  const next = async () => {
+    for (let file = queue.pop(); file; file = queue.pop()) {
+      if (await cache.match(file)) continue;
+      const response = await fetch(file);
+      // The server is already on another build: this page would open to files it no longer has.
+      if (!response.ok) throw new Error(`${file}: ${response.status}`);
+      await cache.put(file, response);
+    }
+  };
+  await Promise.all(Array.from({ length: FETCHES_AT_ONCE }, next));
+}
+
+/** The new build's copies of the files this browser had used of the ones before. */
+async function sameFilesOf(entry) {
+  const used = new Set((await (await caches.open(ASSETS_CACHE)).keys()).map((r) => plainName(new URL(r.url).pathname)));
+  const list = (await (await fetch(FILES, { cache: "no-store" })).json()).map((name) => `/assets/${name}`);
+  if (!list.includes(entry)) throw new Error("the list is another build's");
+  return list.filter((file) => used.has(plainName(file)));
+}
+
+/** Built files of versions long gone leave, so the cache doesn't grow with every deploy. */
+async function dropOldAssets() {
+  const cache = await caches.open(ASSETS_CACHE);
+  const oldest = Date.now() - ASSET_KEPT_MS;
+  for (const request of await cache.keys()) {
+    const kept = await cache.match(request);
+    if (Date.parse(kept?.headers.get("date") ?? "") < oldest) await cache.delete(request);
+  }
+}
+
+const keptPage = async () => (await caches.open(PAGE_CACHE)).match(PAGE, { ignoreVary: true });
+
+/**
+ * The page the server sends now becomes the one kept, once the files it needs are here. Whatever goes wrong, the older
+ * one leaves: after the server was asked, what is kept is what it answered or nothing. Answers the page's entry.
+ */
+async function keepPage(response) {
+  try {
+    // A server that sends to a sign-in of its own (a gateway in front of it) must be seen: nothing kept hides it.
+    if (!response.ok || response.redirected || response.type !== "basic") throw new Error("not the app's page");
+    const page = response.clone();
+    const html = await response.text();
+    const entry = entryOf(html);
+    if (!entry) throw new Error("not the app's page");
+    const before = await keptPage();
+    const was = before && entryOf(await before.text());
+    if (was !== entry) {
+      const named = [...html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+      await fetchAssets([...named, ...(await sameFilesOf(entry))]);
+    }
+    await (await caches.open(PAGE_CACHE)).put(PAGE, page);
+    if (was && was !== entry) await dropOldAssets();
+    return entry;
+  } catch {
+    await caches.delete(PAGE_CACHE);
+    return null;
+  }
+}
+
+/** One renewal at a time: two tabs opened together don't fetch a build twice. */
+let renewing = Promise.resolve(null);
+const renew = (response) => {
+  renewing = renewing.then(() => keepPage(response));
+  return renewing;
+};
+
+/** After a page from here was shown: asks the server for its own, and tells that tab when it is a newer build. */
+async function renewAfter(shown, clientId) {
+  const response = await fetch(PAGE, { cache: "no-store", redirect: "manual" }).catch(() => null);
+  // Offline, or the server restarting: what is kept stays.
+  if (!response || response.status >= 500) return;
+  const entry = await renew(response);
+  if (!entry || entry === shown) return;
+  const client = clientId ? await self.clients.get(clientId) : null;
+  client?.postMessage({ type: NEW_BUILD_MESSAGE });
+}
+
+/** The page from this computer at once; from the server on a reload, and while nothing is kept. */
+async function openPage(event) {
+  const { request } = event;
+  // A reload is how the app moves to a new version, and how a person mends a page: it always asks the server.
+  const reload = request.isReloadNavigation || request.cache === "reload" || request.cache === "no-cache";
+  const kept = reload ? undefined : await keptPage().catch(() => undefined);
+  if (kept) {
+    const shown = entryOf(await kept.clone().text());
+    event.waitUntil(renewAfter(shown, event.resultingClientId).catch(() => {}));
+    return kept;
+  }
+  const response = await fetch(request);
+  if (response.type === "basic" && response.ok) event.waitUntil(renew(response.clone()));
+  return response;
+}
+
+/** The app asking which build the server has (`fetchIndexHtml`): the answer waits until that page is the one kept. */
+async function askedPage(event) {
+  const response = await fetch(event.request);
+  if (response.status < 500) await renew(response.clone());
+  return response;
+}
+
+// From here first: only a workspace's page and the immutable content-hashed files of the build. The API and every other
+// address bypass cleanly.
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || !IMMUTABLE_ASSET.test(url.pathname)) return;
+  if (url.origin !== self.location.origin) return;
+  if (request.mode === "navigate") {
+    if (request.destination === "document" && isWorkspace(url)) event.respondWith(openPage(event));
+    return;
+  }
+  if (url.pathname === PAGE) {
+    event.respondWith(askedPage(event));
+    return;
+  }
+  if (!IMMUTABLE_ASSET.test(url.pathname)) return;
   event.respondWith(
     caches.open(ASSETS_CACHE).then(async (cache) => {
       const hit = await cache.match(request);
@@ -60,7 +191,7 @@ function inAppUrl(url) {
 /** An id that goes in a path as it is (`ID` in apps/web/src/lib/push-open.ts). */
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const isId = (value) => typeof value === "string" && ID.test(value);
-const PLACE_KEYS = ["channelId", "threadId", "approvalId", "missionId", "handoffId"];
+const PLACE_KEYS = ["channelId", "threadId", "approvalId", "missionId", "handoffId", "accountId", "chatId"];
 
 /** The push's `data` (which notification, in which workspace), checked; `null` without one to open. */
 function readOpenData(raw) {
@@ -125,6 +256,8 @@ self.addEventListener("push", (event) => {
         renotify: false,
       };
       if (payload.tag) options.tag = payload.tag;
+      // A WhatsApp conversation left unread rings again as it goes on (the server spaces the rings), in its one notice.
+      if (payload.tag && payload.open?.kind === "whatsapp_message") options.renotify = true;
       if (await lookingAtApp()) {
         // The person is in the app, which already shows this (the inbox, the badge, the chat). Browsers want
         // a notification for every push (`userVisibleOnly`): Safari ends a subscription after a few pushes

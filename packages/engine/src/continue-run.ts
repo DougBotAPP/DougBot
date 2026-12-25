@@ -2,8 +2,9 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, gte, inArray, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { messageRoot, runAuthority } from "./authority";
-import { AUTO_CONTINUE_MAX, autoContinueLine } from "./auto-continue";
+import { AUTO_CONTINUE_MAX, autoContinueLine, type CONTINUATION_MARKS } from "./auto-continue";
 import { runBrainOf } from "./brains/select";
+import { invalidateChannelLatest } from "./cache";
 import { canceledBy, mayStopRun, runRequester } from "./cancel";
 import { catchUpText } from "./catch-up";
 import { ANSWER_ANYWAY_MS, type ClosedNote } from "./catch-up-triage";
@@ -175,7 +176,7 @@ interface Continuation {
   channelKind: string | null;
   reply: NonNullable<Awaited<ReturnType<typeof getMessage>>>;
   work: typeof schema.agentWorks.$inferSelect | undefined;
-  ending: "usageWait" | "canceled" | "workEnd" | "stepLimit";
+  ending: (typeof CONTINUATION_MARKS)[number];
   transcript: Transcript;
   request: string | null | undefined;
   /** The stretch it stays in (ADR 0089), or null for a stretch of its own at hop 1. */
@@ -309,6 +310,7 @@ async function startContinuation(deps: { db: Database; pubsub?: PubSub }, c: Con
   });
   if (!created) return null;
   if (work) {
+    invalidateChannelLatest(orgId, work.channelId);
     if (work.issueId) await setWorkIssueState(deps, work, {}).catch(() => null);
     await announceWork(deps.pubsub, db, orgId, work.id).catch(() => {});
   }

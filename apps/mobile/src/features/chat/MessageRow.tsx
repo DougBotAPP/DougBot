@@ -50,7 +50,7 @@ import { hasWideBlock } from "@dougbot/client/lib/markdown";
 import { isMediaAfterReply, messageMediaOf } from "@dougbot/client/lib/media";
 import { memberRoleColor } from "@dougbot/client/lib/member-groups";
 import { serverBody } from "@dougbot/client/lib/message-body";
-import { missionSetupOf } from "@dougbot/client/lib/missions";
+import { missionCommandOf, missionSetupOf, missionSuggestionOf } from "@dougbot/client/lib/missions";
 import { isStandInLine, noAiCardOf } from "@dougbot/client/lib/no-ai";
 import { isTalkerReply, routineReportText, talkerWaited } from "@dougbot/client/lib/notices";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
@@ -133,6 +133,7 @@ import { WaitToolOffAction } from "../devices/ToolOneClick";
 import { GenerationsInReply } from "../files/GenerationsInReply";
 import { MessageFiles } from "../files/MessageFiles";
 import { consultationHref, routineHref } from "../links/logic";
+import { CommandCard, DeliveryCard, SuggestionCard } from "../missions/asks";
 import { DecisionCard, MissionCard, PlanCard, ReviewCard, SetupFailedCard } from "../missions/cards";
 import { AwayPill, BrainWait } from "../outages/WaitCard";
 import { PhoneCallCard } from "../phone-call/PhoneCallCard";
@@ -159,6 +160,7 @@ import { FactSource } from "./FactSource";
 import { FeedbackOfferRow } from "./FeedbackOffer";
 import { HiddenInstructionsLine } from "./HiddenInstructionsLine";
 import { HouseAwayLine } from "./HouseAwayLine";
+import { MessageInitiative } from "./InitiativeActions";
 import { HandedTaskChips, IssueWorkCard } from "./issue-work";
 import { keepOpen, keptOpen } from "./kept-sizes";
 import { cacheContinued } from "./live";
@@ -536,6 +538,9 @@ function RowBody({
   const approvalId = approvalIdOf(meta);
   const review = missionCardRef(meta, "missionReview");
   const decision = missionCardRef(meta, "missionDecision");
+  const command = isAgent ? missionCommandOf(meta) : null;
+  const delivery = isAgent ? missionCardRef(meta, "missionDelivery") : null;
+  const suggestion = isAgent ? null : missionSuggestionOf(meta);
   const plan = missionPlanOf(meta);
   // Preparing the mission's copy of the project failed (ADR 0044): the card with "Tentar de novo".
   const setup = missionSetupOf(meta);
@@ -643,7 +648,7 @@ function RowBody({
   // A table or code in someone else's bubble takes the conversation's width, out to the screen's margin: at a bubble's
   // own width a table showed two of its columns on a phone (the web's bubble widens the same way).
   const wide = useMemo(() => bubbled && Boolean(body) && hasWideBlock(body ?? ""), [bubbled, body]);
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   const roles = useRoles(orgId).data?.roles;
   const member = m.author.type === "person" && m.author.id ? dir.memberById.get(m.author.id) : undefined;
   const roleColor = member ? memberRoleColor(member, roles ?? []) : undefined;
@@ -677,7 +682,15 @@ function RowBody({
       ) : null}
     </>
   );
-  const missionDecision = decision ? <DecisionCard missionId={decision.missionId} decisionId={decision.id} /> : null;
+  // What a mission waits on a person for: its answer last, as every card with buttons.
+  const missionAsks = (
+    <>
+      {decision ? <DecisionCard missionId={decision.missionId} decisionId={decision.id} /> : null}
+      {command ? <CommandCard missionId={command.missionId} commandId={command.id} /> : null}
+      {delivery ? <DeliveryCard missionId={delivery.missionId} deliveryId={delivery.id} /> : null}
+      {suggestion ? <SuggestionCard messageId={m.id} suggestion={suggestion} /> : null}
+    </>
+  );
   // A phone call Doug placed (the redesign's "Me ligue" and "Ligar para alguém"): its progress and transcript, a card.
   const phoneCall = phoneCallOf(meta as Record<string, unknown> | null | undefined);
   // Under everything: the thread it started, its reactions and whether it went out.
@@ -726,7 +739,7 @@ function RowBody({
   if (onRight) {
     // Tom forte keeps the brand's green bubble; any other tone is the redesign's glass.
     const strongMine = look.tone === "strong";
-    const myGlass = bubbleGlass(scheme, true, simple);
+    const myGlass = bubbleGlass(scheme, true, simple, colors);
     // In a group, "Você · 09:12" over the first of a run of my rows, as anyone's name over theirs (rule 12); a DM's two
     // sides already say who spoke.
     const meLine = bubbled && look.names && (run === "start" || run === "solo") && !m.local;
@@ -868,7 +881,7 @@ function RowBody({
             ) : null}
             {cards}
             {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}
-            {missionDecision}
+            {missionAsks}
             {foot}
           </View>
         </RowPartContext.Provider>
@@ -1023,7 +1036,7 @@ function RowBody({
   const tinted = mentionsMe ? [c.bg, `${c.amber}${bubbled ? "21" : "17"}`] : null;
   // Someone else's bubble, a person's or an agent's: the redesign's neutral glass (a mention of me keeps its amber
   // tint). Everyone speaks in bubbles (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04).
-  const theirsGlass = bubbled && !mentionsMe ? bubbleGlass(scheme, false, simple) : null;
+  const theirsGlass = bubbled && !mentionsMe ? bubbleGlass(scheme, false, simple, colors) : null;
   const behindWords = tinted ?? [theirsGlass?.base ?? c.bg];
   const messageWords = body ? (
     <MessageText
@@ -1305,6 +1318,7 @@ function RowBody({
             {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
             {isAgent ? <HiddenInstructionsLine message={m} /> : null}
             {isAgent ? <HouseAwayLine message={m} /> : null}
+            {isAgent && typeof meta?.proactiveId === "string" ? <MessageInitiative orgId={orgId} message={m} /> : null}
             {workShown ? trailCards : null}
             {cards}
             {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}
@@ -1397,7 +1411,7 @@ function RowBody({
               {question ? <QuestionCard key={`${question.id}:${question.status}`} question={question} /> : null}
               {secret ? <SecretCard key={secret.id} request={secret} /> : null}
             </BubbleHeadContext.Provider>
-            {missionDecision}
+            {missionAsks}
             {foot}
           </RowPartContext.Provider>
         </View>

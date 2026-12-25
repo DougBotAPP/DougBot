@@ -187,7 +187,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "app",
         heading: "Z aplikacji DougBot",
         blocks: [
-          "Zainstaluj aplikację na komputerze, otwórz ją i zaloguj się do swojej przestrzeni roboczej. Zapyta **Pozwolić agentom z <workspace> używać tego urządzenia (Mac)?** (PC na Windowsie, komputer na Linuksie). Wybierz, kto może z niego korzystać, i naciśnij **Zezwól**. To wszystko.",
+          "Zainstaluj aplikację na komputerze, otwórz ją i zaloguj się do swojej przestrzeni roboczej. Zapyta **Pozwolić agentom z Acme używać tego urządzenia (Mac)?** (PC na Windowsie, komputer na Linuksie). Wybierz, kto może z niego korzystać, i naciśnij **Zezwól**. To wszystko.",
           "Jesteś już zalogowany? Otwórz **Preferencje\u00a0›\u00a0Ogólne** i naciśnij **Zezwól** w wierszu przestrzeni roboczej na pierwszej karcie. Nie ma jej tam? Naciśnij **Dodaj przestrzeń roboczą…** na dole tej karty i zaloguj się.",
         ],
       },
@@ -388,6 +388,40 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Przenieś sejf Obsidian",
         blocks: [
           "Upuść folder sejfu albo jego plik .zip w kroku Kontekst podczas konfiguracji albo w imporcie samej wiki. [[Linki]], [[notatka|alias]] i [[notatka#sekcja]] dalej działają. Tagi są brane z frontmattera i z tekstu. Załączniki trafiają na Drive, a osadzone obrazy i pliki stają się kartami na stronie. Bloki wyróżnień zostają blokami wyróżnień. Zapytania Dataview trafiają jako tekst: poproś agenta, żeby zbudował tabelę. Kanwy i ustawienia Obsidiana (.obsidian) nie są przenoszone.",
+        ],
+      },
+    ],
+  },
+  conversations: {
+    title: "Rozmowy z agentem",
+    summary: "Jak zacząć nową rozmowę, wrócić do wcześniejszej i co agent pamięta między nimi.",
+    sections: [
+      {
+        id: "go-back",
+        heading: "Powrót do wcześniejszej rozmowy",
+        blocks: [
+          "Historia nie znika, gdy zaczyna się nowa rozmowa. Otwórz rozmowę z agentem i znajdź wcześniejszą:",
+          {
+            list: [
+              "**Na stronie i w aplikacji na komputer**: rozmowy to karty u góry, obok nazwy agenta. Strzałka w dół za **+** pokazuje te, których nie ma na kartach, w sekcji **Inne sesje**. Kliknij jedną, aby wrócić do miejsca, w którym ją przerwano.",
+              "**W telefonie**: dotknij **···** u góry rozmowy, a potem **Wcześniejsze sesje**.",
+            ],
+          },
+          "Agent może też wysłać ci link do rozmowy. Otworzy się od razu w aplikacji, z której korzystasz.",
+        ],
+      },
+      {
+        id: "new",
+        heading: "Nowa rozmowa",
+        blocks: [
+          "**+** obok kart otwiera pustą rozmowę z tym samym agentem. Wcześniejsza pozostaje zapisana i może dalej pracować. Agent zaczyna nową bez tego, co padło w tamtej, ale zachowuje to, czego się nauczył, zobacz [Pamięć](/help/memory).",
+        ],
+      },
+      {
+        id: "everywhere",
+        heading: "Na komputerze i w telefonie",
+        blocks: [
+          "Rozmowy są te same na stronie, w aplikacji na komputer i w telefonie. Tylko rozszerzenie przeglądarki ma własną rozmowę z każdym agentem.",
         ],
       },
     ],
@@ -655,10 +689,35 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
               "`cancel_task`: zatrzymuje trwającą pracę, jak przycisk Zatrzymaj. Tylko z dostępem **Czytanie i wysyłanie zadań agentom**.",
               "`list_files`: pliki z Dysku, które widzisz, według słowa, folderu lub agenta.",
               "`read_file`: tekst pliku z Dysku: dokumentu, tabeli, raportu.",
+              "`dev_agents`: agenci, którzy programują, na którym komputerze i z którymi AI.",
+              "`dev_projects`: projekty dostępne dla agenta: foldery dozwolone na jego komputerze.",
+              "`dev_new`: prosi agenta o zmianę w kodzie w repozytorium GitHub albo dozwolonym folderze, a on odpowiada planem. Tylko z dostępem **Czytanie i wysyłanie zadań agentom**.",
+              "`dev_list`: Twoje prośby o kod.",
+              "`dev_status`: stan prośby o kod: plan, zmienione pliki, branch i pull request.",
+              "`dev_diff`: linie zmienione przez prośbę o kod.",
+              "`dev_start`: rozpoczyna prośbę o kod z gotowym planem, po Twojej zgodzie. Tylko z dostępem **Czytanie i wysyłanie zadań agentom**.",
+              "`dev_pull_request`: otwiera pull request prośby na GitHubie. Nigdy go nie scala. Tylko z dostępem **Czytanie i wysyłanie zadań agentom**.",
+              "`dev_apply`: przenosi pracę do folderu projektu na Twoim komputerze. Przy konflikcie folder zostaje bez zmian. Tylko z dostępem **Czytanie i wysyłanie zadań agentom**.",
             ],
           },
           "Kiedy agent pracuje, odpowiedź mówi, co robi teraz: jakiego narzędzia używa, ile kroków już zrobił i ile zatwierdzeń i pytań czeka na kogoś. Aplikacja czyta też dwa zasoby, `dougbot://agents` i `dougbot://channels`, i oferuje dwie gotowe prośby: `ask_bot` (wysyła agentowi instrukcję) i `daily_briefing` (podsumowanie dnia agentów).",
           "Aplikacja działa jako ty i widzi tylko to, co widzisz ty. Nigdy nie zatwierdza działań agentów: gdy agent zatrzymuje się, żeby poprosić o zatwierdzenie, odpowiedź mówi o tym i zawiera link, a decyzję podejmuje człowiek w DougBot. Nie zmienia też ustawień, członków ani uprawnień.",
+        ],
+      },
+      {
+        id: "terminal",
+        heading: "Z terminala",
+        blocks: [
+          "Polecenie `doug` prosi Twoich agentów o kod z folderu dowolnego projektu, z tymi samymi uprawnieniami co połączona aplikacja. Zainstaluj je raz:",
+          {
+            list: [
+              "**Mac i Linux:** `curl -fsSL https://dougbot.app/install/doug.sh | sh`",
+              "**Windows (PowerShell):** `irm https://dougbot.app/install/doug.ps1 | iex`",
+              "**W aplikacji DougBot:** **Preferencje\u00a0›\u00a0Ogólne**, w wierszu polecenia terminala.",
+            ],
+          },
+          "Na własnym DougBot wpisz jego adres zamiast `https://dougbot.app`.",
+          'Potem wejdź do folderu projektu i uruchom `doug dev "napraw logowanie"`. `doug help` pokazuje inne polecenia, a `doug skill` uczy Claude Code i Codex, jak go używać.',
         ],
       },
       {

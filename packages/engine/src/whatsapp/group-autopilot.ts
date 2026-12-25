@@ -8,6 +8,7 @@ import { checkGuardrailPause } from "../guardrails";
 import { hiddenInstructionsText } from "../message-preview";
 import { insertMessageWithRuns, messageView } from "../messages";
 import { isAutoMovedWork } from "../notices";
+import { resolveWhatsAppMessages } from "../notification-producers";
 import { PermanentJobError } from "../outbox";
 import { checkUsageCap } from "../usage-caps";
 import {
@@ -273,6 +274,7 @@ export async function runGroupAutopilot(
       .orderBy(desc(messages.at))
       .limit(Math.min(chat.unread, 50));
     await deps.db.update(schema.whatsappChats).set({ unread: 0 }).where(eq(schema.whatsappChats.id, chat.id));
+    await resolveWhatsAppMessages(deps, account.orgId, chat.id).catch(() => {});
     await gateway.markRead(token, { chat: chat.jid, ids: unread.map((m) => m.waId) }).catch(() => {});
   }
 

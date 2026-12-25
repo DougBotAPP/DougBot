@@ -23,6 +23,7 @@ import {
   cleanBrowserDomains,
   createBrowserToolSource,
   createFakeJudge,
+  createWebToolSource,
   DESKTOP_SCOPE,
   getAgentBrowser,
   grantScopes,
@@ -166,14 +167,49 @@ test("offered only with browser:use (never through 'all tools') and a machine th
   expect(await agentBrowserStatus(f.db, b.hub, f.org.id, f.agent.id)).toMatchObject({ code: "no_machine" });
 });
 
-test("readPage: null without a browser the agent may use, an empty page when the page doesn't open", async () => {
+test("feb0c35a8d: no browser stops the browser search, a failed page advances up to the first result", async () => {
   const b = await browserSetup();
+  const hosts = ["www.google.com", "www.bing.com", "html.duckduckgo.com"];
+  const query = "café & pão";
+  const opened: string[] = [];
+  let successAt = 0;
+  let fallback = 0;
+  const source = createWebToolSource({
+    browser: async (ctx, url) => {
+      opened.push(url);
+      b.s.reply =
+        opened.length === successAt + 1
+          ? ok({ snapshot: "Resultados", origin: url })
+          : { success: false, data: null, error: "site unavailable" };
+      return b.readPage(ctx, url);
+    },
+    fetch: async () => {
+      fallback++;
+      return new Response("", { status: 503 });
+    },
+  });
+  const search = (await source.tools(b.ctx)).find((t) => t.name === "web_search");
+  if (!search) throw new Error("web_search");
+  const run = () => search.execute({ query }, b.ctx);
   expect(await b.readPage(b.ctx, "https://www.google.com/search?q=x")).toBeNull();
+  expect((await run()).data?.provider).toBeNull();
+  expect(opened).toHaveLength(1);
+  expect(fallback).toBe(1);
+
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
   b.s.reply = { success: false, data: null, error: "www.google.com is not in the allowed domains" };
   expect(await b.readPage(b.ctx, "https://www.google.com/search?q=x")).toEqual({ text: "", url: null });
-  b.s.reply = ok({ snapshot: "Resultados", origin: "https://www.bing.com/search?q=x" });
-  expect((await b.readPage(b.ctx, "https://www.bing.com/search?q=x"))?.text).toContain("Resultados");
+  for (successAt = 0; successAt <= hosts.length; successAt++) {
+    opened.length = 0;
+    fallback = 0;
+    const result = await run();
+    expect(opened.map((url) => new URL(url).host)).toEqual(hosts.slice(0, successAt + 1));
+    for (const url of opened) expect(new URL(url).searchParams.get("q")).toBe(query);
+    const found = successAt < hosts.length;
+    expect(fallback).toBe(found ? 0 : 1);
+    expect(result.data?.provider).toBe(found ? "browser" : null);
+    if (found) expect(result.content).toContain("Resultados");
+  }
 });
 
 test("each tool is one agent-browser command in the agent's session, with its site allowlist", async () => {
@@ -294,6 +330,38 @@ test("on protocol 17 an action, its settling and the look after it are one round
     ["eval", true],
     ["snapshot", false],
   ]);
+});
+
+test("a pause and the look after it are one round trip; a short one is the page's to end, a long one is kept", async () => {
+  const b = await browserSetup();
+  b.s.status = { protocol: 17 };
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
+  let took: unknown = 612;
+  b.s.respond = (r) =>
+    r.op === "browser.batch"
+      ? {
+          answers: r.commands.map((c, i) =>
+            c.command === "snapshot" ? page('- button "Save" [ref=e1]') : ok(i === 0 ? { result: took } : {}),
+          ),
+        }
+      : page('- button "Save" [ref=e1]');
+  const pause = async (seconds: number) => {
+    const before = b.calls.length;
+    const out = await b.call("browser_do", { steps: [{ do: "wait", seconds }] });
+    const sent = b.calls.slice(before);
+    expect(sent.map((c) => c.op)).toEqual(["browser.batch"]);
+    return { out, commands: (sent[0] as Extract<MachineRequest, { op: "browser.batch" }>).commands };
+  };
+  const short = await pause(2);
+  expect(short.commands.map((c) => c.command)).toEqual(["eval", "wait", "eval", "snapshot"]);
+  expect(short.commands[0]?.tolerate).toBe(true);
+  expect(short.out.content).toContain("Waited 0.6 s: the page had nothing left to load.");
+  // Whole: the page never rested, or the pause is about time itself.
+  took = null;
+  expect((await pause(2)).out.content).toContain("Waited.");
+  const long = await pause(20);
+  expect(long.commands[0]).toMatchObject({ command: "wait", args: ["20000"] });
+  expect(long.commands.map((c) => c.command)).toEqual(["wait", "wait", "eval", "snapshot"]);
 });
 
 test("a target in words is found by the judge on the page as it is, then remembered for the site", async () => {
@@ -1021,7 +1089,7 @@ test("browser_screenshot with share: sent to the Drive and attached to the reply
   absorbToolData(reply, out.data);
   expect(reply.artifacts).toEqual([{ id: a?.id as string, version: 1, title: a?.title as string }]);
   expect(out.content).toBe(
-    `Saved ${path} in your folder. It is shown in this conversation: its card goes with your reply ("${a?.title}" in the Drive, 8 bytes, artifact ${a?.id}).`,
+    `Saved ${path} in your folder. It is shown in this conversation: its card goes with your reply ("${a?.title}" in the Drive, 8 bytes, artifact ${a?.id}). Its link, if you write one: http://localhost:3000/org/${f.org.id}/drive?artifact=${a?.id} (never another address).`,
   );
   const [up] = await f.db.select().from(schema.artifactUploads);
   expect(up).toMatchObject({ status: "done", path, runId: b.ctx.runId, computer: `machine:${b.machineId}` });
@@ -1080,7 +1148,7 @@ test("browser_screenshot names its file a .png, so the browser writes the image 
   const out = await b.call("browser_screenshot", { path: "notes.txt", share: true });
   const [a] = await f.db.select().from(schema.artifacts);
   expect(out.content).toBe(
-    `Saved notes.png in your folder. It is shown in this conversation: its card goes with your reply ("notes.png" in the Drive, 8 bytes, artifact ${a?.id}).`,
+    `Saved notes.png in your folder. It is shown in this conversation: its card goes with your reply ("notes.png" in the Drive, 8 bytes, artifact ${a?.id}). Its link, if you write one: http://localhost:3000/org/${f.org.id}/drive?artifact=${a?.id} (never another address).`,
   );
   const kept = await b.call("browser_screenshot", { path: "code" });
   expect(kept.content).toStartWith("Saved code.png in your folder.");

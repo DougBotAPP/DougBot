@@ -23,7 +23,6 @@ import {
 import { playSound, soundForEvent } from "@dougbot/client/lib/sounds";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { AppState } from "react-native";
 import { feedIsland, island } from "../island/island";
 import { clearPresentedPushes, countsDropped, sweepStalePushes } from "../push/stale";
 import { useConnection, useOrgId } from "./hooks";
@@ -68,7 +67,7 @@ export function useUserEvents() {
           void qc.invalidateQueries({ queryKey: keys.channels(orgId) }, { cancelRefetch: false });
           void qc.invalidateQueries({ queryKey: keys.dms(orgId) }, { cancelRefetch: false });
           // Its sound (ADR 0070); the push covers the app in the background.
-          const sound = soundForEvent(event, AppState.currentState !== "active");
+          const sound = soundForEvent(event);
           if (sound) playSound(sound);
         }
       }

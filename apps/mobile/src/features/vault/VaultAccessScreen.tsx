@@ -13,11 +13,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { GroupedFooter, RoleMark, useToast } from "@/ui";
-import { Note } from "../ai/parts";
 import { SettingsPage } from "../settings/parts";
 import { AccessList, type AccessListRow } from "../shared/AccessList";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { goBack, successHaptic } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { accessProblem, accessSentence, forScope, sameAccess } from "./logic";
 import { AgentRows, useVaultNames } from "./parts";
 
@@ -42,7 +42,7 @@ export function VaultAccessScreen({ itemId, connectionId }: { itemId?: string; c
       <SettingsPage title={t("mobile.vault.access.title")}>
         {failed ? (
           <View style={styles.note}>
-            <Note icon="x">{t("common.loadFailed")}</Note>
+            <RetryLine onRetry={() => void (itemId ? item : vault).refetch()} />
           </View>
         ) : (
           <ActivityIndicator color={c.muted} style={styles.loading} />

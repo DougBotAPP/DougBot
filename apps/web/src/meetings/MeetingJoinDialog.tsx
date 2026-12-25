@@ -51,7 +51,7 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
       }}
       title={t("meetings.join.title")}
       description={
-        <Trans i18nKey="meetings.join.description" components={{ code: <code className="ac-inlinecode" /> }} />
+        <Trans t={t} i18nKey="meetings.join.description" components={{ code: <code className="ac-inlinecode" /> }} />
       }
       closeLabel={t("common.close")}
       width={480}

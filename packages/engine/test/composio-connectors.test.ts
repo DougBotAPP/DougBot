@@ -162,7 +162,7 @@ const call = (gateway: ReturnType<typeof createToolGateway>, ctx: ToolContext, n
   gateway.invoke(ctx, { toolUseId: `call-${++seq}`, name, input: input as Record<string, unknown> });
 
 describe("the entries", () => {
-  test("22 services, each once: explicit actions under one prefix, names that never collide, no meta tool", () => {
+  test("23 services, each once: explicit actions under one prefix, names that never collide, no meta tool", () => {
     const ways = MCP_PRESETS.filter((p) => p.composio);
     expect(ways.map((p) => p.id).sort()).toEqual(
       [
@@ -171,9 +171,11 @@ describe("the entries", () => {
         "dropbox",
         "facebook",
         "figma",
+        "google-ads",
         "google-calendar",
         "google-docs",
         "google-sheets",
+        "google-slides",
         "hubspot",
         "instagram",
         "intercom",
@@ -194,7 +196,11 @@ describe("the entries", () => {
       const way = p.composio;
       if (!way) continue;
       const prefix = `${way.prefix ?? way.toolkit.toUpperCase()}_`;
-      expect([p.id, way.actions.length >= 8 && way.actions.length <= 40]).toEqual([p.id, true]);
+      // Slides exposes six actions. Its batch update goes through the preview instead.
+      expect([p.id, way.actions.length >= (p.id === "google-slides" ? 6 : 8) && way.actions.length <= 40]).toEqual([
+        p.id,
+        true,
+      ]);
       for (const action of way.actions) {
         expect([action, action.startsWith(prefix)]).toEqual([action, true]);
         expect([action, action.startsWith("COMPOSIO_") || openEnded(action)]).toEqual([action, false]);
@@ -205,9 +211,30 @@ describe("the entries", () => {
       for (const drafted of way.drafts ?? []) expect(way.actions).toContain(drafted);
       expect(way.version).toMatch(/^\d{8}_\d{2}$/);
     }
+    // Slides change only through `slides_edit`, whose card shows each change (doug-0234): never the raw batch update.
+    const slides = mcpPreset("google-slides")?.composio;
+    if (!slides) throw new Error("no Google Slides");
+    expect(slides.actions).not.toContain("GOOGLESLIDES_PRESENTATIONS_BATCH_UPDATE");
+    expect(slides.actions.filter((a) => composioMcpTool(slides, tool(a)).destructiveHint === true)).toEqual([]);
     // GitHub never goes through Composio: its actions would bypass the agent's repository list.
     expect(ways.some((p) => p.composio?.toolkit === "github")).toBe(false);
     expect(composioToolName({ toolkit: "googledrive" }, "GOOGLEDRIVE_FIND_FILE")).toBe("find_file");
+  });
+
+  test("Google Ads reads only: no action changes a campaign, a bid, a budget or an audience", () => {
+    const way = mcpPreset("google-ads")?.composio;
+    if (!way) throw new Error("no Google Ads way");
+    expect(way.actions.filter((a) => actionLevel(a) !== "read")).toEqual([
+      "GOOGLEADS_GENERATE_KEYWORD_IDEAS",
+      "GOOGLEADS_GENERATE_KEYWORD_HISTORICAL_METRICS",
+      "GOOGLEADS_GENERATE_KEYWORD_FORECAST_METRICS",
+    ]);
+    // Generating keyword ideas makes nothing in the account, and Composio says so: with its hints every tool is a read.
+    const reads = way.actions.map((a) => composioMcpTool(way, { ...tool(a), tags: ["readOnlyHint"] }));
+    expect(reads.filter((t) => t.readOnlyHint !== true || t.destructiveHint !== null).map((t) => t.name)).toEqual([]);
+    expect(
+      way.actions.filter((a) => /MUTATE|CREATE|UPDATE|DELETE|REMOVE|UPLOAD|INGEST|SCHEDULE|END_|ADD_/.test(a)),
+    ).toEqual([]);
   });
 
   test("social networks: comments go out on their own, posts drafted on cards (doug-0140), deletes, sends, moderation and board changes ask", () => {
@@ -310,10 +337,19 @@ describe("the entries", () => {
       via: "composio",
       serverUrl: composioToolkitUrl("asana"),
     });
-    // Still Em breve: Composio has no toolkit for Mercado Pago, and would connect Vercel only with a pasted key.
-    for (const id of ["mercadopago", "vercel"]) {
-      expect(entry(withKey, id)).toMatchObject({ available: false, soon: true });
-      expect(entry(withKey, id)?.via).toBeUndefined();
+    expect(entry(withKey, "mercadopago")).toMatchObject({ available: false, soon: true });
+    expect(entry(withKey, "mercadopago")?.via).toBeUndefined();
+    // 15e6662481: enabling Composio cannot replace a built-in connector or change its grants or approvals.
+    for (const native of without.filter((e) => e.kind === "catalog")) {
+      expect(entry(withKey, native.id)).toEqual(native);
+    }
+    const vercel = entry(withKey, "vercel");
+    expect(vercel).toMatchObject({ available: true, soon: false, kind: "catalog", auth: ["api_key"] });
+    for (const name of ["redeploy", "promote_deployment"]) {
+      expect(vercel?.tools.find((t) => t.name === name)).toMatchObject({
+        scope: "vercel:deploys.write",
+        sensitive: true,
+      });
     }
     // Each service once, and every entry has its mark.
     expect(new Set(withKey.map((e) => e.id)).size).toBe(withKey.length);

@@ -27,6 +27,7 @@ const CONNECTOR_CLASSES: Record<string, DataClass[]> = {
   drive: ["files"],
   "google-docs": ["files"],
   "google-sheets": ["files"],
+  "google-slides": ["files"],
   onedrive: ["files"],
   dropbox: ["files"],
   notion: ["files"],
@@ -37,6 +38,7 @@ const CONNECTOR_CLASSES: Record<string, DataClass[]> = {
   gamma: ["files"],
   frameio: ["files"],
   zimstudio: ["files"],
+  elevenlabs: ["files", "messaging"],
   sanity: ["files"],
   contentful: ["files"],
   webflow: ["files"],
@@ -109,6 +111,7 @@ const CONNECTOR_CLASSES: Record<string, DataClass[]> = {
   ahrefs: ["analytics"],
   "meta-ads": ["analytics", "finance"],
   "tiktok-ads": ["analytics", "finance"],
+  "google-ads": ["analytics", "finance"],
   // Work items.
   linear: ["tasks"],
   atlassian: ["tasks", "files"],

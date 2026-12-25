@@ -13,6 +13,7 @@ import installScript from "../../../install.sh" with { type: "text" };
 import { registerAppLinks } from "./app-links";
 import { localAppsSsoRoutes, registerAppsSite } from "./apps-site/sso";
 import { authHandler, signInPageUrl } from "./auth";
+import { registerDougCli } from "./doug-cli";
 import { apiBodyLimit } from "./http/body-limit";
 import { isInternal, requestIp, requestLimitIp } from "./http/client-ip";
 import { compressJson } from "./http/compress";
@@ -26,6 +27,7 @@ import { previewLine, withSharedPreview } from "./http/shared-page";
 import { createPrecompressedStatic } from "./http/static-assets";
 import { createLogger, type Logger, loggedPath } from "./logger";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
+import { modelFeedRoutes } from "./model-feed";
 import { directPushSenders, relayServeSender } from "./push-senders";
 import { agentMailRelayRoutes } from "./routes/agent-mail-relay";
 import { accessRoutes } from "./routes/app/access";
@@ -71,8 +73,11 @@ import { dashboardRoutes } from "./routes/app/dashboards";
 import { databaseRoutes } from "./routes/app/databases";
 import { deliveryApprovalRoutes } from "./routes/app/delivery-approvals";
 import { desktopRoutes } from "./routes/app/desktop";
+import { devRoutes } from "./routes/app/dev";
 import { deviceWaitRoutes } from "./routes/app/device-waits";
 import { dmRoutes } from "./routes/app/dms";
+import { dougCentralRoutes } from "./routes/app/doug-central";
+import { dougCentralDayRoutes } from "./routes/app/doug-central-day";
 import { feedbackRoutes, registerFeedbackFiles, registerFeedbackInbox } from "./routes/app/feedback";
 import { fixedIpRoutes } from "./routes/app/fixed-ip";
 import { gifKeyRoutes } from "./routes/app/gif-key";
@@ -105,6 +110,7 @@ import { notificationRoutes } from "./routes/app/notifications";
 import { personUsageRoutes } from "./routes/app/person-usage";
 import { planUsageRoutes } from "./routes/app/plan-usage";
 import { portalRoutes } from "./routes/app/portal";
+import { proactivityRoutes } from "./routes/app/proactivity";
 import { pushRoutes } from "./routes/app/push";
 import { questionRoutes } from "./routes/app/questions";
 import { realtimeTicketRoutes } from "./routes/app/realtime-ticket";
@@ -244,9 +250,13 @@ export interface AppOptions {
  * - `/sw.js`              the web app's service worker (browser push, ADR 0071)
  * - everything else       web app (single-page app), when built
  */
+/**
+ * Google's own editor of a file a conversation links to, beside it (docs/adr/doug-0233-google-docs-edits.md, decision
+ * 11): these three folders and never the whole host, where a Google Form would be a way out for what a frame holds.
+ */
+const GOOGLE_EDITORS = ["document", "spreadsheets", "presentation"].map((f) => `https://docs.google.com/${f}/`);
 /** `youtube-nocookie.com`: a YouTube link's player, opened by a click on its card (docs/adr/doug-0150-youtube-cards.md). */
-const APP_CSP_REST =
-  "base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com https://www.youtube-nocookie.com";
+const APP_CSP_REST = `base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com https://www.youtube-nocookie.com ${GOOGLE_EDITORS.join(" ")}`;
 const APP_CSP = `frame-ancestors 'none'; ${APP_CSP_REST}`;
 
 /**
@@ -362,6 +372,7 @@ export function createApp(options: AppOptions) {
     mountApp(browserProfileRoutes(deps));
     mountApp(desktopRoutes(deps));
     mountApp(notificationRoutes(deps));
+    mountApp(proactivityRoutes(deps));
     mountApp(waitingRoutes(deps));
     mountApp(pushRoutes(deps));
     mountApp(secretRoutes(deps));
@@ -379,6 +390,7 @@ export function createApp(options: AppOptions) {
     mountApp(issueRoutes(deps));
     mountApp(threadRoutes(deps));
     mountApp(missionRoutes(deps));
+    mountApp(devRoutes(deps));
     mountApp(wikiRoutes(deps));
     mountApp(routineRoutes(deps));
     mountApp(calendarRoutes(deps));
@@ -428,6 +440,8 @@ export function createApp(options: AppOptions) {
     mountApp(walletRoutes(deps));
     mountApp(fixedIpRoutes(deps));
     mountApp(instinctRoutes(deps));
+    mountApp(dougCentralRoutes(deps));
+    mountApp(dougCentralDayRoutes(deps));
     mountApp(xRepliesRoutes(deps));
     mountApp(agentMailRoutes(deps));
     mountApp(commonInstructionsRoutes(deps));
@@ -541,6 +555,22 @@ export function createApp(options: AppOptions) {
         }),
       );
     }
+    // This installation's answer when DougBot's wallet relay asks its public address who it is, so the credits of the
+    // same server before it was installed again come back (docs/adr/doug-0135, addendum 2026-12-23). Nothing secret in it.
+    const relayClient = deps.adapters.walletRelay;
+    if (relayClient) {
+      api.get("/wallet-relay-proof/:nonce", async (c) => {
+        const nonce = c.req.param("nonce");
+        const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
+        const allowed = await deps.adapters.rateLimiter.consume(`wallet-relay-proof:${ip}`, {
+          limit: 30,
+          windowMs: 60_000,
+        });
+        const proof = allowed.allowed && /^[A-Za-z0-9_-]{32,128}$/.test(nonce) ? await relayClient.prove(nonce) : null;
+        c.header("cache-control", "no-store");
+        return proof ? c.json({ proof }) : c.json({ error: { code: "not_found", message: "Not found" } }, 404);
+      });
+    }
     // DougBot's wallet relay for other installations (docs/adr/doug-0135-doug-wallet.md §5): only where this server
     // reaches the wallet service itself.
     const ownWallet = deps.extras?.wallet;
@@ -574,6 +604,8 @@ export function createApp(options: AppOptions) {
           log,
         }),
       );
+      // And its model list (docs/adr/doug-0225-model-list-feed.md), signed with the same key.
+      api.route("/model-feed/v1", modelFeedRoutes({ signingKey: deps.config.MARKETPLACE_FEED_SIGNING_KEY }));
     }
     // Jev's courtesy week for other installations (docs/adr/doug-0105-jev-courtesy-relay.md), with this server's own
     // Jev key: each call checks the key is still there.
@@ -644,7 +676,8 @@ export function createApp(options: AppOptions) {
   // cards), <base> is pinned to our own origin, and HSTS is sent where the instance is served over TLS. `frame-src`
   // keeps a frame on our pages from navigating itself to another site with what it holds: an agent's page has no
   // other way out (ADR 0019), and no policy inside the page can stop that. Frames are our own blobs (pages, PDFs),
-  // the bot check and YouTube's privacy-enhanced player (doug-0150), which holds nothing of ours.
+  // the bot check, YouTube's privacy-enhanced player (doug-0150) and Google's editors (doug-0233), which hold nothing
+  // of ours.
   const httpsPublicUrl = options.services?.config.PUBLIC_URL?.startsWith("https:") ?? false;
   const extensionCsp = extensionFrameCsp(
     options.services?.config.BROWSER_EXTENSION_IDS,
@@ -772,6 +805,9 @@ export function createApp(options: AppOptions) {
         "cache-control": "no-cache",
       });
     });
+    // The `doug` command and what installs it, of this server's own build and address (docs/adr/doug-0220-local-folder-and-cli.md).
+    const publicUrl = options.services?.config.PUBLIC_URL;
+    if (publicUrl) registerDougCli(app, { webDir: options.webDir, publicUrl });
     // The runner bundle (ADR 0025): always revalidated, JavaScript, and never the SPA when missing.
     app.get("/runner/*", async (c) => {
       if (isSourceMap(c.req.path)) return c.text("Not found", 404, { "cache-control": "no-store" });

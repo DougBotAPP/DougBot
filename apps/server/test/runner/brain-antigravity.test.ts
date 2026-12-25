@@ -1249,6 +1249,8 @@ test.skipIf(!posix)(
       input: 1400,
       output: 70,
       cacheRead: 400,
+      lastContextTokens: 1270,
+      contextWindow: 200000,
       model: "gemini-4-carbon",
     });
     const calls = acpLog(log);

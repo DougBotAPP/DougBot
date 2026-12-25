@@ -1,4 +1,5 @@
 import type { SidebarFolder } from "../api/types";
+import { placeAmong } from "./sidebar-view";
 
 /*
  * The lab's conversation list (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26), as a chat app's: one list,
@@ -209,6 +210,17 @@ export const CONVERSATION_KINDS: readonly ConversationKind[] = ["agents", "peopl
 export const kindOfKey = (key: ConversationKey): ConversationKind =>
   key.startsWith("a:") ? "agents" : key.startsWith("p:") ? "people" : "groups";
 
+/**
+ * A category's conversations in its two halves (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-24): its groups on
+ * top, then the agents and the people together, each half in the order the rows came (the list's, newest first).
+ */
+export function groupsFirst<T extends Listed>(rows: readonly T[]): { groups: T[]; direct: T[] } {
+  return {
+    groups: rows.filter((r) => kindOfKey(r.key) === "groups"),
+    direct: rows.filter((r) => kindOfKey(r.key) !== "groups"),
+  };
+}
+
 /** Todas by kind: agents, people, then groups, each in the order the rows came; a kind with none left out. */
 export function byKind<T extends Listed>(rows: readonly T[]): { kind: ConversationKind; rows: T[] }[] {
   return CONVERSATION_KINDS.map((kind) => ({ kind, rows: rows.filter((r) => kindOfKey(r.key) === kind) })).filter(
@@ -233,4 +245,34 @@ export function byFolder<T extends Listed>(
       .filter((f) => f.rows.length > 0),
     rest: rows.filter((r) => !inFolder.has(r.key)),
   };
+}
+
+/*
+ * The categories and the team's sectors in the order the person gave them (docs/adr/doug-0045-simple-mode.md, addendum
+ * 2026-12-25): `SidebarView.partOrder`, the parts' own ids, the same on every device.
+ */
+
+/** A category's part of Todas. */
+export const folderPart = (folderId: string) => `lab:folder:${folderId}` as const;
+
+/** A sector's part of Todas. */
+export const sectorPart = (sectorId: string) => `group:${sectorId}` as const;
+
+/** `items` in the person's order; the ones with no place in it (never moved, or made since) after them, as they came. */
+export function inPartOrder<T>(items: readonly T[], idOf: (item: T) => string, order: readonly string[] = []): T[] {
+  if (order.length === 0) return [...items];
+  const place = new Map(order.map((id, i) => [id, i]));
+  const at = (item: T) => place.get(idOf(item)) ?? order.length;
+  return [...items].sort((a, b) => at(a) - at(b));
+}
+
+/**
+ * The whole order once part `id` stands at `to` among the parts `shown`: one the list leaves out, empty or of nobody
+ * the person sees, keeps its place among the others. Null when that moves nothing.
+ */
+export function movePart(all: readonly string[], shown: readonly string[], id: string, to: number): string[] | null {
+  if (!all.includes(id) || shown.indexOf(id) === to) return null;
+  const next = all.filter((x) => x !== id);
+  next.splice(placeAmong(all, shown, id, to), 0, id);
+  return next.every((x, i) => x === all[i]) ? null : next;
 }

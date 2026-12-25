@@ -2,7 +2,7 @@ import type { MissionCommandDecision, MissionCommandMeta } from "@dougbot/client
 import { ApiError, useMission, useMissionAct, useMissionCommands } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatTime } from "@dougbot/client/lib/format";
-import { executorName } from "@dougbot/client/lib/missions";
+import { executorName, ruleText } from "@dougbot/client/lib/missions";
 import { Button, Checkbox, Chip, DetailsDialog, DetailsSection, Icon, Skeleton, Tip } from "@dougbot/ui";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -114,14 +114,6 @@ export function MissionCommandCard({ command: meta }: { command: MissionCommandM
     </section>
   );
 }
-
-/** `Bash(swift build *)` → `swift build …` (what people read). */
-export const ruleText = (rule: string) => {
-  const m = /^Bash\((.*)\)$/.exec(rule);
-  if (m) return (m[1] ?? "").replace(/ \*$/, " …");
-  const d = /^WebFetch\(domain:(.+)\)$/.exec(rule);
-  return d ? (d[1] ?? rule) : rule;
-};
 
 /** What a refused command reads as: the shell line, or the tool and its target ("Read …/notes.md"). */
 const blockedText = (d: { tool: string; command: string }) =>

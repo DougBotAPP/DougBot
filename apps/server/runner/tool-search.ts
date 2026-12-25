@@ -5,16 +5,22 @@
  * matching deferred tools found" (or an unrelated tool) with Slack connected and allowed, and the agent told the
  * person it had no Slack. A hook of ours on ToolSearch, answered here over the CLI's control protocol (no shell, and
  * kept under `disableAllHooks`), adds where those tools are and the exact next call.
+ *
+ * The same for one of those tools called by its own name (issue #817, addendum 2026-12-20): Claude Code refuses it by
+ * itself ("No such tool available") and nothing reaches our server. Of its hooks only `PostToolBatch` runs then.
  */
 
 /** Our hook's id in `initialize` and in the CLI's `hook_callback`. */
 export const TOOL_SEARCH_HOOK = "dougbot_tool_search";
+/** The one after each round of tool calls. */
+export const TOOL_BATCH_HOOK = "dougbot_tool_batch";
 /** Seconds the CLI waits for our answer before it goes on without it. */
 const HOOK_SECONDS = 10;
 
 /** The hooks every Claude Code of ours registers with its `initialize`. */
 export const controlHooks = () => ({
   PostToolUse: [{ matcher: "ToolSearch", hookCallbackIds: [TOOL_SEARCH_HOOK], timeout: HOOK_SECONDS }],
+  PostToolBatch: [{ hookCallbackIds: [TOOL_BATCH_HOOK], timeout: HOOK_SECONDS }],
 });
 
 const OURS = "mcp__agentes__";
@@ -27,13 +33,26 @@ const bare = (name: string) => (name.startsWith(OURS) ? name.slice(OURS.length) 
 /** The names a `select:` query asked for and didn't get; another server's are its own business. */
 function missingOf(query: string, matches: readonly string[]): string[] {
   const got = new Set(matches.map((m) => bare(m).toLowerCase()));
-  const asked = query
-    .slice("select:".length)
-    .split(",")
-    .map((n) => n.trim())
-    .filter((n) => n !== "" && (n.startsWith(OURS) || !n.startsWith("mcp__")))
-    .map(bare);
-  return [...new Set(asked)].filter((n) => !got.has(n.toLowerCase())).slice(0, NAMES_MAX);
+  // The text query budget can split an identifier. Limit whole names after removing hits and duplicates.
+  const missing = new Set<string>();
+  for (const [part] of query.slice("select:".length).matchAll(/[^,]+/g)) {
+    const raw = part.trim();
+    if (raw.startsWith("mcp__") && !raw.startsWith(OURS)) continue;
+    const name = bare(raw);
+    if (name && name.length <= QUERY_MAX && !got.has(name.toLowerCase())) missing.add(name);
+    if (missing.size === NAMES_MAX) break;
+  }
+  return [...missing];
+}
+
+/** find_tools takes five distinct queries per call. Joining identifiers would make one unrelated search. */
+function findCalls(names: readonly string[]): string {
+  const calls = [];
+  for (let i = 0; i < names.length; i += 5) {
+    const queries = names.slice(i, i + 5);
+    calls.push(`${OURS}find_tools ${JSON.stringify(queries.length === 1 ? { query: queries[0] } : { queries })}`);
+  }
+  return calls.join(" and ");
 }
 
 /**
@@ -42,7 +61,7 @@ function missingOf(query: string, matches: readonly string[]): string[] {
  */
 export function toolSearchHint(tools: readonly string[], input: unknown): string | null {
   if (!isObj(input) || !isObj(input.tool_input)) return null;
-  const query = typeof input.tool_input.query === "string" ? input.tool_input.query.trim().slice(0, QUERY_MAX) : "";
+  const query = typeof input.tool_input.query === "string" ? input.tool_input.query.trim() : "";
   if (!query) return null;
   const found = isObj(input.tool_response) ? input.tool_response.matches : null;
   // An answer in a shape we don't know: say nothing rather than call a hit a miss.
@@ -53,7 +72,8 @@ export function toolSearchHint(tools: readonly string[], input: unknown): string
   const named = /^select:/i.test(query);
   const missing = named ? missingOf(query, matches) : [];
   if (named ? missing.length === 0 : matches.length > 0 && !catalog) return null;
-  const words = named ? missing.join(" ") : query.replace(/^\+/, "");
+  const words = named ? missing[0] : query.replace(/^\+/, "").slice(0, QUERY_MAX);
+  if (!words) return null;
   const search = JSON.stringify({ query: words });
   const why = matches.length > 0 ? "It doesn't search all of your tools" : "That doesn't mean you lack the tool";
   const head = `${why}: ToolSearch only finds the few DougBot tools Claude Code lists by itself.`;
@@ -63,17 +83,59 @@ export function toolSearchHint(tools: readonly string[], input: unknown): string
     return `${head} The others, connected apps (Slack, Google Drive…) included, are in DougBot's own catalog: call ${next}, then run the one you need with ${OURS}tool_call {"name": …, "arguments": {…}}. ${last}`;
   }
   if (has("find_tools")) {
-    return `${head} Search the others, connected apps (Slack, Google Drive…) included, with ${OURS}find_tools ${search}, then run the one you need with ${OURS}use_tool. ${last}`;
+    return `${head} Search the others, connected apps (Slack, Google Drive…) included, with ${findCalls(named ? missing : [words])}, then run the one you need with ${OURS}use_tool. ${last}`;
   }
   return `${head} If ${OURS}tool_search or ${OURS}find_tools is in your tool list, search there with ${search} before you say a tool is missing.`;
 }
 
-/** The CLI's `hook_callback` for our hook, answered; null for any other control request. */
-export function answerToolSearchHook(ev: Record<string, unknown>, tools: readonly string[]): string | null {
+/** Claude Code's own words for a call of a tool it doesn't list. */
+const NO_SUCH_TOOL = /^(?:<tool_use_error>)?(?:Error: )?No such tool available: /;
+/** A tool of ours written without the bridge's prefix: Claude Code's own (`Bash`, `WebFetch`) have no `_`. */
+const OUR_STYLE = /^[a-z0-9]+(?:[_-][a-z0-9]+)+$/;
+
+/**
+ * What to tell the model after a round where it called tools of ours by names Claude Code doesn't list, or null when
+ * there were none. Whether the run has such a tool is the gateway's to say, so the way there is all this names.
+ */
+export function unlistedToolHint(tools: readonly string[], input: unknown): string | null {
+  if (!isObj(input) || !Array.isArray(input.tool_calls)) return null;
+  const missed = input.tool_calls.flatMap((call) => {
+    if (!isObj(call) || typeof call.tool_name !== "string" || typeof call.tool_response !== "string") return [];
+    if (!NO_SUCH_TOOL.test(call.tool_response) || tools.includes(call.tool_name)) return [];
+    const name = bare(call.tool_name);
+    return name && name.length <= QUERY_MAX && (call.tool_name.startsWith(OURS) || OUR_STYLE.test(name)) ? [name] : [];
+  });
+  const names = [...new Set(missed)].slice(0, NAMES_MAX);
+  if (names.length === 0) return null;
+  const has = (name: string) => tools.includes(`${OURS}${name}`);
+  const head = `That doesn't mean you lack ${names.join(", ")}: Claude Code only runs the DougBot tools it lists by itself.`;
+  const last = "Say a tool is missing only if that says so too.";
+  const first = JSON.stringify(names[0]);
+  if (has("tool_call")) {
+    return `${head} The others, connected apps included, run through DougBot's own catalog: call ${OURS}tool_call {"name": ${first}, "arguments": {…}} with the same arguments (${OURS}tool_describe ${JSON.stringify({ names })} shows what they take). ${last}`;
+  }
+  if (has("use_tool")) {
+    return `${head} Run the others, connected apps included, with ${OURS}use_tool {"tool": ${first}, "arguments": {…}} and the same arguments (${findCalls(names)} to see what they take). ${last}`;
+  }
+  return `${head} If ${OURS}tool_call or ${OURS}use_tool is in your tool list, run it through that before you say a tool is missing.`;
+}
+
+const HOOKS = {
+  [TOOL_SEARCH_HOOK]: { event: "PostToolUse", hint: toolSearchHint },
+  [TOOL_BATCH_HOOK]: { event: "PostToolBatch", hint: unlistedToolHint },
+} as const;
+
+/** Whether a line may be one of our hooks' calls, before it is read as JSON. */
+export const mayBeOurHook = (line: string) => line.includes(TOOL_SEARCH_HOOK) || line.includes(TOOL_BATCH_HOOK);
+
+/** The CLI's `hook_callback` for one of our hooks, answered; null for any other control request. */
+export function answerToolHook(ev: Record<string, unknown>, tools: readonly string[]): string | null {
   if (ev.type !== "control_request" || !isObj(ev.request) || typeof ev.request_id !== "string") return null;
-  if (ev.request.subtype !== "hook_callback" || ev.request.callback_id !== TOOL_SEARCH_HOOK) return null;
-  const hint = toolSearchHint(tools, ev.request.input);
-  const response = hint ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: hint } } : {};
+  const id = ev.request.callback_id;
+  if (ev.request.subtype !== "hook_callback" || (id !== TOOL_SEARCH_HOOK && id !== TOOL_BATCH_HOOK)) return null;
+  const { event, hint } = HOOKS[id];
+  const said = hint(tools, ev.request.input);
+  const response = said ? { hookSpecificOutput: { hookEventName: event, additionalContext: said } } : {};
   return `${JSON.stringify({
     type: "control_response",
     response: { subtype: "success", request_id: ev.request_id, response },

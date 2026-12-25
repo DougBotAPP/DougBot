@@ -16,7 +16,7 @@ import {
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { noteKindOf } from "@/components/video-review/TimelineStudio";
 import { barsOf } from "@/components/video-review/WaveformCanvas";
-import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /*
@@ -183,7 +183,7 @@ const TEMPLATES = [
 ] as unknown as VideoTemplateView[];
 
 const go = async (r: VideoReview, timeline: VideoTimelineProject | null, path = `?tab=timeline`) => {
-  const api = createFakeApi(seedState()) as ApiClient;
+  const api = createFakeApi(seedLegacyState()) as ApiClient;
   const notes: VideoReviewNoteInput[] = [];
   const decisions: string[] = [];
   api.videoReviews = {
@@ -305,6 +305,38 @@ test("with no timeline kept, the video and its sound stand in as V1 and A1, and 
   expect(main.querySelector(".vr-tl-row[data-kind='audio'] canvas.vr-wave")).toBeTruthy();
 });
 
+test("the monitor can jump beyond the temporary 15 s timeline before the movie loads", async () => {
+  const { main } = await go(
+    review({
+      notes: [
+        {
+          id: "final",
+          version: 1,
+          atMs: 24500,
+          endMs: null,
+          page: null,
+          kind: null,
+          x: null,
+          y: null,
+          body: "Fechar com a marca",
+          attachments: [],
+          voice: false,
+          author: null,
+          sent: false,
+          createdAt: "",
+        },
+      ],
+    }),
+    null,
+  );
+  const video = main.querySelector("video") as HTMLVideoElement;
+  const nav = within(main.querySelector(".vr-comments") as HTMLElement);
+  await act(async () => fireEvent.click(nav.getByRole("button", { name: "Próximo comentário" })));
+  expect(video.currentTime).toBe(24.5);
+  expect(nav.getByText("Comentário 1 de 1")).toBeTruthy();
+  expect(nav.getByText("Fechar com a marca")).toBeTruthy();
+});
+
 test("the detail page switches between Revisão and Timeline", async () => {
   const { main } = await go(review(), SONY_TIMELINE, "");
   const m = within(main);
@@ -346,7 +378,7 @@ test("worst case: a long title, 25 clips on one track and no notes still lays ou
 test("Sony's styles open from the review list with their previews, shape and techniques", async () => {
   const { main } = await go(review(), SONY_TIMELINE, "");
   cleanup();
-  const api = createFakeApi(seedState()) as ApiClient;
+  const api = createFakeApi(seedLegacyState()) as ApiClient;
   api.videoReviews = {
     ...api.videoReviews,
     list: async () => ({ reviews: [review()] }),

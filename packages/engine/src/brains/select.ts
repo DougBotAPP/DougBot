@@ -21,7 +21,6 @@ import {
   isNotNull,
   type MachineAccountPolicy,
   ne,
-  or,
   rowsOf,
   schema,
   sql,
@@ -43,12 +42,12 @@ import {
 import { ownPoolModel, PLAN_CRITICAL, planFull, planState, usageForModel } from "@dougbot/ui/plan-state";
 import {
   accountRoleOf,
+  ceilingWindow,
   type PolicyViolationKind,
   policyViolation,
   readAccountPolicy,
   readAgentBrainChain,
   usedPercentOf,
-  windowResetsAtOf,
 } from "../account-policy";
 import type { Agent } from "../agents";
 import { cachesEnabled, hasOrgResource, memoizedRunRead, seedRunReadMemo } from "../cache";
@@ -72,6 +71,7 @@ import type { MachineStatus } from "../machine-hub";
 import { loadMachineForRun, pausedMessage } from "../machines";
 import { missionTurnFor } from "../missions-engine";
 import { getMembership } from "../organizations";
+import { accountServes, accountServesSql, ownSignInServes } from "../plan-access";
 import {
   isRightHand,
   type RightHandStandIn,
@@ -80,15 +80,21 @@ import {
   rightHandStandIn,
   thinkingAgent,
 } from "../right-hand";
-import { runOriginOf, withRoutineBrain } from "../routine-brain";
+import { runOriginOf, waitsForItsPlan, withRoutineBrain } from "../routine-brain";
 import { isPanelSession } from "../run-scope";
 import { runnerUpdateWay } from "../runner-update";
 import type { AgentRun } from "../runs";
 import type { TurnFailureCause } from "../turn-failure";
 import { withheldConversation, workingsOpenInRun } from "../workings";
 import { accountUnavailable, brainSessionId, claudeCodeAvailability, cliMissingMessage, toolOff } from "./claude-code";
-import { compactionModeOf, loadBrainSession } from "./compaction";
-import { type CustomFallbackHealth, effectiveFallbackMode, loadAgentFallbacks, pickCustomSlot } from "./fallback-chain";
+import { loadBrainSession } from "./compaction";
+import {
+  type CustomFallbackHealth,
+  effectiveFallbackMode,
+  loadAgentFallbacks,
+  pickCustomSlot,
+  type ResolvedApiSlot,
+} from "./fallback-chain";
 import { recordSessionStart, type SessionReplacement, type SessionStartReason } from "./session-metrics";
 import {
   BRAIN_NAMES,
@@ -281,6 +287,7 @@ export function bindingReset(usage: PlanUsage | null | undefined, now = Date.now
   if (!usage) return null;
   const { until } = planState(usage, now);
   if (until) return Date.parse(until);
+  if (planFull(usage, now)) return null;
   const at = Date.parse(usage.at);
   const first = Math.min(
     ...usage.windows.map((w) => (w.resetsAt ? Date.parse(w.resetsAt) : Number.NaN)).filter((r) => r > at),
@@ -312,6 +319,10 @@ function planLimitNow(key: string, usage: PlanUsage | null | undefined, now: num
   const cached = seen && (seen.until !== null ? seen.until > now : now - seen.seen < UNKNOWN_LIMIT_MS) ? seen : null;
   const stored = storedPlanLimit(usage, now);
   if (!cached && !stored) return null;
+  // A turn may report the five-hour reset while a stored weekly window is also full.
+  if (stored && usage && planFull(usage, now)) {
+    return { until: stored.until === null ? null : Math.max(stored.until, cached?.until ?? 0) };
+  }
   return { until: cached?.until ?? stored?.until ?? null };
 }
 
@@ -329,7 +340,7 @@ export function planLimitOf(
   /** The model its turns run: one on its own pool (`ownPoolModel`) is held back only by that pool's windows. */
   model?: string | null,
 ): { until: number | null } | null {
-  const free = kind === "opencode" ? freeTierLimit(machineId, accountId, model, now) : undefined;
+  const free = kind === "opencode" ? freeTierLimit(machineId, accountId, model, now, usage) : undefined;
   if (free !== undefined) return free;
   return planLimitNow(
     modelLimitKey(machineId, kind, accountId, model),
@@ -351,6 +362,13 @@ export type RefusalScope = { scope: "account" } | { scope: ModelScope; resetsAt?
  * no active subscription on the key's workspace (`inactive`, kept on the model it refused like the others).
  */
 export type ModelScope = "model" | "region" | "off" | "inactive";
+
+/**
+ * A plan's limit that comes back by itself, the account's or one model's: never a region, a model switched off or no
+ * subscription, which only a person changes, so nothing is worth waiting for there.
+ */
+export const limitRenews = (u: { code: string; scope?: ModelScope }) =>
+  u.code === "plan_limit" && (u.scope === undefined || u.scope === "model");
 
 /**
  * A plan refused a model that needs its Global region for that, whatever the status it came with. Only those: the
@@ -497,6 +515,7 @@ export function policyUnavailability(
   now: number,
   kind: BrainKind,
   model?: string | null,
+  ceiling?: number | null,
 ): BrainUnavailability {
   if (violation === "paused") {
     return { code: "plan_limit", message: `The account "${account.label}" is paused in DougBot.` };
@@ -510,11 +529,12 @@ export function policyUnavailability(
   if (violation === "model") {
     return { code: "plan_limit", message: `The account "${account.label}" does not allow model "${model ?? ""}".` };
   }
-  const resetsAt = windowResetsAtOf(usage, now, kind, model);
+  const window = ceilingWindow(usage, ceiling, now, kind, model);
   return {
     code: "plan_limit",
     message: `The account "${account.label}" reached its DougBot usage ceiling.`,
-    ...(resetsAt ? { resetsAt } : {}),
+    ...(window?.resetsAt ? { resetsAt: window.resetsAt } : {}),
+    ...(window && ceiling ? { ceiling: { percent: ceiling, window: window.kind } } : {}),
   };
 }
 
@@ -533,6 +553,7 @@ export interface BrainUnavailability {
   code: string;
   message: string;
   resetsAt?: string;
+  ceiling?: { percent: number; window: string };
   /** A `plan_limit` that is one model's (`refusalScope`), not the account's. */
   scope?: ModelScope;
 }
@@ -549,7 +570,7 @@ export function computerBrainUnavailable(
   now = Date.now(),
   /** The agent's account (ADR 0041): it decides the sign-in instead of the computer's own. */
   account?: BrainAccount,
-  /** The plan it would think with is the agent's owner's (`planIsOwners`). */
+  /** The plan it would think with serves the agent (`planThinksFor`). */
   ownersPlan = true,
   /** What the runner last said about that plan (`storedPlanUsage`). */
   usage?: PlanUsage | null,
@@ -578,7 +599,7 @@ export function computerBrainUnavailable(
   if (!ownersPlan && !freeTier) {
     return {
       code: "plan_not_owner",
-      message: `${name}${status ? ` on ${status.name}` : ""} would think with a plan that isn't the agent's owner's.`,
+      message: `${name}${status ? ` on ${status.name}` : ""} is on a sign-in kept for the agents of whoever connected it. Choose another account on the agent's page.`,
     };
   }
   const limited = planLimitOf(machineId, kind, account?.id, usage, now, model);
@@ -713,10 +734,12 @@ export const UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
 
 /**
  * Unavailable codes that mean the computer brain has nothing to think with (no computer, its command-line
- * tool missing or signed out), not "later": nothing signals a sign-in, so a wait for them would never end.
+ * tool missing or signed out, or a plan that isn't its to use), not "later": nothing signals a sign-in, so a wait for
+ * them would never end.
  */
 export const NO_AI_CODES: ReadonlySet<string> = new Set([
   "no_computer",
+  "plan_not_owner",
   "cli_missing",
   "not_logged_in",
   "codex_missing",
@@ -790,9 +813,11 @@ export async function brainAccountFor(
     Partial<Pick<Agent, "ownerUserId" | "brainAccountPinned" | "fallbackMode" | "brainModel">>,
   kind: BrainKind,
   machineId: string | null,
+  /** Work nobody waits for (`ChainContext.waits`). */
+  waits = false,
 ): Promise<BrainAccount | undefined> {
   if (!machineId || machineId !== agent.machineId || kindOf(agent.brain) !== kind) return undefined;
-  if (!agent.brainAccountId) return ownSignInStandIn(db, agent, kind, machineId).catch(() => undefined);
+  if (!agent.brainAccountId) return accountWithNonePicked(db, agent, kind, machineId).catch(() => undefined);
   const { machineAccounts } = schema;
   const [row] = await db
     .select({
@@ -801,6 +826,8 @@ export async function brainAccountFor(
       status: machineAccounts.status,
       kind: machineAccounts.kind,
       provider: machineAccounts.provider,
+      createdBy: machineAccounts.createdBy,
+      serves: machineAccounts.serves,
     })
     .from(machineAccounts)
     .where(
@@ -819,7 +846,10 @@ export async function brainAccountFor(
     ...(row.provider ? { provider: row.provider } : {}),
   };
   if (effectiveFallbackMode(agent) !== "inherit") return own;
-  return (await standInAccount(db, agent.orgId, kind, machineId, own, Date.now(), agent.brainModel)) ?? own;
+  // Kept to its owner since, who isn't this agent's: one that serves the agent thinks, if there is any.
+  if (!accountServes(row, agent.ownerUserId)) return (await servingAccount(db, agent, kind, machineId)) ?? own;
+  const context = { agentOwner: agent.ownerUserId ?? null, waits };
+  return (await standInAccount(db, agent.orgId, kind, machineId, own, Date.now(), agent.brainModel, context)) ?? own;
 }
 
 /**
@@ -845,22 +875,39 @@ export function ownSignInProven(executors: schema.MachineExecutors | null | unde
  * the CLI signed in at that computer's terminal, which a computer whose CLIs think only through connected accounts
  * never has. There every turn failed `not_logged_in`: a person's quietly on the agent's API key, a routine's for
  * good, since background work never falls back (ADR 0053 §6.4). So where the computer never proved that sign-in
- * (`ownSignInProven`) and a signed-in account of the same CLI there may think for the agent (it serves everyone,
- * or it is the agent's owner's), that account thinks: the owner's first, then by its stand-in order and age. None
- * where each agent is its own OS user (the computer hands each worker the one account it was given).
+ * (`ownSignInProven`), or it isn't this agent's to think with (`ownSignInServes`: an agent with no owner, or another
+ * person's), a signed-in account of the same CLI there that serves the agent thinks (`servingAccount`).
+ * A turn that thinks on another computer (`spillPlan`) reads the same.
  */
-async function ownSignInStandIn(
+export async function accountWithNonePicked(
   db: Executor,
   agent: Pick<Agent, "orgId"> & Partial<Pick<Agent, "ownerUserId">>,
   kind: BrainKind,
   machineId: string,
 ): Promise<BrainAccount | undefined> {
   if (kind === "model") return undefined;
+  const machine = await loadMachineForRun(db, agent.orgId, machineId);
+  if (!machine || (ownSignInProven(machine.executors, kind) && ownSignInServes(machine, agent.ownerUserId)))
+    return undefined;
+  return servingAccount(db, agent, kind, machineId);
+}
+
+/**
+ * A signed-in account of this CLI on the computer that serves the agent (`plan-access.ts`): its owner's first, then by
+ * stand-in order and age. None where each agent is its own OS user (the computer hands each worker the one account it
+ * was given).
+ */
+async function servingAccount(
+  db: Executor,
+  agent: Pick<Agent, "orgId"> & Partial<Pick<Agent, "ownerUserId">>,
+  kind: BrainKind,
+  machineId: string,
+): Promise<BrainAccount | undefined> {
   const owner = agent.ownerUserId ?? null;
-  return memoizedRunRead(`ownSignInStandIn:${agent.orgId}:${machineId}:${kind}:${owner ?? ""}`, async () => {
+  return memoizedRunRead(`servingAccount:${agent.orgId}:${machineId}:${kind}:${owner ?? ""}`, async () => {
     const { machineAccounts, organizationMembers: members } = schema;
     const machine = await loadMachineForRun(db, agent.orgId, machineId);
-    if (!machine || machine.executors?.mode === "system" || ownSignInProven(machine.executors, kind)) return undefined;
+    if (!machine || machine.executors?.mode === "system") return undefined;
     if (cachesEnabled()) {
       const hasAccounts = await hasOrgResource(agent.orgId, "machineAccounts", async () => {
         const [row] = await db
@@ -888,9 +935,8 @@ async function ownSignInStandIn(
           eq(machineAccounts.machineId, machineId),
           eq(machineAccounts.kind, kind),
           eq(machineAccounts.status, "active"),
-          owner
-            ? or(eq(machineAccounts.serves, "everyone"), eq(machineAccounts.createdBy, owner))
-            : eq(machineAccounts.serves, "everyone"),
+          eq(machineAccounts.accountRole, "queue"),
+          accountServesSql(owner),
         ),
       )
       .orderBy(machineAccounts.createdAt, machineAccounts.id);
@@ -901,7 +947,7 @@ async function ownSignInStandIn(
 }
 
 /**
- * Of the accounts that may stand in for the computer's own sign-in (`ownSignInStandIn`'s rows, oldest first), the one
+ * Of the accounts that may stand in for the computer's own sign-in (`servingAccount`'s rows, oldest first), the one
  * that does: the agent owner's first, then by stand-in order. The usage views read the same (`currentKey` in
  * `plan-usage.ts`), so an agent is counted on the account that thinks for it.
  */
@@ -945,7 +991,7 @@ function limitFor(
 ) {
   if (kind === "opencode") {
     const [machineId = "", , accountId] = key.split(":");
-    const free = freeTierLimit(machineId, accountId === "own" ? null : accountId, model, now);
+    const free = freeTierLimit(machineId, accountId === "own" ? null : accountId, model, now, usage);
     if (free !== undefined) return free;
   }
   const pooled = ownPoolModel(kind, model);
@@ -986,6 +1032,7 @@ export async function standInAccount(
   now = Date.now(),
   /** The model its turns run (`handsOver`): one on Antigravity's other pool is judged by that pool alone. */
   model?: string | null,
+  context?: Pick<ChainContext, "origin" | "agentId" | "agentOwner" | "waits">,
 ): Promise<BrainAccount | undefined> {
   if (!accountStandIns || kind === "model" || own.status !== "active") return undefined;
   const { machineAccounts } = schema;
@@ -1018,17 +1065,23 @@ export async function standInAccount(
   const key = (id: string) => limitKey(machineId, kind, id);
   const failed = (id: string) => Boolean(providerFailureHeld(accountFailureKey(machineId, kind, id), now));
   const usage = (r: (typeof rows)[number]) => r.usage as PlanUsage | null;
-  const mineViolates =
-    policyViolation(mine, { model: model ?? null }, usedPercentOf(usage(mine), now, kind, model)) !== null;
+  const violation = policyViolation(
+    mine,
+    { ...context, model: model ?? null },
+    usedPercentOf(usage(mine), now, kind, model),
+  );
+  const mineViolates = violation !== null;
+  if (context?.waits && !failed(own.id) && (!violation || violation === "ceiling")) return undefined;
   if (!handsOver(key(own.id), usage(mine), now, kind, model) && !failed(own.id) && !mineViolates) return undefined;
   const others = rows.filter(
     (r) =>
       r.id !== own.id &&
       r.createdBy === mine.createdBy &&
       r.serves === mine.serves &&
+      servesAgent(r, context) &&
       (r.provider ?? null) === (mine.provider ?? null) &&
       accountRoleOf(r.accountRole) === "queue" &&
-      policyViolation(r, { model: model ?? null }, usedPercentOf(usage(r), now, kind, model)) === null &&
+      policyViolation(r, { ...context, model: model ?? null }, usedPercentOf(usage(r), now, kind, model)) === null &&
       !failed(r.id),
   );
   // One under the line first; with none, and `own` at its very limit (or failed), one that still has any room.
@@ -1147,10 +1200,23 @@ export function clearUnlocked() {
  * and only on a brain whose CLI keeps it to our tools (`locksForRightHand`).
  */
 export interface ChainContext {
+  /** Eligible reserves skipped at their limit still participate in the next wake-up, under their own model. */
+  onLimited?: (id: string, model?: string | null) => void;
   origin?: AccountRunOrigin;
+  /** Work nobody waits for (`waitsForItsPlan`): the account's limit, or being near it, hands nothing over. */
+  waits?: boolean;
   agentId?: string;
+  /**
+   * Who owns the agent (null: nobody): only accounts that serve it stand in (`accountServes`), so a plan's owner's
+   * private accounts never answer for someone else's agent. Left out where no agent is asked about, and for the right
+   * hand, whose people decide (`answers`).
+   */
+  agentOwner?: string | null;
   chain?: AgentBrainChain | null;
 }
+
+const servesAgent = (r: { createdBy: string | null; serves: string }, context?: Pick<ChainContext, "agentOwner">) =>
+  context?.agentOwner === undefined || accountServes(r, context.agentOwner);
 
 /** Resolves the owner's primary queue account (`Conta #1`, `useOrder = 1`, `account_role = 'queue'`) on `machineId`. */
 export async function primaryQueueAccount(
@@ -1271,6 +1337,7 @@ export async function chainStandIn(
           if (!r) return [];
           if (accountRoleOf(r.accountRole) === "paused") return [];
           if (r.createdBy !== mine.createdBy && r.serves !== "everyone") return [];
+          if (!servesAgent(r, context)) return [];
           if (systemMode && !r.shared) return [];
           if (!rightHandOk(r)) return [];
           return [{ row: r, stepModel: step.model ?? null, stepEffort: step.effort ?? null }];
@@ -1281,6 +1348,7 @@ export async function chainStandIn(
               accountRoleOf(r.accountRole) === "queue" &&
               r.rank !== null &&
               r.createdBy === mine.createdBy &&
+              servesAgent(r, context) &&
               (!systemMode || r.shared) &&
               rightHandOk(r),
           )
@@ -1288,19 +1356,20 @@ export async function chainStandIn(
   if (order.length === 0) return undefined;
   const past = (r: (typeof rows)[number], candKind: BrainKind, candModel?: string | null) => {
     const usage = r.usage as PlanUsage | null;
+    const violation = policyViolation(
+      r,
+      { origin: context?.origin, agentId: context?.agentId, model: candModel },
+      usedPercentOf(usage, now, candKind, candModel),
+    );
+    if (violation && violation !== "ceiling") return true;
     if (
-      policyViolation(
-        r,
-        {
-          ...(context?.origin ? { origin: context.origin } : {}),
-          ...(context?.agentId ? { agentId: context.agentId } : {}),
-          model: candModel ?? null,
-        },
-        usedPercentOf(usage, now, candKind, candModel),
-      ) !== null
+      context?.onLimited &&
+      (violation === "ceiling" || planLimitOf(machineId, candKind, r.id, usage, now, candModel))
     ) {
+      context.onLimited(r.id, candModel);
       return true;
     }
+    if (violation) return true;
     return (
       handsOver(limitKey(machineId, candKind, r.id), usage, now, candKind, candModel) ||
       Boolean(providerFailureHeld(accountFailureKey(machineId, candKind, r.id), now))
@@ -1309,6 +1378,16 @@ export async function chainStandIn(
   // The account thinking now still has room and passes policy: stay on it.
   const thinking = rows.find((r) => r.id === account.id);
   if (thinking && !exclude?.has(thinking.id) && !past(thinking, kind, ownModel)) return undefined;
+  // Work nobody waits for stays through its plan's limit. An order written for this agent alone is still followed.
+  if (context?.waits && chain?.mode !== "custom" && thinking && !exclude?.has(thinking.id)) {
+    const refused = policyViolation(
+      thinking,
+      { origin: context.origin, agentId: context.agentId, model: ownModel },
+      usedPercentOf(thinking.usage as PlanUsage | null, now, kind, ownModel),
+    );
+    const down = providerFailureHeld(accountFailureKey(machineId, kind, thinking.id), now);
+    if (!down && (!refused || refused === "ceiling")) return undefined;
+  }
   const modelFor = (cand: Candidate) => {
     const candKind = cand.row.kind as BrainKind;
     return cand.stepModel ?? cand.row.standInModel ?? (candKind === kind ? ownModel : STAND_IN_MODELS[candKind]);
@@ -1342,23 +1421,20 @@ export async function chainStandIn(
 }
 
 /**
- * Whether the plan may think for this agent (ADR 0059 §3): an account that serves everyone in the workspace
- * (`machine_accounts.serves`), or one that serves only its owner when that is the agent's owner; either way its owner
- * still in the organization. The computer's own sign-in thinks only for agents of the person who connected it.
+ * Whether the plan may think for this agent now (`plan-access.ts`): the account, else the computer's own sign-in,
+ * serves it, and whoever connected that plan is still in the organization.
  */
-export async function planIsOwners(
+export async function planThinksFor(
   db: Executor,
   agent: Pick<Agent, "orgId" | "ownerUserId"> & Partial<Pick<Agent, "brainAccountId" | "brainAccountLentBy">>,
   machineId: string,
   account: Pick<BrainAccount, "id"> | undefined,
 ): Promise<boolean> {
-  const owner = agent.ownerUserId;
-  if (!owner) return false;
   const { machineAccounts, organizationMembers: members } = schema;
   if (!account) {
     const machine = await loadMachineForRun(db, agent.orgId, machineId);
-    if (!machine || machine.pairedByUserId !== owner) return false;
-    return (await getMembership(db, owner, agent.orgId)) !== null;
+    if (!machine?.pairedByUserId || !ownSignInServes(machine, agent.ownerUserId)) return false;
+    return (await getMembership(db, machine.pairedByUserId, agent.orgId)) !== null;
   }
   const rows = await db
     .select({ id: machineAccounts.id })
@@ -1368,7 +1444,7 @@ export async function planIsOwners(
       and(
         eq(machineAccounts.orgId, agent.orgId),
         eq(machineAccounts.id, account.id),
-        or(eq(machineAccounts.createdBy, owner), eq(machineAccounts.serves, "everyone")),
+        accountServesSql(agent.ownerUserId),
       ),
     );
   return rows.length > 0;
@@ -1381,6 +1457,25 @@ export async function planIsOwners(
 export function brainEffortFor(agent: Pick<Agent, "brain" | "brainEffort">, kind: BrainKind): BrainEffort | undefined {
   if (kindOf(agent.brain) !== kind) return undefined;
   return isBrainEffort(agent.brainEffort) ? agent.brainEffort : undefined;
+}
+
+/** On failover, the slot takes precedence over an automatic choice, then the agent's own API level. */
+export function apiFallbackEffort(
+  agent: Pick<Agent, "brain" | "brainEffort" | "model">,
+  slot?: BrainEffort,
+  automatic?: BrainEffort,
+): BrainEffort | undefined {
+  return slot ?? (isAutoModel(agent.model) ? automatic : undefined) ?? brainEffortFor(agent, "model");
+}
+
+function apiFallbackPlan(agent: Agent, from: BrainKind, slot: ResolvedApiSlot): BrainPlan {
+  const { key, provider, model, credentialId } = slot;
+  const effort = apiFallbackEffort(agent, slot.effort);
+  return {
+    kind: "model",
+    ...(effort ? { effort } : {}),
+    customSlot: { key, from, provider, model, credentialId, ...(slot.effort ? { effort: slot.effort } : {}) },
+  };
 }
 
 /**
@@ -1492,14 +1587,12 @@ export const CONVERSATION_SESSION_CAP = 80_000;
 export const conversationResumes = (size: number | null) => size === null || size < CONVERSATION_SESSION_CAP;
 
 /**
- * Whether a brain's conversations are held to `CONVERSATION_SESSION_CAP`: the ones the engine can't shrink (Claude
- * Code compacts on its own near its window, `native`; Cursor, OpenCode and Grok don't report it, `unsupported`).
- * Codex (`events`) and Antigravity (`handoff`) compact or rotate before a turn at 80% of the window (doug-0093 §5).
+ * Whether a brain's conversations are held to `CONVERSATION_SESSION_CAP`: every computer brain (doug-0068 addendum
+ * 2026-12-23). Codex and Antigravity were left out because they compact or rotate at 80% of their window
+ * (doug-0093 §5), but that window is 270k to 1M tokens: 84% of what Codex spent went to sessions past 80k, each
+ * reread whole once the provider's cache had gone. Their own compaction still holds inside one long run.
  */
-export const conversationCapped = (kind: BrainKind) => {
-  const mode = compactionModeOf(kind, Number.MAX_SAFE_INTEGER);
-  return kind !== "model" && (mode === "native" || mode === "unsupported");
-};
+export const conversationCapped = (kind: BrainKind) => kind !== "model";
 
 /** A routine's bound session its firing may resume: resumable (`boundSession`) and below the cap. */
 async function routineBinding(
@@ -1533,6 +1626,7 @@ async function sessionFor(
     standingKey?: string;
     asker?: string | null;
     triggerMeta?: Record<string, unknown> | null;
+    fullTurn?: boolean;
   },
   now: Date,
 ): Promise<{ id: string; resume: boolean; startReason?: SessionStartReason; replacedFrom?: SessionReplacement }> {
@@ -1576,9 +1670,17 @@ async function sessionFor(
       !firing &&
       conversationCapped(kind) &&
       !conversationResumes(await sessionSize(db, key.orgId, key.agentId, found.sessionId));
-    const binding = capped ? null : found;
-    if (capped && found) {
-      startReason = "session-cap";
+    // A session opened with the short prompt of a quick answer never takes the work that follows (doug-0068 addendum
+    // 2026-12-24): resumed, the whole difference is written uncached after it, while a new one starts on the full
+    // prompt the agent's other conversations keep warm.
+    const outgrown =
+      found !== null &&
+      !capped &&
+      options.fullTurn === true &&
+      Boolean(found.delivered?.shortText || found.delivered?.readAnswer);
+    const binding = capped || outgrown ? null : found;
+    if (found && !binding) {
+      startReason = capped ? "session-cap" : "configuration-change";
       replacedFrom = { sessionId: found.sessionId, reason: startReason };
     } else if (!binding && !firing) {
       // Classify why no existing binding could be resumed (docs/adr/doug-0093-stable-cli-session.md §4).
@@ -1618,7 +1720,9 @@ async function sessionFor(
       (binding.accountId ?? null) === accountId &&
       binding.state === "live";
     const [boundRow] = await Promise.all([
-      keepLive ? Promise.resolve(binding) : bindSession(db, key, { sessionId, machineId, accountId }, now),
+      keepLive
+        ? Promise.resolve(binding)
+        : bindSession(db, key, { sessionId, machineId, accountId, delivered: binding?.delivered }, now),
       db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id)),
     ]);
     seedRunReadMemo(`cliBinding:${run.orgId}:${agent.id}:${sessionId}`, boundRow);
@@ -1750,7 +1854,7 @@ export const customFallbackHealth: CustomFallbackHealth = {
   limitKey,
   storedPlanUsage,
   locksForRightHand,
-  planIsOwners,
+  planThinksFor,
 };
 
 export function aiSourceUnavailability(reason: AiSourceBlockReason, resetsAt?: string): BrainUnavailability {
@@ -1801,6 +1905,7 @@ export async function resolveBrain(
   /**
    * `fresh`: a new computer session whatever the conversation had (routine runs). `promptKey`: the run's
    * (`Transcript.promptKey`); the conversation's session is picked up only when it started with the same.
+   * `fullTurn`: the run reads the full prompt, so a session opened with a quick answer's short one is replaced.
    */
   options: {
     fresh?: boolean;
@@ -1810,6 +1915,7 @@ export async function resolveBrain(
     thinker?: Agent;
     asker?: string | null;
     triggerMeta?: Record<string, unknown> | null;
+    fullTurn?: boolean;
   } = {},
 ): Promise<BrainPlan> {
   const mission: MissionTurn | null = await missionTurnFor(deps.db, run).catch(() => null);
@@ -1820,6 +1926,7 @@ export async function resolveBrain(
   const agent = options.thinker ? thinker : await withRoutineBrain(deps.db, thinker, run);
   const contextOverridden = agent !== thinker;
   const origin = await runOriginOf(deps.db, run).catch(() => "chat" as AccountRunOrigin);
+  const waits = await waitsForItsPlan(deps.db, run, origin);
   const chain = readAgentBrainChain(agent.brainChain);
   const pinned = Boolean(agent.brainAccountPinned || chain?.mode === "pinned");
   let kind = brainFor(agent, run, mission);
@@ -1857,21 +1964,7 @@ export async function resolveBrain(
               { now: nowMs, actingUserId: person ?? agent.ownerUserId, aiSources },
             )
           : null;
-        if (chosen?.kind === "api") {
-          return {
-            kind: "model",
-            ...base,
-            ...(chosen.effort ? { effort: chosen.effort } : effort ? { effort } : {}),
-            customSlot: {
-              key: chosen.key,
-              from: "model",
-              provider: chosen.provider,
-              model: chosen.model,
-              credentialId: chosen.credentialId,
-              ...(chosen.effort ? { effort: chosen.effort } : {}),
-            },
-          };
-        }
+        if (chosen?.kind === "api") return apiFallbackPlan(agent, kind, chosen);
         if (chosen) {
           const runs = chosen.model ?? brainModelFor(chosen.kind, agent, null);
           const slotEffort = chosen.effort ?? brainEffortFor(agent, chosen.kind);
@@ -1923,7 +2016,7 @@ export async function resolveBrain(
   let targetMachineId = mission?.session?.machineId ?? agent.machineId ?? null;
   const status =
     targetMachineId && deps.machines ? await deps.machines.status(targetMachineId).catch(() => null) : null;
-  let account = await brainAccountFor(deps.db, agent, kind, targetMachineId);
+  let account = await brainAccountFor(deps.db, agent, kind, targetMachineId, waits);
   if (
     !mission &&
     !contextOverridden &&
@@ -1961,7 +2054,7 @@ export async function resolveBrain(
           isRightHand(agent) ? { person } : undefined,
           undefined,
           model,
-          { origin, agentId: agent.id, chain },
+          { origin, waits, agentId: agent.id, chain, ...(isRightHand(agent) ? {} : { agentOwner: agent.ownerUserId }) },
         ).catch(() => undefined)
       : undefined;
   if (instead) {
@@ -1994,7 +2087,15 @@ export async function resolveBrain(
       : null;
   const policyBlock =
     violation && account
-      ? policyUnavailability(violation, account, accountState.usage, nowMs, kind, checkedModel)
+      ? policyUnavailability(
+          violation,
+          account,
+          accountState.usage,
+          nowMs,
+          kind,
+          checkedModel,
+          accountState.policy?.maxWindowPercent,
+        )
       : null;
   const labFree = Boolean(agent.labFrom) && kind === "opencode" && !account;
   const freeComputer = isFreeComputerBrain(kind, { account, model: checkedModel, labFree });
@@ -2011,7 +2112,7 @@ export async function resolveBrain(
           status,
           nowMs,
           account,
-          targetMachineId ? await planIsOwners(deps.db, agent, targetMachineId, account) : true,
+          targetMachineId ? await planThinksFor(deps.db, agent, targetMachineId, account) : true,
           usage,
           // "Automático" runs another model where the one it maps to is held (`autoPlanModel`).
           checkedModel,
@@ -2041,21 +2142,7 @@ export async function resolveBrain(
       if (!chosen && aiSources.blockPaidApis && slots.some((s) => s.kind === "api")) {
         paidApiFallbackBlocked = true;
       }
-      if (chosen?.kind === "api") {
-        return {
-          kind: "model",
-          ...base,
-          ...(chosen.effort ? { effort: chosen.effort } : {}),
-          customSlot: {
-            key: chosen.key,
-            from: kind,
-            provider: chosen.provider,
-            model: chosen.model,
-            credentialId: chosen.credentialId,
-            ...(chosen.effort ? { effort: chosen.effort } : {}),
-          },
-        };
-      }
+      if (chosen?.kind === "api") return apiFallbackPlan(agent, kind, chosen);
       if (chosen) {
         kind = chosen.kind;
         targetMachineId = chosen.machineId;
@@ -2082,6 +2169,7 @@ export async function resolveBrain(
   const movesOn =
     unavailable?.code === "plan_limit" &&
     !unavailable.scope &&
+    !waits &&
     targetMachineId &&
     account &&
     !options.thinker &&
@@ -2102,7 +2190,7 @@ export async function resolveBrain(
             session: { id: "", resume: false, machineId: targetMachineId, cwd: "" },
           },
           [account.id],
-          { forPerson: person },
+          { forPerson: person, origin },
         )
       ).plan,
     );
@@ -2142,6 +2230,7 @@ export async function resolveBrain(
   }
   if (
     unavailable &&
+    !(waits && limitRenews(unavailable)) &&
     fallbackMode === "inherit" &&
     isRightHand(agent) &&
     !mission &&

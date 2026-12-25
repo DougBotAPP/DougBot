@@ -1,4 +1,4 @@
-import { and, desc, type Executor, eq, lt, ne, schema, sql } from "@dougbot/db";
+import { and, desc, type Executor, eq, gt, inArray, lt, ne, or, schema, sql } from "@dougbot/db";
 import { queueReviewIfDue } from "./review";
 
 export type AgentCliSession = typeof schema.agentCliSessions.$inferSelect;
@@ -101,7 +101,13 @@ export async function sessionBindingStatus(db: Executor, key: BindingKey, where:
 export async function bindSession(
   db: Executor,
   key: BindingKey,
-  at: { sessionId: string; machineId: string; accountId: string | null },
+  at: {
+    sessionId: string;
+    machineId: string;
+    accountId: string | null;
+    /** What the session was told where it was bound until now: a thread that goes on with the channel's session. */
+    delivered?: AgentCliSession["delivered"];
+  },
   now = new Date(),
 ): Promise<AgentCliSession> {
   // Track the previous sessionId replaced on this (orgId, agentId, conversation), including across brain switches
@@ -130,6 +136,7 @@ export async function bindSession(
       machineId: at.machineId,
       accountId: at.accountId,
       state: "live",
+      delivered: at.delivered ?? null,
       createdAt: now,
       lastTurnAt: now,
     })
@@ -143,7 +150,7 @@ export async function bindSession(
         lastTurnAt: now,
         // A new session forgets what the old one was told and counted, and records which session it replaced.
         replacedFrom: sql`case when ${agentCliSessions.sessionId} = ${at.sessionId} then ${agentCliSessions.replacedFrom} else ${agentCliSessions.sessionId} end`,
-        delivered: sql`case when ${agentCliSessions.sessionId} = ${at.sessionId} then ${agentCliSessions.delivered} end`,
+        delivered: sql`case when ${agentCliSessions.sessionId} = ${at.sessionId} then ${agentCliSessions.delivered} else excluded.delivered end`,
         turns: sql`case when ${agentCliSessions.sessionId} = ${at.sessionId} then ${agentCliSessions.turns} else 0 end`,
         reviewedTurns: sql`case when ${agentCliSessions.sessionId} = ${at.sessionId} then ${agentCliSessions.reviewedTurns} else 0 end`,
         createdAt: sql`case when ${agentCliSessions.sessionId} = ${at.sessionId} then ${agentCliSessions.createdAt} else ${now.toISOString()}::timestamptz end`,
@@ -154,6 +161,59 @@ export async function bindSession(
   if (!row) throw new Error("agent_cli_sessions upsert returned nothing");
   return row;
 }
+
+/** How long after a turn the provider still holds what the session opened with (its hour, less a margin). */
+export const FULL_TEXT_WARM_MS = 55 * 60_000;
+
+/**
+ * Whether the agent's full text is there to be reused (doug-0068 addendum 2026-12-24): one of its sessions read it
+ * within the hour, so a new one takes it from the provider's cache, or this conversation's own session has it. A quick
+ * answer then reads it too: the short text would be written uncached, and written off at the next piece of work.
+ */
+export async function fullTextAtHand(
+  db: Executor,
+  where: { orgId: string; agentId: string; conversations: string[] },
+  now = new Date(),
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: agentCliSessions.id })
+    .from(agentCliSessions)
+    .where(
+      and(
+        eq(agentCliSessions.orgId, where.orgId),
+        eq(agentCliSessions.agentId, where.agentId),
+        ne(agentCliSessions.state, "closed"),
+        sql`${agentCliSessions.delivered} is not null`,
+        sql`${agentCliSessions.delivered}->'shortText' is null and ${agentCliSessions.delivered}->'readAnswer' is null`,
+        or(
+          gt(agentCliSessions.lastTurnAt, new Date(now.getTime() - FULL_TEXT_WARM_MS)),
+          inArray(agentCliSessions.conversation, where.conversations),
+        ),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+/**
+ * What the session was told, on every conversation bound to it: a channel and the thread that went on with its session
+ * share one history, and either may take the next turn.
+ */
+export const keepDelivered = (
+  db: Executor,
+  at: Pick<AgentCliSession, "orgId" | "agentId" | "sessionId">,
+  delivered: AgentCliSession["delivered"],
+) =>
+  db
+    .update(agentCliSessions)
+    .set({ delivered })
+    .where(
+      and(
+        eq(agentCliSessions.orgId, at.orgId),
+        eq(agentCliSessions.agentId, at.agentId),
+        eq(agentCliSessions.sessionId, at.sessionId),
+      ),
+    );
 
 /** The binding of a session the computer runs now (by its id), or null. */
 export async function bindingOfSession(

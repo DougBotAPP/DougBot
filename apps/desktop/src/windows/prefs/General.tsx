@@ -16,6 +16,7 @@ import { detectedLocale, LOCALE_PREF, locales, switchDesktopLocale } from "../..
 import { MacPortrait } from "../../ui/bits";
 import { CardTitle, hintFor, PrefCard, PrefHead, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
+import { DougCommandRow } from "./DougCommandRow";
 import { PointerShortcutRow } from "./PointerShortcutRow";
 import { ThisMacCards } from "./ThisMac";
 
@@ -323,6 +324,7 @@ export function General() {
           </>
         )}
         <PointerShortcutRow />
+        <DougCommandRow />
         {mac && (
           <PrefRow
             title={t("desktop.prefs.general.menuBarTitle")}

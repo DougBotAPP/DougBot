@@ -7,9 +7,11 @@ import {
   type Executor,
   eq,
   gt,
+  inArray,
   isNotNull,
   isNull,
   lt,
+  lte,
   ne,
   or,
   schema,
@@ -19,6 +21,7 @@ import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { consultedFor } from "./consultations";
+import { publishDelivery } from "./delivery";
 import { isAgentOnlyDm } from "./dms";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
@@ -28,6 +31,7 @@ import { notifySecretRequest, resolveSecretRequestNotifications } from "./notifi
 import { requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { personBehindCall } from "./requester";
+import { askedOfRun, lateResult, type StoredTranscript } from "./run-resume";
 import {
   type ComputerHandle,
   requireComputerManager,
@@ -35,9 +39,11 @@ import {
   withConnectedMachine,
   withSandbox,
 } from "./sandbox";
+import { SECRET_HOLD_MS } from "./secret-hold";
 import type { ToolContext } from "./tools/types";
-import { saveSecretRequestToVault, validateSecretRequestVaultSave } from "./vault/requests";
+import { savedVaultItemForRequest, saveSecretRequestToVault, validateSecretRequestVaultSave } from "./vault/requests";
 import type { SecretToVaultInput, VaultDeps } from "./vault/service";
+import { detachWaits } from "./waits";
 
 const { secretRequests, agentRuns } = schema;
 
@@ -45,8 +51,22 @@ export type SecretRequestRow = typeof secretRequests.$inferSelect;
 
 export const REQUEST_SECRET_TOOL = "request_secret";
 export const MAKE_KEY_TOOL = "vault_make_password";
-/** How long a request waits for the person before the run goes on without it. */
-export const SECRET_TTL_MS = 15 * 60_000;
+/** How long a request's card stays open for the person: a day, as a question does (`QUESTION_TTL_MS`). */
+export const SECRET_TTL_MS = 24 * 3600_000;
+/** What a runner that doesn't say (`keepsMs`) keeps the key of an unanswered request for. */
+const OLD_RUNNER_KEEPS_MS = 3600_000;
+/** A card closes this long before its computer drops the key that opens it. */
+const KEY_MARGIN_MS = 5 * 60_000;
+
+/**
+ * How long a request's card stays open: a day, never past the key its computer keeps for it (`keepsMs`, from its
+ * `keypair` answer). A one-time code is worth nothing later: its card closes when its run goes on.
+ */
+export function secretTtlMs(codeDigits: number | null, keepsMs?: number) {
+  if (codeDigits) return SECRET_HOLD_MS;
+  const kept = typeof keepsMs === "number" && Number.isFinite(keepsMs) ? keepsMs : OLD_RUNNER_KEEPS_MS;
+  return Math.max(SECRET_HOLD_MS, Math.min(SECRET_TTL_MS, kept - KEY_MARGIN_MS));
+}
 /** Pending requests one run may have at a time. */
 export const MAX_PENDING_SECRETS = 3;
 
@@ -220,11 +240,22 @@ export function secretResult(
         };
       }
       return { content: `The request for ${row.name} was withdrawn: it won't come.`, isError: true };
+    // Its run went on without it (`releaseSecretWaits`): the card is still up.
+    case "pending":
+      return {
+        content: `No one gave ${row.name} yet, and you stopped waiting. Its card stays open for the person until ${row.expiresAt.toISOString()}, and you are told here the moment they answer: don't ask again. Do now whatever doesn't need it, then say in one line what waits for it.`,
+      };
     default:
       return {
-        content: `No one gave ${row.name} within 15 minutes. Say what you still need; you may ask again if the person wants.`,
+        content: `No one gave ${row.name} within ${spanWords(row.expiresAt.getTime() - row.createdAt.getTime())}. Say what you still need; you may ask again if the person wants.`,
       };
   }
+}
+
+/** "a day", "an hour", "15 minutes": how long a card was up, as the agent reads it. */
+function spanWords(ms: number) {
+  const minutes = Math.round(ms / 60_000);
+  return minutes > 23 * 60 ? "a day" : minutes > 50 ? "an hour" : `${minutes} minutes`;
 }
 
 export async function syncSecretMessage(
@@ -270,6 +301,80 @@ const resumeJob = (row: SecretRequestRow) => ({
   maxAttempts: 4,
 });
 
+/**
+ * Runs that waited `SECRET_HOLD_MS` on a request go on without it (worker, every minute): the call reads that nobody
+ * gave it yet, the card stays open, and the person's answer reaches the agent by itself when it comes (`tellLate`).
+ * Returns how many went on.
+ */
+export async function releaseSecretWaits(deps: { db: Database }, now = new Date()) {
+  const due = await deps.db
+    .select({ row: secretRequests })
+    .from(secretRequests)
+    .innerJoin(agentRuns, eq(agentRuns.id, secretRequests.runId))
+    .where(
+      and(
+        eq(secretRequests.status, "pending"),
+        lte(secretRequests.createdAt, new Date(now.getTime() - SECRET_HOLD_MS)),
+        gt(secretRequests.expiresAt, now),
+        inArray(agentRuns.status, ["waiting_input", "waiting_approval"]),
+      ),
+    );
+  let released = 0;
+  for (const { row } of due) {
+    const wait = {
+      waitId: row.id,
+      kind: "secret" as const,
+      from: `Your request for ${row.name}`,
+      text: secretResult(row).content,
+    };
+    // Answered at this very moment: its own job brings the run back with the answer.
+    const unanswered = async (tx: Executor) => {
+      const [current] = await tx
+        .select({ status: secretRequests.status })
+        .from(secretRequests)
+        .where(eq(secretRequests.id, row.id));
+      return current?.status === "pending";
+    };
+    if (await detachWaits(deps.db, row.runId, [wait], unanswered)) released++;
+  }
+  return released;
+}
+
+/**
+ * A run that went on without its secret (`releaseSecretWaits`) hears how the request ended, once, as a notice. Given:
+ * the agent picks the task up, in that run or in one of its own where it was asked. Its computer changed meanwhile: it
+ * asks again from the one it uses. Declined or out of time: only written, for the agent's next turn there. In the
+ * caller's transaction; publish it after the commit. Null: the run still waited, and reads the result itself.
+ */
+async function tellLate(tx: Executor, row: SecretRequestRow) {
+  const read = tx.select().from(agentRuns).where(eq(agentRuns.id, row.runId));
+  // A secret given is never missed: the run held still either stopped waiting by now or never will.
+  const [run] = row.status === "delivered" ? await read.for("update") : await read;
+  const waits = (run?.transcript as StoredTranscript | null | undefined)?.detachedWaits;
+  if (!run || !waits?.some((w) => w.waitId === row.id)) return null;
+  const given = row.status === "delivered" && !row.removedAt;
+  const moved = row.endReason === "computer_changed";
+  const saved = given ? await savedVaultItemForRequest(tx, row).catch(() => null) : null;
+  const text = [secretResult(row, saved).content];
+  if (given || moved) {
+    const task = await askedOfRun(tx, row.orgId, row.runId);
+    text.push(`You asked for it to: ${row.purpose}`);
+    if (task) text.push(`What you were asked: «${task}»`);
+    text.push(
+      given
+        ? "Go on now with what waited for it, without asking the person again."
+        : "The person was just trying to give it: ask for it again now.",
+    );
+  }
+  return lateResult(tx, run, { waitId: row.id, text: text.join("\n"), nothingCame: !given && !moved });
+}
+
+type Told = Awaited<ReturnType<typeof tellLate>>;
+
+const publishTold = async (deps: { pubsub?: PubSub }, told: Told) => {
+  if (told) await publishDelivery(deps.pubsub, told).catch(() => undefined);
+};
+
 /** A stable winner when two requests for the same name overlap. */
 const deliveryOrder = (row: SecretRequestRow) => {
   if (!row.deliveredAt) throw new Error("A delivered secret has no delivery time");
@@ -309,7 +414,8 @@ async function closeInTx(tx: Executor, row: SecretRequestRow, set: Partial<Secre
   await syncSecretMessage(tx, closed);
   await enqueue(tx, resumeJob(closed));
   await enqueueSecretDiscard(tx, closed);
-  return closed;
+  // One the agent asked again itself needs no telling: its newer request is what it waits on.
+  return { closed, told: closed.endReason === "superseded" ? null : await tellLate(tx, closed) };
 }
 
 async function closeRequest(
@@ -317,8 +423,10 @@ async function closeRequest(
   row: SecretRequestRow,
   endReason: NonNullable<SecretRequestRow["endReason"]>,
 ) {
-  const closed = await deps.db.transaction((tx) => closeInTx(tx, row, { endReason }));
-  if (closed) await publishSecret(deps, closed, "secret.updated");
+  const done = await deps.db.transaction((tx) => closeInTx(tx, row, { endReason }));
+  if (!done) return;
+  await publishSecret(deps, done.closed, "secret.updated");
+  await publishTold(deps, done.told);
 }
 
 /**
@@ -348,7 +456,8 @@ export async function supersedeOlderSecretRequests(deps: { db: Database; pubsub?
     );
   for (const row of older) {
     const closed = await deps.db.transaction(async (tx) => {
-      if (row.status === "pending") return closeInTx(tx, row, { endReason: "superseded", supersededBy: newer.id });
+      if (row.status === "pending")
+        return (await closeInTx(tx, row, { endReason: "superseded", supersededBy: newer.id }))?.closed ?? null;
       const [pointed] = await tx
         .update(secretRequests)
         .set({ supersededBy: newer.id })
@@ -365,7 +474,7 @@ export async function supersedeOlderSecretRequests(deps: { db: Database; pubsub?
 export async function secretOnComputer(
   computer: ComputerHandle,
   request: SecretRequest,
-): Promise<{ publicKey?: string; sites?: boolean; size?: number; superseded?: boolean }> {
+): ReturnType<ComputerHandle["provider"]["secret"]> {
   return computer.provider.secret(computer.id, request);
 }
 
@@ -715,6 +824,7 @@ export async function activateDeliveredSecret(
       }
     }
     await enqueue(tx, job);
+    const told = await tellLate(tx, finished);
     await recordAudit(tx, {
       orgId,
       ...actingFor(row.requestedForUserId),
@@ -728,7 +838,7 @@ export async function activateDeliveredSecret(
         size: row.deliveredSize,
       },
     });
-    return { finished, old };
+    return { finished, old, told };
   });
   if (reply.superseded) {
     await onRequestComputer(
@@ -746,6 +856,7 @@ export async function activateDeliveredSecret(
       secretRequestView(finalized.finished, { vaultSaved: options.vaultSaved }),
     );
     for (const replaced of finalized.old) await publishSecret(deps, replaced, "secret.updated");
+    await publishTold(deps, finalized.told);
   }
 }
 
@@ -757,7 +868,7 @@ export async function declineSecret(
   requestId: string,
 ): Promise<SecretRequestView> {
   const row = await loadForRequester(deps.db, actorId, orgId, requestId);
-  const declined = await deps.db.transaction(async (tx) => {
+  const answered = await deps.db.transaction(async (tx) => {
     const [updated] = await tx
       .update(secretRequests)
       .set({ status: "declined" })
@@ -780,10 +891,12 @@ export async function declineSecret(
       target: { type: "agent", id: row.agentId },
       details: { requestId: row.id, name: secretLabelOf(row) },
     });
-    return updated;
+    return { row: updated, told: await tellLate(tx, updated) };
   });
-  if (!declined) throw await closedNow(deps.db, row);
+  if (!answered) throw await closedNow(deps.db, row);
+  const { row: declined, told } = answered;
   await publishSecret(deps, declined, "secret.updated");
+  await publishTold(deps, told);
   const sandbox = deps.sandbox;
   if (sandbox) {
     await onRequestComputer(
@@ -796,8 +909,9 @@ export async function declineSecret(
   return secretRequestView(declined);
 }
 
-/** Closes requests past their deadline and resumes their runs (worker, every minute). */
+/** Closes requests past their deadline and resumes the runs still waiting on them (worker, every minute). */
 export async function expireSecretRequests(deps: { db: Database; pubsub?: PubSub }, now = new Date()) {
+  const told: Told[] = [];
   const expired = await deps.db.transaction(async (tx) => {
     const rows = await tx
       .update(secretRequests)
@@ -815,10 +929,12 @@ export async function expireSecretRequests(deps: { db: Database; pubsub?: PubSub
         target: { type: "agent", id: row.agentId },
         details: { requestId: row.id, name: secretLabelOf(row) },
       });
+      told.push(await tellLate(tx, row));
     }
     return rows;
   });
   for (const row of expired) await publishSecret(deps, row, "secret.updated");
+  for (const t of told) await publishTold(deps, t);
   return expired.length;
 }
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 setupDom();
@@ -14,7 +14,7 @@ afterEach(() => cleanup());
  * agent's AI by intent.
  */
 
-const go = async (path: string, state = seedState()) => {
+const go = async (path: string, state = seedLegacyState()) => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(8);
   return { ...r, state };

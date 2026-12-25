@@ -189,7 +189,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "app",
         heading: "Depuis l’app DougBot",
         blocks: [
-          "Installez l’app sur l’ordinateur, ouvrez-la et connectez-vous à votre espace de travail. Elle demande **Laisser les agents de <workspace> utiliser ce Mac\u00a0?** (ce PC sous Windows, cet ordinateur sous Linux). Choisissez qui peut l’utiliser et cliquez sur **Autoriser**. C’est tout.",
+          "Installez l’app sur l’ordinateur, ouvrez-la et connectez-vous à votre espace de travail. Elle demande **Laisser les agents de Acme utiliser ce Mac\u00a0?** (ce PC sous Windows, cet ordinateur sous Linux). Choisissez qui peut l’utiliser et cliquez sur **Autoriser**. C’est tout.",
           "Déjà connecté\u00a0? Ouvrez **Préférences\u00a0›\u00a0Général** et cliquez sur **Autoriser** dans la ligne de l’espace de travail, dans la première carte. Il n’y est pas\u00a0? Cliquez sur **Ajouter un espace de travail…** en bas de cette carte et connectez-vous.",
         ],
       },
@@ -392,6 +392,41 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Importer un coffre Obsidian",
         blocks: [
           "Déposez le dossier du coffre, ou un .zip de celui-ci, à l’étape Contexte de la configuration ou dans l’import du wiki lui-même. Les [[liens]], [[note|alias]] et [[note#section]] continuent de fonctionner. Les tags viennent du frontmatter et du texte. Les pièces jointes vont dans le Drive, et les images et fichiers intégrés deviennent des cartes sur la page. Les callouts restent des callouts. Les requêtes Dataview arrivent sous forme de texte : demandez à un agent de construire le tableau. Les canvas et les réglages d’Obsidian (.obsidian) restent de côté.",
+        ],
+      },
+    ],
+  },
+  conversations: {
+    title: "Conversations avec un agent",
+    summary:
+      "Commencer une nouvelle conversation, revenir à une précédente, et ce qu’un agent retient de l’une à l’autre.",
+    sections: [
+      {
+        id: "go-back",
+        heading: "Revenir à une conversation précédente",
+        blocks: [
+          "L’historique ne disparaît pas quand une nouvelle conversation commence. Ouvrez la conversation avec l’agent et cherchez la précédente :",
+          {
+            list: [
+              "**Sur le site et dans l’app de l’ordinateur** : les conversations sont les onglets en haut, à côté du nom de l’agent. La flèche vers le bas, après le **+**, liste celles qui ne sont pas dans les onglets, sous **Autres sessions**. Cliquez sur l’une d’elles pour reprendre où vous en étiez.",
+              "**Sur le téléphone** : touchez **···** en haut de la conversation, puis **Sessions précédentes**.",
+            ],
+          },
+          "L’agent peut aussi vous envoyer le lien de la conversation. Il s’ouvre sur place, dans l’app où vous êtes.",
+        ],
+      },
+      {
+        id: "new",
+        heading: "Commencer une nouvelle conversation",
+        blocks: [
+          "Le **+** à côté des onglets ouvre une conversation vide avec le même agent. La précédente reste enregistrée et peut continuer à travailler. L’agent commence la nouvelle sans ce qui s’est dit dans l’autre, mais garde ce qu’il a appris, voir [Mémoire](/help/memory).",
+        ],
+      },
+      {
+        id: "everywhere",
+        heading: "Sur l’ordinateur et le téléphone",
+        blocks: [
+          "Les conversations sont les mêmes sur le site, dans l’app de l’ordinateur et sur le téléphone. Seule l’extension du navigateur a sa propre conversation avec chaque agent.",
         ],
       },
     ],
@@ -663,10 +698,35 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
               "`cancel_task` : arrête un travail en cours, comme le bouton Arrêter. Uniquement avec l’accès **Lire et confier des tâches aux agents**.",
               "`list_files` : les fichiers du Drive que vous voyez, par mot, dossier ou agent.",
               "`read_file` : le texte d’un fichier du Drive : un document, un tableau, un rapport.",
+              "`dev_agents`\u00a0: les agents qui programment, sur quel ordinateur et avec quelles IA.",
+              "`dev_projects`\u00a0: les projets qu’un agent atteint : les dossiers autorisés sur son ordinateur.",
+              "`dev_new`\u00a0: demande à un agent un changement de code dans un dépôt GitHub ou un dossier autorisé, et il répond avec un plan. Uniquement avec l’accès **Lire et confier des tâches aux agents**.",
+              "`dev_list`\u00a0: vos demandes de code.",
+              "`dev_status`\u00a0: où en est une demande de code : plan, fichiers modifiés, branche et pull request.",
+              "`dev_diff`\u00a0: les lignes modifiées par une demande de code.",
+              "`dev_start`\u00a0: lance une demande de code dont le plan est prêt, après votre oui. Uniquement avec l’accès **Lire et confier des tâches aux agents**.",
+              "`dev_pull_request`\u00a0: ouvre la pull request de la demande sur GitHub. Elle n’est jamais fusionnée. Uniquement avec l’accès **Lire et confier des tâches aux agents**.",
+              "`dev_apply`\u00a0: intègre le travail de la demande dans le dossier du projet sur votre ordinateur. En cas de conflit, le dossier reste tel quel. Uniquement avec l’accès **Lire et confier des tâches aux agents**.",
             ],
           },
           "Pendant que l’agent travaille, la réponse dit ce qu’il fait en ce moment : l’outil utilisé, le nombre d’étapes déjà faites et combien d’approbations et de questions attendent quelqu’un. L’app lit aussi deux ressources, `dougbot://agents` et `dougbot://channels`, et propose deux demandes prêtes : `ask_bot` (envoie une consigne à un agent) et `daily_briefing` (un résumé de la journée des agents).",
           "L’app agit en votre nom et ne voit que ce que vous voyez. Elle n’approuve jamais les actions des agents : quand un agent s’arrête pour demander une approbation, la réponse l’indique avec un lien, et une personne décide dans DougBot. Elle ne modifie pas non plus les paramètres, les membres ou les permissions.",
+        ],
+      },
+      {
+        id: "terminal",
+        heading: "Depuis le terminal",
+        blocks: [
+          "La commande `doug` demande du code à vos agents depuis le dossier de n’importe quel projet, avec les mêmes autorisations qu’une app connectée. Installez-la une fois :",
+          {
+            list: [
+              "**Mac et Linux :** `curl -fsSL https://dougbot.app/install/doug.sh | sh`",
+              "**Windows (PowerShell) :** `irm https://dougbot.app/install/doug.ps1 | iex`",
+              "**Avec l’app DougBot :** **Préférences\u00a0›\u00a0Général**, sur la ligne de la commande du terminal.",
+            ],
+          },
+          "Sur votre propre DougBot, mettez son adresse à la place de `https://dougbot.app`.",
+          'Entrez ensuite dans le dossier du projet et lancez `doug dev "corrige la connexion"`. `doug help` montre les autres commandes, et `doug skill` apprend à Claude Code et à Codex à l’utiliser.',
         ],
       },
       {

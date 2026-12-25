@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import {
-  type ApprovalPortal,
   type BlobStoreResolver,
   firstWords,
   type GlanceVideo,
+  type PortalProvider,
   type PubSub,
   type SpeechEngine,
   StorageError,
@@ -26,6 +26,7 @@ import {
   sql,
 } from "@dougbot/db";
 import type { LiveMode } from "@dougbot/live/protocol";
+import type * as AppApi from "@dougbot/ui/app-api";
 import {
   type BlockSpec,
   BlockSpecError,
@@ -38,7 +39,7 @@ import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
 import * as Y from "yjs";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-reads";
 import { recordAudit, recordAuditBatch } from "./audit";
-import { AUDIT_CHAIN_LOCK, actingFor, uuidCase } from "./audit-chain";
+import { actingFor } from "./audit-chain";
 import { runAuthorityById, runPerson, UUID } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { rangePart } from "./byte-range";
@@ -79,7 +80,7 @@ import {
   versionDoc,
 } from "./live/preview";
 import { docOf, liveDocMeta, loadStored, toB64 } from "./live/store";
-import { syncLocalAppInTransaction } from "./local-apps/sync";
+import { type DraftRevision, syncLocalAppInTransaction } from "./local-apps/sync";
 import { LOCAL_APP_HTML_MAX_BYTES, validateUses } from "./local-apps/types";
 import {
   cachedPicture,
@@ -95,6 +96,7 @@ import { archiveReviewsForRemovedArtifacts, reopenReviewsForRestoredArtifacts } 
 export { tableToCsv };
 
 import { assertStorageRoom } from "./limits";
+import { fileLinkLine } from "./message-links";
 import { can, getMembership, requireActiveMembership } from "./organizations";
 import { runItselfReadOutside } from "./outside";
 import { markdownToPdf } from "./pdf";
@@ -185,17 +187,7 @@ export const TEXT_ARTIFACT_KINDS: readonly Exclude<ArtifactKind, "file" | Conver
 ];
 
 /** A binary file as is: metadata only (the bytes are the blob); `text` for small UTF-8 text files. */
-export interface FileContent {
-  kind: "file";
-  name: string;
-  contentType: string;
-  size: number;
-  sha256: string;
-  text?: string;
-  /** A picture's own size, read from its header when it was stored (`imageSize`); absent for older files. */
-  width?: number;
-  height?: number;
-}
+export type FileContent = AppApi.ArtifactFileContent;
 
 export type ArtifactContent =
   | { kind: "table"; columns: string[]; rows: string[][] }
@@ -318,6 +310,8 @@ function detail(artifact: ArtifactView, shownVersion: number, content: ArtifactC
 
 export interface ArtifactVersionView {
   version: number;
+  /** A file may change type between versions. The viewer can find comparable pictures without opening every file. */
+  file?: Pick<FileContent, "contentType" | "size" | "width" | "height">;
   author: ArtifactAuthor;
   note: string | null;
   createdAt: string;
@@ -337,7 +331,7 @@ export interface ArtifactDeps {
   /** A video's frames and sound (ffmpeg), for an agent that opens one (`fileForModel`); absent: videos aren't shown. */
   glance?: GlanceVideo | null;
   /** What agents read of the approval portal (never a client's finance): a task made from a card lists the card's files. */
-  portal?: ApprovalPortal | null;
+  portal?: PortalProvider | null;
 }
 
 /** Limits per kind (bytes are UTF-8 of the stored form). */
@@ -1462,10 +1456,10 @@ async function insertArtifact(
   const note = input.note?.trim().slice(0, 500) || null;
   const runId = actor.type === "agent" ? (actor.runId ?? null) : null;
   const versionId = Bun.randomUUIDv7();
-  const { row, versionRow: createdVersion } = await db.transaction(async (tx) => {
+  let rejected = false;
+  const creation = db.transaction(async (tx) => {
     if (!input.inTx) {
-      // One statement: insert artifact, version 1, search outbox job, and acquire+read the org audit head.
-      const orgLower = uuidCase(orgId);
+      // Insert the artifact, version 1 and search job together. The audit writer takes its own fresh snapshot.
       const userIdsLit = `{${sharing.userIds.map((u) => JSON.stringify(u)).join(",")}}`;
       const roleIdsLit = `{${sharing.roleIds.join(",")}}`;
       const outboxId = Bun.randomUUIDv7();
@@ -1473,8 +1467,6 @@ async function insertArtifact(
       const [r] = rowsOf<{
         created_at: Date | string;
         updated_at: Date | string;
-        audit_seq: string | number | null;
-        audit_hash: string | null;
       }>(
         await tx.execute(sql`with ins_a as (
             insert into ${artifacts} (
@@ -1507,33 +1499,19 @@ async function insertArtifact(
             on conflict do nothing
           )`
               : sql``
-          }, _lock as materialized (
-            select pg_advisory_xact_lock(${AUDIT_CHAIN_LOCK}::int, hashtext(${orgLower}))
-          )
-          select ins_a.created_at, ins_a.updated_at, h.seq as audit_seq, h.hash as audit_hash
-          from ins_a
-          cross join _lock
-          left join lateral (
-            select seq, hash from ${schema.auditLog}
-            where org_id = ${orgLower}::uuid and seq is not null
-            order by seq desc limit 1
-          ) h on true`),
+          }
+          select created_at, updated_at from ins_a`),
       );
       if (!r) throw new Error("artifact insert returned nothing");
       const createdAt = r.created_at instanceof Date ? r.created_at : new Date(r.created_at);
       const updatedAt = r.updated_at instanceof Date ? r.updated_at : new Date(r.updated_at);
-      const lockedHead = r.audit_seq && r.audit_hash ? { seq: Number(r.audit_seq), hash: r.audit_hash } : null;
-      await recordAudit(
-        tx,
-        {
-          orgId,
-          ...auditActor(authorOf(actor)),
-          action: "artifact.created",
-          target: { type: "artifact", id },
-          details: { kind: input.kind, version: 1, size: blob.size },
-        },
-        { lockedHead },
-      );
+      await recordAudit(tx, {
+        orgId,
+        ...auditActor(authorOf(actor)),
+        action: "artifact.created",
+        target: { type: "artifact", id },
+        details: { kind: input.kind, version: 1, size: blob.size },
+      });
       const a: ArtifactRow = {
         id,
         orgId,
@@ -1625,7 +1603,12 @@ async function insertArtifact(
         runId,
       })
       .returning();
-    await input.inTx(tx, a);
+    try {
+      await input.inTx(tx, a);
+    } catch (error) {
+      rejected = true;
+      throw error;
+    }
     if (inDrive) await enqueueIndex(tx, { orgId, kind: "file", sourceId: id });
     await recordAudit(tx, {
       orgId,
@@ -1635,6 +1618,11 @@ async function insertArtifact(
       details: { kind: input.kind, version: 1, size: blob.size },
     });
     return { row: a, versionRow: v ?? null };
+  });
+  const { row, versionRow: createdVersion } = await creation.catch(async (error) => {
+    // A rejected attachment never reaches COMMIT. An ambiguous connection failure at COMMIT must keep the bytes.
+    if (rejected) await blob.store.delete(blob.key).catch(() => undefined);
+    throw error;
   });
   if (cachesEnabled()) {
     caches.artifacts.updateAndNotify(`${orgId}:${row.id}`, row);
@@ -1672,7 +1660,7 @@ export async function insertVersion(
   const author = authorOf(actor);
   const title = input.title?.trim().slice(0, ARTIFACT_LIMITS.titleChars) || current.title;
   const note = input.note?.trim().slice(0, 500) || null;
-  const row = await db.transaction(async (tx) => {
+  const saved = db.transaction(async (tx) => {
     const [a] = await tx
       .update(artifacts)
       .set({
@@ -1715,6 +1703,11 @@ export async function insertVersion(
       details: { version, size: blob.size, note },
     });
     return a;
+  });
+  const row = await saved.catch(async (error) => {
+    // A version conflict rolls back the rows. The upload key belongs to this writer alone.
+    if (error instanceof ConflictError) await blob.store.delete(blob.key).catch(() => undefined);
+    throw error;
   });
   caches.artifacts.delete(`${orgId}:${artifactId}`);
   const artifact = view(row, editableKind(row.kind));
@@ -1767,11 +1760,12 @@ export async function createArtifact(
  * A document from Markdown (ADR 0200): a live file people and agents then edit together, made where `createArtifact`
  * makes any file. Refused past the documents' limits, as a live file is.
  */
-async function createDocument(
+export async function createDocument(
   deps: ArtifactDeps,
   actor: ArtifactActor,
   orgId: string,
   input: { title: string; markdown: string; channelId?: string | null; threadId?: string | null; note?: string | null },
+  link?: (tx: Executor, id: string) => Promise<void>,
 ): Promise<ArtifactDetailView> {
   const doc = documentFromMarkdown(input.markdown, originOfActor(actor));
   try {
@@ -1779,14 +1773,20 @@ async function createDocument(
     if (over) throw new ValidationError(`The file would be too large (${over})`, "live.too_large", { limit: over });
     const problems = liveProblems(doc);
     if (problems.length > 0) throw new ValidationError(`The file can't be made: ${problems[0]}`);
-    const artifact = await insertLiveArtifact(deps, actor, orgId, {
-      kind: "document",
-      title: input.title,
-      channelId: input.channelId,
-      threadId: input.threadId,
-      doc,
-      note: input.note ?? null,
-    });
+    const artifact = await insertLiveArtifact(
+      deps,
+      actor,
+      orgId,
+      {
+        kind: "document",
+        title: input.title,
+        channelId: input.channelId,
+        threadId: input.threadId,
+        doc,
+        note: input.note ?? null,
+      },
+      link,
+    );
     return detail(artifact, 1, liveContentOf(doc, "document"));
   } finally {
     doc.destroy();
@@ -1881,6 +1881,7 @@ export async function updateArtifact(
   orgId: string,
   artifactId: string,
   input: { content: unknown; note?: string | null; baseVersion?: number; title?: string },
+  draft?: DraftRevision,
 ): Promise<ArtifactDetailView> {
   const current = await writable(deps, actor, orgId, artifactId);
   if (current.kind === "file") {
@@ -1904,7 +1905,8 @@ export async function updateArtifact(
     await checkOpeningFiles(deps, actor, orgId, current.channelId, content.spec);
   const { artifact, version } = await insertVersion(deps, actor, orgId, current, {
     inTx: async (tx) => {
-      appChanged = await syncLocalAppInTransaction(tx, orgId, artifactId, current.currentVersion + 1, content);
+      const next = current.currentVersion + 1;
+      appChanged = await syncLocalAppInTransaction(tx, orgId, artifactId, next, content, {}, draft);
     },
     stored: encode(content),
     excerpt: excerptOf(content),
@@ -2095,7 +2097,6 @@ export async function createFileArtifactsBatch(
 
   const sharing = place.channelId ? CONVERSATION_ALONE : SHARED_WITH_EVERYONE;
   const author = authorOf(actor);
-  const orgLower = uuidCase(orgId);
   const items = prepared.map((p, idx) => {
     const b = blobs[idx];
     if (!b) throw new Error("missing uploaded blob");
@@ -2121,8 +2122,6 @@ export async function createFileArtifactsBatch(
   const { rows, versionRows } = await deps.db.transaction(async (tx) => {
     const [r] = rowsOf<{
       created_at: Date | string;
-      audit_seq: string | number | null;
-      audit_hash: string | null;
     }>(
       await tx.execute(sql`with batch as (
           select * from jsonb_to_recordset(${recordsJson}::jsonb) as x(
@@ -2158,19 +2157,10 @@ export async function createFileArtifactsBatch(
           select b.outbox_id, ${orgId}::uuid, 'search.index', b.index_payload, now(), 8
           from batch b
           on conflict do nothing
-        ), _lock as materialized (
-          select pg_advisory_xact_lock(${AUDIT_CHAIN_LOCK}::int, hashtext(${orgLower}))
         )
-        select (select min(created_at) from ins_a) as created_at, h.seq as audit_seq, h.hash as audit_hash
-        from _lock
-        left join lateral (
-          select seq, hash from ${schema.auditLog}
-          where org_id = ${orgLower}::uuid and seq is not null
-          order by seq desc limit 1
-        ) h on true`),
+        select min(created_at) as created_at from ins_a`),
     );
     const createdAt = r?.created_at instanceof Date ? r.created_at : new Date(r?.created_at ?? Date.now());
-    const lockedHead = r?.audit_seq && r.audit_hash ? { seq: Number(r.audit_seq), hash: r.audit_hash } : null;
     await recordAuditBatch(
       tx,
       orgId,
@@ -2180,7 +2170,6 @@ export async function createFileArtifactsBatch(
         target: { type: "artifact", id: p.id },
         details: { kind: "file", version: 1, size: b.size },
       })),
-      { lockedHead },
     );
     const createdRows: ArtifactRow[] = items.map(({ p }) => ({
       id: p.id,
@@ -2397,8 +2386,12 @@ export async function moveToSharedDrive(
 
 const SHARED_DRIVE_HINT = "To put it there: update_artifact with shared_drive: true.";
 
-/** Where a file is and who sees it, for an agent to tell people (what `withPersonFacts` shows them). */
+/** Where a file is, who sees it and its link, for an agent to tell people (what `withPersonFacts` shows them). */
 export async function fileReach(db: Database, orgId: string, artifactId: string, hint = SHARED_DRIVE_HINT) {
+  return `${await whoSeesFile(db, orgId, artifactId, hint)} ${fileLinkLine(orgId, artifactId)}`;
+}
+
+async function whoSeesFile(db: Database, orgId: string, artifactId: string, hint: string) {
   const [a] = await db
     .select({
       channelId: artifacts.channelId,
@@ -2606,28 +2599,34 @@ export async function storedFileOfArtifact(
 }
 
 /** An uploaded file's bytes as the actor reads it, for a connector that posts it elsewhere (ADR 0170). */
-export async function fileBytesOf(deps: ArtifactDeps, actor: ArtifactActor, orgId: string, artifactId: string) {
+export async function fileBytesOf(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  orgId: string,
+  artifactId: string,
+  version?: number,
+) {
   if (!UUID.test(artifactId)) throw new ValidationError(`${artifactId} isn't a Drive file's id`);
   const a = await readable(deps, actor, orgId, artifactId);
   if (a.kind !== "file") throw new ValidationError(`this artifact is a ${a.kind}, not an uploaded file`);
-  const v = await versionRow(deps.db, a);
+  const v = await versionRow(deps.db, a, version);
   const { body } = await readVersion(deps, a, v);
   const name = v.fileName ?? "file";
-  return { name, contentType: fileContentType(name, v.contentType), bytes: body };
+  return { name, contentType: fileContentType(name, v.contentType), bytes: body, version: v.version };
 }
 
 /**
  * An uploaded file's bytes by its id alone, with no reader: only for a link this server signed for a file an agent
  * could read when it made it (`openConnectorMedia`). Null when it is gone.
  */
-export async function fileBytesById(deps: ArtifactDeps, orgId: string, artifactId: string) {
+export async function fileBytesById(deps: ArtifactDeps, orgId: string, artifactId: string, version?: number) {
   if (!UUID.test(artifactId) || !UUID.test(orgId)) return null;
   const [a] = await deps.db
     .select()
     .from(artifacts)
     .where(and(eq(artifacts.orgId, orgId), eq(artifacts.id, artifactId), isNull(artifacts.deletedAt)));
   if (!a || a.kind !== "file") return null;
-  const v = await versionRow(deps.db, a);
+  const v = await versionRow(deps.db, a, version);
   const { body } = await readVersion(deps, a, v);
   const name = v.fileName ?? "file";
   return { name, contentType: fileContentType(name, v.contentType), bytes: body };
@@ -2818,6 +2817,13 @@ export async function listArtifactVersions(
     author: { type: v.authorType as ArtifactAuthor["type"], id: v.authorId },
     note: v.note,
     createdAt: v.createdAt.toISOString(),
+    ...(a.kind === "file" && {
+      file: {
+        contentType: fileContentType(v.fileName ?? "file", v.contentType),
+        size: v.size,
+        ...(v.width && v.height ? { width: v.width, height: v.height } : {}),
+      },
+    }),
   }));
 }
 
@@ -3026,22 +3032,6 @@ export async function listArtifacts(
   return rows
     .filter((_, i) => fromDm?.[i] !== false)
     .map((a) => view(a, actor.type === "person" && editableKind(a.kind)));
-}
-
-/** How many files a person sees per kind for `filters` (the kinds left out): the Drive's kind chips. */
-export async function countArtifacts(
-  db: Database,
-  actor: Extract<ArtifactActor, { type: "person" }>,
-  orgId: string,
-  filters: ArtifactFilters = {},
-): Promise<Partial<Record<ArtifactKind, number>>> {
-  const { where } = await artifactScope(db, actor, orgId, filters);
-  const rows = await db
-    .select({ kind: artifacts.kind, n: sql<number>`count(*)::int` })
-    .from(artifacts)
-    .where(where)
-    .groupBy(artifacts.kind);
-  return Object.fromEntries(rows.map((r) => [r.kind, r.n]));
 }
 
 /**
@@ -4597,6 +4587,8 @@ export async function insertLiveArtifact(
     /** Who else sees it, when not the default of where it is placed (`insertArtifact`). */
     sharing?: FileSharing;
   },
+  /** Attach the new live file to its source in the same transaction, before publishing it. */
+  link?: (tx: Executor, id: string) => Promise<void>,
 ): Promise<ArtifactView> {
   const place = await placeFile(deps.db, actor, orgId, input);
   const id = Bun.randomUUIDv7();
@@ -4630,6 +4622,7 @@ export async function insertLiveArtifact(
         createdAt: at,
         updatedAt: at,
       });
+      await link?.(tx, id);
       if (assets.length > 0) await tx.insert(schema.liveAssets).values(assets);
     },
   });
@@ -4834,20 +4827,41 @@ export async function artifactPicture(
   options: { version?: number; size: PictureSize },
 ): Promise<{ body: Uint8Array; contentType: string; filename: string; version: number }> {
   const a = await readable(deps, { type: "person", userId }, orgId, artifactId);
-  const v = await versionRow(deps.db, a, options.version);
+  return pictureOf(deps, a, await versionRow(deps.db, a, options.version), options.size);
+}
+
+/**
+ * `artifactPicture` of one version by its id alone, with no reader: only for who may see a request that shows that very
+ * picture (a Google Doc edit's card). Null when the file is gone.
+ */
+export async function pictureById(
+  deps: ArtifactDeps,
+  orgId: string,
+  artifactId: string,
+  options: { version: number; size: PictureSize },
+) {
+  if (!UUID.test(artifactId)) return null;
+  const [a] = await deps.db
+    .select()
+    .from(artifacts)
+    .where(and(eq(artifacts.orgId, orgId), eq(artifacts.id, artifactId), isNull(artifacts.deletedAt)));
+  return a ? pictureOf(deps, a, await versionRow(deps.db, a, options.version), options.size) : null;
+}
+
+async function pictureOf(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow, size: PictureSize) {
   const filename = v.fileName ?? fileName(a, v.version, "bin");
   const contentType = fileContentType(filename, v.contentType);
   // Raster pictures only: anything else (SVG, HTML) is never served inline, only downloaded.
   if (a.kind !== "file" || !isRasterPicture(contentType))
     throw new ValidationError("Only uploaded pictures have a light copy", "artifact.not_picture");
-  const key = `${a.id}:${v.version}:${options.size}`;
+  const key = `${a.id}:${v.version}:${size}`;
   const hit = cachedPicture(key);
   if (hit) return { ...hit, filename, version: v.version };
   if (!picturesRedraw(contentType)) {
     const object = await readVersion(deps, a, v);
     return { body: object.body, contentType, filename, version: v.version };
   }
-  const sidecar = pictureKey(v.blobKey, options.size);
+  const sidecar = pictureKey(v.blobKey, size);
   const rendered = await loadOrMakePicture(key, async () => {
     const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
     const stored = await store.get(sidecar).catch(() => null);
@@ -4855,7 +4869,7 @@ export async function artifactPicture(
     const object = await store.get(v.blobKey);
     if (!object) throw new NotFoundError("The stored file is missing");
     const original = { body: object.body, contentType };
-    const out = await renderPicture(original, options.size);
+    const out = await renderPicture(original, size);
     if (!out) return null;
     if (out !== original) {
       void store.put(sidecar, out.body, { contentType: out.contentType }).catch(() => undefined);

@@ -23,6 +23,7 @@ import {
   PageHeader,
   Segmented,
 } from "@dougbot/ui";
+import { Link } from "@tanstack/react-router";
 import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingCards } from "@/components/Loading";
@@ -46,8 +47,8 @@ import { PortalPosted } from "@/components/portal/PortalPosted";
 import { usePortalClientLinks } from "@/components/portal/portal-link";
 import { SendDialog } from "@/components/portal/SendDialog";
 import { usePortalSearch } from "@/components/portal/search";
-import { usePortalOn } from "@/components/SidebarSetup";
 import { ClientFaces } from "@/components/sidebar-helpers";
+import { usePortalOn, useProjectManagementOff } from "@/components/sidebar-setup-hooks";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useScrollEdges } from "@/lib/scroll-edges";
@@ -67,7 +68,44 @@ type Sending = { card: PortalCard | null };
  * shows its last good read: the page says so, with when it was read, and how many changes still wait to reach it.
  */
 export function PortalPage() {
-  return usePortalOn() ? <PortalHere /> : <PortalSoon />;
+  return usePortalOn() ? <PortalHere /> : <PortalAway />;
+}
+
+/** Gestão with no portal to open: turned off in this workspace, or not there yet. */
+export function PortalAway() {
+  return useProjectManagementOff() ? <PortalTurnedOff /> : <PortalSoon />;
+}
+
+/**
+ * Gestão turned off in this workspace (docs/adr/doug-0228-project-management-switch.md), for whoever kept its address:
+ * what happened, and the way to turn it on for who may, or who can for who may not.
+ */
+function PortalTurnedOff() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const look = useRightHandLook();
+  const configures = can(org, "configure");
+  return (
+    <div className="page">
+      <PageHeader title={t("portal.title")} />
+      <EmptyState
+        size="page"
+        agent={look}
+        title={t("projectManagement.offTitle")}
+        actions={
+          configures && (
+            <Button asChild variant="primary">
+              <Link to="/org/$orgId/settings/$section" params={{ orgId: org.id, section: "general" }}>
+                {t("projectManagement.openSettings")}
+              </Link>
+            </Button>
+          )
+        }
+      >
+        {t(configures ? "projectManagement.offText" : "projectManagement.offViewer")}
+      </EmptyState>
+    </div>
+  );
 }
 
 /**
@@ -90,10 +128,10 @@ export function NoClients({ changes }: { changes: boolean }) {
 }
 
 /**
- * Portal in a workspace that doesn't hold this server's approval portal (one per server, ADR 9001 §18; `portalHere`):
+ * Gestão where there is no portal (`portalHere`): a server with none, or an older one that kept it for one workspace:
  * the place stays, and says what it will be. No data, no buttons, nothing that waits.
  */
-export function PortalSoon() {
+function PortalSoon() {
   const { t } = useTranslation();
   return (
     <div className="page portal-soon">

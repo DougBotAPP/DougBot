@@ -14,8 +14,6 @@ import { LOGO } from "../../features/launch/logic";
 export const STAGE_RADIUS = 40;
 /** Every change of shape: one length, one curve. */
 export const STAGE_MOVE_MS = 560;
-/** The curve of a change of shape (ease in and out: it starts and lands softly). */
-export const STAGE_EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
 /** The curve of what comes in (the captions, the veil). */
 export const STAGE_EASE_OUT = [0.23, 1, 0.32, 1] as const;
 /** The logo at its largest: the launch's tile, so the launch hands over to it in place. */

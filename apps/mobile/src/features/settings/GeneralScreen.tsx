@@ -58,6 +58,7 @@ import { overLimit, TextArea } from "../shared/TextArea";
 import { DevModeSwitch } from "./DevModeSwitch";
 import { InstinctModeSection } from "./InstinctModeSection";
 import { missingIdeas, nameOnLeave, withIdea, zoneLabel } from "./logic";
+import { ProjectManagementSection } from "./ProjectManagementSection";
 import { chooseAction, Gap, SettingsPage } from "./parts";
 
 /** How long "Salvo" stays under the title after a change saved by itself. */
@@ -466,6 +467,7 @@ export function GeneralScreen() {
 
       <CommonInstructionsSection />
       <InstinctModeSection />
+      <ProjectManagementSection />
       <TeamMemory />
       <UsageStatistics />
       {/* Modo Dev lives in Geral (rule 4): each person's own, so it shows whoever opens the page. */}

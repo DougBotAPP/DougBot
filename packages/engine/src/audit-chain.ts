@@ -109,11 +109,6 @@ export async function asRunWork<T>(db: Executor, runId: string, fn: () => Promis
   return runAutomatically({ ...work, cause: { type: "run", id: runId }, actor }, fn);
 }
 
-/** The automatic work this code runs in, if any. */
-export function automaticWork(): AutomaticWork | undefined {
-  return automatic.getStore();
-}
-
 /**
  * The actor of a row written for `userId`: the person when they did it by hand; inside automatic work, its actor
  * (the system, a routine or an agent) with the person as `onBehalfOfUserId`.
@@ -540,9 +535,14 @@ export async function signCheckpoints(
 ): Promise<number> {
   await chainEveryBackfill(db);
   const now = deps.now?.() ?? new Date();
+  // One step into `audit_log_org_seq` per workspace, never a sort of the whole log. `seq is not null` stays: descending
+  // order puts the rows not chained yet first.
   const due = await db.execute<{ org_id: string; seq: string | number; hash: string }>(sql`
     select h.org_id, h.seq, h.hash from (
-      select distinct on (org_id) org_id, seq, hash from audit_log where seq is not null order by org_id, seq desc
+      select o.id as org_id, x.seq, x.hash from organizations o
+      cross join lateral (
+        select seq, hash from audit_log a where a.org_id = o.id and a.seq is not null order by a.seq desc limit 1
+      ) x
     ) h
     left join lateral (
       select seq, signed_at from audit_checkpoints c where c.org_id = h.org_id order by seq desc limit 1

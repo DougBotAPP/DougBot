@@ -35,6 +35,7 @@ import {
 } from "@dougbot/db";
 import {
   AUTO_MODEL,
+  CLAUDE_CODE_ALIASES,
   type ContextLimit,
   catalogModelOf,
   contextWindowOf,
@@ -55,9 +56,11 @@ import {
   planModel,
   planModelById,
   planOf,
+  STAND_IN_ORDER_MAX,
   speedFits,
   standInEfforts,
 } from "@dougbot/providers/plans";
+import type * as AppApi from "@dougbot/ui/app-api";
 import {
   accountRoleOf,
   isMachineAccountRole,
@@ -139,6 +142,7 @@ import { resolveNotifications } from "./notifications";
 import { can, getMembership, requirePermission } from "./organizations";
 import { wakeParkedOnAiChange } from "./outage-wake";
 import { ownSignInAccount } from "./own-sign-in";
+import { accountServes, ownSignInServes, servesWorkspace } from "./plan-access";
 import { isRightHand, personalBrain, personalModel } from "./right-hand";
 import { orgModelProvider } from "./router";
 import { readRefusal } from "./standing";
@@ -166,23 +170,7 @@ export const brainOf = (v: unknown): BrainKind => (isBrainKind(v) ? v : "model")
 /** The brains "Automático" picks a model for (`brainModelForTier` in `auto-model.ts`): the rest keep their default. */
 export const AUTO_BRAINS: ReadonlySet<BrainKind> = new Set(["model", "claude_code", "codex"]);
 
-export interface BrainModelOption {
-  /** What is stored and passed to the CLI (`--model opus`, `-m gpt-…`). */
-  value: string;
-  label: string;
-  /** The model id behind an alias (Claude Code's `opus` → `claude-opus-5-5`). */
-  modelId?: string;
-  recommended?: boolean;
-  /** Its context window in tokens: which context limits are worth offering with it. */
-  contextWindow?: number;
-  /**
-   * Cursor (ADR 0114): its CLI said the person's plan includes it. Other models Cursor bills at API prices; absent
-   * when the CLI didn't say.
-   */
-  inPlan?: boolean;
-  /** OpenCode (ADR 0132): a model of OpenCode's free tier (no key, no cost). */
-  free?: boolean;
-}
+export type BrainModelOption = AppApi.BrainModelOption;
 
 /**
  * OpenCode's models: what its CLI listed on the agent's computer (`opencode models`, `provider/model`), else OpenCode's
@@ -250,18 +238,21 @@ export const antigravityModels = (listed: readonly { id: string; label?: string 
   });
 
 /**
- * Claude Code's aliases (`--model fable|opus|sonnet|haiku`), mapped to today's ids in the catalog. Each is named by
- * its catalog row without the maker ("Opus 5.5"), so moving an alias to a new id renames it with no copy change.
- * Fable, the strongest, first: Claude's plans run it in Claude Code under its own alias.
+ * Claude Code's aliases (`CLAUDE_CODE_ALIASES`) as choices, read each time: the model list can move them while the server
+ * runs (docs/adr/doug-0225-model-list-feed.md). Each is named by its catalog row without the maker ("Opus 5.6"), so
+ * moving an alias to a new id renames it with no copy change. Fable, the strongest, first: Claude's plans run it in
+ * Claude Code under its own alias.
  */
-export const CLAUDE_CODE_MODELS: readonly BrainModelOption[] = (
-  [
-    { value: "fable", modelId: "claude-fable-5-2" },
-    { value: "opus", modelId: "claude-opus-5-5" },
-    { value: "sonnet", modelId: "claude-sonnet-5-5", recommended: true },
-    { value: "haiku", modelId: "claude-haiku-5-5" },
-  ] as const
-).map((o) => ({ ...o, label: MODEL_CATALOG[o.modelId]?.label.replace(/^Claude /, "") ?? o.value }));
+export const claudeCodeModels = (): BrainModelOption[] =>
+  (["fable", "opus", "sonnet", "haiku"] as const).map((value) => {
+    const modelId = CLAUDE_CODE_ALIASES[value];
+    return {
+      value,
+      modelId,
+      label: MODEL_CATALOG[modelId]?.label.replace(/^Claude /, "") ?? value,
+      ...(value === "sonnet" ? { recommended: true } : {}),
+    };
+  });
 
 /** Codex's models: the OpenAI rows of the catalog (any other name is accepted as typed). */
 export const codexModels = (): BrainModelOption[] =>
@@ -283,7 +274,7 @@ export function brainModelOptions(
 }
 
 function modelChoices(kind: BrainKind, machine?: { executors?: schema.MachineExecutors | null } | null) {
-  if (kind === "claude_code") return [...CLAUDE_CODE_MODELS];
+  if (kind === "claude_code") return claudeCodeModels();
   if (kind === "codex") return codexModels();
   if (kind === "cursor") return cursorModels(machine?.executors?.cursor?.models);
   if (kind === "opencode") return opencodeModels(machine?.executors?.opencode?.models);
@@ -335,7 +326,7 @@ export function normalizeBrainModel(kind: BrainKind, value: unknown, stored?: st
   // "Automático": each run picks the tier (`auto-model.ts`).
   if (v.toLowerCase() === AUTO_MODEL) return AUTO_MODEL;
   if (kind === "claude_code") {
-    const alias = CLAUDE_CODE_MODELS.find((o) => o.value === v.toLowerCase() || o.modelId === v);
+    const alias = claudeCodeModels().find((o) => o.value === v.toLowerCase() || o.modelId === v);
     if (alias) return alias.value;
     if (/^claude-[a-z0-9.-]{1,60}$/.test(v) || isPlanModelId(v)) return v;
     throw new ValidationError("Choose Fable, Opus, Sonnet, Haiku or one of the plan's models", "brain.invalid_model", {
@@ -591,17 +582,22 @@ export interface AgentBrainView {
    * serves the whole workspace (ADR 0059 §3), and the one it thinks with; emails only of the caller's own.
    */
   accounts: MachineAccountView[];
-  /** The caller may add an account there for this agent: its owner, on a computer where they add accounts. */
+  /** The caller may add an account there: it is a computer where they add accounts. */
   canManageAccounts: boolean;
   /** The computer's runner knows accounts (protocol 13). */
   accountsSupported: boolean;
   /** The right hand keeps its owner's plan for their own conversations (ADR 0059 §5); false for any other agent. */
   onlyOwner: boolean;
   /**
-   * The caller owns the agent, so its plans are the caller's own: they sign one in for it. Admins choose among its
-   * owner's accounts and whom it answers too.
+   * The caller's own accounts are the agent's: they own it, or nobody does. It says whose the list is ("Suas contas");
+   * who connects one for it is `canConnectPlans`.
    */
   canUsePlans: boolean;
+  /**
+   * The caller may connect a plan of their own for it: whoever edits its AI, since a plan serves the whole workspace
+   * (`plan-access.ts`). On the right hand, its owner; anyone else connects one for their own conversations.
+   */
+  canConnectPlans: boolean;
   /**
    * Always true since plans serve the whole workspace (ADR 0059 §3, amended 2026-11-12): `accounts` lists every plan
    * there that serves everyone, whoever connected it, and the caller may give it any of them. Older apps read it.
@@ -657,11 +653,9 @@ async function brainAccounts(
   return {
     accounts: accounts.filter(
       (a) =>
-        (a.ownerId !== null && a.serves === "everyone") ||
-        (agent.ownerUserId !== null && a.ownerId === agent.ownerUserId) ||
-        a.id === agent.brainAccountId,
+        accountServes({ createdBy: a.ownerId, serves: a.serves }, agent.ownerUserId) || a.id === agent.brainAccountId,
     ),
-    canManageAccounts: supported && agent.ownerUserId === userId && mayAddAccounts(machine, userId),
+    canManageAccounts: supported && mayAddAccounts(machine, userId),
     accountsSupported: supported,
   };
 }
@@ -757,6 +751,10 @@ async function agentMachine(db: Database, orgId: string, machineId: string | nul
   return machine && !machine.deletedAt ? machine : null;
 }
 
+/** Whose the agent's accounts are, for the apps: the caller's, when they own it or nobody does. */
+const usesOwnPlans = (agent: Agent, userId: string) =>
+  agent.ownerUserId === userId || (agent.ownerUserId === null && !isRightHand(agent));
+
 function view(
   agent: Agent,
   machine: MachineRow | null,
@@ -796,10 +794,11 @@ function view(
     ...accounts,
     // The right hand keeps its audience: the switch says whether other people's DMs think with the plan.
     onlyOwner: isRightHand(agent) && !agent.planForOthers,
-    canUsePlans: agent.ownerUserId === userId,
+    canUsePlans: usesOwnPlans(agent, userId),
+    canConnectPlans: !isRightHand(agent) || agent.ownerUserId === userId,
     // Every plan that serves the workspace is listed for whoever chooses (ADR 0059 §3): no permission lends one.
     canUseOthersPlans: true,
-    ownSignIn: Boolean(machine?.pairedByUserId) && machine?.pairedByUserId === agent.ownerUserId,
+    ownSignIn: machine !== null && ownSignInServes(machine, agent.ownerUserId),
     ownUsage: machine?.executors?.ownUsage ?? {},
     autonomy: agentMissionApproval(agent),
     routineBrain: routineBrainOf(agent.routineBrain),
@@ -1376,13 +1375,7 @@ async function validateAndNormalizeFallbacks(
       if (!acc || acc.kind !== item.kind) {
         throw new ValidationError("Account not found on this computer", "account.invalid");
       }
-      if (
-        !primaryContext.rightHand &&
-        agent.ownerUserId &&
-        acc.createdBy &&
-        acc.createdBy !== agent.ownerUserId &&
-        acc.serves !== "everyone"
-      ) {
+      if (!primaryContext.rightHand && !accountServes(acc, agent.ownerUserId)) {
         throw new ForbiddenError("This plan serves only its owner", "account.not_owner");
       }
       accountId = acc.id;
@@ -1584,15 +1577,14 @@ async function validateContextBrain(
     if (!row || row.kind !== kind) {
       throw new ValidationError("Choose an account of this brain", "account.invalid", { brain: kind });
     }
-    const allowedOwner = row.createdBy === userId || row.createdBy === agent.ownerUserId;
-    if (row.createdBy === null || (!allowedOwner && row.serves !== "everyone")) {
+    if (!accountServes(row, userId) && !accountServes(row, agent.ownerUserId)) {
       throw new ForbiddenError("This plan thinks only for its owner's agents", "account.not_owner");
     }
     return { brain: kind, model, account: row.id, effort };
   }
   if (!machine) throw new ConflictError("The agent needs a connected computer first", "brain.no_computer");
   if (!accId) {
-    if (agent.ownerUserId === null || machine.pairedByUserId !== agent.ownerUserId) {
+    if (!ownSignInServes(machine, agent.ownerUserId)) {
       throw new ForbiddenError(
         "The computer's own sign-in thinks only for the agents of whoever connected that computer",
         "account.not_owner",
@@ -1606,8 +1598,7 @@ async function validateContextBrain(
       brain: kind,
     });
   }
-  const lent = row.createdBy !== agent.ownerUserId;
-  if (agent.ownerUserId === null || row.createdBy === null || (lent && row.serves !== "everyone")) {
+  if (!accountServes(row, agent.ownerUserId)) {
     throw new ForbiddenError("This plan thinks only for its owner's agents", "account.not_owner");
   }
   return { brain: kind, model, account: row.id, effort };
@@ -1643,10 +1634,7 @@ async function validateBrainChainInput(
       if (!row) {
         throw new ValidationError("Choose accounts on the agent's computer", "account.invalid");
       }
-      const allowedOwner = rightHand
-        ? row.createdBy === userId || row.createdBy === agent.ownerUserId
-        : agent.ownerUserId !== null && row.createdBy === agent.ownerUserId;
-      if (row.createdBy === null || (!allowedOwner && row.serves !== "everyone")) {
+      if (!accountServes(row, agent.ownerUserId) && !(rightHand && accountServes(row, userId))) {
         throw new ForbiddenError("This plan thinks only for its owner's agents", "account.not_owner");
       }
       const stepModel = step.model ? normalizeBrainModel(row.kind as BrainKind, step.model) : undefined;
@@ -2172,7 +2160,7 @@ async function nextBrainAccount(
   const owner = agent.ownerUserId;
   const chooses = options.admin || owner === userId;
   if (wanted === null) {
-    if (machine && !(chooses && owner !== null && machine.pairedByUserId === owner)) {
+    if (machine && !(chooses && ownSignInServes(machine, owner))) {
       throw new ForbiddenError(
         "The computer's own sign-in thinks only for the agents of whoever connected that computer",
         "account.not_owner",
@@ -2187,7 +2175,7 @@ async function nextBrainAccount(
     });
   }
   const lent = row.createdBy !== owner;
-  if (!chooses || owner === null || row.createdBy === null || (lent && row.serves !== "everyone")) {
+  if (!chooses || !accountServes(row, owner)) {
     throw new ForbiddenError("This plan thinks only for its owner's agents", "account.not_owner");
   }
   // Made for all of its owner's agents there (protocol 29): it thinks for this one too.
@@ -2222,7 +2210,7 @@ async function servesEveryone(db: Executor, orgId: string, accountId: string): P
     .select({ serves: schema.machineAccounts.serves })
     .from(schema.machineAccounts)
     .where(and(eq(schema.machineAccounts.orgId, orgId), eq(schema.machineAccounts.id, accountId)));
-  return row?.serves === "everyone";
+  return row !== undefined && servesWorkspace(row.serves);
 }
 
 async function accountOwnerOf(db: Executor, orgId: string, accountId: string): Promise<string | null> {
@@ -2407,8 +2395,7 @@ export async function setAccountServes(
   return { serves, agentIds: changed.agentIds };
 }
 
-/** The most accounts a stand-in order holds. */
-export const STAND_IN_ORDER_MAX = 12;
+export { STAND_IN_ORDER_MAX };
 
 /**
  * `PUT …/ai-accounts/stand-in-order` (ADR doug-0003, addenda 2026-11-14 and 2026-11-20): the caller's own accounts in
@@ -2613,18 +2600,20 @@ export async function setAccountPolicy(
         // Preserve existing relative position inside the caller's contiguous queue slots.
         const before = otherQueue.filter((r) => (r.useOrder ?? 0) < (target.useOrder ?? 0)).length;
         orderedIds.splice(before, 0, accountId);
-      } else if (orderedIds.length < STAND_IN_ORDER_MAX) {
+      } else if (input.accountRole === "queue") {
         orderedIds.push(accountId);
       }
     }
-    const capped = orderedIds.slice(0, STAND_IN_ORDER_MAX);
+    if (orderedIds.length > STAND_IN_ORDER_MAX) {
+      throw new ValidationError("The reserve queue is full", "account.queue_full");
+    }
     // Clear existing use_order across owned accounts to renumber cleanly 1..K without gaps.
     await tx
       .update(machineAccounts)
       .set({ useOrder: null })
       .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.createdBy, userId)));
     const now = new Date();
-    for (const [i, id] of capped.entries()) {
+    for (const [i, id] of orderedIds.entries()) {
       await tx
         .update(machineAccounts)
         .set({
@@ -2641,7 +2630,7 @@ export async function setAccountPolicy(
         })
         .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, id)));
     }
-    if (!capped.includes(accountId)) {
+    if (!orderedIds.includes(accountId)) {
       await tx
         .update(machineAccounts)
         .set({
@@ -2787,11 +2776,18 @@ export async function setMissionBrain(
   if (isAutoModel(model) && model !== mission.brainModel) {
     throw new ValidationError("Choose a model for the mission", "brain.invalid_model", { brain: effective });
   }
-  if (!brainChanged && model === mission.brainModel) return missionBrainView(deps, mission, role);
+  if (!brainChanged && (model === mission.brainModel || effective === "model"))
+    return missionBrainView(deps, mission, role);
   const row = await deps.db.transaction(async (tx) => {
     const [next] = await tx
       .update(schema.missions)
-      .set({ brain: brain ?? null, brainModel: model, updatedAt: new Date() })
+      .set({
+        brain: brain ?? null,
+        brainModel: model,
+        // The AI picked to program follows: another brain drops it, another model is its model.
+        ...(mission.ai ? { ai: brainChanged ? null : { ...mission.ai, model } } : {}),
+        updatedAt: new Date(),
+      })
       .where(sql`${schema.missions.id} = ${mission.id}::uuid`)
       .returning();
     const details = {
@@ -2842,7 +2838,7 @@ export interface AgentBrainSummary {
 }
 
 /**
- * The label of a computer brain's model ("opus" → "Opus 5.5", "GLM-5.3" on a plan; a typed Codex model as is): what it
+ * The label of a computer brain's model ("opus" → "Opus 5.6", "GLM-5.3" on a plan; a typed Codex model as is): what it
  * runs, so a plan's model kept while Claude thinks reads as Sonnet.
  */
 export function brainModelLabel(
@@ -2856,7 +2852,9 @@ export function brainModelLabel(
   const stored = model ?? defaultBrainModel(kind);
   if (!stored) return null;
   const value = kind === "claude_code" && !isAutoModel(stored) ? claudeCodeModel(undefined, stored) : stored;
-  return brainModelOptions(kind).find((o) => o.value === value)?.label ?? value;
+  const option = brainModelOptions(kind).find((o) => o.value === value)?.label;
+  // A Claude model kept by its id (the previous generation) is named as the aliases are.
+  return option ?? (kind === "claude_code" ? MODEL_CATALOG[value]?.label.replace(/^Claude /, "") : undefined) ?? value;
 }
 
 /**

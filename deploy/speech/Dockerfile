@@ -1,13 +1,21 @@
 # The `speech` service of docker-compose.yml (ADR 0100): server.py with Parakeet and the language guess. The models are
-# fetched here, each from a pinned revision and checked against its sha256 (models.txt), so the service runs without
+# fetched here, each from a pinned source and checked against its sha256 (models.txt), so the service runs without
 # internet. Licenses and credits: NOTICE.
+# Parakeet's files come from an image DougBot already published, named by its digest: their author rewrote the
+# repository on Hugging Face and the pinned revision is gone from it (doug-0044, addendum 2026-12-19).
+FROM --platform=$BUILDPLATFORM ghcr.io/dougbotapp/speech@sha256:cd5fed3a658a97983a24e79580c3dee9005bb48d65d4024603e586f2506c8628 AS parakeet
+
 FROM python:3.12.15-slim-trixie@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704 AS base
 
-FROM base AS models
+# The models are the same for every platform: fetched once, on the machine's own.
+FROM --platform=$BUILDPLATFORM python:3.12.15-slim-trixie@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704 AS models
+COPY --from=parakeet /models/parakeet /models/parakeet
 COPY models.txt /tmp/models.txt
 RUN set -eu; grep -Ev '^(#|$)' /tmp/models.txt | while read -r sum _ path url; do \
-      mkdir -p "$(dirname "/models/$path")"; \
-      python -c 'import socket, sys, urllib.request; socket.setdefaulttimeout(60); urllib.request.urlretrieve(*sys.argv[1:])' "$url" "/models/$path"; \
+      case "$url" in https://*) \
+        mkdir -p "$(dirname "/models/$path")"; \
+        python -c 'import socket, sys, urllib.request; socket.setdefaulttimeout(60); urllib.request.urlretrieve(*sys.argv[1:])' "$url" "/models/$path" ;; \
+      esac; \
       echo "$sum  /models/$path" | sha256sum -c --quiet -; \
     done
 

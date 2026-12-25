@@ -2,20 +2,11 @@ import type { TFunction } from "i18next";
 import type { ToolDef, ToolKey } from "../chats/all-tools";
 
 /**
- * Ferramentas' order (the mockup's eight first: Tarefas, Rotinas, Arquivos, Agenda, WhatsApp, Painéis, Mídia, Time),
+ * Ferramentas' order (the mockup's first: Tarefas, Rotinas, Arquivos, Agenda, WhatsApp, Mídia, Time),
  * then every other tool the person has here in the sheet's order. Revisão and Portal are places of the bar and Buscar
  * is the field beside each title, so they aren't tiles. Pure, so it is unit-tested.
  */
-export const TOOLS_FIRST: readonly ToolKey[] = [
-  "issues",
-  "routines",
-  "drive",
-  "calendar",
-  "whatsapp",
-  "dashboards",
-  "media",
-  "team",
-];
+export const TOOLS_FIRST: readonly ToolKey[] = ["issues", "routines", "drive", "calendar", "whatsapp", "media", "team"];
 
 const NOT_TILES: ReadonlySet<ToolKey> = new Set(["review", "portal", "search"]);
 

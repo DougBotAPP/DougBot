@@ -1,7 +1,7 @@
 import { BILLING_FROM, mintBillingLink, orgLimitsView, PLAN_CLAIM } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { apiError } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Billing"];
 
@@ -12,14 +12,12 @@ const tags = ["Billing"];
 export function billingRoutes(deps: AppDeps) {
   const { db, config } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/billing-link",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/billing-link",
+    {
       summary: "A signed link to the workspace's plan and billing (owners and admins)",
       description:
         "Opens the billing service signed in as you, for 5 minutes and once. Allowed on hold (paying is how a billing hold ends) and while the workspace is being deleted (its invoices and card stay within reach), refused while suspended. 404 `billing.off` when this server has no billing service.",
@@ -42,7 +40,7 @@ export function billingRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ url: z.string(), expiresAt: z.string() })), ...errors },
-    }),
+    },
     async (c) => {
       if (!config.BILLING_URL || !config.BILLING_LINK_SECRET)
         return apiError(c, 404, "billing.off", "This server has no billing service");
@@ -59,12 +57,9 @@ export function billingRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/limits",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/limits",
+    {
       summary: "People, files and today's uploads against the workspace's limits",
       description:
         "Any member. A limit null: none (a self-hosted server never sets any). `storage.ownStorage`: new files go to the workspace's own bucket, which no limit counts.",
@@ -119,7 +114,7 @@ export function billingRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => c.json(await orgLimitsView(db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 

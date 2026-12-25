@@ -23,9 +23,13 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { recordAction } from "@/lib/breadcrumbs";
+import { PAD } from "@/ui/device";
 import { Glass } from "./Glass";
 import { hintBackOr } from "./hints";
+import { openedFromColumn } from "./last-touch";
 import { useLightMotion } from "./motion/light";
+import { PaneWidth } from "./pane";
+import { formOf } from "./pane-layout";
 import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { useTheme } from "./theme";
 
@@ -78,8 +82,10 @@ export function sheetDrag(dy: number): number {
 
 /** The sheet's top corners (the mockups' `.sheet`: edge to edge, only its top rounded). */
 const RADIUS = 32;
-/** The sheet's width with the phone sideways: a form as wide as the phone is hard to read. */
+/** The sheet's width with the phone sideways or on a tablet: a form as wide as the screen is hard to read. */
 const WIDE_WIDTH = 560;
+/** From this width the window is a tablet's, standing or not: its sheets are a centered card, never edge to edge. */
+const TABLET_WIDTH = 768;
 
 /**
  * The bottom sheet (no dialogs on the phone), as the redesign draws it (`.sheet`, `.veil`): edge to edge from the
@@ -100,7 +106,17 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
   const { width, height } = useWindowDimensions();
   const veil = scheme === "dark" ? VEIL_DARK : VEIL_LIGHT;
   const room = width - 2 * Math.max(insets.left, insets.right);
-  const wide = width > height ? { width: Math.min(WIDE_WIDTH, room), alignSelf: "center" as const } : null;
+  // An iPhone Duo open: on the page it was opened from, so none of it lies across the fold.
+  const form = formOf(Platform.OS, PAD, width, height);
+  const book = form === "duo";
+  // On an iPad a card in the middle, as the system's own form sheet.
+  const card = form === "ipad";
+  const [left, setLeft] = useState(false);
+  const wide = book
+    ? { width: Math.floor(width / 2), alignSelf: left ? ("flex-start" as const) : ("flex-end" as const) }
+    : width > height || width >= TABLET_WIDTH
+      ? { width: Math.min(WIDE_WIDTH, room), alignSelf: "center" as const }
+      : null;
   const [mounted, setMounted] = useState(open);
   const y = useSharedValue(height);
   const scrim = useSharedValue(0);
@@ -147,6 +163,7 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
       if (!mounted) Keyboard.dismiss();
       recordAction("Sheet", "sheet_open");
       setMounted(true);
+      setLeft(openedFromColumn());
       live.value = 1;
       y.value = height;
       y.value = withTiming(0, { duration: ms, easing: ease, reduceMotion });
@@ -209,7 +226,7 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
         </Animated.View>
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={[styles.dock, { paddingTop: insets.top + 8 }]}
+          style={[styles.dock, card ? styles.middle : null, { paddingTop: insets.top + 8 }]}
           pointerEvents="box-none"
         >
           <Animated.View
@@ -217,6 +234,7 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
             style={[
               styles.sheet,
               simple && styles.simpleSheet,
+              card ? (simple ? styles.simpleCard : styles.card) : null,
               wide,
               // Android draws its lit top edge instead: a shadow there renders offscreen on every frame of the slide.
               {
@@ -234,6 +252,7 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
               style={[
                 styles.surface,
                 simple && styles.simpleSheet,
+                card ? (simple ? styles.simpleCard : styles.card) : null,
                 {
                   borderTopColor: simple ? colors.glassEdge : scheme === "dark" ? EDGE_DARK : EDGE_LIGHT,
                   borderLeftColor: simple ? colors.glassEdge : scheme === "dark" ? EDGE_SIDE_DARK : EDGE_SIDE_LIGHT,
@@ -256,9 +275,9 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
               <ScrollView
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 24 + insets.bottom }}
+                contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 24 + (card ? 0 : insets.bottom) }}
               >
-                {children}
+                <PaneWidth width={wide?.width ?? width}>{children}</PaneWidth>
               </ScrollView>
             </Glass>
           </Animated.View>
@@ -280,6 +299,9 @@ const EDGE_SIDE_LIGHT = "rgba(255, 255, 255, 0.72)";
 const styles = StyleSheet.create({
   root: { flex: 1 },
   dock: { flex: 1, justifyContent: "flex-end" },
+  middle: { justifyContent: "center" },
+  card: { borderBottomLeftRadius: RADIUS, borderBottomRightRadius: RADIUS },
+  simpleCard: { borderBottomLeftRadius: SIMPLE_LAYOUT.fieldRadius, borderBottomRightRadius: SIMPLE_LAYOUT.fieldRadius },
   // Shrinks to the room above the keyboard (its content scrolls), never past the status bar.
   simpleSheet: { borderTopLeftRadius: SIMPLE_LAYOUT.fieldRadius, borderTopRightRadius: SIMPLE_LAYOUT.fieldRadius },
   sheet: { borderTopLeftRadius: RADIUS, borderTopRightRadius: RADIUS, flexShrink: 1 },

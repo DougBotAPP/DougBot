@@ -8,6 +8,7 @@ import type { TFunction } from "i18next";
 import type { MessageCard } from "../api/types";
 
 export {
+  atThisServer,
   type FileLink,
   filePath,
   type MessageLink,

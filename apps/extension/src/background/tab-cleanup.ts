@@ -133,15 +133,6 @@ export async function trackAgentTab(tabId: number, groupId = chrome.tabGroups.TA
   onChange?.();
 }
 
-export async function updateTrackedGroup(tabId: number, groupId: number): Promise<void> {
-  await restore();
-  const entry = tracked.get(tabId);
-  if (!entry) return;
-  entry.groupId = groupId;
-  entry.lastUsedAt = Date.now();
-  await persist();
-}
-
 export async function touchAgentTab(tabId: number): Promise<void> {
   await restore();
   const entry = tracked.get(tabId);
@@ -150,24 +141,8 @@ export async function touchAgentTab(tabId: number): Promise<void> {
   await persist();
 }
 
-export async function forgetAgentTab(tabId: number): Promise<void> {
-  await restore();
-  if (!tracked.delete(tabId)) return;
-  await persist();
-  onChange?.();
-}
-
-export async function isTracked(tabId: number): Promise<boolean> {
-  await restore();
-  return tracked.has(tabId);
-}
-
 export function trackedCount(): number {
   return tracked.size;
-}
-
-export function trackedTabIds(): number[] {
-  return Array.from(tracked.keys());
 }
 
 /** Applies mute/unmute setting changes safely without overriding user-set mutes. */

@@ -202,6 +202,7 @@ function StyleCard({
               done: true,
               text: (
                 <Trans
+                  t={t}
                   i18nKey="question.answeredByYou"
                   values={{ answer: t(`rightHand.intro.style.${picked}`) }}
                   components={{ b: <b /> }}

@@ -26,7 +26,7 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     expect(last(atRule(css, "@media (min-width: 601px)"), bubble, "--bubble-w")).toBe("var(--simple-bubble-width)");
   });
 
-  test("simple mode removes the glass layers and keeps the primary action and sent messages neutral", async () => {
+  test("simple mode removes the glass layers and keeps conversation surfaces neutral and reserves lime for actions", async () => {
     const sheet = topLevel(await builtCss("src/styles.css"));
     const root = 'html[data-shape="lab"][data-simple-mode]';
     const vars = new Map(declarations(sheet, root));
@@ -41,8 +41,8 @@ describe("lab glassmorphic surface, clearance and motion", () => {
       expect(vars.get(token)).toBe("none");
     for (const selector of [root, `${root}[data-theme="light"]`]) {
       const palette = new Map(declarations(sheet, selector));
-      for (const token of ["--lab-mine", "--lab-theirs", "--lab-lime-bg", "--lab-composer-bg"]) {
-        const hex = palette.get(token) ?? "";
+      for (const token of ["--lab-ground", "--lab-pane", "--lab-mine", "--lab-theirs", "--lab-composer-bg"]) {
+        const hex = (palette.get(token) ?? "").replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3");
         expect(hex).toMatch(/^#[a-f\d]{6}$/i);
         const channels =
           hex
@@ -51,6 +51,8 @@ describe("lab glassmorphic surface, clearance and motion", () => {
             ?.map((pair) => Number.parseInt(pair, 16)) ?? [];
         expect(Math.max(...channels) - Math.min(...channels)).toBeLessThan(20);
       }
+      expect(palette.get("--lab-lime-bg")).toBe(selector === root ? "#d2f780" : "#c5f563");
+      expect(palette.get("--lab-lime-ink")).toBe("#15160f");
       expect(palette.get("--lab-mine")).not.toBe(palette.get("--lab-theirs"));
     }
     const resets = rules(sheet)
@@ -68,10 +70,26 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     const root = 'html[data-simple-mode][data-shape="lab"]';
     const theirs = `${root} .channel__messages .ac-msg[data-look="bubbles"]:not(.ac-msg--own, .ac-msg--mentions-me) .ac-msg__text`;
     const mine = `${root} .channel__messages .ac-msg--own[data-look="bubbles"] .ac-msg__text`;
-    expect(last(sheet, theirs, "background")).toBe("var(--lab-theirs)");
+    expect(last(sheet, theirs, "background")).toBe("var(--lab-pane)");
+    expect(last(sheet, theirs, "border-color")).toMatch(/^(transparent|#0000)$/);
     expect(last(sheet, mine, "background")).toBe("var(--lab-mine)");
     for (const selector of [mine, theirs]) expect(last(sheet, selector, "box-shadow")).toBe("none");
     expect(last(sheet, `${root} .ac-composer::before`, "backdrop-filter")).toBe("none");
+  });
+
+  test("simple mode stops idle motion and shows navigation changes immediately", async () => {
+    const sheet = topLevel(await builtCss("src/styles.css"));
+    const simpleRules = rules(sheet).filter((rule) =>
+      rule.selectors.every((selector) => selector.includes("[data-simple-mode]")),
+    );
+    const targets = (property: string) =>
+      simpleRules
+        .filter((rule) => rule.declarations.some(([key, value]) => key === property && value === "none"))
+        .flatMap((rule) => rule.selectors);
+    for (const target of [".lab-rail__button", ".lab-side__row", ".lab-sessions__tab", ".ac-composer"])
+      expect(targets("transition").some((selector) => selector.includes(target))).toBe(true);
+    for (const target of [".ac-avatar--bot", ".ac-msg--enter"])
+      expect(targets("animation").some((selector) => selector.includes(target))).toBe(true);
   });
 
   test("light mode defines white specular tokens instead of dark --dg-luz reflections", async () => {
@@ -110,17 +128,25 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     const lab = topLevel(await read("lab.css"));
     const home = topLevel(await read("pages/lab-home.css"));
 
-    // The Doug is a line as the rows under it (addendum 2026-12-08): one box for both, the kit's 8 above and below a
-    // face and the sidebar's own inset at the sides, so every face starts on one edge and every time ends on another.
+    // The Doug and the rows under it share the sidebar's own inset at the sides, so every face starts on one edge and
+    // every time ends on another.
     expect(Number.parseFloat(last(lab, ".lab-side", "--side-in") ?? "0")).toBeGreaterThanOrEqual(12);
-    for (const line of [".lab-side__doug", ".lab-side__row"])
-      expect(last(lab, line, "padding")).toBe("8px var(--side-in)");
-    // A row of one line is as tall as one of two: the 44 face and its 8 above and below.
-    expect(last(lab, ".lab-side__row", "min-height")).toBe("60px");
+    expect(last(lab, ".lab-side__doug", "padding")).toBe("8px var(--side-in)");
+    expect(last(lab, ".lab-side__row", "padding")).toBe("4px var(--side-in)");
+    // A group in two lines, an agent or a person smaller and in one, the words of both on one edge: the smaller face
+    // stands in the middle of the groups' column (addendum 2026-12-24).
+    expect(last(lab, ".lab-side__row", "min-height")).toBe("50px");
+    expect(last(lab, ".lab-side", "--side-one-h")).toBe("40px");
+    const [group, one] = ["--side-row-face", "--side-one-face"].map((n) =>
+      Number.parseFloat(last(lab, ".lab-side", n) ?? "0"),
+    );
+    expect([group, one]).toEqual([32, 26]);
+    expect(last(lab, ".lab-side__row--one > .lab-side__face", "width")).toBe("var(--side-row-face)");
+    expect(last(lab, ".lab-side__row", "gap")).toBe("12px");
+    // Alone, in the strip and the rail, a face keeps its size.
     expect(last(lab, ".lab-side", "--side-face")).toBe("44px");
-    // The Doug's face stays the larger one, and the rows' words start where the Doug's do.
+    // The Doug's face stays the larger one.
     expect(Number.parseFloat(last(lab, ".lab-side", "--side-doug-face") ?? "0")).toBeGreaterThan(44);
-    expect(last(lab, ".lab-side__row", "gap")).toBe("calc(12px + var(--side-doug-face) - var(--side-face))");
 
     expect(last(lab, ".lab-sessions__tab", "height")).toBe("40px");
     expect(last(lab, ".lab-sessions__tab", "border-radius")).toBe("999px");
@@ -172,6 +198,32 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     expect(labReduce).toContain(".ac-popover");
     expect(homeReduce).toContain(".lab-mural__tile::after");
     expect(homeReduce).toContain("transition-delay: 0ms");
+  });
+
+  test("the line over the list: its glyphs at 20 end on the times' edge, the search in ink, the open tab on a plate", async () => {
+    const labTop = topLevel(await read("lab.css"));
+    const glyph = ".lab-side :is(.lab-side__top, .lab-side__tabs) > .ac-btn--icon .ac-icon";
+    expect(last(labTop, glyph, "width")).toBe("var(--control-icon-lg)");
+    expect(last(labTop, glyph, "height")).toBe("var(--control-icon-lg)");
+    for (const line of [".lab-side__top", ".lab-side__tabs"])
+      expect(last(labTop, line, "padding")).toContain("var(--side-glyph-end)");
+    expect(last(labTop, ".lab-side .lab-side__tabs > .lab-side__find.ac-btn--ghost", "color")).toBe("var(--ink)");
+    expect(last(labTop, '.lab-side__tablist > button[aria-selected="true"]', "background")).toBe("var(--side-open)");
+  });
+
+  test("the one plate at rest in the list is what is open, flat: no rim on it and none under a category's title", async () => {
+    const labSource = await read("lab.css");
+    const labTop = topLevel(labSource);
+    for (const open of [
+      '.lab-side__row[data-status="active"]',
+      '.lab-side__pin[data-status="active"]::before',
+      '.lab-side__rail-face[data-status="active"]',
+    ]) {
+      expect(last(labTop, open, "background")).toBe("var(--side-open)");
+      expect(last(labTop, open, "box-shadow")).toBeUndefined();
+    }
+    expect(last(labTop, ".lab-side__part-toggle", "background")).toBe("transparent");
+    expect(labSource).not.toContain('.lab-side__part-toggle[aria-expanded="true"] {');
   });
 
   test("premium animations define the sliding rail lens, pointer spotlight, ready composer rim, spring pop and Bento stagger", async () => {

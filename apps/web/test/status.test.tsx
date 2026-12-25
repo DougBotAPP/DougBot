@@ -5,7 +5,7 @@ setupDom();
 
 import type { AgentStatus, StatusInput } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /* Presence and written status (ADR 0084): the "Definir status" dialog, and where a status shows. */
@@ -18,7 +18,7 @@ afterEach(() => {
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
-const go = async (path: string, state = seedState()) => {
+const go = async (path: string, state = seedLegacyState()) => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(6);
   return { ...r, state };
@@ -178,7 +178,7 @@ describe("Definir status", () => {
 
 describe("where a status shows", () => {
   test("a hidden person reads offline to everyone else: the badge, the row, the card", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.online.add("u-joao");
     state.statuses = new Map([["u-joao", { availability: "hidden", status: null }]]);
     seedDm(state, { type: "person", id: "u-joao" });
@@ -194,7 +194,7 @@ describe("where a status shows", () => {
   });
 
   test("a person's line: by their name in messages (words on hover), in the members list, on their card", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.online.add("u-joao");
     state.statuses = new Map([
       ["u-joao", { availability: "busy", status: { text: "Focado no relatório", emoji: "🎧", until: null } }],
@@ -269,7 +269,7 @@ describe("where a status shows", () => {
         activeAt: now,
       },
     ];
-    const state = seedState({ agentStatuses: statuses });
+    const state = seedLegacyState({ agentStatuses: statuses });
     seedDm(state, { type: "agent", id: ADA_ID });
     seedDm(state, { type: "agent", id: ATLAS_ID });
     await go(`c/${ENG_ID}`, state);
@@ -295,13 +295,13 @@ describe("where a status shows", () => {
     cleanup();
 
     // In the members column: its own words, as written.
-    await go(`c/${ENG_ID}`, seedState({ agentStatuses: statuses }));
+    await go(`c/${ENG_ID}`, seedLegacyState({ agentStatuses: statuses }));
     const side = screen().getByRole("complementary", { name: "Membros de #eng" });
     expect(within(side).getByRole("region", { name: "Agentes" }).textContent).toContain("🛠️Deploy da v2 em staging");
   });
 
   test("an agent with no AI is drawn offline, and its card says why", async () => {
-    const state = seedState({
+    const state = seedLegacyState({
       aiStatus: {
         any: true,
         agents: [
@@ -332,7 +332,7 @@ describe("where a status shows", () => {
     const row = (presence: AgentStatus["presence"], working: boolean): AgentStatus[] => [
       { agentId: ADA_ID, presence, status: null, activeAt: working ? new Date().toISOString() : null, working },
     ];
-    const working = seedState({ aiStatus, agentStatuses: row("online", true) });
+    const working = seedLegacyState({ aiStatus, agentStatuses: row("online", true) });
     seedDm(working, { type: "agent", id: ADA_ID });
     await go(`c/${ENG_ID}`, working);
     const ada = () => within(nav()).getByRole("link", { name: /^Ada/ });
@@ -341,7 +341,7 @@ describe("where a status shows", () => {
     cleanup();
 
     // The list still reads it idle: its run, as this tab hears it, is enough.
-    const idle = seedState({ aiStatus, agentStatuses: row("away", false) });
+    const idle = seedLegacyState({ aiStatus, agentStatuses: row("away", false) });
     seedDm(idle, { type: "agent", id: ADA_ID });
     const r = await go(`c/${ENG_ID}`, idle);
     expect(badgeOf(ada())).toBe("offline");

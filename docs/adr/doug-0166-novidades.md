@@ -25,3 +25,17 @@ and it listed commit subjects that say nothing to the people who use the app.
 
 - The deploy script stays quiet in the chat. Its log keeps the commits.
 - A change worth telling people about gets an entry in the same pull request.
+
+## Addendum 2026-12-20: where it works, said in the sentence
+
+A short entry can say what changed and still leave the reader unsure where to find it or whether it works for them: a
+Widgets tab in the phone's browser and a widget on its home screen are different things (issue #797).
+
+1. **The sentence says what the reader needs to have.** When a change works only in one app (the phone's, the computer's,
+   the browser extension) or needs an administrator to turn it on, the body says so in the same short sentence ("In the
+   phone app, …", "Once an administrator turns it on, …"). An entry that works everywhere says nothing about it. When the
+   change has a page, `where` gives it the "Open" link.
+2. **No "Details" to expand.** It would be a second text to write, translate and keep true for every entry, and one more
+   tap to learn what a few words can say. If entries come up that can't say it within the limit, this is looked at again.
+3. **The pull request template reminds whoever opens one** to add an entry when people will notice the change. It is
+   optional and nothing in the CI checks it: whether people will notice is a judgment.

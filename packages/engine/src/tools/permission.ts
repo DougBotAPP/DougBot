@@ -102,10 +102,10 @@ export function createPermissionToolSource(): ToolSource {
       const labels = new Map(missing.map((m) => [m.id, m.label]));
       const tool: ToolDefinition = {
         name: REQUEST_PERMISSION_TOOL,
-        description: `Ask a person to turn on something you don't have yet, when the request needs it: instead of giving up, working around it or telling the person to do it themselves. A card asks an admin; your turn pauses until they decide. ${
+        description: `Request missing permissions via an admin approval card (pauses until decided) instead of giving up, working around it or telling the person to do it themselves. ${
           missing.length
-            ? `Not yet on for you: ${missing.map((m) => `${m.id} (${m.label})`).join("; ")}.`
-            : "Everything you can be given is already on."
+            ? `Missing: ${missing.map((m) => `${m.id} (${m.label})`).join("; ")}.`
+            : "All available permissions enabled."
         }${labels.has("issues:write") ? " A task goes on our board: ask for issues:write, never make it in another tool the person didn't name." : ""}`,
         scope: "",
         sensitive: true,

@@ -106,7 +106,8 @@ describe("Zim Mídia's fixed IP", () => {
     const media = createZimMedia({ url: "https://midia.test/api", secret: "k", fetch: fetcher });
     const org = "11111111-1111-1111-1111-111111111111";
     await media.proxy?.get(org);
-    await media.proxy?.on(org);
+    await media.proxy?.on(org, 1990);
+    expect(JSON.parse(calls[1]?.body ?? "")).toEqual({ monthlyCredits: 1990 });
     await media.proxy?.off(org);
     await media.proxy?.replace(org, "unreachable");
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([

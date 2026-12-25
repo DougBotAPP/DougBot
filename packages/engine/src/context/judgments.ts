@@ -1,7 +1,14 @@
-import { and, desc, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
+import { and, desc, type Executor, inArray, schema } from "@dougbot/db";
 import { cutText } from "../format";
 import type { Judge, JudgeQuestion } from "../judge";
-import { type ContextItem, type ContextKind, evidenceWeight, type NewContextItem, normalizeSubject } from "./items";
+import {
+  type ContextItem,
+  type ContextKind,
+  evidenceWeight,
+  memoryScope,
+  type NewContextItem,
+  normalizeSubject,
+} from "./items";
 
 const { contextItems } = schema;
 
@@ -92,22 +99,7 @@ export async function findCandidates(db: Executor, input: NewContextItem, limit 
   const rows = await db
     .select()
     .from(contextItems)
-    .where(
-      and(
-        eq(contextItems.orgId, input.orgId),
-        inArray(contextItems.kind, kindFamily(input.kind)),
-        eq(contextItems.status, "active"),
-        isNull(contextItems.supersededBy),
-        // A strategy is replaced only by another (`saveStrategy`): never a memory's neighbour.
-        isNull(contextItems.strategy),
-        input.agentId ? eq(contextItems.agentId, input.agentId) : isNull(contextItems.agentId),
-        eq(contextItems.scopeType, input.scopeType),
-        // A rule holds by its giver (`rulesForPerson`): the same words from someone else are their own rule.
-        input.kind === "rule" ? eq(contextItems.createdById, input.createdById ?? "") : undefined,
-        // One person's items are never another's candidates: the judge would read them and could link the two.
-        input.scopeType === "person" ? eq(contextItems.scopeId, input.scopeId ?? "") : undefined,
-      ),
-    )
+    .where(and(memoryScope(input, subjectKey), inArray(contextItems.kind, kindFamily(input.kind))))
     .orderBy(desc(contextItems.updatedAt))
     .limit(SCAN_LIMIT);
   const text = textOf(input);

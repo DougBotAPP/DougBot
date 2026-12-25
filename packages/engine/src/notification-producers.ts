@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { appLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
+import { withoutQuotes } from "@dougbot/ui/quote";
 import { approvalActionTitle } from "./approval-action-title";
 import { approvalCardThreads, approvalOriginOf, notifiedIds } from "./approvals";
 import { agentManagerIds } from "./audience";
@@ -82,7 +83,7 @@ const agent = (id: string | null | undefined): NotificationActor | null => (id ?
 /** `@handle` tokens (same rule as chat mentions), lower-cased. */
 function handlesIn(text: string): string[] {
   const found = new Set<string>();
-  for (const m of text.matchAll(/(^|[^\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})(?![\w@-])/g)) {
+  for (const m of withoutQuotes(text).matchAll(/(^|[^\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})(?![\w@-])/g)) {
     if (m[2]) found.add(m[2].toLowerCase());
   }
   return [...found];
@@ -1101,6 +1102,7 @@ export async function notifyRoutineAlerts(
     routineId: string;
     routineRunId?: string;
     alerts: readonly RoutineAlert[];
+    silent?: boolean;
     said?: { channelId: string; threadId: string | null; messageId: string } | null;
   },
 ): Promise<{ raised: number; resolved: number }> {
@@ -1174,6 +1176,7 @@ export async function notifyRoutineAlerts(
       orgId: input.orgId,
       userIds: [to],
       kind: "routine_alert",
+      silent: input.silent,
       groupKey,
       waiting: true,
       actor: agent(r.agentId),
@@ -2144,9 +2147,54 @@ export async function notifyWhatsAppNeedsPerson(
   });
 }
 
-/** Someone answered in the conversation, gave it back, or the agent answered: nothing waits there any more. */
+/**
+ * Someone answered in the conversation, gave it back, or the agent answered: nothing waits there any more, and what
+ * was written there needs no notice.
+ */
 export async function resolveWhatsAppNeedsPerson(deps: NotificationDeps, orgId: string, chatId: string) {
-  await resolveNotifications(deps, orgId, { groupKey: whatsappNeedsPersonGroup(chatId) });
+  await resolveNotifications(deps, orgId, {
+    groupKey: [whatsappNeedsPersonGroup(chatId), whatsappMessageGroup(chatId)],
+  });
+}
+
+const whatsappMessageGroup = (chatId: string) => `whatsapp_message:${chatId}`;
+
+/**
+ * Someone wrote to a number and no agent answers them there (docs/adr/doug-0001-whatsapp-numbers.md, addendum
+ * 2026-12-21): the number's people hear it on their devices, one notice per conversation while it is unread.
+ */
+export async function notifyWhatsAppMessage(
+  deps: NotificationDeps,
+  input: {
+    orgId: string;
+    accountId: string;
+    people: readonly string[];
+    chatId: string;
+    chatName: string;
+    /** In a group, who wrote. */
+    sender?: string;
+    text: string;
+    media?: "voice" | "photo" | "sticker";
+  },
+) {
+  await notify(deps, {
+    orgId: input.orgId,
+    userIds: input.people,
+    kind: "whatsapp_message",
+    groupKey: whatsappMessageGroup(input.chatId),
+    source: { accountId: input.accountId, chatId: input.chatId, label: input.chatName },
+    latest: {
+      title: input.chatName,
+      sender: input.sender,
+      text: notificationSnippet(input.text),
+      media: input.media,
+    },
+  });
+}
+
+/** The conversation was read, here or on the phone: its notice leaves every device. */
+export async function resolveWhatsAppMessages(deps: NotificationDeps, orgId: string, chatId: string) {
+  await resolveNotifications(deps, orgId, { groupKey: whatsappMessageGroup(chatId) });
 }
 
 /**

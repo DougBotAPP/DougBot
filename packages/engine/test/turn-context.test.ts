@@ -211,7 +211,7 @@ describe("the prompt's rules", () => {
     expect(perTurn).toEqual([
       "# Now",
       "# Who you are working for now",
-      "The person's app language: pt-BR, Portuguese (Brazil). Still reply in the language they write in.",
+      "Match the person's message language (including English); app language (pt-BR, Portuguese (Brazil)) is fallback only.",
       "# Where you are",
     ]);
   });

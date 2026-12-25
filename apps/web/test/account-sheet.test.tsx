@@ -46,7 +46,7 @@ describe("the phone's account sheet (phone.html's conta)", () => {
     await click(face);
     expect(document.getElementById("app-nav")?.getAttribute("data-open")).not.toBe("true");
     const sheet = screen().getByRole("dialog", { name: "Sua conta e o workspace" });
-    const simple = within(sheet).getByRole("switch", { name: "Modo simples" });
+    const simple = within(sheet).getByRole("switch", { name: "Interface simples" });
     await click(simple);
     expect(document.documentElement.hasAttribute("data-simple-mode")).toBe(true);
     expect(simple.getAttribute("aria-checked")).toBe("true");

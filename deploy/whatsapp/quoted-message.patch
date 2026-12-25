@@ -1,0 +1,258 @@
+diff --git a/pkg/sendMessage/handler/send_handler.go b/pkg/sendMessage/handler/send_handler.go
+index 7fed552..7089558 100644
+--- a/pkg/sendMessage/handler/send_handler.go
++++ b/pkg/sendMessage/handler/send_handler.go
+@@ -2,6 +2,7 @@ package send_handler
+ 
+ import (
+ 	"encoding/base64"
++	"encoding/json"
+ 	"io"
+ 	"net/http"
+ 	"strconv"
+@@ -198,6 +199,8 @@ func (s *sendHandler) SendMedia(ctx *gin.Context) {
+ 		var quoted send_service.QuotedStruct
+ 		quoted.MessageID = ctx.PostForm("quoted.messageId")
+ 		quoted.Participant = ctx.PostForm("quoted.participant")
++		quoted.Text = ctx.PostForm("quoted.text")
++		quoted.Message = json.RawMessage(ctx.PostForm("quoted.message"))
+ 
+ 		// Get file
+ 		file, err := ctx.FormFile("file")
+diff --git a/pkg/sendMessage/service/quoted_message.go b/pkg/sendMessage/service/quoted_message.go
+new file mode 100644
+index 0000000..2af3440
+--- /dev/null
++++ b/pkg/sendMessage/service/quoted_message.go
+@@ -0,0 +1,66 @@
++package send_service
++
++import (
++	"context"
++	"encoding/json"
++	"strings"
++
++	"github.com/EvolutionAPI/evolution-go/pkg/utils"
++	"go.mau.fi/whatsmeow"
++	"go.mau.fi/whatsmeow/proto/waE2E"
++	"go.mau.fi/whatsmeow/types"
++	"google.golang.org/protobuf/proto"
++)
++
++// quotedContext is what a reply carries of the message it answers. WhatsApp's apps draw the quoted box from this
++// alone: an empty participant shows on every phone as that phone's own person ("You"), who is told they were
++// answered, and an empty message is an empty box. Without an author there is no quote (nil).
++func quotedContext(client *whatsmeow.Client, recipient types.JID, quoted QuotedStruct) *waE2E.ContextInfo {
++	participant := quotedParticipant(client, recipient, quoted.Participant)
++	if participant == "" {
++		return nil
++	}
++	return &waE2E.ContextInfo{
++		StanzaID:      proto.String(quoted.MessageID),
++		Participant:   proto.String(participant),
++		QuotedMessage: quotedMessage(quoted),
++	}
++}
++
++func quotedMessage(quoted QuotedStruct) *waE2E.Message {
++	if len(quoted.Message) > 0 {
++		var message waE2E.Message
++		if err := json.Unmarshal(quoted.Message, &message); err == nil && proto.Size(&message) > 0 {
++			return &message
++		}
++	}
++	return &waE2E.Message{Conversation: proto.String(quoted.Text)}
++}
++
++// quotedParticipant names the author as the conversation does: in a group by the hidden id when it is known, as
++// WhatsApp's own apps do, and in a chat with one person, that person when nobody said who.
++func quotedParticipant(client *whatsmeow.Client, recipient types.JID, participant string) string {
++	if strings.TrimSpace(participant) == "" {
++		if recipient.Server == types.DefaultUserServer || recipient.Server == types.HiddenUserServer {
++			return recipient.ToNonAD().String()
++		}
++		return ""
++	}
++	jid, ok := utils.ParseJID(participant)
++	if !ok || jid.User == "" {
++		return ""
++	}
++	jid = jid.ToNonAD()
++	if recipient.Server != types.GroupServer || jid.Server != types.DefaultUserServer || client == nil || client.Store == nil {
++		return jid.String()
++	}
++	if own := client.Store.ID; own != nil && own.User == jid.User && !client.Store.LID.IsEmpty() {
++		return client.Store.LID.ToNonAD().String()
++	}
++	if client.Store.LIDs != nil {
++		if lid, err := client.Store.LIDs.GetLIDForPN(context.Background(), jid); err == nil && !lid.IsEmpty() {
++			return lid.ToNonAD().String()
++		}
++	}
++	return jid.String()
++}
+diff --git a/pkg/sendMessage/service/quoted_message_test.go b/pkg/sendMessage/service/quoted_message_test.go
+new file mode 100644
+index 0000000..7f604f1
+--- /dev/null
++++ b/pkg/sendMessage/service/quoted_message_test.go
+@@ -0,0 +1,34 @@
++package send_service
++
++import (
++	"encoding/json"
++	"testing"
++
++	"go.mau.fi/whatsmeow/types"
++)
++
++func TestQuotedContext(t *testing.T) {
++	group := types.NewJID("120363000000000001", types.GroupServer)
++	person := types.NewJID("5511999990000", types.DefaultUserServer)
++
++	if got := quotedContext(nil, group, QuotedStruct{MessageID: "A1", Text: "oi"}); got != nil {
++		t.Fatalf("a group quote with no author must not go out: %v", got)
++	}
++	if got := quotedContext(nil, person, QuotedStruct{MessageID: "A1"}); got.GetParticipant() != person.String() {
++		t.Fatalf("one person's chat: %q", got.GetParticipant())
++	}
++	text := quotedContext(nil, group, QuotedStruct{MessageID: "A1", Participant: "555@lid", Text: "oi"})
++	if text.GetParticipant() != "555@lid" || text.GetQuotedMessage().GetConversation() != "oi" || text.GetStanzaID() != "A1" {
++		t.Fatalf("text: %v", text)
++	}
++	photo := quotedContext(nil, group, QuotedStruct{MessageID: "A1", Participant: "555:3@lid", Text: "praia",
++		Message: json.RawMessage(`{"imageMessage":{"URL":"https://mmg.whatsapp.net/x","caption":"praia","fileLength":12,"JPEGThumbnail":"AQID"}}`)})
++	image := photo.GetQuotedMessage().GetImageMessage()
++	if photo.GetParticipant() != "555@lid" || image.GetCaption() != "praia" || len(image.GetJPEGThumbnail()) != 3 {
++		t.Fatalf("photo: %v", photo)
++	}
++	broken := quotedContext(nil, group, QuotedStruct{MessageID: "A1", Participant: "555@lid", Text: "oi", Message: json.RawMessage(`{"imageMessage":{"fileLength":"x"}}`)})
++	if broken.GetQuotedMessage().GetConversation() != "oi" {
++		t.Fatalf("an unreadable file falls back to the words: %v", broken)
++	}
++}
+diff --git a/pkg/sendMessage/service/send_service.go b/pkg/sendMessage/service/send_service.go
+index f701e61..fab2d60 100644
+--- a/pkg/sendMessage/service/send_service.go
++++ b/pkg/sendMessage/service/send_service.go
+@@ -71,6 +71,9 @@ type SendDataStruct struct {
+ type QuotedStruct struct {
+ 	MessageID   string `json:"messageId"`
+ 	Participant string `json:"participant"`
++	// What the quoted box shows: the message's words, or its own message (a file's, as an event carried it).
++	Text    string          `json:"text,omitempty"`
++	Message json.RawMessage `json:"message,omitempty"`
+ }
+ 
+ type TextStruct struct {
+@@ -2063,96 +2066,45 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
+ 	isMedia := false
+ 
+ 	if data.Quoted.MessageID != "" {
++		quoted := quotedContext(s.clientPointer[instance.Id], recipient, data.Quoted)
+ 		switch messageType {
+ 		case "ExtendedTextMessage":
+-			msg.ExtendedTextMessage.ContextInfo = &waE2E.ContextInfo{
+-				StanzaID:      proto.String(data.Quoted.MessageID),
+-				Participant:   proto.String(data.Quoted.Participant),
+-				QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+-			}
++			msg.ExtendedTextMessage.ContextInfo = quoted
+ 		case "ImageMessage":
+-			msg.ImageMessage.ContextInfo = &waE2E.ContextInfo{
+-				StanzaID:      proto.String(data.Quoted.MessageID),
+-				Participant:   proto.String(data.Quoted.Participant),
+-				QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+-			}
++			msg.ImageMessage.ContextInfo = quoted
+ 			isMedia = true
+ 		case "VideoMessage":
+-			msg.VideoMessage.ContextInfo = &waE2E.ContextInfo{
+-				StanzaID:      proto.String(data.Quoted.MessageID),
+-				Participant:   proto.String(data.Quoted.Participant),
+-				QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+-			}
++			msg.VideoMessage.ContextInfo = quoted
+ 			isMedia = true
+ 		case "PtvMessage":
+-			msg.PtvMessage.ContextInfo = &waE2E.ContextInfo{
+-				StanzaID:      proto.String(data.Quoted.MessageID),
+-				Participant:   proto.String(data.Quoted.Participant),
+-				QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+-			}
++			msg.PtvMessage.ContextInfo = quoted
+ 			isMedia = true
+ 		case "AudioMessage":
+-			msg.AudioMessage.ContextInfo = &waE2E.ContextInfo{
+-				StanzaID:      proto.String(data.Quoted.MessageID),
+-				Participant:   proto.String(data.Quoted.Participant),
+-				QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+-			}
++			msg.AudioMessage.ContextInfo = quoted
+ 			isMedia = true
+ 		case "DocumentMessage":
+ 			if msg.DocumentMessage != nil {
+-				msg.DocumentMessage.ContextInfo = &waE2E.ContextInfo{
+-					StanzaID:      proto.String(data.Quoted.MessageID),
+-					Participant:   proto.String(data.Quoted.Participant),
+-					QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+-				}
++				msg.DocumentMessage.ContextInfo = quoted
+ 			} else if msg.DocumentWithCaptionMessage != nil {
+-				msg.DocumentWithCaptionMessage.Message.DocumentMessage.ContextInfo = &waE2E.ContextInfo{
+-					StanzaID:      proto.String(data.Quoted.MessageID),
+-					Participant:   proto.String(data.Quoted.Participant),
+-					QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+-				}
++				msg.DocumentWithCaptionMessage.Message.DocumentMessage.ContextInfo = quoted
+ 			}
+ 			isMedia = true
+ 		case "PollCreationMessage":
+-			msg.PollCreationMessage.ContextInfo = &waE2E.ContextInfo{
+-				StanzaID:      proto.String(data.Quoted.MessageID),
+-				Participant:   proto.String(data.Quoted.Participant),
+-				QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+-			}
++			msg.PollCreationMessage.ContextInfo = quoted
+ 		case "StickerMessage":
+-			msg.StickerMessage.ContextInfo = &waE2E.ContextInfo{
+-				StanzaID:      proto.String(data.Quoted.MessageID),
+-				Participant:   proto.String(data.Quoted.Participant),
+-				QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+-			}
++			msg.StickerMessage.ContextInfo = quoted
+ 			isMedia = true
+ 		case "LocationMessage":
+-			msg.LocationMessage.ContextInfo = &waE2E.ContextInfo{
+-				StanzaID:      proto.String(data.Quoted.MessageID),
+-				Participant:   proto.String(data.Quoted.Participant),
+-				QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+-			}
++			msg.LocationMessage.ContextInfo = quoted
+ 		case "ContactMessage":
+-			msg.ContactMessage.ContextInfo = &waE2E.ContextInfo{
+-				StanzaID:      proto.String(data.Quoted.MessageID),
+-				Participant:   proto.String(data.Quoted.Participant),
+-				QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+-			}
++			msg.ContactMessage.ContextInfo = quoted
+ 		case "InteractiveMessage":
+ 			if msg.InteractiveMessage != nil {
+-				msg.InteractiveMessage.ContextInfo = &waE2E.ContextInfo{
+-					StanzaID:      proto.String(data.Quoted.MessageID),
+-					Participant:   proto.String(data.Quoted.Participant),
+-					QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+-				}
++				msg.InteractiveMessage.ContextInfo = quoted
+ 			}
+ 		case "ListMessage":
+ 			if msg.ListMessage != nil {
+-				msg.ListMessage.ContextInfo = &waE2E.ContextInfo{
+-					StanzaID:      proto.String(data.Quoted.MessageID),
+-					Participant:   proto.String(data.Quoted.Participant),
+-					QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+-				}
++				msg.ListMessage.ContextInfo = quoted
+ 			}
+ 		default:
+ 			return nil, fmt.Errorf("invalid messageType: %s", messageType)

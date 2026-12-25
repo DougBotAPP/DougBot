@@ -76,6 +76,39 @@ export interface MissionInboxEntry {
   at: string;
 }
 
+/** A mission's pull request in a list: its number, where it stands and how its checks go. */
+export interface MissionPull {
+  number: number;
+  title: string;
+  url: string;
+  state: "open" | "closed" | "merged";
+  draft: boolean;
+  checks: "none" | "running" | "passed" | "failed";
+  /** Whether GitHub would merge it, as last read; absent on one kept before this was. */
+  merge?: "ready" | "conflict" | "behind" | "blocked" | "checking";
+}
+
+/**
+ * A colleague the lead brings in (docs/adr/doug-0217-dev-area.md): what it is for and what it hands back, its written
+ * opinion or code the lead reviews and applies.
+ */
+export interface MissionTeammate {
+  agentId: string;
+  job: "reproduce" | "build" | "test" | "review" | "risks" | "design";
+  delivers: "advice" | "code";
+  /** What the person asked of it in particular. */
+  note?: string;
+}
+
+/** An AI picked for a mission: the shape of a routine's own (docs/adr/doug-0085-routine-brain.md). */
+export interface MissionAi {
+  brain: string;
+  model: string | null;
+  account: string | null;
+  effort: string | null;
+  credentialId?: string | null;
+}
+
 export const missions = pgTable(
   "missions",
   {
@@ -122,6 +155,12 @@ export const missions = pgTable(
     worktreeError: text(),
     /** Why it is `failed`: `setup | ensure | branch_missing`; validated in code (null otherwise). */
     worktreeFailReason: text(),
+    /** The GitHub repository of its folder (`owner/name`), as the folder last said (docs/adr/doug-0217-dev-area.md). */
+    devRepo: text(),
+    /** Its branch's pull request as last read, for the lists (the DEV area reads GitHub itself). */
+    devPull: jsonb().$type<MissionPull>(),
+    /** The agents who help the lead, as the person chose them; empty: the lead alone. */
+    team: jsonb().$type<MissionTeammate[]>().notNull().default([]),
     /** Interrupted mission tasks resume by themselves when the machine comes back. */
     resumeTasks: boolean().notNull().default(true),
     /**
@@ -134,6 +173,11 @@ export const missions = pgTable(
     brain: text(),
     /** Overrides the brain's model (null = the agent's, or the brain's default); may change any time. */
     brainModel: text(),
+    /**
+     * Who programs, when the person picked an AI of the lead's (docs/adr/doug-0217-dev-area.md): a plan with its
+     * account, model and effort, or an API model, in the agent's place for this mission alone. Read by `routineBrainOf`.
+     */
+    ai: jsonb().$type<MissionAi>(),
     /**
      * Agent mode: the agent's wake-ups in a row with no plan item changing
      * state (the stuck-loop guard pauses the mission at 5).

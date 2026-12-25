@@ -27,6 +27,8 @@
    `html[data-shape="lab"]`. */
 @import "./lab.css";
 @import "./simple-mode.css";
+/* The accent a member picked, over both looks. */
+@import "./accent.css";
 
 :root {
   /* Inter for the app and UI, JetBrains Mono for code. */

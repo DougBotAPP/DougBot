@@ -1,8 +1,7 @@
 /**
- * How many bots move at once (docs/adr/doug-0083-bot-alive.md): every face of the avatar kit on the page is alive,
- * and one counter shared by the whole page keeps the frames at 60. The kit's own numbers (a Chromium, 36 px faces): 30
- * alive in glass hold 60 fps, 100 fall to 14; 100 alive flat (`chapado`) hold 60. So the faces in view take glass up to
- * `GLASS_ALIVE`, the next ones the flat material, still alive, up to `ALIVE_MAX`, and only the rest stand still.
+ * How many bots move at once (docs/adr/doug-0083-bot-alive.md, tightened by doug-0223): only faces at work move
+ * (`Avatar`), and one counter shared by the whole page holds their cost. The first ones in view take glass, up to
+ * `GLASS_ALIVE`, the next the flat material, still alive, up to `ALIVE_MAX`, and the rest stand still.
  *
  * Uses the shared ranking controller in `motion/bot-budget.ts` (shared with the phone app), driven here by a single
  * `IntersectionObserver`.
@@ -11,18 +10,10 @@ import { type BotBudgetHandle, type BotTier, createBotBudget } from "../brand/bo
 
 export type { BotTier };
 
-export const GLASS_ALIVE = 24;
-export const ALIVE_MAX = 96;
-export const MAC_GLASS_ALIVE = 4;
-export const MAC_ALIVE_MAX = 12;
+export const GLASS_ALIVE = 4;
+export const ALIVE_MAX = 12;
 
-const budget = createBotBudget(() => {
-  const desktop = typeof document !== "undefined" && Boolean(document.documentElement.dataset.desktop);
-  return {
-    glassLimit: desktop ? MAC_GLASS_ALIVE : GLASS_ALIVE,
-    aliveLimit: desktop ? MAC_ALIVE_MAX : ALIVE_MAX,
-  };
-});
+const budget = createBotBudget(() => ({ glassLimit: GLASS_ALIVE, aliveLimit: ALIVE_MAX }));
 
 /**
  * A face at rest that stays out of view this long gives its living drawing back (its WebGL body and its frames): the

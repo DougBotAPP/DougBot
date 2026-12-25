@@ -1,7 +1,8 @@
 import type { ApiClient, SocketFactory } from "@dougbot/client";
+import { SelectSearchContext } from "@dougbot/ui";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { i18n as I18n } from "i18next";
-import { lazy, type ReactNode, Suspense } from "react";
+import { lazy, type ReactNode, Suspense, useCallback } from "react";
 import { I18nextProvider } from "react-i18next";
 import { ApiProvider } from "@/api/context";
 import type { AuthClient } from "@/auth/client";
@@ -47,6 +48,19 @@ export interface AppServices {
   createSocket?: SocketFactory;
 }
 
+/** The words of the search every long select gets (`SelectSearchContext`), in the language on screen as it draws. */
+function LongSelects({ i18n, children }: { i18n: I18n; children: ReactNode }) {
+  const words = useCallback(
+    () => ({
+      search: i18n.t("filters.search"),
+      searchPlaceholder: i18n.t("filters.searchPlaceholder"),
+      noResults: i18n.t("filters.noResults"),
+    }),
+    [i18n],
+  );
+  return <SelectSearchContext.Provider value={words}>{children}</SelectSearchContext.Provider>;
+}
+
 /** Everything a page needs around it: theme, i18n, data, auth, toasts. Shared by the app and the tests. */
 export function AppProviders({ services, children }: { services: AppServices; children: ReactNode }) {
   return (
@@ -65,13 +79,15 @@ export function AppProviders({ services, children }: { services: AppServices; ch
                   </>
                 }
               >
-                {services.createSocket ? (
-                  <SocketFactoryContext.Provider value={services.createSocket}>
-                    {children}
-                  </SocketFactoryContext.Provider>
-                ) : (
-                  children
-                )}
+                <LongSelects i18n={services.i18n}>
+                  {services.createSocket ? (
+                    <SocketFactoryContext.Provider value={services.createSocket}>
+                      {children}
+                    </SocketFactoryContext.Provider>
+                  ) : (
+                    children
+                  )}
+                </LongSelects>
               </ToastProvider>
             </AuthProvider>
           </ApiProvider>

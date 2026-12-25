@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { androidActivePillFrame } from "../../src/features/shell/android-tab-bar-logic";
 import {
+  floatingTabWords,
   iosCompactTabLabel,
   iosTabLabelSize,
   nativeTabBarChrome,
+  PLACES,
   tabLabelSize,
   tabTriggerAccessibilityLabel,
 } from "../../src/features/shell/places";
@@ -145,5 +148,27 @@ describe("iOS 26 Liquid Glass tab bar selection capsule sizing", () => {
     expect(layout).toContain("tabTriggerAccessibilityLabel(");
     expect(layout).toContain('t("shell.more")');
     expect(layout).toContain("default: { color: colors.faint, ...sized }, selected: { color: colors.ink, ...sized }");
+  });
+});
+
+describe("floating navigation", () => {
+  const tabs = PLACES.map((p, i) => ({ ...p, label: PT[i] ?? "" }));
+  test("compact words use the slot left after padding and search without changing the accessible names", () => {
+    for (const width of [320, 360, 390, 430]) {
+      const { slotWidth } = androidActivePillFrame(0, 4, width - 28 - 54 - 10 - 2);
+      expect(slotWidth).toBeGreaterThanOrEqual(48);
+      for (const deviceScale of [1, 1.3, 2]) {
+        const scale = Math.min(deviceScale, 1.3);
+        const { labels, fontSize } = floatingTabWords(tabs, slotWidth, scale, "Mais", "Chats");
+        expect(fontSize * scale).toBeGreaterThanOrEqual(10);
+        expect(labels.slice(1, 3)).toEqual(["Gestão", "Revisão"]);
+        if (width <= 360) expect(labels[3]).toBe("Mais");
+        if (width === 320) expect(labels[0]).toBe("Chats");
+        expect(tabs.map((t) => t.label)).toEqual(PT);
+      }
+    }
+  });
+  test("room for full names when the window grows", () => {
+    expect(floatingTabWords(tabs, 138, 1.3, "Mais", "Chats").labels).toEqual(PT);
   });
 });

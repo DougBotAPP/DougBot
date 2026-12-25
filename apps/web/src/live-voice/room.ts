@@ -1,10 +1,9 @@
-import type { ApiClient, LiveRoomLine, LiveVoiceRoom, RealtimeConnection } from "@dougbot/client";
+import type { LiveRoomLine } from "@dougbot/client";
 import {
   addressed,
   afterAgent,
   afterPerson,
   bringIn,
-  type FloorAgent,
   type FloorDecision,
   type FloorState,
   giveFloor,
@@ -12,6 +11,15 @@ import {
   mayBringIn,
   namedAgent,
 } from "@dougbot/client/lib/live-floor";
+import { type Who, whoOf } from "@dougbot/client/lib/live-host";
+import { ROOM_ICE, type RoomPeer, roomPeer } from "@dougbot/client/lib/live-peer";
+import {
+  initialRoomState,
+  type RoomCallState,
+  type RoomHost,
+  type RoomOptions,
+  VoiceRoom,
+} from "@dougbot/client/lib/live-room";
 import { openVoiceLeg, type VoiceLeg } from "./leg";
 import { foldBands } from "./voice-wave";
 
@@ -31,34 +39,9 @@ import { foldBands } from "./voice-wave";
  * said mid-sentence passes the word at once.
  */
 
-export type Who = `person:${string}` | `agent:${string}`;
+export { type Who, whoOf } from "@dougbot/client/lib/live-host";
+export type { Caption, RoomCallState } from "@dougbot/client/lib/live-room";
 
-export interface Caption {
-  who: Who;
-  text: string;
-  at: number;
-  /** Still being said (this browser's own words before the sentence ends). */
-  live?: boolean;
-  /** Its place in this call's captions. */
-  n?: number;
-}
-
-export interface RoomCallState {
-  phase: "joining" | "live" | "ended" | "failed";
-  error: unknown;
-  room: LiveVoiceRoom | null;
-  micOn: boolean;
-  /** The agent with the word; null: the people. */
-  holder: string | null;
-  /** Each agent's voice, on the host's side: connecting, live or failed. */
-  agentVoices: Record<string, "connecting" | "live" | "failed">;
-  /** Agents working on something asked during the call (everyone on the call sees it). */
-  working: Record<string, boolean>;
-  captions: Caption[];
-}
-
-const ICE = [{ urls: "stun:stun.l.google.com:19302" }];
-const PING_MS = 20_000;
 const AGENT_LINE_IDLE_MS = 1300;
 /** A delegation waits for the ask's last words until they stop coming, up to the limit. */
 const ASK_QUIET_MS = 300;
@@ -72,22 +55,9 @@ const ANSWER_WAIT_MS = 30_000;
 const JUDGE_WAIT_SOLO_MS = 150;
 /** A new call's first agent that hasn't greeted by then is asked to. */
 const GREET_NUDGE_MS = 2500;
-const MAX_CAPTIONS = 60;
 
-interface Peer {
-  pc: RTCPeerConnection;
-  polite: boolean;
-  makingOffer: boolean;
-  ignoreOffer: boolean;
+interface Peer extends RoomPeer<RTCPeerConnection, MediaStream, RTCIceCandidateInit> {
   agentSenders: Map<string, RTCRtpSender>;
-  /** Their streams not yet known as their microphone or an agent's voice (the host's map may come after). */
-  unknown: Map<string, MediaStream>;
-  /** ICE candidates that arrived before `setRemoteDescription` completed. */
-  pendingIce: RTCIceCandidateInit[];
-  /** Serializes signaling steps per peer so concurrent offers/candidates never race. */
-  queue: Promise<void>;
-  /** Delayed ICE restart when a network blip leaves the connection disconnected. */
-  reconnectTimer: ReturnType<typeof setTimeout> | null;
 }
 
 interface AgentVoice {
@@ -110,24 +80,22 @@ interface AgentVoice {
   seen: number;
 }
 
-export class RoomCall {
-  private state: RoomCallState = {
-    phase: "joining",
-    error: null,
-    room: null,
-    micOn: true,
-    holder: null,
-    agentVoices: {},
-    working: {},
-    captions: [],
+export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescriptionInit> {
+  protected state: RoomCallState = initialRoomState();
+  protected readonly maxCaptions = 60;
+  protected readonly host: RoomHost = {
+    give: (holder) => this.apply(giveFloor(this.floor, holder, "manual")),
+    heard: (line) => this.lines.push(line),
+    answerArrived: (answer) => {
+      this.answers.push({ ...answer, at: Date.now() });
+      this.deliverAnswers();
+    },
+    deliverAnswers: () => this.deliverAnswers(),
   };
-  private listeners = new Set<() => void>();
   private ctx: AudioContext | null = null;
-  private mic: MediaStream | null = null;
+  protected mic: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
-  private peers = new Map<string, Peer>();
   private personSources = new Map<string, MediaStreamAudioSourceNode>();
-  private agentStreams = new Map<string, string>();
   private voices = new Map<string, AgentVoice>();
   private analysers = new Map<Who, AnalyserNode>();
   private levels = new Map<Who, number>();
@@ -135,38 +103,12 @@ export class RoomCall {
   private lines: LiveRoomLine[] = [];
   private floor: FloorState = initialFloor();
   private judging = false;
-  private timers: ReturnType<typeof setInterval>[] = [];
-  private off: (() => void) | null = null;
-  private offReconnect: (() => void) | null = null;
   private frame = 0;
-  private torn = false;
 
-  constructor(
-    private readonly o: {
-      api: ApiClient;
-      orgId: string;
-      channelId: string;
-      me: string;
-      /** Every agent the app knows, for their names (the room says which are on the call). */
-      agents: FloorAgent[];
-      connection: RealtimeConnection | null;
-      /** The app's language, for the people's captions and the agents' speech (`pt-BR`). */
-      language: string;
-    },
-  ) {}
-
-  // ── State for React ──
-  subscribe = (fn: () => void) => {
-    this.listeners.add(fn);
-    return () => {
-      this.listeners.delete(fn);
-    };
-  };
-  getState = () => this.state;
-  private set(patch: Partial<RoomCallState>) {
-    this.state = { ...this.state, ...patch };
-    for (const fn of this.listeners) fn();
+  constructor(protected readonly o: RoomOptions) {
+    super();
   }
+
   /** How loud each one is now, 0 to 1 (read each frame by the tiles). */
   level = (who: Who) => this.levels.get(who) ?? 0;
   private bins: Uint8Array<ArrayBuffer> | null = null;
@@ -179,22 +121,10 @@ export class RoomCall {
       foldBands(this.bins, this.ctx.sampleRate, who === `person:${this.o.me}` ? me : them);
     }
   };
-  get isHost() {
-    return this.state.room?.hostUserId === this.o.me;
-  }
   /** The agent leading the meeting: first in the room (the server puts the team's right hand there). */
   private get moderator(): string | null {
     return this.state.room?.agentIds[0] ?? null;
   }
-  private get roomAgents(): FloorAgent[] {
-    const ids = this.state.room?.agentIds ?? [];
-    return ids.flatMap((id) => this.o.agents.filter((a) => a.id === id));
-  }
-  /** Refreshes the directory of known agents while the call is live. */
-  setAgents(agents: FloorAgent[]) {
-    this.o.agents = agents;
-  }
-
   // ── Start, join, leave ──
   async start(agentIds: string[], options: { topic?: string | null; invite?: string[] } = {}) {
     try {
@@ -205,28 +135,10 @@ export class RoomCall {
       if (this.ctx.state === "suspended") await this.ctx.resume().catch(() => {});
       this.micSource = this.ctx.createMediaStreamSource(this.mic);
       this.watch(`person:${this.o.me}`, this.micSource);
-      this.off =
-        this.o.connection?.onUserEvent((e) => this.onEvent(e as { type: string; [key: string]: unknown })) ?? null;
-      this.offReconnect =
-        this.o.connection?.onReconnect(() => {
-          void this.ping();
-          this.recoverPeers();
-        }) ?? null;
       const { invite, ...join } = options;
-      const room = await this.o.api.liveVoice.joinRoom(this.o.orgId, this.o.channelId, agentIds, {
-        ...join,
-        language: this.o.language,
-      });
-      if (invite?.length)
-        void this.o.api.liveVoice.invite(this.o.orgId, room.id, invite, this.o.language).catch(() => {});
+      const room = await this.join(agentIds, join);
       this.lines = [...room.lines];
-      this.set({
-        phase: "live",
-        room,
-        captions: room.lines.map((l) => ({ who: whoOf(l), text: l.text, at: Date.parse(l.at), n: ++this.said })),
-      });
-      this.timers.push(setInterval(() => void this.ping(), PING_MS));
-      this.timers.push(setInterval(() => this.deliverAnswers(), 700));
+      this.joined(room, invite);
       this.loop();
       await this.applyRoom(room);
     } catch (error) {
@@ -235,205 +147,43 @@ export class RoomCall {
     }
   }
 
-  /** Calls people in: they are mentioned in the conversation (a notification on their devices) and their apps ring. */
-  async invite(userIds: string[]) {
-    const room = this.state.room;
-    if (!room || !userIds.length) return { invited: [], refused: [] };
-    return this.o.api.liveVoice.invite(this.o.orgId, room.id, userIds, this.o.language);
-  }
-
-  /** Invites agents into the ongoing call: the elected host opens their live voices. */
-  async addAgents(agentIds: string[]) {
-    const room = this.state.room;
-    if (!room || !agentIds.length) return room;
-    const next = await this.o.api.liveVoice.addAgents(this.o.orgId, room.id, agentIds);
-    await this.applyRoom(next);
-    return next;
-  }
-
-  /** Removes an agent from the ongoing call: the host closes its voice and everyone drops its tile. */
-  async removeAgent(agentId: string) {
-    const room = this.state.room;
-    if (!room) return null;
-    const next = await this.o.api.liveVoice.removeAgent(this.o.orgId, room.id, agentId);
-    await this.applyRoom(next);
-    return next;
-  }
-
-  /** Leaves; the others go on (the host's place passes to the next person). */
-  async leave() {
-    const room = this.state.room;
-    this.teardown();
-    this.set({ phase: "ended" });
-    if (room) await this.o.api.liveVoice.leave(this.o.orgId, room.id).catch(() => {});
-  }
-
-  /** Ends the call for everyone: its notes go to the conversation, for the report. */
-  async endForAll() {
-    const room = this.state.room;
-    if (!room) return this.leave();
-    await this.closeVoices();
-    const ended = await this.o.api.liveVoice.end(this.o.orgId, room.id).catch(() => null);
-    this.teardown();
-    this.set({ phase: "ended", room: ended?.room ?? { ...room, status: "ended" } });
-  }
-
-  toggleMic() {
-    const on = !this.state.micOn;
-    for (const t of this.mic?.getAudioTracks() ?? []) t.enabled = on;
-    this.set({ micOn: on });
-  }
-
-  /** "Dar a palavra": to an agent, or back to the people (null). The host applies it. */
-  give(holder: string | null) {
-    const room = this.state.room;
-    if (!room) return;
-    if (this.isHost) this.apply(giveFloor(this.floor, holder, "manual"));
-    else void this.o.api.liveVoice.floor(this.o.orgId, room.id, holder, "manual").catch(() => {});
-  }
-
-  private async ping() {
-    const room = this.state.room;
-    if (!room || this.torn) return;
-    try {
-      await this.applyRoom(await this.o.api.liveVoice.ping(this.o.orgId, room.id));
-    } catch {
-      // The call ended, or this person was dropped for silence: what the server says next decides.
-      const now = await this.o.api.liveVoice.channelRoom(this.o.orgId, this.o.channelId).catch(() => null);
-      if (now && (!now.room || now.room.id !== room.id)) {
-        this.teardown();
-        this.set({ phase: "ended", room: { ...room, status: "ended" } });
-      }
-    }
-  }
-
-  private onEvent(e: { type: string; [key: string]: unknown }) {
-    const room = this.state.room;
-    if (!room || this.torn) return;
-    if (e.type === "live.room") {
-      const next = e.room as LiveVoiceRoom;
-      if (next.id === room.id) void this.applyRoom(next);
-      return;
-    }
-    if (e.roomId !== room.id) return;
-    if (e.type === "live.signal") void this.onSignal(String(e.from), e.data as Signal);
-    if (e.type === "live.lines") for (const line of e.lines as LiveRoomLine[]) this.heard(line);
-    if (e.type === "live.working") this.set({ working: { ...this.state.working, [String(e.agentId)]: Boolean(e.on) } });
-    if (e.type === "live.answer" && this.isHost) {
-      this.answers.push({
-        agentId: String(e.agentId),
-        delegationId: String(e.delegationId),
-        text: typeof e.text === "string" ? e.text : null,
-        at: Date.now(),
-      });
-      this.deliverAnswers();
-    }
-    if (e.type === "live.floor") {
-      const holder = (e.holder as string | null) ?? null;
-      if (this.isHost && e.by !== this.o.me) this.apply(giveFloor(this.floor, holder, "manual"));
-      else if (!this.isHost) this.set({ holder });
-    }
-  }
-
-  private async applyRoom(room: LiveVoiceRoom) {
-    if (this.torn) return;
-    this.set({ room });
-    if (room.status === "ended") {
-      this.teardown();
-      this.set({ phase: "ended" });
-      return;
-    }
-    const others = new Set(room.people.map((p) => p.userId).filter((u) => u !== this.o.me));
-    for (const userId of others) if (!this.peers.has(userId)) this.openPeer(userId);
-    for (const [userId] of this.peers) if (!others.has(userId)) this.closePeer(userId);
-    const wantedAgents = new Set(room.agentIds);
+  protected pruneAgents(wantedAgents: Set<string>) {
     for (const [streamId, agentId] of [...this.agentStreams]) {
       if (!wantedAgents.has(agentId)) {
         this.agentStreams.delete(streamId);
         this.drop(`agent:${agentId}`);
       }
     }
-    if (this.state.holder && !wantedAgents.has(this.state.holder) && !this.isHost) this.set({ holder: null });
-    // This app runs the agents' voices while its person hosts the room, and stops when the room passes to another.
-    if (this.isHost && !this.hosting) {
-      this.hosting = true;
-      await this.startVoices();
-    } else if (this.isHost && this.hosting) {
-      await this.syncVoices();
-    } else if (!this.isHost && this.hosting) {
-      this.hosting = false;
-      await this.closeVoices();
-    }
   }
-  private hosting = false;
 
   // ── People: one connection per pair (perfect negotiation) ──
-  private openPeer(userId: string) {
-    const pc = new RTCPeerConnection({ iceServers: ICE });
-    const peer: Peer = {
-      pc,
-      polite: this.o.me < userId,
-      makingOffer: false,
-      ignoreOffer: false,
-      agentSenders: new Map(),
-      unknown: new Map(),
-      pendingIce: [],
-      queue: Promise.resolve(),
-      reconnectTimer: null,
-    };
+  protected openPeer(userId: string) {
+    const pc = new RTCPeerConnection({ iceServers: ROOM_ICE });
+    const peer: Peer = { ...roomPeer(pc, this.o.me, userId), agentSenders: new Map() };
     this.peers.set(userId, peer);
-    const signal = (data: Signal) => {
-      const room = this.state.room;
-      if (room) void this.o.api.liveVoice.signal(this.o.orgId, room.id, userId, data).catch(() => {});
-    };
-    const clearReconnect = () => {
-      if (peer.reconnectTimer) {
-        clearTimeout(peer.reconnectTimer);
-        peer.reconnectTimer = null;
-      }
-    };
-    const restart = () => {
-      if (this.torn || this.peers.get(userId) !== peer) return;
-      try {
-        pc.restartIce();
-      } catch {}
-    };
-    pc.oniceconnectionstatechange = () => {
-      if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") clearReconnect();
-      else if (pc.iceConnectionState === "failed") {
-        clearReconnect();
-        restart();
-      } else if (pc.iceConnectionState === "disconnected" && !peer.reconnectTimer) {
-        peer.reconnectTimer = setTimeout(() => {
-          peer.reconnectTimer = null;
-          if (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed") restart();
-        }, 4000);
-      }
-    };
+    pc.oniceconnectionstatechange = () => this.iceChanged(userId, peer);
     pc.onnegotiationneeded = async () => {
       try {
         peer.makingOffer = true;
         await pc.setLocalDescription();
-        signal({ kind: "desc", description: pc.localDescription?.toJSON() });
+        this.signal(userId, { kind: "desc", description: pc.localDescription?.toJSON() });
       } catch {
       } finally {
         peer.makingOffer = false;
       }
     };
     pc.onicecandidate = ({ candidate }) => {
-      if (candidate) signal({ kind: "ice", candidate: candidate.toJSON() });
+      if (candidate) this.signal(userId, { kind: "ice", candidate: candidate.toJSON() });
     };
     pc.ontrack = (e) => {
       const stream = e.streams[0] ?? new MediaStream([e.track]);
-      const agentId = this.agentStreams.get(stream.id);
-      if (agentId) this.agentVoiceArrived(agentId, stream);
-      else if (this.state.room?.hostUserId === userId) {
-        // From the host: an agent's voice once its map says so, else its microphone.
-        peer.unknown.set(stream.id, stream);
-        setTimeout(() => {
-          if (peer.unknown.delete(stream.id)) this.personArrived(userId, stream);
-        }, 1500);
-      } else this.personArrived(userId, stream);
+      this.trackArrived(
+        userId,
+        peer,
+        stream,
+        () => this.personArrived(userId, stream),
+        (id) => this.agentVoiceArrived(id, stream),
+      );
     };
     if (this.mic) for (const track of this.mic.getAudioTracks()) pc.addTrack(track, this.mic);
     if (this.isHost)
@@ -441,77 +191,20 @@ export class RoomCall {
     if (this.isHost) this.sendTrackMap(userId);
   }
 
-  private recoverPeers() {
-    for (const peer of this.peers.values()) {
-      if (peer.pc.iceConnectionState === "disconnected" || peer.pc.iceConnectionState === "failed") {
-        try {
-          peer.pc.restartIce();
-        } catch {}
-      }
-    }
-  }
-
-  private closePeer(userId: string) {
-    const peer = this.peers.get(userId);
-    if (!peer) return;
-    if (peer.reconnectTimer) clearTimeout(peer.reconnectTimer);
-    peer.pc.close();
-    this.peers.delete(userId);
+  protected dropPerson(userId: string) {
     this.personSources.get(userId)?.disconnect();
     this.personSources.delete(userId);
     this.drop(`person:${userId}`);
   }
 
-  private onSignal(from: string, data: Signal) {
-    if (!this.peers.has(from)) this.openPeer(from);
-    const peer = this.peers.get(from);
-    if (!peer) return;
-    peer.queue = peer.queue
-      .then(() => this.handleSignal(from, peer, data))
-      .catch(() => {
-        // A failed step is retried by the next negotiation.
+  protected async answerOffer(from: string, { pc }: Peer) {
+    await pc.setLocalDescription();
+    const room = this.state.room;
+    if (room)
+      await this.o.api.liveVoice.signal(this.o.orgId, room.id, from, {
+        kind: "desc",
+        description: pc.localDescription?.toJSON(),
       });
-  }
-
-  private async handleSignal(from: string, peer: Peer, data: Signal) {
-    if (this.torn || this.peers.get(from) !== peer) return;
-    const { pc } = peer;
-    if (data.kind === "desc" && data.description) {
-      const description = data.description;
-      const collision = description.type === "offer" && (peer.makingOffer || pc.signalingState !== "stable");
-      peer.ignoreOffer = !peer.polite && collision;
-      if (peer.ignoreOffer) return;
-      await pc.setRemoteDescription(description);
-      for (const candidate of peer.pendingIce.splice(0)) {
-        await pc.addIceCandidate(candidate).catch(() => {});
-      }
-      if (description.type === "offer") {
-        await pc.setLocalDescription();
-        const room = this.state.room;
-        if (room)
-          await this.o.api.liveVoice.signal(this.o.orgId, room.id, from, {
-            kind: "desc",
-            description: pc.localDescription?.toJSON(),
-          });
-      }
-    } else if (data.kind === "ice" && data.candidate) {
-      if (!pc.remoteDescription) {
-        peer.pendingIce.push(data.candidate);
-        return;
-      }
-      await pc.addIceCandidate(data.candidate).catch((error) => {
-        if (!peer.ignoreOffer) throw error;
-      });
-    } else if (data.kind === "tracks" && data.map) {
-      for (const [streamId, agentId] of Object.entries(data.map)) {
-        this.agentStreams.set(streamId, agentId);
-        const waiting = peer.unknown.get(streamId);
-        if (waiting) {
-          peer.unknown.delete(streamId);
-          this.agentVoiceArrived(agentId, waiting);
-        }
-      }
-    }
   }
 
   private personArrived(userId: string, stream: MediaStream) {
@@ -525,7 +218,7 @@ export class RoomCall {
     for (const voice of this.voices.values()) source.connect(voice.inGain);
   }
 
-  private agentVoiceArrived(agentId: string, stream: MediaStream) {
+  protected agentVoiceArrived(agentId: string, stream: MediaStream) {
     this.play(`agent:${agentId}`, stream);
     if (this.ctx) this.watch(`agent:${agentId}`, this.ctx.createMediaStreamSource(stream));
   }
@@ -571,7 +264,7 @@ export class RoomCall {
     });
   }
 
-  private async startVoices() {
+  protected async startVoices() {
     const room = this.state.room;
     if (!room || !this.ctx || !this.micSource) return;
     const ids = room.agentIds;
@@ -584,7 +277,7 @@ export class RoomCall {
   }
 
   /** Keeps hosted agent voices in sync when agents are invited or removed during an ongoing call. */
-  private async syncVoices() {
+  protected async syncVoices() {
     const room = this.state.room;
     if (!room || !this.ctx || !this.micSource) return;
     const wanted = new Set(room.agentIds);
@@ -796,7 +489,7 @@ export class RoomCall {
       if (voice.cut || this.floor.holder !== agentId) return;
       voice.said += e.delta;
       this.lastSoundAt = Date.now();
-      this.liveCaption(`agent:${agentId}`, voice.said);
+      this.caption(`agent:${agentId}`, voice.said, true);
       if (voice.idle) clearTimeout(voice.idle);
       voice.idle = setTimeout(() => this.agentPaused(agentId), AGENT_LINE_IDLE_MS);
     }
@@ -813,7 +506,7 @@ export class RoomCall {
     this.lastHeardAt = Date.now();
     this.lastSoundAt = Date.now();
     const who = this.loudestPerson();
-    this.liveCaption(`person:${who}`, this.personText.trim());
+    this.caption(`person:${who}`, this.personText.trim(), true);
     // Once per sentence: passing the word back and forth on every name said would be worse than none.
     const named = this.switchedTo ? null : namedAgent(this.personText, this.roomAgents, this.floor.holder);
     if (named && this.state.agentVoices[named] === "live") {
@@ -1051,7 +744,7 @@ export class RoomCall {
     return this.roomAgents.find((a) => live(a.id))?.id ?? null;
   }
 
-  private async closeVoices() {
+  protected async closeVoices() {
     const voices = [...this.voices.entries()];
     this.voices.clear();
     for (const peer of this.peers.values()) {
@@ -1073,26 +766,6 @@ export class RoomCall {
     );
     this.set({ agentVoices: {} });
   }
-
-  // ── What was said ──
-  /** A whole line said on the call: kept for the notes and the captions. */
-  private heard(line: LiveRoomLine) {
-    this.lines.push(line);
-    const who = whoOf(line);
-    const captions = this.state.captions.filter((c) => !(c.live && c.who === who));
-    this.set({
-      captions: [...captions, { who, text: line.text, at: Date.now(), n: ++this.said }].slice(-MAX_CAPTIONS),
-    });
-  }
-
-  private liveCaption(who: Who, text: string) {
-    const captions = this.state.captions.filter((c) => !(c.live && c.who === who));
-    this.set({
-      captions: [...captions, { who, text, at: Date.now(), live: true, n: ++this.said }].slice(-MAX_CAPTIONS),
-    });
-  }
-  /** Numbers the captions, for their keys. */
-  private said = 0;
 
   private nameOf(who: Who) {
     const [type, id] = who.split(":") as ["person" | "agent", string];
@@ -1162,24 +835,13 @@ export class RoomCall {
     this.frame = requestAnimationFrame(tick);
   }
 
-  private teardown() {
+  protected teardown() {
     if (this.torn) return;
     this.torn = true;
     cancelAnimationFrame(this.frame);
-    for (const t of this.timers) clearInterval(t);
-    this.off?.();
-    this.offReconnect?.();
-    void this.closeVoices();
-    for (const userId of [...this.peers.keys()]) this.closePeer(userId);
+    this.disconnect();
     for (const who of [...this.audioEls.keys()]) this.drop(who as Who);
     for (const t of this.mic?.getTracks() ?? []) t.stop();
     void this.ctx?.close().catch(() => {});
   }
 }
-
-type Signal =
-  | { kind: "desc"; description?: RTCSessionDescriptionInit }
-  | { kind: "ice"; candidate?: RTCIceCandidateInit }
-  | { kind: "tracks"; map?: Record<string, string> };
-
-export const whoOf = (line: Pick<LiveRoomLine, "who">): Who => `${line.who.type}:${line.who.id}`;

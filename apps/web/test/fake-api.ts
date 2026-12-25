@@ -132,6 +132,7 @@ import { moveInGroups } from "@dougbot/client/lib/agent-groups";
 import { listsAllAgents } from "@dougbot/client/lib/audience";
 import type { ChatPrefs } from "@dougbot/client/lib/chat-look";
 import { DOUG_TEMPLATE } from "@dougbot/client/lib/doug-team";
+import { googleFileLinkOf } from "@dougbot/client/lib/google-docs-links";
 import { ISSUES_VIEW_DEFAULT } from "@dougbot/client/lib/issues-view";
 import { freeHandle, takenHandles } from "@dougbot/client/lib/new-agent";
 import { stepIndex } from "@dougbot/client/lib/onboarding";
@@ -966,6 +967,14 @@ function fakeDlpScan(text: string, dlp: WorkspaceGuardrailsConfig["dlp"]) {
   return { matched: findings.length > 0, findings, redacted };
 }
 
+/** Only compatibility tests should omit the preferences sent by GET /me. */
+export function seedLegacyState(overrides: Partial<FakeState> = {}): FakeState {
+  const state = seedState();
+  const org = state.me?.organizations[0];
+  if (org) delete org.chatPrefs;
+  return { ...state, ...overrides };
+}
+
 export function seedState(overrides: Partial<FakeState> = {}): FakeState {
   const walter: Member = {
     userId: "u-walter",
@@ -1005,7 +1014,9 @@ export function seedState(overrides: Partial<FakeState> = {}): FakeState {
       user: { id: walter.userId, name: walter.name, email: walter.email, image: null },
       // On, so the chat tests read the tool blocks; off (the server's default) is tool-activity.test.tsx's.
       // Technical, so they read what a call got and gave; simple (the default) is said by the tests that set it.
-      organizations: [{ id: ORG_ID, name: "Acme", role: "owner", showActivity: true, agentStyle: "technical" }],
+      organizations: [
+        { id: ORG_ID, name: "Acme", role: "owner", chatPrefs: {}, showActivity: true, agentStyle: "technical" },
+      ],
     },
     members: [walter, joao],
     agents: [agent(ADA_ID, "Ada", "Dev", "u-joao", 40), agent(ATLAS_ID, "Atlas", "Ops", "u-joao", 20)],
@@ -1463,6 +1474,7 @@ type FakedParts =
   | "artifacts"
   | "issues"
   | "routines"
+  | "agenda"
   | "threads"
   | "missions"
   | "marketplace"
@@ -1843,7 +1855,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const apiKey =
           typeof input === "string"
             ? input
-            : `sk-or-v1-${state.credentials.find((c) => c.id === input.credentialId)?.keyHint ?? "0000"}`;
+            : "apiKey" in input
+              ? input.apiKey
+              : `sk-or-v1-${state.credentials.find((c) => c.id === input.credentialId)?.keyHint ?? "0000"}`;
         const verdict = state.jevVerdicts?.[apiKey];
         if (verdict === "invalid") throw new ApiError(422, "jev_key_invalid", "TypeSafe didn't accept this key.");
         if (verdict === "rate_limited") {
@@ -1853,7 +1867,12 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         state.jev = {
           ...state.jev,
           source: "settings",
-          via: apiKey.startsWith("sk-or-") ? "openrouter" : "typesafe",
+          via:
+            typeof input !== "string" && "provider" in input
+              ? input.provider
+              : apiKey.startsWith("sk-or-")
+                ? "openrouter"
+                : "typesafe",
           hint: apiKey.slice(-4),
           state: verdict ?? "ok",
         };
@@ -1862,7 +1881,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       checkJev: async () => {
         log("system.checkJev");
         if (!state.jev) throw new ApiError(404, "not_found", "Not found");
-        return state.jev;
+        return { ...state.jev, testResult: state.jev.state };
       },
       removeJev: async () => {
         log("system.removeJev");
@@ -2067,6 +2086,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       removeAgent: async () => {
         throw new ApiError(404, "not_found", "Not found");
       },
+      setRoomScreen: async () => {
+        throw new ApiError(404, "not_found", "Not found");
+      },
+      clearRoomStage: async () => {
+        throw new ApiError(404, "not_found", "Not found");
+      },
+      setSessionScreen: async (_orgId, _sessionId, on) => ({ screenOn: on }),
+      clearSessionStage: async () => {},
       startSession: async () => {
         throw new ApiError(404, "not_found", "Not found");
       },
@@ -2609,6 +2636,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         ...mediaSettings(state),
         mode: personalOrg(orgId) ? "personal" : "team",
         hiddenTools: state.me?.organizations.find((o) => o.id === orgId)?.hiddenTools ?? [],
+        projectManagement: state.me?.organizations.find((o) => o.id === orgId)?.projectManagement ?? true,
         // Money: admins only, like the backend.
         ...(seesCost() ? { defaultAgentBudgetUsd: state.defaultAgentBudgetUsd ?? 50 } : {}),
       }),
@@ -2700,6 +2728,16 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             organizations: state.me.organizations.map((o) => (o.id === orgId ? { ...o, hiddenTools: nextHidden } : o)),
           };
         }
+        if (input.projectManagement !== undefined && state.me) {
+          const { projectManagement } = input;
+          state.me = {
+            ...state.me,
+            // The server's rule: with Gestão off the workspace has no portal.
+            organizations: state.me.organizations.map((o) =>
+              o.id === orgId ? { ...o, projectManagement, portal: projectManagement } : o,
+            ),
+          };
+        }
         if (input.context !== undefined) state.context = input.context;
         if (input.defaultCredentialId !== undefined) state.defaultCredentialId = input.defaultCredentialId;
         if (input.defaultAgentBudgetUsd !== undefined) state.defaultAgentBudgetUsd = input.defaultAgentBudgetUsd;
@@ -2740,6 +2778,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           ...mediaSettings(state),
           mode: personalOrg(orgId) ? "personal" : "team",
           hiddenTools: state.me?.organizations.find((o) => o.id === orgId)?.hiddenTools ?? [],
+          projectManagement: state.me?.organizations.find((o) => o.id === orgId)?.projectManagement ?? true,
           // As the server's answer: the same settings a read gives, money included for who sees it.
           ...(seesCost() ? { defaultAgentBudgetUsd: state.defaultAgentBudgetUsd ?? 50 } : {}),
         };
@@ -4755,6 +4794,16 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           meta.liveRef = { ...input.liveRef, kind: "document", title: "" };
           meta.comment = { state: "open" };
         }
+        if (input.googleFile) {
+          const linked = googleFileLinkOf(input.googleFile.url);
+          if (!linked) throw new ApiError(400, "message.google_file", "Invalid Google file link");
+          meta.googleFile = {
+            url: linked.url,
+            kind: linked.kind,
+            documentId: linked.documentId,
+            ...(input.googleFile.title ? { title: input.googleFile.title } : {}),
+          };
+        }
         // Like the server (ADR 0091): a GIF looked up again (its size and title are the provider's), a sticker as sent.
         const media = input.media;
         if (media?.kind === "gif") {
@@ -5117,6 +5166,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
               author: m.author.id && m.author.type !== "app" ? { type: m.author.type, id: m.author.id, name } : null,
             };
           });
+        if (f?.around) {
+          const hit = messages.find((m) => m.messageId === f.around);
+          if (!hit) return [];
+          const timeline = messages.filter((m) => m.threadId === hit.threadId || m.messageId === hit.threadId);
+          const index = timeline.indexOf(hit);
+          return timeline.slice(Math.max(0, index - 1), index + 2);
+        }
         const items = state.memories
           .filter((m) => m.text.toLowerCase().includes(q))
           .map((m) => ({
@@ -5588,6 +5644,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       members: (orgId) => http.orgs.members(orgId),
       messages: async () => state.messages,
       dms: async () => state.dms,
+      agentBrain: (orgId, agentId) => http.agents.brain(orgId, agentId).catch(() => fakeAgentBrain(agentId)),
     },
   };
   const threads = createFakeThreads(ctx, (method, ...args) => state.calls.push({ method, args }));

@@ -22,9 +22,11 @@ const github: ToolSource = {
 };
 
 let t: TestServer;
+const pointEvents: string[] = [];
 beforeEach(async () => {
   merged.length = 0;
   t = await createTestServer({
+    workers: () => pointEvents.push("wake"),
     toolSources: [github],
     reply: (req) => {
       const last = JSON.stringify(req.messages.at(-1)?.content);
@@ -266,4 +268,184 @@ test("approvals API: the right hand approves for me, within what I set (ADR 0139
   expect(await set.json()).toMatchObject({ enabled: true, newAgents: false, guidance: "Nada duplicado." });
   const undo = `/api/app/organizations/${orgId}/right-hand-decisions/${crypto.randomUUID()}/undo`;
   expect((await ana(undo, { json: {} })).status).toBe(404);
+});
+
+test("a Google Doc by its link: members only, a real id, refused plainly with no account to read it", async () => {
+  const owner = browser(t);
+  await signUp(owner, "docs@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const at = `channel=${channelId}`;
+  const docs = `/api/app/organizations/${orgId}/google-docs`;
+  const available = await owner(docs);
+  expect(available.status).toBe(200);
+  expect(await available.json()).toEqual({ available: false });
+  const none = await owner(`${docs}/1DocAbcdefghij?${at}&tab=t.0`);
+  expect(none.status).toBe(403);
+  expect(await none.json()).toMatchObject({ error: { code: "google_doc.no_account" } });
+  expect((await owner(`${docs}/abc?${at}`)).status).toBe(400);
+  expect((await owner(`${docs}/${encodeURIComponent("../../drive")}?${at}`)).status).toBe(400);
+  // The conversation it stands beside is part of the question.
+  expect((await owner(`${docs}/1DocAbcdefghij`)).status).toBe(400);
+  // What was asked on it there: nothing yet, and nothing of an edit that isn't there.
+  const asked = await owner(`${docs}/1DocAbcdefghij/requests?${at}`);
+  expect(asked.status).toBe(200);
+  expect(await asked.json()).toEqual({ documentId: "1DocAbcdefghij", requests: [], unread: false });
+  const withdraw = `${docs}/1DocAbcdefghij/requests/withdraw`;
+  const edit = { channel: channelId, editId: crypto.randomUUID(), actions: [0] };
+  expect((await owner(withdraw, { json: edit })).status).toBe(404);
+  expect((await owner(withdraw, { json: { ...edit, actions: [] } })).status).toBe(400);
+  // A presentation has the same list, by its kind.
+  const deck = await owner(`${docs}/1DeckAbcdefghij/requests?${at}&kind=presentation`);
+  expect(deck.status).toBe(200);
+  expect(await deck.json()).toEqual({ documentId: "1DeckAbcdefghij", requests: [], unread: false });
+  expect((await owner(`${docs}/1DeckAbcdefghij/requests?${at}&kind=spreadsheet`)).status).toBe(400);
+  expect((await owner(withdraw, { json: { ...edit, kind: "presentation" } })).status).toBe(404);
+  const passages = `${docs}/1DocAbcdefghij/passages`;
+  const redo = `${docs}/1DocAbcdefghij/requests/redo`;
+  const selection = {
+    channel: channelId,
+    agentId: crypto.randomUUID(),
+    connectionId: crypto.randomUUID(),
+    tabId: null,
+    start: 1,
+    end: 2,
+    revisionId: "r",
+    note: "revise",
+  };
+  expect((await owner(`${passages}?${at}`)).status).toBe(403);
+  expect((await owner(passages, { json: selection })).status).toBe(403);
+  expect((await owner(passages, { json: { ...selection, note: " " } })).status).toBe(400);
+  expect(
+    (await owner(redo, { json: { channel: channelId, editId: edit.editId, actionIndex: 0, note: "revise" } })).status,
+  ).toBe(404);
+  const again = { channel: channelId, kind: "presentation", editId: edit.editId, actionIndex: 0, note: "revise" };
+  expect((await owner(redo, { json: again })).status).toBe(404);
+  const stranger = browser(t);
+  expect((await stranger(`${passages}?${at}`)).status).toBe(401);
+  expect((await stranger(passages, { json: selection })).status).toBe(401);
+  expect((await stranger(docs)).status).toBe(401);
+  expect((await stranger(withdraw, { json: edit })).status).toBe(401);
+  expect((await stranger(`${docs}/1DocAbcdefghij?${at}`)).status).toBe(401);
+  // Another workspace's: as if it weren't there.
+  const other = `/api/app/organizations/${crypto.randomUUID()}/google-docs`;
+  expect((await owner(other)).status).toBeGreaterThanOrEqual(403);
+  expect((await owner(`${other}/1DocAbcdefghij?${at}`)).status).toBeGreaterThanOrEqual(403);
+});
+
+test("the pointer approves exactly the personal point displayed, with its version checked under lock", async () => {
+  const owner = browser(t);
+  await signUp(owner, "pointer@example.com");
+  const ownerId = ((await (await owner("/api/app/me")).json()) as { user: { id: string } }).user.id;
+  const { orgId, channelId, agentId } = await seedOrg(owner);
+  const id = crypto.randomUUID();
+  const messageId = crypto.randomUUID();
+  const start = Date.now() - 1000;
+  await t.db.insert(schema.messages).values(
+    Array.from({ length: 60 }, (_, i) => ({
+      orgId,
+      channelId,
+      authorType: "agent" as const,
+      authorAgentId: agentId,
+      body: "Previous message ".repeat(50),
+      createdAt: new Date(start + i),
+    })),
+  );
+  await t.db.insert(schema.messages).values({
+    id: messageId,
+    createdAt: new Date(start + 60),
+    orgId,
+    channelId,
+    authorType: "agent",
+    authorAgentId: agentId,
+    body: "Point",
+    meta: { approvalId: id },
+  });
+  const createdAt = new Date();
+  const params = { do: "point", ref: "@snapshot:e10", personalMachineId: crypto.randomUUID() };
+  const title = 'Move your mouse without clicking: Laptop · Editor · button "Apply"';
+  await t.db.insert(schema.approvals).values({
+    id,
+    orgId,
+    channelId,
+    agentId,
+    ownerUserId: ownerId,
+    messageId,
+    createdAt,
+    threadRootId: crypto.randomUUID(),
+    toolUseId: "point",
+    tool: "apps_act",
+    scope: "desktop:use",
+    actionHash: "hash",
+    title,
+    params,
+    expiresAt: new Date(Date.now() + 300000),
+    approvers: {
+      required: true,
+      personal: true,
+      userIds: [ownerId],
+      label: "Owner",
+      requestedBy: ownerId,
+      requesterDecides: true,
+    },
+  });
+  const url = `/api/app/organizations/${orgId}/approvals/${id}`;
+  const version = async () => ((await (await owner(url)).json()) as { pointVersion?: string }).pointVersion;
+  const pointVersion = await version();
+  expect(pointVersion).toMatch(/^[a-f0-9]{64}$/);
+  const path = `/api/app/organizations/${orgId}/channels/${channelId}/messages?include=approvals`;
+  const page = async (offset?: number) => {
+    const response = await owner(
+      offset === undefined ? path : `${path}&approvalSince=${new Date(start + offset).toISOString()}`,
+    );
+    return (await response.json()) as { messages: { id: string }[] };
+  };
+  const full = await page(0);
+  expect(full.messages).toHaveLength(50);
+  expect(full.messages.at(-1)?.id).toBe(messageId);
+  expect(await page(60)).toMatchObject({ messages: [{ id: messageId }], cards: { approvals: [{ id, pointVersion }] } });
+  expect(await page(61)).toMatchObject({ messages: [], cards: { approvals: [] } });
+  expect((await page()).messages).toHaveLength(50);
+  expect((await owner(`${path}&approvalSince=invalid`)).status).toBe(400);
+  pointEvents.length = 0;
+  const publish = t.adapters.pubsub.publish.bind(t.adapters.pubsub);
+  t.adapters.pubsub.publish = async (topic, event) => {
+    if (event.type === "approval.decided" && !pointEvents.includes("published")) pointEvents.push("published");
+    return publish(topic, event);
+  };
+  const submit = (json: Record<string, unknown> = { pointVersion }) => owner(`${url}/approve-point`, { json });
+  expect((await submit({})).status).toBe(400);
+  expect((await submit({ pointVersion, always: true })).status).toBe(400);
+  const change = async (patch: Partial<typeof schema.approvals.$inferInsert>) => {
+    await t.db.update(schema.approvals).set(patch).where(eq(schema.approvals.id, id));
+  };
+  for (const patch of [
+    { params: { ...params, ref: "@snapshot:e11" } },
+    { params: { ...params, personalMachineId: crypto.randomUUID() } },
+    { params: { ...params, do: "click" } },
+    { title: title.replace("Apply", "Cancel") },
+  ]) {
+    await change(patch);
+    expect((await submit()).status).toBe(409);
+    await change({ title, params });
+  }
+  const click = { ...params, do: "click" };
+  await change({ params: click, title: 'Click once: Laptop · Editor · button "Search"' });
+  const readClick = async () => ((await (await owner(url)).json()) as { clickVersion?: string }).clickVersion;
+  const clickVersion = await readClick();
+  expect(clickVersion).toMatch(/^[a-f0-9]{64}$/);
+  expect(await version()).toBeUndefined();
+  const approveClick = () => owner(`${url}/approve-click`, { json: { clickVersion } });
+  expect((await submit({ pointVersion: clickVersion })).status).toBe(409);
+  await change({ params: { ...click, ref: "@snapshot:e11" } });
+  expect((await approveClick()).status).toBe(409);
+  await change({ params, title });
+  expect((await approveClick()).status).toBe(409);
+  await change({ createdAt: new Date(Date.now() - 121000) });
+  expect((await submit({ pointVersion: await version() })).status).toBe(409);
+  await change({ createdAt });
+  expect(pointEvents).toEqual([]);
+  expect((await submit()).status).toBe(200);
+  expect((await submit()).status).toBe(409);
+  expect(await version()).toBeUndefined();
+  expect(pointEvents).toEqual(["wake", "published"]);
 });

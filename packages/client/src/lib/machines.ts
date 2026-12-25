@@ -117,6 +117,19 @@ export const installableCli = (kind: string): InstallableCli | null =>
       ? kind
       : null;
 
+/**
+ * What to say where a CLI's namesake app is likely the one installed (Claude's chat app, OpenCode's window app): it
+ * isn't the program agents run. Null where there is none.
+ */
+export const cliNotTheApp = (cli: InstallableCli, os: Machine["os"]) =>
+  os !== "windows" && os !== "darwin"
+    ? null
+    : cli === "claude"
+      ? "connectAi.cli.claudeApp"
+      : cli === "opencode"
+        ? "connectAi.cli.opencodeApp"
+        : null;
+
 /** The account kind a CLI answers for, which names it in words (`brain.card.*`). */
 export const cliKind = (cli: InstallableCli) => (cli === "claude" ? "claude_code" : cli);
 
@@ -136,7 +149,7 @@ export function cliInstallFailure(
  * What one click does where a coding CLI isn't on `m`, for the person `meId`, as `toolOneClick` for a switch: `allow`
  * installs it there (they paired it), `ask` sends whoever paired it the same button, `outdated` means its app must
  * update first. Null where nobody installs from here (the workspace's own computer installs its own, or nobody is
- * behind it), and only Claude Code has an installer on Windows. A computer says which ones it installs (`cliInstalls`);
+ * behind it), and on Windows only Claude Code and OpenCode have an installer. A computer says which ones it installs (`cliInstalls`);
  * an older server doesn't, and then they are Claude Code and Codex, never where each agent is a user of its own.
  * The server's own computer has no app to update and asks nobody: it is `outdated` to everyone (`serverCliCommand`).
  */
@@ -146,7 +159,7 @@ export function cliOneClick(
   cli: InstallableCli,
 ): ToolOneClick | null {
   if (!m || m.kind === "managed" || !m.pairedBy) return null;
-  if (cli !== "claude" && m.os === "windows") return null;
+  if (m.os === "windows" && cli !== "claude" && cli !== "opencode") return null;
   const older: InstallableCli[] = m.cliInstall && m.mode !== "system" ? ["claude", "codex"] : [];
   const installs = (m.cliInstalls ?? older).includes(cli);
   if (!installs && onlyFromTerminal(m)) return { kind: "outdated" };

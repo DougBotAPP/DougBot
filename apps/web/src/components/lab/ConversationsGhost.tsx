@@ -3,11 +3,12 @@ import { useTranslation } from "react-i18next";
 
 /** Placeholder widths for the loading rows: varied but stable, so they don't look stamped. */
 export const GHOST_NAMES = ["58%", "72%", "46%", "64%", "52%"];
-const GHOST_LINES = ["84%", "66%", "78%", "58%", "70%"];
+/** The groups' second lines, on top. */
+const GHOST_LINES = ["84%", "66%"];
 
 /**
- * The conversations still on their way: the Doug's line and five rows shaped and spaced as the real ones (a 52 tile in
- * a line of 68, 44 faces in rows of 60, the words on one edge), so what arrives takes their places without a jump.
+ * The conversations still on their way: the Doug's line and five rows shaped and spaced as the real ones (two
+ * groups of two lines, then agents and people in one, the words on one edge), so what arrives takes their places without a jump.
  */
 export function ConversationsLoading() {
   const { t } = useTranslation();
@@ -30,15 +31,26 @@ export function ConversationsGhost() {
         </span>
       </span>
       <span className="lab-side__list">
-        {GHOST_NAMES.map((name, i) => (
-          <span key={name} className="lab-side__row">
-            <Skeleton shape="circle" width={44} height={44} />
-            <span className="lab-side__ghost-text">
-              <Skeleton width={name} />
-              <Skeleton width={GHOST_LINES[i]} />
+        {GHOST_NAMES.map((name, i) =>
+          i < GHOST_LINES.length ? (
+            <span key={name} className="lab-side__row">
+              <Skeleton shape="circle" width={32} height={32} />
+              <span className="lab-side__ghost-text">
+                <Skeleton width={name} />
+                <Skeleton width={GHOST_LINES[i]} />
+              </span>
             </span>
-          </span>
-        ))}
+          ) : (
+            <span key={name} className="lab-side__row lab-side__row--one">
+              <span className="lab-side__face">
+                <Skeleton shape="circle" width={26} height={26} />
+              </span>
+              <span className="lab-side__ghost-text">
+                <Skeleton width={name} />
+              </span>
+            </span>
+          ),
+        )}
       </span>
     </span>
   );

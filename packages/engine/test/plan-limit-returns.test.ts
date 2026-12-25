@@ -55,6 +55,30 @@ test("a refusal with no time never erases the reset already seen for that accoun
   expect(planLimitOf(MACHINE, "claude_code", "a", null, sooner + 2000)).toEqual({ until: null });
 });
 
+test("a short refusal cannot override a weekly window that is still full", () => {
+  const now = Date.now();
+  const weekly = now + 3 * 86400_000;
+  const short = now + 3600_000;
+  notePlanLimit(MACHINE, "claude_code", new Date(short).toISOString(), now, "a");
+  expect(
+    planLimitOf(
+      MACHINE,
+      "claude_code",
+      "a",
+      {
+        source: "turn",
+        at: new Date(now).toISOString(),
+        limited: true,
+        windows: [
+          { kind: "five_hour", usedPercent: 67, resetsAt: new Date(short).toISOString() },
+          { kind: "seven_day", usedPercent: 100, resetsAt: new Date(weekly).toISOString() },
+        ],
+      },
+      now,
+    ),
+  ).toEqual({ until: weekly });
+});
+
 test("the account that resets first is chosen with its own label, never another's time", () => {
   const now = Date.parse("2026-12-11T23:00:00.000Z");
   const returns: AccountReturn[] = [
@@ -190,6 +214,71 @@ type Wait = {
   returnsFirst?: { label: string; kind: string; resetsAt: string };
   plan?: string;
 };
+
+test("the weekly DougBot ceiling parks the run until the week resets, even below the provider limit", async () => {
+  const { fx, ids, machineId } = await world();
+  const weekly = iso(3 * 86400_000);
+  await setStandInOrder(fx, fx.owner.id, fx.org.id, [ids.claude]);
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({
+      policy: { maxWindowPercent: 80 },
+      usage: {
+        source: "turn",
+        at: iso(-4 * 3600_000),
+        windows: [
+          { kind: "five_hour", usedPercent: 67, resetsAt: iso(3600_000) },
+          { kind: "seven_day", usedPercent: 90, resetsAt: weekly },
+        ],
+      },
+    })
+    .where(eq(schema.machineAccounts.id, ids.claude));
+  const handlers = createJobHandlers({ ...fx.jobDeps, machines: { status: async (id) => statusOf(id) } });
+  await postPersonMessage(fx, fx.owner.id, fx.org.id, fx.general.id, { body: "@dev oi" });
+  await drainOutbox(fx.db, handlers);
+  const [run] = await fx.db.select().from(schema.agentRuns);
+  expect(run?.status).toBe("waiting_input");
+  expect(run?.transcript).toMatchObject({ waitingForBrain: { resetsAt: weekly } });
+  const messages = await fx.db.select({ meta: schema.messages.meta }).from(schema.messages);
+  expect(messages.some((m) => m.meta?.bodyCode === "plan_ceiling_wait")).toBe(true);
+  expect(planLimitOf(machineId, "claude_code", ids.claude, null)).toBeNull();
+});
+
+test("a reserve already over its own cap can reset first even when no turn could run there", async () => {
+  const { fx, ids, machineId } = await world();
+  const weekly = iso(3 * 86400_000);
+  const reserveBack = iso(3600_000);
+  for (const [id, resetsAt] of [
+    [ids.claude, weekly],
+    [ids.gpt, reserveBack],
+  ] as const) {
+    await fx.db
+      .update(schema.machineAccounts)
+      .set({
+        policy: { maxWindowPercent: 80 },
+        usage: { source: "turn", at: iso(-3600_000), windows: [{ kind: "seven_day", usedPercent: 85, resetsAt }] },
+      })
+      .where(eq(schema.machineAccounts.id, id));
+  }
+  const handlers = createJobHandlers({ ...fx.jobDeps, machines: { status: async (id) => statusOf(id) } });
+  await postPersonMessage(fx, fx.owner.id, fx.org.id, fx.general.id, { body: "@dev oi" });
+  await drainOutbox(fx.db, handlers);
+  const [run] = await fx.db.select().from(schema.agentRuns);
+  expect(run?.transcript).toMatchObject({
+    waitingForBrain: {
+      resetsAt: reserveBack,
+      plan: "ChatGPT",
+      returnsFirst: { kind: "codex", label: "ChatGPT", resetsAt: reserveBack },
+    },
+  });
+  expect(planLimitOf(machineId, "claude_code", ids.claude, null)).toBeNull();
+  const messages = await fx.db.select({ meta: schema.messages.meta }).from(schema.messages);
+  expect(messages.find((m) => m.meta.bodyCode === "plan_ceiling_wait")?.meta.bodyParams).toMatchObject({
+    plan: "ChatGPT",
+    percent: "80",
+    window: "seven_day",
+  });
+});
 
 test("its own account back first: the run leaves the reserve it moved to, waits for its own reset and wakes on it", async () => {
   const { fx, machineId, ids } = await world();

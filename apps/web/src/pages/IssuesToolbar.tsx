@@ -294,7 +294,7 @@ export function DisplayButton({
           </button>
         ))}
       </div>
-      <div className="issues-display__row">
+      <div className="issues-display__row issues-display__row--col">
         <span className="issues-display__label">{t("issues.display.group")}</span>
         <Segmented
           size="sm"

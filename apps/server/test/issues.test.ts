@@ -31,6 +31,9 @@ test("issues API: create, by number, patch, criteria, comments, activity, ask ag
   expect((await api(`/issues/${issue.id}`, { method: "PATCH", json: notGithub })).status).toBe(400);
   const unlinked = await api(`/issues/${issue.id}`, { method: "PATCH", json: { githubUrl: null } });
   expect(await unlinked.json()).toMatchObject({ githubUrl: null });
+  const clear = await api("/issues/clear-stalled", { json: { issueIds: [issue.id], cleared: true } });
+  expect(((await clear.json()) as { issues: { id: string }[] }).issues.map((i) => i.id)).toEqual([issue.id]);
+  expect((await api("/issues/clear-stalled", { json: { issueIds: [], cleared: true } })).status).toBe(400);
   const criterion = await api(`/issues/${issue.id}/criteria/${issue.criteria[0]?.id}`, {
     method: "PUT",
     json: { done: true },

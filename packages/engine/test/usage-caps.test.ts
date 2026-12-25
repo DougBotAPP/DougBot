@@ -11,6 +11,7 @@ import {
   capTokens,
   checkUsageCap,
   createAgent,
+  createReminder,
   createRoutine,
   createWhatsAppAccount,
   dayKeyUtc,
@@ -46,7 +47,7 @@ import {
   type WhatsAppAgentDeps,
 } from "../src";
 import { addMember, type Fixture, SECRET, setup } from "./fixtures";
-import { channelRoutine, fire, notificationsOf, routineDeps, routineRow } from "./routine-fixtures";
+import { channelRoutine, fire, messagesIn, notificationsOf, routineDeps, routineRow } from "./routine-fixtures";
 
 let f: Fixture | undefined;
 afterEach(async () => {
@@ -699,5 +700,43 @@ describe("configurable consumption alert thresholds beyond 80%", () => {
     expect(notices).toHaveLength(4);
     expect(notices.map((n) => Number(n.latest.percent)).sort((a, b) => a - b)).toEqual([50, 80, 90, 105]);
     expect(warnLogs).toHaveLength(4);
+  });
+});
+
+describe("a plain reminder under a spent cap", () => {
+  test("still posts on time, even when the cap stops everything; asking the agent at that time still waits", async () => {
+    f = await setup({ reply: () => ({ chunks: ["Feito."] }) });
+    await seedUsage(f, { costUsd: 1, inputTokens: 1000, outputTokens: 500, createdAt: new Date() });
+    await setUsageCaps(f.db, f.owner.id, f.org.id, { stops: "everything", workspace: { dailyTokens: 1500 } });
+    const remind = (askAgent: boolean) =>
+      createReminder(routineDeps(f as Fixture), (f as Fixture).owner.id, (f as Fixture).org.id, {
+        agentId: (f as Fixture).agent.id,
+        channelId: (f as Fixture).general.id,
+        threadId: null,
+        at: new Date(Date.now() + 60_000),
+        timezone: "UTC",
+        description: "in a minute",
+        message: askAgent ? "Confira o deploy." : "Pagar o boleto.",
+        askAgent,
+      });
+
+    const plain = await remind(false);
+    const calls = f.provider.calls.length;
+    expect(await fire(f, plain.id, new Date(), "schedule")).toMatchObject({
+      status: "reported",
+      code: "reminder_sent",
+    });
+    expect(await routineRow(f, plain.id)).toMatchObject({ active: false, nextRunAt: null });
+    const posted = (await messagesIn(f, f.general.id)).filter((m) => m.meta.reminder === true);
+    expect(posted.map((m) => m.meta.reminderText)).toEqual(["Pagar o boleto."]);
+    expect(f.provider.calls.length).toBe(calls);
+
+    // Asking the agent to do it is a run with a model: the cap holds it until it resets.
+    const asked = await remind(true);
+    expect(await fire(f, asked.id, new Date(Date.now() + 1000), "schedule")).toMatchObject({
+      status: "skipped",
+      code: "usage_cap",
+    });
+    expect(await routineRow(f, asked.id)).toMatchObject({ active: true });
   });
 });

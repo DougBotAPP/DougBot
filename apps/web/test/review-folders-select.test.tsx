@@ -5,7 +5,7 @@ setupDom();
 
 import type { ApiClient, VideoReviewSummary } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /* The review list: one folder per client, and Selecionar to approve several pieces at once. */
@@ -31,7 +31,7 @@ const piece = (n: number, client: string): VideoReviewSummary =>
   }) as unknown as VideoReviewSummary;
 
 const go = async (decided: string[]) => {
-  const api = createFakeApi(seedState()) as ApiClient;
+  const api = createFakeApi(seedLegacyState()) as ApiClient;
   const rows = [piece(1, "Café Aurora"), piece(2, "Vida Bela"), piece(3, "Café Aurora")];
   api.videoReviews = {
     ...api.videoReviews,

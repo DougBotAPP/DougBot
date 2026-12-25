@@ -82,15 +82,25 @@ export function PrintReview({ request }: { request: PrintRequest<File> }) {
             )}
             {t(`printPrivacy.${state}`)}
           </span>
-          {review.changed && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={review.original ? "eyeOff" : "eye"}
-              onClick={() => review.setOriginal(!review.original)}
-            >
-              {t(review.original ? "printPrivacy.preview" : "printPrivacy.compare")}
-            </Button>
+          {review.masks.length > 0 && (
+            <div className="ac-acts">
+              {review.changed && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={review.original ? "eyeOff" : "eye"}
+                  onClick={() => review.setOriginal(!review.original)}
+                >
+                  {t(review.original ? "printPrivacy.preview" : "printPrivacy.compare")}
+                </Button>
+              )}
+              {/* One area alone has its own switch, which already is all of them. */}
+              {review.masks.length > 1 && (
+                <Button size="sm" variant="ghost" onClick={review.toggleAll}>
+                  {t(review.allOn ? "printPrivacy.none" : "printPrivacy.all")}
+                </Button>
+              )}
+            </div>
           )}
         </div>
         {review.masks.length > 0 && (

@@ -1,8 +1,9 @@
 import { Image } from "expo-image";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeOut, LinearTransition } from "react-native-reanimated";
-import { type FloatingMenuGroup, Icon, PressScale, Text, useTheme } from "@/ui";
+import { type FloatingMenuGroup, Icon, IconButton, PressScale, Text, useTheme } from "@/ui";
 import { SystemMenu } from "@/ui/SystemMenu";
 
 /** A photo or a file picked for the next message, waiting above the field until it is sent with the words. */
@@ -22,6 +23,7 @@ export const MAX_PENDING = 10;
 
 const TILE_W = 84;
 const TILE_H = 100;
+const GAP = 8;
 const RADIUS = 12;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const TILE_OUT = FadeOut.duration(120).easing(EASE_OUT);
@@ -39,11 +41,13 @@ const isVideo = (f: PendingFile) => f.type.startsWith("video/");
 export function AttachmentStrip({
   files,
   onRemove,
+  onMove,
   onAdd,
   addMenu,
 }: {
   files: PendingFile[];
   onRemove: (id: string) => void;
+  onMove: (id: string, by: -1 | 1) => void;
   /** The "+" tile: opens the same picker as the composer's "+" (absent once the message is full). */
   onAdd?: (() => void) | undefined;
   /** What the composer's "+" offers: the tile opens it in the system's menu where there is one (`SystemMenu`). */
@@ -51,90 +55,151 @@ export function AttachmentStrip({
 }) {
   const { t } = useTranslation();
   const { colors: c, shadows, reducedMotion } = useTheme();
-  if (files.length === 0) return null;
+  const [picked, setPicked] = useState<string | null>(null);
+  const scroll = useRef<Animated.ScrollView>(null);
+  const index = Math.max(
+    0,
+    files.findIndex((f) => f.id === picked),
+  );
+  const active = files[index];
+  if (!active) return null;
+  const total = files.length;
+  const sortable = total > 1 && !files.some((f) => f.state === "sending");
+  const move = (by: -1 | 1) => {
+    if (!sortable || !files[index + by]) return;
+    setPicked(active.id);
+    onMove(active.id, by);
+    scroll.current?.scrollTo({ x: Math.max(0, index + by - 1) * (TILE_W + GAP), animated: !reducedMotion });
+  };
   const motion = reducedMotion ? {} : { exiting: TILE_OUT, layout: TILE_MOVE };
   return (
-    <Animated.ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      style={styles.bleed}
-      contentContainerStyle={styles.row}
-    >
-      {files.map((f) => (
-        <Animated.View
-          key={f.id}
-          {...motion}
-          style={[styles.tile, f.state === "sending" && styles.sending]}
-          accessible
-          accessibilityLabel={t(f.state === "sending" ? "mobile.chat.attach.sending" : "mobile.chat.attach.waiting", {
-            name: f.name,
-          })}
-        >
-          <View style={[styles.thumb, { backgroundColor: c.sunken, boxShadow: shadows.e1 }]}>
-            {isImage(f) || isVideo(f) ? (
-              <Image source={{ uri: f.uri }} contentFit="cover" transition={0} style={StyleSheet.absoluteFill} />
-            ) : (
-              <View style={styles.fileIn}>
-                <Icon name="file" size={22} color={c.muted} />
-                <Text variant="caption" tone="muted" numberOfLines={2} style={styles.fileName}>
-                  {f.name}
-                </Text>
-              </View>
-            )}
-            {isVideo(f) ? (
-              <View style={styles.play}>
-                <Icon name="play" size={14} color="#fff" />
-              </View>
-            ) : null}
-            {f.state === "failed" ? (
-              <View style={[styles.failed, { backgroundColor: c.danger }]}>
-                <Icon name="x" size={10} color="#fff" />
-              </View>
-            ) : null}
-          </View>
-          {/* 24 drawn, 44 to the finger; outside the thumbnail's corner so it never hides the picture. */}
-          <Pressable
-            onPress={() => onRemove(f.id)}
-            disabled={f.state === "sending"}
-            accessibilityRole="button"
-            accessibilityLabel={t("mobile.chat.attach.remove", { name: f.name })}
-            hitSlop={10}
-            style={({ pressed }) => [styles.x, { backgroundColor: c.ink }, pressed && styles.pressed]}
-          >
-            <Icon name="x" size={11} color={c.bg} />
-          </Pressable>
-        </Animated.View>
-      ))}
-      {onAdd ? (
-        <Animated.View {...motion} style={styles.tile}>
-          {addMenu ? (
-            <SystemMenu groups={addMenu} label={t("mobile.chat.attach.more")} fallback={onAdd}>
-              <View style={[styles.thumb, styles.add, styles.centered, { borderColor: c.line2 }]}>
-                <Icon name="plus" size={20} color={c.faint} />
-              </View>
-            </SystemMenu>
-          ) : (
-            <PressScale
-              onPress={onAdd}
-              accessibilityRole="button"
-              accessibilityLabel={t("mobile.chat.attach.more")}
-              style={[styles.thumb, styles.add, { borderColor: c.line2 }]}
-              contentStyle={styles.centered}
+    <>
+      <Animated.ScrollView
+        ref={scroll}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        style={styles.bleed}
+        contentContainerStyle={styles.row}
+      >
+        {files.map((f, i) => (
+          <Animated.View key={f.id} {...motion} style={[styles.tile, f.state === "sending" && styles.sending]}>
+            <Pressable
+              style={[styles.thumb, { backgroundColor: c.sunken, boxShadow: shadows.e1 }]}
+              onPress={sortable ? () => setPicked(f.id) : undefined}
+              accessibilityRole={sortable ? "button" : "text"}
+              accessibilityState={sortable ? { selected: i === index } : undefined}
+              accessibilityLabel={
+                sortable
+                  ? t("channel.fileOrder.select", { name: f.name, position: i + 1, total })
+                  : t(f.state === "sending" ? "mobile.chat.attach.sending" : "mobile.chat.attach.waiting", {
+                      name: f.name,
+                    })
+              }
             >
-              <Icon name="plus" size={20} color={c.faint} />
-            </PressScale>
-          )}
-        </Animated.View>
-      ) : null}
-    </Animated.ScrollView>
+              {isImage(f) || isVideo(f) ? (
+                <Image source={{ uri: f.uri }} contentFit="cover" transition={0} style={StyleSheet.absoluteFill} />
+              ) : (
+                <View style={styles.fileIn}>
+                  <Icon name="file" size={22} color={c.muted} />
+                  <Text variant="caption" tone="muted" numberOfLines={2} style={styles.fileName}>
+                    {f.name}
+                  </Text>
+                </View>
+              )}
+              {isVideo(f) ? (
+                <View style={styles.play}>
+                  <Icon name="play" size={14} color="#fff" />
+                </View>
+              ) : null}
+              {f.state === "failed" ? (
+                <View style={[styles.failed, { backgroundColor: c.danger }]}>
+                  <Icon name="x" size={10} color="#fff" />
+                </View>
+              ) : null}
+              {sortable && (
+                <>
+                  {index === i && <View style={[styles.selection, { borderColor: c.ink }]} />}
+                  <View style={[styles.number, { backgroundColor: i === index ? c.ink : c.glassSolid }]}>
+                    <Text variant="caption" style={{ color: i === index ? c.bg : c.ink }}>
+                      {i + 1}
+                    </Text>
+                  </View>
+                </>
+              )}
+            </Pressable>
+            {/* 24 drawn, 44 to the finger; outside the thumbnail's corner so it never hides the picture. */}
+            <Pressable
+              onPress={() => onRemove(f.id)}
+              disabled={f.state === "sending"}
+              accessibilityRole="button"
+              accessibilityLabel={t("mobile.chat.attach.remove", { name: f.name })}
+              hitSlop={10}
+              style={({ pressed }) => [styles.x, { backgroundColor: c.ink }, pressed && styles.pressed]}
+            >
+              <Icon name="x" size={11} color={c.bg} />
+            </Pressable>
+          </Animated.View>
+        ))}
+        {onAdd ? (
+          <Animated.View {...motion} style={styles.tile}>
+            {addMenu ? (
+              <SystemMenu groups={addMenu} label={t("mobile.chat.attach.more")} fallback={onAdd}>
+                <View style={[styles.thumb, styles.add, styles.centered, { borderColor: c.line2 }]}>
+                  <Icon name="plus" size={20} color={c.faint} />
+                </View>
+              </SystemMenu>
+            ) : (
+              <PressScale
+                onPress={onAdd}
+                accessibilityRole="button"
+                accessibilityLabel={t("mobile.chat.attach.more")}
+                style={[styles.thumb, styles.add, { borderColor: c.line2 }]}
+                contentStyle={styles.centered}
+              >
+                <Icon name="plus" size={20} color={c.faint} />
+              </PressScale>
+            )}
+          </Animated.View>
+        ) : null}
+      </Animated.ScrollView>
+      {sortable && (
+        <View style={styles.order}>
+          <View accessible accessibilityLiveRegion="polite" style={styles.current}>
+            <Text variant="label" tone="ink" style={styles.name} numberOfLines={2}>
+              {active.name}
+            </Text>
+            <Text variant="footnote">{t("channel.fileOrder.position", { position: index + 1, total })}</Text>
+          </View>
+          {([-1, 1] as const).map((by) => (
+            <View key={by} style={[styles.arrow, !files[index + by] && styles.off]}>
+              <IconButton
+                small
+                plate
+                icon={by === -1 ? "left" : "right"}
+                label={by === -1 ? t("channel.fileOrder.left") : t("channel.fileOrder.right")}
+                onPress={() => move(by)}
+                disabled={!files[index + by]}
+              />
+            </View>
+          ))}
+        </View>
+      )}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   // Out to the box's edges (the field's column starts after the "+"): the strip scrolls under them.
   bleed: { marginHorizontal: -10 },
-  row: { flexDirection: "row", gap: 8, paddingLeft: 66, paddingRight: 10, paddingTop: 8, paddingBottom: 8 },
+  row: { flexDirection: "row", gap: GAP, paddingLeft: 66, paddingRight: 10, paddingVertical: 8 },
+  selection: { ...StyleSheet.absoluteFill, borderWidth: 2, borderRadius: RADIUS },
+  number: { position: "absolute", top: 4, left: 4, minWidth: 20, alignItems: "center", borderRadius: 6, padding: 2 },
+  order: { flexDirection: "row", alignItems: "center", paddingLeft: 56, paddingRight: 2, paddingBottom: 2 },
+  current: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, marginRight: 6 },
+  arrow: { padding: 6 },
+  off: { opacity: 0.4 },
+  name: { flexShrink: 1 },
   tile: { width: TILE_W, height: TILE_H },
   thumb: { width: TILE_W, height: TILE_H, borderRadius: RADIUS, overflow: "hidden" },
   sending: { opacity: 0.5 },

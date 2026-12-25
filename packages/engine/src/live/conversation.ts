@@ -3,7 +3,6 @@ import { type ArtifactDeps, fileRefOf, isLiveArtifactKind, type LiveArtifactKind
 import { caches, markOrgResource } from "../cache";
 import { NotFoundError, ValidationError } from "../errors";
 import { quietNoticeSql } from "../notices";
-import { fileConversationReaderSql } from "../task-access";
 import { neutralizeUntrusted, untrustedBlock } from "../untrusted";
 
 const { artifacts, channels, channelMembers, messages, users, agents } = schema;
@@ -339,17 +338,6 @@ export async function admitFileAgents(
   // Its search reaches the conversation it's in now (`agentSearchChannels`).
   for (const r of rows) caches.scopes.deletePrefix(`${orgId}:${r.agent_id}:visible`);
   return rows.map((r) => r.agent_id);
-}
-
-/** Of `userIds`, who reads the conversation `channelId` of a live file now (`fileConversationReaderSql`). */
-export async function fileReadersAmong(db: Executor, channelId: string, userIds: readonly string[]) {
-  const ids = [...new Set(userIds.filter(Boolean))];
-  if (ids.length === 0) return [];
-  const rows = rowsOf<{ id: string }>(
-    await db.execute(sql`select u.id from ${users} u where u.id = any(${`{${ids.join(",")}}`}::text[])
-      and ${fileConversationReaderSql(sql`${channelId}::uuid`, sql`u.id`)}`),
-  );
-  return rows.map((r) => r.id);
 }
 
 // ── What the file's page shows of it ─────────────────────────────────────────────────────────────────────────────────

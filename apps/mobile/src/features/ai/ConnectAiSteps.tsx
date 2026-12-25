@@ -32,6 +32,7 @@ import {
   brainTool,
   CLI_GIT_MISSING,
   cliInstallFailure,
+  cliNotTheApp,
   cliOneClick,
   GIT_FOR_WINDOWS_URL,
   installableCli,
@@ -283,7 +284,7 @@ export interface ConnectAiFlowProps {
   /** Self-host with no computer for the agent: where one is connected. */
   onComputer: () => void;
   /** The agent thinks with what was connected here now: a plan, or a row of what the person already had. */
-  onPlanDone: (agentId: string) => void;
+  onPlanDone: (agentId: string, account: MachineAccount | null) => void;
   /** A sheet: its own head (close on the first page, back on the others). Inline (the first run): a back row. */
   sheetTitle?: string;
   /**
@@ -360,6 +361,7 @@ export function ConnectAiFlow(props: ConnectAiFlowProps) {
     label: string,
     run: () => Promise<unknown>,
     scope?: BrainScope,
+    account: MachineAccount | null = null,
   ) => {
     setBusy(true);
     try {
@@ -372,7 +374,7 @@ export function ConnectAiFlow(props: ConnectAiFlowProps) {
       ])
         void qc.invalidateQueries({ queryKey: key });
       toast({ title: thinksWithLine(t, scope, to.name, label), icon: "check" });
-      props.onPlanDone(to.id);
+      props.onPlanDone(to.id, account);
     } catch (error) {
       const refusal = keyRefusal(t, error);
       if (refusal) alertKeyRefused(t, refusal);
@@ -426,6 +428,7 @@ export function ConnectAiFlow(props: ConnectAiFlowProps) {
             ...(moveAccount ? { moveAccount } : {}),
           }),
         gates.view?.scope,
+        a,
       );
     if (row.act === "use") return take(false);
     if (row.act === "move") {
@@ -805,19 +808,13 @@ function CliMissingCard({
       ) : null}
     </View>
   );
-  // The Claude chat app is likely on a Mac or a PC, and isn't Claude Code: said once, behind the ⓘ.
-  const plain =
-    !running &&
-    !gitMissing &&
-    install?.state !== "failed" &&
-    broken === null &&
-    !checked &&
-    oneClick?.kind !== "outdated";
-  const why = plain && cli === "claude" && (machine.os === "windows" || machine.os === "darwin");
+  // The app of the same name is likely on a Mac or a PC, and isn't what agents run: said once, behind the ⓘ.
+  const plain = !running && !gitMissing && install?.state !== "failed" && broken === null;
+  const why = plain ? cliNotTheApp(cli, machine.os) : null;
   return (
     <InfoCard icon={running ? "clock" : "laptop"} action={actions} live>
       {why ? (
-        <InfoHint name={t("common.about", { label: program })} text={t("connectAi.cli.claudeApp")} variant="subhead">
+        <InfoHint name={t("common.about", { label: program })} text={t(why)} variant="subhead">
           {text}
         </InfoHint>
       ) : (
@@ -973,7 +970,7 @@ function PlanPage(
               // The flow stays on that agent; another plan moves on to the next one with no AI.
               onAgent(agent.id);
               setDone({ agentId: agent.id, agent: agent.name, label: account?.label ?? planLabel(t, choice) });
-              props.onPlanDone(agent.id);
+              props.onPlanDone(agent.id, account);
             }}
           />
         </>

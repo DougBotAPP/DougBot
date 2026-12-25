@@ -9,6 +9,7 @@ import {
   modelSetsEffort,
 } from "@dougbot/client/lib/brain-advanced";
 import {
+  matchesModelQuery,
   mayChangeAi,
   mayPickModel,
   modelPickerModels,
@@ -167,21 +168,28 @@ function moveAlong(e: KeyboardEvent<HTMLElement>, selector: string, keys: readon
   return next;
 }
 
-function LabPickerBody({
+export function LabPickerBody({
   agent,
   view,
+  target,
+  onConnect,
   onClose,
   onChangeWorkspace,
 }: {
   agent: Agent;
   view: AgentBrain;
+  /** Somewhere else this agent thinks with an AI of its own (who programs a mission): the card reads and saves that. */
+  target?: BrainTarget;
+  /** "+" there: an AI is connected without the agent changing its own. */
+  onConnect?: () => void;
   onClose: () => void;
   onChangeWorkspace?: (() => void) | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const connect = useConnectAi();
-  const mine = useMineTarget(agent, view, onClose);
-  const picker = usePicker(agent, view, mine?.target);
+  const own = useMineTarget(agent, view, onClose);
+  const mine = target ? null : own;
+  const picker = usePicker(agent, view, target ?? mine?.target);
   const { choices, apiModel, effort, pick, setEffort } = picker;
   const busy = picker.busy || Boolean(mine?.busy);
   // The right hand's own AI is one of the person's plans: an API key is the workspace's AI, gone back to from the foot.
@@ -200,9 +208,9 @@ function LabPickerBody({
         ...g,
         rows: modelPickerModels(t, i18n.language, view, tile, g.account, choices, apiModel),
       }));
-  const needle = q.trim().toLowerCase();
+  const needle = q.trim();
   const shown = groups
-    .map((g) => ({ ...g, rows: needle ? g.rows.filter((r) => r.label.toLowerCase().includes(needle)) : g.rows }))
+    .map((g) => ({ ...g, rows: needle ? g.rows.filter((r) => matchesModelQuery(r, needle)) : g.rows }))
     .filter((g) => g.rows.length);
   // The row just picked is checked at once, before the saved brain comes back, so the effort opens under it now.
   const [picked, setPicked] = useState<{ tile: string; key: string } | null>(null);
@@ -283,7 +291,8 @@ function LabPickerBody({
               title={t("brain.picker.connect")}
               onClick={() => {
                 onClose();
-                connect.open(mine ? { agentId: agent.id } : { agentId: agent.id, chat: true });
+                if (onConnect) onConnect();
+                else connect.open(mine ? { agentId: agent.id } : { agentId: agent.id, chat: true });
               }}
             >
               <Icon name="plus" size={18} />
@@ -303,7 +312,7 @@ function LabPickerBody({
             )}
           </div>
         )}
-        {!mine && <small className="mpl__applies">{t("brain.picker.applies")}</small>}
+        {!mine && !target && <small className="mpl__applies">{t("brain.picker.applies")}</small>}
       </div>
       <div className="mpl__panel" role="tabpanel" aria-label={tile?.name ?? t("rightHand.settings.mine")}>
         {mine && !tile && (

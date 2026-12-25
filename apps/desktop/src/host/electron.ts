@@ -19,6 +19,7 @@ import {
   type AppInfo,
   type BadgeCounts,
   type CompatMode,
+  type DougCommand,
   type Host,
   type IslandMessage,
   type IslandRosterAgent,
@@ -114,12 +115,15 @@ export function createElectronHost(): Host {
     compatMode: () => invoke<CompatMode>("compat_get"),
     setCompatMode: (on) => invoke<void>("compat_set", { on }),
     reopen: () => invoke<void>("app_reopen"),
+    dougCommand: () => invoke<DougCommand | null>("doug_command_get"),
+    setDougCommand: (on) => invoke<DougCommand>("doug_command_set", { on }),
     autostart: () => invoke<boolean>("autostart_get"),
     setAutostart: (on) => invoke<void>("autostart_set", { on }),
     backgroundService: () => invoke<boolean>("background_service_get"),
     setBackgroundService: (on) => invoke<void>("background_service_set", { on }),
     notify: (title, body) => invoke<void>("notify", { title, body }),
     installUpdate: () => invoke<boolean>("update_install"),
+    quietSeconds: () => invoke<number>("update_quiet"),
     cancelUpdate: () => invoke<void>("update_cancel"),
     appUpdateFound: (version, notes) => invoke<boolean>("app_update_found", { version, notes }),
     onUpdateProgress: (cb) => subscribe<[number, number | null]>("update://progress", ([got, total]) => cb(got, total)),
@@ -205,10 +209,11 @@ export function createElectronHost(): Host {
     pointerOpenChat: (server, orgId, agentId, channelId, path) =>
       invoke<void>("pointer_open_chat", { server, orgId, agentId, channelId, path: path ?? null }),
     pointerOpen: (mode) => invoke<void>("pointer_open", { mode }),
-    setPointerShortcuts: (on, accelerator) =>
-      invoke<PointerShortcutSettings>("pointer_shortcuts_set", { on, accelerator }),
+    setPointerShortcuts: (update) => invoke<PointerShortcutSettings>("pointer_shortcuts_set", { ...update }),
     pointerShortcuts: () => invoke<PointerShortcutSettings>("pointer_shortcuts_get"),
-    previewPointerShortcut: (accelerator) => invoke<boolean>("pointer_shortcut_preview", { accelerator }),
+    previewPointerShortcut: (accelerator, kind = "point") =>
+      invoke<boolean>("pointer_shortcut_preview", { accelerator, kind }),
+    takePointerSetup: () => invoke<boolean>("pointer_setup_take"),
     onPointerShortcut: (cb) => subscribe<string>("pointer://shortcut", cb),
     onPointerOpen: (cb) => {
       stopBuffering?.();

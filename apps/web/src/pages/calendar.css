@@ -460,6 +460,8 @@ html:not([data-pointer]) .cal-chip:focus-visible {
   container-type: inline-size;
 }
 .cal-chip--run {
+  /* Measure the room inside the row: its two 6px sides can't hold any of the name beside the face. */
+  container-type: inline-size;
   min-height: 20px;
   padding: 2px 6px;
   font-size: 12px;
@@ -679,7 +681,7 @@ html:not([data-pointer]) .cal-band:focus-visible {
   margin-inline: calc(-1 * var(--popover-in));
   margin-bottom: calc(-1 * var(--popover-in));
 }
-.cal-pop .cal-details__actions:has(> .ac-btn) > .ac-link {
+.cal-pop .cal-details__actions > .ac-link:is(.ac-btn ~ *, :has(~ .ac-btn)) {
   margin-left: var(--popover-in);
 }
 .cal-details {
@@ -1088,4 +1090,15 @@ html:not([data-pointer]) .cal-mini__day:focus-visible {
     overflow: visible;
     padding-inline: 0;
   }
+}
+
+.cal-form__advice.ac-actline {
+  align-items: center;
+  color: var(--ink2);
+}
+.cal-form__advice .ac-btn {
+  height: auto;
+  min-height: var(--control-h-sm);
+  white-space: normal;
+  text-wrap: balance;
 }

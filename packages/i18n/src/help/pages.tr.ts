@@ -149,7 +149,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "app",
         heading: "DougBot uygulamasından",
         blocks: [
-          "Uygulamayı bilgisayara kurun, açın ve çalışma alanınızda oturum açın. Uygulama **<workspace> ajanları bu Mac cihazını kullanabilsin mi?** diye sorar (Windows'ta bu PC, Linux'ta bu bilgisayar). Kimlerin kullanabileceğini seçin ve **İzin ver** düğmesine basın. Hepsi bu.",
+          "Uygulamayı bilgisayara kurun, açın ve çalışma alanınızda oturum açın. Uygulama **Acme ajanları bu Mac cihazını kullanabilsin mi?** diye sorar (Windows'ta bu PC, Linux'ta bu bilgisayar). Kimlerin kullanabileceğini seçin ve **İzin ver** düğmesine basın. Hepsi bu.",
           "Zaten oturum açtınız mı? **Tercihler\u00a0›\u00a0Genel** bölümünü açın ve ilk karttaki çalışma alanı satırında **İzin ver** düğmesine basın. Orada yok mu? O kartın en altındaki **Çalışma alanı ekle…** düğmesine basın ve oturum açın.",
         ],
       },
@@ -392,6 +392,40 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Bir Obsidian kasası getirin",
         blocks: [
           "Kasanın klasörünü ya da onun .zip dosyasını kurulumun Bağlam adımına veya wiki'nin kendi içe aktarma bölümüne bırakın. [[Bağlantılar]], [[not|takma ad]] ve [[not#bölüm]] çalışmaya devam eder. Etiketler frontmatter'dan ve metinden gelir. Ekler Drive'a gider, gömülü görseller ve dosyalar sayfada kartlara dönüşür. Uyarı kutuları uyarı kutusu olarak kalır. Dataview sorguları metin olarak gelir: tabloyu bir ajandan oluşturmasını isteyin. Canvas dosyaları ve Obsidian ayarları (.obsidian) dışarıda kalır.",
+        ],
+      },
+    ],
+  },
+  conversations: {
+    title: "Bir ajanla konuşmalar",
+    summary: "Yeni bir konuşma başlatmak, öncekine dönmek ve bir ajanın konuşmalar arasında neyi hatırladığı.",
+    sections: [
+      {
+        id: "go-back",
+        heading: "Önceki bir konuşmaya dönmek",
+        blocks: [
+          "Yeni bir konuşma başladığında geçmiş kaybolmaz. Ajanla olan konuşmayı açın ve öncekini bulun:",
+          {
+            list: [
+              "**Web sitesinde ve bilgisayar uygulamasında**: konuşmalar üstte, ajanın adının yanındaki sekmelerdir. **+** düğmesinden sonraki aşağı ok, sekmelerde olmayanları **Diğer oturumlar** altında listeler. Kaldığınız yerden devam etmek için birine tıklayın.",
+              "**Telefonda**: konuşmanın üstündeki **···** simgesine, ardından **Önceki oturumlar** seçeneğine dokunun.",
+            ],
+          },
+          "Ajan size konuşmanın bağlantısını da gönderebilir. Bağlantı, kullandığınız uygulamada hemen açılır.",
+        ],
+      },
+      {
+        id: "new",
+        heading: "Yeni bir konuşma başlatmak",
+        blocks: [
+          "Sekmelerin yanındaki **+**, aynı ajanla boş bir konuşma açar. Önceki kayıtlı kalır ve çalışmaya devam edebilir. Ajan yenisine diğerinde söylenenler olmadan başlar ama öğrendiklerini korur, bkz. [Bellek](/help/memory).",
+        ],
+      },
+      {
+        id: "everywhere",
+        heading: "Bilgisayarda ve telefonda",
+        blocks: [
+          "Konuşmalar web sitesinde, bilgisayar uygulamasında ve telefonda aynıdır. Yalnızca tarayıcı uzantısının her ajanla kendine ait bir konuşması vardır.",
         ],
       },
     ],
@@ -661,10 +695,35 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
               "`cancel_task`: süren bir işi durdurur, Durdur düğmesi gibi. Yalnızca **Okuma ve ajanlara görev gönderme** erişimiyle.",
               "`list_files`: Drive’da gördüğün dosyalar, kelimeye, klasöre ya da ajana göre.",
               "`read_file`: bir Drive dosyasının metni: bir belge, bir tablo, bir rapor.",
+              "`dev_agents`: programlama yapabilen ajanlar, hangi bilgisayarda ve hangi yapay zekâlarla.",
+              "`dev_projects`: bir ajanın ulaştığı projeler: bilgisayarında izin verilen klasörler.",
+              "`dev_new`: bir ajandan GitHub deposunda ya da izin verilen bir klasörde kod değişikliği ister, o da bir planla yanıt verir. Yalnızca **Okuma ve ajanlara görev gönderme** erişimiyle.",
+              "`dev_list`: kod isteklerin.",
+              "`dev_status`: bir kod isteğinin durumu: plan, değişen dosyalar, branch ve pull request.",
+              "`dev_diff`: bir kod isteğinin değiştirdiği satırlar.",
+              "`dev_start`: planı hazır bir kod isteğini senin onayından sonra başlatır. Yalnızca **Okuma ve ajanlara görev gönderme** erişimiyle.",
+              "`dev_pull_request`: isteğin pull request’ini GitHub’da açar. Asla merge etmez. Yalnızca **Okuma ve ajanlara görev gönderme** erişimiyle.",
+              "`dev_apply`: isteğin işini bilgisayarındaki proje klasörüne alır. Çakışma olursa klasör olduğu gibi kalır. Yalnızca **Okuma ve ajanlara görev gönderme** erişimiyle.",
             ],
           },
           "Ajan çalışırken yanıt, şu anda ne yaptığını söyler: kullandığı araç, şimdiye kadarki adım sayısı ve birini bekleyen onay ile soru sayısı. Uygulama ayrıca iki kaynağı, `dougbot://agents` ve `dougbot://channels`, okur ve iki hazır istek sunar: `ask_bot` (bir ajana talimat gönderir) ve `daily_briefing` (ajanların gününün özeti).",
           "Uygulama sizin adınıza hareket eder ve yalnızca sizin gördüklerinizi görür. Ajanların işlemlerini asla onaylamaz: bir ajan onay istemek için durduğunda yanıt bunu bir bağlantıyla söyler ve kararı DougBot'te bir kişi verir. Ayarları, üyeleri ya da izinleri de değiştirmez.",
+        ],
+      },
+      {
+        id: "terminal",
+        heading: "Terminalden",
+        blocks: [
+          "`doug` komutu, herhangi bir projenin klasöründen ajanlarından kod ister. İzinleri bağlı bir uygulamayla aynıdır. Bir kez kur:",
+          {
+            list: [
+              "**Mac ve Linux:** `curl -fsSL https://dougbot.app/install/doug.sh | sh`",
+              "**Windows (PowerShell):** `irm https://dougbot.app/install/doug.ps1 | iex`",
+              "**DougBot uygulamasıyla:** **Tercihler\u00a0›\u00a0Genel**, terminal komutu satırında.",
+            ],
+          },
+          "Kendi DougBot’unda `https://dougbot.app` yerine onun adresini yaz.",
+          'Sonra projenin klasörüne gir ve `doug dev "girişi düzelt"` komutunu çalıştır. `doug help` diğer komutları gösterir, `doug skill` Claude Code ve Codex’e onu kullanmayı öğretir.',
         ],
       },
       {

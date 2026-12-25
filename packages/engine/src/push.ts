@@ -373,7 +373,7 @@ async function actorName(db: Database, orgId: string, actor: NotificationActor |
 }
 
 /** Chat notifications, whose text is what the message said. */
-const SAID_KINDS = new Set(["dm", "mention", "agent_reply", "thread_reply"]);
+const SAID_KINDS = new Set(["dm", "mention", "agent_reply", "thread_reply", "whatsapp_message"]);
 
 /**
  * A chat message that was only a GIF or a sticker (ADR 0091): which, so the push says so instead of an empty line.
@@ -429,7 +429,7 @@ export const PUSH_PLACE_KEYS = [
   // A device and a request about it (bring your own devices): the apps open its page or the request.
   "phoneId",
   "requestId",
-  // A WhatsApp conversation (`whatsapp_needs_person`): the apps open it.
+  // A WhatsApp conversation (`whatsapp_needs_person`, `whatsapp_message`): the apps open it.
   "accountId",
   "chatId",
 ] as const;
@@ -520,6 +520,7 @@ export async function deliverPush(
   const browsers = deps.webPush ? targets.browsers : [];
   if (phones.length === 0 && browsers.length === 0) return none;
 
+  const latest = row.latest as NotificationLatest;
   if (
     !options.held &&
     !row.waiting &&
@@ -530,7 +531,8 @@ export async function deliverPush(
       orgId: row.orgId,
       kind: "push.send",
       payload: { notificationId: row.id, held: true },
-      dedupeKey: `push.send:${row.id}:held`,
+      // A WhatsApp conversation rings more than once while unread: each ring is held by itself.
+      dedupeKey: `push.send:${row.id}:held${latest.rangAt ? `:${latest.rangAt}` : ""}`,
       runAt: new Date(now.getTime() + PUSH_ACTIVE_DELAY_MS),
       maxAttempts: 4,
     });
@@ -538,7 +540,6 @@ export async function deliverPush(
   }
 
   const source = row.source as NotificationSource;
-  const latest = row.latest as NotificationLatest;
   const actor = row.actors[0];
   const name = await actorName(db, row.orgId, actor);
   let highRisk = false;
@@ -591,6 +592,7 @@ export async function deliverPush(
     text: pushQuote(latest),
     media: await sentMediaOf(db, row.orgId, row.kind, source, latest),
     suggestedBy: latest.suggestedBy ?? null,
+    sender: latest.sender ?? null,
     highRisk,
     routine: latest.origin?.kind === "routine" ? latest.origin.routineName : null,
     screen: source.screen ?? null,

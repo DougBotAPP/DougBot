@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, type FakeState, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, type FakeState, ORG_ID, seedDm, seedState } from "./fake-api";
 import { renderApp, settle } from "./render";
 
 /** A new agent's setup checklist (ADR 0155 §2): the top of its DM, in its voice, for whoever sets it up. */
@@ -45,6 +45,55 @@ describe("the setup checklist in a new agent's DM", () => {
     expect(c?.textContent).toContain("2 de 3");
     // On top, its sky, awake (it can think).
     expect(c?.querySelector(".nac-band[data-lit]")).toBeTruthy();
+  });
+
+  test("a long conversation brings the setup card back with its first rows, only once", async () => {
+    const state = withSetup(seedState());
+    const channelId = seedDm(state, { type: "agent", id: ADA_ID });
+    const first = state.messages.find((m) => m.channelId === channelId);
+    if (!first) throw new Error("Missing DM");
+    for (let i = 1; i < 30; i++) {
+      state.messages.push({
+        ...first,
+        id: `msg-${i}`,
+        createdAt: new Date(Date.parse(first.createdAt) + i * 1000).toISOString(),
+      });
+    }
+    const original = globalThis.IntersectionObserver;
+    let reveal: (() => void) | undefined;
+    globalThis.IntersectionObserver = class extends original {
+      constructor(
+        private readonly callback: IntersectionObserverCallback,
+        options?: IntersectionObserverInit,
+      ) {
+        super(callback, options);
+      }
+      override observe(target: Element) {
+        if (target.classList.contains("channel__window-sentinel")) {
+          reveal = () => this.callback([{ target, isIntersecting: true } as IntersectionObserverEntry], this);
+        }
+      }
+    };
+    try {
+      await openDm(state);
+      const box = document.querySelector<HTMLElement>(".channel__messages");
+      if (!box) throw new Error("Missing timeline");
+      expect(box.querySelector('[data-message-id="msg-29"]')).toBeTruthy();
+      expect(card()).toBeNull();
+      expect(reveal).toBeDefined();
+      Object.defineProperty(box, "clientHeight", { configurable: true, value: 500 });
+      Object.defineProperty(box, "scrollHeight", { configurable: true, value: 2400 });
+      await act(async () => {
+        reveal?.();
+        await new Promise<void>((done) => requestAnimationFrame(() => done()));
+      });
+      await settle(5);
+      expect(box.querySelector(`[data-message-id="${first.id}"]`)).toBeTruthy();
+      expect(box.querySelectorAll(".setup-cl")).toHaveLength(1);
+      expect(box.querySelector('[data-message-id="msg-29"]')).toBeTruthy();
+    } finally {
+      globalThis.IntersectionObserver = original;
+    }
   });
 
   test("made from its card it says what it said there, in its own voice (ADR 0164)", async () => {

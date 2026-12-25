@@ -480,6 +480,7 @@ export function BrowserProfilesCard({ machine: m }: { machine: Machine }) {
                       <span className="small row">
                         {user.agentId ? (
                           <Trans
+                            t={t}
                             i18nKey="browser.profiles.inUse"
                             components={{ who: <AgentWho agentId={user.agentId} name={userName} /> }}
                           />

@@ -1,6 +1,8 @@
 import type { PortalMadeAs } from "@dougbot/client";
 import { useAuthConfig, useMakePortalClient } from "@dougbot/client";
+import { portalEmbeddedHere } from "@dougbot/client/lib/sidebar-items";
 import { useTranslation } from "react-i18next";
+import { useOrg } from "@/providers/org";
 import { GroupedList, GroupedRow } from "@/ui";
 import { useOrgId } from "../shared/hooks";
 import { PromptForm, SheetTitle } from "../shared/PromptForm";
@@ -37,7 +39,7 @@ function NewBoardName({ as }: { as: PortalMadeAs }) {
   const sheet = useSheet();
   const failed = usePortalFailed();
   const make = useMakePortalClient(orgId);
-  const embedded = useAuthConfig().data?.approvalPortalEmbedded === true;
+  const embedded = portalEmbeddedHere(useOrg().org, useAuthConfig().data?.approvalPortalEmbedded);
   return (
     <PromptForm
       title={t(`portal.newBoard.${as}`)}

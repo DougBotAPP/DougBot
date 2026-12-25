@@ -8,6 +8,7 @@ import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { CreditsLink } from "@/components/wallet/wallet-links";
 import { useToast } from "@/lib/toast";
+import "@/live-voice/live-voice-settings.css";
 
 /**
  * Configurações › Uso: the house AI (docs/adr/doug-0047-house-ai.md), the last stand-in of the Doug and the WhatsApp
@@ -24,7 +25,7 @@ export function HouseAiCard() {
   const view = house.data;
   if (!view?.available) return null;
   return (
-    <Card aria-labelledby={`${id}-title`}>
+    <Card aria-labelledby={`${id}-title`} data-setting="house-ai">
       <CardHeader id={`${id}-title`} icon="sparkle" title={t("houseAi.title")} subtitle={t("houseAi.lead")} />
       <List>
         <PrefRow

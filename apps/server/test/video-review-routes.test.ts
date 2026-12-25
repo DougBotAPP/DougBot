@@ -45,6 +45,15 @@ test("a master whose light copy is still being made plays at once: the player's 
     .where(eq(schema.videoReviewVersions.reviewId, review.id));
   const video = `/api/app/organizations/${orgId}/video-reviews/${review.id}/versions/1/video`;
 
+  const feed = `/api/app/organizations/${orgId}/video-reviews`;
+  const dismiss = (version: number, dismissed: boolean) =>
+    b(`${feed}/${review.id}/dismissal`, { json: { version, dismissed } });
+  expect((await dismiss(2, true)).status).toBe(409);
+  expect((await dismiss(1, true)).status).toBe(204);
+  expect(await (await b(feed)).json()).toMatchObject({ reviews: [{ id: review.id, dismissed: true }] });
+  expect((await dismiss(1, false)).status).toBe(204);
+  expect(await (await b(feed)).json()).toMatchObject({ reviews: [{ id: review.id, dismissed: false }] });
+
   // The first read a <video> makes, then a jump: only those bytes, never a 409 while the copy is made.
   const first = await b(video, { headers: { range: "bytes=0-" } });
   expect(first.status).toBe(206);

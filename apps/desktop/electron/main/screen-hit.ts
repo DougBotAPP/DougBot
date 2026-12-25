@@ -4,35 +4,19 @@
  * - macOS: reads the Accessibility tree at `(x, y)` directly via `mac-native.ts` (`AXUIElementCopyElementAtPosition`).
  * - Windows: keeps a single persistent PowerShell UIAutomation worker process (stdin `x y ownPid` → stdout JSON line)
  *   so hit-testing runs in ~10-20ms without PowerShell cold-start overhead, with DIP ↔ physical pixel scaling.
- * - Linux: queries AT-SPI2 via a short-lived Python3 helper (falls back to null when unavailable).
+ * - Linux: queries AT-SPI2 through one Python process while the pointer is open (falls back to null when unavailable).
  * - Region capture: grabs the display thumbnail via Electron's `desktopCapturer` and crops to the exact box.
  */
-import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { promisify } from "node:util";
+import { screenTextFields } from "@dougbot/ui/screen-ref";
+import type { Display } from "electron";
+import type { HoldControl } from "../shared/pointer-shortcut";
+import type { ScreenHitRect, ScreenHitTarget } from "../shared/pointer-types";
 import { api } from "./api";
 import { isLinux, isMac, isWindows } from "./paths";
 
-const execFileAsync = promisify(execFile);
-
-export interface ScreenHitRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface ScreenHitTarget {
-  app: string;
-  bundleId?: string;
-  windowTitle?: string;
-  role?: string;
-  label?: string;
-  text?: string;
-  selection?: string;
-  surroundingText?: string;
-  rect: ScreenHitRect;
-}
+export type { ScreenHitRect, ScreenHitTarget } from "../shared/pointer-types";
 
 /** Pure crop math: maps a screen-space DIP rect onto a display's captured pixel image, clamped to image bounds. */
 export function cropBoxFor(
@@ -40,20 +24,31 @@ export function cropBoxFor(
   displayBounds: ScreenHitRect,
   imageSize: { width: number; height: number },
 ): ScreenHitRect | null {
-  if (displayBounds.width <= 0 || displayBounds.height <= 0 || imageSize.width <= 0 || imageSize.height <= 0) {
+  const { width, height } = imageSize;
+  const { x, y, width: w, height: h } = displayBounds;
+  if (
+    ![rect.x, rect.y, rect.width, rect.height, x, y, w, h].every(Number.isFinite) ||
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    w <= 0 ||
+    h <= 0 ||
+    width <= 0 ||
+    height <= 0
+  )
     return null;
-  }
-  const scaleX = imageSize.width / displayBounds.width;
-  const scaleY = imageSize.height / displayBounds.height;
-  const relX = (rect.x - displayBounds.x) * scaleX;
-  const relY = (rect.y - displayBounds.y) * scaleY;
-  const relW = rect.width * scaleX;
-  const relH = rect.height * scaleY;
-  const x = Math.max(0, Math.min(imageSize.width - 1, Math.round(relX)));
-  const y = Math.max(0, Math.min(imageSize.height - 1, Math.round(relY)));
-  const width = Math.max(1, Math.min(imageSize.width - x, Math.round(relW)));
-  const height = Math.max(1, Math.min(imageSize.height - y, Math.round(relH)));
-  return { x, y, width, height };
+  // Clip the two edges independently. Moving the origin and keeping the width can expose adjacent content.
+  const left = Math.max(0, Math.ceil(((rect.x - x) * width) / w));
+  const top = Math.max(0, Math.ceil(((rect.y - y) * height) / h));
+  const right = Math.min(width, Math.floor(((rect.x - x + rect.width) * width) / w));
+  const bottom = Math.min(height, Math.floor(((rect.y - y + rect.height) * height) / h));
+  return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+}
+
+/** Some platforms omit display_id. Only a single screen and a single unnamed source are unambiguous. */
+export function sourceForDisplay<T extends { display_id: string }>(sources: T[], id: number, displays: number) {
+  if (displays === 1 && sources.length === 1 && sources[0]?.display_id === "") return sources[0];
+  const matches = sources.filter((s) => s.display_id === String(id));
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 /** Converts a Windows physical-pixel rect back to Electron DIP coordinates using `scaleFactor`. */
@@ -68,133 +63,107 @@ export function physicalRectToDip(rect: ScreenHitRect, scaleFactor: number): Scr
 }
 
 /** Normalizes a hit-test result into the server's `ScreenRefInput` payload shape. */
-export function screenRefFromHit(hit: ScreenHitTarget): {
-  app: string;
-  bundleId?: string;
-  windowTitle?: string;
-  role?: string;
-  label?: string;
-  text?: string;
-  selection?: string;
-  surroundingText?: string;
-  rect: ScreenHitRect;
-} {
-  return {
-    app: hit.app.trim().slice(0, 120) || "Screen",
-    ...(hit.bundleId ? { bundleId: hit.bundleId.slice(0, 200) } : {}),
-    ...(hit.windowTitle ? { windowTitle: hit.windowTitle.slice(0, 300) } : {}),
-    ...(hit.role ? { role: hit.role.slice(0, 80) } : {}),
-    ...(hit.label ? { label: hit.label.slice(0, 300) } : {}),
-    ...(hit.text ? { text: hit.text.slice(0, 8000) } : {}),
-    ...(hit.selection ? { selection: hit.selection.slice(0, 4000) } : {}),
-    ...(hit.surroundingText ? { surroundingText: hit.surroundingText.slice(0, 8000) } : {}),
-    rect: hit.rect,
-  };
+export function screenRefFromHit(hit: ScreenHitTarget): ScreenHitTarget {
+  const item = screenTextFields(hit);
+  return { ...item, app: item.app || "Screen", rect: hit.rect };
 }
 
 export const LINUX_HIT_SCRIPT = `
 import json, sys
-x, y, own_pid = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
 try:
     import gi
     gi.require_version("Atspi", "2.0")
-    from gi.repository import Atspi
+    from gi.repository import Atspi, GLib
 except Exception:
     sys.exit(0)
 
-desktop = Atspi.get_desktop(0)
-best = None
-best_area = 10**12
+context = GLib.MainContext.default()
 
-def walk(node, app_name, win_title, depth):
-    global best, best_area
-    if depth > 14 or node is None:
-        return
-    try:
-        comp = node.get_component_iface()
-        if comp:
-            ext = comp.get_extents(Atspi.CoordType.SCREEN)
-            if ext.width > 0 and ext.height > 0:
-                if x < ext.x or x > ext.x + ext.width or y < ext.y or y > ext.y + ext.height:
-                    return
-                area = ext.width * ext.height
-                if area < best_area:
-                    text = ""
-                    try:
-                        ti = node.get_text_iface()
-                        if ti:
-                            n = min(ti.get_character_count(), 4000)
-                            if n > 0:
-                                text = ti.get_text(0, n) or ""
-                    except Exception:
-                        pass
-                    name = (node.get_name() or "").strip()
-                    role = (node.get_role_name() or "").strip()
-                    if text.strip() or name:
-                        best_area = area
-                        best = {
-                            "app": app_name,
-                            "windowTitle": win_title or None,
-                            "role": role or None,
-                            "label": name or None,
-                            "text": (text.strip() or name) or None,
-                            "rect": {"x": ext.x, "y": ext.y, "width": ext.width, "height": ext.height},
-                        }
-        count = node.get_child_count()
-        limit = 80
-        if comp and count > limit:
-            try:
-                target = comp.get_accessible_at_point(x, y, Atspi.CoordType.SCREEN)
-            except Exception:
-                target = None
-            if target and target != node:
-                previous = best_area
-                walk(target, app_name, win_title, depth + 1)
-                if best_area < previous:
-                    return
-        for index in range(min(count, limit)):
-            walk(node.get_child_at_index(index), app_name, win_title, depth + 1)
-    except Exception:
-        return
+def hit(x, y, own_pid):
+    # Process changes queued since the last point before traversing the current tree.
+    while context.pending():
+        context.iteration(False)
+    desktop = Atspi.get_desktop(0)
+    best = None
+    best_area = 10**12
 
-for i in range(desktop.get_child_count()):
-    app = desktop.get_child_at_index(i)
-    if not app:
-        continue
-    try:
-        if app.get_process_id() == own_pid:
+    def walk(node, app_name, win_title, depth):
+        nonlocal best, best_area
+        if depth > 14 or node is None:
+            return
+        try:
+            comp = node.get_component_iface()
+            if comp:
+                ext = comp.get_extents(Atspi.CoordType.SCREEN)
+                if ext.width > 0 and ext.height > 0:
+                    if x < ext.x or x >= ext.x + ext.width or y < ext.y or y >= ext.y + ext.height:
+                        return
+                    area = ext.width * ext.height
+                    if area < best_area:
+                        text = ""
+                        try:
+                            ti = node.get_text_iface()
+                            if ti:
+                                n = min(ti.get_character_count(), 4000)
+                                if n > 0:
+                                    text = ti.get_text(0, n) or ""
+                        except Exception:
+                            pass
+                        name = (node.get_name() or "").strip()
+                        role = (node.get_role_name() or "").strip()
+                        if text.strip() or name:
+                            best_area = area
+                            best = {
+                                "app": app_name,
+                                "windowTitle": win_title or None,
+                                "role": role or None,
+                                "label": name or None,
+                                "text": (text.strip() or name) or None,
+                                "rect": {"x": ext.x, "y": ext.y, "width": ext.width, "height": ext.height},
+                            }
+            count = node.get_child_count()
+            limit = 80
+            if comp and count > 1:
+                try:
+                    target = comp.get_accessible_at_point(x, y, Atspi.CoordType.SCREEN)
+                except Exception:
+                    target = None
+                if target and target != node:
+                    previous = best_area
+                    walk(target, app_name, win_title, depth + 1)
+                    if best_area < previous:
+                        return
+            for index in range(min(count, limit)):
+                walk(node.get_child_at_index(index), app_name, win_title, depth + 1)
+        except Exception:
+            return
+
+    for i in range(desktop.get_child_count()):
+        app = desktop.get_child_at_index(i)
+        if not app:
             continue
-        app_name = (app.get_name() or "").strip()
-        if not app_name or "dougbot" in app_name.lower():
-            continue
-        for j in range(min(app.get_child_count(), 20)):
-            win = app.get_child_at_index(j)
-            if not win:
+        try:
+            if app.get_process_id() == own_pid:
                 continue
-            walk(win, app_name, (win.get_name() or "").strip(), 0)
+            app_name = (app.get_name() or "").strip()
+            if not app_name or "dougbot" in app_name.lower():
+                continue
+            for j in range(min(app.get_child_count(), 20)):
+                win = app.get_child_at_index(j)
+                if not win:
+                    continue
+                walk(win, app_name, (win.get_name() or "").strip(), 0)
+        except Exception:
+            continue
+
+    return best
+
+for line in sys.stdin:
+    try:
+        print(json.dumps(hit(*map(int, line.split()))), flush=True)
     except Exception:
-        continue
-
-if best:
-    print(json.dumps(best))
+        print("null", flush=True)
 `;
-
-async function hitTestLinux(x: number, y: number, ownPid: number): Promise<ScreenHitTarget | null> {
-  try {
-    const { stdout } = await execFileAsync(
-      "python3",
-      ["-I", "-c", LINUX_HIT_SCRIPT, String(Math.round(x)), String(Math.round(y)), String(ownPid)],
-      { timeout: 350, maxBuffer: 512 * 1024 },
-    );
-    const trimmed = stdout.trim();
-    if (!trimmed) return null;
-    const parsed = JSON.parse(trimmed) as Partial<ScreenHitTarget>;
-    if (!parsed.app || !parsed.rect) return null;
-    return parsed as ScreenHitTarget;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Persistent PowerShell UIAutomation worker script: loads UIAutomationClient once at startup, then reads
@@ -313,38 +282,52 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
 }
 `;
 
-let winWorker: ChildProcess | null = null;
-let winStdoutBuf = "";
-let winPending: ((line: string | null) => void) | null = null;
+let worker: ChildProcess | null = null;
+let pendingHit: ((line: string | null) => void) | null = null;
 
-function ensureWindowsWorker(): ChildProcess | null {
-  if (winWorker && !winWorker.killed && winWorker.exitCode === null) return winWorker;
+function ensureWorker(windows: boolean): ChildProcess | null {
+  if (worker && !worker.killed && worker.exitCode === null) return worker;
+  if (worker) disposeScreenHitWorkers();
   try {
-    const encoded = Buffer.from(WINDOWS_WORKER_SCRIPT, "utf16le").toString("base64");
-    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], {
+    const args = windows
+      ? [
+          "-NoProfile",
+          "-NonInteractive",
+          "-EncodedCommand",
+          Buffer.from(WINDOWS_WORKER_SCRIPT, "utf16le").toString("base64"),
+        ]
+      : ["-I", "-c", LINUX_HIT_SCRIPT];
+    const child = spawn(windows ? "powershell.exe" : "python3", args, {
       stdio: ["pipe", "pipe", "ignore"],
       windowsHide: true,
     });
-    winStdoutBuf = "";
-    child.stdout?.on("data", (chunk: Buffer) => {
-      if (winWorker !== child) return;
-      winStdoutBuf += chunk.toString("utf8");
-      const nl = winStdoutBuf.indexOf("\n");
-      if (nl >= 0) {
-        const line = winStdoutBuf.slice(0, nl).trim();
-        winStdoutBuf = winStdoutBuf.slice(nl + 1);
-        const resolve = winPending;
-        winPending = null;
-        resolve?.(line);
-      }
-    });
     const stop = () => {
-      if (winWorker === child) disposeScreenHitWorkers();
+      if (worker === child) disposeScreenHitWorkers();
     };
+    let buffer = "";
+    let bytes = 0;
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      if (worker !== child) return;
+      // Even part of an unsolicited line must not reach the next point.
+      if (!pendingHit) return stop();
+      bytes += Buffer.byteLength(chunk);
+      if (bytes > 512 * 1024) return stop();
+      buffer += chunk;
+      const nl = buffer.indexOf("\n");
+      if (nl < 0) return;
+      if (nl !== buffer.length - 1) return stop();
+      const resolve = pendingHit;
+      pendingHit = null;
+      const line = buffer.trim();
+      buffer = "";
+      bytes = 0;
+      resolve(line);
+    });
     child.once("exit", stop);
     child.once("error", stop);
-    child.stdin?.on("error", stop);
-    winWorker = child;
+    child.stdin.on("error", stop);
+    child.stdout.on("error", stop);
+    worker = child;
     return child;
   } catch {
     return null;
@@ -352,63 +335,75 @@ function ensureWindowsWorker(): ChildProcess | null {
 }
 
 export function prepareScreenHitWorker(): void {
-  if (isWindows()) ensureWindowsWorker();
+  if (isWindows()) ensureWorker(true);
 }
 
-/** Stops the persistent Windows UIAutomation helper cleanly (on app quit). */
+/** Stop the platform helper and settle any outstanding request before starting another. */
 export function disposeScreenHitWorkers(): void {
-  if (winWorker) {
+  if (worker) {
     try {
-      winWorker.kill();
+      // The helper has no state to save. A suspended process cannot service a graceful shutdown.
+      worker.kill("SIGKILL");
     } catch {
       // Ignore cleanup errors.
     }
-    winWorker = null;
+    worker = null;
   }
-  const pending = winPending;
-  winPending = null;
-  winStdoutBuf = "";
+  const pending = pendingHit;
+  pendingHit = null;
   pending?.(null);
 }
 
-async function hitTestWindows(x: number, y: number, ownPid: number, scaleFactor = 1): Promise<ScreenHitTarget | null> {
-  const child = ensureWindowsWorker();
-  if (!child?.stdin || winPending) return null;
-  const s = Number.isFinite(scaleFactor) && scaleFactor > 0 ? scaleFactor : 1;
-  const physX = Math.round(x * s);
-  const physY = Math.round(y * s);
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), 350);
-    const stalled = setTimeout(() => {
-      if (winPending === finish) disposeScreenHitWorkers();
-    }, 5000);
-    const finish = (line: string | null) => {
+async function hitFromWorker(x: number, y: number, ownPid: number, scale?: number): Promise<ScreenHitTarget | null> {
+  const windows = scale !== undefined;
+  const child = ensureWorker(windows);
+  if (!child?.stdin || pendingHit) return null;
+  const input = child.stdin;
+  const s = scale && scale > 0 && Number.isFinite(scale) ? scale : 1;
+  const line = await new Promise<string | null>((resolve) => {
+    // A cold PowerShell can still be loading after the first hover has timed out.
+    const timer = setTimeout(() => {
+      if (!windows) disposeScreenHitWorkers();
+      resolve(null);
+    }, 350);
+    const stalled = windows ? setTimeout(disposeScreenHitWorkers, 5000) : undefined;
+    pendingHit = (value) => {
       clearTimeout(timer);
       clearTimeout(stalled);
-      if (!line || line === "null") {
-        resolve(null);
-        return;
-      }
-      try {
-        const parsed = JSON.parse(line) as Partial<ScreenHitTarget>;
-        if (!parsed.app || !parsed.rect) {
-          resolve(null);
-          return;
-        }
-        resolve({
-          ...(parsed as ScreenHitTarget),
-          rect: physicalRectToDip(parsed.rect, s),
-        });
-      } catch {
-        resolve(null);
-      }
+      resolve(value);
     };
-    winPending = finish;
-    child.stdin?.write(`${physX} ${physY} ${ownPid}\n`);
+    input.write(`${Math.round(x * s)} ${Math.round(y * s)} ${ownPid}\n`);
   });
+  if (!line || line === "null") return null;
+  try {
+    const hit = JSON.parse(line) as ScreenHitTarget;
+    if (!hit.app || !hit.rect) return null;
+    return windows ? { ...hit, rect: physicalRectToDip(hit.rect, s) } : hit;
+  } catch {
+    return null;
+  }
 }
 
 const requireModule = createRequire(import.meta.url);
+
+const virtualKeys: Record<HoldControl["key"], number> = {
+  RightAlt: 0xa5,
+  Mouse4: 5,
+  Mouse5: 6,
+  F6: 117,
+  F7: 118,
+  F8: 119,
+  F9: 120,
+  F10: 121,
+  F11: 122,
+  F12: 123,
+};
+export function windowsHoldDown(read: KeyState, key: HoldControl["key"]) {
+  // AltGr also presses Control. A modified function key belongs to the foreground app.
+  if (key === "RightAlt" ? !rightAltDown(read) : (read(virtualKeys[key]) & 0x8000) === 0) return false;
+  const modifiers = key === "RightAlt" ? [0x11] : [0x10, 0x11, 0x12, 0x5b, 0x5c];
+  return !modifiers.some((vk) => (read(vk) & 0x8000) !== 0);
+}
 type KeyState = (virtualKey: number) => number;
 let getKeyState: KeyState | null | undefined;
 
@@ -416,7 +411,7 @@ export function rightAltDown(readKey: KeyState): boolean {
   return (readKey(0xa5) & 0x8000) !== 0;
 }
 
-export function windowsRightAltPressed(): boolean {
+export function windowsTriggerPressed(key: HoldControl["key"]): boolean {
   if (!isWindows()) return false;
   if (getKeyState === undefined) {
     try {
@@ -426,20 +421,20 @@ export function windowsRightAltPressed(): boolean {
       getKeyState = null;
     }
   }
-  return getKeyState !== null && rightAltDown(getKeyState);
+  return getKeyState !== null && windowsHoldDown(getKeyState, key);
 }
 
 /**
  * Cross-platform hold-to-point modifier check:
  * - macOS: Right Option (`kVK_RightOption = 61`) via `CGEventSourceKeyState`.
- * - Windows: Right Alt (`VK_RMENU = 0xA5`) via `GetAsyncKeyState`.
+ * - Windows: the selected trigger via `GetAsyncKeyState`.
  */
-export async function isHoldTriggerPressed(): Promise<boolean> {
+export async function isHoldTriggerPressed(key: HoldControl["key"] = "RightAlt"): Promise<boolean> {
   if (isMac()) {
     const mac = await import("./mac-native");
     return mac.rightOptionPressed();
   }
-  if (isWindows()) return windowsRightAltPressed();
+  if (isWindows()) return windowsTriggerPressed(key);
   return false;
 }
 
@@ -458,28 +453,41 @@ export async function hitTestScreen(
     const mac = await import("./mac-native");
     return mac.elementAtPoint(x, y, ownPid);
   }
-  if (isWindows()) return hitTestWindows(x, y, ownPid, scaleFactor);
-  if (isLinux()) return hitTestLinux(x, y, ownPid);
+  if (isWindows()) return hitFromWorker(x, y, ownPid, scaleFactor);
+  if (isLinux()) return hitFromWorker(x, y, ownPid);
   return null;
 }
 
 /**
- * Captures a cropped PNG of `rect` from the screen containing it, using Electron's `desktopCapturer`.
+ * Captures the part of `rect` on the display where the pointer opened, using Electron's `desktopCapturer`.
  * Returns null if Screen Recording is unavailable or capture fails.
  */
-export async function captureRegionPng(rect: ScreenHitRect): Promise<Buffer | null> {
+export async function captureRegionPng(rect: ScreenHitRect, display: Display): Promise<Buffer | null> {
   if (rect.width < 2 || rect.height < 2) return null;
   try {
     const { desktopCapturer, screen } = api();
-    const display = screen.getDisplayMatching(rect);
+    const { x, y, width, height } = display.bounds;
     const scale = Math.min(2, Math.max(1, display.scaleFactor || 1));
     const thumbW = Math.round(display.bounds.width * scale);
     const thumbH = Math.round(display.bounds.height * scale);
+    if (!cropBoxFor(rect, display.bounds, { width: thumbW, height: thumbH })) return null;
     const sources = await desktopCapturer.getSources({
       types: ["screen"],
       thumbnailSize: { width: thumbW, height: thumbH },
     });
-    const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
+    const displays = screen.getAllDisplays();
+    const current = displays.find((d) => d.id === display.id);
+    if (
+      !current ||
+      current.scaleFactor !== display.scaleFactor ||
+      current.rotation !== display.rotation ||
+      current.bounds.x !== x ||
+      current.bounds.y !== y ||
+      current.bounds.width !== width ||
+      current.bounds.height !== height
+    )
+      return null;
+    const source = sourceForDisplay(sources, display.id, displays.length);
     if (!source) return null;
     const size = source.thumbnail.getSize();
     const crop = cropBoxFor(rect, display.bounds, size);

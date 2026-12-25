@@ -1,5 +1,5 @@
 import type { InvalidateQueryFilters, QueryClient } from "@tanstack/react-query";
-import { keys } from "../api/keys";
+import { invalidate, keys } from "../api/keys";
 import type {
   Agent,
   AgentComputer,
@@ -93,7 +93,7 @@ function patchTargets(
 export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type: string }): boolean {
   // An AI account of mine reached its limit or has room again (ADR doug-0003, addendum 2026-11-27): its alert.
   if (event.type === "ai.limit") {
-    void qc.invalidateQueries({ queryKey: keys.aiLimits(orgId) });
+    invalidate(qc, keys.aiLimits(orgId));
     return true;
   }
   // What an agent keeps running (ADR 0176): only its list, nothing else about the computer changed.
@@ -104,7 +104,7 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
   }
   if (!isMachineEvent(event.type)) return false;
   // The devices list (`devices.changed`, and every computer's state, pause or name in it) is read again.
-  void qc.invalidateQueries({ queryKey: keys.devices(orgId) });
+  invalidate(qc, keys.devices(orgId));
   const e = event as {
     type: string;
     machineId?: unknown;
@@ -120,13 +120,13 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
   if (typeof e.machineId !== "string") return true;
   const machineId = e.machineId;
   if (e.type === "computer.queue") {
-    void qc.invalidateQueries({ queryKey: keys.machineQueue(orgId, machineId) });
+    invalidate(qc, keys.machineQueue(orgId, machineId));
     return true;
   }
   const list = keys.machines(orgId);
   // Who waits for an offline computer changes when one comes back, goes away or its agents move.
   if (e.type === "machine.status" || e.type === "machine.deleted" || e.type === "machine.agents_moved") {
-    void qc.invalidateQueries({ queryKey: keys.machineOutages(orgId) });
+    invalidate(qc, keys.machineOutages(orgId));
   }
   // Whether agents can use their browser (ADR 0040) and what can think for them follow the computer: its
   // switches (the app's Ferramentas: `machine.updated` with `access`), a reconnect, a move. No reload needed.
@@ -135,7 +135,7 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
   const accounts = e.type === "machine.updated" && e.accounts !== undefined;
   const executors = e.type === "machine.updated" && e.executors !== undefined;
   if ((e.type !== "machine.state" && e.type !== "machine.updated") || e.access !== undefined || accounts || executors) {
-    void qc.invalidateQueries({ queryKey: keys.browser(orgId) });
+    invalidate(qc, keys.browser(orgId));
     // The agents' screens too: a browser card on one goes back to its frames at once (ADR 0058 §7). Their states
     // only: each picture asked again is a capture on a computer.
     void qc.invalidateQueries({
@@ -143,8 +143,7 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
       predicate: (q) => q.queryKey.length === keys.agentDesktop(orgId, "").length,
     });
     void qc.invalidateQueries({ predicate: (q) => isAgentBrainKey(q.queryKey, orgId) });
-    void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
-    void qc.invalidateQueries({ queryKey: keys.planUsage(orgId) });
+    invalidate(qc, keys.aiAccounts(orgId), keys.planUsage(orgId));
   }
   // The agent list carries each plan's limits (ADR 0063 §5), and the server says only when they would show otherwise.
   if (accounts) void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
@@ -220,7 +219,7 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
         if (patch.name) patchTargets(qc, orgId, machineId, { name: patch.name });
       }
       if (paused) {
-        void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
+        invalidate(qc, keys.aiAccounts(orgId));
         void qc.invalidateQueries({ predicate: (q) => isAgentBrainKey(q.queryKey, orgId) });
       }
       // Nothing to patch, or `access: true` (it changed, and who may see it differs per person): refetch.
@@ -236,9 +235,9 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
     case "machine.deleted":
       qc.setQueryData<Machine[]>(list, (old) => old?.filter((m) => m.id !== machineId));
       // Its agents are left with no computer (`agent.computer` events follow; refetch anyway).
-      void qc.invalidateQueries({ queryKey: keys.computers(orgId) });
+      invalidate(qc, keys.computers(orgId));
       // The server's own computer, stopped here, offers to come back.
-      void qc.invalidateQueries({ queryKey: keys.hostComputer(orgId) });
+      invalidate(qc, keys.hostComputer(orgId));
       break;
   }
   return true;
@@ -259,7 +258,7 @@ export function applyComputerEvent(qc: QueryClient, orgId: string, event: { type
   if (e.target && typeof e.target.kind === "string") {
     const target = e.target;
     qc.setQueryData<AgentComputer>(key, (old) => (old ? { ...old, target } : old));
-    void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
+    invalidate(qc, keys.machines(orgId));
   }
   void qc.invalidateQueries({ queryKey: key });
   // A new computer changes what can think and whether the browser is there.
@@ -458,6 +457,8 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   if (event.type === "channels.changed") {
     readList(qc, `${orgId}:channels`, { queryKey: keys.channels(orgId) });
     readList(qc, `${orgId}:dms`, { queryKey: keys.dms(orgId) });
+    // A tab opened with an agent on another device.
+    readList(qc, `${orgId}:dm-tabs`, { queryKey: keys.dmTabs(orgId) });
     refreshChannelMembers(qc, orgId);
     readList(qc, `${orgId}:agent-channels`, { predicate: (q) => isAgentPart(q.queryKey, orgId, "channels") });
     return true;
@@ -482,14 +483,13 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
     const agents = (event as { agents?: unknown }).agents;
     if (Array.isArray(agents) && agents.length) {
       for (const id of agents.filter((a): a is string => typeof a === "string")) {
-        void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, id) });
-        void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, id) });
+        invalidate(qc, keys.agentDetail(orgId, id), keys.agentBrain(orgId, id));
       }
     }
     return true;
   }
   if (event.type === "agent.groups") {
-    void qc.invalidateQueries({ queryKey: keys.agentGroups(orgId) });
+    invalidate(qc, keys.agentGroups(orgId));
     return true;
   }
   if (event.type === "machine.provisioning") {
@@ -505,10 +505,9 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
       notifyByEmail: typeof e.notifyByEmail === "boolean" ? e.notifyByEmail : (old?.notifyByEmail ?? false),
     }));
     if (next.state === "ready") {
-      void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.computers(orgId) });
+      invalidate(qc, keys.machines(orgId), keys.computers(orgId));
       // Every agent's screen is there now: an open computer dialog shows it at once.
-      void qc.invalidateQueries({ queryKey: keys.agentDesktops(orgId) });
+      invalidate(qc, keys.agentDesktops(orgId));
     }
     return true;
   }
@@ -524,7 +523,7 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
     qc.setQueryData<Me>(keys.me, (me) =>
       me ? { ...me, organizations: me.organizations.map((o) => (o.id === target ? { ...o, standing } : o)) } : me,
     );
-    void qc.invalidateQueries({ queryKey: keys.computerSetup(target) });
+    invalidate(qc, keys.computerSetup(target));
     return true;
   }
   if (event.type === "org.mode") {
@@ -537,8 +536,7 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
         me ? { ...me, organizations: me.organizations.map((o) => (o.id === target ? { ...o, mode } : o)) } : me,
       );
     }
-    void qc.invalidateQueries({ queryKey: keys.me });
-    void qc.invalidateQueries({ queryKey: keys.settings(target) });
+    invalidate(qc, keys.me, keys.settings(target));
     return true;
   }
   if (event.type === "org.reset") {
@@ -555,11 +553,11 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
       requestedBy: typeof by.id === "string" && typeof by.name === "string" ? { id: by.id, name: by.name } : null,
     });
     // The server's own record replaces this one.
-    void qc.invalidateQueries({ queryKey: keys.me });
+    invalidate(qc, keys.me);
     return true;
   }
   if (event.type === "org.limits") {
-    void qc.invalidateQueries({ queryKey: keys.limits(orgId) });
+    invalidate(qc, keys.limits(orgId));
     return true;
   }
   // Someone changed their availability or line, or an agent its line (ADR 0084): the lists follow.
@@ -576,7 +574,7 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   }
   // A routine's run was queued, started or ended, or a routine was made, changed or deleted: Rotinas follows.
   if (event.type === "routine.runs" || event.type === "routines.changed") {
-    void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
+    invalidate(qc, keys.routines(orgId));
     return true;
   }
   // Someone changed a board (docs/adr/doug-0050-boards.md) or CRM entity (doug-0088).

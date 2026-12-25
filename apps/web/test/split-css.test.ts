@@ -9,6 +9,10 @@ test("identifies critical selectors across login, home, channel, and global root
   expect(isCriticalSelector(".sidebar,.nonexistent-modal")).toBe(true);
   expect(isCriticalSelector(":is(.sidebar,.nonexistent)::before")).toBe(true);
 
+  expect(isCriticalSelector(".ac-msg__text .code-card__code")).toBe(true);
+  expect(isCriticalSelector(".code-card__code[data-wrap=true] .code-line")).toBe(true);
+  expect(isCriticalSelector("[data-wrap=true]>code>.code-pages>.code-page")).toBe(true);
+
   expect(isCriticalSelector(".video-review-modal")).toBe(false);
   expect(isCriticalSelector("html[data-surface=extension] .shell")).toBe(false);
   expect(isCriticalSelector("[data-text-size=lg] body")).toBe(false);

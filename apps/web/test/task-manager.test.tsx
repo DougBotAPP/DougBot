@@ -33,6 +33,7 @@ import {
   fakeMachinesOf,
   LODI_ID,
   ORG_ID,
+  seedLegacyState,
   seedState,
   withRightHand,
 } from "./fake-api";
@@ -354,7 +355,7 @@ function worstCase() {
   view.computers = [
     { id: "machine_1", name: "MacBook Pro da equipe de atendimento internacional", working: 2, inLine: 3 },
   ];
-  const state = seedState({ taskManager: view });
+  const state = seedLegacyState({ taskManager: view });
   const base = state.agents[0];
   if (base) state.agents.push({ ...base, id: NOVA_ID, name: NOVA_NAME, handle: "atendimento" });
   return { state, view };
@@ -362,7 +363,7 @@ function worstCase() {
 
 /** Me with a DM with Ada (`dm-ada`), and the task manager when given. */
 function withDm(over: Partial<FakeState> = {}) {
-  const state = seedState(over);
+  const state = seedLegacyState(over);
   state.dms.push({ channelId: DM_ADA, with: { type: "agent", id: ADA_ID, name: "Ada", handle: "ada" } });
   state.channelMembers[DM_ADA] = [
     { type: "person", id: "u-walter" },
@@ -411,6 +412,28 @@ const stopCalls = (state: FakeState) =>
   state.calls.filter((c) => c.method === "agents.cancelRun").map((c) => c.args.slice(1));
 
 describe("the task manager page", () => {
+  test("by conversation brings two agents together and keeps their tasks selectable, searchable and separate from DMs", async () => {
+    await open(seedState({ taskManager: busy() }), "task-manager");
+    const choose = (name: string) => click(screen().getByRole("radio", { name }));
+    await choose("Por conversa");
+    const group = screen().getByRole("region", { name: "#eng" });
+    expect(group.querySelectorAll(".tm-row")).toHaveLength(2);
+    expect(rowOf("Investigar a lentidão da API").querySelector(".tm-hit")?.textContent).toBe(
+      "AtlasInvestigar a lentidão da API",
+    );
+    expect(group.textContent).toContain("Ada");
+    expect(group.textContent).not.toContain("Backups");
+    expect(screen().getByRole("region", { name: "Conversa com Ada" }).textContent).toContain("Corrigir o link");
+    await click(within(group).getByRole("button", { name: "Investigar a lentidão da API" }));
+    expect(rowOf("Investigar a lentidão da API").hasAttribute("data-selected")).toBe(true);
+    await type(screen().getByPlaceholderText("Buscar trabalho, agente ou programa"), "lentidão");
+    expect(group.querySelectorAll(".tm-row")).toHaveLength(1);
+    expect(screen().queryByRole("region", { name: "Conversa com Ada" })).toBeNull();
+    await choose("Por agente");
+    expect(screen().getByRole("region", { name: "Pedidas por pessoas" })).toBeTruthy();
+    expect(screen().queryByRole("region", { name: "#eng" })).toBeNull();
+  });
+
   test("the agents as cards, then the tasks by agent with what each uses and how long; no money", async () => {
     const state = seedState({ taskManager: busy() });
     await open(state, "task-manager");
@@ -761,7 +784,7 @@ describe("the task manager page", () => {
   });
 
   test("Início's agents at work open it", async () => {
-    const api = createFakeApi(seedState({ taskManager: busy() }));
+    const api = createFakeApi(seedLegacyState({ taskManager: busy() }));
     const run: WorkingRun = {
       runId: "r-api",
       agentId: ATLAS_ID,
@@ -906,7 +929,7 @@ describe("the task manager page", () => {
   });
 
   test("Ferramentas' tile opens it", async () => {
-    await open(seedState({ taskManager: busy() }), `c/${ENG_ID}`);
+    await open(seedLegacyState({ taskManager: busy() }), `c/${ENG_ID}`);
     const nav = document.getElementById("app-nav") as HTMLElement;
     // Every tool is a tile of Ferramentas, a place of the sidebar (docs/adr/doug-0055-redesign-vidro.md).
     await click(within(nav).getByRole("link", { name: /^Ferramentas/ }));
@@ -1162,7 +1185,7 @@ describe("an agent's tasks beside its DM", () => {
       restore();
     }
     cleanup();
-    await open(seedState({ taskManager: busy() }), `c/${ENG_ID}`);
+    await open(seedLegacyState({ taskManager: busy() }), `c/${ENG_ID}`);
     expect(document.querySelector(".tm-pill")).toBeNull();
     cleanup();
     await open(withDm({ taskManager: { tasks: [], ended: [], activity: {} } }), `dm/agent/${ADA_ID}`);
@@ -1455,7 +1478,7 @@ describe("what holds the waiting work", () => {
   /** The line's view, two tasks on the full plan, 142 done today; Walter's accounts when given. */
   const openStrip = async (view: TaskManagerView, accounts = [TEAM_FULL]) => {
     const { queue } = withLine();
-    const api = createFakeApi(seedState({ taskManager: view }));
+    const api = createFakeApi(seedLegacyState({ taskManager: view }));
     fakeMachinesOf.get(api)?.setQueue(queue);
     fakeMachinesOf.get(api)?.setAiAccounts({ accounts, computers: [] });
     const r = await renderApp(`/org/${ORG_ID}/task-manager`, { api });

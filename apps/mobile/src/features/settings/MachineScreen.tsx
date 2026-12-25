@@ -75,7 +75,6 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { Note } from "../ai/parts";
 import { openComputer } from "../computer/AgentComputerRow";
 import { ComputerSection } from "../devices/ComputerSection";
 import { findDevice } from "../devices/logic";
@@ -85,6 +84,7 @@ import { MachineToolButton } from "../devices/ToolOneClick";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { goBack, MONO, successHaptic } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { TextArea } from "../shared/TextArea";
 import { DESKTOP_TURN_ON, grantCommand, osOf, pauseText, type Reduce, reduceTexts, seenText } from "./logic";
 import { CommandBlock, chooseAction, confirmAction, Gap, SettingsPage, TerminalFallback } from "./parts";
@@ -136,7 +136,7 @@ export function MachineScreen({ machineId }: { machineId: string }) {
           <ActivityIndicator color={c.muted} style={styles.loading} />
         ) : machines.isError && !machines.data ? (
           <View style={styles.note}>
-            <Note icon="x">{t("common.loadFailed")}</Note>
+            <RetryLine onRetry={() => void machines.refetch()} />
           </View>
         ) : (
           <View style={styles.missing}>

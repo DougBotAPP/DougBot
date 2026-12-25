@@ -125,3 +125,7 @@ the person sees the hand-off:
   a computer brain's name, an API model's label), looked at once a run. The apps draw one line under that reply,
   "Claude Code passou a conversa para Codex" (`handoffOf`, web `HandoffLine` in `ChatNotices.tsx`, phone in
   `StoppedLine.tsx`), hidden in simple mode like the other notes on which model answered (doug-0046).
+
+## Addendum 2026-12-24: a long message read on where it was found
+
+§4's hint pointed to `history_read`, which reads only the calling conversation: a long message found in another one could not be read to its end. `read_conversation` now goes on by itself, with `message` and `offset` ([0138](0138-message-links.md), addendum of the same day), and `history_read` says so for an id of another conversation.

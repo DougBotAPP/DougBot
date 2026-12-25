@@ -189,7 +189,7 @@ export async function aiInspection(db: Database, orgId: string, personId: string
       hidden > 0 ? `(${hidden} more agent${hidden > 1 ? "s" : ""} this person can't see.)` : "",
     ],
     [
-      'To move agents: propose_settings_change with, for each agent the person named and no other, `ai_account` (an account\'s name as above, or "model" for the API) and `model` together in one change. A plan is given only by its owner, to an agent they own.',
+      'To move agents: propose_settings_change with, for each agent the person named and no other, `ai_account` (an account\'s name as above, or "model" for the API) and `model` together in one change. An account that serves everyone goes to any agent, whoever owns it or nobody; one kept to its person, only to the agents they own.',
     ],
   ]
     .map((section) => section.filter(Boolean).join("\n"))

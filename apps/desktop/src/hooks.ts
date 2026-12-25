@@ -88,7 +88,7 @@ export interface UpdateCheck {
 }
 
 /**
- * The "Versão nova" check against our server (ADR 0036 §9). `auto`: at start and every 6 hours
+ * The "Versão nova" check against our server (ADR 0036 §9). `auto`: at start and every 15 minutes
  * (the popover window, which owns the tray icon); otherwise only when asked (Preferences).
  */
 export function useUpdateCheck(auto: boolean): UpdateCheck {

@@ -1,6 +1,6 @@
 import type { Issue, IssueColumn, IssueConversationRef, IssueStatus, IssueWork } from "@dougbot/client";
 import { toYmd } from "@dougbot/client/lib/format";
-import { BOARD, isAssignee, isOpen, STATUSES } from "@dougbot/client/lib/issues";
+import { BOARD, isAssignee, isOpen, isStalled, STATUSES } from "@dougbot/client/lib/issues";
 import { foldSteps, stepPhrase } from "@dougbot/client/lib/work";
 import type { TFunction } from "i18next";
 import { chatHref } from "../links/logic";
@@ -22,7 +22,7 @@ export function issueState(i: Pick<Issue, "status" | "work">): IssueState {
   const w = i.work;
   if (w?.state === "running") return "running";
   if (w?.state === "waiting_approval" || w?.state === "waiting_input") return "waiting";
-  if (w?.state === "stalled") return "stalled";
+  if (isStalled(i)) return "stalled";
   if (i.status === "in_review") return "review";
   if (i.status === "in_progress") return "progress";
   return "todo";

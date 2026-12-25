@@ -20,6 +20,7 @@ import {
   NOW,
   ORG_ID,
   seedDm,
+  seedLegacyState,
   seedState,
   withChatPrefs,
 } from "./fake-api";
@@ -61,7 +62,7 @@ async function openChannel(prefs?: ChatPrefs, personal = false) {
 }
 
 async function openDm(prefs?: ChatPrefs) {
-  const state = seedState();
+  const state = seedLegacyState();
   const channelId = seedDm(state, { type: "agent", id: ADA_ID }, { body: "x" });
   state.messages = [
     ...state.messages.filter((m) => m.channelId !== channelId),
@@ -245,7 +246,7 @@ describe("The room a bubble's last line keeps for its time", () => {
 
   test("the sheet reads those words, and keeps the mark's room on a row of mine before the mark is there", () => {
     const css = readFileSync(join(import.meta.dir, "../src/chat/looks.css"), "utf8");
-    expect(css).toContain('content: var(--stamp-text, "00:00 PM");');
+    expect(css).toContain('content: var(--stamp-gone, var(--stamp-text, "00:00 PM"));');
     expect(css).toContain(
       '.ac-msg--own[data-look="bubbles"],\n.ac-msg[data-look="bubbles"]:has(.ac-msg__stamp .ac-msg__aside) {',
     );
@@ -396,7 +397,7 @@ describe("Sua conta › Conversa", () => {
   });
 
   test("a server from before the choice shows no card", async () => {
-    await openSettings(seedState());
+    await openSettings(seedLegacyState());
     expect(screen().queryByRole("radiogroup", { name: "Tamanho do texto" })).toBeNull();
   });
 });

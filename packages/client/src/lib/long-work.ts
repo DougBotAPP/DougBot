@@ -522,23 +522,85 @@ function calmWorkLine(t: TFunction, w: WorkView): WorkChatLineView | null {
   };
 }
 
+export interface WorkEndMeta {
+  id: string;
+  status: "done" | "failed" | "canceled";
+  continuedRunId?: string;
+  errorCode?: string;
+  byUserId?: string;
+}
+
+/** Parses `meta.workEnd` on an agent's final/closing message for a long work, or null if absent. */
+export function workEndOf(meta: Message["meta"]): WorkEndMeta | null {
+  const raw = meta?.workEnd as Record<string, unknown> | undefined;
+  if (!raw || typeof raw.id !== "string" || !raw.id) return null;
+  const status = raw.status === "failed" || raw.status === "canceled" ? raw.status : "done";
+  return {
+    id: raw.id,
+    status,
+    ...(typeof raw.continuedRunId === "string" && raw.continuedRunId ? { continuedRunId: raw.continuedRunId } : {}),
+    ...(typeof raw.errorCode === "string" && raw.errorCode ? { errorCode: raw.errorCode } : {}),
+    ...(typeof raw.byUserId === "string" && raw.byUserId ? { byUserId: raw.byUserId } : {}),
+  };
+}
+
+/**
+ * Reconciles an active `WorkView` against a matching delivery/end message (`meta.workEnd`) already present in the
+ * conversation. Reopened works ("Continuar" or automatic recovery) always start a new `runId` (and the older report
+ * carries `continuedRunId`), so matching on `runId` and `!end.continuedRunId` never closes a reopened work.
+ */
+export function reconcileWorkWithEnd(work: WorkView, endMessage: Message): WorkView {
+  if (workIsOver(work) || endMessage.local || endMessage.author.type !== "agent") return work;
+  const end = workEndOf(endMessage.meta);
+  if (!end || end.id !== work.id || end.continuedRunId) return work;
+  const endRunId = endMessage.agentRunId ?? null;
+  if (work.runId && endRunId && work.runId !== endRunId) return work;
+  if ((!work.runId || !endRunId) && endMessage.createdAt < work.startedAt) return work;
+  return {
+    ...work,
+    status: end.status,
+    state: null,
+    nextUpdateAt: null,
+    finishedAt: work.finishedAt ?? endMessage.createdAt,
+    resultMessageId: work.resultMessageId ?? endMessage.id,
+    errorCode: end.status === "failed" ? (end.errorCode ?? work.errorCode) : work.errorCode,
+    canceledByUserId: end.status === "canceled" ? (end.byUserId ?? work.canceledByUserId) : work.canceledByUserId,
+    retrying: undefined,
+  };
+}
+
 export const workKeepsBusy = (w: WorkView) => w.status === "live" && w.state === "working";
 
 export function conversationWorks(messages: readonly Message[], threadId: string | null) {
   const works = new Map<string, WorkView>();
+  const ends = new Map<string, Message[]>();
   for (const message of messages) {
+    if (message.author.type !== "agent" || message.local) continue;
+    const end = workEndOf(message.meta);
+    if (end && !end.continuedRunId) {
+      const list = ends.get(end.id);
+      if (list) list.push(message);
+      else ends.set(end.id, [message]);
+    }
     const work = message.longWork;
-    if (
-      message.author.type === "agent" &&
-      !message.local &&
-      work &&
-      work.homeThreadId === threadId &&
-      !workIsOver(work)
-    ) {
-      works.set(work.id, work);
+    if (work && work.homeThreadId === threadId) {
+      // Later copies of the same anchor (e.g. fresh latest page after a stale `older` copy) win, including terminal ones.
+      if (workIsOver(work)) works.delete(work.id);
+      else works.set(work.id, work);
     }
   }
-  const active = [...works.values()];
+  const active: WorkView[] = [];
+  for (const work of works.values()) {
+    const matched = ends.get(work.id);
+    let resolved = work;
+    if (matched) {
+      for (const endMessage of matched) {
+        resolved = reconcileWorkWithEnd(resolved, endMessage);
+        if (workIsOver(resolved)) break;
+      }
+    }
+    if (!workIsOver(resolved)) active.push(resolved);
+  }
   return { active, runIds: new Set(active.flatMap((work) => (work.runId ? [work.runId] : []))) };
 }
 

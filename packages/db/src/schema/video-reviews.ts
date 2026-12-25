@@ -86,6 +86,24 @@ export const videoReviews = pgTable(
   (t) => [index().on(t.orgId, t.status, t.updatedAt)],
 );
 
+/** Hiding a version is personal. A new version needs no cleanup to appear in the feed again. */
+export const videoReviewDismissals = pgTable(
+  "video_review_dismissals",
+  {
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    reviewId: uuid()
+      .notNull()
+      .references(() => videoReviews.id, { onDelete: "cascade" }),
+    version: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.userId, t.reviewId, t.version] })],
+);
+
 export type VideoReviewStatus = "in_review" | "changes" | "approved" | "archived";
 /** The parts of a post besides its video (docs/adr/doug-0012-editor-delivery.md). */
 export interface ReviewPost {

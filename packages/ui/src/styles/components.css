@@ -1053,7 +1053,7 @@ canvas.ac-computer {
   }
   /* A face that is the whole button (it opens a profile, a card): lifts a hair on hover, gives on a press and comes
      back on the spring. */
-  :is(button, a, [role="button"]):has(> .ac-avatar:only-child) > .ac-avatar {
+  :is(button, a, [role="button"]) > .ac-avatar.ac-avatar:only-child {
     transition: transform var(--dur-base) var(--spring);
   }
   :is(button, a, [role="button"]):not(:disabled):hover > .ac-avatar:only-child {
@@ -2187,6 +2187,9 @@ html:not([data-pointer]) .ac-eventpill__action:focus-visible {
 .ac-chip--done {
   color: var(--success);
 }
+.ac-chip--error {
+  color: var(--danger);
+}
 .ac-chip--info {
   background: var(--agent-soft);
   color: var(--info);
@@ -2255,20 +2258,6 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-/* Small attention note: icon + text, no background */
-.ac-note-attention {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--attention);
-  white-space: nowrap;
-}
-.ac-note-attention .ac-icon {
-  width: 14px;
-  height: 14px;
 }
 /* Counter badge */
 .ac-count {
@@ -2487,6 +2476,7 @@ html:not([data-pointer]) .ac-select__trigger:focus-visible,
 /* A group of options or items under its heading keeps the list's rhythm (a select's, a dropdown's radio group, the
    composer's suggestions' listbox and its groups, the palette's list). */
 :is(.ac-menu--select, .ac-menu--dropdown) [role="group"]:not(.ac-menu__reactions),
+.ac-time__list > [role="listbox"],
 .ac-suggest > [role="listbox"],
 .ac-suggest > [role="listbox"] > [role="presentation"],
 .ac-palette__list,
@@ -2594,14 +2584,14 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
 .ac-menu__item .ac-icon {
   width: 16px;
   height: 16px;
-  margin-top: 2px;
+  margin-top: var(--menu-glyph-drop, 2px);
 }
 /* At the row's end, so icons and names start at one edge checked or not; hidden (not absent) so nothing shifts. */
 .ac-menu__check {
   width: 16px;
   height: 16px;
   flex: none;
-  margin-top: 2px;
+  margin-top: var(--menu-glyph-drop, 2px);
   margin-left: auto;
   visibility: hidden;
   fill: none;
@@ -2718,16 +2708,22 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
 }
 /* A row of that list led by a bare glyph (another group's, an action's): in the middle of a face's width, so its name
    starts where the faces' names do. */
-:is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__item > .ac-icon:first-child {
-  margin-inline: calc((var(--option-face) - 16px) / 2);
+:is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) {
+  --menu-glyph-in: calc((var(--option-face) - 16px) / 2);
+  --menu-glyph-drop: 0px;
+  --menu-name-flex: none;
+  --menu-name-max: 100%;
+  --menu-name-cut: hidden;
+  --menu-name-end: ellipsis;
+  --menu-name-wrap: nowrap;
+}
+.ac-menu__item > .ac-icon:first-child {
+  margin-inline: var(--menu-glyph-in, 0);
 }
 :is(.ac-menu, .ac-palette__list) .ac-menu__leading > .ac-avatar {
   width: var(--option-face);
   height: var(--option-face);
   font-size: 11px;
-}
-:is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__item :is(.ac-icon, .ac-menu__check) {
-  margin-top: 0;
 }
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__label {
   flex-direction: row;
@@ -2741,12 +2737,13 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__hint {
   flex: none;
 }
-:is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__label > :first-child {
-  flex: none;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* The name of an option in such a list, whatever drew it: what the list says above, nothing in any other list. */
+:where(.ac-menu__label > :first-child) {
+  flex: var(--menu-name-flex, 0 1 auto);
+  max-width: var(--menu-name-max, none);
+  overflow: var(--menu-name-cut, visible);
+  text-overflow: var(--menu-name-end, clip);
+  white-space: var(--menu-name-wrap, inherit);
 }
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__desc {
   flex-shrink: 1;
@@ -3185,6 +3182,9 @@ html:not([data-pointer]) .ac-tab:focus-visible {
   /* A question about several people puts each on its own line. */
   white-space: pre-line;
 }
+.ac-dialog__desc-aside {
+  white-space: nowrap;
+}
 .ac-dialog__tools {
   padding: 0 var(--dialog-pad) 8px;
   display: flex;
@@ -3299,6 +3299,11 @@ html:not([data-pointer]) .ac-tab:focus-visible {
 .ac-dialog__foot > .ac-btn--ghost:not(.ac-btn--icon):last-child,
 .ac-dialog__foot-acts > .ac-btn--ghost:not(.ac-btn--icon):last-child {
   margin-inline-end: calc(-1 * var(--ghost-plate));
+}
+/* Alone in its group, the group is as wide as the ghost less that plate: a ghost held to 100% of it lost its last
+   letters ("Canc…"). */
+.ac-dialog__foot-acts > .ac-btn--ghost:not(.ac-btn--icon):last-child {
+  max-width: calc(100% + var(--ghost-plate));
 }
 
 /* Meter */
@@ -3649,7 +3654,8 @@ html:not([data-pointer]) .ac-row:focus-visible {
   padding: 40px 24px;
   text-align: center;
   color: var(--ink-muted);
-  border: 1px dashed var(--line);
+  /* A quiet plate: dashed means "a file can land here". */
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
 }
 .ac-empty__icon {
@@ -7307,7 +7313,7 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
  * Something under a bubble (reactions, a file, the thread line, an error, receipt words) ends the run's look there:
  * its corner round, and the next bubble's top corner round too.
  */
-.ac-msg--own:has(> .ac-msg__body > .ac-msg__text ~ :not(.ac-msg__actions, .ac-msg__own-foot, :empty)) .ac-msg__text {
+.ac-msg--own > .ac-msg__body.ac-msg__body > .ac-msg__text:has(~ :not(.ac-msg__actions, .ac-msg__own-foot, :empty)) {
   border-bottom-right-radius: var(--own-cut);
 }
 .ac-msg--own:has(> .ac-msg__body > .ac-msg__text ~ :not(.ac-msg__actions, .ac-msg__own-foot, :empty))
@@ -8827,6 +8833,116 @@ html:not([data-pointer]) :is(.ac-composer__file-remove, .ac-composer__file-retry
   outline: none;
   box-shadow: var(--focus-ring);
 }
+/* Several files share one scrollable row. Leave room for the selection and focus rings on every side. */
+.ac-composer__strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1 0 100%;
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  scroll-padding: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ac-composer__strip::-webkit-scrollbar {
+  display: none;
+}
+.ac-composer__strip .ac-composer__file {
+  flex: none;
+  min-height: calc(var(--control-h-lg) + var(--space-6));
+  align-items: center;
+}
+.ac-composer__strip .ac-composer__file--image {
+  width: calc(2 * var(--control-h-lg));
+}
+.ac-composer__file-pick {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  cursor: pointer;
+  scroll-margin: var(--space-1);
+}
+.ac-composer__file-pick > span {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  display: grid;
+  place-items: center;
+  min-width: var(--space-4);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--glass-solid);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: var(--space-4);
+  box-shadow: var(--e1);
+}
+.ac-composer__file:has(.ac-composer__file-pick[aria-pressed="true"]) {
+  outline: 2px solid var(--ink);
+}
+.ac-composer__file-pick[aria-pressed="true"] > span {
+  background: var(--ink);
+  color: var(--on-ink, var(--bg));
+}
+html:not([data-pointer]) .ac-composer__file-pick:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: calc(-1 * var(--space-1));
+}
+.ac-composer__strip .ac-composer__file-state {
+  pointer-events: none;
+}
+.ac-composer__strip :is(.ac-composer__file-remove, .ac-composer__file-retry) {
+  position: relative;
+}
+.ac-composer__strip .ac-composer__file--image .ac-composer__file-remove {
+  position: absolute;
+}
+.ac-composer__strip .ac-composer__file--image .ac-composer__file-state.ac-composer__file-retry {
+  position: absolute;
+  inset: auto auto var(--space-1) var(--space-1);
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--control-r-sm);
+  pointer-events: auto;
+  background: var(--glass-solid);
+}
+.ac-composer__file-order,
+.ac-composer__file-order output {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.ac-composer__file-order {
+  flex-basis: 100%;
+}
+.ac-composer__file-order bdi {
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  max-height: 4.5em;
+  overflow-y: auto;
+}
+@supports (top: 1lh) {
+  .ac-composer__file-order bdi {
+    max-height: 3lh;
+  }
+}
+.ac-composer__file-order output span {
+  flex: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .ac-formatbar__btn {
     transition: none;
@@ -10040,6 +10156,11 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
   flex: 1 1 280px;
   min-width: 0;
 }
+/* Only a sentence (the page's name is on its tab): the actions stand beside it while it fits on one line there, else
+   under it, never pressing it into a column. */
+.ac-pagehead__text:has(> .ac-pagehead__title > .settings__tabtitle) {
+  flex-basis: auto;
+}
 .ac-pagehead__titleline {
   display: flex;
   align-items: center;
@@ -10114,6 +10235,13 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
   }
   .ac-pagehead__actions > .ac-btn:not(.ac-btn--icon) {
     flex: 1 1 auto;
+  }
+  /* One small button alone (a "…") stays at the title's end, never on a row of its own. */
+  .ac-pagehead__row:has(> .ac-pagehead__actions > .ac-btn--icon:only-child) {
+    flex-wrap: nowrap;
+  }
+  .ac-pagehead__actions:has(> .ac-btn--icon:only-child) {
+    flex: none;
   }
   .ac-pagehead__actions .ac-btn__kbd {
     display: none;
@@ -10258,14 +10386,7 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
       background-color 0.15s var(--out),
       box-shadow 0.15s var(--out);
   }
-  .ac-toolbar:not([data-stack])
-    > .ac-toolbar__search
-    > .ac-searchfield:not(
-      :hover,
-      :focus-within,
-      [data-filled],
-      :has(> .ac-searchfield__input:not(:placeholder-shown))
-    ) {
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield:not(:hover, :focus-within, [data-filled]) {
     width: var(--closed);
     border-radius: calc(var(--closed) / 2);
     cursor: pointer;
@@ -10273,14 +10394,7 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
   .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield .ac-searchfield__icon {
     transition: left 420ms var(--vd-glide, cubic-bezier(0.3, 1.25, 0.45, 1));
   }
-  .ac-toolbar:not([data-stack])
-    > .ac-toolbar__search
-    > .ac-searchfield:not(
-      :hover,
-      :focus-within,
-      [data-filled],
-      :has(> .ac-searchfield__input:not(:placeholder-shown))
-    ) {
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield:not(:hover, :focus-within, [data-filled]) {
     & .ac-searchfield__icon {
       left: calc((var(--closed) - 16px) / 2);
     }
@@ -10472,7 +10586,7 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
 .ac-toolbar[data-stack="split"]:not(:has(> .ac-toolbar__filters)) > .ac-toolbar__actions {
   flex: 1 1 100%;
 }
-.ac-toolbar[data-stack="split"]:not(:has(> .ac-toolbar__filters)) > .ac-toolbar__actions > :only-child {
+.ac-toolbar[data-stack="split"] > .ac-toolbar__actions:not(.ac-toolbar__filters ~ *) > :only-child {
   flex: 1 1 auto;
 }
 /*
@@ -11178,11 +11292,11 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   .ac-card > .stack-4 > .ac-acts > .ac-btn:only-child:not(.ac-btn--ghost) {
     flex: 1 1 auto;
   }
-  :is(.ac-dialog__foot, .ac-empty__actions):not(:has(> .ac-btn ~ .ac-btn)) > .ac-btn {
+  :is(.ac-dialog__foot, .ac-empty__actions) > .ac-btn.ac-btn:not(.ac-btn ~ *, :has(~ .ac-btn)) {
     flex: 1 1 100%;
   }
   .ac-dialog__foot-acts:not(:has(> .ac-btn ~ .ac-btn)),
-  .ac-dialog__foot-acts:not(:has(> .ac-btn ~ .ac-btn)) > .ac-btn {
+  .ac-dialog__foot-acts > .ac-btn.ac-btn:not(.ac-btn ~ *, :has(~ .ac-btn)) {
     flex: 1 1 100%;
   }
 }
@@ -11404,13 +11518,13 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
+/* A row with a status note gives its room to the name and the note, never crushing the handle and the role to a stub. */
+.ac-suggest__item:has(> .ac-suggest__note) .ac-menu__desc {
+  display: none;
+}
 @media (max-width: 640px) {
   .ac-suggest {
     width: calc(100vw - 24px);
-  }
-  /* On narrow screens, a row with a status note gives its room to the name and note instead of crushing the handle to a stub. */
-  .ac-suggest__item:has(> .ac-suggest__note) .ac-menu__desc {
-    display: none;
   }
   .ac-toasts {
     left: 12px;
@@ -13126,13 +13240,13 @@ html:not([data-pointer]) .ac-msg__note:focus-visible {
 }
 /* An item with a line under its name (Adicionar workspace, Convidar pessoas): its icon on the name's line, as a menu
    option's lead is, not in the middle of both lines. The item keeps its own room, a touch menu's described row (58). */
-.ac-mo__item:has(> .ac-menu__label > .ac-menu__desc) > .ac-icon:first-child {
+.ac-mo__item > .ac-icon:first-child:has(~ .ac-menu__label > .ac-menu__desc) {
   align-self: flex-start;
   /* Browsers without the lh unit: the item's 20px line. */
   translate: 0 calc(10px - var(--cap-mid) - 50%);
 }
 @supports (top: 1lh) {
-  .ac-mo__item:has(> .ac-menu__label > .ac-menu__desc) > .ac-icon:first-child {
+  .ac-mo__item > .ac-icon:first-child:has(~ .ac-menu__label > .ac-menu__desc) {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
@@ -14561,6 +14675,41 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
   color: var(--muted);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
+}
+
+/* A workspace's Doug in Doug Central (`DougTileLogo`, docs/adr/doug-0212-doug-central.md): the logo in its color, and
+   a ring in that color while it works, breathing only for who allows motion. */
+.db-doug-tile {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--doug-tile-size);
+  height: var(--doug-tile-size);
+  border-radius: 28%;
+}
+.db-doug-tile__logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: contain;
+}
+.db-doug-tile__live {
+  position: absolute;
+  inset: -3px;
+  border-radius: 32%;
+  box-shadow: 0 0 0 2px var(--doug-tile-color);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .db-doug-tile__live {
+    animation: db-doug-tile-live 1.6s ease-in-out infinite;
+  }
+}
+@keyframes db-doug-tile-live {
+  50% {
+    opacity: 0.35;
+  }
 }
 
 /* The official logo as an image (`DougLogoImage`) fills the box it is drawn in (a mark, an avatar), never its own

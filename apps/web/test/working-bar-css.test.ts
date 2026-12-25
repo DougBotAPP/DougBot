@@ -42,9 +42,11 @@ test("what ships keeps the bar above the composer one low width, the composer's:
   expect(
     last('.ac-typing[data-active="true"] .ac-typing__text:has(>.ac-typing__agents>.ac-typing__step)', "display"),
   ).toBe("contents");
-  expect(last(".ac-typing__agents:has(>.ac-typing__step)>b", "white-space")).toBe("normal");
+  expect(last(".ac-typing__agents>b:is(.ac-typing__step~*,:has(~.ac-typing__step))", "white-space")).toBe("normal");
   // Their boxes gone, the name and the step stand over the sky themselves: unpositioned, the sky painted over them.
-  expect(last(".ac-typing__agents:has(>.ac-typing__step)>*", "position")).toBe("relative");
+  expect(last(".ac-typing__agents>:is(.ac-typing__step,.ac-typing__step~*,:has(~.ac-typing__step))", "position")).toBe(
+    "relative",
+  );
   expect(last(".ac-typing__also", "white-space")).toBeUndefined();
   expect(last(".ac-typing__also", "min-width")).toBeUndefined();
   // One agent's pieces grow nothing: the time, or else the globe, the rule before Ver or the stop, takes the room

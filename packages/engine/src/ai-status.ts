@@ -1,5 +1,6 @@
 import { and, asc, type Executor, eq, inArray, isNull, ne, schema } from "@dougbot/db";
 import { ensureOpenRouterModels, isAutoModel, routerModelOf } from "@dougbot/providers";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { policyViolation, readAgentBrainChain, usedPercentOf } from "./account-policy";
 import type { Agent } from "./agents";
 import { type AutoLine, autoLine, autoModelFor, autoProvider } from "./auto-model";
@@ -11,18 +12,27 @@ import {
   chainStandIn,
   computerBrainUnavailable,
   customFallbackHealth,
+  limitRenews,
   locksForRightHand,
   NO_AI_CODES,
+  planThinksFor,
   policyUnavailability,
   primaryQueueAccount,
   storedPlanAccountState,
 } from "./brains/select";
-import { BRAIN_PLAN_NAMES, type BrainKind, type ComputerBrainKind, isComputerBrain } from "./brains/types";
+import {
+  BRAIN_PLAN_NAMES,
+  type BrainAccount,
+  type BrainKind,
+  type ComputerBrainKind,
+  isComputerBrain,
+} from "./brains/types";
 import { labFallsBack } from "./cli-session/lab-fallback";
 import type { ModelGateway } from "./gateway";
 import type { MachineStatus } from "./machine-hub";
 import { TASK_OFFLINE_GRACE_MS } from "./machine-tasks";
 import { missionTurnFor } from "./missions-engine";
+import { pairingAllowsOwner } from "./plan-access";
 import {
   isRightHand,
   membersAmong,
@@ -33,7 +43,13 @@ import {
 } from "./right-hand";
 import { orgKeyProviders, orgModelProvider, type RoutingSetup } from "./router";
 import { planSignInsOf } from "./router-plan";
-import { type RoutineBrainSetting, routineThinkerResolved, runOriginOf, withRoutineBrain } from "./routine-brain";
+import {
+  type RoutineBrainSetting,
+  routineThinkerResolved,
+  runOriginOf,
+  waitsForItsPlan,
+  withRoutineBrain,
+} from "./routine-brain";
 import type { AgentRun } from "./runs";
 
 /**
@@ -142,9 +158,32 @@ export async function modelReady(deps: AiStatusDeps, agent: AiAgent): Promise<bo
   return deps.gateway.hasModelCredential({ ...agent, model });
 }
 
-/** The card's reason for an unavailable code in `NO_AI_CODES`. */
-export const noAiReasonOf = (code: string): NoAiReason =>
-  code === "not_logged_in" ? "not_signed_in" : code === "no_computer" ? "no_computer" : "cli_missing";
+/**
+ * The card's reason for an unavailable code in `NO_AI_CODES`. A plan that isn't the agent's to use (`plan_not_owner`) is
+ * no plan at all to whoever reads it: "não tenho uma IA conectada", with Connect.
+ */
+export const noAiReasonOf = (code: string): NoAiReason => {
+  if (code === "not_logged_in") return "not_signed_in";
+  if (code === "no_computer") return "no_computer";
+  return code === "plan_not_owner" ? "no_key" : "cli_missing";
+};
+
+/**
+ * Whether what the agent would think with serves it (`plan-access.ts`), as its run will find. The right hand's plan is
+ * its people's to judge, before this; a computer the hub doesn't know says so by itself.
+ */
+async function servesHere(
+  db: Executor,
+  agent: AiAgent,
+  status: MachineStatus | null,
+  machineId: string | null,
+  account: BrainAccount | undefined,
+): Promise<boolean> {
+  if (!machineId || isRightHand(agent)) return true;
+  const ownerUserId = agent.ownerUserId ?? null;
+  if (account) return planThinksFor(db, { orgId: agent.orgId, ownerUserId }, machineId, account);
+  return pairingAllowsOwner(status?.pairedByUserId, ownerUserId);
+}
 
 /** `not_logged_in` with no account of the agent's: the computer's own sign-in of that CLI isn't there (`own`). */
 export const ownNotSignedIn = (code: string, kind: BrainKind, account: unknown): Pick<AgentAi, "own"> =>
@@ -173,6 +212,7 @@ export async function agentAiState(
       : thinker;
   const contextOverridden = agent !== thinker;
   const origin = run ? await runOriginOf(deps.db, run).catch(() => "chat" as const) : background ? "routine" : "chat";
+  const waits = run ? await waitsForItsPlan(deps.db, run, origin) : background;
   const chain = readAgentBrainChain(agent.brainChain);
   const pinned = Boolean(agent.brainAccountPinned || chain?.mode === "pinned");
   const mission = run ? await missionTurnFor(deps.db, run).catch(() => null) : null;
@@ -232,7 +272,7 @@ export async function agentAiState(
   const machineId = mission?.session?.machineId ?? agent.machineId ?? null;
   const [status, initialOwn] = await Promise.all([
     machineId && deps.machines ? deps.machines.status(machineId).catch(() => null) : null,
-    brainAccountFor(deps.db, agent, effKind, machineId),
+    brainAccountFor(deps.db, agent, effKind, machineId, waits),
   ]);
   let own = initialOwn;
   let initialModel = brainModelFor(effKind, { brain: agent.brain, brainModel: agent.brainModel ?? null }, mission);
@@ -276,7 +316,13 @@ export async function agentAiState(
           isRightHand(agent) ? { person } : undefined,
           undefined,
           initialModel,
-          { origin, ...(agent.id ? { agentId: agent.id } : {}), chain },
+          {
+            origin,
+            waits,
+            ...(agent.id ? { agentId: agent.id } : {}),
+            ...(isRightHand(agent) ? {} : { agentOwner: agent.ownerUserId ?? null }),
+            chain,
+          },
         ).catch(() => undefined)
       : undefined;
   const activeKind = instead?.kind ?? effKind;
@@ -301,13 +347,31 @@ export async function agentAiState(
       : null;
   const policyBlock =
     violation && account
-      ? policyUnavailability(violation, account, accountState?.usage, nowMs, activeKind, activeModel)
+      ? policyUnavailability(
+          violation,
+          account,
+          accountState?.usage,
+          nowMs,
+          activeKind,
+          activeModel,
+          accountState?.policy?.maxWindowPercent,
+        )
       : null;
   const unavailable =
     policyBlock ??
     (machineId && !deps.machines
       ? null
-      : computerBrainUnavailable(activeKind, machineId, status, nowMs, account, true, undefined, activeModel));
+      : computerBrainUnavailable(
+          activeKind,
+          machineId,
+          status,
+          nowMs,
+          account,
+          await servesHere(deps.db, agent, status, machineId, account),
+          accountState?.usage,
+          activeModel,
+          Boolean(agent.labFrom) && activeKind === "opencode" && !account,
+        ));
   if (!unavailable) return READY;
   if (unavailable.code !== "busy" && (await customReady())) return READY;
   // End-of-chain API fallback (`docs/adr/doug-0171-surgical-plan-control.md`): ready when an API model fallback has credentials.
@@ -349,6 +413,8 @@ export async function agentAiState(
   // The right hand never waits for its plan (ADR 0137 §7): its background work has no AI while that plan can't think,
   // unless its run waits for the computer first (`computerBackSoon`): one in standby, which it wakes, or one gone less
   // than the outage grace (its runner dialing again). The codes left here are never `plan_hold` or `plan_unattended`.
+  // At its plan's limit, work nobody waits for starts and waits for the renewal, the right hand's too.
+  if (waits && limitRenews(unavailable)) return { state: "waiting" };
   const gone = status?.lastSeenAt ? Date.now() - Date.parse(status.lastSeenAt) : Number.POSITIVE_INFINITY;
   const backSoon = status?.standby || (unavailable.code === "machine_offline" && gone < TASK_OFFLINE_GRACE_MS);
   if (isRightHand(agent) && !backSoon) {
@@ -501,14 +567,7 @@ export async function orgHasAi(deps: AiStatusDeps, orgId: string): Promise<boole
  * Who picks the agents for a message nobody mentioned (ADR 0074), as Settings and the members menu say it:
  * `by` for the workspace, `mine` for the person asking (a plan picks only for its owner's own messages).
  */
-export interface AiRouting {
-  by: "jev" | "model" | "plans" | "rules" | "off";
-  mine: "jev" | "model" | "plan" | "rules" | "off";
-  /** The small model, while it picks. */
-  model: string | null;
-  /** With `rules`: the default key's provider, which has no small model (Kimi alone). */
-  noSmallModel: string | null;
-}
+export type AiRouting = AppApi.AiRouting;
 
 /**
  * The first step of the chain that can pick for this workspace now, without asking any. `off`: the router is

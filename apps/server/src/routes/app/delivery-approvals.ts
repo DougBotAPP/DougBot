@@ -1,6 +1,6 @@
 import { approveDelivery, approvedDeliveries, deliveryApprovals, unapproveDelivery } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Artifacts"];
 
@@ -42,63 +42,52 @@ const VersionParams = OrgParams.extend({ artifactId: z.uuid(), version: z.coerce
  */
 export function deliveryApprovalRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/approvals",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/artifacts/{artifactId}/approvals",
+    {
       summary: "A file's approved versions",
       request: { params: OrgParams.extend({ artifactId: z.uuid() }) },
       responses: { 200: json(Approvals), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       return c.json({ approvals: await deliveryApprovals(deps.db, c.get("user").id, orgId, artifactId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/approvals/{version}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/artifacts/{artifactId}/approvals/{version}",
+    {
       summary: "Approve a version of a file",
       description: "Anyone who opens the file. Approving one again keeps the first approval.",
       request: { params: VersionParams },
       responses: { 200: json(Approvals), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId, version } = c.req.valid("param");
       return c.json({ approvals: await approveDelivery(deps.db, c.get("user").id, orgId, artifactId, version) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/artifacts/{artifactId}/approvals/{version}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/artifacts/{artifactId}/approvals/{version}",
+    {
       summary: "Take back a version's approval",
       request: { params: VersionParams },
       responses: { 200: json(Approvals), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId, version } = c.req.valid("param");
       return c.json({ approvals: await unapproveDelivery(deps.db, c.get("user").id, orgId, artifactId, version) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/approved-deliveries",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/approved-deliveries",
+    {
       summary: "A conversation's approved versions",
       description:
         "Only approved versions of the files that live in this conversation, in the order they were delivered. Only for someone who reads it.",
@@ -107,7 +96,7 @@ export function deliveryApprovalRoutes(deps: AppDeps) {
         200: json(z.object({ conversation: z.string().nullable(), items: z.array(ApprovedDelivery) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       return c.json(await approvedDeliveries(deps.db, c.get("user").id, orgId, channelId), 200);

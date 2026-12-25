@@ -1,3 +1,4 @@
+import type { DougColor } from "@dougbot/ui/brand/doug-colors";
 import type { Message, ThreadInfo } from "../api/types";
 import { landedAfter } from "./timeline";
 
@@ -58,6 +59,8 @@ export interface ChatPrefs {
   fullMessages?: boolean;
   /** Quieter surfaces and routine reports with the details folded. Independent of Dev mode. */
   simpleMode?: boolean;
+  accent?: import("./appearance").Accent;
+  palette?: import("./appearance").Palette;
   /** "Always send": a report an agent offers about the app goes with its reply, without asking me. */
   feedbackAuto?: boolean;
   /** Início's sections I hid ("Personalizar"). */
@@ -68,6 +71,8 @@ export interface ChatPrefs {
   advanced?: boolean;
   /** What this person calls the sidebar's groups; unset or empty, the app's own word. */
   groupsName?: string;
+  /** This workspace's Doug color in Doug Central (docs/adr/doug-0212-doug-central.md); unset, its default. */
+  dougColor?: DougColor;
 }
 
 export const DEFAULT_CHAT_TONE: ChatTone = "light";

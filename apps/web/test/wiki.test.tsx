@@ -32,7 +32,7 @@ import {
   vaultBatches,
   vaultInputs,
 } from "@/lib/obsidian";
-import { ADA_ID, ADMIN_ROLE_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ADMIN_ROLE_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -43,7 +43,7 @@ const type = (el: Element, value: string) =>
     fireEvent.change(el, { target: { value, selectionStart: value.length, selectionEnd: value.length } }),
   );
 
-const go = async (path: string, state = seedState(), seed = true) => {
+const go = async (path: string, state = seedLegacyState(), seed = true) => {
   const api = createFakeApi(state, { seed });
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api });
   await settle(8);
@@ -439,7 +439,7 @@ describe("the wiki", () => {
       return '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
     });
     try {
-      const api = createFakeApi(seedState());
+      const api = createFakeApi(seedLegacyState());
       const glossary = await api.wiki.get(ORG_ID, "glossario");
       await api.wiki.update(ORG_ID, "glossario", {
         body: "```mermaid\nflowchart LR\n  PR --> Review\n  Review --> Merge\n  Merge --> Deploy\n```",
@@ -465,7 +465,7 @@ describe("the wiki", () => {
 
 describe("links everywhere", () => {
   test("chat: [[Página]] is a wiki chip; the composer autocompletes [[", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.messages.push({
       id: "m-wiki",
       channelId: ENG_ID,
@@ -498,7 +498,7 @@ describe("links everywhere", () => {
   });
 
   test("a [[link]]'s preview, from the mouse or the keys, leaves the focus where it was", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.messages.push({
       id: "m-wiki",
       channelId: ENG_ID,

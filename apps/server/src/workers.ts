@@ -1,10 +1,10 @@
 import type {
   AgentMailAdapter,
-  ApprovalPortal,
   BlobStore,
   ErrorReporter,
   KeyWrapper,
   LiveActivitySender,
+  PortalProvider,
   PubSub,
   SandboxLauncher,
 } from "@dougbot/adapters";
@@ -67,6 +67,8 @@ import {
   type MachineCaller,
   type MailDeps,
   type MarketplaceFeedSource,
+  MODEL_FEED_EVERY_MS,
+  type ModelFeedSource,
   type OutboxJob,
   type PhoneDeps,
   pollMailWatches,
@@ -92,18 +94,26 @@ import {
   purgeMcpSessions,
   purgeTelegramUpdates,
   queueApprovalDigests,
+  type ReclaimDeps,
+  type ReclaimedCredits,
   reapRoutineRuns,
   recheckStuckPlans,
+  reclaimWalletRelayCredits,
   reconcileComposioAccounts,
   reconcileComposioConnectors,
   reconcileWorks,
   recoverStaleRuns,
   refreshMarketplaceFeed,
+  refreshModelFeed,
   refreshNativeTokens,
   refreshPlanModels,
   refreshTunedBars,
   releaseJobs,
+  releaseSecretWaits,
+  remindInitiatives,
+  remindPlannedTasks,
   renewGoogleMailWatches,
+  resweepReclaimedCredits,
   revisitOpenWork,
   runAutomatically,
   runHomeWidgetRoutines,
@@ -180,6 +190,8 @@ export interface WorkerDeps {
   db: Database;
   /** Where the Marketplace's catalog over the internet comes from (docs/adr/doug-0151-marketplace-feed.md); null: none. */
   marketplaceFeed?: MarketplaceFeedSource | null;
+  /** Where newer model lists come from (docs/adr/doug-0225-model-list-feed.md); null: none are read. */
+  modelFeed?: ModelFeedSource | null;
   /**
    * `MACHINE_PROVISIONING=server`: starts each waiting workspace's runner on this host (docs/adr/doug-0068, addendum
    * 2026-11-27); absent otherwise.
@@ -203,6 +215,10 @@ export interface WorkerDeps {
   walletRelayVoice?: { sweep(): Promise<number> } | null;
   /** This server runs the wallet relay: registrations never used are forgotten after a day (§5). */
   walletRelayServe?: boolean;
+  /** On the relay: the credits of servers installed again follow them (docs/adr/doug-0135, addendum 2026-12-23). */
+  walletReclaim?: ReclaimDeps | null;
+  /** On an installation: tells the wallet relay it is alive, so it is never taken for a server that is gone. */
+  walletRelayHello?: (() => Promise<unknown>) | null;
   /**
    * Calls on DougBot's house line through the wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11):
    * what the calling service reported there is read back; null: this server has no relay line.
@@ -217,7 +233,7 @@ export interface WorkerDeps {
   /** People's mailboxes (ADR 0038): IMAP polling for routines, and Composio account checks. */
   mail?: { deps: MailDeps; pollSeconds: number };
   /** The approval portal (ADR 9001): its cards and their tasks are kept in step; absent: no portal. */
-  approvalPortal?: ApprovalPortal;
+  approvalPortal?: PortalProvider;
   /** The portal is this server's own (docs/adr/doug-0031): a workspace with no client has nothing put in step. */
   approvalPortalEmbedded?: boolean;
   /** Connectors of our own (ADR 0170): Telegram bots without a webhook are polled. */
@@ -350,6 +366,8 @@ export const WORKER_INTERVALS_MS = {
    * sooner after a review on the server that serves it.
    */
   marketplaceFeed: 60_000,
+  /** Every replica asks for itself: the list is in its memory. */
+  modelFeed: MODEL_FEED_EVERY_MS,
   /**
    * Schedule lists made before a list held its own week take it once (`backfillListWeeks`): right after boot, never in
    * it; each list is marked, so once all are, the pass reads nothing.
@@ -361,6 +379,9 @@ export const WORKER_INTERVALS_MS = {
   walletCharges: 20_000,
   walletRelayVoice: 60_000,
   walletRelayRegistrations: 3600_000,
+  walletReclaim: 60_000,
+  walletRelayHello: 5 * 60_000,
+  walletReclaimLate: 3600_000,
   /**
    * Calls on the relay's house line (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): a call's lines show
    * within two seconds. One SQL look first: with no call or check under way, nothing is asked of the relay.
@@ -406,6 +427,8 @@ export const WORKER_INTERVALS_MS = {
   rightHandRondas: 3600_000,
   /** Instinct mode's check-ins on questions left unanswered (docs/adr/doug-0080-instinct-mode.md). */
   instinctCheckIns: 3600_000,
+  /** Tasks whose person gave them a time that is about to come (docs/adr/doug-0222-agenda.md). */
+  taskReminders: 60_000,
   /** Access reviews due on their cadence, impact assessments asked for and overdue (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
   aiGovernance: 3600_000,
   /** Routing decisions' outcomes once their window passed, and judgments past 30 days (docs/adr/doug-0135-jev-outcomes.md). */
@@ -677,6 +700,12 @@ export function startWorkers(deps: WorkerDeps) {
     if (sent > 0) log.info("instinct check-ins sent", { sent });
   });
 
+  every("taskReminders", WORKER_INTERVALS_MS.taskReminders, async () => {
+    await remindInitiatives({ db, pubsub: deps.pubsub });
+    const sent = await remindPlannedTasks({ db, pubsub: deps.pubsub });
+    if (sent > 0) log.info("task reminders sent", { sent });
+  });
+
   every("aiGovernance", WORKER_INTERVALS_MS.aiGovernance, async () => {
     const done = await aiGovernanceTick({ db, pubsub: deps.pubsub });
     if (done.opened > 0 || done.asked > 0 || done.overdue > 0) log.info("ai governance", done);
@@ -727,6 +756,8 @@ export function startWorkers(deps: WorkerDeps) {
   every("secrets", WORKER_INTERVALS_MS.approvals, async () => {
     const expired = await expireSecretRequests({ db, pubsub: deps.pubsub });
     if (expired > 0) log.info("secret requests expired", { expired });
+    const released = await releaseSecretWaits({ db });
+    if (released > 0) log.info("runs went on without a secret nobody gave yet", { released });
   });
 
   let bootRecoveryPending = true;
@@ -740,14 +771,7 @@ export function startWorkers(deps: WorkerDeps) {
     const trigger = bootRecoveryPending ? "boot" : "sweep";
     bootRecoveryPending = false;
     const rev = await revisitOpenWork({ db, pubsub: deps.pubsub }, { trigger });
-    if (
-      rev.resumedRuns.length +
-        rev.continuedRuns.length +
-        rev.reopenedWorks.length +
-        rev.kickedWorks.length +
-        rev.kickedWakes.length >
-      0
-    ) {
+    if (rev.resumedRuns.length + rev.continuedRuns.length + rev.reopenedWorks.length + rev.kickedWorks.length > 0) {
       log.info("open works revisited by recovery sweep", { trigger, ...rev });
     }
     // Long work whose run ended without closing it (a crash between the two) gets its end, once (ADR 0121 §7).
@@ -797,6 +821,22 @@ export function startWorkers(deps: WorkerDeps) {
       WORKER_INTERVALS_MS.phoneRelayPoll,
       async () => ((await pollRelayPhoneCalls(phoneRelay)) === null ? "idle" : undefined),
       RELAY_IDLE_MS.phone,
+    );
+  }
+
+  const hello = deps.walletRelayHello;
+  if (hello) every("walletRelayHello", WORKER_INTERVALS_MS.walletRelayHello, hello);
+
+  const reclaim = deps.walletReclaim;
+  if (reclaim) {
+    const said = (moved: ReclaimedCredits[]) => {
+      for (const one of moved) log.info("wallet relay: credits followed a server installed again", { ...one });
+    };
+    every("walletReclaim", WORKER_INTERVALS_MS.walletReclaim, async () =>
+      said(await reclaimWalletRelayCredits(reclaim)),
+    );
+    every("walletReclaimLate", WORKER_INTERVALS_MS.walletReclaimLate, async () =>
+      said(await resweepReclaimedCredits(reclaim)),
     );
   }
 
@@ -874,6 +914,17 @@ export function startWorkers(deps: WorkerDeps) {
     const unloaded = await unloadIdleSessions(db);
     if (unloaded.length > 0) log.info("idle CLI sessions unloaded", { sessions: unloaded.length });
   });
+
+  const modelFeed = deps.modelFeed;
+  if (modelFeed) {
+    every("modelFeed", WORKER_INTERVALS_MS.modelFeed, async () => {
+      const read = await refreshModelFeed(db, modelFeed);
+      if (read === "applied") log.info("newer model list in use");
+      // A computer with no internet asks every few minutes: nothing for its operator to act on.
+      else if (read === "unreachable") log.debug("model list not read", { outcome: read });
+      else if (read !== "unchanged") log.warn("model list not read", { outcome: read });
+    });
+  }
 
   const files = deps.artifacts;
   if (files) {
@@ -1045,15 +1096,11 @@ export function startWorkers(deps: WorkerDeps) {
   if (portal) {
     // One-off idempotent backfill after boot: logs dry-run counts first, then aligns existing portal task statuses
     // without blocking boot (docs/adr/doug-0102-portal-task-status-sync.md).
-    void backfillPortalTaskStatusesOnce(
-      { db, pubsub: deps.pubsub, log, embedded: Boolean(deps.approvalPortalEmbedded) },
-      portal,
-    ).catch((error) => log.warn("approval portal: task status backfill failed", { error: String(error) }));
+    void backfillPortalTaskStatusesOnce({ db, pubsub: deps.pubsub, log }, portal).catch((error) =>
+      log.warn("approval portal: task status backfill failed", { error: String(error) }),
+    );
     every("portalTasks", WORKER_INTERVALS_MS.portalTasks, async () => {
-      const r = await portalTasksTick(
-        { db, pubsub: deps.pubsub, log, embedded: Boolean(deps.approvalPortalEmbedded) },
-        portal,
-      );
+      const r = await portalTasksTick({ db, pubsub: deps.pubsub, log }, portal);
       if (r && r.created + r.toTasks + r.toCards + r.changes.length > 0) {
         log.info("approval portal: cards and tasks put in step", {
           created: r.created,

@@ -14,7 +14,7 @@
 }
 .widgets-page > .ac-pagehead {
   flex: none;
-  padding-inline: var(--page-x);
+  margin-inline: var(--page-x);
 }
 /* Shadow controls inherit the same keyboard-only focus ring as the workspace. */
 html:not([data-pointer]) .widgets-page__content {

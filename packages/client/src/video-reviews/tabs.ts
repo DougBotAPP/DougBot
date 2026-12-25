@@ -1,3 +1,5 @@
+import type { VideoReviewSummary } from "./types";
+
 /**
  * Revisão's tabs, by who made the work (docs/adr/doug-0015-team-work-review.md), the same on the web and the phone:
  * "Agentes" (what an agent sent) and "Equipe" (what a person of the team sent, filtered by person), and, for whoever
@@ -99,4 +101,23 @@ export function foldersByClient<R extends { client?: string | null }>(
   const named = [...folders].filter(([name]) => name !== "").map(([client, list]) => ({ client, rows: list }));
   const none = folders.get("");
   return none ? [...named, { client: "", rows: none }] : named;
+}
+
+export type ReviewFeedFilter = "all" | "video" | "design" | "approved" | "changes" | "dismissed";
+
+/** The shared queue is for other people's work. The history also holds adjustments on work I sent. */
+export function reviewFeedRows<R extends Pick<VideoReviewSummary, "sender" | "status" | "medium" | "dismissed">>(
+  rows: readonly R[],
+  meId: string,
+  filter: ReviewFeedFilter,
+  history: boolean,
+): R[] {
+  return rows.filter((r) => {
+    if (!history)
+      return (
+        r.status === "in_review" && r.sender?.id !== meId && !r.dismissed && (filter === "all" || filter === r.medium)
+      );
+    const state = r.status === "in_review" && r.dismissed ? "dismissed" : r.status;
+    return state !== "archived" && state !== "in_review" && (filter === "all" || filter === state);
+  });
 }

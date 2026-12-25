@@ -111,7 +111,7 @@ import type { Spawn } from "./scope-gate";
 import { secretsEnvHash } from "./secrets";
 import { type ChildProcess, execFile, spawn } from "./spawn";
 import { claudeSessionExists, claudeSessionFile, type TaskSecrets, WRONG_SESSION_FLAG } from "./tasks";
-import { answerToolSearchHook, controlHooks, TOOL_SEARCH_HOOK } from "./tool-search";
+import { answerToolHook, controlHooks, mayBeOurHook } from "./tool-search";
 import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS, WorkHoldTracker } from "./work-hold";
 
 /**
@@ -193,7 +193,6 @@ import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS, WorkHoldTracker } from 
 /** A session's process, by agent and session id: the key `reclaimIdle` spares last. */
 export const brainKey = (agentId: string, session: string) => `${agentId}:${session}`;
 
-export const BRAIN_IDLE_MS = 3 * 60_000;
 /** Default idle retention per profile when `brainIdleMinutes` is not manually set (`doug-0095` §3). */
 export const BRAIN_DEFAULT_IDLE_MS = 10 * 60_000;
 export const BRAIN_CODING_IDLE_MS = 45 * 60_000;
@@ -667,7 +666,8 @@ export class ClaudeStreamParser {
             name: name.slice(0, BRAIN_LIMITS.toolName),
             input: cutInput(call.input),
             executed: {
-              content: resultText.slice(0, BRAIN_LIMITS.toolText),
+              // The tried list keeps the tail in jsonb, which rejects a split surrogate pair.
+              content: resultText.slice(0, BRAIN_LIMITS.toolText).replace(/[\uD800-\uDBFF]$/, ""),
               ...(block.is_error === true ? { isError: true } : {}),
             },
           });
@@ -1023,6 +1023,48 @@ export const BRAIN_BUILTIN_TOOLS = [
   "Task",
   "Agent",
 ] as const;
+/**
+ * What an agent that doesn't program gets of them (doug-0068 addendum 2026-12-24): its helper agents and its two file
+ * searches are read on every step of every turn, 4.4k tokens measured on 2.1.354, and were used in 19 of 2,670 runs in
+ * two weeks of production. The shell searches files, and our own tools hand work to teammates.
+ */
+export const EVERYDAY_BUILTIN_TOOLS = BRAIN_BUILTIN_TOOLS.filter(
+  (t) => t !== "Task" && t !== "Agent" && t !== "Glob" && t !== "Grep",
+);
+/** Whether a turn programs: a programmer's, one held open for code, or one in a checkout. */
+const programs = (req: BrainTurnRequest, ctx: BrainTurnContext) =>
+  ctx.agent.coder === true || req.idleTier === "coding" || req.cwd !== "";
+/**
+ * Claude Code's bundled skills and helper agents an agent here has no use for (doug-0068 addendum
+ * 2026-12-23 (2)): its listing of them goes whole into every new session's first message, out of the shared cache. What
+ * tunes the CLI itself is off; what helps with work stays, by name alone. An unknown name is ignored by the CLI.
+ */
+export const CLI_LISTING_SETTINGS = {
+  skillOverrides: {
+    ...Object.fromEntries(
+      [
+        "update-config",
+        "keybindings-help",
+        "fewer-permission-prompts",
+        "loop",
+        "schedule",
+        "workflow-authoring",
+        "plugin-authoring",
+        "claude-approvals",
+        "eval-builder",
+        "init",
+        "run",
+      ].map((name) => [name, "off"] as const),
+    ),
+    ...Object.fromEntries(
+      ["claude-api", "dataviz", "code-review", "simplify", "security-review"].map(
+        (name) => [name, "name-only"] as const,
+      ),
+    ),
+  },
+  deniedAgents: ["Agent(claude-code-guide)", "Agent(statusline-setup)"],
+} as const;
+
 /** A plan turn's own tools (ADR 0053 §3, 0109): reading, a shell our prompt tool keeps read-only, ToolSearch; no edits. */
 export const PLAN_BUILTIN_TOOLS = ["Bash", "Read", "Glob", "Grep", "ToolSearch"] as const;
 /** Claude Code's web tools, which ours replace on a brain turn. */
@@ -1423,7 +1465,7 @@ export class ClaudeProcess {
         }
         // Nothing after a breach reaches the turn, not even what was already on its way.
         if (this.breach) return;
-        if (line.includes(TOOL_SEARCH_HOOK) && this.answerHook(line)) return;
+        if (mayBeOurHook(line) && this.answerHook(line)) return;
         if (this.onControl && line.includes('"control_request"') && this.refuseControl(line)) return;
         if (line.includes('"control_response"') && this.handleControlResponse(line)) return;
         if (line.includes('"task_')) this.noteTask(line);
@@ -1475,10 +1517,10 @@ export class ClaudeProcess {
     killTree(this.child, signal);
   }
 
-  /** Our own hook on its ToolSearch: answered in every mode, a locked or delegated one too (it only adds words). */
+  /** Our own hooks (`controlHooks`): answered in every mode, a locked or delegated one too (it only adds words). */
   private answerHook(line: string) {
     try {
-      const answer = answerToolSearchHook(JSON.parse(line) as Record<string, unknown>, this.tools);
+      const answer = answerToolHook(JSON.parse(line) as Record<string, unknown>, this.tools);
       if (answer) this.write(answer);
       return answer !== null;
     } catch {
@@ -3176,6 +3218,8 @@ export class BrainManager {
       personal: req.personalMcp === true,
       perm: req.permissions ?? null,
       readAnswer: readsAnswer(req, ctx),
+      // It started with fewer of Claude Code's own tools than programming takes: a new process (resumed).
+      programs: !readsAnswer(req, ctx) && programs(req, ctx),
       // Folders allowed or removed on the machine: the process restarts (resumed) with the new `--add-dir`s.
       dirs: ctx.grants ?? [],
       // Another account, key or token: a new process (in the other account, a new session).
@@ -3886,6 +3930,8 @@ export class BrainManager {
       asks === "always",
       cliMcp?.disallowedTools,
     );
+    if (launch.builtinTools === BRAIN_BUILTIN_TOOLS && !programs(req, ctx))
+      launch.builtinTools = EVERYDAY_BUILTIN_TOOLS;
     const ranKey = ranKeyOf(req, session);
     const readAnswer = readsAnswer(req, ctx);
     // A `chat` or `readAnswer` turn reads nothing of the folder, its CLAUDE.md included (nor does a CLI loading only user settings).
@@ -3936,6 +3982,11 @@ export class BrainManager {
         : base;
     // Every account connector turned off for the workspace: none loads (docs/adr/doug-0152-cli-mcps.md).
     if (cliMcp?.disableAllClaudeAi) env.ENABLE_CLAUDEAI_MCP_SERVERS = "false";
+    // The computer's own servers load beside our bridge, and Claude Code holds the first turn until each of them answers
+    // or refuses: seconds, for tools almost no turn calls. They go on connecting behind the turn and its ToolSearch
+    // waits for the one it needs; our bridge, which answers the permission prompts, is waited for whatever this says
+    // (docs/adr/doug-0152-cli-mcps.md, addendum of 2026-12-22).
+    if (!launch.strictMcp) env.CLAUDE_CODE_MCP_STARTUP_WAIT_MS ??= "0";
     const keyPlan = ctx.planKey ? planOf(ctx.planKey.provider) : undefined;
     const plan = keyPlan && planForTurn(keyPlan, req.model);
     if (plan && ctx.planKey) env[plan.claudeCode.tokenEnv] = ctx.planKey.key;
@@ -4021,21 +4072,33 @@ export class BrainManager {
       env.MCP_TOOL_TIMEOUT = String(PERMISSION_WAIT_MS + 5 * 60_000);
     }
     const settingsFile = path.join(dir, "settings.json");
+    const permissionSettings = claudePermissionSettings(
+      mode,
+      allow,
+      undefined,
+      // Every command reaches our prompt tool: plain reads pass there at once, secrets never.
+      {
+        promptReads: true,
+        ...(this.opts.runnerHome ? { runnerHome: this.opts.runnerHome } : {}),
+        ...(asks === "always" ? { asksFirst: true } : {}),
+      },
+    );
+    // The owner's own Claude Code (`personalMcp`) keeps its skills and agents as they set them.
+    const leanListing = mode === "work" && req.personalMcp !== true;
     const settings = delegated
       ? // The turn's rules are the worker's to apply: none of the CLI's own tools is left for them.
         { disableAllHooks: true, env: accountSettingsEnv(undefined, model) }
       : {
-          ...claudePermissionSettings(
-            mode,
-            allow,
-            undefined,
-            // Every command reaches our prompt tool: plain reads pass there at once, secrets never.
-            {
-              promptReads: true,
-              ...(this.opts.runnerHome ? { runnerHome: this.opts.runnerHome } : {}),
-              ...(asks === "always" ? { asksFirst: true } : {}),
-            },
-          ),
+          ...permissionSettings,
+          ...(leanListing
+            ? {
+                skillOverrides: CLI_LISTING_SETTINGS.skillOverrides,
+                permissions: {
+                  ...permissionSettings.permissions,
+                  deny: [...permissionSettings.permissions.deny, ...CLI_LISTING_SETTINGS.deniedAgents],
+                },
+              }
+            : {}),
           // With the owner's own settings loaded (`personalMcp`), theirs decide the computer's own sign-in.
           ...(ctx.accountHome
             ? { env: accountSettingsEnv(plan, model) }

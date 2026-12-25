@@ -586,9 +586,19 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
   .drive-uploads {
     left: 12px;
     right: 12px;
-    bottom: 12px;
+    bottom: calc(12px + var(--vd-tabbar-room, 0px));
     width: auto;
     max-width: none;
+  }
+}
+
+/* Leave the file type readable beside the author, age and selection controls on small phones. */
+@media (max-width: 390px) {
+  .drive-row__name {
+    gap: var(--space-2);
+  }
+  .drive-row__name > .drive-pv--sm {
+    width: var(--control-h-md);
   }
 }
 

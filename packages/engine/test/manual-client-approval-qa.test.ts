@@ -3,7 +3,7 @@ import { createMemoryBlobStore, type PortalCard } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
   cardReviews,
-  clientPortalPage,
+  clientPageData,
   createChannel,
   createEmbeddedApprovalPortal,
   createFileArtifact,
@@ -32,6 +32,7 @@ import {
   type VideoReviewDeps,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
+import { everywhere } from "./portals";
 
 /*
  * End to end, the way a team works a Gestão card (docs/adr/doug-0162-manual-client-approval-upload.md): a person
@@ -54,6 +55,7 @@ let token: string;
 beforeEach(async () => {
   f = await setup({ rightHand: true });
   portal = createEmbeddedApprovalPortal({
+    orgId: f.org.id,
     db: f.db,
     blobs: createMemoryBlobStore(),
     publicUrl: PUBLIC_URL,
@@ -146,7 +148,7 @@ const deliveryJobs = () =>
 async function clientPage() {
   const who = await portalClientOfToken(f.db, token, SECRET);
   if (!who) throw new Error("no client");
-  return clientPortalPage(f.db, who, false);
+  return (await clientPageData(f.db, who)).posts;
 }
 
 describe("flow 1: a reel with video, cover and caption", () => {
@@ -191,7 +193,7 @@ describe("flow 1: a reel with video, cover and caption", () => {
     expect(reviews?.status).toBe("approved");
     expect(await portal.items()).toEqual([]);
     expect(await deliveryJobs()).toEqual([]);
-    expect((await clientPage()).waiting).toEqual([]);
+    expect(await clientPage()).toEqual([]);
 
     // A person presses the card's button: the reel goes up with the video, the cover and the card's caption.
     await sendForApproval(portal, personPortalReader(f.artifactDeps, f.owner.id, f.org.id), {
@@ -208,11 +210,11 @@ describe("flow 1: a reel with video, cover and caption", () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ type: "reel", video: true, files: 1, caption: ready.caption });
     expect(items[0]?.missing).not.toContain("cover");
-    const page = await clientPage();
-    expect(page.waiting).toHaveLength(1);
-    expect(page.waiting[0]?.video).toBe(true);
-    expect(page.waiting[0]?.media).toHaveLength(1);
-    expect(page.waiting[0]?.cover).not.toBeNull();
+    const [post, ...others] = await clientPage();
+    expect(others).toEqual([]);
+    expect(post).toMatchObject({ status: "sent", can: { approve: true } });
+    expect(post?.versions[0]?.media.map((m) => m.kind)).toEqual(["video"]);
+    expect(post?.versions[0]?.cover).not.toBeNull();
     expect((await cardOf(card.id)).item).toBe(items[0]?.id ?? null);
   });
 });
@@ -250,9 +252,9 @@ describe("flow 2: a carousel", () => {
       card: card.id,
       by: f.owner.name,
     });
-    const page = await clientPage();
-    expect(page.waiting).toHaveLength(1);
-    expect(page.waiting[0]?.media).toHaveLength(3);
+    const [post, ...others] = await clientPage();
+    expect(others).toEqual([]);
+    expect(post?.versions[0]?.media).toHaveLength(3);
     expect((await portal.items())[0]).toMatchObject({ type: "carousel", files: 3, caption: ready.caption });
   });
 });
@@ -260,9 +262,8 @@ describe("flow 2: a carousel", () => {
 describe("flow 3: who may upload to the client", () => {
   const source = () =>
     createPortalToolSource({
-      portal,
+      portal: everywhere(portal),
       artifacts: f.artifactDeps,
-      here: async () => true,
       settle: { waitMs: 50, pollMs: 10 },
     });
 
@@ -358,9 +359,8 @@ describe("flow 3: who may upload to the client", () => {
 describe("flow 4: cross-group links, human editor sync, portal_card updates, and upload-request guard", () => {
   const portalToolSource = () =>
     createPortalToolSource({
-      portal,
+      portal: everywhere(portal),
       artifacts: f.artifactDeps,
-      here: async () => true,
       settle: { waitMs: 50, pollMs: 10 },
     });
 

@@ -5,19 +5,11 @@ import * as ImagePicker from "expo-image-picker";
 import { usePreventRemove } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Glass, Icon, type IconName, Sheet, Text, useFieldText, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { useOrgId } from "../shared/hooks";
 import { PushedHeader, successHaptic, tapHaptic } from "../shared/parts";
 import { type PieceHandle, PieceView, usePieceSource } from "./DesignPiece";
@@ -100,7 +92,7 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
   const toast = useToast();
   const field = useFieldText("body");
   const insets = useSafeAreaInsets();
-  const { width: screen } = useWindowDimensions();
+  const { width: screen } = usePane();
   const review = useVideoReview(orgId, id).data;
   const source = usePieceSource(id, version, true);
   const save = useSaveDesign(orgId, id);
@@ -173,6 +165,9 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
     patch({ src: `data:${a.mimeType ?? "image/jpeg"};base64,${a.base64}` });
   };
 
+  const approved = review?.status === "approved";
+  const sent = Boolean(review?.delivery?.state) && review?.delivery?.state !== "failed";
+  const savedWords = (n: number) => (!approved ? d.saved(n) : sent ? d.savedOverSent(n) : d.savedOver(n));
   const saveAs = () => {
     const req = Date.now();
     const html = new Promise<string>((resolve, reject) => {
@@ -193,7 +188,7 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
             onSuccess: (r) => {
               successHaptic();
               done.current = true;
-              toast({ title: d.saved(r.version), icon: "check" });
+              toast({ title: savedWords(r.version), icon: "check" });
               router.back();
             },
             onError: (e: unknown) =>
@@ -440,7 +435,13 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
 
         {/* Only once something changed: an untouched piece has nothing to save. */}
         {dirty ? (
-          <Button variant="primary" wide label={d.saveAs(version + 1)} loading={save.isPending} onPress={saveAs} />
+          <Button
+            variant="primary"
+            wide
+            label={approved ? d.saveOver : d.saveAs(version + 1)}
+            loading={save.isPending}
+            onPress={saveAs}
+          />
         ) : null}
       </Glass>
 

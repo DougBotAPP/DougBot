@@ -307,4 +307,9 @@ describe("a push about a message of an earlier session (docs/adr/doug-0068, adde
     expect(hrefForPush({ kind: "message", channelId: C, messageId: M })).toBe(`/chat/${C}?m=${M}`);
     expect(hrefForPush({ kind: "message", channelId: C, messageId: M, sessionId: "../x" })).toBe(`/chat/${C}?m=${M}`);
   });
+
+  test("a WhatsApp message's notice opens its conversation", () => {
+    const n = notification({ kind: "whatsapp_message", source: { accountId: "w1", chatId: "k1" } });
+    expect(notificationHref(n)).toBe("/whatsapp/chat?account=w1&chat=k1");
+  });
 });

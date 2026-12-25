@@ -64,3 +64,35 @@ test("a stale render, comparing, or failed blur cannot enable sending the origin
   expect(hook.result.current.changed).toBe(false);
   expect(hook.result.current.ready).toBe(true);
 });
+
+test("one control turns every area off and back on, and a mixed list all on", async () => {
+  const area = (left: number): PrintMask => ({ kind: "address", left, top: 0.1, right: left + 0.1, bottom: 0.2 });
+  const scan = async () => ({ aspect: 0.7, masks: [area(0.1), area(0.3), area(0.5)] });
+  const rendered: number[] = [];
+  const render = async (_source: string, areas: readonly PrintMask[]) => {
+    rendered.push(areas.length);
+    return `copy-${areas.length}`;
+  };
+  const hook = renderHook(() => usePrintReview("original", scan, render));
+  await act(async () => {});
+  expect(hook.result.current).toMatchObject({ allOn: true, changed: true, ready: true, image: "copy-3" });
+
+  await act(async () => hook.result.current.toggleAll());
+  expect(hook.result.current).toMatchObject({ allOn: false, changed: false, ready: true, excluded: [0, 1, 2] });
+  expect(hook.result.current.image).toBeUndefined();
+
+  // One marked by hand: the control now offers the rest.
+  await act(async () => hook.result.current.toggle(1));
+  expect(hook.result.current).toMatchObject({ allOn: false, image: "copy-1" });
+  await act(async () => hook.result.current.toggleAll());
+  expect(hook.result.current).toMatchObject({ allOn: true, excluded: [], image: "copy-3" });
+  expect(rendered).toEqual([3, 1, 3]);
+});
+
+test("the web and the phone offer it over the list, once there is more than one area", async () => {
+  for (const path of ["../src/components/PrintReview.tsx", "../../mobile/src/features/chat/PrintReview.tsx"]) {
+    const source = await Bun.file(new URL(path, import.meta.url)).text();
+    expect(source).toContain("review.masks.length > 1");
+    expect(source).toContain('review.allOn ? "printPrivacy.none" : "printPrivacy.all"');
+  }
+});

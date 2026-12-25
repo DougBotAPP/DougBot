@@ -107,7 +107,11 @@ export function refreshShows(q: Query): boolean {
   });
 }
 
-/** A thin bar at the top of the page while cached data the person waits on refreshes (`refreshShows`). */
+/**
+ * A thin bar at the top of the page while cached data the person waits on refreshes (`refreshShows`). Its place stays
+ * in the page while the bar comes and goes: a first child of the shell appearing and leaving had the browser make the
+ * whole sidebar's styles again, twice on every conversation opened.
+ */
 export function RefetchBar() {
   const { t } = useTranslation();
   const cache = useQueryClient().getQueryCache();
@@ -124,5 +128,9 @@ export function RefetchBar() {
     [cache],
   );
   const refreshing = useSyncExternalStore(subscribe, () => cache.getAll().some(refreshShows));
-  return <TopProgress active={refreshing} label={t("common.refreshing")} />;
+  return (
+    <div className="refetch-bar">
+      <TopProgress active={refreshing} label={t("common.refreshing")} />
+    </div>
+  );
 }

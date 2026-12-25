@@ -1,3 +1,4 @@
+import { readCappedStream } from "@dougbot/adapters";
 import { chargeRelayHouseAi, HOUSE_AI_MODEL, isUuid, relayWalletKey } from "@dougbot/engine";
 import {
   contextWindowOf,
@@ -534,7 +535,7 @@ async function refusal(
 
 /** The request's JSON object, read to at most `cap` bytes; else the refusal to return. */
 async function jsonBody(c: Context<WalletRelayEnv>, cap: number): Promise<Record<string, unknown> | Response> {
-  const bytes = await readCapped(c.req.raw.body, cap);
+  const bytes = await readCappedStream(c.req.raw.body, cap);
   if (bytes === null) return relayError(c, 413, "too_large", "This request is too large");
   try {
     const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
@@ -543,30 +544,6 @@ async function jsonBody(c: Context<WalletRelayEnv>, cap: number): Promise<Record
     // Said below.
   }
   return relayError(c, 400, "invalid_request", "The body must be a JSON object");
-}
-
-async function readCapped(body: ReadableStream<Uint8Array> | null, cap: number): Promise<Uint8Array | null> {
-  if (!body) return new Uint8Array();
-  const reader = body.getReader();
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > cap) {
-      await reader.cancel().catch(() => undefined);
-      return null;
-    }
-    parts.push(value);
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const p of parts) {
-    out.set(p, at);
-    at += p.byteLength;
-  }
-  return out;
 }
 
 /** An output cap above the relay's is brought down to it; a missing one is set to it. */

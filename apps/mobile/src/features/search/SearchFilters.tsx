@@ -1,5 +1,4 @@
 import { type SearchHit, useSearch } from "@dougbot/client";
-import { searchHitText } from "@dougbot/client/lib/message-body";
 import {
   groupHitsByPlace,
   SEARCH_HAS,
@@ -35,15 +34,12 @@ import {
   useReducedMotion,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { Note } from "../ai/parts";
 import { Face } from "../shared/Face";
-import { useColors, useOrgId, useWhen } from "../shared/hooks";
-import { previewOf } from "../shared/logic";
+import { useColors, useOrgId } from "../shared/hooks";
 import { ActionList, Tile } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { hitHref } from "./logic";
-
-/** One size for every result's face or tile, in the search tab and in a conversation's search. */
-export const RESULT_LEAD = 32;
+import { MessageResults } from "./MessageResults";
 
 const CHIP_IN = FadeIn.duration(160);
 const CHIP_OUT = FadeOut.duration(120);
@@ -282,7 +278,6 @@ export function FilteredResults({
 }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
-  const when = useWhen();
   const hits = useSearch(useOrgId(), text, ["message"], searchFilterInput(chips, sort));
   const list = hits.data ?? [];
   const place = (id: string) => directory.places.find((p) => p.id === id);
@@ -328,7 +323,7 @@ export function FilteredResults({
         {hits.isLoading ? <SkeletonList rows={3} /> : null}
         {hits.isError && !hits.data ? (
           <View style={[styles.list, styles.failed]}>
-            <Note icon="x">{t("common.loadFailed")}</Note>
+            <RetryLine onRetry={() => void hits.refetch()} />
             <Button size="sm" variant="secondary" label={t("common.retry")} onPress={() => void hits.refetch()} />
           </View>
         ) : null}
@@ -336,23 +331,14 @@ export function FilteredResults({
           <View key={g.key}>
             <SectionHeader title={g.thread ? threadName(g.thread.title, g.channelId) : placeName(g.channelId)} />
             <View style={styles.list}>
-              <ActionList
-                items={g.hits.map((h) => ({
-                  key: h.sourceId,
-                  leading: h.author ? (
-                    <Face who={h.author} size={RESULT_LEAD} live={false} />
-                  ) : (
-                    <Tile icon="chat" size={RESULT_LEAD} />
-                  ),
-                  label: previewOf(searchHitText(t, h)),
-                  marks: terms,
-                  hint: [h.author?.name, when.short(h.createdAt)].filter(Boolean).join(" · "),
-                  onPress: () => {
-                    onOpen();
-                    if (onPick) onPick(h);
-                    else router.push(hitHref(h));
-                  },
-                }))}
+              <MessageResults
+                hits={g.hits}
+                terms={terms}
+                onPick={(hit) => {
+                  onOpen();
+                  if (onPick) onPick(hit);
+                  else router.push(hitHref(hit));
+                }}
               />
             </View>
           </View>

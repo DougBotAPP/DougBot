@@ -1,6 +1,7 @@
-import type { BlobStoreResolver, PubSub } from "@dougbot/adapters";
+import { type BlobStoreResolver, type PubSub, readCapped } from "@dougbot/adapters";
 import { and, asc, type Database, eq, gt, inArray, isNull, lte, or, type SQL, schema, sql } from "@dougbot/db";
 import { SKILL_ASSET_BYTES, SKILL_TEXT_BYTES, SKILL_ZIP_BYTES } from "@dougbot/tokens/skills";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent } from "./agents";
 import { type ArtifactActor, storedFileOfArtifact } from "./artifacts";
 import { editsAgent } from "./audience";
@@ -22,6 +23,7 @@ import { marketplaceOriginForSkill, marketplaceOriginForSkills } from "./marketp
 import type { MarketplaceOriginView } from "./marketplace/types";
 import { assertPublicHttpsUrl, type ResolveHost } from "./net-guard";
 import { can, type Membership, requirePermission } from "./organizations";
+import { skillWords } from "./skill-name";
 import { vaultPersonOfRun } from "./vault/access";
 import { workingsOpenFor } from "./workings";
 import { inflateZipEntry, listZip, type ZipListing } from "./zip";
@@ -184,9 +186,6 @@ export const SKILL_SCRIPTS: Record<string, string> = {
  */
 export type SkillFileStatus = "stored" | "script" | "ignored";
 
-/** Images the models read (what the Claude, OpenAI and Gemini APIs take). */
-export const MODEL_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-
 /** A file by its name: text the model reads, a script, or a binary (an image, a PDF, anything else). */
 export function classifyFile(path: string): { mime: string; kind: "text" | "script" | "binary" } {
   const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? "";
@@ -313,14 +312,7 @@ export interface SkillView {
 }
 
 /** An agent's change to a skill's text (`skill.updated`), newest first: the skill's page shows each with its diff. */
-export interface SkillAgentChange {
-  id: string;
-  agentId: string;
-  at: string;
-  before: string;
-  after: string;
-  undone: boolean;
-}
+export type SkillAgentChange = AppApi.SkillAgentChange;
 
 /** How many of a skill's changes by agents its page lists. */
 export const SKILL_CHANGES_SHOWN = 20;
@@ -911,23 +903,12 @@ export class GithubMissingError extends ValidationError {}
 async function githubBody(res: Response, at: URL, options: GithubFetchOptions) {
   if (res.status === 404) throw new GithubMissingError(`GitHub answered 404 for ${at.pathname}`);
   if (!res.ok) throw new ValidationError(`GitHub answered ${res.status} for ${at.pathname}`);
-  const tooLarge = () => new ValidationError(options.tooLarge, options.tooLargeCode, options.tooLargeParams);
-  if (Number(res.headers.get("content-length") ?? 0) > options.maxBytes) throw tooLarge();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    if (res.body) {
-      for await (const chunk of res.body) {
-        size += chunk.byteLength;
-        if (size > options.maxBytes) throw tooLarge();
-        chunks.push(chunk);
-      }
-    }
-  } catch (err) {
+  const bytes = await readCapped(res, options.maxBytes).catch((err) => {
     if (err instanceof ValidationError) throw err;
     throw unreachable();
-  }
-  return Buffer.concat(chunks);
+  });
+  if (!bytes) throw new ValidationError(options.tooLarge, options.tooLargeCode, options.tooLargeParams);
+  return bytes;
 }
 
 /**
@@ -1424,12 +1405,7 @@ async function repositorySkill<E extends { size: number }>(
  * `replaces`: a skill of this name is installed (it becomes a new version of it, for every agent that has it) or was
  * removed (it comes back on for none of its old agents).
  */
-export interface SkillChoice {
-  path: string;
-  name: string;
-  description: string;
-  replaces?: "installed" | "removed";
-}
+export type SkillChoice = AppApi.SkillChoice;
 
 /** A skill a GitHub link holds that can't be installed, with the refusal: its code, English text and params. */
 export interface SkillSkipped {
@@ -1524,6 +1500,23 @@ async function readGithubLink(
     };
   };
   return { found, about, skillAt, via: repository.via };
+}
+
+/** A team card already names its picks. Read its link once and verify each name on the very
+ * content to be installed, including a single link used when a parent folder is too large. */
+export async function teamSkillReader(deps: SkillDeps, actorId: string, orgId: string, url: string) {
+  const member = await requirePermission(deps.db, actorId, orgId, "manage_agents");
+  const link = await readGithubLink(githubFor(deps, member), orgId, url);
+  return async (slug: string, dir?: string) => {
+    if (dir === undefined && link.found.size !== 1)
+      throw new ValidationError("This link holds several skills", "skill.link_holds_several");
+    const path = dir ?? link.found.keys().next().value;
+    if (path === undefined || !link.found.has(path))
+      throw new ValidationError("The requested skill was not found", "skill.no_skill_md");
+    const skill = await link.skillAt(path);
+    if (skill.name !== slug) throw new ValidationError("The link names a different skill", "skill.name_mismatch");
+    return skill;
+  };
 }
 
 /**
@@ -2252,22 +2245,6 @@ export async function listSkillRevisions(db: Database, orgId: string, skillId: s
     .orderBy(asc(skillRevisions.revision));
 }
 
-/** Reads the specific revision installed for an agent, or null when using `skills.body`. */
-export async function readSkillRevision(
-  db: Database,
-  orgId: string,
-  skillId: string,
-  revision: number,
-): Promise<SkillRevisionRow | null> {
-  const [row] = await db
-    .select()
-    .from(skillRevisions)
-    .where(
-      and(eq(skillRevisions.orgId, orgId), eq(skillRevisions.skillId, skillId), eq(skillRevisions.revision, revision)),
-    );
-  return row ?? null;
-}
-
 /**
  * Whether a skill has something to read. A house skill of the roster this server has no text for (the image left it
  * out, docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03) and the workspace added nothing to is
@@ -2319,7 +2296,10 @@ export async function enabledSkills(db: Database, orgId: string, agentId: string
   }));
 }
 
-/** A skill this agent has on and the run may use (`usableInRun`), by name (for `load_skill` / `read_skill_file`). */
+/**
+ * A skill this agent has on and the run may use (`usableInRun`), by name (for `load_skill` / `read_skill_file`). With
+ * none of that exact name, the one whose name says the same words (`skillWords`); two that do are nobody's.
+ */
 export async function agentSkillByName(
   db: Database,
   orgId: string,
@@ -2327,6 +2307,33 @@ export async function agentSkillByName(
   name: string,
   runId?: string | null,
 ) {
+  const slug = name.trim().toLowerCase();
+  const exact = await agentSkillBySlug(db, orgId, agentId, slug, runId);
+  const words = skillWords(name);
+  if (exact || !words) return exact;
+  const on = await db
+    .select({ slug: skills.slug, name: skills.name })
+    .from(agentSkills)
+    .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+    .where(
+      and(
+        eq(agentSkills.orgId, orgId),
+        eq(agentSkills.agentId, agentId),
+        eq(agentSkills.enabled, true),
+        eq(skills.orgId, orgId),
+        isNull(skills.deletedAt),
+      ),
+    );
+  // Its own exact name, only not for this run (its text away, someone's personal one): never another in its place.
+  if (on.some((s) => s.slug === slug)) return null;
+  const same = new Set(
+    on.filter((s) => skillWords(s.slug) === words || skillWords(s.name) === words).map((s) => s.slug),
+  );
+  const [one] = same;
+  return one && same.size === 1 ? agentSkillBySlug(db, orgId, agentId, one, runId) : null;
+}
+
+async function agentSkillBySlug(db: Database, orgId: string, agentId: string, slug: string, runId?: string | null) {
   const rows = await db
     .select({
       skill: skills,
@@ -2347,7 +2354,7 @@ export async function agentSkillByName(
         eq(agentSkills.agentId, agentId),
         eq(agentSkills.enabled, true),
         eq(skills.orgId, orgId),
-        eq(skills.slug, name.trim().toLowerCase()),
+        eq(skills.slug, slug),
         isNull(skills.deletedAt),
       ),
     );

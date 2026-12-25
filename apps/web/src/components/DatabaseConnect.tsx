@@ -22,6 +22,7 @@ import {
   widensDatabaseScope,
 } from "@dougbot/client/lib/databases";
 import { relativeTime } from "@dougbot/client/lib/format";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import {
   Alert,
   Button,
@@ -654,7 +655,7 @@ function RulesStep({
               label={t("mail.rulesAgent")}
               value={agentId}
               onValueChange={setAgentId}
-              options={agents.map((a) => ({ value: a.id, label: a.name }))}
+              options={agents.map((a) => ({ value: a.id, label: shownName(a.name) }))}
             />
           )}
           {agent && (

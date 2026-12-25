@@ -1,9 +1,9 @@
 import { markTerms } from "@dougbot/client/lib/search-filters";
 import * as Clipboard from "expo-clipboard";
-import { type NativeStackNavigationOptions, Stack, useIsFocused } from "expo-router";
+import { type NativeStackNavigationOptions, Stack } from "expo-router";
 import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IOS_NAV_BAR, needsHeaderBlur, TAB_BADGE } from "@/lib/nav";
@@ -32,8 +32,10 @@ import {
   useTheme,
 } from "@/ui";
 import { glassLook } from "@/ui/glass-look";
-import { useGlassPushedOptions } from "@/ui/navigation";
+import { ON_GROUND, useGlassPushedOptions } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
+import { usePane } from "@/ui/pane";
+import { useSettledFocus } from "@/ui/settled-focus";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { useFontScale } from "@/ui/text-scale";
 import { leadBox } from "@/ui/type-scale";
@@ -54,12 +56,6 @@ export function MentionCount({ count, said }: { count: number; said?: string }) 
       <Count value={count} max={99} inverted fill={TAB_BADGE.background} color={TAB_BADGE.text} />
     </View>
   );
-}
-
-/** Something unread and nothing for you (the web's dot on a column tile): a small dot in the ink, said as `said`. */
-export function UnreadDot({ said }: { said: string }) {
-  const c = useColors();
-  return <View accessible accessibilityLabel={said} style={[styles.unreadDot, { backgroundColor: c.ink }]} />;
 }
 
 /** The rounded square with an icon (channels, threads, missions, sheet actions). */
@@ -120,7 +116,7 @@ export function ActionList({ items }: { items: ActionItem[] }) {
 }
 
 /** One action, on a GroupedRow's numbers: 14 pt sides, the 32 pt leading column, 12 apart, 50 tall at least. */
-function ActionRow({ item: it, leading }: { item: ActionItem; leading: ReactNode }) {
+export function ActionRow({ item: it, leading }: { item: ActionItem; leading: ReactNode }) {
   const c = useColors();
   const fontScale = useFontScale();
   const line = textLineOf("body", fontScale);
@@ -218,6 +214,7 @@ export function PushedHeader({
   actions,
   plate = false,
   glass = false,
+  ground = false,
   solid = true,
   grouped = false,
 }: {
@@ -237,6 +234,8 @@ export function PushedHeader({
    * iOS and the web, the stage's own tint on Android), one of the few blurred layers the redesign allows.
    */
   glass?: boolean;
+  /** The screen draws the bar's ground itself (`ON_GROUND`). */
+  ground?: boolean;
   solid?: boolean;
   /** The screen sits on the grouped gray (the bar matches it where it is opaque: Android). */
   grouped?: boolean;
@@ -268,6 +267,7 @@ export function PushedHeader({
   const options = useMemo<NativeStackNavigationOptions>(
     () => ({
       ...(glass ? glassBar : plate ? coverBarOptions : solid ? {} : scrollUnder),
+      ...(ground ? ON_GROUND : null),
       ...(barTone && !plate ? { headerStyle: { backgroundColor: barTone } } : null),
       ...(webBar !== null
         ? {
@@ -317,6 +317,7 @@ export function PushedHeader({
     [
       plate,
       glass,
+      ground,
       glassBar,
       solid,
       scrollUnder,
@@ -359,7 +360,7 @@ function HeaderTitle({
   subtitle?: string | undefined;
   beside?: boolean;
 }) {
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   return (
     <View style={[styles.headerTitle, { maxWidth: width - (beside ? 200 : 150) }]}>
       {text ? (
@@ -477,6 +478,6 @@ export function glassSurface(scheme: "light" | "dark", simple = false) {
 
 /** Agents inside stop moving while the screen is not showing (another screen is on top). */
 export function FocusLive({ children }: { children: ReactNode }) {
-  const focused = useIsFocused();
+  const focused = useSettledFocus();
   return <LivePause paused={!focused}>{children}</LivePause>;
 }

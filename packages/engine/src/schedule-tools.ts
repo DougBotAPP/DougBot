@@ -770,7 +770,7 @@ const OWN_ACTIONS_SCHEMA = {
   maxItems: 20,
   items: { type: "string", minLength: 1, maxLength: 128 },
   description:
-    "Connected-app actions the routine's job needs, which every run then does without asking a person: the exact tool names you call (for Composio's multi-execute tool, each action's slug, like SLACK_SEND_MESSAGE). Only what the person asked the routine to do (the Slack post, the email they want sent): its other ordinary writes (update a row, a deal, an issue) already run without asking, and its other sends, deletes, payments and invites ask. Merge, deploy, rollback and the like can't be listed. Only the agent's owner or someone who approves its actions can set this. On update it replaces the list; [] makes every action ask again.",
+    "Connected-app actions the routine's job needs, which every run then does without asking a person: the exact tool names you call (for Composio's multi-execute tool, each action's slug, like SLACK_SEND_MESSAGE). Only what the person asked the routine to do (the Slack post, the email they want sent): its other ordinary writes (update a row, a deal, an issue) already run without asking, and its other sends, deletes, payments and invites ask. Merge, deploy, rollback and the like can't be listed, nor can whatsapp_send: the routine has it, its first send asks on a card, and \"Always in this recurring task\" there lets the next ones go. Only the agent's owner or someone who approves its actions can set this. On update it replaces the list; [] makes every action ask again.",
 };
 
 /** `keys` of `create_routine` and `update_routine`: Vault keys its runs' commands may use (`vault:NAME` own actions). */
@@ -1450,6 +1450,11 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
               was.methods = methodsBefore;
               now.methods = methodsAfter;
             }
+            // Handed to another agent: where it reports may follow it, so Undo puts both back.
+            if (own.row.agentId !== afterRow.agentId) {
+              was.agentId = own.row.agentId;
+              now.agentId = afterRow.agentId;
+            }
             const fields = Object.keys(now).filter((k) => JSON.stringify(was[k]) !== JSON.stringify(now[k]));
             if (fields.length > 0) {
               receipt = true;
@@ -1470,7 +1475,9 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
                       ? "schedule"
                       : f === "ownActions"
                         ? "access"
-                        : f,
+                        : f === "agentId"
+                          ? "agent"
+                          : f,
                   ),
                 ),
               ];

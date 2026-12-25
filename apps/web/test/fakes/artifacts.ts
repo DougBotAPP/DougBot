@@ -745,7 +745,9 @@ export function createMockArtifacts(
       return view(orgId, s);
     },
     versions: async (orgId, id) =>
-      (await find(orgId, id)).versions.map(({ content: _c, bytes: _b, ...v }) => clone(v)).reverse(),
+      (await find(orgId, id)).versions
+        .map(({ content, bytes: _b, ...v }) => clone(content.kind === "file" ? { ...v, file: content } : v))
+        .reverse(),
     fileUrl: (orgId, id, options = {}) => {
       const params = new URLSearchParams();
       if (options.version) params.set("version", String(options.version));

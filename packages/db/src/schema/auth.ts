@@ -1,4 +1,4 @@
-import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
  * Tables owned by Better Auth (people signing in). Columns mirror Better
@@ -39,6 +39,15 @@ export const users = pgTable("users", {
    * the operator API's account (which kinds of people stay). Not a Better Auth field.
    */
   workArea: text(),
+  /**
+   * The person's Doug Central (docs/adr/doug-0212-doug-central.md): whether they turned it on, said no to its offer, and
+   * open the app in it. About the person across their workspaces, so not a membership's. Only the keys they set; read
+   * by `dougCentralPrefsOf`. Made by `EXTRA_COLUMNS`. Not a Better Auth field.
+   */
+  dougCentral: jsonb()
+    .$type<{ enabled?: boolean; offerDismissed?: boolean; startHere?: boolean }>()
+    .notNull()
+    .default({}),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });

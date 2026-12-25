@@ -23,7 +23,7 @@ import {
   resourcesOf,
 } from "@dougbot/client/lib/access-levels";
 import { channelsAfter } from "@dougbot/client/lib/agent-edit";
-import { editsAgent, managesAgent } from "@dougbot/client/lib/audience";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatTime, NAMES_SHOWN, namesText, roleInSentence } from "@dougbot/client/lib/format";
@@ -40,7 +40,6 @@ import {
   setupDone,
   setupRole,
   setupRow,
-  setupSteps,
   suggestedChannels,
 } from "@dougbot/client/lib/setup-checklist";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -81,7 +80,7 @@ import { SetupBand } from "@/components/new-agent/SetupBand";
 import { PersonalChip } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
-import { usePersonalView } from "@/hooks/usePersonalView";
+import { useSetupSteps } from "@/hooks/useSetupSteps";
 import { useToast } from "@/lib/toast";
 import { useVisibleChannels } from "@/pages/agent/pieces";
 import "./agent-setup.css";
@@ -99,19 +98,6 @@ const STEP_ICON: Record<AgentSetupStep, IconName> = {
   where: "channel",
   how: "document",
 };
-
-/**
- * The steps this person sees for this agent (none: the checklist isn't theirs, or the agent has none). Alone in a
- * personal workspace there are no group conversations in sight (ADR 0164): "where" waits until someone joins.
- */
-export function useSetupSteps(agent: Agent | undefined): AgentSetupStep[] {
-  const { me } = useOrg();
-  const { solo } = usePersonalView();
-  const steps = agent
-    ? setupSteps(agent, { meId: me.user.id, admin: managesAgent(agent), edits: editsAgent(agent) })
-    : [];
-  return solo ? steps.filter((s) => s !== "where") : steps;
-}
 
 /**
  * What its checklist reads for this person (ADR 0155 §2): their steps, the ones done (confirmed, or done as its data

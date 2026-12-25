@@ -1,6 +1,15 @@
 import { afterDeviceAccessDecided, decideDeviceAccess, deviceWaitAction, firstNames } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, noContent, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import {
+  type AppDeps,
+  body,
+  createAppRouter,
+  errors,
+  noContent,
+  OrgParams,
+  requireSession,
+  sessionRoutes,
+} from "./context";
 
 const tags = ["Devices"];
 
@@ -12,14 +21,12 @@ export function deviceWaitRoutes(deps: AppDeps) {
   const { db } = deps;
   const pubsub = deps.adapters.pubsub;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/devices/access-requests/{requestId}/decide",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/devices/access-requests/{requestId}/decide",
+    {
       summary:
         "The device's owner answers an agent's request to use it: once (this work), always (the person joins who can use it) or no; the waiting agent goes on",
       request: {
@@ -27,7 +34,7 @@ export function deviceWaitRoutes(deps: AppDeps) {
         body: body(z.object({ decision: z.enum(["once", "always", "no"]) })),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, requestId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -38,12 +45,9 @@ export function deviceWaitRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/runs/{runId}/device-wait",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/runs/{runId}/device-wait",
+    {
       summary:
         "Try now or Stop waiting on an agent's device card (whom it works for, the agent's owner, or who manages agents)",
       request: {
@@ -51,7 +55,7 @@ export function deviceWaitRoutes(deps: AppDeps) {
         body: body(z.object({ action: z.enum(["retry", "stop"]) })),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, runId } = c.req.valid("param");
       await deviceWaitAction({ db, pubsub }, c.get("user").id, orgId, runId, c.req.valid("json").action);

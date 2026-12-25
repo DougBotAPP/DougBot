@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -15,6 +15,7 @@ import {
   listenForAppUpdates,
   noteLines,
   progressOf,
+  REOPENING_MS,
 } from "@/lib/app-update";
 
 /**
@@ -99,6 +100,26 @@ describe("the card", () => {
     expect(card.getByRole("progressbar").hasAttribute("data-known")).toBe(false);
     await act(async () => finish({ installing: true }));
     expect(card.getByText("Reabrindo o DougBot…")).toBeTruthy();
+  });
+
+  test("Reopening that never reopens becomes a failure with the site's installer, once its time is over", async () => {
+    // The apps up to 0.8.62 said nothing when the Mac refused the new version: the card stayed on "Reabrindo…" for ever.
+    const store = createAppUpdateStore();
+    jest.useFakeTimers();
+    try {
+      store.found("0.8.62", "");
+      store.progress("reopening", null);
+      jest.advanceTimersByTime(REOPENING_MS - 1000);
+      // The app's answer says it again: the time counts from the first.
+      store.progress("reopening", null);
+      expect(store.get()?.stage).toEqual({ kind: "reopening" });
+      jest.advanceTimersByTime(1000);
+      expect(store.get()?.stage).toEqual({ kind: "failed", offline: false });
+    } finally {
+      jest.useRealTimers();
+    }
+    const { container } = show(store);
+    expect(within(container).getByRole("link", { name: "Baixar do site" })).toBeTruthy();
   });
 
   test("a failed download says so and offers it again; Cancel in Preferences puts the offer back", async () => {

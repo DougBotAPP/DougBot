@@ -1,6 +1,7 @@
 import { isAccountKind, type PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, eq, inArray, isNotNull, isNull, like, notInArray, schema, sql } from "@dougbot/db";
 import { AUTO_MODEL } from "@dougbot/providers";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { orgToolCatalog, setAgentAccess } from "./access";
 import { type Agent, createAgent, getAgent, HANDLE_PATTERN, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
@@ -57,16 +58,7 @@ export const AGENT_PROPOSAL_CARD = "agent_proposal";
  * The AI a proposed agent starts with (ADR 0081): an account of the person it is for that thinks for no agent,
  * else the workspace's model when it has a key, else none (connected after it is created).
  */
-export type SuggestedAi =
-  | {
-      kind: "account";
-      brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
-      machineId: string;
-      accountId: string;
-      label: string;
-    }
-  | { kind: "model" }
-  | { kind: "none" };
+export type SuggestedAi = AppApi.SuggestedAi;
 
 /** What the agent proposes, as the create-agent screen takes it. */
 export interface AgentDraft {
@@ -105,13 +97,7 @@ export interface AgentDraft {
  * and the lines of the draft left out by key (`channel:<id>`, `app:<id>`, `mail:<id>`, `routine`, as the apps' lines
  * read). Only narrows: nothing the draft doesn't hold can be added this way.
  */
-export interface ProposalEdits {
-  name?: string;
-  handle?: string;
-  role?: string;
-  instructions?: string;
-  leave?: string[];
-}
+export type ProposalEdits = AppApi.ProposalEdits;
 
 /** The draft with a person's edits on it (see `ProposalEdits`). */
 export function editedDraft(draft: AgentDraft, edits: ProposalEdits): AgentDraft {
@@ -168,13 +154,7 @@ export interface ProposedRoutine {
 }
 
 /** What "Criar" on the card gave the agent of its draft (the rest waits for whoever may give it). */
-export interface ProposalApplied {
-  channelIds: string[];
-  connectionIds: string[];
-  mailAccountIds: string[];
-  /** Its computer, when the draft had one and it was given (absent on cards from before). */
-  machineIds?: string[];
-}
+export type ProposalApplied = AppApi.ProposalApplied;
 
 /** `superseded`: a newer card of the same agent, for the same handle in the same conversation, took its place. */
 export type AgentProposalState = "pending" | "creating" | "created" | "denied" | "superseded";
@@ -639,8 +619,8 @@ async function computerNamed(db: Database, at: DraftPlace, asked: string): Promi
 /**
  * The AI the draft suggests (ADR 0081): the first account of `userId`'s that thinks for no agent (an active
  * sign-in on a computer still there), else the workspace's model when a new agent on it would have a key, else
- * none. A plan thinks only for its owner's agents (ADR 0059 §3), so an account is suggested only to someone who
- * may create the agent and own it. `onMachine`: the agent works on that computer (`AgentDraft.computer`), so only an
+ * none. An account of theirs is suggested only to someone who may create the agent and own it, which it serves
+ * whomever it is kept to (ADR 0059 §3). `onMachine`: the agent works on that computer (`AgentDraft.computer`), so only an
  * account signed in there thinks for it (a computer's AI runs where its agent works).
  */
 export async function suggestAgentAi(
@@ -1153,7 +1133,7 @@ async function giveLines(
       return { ok: false as const, error: error instanceof Error ? error.message : String(error) };
     }
   };
-  // Its AI: an account of this person's that thinks for no agent (a plan thinks only for its owner's agents).
+  // Its AI: an account of this person's that thinks for no agent.
   // Its computer (docs/adr/doug-0166-agents-on-the-persons-computer.md): only who connected it gives it.
   const computer = draft.computer?.ownerUserId === userId ? draft.computer : null;
   const ai: SuggestedAi = apiOnly

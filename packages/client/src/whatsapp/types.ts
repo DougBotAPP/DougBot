@@ -133,6 +133,11 @@ export interface WhatsAppAccount {
    * servers: the choice isn't offered there.
    */
   teamDoug?: boolean;
+  /**
+   * An agent may write first from this number when a person asks (docs/adr/doug-0004-whatsapp-bridge.md, addendum
+   * 2026-12-20). Absent on older servers: the choice isn't offered there.
+   */
+  agentsStartChats?: boolean;
   /** What carries the number: the gateway (`evolution`) or Meta's Cloud API (`meta`). Absent on older servers. */
   provider?: WhatsAppProvider;
   /** Rule-based replies for this number; null when off. Absent on older servers. */
@@ -143,6 +148,8 @@ export interface WhatsAppAccount {
   kanbanBoardId?: string | null;
   /** Unread messages across this number's conversations; 0 when the viewer isn't on its list. */
   unreadCount?: number;
+  /** The conversations those unread messages are in. Absent on older servers. */
+  unreadChats?: number;
   /** Conversations waiting for a person on this number. */
   needsPersonCount?: number;
   /** Conversations with a pending reply suggestion on this number. Absent on older servers. */
@@ -430,6 +437,7 @@ export interface WhatsAppAccountPatch {
   pixConfig?: WhatsAppPixConfig | null;
   kanbanBoardId?: string | null;
   teamDoug?: boolean;
+  agentsStartChats?: boolean;
 }
 
 export interface WhatsAppSendInput {

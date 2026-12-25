@@ -253,3 +253,21 @@ test("an OpenRouter key, pasted or the workspace's own, calls Jev through OpenRo
   );
   expect(await (await owner("/api/app/jev")).json()).toMatchObject({ via: "openrouter", hint: "3c4d" });
 });
+
+test("OpenCode Go owner and endpoint", async () => {
+  const { owner, other, ts } = await server();
+  const req = { method: "PUT" as const, json: { apiKey: "go_example_8888", provider: "opencode-go" } };
+  expect((await other("/api/app/jev", req)).status).toBe(404);
+  expect(ts.urls.length).toBe(0);
+  const saved = await owner("/api/app/jev", req);
+  expect(saved.status).toBe(200);
+  const v = await saved.json();
+  expect(v).toMatchObject({ source: "settings", via: "opencode-go", hint: "8888" });
+  expect(JSON.stringify(v)).not.toContain("go_example");
+  expect(await (await owner("/api/app/jev/check", { json: {} })).json()).toMatchObject({
+    via: "opencode-go",
+    testResult: "ok",
+  });
+  expect(ts.urls).toEqual(Array(2).fill("https://opencode.ai/inference/go/systemone/v1/systemone"));
+  expect(ts.calls).toEqual(Array(2).fill("Bearer go_example_8888"));
+});

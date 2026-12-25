@@ -92,7 +92,11 @@ function worst() {
         {
           at: at(4),
           turn: 2,
-          model: "claude-sonnet-5-5",
+          model: "gpt-5.5",
+          provider: "ChatGPT",
+          account: { label: "Trabalho", plan: "team", workspace: "Estúdio" },
+          resumed: false,
+          route: "limit",
           inputTokens: 200,
           outputTokens: 300,
           cacheReadTokens: 2_400_000,
@@ -213,6 +217,9 @@ describe("Uso › Por execução", () => {
     await settle(4);
     const dialog = screen().getByRole("dialog");
     expect(within(dialog).getByText("Chamadas ao modelo: 2")).toBeTruthy();
+    expect(within(dialog).getByText("ChatGPT · gpt-5.5 · Trabalho · Team · Estúdio")).toBeTruthy();
+    expect(within(dialog).getByText("Troca por limite do plano · Nova sessão")).toBeTruthy();
+    expect(within(dialog).getByText("claude-sonnet-5-5")).toBeTruthy();
     expect(within(dialog).getByText("Ferramentas: 2")).toBeTruthy();
     expect(within(dialog).getByText("read_spreadsheet")).toBeTruthy();
     expect(within(dialog).getByText("Falhas: 1")).toBeTruthy();

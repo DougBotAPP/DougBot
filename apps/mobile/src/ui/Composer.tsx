@@ -1,9 +1,12 @@
 import { draftWithRecalled } from "@dougbot/client/lib/attach-recall";
 import { joinDrafts, tooLongText, tooLongToSend } from "@dougbot/client/lib/message-length";
+import { clipWhole } from "@dougbot/ui/clip";
 import { applyFormat, FORMAT_KINDS, type FormatKind } from "@dougbot/ui/format";
+import { plainLine } from "@dougbot/ui/markdown";
+import { insertQuotes, quotesIn, removeQuote } from "@dougbot/ui/quote";
 import { Canvas, Circle, Group, Path, Skia, vec } from "@shopify/react-native-skia";
 import { GlassView } from "expo-glass-effect";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Platform,
@@ -54,6 +57,7 @@ import { SystemMenu } from "./SystemMenu";
 import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { spliceWords } from "./splice-words";
 import { systemText } from "./Text";
+import { TOKEN_GAP, Token } from "./Token";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE, weights } from "./type-scale";
 
@@ -145,6 +149,11 @@ export interface ComposerProps {
   prefill?: { text: string; at: number; join?: boolean; after?: boolean; replace?: boolean } | null;
   /** A change here brings the keyboard up ("Responder" on a message). */
   focusAt?: number;
+  /**
+   * Passages of messages to quote where the caret is (`insertQuotes`), the caret left under them: each request with a
+   * new `at`.
+   */
+  quote?: { passages: string[]; at: number } | null;
   /** Right above the field ("Respondendo a Ana"). */
   banner?: ReactNode;
   /** Something waits above the field to go with the message (photos, files): send shows and sends with no words. */
@@ -343,6 +352,7 @@ export function Composer({
   insertMention,
   prefill,
   focusAt,
+  quote,
   banner,
   sendEmpty = false,
   onLongAsFile,
@@ -423,6 +433,18 @@ export function Composer({
     put(next.text, next.caret);
     focusField();
   }, [insertAt]);
+  const quoteAt = quote?.at;
+  // A field drawn again (another conversation's) doesn't quote the last request once more.
+  const quotedAt = useRef(quoteAt);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per request (its time), wherever the caret is
+  useEffect(() => {
+    if (!quote || quotedAt.current === quote.at) return;
+    quotedAt.current = quote.at;
+    const next = insertQuotes(text, Math.min(caretRef.current, text.length), quote.passages);
+    put(next.value, next.end);
+    focusField();
+  }, [quoteAt]);
+  const quotes = useMemo(() => quotesIn(text), [text]);
   const typed = text.trim().length > 0;
   const has = typed || sendEmpty;
   // Dictating: the field is the recording, nothing else shows around it but its own buttons.
@@ -565,6 +587,35 @@ export function Composer({
     <View>
       {float ? null : floating}
       {banner}
+      {quotes.length > 0 && !holding ? (
+        // Each passage quoted in the words, with a way to take it out whole; the comments around it stay.
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="always"
+          style={styles.formatBleed}
+          contentContainerStyle={styles.quotes}
+        >
+          {quotes.map((q, i) => {
+            const words = clipWhole(plainLine(q.text) || q.text, 22);
+            return (
+              <Token
+                // biome-ignore lint/suspicious/noArrayIndexKey: the quotes of one draft, in order
+                key={i}
+                label={words}
+                leading={<Icon name="quote" size={16} color={colors.muted} />}
+                removeLabel={t("channel.passage.remove", { text: words })}
+                onRemove={() => {
+                  haptics.selection();
+                  const next = removeQuote(text, i);
+                  put(next.value, next.end);
+                  focusField();
+                }}
+              />
+            );
+          })}
+        </ScrollView>
+      ) : null}
       {tooLong ? (
         <View accessibilityRole="alert" style={styles.tooLong}>
           <RNText
@@ -851,9 +902,9 @@ export function Composer({
  */
 /** Tactile lime round button at the composer's end: live voice waveform when idle or voice-off mic hint. */
 function GreenCircleButton({ label, icon, onPress }: { label: string; icon: "mic" | "waveform"; onPress: () => void }) {
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   const simple = useSimpleMode();
-  const look = glassLook(scheme, "green", simple);
+  const look = glassLook(scheme, "green", simple, colors);
   return (
     <PressScale
       to={0.9}
@@ -891,7 +942,7 @@ function SendButton({
   const light = useLightMotion();
   const press = { ...motion.press, reduceMotion: ReduceMotion.Never };
   const simple = useSimpleMode();
-  const look = glassLook(scheme, "green", simple);
+  const look = glassLook(scheme, "green", simple, colors);
   const mode = useSharedValue(stop ? 1 : 0);
   const ring = useSharedValue(0);
   const pressed = useSharedValue(0);
@@ -1132,6 +1183,7 @@ const styles = StyleSheet.create({
   },
   // As the pills: to the screen edges, so on a narrow phone the last buttons scroll in instead of being cut.
   formatBleed: { marginHorizontal: -12 },
+  quotes: { gap: TOKEN_GAP, paddingHorizontal: 16, paddingBottom: 8 },
   formatRow: { paddingHorizontal: 16, paddingBottom: 8 },
   format: { flexDirection: "row", height: 44, paddingVertical: 4, paddingHorizontal: 8, gap: 4, borderRadius: 16 },
   formatButton: { width: SEND, height: SEND, borderRadius: 6 },

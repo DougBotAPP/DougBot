@@ -26,6 +26,7 @@ import {
 } from "@dougbot/client";
 import { agentThinks } from "@dougbot/client/lib/brain";
 import { freeHandle, handleForName } from "@dougbot/client/lib/new-agent";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { whatsappQr } from "@dougbot/client/lib/whatsapp-shown";
 import { defaultVoiceOf, groupedVoices, voiceLine } from "@dougbot/client/lib/whatsapp-voices";
 import {
@@ -409,6 +410,7 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
   // The team talks with the Doug through this number (docs/adr/doug-0043-doug-on-whatsapp.md): a setting of the number,
   // as on the phone. A server that doesn't know it tells nothing, and nothing is asked.
   const [teamDoug, setTeamDoug] = useState(account.teamDoug ?? false);
+  const [startsChats, setStartsChats] = useState(account.agentsStartChats ?? true);
   const createAgent = useCreateAgent(org.id);
   const [newName, setNewName] = useState("");
   const [instructions, setInstructions] = useState(account.instructions ?? "");
@@ -491,6 +493,9 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
           : {}),
         ...(board !== (account.kanbanBoardId ?? null) ? { kanbanBoardId: board } : {}),
         ...(account.teamDoug !== undefined && teamDoug !== account.teamDoug ? { teamDoug } : {}),
+        ...(account.agentsStartChats !== undefined && startsChats !== account.agentsStartChats
+          ? { agentsStartChats: startsChats }
+          : {}),
       },
       {
         onSuccess: () => {
@@ -638,6 +643,15 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
               <Switch id="wa-team-doug" checked={teamDoug} onCheckedChange={setTeamDoug} />
             </SettingRow>
           )}
+          {account.agentsStartChats !== undefined && (
+            <SettingRow
+              title={w.startsChats.title}
+              hint={{ name: w.startsChats.about, text: w.startsChats.hint }}
+              htmlFor="wa-starts-chats"
+            >
+              <Switch id="wa-starts-chats" checked={startsChats} onCheckedChange={setStartsChats} />
+            </SettingRow>
+          )}
           {!account.shared && <SharedWorkspacesField orgId={org.id} accountId={account.id} />}
           <Field label={w.settings.agent} hint={{ name: w.settings.agent, text: w.settings.agentHint }}>
             <Select
@@ -656,7 +670,7 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
                 // The agents the person's lists name, and the number's own one.
                 ...(agents.data ?? [])
                   .filter((a) => a.listed !== false || a.id === account.agentId)
-                  .map((a) => ({ value: a.id, label: a.name })),
+                  .map((a) => ({ value: a.id, label: shownName(a.name) })),
                 { value: "new", label: w.settings.newAgent },
               ]}
             />

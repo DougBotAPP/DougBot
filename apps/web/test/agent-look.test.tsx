@@ -5,7 +5,7 @@ setupDom();
 
 import { ACCESSORIES, AGENT_ACCESSORIES, Avatar, normalizeAppearance, PIXEL_ART, randomAppearance } from "@dougbot/ui";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ORG_ID, seedDm, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ORG_ID, seedDm, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -61,7 +61,7 @@ describe("the agent's look", () => {
   });
 
   test("Configurações: the bot's picker (shape, color, eyes, accessory) and a photo (Enviar foto, Usar avatar do DougBot)", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     seedDm(state, { type: "agent", id: ADA_ID });
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api: createFakeApi(state) });
     await settle(8);
@@ -89,7 +89,7 @@ describe("the agent's name and role", () => {
   };
 
   test("Mais ações → Editar nome e função: edited in Configurações, saved together; the @handle follows", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     // The full page (`?tab=`): the agent's address alone is its lean front (ADR doug-0017).
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { api: createFakeApi(state) });
     await settle(8);

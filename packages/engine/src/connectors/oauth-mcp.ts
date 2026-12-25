@@ -1,12 +1,13 @@
-import { and, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
+import { and, type Database, eq, gt, inArray, isNull, schema } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
+import { BRAND_SITE } from "@dougbot/i18n/docs";
 import { openSecret, sealSecret } from "../crypto";
 import { ValidationError } from "../errors";
 import { oneLine } from "../mail/text";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "../net-guard";
 import type { ConnectorDeps } from "./connections";
 
-const { oauthClients, connectorConnections } = schema;
+const { oauthClients, oauthStates, connectorConnections } = schema;
 
 /**
  * MCP-native OAuth (MCP authorization spec): discovery from the server's
@@ -188,7 +189,22 @@ export async function authServerMetadata(deps: McpOAuthDeps, issuer: string): Pr
 
 export const clientAad = (orgId: string, id: string) => `oauth-client|${orgId}|${id}`;
 
-/** Our metadata document's address (the client_id) when `issuer` takes one and is in `MCP_CIMD_ISSUERS`; else null. */
+/**
+ * The client_id of every DougBot on a person's own computer (`http://127.0.0.1:4310`): an authorization server can't
+ * fetch a document from there, so DougBot's site publishes one for them (apps/server app-links.ts), a native app's,
+ * whose redirect URIs are this computer's own addresses on any port (RFC 8252 §7.3).
+ */
+export const LOCAL_CLIENT_ID = `${BRAND_SITE}/oauth/local-client-metadata.json`;
+/** The hosts that document names: the person's own computer. */
+export const LOCAL_CLIENT_HOSTS: readonly string[] = ["127.0.0.1", "localhost"];
+
+/**
+ * Our metadata document's address (the client_id) when `issuer` takes one and either is in `MCP_CIMD_ISSUERS` or has
+ * no registration endpoint at all (ElevenLabs: a metadata document is its only way in, so there is nothing to prefer
+ * it over); else null. A listed issuer takes the document even when it also registers (HeyGen). The document is this
+ * server's own over https, and `LOCAL_CLIENT_ID` on a person's computer; plain http anywhere else has none (its
+ * sign-in ends on the person's computer instead: `beginMcpOAuth`).
+ */
 export function cimdClientId(issuer: string, meta: AuthServerMetadata, redirectUri: string): string | null {
   if ((meta as { client_id_metadata_document_supported?: unknown }).client_id_metadata_document_supported !== true) {
     return null;
@@ -197,9 +213,10 @@ export function cimdClientId(issuer: string, meta: AuthServerMetadata, redirectU
     .split(",")
     .map((s) => s.trim().replace(/\/$/, ""))
     .filter(Boolean);
-  if (!listed.includes(issuer.replace(/\/$/, ""))) return null;
-  const origin = new URL(redirectUri).origin;
-  return origin.startsWith("https://") ? `${origin}/oauth/client-metadata.json` : null;
+  if (meta.registration_endpoint && !listed.includes(issuer.replace(/\/$/, ""))) return null;
+  const { origin, protocol, hostname } = new URL(redirectUri);
+  if (protocol === "https:") return `${origin}/oauth/client-metadata.json`;
+  return LOCAL_CLIENT_HOSTS.includes(hostname) ? LOCAL_CLIENT_ID : null;
 }
 
 /** It has OAuth but only takes clients it approved; `detail`: how it refused our registration, in its words. */
@@ -251,7 +268,8 @@ export function oauthScope(meta: AuthServerMetadata, scopes: string[]): string |
  * Only a registration made for this redirect URI and under this instance's name counts: a server sends the code
  * back only to a redirect URI it registered (one made before this server's address changed is refused), and shows
  * the name on its consent screen. Another one still in use stays as it is, for the connections that renew with it;
- * one nobody uses is replaced in place.
+ * one nobody uses is replaced in place, unless an authorization started with it can still come back (`oauth_states`):
+ * its code is good only for the client that asked, so that row steps aside and the new registration gets its own.
  */
 export async function ensureOAuthClient(
   deps: McpOAuthDeps,
@@ -286,8 +304,28 @@ export async function ensureOAuthClient(
   const ours = (r: OAuthClientRow) => r.redirectUri === input.redirectUri && r.clientName === name;
   const current = rows.find(ours);
   if (current && used.has(current.id)) return current;
+  // Used or not: one just claimed is still exchanging its code.
+  const open = rows.length
+    ? new Set(
+        (
+          await deps.db
+            .select({ id: oauthStates.oauthClientId })
+            .from(oauthStates)
+            .where(
+              and(
+                inArray(
+                  oauthStates.oauthClientId,
+                  rows.map((r) => r.id),
+                ),
+                gt(oauthStates.expiresAt, deps.now?.() ?? new Date()),
+              ),
+            )
+        ).map((r) => r.id),
+      )
+    : new Set<string | null>();
+  const replaceable = (r: OAuthClientRow) => !used.has(r.id) && !open.has(r.id);
   // The row a new registration goes in: ours, else one nobody renews with (registered for another address or name).
-  const existing = current ?? rows.find((r) => !used.has(r.id));
+  const existing = current && replaceable(current) ? current : rows.find(replaceable);
   const methods = meta.code_challenge_methods_supported;
   if (methods && !methods.includes("S256")) return null;
   // A server that takes a Client ID Metadata Document and that this server's admin listed (`MCP_CIMD_ISSUERS`): our
@@ -350,6 +388,10 @@ export async function ensureOAuthClient(
   const wrapper = deps.keyWrappers[0];
   if (!wrapper) throw new Error("no key wrapper");
   const sealed = body.client_secret ? await sealSecret(wrapper, body.client_secret, clientAad(orgId, id)) : null;
+  // Ours with an authorization still open gives up its name, the only thing that makes it the one to reuse.
+  if (current && current.id !== existing?.id) {
+    await deps.db.update(oauthClients).set({ clientName: null }).where(eq(oauthClients.id, current.id));
+  }
   if (existing) {
     const [updated] = await deps.db
       .update(oauthClients)

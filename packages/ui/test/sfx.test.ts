@@ -1,47 +1,37 @@
 import { describe, expect, test } from "bun:test";
-import { renderSound, SAMPLE_RATE, SOUND_STYLES, SOUNDS, wavBytes } from "../src/sfx/synth";
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { isSoundStyle, SOUND_STYLES, SOUNDS } from "../src/sfx/sounds";
+import { soundUrl } from "../src/sfx/urls";
 
-describe("synthesized sounds", () => {
+const folder = new URL("../src/sfx/files/", import.meta.url);
+/** 128 kbit/s at a constant rate: 16 bytes are a millisecond. */
+const BYTES_PER_SECOND = 16_000;
+
+describe("the app's sounds", () => {
+  test("every style has every sound, and no file is left over", () => {
+    const named = SOUND_STYLES.flatMap((style) => SOUNDS.map((name) => `${style}-${name}.mp3`));
+    expect(readdirSync(folder).sort()).toEqual(named.sort());
+  });
+
   for (const style of SOUND_STYLES)
-    test(`${style}: every sound is short, finite, below full scale, and silent at both ends`, () => {
+    test(`${style}: every file is a short MP3 and no two are the same`, () => {
+      const seen = new Set<string>();
       for (const name of SOUNDS) {
-        const x = renderSound(style, name);
-        const seconds = x.length / SAMPLE_RATE;
-        expect(seconds).toBeGreaterThan(0.03);
-        expect(seconds).toBeLessThan(1.6);
-        let peak = 0;
-        for (const v of x) {
-          expect(Number.isFinite(v)).toBe(true);
-          peak = Math.max(peak, Math.abs(v));
-        }
-        expect(peak).toBeGreaterThan(0.3);
-        expect(peak).toBeLessThan(0.9);
-        expect(Math.abs(x[0] as number)).toBeLessThan(1e-3);
-        expect(Math.abs(x[x.length - 1] as number)).toBeLessThan(1e-3);
+        const bytes = readFileSync(fileURLToPath(soundUrl(style, name)));
+        // An MPEG-1 Layer III frame at 128 kbit/s, 44.1 kHz, mono, with no tag before it.
+        expect([bytes[0], (bytes[1] as number) & 0xfe, (bytes[2] as number) & 0xfc, (bytes[3] as number) >> 6]).toEqual(
+          [0xff, 0xfa, 0x90, 3],
+        );
+        expect(bytes.length / BYTES_PER_SECOND).toBeGreaterThan(0.05);
+        expect(bytes.length / BYTES_PER_SECOND).toBeLessThan(1.8);
+        seen.add(Bun.hash(bytes).toString());
       }
+      expect(seen.size).toBe(SOUNDS.length);
     });
 
-  test("the same sound renders the same samples every time (every device hears the same)", () => {
-    expect(renderSound("tactile", "attention")).toEqual(renderSound("tactile", "attention"));
-  });
-
-  test("the styles sound different", () => {
-    const a = renderSound("tactile", "reply");
-    const b = renderSound("sky", "reply");
-    expect(a.length === b.length && a.every((v, i) => v === b[i])).toBe(false);
-  });
-
-  test("a WAV: 16-bit mono PCM at the sample rate, the samples after a 44-byte header", () => {
-    const samples = new Float32Array([0, 0.5, -1, 1]);
-    const bytes = wavBytes(samples);
-    const view = new DataView(bytes.buffer);
-    const ascii = (at: number) => String.fromCharCode(...bytes.slice(at, at + 4));
-    expect([ascii(0), ascii(8), ascii(12), ascii(36)]).toEqual(["RIFF", "WAVE", "fmt ", "data"]);
-    expect(view.getUint16(20, true)).toBe(1);
-    expect(view.getUint16(22, true)).toBe(1);
-    expect(view.getUint32(24, true)).toBe(SAMPLE_RATE);
-    expect(view.getUint32(40, true)).toBe(8);
-    expect(bytes.length).toBe(52);
-    expect([0, 1, 2, 3].map((i) => view.getInt16(44 + i * 2, true))).toEqual([0, 16384, -32767, 32767]);
+  test("a style kept from before the recordings is no style now, so the default plays", () => {
+    for (const old of ["tactile", "sky", "pixel", "off", null]) expect(isSoundStyle(old)).toBe(false);
+    for (const style of SOUND_STYLES) expect(isSoundStyle(style)).toBe(true);
   });
 });

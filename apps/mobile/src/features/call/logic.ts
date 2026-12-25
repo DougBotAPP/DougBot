@@ -1,4 +1,4 @@
-import type { Agent, LiveVoiceRoom, OrgSummary } from "@dougbot/client";
+import type { Agent, LiveCallStageWork, LiveVoiceRoom, OrgSummary } from "@dougbot/client";
 import { mayAsk } from "@dougbot/client/lib/audience";
 import type { Who } from "@dougbot/client/lib/live-host";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -200,4 +200,37 @@ export function createCallAudio(driver: CallAudioDriver) {
   }
 
   return { start, setRoute, stop, isOn: () => on };
+}
+
+/** Applies a `live.screen` event to a voice room snapshot without mutating it. */
+export function applyRoomScreenEvent(room: LiveVoiceRoom, agentId: string, on: boolean): LiveVoiceRoom {
+  const current = room.screenAgentIds ?? [];
+  const next = on
+    ? current.includes(agentId) || !room.agentIds.includes(agentId)
+      ? current
+      : [...current, agentId]
+    : current.filter((id) => id !== agentId);
+  return { ...room, screenAgentIds: next };
+}
+
+/** Applies a `live.stage` event to a voice room snapshot without mutating it. */
+export function applyRoomStageEvent(room: LiveVoiceRoom, work: LiveCallStageWork | null): LiveVoiceRoom {
+  return { ...room, stageWork: work };
+}
+
+/** Picks what the mobile call stage shows when screens and/or a live file are active. */
+export function resolveCallStage(input: {
+  screenAgentIds: readonly string[];
+  hasFile: boolean;
+  prefer: "file" | "screen";
+}): { mode: "file" | "screen" | null; screenAgentId: string | null; hasBoth: boolean } {
+  const screenAgentId = input.screenAgentIds[0] ?? null;
+  const hasBoth = input.hasFile && screenAgentId !== null;
+  if (input.hasFile && (!screenAgentId || input.prefer === "file")) {
+    return { mode: "file", screenAgentId, hasBoth };
+  }
+  if (screenAgentId) {
+    return { mode: "screen", screenAgentId, hasBoth };
+  }
+  return { mode: null, screenAgentId: null, hasBoth: false };
 }

@@ -5,7 +5,17 @@ setupDom();
 
 import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakePortalOf, ORG_ID, seedDm, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  fakePortalOf,
+  ORG_ID,
+  seedDm,
+  seedLegacyState,
+  type seedState,
+} from "./fake-api";
 import { type FakePortal, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
 
@@ -28,7 +38,7 @@ beforeAll(() => {
 });
 
 type State = ReturnType<typeof seedState>;
-const go = async (path = `c/${ENG_ID}`, state: State = seedState()) => {
+const go = async (path = `c/${ENG_ID}`, state: State = seedLegacyState()) => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(8);
   return { ...r, state };
@@ -53,7 +63,7 @@ const sidebarLink = (name: string) => within(nav()).getByRole("link", { name: ne
 
 describe("a channel", () => {
   test("its sidebar row: mark read when unread, edit and arrange (I manage it), copy link, archive; the browser's menu stays shut", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const eng = state.channels.find((c) => c.id === ENG_ID);
     if (eng) eng.unreadCount = 3;
     await go(`c/${state.channels[1]?.id}`, state);
@@ -83,7 +93,7 @@ describe("a channel", () => {
   });
 
   test("Sair do grupo: a public channel goes at once, with Desfazer, and off its page", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const { router } = await go(`c/${ENG_ID}`, state);
     await rightClick(sidebarLink("eng"));
     await pick("Sair do grupo");
@@ -94,7 +104,7 @@ describe("a channel", () => {
   });
 
   test("Sair do grupo: a private channel asks first, and the last person out reads that it archives", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const eng = state.channels.find((c) => c.id === ENG_ID);
     if (eng) eng.visibility = "private";
     await go(`c/${ENG_ID}`, state);
@@ -124,7 +134,7 @@ describe("a channel", () => {
 
 /** DMs with Ada, Atlas and João, so each has a row under "Mensagens diretas". */
 const withDms = () => {
-  const state = seedState();
+  const state = seedLegacyState();
   seedDm(state, { type: "agent", id: ADA_ID });
   seedDm(state, { type: "agent", id: ATLAS_ID });
   seedDm(state, { type: "person", id: "u-joao" });
@@ -159,7 +169,7 @@ describe("an agent", () => {
     await act(async () => fireEvent.keyDown(row, { key: "ContextMenu" }));
     await settle(2);
     await pick("Editar agente");
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${seedState().agents[1]?.id}`);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${seedLegacyState().agents[1]?.id}`);
     expect(router.state.location.search).toMatchObject({ tab: "settings" });
   });
 });
@@ -199,7 +209,7 @@ describe("a person", () => {
 
 describe("lists of things", () => {
   test("a Drive card: open and download first, then what its … has", async () => {
-    const api = createFakeApi(seedState(), { seed: true });
+    const api = createFakeApi(seedLegacyState(), { seed: true });
     await renderApp(`/org/${ORG_ID}/drive`, { api });
     await settle(8);
     const card = document.querySelector(".drive-card");
@@ -245,7 +255,7 @@ describe("the sidebar's sections, in my order", () => {
 
   /** A workspace with the portal and a client whose room is #eng: the mock's Clientes, then Time. */
   const withClients = async () => {
-    const state = seedState({ authConfig: { approvalPortal: true } });
+    const state = seedLegacyState({ authConfig: { approvalPortal: true } });
     const api = createFakeApi(state);
     (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
@@ -301,7 +311,7 @@ describe("the sidebar's sections, in my order", () => {
   });
 
   test("a saved order comes back: agents first; the top one can't go up", async () => {
-    await go(`c/${ENG_ID}`, seedState({ sidebarOrder: ["agents", "people", "tools", "channels"] }));
+    await go(`c/${ENG_ID}`, seedLegacyState({ sidebarOrder: ["agents", "people", "tools", "channels"] }));
     expect(blocks()).toEqual(["agents", "channels"]);
     await act(async () =>
       fireEvent.click(
@@ -363,7 +373,7 @@ describe("the open row's highlight", () => {
     const { router } = await go();
     const active = () => nav().querySelector<HTMLElement>('.sidebar__item[data-status="active"]');
     expect(active()?.textContent).toContain("eng");
-    await act(() => router.navigate({ to: `/org/${ORG_ID}/dm/agent/${seedState().agents[0]?.id}` }));
+    await act(() => router.navigate({ to: `/org/${ORG_ID}/dm/agent/${seedLegacyState().agents[0]?.id}` }));
     await settle(4);
     expect(active()?.closest("[data-agent-row]")).not.toBeNull();
   });

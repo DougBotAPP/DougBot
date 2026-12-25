@@ -6,6 +6,7 @@ import {
   iosCompactTabLabel,
   iosTabLabelSize,
   nativeTabBarChrome,
+  PLACES,
   SEARCH_TAB_ROUTE,
   searchTabShown,
   TAB_INDICATOR,
@@ -20,6 +21,7 @@ import { haptics, useTheme } from "@/ui";
 import { liquidHere } from "@/ui/Glass";
 import { stageLook } from "@/ui/glass-look";
 import type { SFSymbolName } from "@/ui/headerActions";
+import { useForm } from "@/ui/pane";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { tabGlyphKey } from "@/ui/tabGlyphs";
 import { tabGlyphFamily } from "@/ui/tabIcons";
@@ -41,6 +43,11 @@ export default function TabsLayout() {
   const { t } = useTranslation();
   const { scheme, colors } = useTheme();
   const tabs = useTabPlaces();
+  // A place the workspace turned off (Gestão) leaves the bar and stays reachable by address, as the old tabs do.
+  const hiddenRoutes = [
+    ...HIDDEN_TAB_ROUTES,
+    ...PLACES.map((p) => p.route).filter((route) => !tabs.some((tab) => tab.route === route)),
+  ];
   const withSearch = searchTabShown(liquidHere, tabs.length);
   const moreLabel = t("shell.more");
   const barLabels = tabs.map((tab) => (withSearch ? iosCompactTabLabel(tab.place, tab.label, moreLabel) : tab.label));
@@ -57,11 +64,19 @@ export default function TabsLayout() {
         ? { fontSize: iosSize, fontWeight: "500" as const }
         : null;
   const simple = useSimpleMode();
-  const lime = simple ? colors.ink : TAB_LIME[scheme];
+  const form = useForm();
+  const lime = colors.accent ?? (simple ? colors.ink : TAB_LIME[scheme]);
   const stage = simple ? colors.bg : stageLook(scheme).base;
-  const { backgroundColor, indicatorColor } = nativeTabBarChrome(Platform.OS, liquidHere, stage, TAB_INDICATOR[scheme]);
+  const { backgroundColor, indicatorColor } = nativeTabBarChrome(
+    Platform.OS,
+    liquidHere,
+    stage,
+    colors.accent ? colors.chosen : TAB_INDICATOR[scheme],
+  );
   return (
     <NativeTabs
+      // A big screen has the places in its rail, or at the foot of its left page (features/wide).
+      hidden={form !== "phone"}
       tintColor={lime}
       iconColor={{ default: colors.faint, selected: lime }}
       labelStyle={{ default: { color: colors.faint, ...sized }, selected: { color: colors.ink, ...sized } }}
@@ -75,7 +90,7 @@ export default function TabsLayout() {
       indicatorColor={simple ? colors.chosen : indicatorColor}
       labelVisibilityMode="labeled"
       // iOS 26: reading down a list, the bar folds to the current tab and comes back on the way up (the system's own).
-      minimizeBehavior="onScrollDown"
+      minimizeBehavior={simple ? "never" : "onScrollDown"}
       // The system's tab bars give no haptic on a tab change; the app's did, and keeps it.
       screenListeners={{
         tabPress: () => {
@@ -130,7 +145,7 @@ export default function TabsLayout() {
           contentStyle={{ backgroundColor: stage }}
         />
       )}
-      {HIDDEN_TAB_ROUTES.map((route) => (
+      {hiddenRoutes.map((route) => (
         <NativeTabs.Trigger
           key={route}
           name={route}

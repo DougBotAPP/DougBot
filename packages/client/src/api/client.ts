@@ -1,6 +1,17 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
 import type { OpeningPick } from "@dougbot/ui/blocks/spec";
+import type {
+  MeetingBriefing,
+  MeetingFollowUpDraft,
+  MeetingHistoryAnswer,
+  MeetingHistoryHit,
+  MeetingInsightRange,
+  MeetingPlatformId,
+  MeetingStructuredSummary,
+  MeetingSummaryTemplateId,
+  MeetingsInsights,
+} from "@dougbot/ui/meeting-insights";
 import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import type { CalibrationApi } from "../calibration/api";
 import type { CliMcpsApi } from "../cli-mcps/api";
@@ -19,14 +30,19 @@ import type {
 } from "../conversation/types";
 import type { CrmApi } from "../crm/api";
 import type { DashboardsApi } from "../dashboards/api";
+import type { DevApi } from "../dev/types";
 import type { KanbanApi } from "../kanban/api";
 import type { SignatureRequest } from "../lib/action-cards";
 import type { AiGovernanceApi } from "../lib/ai-governance-types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { WorkKind } from "../lib/copy-craft";
 import type { ApprovedDelivery } from "../lib/delivery-kit";
+import type { DougCentralApi } from "../lib/doug-central";
+import type { DougCentralDayApi } from "../lib/doug-central-day";
+import type { DougCouncilApi } from "../lib/doug-council";
 import type { OnboardingStepId } from "../lib/onboarding";
 import type { PageAnnotation, PageRef, PageViewport } from "../lib/page-ref";
+import type { ProactivityApi } from "../lib/proactivity";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
 import type { Seat } from "../lib/seat";
 import type { TeamWeekAct } from "../lib/team-week";
@@ -113,6 +129,9 @@ import type {
   AccountPolicyInput,
   ActiveRun,
   AdminAsk,
+  Agenda,
+  AgendaMove,
+  AgendaTaskInput,
   Agent,
   AgentAccess,
   AgentAction,
@@ -169,6 +188,7 @@ import type {
   ApprovalCoverInput,
   ApprovalCovers,
   ApprovalDraftEdits,
+  ApprovalPreview,
   ApprovalRule,
   ApprovalsLevel,
   AppsList,
@@ -272,6 +292,7 @@ import type {
   DlpTestInput,
   DlpTestResult,
   DmRead,
+  DmTab,
   DmTarget,
   DougTeamAnswer,
   DriveFolder,
@@ -294,6 +315,11 @@ import type {
   GitHubAppSetup,
   GitHubOrgAccess,
   GitHubRepositories,
+  GoogleDocPassageAsk,
+  GoogleDocPassages,
+  GoogleDocRequests,
+  GoogleDocView,
+  GoogleListedKind,
   GovernanceOverview,
   GuardrailPoliciesPatch,
   Health,
@@ -380,6 +406,7 @@ import type {
   MessageCards,
   MessagePin,
   Mission,
+  MissionAiView,
   MissionBrain,
   MissionCommand,
   MissionCommandDecision,
@@ -674,118 +701,20 @@ export interface MeetingSessionItem {
 }
 
 /** The minutes' templates (docs/adr/doug-0127-meetings-hub.md, phase 2). */
-export type MeetingSummaryTemplateId = "executive" | "sales" | "daily" | "one_on_one";
 
-export interface MeetingSummaryActionItem {
-  id: string;
-  title: string;
-  ownerHint: string | null;
-  dueHint: string | null;
-  quoteSeq: number | null;
-  issueId: string | null;
-  issueNumber: number | null;
-}
-
-export interface MeetingStructuredSummary {
-  templateId: MeetingSummaryTemplateId;
-  generatedAt: string;
-  overview: string;
-  highlights: { label: string; value: string }[];
-  decisions: { id: string; text: string; quoteSeq: number | null }[];
-  actionItems: MeetingSummaryActionItem[];
-  topics: string[];
-  talkShare: { speakerName: string; segmentCount: number; durationMs: number; sharePct: number }[];
-}
-
-export interface MeetingFollowUpDraft {
-  channel: "email" | "whatsapp";
-  subject: string | null;
-  body: string;
-}
-
-export interface MeetingBriefing {
-  generatedAt: string;
-  relatedSessions: { id: string; title: string; endedAt: string | null; overview: string }[];
-  openActionItems: {
-    sessionId: string;
-    sessionTitle: string;
-    itemId: string;
-    title: string;
-    ownerHint: string | null;
-    dueHint: string | null;
-  }[];
-  recentDecisions: { sessionId: string; sessionTitle: string; text: string }[];
-  attendeeCount: number;
-}
-
-/** Search, questions and insights across meetings (docs/adr/doug-0127-meetings-hub.md, phase 3). */
-/** A bot's call, or a meeting recorded by a person's browser (`computer`). */
-export type MeetingPlatformId = "google_meet" | "microsoft_teams" | "computer";
-
-export interface MeetingHistoryHit {
-  sessionId: string;
-  sessionTitle: string;
-  platform: MeetingPlatformId;
-  endedAt: string | null;
-  seq: number;
-  startMs: number;
-  endMs: number;
-  speakerName: string;
-  excerpt: string;
-  score: number;
-}
-
-export interface MeetingHistoryCitation {
-  index: number;
-  sessionId: string;
-  sessionTitle: string;
-  platform: MeetingPlatformId;
-  endedAt: string | null;
-  seq: number;
-  startMs: number;
-  speakerName: string;
-  excerpt: string;
-}
-
-export interface MeetingHistoryAnswer {
-  answer: string;
-  mode: "llm" | "extractive" | "empty";
-  citations: MeetingHistoryCitation[];
-}
-
-export type MeetingInsightRange = "7d" | "30d" | "90d";
-
-export interface MeetingsInsights {
-  range: MeetingInsightRange;
-  totals: {
-    sessionsCount: number;
-    totalMinutes: number;
-    meetCount: number;
-    teamsCount: number;
-    decisionsCount: number;
-    openActionItemsCount: number;
-  };
-  topTopics: { topic: string; count: number }[];
-  recentDecisions: {
-    sessionId: string;
-    sessionTitle: string;
-    endedAt: string | null;
-    id: string;
-    text: string;
-    quoteSeq: number | null;
-  }[];
-  openActionItems: {
-    sessionId: string;
-    sessionTitle: string;
-    endedAt: string | null;
-    itemId: string;
-    title: string;
-    ownerHint: string | null;
-    dueHint: string | null;
-    quoteSeq: number | null;
-  }[];
-  topSpeakers: { speakerName: string; durationMs: number; sharePct: number; sessionsCount: number }[];
-}
+export type {
+  MeetingBriefing,
+  MeetingFollowUpDraft,
+  MeetingHistoryAnswer,
+  MeetingHistoryCitation,
+  MeetingHistoryHit,
+  MeetingInsightRange,
+  MeetingPlatformId,
+  MeetingStructuredSummary,
+  MeetingSummaryActionItem,
+  MeetingSummaryTemplateId,
+  MeetingsInsights,
+} from "@dougbot/ui/meeting-insights";
 
 export interface MeetingSettingsInfo {
   available: boolean;
@@ -1054,7 +983,7 @@ export interface ApiClient {
   /** The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): its switch and what the credit wallet said. */
   fixedIp: {
     get(orgId: string): Promise<FixedIp>;
-    set(orgId: string, on: boolean): Promise<FixedIp>;
+    set(orgId: string, on: boolean, monthlyCredits?: number): Promise<FixedIp>;
   };
   /** Live voice with GPT-Live (ADR doug-0006): the workspace's key, sessions, and voice rooms with people and agents. */
   liveVoice: {
@@ -1098,6 +1027,14 @@ export interface ApiClient {
     addAgents(orgId: string, roomId: string, agentIds: string[]): Promise<LiveVoiceRoom>;
     /** Removes an agent from an ongoing voice room (ADR doug-0006). */
     removeAgent(orgId: string, roomId: string, agentId: string): Promise<LiveVoiceRoom>;
+    /** Turns an agent's shared desktop screen on or off in an ongoing voice room. */
+    setRoomScreen(orgId: string, roomId: string, agentId: string, on: boolean): Promise<LiveVoiceRoom>;
+    /** Dismisses the live file currently shown on a voice room's stage. */
+    clearRoomStage(orgId: string, roomId: string): Promise<LiveVoiceRoom>;
+    /** Turns the agent's shared desktop screen on or off in an active 1:1 agent voice call. */
+    setSessionScreen(orgId: string, sessionId: string, on: boolean): Promise<{ screenOn: boolean }>;
+    /** Dismisses the live file shown on an active 1:1 agent voice call's stage. */
+    clearSessionStage(orgId: string, sessionId: string): Promise<void>;
     ping(orgId: string, roomId: string): Promise<LiveVoiceRoom>;
     leave(orgId: string, roomId: string): Promise<void>;
     end(orgId: string, roomId: string): Promise<{ room: LiveVoiceRoom | null }>;
@@ -1917,6 +1854,11 @@ export interface ApiClient {
          * address that isn't http or https.
          */
         page?: Omit<PageRef, "title"> & { title?: string };
+        /**
+         * The Google Docs, Sheets or Slides file open in the side panel beside the conversation. The server validates
+         * the URL, derives `kind` and `documentId`, and stores `meta.googleFile`.
+         */
+        googleFile?: { url: string; title?: string } | null;
       },
     ): Promise<Message>;
     reactions(orgId: string, messageId: string): Promise<ReactionCount[]>;
@@ -1979,6 +1921,58 @@ export interface ApiClient {
     refuse(orgId: string, approvalId: string, reason?: string, via?: string): Promise<Approval>;
     /** Withdraws an action approved ahead before its time: its routine's run won't do it. */
     cancel(orgId: string, approvalId: string): Promise<Approval>;
+    /** The Google Doc a `docs_edit`/`docs_undo` approval acts on, read now, its excerpts marked. */
+    googleDoc?(orgId: string, approvalId: string): Promise<GoogleDocView>;
+    /** The address of a picture that edit puts in or takes out (`ApprovalPreviewChange.image`), for an <img>. */
+    googleDocPictureUrl?(orgId: string, approvalId: string, artifactId: string): string;
+    /** What undoing that Google Doc edit will change. */
+    googleDocUndoPreview?(orgId: string, approvalId: string): Promise<ApprovalPreview>;
+    /** Whether a Docs link opens beside the conversation for the person (an account to read it with). */
+    googleDocsAvailable?(orgId: string): Promise<{ available: boolean }>;
+    /** A Google Doc by its link, following the edits asked on it. */
+    googleDocByLink?(
+      orgId: string,
+      documentId: string,
+      tabId: string | null,
+      channelId: string,
+    ): Promise<GoogleDocView>;
+    /** Undo that Google Doc edit (who could approve it), while what it wrote stands as it left it. */
+    undoGoogleDoc?(orgId: string, approvalId: string): Promise<GoogleDocView>;
+    /** What was asked on a Google Doc in a conversation, action by action. */
+    googleFileEditRule?(
+      orgId: string,
+      fileId: string,
+      channel: string,
+      kind: GoogleListedKind | "spreadsheets",
+      enabled?: boolean,
+      connectionId?: string,
+    ): Promise<{ enabled: boolean; canChange: boolean; accounts?: { id: string; label: string }[] }>;
+    googleDocRequests?(
+      orgId: string,
+      documentId: string,
+      channelId: string,
+      kind?: GoogleListedKind,
+    ): Promise<GoogleDocRequests>;
+    /** Put back only these actions of an edit (`GoogleDocAction.index`), with the ones that touch them. */
+    googleDocPassages?(orgId: string, documentId: string, channel: string): Promise<GoogleDocPassages>;
+    askGoogleDocPassage?(
+      orgId: string,
+      documentId: string,
+      channel: string,
+      input: GoogleDocPassageAsk,
+    ): Promise<{ messageId: string }>;
+    redoGoogleDocAction?(
+      orgId: string,
+      documentId: string,
+      channel: string,
+      input: { editId: string; actionIndex: number; note: string; kind?: GoogleListedKind },
+    ): Promise<{ messageId: string }>;
+    withdrawGoogleDocActions?(
+      orgId: string,
+      documentId: string,
+      channelId: string,
+      withdrawn: { editId: string; actions: number[]; kind?: GoogleListedKind },
+    ): Promise<GoogleDocRequests>;
     /**
      * A card's "Aprovar tudo" / "Agora não para todos": exactly these ids; `skipped` the ones not decided. With
      * `only: "routine"` the server decides the ones it calls routine (`Approval.routine`) and skips the rest.
@@ -2437,13 +2431,14 @@ export interface ApiClient {
   dms: {
     /** My direct conversations, with unread counts. */
     list(orgId: string): Promise<DirectMessage[]>;
+    tabs?(orgId: string, agentId: string): Promise<{ tabs: DmTab[] }>;
     /** The agents I write to (the last 30 days): first the most, and first the latest; an older server has no such address. */
     mostTalked(orgId: string): Promise<{ talked: string[]; recent: string[] }>;
     /**
      * The DM channel with a person or an agent, created on first use; `dm`: it as the list has it (none from an older
      * server, or while it isn't in the list yet).
      */
-    open(orgId: string, target: DmTarget): Promise<{ channelId: string; dm?: DirectMessage }>;
+    open(orgId: string, target: DmTarget, tabId?: string): Promise<{ channelId: string; dm?: DirectMessage }>;
     /** Marks a channel or DM read up to now. */
     markRead(orgId: string, channelId: string): Promise<void>;
     /** Where the other people of a DM stopped reading ("Visto"); empty for any other channel. */
@@ -2506,6 +2501,8 @@ export interface ApiClient {
     comment(orgId: string, id: string, text: string, attachmentIds?: string[]): Promise<IssueActivity>;
     /** "Pedir à Ada para implementar": assigns the agent and starts its work in the task's conversation. */
     askAgent(orgId: string, id: string, agentId: string): Promise<Issue>;
+    /** "Limpar" on stalled tasks (`cleared: false` undoes it), for the whole workspace; answers the ones changed. */
+    clearStalled(orgId: string, ids: string[], cleared: boolean): Promise<Issue[]>;
     /** The task's conversation (made on first use): the thread the chat's routes read and post to (ADR 0145). */
     conversation(orgId: string, id: string): Promise<IssueConversationRef>;
     /**
@@ -2589,6 +2586,16 @@ export interface ApiClient {
    * history. 404 `wallet.off` on a server without a wallet (`AuthConfig.wallet` null).
    */
   wallet?: WalletApi;
+  /** The DEV area: a mission's code on its computer and its branch on GitHub (docs/adr/doug-0217-dev-area.md). */
+  dev?: DevApi;
+  proactivity?: ProactivityApi;
+  /**
+   * Doug Central (docs/adr/doug-0212-doug-central.md): every workspace of the person's, through each one's Doug.
+   * Optional: a client built before it has none; an older server answers 404.
+   */
+  dougCentral?: DougCentralApi;
+  dougCouncil?: DougCouncilApi;
+  dougCentralDay?: DougCentralDayApi;
   /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): inventory, reviews and incidents. */
   aiGovernance?: AiGovernanceApi;
   portal?: {
@@ -2719,8 +2726,8 @@ export interface ApiClient {
     deleteComment(orgId: string, cardId: string, commentId: string): Promise<PortalCard>;
     /**
      * The installation's own portal's clients (docs/adr/doug-0031-embedded-approval-portal.md): each with its contacts,
-     * and the address of its link for whoever may manage the portal (`assign_work`). Empty on a server that keeps a
-     * bridge's portal (`AuthConfig.approvalPortalEmbedded`), where the client routes answer 404 `portal.off`.
+     * and the address of its link for whoever may manage the portal (`assign_work`). Empty in the
+     * workspace a bridge serves (`portalEmbeddedHere`), where the client routes answer 404 `portal.off`.
      */
     clients(orgId: string): Promise<PortalClientsList>;
     /** Makes a client, or changes the one `client` names (its name, contacts, colour). */
@@ -2764,6 +2771,8 @@ export interface ApiClient {
     list(orgId: string, query?: MissionListQuery): Promise<MissionList>;
     /** "Nova missão": agents that can run a mission for you. */
     eligibleAgents(orgId: string): Promise<MissionEligibleAgent[]>;
+    /** "Quem programa": every AI this agent can program with, and the one that would (or does, on `missionId`). */
+    ai(orgId: string, agentId: string, missionId?: string): Promise<MissionAiView>;
     /** "Ver saída": the last lines of a background task. */
     taskOutput(orgId: string, taskId: string, tail?: number): Promise<TaskOutput>;
     /** Pending requests to join (all for whoever answers them; else your own). */
@@ -2814,7 +2823,11 @@ export interface ApiClient {
     /** Its owner points it at a computer they paired (new sessions start from the mission files). */
     setMachine(orgId: string, missionId: string, machineId: string, repoDir?: string): Promise<Mission>;
     /** Before Start, its owner switches who programs (the planning starts again). */
-    setExecutor(orgId: string, missionId: string, executor: MissionExecutor): Promise<Mission>;
+    setExecutor(
+      orgId: string,
+      missionId: string,
+      who: { executor: MissionExecutor } | { ai: RoutineBrainInput },
+    ): Promise<Mission>;
     /** Autonomia (owner or deciders; Revogar sets always). */
     setCommandApproval(
       orgId: string,
@@ -3056,6 +3069,16 @@ export interface ApiClient {
     setPref(orgId: string, category: NoticeCategory, on: boolean): Promise<NoticePrefs>;
     /** "Pedir a um admin": an inbox row for whoever may do it (`admin_ask`); how many it reached. */
     askAdmins(orgId: string, ask: AdminAsk): Promise<{ sent: number }>;
+  };
+  /** My days: my meetings and my tasks with when I mean to do them (docs/adr/doug-0222-agenda.md). */
+  agenda: {
+    get(orgId: string, range: { from: string; to: string; lastDay: string }): Promise<Agenda>;
+    /** Moves tasks on my days, all or none. */
+    plan(orgId: string, moves: AgendaMove[]): Promise<void>;
+    create(orgId: string, input: AgendaTaskInput): Promise<{ id: string; number: number }>;
+    stopRepeat(orgId: string, issueId: string): Promise<void>;
+    /** The call's link of a meeting on a calendar I connected. */
+    link(orgId: string, eventId: string): Promise<{ url: string }>;
   };
   calendar: {
     /** Events, routine runs, reminders, issue deadlines and proposals between `from` and `to` (ISO). */
@@ -3668,6 +3691,7 @@ export interface ApiClient {
   videoReviews?: {
     list(orgId: string): Promise<{ reviews: VideoReviewSummary[] }>;
     get(orgId: string, reviewId: string): Promise<VideoReview>;
+    dismiss?(orgId: string, reviewId: string, input: { version: number; dismissed: boolean }): Promise<void>;
     /** A version's video for the player: the light copy for phones, or the original with `original` (HD). */
     videoUrl(orgId: string, reviewId: string, version: number, options?: { original?: boolean }): string;
     addNote(orgId: string, reviewId: string, input: VideoReviewNoteInput): Promise<VideoReviewNote>;
@@ -3676,7 +3700,7 @@ export interface ApiClient {
     decide(
       orgId: string,
       reviewId: string,
-      input: { decision: VideoReviewDecision; message?: string; caption?: string },
+      input: { decision: VideoReviewDecision; version?: number; message?: string; caption?: string },
     ): Promise<VideoReviewSummary>;
     /** A design version's slide, as a picture (`page` from 1); `w` requests a cached light preview. */
     pageUrl?(orgId: string, reviewId: string, version: number, page: number, options?: { w?: number }): string;
@@ -4016,7 +4040,7 @@ export interface ApiClient {
    * starts it when it isn't running; control and "Devolver" are the browser's screen routes with `desktop`.
    */
   desktop: {
-    status(orgId: string, agentId: string, seat?: Seat): Promise<DesktopStatus>;
+    status(orgId: string, agentId: string, seat?: Seat, peek?: boolean): Promise<DesktopStatus>;
     /** A recent picture of the agent's screen; never starts a stopped one. 403 for who may not watch it. */
     picture(orgId: string, agentId: string, seat?: Seat): Promise<DesktopPictureView>;
     /** What the agent keeps running there (ADR 0176); 403 for who may not watch its computer. */

@@ -49,6 +49,7 @@ import {
   inDesktopApp,
 } from "./lib/desktop-env";
 import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
+import { prefetchLinkedDm } from "./lib/early-dm";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
 import { inExtension } from "./lib/extension-env";
 import { pageScrollReset } from "./lib/page-scroll";
@@ -84,7 +85,8 @@ const api = createApiClient({
         return fetch(input, init);
       }
     : undefined,
-  // The extension's side panel keeps its own conversations with agents (doug-0078 addendum 2026-12-18).
+  // The extension's side panel keeps its own conversations with agents (doug-0078 addendum 2026-12-18); the desktop
+  // app opens the ones the web and the phone open (doug-0056 addendum 2026-12-21 (2)).
   ...(inExtension() ? { dmSurface: "chrome" as const } : {}),
 });
 const authConfig = api.account.authConfig();
@@ -349,7 +351,9 @@ const startEarlyMe = () => {
 const startEarlyBoot = () => {
   if (!earlyOrgId || !readEarlyBoot || earlyBootStarted) return;
   earlyBootStarted = true;
-  void readBoot(queryClient, api, earlyOrgId, { prefetched: readEarlyBoot() });
+  void readBoot(queryClient, api, earlyOrgId, { prefetched: readEarlyBoot() }).then((landed) => {
+    if (landed) void prefetchLinkedDm({ queryClient, api }, earlyOrgId, window.location.pathname);
+  });
 };
 if (!accountMoved && !asAccount && !hasSavedSnapshot) {
   startEarlyMe();
@@ -405,15 +409,6 @@ window.addEventListener("vite:preloadError", (event) => {
 onDesktopEvent(window, "server-recovered", () => {
   void queryClient.refetchQueries({ type: "active" });
 });
-
-// In the desktop shell, warm an immutable hashed `/assets/*` cache lazily after load without delaying boot.
-if (inDesktopApp() && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
-  const registerAssetSw = () => {
-    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
-  };
-  if (document.readyState === "complete") registerAssetSw();
-  else window.addEventListener("load", registerAssetSw, { once: true });
-}
 
 // The account the address names comes first, however long its answer takes: the page never opens as another one.
 void arrived

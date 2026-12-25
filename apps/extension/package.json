@@ -1,6 +1,6 @@
 {
   "name": "@dougbot/extension",
-  "version": "0.3.16",
+  "version": "0.3.17",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -8,5 +8,8 @@
     "build": "bun scripts/build.ts",
     "zip": "bun scripts/build.ts --zip",
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@dougbot/tokens": "workspace:*"
   }
 }

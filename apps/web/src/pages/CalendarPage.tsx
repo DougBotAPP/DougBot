@@ -13,7 +13,6 @@ import {
   onDay,
   rangeLabel,
   sameDay,
-  slotText,
   startOfDay,
   stepFocus,
   toItems,
@@ -22,12 +21,11 @@ import {
   viewRange,
 } from "@dougbot/client/lib/calendar";
 import { errorText } from "@dougbot/client/lib/errors";
-import { dateOnly, formatTime, joinNames, toYmd } from "@dougbot/client/lib/format";
+import { dateOnly, formatTime, toYmd } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import { runPixelStatus, runPixels } from "@dougbot/client/lib/routine-view";
 import { browserTimezone } from "@dougbot/client/lib/routines";
 import {
-  ApprovalCard,
   Button,
   FilterToggle,
   Icon,
@@ -43,15 +41,17 @@ import {
   useDelayed,
 } from "@dougbot/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
+import { AgendaTabs } from "@/components/agenda/AgendaTabs";
 import { AgendaView } from "@/components/calendar/AgendaView";
 import { dayLabel, ItemDetails } from "@/components/calendar/EventChip";
 import { EventDialog, type EventDraft, type EventSave } from "@/components/calendar/EventDialog";
 import { MiniMonth } from "@/components/calendar/MiniMonth";
 import { MonthView } from "@/components/calendar/MonthView";
 import { Owners } from "@/components/calendar/Owners";
+import { Proposal } from "@/components/calendar/Proposal";
 import { SeriesPrompt } from "@/components/calendar/SeriesPrompt";
 import { TimeGrid } from "@/components/calendar/TimeGrid";
 import { ErrorState, LoadingList } from "@/components/Loading";
@@ -95,7 +95,7 @@ const shortcutsFree = (e: KeyboardEvent) => {
 };
 
 /**
- * Calendário (v2): Dia / Semana / Mês / Agenda, a collapsible side panel
+ * The Agenda's "Calendário" (docs/adr/doug-0222-agenda.md), v2: Dia / Semana / Mês / Agenda, a collapsible side panel
  * (mini month, Agentes e pessoas, Próximos, filters by source), drag to create
  * and to move, recurring events with "Só este / Este e os próximos / Todos".
  * Keys: ←/→ move the day, N creates, T goes to today.
@@ -359,11 +359,12 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
     <div className="cal-page" data-panel={panel || undefined}>
       <PageHeader
         className="cal-page__header"
-        title={t("calendar.title")}
+        title={t("agenda.views.calendar")}
         meta={rangeLabel(i18n.language, view, days, focus)}
         metaLive
         actions={
           <>
+            <AgendaTabs value="calendar" />
             <Button
               variant="ghost"
               iconOnly
@@ -451,7 +452,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
               onOpenKey={onOpenKey}
               details={details}
               onCreate={(r) => {
-                if (posts) setDialog({ draft: { start: fromView(r.start), end: fromView(r.end) }, event: null });
+                if (posts) setDialog({ draft: r, event: null });
               }}
               onMove={move}
               onFocusDay={setFocus}
@@ -552,6 +553,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
       {dialog && (
         <EventDialog
           open
+          viewZone={viewZone}
           draft={dialog.draft}
           event={dialog.event}
           onClose={() => setDialog(null)}
@@ -578,51 +580,4 @@ function eventsByKey(range: CalendarRange | undefined) {
   for (const e of range?.events ?? [])
     map.set(e.occurrenceStart ? `${e.seriesId ?? e.id}@${e.occurrenceStart}` : e.id, e);
   return map;
-}
-
-function Proposal({ proposal }: { proposal: CalendarRange["proposals"][number] }) {
-  const { t, i18n } = useTranslation();
-  const { org } = useOrg();
-  const toast = useToast();
-  const actors = useActors();
-  const action = useCalendarAction(org.id);
-  const agent = { type: "agent" as const, id: proposal.agentId };
-  const when = slotText(i18n.language, proposal.start, proposal.end);
-  const people = joinNames(proposal.participants.map(actors.name), t);
-  return (
-    <ApprovalCard
-      status="waiting"
-      aria-label={t("calendar.proposal")}
-      avatar={actors.avatar(agent)}
-      who={<Trans i18nKey="calendar.proposes" values={{ name: actors.name(agent) }} components={[<b key="b" />]} />}
-      title={proposal.title}
-      detail={[t("calendar.proposalDetail", { when, people }), proposal.note].filter(Boolean).join(" · ")}
-      actions={
-        <>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={action.isPending}
-            loading={action.isPending && action.variables?.type === "confirm"}
-            onClick={() =>
-              action.mutate(
-                { type: "confirm", id: proposal.id },
-                { onSuccess: () => toast.show(t("calendar.confirmed")) },
-              )
-            }
-          >
-            {t("calendar.confirm")}
-          </Button>
-          <Button
-            size="sm"
-            disabled={action.isPending}
-            loading={action.isPending && action.variables?.type === "dismiss"}
-            onClick={() => action.mutate({ type: "dismiss", id: proposal.id })}
-          >
-            {t("calendar.otherTime")}
-          </Button>
-        </>
-      }
-    />
-  );
 }

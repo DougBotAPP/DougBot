@@ -11,6 +11,13 @@ const t = ((key: string, values: Record<string, unknown> = {}) => {
   return `${key} ${JSON.stringify(rest)}`;
 }) as unknown as TFunction;
 
+test("the cap note translates the binding window and keeps the configured percentage", () => {
+  const meta = { bodyCode: "plan_ceiling_wait", bodyParams: { plan: "Claude", percent: "80", window: "seven_day" } };
+  expect(planLimitNote(meta)).toBe(true);
+  expect(serverBody(t, "fallback", meta, "en")).toContain("usageCard.window.seven_day");
+  expect(serverBody(t, "fallback", meta, "en")).toContain('"percent":"80"');
+});
+
 test("a note about a plan's limit or the budget says when, in the reader's zone", () => {
   const now = new Date();
   const soon = new Date(now.getTime() + 60_000).toISOString();

@@ -49,6 +49,7 @@ export function MissionFilesPanel({
   const executor = executorName(
     mission.data?.executor ?? "claude",
     dir.agentById.get(mission.data?.agentId ?? "")?.name ?? "",
+    mission.data?.ai,
   );
   const xg = agentGrammar(executor);
   const content = file?.content ?? "";

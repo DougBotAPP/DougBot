@@ -4,14 +4,16 @@ import {
   useApi,
   useChannels,
   useDms,
+  useMe,
   useNoticePrefs,
   useSetAgentStyle,
   useSetNoticePref,
   useSetShowActivity,
   useSetStart,
+  useUpdateDougCentralPrefs,
 } from "@dougbot/client";
 import { type AppLocale, readyLocales } from "@dougbot/i18n/locale";
-import { SOUND_STYLES, type SoundStyle } from "@dougbot/ui/sfx";
+import { DEFAULT_SOUND_STYLE, SOUND_STYLES, type SoundStyle } from "@dougbot/ui/sfx";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -35,6 +37,8 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { DougLogo } from "@/ui/DougLogo";
+import { startOffersCentral, startsInCentral } from "../doug-central/logic";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { Page } from "./parts";
 
@@ -44,12 +48,14 @@ import { Page } from "./parts";
  */
 
 const SOUND_LABELS: Record<SoundStyle, string> = {
-  tactile: "mobile.me.soundTactile",
-  sky: "mobile.me.soundSky",
-  pixel: "mobile.me.soundPixel",
+  drop: "mobile.me.soundDrop",
+  harp: "mobile.me.soundHarp",
+  kalimba: "mobile.me.soundKalimba",
+  crystal: "mobile.me.soundCrystal",
+  breeze: "mobile.me.soundBreeze",
 };
 
-/** A sound style's name ("Tato"). */
+/** A sound style's name ("Gota"). */
 export function useSoundLabel() {
   const { t } = useTranslation();
   return (style: SoundStyle) => t(SOUND_LABELS[style]);
@@ -108,6 +114,7 @@ const NOTICE_ICONS: Record<NoticeCategory, IconName> = {
   waiting: "wait",
   replies: "reply",
   mentions: "chat",
+  whatsapp: "phone",
   threads: "replyTo",
   tasks: "issue",
   routines: "clock",
@@ -169,6 +176,7 @@ export function NotificationsPage() {
                   key={c.id}
                   icon={NOTICE_ICONS[c.id]}
                   label={t(`noticePrefs.category.${c.id}.title`)}
+                  labelLines={2}
                   hint={{
                     name: t("common.about", { label: t(`noticePrefs.category.${c.id}.title`) }),
                     text: t(`noticePrefs.category.${c.id}.help`),
@@ -208,6 +216,8 @@ function useStartChoice() {
 export function useStartLabel() {
   const { t } = useTranslation();
   const { page, channel } = useStartChoice();
+  const me = useMe().data;
+  if (startsInCentral(me)) return t("dougCentral.title");
   if (channel) return `#${channel.name}`;
   return page === "last" ? t("mobile.me.startLast") : t("mobile.me.startHome");
 }
@@ -219,14 +229,42 @@ export function StartPage() {
   const { orgId } = useOrg();
   const set = useSetStart(orgId);
   const { mine, page, channel } = useStartChoice();
-  const choose = (next: StartPageId, channelId: string | null = null) =>
-    set.mutate({ page: next, channelId }, { onError: () => toast({ title: t("mobile.me.startFailed"), icon: "x" }) });
+  const me = useMe().data;
+  const central = useUpdateDougCentralPrefs();
+  // Doug Central is one more place to open on (docs/adr/doug-0212-doug-central.md, addendum of the phone): kept by
+  // the person's Doug Central preferences, the same on every device; choosing another place leaves it.
+  const offersCentral = startOffersCentral(me);
+  const inCentral = startsInCentral(me);
+  const failed = () => toast({ title: t("mobile.me.startFailed"), icon: "x" });
+  const choose = (next: StartPageId, channelId: string | null = null) => {
+    if (inCentral) central.mutate({ startHere: false }, { onError: failed });
+    set.mutate({ page: next, channelId }, { onError: failed });
+  };
+  const chooseCentral = () =>
+    central.mutate({ startHere: true, ...(me?.dougCentral?.enabled ? {} : { enabled: true }) }, { onError: failed });
   return (
     <Page title={t("mobile.me.start")}>
       <View style={styles.gap} />
       <GroupedList>
-        <GroupedRow label={t("mobile.me.startHome")} checked={page === "home"} onPress={() => choose("home")} />
-        <GroupedRow label={t("mobile.me.startLast")} checked={page === "last"} onPress={() => choose("last")} />
+        {offersCentral ? (
+          <GroupedRow
+            leading={<DougLogo size={28} />}
+            label={t("dougCentral.title")}
+            sub={t("dougCentral.start.hint")}
+            checked={inCentral}
+            onPress={chooseCentral}
+          />
+        ) : null}
+        <GroupedRow
+          label={t("mobile.me.startHome")}
+          checked={!inCentral && page === "home"}
+          onPress={() => choose("home")}
+        />
+        <GroupedRow
+          label={t("mobile.me.startLast")}
+          checked={!inCentral && page === "last"}
+          onPress={() => choose("last")}
+        />
       </GroupedList>
       {mine.length > 0 ? (
         <>
@@ -237,7 +275,7 @@ export function StartPage() {
                 key={c.id}
                 icon="hash"
                 label={c.name}
-                checked={channel?.id === c.id}
+                checked={!inCentral && channel?.id === c.id}
                 onPress={() => choose("channel", c.id)}
               />
             ))}
@@ -314,7 +352,7 @@ export function SoundsPage() {
           label={t("mobile.me.soundsOn")}
           hint={{ name: t("common.about", { label: t("mobile.me.soundsOn") }), text: t("mobile.me.soundsHint") }}
           toggle={sounds !== "off"}
-          onPress={() => setSoundChoice(sounds === "off" ? "tactile" : "off")}
+          onPress={() => setSoundChoice(sounds === "off" ? DEFAULT_SOUND_STYLE : "off")}
         />
       </GroupedList>
       {sounds !== "off" && (

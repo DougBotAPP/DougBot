@@ -7,6 +7,7 @@ import {
   convertGitHubAppManifest,
   createGitHubAppSettings,
   createLocalKeyWrapper,
+  GITHUB_APP_EVENTS,
   type GitHubAppConfig,
   githubAppManifest,
   issueManifestState,
@@ -225,6 +226,12 @@ describe("GitHub's manifest flow", () => {
       "pull_request_review_thread",
       "discussion",
       "discussion_comment",
+      // What moves a branch the DEV area shows.
+      "push",
+      "check_run",
+      "check_suite",
+      "status",
+      "deployment_status",
     ]);
     // GitHub can't deliver to plain http; a long host keeps the name within GitHub's 34 characters.
     expect(githubAppManifest("http://192.168.0.10:3000").hook_attributes.active).toBe(false);
@@ -236,9 +243,10 @@ describe("GitHub's manifest flow", () => {
       fetch: (async () => Response.json({ slug: SLUG, events, owner })) as unknown as typeof fetch,
       apiUrl: API,
     });
-    const all = githubAppManifest("https://chat.example.com").default_events;
+    // The DEV area's own events only make it faster: an app without them isn't told it lacks something.
+    const all = GITHUB_APP_EVENTS;
     expect(await missingGitHubAppEvents(MADE, answers([]))).toEqual({
-      missing: all,
+      missing: [...all],
       url: `https://github.com/organizations/acme/settings/apps/${SLUG}/permissions`,
     });
     expect(await missingGitHubAppEvents(MADE, answers([...all, "push"]))).toBeNull();

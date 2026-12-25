@@ -11,6 +11,8 @@ import {
   brainPickValue,
   keyModelFirst,
   keyModelGroups,
+  MODEL_SEARCH_FROM,
+  matchesModelQuery,
   mayChangeAi,
   mayPickModel,
   modelPickerModels,
@@ -316,12 +318,16 @@ describe("OpenCode (ADR 0132) in Quem pensa", () => {
     const keyed = options.filter((o) => "accountId" in o.pick && o.pick.accountId === "acc-zen");
     expect(keyed.slice(0, 3).map((o) => [(o.pick as { model: string }).model, o.free, o.description])).toEqual([
       [AUTO, false, "brain.opencodeText"],
-      ["opencode/glm-5.3-flash", false, undefined],
+      ["opencode/glm-5.3-flash", false, "OpenCode Zen"],
       ["opencode/glm-5.3-flash-free", true, "brain.free"],
     ]);
-    // Then the key's OpenCode Go models, as its CLI names them (the computer lists its CLI's with no key).
-    const goModels = keyed.slice(3).map((o) => (o.pick as { model: string }).model);
+    // Then the key's OpenCode Go models, as its CLI names them (the computer lists its CLI's with no key),
+    // clearly labeled as OpenCode Go so people tell subscription models apart from Zen credit-balance models.
+    const goRows = keyed.slice(3);
+    const goModels = goRows.map((o) => (o.pick as { model: string }).model);
     expect(goModels.every((m) => m.startsWith("opencode-go/"))).toBe(true);
+    expect(goRows.filter((o) => !o.free).every((o) => (o.description ?? "").includes("OpenCode Go"))).toBe(true);
+    expect(goRows.filter((o) => o.free).every((o) => o.description === "brain.free")).toBe(true);
     expect(goModels).toContain("opencode-go/deepseek-v4.1-flash");
     // A model of another provider shows on the computer's own sign-in, never under the key.
     expect(keyed.some((o) => (o.pick as { model: string }).model.startsWith("cloudflare"))).toBe(false);
@@ -336,6 +342,36 @@ describe("OpenCode (ADR 0132) in Quem pensa", () => {
     expect(planFreeHint(t, { ...CODING_PLANS.opencode })).toBe("brain.opencodeFreeHint");
     expect(planFreeHint(t, CODING_PLANS.zai)).toBeUndefined();
     expect(planFreeHint(t, undefined)).toBeUndefined();
+  });
+
+  test("matchesModelQuery: multi-term, case- and accent-insensitive across label, id, sub and maker", () => {
+    expect(MODEL_SEARCH_FROM).toBe(8);
+    const goDeepseek = {
+      value: "opencode-go/deepseek-v4.1-flash",
+      label: "DeepSeek V4.1 Flash",
+      sub: "OpenCode Go · Econômico",
+      maker: "deepseek",
+    };
+    const freeDeepseek = {
+      value: "opencode/deepseek-v4.1-flash-free",
+      label: "DeepSeek V4.1 Flash Free",
+      sub: "Grátis",
+      maker: "deepseek",
+    };
+    const zenGlm = {
+      value: "opencode/glm-5.3",
+      label: "GLM-5.3",
+      sub: "OpenCode Zen",
+      maker: "zhipu",
+    };
+    expect(matchesModelQuery(goDeepseek, "")).toBe(true);
+    expect(matchesModelQuery(goDeepseek, "deepseek go")).toBe(true);
+    expect(matchesModelQuery(goDeepseek, "economico")).toBe(true);
+    expect(matchesModelQuery(goDeepseek, "opencode-go/")).toBe(true);
+    expect(matchesModelQuery(goDeepseek, "zen")).toBe(false);
+    expect(matchesModelQuery(freeDeepseek, "gratis deepseek")).toBe(true);
+    expect(matchesModelQuery(freeDeepseek, "go")).toBe(false);
+    expect(matchesModelQuery(zenGlm, "zhipu zen")).toBe(true);
   });
 });
 

@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
 import { haptics, Icon, type IconName, Text, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
+import { usePane } from "@/ui/pane";
 import { Stage } from "@/ui/Stage";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { pillSurface, surfaceStyle } from "@/ui/surfaces";
@@ -106,6 +107,9 @@ export function AgentCallView({
   caption,
   micOn,
   speaker,
+  screenOn = false,
+  stage = null,
+  onToggleScreen,
   onMinimize,
   onMic,
   onSpeaker,
@@ -126,6 +130,9 @@ export function AgentCallView({
   caption: { who: "agent" | "me"; text: string } | null;
   micOn: boolean;
   speaker: boolean;
+  screenOn?: boolean;
+  stage?: ReactNode;
+  onToggleScreen?: () => void;
   onMinimize: () => void;
   onMic: () => void;
   onSpeaker: () => void;
@@ -140,7 +147,7 @@ export function AgentCallView({
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const state = voiceState({
     connecting,
     failed: Boolean(failed),
@@ -193,20 +200,35 @@ export function AgentCallView({
             </Text>
           </View>
         </View>
+        {!connecting && onToggleScreen ? (
+          <GlassDisc
+            size={42}
+            on={screenOn}
+            selected={screenOn}
+            label={screenOn ? t("liveVoice.room.hideScreen") : t("liveVoice.room.shareScreen")}
+            onPress={onToggleScreen}
+          >
+            <Icon name="computerMac" size={19} color={ink.ink} />
+          </GlassDisc>
+        ) : null}
         <RoutePill speaker={speaker} words={speakerWords} onPress={onSpeaker} />
       </View>
       <View style={styles.middle}>
-        <View style={styles.orbRoom}>
-          <View
-            pointerEvents="none"
-            style={[
-              styles.orbCanvas,
-              { width: canvas, height: canvas, left: (ORB - canvas) / 2, top: (ORB - canvas) / 2 },
-            ]}
-          >
-            <VoiceOrb size={canvas} orb={ORB} look={look} lv={lv} t={clock} face={face(FACE)} />
+        {stage ? (
+          <View style={styles.stageWrap}>{stage}</View>
+        ) : (
+          <View style={styles.orbRoom}>
+            <View
+              pointerEvents="none"
+              style={[
+                styles.orbCanvas,
+                { width: canvas, height: canvas, left: (ORB - canvas) / 2, top: (ORB - canvas) / 2 },
+              ]}
+            >
+              <VoiceOrb size={canvas} orb={ORB} look={look} lv={lv} t={clock} face={face(FACE)} />
+            </View>
           </View>
-        </View>
+        )}
         <View style={styles.below}>
           <VoiceWave look={look} lv={lv} t={clock} />
           {connecting ? (
@@ -326,6 +348,7 @@ const styles = StyleSheet.create({
   routeCell: { width: 38, height: 36, borderRadius: 18 },
   routeFace: { width: 38, height: 36, alignItems: "center", justifyContent: "center" },
   middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 22 },
+  stageWrap: { alignSelf: "stretch", width: "100%" },
   orbRoom: { width: ORB, height: ORB, alignItems: "center", justifyContent: "center" },
   orbCanvas: { position: "absolute" },
   below: { alignItems: "center", gap: 22, paddingHorizontal: 18, maxWidth: 360, alignSelf: "stretch" },

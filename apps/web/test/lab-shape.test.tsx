@@ -31,8 +31,8 @@ import { renderApp, screen, settle } from "./render";
 afterEach(() => cleanup());
 
 type State = ReturnType<typeof seedState>;
-const go = async (path: string, state: State = withChatPrefs(seedState(), {})) => {
-  const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
+const go = async (path: string, state: State = seedState(), over: object = {}) => {
+  const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: Object.assign(createFakeApi(state), over) });
   await settle(8);
   return r;
 };
@@ -44,6 +44,29 @@ const railNames = () =>
   );
 
 describe("the shell", () => {
+  for (const platform of ["web", "windows", "mac"]) {
+    test(`the default Doug conversation on ${platform} has the current sidebar, header and page rail`, async () => {
+      const host = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
+      if (platform !== "web") {
+        host.__agentesDesktop = { platform, engine: "electron", version: "0.6.0" };
+        host.__TAURI_INTERNALS__ = { invoke: async (cmd: string) => (cmd === "this_mac" ? { orgs: [] } : {}) };
+      }
+      try {
+        const state = withRightHand(seedState());
+        seedDm(state, { type: "agent", id: LODI_ID });
+        await go(`dm/agent/${LODI_ID}`, state);
+        expect(document.documentElement.dataset.shape).toBe("lab");
+        expect(document.querySelector(".shell[data-shape='lab'] .lab-side")).toBeTruthy();
+        expect(document.querySelector(".lab-head .channel__title")?.textContent).toBe("Doug");
+        expect(rail()).toBeTruthy();
+        expect(Boolean(document.querySelector(".titlebar"))).toBe(platform !== "web");
+      } finally {
+        delete host.__agentesDesktop;
+        delete host.__TAURI_INTERNALS__;
+      }
+    });
+  }
+
   test("the conversations on the left, the pages in the rail, nothing the lab doesn't have", async () => {
     await go("home");
     expect(document.documentElement.dataset.shape).toBe("lab");
@@ -84,7 +107,7 @@ describe("the shell", () => {
   });
 
   test("a personal workspace gets the same sidebar and rail", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     const org = state.me?.organizations[0];
     if (org) org.mode = "personal";
     await go("home", state);
@@ -93,11 +116,11 @@ describe("the shell", () => {
     expect(document.querySelector(".sidebar__end")).toBeNull();
   });
 
-  test("Modo Dev gets the same bar (one for everyone, addendum 2026-12-08)", async () => {
+  test("Modo técnico gets the same bar, with DEV on it (doug-0217)", async () => {
     await go("home", withChatPrefs(seedState(), { advanced: true }));
     expect(document.documentElement.dataset.shape).toBe("lab");
     expect(document.querySelector(".lab-side")).toBeTruthy();
-    expect(railNames().slice(0, 5)).toEqual(["Início", "Tarefas", "Marketplace", "Apps", "Mais"]);
+    expect(railNames().slice(0, 5)).toEqual(["Início", "Tarefas", "DEV", "Marketplace", "Apps"]);
   });
 });
 
@@ -138,8 +161,16 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     localStorage.removeItem("dougbot.updates.seen");
   });
 
+  test("DEV waits under … for who never turned Modo técnico on, and opens from there (doug-0217)", async () => {
+    await go("home", withChatPrefs(seedState(), {}));
+    expect(railNames()).not.toContain("DEV");
+    await act(async () => fireEvent.click(within(await more()).getByRole("menuitem", { name: "DEV" })));
+    await settle(4);
+    expect(document.querySelector(".dev-side, .dev-head, .dev")).toBeTruthy();
+  });
+
   test("Personalizar a barra lateral: Drive on the bar, Marketplace under …, saved for the person", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     await go("home", state);
     await act(async () =>
       fireEvent.click(within(await more()).getByRole("menuitem", { name: "Personalizar a barra lateral" })),
@@ -167,8 +198,85 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     expect(railNames().slice(0, 5)).toEqual(["Início", "Tarefas", "Marketplace", "Apps", "Mais"]);
   });
 
+  test("Ícones com nomes: a name under each icon and the count of what waits, saved for the person", async () => {
+    const state = seedState();
+    const account = { id: "n1", label: "Comercial", status: "connected", mine: true, unreadCount: 4 };
+    await go("home", state, {
+      whatsapp: { overview: async () => ({ on: true, manage: false, accounts: [account] }) },
+    });
+    // By its element: the dialog over the rail hides it from the accessibility tree.
+    const names = () => [...document.querySelectorAll("nav.lab-rail .lab-rail__name")].map((n) => n.textContent);
+    const button = () => document.querySelector<HTMLElement>('nav.lab-rail a[href$="/whatsapp"]');
+    // The icons alone until asked: a dot, no words.
+    expect(names()).toEqual([]);
+    expect(button()?.querySelector(".lab-rail__dot")).toBeTruthy();
+    const before = railNames();
+    await act(async () =>
+      fireEvent.click(within(await more()).getByRole("menuitem", { name: "Personalizar a barra lateral" })),
+    );
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Personalizar a barra lateral" });
+    const reset = () => within(dialog).getByRole("button", { name: "Restaurar o padrão" }) as HTMLButtonElement;
+    expect(reset().disabled).toBe(true);
+    const look = within(dialog).getByRole("radiogroup", { name: "Formato" });
+    await act(async () => fireEvent.click(within(look).getByRole("radio", { name: "Ícones com nomes" })));
+    await settle(4);
+    expect(state.sidebarView?.railLook).toBe("names");
+    expect(names()).toEqual([
+      "Início",
+      "Tarefas",
+      "WhatsApp",
+      "Marketplace",
+      "Apps",
+      "Mais",
+      "Uso",
+      "Configurações",
+      "Notificações",
+      "Conta",
+    ]);
+    expect(button()?.querySelector(".lab-rail__dot")).toBeNull();
+    expect(button()?.querySelector(".lab-rail__count")?.textContent).toBe("4");
+    // The screen reader hears what it always did.
+    expect(railNames()).toEqual(before);
+    await act(async () => fireEvent.click(reset()));
+    await settle(4);
+    expect(state.sidebarView?.railLook).toBe("icons");
+    expect(names()).toEqual([]);
+  });
+
+  test("Posição do trilho: Esquerda puts the pages before the conversations, and what the rail opens to its right", async () => {
+    const state = seedState();
+    await go("home", state);
+    /** The shell's columns in the order the eye and the keyboard meet them. */
+    const columns = () =>
+      [...(document.querySelector(".shell")?.children ?? [])]
+        .map((c) => ["lab-rail", "lab-side", "shell__work"].find((name) => c.classList.contains(name)))
+        .filter(Boolean);
+    expect(columns()).toEqual(["lab-side", "shell__work", "lab-rail"]);
+    const page = document.querySelector(".shell__work");
+    await act(async () =>
+      fireEvent.click(within(await more()).getByRole("menuitem", { name: "Personalizar a barra lateral" })),
+    );
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Personalizar a barra lateral" });
+    const side = within(dialog).getByRole("radiogroup", { name: "Posição do trilho" });
+    await act(async () => fireEvent.click(within(side).getByRole("radio", { name: "Esquerda" })));
+    await settle(6);
+    expect(state.sidebarView?.railSide).toBe("left");
+    expect(columns()).toEqual(["lab-rail", "lab-side", "shell__work"]);
+    // The page is never taken down for it, nor the dialog, and closing it leaves the focus on the new rail's "…".
+    expect(document.querySelector(".shell__work")).toBe(page);
+    expect(dialog.isConnected).toBe(true);
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" })));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 60))));
+    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Mais");
+    expect(document.querySelector(".lab-rail-label[data-side='right']")).toBeTruthy();
+    expect((await more()).getAttribute("data-side") ?? "right").toBe("right");
+  });
+
   test("a saved choice opens as it was, a page under … still one click away", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.sidebarView = { agentSort: "recent", showAllAgents: false, pins: null, rail: ["routines", "issues"] };
     await go("home", state);
     expect(railNames().slice(0, 4)).toEqual(["Início", "Rotinas", "Tarefas", "Mais"]);
@@ -226,7 +334,7 @@ const key = (provider: string, label = provider): State["credentials"][number] =
   revokedAt: null,
 });
 const onPlan = async (path: string, accounts: AiAccounts["accounts"] = [TEAM], credentials?: State["credentials"]) => {
-  const state = withChatPrefs(seedState(), {});
+  const state = seedState();
   for (const a of state.agents) a.brain = { kind: "claude_code", model: "Sonnet", account: "Claude Team" };
   if (credentials) state.credentials = credentials;
   const api = createFakeApi(state);
@@ -294,7 +402,7 @@ const partsUsed = (fiveHour: number, sevenDay: number) => ({
 
 describe("the usage button above Configurações", () => {
   test("nothing connected and no usage or credits: no button", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.credentials = [];
     const api = withPlanUsage(state, { month: "2026-10", money: false, accounts: [], api: [] });
     await renderApp(`/org/${ORG_ID}/home`, { api });
@@ -304,7 +412,7 @@ describe("the usage button above Configurações", () => {
 
   test("several accounts stay one icon above Configurações, its dot at the tightest level; click and card Ver detalhes navigate to Uso", async () => {
     const nowIso = new Date().toISOString();
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.credentials = [key("deepseek"), key("gemini")];
     const api = withPlanUsage(
       state,
@@ -405,7 +513,7 @@ describe("the usage button above Configurações", () => {
   });
 
   test("six makers are still the one icon, the card listing them all", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.credentials = [];
     const makers = ["claude_code", "codex", "antigravity", "grok", "cursor", "opencode"] as const;
     const accounts = makers.map((kind, i) => ({
@@ -446,7 +554,7 @@ describe("the usage button above Configurações", () => {
   });
 
   test("tight API spend alone renders the button with a critical dot", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.credentials = [];
     const api = withPlanUsage(state, {
       month: "2026-10",
@@ -462,7 +570,7 @@ describe("the usage button above Configurações", () => {
 
   test("handles long account names and multiple limited models cleanly in the breakdown card", async () => {
     const nowIso = new Date().toISOString();
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.credentials = [key("custom", "OpenRouter Enterprise Workspace Key Extremely Long Label Name That Wraps")];
     const api = withPlanUsage(state, {
       month: "2026-10",
@@ -630,14 +738,14 @@ describe("the list", () => {
     await go("home", state);
     const row = document.querySelector(`.lab-side__list--all a[href$="/dm/agent/${ADA_ID}"]`);
     // A row has a line of words to end with its count: none on its face (that is the strip's and the rail's).
-    expect(row?.querySelector(".lab-side__row-bottom > .lab-side__count")?.textContent).toBe("2");
+    expect(row?.querySelector(".lab-side__row-text > .lab-side__count")?.textContent).toBe("2");
     expect(row?.querySelector(".lab-side__face-count")).toBeNull();
     expect(document.querySelector(".lab-side__divider")).toBeNull();
     expect(screen().getByRole("tab", { name: /Não lidas/ }).textContent).toBe("Não lidas1");
   });
 
   test("a category of my own is a tab beside Não lidas, with only what I put in it", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.sidebarView = {
       agentSort: "recent",
       showAllAgents: false,
@@ -663,7 +771,7 @@ describe("the list", () => {
 
 describe("a category of my own, made in one dialog", () => {
   test("Nova categoria: its name and the conversations it holds, then a tab with only those", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     await go("home", state);
     const pressMenu = async (button: HTMLElement) =>
       act(async () => {

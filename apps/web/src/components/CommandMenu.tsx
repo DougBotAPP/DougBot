@@ -5,8 +5,9 @@ import { joinable } from "@dougbot/client/lib/channel-access";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { setDraftFor } from "@dougbot/client/lib/drafts";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
-import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
+import { othersHere, settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { portalHere } from "@dougbot/client/lib/sidebar-items";
 import { labShape, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -25,6 +26,7 @@ import { useHiddenTools, useHomeWidgetsOn, useMediaOn } from "@/components/Sideb
 import { useReviewWords } from "@/components/video-review/words";
 import { useDirectory } from "@/hooks/useDirectory";
 import { type ThemePreference, useTheme } from "@/lib/theme";
+import { settingsIndex } from "@/pages/settings-index";
 import { SETTINGS_SECTIONS } from "@/pages/settings-sections";
 
 import { isPaletteShortcut, openPalette } from "./shell-events";
@@ -100,7 +102,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
       list.push({
         key: `a:${a.id}`,
         group: goTo,
-        label: a.name,
+        label: shownName(a.name),
         sub: a.role ? t("palette.agentRole", { role: a.role }) : t("palette.agent"),
         keywords: a.handle,
         mark: <AgentAvatar agentId={a.id} size="sm" name={a.name} />,
@@ -122,22 +124,11 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
     // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the pages it has no place for stay
     // out of the palette too (their addresses still open them), and a note opens in Memória.
     const lab = labShape(org);
-    const LAB_OUT: readonly string[] = [
-      "waiting",
-      "approvals",
-      "proposals",
-      "task-manager",
-      "dashboards",
-      "ai",
-      "members",
-    ];
+    const LAB_OUT: readonly string[] = ["waiting", "approvals", "proposals", "task-manager", "ai", "members"];
     const toolAllowed = (k: string) => !hiddenTools.includes(k);
     const pages = [
       { key: "home", to: "/org/$orgId/home", icon: "home" as const, label: t("shell.home") },
       { key: "notifications", to: "/org/$orgId/notifications", icon: "bell" as const, label: t("shell.notifications") },
-      ...(toolAllowed("dashboards")
-        ? [{ key: "dashboards", to: "/org/$orgId/dashboards", icon: "chart" as const, label: t("dashboards.title") }]
-        : []),
       ...(toolAllowed("waiting")
         ? [{ key: "waiting", to: "/org/$orgId/waiting", icon: "question" as const, label: t("shell.waiting") }]
         : []),
@@ -166,6 +157,9 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
       ...(homeWidgetsOn && toolAllowed("widgets")
         ? [{ key: "widgets", to: "/org/$orgId/widgets", icon: "grid" as const, label: t("widgets.tab") }]
         : []),
+      ...(toolAllowed("dev")
+        ? [{ key: "dev", to: "/org/$orgId/dev", icon: "code" as const, label: t("devArea.title") }]
+        : []),
       ...(toolAllowed("routines")
         ? [{ key: "routines", to: "/org/$orgId/routines", icon: "routines" as const, label: t("shell.routines") }]
         : []),
@@ -183,7 +177,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
         ? [
             { key: "calendar", to: "/org/$orgId/calendar", icon: "calendar" as const, label: t("shell.calendar") },
             // Reuniões (docs/adr/doug-0127-meetings-hub.md): shown wherever the calendar is.
-            { key: "meetings", to: "/org/$orgId/meetings", icon: "video" as const, label: "Reuniões" },
+            { key: "meetings", to: "/org/$orgId/meetings", icon: "video" as const, label: t("meetings.hub.title") },
           ]
         : []),
       ...(toolAllowed("drive")
@@ -355,6 +349,31 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
         onSelect: () => void navigate({ to: "/org/$orgId/settings/$section", params: { orgId, section: s.id } }),
       });
     }
+    // What each section holds, for a typed query ("time zone"): the settings' own search reads the same index.
+    for (const place of settingsIndex({
+      t,
+      org,
+      server,
+      others: dir.members.length > 0 ? othersHere(dir.members, me.user.id) : undefined,
+      hasPassword: me.user.hasPassword,
+    })) {
+      if (!place.setting) continue;
+      list.push({
+        key: `s:${place.key}`,
+        group: settingsGroup,
+        label: place.title,
+        sub: place.path,
+        keywords: place.terms,
+        mark: <Icon name={place.icon} size={16} />,
+        searchOnly: true,
+        onSelect: () =>
+          void navigate({
+            to: "/org/$orgId/settings/$section",
+            params: { orgId, section: place.section },
+            search: { tab: place.tab, setting: place.setting },
+          }),
+      });
+    }
     // The theme, changed right here (the one not in use now).
     const themes: [ThemePreference, string][] = [
       ["system", t("shell.themeSystem")],
@@ -427,6 +446,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
     dir.agents,
     dir.members,
     me.user.id,
+    me.user.hasPassword,
     me.organizations,
     org,
     server,

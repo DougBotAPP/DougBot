@@ -3,7 +3,7 @@ import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db"
 import { routineBriefOfRun } from "./background";
 import type { ToolResult } from "./brains/types";
 import { deliverNotice, publishDelivery } from "./delivery";
-import { pgSafeJson } from "./format";
+import { cutText, pgSafeJson } from "./format";
 import type { Message } from "./messages";
 import type { Notice } from "./notices";
 import { enqueue } from "./outbox";
@@ -90,26 +90,13 @@ export async function resumeRunWithResult(
     if (!t || !call) {
       if (input.waitingOnly) return null;
       // Not waiting on it (anymore): a wait it stopped waiting on gets its result as a notice, once.
-      const detached = t?.detachedWaits?.find((d) => d.waitId === input.waitId);
-      if (!detached || (await lateNoticeSent(tx, row, input.waitId))) return null;
-      const kind = input.late?.kind ?? "wait_result";
-      // A run someone stopped goes on with none of its waits either.
-      const closed =
-        kind === "wait_result" &&
-        !ACTIVE.includes(row.status) &&
-        (input.nothingCame === true || row.status === "canceled");
-      const delivered = await deliverNoticeToRun(
-        tx,
-        row,
-        {
-          kind,
-          text: input.late?.text ?? input.result.content,
-          from: input.late?.from ?? detached.from,
-          refs: { waitId: input.waitId, runId: row.id },
-        },
-        { wake: !closed },
-      );
-      return { runId: row.id, delivered };
+      const delivered = await lateResult(tx, row, {
+        waitId: input.waitId,
+        text: input.late?.text ?? input.result.content,
+        ...(input.late ? { kind: input.late.kind, from: input.late.from } : {}),
+        nothingCame: input.nothingCame,
+      });
+      return delivered && { runId: row.id, delivered };
     }
     call.result = { content: input.result.content, isError: input.result.isError === true };
     if (input.consulted) t.consulted = [...(t.consulted ?? []), input.consulted];
@@ -131,6 +118,40 @@ export async function resumeRunWithResult(
   if (!resumed.delivered) return { runId: resumed.runId };
   await publishDelivery(input.pubsub, resumed.delivered).catch(() => {});
   return { runId: resumed.runId, notice: resumed.delivered.message };
+}
+
+/**
+ * The result of a wait the run stopped waiting on (`detachedWaits`), as a notice: to the run while it is still active,
+ * else to its conversation, starting a run there unless nothing came of it (`nothingCame`) or someone stopped the run.
+ * In the caller's transaction, with `run` read in it. Null: the run never stopped waiting on that id, or heard already.
+ */
+export async function lateResult(
+  tx: Executor,
+  run: typeof agentRuns.$inferSelect,
+  input: { waitId: string; text: string; kind?: Notice["kind"]; from?: string; nothingCame?: boolean },
+) {
+  const detached = (run.transcript as StoredTranscript | null)?.detachedWaits?.find((d) => d.waitId === input.waitId);
+  if (!detached || (await lateNoticeSent(tx, run, input.waitId))) return null;
+  const kind = input.kind ?? "wait_result";
+  // A run someone stopped goes on with none of its waits either.
+  const closed =
+    kind === "wait_result" && !ACTIVE.includes(run.status) && (input.nothingCame === true || run.status === "canceled");
+  return deliverNoticeToRun(
+    tx,
+    run,
+    { kind, text: input.text, from: input.from ?? detached.from, refs: { waitId: input.waitId, runId: run.id } },
+    { wake: !closed },
+  );
+}
+
+/** What a run was asked, read from its trigger: what it goes on with once what it waited for comes. "" when gone. */
+export async function askedOfRun(db: Executor, orgId: string, runId: string) {
+  const [asked] = await db
+    .select({ body: messages.body })
+    .from(agentRuns)
+    .innerJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
+    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
+  return asked?.body ? cutText(asked.body, 600) : "";
 }
 
 /**

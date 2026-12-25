@@ -52,6 +52,24 @@ describe("what raises the island", () => {
     expect(isOnScreen(notice({ kind: "approval", source: { approvalId: "p1" } }), channel)).toBe(false);
   });
 
+  test("a WhatsApp message: held back while its conversation is on screen, said as WhatsApp says it", () => {
+    const n = notice({
+      kind: "whatsapp_message",
+      actors: [],
+      source: { accountId: "w1", chatId: "k1" },
+      latest: { title: "Projeto Alpha", text: "Fechado?", sender: "Ana" },
+    });
+    expect(raisesIsland(upserted(n, true), [{ channelId: "k2", threadId: null }], now)).toBe(true);
+    expect(raisesIsland(upserted(n, true), [{ channelId: "k1", threadId: null }], now)).toBe(false);
+    const line = (latest: AppNotification["latest"]) =>
+      noticeLine({ kind: "whatsapp_message", latest }, (m) => `<${m}>`);
+    expect(line(n.latest)).toBe("Ana: Fechado?");
+    expect(line({ title: "João", text: "Oi" })).toBe("Oi");
+    expect(line({ title: "João", media: "voice" })).toBe("<voice>");
+    expect(line({ title: "Projeto Alpha", sender: "Ana" })).toBe("Ana");
+    expect(line({ title: "João" })).toBe("");
+  });
+
   test("what takes one off: read, done or snoozed elsewhere, or removed", () => {
     expect(settledBy({ type: "notification.removed", id: "n9" }, now)).toBe("n9");
     expect(settledBy(upserted(notice({ readAt: "2026-11-03T12:00:00Z" })), now)).toBe("n1");

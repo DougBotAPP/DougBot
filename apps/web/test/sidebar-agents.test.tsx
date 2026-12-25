@@ -5,7 +5,18 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedDm, seedRoles, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  GENERAL_ID,
+  ORG_ID,
+  seedDm,
+  seedLegacyState,
+  seedRoles,
+  type seedState,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /**
@@ -23,7 +34,7 @@ afterEach(() => {
 type State = ReturnType<typeof seedState>;
 const INTEGRATIONS = "00000000-0000-4000-8000-0000000000e1";
 const BOARD = "00000000-0000-4000-8000-0000000000e2";
-const withGroups = (state: State = seedState()) => {
+const withGroups = (state: State = seedLegacyState()) => {
   state.agentGroups = [
     { id: INTEGRATIONS, name: "Integrations", agentIds: [ATLAS_ID] },
     { id: BOARD, name: "Diretoria", agentIds: [] },
@@ -34,7 +45,7 @@ const asMember = (state: State) => {
   if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
   return state;
 };
-const go = async (state: State = seedState()) => {
+const go = async (state: State = seedLegacyState()) => {
   const r = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
   await settle(8);
   return { ...r, state };
@@ -140,7 +151,7 @@ describe("Agentes and its groups", () => {
   });
 
   test("Meus primeiro, from Agentes' ⋯: the agents I'm responsible for lead each group, saved for me", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const atlas = state.agents.find((a) => a.id === ATLAS_ID);
     if (atlas) atlas.ownerUserId = "u-walter";
     // Day one would pin Atlas (mine): a person who already chose their pins.
@@ -163,14 +174,14 @@ describe("Agentes and its groups", () => {
       if (ada) Object.assign(ada, { ownerUserId: "u-other", canTalk: false });
       return asMember(state);
     };
-    await go(hidingAda(seedState()));
+    await go(hidingAda(seedLegacyState()));
     expect(rowsIn(section("Time"))).toEqual(["Atlas"]);
     const told = await openMenu("Opções de Agentes");
     expect(within(told).getByRole("menuitem", { name: "Mais 1 agente na Equipe" })).toBeTruthy();
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
     await settle(2);
     cleanup();
-    const off = hidingAda(seedState());
+    const off = hidingAda(seedLegacyState());
     off.roles = seedRoles().map((r) =>
       r.kind === "everyone" ? { ...r, permissions: r.permissions.filter((k) => k !== "view_all_agents") } : r,
     );
@@ -302,7 +313,7 @@ describe("a setor's ⋯ in the sidebar", () => {
 
 describe("Fixar no topo", () => {
   test("day one: my own agents on top of Agentes, with no tip about pins (the row's menu has Fixar no topo)", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const atlas = state.agents.find((a) => a.id === ATLAS_ID);
     if (atlas) atlas.ownerUserId = "u-walter";
     await go(state);
@@ -356,7 +367,7 @@ describe("Fixar no topo", () => {
   });
 
   test("Fixar no topo puts the agent first, so the row moves where the person looks", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.sidebarView = {
       agentSort: "arranged",
       showAllAgents: false,
@@ -373,7 +384,7 @@ describe("Fixar no topo", () => {
   });
 
   test("a pin of an agent no longer here holds no place: no one could take it off the top", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const gone = ["b1", "b2", "b3", "b4"].map((n) => `00000000-0000-4000-8000-0000000000${n}`);
     state.sidebarView = {
       agentSort: "arranged",
@@ -406,7 +417,7 @@ describe("Fixar no topo", () => {
   });
 
   test("a person pinned keeps their place in Mensagens diretas, by latest message, with the pin's mark", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.sidebarView = {
       agentSort: "recent",
       showAllAgents: false,
@@ -425,7 +436,7 @@ describe("Fixar no topo", () => {
   });
 
   test("Agentes goes by the latest message by default, as WhatsApp's chats", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.sidebarView = { agentSort: "recent", showAllAgents: false, pins: { agents: [], channels: [], people: [] } };
     seedDm(state, { type: "agent", id: ADA_ID }, { ago: 30 });
     seedDm(state, { type: "agent", id: ATLAS_ID }, { ago: 2 });
@@ -438,7 +449,7 @@ describe("Fixar no topo", () => {
   });
 
   test("five per section: the sixth says so and pins nothing", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const five = [1, 2, 3, 4, 5].map((n) => `00000000-0000-4000-8000-0000000000d${n}`);
     for (const [i, id] of five.entries())
       state.channels.push({

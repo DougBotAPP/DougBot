@@ -1,6 +1,7 @@
 import type { SidebarPins } from "@dougbot/client";
 import { keys, useAgentGroups, useChannels, useDms, useSetSidebarView, useSidebarView } from "@dougbot/client";
 import { hiddenAgentIds } from "@dougbot/client/lib/audience";
+import { frontRow } from "@dougbot/client/lib/dm-tabs";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import {
   dayOnePins,
@@ -47,7 +48,7 @@ export function useSidebarPins() {
   const hidden = hiddenAgentIds(org, dir.agents);
   const listed = dir.agents.filter((a) => !hidden.has(a.id));
   const lastActive = new Map<string, string>();
-  for (const d of dms ?? [])
+  for (const d of (dms ?? []).map(frontRow))
     if (d.with.type === "agent" && d.lastMessage) lastActive.set(d.with.id, d.lastMessage.createdAt);
   const dayOne = dayOnePins(
     listed.filter((a) => !isRightHand(a)),

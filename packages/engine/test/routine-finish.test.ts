@@ -13,6 +13,7 @@ import {
   setAgentHold,
   setRoutineActive,
 } from "../src";
+import { retireSpentOnce } from "../src/routine-state";
 import { toolPolicy } from "../src/tools/run-policy";
 import { type Fixture, setup } from "./fixtures";
 import {
@@ -361,5 +362,56 @@ describe("one-offs", () => {
     await reapRoutineRuns({ db: f.db }, minutesFromNow(10));
     expect((await runsOf(id))[0]).toMatchObject({ status: "failed", code: "lost" });
     expect(await routineRow(f, id)).toMatchObject({ active: false, nextRunAt: null });
+  });
+});
+
+describe("schedules with an end", () => {
+  const ENDINGS = ["ran", "failed", "skipped", "lost"] as const;
+
+  // Found in production: `count: 1`, its slot failed, and it stayed on for good with no next time.
+  test.each(ENDINGS)(
+    "after its last slot, which %s, it is off, says it finished, and never fires again",
+    async (end) => {
+      f = await world(() => {
+        if (end === "failed") throw new Error("the model is down");
+        return { chunks: ["Conferido."] };
+      });
+      const { id } = await channelRoutine(f);
+      const first = minutesFromNow(5);
+      const start = first.toISOString().slice(0, 10);
+      const rule = {
+        freq: "daily",
+        interval: 1,
+        count: 2,
+        start,
+        times: [first.toISOString().slice(11, 16)],
+        timezone: "UTC",
+      };
+      await f.db.update(schema.routines).set({ rule, cron: null, nextRunAt: first }).where(eq(schema.routines.id, id));
+      if (end === "skipped") await setAgentHold(f.db, f.org.id, f.agent.id, { held: true, reason: null });
+      for (const day of [0, 1]) {
+        expect(await routineRow(f, id)).toMatchObject({ active: true, pausedReason: null });
+        const now = minutesFromNow(day * 24 * 60 + 10);
+        expect(await fireDueRoutines(routineDeps(f), now)).toBe(1);
+        if (end === "lost") {
+          await f.db.delete(schema.outbox).where(eq(schema.outbox.kind, "routine.run"));
+          await reapRoutineRuns({ db: f.db }, now);
+        } else await drainOutbox(f.db, f.handlers);
+      }
+      expect(await routineRow(f, id)).toMatchObject({ active: false, nextRunAt: null, pausedReason: "completed" });
+      expect(await fireDueRoutines(routineDeps(f), minutesFromNow(60 * 24 * 370))).toBe(0);
+      expect(await runsOf(id)).toHaveLength(2);
+    },
+  );
+
+  test("a routine with no time of its own (a widget updated by hand) stays on after a run", async () => {
+    f = await world(() => ({ chunks: ["Conferido."] }));
+    const { id } = await channelRoutine(f);
+    await f.db
+      .update(schema.routines)
+      .set({ rule: null, cron: null, nextRunAt: null })
+      .where(eq(schema.routines.id, id));
+    await retireSpentOnce(f.db, id);
+    expect(await routineRow(f, id)).toMatchObject({ active: true, pausedReason: null });
   });
 });

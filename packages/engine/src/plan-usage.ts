@@ -8,6 +8,7 @@ import {
 import { and, type Database, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { listPriceModelOf, nanoUsdToUsd, planModelCostNanoUsd, summedCostNanoUsd } from "@dougbot/providers";
 import { modelLimitOf } from "@dougbot/providers/plans";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { agentIdsWithDetails, canTalkTo, speakerFor } from "./audience";
 import { ownSignInProven, pickOwnSignInStandIn } from "./brains/select";
 import { sha256 } from "./crypto";
@@ -15,6 +16,7 @@ import { NotFoundError } from "./errors";
 import { LISTED_ACCOUNT_STATUSES, type PlanServes, servesOf } from "./machine-accounts";
 import { requirePermission } from "./organizations";
 import { ownSignInAccount } from "./own-sign-in";
+import { accountServes, ownSignInServes } from "./plan-access";
 import { type PromptCacheStats, promptCacheBy, promptCacheOf } from "./prompt-cache-usage";
 import { agentBudgetsThisMonth, budgetPercent, canViewCost, monthStartUtc } from "./usage";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
@@ -370,15 +372,20 @@ const rekeyed = (ctx: Context, rows: UsageRow[]) => rows.map((r) => ({ ...r, key
 /**
  * The account an agent thinks with today; null on the API, or on a computer's own sign-in that isn't its owner's.
  * With no account picked, where the computer never proved its own sign-in, the account that stands in for it
- * (`ownSignInStandIn`, docs/adr/doug-0009-own-sign-in-falls-to-an-account.md): the one its turns think with.
+ * (`accountWithNonePicked`, docs/adr/doug-0009-own-sign-in-falls-to-an-account.md): the one its turns think with.
  */
 function currentKey(ctx: Context, agentId: string): string | null {
   const a = ctx.agents.get(agentId);
   if (!a || a.archived || !a.machineId || !isAccountKind(a.brain)) return null;
   // A computer's own sign-in thinks only for the agents of the person who connected it (ADR 0059 §3).
   const machine = ctx.machines.get(a.machineId);
-  if (!a.accountId && (!machine?.pairer || machine.pairer !== a.ownerId)) return null;
-  if (!a.accountId && machine && machine.executors?.mode !== "system" && !ownSignInProven(machine.executors, a.brain)) {
+  const ownServes = Boolean(machine) && ownSignInServes({ pairedByUserId: machine?.pairer ?? null }, a.ownerId);
+  if (
+    !a.accountId &&
+    machine &&
+    machine.executors?.mode !== "system" &&
+    !(ownServes && ownSignInProven(machine.executors, a.brain))
+  ) {
     const owner = a.ownerId;
     const kind = a.brain;
     const rows = [...ctx.accounts.values()]
@@ -388,13 +395,15 @@ function currentKey(ctx: Context, agentId: string): string | null {
           r.machineId === a.machineId &&
           r.kind === kind &&
           r.status === "active" &&
-          (r.serves === "everyone" || (owner !== null && r.createdBy === owner)),
+          r.accountRole === "queue" &&
+          accountServes(r, owner),
       )
       .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime() || x.id.localeCompare(y.id))
       .map((r) => ({ id: r.id, createdBy: r.createdBy, rank: r.useOrder }));
     const pick = pickOwnSignInStandIn(rows, owner);
     if (pick) return sourceKeyOf(a.machineId, kind, pick.id);
   }
+  if (!a.accountId && !ownServes) return null;
   return keyOf(ctx, sourceKeyOf(a.machineId, a.brain, a.accountId));
 }
 
@@ -666,30 +675,7 @@ const apiUsageOf = (
     : {}),
 });
 
-export interface OrgCostBreakdown {
-  /** Estimated API-equivalent USD value of subscription (`billedTo = "plan"`) usage this month; null when no subscription model had a price. */
-  apiEquivalentUsd: number | null;
-  /** Total tokens consumed under subscriptions (`billedTo = "plan"`). */
-  subscriptionTokens: number;
-  /** Total calls under subscriptions (`billedTo = "plan"`). */
-  subscriptionCalls: number;
-  /** Actual workspace spend in USD (`paidApiUsd + paidCreditsUsd`). */
-  paidActualUsd: number;
-  /** Actual spend on the workspace's own API keys (`billedTo = "org"`). */
-  paidApiUsd: number;
-  /** Actual spend on credits/wallet and house AI (`billedTo = "wallet" | "house"`). */
-  paidCreditsUsd: number;
-  /** Platform-billed USD (`billedTo = "platform"`), present when > 0. */
-  platformUsd?: number;
-  /** Total tokens consumed on paid calls (`billedTo !== "plan"` and `costNanoUsd > 0`). */
-  paidTokens: number;
-  /** Total paid calls (`billedTo !== "plan"` and `costNanoUsd > 0`). */
-  paidCalls: number;
-  /** Total tokens consumed on zero-cost / free-tier models (`billedTo !== "plan"` and `costNanoUsd === 0`). */
-  freeModelsTokens: number;
-  /** Total calls on zero-cost / free-tier models (`billedTo !== "plan"` and `costNanoUsd === 0`). */
-  freeModelsCalls: number;
-}
+export type OrgCostBreakdown = AppApi.OrgCostBreakdown;
 
 export interface OrgPlanUsageView {
   /** `YYYY-MM` (UTC). */

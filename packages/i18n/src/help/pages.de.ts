@@ -189,7 +189,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "app",
         heading: "Mit der DougBot-App",
         blocks: [
-          "Installiere die App auf dem Computer, öffne sie und melde dich bei deinem Workspace an. Sie fragt **Agenten von <workspace> diesen Mac nutzen lassen?** (diesen PC unter Windows, diesen Computer unter Linux). Wähle, wer ihn nutzen darf, und drück **Erlauben**. Das ist alles.",
+          "Installiere die App auf dem Computer, öffne sie und melde dich bei deinem Workspace an. Sie fragt **Agenten von Acme diesen Mac nutzen lassen?** (diesen PC unter Windows, diesen Computer unter Linux). Wähle, wer ihn nutzen darf, und drück **Erlauben**. Das ist alles.",
           "Schon angemeldet? Öffne **Einstellungen\u00a0›\u00a0Allgemein** und drück in der ersten Karte **Erlauben** in der Zeile des Workspace. Nicht dabei? Drück **Workspace hinzufügen…** unten in dieser Karte und melde dich an.",
         ],
       },
@@ -392,6 +392,40 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Einen Obsidian-Vault mitbringen",
         blocks: [
           "Zieh den Ordner des Vaults oder eine .zip davon in den Schritt Kontext der Einrichtung oder in den Import des Wikis. [[Links]], [[notiz|alias]] und [[notiz#abschnitt]] funktionieren weiter. Tags kommen aus dem Frontmatter und dem Text. Anhänge landen im Drive, und eingebettete Bilder und Dateien werden zu Karten auf der Seite. Callouts bleiben Callouts. Dataview-Abfragen kommen als Text an: Bitte einen Agenten, die Tabelle zu bauen. Canvases und die Einstellungen von Obsidian (.obsidian) bleiben draußen.",
+        ],
+      },
+    ],
+  },
+  conversations: {
+    title: "Unterhaltungen mit einem Agenten",
+    summary: "Eine neue Unterhaltung beginnen, zu einer früheren zurückkehren und was ein Agent dazwischen behält.",
+    sections: [
+      {
+        id: "go-back",
+        heading: "Zu einer früheren Unterhaltung zurückkehren",
+        blocks: [
+          "Der Verlauf verschwindet nicht, wenn eine neue Unterhaltung beginnt. Öffne die Unterhaltung mit dem Agenten und such die frühere:",
+          {
+            list: [
+              "**Auf der Website und in der Computer-App**: Die Unterhaltungen sind die Tabs oben, neben dem Namen des Agenten. Der Pfeil nach unten hinter dem **+** zeigt unter **Andere Sitzungen** die, die nicht in den Tabs sind. Klick auf eine, um dort weiterzumachen, wo du aufgehört hast.",
+              "**Auf dem Handy**: Tippe oben in der Unterhaltung auf **···** und dann auf **Frühere Sitzungen**.",
+            ],
+          },
+          "Der Agent kann dir auch den Link zur Unterhaltung schicken. Er öffnet sich direkt in der App, in der du gerade bist.",
+        ],
+      },
+      {
+        id: "new",
+        heading: "Eine neue Unterhaltung beginnen",
+        blocks: [
+          "Das **+** neben den Tabs öffnet eine leere Unterhaltung mit demselben Agenten. Die frühere bleibt gespeichert und kann weiterarbeiten. Der Agent beginnt die neue ohne das, was in der anderen gesagt wurde, behält aber, was er gelernt hat, siehe [Gedächtnis](/help/memory).",
+        ],
+      },
+      {
+        id: "everywhere",
+        heading: "Auf dem Computer und dem Handy",
+        blocks: [
+          "Die Unterhaltungen sind auf der Website, in der Computer-App und auf dem Handy dieselben. Nur die Browser-Erweiterung hat mit jedem Agenten eine eigene Unterhaltung.",
         ],
       },
     ],
@@ -663,10 +697,35 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
               "`cancel_task`: stoppt laufende Arbeit, wie der Stopp-Knopf. Nur mit dem Zugriff **Lesen und Agenten Aufgaben schicken**.",
               "`list_files`: die Dateien im Drive, die du siehst, nach Wort, Ordner oder Agent.",
               "`read_file`: der Text einer Datei im Drive: ein Dokument, eine Tabelle, ein Bericht.",
+              "`dev_agents`: die Agenten, die programmieren können, auf welchem Computer und mit welchen KIs.",
+              "`dev_projects`: die Projekte, die ein Agent erreicht: die erlaubten Ordner auf seinem Computer.",
+              "`dev_new`: bittet einen Agenten um eine Codeänderung in einem GitHub-Repository oder einem erlaubten Ordner, und er antwortet mit einem Plan. Nur mit dem Zugriff **Lesen und Agenten Aufgaben schicken**.",
+              "`dev_list`: deine Code-Anfragen.",
+              "`dev_status`: der Stand einer Code-Anfrage: Plan, geänderte Dateien, Branch und Pull Request.",
+              "`dev_diff`: die Zeilen, die eine Code-Anfrage geändert hat.",
+              "`dev_start`: startet eine Code-Anfrage mit fertigem Plan, nach deinem Ja. Nur mit dem Zugriff **Lesen und Agenten Aufgaben schicken**.",
+              "`dev_pull_request`: öffnet den Pull Request der Anfrage auf GitHub. Er wird nie gemergt. Nur mit dem Zugriff **Lesen und Agenten Aufgaben schicken**.",
+              "`dev_apply`: bringt die Arbeit der Anfrage in den Projektordner auf deinem Computer. Bei einem Konflikt bleibt der Ordner, wie er war. Nur mit dem Zugriff **Lesen und Agenten Aufgaben schicken**.",
             ],
           },
           "Während der Agent arbeitet, sagt die Antwort, was er gerade tut: das Werkzeug in Gebrauch, wie viele Schritte schon und wie viele Freigaben und Fragen auf jemanden warten. Die App liest außerdem zwei Ressourcen, `dougbot://agents` und `dougbot://channels`, und bietet zwei fertige Bitten: `ask_bot` (schickt einem Agenten eine Anweisung) und `daily_briefing` (eine Zusammenfassung vom Tag der Agenten).",
           "Die App handelt in deinem Namen und sieht nur, was du siehst. Sie gibt nie Aktionen von Agenten frei: Wenn ein Agent anhält, um eine Freigabe zu erbitten, sagt die Antwort das mit einem Link, und ein Mensch entscheidet in DougBot. Einstellungen, Mitglieder oder Berechtigungen ändert sie auch nicht.",
+        ],
+      },
+      {
+        id: "terminal",
+        heading: "Im Terminal",
+        blocks: [
+          "Der Befehl `doug` bittet deine Agenten aus dem Ordner jedes Projekts um Code, mit denselben Rechten wie eine verbundene App. Einmal installieren:",
+          {
+            list: [
+              "**Mac und Linux:** `curl -fsSL https://dougbot.app/install/doug.sh | sh`",
+              "**Windows (PowerShell):** `irm https://dougbot.app/install/doug.ps1 | iex`",
+              "**Mit der DougBot-App:** **Einstellungen\u00a0›\u00a0Allgemein**, in der Zeile des Terminalbefehls.",
+            ],
+          },
+          "Bei einem eigenen DougBot steht dessen Adresse statt `https://dougbot.app`.",
+          'Geh danach in den Ordner des Projekts und führe `doug dev "repariere den Login"` aus. `doug help` zeigt die anderen Befehle, und `doug skill` bringt Claude Code und Codex bei, ihn zu nutzen.',
         ],
       },
       {

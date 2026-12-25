@@ -7,7 +7,10 @@ import {
   inkBox,
   type PadPoint,
   pngBase64,
+  signatureName,
+  signatureSize,
   strokePath,
+  visibleSignature,
 } from "../src/lib/signature-pad";
 
 const meta = (request: Record<string, unknown>, forUserId: string | null = "u-ana") => ({
@@ -110,4 +113,13 @@ describe("the white box's strokes", () => {
     expect(exportScale({ x: 0, y: 0, width: 2000, height: 100 })).toBe(1.2);
     expect(pngBase64("data:image/png;base64,AAAA")).toBe("AAAA");
   });
+});
+
+test("signature images stay proportional and blank paper is refused", () => {
+  expect(signatureSize(2400, 1200)).toEqual({ width: 720, height: 360 });
+  expect(signatureSize(800, 1600)).toEqual({ width: 240, height: 480 });
+  expect(() => signatureSize(0, 0)).toThrow();
+  expect(visibleSignature(new Uint8Array(64))).toBe(false);
+  expect(visibleSignature(new Uint8Array(64).fill(255))).toBe(false);
+  expect(signatureName("  José de   Souza ")).toBe("José Souza");
 });

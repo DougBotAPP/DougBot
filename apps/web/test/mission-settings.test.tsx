@@ -16,7 +16,7 @@ afterEach(() => {
 const click = (el: Element) => act(async () => fireEvent.click(el));
 
 /** A running mission in its thread (the fake keeps every change), with optional settings overrides. */
-async function missionThread(patch: (s: MissionSettings) => MissionSettings = (s) => s) {
+async function missionThread(patch: (s: MissionSettings) => MissionSettings = (s) => s, start = true) {
   const state = seedState();
   const api = createFakeApi(state);
   const mission = await api.missions.create(ORG_ID, {
@@ -26,7 +26,7 @@ async function missionThread(patch: (s: MissionSettings) => MissionSettings = (s
     channelId: ENG_ID,
     threadId: "root-app",
   });
-  await api.missions.control(ORG_ID, mission.id, "start");
+  if (start) await api.missions.control(ORG_ID, mission.id, "start");
   state.messages.push({
     id: "root-app",
     channelId: ENG_ID,
@@ -134,23 +134,38 @@ describe("Configurações da missão", () => {
     // Mais opções is folded: who does the work and the switch appear when opened, locked after start.
     expect(within(dialog).queryByRole("switch")).toBeNull();
     await click(within(dialog).getByRole("button", { name: /Mais opções/ }));
-    const who = within(dialog).getByRole("radiogroup", { name: "Quem faz o trabalho" });
-    expect(
-      within(who)
-        .getAllByRole("radio")
-        .map((r) => r.textContent),
-    ).toEqual([
-      expect.stringContaining("Claude Code"),
-      expect.stringContaining("Codex"),
-      expect.stringContaining("Ada"),
-    ]);
-    expect(within(who).getAllByRole("radio")[1]?.textContent).not.toContain("Em teste");
-    expect(within(who).getAllByRole("radio")[0]?.hasAttribute("disabled")).toBe(true);
+    // Who programs is said by its name and logo; it is picked only before the start.
+    expect(dialog.textContent).toContain("Claude Code");
+    expect(within(dialog).queryByRole("button", { name: /^Quem programa/ })).toBeNull();
     expect(dialog.textContent).toContain("Não dá para trocar depois que a missão começa.");
     expect(dialog.textContent).toContain("MacBook");
     expect(within(dialog).getByRole("switch", { name: "Retomar sozinho quando ele voltar" })).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Pronto" })).toBeTruthy();
     expect(dialog.textContent).toContain("As mudanças valem na hora para esta missão");
+  });
+
+  test("before the start, any AI is picked here: the model and its effort go in one save, when the card closes", async () => {
+    const { api, state } = await missionThread((s) => s, false);
+    await render(api);
+    const dialog = await openSettings();
+    await click(within(dialog).getByRole("button", { name: /Mais opções/ }));
+    await settle(6);
+    const field = () => within(dialog).getByRole("button", { name: /^Quem programa/ });
+    await click(field());
+    await settle(4);
+    const card = document.querySelector(".mpl") as HTMLElement;
+    await click(within(card).getByRole("tab", { name: "ChatGPT" }));
+    await settle(4);
+    await click(within(card).getByRole("option", { name: /Luna/ }));
+    await settle(4);
+    expect(calls(state, "missions.setExecutor")).toEqual([]);
+    await act(async () => void fireEvent.keyDown(within(card).getByRole("slider"), { key: "End" }));
+    await settle(4);
+    await act(async () => void fireEvent.keyDown(document.activeElement ?? card, { key: "Escape" }));
+    await settle(8);
+    const saves = calls(state, "missions.setExecutor").map((a) => a[2]);
+    expect(saves).toMatchObject([{ ai: { brain: { brain: "codex", model: "gpt-6-luna" } } }]);
+    expect((saves[0] as { ai: { brain: { effort: string } } }).ai.brain.effort).toBeTruthy();
   });
 
   test("changing the autonomy saves at once: a glass 'Salvo' toast with Desfazer, the footer says so", async () => {

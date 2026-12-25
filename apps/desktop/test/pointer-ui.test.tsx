@@ -11,7 +11,7 @@ import { DesktopStore } from "../src/control/store";
 import { createElectronHost } from "../src/host/electron";
 import { createFakeHost, type FakeHost } from "../src/host/fake";
 import type { PointerAskInput, PointerOpenPayload, ScreenHitTarget } from "../src/host/types";
-import { createDesktopI18n } from "../src/i18n";
+import { type AppLocale, createDesktopI18n } from "../src/i18n";
 import { contains, inView, MAX_PINS, placePanel, region } from "../src/pointer/selection";
 import { Pointer } from "../src/windows/Pointer";
 import { until } from "./until";
@@ -69,6 +69,7 @@ function controls(container: HTMLElement, host: FakeHost) {
 async function overlay(
   check: (ui: ReturnType<typeof controls>) => Promise<void>,
   configure?: (host: FakeHost) => void,
+  language: AppLocale = "pt-BR",
 ) {
   const host = createFakeHost("pointer", "selfhost");
   host.pointerHit = async (x, y) => [code, design].find((item) => contains(item.rect, { x, y })) ?? null;
@@ -78,7 +79,7 @@ async function overlay(
   try {
     await act(async () =>
       root.render(
-        <I18nextProvider i18n={createDesktopI18n("pt-BR", host.platform)}>
+        <I18nextProvider i18n={createDesktopI18n(language, host.platform)}>
           <AppProvider host={host} store={new DesktopStore(host, {})}>
             <Pointer />
           </AppProvider>
@@ -94,6 +95,18 @@ async function overlay(
 }
 
 describe("Pointer overlay", () => {
+  test("speaks the app's language, not only Portuguese and English", () =>
+    overlay(
+      async ({ get, select }) => {
+        expect(get(".pt-hint").textContent).toContain("Klicken oder ziehen");
+        await select();
+        expect(get<HTMLTextAreaElement>("textarea").placeholder).toBe("Dazu etwas fragen…");
+        expect(get(".pt-quick-row").textContent).toContain("Zusammenfassen");
+      },
+      undefined,
+      "de",
+    ));
+
   test("cold start buffers the latest shortcut during locale loading and delivers it only once", () => {
     const listeners = new Set<(payload: PointerOpenPayload) => void>();
     const bridge = {

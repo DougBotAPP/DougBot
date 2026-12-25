@@ -5,7 +5,17 @@ setupDom();
 
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { COMPACT_QUERY, DESKTOP_QUERY } from "@/components/NavDrawer";
-import { ADA_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedDm, seedState, withRightHand } from "./fake-api";
+import {
+  ADA_ID,
+  createFakeApi,
+  ENG_ID,
+  type FakeState,
+  ORG_ID,
+  seedDm,
+  seedLegacyState,
+  seedState,
+  withRightHand,
+} from "./fake-api";
 import { fromHeader, headerItem } from "./header-menu";
 import { renderApp, screen, settle } from "./render";
 
@@ -39,7 +49,7 @@ function lodiMakes(state: FakeState) {
   ];
 }
 
-async function open(state: FakeState = seedState(), path = `/org/${ORG_ID}/c/${ENG_ID}`, width = DESKTOP_QUERY) {
+async function open(state: FakeState = seedLegacyState(), path = `/org/${ORG_ID}/c/${ENG_ID}`, width = DESKTOP_QUERY) {
   media = spyOn(window, "matchMedia").mockImplementation(
     (q: string) =>
       ({

@@ -48,10 +48,10 @@ import {
   versionManifest,
   withComposio,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 /**
  * Installable Mini-Apps & Hosted DougBot Apps routes (docs/adr/doug-0133-mini-apps.md,
@@ -307,6 +307,7 @@ function rpcStatusForCode(code: string): 400 | 403 | 404 | 409 | 429 {
 
 export function localAppRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   const auth = requireSession(deps.auth);
   app.use("/organizations/*", auth);
 
@@ -316,19 +317,16 @@ export function localAppRoutes(deps: AppDeps) {
     artifacts: deps.extras?.artifacts,
   });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/local-apps",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/local-apps",
+    {
       summary: "List installable Mini-Apps visible in this workspace",
       request: { params: OrgParams },
       responses: {
         200: json(z.object({ apps: z.array(LocalAppSchema) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId } = c.req.valid("param");
@@ -337,12 +335,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/local-apps/slug-check",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/local-apps/slug-check",
+    {
       summary: "Check availability of a hosted app slug",
       request: {
         params: OrgParams,
@@ -364,7 +359,7 @@ export function localAppRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId } = c.req.valid("param");
@@ -375,12 +370,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/local-apps",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/local-apps",
+    {
       summary: "Save an HTML artifact or Live Block as a workspace Mini-App",
       request: {
         params: OrgParams,
@@ -397,7 +389,7 @@ export function localAppRoutes(deps: AppDeps) {
         201: json(z.object({ app: LocalAppSchema, created: z.literal(true) }), "Saved"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId } = c.req.valid("param");
@@ -408,19 +400,16 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/local-apps/{appId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/local-apps/{appId}",
+    {
       summary: "Get one Mini-App",
       request: { params: AppParams },
       responses: {
         200: json(z.object({ app: LocalAppSchema })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -429,12 +418,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/local-apps/{appId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/local-apps/{appId}",
+    {
       summary: "Rename or pin/unpin a Mini-App version",
       request: {
         params: AppParams,
@@ -449,7 +435,7 @@ export function localAppRoutes(deps: AppDeps) {
         200: json(z.object({ app: LocalAppSchema })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -458,19 +444,16 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/local-apps/{appId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/local-apps/{appId}",
+    {
       summary: "Remove a Mini-App",
       request: { params: AppParams },
       responses: {
         200: json(z.object({ removed: z.literal(true) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -479,19 +462,16 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/local-apps/{appId}/restore",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/local-apps/{appId}/restore",
+    {
       summary: "Restore a removed starter sample Mini-App",
       request: { params: AppParams },
       responses: {
         200: json(z.object({ app: LocalAppSchema })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -500,12 +480,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/local-apps/{appId}/document",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/local-apps/{appId}/document",
+    {
       summary: "Load isolated HTML document and capabilities for a Mini-App",
       request: {
         params: AppParams,
@@ -515,7 +492,7 @@ export function localAppRoutes(deps: AppDeps) {
         200: json(z.object({ document: LocalAppDocumentSchema })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -526,12 +503,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/local-apps/{appId}/scan",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/local-apps/{appId}/scan",
+    {
       summary: "Run security preflight scan on a Mini-App revision",
       request: {
         params: AppParams,
@@ -549,7 +523,7 @@ export function localAppRoutes(deps: AppDeps) {
         200: json(z.object({ report: AppScanReportSchema, rev: z.number().int() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -587,12 +561,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/local-apps/{appId}/publish",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/local-apps/{appId}/publish",
+    {
       summary: "Publish a scanned Mini-App revision as a live hosted release",
       request: {
         params: AppParams,
@@ -614,7 +585,7 @@ export function localAppRoutes(deps: AppDeps) {
         200: json(z.object({ release: AppReleaseSchema, app: LocalAppSchema })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS || !deps.config.APPS_HOSTING) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -652,19 +623,16 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/local-apps/{appId}/unpublish",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/local-apps/{appId}/unpublish",
+    {
       summary: "Take a published Mini-App offline",
       request: { params: AppParams },
       responses: {
         200: json(z.object({ unpublished: z.literal(true) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -673,12 +641,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/local-apps/{appId}/rollback",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/local-apps/{appId}/rollback",
+    {
       summary: "Roll back a published Mini-App to an earlier release",
       request: {
         params: AppParams,
@@ -693,7 +658,7 @@ export function localAppRoutes(deps: AppDeps) {
         200: json(z.object({ release: AppReleaseSchema })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS || !deps.config.APPS_HOSTING) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -710,19 +675,16 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/local-apps/{appId}/releases",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/local-apps/{appId}/releases",
+    {
       summary: "List release history for a Mini-App",
       request: { params: AppParams },
       responses: {
         200: json(z.object({ releases: z.array(AppReleaseSchema) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -731,19 +693,16 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/local-apps/{appId}/access",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/local-apps/{appId}/access",
+    {
       summary: "List fine-grained workspace access entries for a Mini-App",
       request: { params: AppParams },
       responses: {
         200: json(z.object({ entries: z.array(AppAccessEntrySchema) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -760,12 +719,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/local-apps/{appId}/access",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/local-apps/{appId}/access",
+    {
       summary: "Replace fine-grained workspace access entries for a Mini-App",
       request: {
         params: AppParams,
@@ -775,7 +731,7 @@ export function localAppRoutes(deps: AppDeps) {
         200: json(z.object({ site: AppSiteSchema.nullable() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -785,12 +741,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/local-apps/{appId}/pause",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/local-apps/{appId}/pause",
+    {
       summary: "Pause or resume a published Mini-App site",
       request: {
         params: AppParams,
@@ -800,7 +753,7 @@ export function localAppRoutes(deps: AppDeps) {
         200: json(z.object({ site: AppSiteSchema.nullable() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -810,12 +763,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/local-apps/{appId}/collections",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/local-apps/{appId}/collections",
+    {
       summary: "List declared database collections for a Mini-App",
       request: {
         params: AppParams,
@@ -825,7 +775,7 @@ export function localAppRoutes(deps: AppDeps) {
         200: json(z.object({ collections: z.array(AppCollectionViewSchema) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -835,12 +785,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/local-apps/{appId}/preview/db/{op}",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/local-apps/{appId}/preview/db/{op}",
+    {
       summary: "Run a database operation against a Mini-App's draft preview or inspector",
       request: {
         params: PreviewDbParams,
@@ -875,7 +822,7 @@ export function localAppRoutes(deps: AppDeps) {
         200: json(z.object({ ok: z.literal(true), result: z.unknown() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId, op } = c.req.valid("param");
@@ -936,12 +883,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/local-apps/{appId}/users",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/local-apps/{appId}/users",
+    {
       summary: "List app users, pending invites, and active sessions for a Mini-App",
       request: { params: AppParams },
       responses: {
@@ -954,7 +898,7 @@ export function localAppRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -1015,12 +959,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/local-apps/{appId}/invites",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/local-apps/{appId}/invites",
+    {
       summary: "Invite an external email or domain to a Mini-App",
       request: {
         params: AppParams,
@@ -1035,7 +976,7 @@ export function localAppRoutes(deps: AppDeps) {
         201: json(z.object({ invite: AppInviteSchema, token: z.string() }), "Created"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -1044,19 +985,16 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/local-apps/{appId}/sessions/{sessionId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/local-apps/{appId}/sessions/{sessionId}",
+    {
       summary: "Revoke an active hosted app session",
       request: { params: AppSessionParams },
       responses: {
         200: json(z.object({ revoked: z.boolean() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId, sessionId } = c.req.valid("param");
@@ -1065,19 +1003,16 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/local-apps/{appId}/errors",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/local-apps/{appId}/errors",
+    {
       summary: "List redacted runtime errors recorded for a Mini-App",
       request: { params: AppParams },
       responses: {
         200: json(z.object({ errors: z.array(AppErrorSchema) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -1086,12 +1021,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/local-apps/{appId}/errors",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/local-apps/{appId}/errors",
+    {
       summary: "Record a runtime error from workspace preview",
       request: {
         params: AppParams,
@@ -1107,7 +1039,7 @@ export function localAppRoutes(deps: AppDeps) {
         200: json(z.object({ recorded: z.literal(true) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -1122,19 +1054,16 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/local-apps/{appId}/bindings",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/local-apps/{appId}/bindings",
+    {
       summary: "List event-to-routine bindings for a Mini-App",
       request: { params: AppParams },
       responses: {
         200: json(z.object({ bindings: z.array(AppBindingSchema) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -1143,12 +1072,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/local-apps/{appId}/bindings",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/local-apps/{appId}/bindings",
+    {
       summary: "Create or toggle an event-to-routine binding for a Mini-App",
       request: {
         params: AppParams,
@@ -1171,7 +1097,7 @@ export function localAppRoutes(deps: AppDeps) {
         200: json(z.object({ binding: AppBindingSchema })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
@@ -1216,12 +1142,9 @@ export function localAppRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/local-apps/{appId}/rpc",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/local-apps/{appId}/rpc",
+    {
       summary: "Execute a server-gated RPC call from a Mini-App iframe",
       request: {
         params: AppParams,
@@ -1242,7 +1165,7 @@ export function localAppRoutes(deps: AppDeps) {
         409: json(RpcResponseSchema, "Not connected"),
         429: json(RpcResponseSchema, "Rate limited"),
       },
-    }),
+    },
     async (c) => {
       if (!deps.config.LOCAL_APPS) {
         return c.json(

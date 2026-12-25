@@ -81,7 +81,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "updates",
         heading: "Atualizações",
         blocks: [
-          "O app procura atualizações sozinho. Com **Instalar atualizações sozinho, de madrugada** ligado, em **Preferências\u00a0›\u00a0Atualizações**, ele instala entre 3:00 e 5:00, com o app aberto. Vem ligado quando o servidor roda aqui. Se estiver desligado, aperte **Atualizar e reabrir**. O servidor e todos os agentes reiniciam junto. O banco de dados é copiado antes e, se a versão nova não responder em 3 minutos, o app volta sozinho para a versão anterior e os dados dela.",
+          "O app procura atualizações sozinho. Com **Instalar atualizações sozinho** ligado, em **Preferências\u00a0›\u00a0Atualizações**, ele instala com o app aberto, quando ninguém usa o computador há 10 minutos e nenhum agente está trabalhando, ou entre 3:00 e 5:00. Vem ligado. Se estiver desligado, aperte **Atualizar e reabrir**. O servidor e todos os agentes reiniciam junto. O banco de dados é copiado antes e, se a versão nova não responder em 3 minutos, o app volta sozinho para a versão anterior e os dados dela.",
         ],
       },
       {
@@ -186,7 +186,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "app",
         heading: "Pelo app do DougBot",
         blocks: [
-          "Instale o app no computador, abra e entre no seu workspace. Ele pergunta **Deixar os agentes de <workspace> usarem este Mac?** (este PC no Windows, este computador no Linux). Escolha quem pode usar e aperte **Permitir**. Só isso.",
+          "Instale o app no computador, abra e entre no seu workspace. Ele pergunta **Deixar os agentes de Acme usarem este Mac?** (este PC no Windows, este computador no Linux). Escolha quem pode usar e aperte **Permitir**. Só isso.",
           "Já entrou? Abra **Preferências\u00a0›\u00a0Geral** e aperte **Permitir** na linha do workspace, no primeiro cartão. Não está lá? Aperte **Adicionar um workspace…** no fim desse cartão e entre.",
         ],
       },
@@ -387,6 +387,40 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         heading: "Trazer uma vault do Obsidian",
         blocks: [
           "Solte a pasta da vault, ou um .zip dela, no passo Contexto da configuração ou na importação da própria wiki. [[Links]], [[nota|apelido]] e [[nota#seção]] continuam funcionando. As tags vêm do frontmatter e do texto. Os anexos vão para o Drive, e imagens e arquivos incorporados viram cards na página. Callouts continuam callouts. Consultas do Dataview chegam como texto: peça a um agente para montar a tabela. Canvases e os ajustes do Obsidian (.obsidian) ficam de fora.",
+        ],
+      },
+    ],
+  },
+  conversations: {
+    title: "Conversas com um agente",
+    summary: "Começar uma conversa nova, voltar a uma anterior e o que um agente lembra entre elas.",
+    sections: [
+      {
+        id: "go-back",
+        heading: "Voltar a uma conversa anterior",
+        blocks: [
+          "O histórico não some quando uma conversa nova começa. Abra a conversa com o agente e procure a anterior:",
+          {
+            list: [
+              "**No site e no app do computador**: as conversas são as abas no topo, ao lado do nome do agente. A seta para baixo, depois do **+**, lista as que não estão nas abas, em **Outras sessões**. Clique numa para continuar de onde parou.",
+              "**No celular**: toque em **···** no topo da conversa e depois em **Sessões anteriores**.",
+            ],
+          },
+          "O agente também pode mandar o link da conversa. Ele abre ali mesmo, no app em que você está.",
+        ],
+      },
+      {
+        id: "new",
+        heading: "Começar uma conversa nova",
+        blocks: [
+          "O **+** ao lado das abas abre uma conversa em branco com o mesmo agente. A anterior continua salva e pode seguir trabalhando. O agente começa a nova sem o que foi dito na outra, mas mantém o que aprendeu, veja [Memória](/help/memory).",
+        ],
+      },
+      {
+        id: "everywhere",
+        heading: "No computador e no celular",
+        blocks: [
+          "As conversas são as mesmas no site, no app do computador e no celular. Só a extensão do navegador tem uma conversa própria com cada agente.",
         ],
       },
     ],
@@ -656,10 +690,35 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
               "`cancel_task`: para um trabalho em andamento, como o botão Parar. Só com o acesso **Ler e mandar tarefas aos agentes**.",
               "`list_files`: os arquivos do Drive que você vê, por palavra, pasta ou agente.",
               "`read_file`: o texto de um arquivo do Drive: um documento, uma tabela, um relatório.",
+              "`dev_agents`: os agentes que programam, em qual computador e com quais IAs.",
+              "`dev_projects`: os projetos que um agente alcança: as pastas permitidas no computador dele.",
+              "`dev_new`: pede a um agente uma mudança de código num repositório do GitHub ou numa pasta permitida, e ele responde com um plano. Só com o acesso **Ler e mandar tarefas aos agentes**.",
+              "`dev_list`: os seus pedidos de código.",
+              "`dev_status`: em que pé está um pedido de código: plano, arquivos mudados, branch e pull request.",
+              "`dev_diff`: as linhas que um pedido de código mudou.",
+              "`dev_start`: começa um pedido de código com o plano pronto, depois do seu sim. Só com o acesso **Ler e mandar tarefas aos agentes**.",
+              "`dev_pull_request`: abre o pull request do pedido no GitHub. Nunca faz o merge. Só com o acesso **Ler e mandar tarefas aos agentes**.",
+              "`dev_apply`: traz o trabalho do pedido para a pasta do projeto no seu computador. Se houver conflito, a pasta fica como estava. Só com o acesso **Ler e mandar tarefas aos agentes**.",
             ],
           },
           "Enquanto o agente trabalha, a resposta diz o que ele faz agora: a ferramenta em uso, quantos passos já deu e quantas aprovações e perguntas esperam alguém. O app também lê dois recursos, `dougbot://agents` e `dougbot://channels`, e oferece dois pedidos prontos: `ask_bot` (manda uma instrução a um agente) e `daily_briefing` (um resumo do dia dos agentes).",
           "O app age como você e vê só o que você vê. Ele nunca aprova ações dos agentes: quando um agente para e pede autorização, a resposta diz isso e traz o link, e uma pessoa decide no DougBot. Ele também não muda configurações, membros ou permissões.",
+        ],
+      },
+      {
+        id: "terminal",
+        heading: "Do terminal",
+        blocks: [
+          "O comando `doug` pede código aos seus agentes da pasta de qualquer projeto, com as mesmas permissões de um app conectado. Instale uma vez:",
+          {
+            list: [
+              "**Mac e Linux:** `curl -fsSL https://dougbot.app/install/doug.sh | sh`",
+              "**Windows (PowerShell):** `irm https://dougbot.app/install/doug.ps1 | iex`",
+              "**Com o app do DougBot:** **Preferências\u00a0›\u00a0Geral**, na linha do comando no terminal.",
+            ],
+          },
+          "Num DougBot seu, use o endereço dele no lugar de `https://dougbot.app`.",
+          'Depois entre na pasta do projeto e rode `doug dev "arruma o login"`. `doug help` mostra os outros comandos, e `doug skill` ensina o Claude Code e o Codex a usar.',
         ],
       },
       {

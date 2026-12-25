@@ -173,6 +173,13 @@ describe("pack reading", () => {
     // Deleting goes through delete_branches, the agent's own branches too.
     expect(refRule(c("refs/heads/agentes/dev/x", ZERO_OID, old), "dev")).toMatchObject({ kind: "delete" });
     expect(refRule(c("refs/heads/ana/fix", ZERO_OID, old), "dev")).toMatchObject({ kind: "delete" });
+    // The branch of one of its own open missions, and never deleting it.
+    const mine = new Set(["agentes/0a1b2c3d/frete"]);
+    expect(refRule(c("refs/heads/agentes/0a1b2c3d/frete"), "dev", [], mine)).toEqual({ ok: true });
+    expect(refRule(c("refs/heads/agentes/0a1b2c3d/outro"), "dev", [], mine)).toMatchObject({ kind: "create" });
+    expect(refRule(c("refs/heads/agentes/0a1b2c3d/frete", ZERO_OID, old), "dev", [], mine)).toMatchObject({
+      kind: "delete",
+    });
   });
 
   test("the computer credential: valid, tampered, expired", () => {
@@ -389,6 +396,40 @@ describe("git proxy", () => {
     const aborted = await ask(fails(Object.assign(new Error("The connection was closed."), { name: "AbortError" })));
     expect(aborted.status).toBe(503);
     expect(ask(fails(new Error("a bug of ours")))).rejects.toThrow("a bug of ours");
+  });
+
+  test("push: the branch of an open mission of this agent goes; of a finished one or of another agent, no", async () => {
+    const w = await world();
+    const a = commitObject([], "base");
+    const branch = "agentes/0a1b2c3d/frete";
+    const push = async () => {
+      const answer = await w.call("acme/app.git/git-receive-pack", {
+        method: "POST",
+        body: pushBody([{ old: ZERO_OID, new: a.oid, ref: `refs/heads/${branch}` }], packOf([a])),
+      });
+      return (await answer.text()).includes("unpack ok") && w.github.calls.some((c) => c.url.endsWith("receive-pack"));
+    };
+    expect(await push()).toBe(false);
+    const [mission] = await f.db
+      .insert(schema.missions)
+      .values({
+        orgId: f.org.id,
+        threadRootId: crypto.randomUUID(),
+        channelId: f.general.id,
+        agentId: f.agent.id,
+        title: "Frete",
+        goal: "Frete",
+        mainSessionId: crypto.randomUUID(),
+        status: "done",
+        branch,
+      })
+      .returning();
+    expect(await push()).toBe(false);
+    await f.db
+      .update(schema.missions)
+      .set({ status: "active" })
+      .where(eq(schema.missions.id, mission?.id ?? ""));
+    expect(await push()).toBe(true);
   });
 
   test("push: only agentes/{handle}/*, fast-forward, no tags; refused pushes never reach GitHub", async () => {

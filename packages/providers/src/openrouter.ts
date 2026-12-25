@@ -10,20 +10,18 @@ import {
   usdToNanoUsd,
 } from "./catalog";
 import { brokenOff, cachesAtBreakpoints, openAIError, saidIn } from "./openai";
+import { estimatedUsage, initialUsage } from "./stream-usage";
 import {
   type ContentBlock,
   deniedError,
   droppedReply,
-  estimateTokens,
   hasToolImages,
   laidOut,
   type ModelProvider,
   type ModelRequest,
   type ModelResult,
   type ModelUsage,
-  type PartialUsage,
   ProviderError,
-  promptChars,
   type StopReason,
   stableToolsFirst,
   withoutImages,
@@ -322,6 +320,9 @@ interface Usage {
   prompt_tokens?: number;
   completion_tokens?: number;
   prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
+  /** DeepSeek and OpenAI-compatible gateways report automatic prefix cache hits at the top level of `usage`. */
+  prompt_cache_hit_tokens?: number;
+  prompt_cache_miss_tokens?: number;
   /** In credits, which are US dollars. */
   cost?: number;
   is_byok?: boolean;
@@ -401,6 +402,9 @@ export function reasoningFor(
   return best ? { effort: best } : undefined;
 }
 
+const paragraphs = (parts: ContentBlock[]) =>
+  parts.flatMap((b) => (b.type === "text" && b.text ? [b.text] : [])).join("\n\n");
+
 function toMessages(request: ModelRequest, compatible: boolean): Message[] {
   const points = compatible ? null : breakpointsOf(request);
   const blocks = typeof request.system === "string" ? [{ text: request.system, cache: true }] : request.system;
@@ -418,7 +422,6 @@ function toMessages(request: ModelRequest, compatible: boolean): Message[] {
   // ponytail: images left out for every model; send them once the catalog knows which OpenRouter models read images.
   for (const m of withoutImages(request.messages, request.model)) {
     const parts: ContentBlock[] = typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content;
-    const text = parts.flatMap((b) => (b.type === "text" && b.text ? [b.text] : [])).join("\n\n");
     if (m.role === "assistant") {
       const calls = parts.flatMap((b) =>
         b.type === "tool_use"
@@ -431,7 +434,7 @@ function toMessages(request: ModelRequest, compatible: boolean): Message[] {
       );
       out.push({
         role: "assistant",
-        content: text || (calls.length > 0 ? null : ""),
+        content: paragraphs(parts) || (calls.length > 0 ? null : ""),
         ...(calls.length > 0 ? { tool_calls: calls } : {}),
         ...(details.length > 0 ? { reasoning_details: details } : {}),
       });
@@ -444,17 +447,18 @@ function toMessages(request: ModelRequest, compatible: boolean): Message[] {
     // Where the history ends and the turn's notes begin (`laidOut`), a part of its own carries the breakpoint.
     const end = points ? parts.map((b) => b.type === "text" && Boolean(b.cache && b.text)).lastIndexOf(true) : -1;
     if (points && end >= 0) {
-      const said = (from: ContentBlock[]) =>
-        from.flatMap((b) => (b.type === "text" && b.text ? [b.text] : [])).join("\n\n");
-      const rest = said(parts.slice(end + 1));
+      const rest = paragraphs(parts.slice(end + 1));
       out.push({
         role: "user",
         content: [
-          { type: "text", text: said(parts.slice(0, end + 1)), cache_control: points.control },
+          { type: "text", text: paragraphs(parts.slice(0, end + 1)), cache_control: points.control },
           ...(rest ? [{ type: "text" as const, text: rest }] : []),
         ],
       });
-    } else if (text) out.push({ role: "user", content: text });
+    } else {
+      const text = paragraphs(parts);
+      if (text) out.push({ role: "user", content: text });
+    }
   }
   return out;
 }
@@ -508,16 +512,24 @@ const effortSupport = new Map<string, readonly string[]>();
 
 function toBody(request: ModelRequest, compatible: boolean, id?: string, session?: string) {
   const claude = !compatible && isClaude(request.model);
-  const reasoning = compatible ? undefined : reasoningFor(request.effort, modelInfo(request.model));
+  const info = modelInfo(request.model) ?? (id ? modelInfo(`${id}:${request.model}`) : undefined);
+  const reasoning = compatible ? undefined : reasoningFor(request.effort, info);
   // A workspace endpoint (#432): Chat Completions' own `reasoning_effort`, which OpenAI, vLLM, LiteLLM and most gateways
-  // take. `none` is left out, since not every model can turn thinking off, and so is a request with no effort.
-  // Inception's Mercury turns thinking off with its own word, `instant`.
+  // take. Known catalog models on compatible gateways (e.g. OpenDesign DeepSeek V4.1 Flash) map through `reasoningFor`
+  // so `none` picks their lowest supported effort (`low`) instead of defaulting to high thinking, and `medium` maps to
+  // a supported value without a 400 retry. Unknown custom endpoints keep `none` omitted unless Inception (`instant`).
+  const mappedCompatible =
+    compatible && info && (info.reasoning || (info.efforts?.length ?? 0) > 0)
+      ? reasoningFor(request.effort, { ...info, reasoning: true })
+      : undefined;
   const reasoningEffort =
     compatible && request.effort === "none" && id === "inception"
       ? "instant"
-      : compatible && request.effort && request.effort !== "none"
-        ? request.effort
-        : undefined;
+      : compatible && mappedCompatible && "effort" in mappedCompatible
+        ? mappedCompatible.effort
+        : compatible && request.effort && request.effort !== "none"
+          ? request.effort
+          : undefined;
   return {
     model: request.model,
     messages: toMessages(request, compatible),
@@ -567,11 +579,13 @@ function mergeDetail(into: Raw[], d: Raw) {
 }
 
 function usageOf(u: Usage): ModelUsage {
-  const cached = u.prompt_tokens_details?.cached_tokens ?? 0;
-  const written = u.prompt_tokens_details?.cache_write_tokens ?? 0;
+  const prompt = Math.max(0, u.prompt_tokens ?? 0);
+  const rawCached = u.prompt_tokens_details?.cached_tokens || u.prompt_cache_hit_tokens || 0;
+  const cached = Math.min(prompt, Math.max(0, rawCached));
+  const written = Math.min(Math.max(0, prompt - cached), Math.max(0, u.prompt_tokens_details?.cache_write_tokens ?? 0));
   return {
-    inputTokens: Math.max(0, (u.prompt_tokens ?? 0) - cached - written),
-    outputTokens: u.completion_tokens ?? 0,
+    inputTokens: Math.max(0, prompt - cached - written),
+    outputTokens: Math.max(0, u.completion_tokens ?? 0),
     cacheReadTokens: cached,
     cacheWriteTokens: written,
   };
@@ -658,13 +672,7 @@ export function createOpenRouterProvider(
       // model (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11), in that provider's own shape. A workspace's own
       // endpoint names the address it was made with, so nothing changes there.
       const keyBase = compatible && endpoint?.style === "openai" ? endpoint.baseURL : undefined;
-      const partial: PartialUsage = {
-        inputTokens: null,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        outputTokens: null,
-        outputChars: 0,
-      };
+      const partial = initialUsage();
       let model = request.model;
       let usage: Usage | undefined;
       let finish: string | undefined;
@@ -774,20 +782,13 @@ export function createOpenRouterProvider(
         }
         if (!finish) throw droppedReply("could not read the model's reply: the stream ended early");
         reading = false;
-        const content: ContentBlock[] = [
-          ...(details.length > 0 ? [{ type: "opaque" as const, provider: "openrouter", data: { details } }] : []),
-          ...(text ? [{ type: "text" as const, text }] : []),
-          ...calls.flatMap((c, i) => {
-            if (!c) return [];
-            let input: Record<string, unknown>;
-            try {
-              input = (c.args ? JSON.parse(c.args) : {}) as Record<string, unknown>;
-            } catch (error) {
-              throw new ProviderError(`could not read the model's reply: ${(error as Error).message}`, true);
-            }
-            return [{ type: "tool_use" as const, id: c.id || `call_${i}`, name: c.name, input }];
-          }),
-        ];
+        const content: ContentBlock[] = [];
+        if (details.length) content.push({ type: "opaque", provider: "openrouter", data: { details } });
+        if (text) content.push({ type: "text", text });
+        calls.forEach((c, i) => {
+          const input = (c.args ? JSON.parse(c.args) : {}) as Record<string, unknown>;
+          content.push({ type: "tool_use", id: c.id || `call_${i}`, name: c.name, input });
+        });
         const stopReason: StopReason = content.some((b) => b.type === "tool_use")
           ? "tool_use"
           : finish === "length"
@@ -803,14 +804,8 @@ export function createOpenRouterProvider(
           content,
           model,
           stopReason,
-          usage: usage
-            ? usageOf(usage)
-            : {
-                inputTokens: estimateTokens(promptChars(request)),
-                outputTokens: estimateTokens(partial.outputChars),
-                cacheReadTokens: 0,
-                cacheWriteTokens: 0,
-              },
+          usage: usage ? usageOf(usage) : estimatedUsage(request, partial.outputChars),
+          ...(!usage ? { usageEstimated: true } : {}),
           ...(cost !== undefined ? { costNanoUsd: cost } : {}),
           ...(hasToolImages(request.messages) ? { imagesLeftOut: true as const } : {}),
         };

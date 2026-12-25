@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION, type ServerFrame } from "@dougbot/adapters";
+import { OpenAPIHono } from "@hono/zod-openapi";
 import {
   createDesktopReleases,
   createDesktopSource,
@@ -8,6 +9,7 @@ import {
   electronBuildVersion,
   parseReleaseBody,
   parseSha256,
+  registerDesktopRoutes,
   savedName,
 } from "../src/routes/desktop";
 import { browser, createTestServer, pairComputer, seedOrg, signUp, type TestServer } from "./harness";
@@ -233,6 +235,248 @@ test("public desktop ignores the native token, retries transient failures and ke
   expect((await desktop.tauriLatest("darwin"))?.version).toBe("0.8.40");
   await expect(feed.latest("latest.yml")).rejects.toThrow("404");
   expect(attempts).toBe(2);
+});
+
+const MINUTE = 60_000;
+
+/**
+ * A public GitHub on a clock of the test's own. Every file names its version, so a mix of two reads shows; `hold()`
+ * keeps every request open until the function it returns is called, so an answer given meanwhile waited on none.
+ */
+function clockedGithub(versions: string[]) {
+  const build = (v: string) => {
+    const mac = [`DougBot_${v}_arm64.dmg`, `DougBot_${v}_arm64.app.tar.gz`];
+    const names = [...mac, `${mac[0]}.sha256`, `${mac[1]}.sig`, "latest-mac.yml"];
+    return release(v, { assets: names.map(asset) });
+  };
+  const hub = {
+    time: 0,
+    list: versions.map(build),
+    pinned: new Map<string, Record<string, unknown>>(),
+    calls: [] as string[],
+    /** What the requests a pattern names answer in place of the file. */
+    fail: null as { match: RegExp; answer: () => Response } | null,
+    gate: Promise.resolve(),
+    build,
+    hold() {
+      let open = () => {};
+      hub.gate = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      return () => open();
+    },
+    lists: () => hub.calls.filter((url) => url.endsWith("/releases?per_page=30")).length,
+  };
+  const source = createDesktopSource({
+    token: undefined,
+    repo: "owner/desktop",
+    publicReleases: true,
+    now: () => hub.time,
+    fetch: (async (input) => {
+      const url = String(input);
+      hub.calls.push(url);
+      await hub.gate;
+      if (hub.fail?.match.test(url)) return hub.fail.answer();
+      if (url.endsWith("/releases?per_page=30")) return Response.json(hub.list);
+      const tag = url.match(/\/releases\/tags\/(.+)$/)?.[1];
+      if (tag) {
+        const found = hub.pinned.get(tag);
+        return found ? Response.json(found) : new Response(null, { status: 404 });
+      }
+      const version = url.match(/dougbot-desktop-v(\d+\.\d+\.\d+)\//)?.[1] ?? "";
+      if (url.endsWith(".sha256")) return new Response(shaOf(version));
+      return new Response(url.endsWith(".sig") ? `SIG-${version}` : `version: ${version}\n`);
+    }) as typeof fetch,
+  });
+  return Object.assign(hub, { source });
+}
+const shaOf = (version: string) => version.replaceAll(".", "").padStart(64, "0");
+/** Lets a refresh nobody waits on run to its end. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+/** The whole answer for a Mac, every part of it of one version. */
+const macBuild = (v: string) => ({
+  version: v,
+  url: `/api/desktop/download/${v}/DougBot_${v}_arm64.dmg`,
+  sha256: shaOf(v),
+  updater: { url: `/api/desktop/download/${v}/DougBot_${v}_arm64.app.tar.gz`, signature: `SIG-${v}` },
+});
+
+test("an answer past 5 minutes is given at once, and one refresh behind it brings the next", async () => {
+  const hub = clockedGithub(["1.0.0"]);
+  const desktop = createDesktopReleases(hub.source);
+  const feed = createElectronFeed(hub.source);
+  expect(await desktop.latest("darwin")).toMatchObject(macBuild("1.0.0"));
+  expect(await feed.latest("latest-mac.yml")).toEqual({ version: "1.0.0", yaml: "version: 1.0.0\n" });
+
+  hub.time = 6 * MINUTE;
+  hub.list = [hub.build("1.1.0"), hub.build("1.0.0")];
+  hub.calls.length = 0;
+  const open = hub.hold();
+  // GitHub answers nothing yet: these would never come if they waited on it.
+  const answers = await Promise.all([desktop.latest("darwin"), desktop.latest("darwin")]);
+  for (const answer of answers) expect(answer).toMatchObject(macBuild("1.0.0"));
+  expect(await feed.latest("latest-mac.yml")).toEqual({ version: "1.0.0", yaml: "version: 1.0.0\n" });
+  open();
+  await settle();
+  // One list for all, and the build's checksum and signature and the manifest once each.
+  expect(hub.calls).toHaveLength(4);
+  expect(hub.lists()).toBe(1);
+  expect(await desktop.latest("darwin")).toMatchObject(macBuild("1.1.0"));
+  expect(await feed.latest("latest-mac.yml")).toEqual({ version: "1.1.0", yaml: "version: 1.1.0\n" });
+  expect(hub.calls).toHaveLength(4);
+});
+
+test("an answer past an hour is not given: the caller waits for the new one", async () => {
+  const hub = clockedGithub(["1.0.0"]);
+  const desktop = createDesktopReleases(hub.source);
+  await desktop.latest("darwin");
+  hub.time = 61 * MINUTE;
+  hub.list = [hub.build("1.1.0")];
+  expect(await desktop.latest("darwin")).toMatchObject(macBuild("1.1.0"));
+});
+
+for (const [name, answer] of [
+  ["a 503", () => new Response(null, { status: 503 })],
+  ["a 403", () => new Response(null, { status: 403 })],
+  [
+    "a timeout",
+    () => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    },
+  ],
+] as const) {
+  // The list and the small files fail apart: the first is caught by the catalog, the second by the reader.
+  for (const match of [/per_page/, /\.sha256$/]) {
+    test(`${name} on ${match.source} keeps the last good answer for an hour, asking again after a minute`, async () => {
+      const hub = clockedGithub(["1.0.0"]);
+      const desktop = createDesktopReleases(hub.source);
+      await desktop.latest("darwin");
+      hub.fail = { match, answer };
+      const tries = () => hub.calls.filter((url) => match.test(url)).length;
+      hub.time = 6 * MINUTE;
+      expect((await desktop.latest("darwin"))?.version).toBe("1.0.0");
+      await settle();
+      expect(tries()).toBe(2);
+      const asked = hub.calls.length;
+      hub.time += MINUTE - 1;
+      expect((await desktop.latest("darwin"))?.version).toBe("1.0.0");
+      await settle();
+      expect(hub.calls).toHaveLength(asked);
+      hub.time += 1;
+      expect((await desktop.latest("darwin"))?.version).toBe("1.0.0");
+      await settle();
+      expect(tries()).toBe(3);
+      // The failed tries never make the answer younger.
+      hub.time = 59 * MINUTE;
+      expect((await desktop.latest("darwin"))?.version).toBe("1.0.0");
+      await settle();
+      hub.time = 60 * MINUTE;
+      await expect(desktop.latest("darwin")).rejects.toThrow();
+      hub.fail = null;
+      hub.time += MINUTE;
+      expect((await desktop.latest("darwin"))?.version).toBe("1.0.0");
+    });
+  }
+}
+
+test("a build first asked for from an old list is as old as that list", async () => {
+  const hub = clockedGithub(["1.0.0"]);
+  const desktop = createDesktopReleases(hub.source);
+  const feed = createElectronFeed(hub.source);
+  await desktop.latest("darwin");
+  hub.fail = { match: /per_page/, answer: () => new Response(null, { status: 503 }) };
+  hub.time = 50 * MINUTE;
+  expect((await feed.latest("latest-mac.yml"))?.version).toBe("1.0.0");
+  // A file of the last list is still found while GitHub's list fails.
+  expect((await desktop.asset("1.0.0", "latest-mac.yml"))?.name).toBe("latest-mac.yml");
+  hub.time = 61 * MINUTE;
+  await expect(feed.latest("latest-mac.yml")).rejects.toThrow("503");
+  await expect(desktop.asset("1.0.0", "latest-mac.yml")).rejects.toThrow("503");
+});
+
+test("a withdrawn release disappears with the refresh that finds it gone", async () => {
+  const hub = clockedGithub(["1.0.0"]);
+  const desktop = createDesktopReleases(hub.source);
+  await desktop.latest("darwin");
+  hub.list = [];
+  hub.time = 6 * MINUTE;
+  expect((await desktop.latest("darwin"))?.version).toBe("1.0.0");
+  await settle();
+  expect(await desktop.latest("darwin")).toBeNull();
+  // Nor does a failure after it bring the build back.
+  hub.fail = { match: /per_page/, answer: () => new Response(null, { status: 503 }) };
+  hub.time = 12 * MINUTE;
+  expect(await desktop.latest("darwin")).toBeNull();
+  await settle();
+  expect(await desktop.latest("darwin")).toBeNull();
+});
+
+test("a failed read of a pinned Tauri release keeps the one known; a 404 lets it go", async () => {
+  const hub = clockedGithub(Array.from({ length: 30 }, (_, index) => `0.9.${29 - index}`));
+  const tag = `${DESKTOP_TAG_PREFIX}0.8.40`;
+  hub.pinned.set(tag, hub.build("0.8.40"));
+  const desktop = createDesktopReleases(hub.source);
+  expect(await desktop.tauriLatest("darwin")).toMatchObject(macBuild("0.8.40"));
+  hub.fail = { match: /\/tags\//, answer: () => new Response(null, { status: 502 }) };
+  hub.time = 6 * MINUTE;
+  await desktop.tauriLatest("darwin");
+  await settle();
+  expect(await desktop.tauriLatest("darwin")).toMatchObject(macBuild("0.8.40"));
+  hub.fail = null;
+  hub.pinned.clear();
+  hub.time = 12 * MINUTE;
+  await desktop.tauriLatest("darwin");
+  await settle();
+  expect(await desktop.tauriLatest("darwin")).toBeNull();
+});
+
+test("over HTTP: 404 with nothing known, asked again after a minute; download/latest waits for the newest", async () => {
+  const hub = clockedGithub(["1.0.0"]);
+  const api = new OpenAPIHono();
+  registerDesktopRoutes(
+    api,
+    {
+      adapters: { rateLimiter: { consume: async () => ({ allowed: true }) } },
+      config: { PUBLIC_URL: "https://dougbot.example", DESKTOP_BRIDGE_MAC: true },
+    } as never,
+    createDesktopReleases(hub.source),
+  );
+  const query = "target=darwin&arch=arm64";
+  const down = { match: /per_page/, answer: () => new Response(null, { status: 503 }) };
+  hub.fail = down;
+  expect((await api.request(`/desktop/latest?${query}`)).status).toBe(404);
+  hub.fail = null;
+  hub.time = MINUTE - 1;
+  expect((await api.request(`/desktop/latest?${query}`)).status).toBe(404);
+  expect(hub.lists()).toBe(1);
+  hub.time = MINUTE;
+  expect((await api.request(`/desktop/latest?${query}`)).status).toBe(200);
+
+  const opened = async () => {
+    const res = await api.request(`/desktop/download/latest?${query}`);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    return res.headers.get("location")?.match(/download\/([\d.]+)\//)?.[1];
+  };
+  hub.list = [hub.build("1.1.0"), hub.build("1.0.0")];
+  hub.time = 7 * MINUTE;
+  expect(await opened()).toBe("1.1.0");
+  hub.list = [hub.build("1.2.0")];
+  hub.fail = down;
+  hub.time = 13 * MINUTE;
+  expect(await opened()).toBe("1.1.0");
+  hub.fail = null;
+  hub.time = 14 * MINUTE;
+  expect(await opened()).toBe("1.2.0");
+  // The Tauri updater still stops at the bridge release, whole: its bundle's address and that bundle's signature.
+  hub.list = [hub.build("1.2.0"), hub.build("0.8.40")];
+  hub.time = 20 * MINUTE;
+  const update = await api.request(`/desktop/update?${query}&current=0.8.19`);
+  expect(update.headers.get("cache-control")).toBe("no-store");
+  expect(await update.json()).toMatchObject({
+    version: "0.8.40",
+    url: "https://dougbot.example/api/desktop/download/0.8.40/DougBot_0.8.40_arm64.app.tar.gz",
+    signature: "SIG-0.8.40",
+  });
 });
 
 test("latest: the newest desktop-v* release with its dmg and checksum, cached, open to the web view", async () => {

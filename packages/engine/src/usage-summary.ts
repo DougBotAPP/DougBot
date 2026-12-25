@@ -1,11 +1,12 @@
-import { and, type Database, eq, gte, inArray, ne, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, gte, inArray, schema, sql } from "@dougbot/db";
 import { listPriceModelOf, MODEL_CATALOG, nanoUsdToUsd, planModelPricesOf } from "@dougbot/providers";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { listChannels, requireChannelAccess } from "./channels";
 import { runInSessionSql, sessionWindowAt } from "./conversation-sessions";
+import { dayClock, zonedParts } from "./cron";
 import { apiNano } from "./plan-usage";
 import { getThread } from "./threads";
-import { canViewCost } from "./usage";
-import { WEB_USAGE_PROVIDER } from "./web-tools";
+import { agentModelUsage, canViewCost } from "./usage";
 
 const { usageRecords, agentRuns, organizationSettings, agents, channelMembers } = schema;
 
@@ -19,21 +20,7 @@ const { usageRecords, agentRuns, organizationSettings, agents, channelMembers } 
  * money rather than showing a number that doesn't add up; its tokens still count, and the detail says which model it
  * was. No usage: null, and the apps draw nothing.
  */
-export interface UsageModelView {
-  model: string;
-  provider: string;
-  /** Its tokens came from a plan (no charge); the amount, when shown, is the list price. */
-  plan: boolean;
-  tokens: number;
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  /** Null: not shown to this viewer, or the model has no known price. */
-  costUsd: number | null;
-  /** US$ per million tokens, when known and money is shown. */
-  price: { input: number; output: number } | null;
-}
+export type UsageModelView = AppApi.UsageModelShare;
 
 export interface UsageSummary {
   tokens: number;
@@ -62,8 +49,31 @@ export const EMPTY_USAGE: UsageSummary = {
   models: [],
 };
 
+const modelTotals = {
+  model: usageRecords.model,
+  provider: usageRecords.provider,
+  billedTo: usageRecords.billedTo,
+  calls: sql<number>`count(*)::int`,
+  input: sql<string>`coalesce(sum(${usageRecords.inputTokens}), 0)`,
+  output: sql<string>`coalesce(sum(${usageRecords.outputTokens}), 0)`,
+  cacheRead: sql<string>`coalesce(sum(${usageRecords.cacheReadTokens}), 0)`,
+  cacheWrite: sql<string>`coalesce(sum(${usageRecords.cacheWriteTokens}), 0)`,
+  cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
+};
+
+interface ModelRow {
+  model: string;
+  provider: string;
+  billedTo: string;
+  calls: number;
+  input: string;
+  output: string;
+  cacheRead: string;
+  cacheWrite: string;
+  cost: string;
+}
+
 interface UsageRow {
-  runId: string | null;
   model: string;
   provider: string;
   plan: boolean;
@@ -87,51 +97,33 @@ function priceOf(model: string, plan: boolean): { input: number; output: number 
   return planPrices ? { input: planPrices.input / 1000, output: planPrices.output / 1000 } : null;
 }
 
-/** Adds one model's rows into a summary (merging identical model entries across channels); `money` false leaves every amount out. */
-function addRows(summary: UsageSummary, rows: UsageRow[], money: boolean): UsageSummary {
+/** Merge the same model across channels. A plan estimate stays separate from a recorded charge. */
+function summarize(rows: ModelRow[], money: boolean, keepEmptyCalls = false): UsageSummary {
+  const summary: UsageSummary = { ...EMPTY_USAGE, models: [] };
   const byModel = new Map<string, UsageRow>();
   for (const row of rows) {
-    const key = `${row.provider}\0${row.model}\0${row.plan ? "1" : "0"}`;
-    const prev = byModel.get(key);
-    if (prev) {
-      prev.calls += num(row.calls);
-      prev.input += num(row.input);
-      prev.output += num(row.output);
-      prev.cacheRead += num(row.cacheRead);
-      prev.cacheWrite += num(row.cacheWrite);
-      prev.costNano += num(row.costNano);
-    } else {
-      byModel.set(key, {
-        runId: row.runId,
-        model: row.model,
-        provider: row.provider,
-        plan: row.plan,
-        calls: num(row.calls),
-        input: num(row.input),
-        output: num(row.output),
-        cacheRead: num(row.cacheRead),
-        cacheWrite: num(row.cacheWrite),
-        costNano: num(row.costNano),
-      });
+    const { provider, model } = row;
+    const plan = row.billedTo === "plan";
+    const key = `${provider}\0${model}\0${plan ? "1" : "0"}`;
+    let total = byModel.get(key);
+    if (!total) {
+      total = { model, provider, plan, calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costNano: 0 };
+      byModel.set(key, total);
     }
+    total.calls += num(row.calls);
+    total.input += num(row.input);
+    total.output += num(row.output);
+    total.cacheRead += num(row.cacheRead);
+    total.cacheWrite += num(row.cacheWrite);
+    total.costNano += num(row.cost);
   }
   let unpriced = 0;
   let priced = 0;
   let costNano = 0;
   for (const row of byModel.values()) {
-    const input = num(row.input);
-    const output = num(row.output);
-    const cacheRead = num(row.cacheRead);
-    const cacheWrite = num(row.cacheWrite);
+    const { input, output, cacheRead, cacheWrite } = row;
     const tokens = input + output + cacheRead + cacheWrite;
-    const cost = row.plan
-      ? apiNano(row.model, {
-          input,
-          output,
-          cacheRead,
-          cacheWrite,
-        })
-      : num(row.costNano);
+    const cost = row.plan ? apiNano(row.model, { input, output, cacheRead, cacheWrite }) : row.costNano;
     if (tokens > 0) {
       if (cost === null) unpriced += tokens;
       else {
@@ -144,7 +136,7 @@ function addRows(summary: UsageSummary, rows: UsageRow[], money: boolean): Usage
     summary.outputTokens += output;
     summary.cacheReadTokens += cacheRead;
     summary.cacheWriteTokens += cacheWrite;
-    summary.calls += num(row.calls);
+    summary.calls += row.calls;
     if (row.plan && cost !== null && tokens > 0) summary.estimated = true;
     summary.models.push({
       model: row.model,
@@ -160,12 +152,24 @@ function addRows(summary: UsageSummary, rows: UsageRow[], money: boolean): Usage
     });
   }
   if (money && unpriced === 0 && priced > 0) summary.costUsd = nanoUsdToUsd(costNano);
+  if (!keepEmptyCalls && summary.tokens === 0) return EMPTY_USAGE;
+  summary.models.sort((a, b) => b.tokens - a.tokens || a.model.localeCompare(b.model));
   return summary;
 }
 
-function finishModels(summary: UsageSummary): UsageSummary {
-  summary.models.sort((a, b) => b.tokens - a.tokens || a.model.localeCompare(b.model));
-  return summary;
+function groupUsage<Row extends ModelRow, Key extends string | null>(
+  rows: Row[],
+  keyOf: (row: Row) => Key | undefined,
+) {
+  const groups = new Map<Key, ModelRow[]>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    if (key === undefined) continue;
+    const list = groups.get(key);
+    if (list) list.push(row);
+    else groups.set(key, [row]);
+  }
+  return groups;
 }
 
 /** The aggregate for these runs, as one map entry each; no money unless `money`. */
@@ -180,47 +184,13 @@ export async function usageForRuns(
   const rows = await db
     .select({
       runId: usageRecords.runId,
-      model: usageRecords.model,
-      provider: usageRecords.provider,
-      billedTo: usageRecords.billedTo,
-      calls: sql<number>`count(*)::int`,
-      input: sql<string>`coalesce(sum(${usageRecords.inputTokens}), 0)`,
-      output: sql<string>`coalesce(sum(${usageRecords.outputTokens}), 0)`,
-      cacheRead: sql<string>`coalesce(sum(${usageRecords.cacheReadTokens}), 0)`,
-      cacheWrite: sql<string>`coalesce(sum(${usageRecords.cacheWriteTokens}), 0)`,
-      cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
+      ...modelTotals,
     })
     .from(usageRecords)
-    .where(
-      and(
-        eq(usageRecords.orgId, orgId),
-        eq(usageRecords.kind, "agent"),
-        ne(usageRecords.provider, WEB_USAGE_PROVIDER),
-        inArray(usageRecords.runId, [...runIds]),
-      ),
-    )
+    .where(and(eq(usageRecords.orgId, orgId), agentModelUsage(), inArray(usageRecords.runId, [...runIds])))
     .groupBy(usageRecords.runId, usageRecords.model, usageRecords.provider, usageRecords.billedTo);
-  const byRun = new Map<string, UsageRow[]>();
-  for (const row of rows) {
-    if (!row.runId) continue;
-    const list = byRun.get(row.runId) ?? [];
-    list.push({
-      runId: row.runId,
-      model: row.model,
-      provider: row.provider,
-      plan: row.billedTo === "plan",
-      calls: num(row.calls),
-      input: num(row.input),
-      output: num(row.output),
-      cacheRead: num(row.cacheRead),
-      cacheWrite: num(row.cacheWrite),
-      costNano: num(row.cost),
-    });
-    byRun.set(row.runId, list);
-  }
-  for (const [runId, list] of byRun) {
-    const summary = addRows({ ...EMPTY_USAGE, models: [] }, list, money);
-    out.set(runId, finishModels(summary));
+  for (const [runId, list] of groupUsage(rows, (row) => row.runId || undefined)) {
+    out.set(runId, summarize(list, money, true));
   }
   return out;
 }
@@ -251,65 +221,28 @@ export async function conversationUsage(
   // The session open now (no window before the first boundary).
   const window = await sessionWindowAt(db, orgId, channelId, new Date()).catch(() => null);
   const rows = await db
-    .select({
-      model: usageRecords.model,
-      provider: usageRecords.provider,
-      billedTo: usageRecords.billedTo,
-      calls: sql<number>`count(*)::int`,
-      input: sql<string>`coalesce(sum(${usageRecords.inputTokens}), 0)`,
-      output: sql<string>`coalesce(sum(${usageRecords.outputTokens}), 0)`,
-      cacheRead: sql<string>`coalesce(sum(${usageRecords.cacheReadTokens}), 0)`,
-      cacheWrite: sql<string>`coalesce(sum(${usageRecords.cacheWriteTokens}), 0)`,
-      cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
-    })
+    .select(modelTotals)
     .from(usageRecords)
     .innerJoin(agentRuns, eq(agentRuns.id, usageRecords.runId))
     .where(
       and(
         eq(usageRecords.orgId, orgId),
-        eq(usageRecords.kind, "agent"),
-        ne(usageRecords.provider, WEB_USAGE_PROVIDER),
+        agentModelUsage(),
         eq(agentRuns.channelId, channelId),
         threadId ? eq(agentRuns.threadRootId, threadId) : eq(agentRuns.threadRootId, agentRuns.triggerMessageId),
         window ? runInSessionSql(window) : undefined,
       ),
     )
     .groupBy(usageRecords.model, usageRecords.provider, usageRecords.billedTo);
-  const summary = addRows(
-    { ...EMPTY_USAGE, models: [] },
-    rows.map((row) => ({
-      runId: null,
-      model: row.model,
-      provider: row.provider,
-      plan: row.billedTo === "plan",
-      calls: num(row.calls),
-      input: num(row.input),
-      output: num(row.output),
-      cacheRead: num(row.cacheRead),
-      cacheWrite: num(row.cacheWrite),
-      costNano: num(row.cost),
-    })),
-    money,
-  );
-  return summary.tokens === 0 ? EMPTY_USAGE : finishModels(summary);
+  return summarize(rows, money);
 }
 
-/** The start of today in a time zone, as a UTC instant (the offset at `now`; a DST midnight is the rare miss). */
+/** The first instant of the local day, including skipped and repeated midnights. */
 export function startOfToday(timeZone: string, now = new Date()): Date {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(now);
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-  const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
-  const offset = asUtc - now.getTime();
-  return new Date(Date.UTC(get("year"), get("month") - 1, get("day")) - offset);
+  const { year, month, day } = zonedParts(now, timeZone);
+  const start = dayClock(year, month, day, timeZone)(0, 0);
+  if (!start) throw new RangeError("No valid minute in the current local day");
+  return start;
 }
 
 /** The workspace's day: its own time zone, else UTC. */
@@ -319,6 +252,25 @@ async function orgDayStart(db: Database, orgId: string, now: Date): Promise<Date
     .from(organizationSettings)
     .where(eq(organizationSettings.orgId, orgId));
   return startOfToday(row?.timezone || "UTC", now);
+}
+
+function channelUsageRows(db: Database, orgId: string, from: Date, channelIds: string[]) {
+  return db
+    .select({
+      channelId: agentRuns.channelId,
+      ...modelTotals,
+    })
+    .from(usageRecords)
+    .innerJoin(agentRuns, eq(agentRuns.id, usageRecords.runId))
+    .where(
+      and(
+        eq(usageRecords.orgId, orgId),
+        agentModelUsage(),
+        gte(usageRecords.createdAt, from),
+        inArray(agentRuns.channelId, channelIds),
+      ),
+    )
+    .groupBy(agentRuns.channelId, usageRecords.model, usageRecords.provider, usageRecords.billedTo);
 }
 
 /**
@@ -337,54 +289,9 @@ export async function sectionsUsage(
   const byId = new Map(channels.map((c) => [c.id, c.categoryId ?? null]));
   if (byId.size === 0) return { from: from.toISOString(), sections: [] };
   const money = await canViewCost(db, actorId, orgId);
-  const rows = await db
-    .select({
-      channelId: agentRuns.channelId,
-      model: usageRecords.model,
-      provider: usageRecords.provider,
-      billedTo: usageRecords.billedTo,
-      calls: sql<number>`count(*)::int`,
-      input: sql<string>`coalesce(sum(${usageRecords.inputTokens}), 0)`,
-      output: sql<string>`coalesce(sum(${usageRecords.outputTokens}), 0)`,
-      cacheRead: sql<string>`coalesce(sum(${usageRecords.cacheReadTokens}), 0)`,
-      cacheWrite: sql<string>`coalesce(sum(${usageRecords.cacheWriteTokens}), 0)`,
-      cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
-    })
-    .from(usageRecords)
-    .innerJoin(agentRuns, eq(agentRuns.id, usageRecords.runId))
-    .where(
-      and(
-        eq(usageRecords.orgId, orgId),
-        eq(usageRecords.kind, "agent"),
-        ne(usageRecords.provider, WEB_USAGE_PROVIDER),
-        gte(usageRecords.createdAt, from),
-        inArray(agentRuns.channelId, [...byId.keys()]),
-      ),
-    )
-    .groupBy(agentRuns.channelId, usageRecords.model, usageRecords.provider, usageRecords.billedTo);
-  const grouped = new Map<string | null, UsageRow[]>();
-  for (const row of rows) {
-    const categoryId = byId.get(row.channelId);
-    if (categoryId === undefined) continue;
-    const list = grouped.get(categoryId) ?? [];
-    list.push({
-      runId: null,
-      model: row.model,
-      provider: row.provider,
-      plan: row.billedTo === "plan",
-      calls: num(row.calls),
-      input: num(row.input),
-      output: num(row.output),
-      cacheRead: num(row.cacheRead),
-      cacheWrite: num(row.cacheWrite),
-      costNano: num(row.cost),
-    });
-    grouped.set(categoryId, list);
-  }
-  const sections = [...grouped].map(([categoryId, list]) => {
-    const summary = addRows({ ...EMPTY_USAGE, models: [] }, list, money);
-    return { categoryId, usage: summary.tokens === 0 ? EMPTY_USAGE : finishModels(summary) };
-  });
+  const rows = await channelUsageRows(db, orgId, from, [...byId.keys()]);
+  const grouped = groupUsage(rows, (row) => byId.get(row.channelId));
+  const sections = [...grouped].map(([categoryId, list]) => ({ categoryId, usage: summarize(list, money) }));
   return { from: from.toISOString(), sections };
 }
 
@@ -416,54 +323,13 @@ export async function sidebarUsage(
     };
   }
   const money = await canViewCost(db, actorId, orgId);
-  const rows = await db
-    .select({
-      channelId: agentRuns.channelId,
-      model: usageRecords.model,
-      provider: usageRecords.provider,
-      billedTo: usageRecords.billedTo,
-      calls: sql<number>`count(*)::int`,
-      input: sql<string>`coalesce(sum(${usageRecords.inputTokens}), 0)`,
-      output: sql<string>`coalesce(sum(${usageRecords.outputTokens}), 0)`,
-      cacheRead: sql<string>`coalesce(sum(${usageRecords.cacheReadTokens}), 0)`,
-      cacheWrite: sql<string>`coalesce(sum(${usageRecords.cacheWriteTokens}), 0)`,
-      cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
-    })
-    .from(usageRecords)
-    .innerJoin(agentRuns, eq(agentRuns.id, usageRecords.runId))
-    .where(
-      and(
-        eq(usageRecords.orgId, orgId),
-        eq(usageRecords.kind, "agent"),
-        ne(usageRecords.provider, WEB_USAGE_PROVIDER),
-        gte(usageRecords.createdAt, from),
-        inArray(agentRuns.channelId, [...all]),
-      ),
-    )
-    .groupBy(agentRuns.channelId, usageRecords.model, usageRecords.provider, usageRecords.billedTo);
-  const byChannel = new Map<string, UsageRow[]>();
-  for (const row of rows) {
-    const list = byChannel.get(row.channelId) ?? [];
-    list.push({
-      runId: null,
-      model: row.model,
-      provider: row.provider,
-      plan: row.billedTo === "plan",
-      calls: num(row.calls),
-      input: num(row.input),
-      output: num(row.output),
-      cacheRead: num(row.cacheRead),
-      cacheWrite: num(row.cacheWrite),
-      costNano: num(row.cost),
-    });
-    byChannel.set(row.channelId, list);
-  }
+  const rows = await channelUsageRows(db, orgId, from, [...all]);
+  const byChannel = groupUsage(rows, (row) => row.channelId);
   return {
     from: from.toISOString(),
     sections: [...requested].map(([key, ids]) => {
       const list = ids.flatMap((id) => byChannel.get(id) ?? []);
-      const summary = addRows({ ...EMPTY_USAGE, models: [] }, list, money);
-      return { key, usage: summary.tokens === 0 ? EMPTY_USAGE : finishModels(summary) };
+      return { key, usage: summarize(list, money) };
     }),
   };
 }
@@ -500,53 +366,24 @@ export async function botsUsage(
   const rows = await db
     .select({
       agentId: usageRecords.agentId,
-      model: usageRecords.model,
-      provider: usageRecords.provider,
-      billedTo: usageRecords.billedTo,
-      calls: sql<number>`count(*)::int`,
-      input: sql<string>`coalesce(sum(${usageRecords.inputTokens}), 0)`,
-      output: sql<string>`coalesce(sum(${usageRecords.outputTokens}), 0)`,
-      cacheRead: sql<string>`coalesce(sum(${usageRecords.cacheReadTokens}), 0)`,
-      cacheWrite: sql<string>`coalesce(sum(${usageRecords.cacheWriteTokens}), 0)`,
-      cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
+      ...modelTotals,
     })
     .from(usageRecords)
     .where(
       and(
         eq(usageRecords.orgId, orgId),
-        eq(usageRecords.kind, "agent"),
-        ne(usageRecords.provider, WEB_USAGE_PROVIDER),
+        agentModelUsage(),
         inArray(usageRecords.agentId, [...names.keys()]),
         gte(usageRecords.createdAt, from),
       ),
     )
     .groupBy(usageRecords.agentId, usageRecords.model, usageRecords.provider, usageRecords.billedTo);
-  const grouped = new Map<string, UsageRow[]>();
-  for (const row of rows) {
-    if (!row.agentId) continue;
-    const list = grouped.get(row.agentId) ?? [];
-    list.push({
-      runId: null,
-      model: row.model,
-      provider: row.provider,
-      plan: row.billedTo === "plan",
-      calls: num(row.calls),
-      input: num(row.input),
-      output: num(row.output),
-      cacheRead: num(row.cacheRead),
-      cacheWrite: num(row.cacheWrite),
-      costNano: num(row.cost),
-    });
-    grouped.set(row.agentId, list);
-  }
-  const bots = [...grouped].map(([agentId, list]) => {
-    const summary = addRows({ ...EMPTY_USAGE, models: [] }, list, money);
-    return {
-      agentId,
-      name: names.get(agentId) ?? "",
-      usage: summary.tokens === 0 ? EMPTY_USAGE : finishModels(summary),
-    };
-  });
+  const grouped = groupUsage(rows, (row) => row.agentId || undefined);
+  const bots = [...grouped].map(([agentId, list]) => ({
+    agentId,
+    name: names.get(agentId) ?? "",
+    usage: summarize(list, money),
+  }));
   bots.sort((a, b) => b.usage.tokens - a.usage.tokens || a.name.localeCompare(b.name));
   return { from: from.toISOString(), bots };
 }

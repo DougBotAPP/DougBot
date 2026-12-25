@@ -5,7 +5,9 @@ import {
   AGENT_STYLES,
   CHANNEL_BROWSER_MODES,
   CHANNEL_LEAD_MODES,
+  CHAT_ACCENTS,
   CHAT_OPEN_AT,
+  CHAT_PALETTES,
   CHAT_STYLES,
   CHAT_TEXT_SIZES,
   CHAT_TONES,
@@ -13,11 +15,13 @@ import {
   HOME_SECTIONS,
   HOME_WIDGETS,
   ONBOARDING_STEPS,
+  ROUTINE_BRAIN_KINDS,
   STANDING_STATES,
   START_PAGES,
   WORKSPACE_MODES,
 } from "@dougbot/engine";
 import { CONTEXT_LIMITS, ENDPOINT_STYLES, MODEL_TIERS, PROVIDER_IDS } from "@dougbot/providers";
+import { DOUG_COLORS } from "@dougbot/ui/brand/doug-colors";
 import { z } from "@hono/zod-openapi";
 
 /** Provenance and 3-way sync status for an agent or skill installed from the Marketplace (ADR doug-0114). */
@@ -209,6 +213,8 @@ export const ChatPrefs = z
     fullMessages: z.boolean().optional().openapi({
       description: "Show messages in full without See more; absent: long messages are folded.",
     }),
+    accent: z.enum(CHAT_ACCENTS).optional(),
+    palette: z.enum(CHAT_PALETTES).optional(),
     simpleMode: z.boolean().optional().openapi({
       description: "Use simpler surfaces and fold routine report details for this member. Off by default.",
     }),
@@ -223,6 +229,10 @@ export const ChatPrefs = z
     groupsName: z.string().trim().max(GROUPS_NAME_MAX).optional().openapi({
       description:
         'What this person calls the sidebar\'s groups ("Clientes", "Projetos"); absent or empty: the app\'s own word.',
+    }),
+    dougColor: z.enum(DOUG_COLORS).optional().openapi({
+      description:
+        "This workspace's Doug color in Doug Central (docs/adr/doug-0212-doug-central.md); absent: its default. `DELETE …/doug-central/colors/{orgId}` takes it back.",
     }),
   })
   .openapi("ChatPrefs");
@@ -251,9 +261,17 @@ export const Organization = z
       description:
         "In `GET /me`: the sidebar's tools an admin took out of this workspace for everyone (`PATCH …/settings` `hiddenTools`).",
     }),
+    projectManagement: z.boolean().optional().openapi({
+      description:
+        "In `GET /me`: the workspace has Gestão de projetos turned on (`PATCH …/settings` `projectManagement`). Off, `portal` is false too and the apps leave Gestão out.",
+    }),
     portal: z.boolean().optional().openapi({
       description:
-        "In `GET /me`: the server's approval portal is this workspace's (ADR 9001 §18). Elsewhere every `…/portal` route answers 404 `portal.off`.",
+        "In `GET /me`: the workspace has Gestão and an approval portal of its own (docs/adr/doug-0214-every-workspace-has-gestao.md). Where it has none every `…/portal` route answers 404 `portal.off`.",
+    }),
+    portalEmbedded: z.boolean().optional().openapi({
+      description:
+        "In `GET /me`: that portal is kept in this server, not a bridge's: the workspace manages its clients and their links here (`…/portal-clients`).",
     }),
     standing: z
       .object({
@@ -1499,6 +1517,9 @@ export const AiCockpitAgent = z
     rightHand: z.boolean(),
     canEdit: z.boolean(),
     canUsePlans: z.boolean(),
+    canConnectPlans: z
+      .boolean()
+      .openapi({ description: "The caller may give it an account of theirs that serves the workspace." }),
     ownSignIn: z.boolean(),
     onlyOwner: z.boolean(),
     brain: BrainKind,
@@ -1533,6 +1554,27 @@ export const AiCockpit = z
     machines: z.array(BrainMachine),
   })
   .openapi("AiCockpit");
+
+/** An AI picked in the agent's place, for a routine (doug-0085) or a mission (doug-0217). */
+export const RoutineBrainInputSchema = z
+  .object({
+    brain: z
+      .object({
+        brain: z.enum(ROUTINE_BRAIN_KINDS as unknown as [string, ...string[]]).optional(),
+        model: z.string().max(200).nullable().optional(),
+        account: z.uuid().nullable().optional(),
+        effort: z.string().max(10).nullable().optional(),
+      })
+      .nullable()
+      .optional(),
+    model: z.string().max(200).optional().openapi({ description: "The API model, for the `model` brain." }),
+    credentialId: z
+      .uuid()
+      .nullable()
+      .optional()
+      .openapi({ description: "Optional workspace API credential id when `brain` is `model`." }),
+  })
+  .openapi("RoutineBrainInput");
 
 export const AgentBrain = z
   .object({
@@ -1606,11 +1648,10 @@ export const AgentBrain = z
     }),
     accounts: z.array(MachineAccount).openapi({
       description:
-        "The agent's owner's accounts on its computer, both kinds, and the one it thinks with (ADR 0059); every one there for `canUseOthersPlans`.",
+        "The accounts on its computer that serve it (ADR 0059 §3): every one that serves the workspace, those only for its owner, and the one it thinks with.",
     }),
     canManageAccounts: z.boolean().openapi({
-      description:
-        "The caller may add an account there for this agent: its owner, on a computer where they add accounts.",
+      description: "The caller may add an account there: it is a computer where they add accounts.",
     }),
     accountsSupported: z.boolean().openapi({ description: "The computer's runner knows accounts (protocol 13)." }),
     onlyOwner: z.boolean().openapi({
@@ -1619,7 +1660,11 @@ export const AgentBrain = z
     }),
     canUsePlans: z.boolean().openapi({
       description:
-        "The caller owns the agent, so its plans are the caller's own: they sign one in for it. Admins choose among its owner's accounts and whom it answers too.",
+        "The caller's own accounts are the agent's: they own it, or nobody does. Who connects one for it is `canConnectPlans`.",
+    }),
+    canConnectPlans: z.boolean().openapi({
+      description:
+        "The caller may connect a plan of their own for it: whoever edits its AI, since a plan serves the whole workspace; on the right hand, its owner.",
     }),
     canUseOthersPlans: z.boolean().openapi({
       description:

@@ -15,6 +15,7 @@ import {
   ENG_ID,
   GENERAL_ID,
   ORG_ID,
+  seedLegacyState,
   seedRoles,
   seedState,
   withRightHand,
@@ -54,7 +55,7 @@ const SUPORTE_CH = "00000000-0000-4000-8000-0000000000c3";
 const MAX_ID = "00000000-0000-4000-8000-0000000000a3";
 
 /** Acme with a "Suporte" cargo: a private #suporte limited to it, and Max, who answers only Suporte; and Doug. */
-function withSupport(state = seedState()) {
+function withSupport(state = seedLegacyState()) {
   const [admin, everyone] = seedRoles() as [OrgRole, OrgRole];
   state.roles = [
     admin,
@@ -92,7 +93,7 @@ function withSupport(state = seedState()) {
 }
 
 /** People › Membros (as Acme's owner, who may invite, unless the state says otherwise). */
-async function members(state = seedState(), path = "members", api = createFakeApi(state)) {
+async function members(state = seedLegacyState(), path = "members", api = createFakeApi(state)) {
   const r = await renderApp(`/org/${ORG_ID}/settings/${path}`, { api });
   await settle(6);
   return { ...r, state };
@@ -503,7 +504,7 @@ describe("the invite dialog, one screen", () => {
   });
 
   test("one dialog from everywhere: the workspace menu and ⌘K open it over the page; who may not invite has neither", async () => {
-    const { router } = await renderApp(`/org/${ORG_ID}/issues`, { api: createFakeApi(seedState()) });
+    const { router } = await renderApp(`/org/${ORG_ID}/issues`, { api: createFakeApi(seedLegacyState()) });
     await settle(6);
     await openWorkspaceMenu();
     await settle(1);
@@ -533,7 +534,7 @@ describe("the invite dialog, one screen", () => {
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/issues`);
     cleanup();
 
-    const member = seedState();
+    const member = seedLegacyState();
     if (member.me?.organizations[0]) member.me.organizations[0].role = "member";
     await renderApp(`/org/${ORG_ID}/issues`, { api: createFakeApi(member) });
     await settle(6);
@@ -578,7 +579,7 @@ describe("the invite dialog, one screen", () => {
 
 describe("People › Convites", () => {
   test("the tab counts who waits; Membros keeps the people, and a member who may not invite has no tab", async () => {
-    const state = seedState({
+    const state = seedLegacyState({
       joinRequests: [
         {
           id: "r1",
@@ -604,7 +605,7 @@ describe("People › Convites", () => {
     expect(text()).toContain("Walter");
     cleanup();
 
-    const member = seedState();
+    const member = seedLegacyState();
     if (member.me?.organizations[0]) member.me.organizations[0].role = "member";
     await members(member);
     expect(screen().queryByRole("tablist")).toBeNull();
@@ -1013,7 +1014,7 @@ describe("People › Convites", () => {
 describe("Members › a member who may not invite", () => {
   /** Walter as a plain member: João (Admin) is who invites. */
   const asMember = () => {
-    const state = seedState();
+    const state = seedLegacyState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     const walter = state.members.find((m) => m.userId === "u-walter");
     if (walter) walter.role = "member";
@@ -1091,7 +1092,7 @@ describe("Members › a member who may not invite", () => {
 describe("a newcomer's first #general", () => {
   /** Walter, let in `minutes` ago as a member. */
   const newcomer = (minutes = 60) => {
-    const state = seedState();
+    const state = seedLegacyState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     const walter = state.members.find((m) => m.userId === "u-walter");
     if (walter) {

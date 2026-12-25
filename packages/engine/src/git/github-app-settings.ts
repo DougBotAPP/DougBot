@@ -245,6 +245,12 @@ export const GITHUB_APP_EVENTS = [
 ] as const;
 
 /**
+ * What moves a branch the DEV area shows (docs/adr/doug-0217-dev-area.md), asked for an app made from now on. An app
+ * without them misses nothing but the instant: the screen reads GitHub again while a check runs.
+ */
+const GITHUB_APP_LIVE_EVENTS = ["push", "check_run", "check_suite", "status", "deployment_status"] as const;
+
+/**
  * The events an app lacks (GitHub keeps the events an app was made with: one made from an older manifest, or by hand,
  * has none), and its page on GitHub where they're ticked. Null when it has them all, or GitHub didn't answer.
  */
@@ -296,7 +302,7 @@ export function githubAppManifest(publicUrl: string) {
     public: true,
     hook_attributes: { url: `${base}/api/github-app/webhook`, active: base.startsWith("https://") },
     default_permissions: APP_PERMISSIONS,
-    default_events: [...GITHUB_APP_EVENTS],
+    default_events: [...GITHUB_APP_EVENTS, ...GITHUB_APP_LIVE_EVENTS],
   };
 }
 

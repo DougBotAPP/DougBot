@@ -823,13 +823,6 @@ export function pageUrl(): string | null {
   return win ? pageOfWindow(win) : null;
 }
 
-/** The addresses every server window shows now. */
-export function pageUrls(): string[] {
-  return allServerWindows()
-    .map((entry) => pageOfWindow(entry.window))
-    .filter((url): url is string => url !== null);
-}
-
 const ignoreAbort = (error: unknown): void => {
   // A load that a newer one replaced is not a failure.
   if (!/ERR_ABORTED/.test(String(error))) throw error;

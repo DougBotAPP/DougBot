@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AutorizarRouteImport } from './routes/autorizar'
 import { Route as BaixarRouteImport } from './routes/baixar'
+import { Route as CentralRouteImport } from './routes/central'
 import { Route as ConectandoRouteImport } from './routes/conectando'
 import { Route as ConectarRouteImport } from './routes/conectar'
 import { Route as DownloadRouteImport } from './routes/download'
@@ -51,6 +52,7 @@ import { Route as OrgOrgIdIndexRouteImport } from './routes/org.$orgId.index'
 import { Route as OrgOrgIdAiRouteImport } from './routes/org.$orgId.ai'
 import { Route as OrgOrgIdApprovalsRouteImport } from './routes/org.$orgId.approvals'
 import { Route as OrgOrgIdCalendarRouteImport } from './routes/org.$orgId.calendar'
+import { Route as OrgOrgIdDevRouteImport } from './routes/org.$orgId.dev'
 import { Route as OrgOrgIdDriveRouteImport } from './routes/org.$orgId.drive'
 import { Route as OrgOrgIdHomeRouteImport } from './routes/org.$orgId.home'
 import { Route as OrgOrgIdMarketplaceRouteImport } from './routes/org.$orgId.marketplace'
@@ -114,6 +116,11 @@ const AutorizarRoute = AutorizarRouteImport.update({
 const BaixarRoute = BaixarRouteImport.update({
   id: '/baixar',
   path: '/baixar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CentralRoute = CentralRouteImport.update({
+  id: '/central',
+  path: '/central',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConectandoRoute = ConectandoRouteImport.update({
@@ -309,6 +316,11 @@ const OrgOrgIdApprovalsRoute = OrgOrgIdApprovalsRouteImport.update({
 const OrgOrgIdCalendarRoute = OrgOrgIdCalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
+const OrgOrgIdDevRoute = OrgOrgIdDevRouteImport.update({
+  id: '/dev',
+  path: '/dev',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
 const OrgOrgIdDriveRoute = OrgOrgIdDriveRouteImport.update({
@@ -570,6 +582,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/autorizar': typeof AutorizarRoute
   '/baixar': typeof BaixarRoute
+  '/central': typeof CentralRoute
   '/conectando': typeof ConectandoRoute
   '/conectar': typeof ConectarRoute
   '/download': typeof DownloadRoute
@@ -608,6 +621,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/ai': typeof OrgOrgIdAiRoute
   '/org/$orgId/approvals': typeof OrgOrgIdApprovalsRoute
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
+  '/org/$orgId/dev': typeof OrgOrgIdDevRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
@@ -663,6 +677,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/autorizar': typeof AutorizarRoute
   '/baixar': typeof BaixarRoute
+  '/central': typeof CentralRoute
   '/conectando': typeof ConectandoRoute
   '/conectar': typeof ConectarRoute
   '/download': typeof DownloadRoute
@@ -700,6 +715,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/ai': typeof OrgOrgIdAiRoute
   '/org/$orgId/approvals': typeof OrgOrgIdApprovalsRoute
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
+  '/org/$orgId/dev': typeof OrgOrgIdDevRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
@@ -756,6 +772,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/autorizar': typeof AutorizarRoute
   '/baixar': typeof BaixarRoute
+  '/central': typeof CentralRoute
   '/conectando': typeof ConectandoRoute
   '/conectar': typeof ConectarRoute
   '/download': typeof DownloadRoute
@@ -794,6 +811,7 @@ export interface FileRoutesById {
   '/org/$orgId/ai': typeof OrgOrgIdAiRoute
   '/org/$orgId/approvals': typeof OrgOrgIdApprovalsRoute
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
+  '/org/$orgId/dev': typeof OrgOrgIdDevRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
@@ -851,6 +869,7 @@ export interface FileRouteTypes {
     | '/'
     | '/autorizar'
     | '/baixar'
+    | '/central'
     | '/conectando'
     | '/conectar'
     | '/download'
@@ -889,6 +908,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/ai'
     | '/org/$orgId/approvals'
     | '/org/$orgId/calendar'
+    | '/org/$orgId/dev'
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
     | '/org/$orgId/marketplace'
@@ -944,6 +964,7 @@ export interface FileRouteTypes {
     | '/'
     | '/autorizar'
     | '/baixar'
+    | '/central'
     | '/conectando'
     | '/conectar'
     | '/download'
@@ -981,6 +1002,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/ai'
     | '/org/$orgId/approvals'
     | '/org/$orgId/calendar'
+    | '/org/$orgId/dev'
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
     | '/org/$orgId/marketplace'
@@ -1036,6 +1058,7 @@ export interface FileRouteTypes {
     | '/'
     | '/autorizar'
     | '/baixar'
+    | '/central'
     | '/conectando'
     | '/conectar'
     | '/download'
@@ -1074,6 +1097,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/ai'
     | '/org/$orgId/approvals'
     | '/org/$orgId/calendar'
+    | '/org/$orgId/dev'
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
     | '/org/$orgId/marketplace'
@@ -1130,6 +1154,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AutorizarRoute: typeof AutorizarRoute
   BaixarRoute: typeof BaixarRoute
+  CentralRoute: typeof CentralRoute
   ConectandoRoute: typeof ConectandoRoute
   ConectarRoute: typeof ConectarRoute
   DownloadRoute: typeof DownloadRoute
@@ -1188,6 +1213,13 @@ declare module '@tanstack/react-router' {
       path: '/baixar'
       fullPath: '/baixar'
       preLoaderRoute: typeof BaixarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/central': {
+      id: '/central'
+      path: '/central'
+      fullPath: '/central'
+      preLoaderRoute: typeof CentralRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/conectando': {
@@ -1461,6 +1493,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar'
       fullPath: '/org/$orgId/calendar'
       preLoaderRoute: typeof OrgOrgIdCalendarRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
+    '/org/$orgId/dev': {
+      id: '/org/$orgId/dev'
+      path: '/dev'
+      fullPath: '/org/$orgId/dev'
+      preLoaderRoute: typeof OrgOrgIdDevRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
     '/org/$orgId/drive': {
@@ -1813,6 +1852,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdAiRoute: typeof OrgOrgIdAiRoute
   OrgOrgIdApprovalsRoute: typeof OrgOrgIdApprovalsRoute
   OrgOrgIdCalendarRoute: typeof OrgOrgIdCalendarRoute
+  OrgOrgIdDevRoute: typeof OrgOrgIdDevRoute
   OrgOrgIdDriveRoute: typeof OrgOrgIdDriveRoute
   OrgOrgIdHomeRoute: typeof OrgOrgIdHomeRoute
   OrgOrgIdMarketplaceRoute: typeof OrgOrgIdMarketplaceRoute
@@ -1869,6 +1909,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdAiRoute: OrgOrgIdAiRoute,
   OrgOrgIdApprovalsRoute: OrgOrgIdApprovalsRoute,
   OrgOrgIdCalendarRoute: OrgOrgIdCalendarRoute,
+  OrgOrgIdDevRoute: OrgOrgIdDevRoute,
   OrgOrgIdDriveRoute: OrgOrgIdDriveRoute,
   OrgOrgIdHomeRoute: OrgOrgIdHomeRoute,
   OrgOrgIdMarketplaceRoute: OrgOrgIdMarketplaceRoute,
@@ -1933,6 +1974,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AutorizarRoute: AutorizarRoute,
   BaixarRoute: BaixarRoute,
+  CentralRoute: CentralRoute,
   ConectandoRoute: ConectandoRoute,
   ConectarRoute: ConectarRoute,
   DownloadRoute: DownloadRoute,

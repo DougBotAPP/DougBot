@@ -1,4 +1,6 @@
 import { keys, labShape, type Me, useBoot, useMe } from "@dougbot/client/boot";
+import { useSidebarView } from "@dougbot/client/core-queries";
+import { accentColors, paletteColors } from "@dougbot/client/lib/appearance";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
@@ -6,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
-import { KeptChannels } from "@/chat/channel-keep-alive";
+import { conversationReady, KeptChannels } from "@/chat/channel-keep-alive";
 import { usePageTextSize } from "@/chat/page-text-size";
 import { ArtifactViewerProvider } from "@/components/artifacts/artifact-viewer-context";
 import { ConnectAiProvider } from "@/components/ConnectAiProvider";
@@ -15,6 +17,7 @@ import { DetailsHost } from "@/components/DetailsHost";
 import { InviteDialogProvider } from "@/components/invite/InviteDialog";
 import type { LeavingChannel } from "@/components/LeaveChannelDialog";
 import { RefetchBar } from "@/components/LoadingPrimitives";
+import { railClass } from "@/components/lab/rail-class";
 import { NavDrawerProvider, NavScrim, ShellBar, useNavDrawer } from "@/components/NavDrawer";
 import { NewAgentProvider } from "@/components/new-agent/NewAgentDialog";
 import { OrgProvider } from "@/components/org-context";
@@ -22,17 +25,19 @@ import { PlacesTabBar } from "@/components/PlacesTabBar";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
 import { ghostOnScreen, ShellGhost } from "@/components/ShellGhost";
 import { SidebarResizer } from "@/components/SidebarResizer";
-import { isPaletteShortcut } from "@/components/shell-events";
+import { isPaletteShortcut, RAIL_SETUP_EVENT } from "@/components/shell-events";
 import { useWebPushClear, useWebPushRefresh } from "@/components/web-push-hooks";
 import { DeferredHeaderSearchProvider } from "@/hooks/DeferredHeaderSearchProvider";
 import { useServerLocale } from "@/i18n";
 import { useAfterBoot } from "@/lib/after-boot";
 import { inDesktopApp } from "@/lib/desktop-env";
 import { inExtension } from "@/lib/extension-env";
+import { allReady, readyLazy } from "@/lib/ready-lazy";
 import { notePlace } from "@/lib/return-to";
 import { rememberNonSettings } from "@/lib/settings-return";
 import { rememberPlace, showWorkspace } from "@/lib/start";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
+import { useTheme } from "@/lib/theme";
 import { markFirstRows } from "@/lib/vitals";
 import { DeferredLiveVoiceProvider } from "@/live-voice/DeferredLiveVoiceProvider";
 import { DeferredRealtimeProvider } from "@/realtime/DeferredRealtimeProvider";
@@ -43,8 +48,12 @@ const LIVE_FILE_PATH = /\/drive\/[^/]+\/?$/;
 const PRESENTING = /[?&]present=(true|1)(&|$)/;
 
 const LazySidebar = lazy(() => import("@/components/Sidebar").then((m) => ({ default: m.Sidebar })));
-const LazyLabSidebar = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.LabSidebar })));
-const LazyPageRail = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.PageRail })));
+const LazyLabSidebar = readyLazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.LabSidebar })));
+/** DEV has its own list in the conversations' place (docs/adr/doug-0217-dev-area.md). */
+const DEV_PATH = /^\/org\/[^/]+\/dev\/?$/;
+const LazyDevSidebar = lazy(() => import("@/components/dev/DevSidebar").then((m) => ({ default: m.DevSidebar })));
+const LazyPageRail = readyLazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.PageRail })));
+const LazyRailSetup = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.RailSetup })));
 const LazyCommandMenu = lazy(() => import("@/components/CommandMenu").then((m) => ({ default: m.CommandMenu })));
 const LazyTabLinkBridge = lazy(() => import("@/components/PageBits").then((m) => ({ default: m.TabLinkBridge })));
 const LazyLeaveChannelDialog = lazy(() =>
@@ -63,6 +72,9 @@ const LazyDeletingBanner = lazy(() => import("@/components/Standing").then((m) =
 const LazyShellTopBanners = lazy(() =>
   import("@/components/ShellDeferredBanners").then((m) => ({ default: m.ShellTopBanners })),
 );
+const LazyDougCentralOffer = lazy(() =>
+  import("@/components/doug-central/Offer").then((m) => ({ default: m.DougCentralOfferHost })),
+);
 const LazyShellWorkOverlays = lazy(() =>
   import("@/components/ShellDeferredBanners").then((m) => ({ default: m.ShellWorkOverlays })),
 );
@@ -70,20 +82,25 @@ const LazyShellWorkOverlays = lazy(() =>
 /** Mounts LabSidebar immediately on desktop and only once the mobile drawer opens on compact viewports. */
 function OrgLabSidebarSlot() {
   const drawer = useNavDrawer();
+  const dev = useRouterState({ select: (s) => DEV_PATH.test(s.location.pathname) });
   if (drawer?.compact && !drawer.open) return null;
   return (
     <Suspense fallback={drawer?.compact ? null : <nav className="sidebar lab-side" aria-hidden="true" />}>
-      <LazyLabSidebar />
+      {dev ? <LazyDevSidebar /> : <LazyLabSidebar />}
     </Suspense>
   );
 }
 
-/** Mounts PageRail on desktop viewports only (hidden at compact mobile breakpoints). */
-function OrgLabRailSlot() {
+/**
+ * Mounts PageRail on desktop viewports only (hidden at compact mobile breakpoints), in the one of its two places the
+ * person chose (docs/adr/doug-0227-sidebar-choices.md): the keyboard meets it where the eye does.
+ */
+function OrgLabRailSlot({ orgId, side }: { orgId: string; side: "left" | "right" }) {
   const drawer = useNavDrawer();
-  if (drawer?.compact) return null;
+  const view = useSidebarView(orgId);
+  if (drawer?.compact || side !== (view.railSide ?? "right")) return null;
   return (
-    <Suspense fallback={<nav className="lab-rail" aria-hidden="true" />}>
+    <Suspense fallback={<nav className={railClass(view)} aria-hidden="true" />}>
       <LazyPageRail />
     </Suspense>
   );
@@ -102,6 +119,22 @@ function LeaveChannelHost() {
   return (
     <Suspense fallback={null}>
       <LazyLeaveChannelDialog initialChannel={initial} />
+    </Suspense>
+  );
+}
+
+/** "Personalizar a barra lateral", from the rail's "…" (`openRailSetup`): kept here, over a rail it redraws. */
+function RailSetupHost() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onAsk = () => setOpen(true);
+    window.addEventListener(RAIL_SETUP_EVENT, onAsk);
+    return () => window.removeEventListener(RAIL_SETUP_EVENT, onAsk);
+  }, []);
+  if (!open) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyRailSetup onClose={() => setOpen(false)} />
     </Suspense>
   );
 }
@@ -146,7 +179,10 @@ export const Route = createFileRoute("/org/$orgId")({
         throw redirect({ to: "/onboarding" });
       return { me, membership };
     };
+    // The workspace's first screen draws whole, with no skeleton of a page whose code is arriving beside this answer.
+    const pages = allReady([conversationReady(location.pathname), LazyLabSidebar.ready(), LazyPageRail.ready()]);
     const me = requireUserIn(context, location.href, params.orgId);
+    if (pages) return Promise.all([me, pages]).then(([m]) => opened(m));
     return me instanceof Promise ? me.then(opened) : opened(me);
   },
   component: OrgLayout,
@@ -234,6 +270,9 @@ function OrgLayout() {
   }, [restart, navigate]);
   // Keep the same conversations, sessions and page rail in either appearance, including in floating panels.
   const lab = labShape(membership);
+  const { resolved } = useTheme();
+  const accent = membership?.chatPrefs?.accent;
+  const palette = membership?.chatPrefs?.palette;
   const simpleMode = simpleModeOf(membership?.chatPrefs);
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -245,6 +284,37 @@ function OrgLayout() {
       delete root.dataset.shape;
     };
   }, [lab, simpleMode]);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const action = accentColors(accent, resolved);
+    const colors = simpleMode ? paletteColors(palette, resolved) : null;
+    root.toggleAttribute("data-custom-accent", Boolean(action));
+    const tokens: Record<string, string> = {};
+    if (action)
+      Object.assign(tokens, {
+        "--vd-accent": action.fill,
+        "--lab-lime-bg": action.fill,
+        "--lab-lime-ink": action.ink,
+        "--vd-green": action.fill,
+        "--vd-on-green": action.ink,
+        "--focus-color": action.fill,
+      });
+    if (colors)
+      Object.assign(tokens, {
+        "--lab-pane": colors.pane,
+        "--lab-ground": colors.pane,
+        "--lab-theirs": colors.card,
+        "--lab-raised": colors.card,
+        "--lab-composer-bg": colors.card,
+        "--lab-mine": colors.own,
+        "--lab-active": colors.own,
+      });
+    for (const [name, value] of Object.entries(tokens)) root.style.setProperty(name, value);
+    return () => {
+      root.removeAttribute("data-custom-accent");
+      for (const name of Object.keys(tokens)) root.style.removeProperty(name);
+    };
+  }, [accent, palette, resolved, simpleMode]);
   // Taking the skeleton's place (ShellGhost): what fills the panels fades up over its shapes, the conversations first.
   const [arrives] = useState(ghostOnScreen);
   // The banners and the overlays come at the first quiet moment after the first screen (`afterBoot`).
@@ -303,13 +373,19 @@ function OrgLayout() {
                   <ConnectAiProvider>
                     {/* One new agent's dialog for every way in (ADR 0164): the sidebar, the pages and the menus. */}
                     <NewAgentProvider>
-                      <div className="shell" data-shape={lab ? "lab" : undefined} data-arrives={arrives || undefined}>
+                      <div
+                        className="shell"
+                        data-shape={lab ? "lab" : undefined}
+                        data-arrives={(!simpleMode && arrives) || undefined}
+                      >
                         <RefetchBar />
                         <PaletteHost />
                         <LeaveChannelHost />
+                        {lab && <RailSetupHost />}
                         {!focused && (
                           <>
                             <NavScrim />
+                            {lab && <OrgLabRailSlot orgId={membership.id} side="left" />}
                             {lab ? (
                               <OrgLabSidebarSlot />
                             ) : (
@@ -337,10 +413,16 @@ function OrgLayout() {
                               <LazyShellTopBanners />
                             </Suspense>
                           )}
+                          {/* Doug Central's offer, once there are two workspaces to gather (doug-0212 §8). */}
+                          {deferredReady && !focused && me.dougCentral?.shouldOffer && (
+                            <Suspense fallback={null}>
+                              <LazyDougCentralOffer workspaces={me.organizations.length} />
+                            </Suspense>
+                          )}
                           <div className="shell__pages">
-                            {/* Voice rooms and Ouvir (ADR doug-0006): a call goes on while the person moves around. */}
-                            <DeferredLiveVoiceProvider>
-                              <ComputerDialogProvider>
+                            {/* Voice rooms and Ouvir (ADR doug-0006): inside ComputerDialogProvider so call tiles can open an agent's computer. */}
+                            <ComputerDialogProvider>
+                              <DeferredLiveVoiceProvider>
                                 <DetailsHost>
                                   {deferredReady && (
                                     <Suspense fallback={null}>
@@ -352,11 +434,11 @@ function OrgLayout() {
                                     <Outlet />
                                   </KeptChannels>
                                 </DetailsHost>
-                              </ComputerDialogProvider>
-                            </DeferredLiveVoiceProvider>
+                              </DeferredLiveVoiceProvider>
+                            </ComputerDialogProvider>
                           </div>
                         </div>
-                        {lab && !focused && <OrgLabRailSlot />}
+                        {lab && !focused && <OrgLabRailSlot orgId={membership.id} side="right" />}
                       </div>
                     </NewAgentProvider>
                   </ConnectAiProvider>

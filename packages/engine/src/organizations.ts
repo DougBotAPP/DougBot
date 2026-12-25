@@ -18,13 +18,14 @@ import {
   sql,
 } from "@dougbot/db";
 import { type AppLocale, appLocale, isAppLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { enqueueAccountContact } from "./account-contacts";
 import { type AgentStyle, isAgentStyle, saveAgentStyle } from "./agent-style";
 import { dropAgentRules } from "./approval-rules";
 import { revokeMemberApps } from "./apps/revoke";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import { memberCardVia } from "./card-via";
 import { type ChatPrefs, chatPrefsOf, saveChatPrefs } from "./chat-prefs";
 import { deleteCompanyRequestsByEmail } from "./company-requests";
@@ -66,6 +67,7 @@ import { addressDomain } from "./mail/text";
 import { recordOperatorEvent } from "./operator-events";
 import { enqueue } from "./outbox";
 import { memberKeysSql, memberRankSql, type Permission, resolvePermissions } from "./permissions";
+import { settlePlansOfOwners } from "./plan-access";
 import { ensureRightHand, followOwner } from "./right-hand";
 import { queueWelcome } from "./right-hand-welcome";
 import { addMemberRolesInTx, createDefaultRoles, givableRoleIds, rolesStillThere, stillGivableRoleIds } from "./roles";
@@ -142,6 +144,8 @@ export interface Membership {
   mode?: WorkspaceMode;
   /** The sidebar's tools an admin took out of the workspace for everyone (listMemberships). */
   hiddenTools?: WorkspaceTool[];
+  /** The workspace has Gestão de projetos on (listMemberships, docs/adr/doug-0228-project-management-switch.md). */
+  projectManagement?: boolean;
 }
 
 /** What opens when the app starts in a workspace (ADR 0108), the person's own. */
@@ -184,7 +188,20 @@ const ROLE_COLUMNS = {
   roleIds: MEMBER_ROLE_IDS,
 };
 
-export async function listMemberships(db: Database, userId: string): Promise<Membership[]> {
+export async function listMemberships(
+  db: Database,
+  userId: string,
+  order: "created" | "joined" = "created",
+): Promise<Membership[]> {
+  // Doug Central assigns colors in join order. Preserve the millisecond ties of the JS dates.
+  const sort =
+    order === "joined"
+      ? [
+          sql`date_trunc('milliseconds', ${organizationMembers.createdAt})`,
+          sql`date_trunc('milliseconds', ${organizations.createdAt})`,
+          asc(organizations.id),
+        ]
+      : [asc(organizations.createdAt)];
   const rows = await db
     .select({
       orgId: organizations.id,
@@ -200,6 +217,7 @@ export async function listMemberships(db: Database, userId: string): Promise<Mem
       chatPrefs: organizationMembers.chatPrefs,
       mode: schema.organizationSettings.mode,
       hiddenTools: schema.organizationSettings.hiddenTools,
+      projectManagement: schema.organizationSettings.projectManagement,
       ...ROLE_COLUMNS,
     })
     .from(organizationMembers)
@@ -207,10 +225,11 @@ export async function listMemberships(db: Database, userId: string): Promise<Mem
     .innerJoin(users, eq(users.id, organizationMembers.userId))
     .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.orgId, organizations.id))
     .where(and(eq(organizationMembers.userId, userId), accountInUse))
-    .orderBy(asc(organizations.createdAt));
-  return rows.map(({ startPage, startChannelId, chatPrefs, mode, hiddenTools, ...row }) => ({
+    .orderBy(...sort);
+  return rows.map(({ startPage, startChannelId, chatPrefs, mode, hiddenTools, projectManagement, ...row }) => ({
     ...withPermissions(row),
     hiddenTools: hiddenToolsOf(hiddenTools),
+    projectManagement: projectManagement ?? true,
     chatPrefs: chatPrefsOf(chatPrefs),
     mode: isWorkspaceMode(mode) ? mode : "team",
     start: { page: startPage, channelId: startPage === "channel" ? startChannelId : null },
@@ -315,7 +334,13 @@ export async function createOrganization(
   db: Database,
   userId: string,
   input: { name: string; context?: string; mode?: WorkspaceMode },
-  options: { holdForPayment?: boolean; needsAllowance?: boolean; onboarding?: boolean } = {},
+  options: {
+    holdForPayment?: boolean;
+    needsAllowance?: boolean;
+    onboarding?: boolean;
+    /** False: it starts with Gestão off (`DOUG_PROJECT_MANAGEMENT`, docs/adr/doug-0228-project-management-switch.md). */
+    projectManagement?: boolean;
+  } = {},
 ) {
   if (input.mode !== undefined && !isWorkspaceMode(input.mode))
     throw new ValidationError(`mode must be one of ${WORKSPACE_MODES.join(", ")}`);
@@ -366,8 +391,12 @@ export async function createOrganization(
     await recordFirstWorkspace(tx, userId, organization.id);
     await tx.insert(organizationMembers).values({ orgId: organization.id, userId, role: "owner" });
     // A personal workspace (ADR 0159) is one from the start: its first screens are already shaped for one person.
-    if (input.mode === "personal")
-      await tx.insert(schema.organizationSettings).values({ orgId: organization.id, mode: "personal" });
+    const settings = {
+      ...(input.mode === "personal" ? { mode: input.mode } : {}),
+      ...(options.projectManagement === false ? { projectManagement: false } : {}),
+    };
+    if (Object.keys(settings).length > 0)
+      await tx.insert(schema.organizationSettings).values({ orgId: organization.id, ...settings });
     await createDefaultRoles(tx, organization.id);
     await assignHandle(tx, organization.id, userId);
     // The team's right hand comes with the workspace (ADR 0137), after the owner's handle so `@lodi` stays theirs if
@@ -1001,10 +1030,13 @@ export async function myAccount(db: Database, userId: string) {
       workArea: users.workArea,
       deletionDueAt: users.deletionDueAt,
       deletionRequestedAt: users.deletionRequestedAt,
+      dougCentral: users.dougCentral,
     })
     .from(users)
     .where(eq(users.id, userId));
   return {
+    /** Doug Central's choices as stored (`dougCentralPrefsOf` reads them). */
+    dougCentral: row?.dougCentral ?? {},
     deletionDueAt: row?.deletionDueAt ?? null,
     deletionRequestedAt: row?.deletionRequestedAt ?? null,
     name: row?.name ?? null,
@@ -1083,7 +1115,8 @@ export const announceMembers = (pubsub: PubSub | undefined, orgId: string, agent
 
 /** A person's name or photo changed (theirs in every workspace): each of their workspaces reads its people again. */
 export async function announceProfile(db: Database, pubsub: PubSub | undefined, userId: string) {
-  if (!pubsub) return;
+  caches.userNames.delete(userId);
+  if (!pubsub && !cachesEnabled()) return;
   const rows = await db
     .select({ orgId: organizationMembers.orgId })
     .from(organizationMembers)
@@ -1195,18 +1228,7 @@ async function heirOf(db: Executor, actorId: string, orgId: string, targetUserId
 }
 
 /** What goes with a person leaving the workspace, for the confirmation of `removeMember`. */
-export interface RemovalPreview {
-  /** Who answers for their agents from then on. */
-  heir: { userId: string; name: string } | null;
-  /** The agents they answer for. */
-  agents: { id: string; name: string }[];
-  /** Their agents (or others) that think with a plan they signed in, or on their computer: back to the API. */
-  losePlan: { id: string; name: string }[];
-  /** The computers they connected here: removed. */
-  computers: { id: string; name: string }[];
-  /** Their routines still on: paused. */
-  routines: number;
-}
+export type RemovalPreview = AppApi.RemovalPreview;
 
 /** What `removeMember` would do, refused exactly as it would be (`removableMember`). */
 export async function removalPreview(
@@ -1262,30 +1284,6 @@ export async function removalPreview(
       ),
     );
   return { heir: heir ?? null, agents: owned, losePlan, computers, routines: routines?.n ?? 0 };
-}
-
-/**
- * A plan thinks only for its owner's agents (ADR 0059 §3, `updateAgent`): of these agents, each one on a computer
- * brain (any of them: Claude Code, Codex, Cursor, OpenCode, Grok, Antigravity) whose plan (an account, or the computer's own sign-in)
- * isn't its owner's, or that has no computer left, goes back to the API.
- */
-async function offPlansNotOwners(tx: Executor, orgId: string, ids: string[]) {
-  if (ids.length === 0) return [];
-  const rows = await tx
-    .update(agents)
-    .set({ brain: "model", brainAccountId: null, updatedAt: new Date() })
-    .where(
-      and(
-        eq(agents.orgId, orgId),
-        inArray(agents.id, ids),
-        ne(agents.brain, "model"),
-        sql`not exists (select 1 from ${schema.machines} m where m.id = ${agents.machineId} and m.deleted_at is null
-            and ${agents.ownerUserId} = case when ${agents.brainAccountId} is null then m.paired_by_user_id
-              else (select a.created_by from ${schema.machineAccounts} a where a.id = ${agents.brainAccountId}) end)`,
-      ),
-    )
-    .returning({ id: agents.id });
-  return rows.map((r) => r.id);
 }
 
 /**
@@ -1447,7 +1445,7 @@ export async function removeMember(
       }
       await releaseLeaverDevices(tx, orgId, targetUserId);
       const touched = [...new Set([...handed.map((a) => a.id), ...removed.flatMap((r) => r.freed)])];
-      const toApi = await offPlansNotOwners(tx, orgId, touched);
+      const toApi = await settlePlansOfOwners(tx, orgId, touched, actorId);
       const changed = [...new Set([...touched, ...released.agents.flatMap((a) => a.agentIds)])];
       await followOwner(tx, orgId);
       return { released, removed, handed, changed, heir, secrets, mailActions, toApi, tasks };
@@ -1602,27 +1600,26 @@ export async function deleteAccount(
     for (const computer of plan.computers) {
       const freed = await detachMachine(tx, { ...computer, kind: "connected" });
       // Their computer's own sign-in thought for these agents, whatever the brain: back to the API (`removeMember`).
-      await offPlansNotOwners(tx, computer.orgId, freed);
+      await settlePlansOfOwners(tx, computer.orgId, freed, userId);
       removed.push({ computer, freed });
     }
-    // Their agents are left with no owner, and a plan thinks only for its owner's (`planIsOwners`): whatever computer
-    // brain they had, they go back to the API.
-    const ownerless = plan.leaves.length
-      ? await tx
-          .update(agents)
-          .set({ brain: "model", brainAccountId: null, updatedAt: new Date() })
-          .where(
-            and(
-              inArray(
-                agents.orgId,
-                plan.leaves.map((o) => o.id),
-              ),
-              eq(agents.ownerUserId, userId),
-              ne(agents.brain, "model"),
-            ),
-          )
-          .returning({ id: agents.id, orgId: agents.orgId })
-      : [];
+    // Their agents are left with no owner: they keep a plan that serves the workspace, and the ones on a plan that
+    // served only their agents go back to the API (`plan-access.ts`).
+    const orphans: { orgId: string; id: string; toApi: boolean }[] = [];
+    for (const org of plan.leaves) {
+      const theirs = await tx
+        .select({ id: agents.id })
+        .from(agents)
+        .where(and(eq(agents.orgId, org.id), eq(agents.ownerUserId, userId)));
+      const off = await settlePlansOfOwners(
+        tx,
+        org.id,
+        theirs.map((a) => a.id),
+        userId,
+        null,
+      );
+      orphans.push(...theirs.map((a) => ({ orgId: org.id, id: a.id, toApi: off.includes(a.id) })));
+    }
     if (options.emails) await queueAccountDeletedEmail(tx, userId, closed, options.emails);
     await enqueueAccountContact(tx, userId);
     await tx.delete(users).where(eq(users.id, userId));
@@ -1646,10 +1643,10 @@ export async function deleteAccount(
       payload: { userId },
       maxAttempts: ORG_FILES_PURGE_ATTEMPTS,
     });
-    return { plan, closed, released, removed, mailActions, ownerless };
+    return { plan, closed, released, removed, mailActions, orphans };
   });
   if (!done) return false;
-  const { plan, closed, released, removed, mailActions, ownerless } = done;
+  const { plan, closed, released, removed, mailActions, orphans } = done;
   caches.pinnedOwner.clear();
   caches.userNames.delete(userId);
   caches.userLocales.delete(userId);
@@ -1673,11 +1670,12 @@ export async function deleteAccount(
   const { releaseQuestionsOf } = await import("./questions");
   for (const org of plan.leaves) {
     await releaseQuestionsOf({ db, pubsub: options.pubsub }, org.id, userId);
-    const toApi = ownerless.filter((a) => a.orgId === org.id).map((a) => a.id);
+    const left = orphans.filter((a) => a.orgId === org.id);
+    const toApi = left.filter((a) => a.toApi).map((a) => a.id);
     const changed = [
       ...released.agents.filter((a) => a.orgId === org.id).flatMap((a) => a.agentIds),
       ...removed.filter((r) => r.computer.orgId === org.id).flatMap((r) => r.freed),
-      ...toApi,
+      ...left.map((a) => a.id),
     ];
     for (const id of changed) caches.agents.delete(`${org.id}:${id}`);
     await wakeAgentsBrainWaits({ db, pubsub: options.pubsub }, org.id, toApi);

@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY, DESKTOP_QUERY } from "@/components/NavDrawer";
 import { TABLET_QUERY } from "@/components/Sidebar";
 import { rules } from "./built-css";
-import { createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, type FakeState, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 let media: { mockRestore: () => void } | null = null;
@@ -32,12 +32,12 @@ afterEach(() => {
 });
 
 const personal = () => {
-  const state = seedState();
+  const state = seedLegacyState();
   const org = state.me?.organizations[0];
   if (org) org.mode = "personal";
   return state;
 };
-const open = async (state: FakeState = seedState()) => {
+const open = async (state: FakeState = seedLegacyState()) => {
   const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(6);
   await act(async () => r.sockets.last().open());
@@ -55,7 +55,7 @@ const place = () => {
 
 describe("the sidebar's toggle stays in one place at every width", () => {
   for (const [mode, state] of [
-    ["a team's workspace", seedState],
+    ["a team's workspace", seedLegacyState],
     ["a personal workspace", personal],
   ] as const) {
     test(`${mode}: beside ⌘K expanded, under it in the rail, the same on a desktop and a tablet`, async () => {

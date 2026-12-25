@@ -31,11 +31,17 @@ export interface ToolContext {
   agentId: string;
   runId: string;
   channelId: string;
+  /** Where this call's approval card will stand (set by the gateway for `preview`), when not in `channelId`. */
+  cardChannelId?: string;
   threadRootId: string;
   triggerMessageId: string;
   replyInThread?: boolean;
   /** The model's id of this tool call (set by the gateway): live output events refer to it. */
   toolUseId?: string;
+  controlLookup?: { machineId: string; button?: string; scroll?: boolean };
+  directVoiceCommand?: boolean;
+  /** A voice Control task. An absent pin permits only existing native app selection. */
+  personalControl?: { machineId?: string };
   /** Aborted when a person cancels the run: long tools (running code) stop early. */
   signal?: AbortSignal;
   /**
@@ -75,6 +81,8 @@ export interface ToolOutput {
   /** Text the model sees as the tool result. */
   content: string;
   isError?: boolean;
+  /** This result holds outside text though the tool's results often don't (`readsOutside` on the tool: they always do). */
+  readOutside?: true;
   /** Pictures the model sees with the text (base64 PNG, JPEG, GIF or WebP): model brains only, never kept in steps. */
   images?: ToolImage[];
   /** Structured result kept in the run steps, not sent to the model. */
@@ -105,6 +113,8 @@ export type ConnectorVia = schema.ConnectorVia;
  * turns `sensitive` calls into approval requests.
  */
 export interface ToolDefinition {
+  /** An eligible single-spreadsheet edit and the account bound to its execution. */
+  googleSheetEdit?(input: Record<string, unknown>): { fileId: string; accountId: string } | null;
   /** Name shown to the model: `^[a-zA-Z0-9_-]{1,64}$`, unique within a run. */
   name: string;
   description: string;
@@ -215,8 +225,8 @@ export interface ToolDefinition {
   rememberAs?: string;
   /**
    * A tool whose every call names one exact target (`request_branch_push`: `owner/repo:branch`): "Aprovar sempre"
-   * keeps the tool's name and that target, and only a call naming the same target runs without asking. Null: this
-   * call names none and can't be remembered.
+   * keeps the tool's name (`rememberAs`, else its listed one) and that target, and only a call naming the same target
+   * runs without asking. Null: this call names none and can't be remembered.
    */
   rememberTarget?(input: Record<string, unknown>): string | null;
   /**
@@ -239,6 +249,14 @@ export interface ToolDefinition {
   /** Human summary of a call, for approval cards. */
   describe?(input: Record<string, unknown>): { title: string; detail?: string };
   /**
+   * What this call will change, read by the server before its card (a Google Doc's text before and after,
+   * docs/adr/doug-0233-google-docs-edits.md): the card shows it, and a tool that has it asks a person on every call,
+   * whatever the agent's approvals level, with no routine's own job, yes in words or approval ahead. Only "Aprovar
+   * sempre" on one exact target (`rememberTarget`) lifts the wait, and then the call still gets its row and its card,
+   * already approved. A refusal (an excerpt that isn't there once) refuses the call before any card.
+   */
+  preview?(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolPreview>;
+  /**
    * Our own tools only (`request_approval`, ADR 0126; a person's own mailbox, ADR 0038, or connection): who decides
    * this call's approval instead of the agent's owner and admins; `requestedBy` is the person behind the run. A message
    * refuses the call (a role that isn't there); null approvers: the usual rule.
@@ -258,6 +276,11 @@ export interface ToolDefinition {
   execute(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput>;
 }
 
+/** A call's preview for its card (`ToolDefinition.preview`), or why the call can't go ahead. */
+export type ToolPreview =
+  | { ok: true; preview: schema.ApprovalPreview }
+  | { ok: false; message: string; data?: Record<string, unknown> };
+
 /**
  * Result of a per-call check. An allowed call's `data` is merged into the
  * tool result's data; a refusal's `message` is what the model sees and its
@@ -275,21 +298,30 @@ export interface ToolReload {
   problems: { connectionId: string; message: string }[];
 }
 
+/** Share one cold discovery with any subsequent search or call, without holding the model for its whole deadline. */
+export const PROMPT_LIST_GRACE_MS = 40;
+
 /** One listing that can tolerate cold servers. Omit for a complete catalog. */
 export interface ToolListing {
   /** Exact calls and descriptions wait for the servers of these tool names. */
   names?: readonly string[];
   /** Searches can skip a cold server only when every query names a specific app. */
   queries?: readonly string[];
+  /** A source that skips this tentative exact lookup needs the ordinary search if any name is unavailable. */
+  exactSearch?: { names: readonly string[]; deferred?: true };
   /** Set by a source when discovery must stay available even if it returned no tools. */
   deferred?: boolean;
   /** A pending personal account binds this session to its requester before its tools arrive (ADR 0099). */
   personalOwnerId?: string;
+  /** The requester's own apps whose tools haven't come, by name: the prompt says the same as once they have. */
+  personalApps?: string[];
 }
 
 /** Supplies tools for a run. The gateway filters them by the agent's scopes. */
 export interface ToolSource {
   readonly name: string;
+  readonly personalApps?: true;
+  readonly personalControlSource?: true;
   tools(ctx: ToolContext, listing?: ToolListing): Promise<ToolDefinition[]>;
   /**
    * A call named none of the run's tools, by one of `names`: a source that may be missing it for now (a connection

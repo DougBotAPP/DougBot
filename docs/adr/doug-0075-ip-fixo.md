@@ -9,7 +9,7 @@ computer lend its internet, but that needs someone's computer online. A workspac
 workspace with nobody's computer paired, still leaves from the server's or the VPS's own address.
 
 The Zim Mídia service (ADR doug-0011) already holds each workspace's credit wallet. It now also rents residential
-proxies in Brazil, one address per workspace, charged monthly from the same wallet (500 credits, R$ 5).
+proxies in Brazil, one address per workspace, charged monthly from the same wallet (1,990 credits, R$ 19.90 as of 2026-12-20). The wallet quotes the price even before activation. Clients send the displayed monthly credits back on activation, and a stale price requires a refresh.
 
 ## Decision
 

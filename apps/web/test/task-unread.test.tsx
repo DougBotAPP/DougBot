@@ -7,13 +7,13 @@ import type { Message } from "@dougbot/client";
 import { ISSUES_VIEW_DEFAULT } from "@dougbot/client/lib/issues-view";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { builtCss, declarations, topLevel } from "./built-css";
-import { createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, settle } from "./render";
 
 afterEach(() => cleanup());
 
 /** Task #131 with a conversation where João mentioned me; the server counts it unread until I read the thread. */
-async function mentioned(state = seedState()) {
+async function mentioned(state = seedLegacyState()) {
   const api = createFakeApi(state);
   const issue = await api.issues.get(ORG_ID, 131);
   const at = await api.issues.conversation(ORG_ID, issue.id);
@@ -44,7 +44,7 @@ const mentionsIn = (el: Element | null) => el?.querySelector('[aria-label="1 men
 
 describe("mentions of me in a task's conversation (ADR 0145)", () => {
   test("Ferramentas in the sidebar (Tarefas' place), the task's card and its row in the list carry the red count", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const { api } = await mentioned(state);
     await renderApp(`/org/${ORG_ID}/issues`, { api });
     await settle(8);
@@ -61,7 +61,7 @@ describe("mentions of me in a task's conversation (ADR 0145)", () => {
   });
 
   test("a plain reply I haven't read in a task's conversation makes Ferramentas bold, as a channel, with no red count", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const { api } = await mentioned(state);
     const [first] = state.unreadTasks ?? [];
     state.unreadTasks = first ? [{ ...first, mentions: 0 }] : [];

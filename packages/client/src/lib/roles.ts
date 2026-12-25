@@ -28,12 +28,6 @@ const IMPLIED: Record<string, readonly string[]> = {
   own_computers: ["own_browsers"],
 };
 
-/**
- * The agents' computers on the roles screen: one choice per role, not keys one by one. `everyone` chooses for what
- * is a person's own (their agents, the computers they connected, what they're asked or asked for: `own_*`), any
- * other role for every agent (`control_*`).
- */
-export type ComputerLevel = "none" | "browser" | "full";
 /** The computers' ladder, lowest first: step n holds the n-th (`COMPUTER_STEPS` on the server), step 0 none. */
 export const COMPUTER_KEYS: readonly string[] = [
   "own_browsers",
@@ -41,21 +35,6 @@ export const COMPUTER_KEYS: readonly string[] = [
   "control_browsers",
   "control_computers",
 ];
-const computerKeysOf = (role: Pick<OrgRole, "kind">) =>
-  isEveryone(role)
-    ? ({ browser: "own_browsers", full: "own_computers" } as const)
-    : ({ browser: "control_browsers", full: "control_computers" } as const);
-
-/** The level a set of keys gives on `role`'s reach. */
-const levelIn = (keys: Set<string>, role: Pick<OrgRole, "kind">): ComputerLevel => {
-  const k = computerKeysOf(role);
-  return keys.has(k.full) ? "full" : keys.has(k.browser) ? "browser" : "none";
-};
-
-/** The role's computer level (`administrator` and its own keys), and what `everyone` already gives it (`base`). */
-export function computerLevelOf(role: OrgRole, everyone: OrgRole | undefined) {
-  return { level: levelIn(grants(role.permissions), role), base: levelIn(baseOf(role, everyone), role) };
-}
 
 /** The one row the four computer keys make (`COMPUTERS_ROW` on the server): a ladder of five steps. */
 export const COMPUTERS_ROW = "computers";

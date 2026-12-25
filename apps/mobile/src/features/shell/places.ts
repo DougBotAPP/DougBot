@@ -265,7 +265,7 @@ export interface ResolvedPlace extends PlaceItem {
 /**
  * The bar's items: each place's word, its badge (what waits there) and what a screen reader hears of it. Portal is
  * there in every workspace: where the approval portal isn't this one's (`portalOn` false) it opens "Em breve", with no
- * badge.
+ * badge. Only a workspace that turned Gestão off leaves it out of the bar (`resolvedPlaces`).
  */
 export function placeItems(t: TFunction, counts: Record<Place, number>, portalOn: boolean): PlaceItem[] {
   return PLACES.map((p) => {
@@ -280,11 +280,42 @@ export function placeItems(t: TFunction, counts: Record<Place, number>, portalOn
   });
 }
 
-/** Resolves the places in bar order with their icons, labels, badges and a11y copy for both native and web bars. */
-export function resolvedPlaces(t: TFunction, counts: Record<Place, number>, portalOn: boolean): ResolvedPlace[] {
+/**
+ * Resolves the places in bar order with their icons, labels, badges and a11y copy for both native and web bars.
+ * `portalOff`: the workspace turned Gestão off (docs/adr/doug-0228-project-management-switch.md), so its tab goes.
+ */
+export function resolvedPlaces(
+  t: TFunction,
+  counts: Record<Place, number>,
+  portalOn: boolean,
+  portalOff = false,
+): ResolvedPlace[] {
   const items = placeItems(t, counts, portalOn);
   return PLACES.map((p, i) => {
     const item = items[i] ?? { key: p.route, label: "" };
     return { ...item, place: p.place, route: p.route, sf: p.sf, glyph: p.glyph };
+  }).filter((p) => p.place !== "portal" || !portalOff);
+}
+
+/** The visible text can be shorter than the name VoiceOver/TalkBack reads. Use the measured
+ * slot after padding, gaps and the separate search button. Keep at least 10 dp on screen. */
+export function floatingTabWords(
+  tabs: readonly Pick<ResolvedPlace, "place" | "label">[],
+  slotWidth: number,
+  fontScale: number,
+  more: string,
+  chats: string,
+) {
+  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  const room = Math.max(1, slotWidth - TAB_LABEL_SIDE * 2);
+  const preferred = Math.max(TAB_LABEL_FLOOR, 10 * scale);
+  const labels = tabs.map(({ place, label }) => {
+    if (labelEms(label) * preferred <= room) return label;
+    if (place === "tools") return iosCompactTabLabel(place, label, more);
+    if (place === "chats" && chats.trim() && labelEms(chats) < labelEms(label)) return chats;
+    return label;
   });
+  const widest = Math.max(1, ...labels.map(labelEms));
+  const size = Math.max(TAB_LABEL_FLOOR, Math.min(preferred, room / widest));
+  return { labels, fontSize: size / scale };
 }

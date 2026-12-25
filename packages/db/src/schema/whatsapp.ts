@@ -65,6 +65,14 @@ export interface WhatsAppChatDossier {
   updatedAt?: string;
 }
 
+/** The ad or post a contact tapped to write (`WhatsAppAdOrigin` in the adapters): identifiers alone. */
+export interface WhatsAppMessageAdOrigin {
+  sourceType: string | null;
+  sourceId: string | null;
+  ctwaClid: string | null;
+  campaignId: string | null;
+}
+
 /**
  * A WhatsApp number the workspace connected through the gateway (`WHATSAPP_GATEWAY_URL`). The gateway keeps the
  * session; this row keeps who may use the number and where its events arrive. These tables are this instance's
@@ -145,6 +153,11 @@ export const whatsappAccounts = pgTable(
      * messages go to their conversation with the right hand, whatever answers everyone else here.
      */
     teamDoug: boolean().notNull().default(false),
+    /**
+     * An agent may write first from this number to a phone number it never talked to, when a person asks
+     * (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-12-20). On unless someone turns it off.
+     */
+    agentsStartChats: boolean().notNull().default(true),
     /** What carries the number: the gateway (Evolution) or Meta's own Cloud API. */
     provider: text().$type<"evolution" | "meta">().notNull().default("evolution"),
     /** What the number answers by rule. Null: nothing. */
@@ -292,6 +305,11 @@ export const whatsappMessages = pgTable(
     reactions: jsonb().$type<Record<string, string>>(),
     /** Who the message mentions with an @, by WhatsApp JID (phone or hidden id). Null: none. */
     mentions: text().array(),
+    /**
+     * The ad it was written from, on a contact's own message (docs/adr/doug-0236-whatsapp-ad-origin.md). It outlives
+     * the words: deleting the message for everyone leaves it. Null: none told.
+     */
+    adOrigin: jsonb().$type<WhatsAppMessageAdOrigin>(),
     at: timestamp({ withTimezone: true }).notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
@@ -299,6 +317,7 @@ export const whatsappMessages = pgTable(
     uniqueIndex("whatsapp_messages_wa").on(t.accountId, t.waId),
     index("whatsapp_messages_chat").on(t.chatId, t.at),
     index("whatsapp_messages_chat_order").on(t.chatId, t.at.desc(), t.id.desc()),
+    index("whatsapp_messages_ad_origin").on(t.accountId, t.at.desc()).where(sql`${t.adOrigin} is not null`),
     index("whatsapp_messages_sender_name").on(t.accountId, t.senderJid, t.at.desc()).where(sql`${t.senderName} <> ''`),
   ],
 );

@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChangeAiDialog } from "@/components/ai/ChangeAiDialog";
 import { useConnectAi } from "@/components/ConnectAi";
+import { useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
@@ -49,19 +50,32 @@ export function AiLimitNotices() {
   return (
     <section className="outages" aria-label={t("aiLimit.region")} data-count={shown.length}>
       {shown.map((a) => (
-        <AiLimitNotice key={a.id} alert={a} now={now} onDismiss={() => dismiss(a)} />
+        <AiLimitNotice key={a.id} alert={a} alone={shown.length === 1} now={now} onDismiss={() => dismiss(a)} />
       ))}
     </section>
   );
 }
 
-function AiLimitNotice({ alert: a, now, onDismiss }: { alert: AiLimit; now: number; onDismiss: () => void }) {
+function AiLimitNotice({
+  alert: a,
+  alone,
+  now,
+  onDismiss,
+}: {
+  alert: AiLimit;
+  alone: boolean;
+  now: number;
+  onDismiss: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const connect = useConnectAi();
   const toast = useToast();
   const use = useChooseBackup(org.id);
-  const words = aiLimitWords(t, i18n.language, a, new Date(now));
+  // On a phone it stays on every page, so it is short: no email while it is the only one, and its buttons say what its
+  // second line asks.
+  const phone = useMediaQuery("(max-width: 640px)");
+  const words = aiLimitWords(t, i18n.language, phone && alone ? { ...a, email: null } : a, new Date(now));
   const way = backupWay(a);
   const agentId = changeAiAgent(a);
   const dir = useDirectory(org.id);
@@ -83,7 +97,7 @@ function AiLimitNotice({ alert: a, now, onDismiss }: { alert: AiLimit; now: numb
       <ProviderLogo id={a.provider ?? a.kind} size="sm" />
       <span className="outage__text">
         <b>{words.title}</b>
-        <span>{words.sub}</span>
+        {!phone && <span>{words.sub}</span>}
       </span>
       <span className="outage__acts">
         {agent ? (

@@ -139,9 +139,6 @@ html:not([data-pointer]) .db-card:focus-visible {
   font-size: 13px;
   color: var(--muted);
 }
-.db-dot {
-  color: var(--faint);
-}
 .db-vis {
   display: inline-flex;
   align-items: center;

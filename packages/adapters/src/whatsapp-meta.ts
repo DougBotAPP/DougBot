@@ -15,6 +15,7 @@ import {
   WhatsAppGatewayError,
   type WhatsAppMessage,
   type WhatsAppMessageKind,
+  whatsappAdOrigin,
 } from "./whatsapp";
 
 /** Credentials sealed inside `whatsapp_accounts.tokenCiphertext` for a Meta WhatsApp Cloud API number. */
@@ -159,7 +160,7 @@ export function createMetaCloudGateway(options?: MetaCloudGatewayOptions): Whats
           to: digits,
           type: "text",
           text: { preview_url: false, body: text },
-          ...(replyTo ? { context: { message_id: replyTo } } : {}),
+          ...(replyTo ? { context: { message_id: replyTo.id } } : {}),
         }),
       );
       const id = firstMessageId(data);
@@ -212,7 +213,7 @@ export function createMetaCloudGateway(options?: MetaCloudGatewayOptions): Whats
           to: digits,
           type: kind,
           [kind]: mediaPayload,
-          ...(replyTo ? { context: { message_id: replyTo } } : {}),
+          ...(replyTo ? { context: { message_id: replyTo.id } } : {}),
         }),
       );
       const id = firstMessageId(sent);
@@ -508,6 +509,8 @@ function parseMetaMessage(msg: Record<string, unknown>, contactNames: Map<string
   const replyTo = str(context.id) || null;
   const contextInfo = metaContextInfo(context, replyTo);
   const type = str(msg.type);
+  // Beside the message, whatever its kind: the ad or post the contact tapped to write it.
+  const adOrigin = whatsappAdOrigin(msg.referral);
 
   const base = {
     id,
@@ -519,6 +522,7 @@ function parseMetaMessage(msg: Record<string, unknown>, contactNames: Map<string
     group: false,
     groupName: "",
     at,
+    ...(adOrigin ? { adOrigin } : {}),
   };
 
   if (type === "text") {

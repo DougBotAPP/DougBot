@@ -311,16 +311,7 @@ export async function proposeFromItem(
   // When the single background reviewer is enabled (docs/adr/doug-0096-memory-reviewer.md), never append `## Learned`
   // instruction proposals automatically from memory items.
   if ((await memoryReviewSettingsOf(db, item.orgId)).interval > 0) return null;
-  // What came from a DM stays there: a proposal shows it to who decides, and once accepted every run reads it.
   if (item.scopeType === "person") return null;
-  if (item.channelIds.length > 0) {
-    const [dm] = await db
-      .select({ id: channels.id })
-      .from(channels)
-      .where(and(inArray(channels.id, item.channelIds), eq(channels.kind, "dm")))
-      .limit(1);
-    if (dm) return null;
-  }
   let target: Proposal["target"];
   let current: string;
   let agentId: string | null = null;
@@ -352,10 +343,26 @@ export async function proposeFromItem(
   }
   const evidence = item.evidence.map((e) => e.type).join(", ");
   const [proposal] = await db.transaction(async (tx) => {
+    // Both the card and the accepted rule leave the original conversation. Require
+    // all sources of the current row to be public here, including mixed-origin items.
     const claimed = await tx
       .update(contextItems)
       .set({ proposedAt: new Date() })
-      .where(and(eq(contextItems.id, item.id), eq(contextItems.status, "active")))
+      .where(
+        and(
+          eq(contextItems.id, item.id),
+          eq(contextItems.orgId, item.orgId),
+          eq(contextItems.status, "active"),
+          isNull(contextItems.proposedAt),
+          ne(contextItems.scopeType, "person"),
+          sql`${contextItems.channelIds} <@ array(
+          select ${channels.id} from ${channels}
+          where ${channels.orgId} = ${item.orgId} and ${channels.id} = any(${contextItems.channelIds})
+            and ${channels.kind} = 'channel' and ${channels.visibility} = 'public'
+            and not ${channels.isolated} and ${channels.archivedAt} is null
+        )`,
+        ),
+      )
       .returning({ id: contextItems.id });
     if (claimed.length === 0) return [];
     return tx

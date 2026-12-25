@@ -20,6 +20,7 @@ import {
   openPersonAgentDm,
   postPersonMessage,
   RIGHT_HAND,
+  runUsageDetail,
   setStandInOrder,
   type ToolDefinition,
   type ToolSource,
@@ -246,6 +247,7 @@ describe("computer brain failover", () => {
       kind: "codex",
       async *run(turn) {
         seen.push(["codex", turn.account?.id]);
+        yield { type: "usage", source: "plan", model: "gpt-5.5", input: 20, output: 4 };
         yield { type: "done", text: "Answered via Codex." };
       },
     };
@@ -265,6 +267,15 @@ describe("computer brain failover", () => {
     ]);
     const [run] = await f.db.select().from(schema.agentRuns);
     expect(run?.status).toBe("done");
+    if (!run) throw new Error("Missing run");
+    const detail = await runUsageDetail(f.db, f.owner.id, f.org.id, run.id);
+    expect(detail.calls.at(-1)).toMatchObject({
+      provider: "ChatGPT",
+      model: "gpt-5.5",
+      route: "provider",
+      resumed: false,
+      account: { label: "Codex Backup" },
+    });
   });
 
   test("brainAccountPinned=true strictly refuses failover and ends in interruptedAfterTools", async () => {

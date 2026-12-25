@@ -17,14 +17,14 @@ import { Icon, MEDIA_ROW, MediaRow, Sky, Text, useToast } from "@/ui";
 import { initialText } from "@/ui/type-scale";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { PromptForm } from "../shared/PromptForm";
 import { tapHaptic } from "../shared/parts";
 import { useSheetIfAny } from "../shared/SheetHost";
+import { AnswerForm } from "../voice/AnswerForm";
 
 /**
  * An agent asks the person to pick (ADR 0124): big rows lettered A, B, C…, one question at a time. A tap answers at
  * once, as the person's own message to the agent; then the card shows what was picked to everyone. The last row,
- * "Outra resposta", opens a sheet to write the answer instead, as the ask card's does.
+ * "Outra resposta", opens a sheet to write or say the answer instead, as the ask card's does.
  */
 export function ChoicesCard({ id, version }: { id: string; version?: number }) {
   const { t, i18n } = useTranslation();
@@ -189,10 +189,9 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
             disabled={answer.isPending}
             onPress={() =>
               sheet.open(
-                <PromptForm
+                <AnswerForm
                   title={q.question}
-                  placeholder={t("mobile.chat.question.placeholder")}
-                  submitLabel={t("mobile.app.send")}
+                  channelId={a.channelId}
                   initial={d.others[d.step] ?? ""}
                   limit={{ max: MAX_MESSAGE_LENGTH, fix: t("mobile.choices.tooLongFix") }}
                   onSubmit={(text) => {

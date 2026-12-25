@@ -142,13 +142,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
       }
       if (current) hangUp();
       carCall.end();
-      const call = new PhoneAgentCall({ api, orgId, agentId, channelId, language });
+      const call = new PhoneAgentCall({ api, orgId, agentId, channelId, language, connection });
       if (options?.speaker) call.setRoute("speaker");
       setCurrent({ kind: "agent", call, channelId, title });
       void call.start();
       if (!options?.stay) router.push("/call");
     },
-    [current, hangUp, api, orgId, language],
+    [current, hangUp, api, orgId, language, connection],
   );
 
   useCallActivity(current, hangUp);

@@ -4,9 +4,18 @@ export async function readCapped(res: Response, max: number): Promise<Uint8Array
     await res.body?.cancel().catch(() => {});
     return null;
   }
-  if (!res.body) return new Uint8Array(await res.arrayBuffer());
-  const reader = res.body.getReader();
-  const parts: Uint8Array[] = [];
+  if (res.body) return readCappedStream(res.body, max);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  return bytes.length > max ? null : bytes;
+}
+
+/** Copy each view before the next pull can reuse its backing buffer. Reserve up to the server's
+ * cap to avoid copying large downloads on every growth. Never size this from an untrusted header. */
+export async function readCappedStream(body: ReadableStream<Uint8Array> | null, max: number) {
+  if (!body) return new Uint8Array();
+  const sink = new Bun.ArrayBufferSink();
+  sink.start({ asUint8Array: true, highWaterMark: Math.min(max, 64 * 1024 ** 2) });
+  const reader = body.getReader();
   let total = 0;
   try {
     for (;;) {
@@ -17,16 +26,11 @@ export async function readCapped(res: Response, max: number): Promise<Uint8Array
         await reader.cancel().catch(() => {});
         return null;
       }
-      parts.push(value);
+      sink.write(value);
     }
   } finally {
     reader.releaseLock();
   }
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const p of parts) {
-    out.set(p, at);
-    at += p.byteLength;
-  }
-  return out;
+  const bytes = sink.end();
+  return bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
 }

@@ -697,9 +697,8 @@ function WikiHome({
                     <b>{name(p.updatedBy)}</b>
                     {p.updatedBy.onBehalfOf
                       ? ` ${t("wiki.atRequestOf")} ${dir.memberById.get(p.updatedBy.onBehalfOf)?.name ?? ""}`
-                      : ""}
-                    {" · "}
-                    {relativeTime(t, i18n.language, p.updatedAt)}
+                      : ""}{" "}
+                    <span className="wiki-card__when">· {relativeTime(t, i18n.language, p.updatedAt)}</span>
                   </span>
                 </span>
               </Link>

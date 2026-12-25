@@ -7,7 +7,7 @@ import type { ActiveRun, Agent, ComputerQueue, Message } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { STORAGE_KEYS } from "@/lib/storage";
 import { atRule, builtCss, declarations, topLevel } from "./built-css";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakeMachinesOf, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -43,7 +43,7 @@ const atlasWaits = () => ({
 });
 
 function setup() {
-  const state = seedState();
+  const state = seedLegacyState();
   const me = state.me?.user.id ?? "";
   const base = state.agents[0] as Agent;
   state.agents.push(

@@ -35,6 +35,7 @@ const SRC = join(APP, "../../src");
 /** Pushed screens that draw their own bar: where each one's way back is. */
 const OWN_BAR: Record<string, [string, RegExp]> = {
   "drive/index": [join(SRC, "features/drive/DriveScreen.tsx"), /onBack=\{back\}/],
+  central: [join(SRC, "features/doug-central/DougCentralScreen.tsx"), /onBack=\{back\}/],
   "whatsapp/[account]": [join(SRC, "features/whatsapp/WhatsAppChatsScreen.tsx"), /goBack\("\/whatsapp"\)/],
   "whatsapp/chat": [join(SRC, "features/whatsapp/WhatsAppConversationScreen.tsx"), /goBack\(/],
   "settings/vault": [join(SRC, "features/vault/VaultScreen.tsx"), /onBack=\{back\}/],

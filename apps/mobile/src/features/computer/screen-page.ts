@@ -40,12 +40,13 @@ export const screenPageUrl = (
   server: string,
   orgId: string,
   agentId: string,
-  o: { preview?: boolean; seat?: Seat } = {},
+  o: { preview?: boolean; wake?: boolean; seat?: Seat } = {},
 ) => {
   const query = new URLSearchParams({
     o: orgId,
     a: agentId,
     ...(o.preview ? { p: "1" } : {}),
+    ...(o.wake ? { w: "1" } : {}),
     ...(o.seat ? { s: o.seat } : {}),
   });
   return `${server}/screen.html?${query.toString()}`;

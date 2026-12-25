@@ -1,4 +1,6 @@
 import { and, type Executor, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
+import { nameWords as words } from "@dougbot/ui/tool-names";
 import { CONNECTOR_CATALOG, fillTitle } from "./connectors/catalog";
 import { type ConnectorConnection, toolPrefixOfConnection } from "./connectors/connections";
 import { COMPOSIO_ANY_ACTION, COMPOSIO_EXECUTOR, isCustom } from "./connectors/custom";
@@ -29,23 +31,10 @@ export const DRAFT_FIELDS = ["from", "subject", "body", "bcc"] as const;
 export type DraftField = (typeof DRAFT_FIELDS)[number];
 
 /** What an approver changes: only the fields the approval's `editableDraft` offers. */
-export interface ApprovalEdits {
-  subject?: string;
-  body?: string;
-  bcc?: string[];
-  from?: string;
-}
+export type ApprovalEdits = AppApi.ApprovalDraftEdits;
 
 /** What of a waiting request its approver may edit, with each field's whole current value. */
-export interface ApprovalDraft {
-  /** Null: this call has no subject that can change (a reply or a forward keeps its thread's). */
-  subject: { value: string; maxLength: number; required: boolean } | null;
-  body: { value: string; maxLength: number; required: boolean };
-  /** A mailbox's hidden copies; null for everything else. */
-  bcc: { value: string[]; max: number } | null;
-  /** The addresses the agent may send this from; null when there is no choice. */
-  from: { value: string; options: string[] } | null;
-}
+export type ApprovalDraft = AppApi.ApprovalDraft;
 
 const MAIL_VERBS = ["send", "reply", "forward", "draft"] as const;
 type MailVerb = (typeof MAIL_VERBS)[number];
@@ -99,13 +88,6 @@ interface DraftPlan {
 }
 
 // ── Which calls are outbound messages ──────────────────────────────────────────
-
-const words = (name: string) =>
-  name
-    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
 
 /** A word anywhere in the name (or its plural) that makes a call something other than saying words to someone. */
 const NEVER = new Set(
@@ -248,7 +230,7 @@ function whatsappPlan(row: Row): DraftPlan | null {
 }
 
 /** A connected app's own name for a tool: the call's name without what its connection adds. */
-function ownName(tool: string, connection: ConnectorConnection) {
+export function ownName(tool: string, connection: Pick<ConnectorConnection, "connector" | "label" | "toolPrefix">) {
   let prefix = toolPrefixOfConnection(connection);
   if (CONNECTOR_CATALOG[connection.connector]?.native) prefix = prefix.replace(/-/g, "_");
   const start = `${prefix.replace(/[^a-zA-Z0-9_-]/g, "_")}_`;

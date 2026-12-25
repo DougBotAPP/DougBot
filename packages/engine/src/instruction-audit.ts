@@ -1,6 +1,7 @@
 import { leanSystem, leftOutOfCli, SKILLS_MAX_PER_AGENT, SYSTEM_BUDGET } from "./cli-session/lean";
 import { LIVE_VOICE_LIMITS } from "./live-voice-prompt";
 import type { ApprovalsLevel } from "./tools/run-policy";
+import { gatesOnWhoAsks } from "./who-gives-work";
 
 /**
  * A pure audit of what an agent will read (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md §6):
@@ -21,6 +22,8 @@ export type InstructionFindingKind =
   | "approval_contradiction"
   /** A top-level `# ` heading inside instruction text (demoted to `## ` when read). */
   | "embedded_h1"
+  /** A line that takes work from one name only or turns others down (doug-0215): never applied, so it only confuses. */
+  | "turns_people_away"
   /** Instruction lines that repeat each other or what every agent already reads. */
   | "redundant_boilerplate";
 
@@ -160,6 +163,18 @@ export function auditInstructions(input: InstructionAuditInput): InstructionAudi
             : `The agent is set to always ask, but its ${source} text says not to: "${line.trim().slice(0, 160)}". The setting wins; change one of them.`,
       });
     }
+  }
+
+  // Who may ask: anyone here (docs/adr/doug-0215-whoever-asks-is-heard.md).
+  for (const [source, text] of texts) {
+    const [line] = gatesOnWhoAsks(linesOutsideFences(text).join("\n"));
+    if (!line) continue;
+    findings.push({
+      kind: "turns_people_away",
+      severity: "warn",
+      source,
+      detail: `Every agent takes work from anyone on the team, so this line never applies: "${line.slice(0, 160)}". Take it out.`,
+    });
   }
 
   // Lines repeated across blocks, and lines that repeat what every agent reads.

@@ -80,3 +80,9 @@ A team's agents were told of a decision but could not see the notes themselves, 
 - `analyze_reference_video` measures a reference video once per `(sha256, analyzerVersion, REFERENCE_BLUEPRINT_VERSION)` and stores its numeric style contract (`video_reference_blueprints`) bound to the conversation, thread, task, or review, returning JPEG contact sheets (`cuts`, `overview`).
 - `check_video_edit` compares a rendered edit against that blueprint (else the house template or talking-head default) in code (`packages/engine/src/video-check.ts`).
 - `send_for_review` runs `checkVideoEdit` before saving any review or version: edits with any `fix` finding are rejected (`video_review.qa_failed`) with timecodes and `fixHint`s; passing edits persist `video_reviews.reference_id` and `video_review_versions.qa`.
+
+## Addendum 2026-12-20 — Personal review queue
+
+The web and phone put incoming videos and designs alongside pending decisions. The full library keeps work by sender and the changes requested on one's own submissions.
+
+Discarding a piece hides only its current version for that reviewer. This lets a teammate finish the review and keeps the next cut visible. The preference follows the reviewer across devices and can be reversed from history while the version is open. Approval and change requests remain team decisions. Feed actions carry the displayed version so a late tap cannot decide a replacement.

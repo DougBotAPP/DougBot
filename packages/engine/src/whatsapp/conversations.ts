@@ -18,8 +18,9 @@ import type { ArtifactDeps } from "../artifacts";
 import { sniffImage } from "../avatars";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { createCard } from "../kanban";
-import { notifyWhatsAppHandoff, resolveWhatsAppNeedsPerson } from "../notification-producers";
+import { notifyWhatsAppHandoff, resolveWhatsAppMessages, resolveWhatsAppNeedsPerson } from "../notification-producers";
 import { can, getMembership } from "../organizations";
+import { projectManagementOn } from "../project-management";
 import {
   accountToken,
   gatewayForAccount,
@@ -33,6 +34,7 @@ import {
   type WhatsAppDeps,
   whatsappFiles,
   whatsappMedia,
+  whatsappQuoteOf,
 } from "./accounts";
 import { cleanWhatsAppDossier, type WhatsAppAgentState, whatsappAgentState } from "./agent";
 import { activeWhatsAppChat } from "./auto-reply";
@@ -795,7 +797,7 @@ export async function deliverWhatsAppText(
         return await gateway.sendText(token, {
           to: input.to,
           text: input.text,
-          replyTo,
+          replyTo: await whatsappQuoteOf(deps.db, account, input.to, replyTo),
           ...(mentions.length > 0 ? { mentions } : {}),
         });
       } finally {
@@ -990,7 +992,7 @@ export async function retryWhatsAppMessage(
         .sendText(token, {
           to: jid,
           text: row.body,
-          replyTo: row.replyToWaId,
+          replyTo: await whatsappQuoteOf(deps.db, account, jid, row.replyToWaId),
           ...(mentions.length > 0 ? { mentions } : {}),
         })
         .catch(async (error: unknown) => {
@@ -1106,7 +1108,7 @@ export async function sendWhatsAppFile(
             mimeType: ready.mimeType,
             fileName,
             caption,
-            replyTo,
+            replyTo: await whatsappQuoteOf(deps.db, account, chat.jid, replyTo),
             ...(mentions.length > 0 ? { mentions } : {}),
             ...(ready.gif ? { gif: true } : {}),
             ...(input.voice ? { voice: true } : {}),
@@ -1696,6 +1698,7 @@ export async function readWhatsAppChat(
     .orderBy(desc(messages.at))
     .limit(Math.min(chat.unread, READ_BATCH));
   await deps.db.update(schema.whatsappChats).set({ unread: 0 }).where(eq(schema.whatsappChats.id, chatId));
+  await resolveWhatsAppMessages(deps, account.orgId, chatId).catch(() => {});
   const gateway = gatewayOrNull(deps, account);
   if (gateway && account.status === "connected" && unread.length > 0) {
     await gateway
@@ -1750,6 +1753,7 @@ const PORTAL_WORK_ITEMS = 40;
 
 /** A client's own posts, from the workspace's tasks: what the portal has of them, whichever portal it is. */
 async function portalWorkOf(deps: Pick<WhatsAppDeps, "db">, orgId: string, client: string) {
+  if (!(await projectManagementOn(deps.db, orgId))) return [];
   const { issues } = schema;
   const rows = await deps.db
     .select({ id: issues.id, title: issues.title, status: issues.status, source: issues.source })

@@ -8,7 +8,7 @@ import {
 } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
-  clientPortalPage,
+  clientPageData,
   createEmbeddedApprovalPortal,
   createFileArtifact,
   DESIGN_DELIVER_JOB,
@@ -45,7 +45,7 @@ let portal: ReturnType<typeof createEmbeddedApprovalPortal>;
 beforeEach(async () => {
   f = await setup({ rightHand: true });
   blobs = createMemoryBlobStore();
-  portal = createEmbeddedApprovalPortal({ db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
+  portal = createEmbeddedApprovalPortal({ orgId: f.org.id, db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
 });
 
 afterEach(async () => {
@@ -164,11 +164,11 @@ describe("case (a): an approved reel cover is saved on the card, and the manual 
     // Verify both media (video) and cover rows exist on the client's portal page and in portal_post_files.
     const clientInfo = await portalClientOfToken(f.db, token, SECRET);
     expect(clientInfo).not.toBeNull();
-    const page = await clientPortalPage(f.db, clientInfo as NonNullable<typeof clientInfo>, false);
-    expect(page.waiting).toHaveLength(1);
-    expect(page.waiting[0]?.media).toHaveLength(1);
-    expect(page.waiting[0]?.video).toBe(true);
-    expect(page.waiting[0]?.cover).not.toBeNull();
+    const page = await clientPageData(f.db, clientInfo as NonNullable<typeof clientInfo>);
+    expect(page.posts).toHaveLength(1);
+    expect(page.posts[0]).toMatchObject({ status: "sent", can: { approve: true } });
+    expect(page.posts[0]?.versions[0]?.media.map((m) => m.kind)).toEqual(["video"]);
+    expect(page.posts[0]?.versions[0]?.cover).not.toBeNull();
     const postFiles = await f.db
       .select()
       .from(schema.portalPostFiles)

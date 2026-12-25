@@ -21,6 +21,11 @@ export interface ChannelActions {
    * nothing can be written.
    */
   addToComposer?: (text: string) => void;
+  /**
+   * "Citar": passages selected in this conversation's messages go into its composer as quotes, where the caret is
+   * (`insertQuotes`). Absent where nothing can be written.
+   */
+  quotePassages?: (passages: string[]) => void;
   /** A streaming reply grew: stay at the bottom if the person is there. */
   followBottom?: () => void;
   /** A message opened in place ("Ver mais"): the list stops following its end, so the reader stays on the words. */

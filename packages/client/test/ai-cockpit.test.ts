@@ -95,11 +95,31 @@ describe("ai-cockpit helpers", () => {
       ]),
     ).toEqual([
       ["a", "ceiling", 70, 74],
-      ["b", "ceiling", null, 91],
+      ["b", "near", null, 91],
       ["c", "signed_out", null, null],
       ["d", "limited", null, null],
       ["e", "active", 80, 35],
     ]);
+  });
+
+  test("a filtered reserve keeps its position and uses only its selected Antigravity quota", () => {
+    const now = Date.parse("2026-12-11T12:00:00Z");
+    const a = acct("a", {
+      kind: "antigravity",
+      useOrder: 4,
+      standInModel: "claude-sonnet-4-5",
+      usage: {
+        source: "probe",
+        at: new Date(now).toISOString(),
+        limited: true,
+        windows: [
+          { kind: "seven_day", usedPercent: 100 },
+          { kind: "other", label: "Claude and GPT models · 7d", usedPercent: 20 },
+        ],
+      },
+    });
+    const [step] = escalationLadderSteps(partitionAccountSlots([a]).queue, now);
+    expect(step).toMatchObject({ queueSlot: 4, reserveIndex: 3, state: "active", usedPercent: 20 });
   });
 
   test("ceilingReservedPercent and chainRuleKindOf return expected values", () => {

@@ -6,6 +6,7 @@ import type { LocaleStrings } from "@dougbot/i18n/plurals";
  * into the shared resources at runtime. `keys.en.ts` must have exactly the same shape (typed below).
  */
 export const mobilePtBR = {
+  compactChats: "Chats",
   common: {
     back: "Voltar",
     cancel: "Cancelar",
@@ -17,6 +18,28 @@ export const mobilePtBR = {
     openSettings: "Abrir Ajustes",
     loading: "Carregando",
     or: "ou",
+  },
+  fold: {
+    failed: "Não foi possível atualizar",
+    loading: "Consultando…",
+    empty: "Nada esperando você",
+    one: "1 pendência",
+    many: "{{total}} pendências",
+    resume: "Abra o aparelho para continuar.",
+    refresh: "Atualizar",
+    layout: "Modo mesa",
+    auto: "Automático",
+    table: "Ativar manualmente",
+    single: "Desativar",
+    openDoug: "Abrir Doug em modo mesa",
+    space: "Falta espaço para o modo mesa. Abra a conversa em tela cheia na vertical.",
+    pending: "Pendências",
+    missions: "Missões",
+    pendingHint: "Abra o aparelho para ver as pendências.",
+    missionsHint: "Abra o aparelho para ver as missões.",
+    missionCount: "Missões aguardando você",
+    reply: "Responder",
+    chats: "Conversas",
   },
   auth: {
     demo: {

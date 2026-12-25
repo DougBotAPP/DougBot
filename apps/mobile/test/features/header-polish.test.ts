@@ -323,12 +323,14 @@ describe("frosted glass header bars (tab and chat)", () => {
   test("chat route and screen keep frosted glass options and safe top bar inset", () => {
     const layout = mobileFile("app/(app)/_layout.tsx");
     expect(layout).toContain("const glassPushed = useGlassPushedOptions();");
-    expect(layout).toContain('<Stack.Screen name="chat/[channelId]" options={{ ...pushed, ...glassPushed }} />');
+    expect(layout).toMatch(
+      /name="chat\/\[channelId\]"\s*options=\{\(at\) => \(\{\s*\.\.\.pushed,\s*\.\.\.glassPushed,\s*\.\.\.\(shut \? ON_GROUND : null\),/,
+    );
 
     const chat = mobileFile("src/features/chat/ChatScreen.tsx");
     expect(chat).toContain("const iosBarHeight = useClearBarTop();");
     expect(chat).toContain('const headerHeight = peeking ? 0 : Platform.OS === "ios" ? iosBarHeight : barHeight;');
-    expect(chat).toContain("<PushedHeader title={pill ?? title} glass actions={barActionsShown} />");
+    expect(chat).toContain("<PushedHeader title={pill ?? title} glass ground={side > 0} actions={barActionsShown} />");
     expect(chat).not.toContain("BlurView");
 
     const parts = mobileFile("src/features/shared/parts.tsx");

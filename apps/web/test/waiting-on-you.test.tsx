@@ -5,7 +5,7 @@ setupDom();
 
 import type { AppNotification } from "@dougbot/client";
 import { cleanup, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { renderApp, screen, settle } from "./render";
 
@@ -58,7 +58,7 @@ const nav = () => document.getElementById("app-nav") as HTMLElement;
 
 /** The seed with no approval and no proposal left to decide: only the inbox says what waits. */
 const noApprovals = (notifications: AppNotification[]) => {
-  const state = seedState({ notifications });
+  const state = seedLegacyState({ notifications });
   for (const a of state.approvals) a.status = "approved";
   for (const p of state.proposals) p.status = "accepted";
   return state;
@@ -82,7 +82,7 @@ describe("Esperando você", () => {
 
   test("one place for all that waits: approvals and proposals count in it, and Pedidos de autorização is a tab of Decisões", async () => {
     // The seed's two approvals and two proposals, and the inbox's question and secret: each counted once.
-    await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(seedState({ notifications: inbox() })) });
+    await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(seedLegacyState({ notifications: inbox() })) });
     await settle(10);
     const row = decisions();
     expect(row.querySelector(".places__count")?.textContent).toBe("6");
@@ -104,7 +104,7 @@ describe("Esperando você", () => {
   });
 
   test("the page: only what waits, each as its own row with the question whole, the chips in place of the inbox's filters and nothing to mark read", async () => {
-    await renderApp(`/org/${ORG_ID}/waiting`, { api: createFakeApi(seedState({ notifications: inbox() })) });
+    await renderApp(`/org/${ORG_ID}/waiting`, { api: createFakeApi(seedLegacyState({ notifications: inbox() })) });
     await settle(8);
     const title = screen().getByRole("heading", { level: 1, name: "Decisões" });
     // How many wait is on Tudo, the first chip on the title's row (docs/adr/doug-0055-redesign-vidro.md §9): the

@@ -55,6 +55,10 @@
 .dr-canvas[data-zoomed] .dr-board {
   margin: 0 auto;
 }
+/* Keep the whole slide inside the padding even before the first measurement or while the pane resizes. */
+.dr-canvas:not([data-zoomed]) .dr-board {
+  max-width: 100%;
+}
 .dr-board {
   position: relative;
   flex: none;
@@ -191,7 +195,7 @@
   align-self: center;
   line-height: 24px;
 }
-.vr-note.dr-note:has(> .dr-pin--row) .vr-note__words > :not(.vr-note__body) {
+.vr-note.dr-note > .dr-pin--row ~ .vr-note__words > :not(.vr-note__body) {
   grid-column: 1 / -1;
 }
 .dr-pop {

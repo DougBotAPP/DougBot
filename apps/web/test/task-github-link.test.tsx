@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -25,7 +25,7 @@ const paste = async (field: HTMLElement, text: string) => {
 
 describe("a task's GitHub link", () => {
   test("pasted from the strip's GitHub it turns into a chip that opens it, and its × brings GitHub back", async () => {
-    await renderApp(`/org/${ORG_ID}/issues/131`, { api: createFakeApi(seedState()) });
+    await renderApp(`/org/${ORG_ID}/issues/131`, { api: createFakeApi(seedLegacyState()) });
     await settle(6);
     const field = await openField();
     await paste(field, "https://github.com/acme/app");
@@ -43,7 +43,7 @@ describe("a task's GitHub link", () => {
   });
 
   test("Enter and the blur that follows it save once", async () => {
-    const api = createFakeApi(seedState());
+    const api = createFakeApi(seedLegacyState());
     let saves = 0;
     const update = api.issues.update.bind(api.issues);
     api.issues.update = (...args: Parameters<typeof update>) => {

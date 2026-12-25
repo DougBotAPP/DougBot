@@ -524,6 +524,11 @@ const NOT_YET = new RegExp(
       "ready to",
       "serán",
       "que sean",
+      // "no" alone is Portuguese for "in the": only with the verb it denies.
+      "no est(?:é|én|á|án|aba|aban|uvo)",
+      "ni",
+      // Spelled out: "preparé" and "separé" are things done.
+      "(?:contar|usar|avisar|dar|har|dir|seguir|enviar|mandar|agregar|crear|cambiar|mostrar|responder|traer|conectar)(?:é|emos)",
       "va a",
       "voy a",
       "se enviará",
@@ -997,11 +1002,28 @@ async function askedByRun(db: Executor, orgId: string, runId: string) {
   return personId ? lostAskedAfter(db, orgId, personId, asked.body) : [];
 }
 
+/** Everyday words only one of the three has: enough to tell a reply's language where it isn't the account's. */
+const TELLTALE: Partial<Record<AppLocale, RegExp>> = {
+  "pt-BR": /(?<!\p{L})(?:não|você|está|são|com|uma|também|já|seu|sua|ainda|isso|aqui)(?!\p{L})/giu,
+  es: /(?<!\p{L})(?:el|los|las|una|con|del|está|también|ya|usted|aquí|hoy|en|y|puedo|hay)(?!\p{L})/giu,
+  en: /(?<!\p{L})(?:the|and|is|are|you|your|with|this|it|not|here|for|of)(?!\p{L})/giu,
+};
+
+/** The language a reply is written in when it plainly isn't `account`'s: the server's line goes under it in that one. */
+export function replyLocale(body: string, account: AppLocale): AppLocale {
+  const hits = (locale: AppLocale) => (TELLTALE[locale] ? (body.match(TELLTALE[locale]) ?? []).length : 0);
+  const [best] = (Object.keys(TELLTALE) as AppLocale[])
+    .map((locale) => ({ locale, n: hits(locale) }))
+    .sort((a, b) => b.n - a.n);
+  if (!best || best.locale === account || best.n < 5 || best.n < 3 * hits(account)) return account;
+  return TELLTALE[account] ? best.locale : account;
+}
+
 /** `heldToTruth` for a run's reply, read from the database; `body` unchanged where nothing is unmade. */
 export async function holdUnmadeClaims(db: Executor, orgId: string, runId: string, body: string): Promise<string> {
   const unmade = await unmadeOf(db, orgId, runId);
   if (unmade === NOTHING) return body;
-  return heldToTruth(body, unmade, await lineLocale(db, orgId, null, runId));
+  return heldToTruth(body, unmade, replyLocale(body, await lineLocale(db, orgId, null, runId)));
 }
 
 /**

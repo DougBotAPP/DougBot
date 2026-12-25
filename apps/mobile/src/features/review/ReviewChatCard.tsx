@@ -11,7 +11,7 @@ import { DesignPostCard } from "./DesignPostCard";
 import { DESIGN_THUMB_WIDTH, designCoverUrl } from "./design-logic";
 import { reviewIdsOf } from "./logic";
 import { ownSource, useReviewWords } from "./media";
-import { openReview } from "./ReviewsScreen";
+import { openReview } from "./open";
 
 /**
  * Under a message that points at a video in review (docs/adr/doug-0007-video-review.md): the link the agent posted

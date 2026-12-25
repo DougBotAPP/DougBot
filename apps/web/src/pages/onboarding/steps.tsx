@@ -80,6 +80,7 @@ export function PlanStep({
           <HintLine name={t("hosting.whyPaid")} hint={t("hosting.whyPaidText")}>
             {offer ? (
               <Trans
+                t={t}
                 i18nKey={offer.price ? "onboarding.flow.plan.price" : "onboarding.flow.plan.name"}
                 values={{ name: offer.name, price: offer.price }}
                 components={{ b: <b /> }}

@@ -1,14 +1,14 @@
 import type { ApiClient, MessageCard } from "@dougbot/client";
+import { APP_LINK_WEB_QUERIES as WEB_ONLY_QUERIES } from "@dougbot/client/lib/app-links";
 import { messagePath } from "@dougbot/client/lib/message-links";
+import { CENTRAL_PATH, centralFromUrl } from "../doug-central/logic";
 import { isClientSlug, isPortalId } from "../portal/model";
 import { isSafeId } from "../shared/logic";
 import { chatHref, notificationHref } from "./logic";
 
 /**
  * The web's addresses as the app's screens (iOS universal links, Android App Links): a link to the website that
- * opens the app lands where the website would. Which paths open the app at all is listed twice, for each store's
- * build: the server's `APP_LINK_PATHS` (apps/server/src/app-links.ts, read by iOS) and the Android intent filters
- * (`APP_LINK_PATTERNS` in app.config.ts). Keep the three in step.
+ * opens the app lands where the website would. The paths the phone claims are in @dougbot/client/lib/app-links.
  *
  * A workspace's page goes through `/link` (app/(app)/link.tsx), which switches to that workspace first and finds
  * what a web address names but the app's screen needs (a thread's conversation, a DM's channel). A page the app has
@@ -48,11 +48,7 @@ export const SETTINGS_SCREENS: Record<string, string> = {
   about: "/me/about",
 };
 
-/**
- * A settings address with a sign-in's result or an action only the website runs: the website, never the app's
- * section without it (the server's `APP_LINK_WEB_QUERIES`, which iOS already leaves out).
- */
-export const WEB_ONLY_QUERIES = ["mail", "connected", "outcome", "review", "install"];
+export { WEB_ONLY_QUERIES };
 
 /** Paths outside a workspace the app has its own screen for, under the same path (expo-router opens them). */
 const OWN_PATHS = /^\/(invite\/[^/]+|reset-password|signup)\/?$/;
@@ -214,6 +210,8 @@ export function appLinkFromUrl(url: string): AppLink {
   const path = match[1] || "/";
   const query = match[2] ?? "";
   if (OWN_PATHS.test(path)) return { href: query ? `${path}?${query}` : path };
+  // Doug Central is the account's, not a workspace's: its own screen (docs/adr/doug-0212-doug-central.md).
+  if (/^\/central\/?$/.test(path)) return { href: centralFromUrl(query ? `${path}?${query}` : path) ?? CENTRAL_PATH };
   const q = queryOf(query);
   if (/^\/onboarding\/?$/.test(path)) return { href: q.account === "delete" ? "/account-delete" : "/" };
   const web = { web: query ? `${path}?${query}` : path };

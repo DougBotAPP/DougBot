@@ -1,10 +1,13 @@
 import { and, type Executor, eq, schema, sql } from "@dougbot/db";
+import { DOUG_COLORS, type DougColor } from "@dougbot/ui/brand/doug-colors";
 
 const { organizationMembers } = schema;
 
 /** How a conversation's rows are drawn. Mirrored in packages/client/src/lib/chat-look.ts, which also holds the defaults. */
 export const CHAT_STYLES = ["comfortable", "left", "bubbles", "compact"] as const;
 export type ChatStyle = (typeof CHAT_STYLES)[number];
+export const CHAT_ACCENTS = ["default", "lime", "violet", "teal", "rose", "blue", "amber", "coral", "mint"] as const;
+export const CHAT_PALETTES = ["default", "graphite", "sand", "ocean", "forest", "plum"] as const;
 /** My bubbles in the Bolhas style: a light tint or the solid color. */
 export const CHAT_TONES = ["light", "strong"] as const;
 export type ChatTone = (typeof CHAT_TONES)[number];
@@ -51,6 +54,8 @@ export interface ChatPrefs {
   fullMessages?: boolean;
   /** Quieter surfaces and shorter routine cards, per member. */
   simpleMode?: boolean;
+  accent?: (typeof CHAT_ACCENTS)[number];
+  palette?: (typeof CHAT_PALETTES)[number];
   /**
    * "Always send" (ADR 0160 §12): a report an agent offers about the app goes with its reply, without asking. Kept
    * here because it is theirs alone, per workspace, on every device.
@@ -70,6 +75,11 @@ export interface ChatPrefs {
    * "Grupos"). Kept here for the same reason (theirs alone, per workspace, every device); an empty name goes back to it.
    */
   groupsName?: string;
+  /**
+   * This workspace's Doug color in Doug Central (docs/adr/doug-0212-doug-central.md); absent, the default
+   * (`assignDougColors`). Kept here for the same reason (theirs alone, per workspace, every device).
+   */
+  dougColor?: DougColor;
 }
 
 /** A groups name at most this long: a section's heading, one line in the sidebar. */
@@ -88,6 +98,8 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
     openAt: oneOf(CHAT_OPEN_AT, o.openAt),
     textSize: oneOf(CHAT_TEXT_SIZES, o.textSize),
     fullMessages: typeof o.fullMessages === "boolean" ? o.fullMessages : undefined,
+    accent: oneOf(CHAT_ACCENTS, o.accent),
+    palette: oneOf(CHAT_PALETTES, o.palette),
     simpleMode: typeof o.simpleMode === "boolean" ? o.simpleMode : undefined,
     feedbackAuto: typeof o.feedbackAuto === "boolean" ? o.feedbackAuto : undefined,
     advanced: typeof o.advanced === "boolean" ? o.advanced : undefined,
@@ -95,6 +107,7 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
       typeof o.groupsName === "string" && o.groupsName.trim()
         ? o.groupsName.trim().slice(0, GROUPS_NAME_MAX)
         : undefined,
+    dougColor: oneOf(DOUG_COLORS, o.dougColor),
     homeHidden: Array.isArray(o.homeHidden)
       ? [...new Set(o.homeHidden.filter((s): s is HomeSection => HOME_SECTIONS.includes(s as HomeSection)))]
       : undefined,

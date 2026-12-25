@@ -52,6 +52,7 @@ import { MeetingSettingsCard } from "@/meetings/MeetingSettingsCard";
 import { useLiveVoiceActions } from "./LiveVoice";
 import { PhoneLineCard } from "./PhoneLineCard";
 import { type VoicePreviewLike, voiceRefused } from "./preview";
+import "./live-voice-settings.css";
 
 /*
  * Configurações › Voz (ADR doug-0006): which voice calls use (the house voice paid in credits, GPT-Live on the
@@ -150,7 +151,7 @@ export function LiveVoiceCard() {
 
   return (
     <>
-      <Card aria-labelledby={`${id}-title`}>
+      <Card aria-labelledby={`${id}-title`} data-setting="live-voice">
         <CardHeader
           id={`${id}-title`}
           icon="phone"

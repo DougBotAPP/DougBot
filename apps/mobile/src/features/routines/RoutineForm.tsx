@@ -18,6 +18,7 @@ import { cronSentence } from "@dougbot/client/lib/cron-words";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { splitAddresses } from "@dougbot/client/lib/mail";
 import { apiModelName } from "@dougbot/client/lib/providers";
+import { upcomingRuns } from "@dougbot/client/lib/recurrence";
 import { blankLeft, ownWords, type RoutineTemplateOption, templateRule } from "@dougbot/client/lib/routine-templates";
 import { busyOnComputer, eventWebhook, runsPerDay } from "@dougbot/client/lib/routine-view";
 import {
@@ -93,13 +94,13 @@ import {
   onceRule,
   presetOf,
   type RulePreset,
+  routineZone,
   ruleSentence,
-  runLabel,
   toApiRule,
-  upcomingLabels,
   withPreset,
 } from "./rule";
 import { TemplatePicker } from "./TemplatePicker";
+import { UpcomingRuns } from "./UpcomingRuns";
 import { WebhookCard } from "./WebhookCard";
 import { setRoutineZone, useRoutineZone } from "./zone";
 
@@ -250,10 +251,10 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
   }, [onceAtTyped]);
   const onceRepeats = oneOff && parsedOnce.data?.ok === true && !parsedOnce.data.once;
   const described = useRuleDescribe(orgId, schedule && !once ? toApiRule(d.rule) : null);
-  const info = described.data?.ok ? described.data : null;
-  const upcoming = info?.nextRuns.length
-    ? info.nextRuns.slice(0, 3).map((iso) => runLabel(i18n.language, iso, d.rule.timezone))
-    : upcomingLabels(i18n.language, d.rule);
+  const upcoming = upcomingRuns(
+    d.rule,
+    !described.isPlaceholderData && described.data?.ok ? described.data.nextRuns : undefined,
+  );
   const phraseFailed =
     phraseTyped &&
     typed.length > 0 &&
@@ -545,12 +546,15 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
         { type: "update", id: routine.id, patch },
         {
           onSuccess: (saved) => {
-            const next = (saved as Routine | undefined)?.nextRunAt;
+            const now = saved as Routine | undefined;
+            const next = now?.nextRunAt;
             successHaptic();
             toast({
               ...toastParts(
                 next
-                  ? t("routines.form.saved", { next: t("routines.next", { when: nextLabel(i18n.language, next) }) })
+                  ? t("routines.form.saved", {
+                      next: t("routines.next", { when: nextLabel(i18n.language, next, routineZone(now.trigger)) }),
+                    })
                   : t("routines.form.savedNoNext"),
               ),
               agentId: d.agentId,
@@ -752,11 +756,10 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
               </GroupedList>
               {/* The rows read back as one sentence, with the next runs: what the person checks before saving. */}
               {cron ? null : (
-                <GroupedFooter>
-                  {[sentence, upcoming.length > 0 ? `${t("routines.form.next")}: ${upcoming.join(" · ")}` : null]
-                    .filter(Boolean)
-                    .join("\n")}
-                </GroupedFooter>
+                <>
+                  <GroupedFooter>{sentence}</GroupedFooter>
+                  <UpcomingRuns runs={upcoming} zone={d.rule.timezone} form />
+                </>
               )}
               {utc && !cron && !isUtc(d.rule.timezone) ? (
                 <View style={styles.utc}>

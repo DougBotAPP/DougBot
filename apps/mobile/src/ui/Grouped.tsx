@@ -70,7 +70,7 @@ export function GroupedList({ children }: { children?: ReactNode }) {
   // A row that comes or goes while the list is on screen fades; what is around it slides into place on the one spring.
   const open = useOpenMotion();
   const simple = useSimpleMode();
-  const look = glassLook(scheme, "card", simple);
+  const look = glassLook(scheme, "card", simple, c);
   const items = Children.toArray(children).filter(isValidElement);
   if (items.length === 0) return null;
   return (

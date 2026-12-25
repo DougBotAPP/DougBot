@@ -9,8 +9,10 @@ import {
   useTasksUnread,
   useThreadList,
   useUnreadThreads as useThreadMarksOf,
+  useWhatsApp,
   useWorkingRuns,
 } from "@dougbot/client";
+import { whatsappUnread } from "@dougbot/client/lib/whatsapp-shown";
 import * as Notifications from "expo-notifications";
 import { useEffect, useMemo } from "react";
 import { useOrg } from "@/providers/org";
@@ -109,16 +111,19 @@ export function useUnreadConversations() {
   );
 }
 
-/** Keeps the app icon's number on the web tab title's total, live while the app runs; 0 once signed out. */
+/** Keeps the app icon's number on the web tab title's total (WhatsApp's unread messages too), live while the app runs; 0 once signed out. */
 export function useAppIconBadge() {
   const orgId = useOrgId();
   const channels = useChannels(orgId);
   const dms = useDms(orgId);
   const { hidden, loading } = useHiddenAgents();
+  const hiddenTools = useOrg().org?.hiddenTools;
+  const overview = useWhatsApp(orgId).data;
+  const whatsapp = hiddenTools?.includes("whatsapp") ? 0 : whatsappUnread(overview);
   const total =
     loading || !channels.data || !dms.data
       ? null
-      : appBadgeCount({ channels: channels.data, dms: dms.data, hiddenAgents: hidden });
+      : appBadgeCount({ channels: channels.data, dms: dms.data, hiddenAgents: hidden, whatsapp });
   useEffect(() => {
     if (total !== null) void Notifications.setBadgeCountAsync(total).catch(() => {});
   }, [total]);

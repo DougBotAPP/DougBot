@@ -7,7 +7,7 @@ import type { AgentAction, LiveWork, Message, Run } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { useState } from "react";
 import { LiveTools, SavedTools } from "@/components/ToolCalls";
-import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, renderPage, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -305,7 +305,7 @@ function answer(routineId: string, actions: Partial<AgentAction>[] = [{}]): Mess
 }
 
 async function openChannel(messages: (routineId: string, issue: { number: number; title: string }) => Message[]) {
-  const state = seedState();
+  const state = seedLegacyState();
   const api = createFakeApi(state);
   const routine = await api.routines.create(ORG_ID, {
     name: "Relatório de pagamentos",

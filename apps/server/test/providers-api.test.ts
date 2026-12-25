@@ -21,7 +21,7 @@ test("keys per provider: create as default in one call, Tornar padrão, models a
   let models = (await (await api("/models")).json()) as {
     models: { id: string; available: boolean; recommended: boolean }[];
   };
-  expect(models.models.find((m) => m.id === "claude-sonnet-5-5")).toMatchObject({ available: true, recommended: true });
+  expect(models.models.find((m) => m.id === "claude-sonnet-5-6")).toMatchObject({ available: true, recommended: true });
   expect(models.models.find((m) => m.id === "gpt-6-sol")).toMatchObject({ available: false, recommended: false });
 
   const created = await api("/credentials", {

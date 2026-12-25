@@ -1,21 +1,5 @@
 import { type PubSub, ROUTE_LIMITS } from "@dougbot/adapters";
-import {
-  and,
-  asc,
-  type Database,
-  desc,
-  type Executor,
-  eq,
-  gte,
-  inArray,
-  isNull,
-  lt,
-  lte,
-  or,
-  type SQL,
-  schema,
-  sql,
-} from "@dougbot/db";
+import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, lte, schema, sql } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { type AutoModels, autoLine, autoModelFor, orgAutoModels } from "./auto-model";
 import {
@@ -27,13 +11,14 @@ import {
 } from "./context/items";
 import { memoryReviewSettingsOf } from "./context/memory-review";
 import { type ContextDeps, isTrustedMessage, judgeOf, memoryJudging, resolveSummaryModel } from "./context/summaries";
-import { runSessionClosed } from "./conversation-sessions";
+import { closedStretch, runSessionClosed, sessionTabMap, sessionTabOf } from "./conversation-sessions";
 import { publishChannelEvent } from "./events";
 import { cutText, cutTextEnd } from "./format";
 import type { MachineCaller } from "./machine-hub";
 import { readableBody } from "./message-preview";
 import type { Message } from "./messages";
 import { smallModelFor } from "./router";
+import { mainTimelineSql } from "./run-scope";
 import type { AgentRun } from "./runs";
 import { neutralizeUntrusted } from "./untrusted";
 import { thinkOnce } from "./whatsapp/agent";
@@ -208,31 +193,7 @@ const readable = (m: Message) => !m.deletedAt && !m.meta?.notice && !m.meta?.ack
 
 /** The session's messages: its own stretch minus the replies of runs held from the session before, plus its own held runs'. */
 async function sessionMessagesOf(db: Database, row: typeof sessionSummaries.$inferSelect) {
-  const [closing, own] = await Promise.all([
-    db
-      .select({ held: conversationSessions.heldRunIds })
-      .from(conversationSessions)
-      .where(and(eq(conversationSessions.orgId, row.orgId), eq(conversationSessions.id, row.closedBy))),
-    row.sessionId
-      ? db
-          .select({ held: conversationSessions.heldRunIds })
-          .from(conversationSessions)
-          .where(and(eq(conversationSessions.orgId, row.orgId), eq(conversationSessions.id, row.sessionId)))
-      : Promise.resolve([]),
-  ]);
-  const heldBefore = own[0]?.held ?? [];
-  // Its own runs that kept working past its end: a run held into it from before belongs to the session before.
-  const heldHere = (closing[0]?.held ?? []).filter((id) => !heldBefore.includes(id));
-  const stretch = and(
-    row.fromAt ? gte(messages.createdAt, row.fromAt) : undefined,
-    lt(messages.createdAt, row.untilAt),
-    heldBefore.length > 0
-      ? sql`(${messages.agentRunId} is null or ${messages.agentRunId} not in (${sql.join(
-          heldBefore.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )}))`
-      : undefined,
-  ) as SQL;
+  const { heldHere, stretch } = await closedStretch(db, row);
   const rows = await db
     .select()
     .from(messages)
@@ -241,7 +202,8 @@ async function sessionMessagesOf(db: Database, row: typeof sessionSummaries.$inf
         eq(messages.orgId, row.orgId),
         eq(messages.channelId, row.channelId),
         isNull(messages.deletedAt),
-        heldHere.length > 0 ? (or(stretch, inArray(messages.agentRunId, heldHere)) as SQL) : stretch,
+        mainTimelineSql(true),
+        stretch,
       ),
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))
@@ -430,6 +392,8 @@ async function compact(
   const trusted = list.every(isTrustedMessage);
   const refs = new Map(list.map((m, i) => [`m${i + 1}`, m]));
 
+  const sourceTab = await sessionTabOf(db, row.orgId, row.channelId, row.sessionId);
+  const tabScopeId = `${row.channelId}:tab:${sourceTab}`;
   // The model reads the session once: a retry after the summary was written reads it from the row.
   let current = row;
   if (!current.itemId) {
@@ -511,7 +475,7 @@ async function compact(
             orgId: row.orgId,
             kind: "thread_summary",
             scopeType: "channel",
-            scopeId: row.channelId,
+            scopeId: tabScopeId,
             subject: `session ${row.id}`,
             title: parsed.title || cutText(parsed.summary, 80),
             content,
@@ -574,7 +538,7 @@ async function compact(
           orgId: row.orgId,
           kind: item.kind,
           scopeType: "channel",
-          scopeId: row.channelId,
+          scopeId: tabScopeId,
           subject: item.subject,
           content: item.content,
           sourceIds: sources.map((m) => m.id),
@@ -610,8 +574,9 @@ async function compact(
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
- * "# Earlier sessions here": what the sessions closed before `before` (a run's own session's start) left, newest
- * first, short. Null when none was compacted. The raw messages never come back: what matters is here and in memory.
+ * "# Earlier sessions here": what earlier stretches of this tab closed before `before` (a run's own session's start)
+ * left, newest first, short. Summaries from other tabs are excluded so each tab stays an isolated conversation (still
+ * findable on demand via `search_context`). Null when none was compacted for this tab.
  */
 export async function earlierSessionsBlock(
   db: Database,
@@ -620,10 +585,14 @@ export async function earlierSessionsBlock(
   before: Date,
   /** The stretches the run's own tab carries (`SessionWindow.spans`): read whole, so not summarized again. */
   carried: readonly { from: string; until: string }[] = [],
+  /** The run's own tab root (`SessionWindow.tab`): only summaries from this tab's chain are injected. */
+  tab?: string | null,
 ): Promise<string | null> {
   const carriedUntil = new Set(carried.map((s) => new Date(s.until).getTime()));
+  const tabs = tab ? await sessionTabMap(db, orgId, channelId) : null;
   const rows = await db
     .select({
+      sessionId: sessionSummaries.sessionId,
       title: sessionSummaries.title,
       summary: sessionSummaries.summary,
       digest: sessionSummaries.digest,
@@ -640,17 +609,23 @@ export async function earlierSessionsBlock(
       ),
     )
     .orderBy(desc(sessionSummaries.untilAt))
-    .limit(EARLIER_SESSIONS_MAX);
-  const lines = rows.flatMap((r) => {
-    if (!r.summary || carriedUntil.has(r.untilAt.getTime())) return [];
-    const open = r.digest?.openItems.length ? ` Still open: ${r.digest.openItems.join("; ")}.` : "";
-    const head = `- ${r.fromAt ? `${day(r.fromAt)} → ` : "until "}${day(r.untilAt)}${r.title ? ` "${r.title}"` : ""}: `;
-    return [cutText(`${head}${neutralizeUntrusted(r.summary)}${open}`, EARLIER_SESSION_CHARS)];
-  });
+    .limit(tab ? EARLIER_SESSIONS_MAX * 20 : EARLIER_SESSIONS_MAX);
+  const lines = rows
+    .flatMap((r) => {
+      if (!r.summary || carriedUntil.has(r.untilAt.getTime())) return [];
+      if (tab && tabs) {
+        const rowTab = r.sessionId ? (tabs.get(r.sessionId) ?? r.sessionId) : "first";
+        if (rowTab !== tab) return [];
+      }
+      const open = r.digest?.openItems.length ? ` Still open: ${r.digest.openItems.join("; ")}.` : "";
+      const head = `- ${r.fromAt ? `${day(r.fromAt)} → ` : "until "}${day(r.untilAt)}${r.title ? ` "${r.title}"` : ""}: `;
+      return [cutText(`${head}${neutralizeUntrusted(r.summary)}${open}`, EARLIER_SESSION_CHARS)];
+    })
+    .slice(0, EARLIER_SESSIONS_MAX);
   if (lines.length === 0) return null;
   return [
     "# Earlier sessions here (summaries)",
-    "Someone started a new session in this conversation, so you don't see what was said before it: only these summaries, newest first, and what your memory brings back for this request (`search_context` finds more). Each is another tab, a separate conversation: never answer, report on or go on with its work here unless the person asks about it; otherwise start fresh.",
+    "Earlier compacted stretches of this tab, newest first (`search_context` finds older or other tabs if the person asks).",
     ...lines,
   ].join("\n");
 }

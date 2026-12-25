@@ -15,6 +15,7 @@ import {
   type FakeState,
   fakeMarketplaceOf,
   ORG_ID,
+  seedLegacyState,
   seedState,
   withChatPrefs,
 } from "./fake-api";
@@ -31,7 +32,7 @@ afterEach(() => {
 
 async function open({
   path = "",
-  state = seedState(),
+  state = seedLegacyState(),
   set,
 }: {
   path?: string;
@@ -587,7 +588,7 @@ describe("publishing", () => {
   });
 
   test("from Bot Settings as any member, publishes a bot as a public template and hides protected/hidden workspaces", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) Object.assign(ada, { canManage: false, canEdit: false, seesDetails: true });
@@ -623,7 +624,7 @@ describe("publishing", () => {
 
     // Hidden when Marketplace is turned off in workspace settings or on house/right-hand agents.
     cleanup();
-    const hiddenState = seedState();
+    const hiddenState = seedLegacyState();
     if (hiddenState.me?.organizations[0]) hiddenState.me.organizations[0].hiddenTools = ["marketplace"];
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api: createFakeApi(hiddenState) });
     await settle(8);
@@ -645,7 +646,7 @@ describe("publishing", () => {
   });
 
   test("from Agent Front menu and Skill details, any member can publish a team or personal skill as public template", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) Object.assign(ada, { canManage: false, seesDetails: true });
@@ -661,7 +662,7 @@ describe("publishing", () => {
     expect(calls(state, "marketplace.publishBot")).toHaveLength(1);
 
     cleanup();
-    const skillState = seedState();
+    const skillState = seedLegacyState();
     if (skillState.me?.organizations[0]) skillState.me.organizations[0].role = "member";
     const skillApi = createFakeApi(skillState);
     await renderApp(`/org/${ORG_ID}/settings/skills`, { api: skillApi });
@@ -757,7 +758,7 @@ describe("worst-case data", () => {
 
 describe("provenance and safe 3-way updates", () => {
   test("agent settings and hero/profile show Marketplace origin, customized parts, auto-update toggle, and safe sync", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const ada = stAgentsFind(state, ADA_ID);
     ada.canEdit = true;
     ada.marketplace = {
@@ -1030,7 +1031,7 @@ describe("the Doug team's highlight", () => {
     present: [],
   };
   const personal = () => {
-    const state = seedState();
+    const state = seedLegacyState();
     for (const o of state.me?.organizations ?? []) if (o.id === ORG_ID) o.mode = "personal";
     return state;
   };

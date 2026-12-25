@@ -43,6 +43,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { can, requireActiveMembership, requirePermission } from "./organizations";
 import { maySql } from "./permissions";
+import { accountServes, leaveMachineAccount } from "./plan-access";
 import { isRightHand, RIGHT_HAND, rightHandPermanent } from "./right-hand";
 import { liveSeats, removedSeatIds, removeSeat, SHARED_SEAT, seatName } from "./right-hand-seats";
 
@@ -894,7 +895,7 @@ export async function machineAgents(db: Database, orgId: string, machineId: stri
       const chain = readAgentBrainChain(a.brainChain);
       const pinned = a.brainAccountPinned || chain?.mode === "pinned";
       const allow = (s: { ownerId: string | null; serves: string }) =>
-        (a.ownerUserId !== null && s.ownerId === a.ownerUserId) || s.serves === "everyone";
+        accountServes({ createdBy: s.ownerId, serves: s.serves }, a.ownerUserId);
       const ids = new Set<string>();
       for (const accId of [
         (a.routineBrain as { account?: unknown } | null)?.account,
@@ -1066,7 +1067,7 @@ export async function detachMachine(tx: Executor, machine: Pick<MachineRow, "id"
   const rows = await tx
     .update(agents)
     // Its accounts (ADR 0041) stay with it: the agents leave them.
-    .set({ machineId: null, brainAccountId: null, updatedAt: now })
+    .set({ machineId: null, ...leaveMachineAccount(), updatedAt: now })
     .where(and(eq(agents.orgId, machine.orgId), eq(agents.machineId, machine.id)))
     .returning({ id: agents.id });
   const ids = rows.map((r) => r.id);
@@ -1217,7 +1218,7 @@ export async function setAgentComputerTarget(
     .set({
       machineId: machine?.id ?? null,
       // An account is a folder on one computer (ADR 0041): another computer starts on its own sign-in.
-      ...(moved ? { brainAccountId: null } : {}),
+      ...(moved ? leaveMachineAccount() : {}),
       updatedAt: new Date(),
     })
     .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
@@ -1321,7 +1322,7 @@ export async function setAgentsComputerTarget(
         .set({
           machineId: nextMachineId,
           // An account is a folder on one computer (ADR 0041): another computer starts on its own sign-in.
-          brainAccountId: null,
+          ...leaveMachineAccount(),
           updatedAt: new Date(),
         })
         .where(and(eq(agents.orgId, orgId), inArray(agents.id, movedIds)));
@@ -1378,6 +1379,7 @@ export async function loadMachineForRun(db: Executor, orgId: string, machineId: 
         access: machines.access,
         executors: machines.executors,
         size: machines.size,
+        disks: machines.disks,
         protocol: machines.protocol,
         pairedByUserId: machines.pairedByUserId,
         deletedAt: machines.deletedAt,

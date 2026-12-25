@@ -47,7 +47,7 @@ const DOUG = {
       "operador",
       "Operador",
       "Operador do QG de Tráfego",
-      "Executa na conta de anúncios as ordens aprovadas do MARK.",
+      "Executa na conta de anúncios o que o time pede.",
       "mark",
     ),
     member(

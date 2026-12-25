@@ -25,11 +25,11 @@ import {
   ANDROID_TAB_BAR_HEIGHT,
   ANDROID_TAB_BAR_SIDE_INSET,
   androidTabBarBottom,
+  floatingTabWords,
   type ResolvedPlace,
   SEARCH_TAB_ROUTE,
   TAB_INDICATOR,
   TAB_LIME,
-  tabLabelSize,
 } from "./places";
 
 export interface AndroidGlassTabBarProps extends BottomTabBarProps {
@@ -38,8 +38,6 @@ export interface AndroidGlassTabBarProps extends BottomTabBarProps {
 
 /** The active capsule's glide: firm and quick, and the same on every phone (Reduce Motion is read by `useLightMotion`). */
 const LENS_SPRING = { damping: 20, stiffness: 280, mass: 1, reduceMotion: ReduceMotion.Never } as const;
-/** The words' size in the pill, in dp, before the phone's text size. */
-const LABEL_SIZE = 10;
 
 /**
  * Android's floating glass tab bar: the four places in one pill that floats over the list above the system's
@@ -50,11 +48,12 @@ const LABEL_SIZE = 10;
 export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs }: AndroidGlassTabBarProps) {
   const { t } = useTranslation();
   const { scheme, colors } = useTheme();
-  const moves = useLightMotion();
+  const motion = useLightMotion();
   const { fontScale } = useWindowDimensions();
   const simple = useSimpleMode();
-  const lime = simple ? colors.ink : TAB_LIME[scheme];
-  const indicator = simple ? colors.chosen : TAB_INDICATOR[scheme];
+  const moves = motion && !simple;
+  const lime = colors.accent ?? (simple ? colors.ink : TAB_LIME[scheme]);
+  const indicator = simple || colors.accent ? colors.chosen : TAB_INDICATOR[scheme];
   const dark = scheme === "dark";
   const bevel = simple ? styles.simpleEdge : dark ? BEVEL.dark : BEVEL.light;
   const badgeRing = dark ? "rgba(24, 26, 25, 0.92)" : "rgba(250, 251, 249, 0.95)";
@@ -63,13 +62,14 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
   const activeRouteName = state.routes[state.index]?.name;
   const activeSlot = tabs.findIndex((tab) => tab.route === activeRouteName);
   const { slotWidth, targetX } = androidActivePillFrame(Math.max(0, activeSlot), tabs.length, pillWidth);
-  const labelScaled = tabLabelSize(
-    tabs.map((tab) => tab.label),
-    pillWidth,
-    fontScale,
+  const tint = dark ? "rgba(22,24,23,0.95)" : "rgba(246,248,245,0.96)";
+  const { labels, fontSize: labelSize } = floatingTabWords(
+    tabs,
+    slotWidth,
+    Math.min(fontScale, CHROME_MAX_SCALE),
+    t("shell.more"),
+    t("mobile.compactChats"),
   );
-  const labelSize = Math.min(LABEL_SIZE, labelScaled ?? LABEL_SIZE);
-
   const lensX = useSharedValue(targetX);
   useEffect(() => {
     if (pillWidth <= 0) return;
@@ -103,7 +103,7 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: androidTabBarBottom(insets.bottom) }]}>
       <View pointerEvents="box-none" style={styles.row}>
-        <Glass liquid intensity={55} style={[styles.pill, bevel]}>
+        <Glass liquid intensity={55} tint={tint} style={[styles.pill, bevel]}>
           <View onLayout={onPillLayout} accessibilityRole="tablist" style={styles.track}>
             {slotWidth > 0 ? (
               <Animated.View
@@ -116,11 +116,12 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
                     borderTopColor: dark ? "rgba(206, 255, 99, 0.38)" : "rgba(93, 190, 0, 0.30)",
                   },
                   simple && styles.simpleLens,
+                  colors.accent && { borderColor: colors.accent, borderTopColor: colors.accent },
                   lensStyle,
                 ]}
               />
             ) : null}
-            {tabs.map((tab) => {
+            {tabs.map((tab, index) => {
               const focused = tab.route === activeRouteName;
               return (
                 <Pressable
@@ -137,7 +138,7 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
                   ]}
                 >
                   <View style={styles.iconBox}>
-                    <TabGlyphSvg glyph={tab.glyph} selected={focused} color={focused ? lime : colors.faint} size={22} />
+                    <TabGlyphSvg glyph={tab.glyph} selected={focused} color={focused ? lime : colors.ink2} size={22} />
                     {tab.badge ? (
                       <View style={[styles.badge, { backgroundColor: TAB_BADGE.background, borderColor: badgeRing }]}>
                         <RNText
@@ -157,10 +158,10 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
                       styles.label,
                       focused ? styles.labelSelected : null,
                       { fontSize: labelSize, lineHeight: Math.ceil(labelSize * 1.2) },
-                      { color: focused ? colors.ink : colors.faint },
+                      { color: focused ? colors.ink : colors.ink2 },
                     ]}
                   >
-                    {tab.label}
+                    {labels[index]}
                   </RNText>
                 </Pressable>
               );
@@ -175,7 +176,8 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
             accessibilityLabel={t("mobile.find.title")}
             style={({ pressed }) => [styles.orbPress, pressed ? styles.pressed : null]}
           >
-            <Glass liquid intensity={55} style={[styles.orb, bevel]}>
+            <Glass liquid intensity={55} tint={tint} style={[styles.orb, bevel]}>
+              {searchFocused ? <View style={[StyleSheet.absoluteFill, { backgroundColor: indicator }]} /> : null}
               <Icon name="search" size={22} color={searchFocused ? lime : colors.ink2} />
             </Glass>
           </Pressable>
@@ -275,13 +277,13 @@ const styles = StyleSheet.create({
   },
   badge: {
     position: "absolute",
-    top: -4,
+    top: -5,
     right: -10,
     minWidth: 17,
     height: 17,
     borderRadius: 9,
     borderWidth: 1.5,
-    paddingHorizontal: 4,
+    paddingHorizontal: 3,
     alignItems: "center",
     justifyContent: "center",
   },

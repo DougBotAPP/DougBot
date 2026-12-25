@@ -8,7 +8,7 @@ import { isBlankPage, openRefusalKey } from "@dougbot/client/lib/sites";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { agentSearch } from "@/lib/agent-edit";
 import { STORAGE_KEYS } from "@/lib/storage";
-import { ADA_ID, createFakeApi, fakeBrowserOf, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, fakeBrowserOf, fakeMachinesOf, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -55,7 +55,7 @@ const ask = (over: Partial<BrowserHandoff> = {}): BrowserHandoff => ({
  * `as`: who I am to Ada. A member who neither owns it nor was asked may not watch it.
  */
 async function setup(options: { as?: "admin" | "owner" | "member"; sites?: string[] | null } = {}) {
-  const state = seedState();
+  const state = seedLegacyState();
   // The header's Computador, the way in with the DM's sidebar closed.
   localStorage.setItem(`${STORAGE_KEYS.dmSidebar}.u-walter.${ORG_ID}`, "0");
   if (options.as === "owner" || options.as === "member") {

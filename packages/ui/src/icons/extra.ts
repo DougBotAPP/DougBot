@@ -113,7 +113,7 @@ export const extraIcons = {
   ],
   stageDone: [
     ["circle", { cx: "10", cy: "10", r: "6.75", fill: "currentColor" }],
-    ["path", { d: "m7.2 10.2 2 2 3.6-3.9", stroke: "var(--bg)", strokeWidth: "1.8" }],
+    ["path", { d: "m7.2 10.2 2 2 3.6-3.9", stroke: "var(--on-ink, var(--bg))", strokeWidth: "1.8" }],
   ],
   /** A pull request of a code host, beside its number: two branches, the way code hosts draw it. */
   gitPull: [

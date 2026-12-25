@@ -14,6 +14,7 @@ import { Button, GroupedHeader, GroupedList, GroupedRow, ProviderLogo, Text, use
 import { router } from "@/ui/navigation";
 import { useColors, useDirectory } from "../shared/hooks";
 import { PushedHeader } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { Note } from "./parts";
 
 /*
@@ -101,7 +102,7 @@ export function KeyForAllScreen({
         {ai.isPending ? (
           <ActivityIndicator color={c.muted} style={styles.loading} />
         ) : !account || !plan || !groups ? (
-          <Note icon="x">{t("common.loadFailed")}</Note>
+          <RetryLine onRetry={() => void ai.refetch()} />
         ) : (
           <>
             <View style={styles.lead}>

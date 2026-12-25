@@ -59,6 +59,8 @@ export interface McpPreset {
    * signs in only: its server takes no key either.
    */
   pasteBack?: true;
+  /** Its server takes a sign-in's token only and refuses every API key (ElevenLabs): no key is offered or taken. */
+  oauthOnly?: true;
   /** How its server takes an API key in `Authorization` (Semrush: `Apikey <key>`); default `Bearer`. */
   keyScheme?: string;
   /**
@@ -204,25 +206,23 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       toolkit: "googledocs",
       version: "20261008_00",
       auth: "managed",
+      // A passage of an existing document changes only through docs_edit (composio-docs.ts), shown on a card and listed
+      // in "Alterações" to undo. What docs_edit has no operation for stays here: rewriting the whole document, making
+      // a table (filled) and making a tab. Each asks first, and has no before/after card or undo.
       actions: [
         "GOOGLEDOCS_SEARCH_DOCUMENTS",
         "GOOGLEDOCS_GET_DOCUMENT_PLAINTEXT",
         "GOOGLEDOCS_GET_DOCUMENT_BY_ID",
         "GOOGLEDOCS_CREATE_DOCUMENT",
         "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN",
-        "GOOGLEDOCS_INSERT_TEXT_ACTION",
-        "GOOGLEDOCS_REPLACE_ALL_TEXT",
-        "GOOGLEDOCS_UPDATE_DOCUMENT_SECTION_MARKDOWN",
         "GOOGLEDOCS_UPDATE_DOCUMENT_MARKDOWN",
         "GOOGLEDOCS_COPY_DOCUMENT",
         "GOOGLEDOCS_EXPORT_DOCUMENT_AS_PDF",
-        "GOOGLEDOCS_INSERT_INLINE_IMAGE",
         "GOOGLEDOCS_CREATE_AND_POPULATE_TABLE",
         "GOOGLEDOCS_CREATE_TAB",
-        "GOOGLEDOCS_DELETE_CONTENT_RANGE",
         "GOOGLEDOCS_UPLOAD_DRIVE_FILE",
       ],
-      ask: ["GOOGLEDOCS_UPDATE_DOCUMENT_MARKDOWN"],
+      ask: ["GOOGLEDOCS_UPDATE_DOCUMENT_MARKDOWN", "GOOGLEDOCS_CREATE_AND_POPULATE_TABLE", "GOOGLEDOCS_CREATE_TAB"],
     },
   },
   {
@@ -264,6 +264,29 @@ export const MCP_PRESETS: readonly McpPreset[] = [
         "GOOGLESHEETS_SET_DATA_VALIDATION_RULE",
       ],
       ask: ["GOOGLESHEETS_CLEAR_VALUES"],
+    },
+  },
+  {
+    id: "google-slides",
+    category: "docs",
+    label: "Google Slides",
+    description: "Google Slides presentations: read, create and change slides.",
+    icon: "google-slides",
+    serverUrl: composioToolkitUrl("googleslides"),
+    composio: {
+      toolkit: "googleslides",
+      version: "20261125_00",
+      auth: "managed",
+      // Not PRESENTATIONS_BATCH_UPDATE: `slides_edit` (`composio-slides.ts`) runs it with a card that shows what changes,
+      // and keeps what puts it back. Nor PRESENTATIONS_PAGES_GET_THUMBNAIL, deprecated for GET_PAGE_THUMBNAIL2.
+      actions: [
+        "GOOGLESLIDES_PRESENTATIONS_GET",
+        "GOOGLESLIDES_PRESENTATIONS_PAGES_GET",
+        "GOOGLESLIDES_GET_PAGE_THUMBNAIL2",
+        "GOOGLESLIDES_CREATE_PRESENTATION",
+        "GOOGLESLIDES_CREATE_SLIDES_MARKDOWN",
+        "GOOGLESLIDES_PRESENTATIONS_COPY_FROM_TEMPLATE",
+      ],
     },
   },
   {
@@ -688,15 +711,6 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     serverUrl: "https://netlify-mcp.netlify.app/mcp",
   },
   {
-    id: "vercel",
-    category: "dev",
-    label: "Vercel",
-    description: "Vercel projects, deployments and logs.",
-    icon: "vercel",
-    serverUrl: "https://mcp.vercel.com",
-    soon: true,
-  },
-  {
     id: "railway",
     category: "dev",
     label: "Railway",
@@ -1070,6 +1084,36 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     soon: true,
   },
   {
+    // Reading only: Google's toolkit also changes campaigns, bids and budgets, and none of those is listed. GAQL only
+    // selects, so a query can't change anything either. No `account`: Google answers with every customer the sign-in
+    // reaches, whichever one the person typed on Composio's page, so two clients' accounts would read as one.
+    id: "google-ads",
+    category: "marketing",
+    label: "Google Ads",
+    description: "Google Ads campaigns, keywords, costs and results, for reading only.",
+    icon: "google-ads",
+    serverUrl: composioToolkitUrl("googleads"),
+    composio: {
+      toolkit: "googleads",
+      version: "20261211_00",
+      auth: "managed",
+      actions: [
+        "GOOGLEADS_LIST_ACCESSIBLE_CUSTOMERS",
+        "GOOGLEADS_LIST_SUB_ACCOUNTS",
+        "GOOGLEADS_GET_RMF_REPORT",
+        "GOOGLEADS_SEARCH_GAQL",
+        "GOOGLEADS_SEARCH_GOOGLE_ADS_FIELDS",
+        "GOOGLEADS_GET_CAMPAIGN_BY_ID",
+        "GOOGLEADS_GET_CAMPAIGN_BY_NAME",
+        "GOOGLEADS_GENERATE_KEYWORD_IDEAS",
+        "GOOGLEADS_GENERATE_KEYWORD_HISTORICAL_METRICS",
+        "GOOGLEADS_GENERATE_KEYWORD_FORECAST_METRICS",
+        "GOOGLEADS_LIST_EXPERIMENTS",
+        "GOOGLEADS_GET_EXPERIMENT",
+      ],
+    },
+  },
+  {
     id: "klaviyo",
     category: "marketing",
     label: "Klaviyo",
@@ -1129,6 +1173,19 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       "sondar_video",
       "ver_direcao_de_arte",
     ],
+  },
+  {
+    // ElevenLabs' hosted global MCP server (OAuth + PKCE S256 via Client ID Metadata Document, no registration endpoint).
+    // Workspaces in an ElevenLabs data residency region (EU, India, Singapore) connect their region's server by address.
+    id: "elevenlabs",
+    category: "marketing",
+    label: "ElevenLabs",
+    description: "ElevenLabs voices, speech and voice agents, paid in its credits.",
+    icon: "elevenlabs",
+    serverUrl: "https://api.elevenlabs.io/v1/mcp",
+    // Any key answers 401 "OAuth bearer token required for the hosted MCP." (checked 2026-12-24).
+    oauthOnly: true,
+    aliases: ["text to speech", "texto para fala", "voice generation", "geração de voz", "voice agents"],
   },
   {
     id: "millionsend",

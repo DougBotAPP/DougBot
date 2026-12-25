@@ -84,12 +84,26 @@ export function factParts(text: string, claims: Claim[]) {
   return parts;
 }
 
+/** Work in the original coordinates. Lowercasing a whole document can change its length. */
+function locateFact(text: string, word: string) {
+  const wanted = normalizeFact(word);
+  if (!wanted) return;
+  if (valueSpans(word).next().value?.[0] === word) {
+    for (const match of valueSpans(text)) if (normalizeFact(match[0]) === wanted) return match;
+    return;
+  }
+  const literal = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(literal, "iu").exec(text);
+}
+
 /** Never keep copies of other people's words in an answer. Only display the current, accessible source. */
 export function excerpt(text: string, word: string) {
-  const at = text.toLowerCase().indexOf(word.toLowerCase());
-  if (at < 0 || !normalizeFact(word)) return "";
-  const start = Math.max(0, at - 90),
-    end = at + word.length + 90;
+  const hit = locateFact(text, word);
+  if (!hit) return "";
+  let start = Math.max(0, hit.index - 90);
+  let end = hit.index + hit[0].length + 90;
+  if (/[\uDC00-\uDFFF]/.test(text.charAt(start))) start++;
+  if (/[\uD800-\uDBFF]/.test(text.charAt(end - 1))) end--;
   return (start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
 }
 export function documentExcerpt(file: ArtifactDetail | undefined, word: string, page?: number) {

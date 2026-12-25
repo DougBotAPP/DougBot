@@ -12,6 +12,9 @@ const FIREFOX = "@supports not selector(::-webkit-scrollbar)";
 /** Where the kit draws ours: a touch screen keeps the platform's indicator, which takes no room. */
 const POINTER = "@media (hover: hover) and (pointer: fine)";
 
+/** When a column hides its thumb: no pointer on it and no keyboard in it (a caret in a field moves through no list). */
+const QUIET = ":not(:hover,:has(:focus-visible:not(textarea,input,[contenteditable])))";
+
 const read = (file: string) => Bun.file(path.join(ROOT, file)).text();
 /** Every stylesheet of the web app, the kit and the desktop app, as [path, text]. */
 async function sheets() {
@@ -74,9 +77,12 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".wiki-doc .wiki-editor__bar": "strip",
   ".nac-band__path": "strip",
   ".ac-formatbar__row": "strip",
+  ".ac-composer__strip": "strip",
   ".cnv-dock": "strip",
   ".sheet-tabs__strip": "strip",
   ".sheet-tools": "strip",
+  // The Google files open beside the conversation, one tab each (ADR doug-0234).
+  ".gdoc-tabs": "strip",
   ".sl-tools": "strip",
   // A reply's gallery of generated files pages by its arrows and dots (ADR doug-0011).
   ".gen-card__track": "strip",
@@ -119,11 +125,15 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".lab-sessions__strip": "strip",
   ".kb-table-wrap": "content",
   ".cp-chips": "strip",
+  ".dgc-mininav": "strip",
+  ".dgc-roster[data-count=5] .dgc-roster__list": "strip",
   ".ig-strip": "strip",
   // The video studio's tracks, wider than their box once zoomed in (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
   ".vr-tl-scroll": "content",
   // The picture viewer's thumbnails, swiped or stepped through with its arrows.
   ".lightbox__strip": "strip",
+  // The call spotlight participant rail scrolls sideways on narrow viewports.
+  ".lv-spotlight__rail": "content",
   // The apps inspector's data table scrolls sideways.
   ".la-insp-table-wrap": "content",
 };
@@ -343,7 +353,7 @@ describe("the collapsed sidebar", () => {
   test("its scrollbar shows only while the pointer is on the list or the keyboard moves through it", async () => {
     const layout = topLevel(await read("apps/web/src/layout.css"));
     // Through the token: Chrome repaints a scrollbar on a change to its element's style, not to its pseudo-elements'.
-    const quiet = rules(layout).find((r) => r.selectors.some((s) => s.endsWith(":not(:hover,:has(:focus-visible))")));
+    const quiet = rules(layout).find((r) => r.selectors.some((s) => s.endsWith(QUIET)));
     expect(quiet?.declarations).toEqual([["--scroll-thumb", "transparent"]]);
     expect(quiet?.selectors[0]).toContain(".sidebar__scroll");
   });
@@ -394,8 +404,8 @@ describe("columns that scroll on their own", () => {
   ];
   test("each hides its thumb until the pointer or the keyboard is on it, with its room kept", async () => {
     const layout = topLevel(await read("apps/web/src/layout.css"));
-    const quiet = rules(layout).find((r) => r.selectors.some((s) => s.endsWith(":not(:hover,:has(:focus-visible))")));
-    const listed = (quiet?.selectors[0] ?? "").replace(/^:is\(|\):not\(:hover,:has\(:focus-visible\)\)$/g, "");
+    const quiet = rules(layout).find((r) => r.selectors.some((s) => s.endsWith(QUIET)));
+    const listed = (quiet?.selectors[0] ?? "").slice(":is(".length, -(QUIET.length + 1));
     expect(listed.split(",")).toEqual(COLUMNS);
     // The scrollbar stays drawn (clear), so nothing moves when it shows.
     expect(quiet?.declarations).toEqual([["--scroll-thumb", "transparent"]]);

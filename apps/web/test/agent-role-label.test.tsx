@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedLegacyState, seedState } from "./fake-api";
 import { click, press, typeIn } from "./new-agent-flow";
 import { renderApp, screen, settle } from "./render";
 
@@ -45,7 +45,7 @@ test("Editar: a 40-character role saves whole", async () => {
 });
 
 test("where a role is cut to the line, it shows whole on hover", async () => {
-  const state = seedState();
+  const state = seedLegacyState();
   const ada = state.agents.find((a) => a.id === ADA_ID);
   if (ada) ada.role = "Assistente de e-mails";
   seedDm(state, { type: "agent", id: ADA_ID });

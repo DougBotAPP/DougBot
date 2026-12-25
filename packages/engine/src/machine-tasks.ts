@@ -35,6 +35,7 @@ import {
 } from "./machines";
 import { getMessage, insertMessage, type Message, messageView } from "./messages";
 import { blockedOfTask, missionAllowRules, recordTaskDenials } from "./mission-command-rules";
+import { holdingFolders } from "./mission-folder";
 import { MISSION_RULES } from "./mission-rules";
 import { recordTaskFinished } from "./operator-events";
 import { enqueue } from "./outbox";
@@ -317,16 +318,30 @@ const TASK_CLIS = {
  */
 export async function taskSignIn(
   db: Database,
-  input: Pick<QueuedTaskStart, "orgId" | "agent" | "machineId" | "executor">,
+  input: Pick<QueuedTaskStart, "orgId" | "agent" | "machineId" | "executor"> &
+    Partial<Pick<QueuedTaskStart, "mission" | "missionId">>,
 ): Promise<{ account?: string; model?: string }> {
   if (input.executor !== "claude" && input.executor !== "codex") return {};
-  const [agent, machine] = await Promise.all([
+  const missionId = input.mission?.id ?? input.missionId;
+  const [stored, machine, [mission]] = await Promise.all([
     getAgentCached(db, input.orgId, input.agent.id),
     getMachineById(db, input.machineId),
+    missionId
+      ? db
+          .select({ ai: schema.missions.ai, brainModel: schema.missions.brainModel })
+          .from(schema.missions)
+          .where(and(eq(schema.missions.orgId, input.orgId), eq(schema.missions.id, missionId)))
+      : [],
   ]);
-  if (!agent || !machine) return {};
+  if (!stored || !machine) return {};
+  // A mission's items think with the AI picked for it, as its main session does (docs/adr/doug-0217-dev-area.md).
+  const { routineBrainOf, routineThinker } = await import("./routine-brain");
+  const ai = routineBrainOf(mission?.ai);
+  const agent = ai && ai.brain === TASK_CLIS[input.executor].kind ? routineThinker(stored, ai) : stored;
+  // The model picked for the mission; a runner that takes none runs its CLI's own.
+  const named = mission?.brainModel ? { model: mission.brainModel } : {};
   // Loaded here: the brains' selection builds on the missions, which build on this module.
-  const { brainAccountFor, planIsOwners, storedPlanUsage } = await import("./brains/select");
+  const { brainAccountFor, planThinksFor, storedPlanUsage } = await import("./brains/select");
   const { kind, cli, plan } = TASK_CLIS[input.executor];
   const own = await brainAccountFor(db, agent, kind, machine.id);
   const account = own && machine.protocol >= TASK_ACCOUNTS_PROTOCOL ? own : undefined;
@@ -350,10 +365,10 @@ export async function taskSignIn(
   // The owner-only plan rule binds where turns already apply it: an account, or an agent that thinks with this CLI.
   // Other agents' tasks keep the computer's own sign-in, as before this rule reached tasks.
   const thinksWithIt = account || agent.brain === kind;
-  if (thinksWithIt && !(await planIsOwners(db, agent, machine.id, account))) {
+  if (thinksWithIt && !(await planThinksFor(db, agent, machine.id, account))) {
     throw refuse(
-      `${cli} on ${machine.name} would think with a plan that isn't your owner's (a plan thinks only for its owner's agents).`,
-      `your owner can connect a ${plan} account of their own on your page`,
+      `${cli} on ${machine.name} is on a ${plan} plan that only serves the agents of whoever connected it.`,
+      `whoever edits you can pick another ${plan} account on your page`,
     );
   }
   if (account?.status === "signed_out") {
@@ -368,10 +383,10 @@ export async function taskSignIn(
       `its owner can sign it in there, or your owner can connect a ${plan} account on your page`,
     );
   }
-  if (!account) return {};
+  if (!account) return named;
   // On a coding plan's key, the agent's model there (its turns'), "Automático" as its turns run it.
   const keyPlan = input.executor === "claude" ? planOf(account.provider) : undefined;
-  if (!keyPlan) return { account: account.id };
+  if (!keyPlan) return { account: account.id, ...named };
   const chosen = agent.brainModel && !isAutoModel(agent.brainModel) ? agent.brainModel : undefined;
   const usage = chosen ? null : await storedPlanUsage(db, input.orgId, machine.id, kind, account.id).catch(() => null);
   const model = chosen ?? autoPlanModel(account.provider, "sonnet", usage);
@@ -474,7 +489,11 @@ export async function launchTask(
         })
       : null;
     const started = await deps.call<"task.start">(input.machineId, {
-      agent: input.scopeId ? { ...input.agent, id: input.scopeId } : input.agent,
+      agent: {
+        ...input.agent,
+        ...(input.scopeId ? { id: input.scopeId } : {}),
+        ...(await holdingFolders(deps.db, input)),
+      },
       op: "task.start",
       taskId: row.id,
       executor: input.executor,
@@ -622,29 +641,6 @@ export async function getTask(db: Executor, taskId: string): Promise<MachineTask
   return row ?? null;
 }
 
-/** An agent's own task (tools never reach another agent's). */
-export async function getAgentTask(db: Executor, orgId: string, agentId: string, taskId: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(taskId)) return null;
-  const [row] = await db
-    .select()
-    .from(machineTasks)
-    .where(and(eq(machineTasks.orgId, orgId), eq(machineTasks.agentId, agentId), eq(machineTasks.id, taskId)));
-  return row ?? null;
-}
-
-/** The agent's recent tasks, running ones first. */
-export async function listAgentTasks(db: Executor, orgId: string, agentId: string, limit = 20) {
-  return db
-    .select()
-    .from(machineTasks)
-    .where(and(eq(machineTasks.orgId, orgId), eq(machineTasks.agentId, agentId)))
-    .orderBy(
-      sql`case when ${machineTasks.status} in ('queued', 'running') then 0 else 1 end`,
-      desc(machineTasks.createdAt),
-    )
-    .limit(limit);
-}
-
 /**
  * The agent's tasks this conversation may see (`list_tasks`, `task_status`,
  * `cancel_task`): those of its channel, and a mission's tasks only in that
@@ -691,22 +687,6 @@ export async function getConversationTask(
       ),
     );
   return row ?? null;
-}
-
-/** A thread's tasks (the app's live card, the agent's context). */
-export async function listThreadTasks(db: Executor, orgId: string, channelId: string, threadRootId: string | null) {
-  return db
-    .select()
-    .from(machineTasks)
-    .where(
-      and(
-        eq(machineTasks.orgId, orgId),
-        eq(machineTasks.channelId, channelId),
-        threadRootId ? eq(machineTasks.threadRootId, threadRootId) : isNull(machineTasks.threadRootId),
-      ),
-    )
-    .orderBy(desc(machineTasks.createdAt))
-    .limit(50);
 }
 
 /** One line more in `recent_lines` (oldest dropped past `RECENT_LINES`; the same line twice in a row is kept once). */

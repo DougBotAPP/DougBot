@@ -1,5 +1,19 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, inArray, isNull, ne, rowsOf, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  type Executor,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  or,
+  rowsOf,
+  type SQL,
+  schema,
+  sql,
+  type Transaction,
+} from "@dougbot/db";
 import type { Agent } from "./agents";
 import { canTalkTo, managesAgent, speakerOf, talkError } from "./audience";
 import { blockedBetween } from "./block-checks";
@@ -20,6 +34,7 @@ import {
 import { quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { emitReadWholeConversation, type NotificationView, readWholeConversationSql } from "./notifications";
 import { getMembership, requirePermission } from "./organizations";
+import { mainTimelineSql } from "./run-scope";
 import { accountInUse, closedRefusal } from "./standing";
 
 const { channels, channelMembers, channelReads, messages, agents, users, organizationMembers } = schema;
@@ -29,10 +44,17 @@ export type DmTarget = { userId: string } | { agentId: string };
 /**
  * Where a person talks to an agent (docs/adr/doug-0078-browser-extension.md, addendum 2026-12-18): the browser
  * extension's side panel keeps a conversation of its own with each agent, its sessions and history apart from the one
- * the apps open. Its DM key carries `CHROME_DM_PART`; the apps never list it, the panel lists only it.
+ * the apps open. Its DM key carries `CHROME_DM_PART`; the apps never list it, the panel lists only it. The web, the
+ * desktop app and the phone open the same conversation: the desktop's own one is gone
+ * (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-21 (2)).
  */
-export type DmSurface = "chrome";
 export const DM_SURFACES = ["chrome"] as const;
+export type DmSurface = (typeof DM_SURFACES)[number];
+const TAB_PART = "|x:tab:";
+/** How many of an agent's tabs the list of DMs carries, the latest opened: the rest are in the agent's own directory. */
+const LISTED_TABS = 20;
+const agentKey = (userId: string, agentId: string, surface?: DmSurface) =>
+  keyOf([`u:${userId}`, `a:${agentId}`, ...(surface ? [`x:${surface}`] : [])]);
 export const CHROME_DM_PART = "x:chrome";
 
 /** True for the key of a person's conversation with an agent in the browser extension. */
@@ -65,21 +87,90 @@ async function readmit(db: Executor, orgId: string, channelId: string, userIds: 
   if (back.length) caches.channelMembers.delete(`${orgId}:${channelId}`);
 }
 
-/**
- * An existing DM, opened again: the people its key names who are members of the workspace again come back into it.
- * Removal takes someone out of their DMs and a DM can't be joined, so without this a person invited back would find
- * every old DM closed to them for good.
- */
-async function reopenDm(
+// Same key as older servers. Check duplicates in the *next* statement, after the lock holder commits.
+const noteLock = (id: string | typeof channels.id, sender: string) =>
+  sql`pg_advisory_xact_lock(hashtext('note:' || ${id}::text || ':' || ${sender}::text))`;
+
+async function findDm(db: Executor, orgId: string, dmKey: string, noteFrom?: string) {
+  const [dm] = await db
+    .select({
+      channel: channels,
+      ...(noteFrom
+        ? { lock: sql`case when ${channels.archivedAt} is null then ${noteLock(channels.id, noteFrom)} end` }
+        : {}),
+    })
+    .from(channels)
+    .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, dmKey)));
+  return dm?.channel;
+}
+
+/** All three ways to open a DM use the same creation and restoration rules. */
+async function ensureDm(
   db: Executor,
   orgId: string,
-  dm: { id: string; dmKey: string | null; archivedAt: Date | null },
+  dmKey: string,
+  participants: [DmTarget, DmTarget],
+  found: typeof channels.$inferSelect | undefined,
+  createdByUserId?: string,
 ) {
-  if (dm.archivedAt) {
-    await db.update(channels).set({ archivedAt: null }).where(eq(channels.id, dm.id));
-    caches.channels.delete(`${orgId}:${dm.id}`);
+  if (found && !found.archivedAt) {
+    // Bring back the people who rejoined the workspace. An active DM needs no write to the channel.
+    const people = dmPeople(dmKey);
+    if (people.length) await readmit(db, orgId, found.id, await presentPeople(db, orgId, people));
+    return { channel: found, created: false };
   }
-  await readmit(db, orgId, dm.id, await presentPeople(db, orgId, dmPeople(dm.dmKey)));
+  return db.transaction(async (tx) => {
+    // A delayed job can outlive its agent. Hold the participants until commit so eraseAgent
+    // either archives this DM afterwards or wins first and prevents creation/reopening.
+    const ids = participants.flatMap((p) => ("agentId" in p ? [p.agentId] : []));
+    if (ids.length) {
+      const active = await tx
+        .select({ id: agents.id })
+        .from(agents)
+        .where(
+          and(eq(agents.orgId, orgId), inArray(agents.id, ids), isNull(agents.archivedAt), isNull(agents.deletedAt)),
+        )
+        .orderBy(agents.id)
+        .for("share");
+      if (active.length !== ids.length) throw new NotFoundError("Agent not found");
+    }
+    if (found) {
+      const [channel] = await tx
+        .update(channels)
+        .set({ archivedAt: null })
+        .where(and(eq(channels.orgId, orgId), eq(channels.id, found.id), isNull(channels.deletedAt)))
+        .returning();
+      if (!channel) throw new NotFoundError("Channel not found");
+      await readmit(tx, orgId, found.id, await presentPeople(tx, orgId, dmPeople(dmKey)));
+      caches.channels.delete(`${orgId}:${found.id}`);
+      return { channel, created: false };
+    }
+    const [channel] = await tx
+      .insert(channels)
+      .values({
+        orgId,
+        name: `dm-${sha256(`${orgId}|${dmKey}`).slice(0, 20)}`,
+        visibility: "private",
+        kind: "dm",
+        dmKey,
+        createdByUserId,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (!channel) {
+      const raced = await findDm(tx, orgId, dmKey);
+      if (!raced) throw new Error("could not open the conversation");
+      return { channel: raced, created: false };
+    }
+    await tx.insert(channelMembers).values(
+      participants.map((p) => ({
+        orgId,
+        channelId: channel.id,
+        ...("userId" in p ? { userId: p.userId } : { agentId: p.agentId }),
+      })),
+    );
+    return { channel, created: true };
+  });
 }
 
 /**
@@ -129,7 +220,7 @@ export async function openDm(
   actorId: string,
   orgId: string,
   target: DmTarget,
-  options: { pubsub?: PubSub; surface?: DmSurface } = {},
+  options: { pubsub?: PubSub; surface?: DmSurface; tabId?: string } = {},
 ) {
   const membership = await requirePermission(db, actorId, orgId, "post");
   let other: string;
@@ -150,20 +241,12 @@ export async function openDm(
       blockedAgent = agent;
     other = `a:${target.agentId}`;
   }
-  // A person's DMs are the same everywhere; an agent's has its own conversation in the browser extension.
-  const dmKey = keyOf([
-    `u:${actorId}`,
-    other,
-    ...(options.surface === "chrome" && "agentId" in target ? [CHROME_DM_PART] : []),
-  ]);
-  const existing = async () =>
-    (
-      await db
-        .select()
-        .from(channels)
-        .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, dmKey)))
-    )[0];
-  const found = await existing();
+  // A tab gets a durable channel so posting, steering, streaming and CLI resume all use the same address.
+  const dmKey =
+    "agentId" in target
+      ? agentKey(actorId, target.agentId, options.surface) + (options.tabId ? TAB_PART + options.tabId : "")
+      : keyOf([`u:${actorId}`, other]);
+  const found = await findDm(db, orgId, dmKey);
   // Being deleted, the workspace opens the DMs it has as they are, bringing nobody back, and starts none (ADR 0088 §7).
   const closed = closedRefusal(membership.standing);
   if (closed) {
@@ -175,36 +258,8 @@ export async function openDm(
     throw new ForbiddenError("You can't message this person", "block.dm");
   // A new DM with an agent this person can't talk to isn't started (unless they manage agents); an old one stays readable.
   if (!found && blockedAgent) throw talkError(blockedAgent);
-  if (found) await reopenDm(db, orgId, found);
-  const created = found
-    ? null
-    : await db.transaction(async (tx) => {
-        const [channel] = await tx
-          .insert(channels)
-          .values({
-            orgId,
-            name: `dm-${sha256(`${orgId}|${dmKey}`).slice(0, 20)}`,
-            visibility: "private",
-            kind: "dm",
-            dmKey,
-            createdByUserId: actorId,
-          })
-          .onConflictDoNothing()
-          .returning();
-        if (!channel) return null;
-        await tx.insert(channelMembers).values({ orgId, channelId: channel.id, userId: actorId });
-        await tx
-          .insert(channelMembers)
-          .values(
-            "userId" in target
-              ? { orgId, channelId: channel.id, userId: target.userId }
-              : { orgId, channelId: channel.id, agentId: target.agentId },
-          );
-        return channel;
-      });
+  const { channel, created } = await ensureDm(db, orgId, dmKey, [{ userId: actorId }, target], found, actorId);
   if (created && "agentId" in target) caches.scopes.deletePrefix(`${orgId}:${target.agentId}:visible`);
-  const channel = found ?? created ?? (await existing()); // a concurrent open won the race
-  if (!channel) throw new Error("could not open the conversation");
   // In my list on my other devices, before anyone writes in it. Never the other's: it reaches them with its first
   // message (`channel.activity`), an unused DM being noise there.
   if (created || found?.archivedAt || ("userId" in target && (await openedByTheOther(db, orgId, channel, actorId))))
@@ -220,48 +275,61 @@ export async function openDm(
  */
 export async function openPersonAgentDm(db: Executor, orgId: string, userId: string, agentId: string) {
   const dmKey = personAgentDmKey(userId, agentId);
-  const existing = async () =>
-    (
-      await db
-        .select()
-        .from(channels)
-        .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, dmKey)))
-    )[0];
-  const found = await existing();
-  if (found) {
-    await reopenDm(db, orgId, found);
-    return found;
-  }
-  const [channel] = await db
-    .insert(channels)
-    .values({
-      orgId,
-      name: `dm-${sha256(`${orgId}|${dmKey}`).slice(0, 20)}`,
-      visibility: "private",
-      kind: "dm",
-      dmKey,
-    })
-    .onConflictDoNothing()
-    .returning();
-  if (channel) {
-    await db.insert(channelMembers).values([
-      { orgId, channelId: channel.id, userId },
-      { orgId, channelId: channel.id, agentId },
-    ]);
-    caches.scopes.deletePrefix(`${orgId}:${agentId}:visible`);
-    return channel;
-  }
-  const raced = await existing(); // a concurrent open won the race
-  if (!raced) throw new Error("could not open the conversation");
-  return raced;
+  const { channel, created } = await ensureDm(
+    db,
+    orgId,
+    dmKey,
+    [{ userId }, { agentId }],
+    await findDm(db, orgId, dmKey),
+  );
+  if (created) caches.scopes.deletePrefix(`${orgId}:${agentId}:visible`);
+  return channel;
 }
+
+/** The DM key of a conversation between two people. */
+export const peopleDmKey = (a: string, b: string) => keyOf([`u:${a}`, `u:${b}`]);
 
 /** The DM key of a conversation between a person and an agent. */
 export const personAgentDmKey = (userId: string, agentId: string) => keyOf([`u:${userId}`, `a:${agentId}`]);
 
-/** Either of a person's conversations with an agent: the apps' one or the browser extension's (`CHROME_DM_PART`). */
-export const isPersonAgentDmKey = (dmKey: string | null | undefined, userId: string, agentId: string) =>
-  dmKey === personAgentDmKey(userId, agentId) || dmKey === keyOf([`u:${userId}`, `a:${agentId}`, CHROME_DM_PART]);
+/** The same sorted pair when the agent id comes from a query. */
+export const personAgentDmKeySql = (userId: string, agentId: SQL) => sql`'a:' || ${agentId}::text || ${`|u:${userId}`}`;
+
+export const isPersonAgentDmKey = (dmKey: string | null | undefined, userId: string, agentId: string) => {
+  const base = dmKey?.split(TAB_PART)[0];
+  return (
+    base === personAgentDmKey(userId, agentId) ||
+    DM_SURFACES.some((surface) => base === agentKey(userId, agentId, surface))
+  );
+};
+
+/** The tab directory never changes which tab is in front. Include the original DM for its first title. */
+export async function dmTabs(db: Database, userId: string, orgId: string, agentId: string, surface?: DmSurface) {
+  await requirePermission(db, userId, orgId, "read");
+  const base = agentKey(userId, agentId, surface);
+  const rows = await db.execute(sql`
+    select c.id, c.created_at as "startedAt", n.title as name, left(m.body, 80) as title, m.id is not null as used,
+      (select max(l.created_at) from messages l where l.org_id=c.org_id and l.channel_id=c.id and l.deleted_at is null) as "lastAt"
+    from channels c join channel_members cm on cm.org_id=c.org_id and cm.channel_id=c.id and cm.user_id=${userId}
+    left join conversation_session_names n on n.org_id=c.org_id and n.channel_id=c.id and n.tab='first'
+    left join lateral (select id, body from messages where org_id=c.org_id and channel_id=c.id
+      and ${mainTimelineSql()} and deleted_at is null and author_type='person' order by created_at,id limit 1) m on true
+    where c.org_id=${orgId}::uuid and c.kind='dm' and c.archived_at is null
+      and (c.dm_key=${base} or starts_with(c.dm_key,${base + TAB_PART}))
+    order by c.created_at desc`);
+  return rowsOf<{
+    id: string;
+    startedAt: Date | string;
+    name: string | null;
+    title: string | null;
+    used: boolean;
+    lastAt: Date | string | null;
+  }>(rows).map((row) => ({
+    ...row,
+    startedAt: new Date(row.startedAt).toISOString(),
+    lastAt: row.lastAt ? new Date(row.lastAt).toISOString() : null,
+  }));
+}
 
 /** The DM key of a conversation between two agents (`ask_agent`, ADR 0034): no person in it. */
 export const agentDmKey = (a: string, b: string) => keyOf([`a:${a}`, `a:${b}`]);
@@ -276,43 +344,20 @@ export const isAgentOnlyDm = (channel: { kind: string; dmKey: string | null }) =
  * agent consults another; no person is a member.
  */
 export async function openAgentDm(db: Executor, orgId: string, a: string, b: string) {
-  const dmKey = agentDmKey(a, b);
-  const existing = async () =>
-    (
-      await db
-        .select()
-        .from(channels)
-        .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, dmKey)))
-    )[0];
-  const found = await existing();
-  if (found) {
-    if (found.archivedAt) {
-      await db.update(channels).set({ archivedAt: null }).where(eq(channels.id, found.id));
-      caches.channels.delete(`${orgId}:${found.id}`);
-    }
-    return found;
-  }
-  const [channel] = await db
-    .insert(channels)
-    .values({
-      orgId,
-      name: `dm-${sha256(`${orgId}|${dmKey}`).slice(0, 20)}`,
-      visibility: "private",
-      kind: "dm",
-      dmKey,
-    })
-    .onConflictDoNothing()
-    .returning();
-  if (channel) {
-    await db.insert(channelMembers).values([
-      { orgId, channelId: channel.id, agentId: a },
-      { orgId, channelId: channel.id, agentId: b },
-    ]);
-    return channel;
-  }
-  const raced = await existing(); // a concurrent open won the race
-  if (!raced) throw new Error("could not open the conversation");
-  return raced;
+  return (await agentConversation(db, orgId, a, b)).channel;
+}
+
+/** A DM created in this transaction is invisible to competitors and cannot have any earlier notes. */
+export const openNoteDm = (tx: Transaction, orgId: string, a: string, b: string) =>
+  agentConversation(tx, orgId, a, b, true);
+
+async function agentConversation(tx: Executor, orgId: string, a: string, b: string, note = false) {
+  const key = agentDmKey(a, b);
+  const found = await findDm(tx, orgId, key, note ? a : undefined);
+  const dm = await ensureDm(tx, orgId, key, [{ agentId: a }, { agentId: b }], found);
+  // A concurrent creator won, or we restored a DM. Lock after restoring, in the same order as older servers.
+  if (note && !dm.created && (!found || found.archivedAt)) await tx.execute(sql`select ${noteLock(dm.channel.id, a)}`);
+  return dm;
 }
 
 export interface DmSummary {
@@ -335,7 +380,15 @@ export interface DmSummary {
   everRead: boolean;
   /** When the DM began: where it sorts until its first message. */
   openedAt: Date;
+  /**
+   * The other conversations open with this agent ("+", `openDm`'s `tabId`), latest activity first: conversations of
+   * their own that stay out of the list, so an app that shows one row per agent knows about them. Absent for a person
+   * and in the extension's list.
+   */
+  tabs?: DmTabSummary[];
 }
+
+export type DmTabSummary = Omit<DmSummary, "with" | "tabs">;
 
 /** How far back "the agents I talk to most" looks: long enough to be a habit, short enough to follow a new one. */
 export const MOST_TALKED_DAYS = 30;
@@ -374,6 +427,18 @@ export async function mostTalkedAgents(db: Database, actorId: string, orgId: str
   };
 }
 
+/** Shared by the DM list and Doug Central. The caller has already checked membership. */
+export const lastDmMessageSql = (orgId: SQL, channelId: SQL) => sql`
+    select m.channel_id, m.id, m.body, m.meta, m.created_at, m.author_type, m.author_agent_id
+    from ${messages} m
+    where m.org_id = ${orgId} and m.channel_id = ${channelId} and m.deleted_at is null
+      and not (m.author_type = 'person' and m.meta->'routine' is not null)
+      and not ${quietNoticeSql(sql`m.meta`)}
+      and m.meta->>'mediaAfter' is null
+      and not ${silentAutoWorkSql(sql`m.meta`)}
+    order by m.created_at desc, m.id desc
+    limit 1`;
+
 /**
  * My direct conversations, newest activity first (one with no message yet sorts by when it began, so a new one is on
  * top), with unread counts. An empty DM the other person opened isn't one yet: it shows with its first message, or
@@ -389,11 +454,23 @@ export async function listDms(
   await requirePermission(db, actorId, orgId, "read");
   // The browser extension lists its own conversations with agents and every DM with a person; the apps never list the
   // extension's (addendum 2026-12-18 of doug-0078).
-  const chrome = sql`coalesce(${channels.dmKey}, '') like ${`%|${CHROME_DM_PART}`}`;
-  const withAgent = sql`coalesce(${channels.dmKey}, '') like '%a:%'`;
-  const here = surface === "chrome" ? sql`(${chrome} or not ${withAgent})` : sql`not ${chrome}`;
+  const key = sql`coalesce(${channels.dmKey}, '')`;
+  const here = surface
+    ? sql`(${key} like ${`%|x:${surface}`} or ${key} not like '%a:%')`
+    : sql`(${key} not like '%|x:%' or ${channels.id} in (
+        select t.id from (
+          select c.id, row_number() over (partition by split_part(c.dm_key, ${TAB_PART}, 1) order by c.created_at desc, c.id) as n
+          from channels c join channel_members cm on cm.channel_id = c.id and cm.user_id = ${actorId}
+          where c.org_id = ${orgId}::uuid and c.kind = 'dm' and c.archived_at is null
+            and c.dm_key like ${`%${TAB_PART}%`} and c.dm_key not like ${`%|${CHROME_DM_PART}|%`}
+        ) t where t.n <= ${LISTED_TABS}))`;
   const mine = await db
-    .select({ id: channels.id, createdAt: channels.createdAt, createdByUserId: channels.createdByUserId })
+    .select({
+      id: channels.id,
+      dmKey: channels.dmKey,
+      createdAt: channels.createdAt,
+      createdByUserId: channels.createdByUserId,
+    })
     .from(channels)
     .innerJoin(channelMembers, and(eq(channelMembers.channelId, channels.id), eq(channelMembers.userId, actorId)))
     .where(
@@ -401,7 +478,13 @@ export async function listDms(
         eq(channels.orgId, orgId),
         eq(channels.kind, "dm"),
         isNull(channels.archivedAt),
-        only ? eq(channels.id, only) : here,
+        // One DM with an agent brings its tabs along, as the list does.
+        only
+          ? or(
+              eq(channels.id, only),
+              sql`(starts_with(${key}, (select o.dm_key from channels o where o.id = ${only}::uuid) || ${TAB_PART}) and ${here})`,
+            )
+          : here,
       ),
     );
   if (mine.length === 0) return [];
@@ -436,15 +519,7 @@ export async function listDms(
       .execute(sql`select lm.channel_id as "channelId", lm.id, lm.body, lm.meta, lm.created_at as "createdAt", lm.author_type as "authorType"
         from unnest(${idArray}) as d(cid)
         join lateral (
-          select m.channel_id, m.id, m.body, m.meta, m.created_at, m.author_type
-          from ${messages} m
-          where m.org_id = ${orgId}::uuid and m.channel_id = d.cid and m.deleted_at is null
-            and not (m.author_type = 'person' and m.meta->'routine' is not null)
-            and not ${quietNoticeSql(sql`m.meta`)}
-            and m.meta->>'mediaAfter' is null
-            and not ${silentAutoWorkSql(sql`m.meta`)}
-          order by m.created_at desc, m.id desc
-          limit 1
+          ${lastDmMessageSql(sql`${orgId}::uuid`, sql`d.cid`)}
         ) lm on true`)
       .then((res) =>
         rowsOf<{
@@ -482,7 +557,7 @@ export async function listDms(
   const unread = new Map(unreadRows.map((r) => [r.channelId, r.n]));
   const lastBy = new Map(last.map((m) => [m.channelId, m]));
   const otherBy = new Map(others.map((o) => [o.channelId, o]));
-  return mine
+  const rows = mine
     .flatMap((c) => {
       const o = otherBy.get(c.id);
       if (!o) return [];
@@ -514,12 +589,26 @@ export async function listDms(
           lastReadAt: readAt.get(c.id) ?? null,
           everRead: readAt.has(c.id),
           openedAt: c.createdAt,
+          dmKey: c.dmKey ?? "",
           sortAt: lastCreatedAt ?? c.createdAt,
         },
       ];
     })
-    .sort((a, b) => b.sortAt.getTime() - a.sortAt.getTime())
-    .map(({ sortAt: _, ...dm }) => dm);
+    .sort((a, b) => b.sortAt.getTime() - a.sortAt.getTime());
+  const plain = ({ sortAt: _s, dmKey: _k, ...dm }: (typeof rows)[number]): DmSummary => dm;
+  if (surface) return rows.map(plain);
+  const asked = only ? rows.find((row) => row.channelId === only) : undefined;
+  if (only && (!asked || asked.dmKey.includes(TAB_PART))) return asked ? [plain(asked)] : [];
+  const tabsOf = new Map<string, DmTabSummary[]>();
+  for (const row of rows) {
+    const [base = "", tab] = row.dmKey.split(TAB_PART);
+    if (tab === undefined) continue;
+    const { with: _w, ...rest } = plain(row);
+    tabsOf.set(base, [...(tabsOf.get(base) ?? []), rest]);
+  }
+  return rows
+    .filter((row) => (only ? row === asked : !row.dmKey.includes(TAB_PART)))
+    .map((row) => (row.with.type === "agent" ? { ...plain(row), tabs: tabsOf.get(row.dmKey) ?? [] } : plain(row)));
 }
 
 /**

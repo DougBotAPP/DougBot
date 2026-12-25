@@ -1,3 +1,5 @@
+import { onScreen } from "@/chat/on-screen";
+
 /**
  * The page column starts at the top on a new path. Without this the router hands the column's scroll on to the
  * next page: it carries over every scrolled element it isn't told to reset, keyed by the element's place in the DOM,
@@ -12,9 +14,9 @@ export function pageScrollReset() {
   let pathChanged = true;
   return {
     selectors: [
-      () => (pathChanged ? document.querySelector("main.shell__main") : null),
+      () => (pathChanged ? onScreen("main.shell__main") : null),
       () => (pathChanged ? document.querySelector("div.onb") : null),
-      () => (pathChanged ? document.querySelector("main.shell__main .page-split > :last-child") : null),
+      () => (pathChanged ? onScreen("main.shell__main .page-split > :last-child") : null),
     ],
     track: (e: { pathChanged: boolean }) => {
       pathChanged = e.pathChanged;

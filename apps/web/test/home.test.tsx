@@ -16,6 +16,7 @@ import {
   GENERAL_ID,
   LODI_ID,
   ORG_ID,
+  seedLegacyState,
   seedState,
   withRightHand,
 } from "./fake-api";
@@ -126,7 +127,7 @@ function backend(
 
 /** A busy workspace: things waiting on me, an agent at work with its line, one finished, a routine coming. */
 function busy() {
-  const state = seedState({
+  const state = seedLegacyState({
     agentStatuses: [
       {
         agentId: ADA_ID,
@@ -294,7 +295,7 @@ describe("Início", () => {
   });
 
   test("while Doug's first-run checklist has a row left: one line back to it, never a second list (ADR 0155 §6)", async () => {
-    const state = withRightHand(seedState({ agents: [] }), { setup: { role: null, done: [] } });
+    const state = withRightHand(seedLegacyState({ agents: [] }), { setup: { role: null, done: [] } });
     state.members = state.members.filter((m) => m.userId === "u-walter");
     state.connections = [];
     const { router } = await renderApp(`/org/${ORG_ID}/home`, { api: backend(state) });
@@ -327,7 +328,7 @@ describe("Início", () => {
   });
 
   test("no box to ask an agent; Personalizar hides a section for good, on every device", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     await renderApp(`/org/${ORG_ID}/home`, { api: backend(state) });
     await settle(4);
     expect(screen().queryByRole("region", { name: "Peça a um agente" })).toBeNull();
@@ -364,7 +365,7 @@ describe("the widgets row on Início (docs/adr/doug-0055-redesign-vidro.md, adde
 
   test("two to a page, Decisões and Alterações first, over Início's own sections", async () => {
     // A workspace with the approval portal (`portalHere`); without it Alterações isn't there (portal-soon.test.tsx).
-    await renderApp(`/org/${ORG_ID}/home`, { api: backend(seedState({ authConfig: { approvalPortal: true } })) });
+    await renderApp(`/org/${ORG_ID}/home`, { api: backend(seedLegacyState({ authConfig: { approvalPortal: true } })) });
     await settle(4);
     expect(widgets()).toEqual(["decisions", "changes", "working", "agenda"]);
     expect(pages()).toEqual([2, 2]);
@@ -377,7 +378,7 @@ describe("the widgets row on Início (docs/adr/doug-0055-redesign-vidro.md, adde
 
 describe("what opens when the app starts", () => {
   const opening = async (start: StartChoice | undefined, prepare?: (state: FakeState) => void) => {
-    const state = seedState();
+    const state = seedLegacyState();
     if (state.me?.organizations[0] && start) state.me.organizations[0].start = start;
     prepare?.(state);
     return renderApp("/", { api: backend(state) });
@@ -461,7 +462,7 @@ describe("what opens when the app starts", () => {
   });
 
   test("chosen on Início's header, kept on the server for every device", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     await renderApp(`/org/${ORG_ID}/home`, { api: backend(state) });
     await settle(4);
     const choice = screen().getByRole("combobox", { name: "Ao abrir o app" });

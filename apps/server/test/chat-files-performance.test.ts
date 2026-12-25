@@ -153,8 +153,10 @@ describe("chat files performance & correctness", () => {
       };
     });
 
-    // All 4 files stored in 1 CTE + 1 multi-row audit insert (<= 5 queries including cold channel/storageConfig/orgLimits lookups).
-    expect(uploaded.queries).toBeLessThanOrEqual(5);
+    // All 4 files are stored in 1 CTE and 1 multi-row audit insert, beside the cold channel, storage and limit reads. The
+    // audit chain's lock and its head are two reads on purpose: in one statement the head comes from a snapshot older
+    // than the lock, and two uploads at once would chain to the same row (docs/adr/doug-0152-auditable-ai-governance.md).
+    expect(uploaded.queries).toBeLessThanOrEqual(7);
     expect(uploaded.result.artifacts).toHaveLength(4);
     expect(uploaded.result.artifacts.map((a) => a.title)).toEqual(["spec.pdf", "notes.txt", "shot.jpg", "data.json"]);
     expect(uploaded.result.artifacts.every((a) => a.canDelete)).toBe(true);
@@ -162,7 +164,7 @@ describe("chat files performance & correctness", () => {
     expect(uploaded.result.artifacts[2]?.content.width).toBe(1600);
     expect(uploaded.result.artifacts[2]?.content.height).toBe(1200);
 
-    // Repeat batch upload with warm storageConfig & orgLimits caches: strictly 2 SQL queries (1 CTE + 1 audit batch).
+    // Repeat batch upload with warm storageConfig & orgLimits caches: 4 SQL queries (1 CTE, then the audit chain's lock, its head and 1 audit batch).
     const form2 = new FormData();
     for (let i = 0; i < 4; i++) form2.append("file", new File([`file-${i}`], `f-${i}.txt`, { type: "text/plain" }));
     form2.set("channelId", channelId);
@@ -175,7 +177,7 @@ describe("chat files performance & correctness", () => {
       expect(res.status).toBe(201);
       return (await res.json()) as { artifacts: { id: string }[] };
     });
-    expect(second.queries).toBe(2);
+    expect(second.queries).toBe(4);
 
     // Attaching all 4 freshly uploaded files to a chat message hits artifact/version caches (0 attachment SQL queries).
     const posted = await countQueries(async () => {

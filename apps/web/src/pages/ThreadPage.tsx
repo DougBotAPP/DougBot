@@ -33,6 +33,7 @@ export function ThreadPage({
   onSeeInChannel,
   asTask,
   escInside,
+  bare,
 }: {
   threadId: string;
   /** Shown as a task's conversation, in its dialog: the task's header, also for a thread it holds (ADR doug-0018). */
@@ -50,10 +51,13 @@ export function ThreadPage({
   onSeeInChannel?: (messageId: string, channelId: string) => boolean;
   /** Docked beside what it is about (a live file's conversation, ADR 0199): Esc closes it only from inside it. */
   escInside?: boolean;
+  /** The page around it already says what it is (the DEV area, doug-0217): the conversation and its composer alone,
+   * writing to this name and not to the channel. */
+  bare?: { to: string };
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  useEscClose(escInside ? undefined : (onBack ?? onClose));
+  useEscClose(escInside || bare ? undefined : (onBack ?? onClose));
   const info = useThreadInfo(org.id, threadId);
   const thread = info.data;
   // A live file's conversation (ADR 0199): named after the file's kind, with where the file was made on top.
@@ -77,7 +81,8 @@ export function ThreadPage({
     if (gone) onGone?.();
   }, [gone]);
   // Not in any list this device holds yet (a link, a notification): the thread's own skeleton, once.
-  if (info.isPending) return <ChannelSkeleton thread panel={Boolean(onClose)} />;
+  const panel = Boolean(onClose) || Boolean(bare);
+  if (info.isPending) return <ChannelSkeleton thread panel={panel} />;
   if (!thread) {
     const body = gone ? (
       <div className="page page--mid">
@@ -88,7 +93,7 @@ export function ThreadPage({
     ) : (
       <ErrorState error={info.error} onRetry={() => void info.refetch()} />
     );
-    return onClose ? <section className="thread-panel__missing">{body}</section> : <Main>{body}</Main>;
+    return panel ? <section className="thread-panel__missing">{body}</section> : <Main>{body}</Main>;
   }
   const archived = thread.state === "archived";
   // A task's conversation (ADR 0145): its own header and box; the task's screen around it is its title and state.
@@ -109,7 +114,10 @@ export function ThreadPage({
       : t("places.composer.person", { name: dm.name })
     : dm || task || isFile
       ? label
-      : undefined;
+      : // The DEV area shows a mission, not its channel: who is written to is its agent.
+        bare?.to
+        ? t("places.composer.agent", { ...agentGrammar(bare.to, shownName(bare.to)) })
+        : undefined;
   return (
     <ChannelPage
       channelId={thread.channelId}
@@ -126,7 +134,10 @@ export function ThreadPage({
       }}
       chrome={{
         // A mission's thread: its header is the mission's (no card floating over the messages).
-        header: isFile ? (
+        header: bare ? (
+          // An empty header, not none: with none the page draws the channel's own.
+          <span hidden />
+        ) : isFile ? (
           <TaskConversationHeader
             thread={thread}
             onClose={onClose}
@@ -140,7 +151,7 @@ export function ThreadPage({
         ) : (
           <ThreadHeader thread={thread} onClose={onClose} onBack={onBack} onSeeInChannel={onSeeInChannel} />
         ),
-        top: isFile ? (
+        top: bare ? undefined : isFile ? (
           file && <FileOrigin artifactId={file.artifactId} kind={file.kind} />
         ) : (
           <>
@@ -155,7 +166,7 @@ export function ThreadPage({
         composerLabel: label,
         composerPlaceholder: placeholder,
         composerReplacement: archived ? <ArchivedNote thread={thread} /> : undefined,
-        panel: Boolean(onClose),
+        panel,
         // A person's reply here makes it a "Responder" thread (its replies leave the channel's timeline),
         // except a mission's or a range's, which the channel already shows as their own card or marker.
         openThread: !task && !isFile && !thread.mission && !thread.context,

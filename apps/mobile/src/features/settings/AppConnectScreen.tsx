@@ -23,6 +23,7 @@ import { router } from "@/ui/navigation";
 import { Note, OpenPage, Waiting } from "../ai/parts";
 import { useColors } from "../shared/hooks";
 import { goBack, Loaded } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { CommandBlock, Gap, SettingsPage } from "./parts";
 
 /** How long the connect screen polls for the newly connected app, and how often. */
@@ -104,7 +105,7 @@ export function AppConnectScreen() {
       <SettingsPage title={t("apps.connect")}>
         {list.isError ? (
           <View style={styles.note}>
-            <Note icon="x">{t("common.loadFailed")}</Note>
+            <RetryLine onRetry={() => void list.refetch()} />
           </View>
         ) : (
           <ActivityIndicator color={c.muted} style={styles.loading} />

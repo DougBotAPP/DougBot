@@ -9,6 +9,8 @@ import { EmptyState, Icon, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { PressScale } from "@/ui/PressScale";
+import { usePane } from "@/ui/pane";
+import { columnsIn } from "@/ui/pane-layout";
 import { CARD_PAD, SCREEN_X } from "@/ui/rhythm";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { todayGlance } from "../calendar/agenda";
@@ -19,9 +21,13 @@ import { useOrgId } from "../shared/hooks";
 import { TabScreen } from "./TabScreen";
 import { toolLiveLine, toolTiles } from "./tools";
 
+/** Two to a row on a phone, as many as keep this width on a big screen. */
+const TILE_MIN = 190;
+const TILE_GAP = 12;
+
 /**
  * Ferramentas (rule 15): every tool that isn't one of the five places, as glass tiles two to a row: Tarefas, Rotinas,
- * Arquivos, Agenda, WhatsApp, Painéis, Mídia and Time first, then everything that used to be in Início's "Mais" and
+ * Arquivos, Agenda, WhatsApp, Mídia and Time first, then everything that used to be in Início's "Mais" and
  * the old Ajustes tab (rule 2: nothing deleted, it moves). A count where something waits. Plain views, no blur.
  */
 export function ToolsScreen() {
@@ -54,6 +60,10 @@ export function ToolsScreen() {
   const tiles = toolTiles(shown, lab)
     .map((tool) => ({ tool, line: toolLiveLine(t, tool, facts) ?? t(`mobile.vidro.toolLine.${tool.key}`) }))
     .filter(({ tool, line }) => matches(query, tool.label, line));
+  const pane = usePane();
+  const room = pane.width - 2 * SCREEN_X;
+  const columns = Math.max(2, columnsIn(room, TILE_MIN, TILE_GAP, 6));
+  const cell = Math.floor((room - TILE_GAP * (columns - 1)) / columns);
   return (
     <TabScreen title={t("mobile.vidro.place.tools")} find={{ query, onQuery: setQuery }}>
       {tiles.length === 0 && query.trim() ? (
@@ -61,7 +71,7 @@ export function ToolsScreen() {
       ) : (
         <View style={styles.grid}>
           {tiles.map(({ tool, line }) => (
-            <ToolTile key={tool.key} tool={tool} line={line} />
+            <ToolTile key={tool.key} tool={tool} line={line} width={cell} />
           ))}
         </View>
       )}
@@ -69,7 +79,7 @@ export function ToolsScreen() {
   );
 }
 
-const ToolTile = memo(function ToolTile({ tool, line }: { tool: ToolShown; line: string }) {
+const ToolTile = memo(function ToolTile({ tool, line, width }: { tool: ToolShown; line: string; width: number }) {
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const open = useCallback(() => openTool(tool), [tool]);
@@ -78,7 +88,7 @@ const ToolTile = memo(function ToolTile({ tool, line }: { tool: ToolShown; line:
       onPress={open}
       accessibilityRole="button"
       accessibilityLabel={tool.count > 0 ? `${tool.label}, ${tool.count}` : tool.label}
-      style={styles.cell}
+      style={{ width }}
     >
       <GlassCard radius={22} style={styles.tile}>
         <View style={styles.head}>
@@ -96,7 +106,7 @@ const ToolTile = memo(function ToolTile({ tool, line }: { tool: ToolShown; line:
           <RNText numberOfLines={1} style={[styles.name, { color: ink.ink }]}>
             {tool.label}
           </RNText>
-          <RNText numberOfLines={1} style={[styles.line, { color: ink.ink3 }]}>
+          <RNText numberOfLines={2} style={[styles.line, { color: ink.ink3 }]}>
             {line}
           </RNText>
         </View>
@@ -106,9 +116,7 @@ const ToolTile = memo(function ToolTile({ tool, line }: { tool: ToolShown; line:
 });
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: SCREEN_X, gap: 12 },
-  // Two to a row: half the row less the gap.
-  cell: { width: "47.5%", flexGrow: 1 },
+  grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: SCREEN_X, gap: TILE_GAP },
   tile: { minHeight: 122, padding: CARD_PAD },
   head: { flexDirection: "row", alignItems: "flex-start" },
   glyph: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },

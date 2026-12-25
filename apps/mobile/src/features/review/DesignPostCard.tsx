@@ -20,7 +20,7 @@ import { useOrgId } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
 import { DESIGN_HERO_WIDTH } from "./design-logic";
 import { ownSource, useReviewWords } from "./media";
-import { openReview } from "./ReviewsScreen";
+import { openReview } from "./open";
 
 /*
  * A design piece in a conversation as the Instagram post it becomes (the web's `DesignPost`): the client's profile, the
@@ -72,7 +72,7 @@ export function DesignPostCard({ review }: { review: VideoReviewSummary }) {
         text: w.approve,
         onPress: () =>
           decide.mutate(
-            { decision: "approve" },
+            { decision: "approve", version: review.version },
             {
               onSuccess: () => successHaptic(),
               onError: (e: unknown) => toast({ title: errorText(t, e), icon: "x" }),

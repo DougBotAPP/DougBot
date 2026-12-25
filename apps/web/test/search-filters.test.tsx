@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
 import { keys } from "@dougbot/client";
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -100,7 +100,7 @@ describe("search filters (ADR 0123)", () => {
   });
 
   test("a DM's message opens in the DM and a thread reply in its thread, each at the message", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.dms.push({ channelId: "dm-ada", with: { type: "agent", id: ADA_ID, name: "Ada", handle: "ada" } });
     state.channelMembers["dm-ada"] = [
       { type: "person", id: state.me?.user.id ?? "" },
@@ -148,6 +148,36 @@ describe("search filters (ADR 0123)", () => {
     await settle(4);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/threads/m-1`);
     expect(router.state.location.search).toEqual({ m: "m-reply" });
+  });
+
+  test("inline context can be retried without losing the filters or navigating away from the search", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const { router } = await renderApp(`/org/${ORG_ID}/search?in=${ENG_ID}`, { api });
+    await settle(6);
+    await typeIn("achei");
+    const location = router.state.location.href;
+    const click = async (name: string) => {
+      await act(async () => fireEvent.click(screen().getByRole("button", { name })));
+      await settle(4);
+    };
+    const read = spyOn(api.search, "query");
+    read.mockRejectedValueOnce(new Error("offline"));
+    await click("Ver contexto");
+    expect(text()).toContain("Não foi possível carregar o contexto.");
+    await click("Tentar de novo");
+    expect(text()).toContain("login está devolvendo 401");
+    expect(router.state.location.href).toBe(location);
+    expect(box().value).toBe("achei");
+    expect(screen().getByRole("button", { name: "Remover em: #eng" })).toBeTruthy();
+    await click("Ocultar contexto");
+    read.mockResolvedValueOnce([]);
+    await click("Ver contexto");
+    expect(text()).not.toContain("login está devolvendo 401");
+    expect(text()).toContain("O contexto desta mensagem não está disponível.");
+    await act(async () => fireEvent.click(screen().getByRole("link", { name: "Ir para" })));
+    await settle(4);
+    expect(router.state.location.search).toEqual({ m: "m-2" });
   });
 
   test("a removed scope chip stays removed when the channel list refetches", async () => {

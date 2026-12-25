@@ -56,6 +56,7 @@ import { useEmptyLook } from "../shared/FirstUse";
 import { useColors, useDirectory, useWhen } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { copyText, Tile } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { Gap, SettingsPage } from "./parts";
 
 /** The picker's key for "Qualquer agente" (no filter). */
@@ -144,7 +145,7 @@ export function AuditScreen({ agentId: first = null }: { agentId?: string | null
           {audit.isPending ? <ActivityIndicator color={c.muted} style={styles.loading} /> : null}
           {audit.isError && !audit.data ? (
             <View style={styles.note}>
-              <Note icon="x">{t("common.loadFailed")}</Note>
+              <RetryLine onRetry={() => void audit.refetch()} />
             </View>
           ) : null}
           {audit.isSuccess && rows.length === 0 ? (

@@ -103,6 +103,17 @@ describe("talking with the Doug on a number", () => {
     expect(patches[0] && "teamDoug" in patches[0]).toBe(false);
   });
 
+  test("agents starting conversations: on, and turned off in the same settings", async () => {
+    const { patches } = await go({ agentsStartChats: true });
+    const form = await settings();
+    const toggle = form.getByRole("switch", { name: "Agentes podem começar conversas" });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    await act(async () => void fireEvent.click(toggle));
+    await act(async () => void fireEvent.click(form.getByRole("button", { name: "Salvar" })));
+    await settle(8);
+    expect(patches.map((patch) => patch.agentsStartChats)).toEqual([false]);
+  });
+
   test("not offered to someone who can't change the number, nor by an older server", async () => {
     await go({ manage: false });
     // Their menu still starts a conversation, and holds no settings to open.

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -10,6 +10,7 @@ import { AppProvider } from "../src/app";
 import { siteApi } from "../src/control/devices";
 import { PERMISSION_ASK_PREF, PREPARE_PREF } from "../src/control/permissions";
 import { DesktopStore, pairedHomes } from "../src/control/store";
+import { AUTO_TRY_PREF, QUIET_SECONDS } from "../src/control/version";
 import { FAKE_SERVER } from "../src/dev/fake-runner";
 import { readPref, writePref } from "../src/hooks";
 import { createFakeHost, type FakeHost } from "../src/host/fake";
@@ -292,6 +293,45 @@ describe("the menu's banners say only what matters there", () => {
       );
     }));
 
+  test("a new version installs by itself, once, when nobody is at the computer and no agent works", () =>
+    withUpdate(async () => {
+      const installs = async (kind: "here" | "cloud", quiet: number, opens = 1) => {
+        writePref(AUTO_TRY_PREF, null);
+        let count = 0;
+        let asked = 0;
+        for (let i = 0; i < opens; i++) {
+          const host = createFakeHost("popover", kind);
+          host.quietSeconds = async () => {
+            asked++;
+            return quiet;
+          };
+          host.installUpdate = async () => {
+            count++;
+            return false;
+          };
+          await withMenu(
+            async () => {
+              await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+            },
+            host,
+            (el) => updateRow(el) && (kind === "cloud" || el.querySelector(".dk-req")),
+          );
+        }
+        return { count, asked };
+      };
+      setSystemTime(new Date(2026, 11, 23, 12, 0));
+      try {
+        // Away: installed, and an app that opens again on the old version doesn't download it over and over.
+        expect((await installs("cloud", QUIET_SECONDS, 2)).count).toBe(1);
+        const there = await installs("cloud", 5);
+        expect(there.count).toBe(0);
+        expect(there.asked).toBeGreaterThan(0);
+      } finally {
+        setSystemTime();
+        writePref(AUTO_TRY_PREF, null);
+      }
+    }));
+
   test("DougBot not starting here: its title, why and where to look, Copy details, the logs and Try again", () =>
     withMenu(
       (el) =>
@@ -303,6 +343,21 @@ describe("the menu's banners say only what matters there", () => {
       createFakeHost("popover", "here", { here: { phase: "failing" } }),
       (el) => banners(el).length > 0,
     ));
+
+  test("DougBot stopped or not starting here: one way on, in its banner, never a second Start in the header", async () => {
+    for (const [phase, way] of [
+      ["stopped", "Start it"],
+      ["failing", "Try again"],
+    ] as const)
+      await withMenu(
+        (el) => {
+          const buttons = [...el.querySelectorAll("button")].map((b) => b.textContent?.trim());
+          expect(buttons.filter((b) => b === "Start it" || b === "Try again")).toEqual([way]);
+        },
+        createFakeHost("popover", "here", { here: { phase } }),
+        (el) => banners(el).length > 0,
+      );
+  });
 
   test("no internet: what already started keeps going", async () => {
     const host = createFakeHost("popover", "here");

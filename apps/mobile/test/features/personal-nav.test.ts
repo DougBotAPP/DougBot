@@ -59,17 +59,8 @@ describe("You in a personal workspace", () => {
         .match(/"(\w+)"/g)
         ?.map((k) => k.replaceAll('"', ""));
     };
-    expect(list("PERSONAL_WORK")).toEqual([
-      "routines",
-      "drive",
-      "issues",
-      "proposals",
-      "wiki",
-      "dashboards",
-      "memory",
-      "team",
-    ]);
-    expect(list("TEAM_WORK")).toEqual(["issues", "proposals", "routines", "wiki", "drive", "dashboards", "memory"]);
+    expect(list("PERSONAL_WORK")).toEqual(["routines", "drive", "issues", "proposals", "wiki", "memory", "team"]);
+    expect(list("TEAM_WORK")).toEqual(["issues", "proposals", "routines", "wiki", "drive", "memory"]);
     expect(me).toContain('onPress={() => open("/team")}');
   });
 

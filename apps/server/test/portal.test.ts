@@ -831,14 +831,14 @@ test("a client's name and hiding are the team's: kept here, audited, out of ever
   expect(owner).toBeDefined();
 });
 
-test("the portal is one workspace's: another on the same server doesn't see it, nor its clients", async () => {
+test("a single portal (a module's) is one workspace's: another on the same server doesn't see it, nor its clients", async () => {
   const portal = createFakeApprovalPortal({ items: [item({ id: "up-1" })] });
   const { api, owner, orgId } = await start(portal);
   // A card makes its task here, which settles whose the portal is.
   expect((await api("/portal/cards", { json: { client: "acme", title: "Story" } })).status).toBe(200);
   // Another business on the same server, with its own workspace.
   const other = browser(t);
-  await signUp(other, "consig@example.com");
+  await signUp(other, "sol@example.com");
   const { orgId: otherId } = await seedOrg(other);
   expect(otherId).not.toBe(orgId);
   const res = await other(`/api/app/organizations/${otherId}/portal`);
@@ -986,7 +986,7 @@ test("what agents read of the portal's cards never holds a client's finance, nor
   const portal = createFakeApprovalPortal();
   const { api, orgId } = await start(portal);
   const other = browser(t);
-  await signUp(other, "consig@example.com");
+  await signUp(other, "sol@example.com");
   const { orgId: otherId } = await seedOrg(other);
 
   const normal = "7b0f6e0e-0000-4000-8000-000000000001";
@@ -1004,7 +1004,7 @@ test("what agents read of the portal's cards never holds a client's finance, nor
   const read = portalCardFilesOf(portal);
   if (!read) throw new Error("no reader");
   expect([...(await read(t.db, orgId))]).toEqual([normal]);
-  // The portal is one workspace's (ADR 9001 §18): the other one reads none of it.
+  // A single portal is one workspace's: the other one reads none of it.
   expect([...(await read(t.db, otherId))]).toEqual([]);
   expect(portalCardFilesOf(null)).toBeNull();
 });

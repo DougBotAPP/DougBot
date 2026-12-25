@@ -33,7 +33,7 @@ test("what ships wraps a hold from its top, its lead and its button on the first
   expect(last(shipped, ":is(.hold-banner,.ai-limit)>.outage__acts", "margin-block")).toBe(
     "calc(11px - var(--control-h-sm) / 2)",
   );
-  expect(last(phone, ":is(.hold-banner,.ai-limit)>.outage__acts", "margin-block")).toBe("0");
+  expect(last(phone, ":is(.hold-banner,.ai-limit)>.outage__acts", "margin-block")).toBe("var(--space-1) 0");
 
   // The offline computer and setup notices keep their centred one-line strip, the × at the buttons' own gap.
   expect(last(shipped, ".outage", "align-items")).toBe("center");

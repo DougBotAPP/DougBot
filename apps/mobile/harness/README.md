@@ -56,5 +56,8 @@ side-by-side photos.
 - **The frame**: 390×844 at 3×, insets of the mockups' frame (52 on top, 34 at the bottom; `?top=47` for an iPhone
   14's), `?chrome=0` without the status bar. Light or dark follows the browser's `prefers-color-scheme`
   (`shoot.mjs --theme`).
+- **Big screens** (docs/adr/doug-0237-big-screens.md): a window of 600×500 or more is an iPad (1194×834, 744×1133), the
+  same with `?device=duo` an iPhone Duo open (951×669), its insets at the sides `?left=` and `?right=`. Resizing the
+  window folds it. The system's own sheets are drawn by the stack's stand-ins, not where iOS puts them.
 - Real blur is the browser's `backdrop-filter`, where the phone uses `BlurView`; Skia draws with CanvasKit. Fonts are
   the app's own (expo-font).

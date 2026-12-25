@@ -148,7 +148,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "app",
         heading: "通过 DougBot 应用",
         blocks: [
-          "在那台电脑上安装并打开应用，登录你的工作区。它会问 **允许 <workspace> 的智能体使用这台 Mac？**（Windows 上是这台 PC，Linux 上是这台电脑）。选择谁可以使用，然后点 **允许**。就这么简单。",
+          "在那台电脑上安装并打开应用，登录你的工作区。它会问 **允许 Acme 的智能体使用这台 Mac？**（Windows 上是这台 PC，Linux 上是这台电脑）。选择谁可以使用，然后点 **允许**。就这么简单。",
           "已经登录了？打开 **偏好设置\u00a0›\u00a0通用**，在第一张卡片中这个工作区的那一行点 **允许**。没有看到？点那张卡片底部的 **添加工作区…** 并登录。",
         ],
       },
@@ -381,6 +381,38 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "在设置向导的“背景信息”步骤中，或在 Wiki 自己的导入功能中，拖入仓库文件夹或它的 .zip 文件。[[链接]]、[[note|alias]] 和 [[note#section]] 都能继续使用。标签取自 frontmatter 和正文。附件会放进 Drive，嵌入的图片和文件会变成页面上的卡片。Callout 依然是 callout。Dataview 查询会以文本形式导入：让智能体来生成表格。Canvas 和 Obsidian 的设置（.obsidian）不会导入。",
         ],
+      },
+    ],
+  },
+  conversations: {
+    title: "与智能体的会话",
+    summary: "开始新会话、回到以前的会话，以及智能体在会话之间会记住什么。",
+    sections: [
+      {
+        id: "go-back",
+        heading: "回到以前的会话",
+        blocks: [
+          "开始新会话时，历史记录不会消失。打开与该智能体的会话，再找到以前的那个：",
+          {
+            list: [
+              "**在网站和电脑应用中**：会话就是顶部智能体名称旁边的标签页。点击 **+** 后面的向下箭头，不在标签页中的会话会列在 **其他会话** 下。点击其中一个即可从上次停下的地方继续。",
+              "**在手机上**：点按会话顶部的 **···**，然后点按 **以前的会话**。",
+            ],
+          },
+          "智能体也可以把会话的链接发给你。链接会直接在你正在使用的应用中打开。",
+        ],
+      },
+      {
+        id: "new",
+        heading: "开始新会话",
+        blocks: [
+          "点击标签页旁边的 **+**，会打开与同一智能体的空白会话。以前的会话会保留，也可以继续工作。智能体开始新会话时不带另一个会话的内容，但会保留学到的东西，参见[记忆](/help/memory)。",
+        ],
+      },
+      {
+        id: "everywhere",
+        heading: "在电脑和手机上",
+        blocks: ["网站、电脑应用和手机上的会话是相同的。只有浏览器扩展与每个智能体有单独的会话。"],
       },
     ],
   },
@@ -643,10 +675,35 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
               "`cancel_task`：停止进行中的工作，和停止按钮一样。需要 **查看任务并发送给智能体** 权限。",
               "`list_files`：你能看到的云盘文件，可按关键词、文件夹或智能体筛选。",
               "`read_file`：云盘文件的文本：文档、表格、报告。",
+              "`dev_agents`：能编程的智能体、所在电脑和可用的 AI。",
+              "`dev_projects`：智能体可访问的项目：其电脑上允许的文件夹。",
+              "`dev_new`：请智能体修改 GitHub 仓库或允许文件夹中的代码，它会回复一份计划。需要 **查看任务并发送给智能体** 权限。",
+              "`dev_list`：你的代码请求。",
+              "`dev_status`：代码请求的进展：计划、改动的文件、分支和拉取请求。",
+              "`dev_diff`：代码请求改动的行。",
+              "`dev_start`：在你同意后，开始计划已就绪的代码请求。需要 **查看任务并发送给智能体** 权限。",
+              "`dev_pull_request`：在 GitHub 上打开请求的拉取请求。从不合并。需要 **查看任务并发送给智能体** 权限。",
+              "`dev_apply`：把请求的工作合入你电脑上的项目文件夹。如有冲突，文件夹保持原样。需要 **查看任务并发送给智能体** 权限。",
             ],
           },
           "智能体工作时，回复会说明它此刻在做什么：正在用的工具、已经走了几步，以及有多少审批和问题在等人处理。应用还能读取两个资源 `dougbot://agents` 和 `dougbot://channels`，并提供两个现成的请求：`ask_bot`（给智能体发送指示）和 `daily_briefing`（智能体一天的总结）。",
           "应用以你的身份行事，只能看到你能看到的内容。它永远不会审批智能体的操作：当智能体停下来请求审批时，回复中会说明并附上链接，由人在 DougBot 中做决定。它也不会更改设置、成员或权限。",
+        ],
+      },
+      {
+        id: "terminal",
+        heading: "从终端使用",
+        blocks: [
+          "`doug` 命令可以在任何项目的文件夹中向你的智能体请求代码，权限与已连接的应用相同。只需安装一次：",
+          {
+            list: [
+              "**Mac 和 Linux：** `curl -fsSL https://dougbot.app/install/doug.sh | sh`",
+              "**Windows (PowerShell)：** `irm https://dougbot.app/install/doug.ps1 | iex`",
+              "**使用 DougBot 应用：** **偏好设置\u00a0›\u00a0通用** 中的终端命令一行。",
+            ],
+          },
+          "如果是你自己的 DougBot，请把 `https://dougbot.app` 换成它的地址。",
+          '然后进入项目文件夹，运行 `doug dev "修复登录"`。`doug help` 显示其他命令，`doug skill` 会教 Claude Code 和 Codex 使用它。',
         ],
       },
       {

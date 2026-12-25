@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mobileEn } from "../../../apps/mobile/src/i18n/keys.en";
@@ -80,6 +89,7 @@ import {
   RUNNER_NAMES,
   readTailscaleLogin,
   readTailscaleStatus,
+  recoveryKeyFile,
   removeComputerCommand,
   requirementsMissingText,
   requirementsOutcome,
@@ -110,6 +120,7 @@ import {
   upstreamFolderProblem,
   versionAtLeast,
   WHATSAPP_GATEWAY_IMAGE,
+  walletRecoveryKey,
   wayIn,
   withNetworkProfile,
 } from "../src/lib";
@@ -327,6 +338,9 @@ describe("Jev's key (--typesafe-key)", () => {
       [429, undefined, "rate_limited"],
       [500, undefined, "down"],
       [529, { detail: { error_type: "overloaded_error" } }, "down"],
+      // A rate limit or an outage whose words mention credits is still a rate limit or an outage.
+      [429, { error: { message: "Rate limit exceeded. Add 10 credits to unlock more requests" } }, "rate_limited"],
+      [503, { detail: "billing service unavailable" }, "down"],
     ];
     for (const [status, body, state] of table)
       expect({ status, state: jevStateOf(status, body) }).toEqual({ status, state });
@@ -698,6 +712,18 @@ describe(".env", () => {
     expect(stopCommand(domain, "https")).toBeNull();
     expect(stopCommand(null, "tailscale")).toBeNull();
     expect(stopCommand("COMPOSE_PROFILES=backup\n", null)).toBeNull();
+  });
+
+  test("the wallet's recovery key outlives the folder: its copy in the person's home is used again", () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "dougbot-home-")));
+    try {
+      const first = walletRecoveryKey(home, null);
+      expect(first).toMatch(/^[0-9a-f]{64}$/);
+      expect(walletRecoveryKey(home, null)).toBe(first);
+      expect(statSync(recoveryKeyFile(home)).mode & 0o777).toBe(0o600);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   test("secrets are generated only when missing, never replaced", () => {

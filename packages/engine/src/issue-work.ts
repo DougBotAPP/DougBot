@@ -1,6 +1,7 @@
 import { and, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
+import { projectManagementOn } from "./project-management";
 
 const { issues, artifacts } = schema;
 
@@ -166,6 +167,9 @@ export async function issueWorkBrief(
   const criteria = issue.criteria.map((c, i) => `${i + 1}. [${c.done ? "x" : " "}] ${c.text}`).join("\n");
   const prs = issue.pullRequests.map((p) => `- #${p.number} ${p.url}`).join("\n");
   const here = options.inConversation ?? true;
+  // With Gestão off the task made from a card is a task like any other (doug-0228).
+  const onBoard =
+    (issue.source as { type?: string } | null)?.type === "portal" && (await projectManagementOn(db, orgId));
   return [
     asked ? `# Your task: issue #${issue.number}` : `# This conversation: task #${issue.number}`,
     asked
@@ -174,7 +178,7 @@ export async function issueWorkBrief(
     issue.description.trim() ? `## Description\n${issue.description.trim()}` : "",
     criteria ? `## Acceptance criteria\n${criteria}` : "",
     prs ? `## Pull requests linked\n${prs}` : "",
-    portalPost(issue.source, issue, asked),
+    onBoard ? portalPost(issue.source, issue, asked) : "",
     files.length
       ? `## Files attached to the issue\n${files.map((f) => `- ${f.title} (artifact ${f.id})`).join("\n")}\nOpen each with \`read_artifact\` before you work on it: pictures and PDFs are shown to you, documents, sheets and audio come as text.`
       : "",

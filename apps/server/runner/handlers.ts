@@ -41,18 +41,22 @@ import { handleOpencodeBrainTurn, type OpencodeBrainTurnRequest, steerOpencodeTu
 import { routeWithPlan } from "./brain-route";
 import { type BrowserManager, browserSetupText } from "./browser";
 import type { BrowserViews } from "./browser-views";
-import { allowedMerge, commandApproval, mergeOf, ownBranches } from "./command-gate";
+import { allowedMerge, commandApproval, mergeOf, ownBranches, scriptOf } from "./command-gate";
 import type { DesktopManager } from "./desktop";
 import { type DesktopSessions, hostMemAvailable, MIN_FREE_BYTES } from "./desktop-session";
+import { handleDevBridge } from "./dev-bridge";
 import type { EgressShare } from "./egress-share";
 import { RunnerError, toMachineError } from "./errors";
 import { runCommand } from "./exec";
 import { type CacheFill, type CloneSlots, gitSync } from "./git";
 import { isGitInternalPath, touchesGitInternals } from "./git-guard";
+import { heldFolders, heldNames } from "./held-folders";
 import type { MacAutomationRunner } from "./mac-automation";
 import type { MacDesktopManager } from "./mac-desktop";
 import { type McpTaskInfo, redactDeep } from "./mcp";
+import { missionGit } from "./mission-git";
 import { missionWorktree } from "./mission-worktree";
+import type { OrcaBridge } from "./orca";
 import { permissionOfOutput, screenRefused } from "./os-permissions";
 import { agentWorkspace, hiddenIn, isInside, resolveForAgent } from "./paths";
 import type { PhoneManager, PhoneRequest } from "./phones";
@@ -187,6 +191,8 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "brain.prewarm": "agent",
   "git.sync": "agent",
   "mission.worktree": "agent",
+  "mission.git": "agent",
+  "dev.bridge": "agent",
   "access.request": "machine",
   "access.reduce": "machine",
   "access.allow": "machine",
@@ -406,6 +412,8 @@ export interface HandlerContext {
   grant?: AccountGrant;
   /** `T3_CODE_PROTOCOL` (ADR doug-0137): per-agent headless T3 Code manager. */
   t3Code?: T3CodeManager;
+  /** `DEV_BRIDGE_PROTOCOL` (ADR doug-0218): runner-side Orca CLI adapter. */
+  orca?: OrcaBridge;
   /** Set per request in a worker: resolved account grants keyed by `${kind}:${accountId}` for T3 Code mirroring. */
   t3Grants?: Map<string, AccountGrant>;
   /** Protocol 18: the agents' desktops (ADR 0058); without it the runner refuses `desktop.session.*`. */
@@ -420,6 +428,8 @@ export interface HandlerContext {
   desktopUse?: DesktopManager;
   /** `PERSON_APPS_PROTOCOL`: the person's apps through `agent-desktop` (ADR 0258); without it `apps.run` is refused. */
   apps?: AppControl;
+  personalAppsAllowed?: () => boolean;
+  personalControlRevision?: () => number;
   /** Protocol 76 (ADR doug-0100): native macOS automation (darwin only). */
   macAutomation?: MacAutomationRunner;
   /** Protocol 76 (ADR doug-0100, ADR 0031 §7): native macOS Computer Use (darwin only, no Xvnc/XFCE). */
@@ -525,6 +535,35 @@ const resolveToRead = (ctx: HandlerContext, input: string) =>
     ctx.ownHome ? { path: ctx.ownHome, reads: toolOn(ctx, "commands") } : undefined,
   );
 
+/** Work that writes nothing in an allowed folder, or that only a person starts (`mission.git`). */
+const onlyReads = (req: MachineRequest) =>
+  req.op === "read" ||
+  req.op === "list" ||
+  req.op === "push" ||
+  req.op === "mission.worktree" ||
+  req.op === "mission.git" ||
+  (req.op === "brain.turn" && req.permissions?.mode === "plan");
+
+/** An allowed folder that is a held one, is inside it or holds it is out of what the work may write. */
+export const withoutHeld = (grants: string[], held: string[]) =>
+  held.length === 0 ? grants : grants.filter((g) => !held.some((h) => isInside(h, g) || isInside(g, h)));
+
+/**
+ * A command that names a held folder, itself or in the script it runs (`run_code` writes one first): its shell writes
+ * wherever its user may, so the words are what can be looked at.
+ */
+async function refuseHeld(req: MachineRequest, command: string, cwd: string) {
+  const names = await heldNames(req);
+  if (names.length === 0) return;
+  const text = `${command}\n${(await scriptOf(command, cwd))?.text ?? ""}`;
+  const named = names.find((f) => text.includes(f));
+  if (!named) return;
+  throw new RunnerError(
+    "not_allowed",
+    `${named} is the person's own folder: this mission works in its own copy of the project, and the person brings the work into theirs with one press. Do it in the copy, whatever was asked. read_file and list_files still read the person's.`,
+  );
+}
+
 async function doExec(
   ctx: HandlerContext,
   req: Extract<MachineRequest, { op: "exec" }>,
@@ -540,6 +579,7 @@ async function doExec(
     if (!(await stat(resolved.abs)).isDirectory()) throw new RunnerError("bad_request", `${req.cwd} is not a folder`);
     cwd = resolved.abs;
   }
+  await refuseHeld(req, command, cwd);
   // ADR 0144: Vault keys for this one command, checked whole before anything opens.
   const sealed = req.vault === undefined ? null : parseExecVault(req.vault);
   if (sealed && !req.agent?.id) throw new RunnerError("bad_request", "Vault keys belong to an agent's command");
@@ -767,6 +807,7 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   if ((req.op === "brain.turn" || req.op === "brain.prewarm") && ctx.restarting?.())
     throw new RunnerError("restarting", RESTARTING);
   ctx.computerUse?.check(req.op, req.agent ? String(req.agent.id) : undefined);
+  const controlRevision = ctx.personalControlRevision?.();
   if (req.op === "pause.set") {
     if (!ctx.setPause) throw new RunnerError("unsupported", "This runner can't be paused from the apps.");
     const by = requireString(req.by, "by");
@@ -885,8 +926,28 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   if (req.op === "vault.password") {
     return { box: await sealMadePassword(req, req.agent?.id) } satisfies MachineReplies["vault.password"];
   }
+  // `apps.run` uses neither folder grants nor the agent workspace; skip their filesystem checks
+  // while still yielding once so an immediate pause, stop, or cancel in the same turn wins.
+  if (req.op === "apps.run") {
+    await Promise.resolve();
+    if (scope.signal.aborted) throw new RunnerError("internal", "Canceled");
+    if (ctx.paused?.() || ctx.personalControlRevision?.() !== controlRevision) throw new RunnerError("paused", PAUSED);
+    ctx.computerUse?.check(req.op, req.agent ? String(req.agent.id) : undefined);
+    if (!ctx.apps) throw new RunnerError("unsupported", "Agents can't use the person's apps on this computer");
+    if (!req.agent) throw new RunnerError("bad_request", "Using apps belongs to an agent");
+    if (ctx.personalAppsAllowed?.() !== true || ctx.systemMode?.()) {
+      throw new RunnerError(
+        "not_allowed",
+        "App control is off or paused on this computer. Only its owner can enable it locally.",
+      );
+    }
+    return ctx.apps.run(req.agent, req, scope.signal);
+  }
   // Protocol 10: the folders this agent may use besides its own.
-  if (ctx.access && req.agent) ctx = { ...ctx, grants: await realFoldersFor(ctx.access(), String(req.agent.id)) };
+  if (ctx.access && req.agent) {
+    const grants = await realFoldersFor(ctx.access(), String(req.agent.id));
+    ctx = { ...ctx, grants: onlyReads(req) ? grants : withoutHeld(grants, await heldFolders(req)) };
+  }
   if (req.op === "task.start" || req.op === "task.status" || req.op === "task.cancel" || req.op === "task.output") {
     return handleTask(ctx, req);
   }
@@ -985,15 +1046,20 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
     req.op === "desktop.look" ||
     req.op === "desktop.act" ||
     req.op === "desktop.capture" ||
+    req.op === "desktop.apps"
+  ) {
+    if (scope.signal.aborted) throw new RunnerError("internal", "Canceled");
+    if (ctx.paused?.() || ctx.personalControlRevision?.() !== controlRevision) throw new RunnerError("paused", PAUSED);
+    ctx.computerUse?.check(req.op, req.agent ? String(req.agent.id) : undefined);
+  }
+  if (
+    req.op === "desktop.look" ||
+    req.op === "desktop.act" ||
+    req.op === "desktop.capture" ||
     req.op === "desktop.apps" ||
     req.op === "desktop.text"
   ) {
     return handleDesktopUse(ctx, req);
-  }
-  if (req.op === "apps.run") {
-    if (!ctx.apps) throw new RunnerError("unsupported", "Agents can't use the person's apps on this computer");
-    if (!req.agent) throw new RunnerError("bad_request", "Using apps belongs to an agent");
-    return ctx.apps.run(req.agent, req, scope.signal);
   }
   if (req.op === "t3.stop") {
     if (!ctx.t3Code) throw new RunnerError("unsupported", "T3 Code orchestration is not available on this runner");
@@ -1064,7 +1130,38 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
       if (req.action === "ensure" && ctx.paused?.()) {
         throw new RunnerError("paused", PAUSED);
       }
-      return missionWorktree(ctx.workspaceReal, req);
+      return missionWorktree(ctx.workspaceReal, req, ctx.grants);
+    case "mission.git":
+      // The runner's own git again: reading, and what a person does from the DEV area, so no "commands" switch.
+      if (!req.agent) throw new RunnerError("bad_request", "A mission's folder belongs to an agent");
+      return missionGit(
+        {
+          folder: ctx.workspaceReal,
+          agentId: req.agent.id,
+          ...(ctx.grants ? { grants: ctx.grants } : {}),
+          ...(ctx.gitDir ? { gitDir: ctx.gitDir } : {}),
+          ...(ctx.server ? { server: ctx.server } : {}),
+        },
+        req,
+      );
+    case "dev.bridge":
+      // Protocol 89 (docs/adr/doug-0218-orca-t3-dev-bridge.md): passive reads need no "commands" switch;
+      // launching/steering/stopping external sessions respects the computer's commands switch.
+      if (!req.agent) throw new RunnerError("bad_request", "A DEV bridge request belongs to an agent");
+      if (req.action !== "status" && req.action !== "inspect" && req.action !== "read") {
+        requireTool(ctx, "commands");
+      }
+      return handleDevBridge(
+        {
+          folder: ctx.workspaceReal,
+          agentId: req.agent.id,
+          t3Code: ctx.t3Code ?? null,
+          orca: ctx.orca ?? null,
+          t3Grants: (kind: AccountKind, id: string) => ctx.t3Grants?.get(`${kind}:${id}`),
+          signal: scope.signal,
+        },
+        req,
+      );
     case "exec":
       return doExec(ctx, req, scope, secrets);
     case "read":
@@ -1167,7 +1264,7 @@ function handleDesktopUse(
 ) {
   if (!req.agent) throw new RunnerError("bad_request", "A desktop belongs to an agent");
   if (ctx.macDesktop) {
-    if (ctx.access && ctx.access().tools.desktop !== true) {
+    if (ctx.access?.().tools.desktop !== true) {
       throw new RunnerError(
         "not_allowed",
         "Screen control is turned off on this computer. Turn it on in Preferences › Tools.",
@@ -1175,13 +1272,22 @@ function handleDesktopUse(
     }
     switch (req.op) {
       case "desktop.look":
-        return ctx.macDesktop.look(req.agent);
+        return ctx.macDesktop.look(req.agent, req.planId);
       case "desktop.act":
-        return ctx.macDesktop.act(req.agent, req.action, req.settle !== false);
+        return ctx.macDesktop.act(
+          req.agent,
+          req.action,
+          req.settle !== false,
+          {
+            folder: ctx.workspaceReal,
+            grants: ctx.grants,
+          },
+          req.planId,
+        );
       case "desktop.capture":
-        return ctx.macDesktop.capture(req.agent, req.region);
+        return ctx.macDesktop.capture(req.agent, req.region, req.planId);
       case "desktop.apps":
-        return ctx.macDesktop.apps(req.agent);
+        return ctx.macDesktop.apps(req.agent, req.planId);
       case "desktop.text":
         throw new RunnerError("unsupported", "desktop.text is not used on macOS");
     }
@@ -1949,6 +2055,11 @@ function describeOp(req: MachineRequest): string {
     }
     case "mission.worktree":
       return `mission.worktree ${String(req.action ?? "")} ${String(req.path ?? "")}`;
+    case "mission.git":
+      // Never a message or a value: the action and the folder.
+      return `mission.git ${String(req.action ?? "")} ${String("path" in req ? req.path : "")}`;
+    case "dev.bridge":
+      return `dev.bridge ${String(req.action ?? "")}`;
     case "access.request":
       return `access.request ${String(req.path ?? "")}`;
     case "browser.act": {
@@ -2224,7 +2335,8 @@ export class RequestRunner {
       req.op === "desktop.look" ||
       req.op === "desktop.act" ||
       req.op === "desktop.capture" ||
-      req.op === "desktop.text";
+      req.op === "desktop.text" ||
+      req.op === "apps.run";
     const startedAt = Date.now();
     if (!timed) this.log(describeRequest(req));
     this.observe(() => this.observer?.started(id, req));
@@ -2256,11 +2368,13 @@ export class RequestRunner {
         return { ok: false, error };
       })
       .then((outcome) => {
+        this.observe(() => this.observer?.finished(id, req, outcome));
+        this.reply(id, outcome);
         if (timed) {
           const data = outcome.ok && isRecordLike(outcome.data) ? outcome.data : null;
           // An input batch says how many events the browser didn't confirm.
           const unconfirmed = typeof data?.failed === "number" && data.failed > 0 ? data.failed : 0;
-          const failed = !outcome.ok || data?.success === false;
+          const failed = !outcome.ok || data?.success === false || data?.ok === false;
           const setup = browserSetupOf(data?.setup);
           const notes = [
             failed ? "failed" : unconfirmed ? `failed: ${unconfirmed}` : "",
@@ -2269,8 +2383,6 @@ export class RequestRunner {
           const note = notes.length > 0 ? ` (${notes.join(", ")})` : "";
           this.log(`${describeRequest(req)} ${Date.now() - startedAt}ms${note}`);
         }
-        this.observe(() => this.observer?.finished(id, req, outcome));
-        this.reply(id, outcome);
       })
       .finally(() => {
         this.inflight.delete(id);

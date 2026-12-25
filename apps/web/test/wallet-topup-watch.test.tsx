@@ -65,7 +65,8 @@ describe("a recarga aberta nesta janela", () => {
       await act(async () => {
         await r.services.queryClient.refetchQueries({ type: "active" });
       });
-      await waitFor(() => expect(screen().queryByRole("status")).toBeNull());
+      // The success toast is a status too, so what must go is the waiting one.
+      await waitFor(() => expect(screen().queryByText("esperando")).toBeNull());
       expect(r.services.toasts.get().map((t) => t.text)).toContain("Pagamento aprovado: +3.000 créditos.");
     } finally {
       window.open = open;

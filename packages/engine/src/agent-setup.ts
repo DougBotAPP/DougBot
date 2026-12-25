@@ -2,6 +2,7 @@ import { type BrainSpeed, isBrainSpeed } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { type ContextLimit, isAutoModel, isContextLimit } from "@dougbot/providers";
 import { type CodingPlan, planOf } from "@dougbot/providers/plans";
+import type * as AppApi from "@dougbot/ui/app-api";
 import {
   type Agent,
   type AgentInput,
@@ -17,14 +18,14 @@ import {
   brainModelLabel,
   brainOf,
   brainOptions,
-  CLAUDE_CODE_MODELS,
+  claudeCodeModels,
   defaultBrainModel,
   isBrainEffortSetting,
   isBrainKind,
   normalizeBrainModel,
   setAgentBrain,
 } from "./brain-settings";
-import { planIsOwners } from "./brains/select";
+import { planThinksFor } from "./brains/select";
 import type { BrainKind } from "./brains/types";
 import { caches } from "./cache";
 import { ValidationError } from "./errors";
@@ -38,6 +39,7 @@ import {
   isCommandApproval,
 } from "./missions";
 import { requirePermission } from "./organizations";
+import { accountServes, ownSignInServes } from "./plan-access";
 
 /*
  * One agent's "Quem pensa" and its Autonomia on others (ADR 0094): "Usar em outros agentes" applies them to each agent
@@ -69,20 +71,7 @@ export interface AgentSetupInput {
 type Setup = schema.AgentSetup & { onlyOwner?: boolean; autonomy?: CommandApproval; speed?: BrainSpeed };
 
 /** Why an agent can't take the setup. */
-export type SetupReason =
-  /** Neither an admin nor its owner. */
-  | "not_allowed"
-  /** Its API model or key: only admins change them. */
-  | "admins_only"
-  /** The plan thinks only for its owner's agents, chosen by that owner (`params.owner`: whose, when not the caller's). */
-  | "account_owner"
-  /** That account's sign-in thinks for one agent, another one (`params.agent`). */
-  | "account_single"
-  /** It works on another computer (`params.computer`), or on none. */
-  | "other_computer"
-  /** It keeps its own plan, which lacks the model (`params.plan`, `params.model`). */
-  | "model_missing"
-  | "failed";
+export type SetupReason = AppApi.AgentSetupReason;
 
 export interface SetupResult {
   agentId: string;
@@ -158,7 +147,7 @@ function readSetup(input: AgentSetupInput): Setup {
 function modelFits(kind: BrainKind, model: string | null, plan: CodingPlan | undefined) {
   if (kind !== "claude_code" || model === null || isAutoModel(model)) return true;
   if (plan) return plan.claudeCode.models.some((m) => m.id === model || m.alias === model);
-  return CLAUDE_CODE_MODELS.some((o) => o.value === model) || model.startsWith("claude-");
+  return claudeCodeModels().some((o) => o.value === model) || model.startsWith("claude-");
 }
 
 const sameModel = (kind: BrainKind, a: string | null, b: string | null) =>
@@ -314,7 +303,7 @@ export async function applyAgentSetup(
                   .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, t.id)));
                 opensPlan =
                   !!after?.machineId &&
-                  (await planIsOwners(sp, t, after.machineId, after.account ? { id: after.account } : undefined));
+                  (await planThinksFor(sp, t, after.machineId, after.account ? { id: after.account } : undefined));
               }
             }
             if (autonomy) {
@@ -448,8 +437,7 @@ function takesAccount(
     if (!a || a.kind !== setup.brain) return skip("failed");
     // A plan thinks for its owner's agents, and for anyone's while it serves the whole workspace (ADR 0059 §3, amended
     // 2026-11-12), as `setAgentBrain` decides: "Só eu" keeps it to its owner's.
-    const serves = a.ownerId === t.ownerUserId || a.serves === "everyone";
-    if (!a.ownerId || !t.ownerUserId || !serves)
+    if (!accountServes({ createdBy: a.ownerId, serves: a.serves }, t.ownerUserId))
       return skip("account_owner", a.ownerName ? { owner: a.ownerName } : undefined);
     const other = a.shared ? -1 : a.usedByIds.findIndex((id) => id !== t.id);
     if (other >= 0) return skip("account_single", { agent: a.usedBy[other] ?? "" });
@@ -457,7 +445,7 @@ function takesAccount(
   }
   // The computer's own sign-in thinks only for the agents of whoever connected it; on one nobody did, for none.
   if (!machine.pairedByUserId) return skip("failed");
-  if (machine.pairedByUserId !== t.ownerUserId)
+  if (!ownSignInServes(machine, t.ownerUserId))
     return skip("account_owner", c.pairerName ? { owner: c.pairerName } : undefined);
   return true;
 }

@@ -3,6 +3,7 @@ import {
   bareJid,
   createFfmpegWhatsAppMedia,
   createMetaCloudGateway,
+  isGroupJid,
   isVoiceOutId,
   type KeyWrapper,
   type PubSub,
@@ -10,6 +11,8 @@ import {
   type VoiceOut,
   type WhatsAppGateway,
   type WhatsAppMediaTools,
+  type WhatsAppQuote,
+  whatsappQuotedFile,
 } from "@dougbot/adapters";
 import { and, asc, type Database, eq, inArray, schema, sql } from "@dougbot/db";
 import { openSecret, sealSecret } from "../crypto";
@@ -132,6 +135,8 @@ export interface WhatsAppAccountView {
   ownAi: boolean;
   /** The team talks with the Doug on this number (`teamDougHere`, docs/adr/doug-0043-doug-on-whatsapp.md). */
   teamDoug: boolean;
+  /** An agent may write first from this number when a person asks (docs/adr/doug-0004, addendum 2026-12-20). */
+  agentsStartChats: boolean;
   /** What carries the number: the gateway, or Meta's own Cloud API. */
   provider: WhatsAppAccountRow["provider"];
   /** What the number answers by rule; null: nothing. */
@@ -142,6 +147,8 @@ export interface WhatsAppAccountView {
   kanbanBoardId: string | null;
   /** Messages nobody opened, conversations waiting for a person, and chats with a pending suggestion; 0 for someone not on its list. */
   unreadCount: number;
+  /** The conversations those unread messages are in. */
+  unreadChats: number;
   needsPersonCount: number;
   suggestionsCount: number;
   ignoredCount: number;
@@ -222,6 +229,41 @@ export function gatewayForAccount(deps: GatewayDeps, account: Pick<WhatsAppAccou
 }
 
 /**
+ * What a reply carries of the message it answers (`waId`), for whoever reads it on WhatsApp: who wrote it, its words
+ * and its file. Null when it isn't among the number's messages or nobody knows who wrote it: it then goes as an
+ * ordinary message, since a quote with no author shows on every phone as that person's own ("You").
+ */
+export async function whatsappQuoteOf(
+  db: Database,
+  account: Pick<WhatsAppAccountRow, "id" | "jid" | "lid">,
+  chatJid: string,
+  waId: string | null | undefined,
+): Promise<WhatsAppQuote | null> {
+  if (!waId) return null;
+  const messages = schema.whatsappMessages;
+  const [row] = await db
+    .select({
+      fromMe: messages.fromMe,
+      senderJid: messages.senderJid,
+      body: messages.body,
+      raw: messages.raw,
+      mentions: messages.mentions,
+    })
+    .from(messages)
+    .where(and(eq(messages.accountId, account.id), eq(messages.waId, waId)));
+  if (!row) return null;
+  const sender = row.fromMe
+    ? account.jid || account.lid || row.senderJid
+    : row.senderJid || (isGroupJid(chatJid) ? "" : chatJid);
+  if (!sender) return null;
+  // An @ in the quoted words shows as a name only with the addresses beside it, as in the message itself.
+  const words = row.mentions?.length
+    ? { extendedTextMessage: { text: row.body, contextInfo: { mentionedJID: row.mentions } } }
+    : null;
+  return { id: waId, sender: bareJid(sender), text: row.body, message: whatsappQuotedFile(row.raw) ?? words };
+}
+
+/**
  * One send in its conversation's turn (`send-queue.ts`), whoever sends: a person, a rule or the agent.
  * Automated sends omit `gapMs` and keep the 1.0–1.8 s anti-ban pause; human-initiated sends pass `humanSendGap` (0 ms)
  * while still serializing strictly in FIFO order on the same per-chat lane.
@@ -280,7 +322,7 @@ export function accountToken(deps: Pick<WhatsAppDeps, "keyWrappers">, row: Whats
   );
 }
 
-type Waiting = { unread: number; needsPerson: number; suggestions: number; ignored: number };
+type Waiting = { unread: number; unreadChats: number; needsPerson: number; suggestions: number; ignored: number };
 
 /** What waits in each number's conversations. */
 async function waitingOf(db: Database, accountIds: string[]) {
@@ -290,6 +332,7 @@ async function waitingOf(db: Database, accountIds: string[]) {
         .select({
           accountId: chats.accountId,
           unread: sql<number>`coalesce(sum(${chats.unread}) filter (where not ${chats.ignored}), 0)::int`,
+          unreadChats: sql<number>`(count(*) filter (where not ${chats.ignored} and ${chats.unread} > 0))::int`,
           needsPerson: sql<number>`(count(*) filter (where not ${chats.ignored} and ${chats.needsPerson}))::int`,
           suggestions: sql<number>`(count(*) filter (where not ${chats.ignored} and ${chats.suggestion} is not null))::int`,
           ignored: sql<number>`(count(*) filter (where ${chats.ignored}))::int`,
@@ -335,11 +378,13 @@ function view(
     },
     ownAi: !isShared && row.agentId !== null && row.brain !== null,
     teamDoug: isShared ? true : row.teamDoug,
+    agentsStartChats: row.agentsStartChats,
     provider: row.provider,
     autoReply: isShared ? null : (row.autoReply ?? null),
     pixConfig: isShared ? null : (row.pixConfig ?? null),
     kanbanBoardId: isShared ? null : (row.kanbanBoardId ?? null),
     unreadCount: !isShared && mine ? (waiting?.unread ?? 0) : 0,
+    unreadChats: !isShared && mine ? (waiting?.unreadChats ?? 0) : 0,
     needsPersonCount: !isShared && mine ? (waiting?.needsPerson ?? 0) : 0,
     ignoredCount: !isShared && mine ? (waiting?.ignored ?? 0) : 0,
     suggestionsCount: !isShared && mine ? (waiting?.suggestions ?? 0) : 0,
@@ -654,6 +699,7 @@ export async function updateWhatsAppAccount(
     agentMode?: WhatsAppAgentMode;
     agentStyle?: Partial<WhatsAppAgentStyle>;
     teamDoug?: boolean;
+    agentsStartChats?: boolean;
     autoReply?: Partial<schema.WhatsAppAutoReplyConfig> | null;
     pixConfig?: schema.WhatsAppPixConfig | null;
     kanbanBoardId?: string | null;
@@ -705,6 +751,7 @@ export async function updateWhatsAppAccount(
     }
     set.teamDoug = input.teamDoug;
   }
+  if (input.agentsStartChats !== undefined) set.agentsStartChats = input.agentsStartChats;
   if (input.autoReply !== undefined) {
     set.autoReply = input.autoReply === null ? null : normalizeAutoReplyConfig(input.autoReply);
   }

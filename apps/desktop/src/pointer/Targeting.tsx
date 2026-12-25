@@ -1,5 +1,6 @@
 import { Icon, Kbd } from "@dougbot/ui";
 import { type MouseEvent, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
 import type { PointerAgent, ScreenHitRect, ScreenHitTarget } from "../host/types";
 import { AgentFace, BrandFace } from "../ui/bits";
@@ -56,7 +57,6 @@ export function sameHit(previous: ScreenHitTarget | null, next: ScreenHitTarget 
 }
 
 export function Targeting({
-  pt,
   agent,
   name,
   pins,
@@ -68,7 +68,6 @@ export function Targeting({
   onCycle,
   onUndo,
 }: {
-  pt: boolean;
   agent?: PointerAgent;
   name: string;
   pins: Pin[];
@@ -80,6 +79,7 @@ export function Targeting({
   onCycle: (step: number) => void;
   onUndo: () => void;
 }) {
+  const { t } = useTranslation();
   const host = useHost();
   const head = useRef<HTMLDivElement>(null);
   const hint = useRef<HTMLDivElement>(null);
@@ -212,7 +212,7 @@ export function Targeting({
     start.current = null;
     setDrag(null);
     const selected = rect
-      ? { app: hit?.app || (pt ? "Tela" : "Screen"), rect, label: pt ? "Área selecionada" : "Selected area" }
+      ? { app: hit?.app || t("desktop.pointer.screen"), rect, label: t("desktop.pointer.area") }
       : hit;
     if (!selected) {
       pending.current = { point, more: event.shiftKey };
@@ -227,7 +227,7 @@ export function Targeting({
     <div
       className="pt-targeting"
       role="application"
-      aria-label={pt ? "Apontar na tela" : "Point at screen"}
+      aria-label={t("desktop.pointer.point")}
       onMouseMove={moving}
       onMouseDown={(event) => {
         if (event.button !== 0 || pending.current) return;
@@ -269,26 +269,26 @@ export function Targeting({
             </strong>
             <span>
               <Kbd>Enter</Kbd>
-              {pt ? "Perguntar" : "Ask"}
+              {t("desktop.pointer.ask")}
             </span>
             <span>
               <Kbd>⌫</Kbd>
-              {pt ? "Desfazer" : "Undo"}
+              {t("desktop.pointer.undo")}
             </span>
           </>
         ) : (
           <>
             <strong>
               <Icon name="pointer" size={16} />
-              {pt ? "Clique ou arraste" : "Click or drag"}
+              {t("desktop.pointer.clickOrDrag")}
             </strong>
             <span>
               <Kbd>Shift</Kbd>
-              {pt ? "Adicionar" : "Add"}
+              {t("desktop.pointer.add")}
             </span>
             <span>
               <Kbd>Tab</Kbd>
-              {pt ? "Agente" : "Agent"}
+              {t("desktop.pointer.agent")}
             </span>
           </>
         )}

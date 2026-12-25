@@ -1,6 +1,6 @@
 import type { SidebarItem } from "@dougbot/client";
 import { useAuthConfig, usePortalOverview } from "@dougbot/client";
-import { portalHere } from "@dougbot/client/lib/sidebar-items";
+import { portalHere, projectManagementOff } from "@dougbot/client/lib/sidebar-items";
 import type { IconName } from "@dougbot/ui";
 import { useOrgIfAny } from "./org-context";
 
@@ -19,15 +19,17 @@ export const SIDEBAR_TOOLS = {
   routines: { to: "/org/$orgId/routines", icon: "routines" },
   calendar: { to: "/org/$orgId/calendar", icon: "calendar" },
   team: { to: "/org/$orgId/team", icon: "agent" },
-  dashboards: { to: "/org/$orgId/dashboards", icon: "chart" },
   taskManager: { to: "/org/$orgId/task-manager", icon: "stageProgress" },
 } as const satisfies Record<SidebarItem, { to: string; icon: IconName }>;
 
 /** The two tools that share a row in the list: what waits on me, and the portal where clients approve (ADR 9001). */
 export const TOOL_PAIR: readonly SidebarItem[] = ["waiting", "portal"];
 
-/** Whether the server's approval portal is this workspace's (ADR 9001 §18): Portal is a tool only there. */
+/** Whether the workspace has a portal, as every one does on a server that has it (`portalHere`). */
 export const usePortalOn = () => portalHere(useOrgIfAny()?.org, useAuthConfig().data?.approvalPortal);
+
+/** Whether this workspace turned Gestão de projetos off: its place leaves the menus (`projectManagementOff`). */
+export const useProjectManagementOff = () => projectManagementOff(useOrgIfAny()?.org);
 
 /**
  * A team with no client of the portal (its groups are #general and its HQs: a new workspace) shows its Time before its

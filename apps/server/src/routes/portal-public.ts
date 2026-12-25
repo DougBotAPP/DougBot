@@ -20,7 +20,10 @@ import {
   NotFoundError,
   PORTAL_CONTACT_NAME_MAX,
   portalClientOfToken,
+  portalEmbeddedOf,
   portalLogoKeyOf,
+  portalOf,
+  projectManagementOn,
   removeClientMark,
   STANDING_COLUMNS,
   sendClientMarks,
@@ -106,7 +109,7 @@ const Decision = z
  * client's link and the page loads no session.
  */
 export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
-  // A server given a bridge keeps that portal's page: this one is this server's own only.
+  // A workspace on a bridge keeps that portal's page: this one is of the portals kept in this server.
   if (!deps.adapters.approvalPortalEmbedded || !deps.adapters.approvalPortal) return;
   const { db, adapters, config } = deps;
   const blobs = { db, blobs: adapters.platformBlobs };
@@ -163,12 +166,20 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
    * from it. Read from `organizations` on every answer, not from a cache: a suspension that just happened closes it at
    * once.
    */
-  const closed = async (orgId: string) => {
+  const closed = async (c: Context, orgId: string): Promise<Response | null> => {
+    // Its Gestão is off (docs/adr/doug-0228-project-management-switch.md): the page says it isn't available now, without
+    // saying why, and nothing the client sends is taken. The link stays good for when it is on again.
+    if (!(await projectManagementOn(db, orgId))) {
+      c.header("cache-control", "no-store");
+      return apiError(c, 404, "portal.paused", "This page isn't available right now");
+    }
+    // A workspace whose portal is a bridge's has its clients' page there.
+    if (!(await portalEmbeddedOf(db, adapters.approvalPortal, orgId, true))) return notFound();
     const [org] = await db
       .select(STANDING_COLUMNS)
       .from(schema.organizations)
       .where(eq(schema.organizations.id, orgId));
-    return Boolean(workRefusal(org ?? undefined));
+    return workRefusal(org ?? undefined) ? notFound() : null;
   };
 
   // The page's data, and everything the page needs to draw itself. Opening it marks what waits as seen.
@@ -177,7 +188,8 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     if (await limited(c, PORTAL_PAGE_PER_IP, "page")) return apiError(c, 429, "rate_limited", "Slow down");
     const client = await portalClientOfToken(db, c.req.param("token"), config.DOUGBOT_SECRET);
     if (!client) return notFound();
-    if (await closed(client.orgId)) return notFound();
+    const shut = await closed(c, client.orgId);
+    if (shut) return shut;
     // Whoever uses the page over the network is offered the server's source (docs/adr/doug-0125-source-offer.md).
     const page = { ...(await clientPageData(db, client)), source: deps.sourceDownload ?? null };
     return c.json(page, 200, { "cache-control": "no-store", "x-robots-tag": "noindex" });
@@ -190,7 +202,8 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     if (await limited(c, PORTAL_DECISION_PER_IP, "decide")) return apiError(c, 429, "rate_limited", "Slow down");
     const client = await portalClientOfToken(db, c.req.param("token"), config.DOUGBOT_SECRET);
     if (!client) return notFound();
-    if (await closed(client.orgId)) return notFound();
+    const shut = await closed(c, client.orgId);
+    if (shut) return shut;
     const body = await decisionBody(c);
     if ("tooLarge" in body) return apiError(c, 413, "too_large", "The decision is too large");
     let input: unknown = null;
@@ -206,17 +219,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     // A post takes a decision once: `clientDecision` turns a row still waiting on the client, and refuses a second.
     const result = await clientDecision({ db, wake: () => deps.wakeWorkers?.() }, client, parsed.data);
     // Sync the linked workspace task status immediately (in_review on approval, in_progress on adjustment).
-    if (adapters.approvalPortal) {
-      await syncPortalTaskForItem(
-        { db, pubsub: adapters.pubsub, log: deps.log },
-        adapters.approvalPortal,
-        client.orgId,
-        {
-          client: client.client,
-          itemId: parsed.data.postId,
-        },
-      );
-    }
+    await syncPortalTask(client, parsed.data.postId);
     return c.json(result, 200, { "cache-control": "no-store" });
   });
 
@@ -229,7 +232,8 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     if (await limited(c, PORTAL_FILE_PER_IP, "file")) return apiError(c, 429, "rate_limited", "Slow down");
     const client = await portalClientOfToken(db, c.req.param("token"), config.DOUGBOT_SECRET);
     if (!client) return notFound();
-    if (await closed(client.orgId)) return notFound();
+    const shut = await closed(c, client.orgId);
+    if (shut) return shut;
     // The `Range` is worked out from the file's own size, and the store then reads only the part a player asks for
     // (`clientPortalFileRange`): a jump into an hour-long video never pulls the whole of it into memory.
     const read = await clientPortalFileRange(blobs, client, c.req.param("fileId"), c.req.header("range"));
@@ -272,8 +276,9 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     if (!TOKEN.safeParse(c.req.param("token")).success) return { refused: notFound() };
     if (await limited(c, rule, key)) return { refused: apiError(c, 429, "rate_limited", "Slow down") };
     const client = await portalClientOfToken(db, c.req.param("token") ?? "", config.DOUGBOT_SECRET);
-    if (!client || (await closed(client.orgId))) return { refused: notFound() };
-    return { client };
+    if (!client) return { refused: notFound() };
+    const refused = await closed(c, client.orgId);
+    return refused ? { refused } : { client };
   };
   const done = (c: Context, body: unknown = { ok: true }) => c.json(body, 200, { "cache-control": "no-store" });
   /** An engine refusal in the page's words: its code and status. */
@@ -330,6 +335,20 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     }
     return out;
   };
+  /** The voice note of a point or of a general request, as the page records it. */
+  const voiceOf = async (form: Record<string, unknown>) => {
+    const voice = form.voice instanceof File ? form.voice : null;
+    if (!voice) return null;
+    if (voice.size > CLIENT_VOICE_BYTES) {
+      throw new ValidationError("The recording is too long", "portal.voice_too_long");
+    }
+    return {
+      bytes: new Uint8Array(await voice.arrayBuffer()),
+      contentType: voice.type,
+      seconds: numberOf(form.seconds) ?? 0,
+      wave: typeof form.wave === "string" ? form.wave.split(",").map(Number).slice(0, 64) : [],
+    };
+  };
   const linksOf = (value: unknown) => {
     if (typeof value !== "string" || !value.trim()) return [];
     try {
@@ -361,10 +380,6 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     const form = await formOf(c);
     if (!form) return apiError(c, 413, "too_large", "Too large");
     try {
-      const voice = form.voice instanceof File ? form.voice : null;
-      if (voice && voice.size > CLIENT_VOICE_BYTES) {
-        throw new ValidationError("The recording is too long", "portal.voice_too_long");
-      }
       const mark = await addClientMark(markDeps(), got.client, c.req.param("postId"), {
         version: versionOf(form.version),
         page: numberOf(form.page),
@@ -372,14 +387,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
         y: numberOf(form.y),
         atSeconds: numberOf(form.atSeconds),
         text: typeof form.text === "string" ? form.text : "",
-        voice: voice
-          ? {
-              bytes: new Uint8Array(await voice.arrayBuffer()),
-              contentType: voice.type,
-              seconds: numberOf(form.seconds) ?? 0,
-              wave: typeof form.wave === "string" ? form.wave.split(",").map(Number).slice(0, 64) : [],
-            }
-          : null,
+        voice: await voiceOf(form),
         files: await filesOf(form.files),
         links: linksOf(form.links),
         by: byOf(form.by),
@@ -417,7 +425,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     }
   });
 
-  // A general request, with no point marked: words, prints and links, sent at once.
+  // A general request, with no point marked: words, a voice note, prints and links, sent at once.
   app.post("/p/api/:token/posts/:postId/request", async (c) => {
     const got = await clientOf(c, PORTAL_DECISION_PER_IP, "request");
     if (got.refused) return got.refused;
@@ -431,6 +439,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
       const sent = await clientGeneralRequest(markDeps(), got.client, c.req.param("postId"), {
         version: versionOf(form.version),
         text: typeof form.text === "string" ? form.text : "",
+        voice: await voiceOf(form),
         files,
         links: linksOf(form.links),
         by: byOf(form.by),
@@ -515,8 +524,9 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
 
   /** The post's task follows the client's answer at once (in_progress on a change, in_review on approval). */
   const syncPortalTask = async (client: { orgId: string; client: string }, postId: string) => {
-    if (!adapters.approvalPortal) return;
-    await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, adapters.approvalPortal, client.orgId, {
+    const portal = await portalOf(db, adapters.approvalPortal, client.orgId);
+    if (!portal) return;
+    await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, client.orgId, {
       client: client.client,
       itemId: postId,
     }).catch(() => undefined);
@@ -528,7 +538,8 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     if (await limited(c, PORTAL_FILE_PER_IP, "logo")) return apiError(c, 429, "rate_limited", "Slow down");
     const client = await portalClientOfToken(db, c.req.param("token"), config.DOUGBOT_SECRET);
     if (!client?.logo) return notFound();
-    if (await closed(client.orgId)) return notFound();
+    const shut = await closed(c, client.orgId);
+    if (shut) return shut;
     // The logo is kept in the workspace's own bucket, under the same key the members' route reads (`portalLogoPath`).
     const object = await adapters.platformBlobs.get(portalLogoKeyOf(client.orgId, client.client, client.logo));
     if (!object) return notFound();

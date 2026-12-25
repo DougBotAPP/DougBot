@@ -21,6 +21,7 @@ import {
   returnPlace,
   shownCauses,
   taskPlace,
+  tasksByConversation,
   taskTime,
   taskTitle,
   type WaitCause,
@@ -43,6 +44,7 @@ import {
   ProviderLogo,
   SCREEN_X,
   SectionHeader,
+  Segmented,
   SkeletonList,
   Text,
   type TextVariant,
@@ -110,12 +112,21 @@ function TaskManager() {
   // Tasks being stopped from their screens read "Parando…" here too.
   const { stopping } = useStopper();
   const { fade, layout } = useRowMotion();
+  const [byConversation, setByConversation] = useState(false);
+  const dir = useDirectory();
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const [endedOpen, setEndedOpen] = useState(false);
   const view = tasks.data;
   const all = view?.tasks ?? [];
   const ended = useMemo(() => endedLatestFirst(view?.ended ?? []), [view?.ended]);
   const { needsYou, byAgent, paused } = useMemo(() => splitTasks(all, stopping), [all, stopping]);
+  const conversations = byConversation
+    ? tasksByConversation(
+        t,
+        byAgent.flatMap((g) => g.tasks),
+        (id) => dir.nameOf({ type: "agent", id }) || t("channel.unknownAgent"),
+      )
+    : null;
   // The returns agents set ("Retornos", ADR 0037), the soonest first, and those canceled today among what ended.
   const followUps = useMemo(
     () => [...(view?.followUps ?? [])].sort((a, b) => a.at.localeCompare(b.at)),
@@ -202,20 +213,50 @@ function TaskManager() {
                   count={byAgent.reduce((n, g) => n + g.tasks.length, 0)}
                 />
                 <View style={styles.cards}>
-                  {byAgent.map((g, i) => (
-                    <Animated.View key={g.agentId} {...fade} layout={layout}>
-                      <AgentCard
-                        agentId={g.agentId}
-                        tasks={g.tasks}
-                        open={opened.has(g.agentId)}
-                        onToggle={() => toggle(g.agentId)}
-                        live={i < LIVE_ROWS}
-                        stopping={stopping}
-                        now={now}
-                        meId={meId}
-                      />
-                    </Animated.View>
-                  ))}
+                  <Segmented
+                    wide
+                    value={byConversation ? "conversation" : "agent"}
+                    onChange={(value) => setByConversation(value === "conversation")}
+                    items={[
+                      { key: "agent", label: t("taskManager.byAgent") },
+                      { key: "conversation", label: t("taskManager.byConversation") },
+                    ]}
+                  />
+                  {conversations
+                    ? conversations.map((g) => (
+                        <Card key={g.key}>
+                          <View style={styles.agentHead}>
+                            <Text variant="title" style={styles.grow}>
+                              {g.title}
+                            </Text>
+                            <Count value={g.tasks.length} />
+                          </View>
+                          {g.tasks.map((task) => (
+                            <TaskLine
+                              key={task.runId}
+                              task={task}
+                              state={rowState(task, stopping)}
+                              now={now}
+                              meId={meId}
+                              showAgent
+                            />
+                          ))}
+                        </Card>
+                      ))
+                    : byAgent.map((g, i) => (
+                        <Animated.View key={g.agentId} {...fade} layout={layout}>
+                          <AgentCard
+                            agentId={g.agentId}
+                            tasks={g.tasks}
+                            open={opened.has(g.agentId)}
+                            onToggle={() => toggle(g.agentId)}
+                            live={i < LIVE_ROWS}
+                            stopping={stopping}
+                            now={now}
+                            meId={meId}
+                          />
+                        </Animated.View>
+                      ))}
                 </View>
               </Animated.View>
             ) : null}
@@ -546,11 +587,13 @@ function AgentCard({
 
 /** A task in its agent's card: its mark, its title with who asked under it, its time, a chevron to its screen. */
 function TaskLine({
+  showAgent,
   task,
   state,
   now,
   meId,
 }: {
+  showAgent?: boolean;
   task: ManagedTask;
   state: RowState;
   now: number;
@@ -561,7 +604,9 @@ function TaskLine({
   const dir = useDirectory();
   const color = useAgentColor(task.agentId);
   const title = taskTitle(t, task);
-  const sub = taskSubline(t, task, meId, title, (id) => dir.anyAgent(id)?.name);
+  const sub = showAgent
+    ? dir.nameOf({ type: "agent", id: task.agentId }) || t("channel.unknownAgent")
+    : taskSubline(t, task, meId, title, (id) => dir.anyAgent(id)?.name);
   const words = taskStateWords(t, i18n.language, task, state, now);
   const quiet = state !== "working";
   return (

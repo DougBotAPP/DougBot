@@ -3,15 +3,27 @@ import {
   type ConnectIntent,
   type Credential,
   keys,
+  type MachineAccount,
   useAiAccounts,
   useAiStatus,
   useApi,
+  useMachines,
   useModels,
 } from "@dougbot/client";
+import { type ConnectAiStep, connectAiDone } from "@dougbot/client/lib/action-cards";
 import { CUSTOM_PROVIDER } from "@dougbot/client/lib/endpoints";
 import { errorText, keyRefusal } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { aiStateOf, choiceOfIntent, freePlanAccount, noAiLockedLine, PLAN_CHOICES } from "@dougbot/client/lib/no-ai";
+import {
+  aiStateOf,
+  choiceOfIntent,
+  connectsAmong,
+  connectsByDefault,
+  connectsPlanFor,
+  freePlanAccount,
+  noAiLockedLine,
+  PLAN_CHOICES,
+} from "@dougbot/client/lib/no-ai";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import {
   keyLooksValid,
@@ -42,7 +54,7 @@ import { PushedHeader } from "../shared/parts";
 import { AccountAssignment } from "./AccountAssignment";
 import { ConnectAiFlow, viewOf } from "./ConnectAiSteps";
 import { ConnectScene } from "./ConnectScene";
-import type { FlowView } from "./logic";
+import { type FlowView, sharesAccountWith } from "./logic";
 import { Note, PlanHoldNote, usePlanHold } from "./parts";
 
 /**
@@ -150,7 +162,8 @@ const STEPS = 3;
  * page back inside the flow before it leaves it. A message that asked for one of them opens on its page, and `plan`
  * on that plan's (Sign in again). Once connected from a message, the agent answers it by itself. `email`: one more
  * login of the account other agents use. `ready`: opened because the workspace's computer just got ready (its
- * notification): a plan's page says so.
+ * notification): a plan's page says so. `agentIds` (by comma): a card for several agents. An account that thinks for
+ * all of them on that computer goes to each at once; else the last step offers the next one.
  */
 export function ConnectAiSheet() {
   const createAgent = useCreateAgent();
@@ -166,6 +179,7 @@ export function ConnectAiSheet() {
     from?: string;
     provider?: string;
     agentId?: string;
+    agentIds?: string;
     intent?: string;
     plan?: string;
     email?: string;
@@ -176,21 +190,69 @@ export function ConnectAiSheet() {
   }>();
   const addingAccount =
     !params.agentId && params.forNew !== "1" && (params.addAccount === "1" || Boolean(params.assign));
-  // An API key is the organization's (admins); a plan thinks only for its owner's agents (ADR 0059 §3).
+  // An API key is the organization's (admins); a plan is the person's, for every agent it serves (ADR 0059 §3).
   const mayAddKey = can(org, "manage_credentials");
   const hold = usePlanHold(orgId, org);
   // From the create-agent step: for the agent being made, never one I have.
   // The team's right hand thinks with each person's own AI (ADR 0137 §11): everyone's to connect for their DM.
-  const mine =
-    addingAccount || params.forNew === "1" ? [] : dir.agents.filter((a) => a.ownerUserId === meId || isRightHand(a));
-  const named = params.agentId ? [params.agentId] : null;
-  const agents = (named ? mine.filter((a) => named.includes(a.id)) : mine).map((a) => ({ id: a.id, name: a.name }));
+  const mine = addingAccount || params.forNew === "1" ? [] : dir.agents.filter((a) => connectsByDefault(a, meId));
+  // Opened for one agent: its name in the title.
+  const one = params.agentId ? dir.agentById.get(params.agentId) : undefined;
+  const connects = one !== undefined && connectsPlanFor(one, meId);
+  // A card for several agents: those of them the person connects.
+  const named = params.agentId ? undefined : params.agentIds?.split(",").filter(Boolean);
+  const several = connectsAmong(
+    (named ?? []).flatMap((id) => dir.agentById.get(id) ?? []),
+    meId,
+  );
+  const agents = (params.agentId ? (connects ? [one] : []) : named ? several : mine).map((a) => ({
+    id: a.id,
+    name: a.name,
+  }));
   // The agents a plan was connected for here: they think with it before the AI status says so.
   const [linked, setLinked] = useState<string[]>([]);
   const hasAi = (id: string) => linked.includes(id) || (aiStateOf(status.data, id) ?? "no_ai") !== "no_ai";
-  const [view, setView] = useState<FlowView>(() =>
-    viewOf(PLAN_CHOICES.find((c) => c === params.plan) ?? choiceOfIntent(params.intent as ConnectIntent | undefined)),
+  const firstView = () =>
+    viewOf(PLAN_CHOICES.find((c) => c === params.plan) ?? choiceOfIntent(params.intent as ConnectIntent | undefined));
+  const [view, setView] = useState<FlowView>(firstView);
+  // Of a card's agents, those still without what it asks for, in its order; the flow starts again for each (`round`).
+  const machines = useMachines(orgId, named !== undefined);
+  const [round, setRound] = useState(0);
+  const [sharing, setSharing] = useState(false);
+  const what = params.intent as ConnectAiStep | undefined;
+  const waiting = several.filter(
+    (a) =>
+      !linked.includes(a.id) &&
+      !connectAiDone(
+        { kind: "connect_ai", forUserId: null, why: "", what, agentIds: [a.id] },
+        status.data,
+        dir.agentById,
+      ),
   );
+  const share = async (from: string, account: MachineAccount | null) => {
+    const to = sharesAccountWith(
+      account,
+      from,
+      waiting.map((a) => a.id),
+      (id) => machines.data?.find((m) => m.agents.some((a) => a.id === id))?.id,
+    );
+    if (!account || to.length === 0) return;
+    setSharing(true);
+    // One that doesn't take it stays waiting: the last step offers it on its own.
+    for (const id of to) {
+      try {
+        await api.agents.setBrain(orgId, id, { brain: account.kind, account: account.id });
+        setLinked((l) => [...l, id]);
+        void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, id) });
+      } catch (error) {
+        toast({ title: errorText(t, error), icon: "x" });
+      }
+    }
+    void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+    void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
+    void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
+    setSharing(false);
+  };
   const form = useConnectKey(orgId, params.provider);
   const models = useModels();
   const toast = useToast();
@@ -199,8 +261,6 @@ export function ConnectAiSheet() {
     void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
     if (params.from) void api.chat.answerNow(orgId, params.from).catch(() => undefined);
   };
-  // Opened for one agent: its name in the title.
-  const one = named?.length === 1 ? dir.agentById.get(named[0] ?? "") : undefined;
   const rightHand = isRightHand(one);
   // Opened for one agent (the right hand aside): a key saved here goes on it. Else it is for every agent.
   const keyAgent = one && !rightHand ? one : undefined;
@@ -216,7 +276,7 @@ export function ConnectAiSheet() {
     }
   };
   // No agent of theirs yet, and it isn't opened for someone else's: a plan signs in for the agents they create.
-  const bare = !named && agents.length === 0;
+  const bare = !params.agentId && !named && agents.length === 0;
   const [accountAdded, setAccountAdded] = useState(false);
   const [connected, setConnected] = useState<AiAccounts["accounts"][number]>();
   // Or one of that plan they already have, which the plan's page says is connected.
@@ -238,7 +298,17 @@ export function ConnectAiSheet() {
   const [chrome, setChrome] = useState<{ title: string; back: (() => void) | null }>({ title: "", back: null });
   const onChrome = useCallback((next: { title: string; back: (() => void) | null }) => setChrome(next), []);
   const assigning = addingAccount && Boolean(connected || params.assign);
-  const done = keySaved || linked.length > 0 || accountAdded || hasPlan || assigning;
+  // `linked` since this round began: the next agent's turn starts undone.
+  const [before, setBefore] = useState(0);
+  const done = keySaved || linked.length > before || accountAdded || hasPlan || assigning;
+  // Whose turn it is: once connected, still that agent's until the next round.
+  const startAgent = params.agentId ?? (named && linked.length > before ? linked[before] : waiting[0]?.id);
+  const next = done && !keySaved ? waiting[0] : undefined;
+  const goNext = () => {
+    setBefore(linked.length);
+    setView(firstView());
+    setRound((n) => n + 1);
+  };
   // Past the first page, the native back (the button and the edge swipe) goes back inside the flow; once done,
   // back and "Pronto" leave it.
   usePreventRemove(chrome.back !== null && !done, () => chrome.back?.());
@@ -303,13 +373,14 @@ export function ConnectAiSheet() {
           <ActivityIndicator color={c.faint} style={styles.loading} />
         ) : (
           <ConnectAiFlow
+            key={round}
             view={view}
             onView={setView}
             sheetTitle={title}
             onChrome={onChrome}
             agents={agents}
             hasAi={hasAi}
-            {...(params.agentId ? { startAgentId: params.agentId } : {})}
+            {...(startAgent ? { startAgentId: startAgent } : {})}
             {...(params.email ? { email: params.email } : {})}
             locked={locked}
             bare={bare}
@@ -323,9 +394,7 @@ export function ConnectAiSheet() {
               void qc.invalidateQueries({ queryKey: keys.brainMachines(orgId) });
               answer();
             }}
-            {...(one && one.ownerUserId !== meId && mayAddKey && !rightHand
-              ? { theirs: { id: one.id, name: one.name } }
-              : {})}
+            {...(one && !connects && mayAddKey ? { theirs: { id: one.id, name: one.name } } : {})}
             justReady={params.ready === "1"}
             mayAddKey={mayAddKey}
             keyForm={form}
@@ -360,8 +429,9 @@ export function ConnectAiSheet() {
             {...(keyAgent ? { keyForLine: t("connectAi.key.forAgent", { agent: keyAgent.name }) } : {})}
             // Computers live in the app: no site opens for one.
             onComputer={() => router.push("/computer-setup" as never)}
-            onPlanDone={(id) => {
+            onPlanDone={(id, account) => {
               setLinked((l) => [...l, id]);
+              void share(id, account);
               answer();
             }}
           />
@@ -378,7 +448,22 @@ export function ConnectAiSheet() {
               onPress={() => createAgent(t("mobile.agentLite.onPlan", { plan: makeWith.label }))}
             />
           ) : null}
-          <Button variant={makeWith ? "secondary" : "primary"} wide label={t("connectAi.done")} onPress={close} />
+          {next ? (
+            <Button
+              variant="primary"
+              wide
+              loading={sharing}
+              disabled={sharing}
+              label={t("connectAi.team.again", agentGrammar(next.name))}
+              onPress={goNext}
+            />
+          ) : null}
+          <Button
+            variant={makeWith || next ? "secondary" : "primary"}
+            wide
+            label={t("connectAi.done")}
+            onPress={close}
+          />
         </View>
       ) : null}
     </View>

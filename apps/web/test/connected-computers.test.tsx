@@ -14,7 +14,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { fileSaver } from "@/components/artifacts/ArtifactViewer";
 import { objectUrls } from "@/components/artifacts/FileView";
 import { createI18n } from "@/i18n";
-import { ADA_ID, createFakeApi, ENG_ID, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, fakeMachinesOf, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { hintOf, shownText } from "./hint";
 import { renderApp, screen, settle, showIn } from "./render";
 
@@ -332,7 +332,7 @@ test("a picture (an agent's screenshot): the whole window, who made it on top, n
 });
 
 describe("Configurações → Dispositivos (self-host)", () => {
-  const go = async (state = seedState()) => {
+  const go = async (state = seedLegacyState()) => {
     const api = createFakeApi(state);
     const r = await renderApp(`/org/${ORG_ID}/settings/computers`, { api });
     await settle(8);
@@ -475,7 +475,7 @@ describe("Configurações → Dispositivos (self-host)", () => {
   const WINDOWS_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0";
   const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148";
   /** Another computer's flow, on a browser on `ua`, with builds for Mac and Linux only (or `builds`). */
-  const computerFlow = async (ua: string, api = createFakeApi(seedState()), builds = ["darwin", "linux"]) => {
+  const computerFlow = async (ua: string, api = createFakeApi(seedLegacyState()), builds = ["darwin", "linux"]) => {
     fakeMachinesOf.get(api)?.setRelease(
       {
         version: "0.6.0",
@@ -746,7 +746,7 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
     ...over,
   });
   const open = async (over: Partial<Machine> = {}) => {
-    const state = seedState();
+    const state = seedLegacyState();
     const api = createFakeApi(state);
     const machines = fakeMachinesOf.get(api) as NonNullable<ReturnType<typeof fakeMachinesOf.get>>;
     const m = machines.pair(mac(over));

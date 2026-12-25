@@ -5,7 +5,17 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedDm, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  GENERAL_ID,
+  ORG_ID,
+  seedDm,
+  seedLegacyState,
+  type seedState,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /**
@@ -22,23 +32,23 @@ afterEach(() => {
 
 type State = ReturnType<typeof seedState>;
 const ENGINEERING = "00000000-0000-4000-8000-0000000000f1";
-const asMember = (state: State = seedState()) => {
+const asMember = (state: State = seedLegacyState()) => {
   if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
   return state;
 };
-const withCategory = (state: State = seedState()) => {
+const withCategory = (state: State = seedLegacyState()) => {
   state.channelCategories = [{ id: ENGINEERING, name: "Engenharia", position: 0 }];
   for (const c of state.channels) if (c.id === ENG_ID) c.categoryId = ENGINEERING;
   return state;
 };
 /** DMs with Ada (an hour ago), João (now, 2 unread) and Atlas (no message yet). */
-const withDms = (state: State = seedState()) => {
+const withDms = (state: State = seedLegacyState()) => {
   seedDm(state, { type: "agent", id: ADA_ID }, { ago: 60 });
   seedDm(state, { type: "person", id: "u-joao" }, { ago: 1, unread: 2 });
   state.dms.push({ channelId: "dm-atlas", with: { type: "agent", id: ATLAS_ID, name: "Atlas", handle: "atlas" } });
   return state;
 };
-const go = async (state: State = seedState(), path = `c/${GENERAL_ID}`) => {
+const go = async (state: State = seedLegacyState(), path = `c/${GENERAL_ID}`) => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(8);
   return { ...r, state };
@@ -120,7 +130,7 @@ describe("the parts' headers", () => {
   });
 
   test("a DM opened with a person is listed before any message", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.dms.push({
       channelId: "dm-joao",
       with: { type: "person", id: "u-joao", name: "João", handle: null },
@@ -132,7 +142,7 @@ describe("the parts' headers", () => {
   });
 
   test("no conversation with a person yet: Time has the agents alone; the agents' groups follow it", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.agentGroups = [{ id: "00000000-0000-4000-8000-0000000000e1", name: "Integrations", agentIds: [ADA_ID] }];
     await go(state);
     const team = head("Time").closest(".sidebar__section") as HTMLElement;
@@ -155,7 +165,7 @@ describe("the parts' headers", () => {
     expect(nav().querySelector(".sidebar__create")).toBeNull();
     expect(labels(await openPlus("Novo agente ou setor"))).toEqual(["Criar agente", "Novo setor"]);
     cleanup();
-    const state = seedState();
+    const state = seedLegacyState();
     state.agents = [];
     await go(state);
     expect(nav().querySelector(".sidebar__create")).toBeNull();
@@ -273,7 +283,7 @@ describe("the sidebar's own menu, on its empty space", () => {
 
 describe("a row's buttons on hover or focus", () => {
   test("a channel I manage: Adicionar pessoas ou agentes opens adding members, the gear its settings", async () => {
-    const { router } = await go(seedState(), `c/${GENERAL_ID}`);
+    const { router } = await go(seedLegacyState(), `c/${GENERAL_ID}`);
     const row = channelRow("eng");
     expect(row.dataset.acts).toBe("2");
     await click(within(row).getByRole("button", { name: "Adicionar pessoas ou agentes" }));
@@ -342,7 +352,7 @@ describe("a row's buttons on hover or focus", () => {
 
 describe("unread marks, Discord's way", () => {
   const RANDOM = "00000000-0000-4000-8000-0000000000c9";
-  const withRandom = (state: State = seedState()) => {
+  const withRandom = (state: State = seedLegacyState()) => {
     state.channels.push({
       id: RANDOM,
       name: "random",

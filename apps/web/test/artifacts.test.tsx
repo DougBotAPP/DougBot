@@ -20,7 +20,7 @@ import { HTML_SANDBOX, HtmlFrame, withShim } from "@/components/artifacts/HtmlFr
 import { setMermaidRenderer } from "@/components/artifacts/Mermaid";
 import { ConversationPill } from "@/components/ConversationPill";
 import { Markdown, parseMarkdown } from "@/lib/markdown";
-import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, renderPage, screen, settle, showIn } from "./render";
 
 const saved: { url: string; name: string }[] = [];
@@ -111,7 +111,7 @@ async function byKind(api: ApiClient) {
 
 /** Channel #eng with one agent message carrying every kind of artifact. */
 async function openChannel(before?: (api: ApiClient, a: Awaited<ReturnType<typeof byKind>>) => Promise<void>) {
-  const state = seedState();
+  const state = seedLegacyState();
   const api = createFakeApi(state);
   const a = await byKind(api);
   await before?.(api, a);
@@ -485,7 +485,7 @@ describe("versions and editing", () => {
 
 describe("Drive", () => {
   const goDrive = async (options: { seed?: boolean; path?: string; api?: ApiClient } = {}) => {
-    const state = seedState();
+    const state = seedLegacyState();
     const api = options.api ?? createFakeApi(state, { seed: options.seed ?? true });
     const r = await renderApp(`/org/${ORG_ID}/drive${options.path ?? ""}`, { api });
     await settle(8);
@@ -567,7 +567,7 @@ describe("Drive", () => {
   });
 
   test("past 100 files: Carregar mais brings the next ones, and Tipo counts every file", async () => {
-    const api = createFakeApi(seedState(), { seed: true });
+    const api = createFakeApi(seedLegacyState(), { seed: true });
     for (let i = 1; i <= 100; i++)
       await api.artifacts.create(ORG_ID, { title: `Nota ${i}`, content: { kind: "document", markdown: "x" } });
     const documents = (await api.artifacts.page(ORG_ID)).counts?.document ?? 0;
@@ -637,7 +637,7 @@ describe("Drive", () => {
   // The worst case for CI's geometry check (the capture keeps each of these screens): German words, a long channel,
   // every filter in use and Typ open, then Japanese. One toolbar, on two rows only where one can't hold it.
   test("German and Japanese with every filter in use: still one toolbar, Typ among its filters", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const eng = state.channels.find((c) => c.id === ENG_ID);
     if (eng) eng.name = "produkteinfuehrung-herbstkampagne-2026";
     const { services, api } = await goDrive({ api: createFakeApi(state, { seed: true }) });
@@ -740,7 +740,7 @@ describe("Drive", () => {
 
   /** A file Atlas left in its DM with me, and one in the Drive only. */
   const withDmFile = async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.dms.push({
       channelId: "dm-atlas",
       with: { type: "agent", id: ATLAS_ID, name: "Atlas", handle: "atlas" },
@@ -1014,7 +1014,7 @@ describe("artifact helpers", () => {
 
 describe("deleting a file", () => {
   const goDrive = async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const api = createFakeApi(state);
     const r = await renderApp(`/org/${ORG_ID}/drive`, { api });
     await settle(8);

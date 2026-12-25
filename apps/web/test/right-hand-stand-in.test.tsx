@@ -5,7 +5,7 @@ setupDom();
 
 import type { Message } from "@dougbot/client";
 import { act, cleanup, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, LODI_ID, ORG_ID, seedDm, seedState, withRightHand } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, LODI_ID, ORG_ID, seedDm, seedLegacyState, withRightHand } from "./fake-api";
 import { renderApp, screen, settle, showIn } from "./render";
 
 /*
@@ -18,7 +18,7 @@ const LINE = "Answered with Claude da Ana: Claude Max needs a computer.";
 
 test("the stand-in line under Lodi's reply: a quiet pill with Change, Lodi shown ready, no no-AI card", async () => {
   const state = withRightHand(
-    seedState({
+    seedLegacyState({
       aiStatus: {
         any: true,
         agents: [

@@ -1,13 +1,12 @@
 import { bareJid, type VoiceOutOption, WHATSAPP_POLL_OPTIONS_MAX, type WhatsAppMessage } from "@dougbot/adapters";
-import { and, desc, eq, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
+import { and, desc, eq, gte, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { getAgent } from "../agents";
 import { type ArtifactDeps, createFileArtifact, fileForModel } from "../artifacts";
-import { runPerson } from "../authority";
-import { oneOffTaskOf } from "../once-tasks";
+import { fedByRoutine, runAuthorityById, runPerson } from "../authority";
 import { can, getMembership, listMembers, requirePermission } from "../organizations";
-import { actingRoutineOfCall } from "../requester";
+import { routineCreatorOfCall } from "../requester";
 import { stepOutcomeOf } from "../step-outcome";
-import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
+import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
 import {
   accountToken,
@@ -39,12 +38,6 @@ export type WhatsAppToolDeps = WhatsAppDeps & {
   artifacts?: ArtifactDeps;
   mayStartChat?: (account: WhatsAppAccountRow) => Promise<boolean>;
   /**
-   * The only numbers (digits, country code first) an agent may start a conversation from
-   * (`WHATSAPP_AGENT_NEW_CHATS_FROM`, doug-0004 addendum 2026-11-24). Absent or empty: an agent starts none.
-   * `number=handle` keeps that number's new conversations to that one agent; a bare number, to any agent that sees it.
-   */
-  newChatsFrom?: string[];
-  /**
    * The AIs that merge a direction told in a chat into a number's instructions (`whatsapp_number_rules` `direction`),
    * as the app's "new direction" does. Absent: the agent sends the whole instructions.
    */
@@ -55,11 +48,13 @@ export type WhatsAppToolDeps = WhatsAppDeps & {
  * The bridge between the workspace and its WhatsApp numbers (docs/adr/doug-0004-whatsapp-bridge.md): an agent in
  * the workspace reads what happens on the numbers it may see, as the same person who answers there, and writes into
  * one of their conversations only with a person's approval. Which numbers: the ones it answers itself, and the ones
- * the person behind the run is on (their `people`): never more than that person sees in the app.
+ * the person behind the run is on (their `people`), or a routine's creator (`viewerOf`): never more than that person
+ * sees in the app.
  */
 const LIST_MAX = 40;
 const READ_MAX = 80;
 const SEARCH_MAX = 30;
+const AD_LEADS_MAX = 100;
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const int = (v: unknown, fallback: number, max: number) =>
@@ -72,22 +67,26 @@ const when = (at: Date | null) => (at ? at.toISOString().slice(0, 16).replace("T
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Case-insensitive "holds these words", accents as typed. */
 const ilike = (column: Parameters<typeof eq>[0], pattern: string) => sql`${column} ilike ${pattern}`;
-/** Whether this agent may start a conversation from this number: listed, and the number's own agent when one is named. */
-async function mayStartFrom(ctx: ToolContext, allowed: string[] | undefined, phone: string | null) {
-  if (!phone) return false;
-  const handles = (allowed ?? []).flatMap((entry) => {
-    const [number, handle] = entry.split("=").map((part) => part.trim());
-    return number === phone ? [(handle ?? "").replace(/^@/, "").toLowerCase()] : [];
-  });
-  if (handles.length === 0) return false;
-  if (handles.includes("")) return true;
-  const [agent] = await ctx.db
-    .select({ handle: schema.agents.handle })
-    .from(schema.agents)
-    .where(and(eq(schema.agents.id, ctx.agentId), eq(schema.agents.orgId, ctx.orgId)));
-  return agent !== undefined && handles.includes(agent.handle.toLowerCase());
+/**
+ * Whether someone asked for this run's message: the person it works for, or who approved this very call on its card (a
+ * routine's, a one-off task's). Only then does an agent write first to a phone number (doug-0004, addenda 2026-12-20
+ * and 2026-12-23).
+ */
+async function askedBySomeone(ctx: ToolContext) {
+  return ctx.approved === true || (await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null)) !== null;
 }
 const phoneOf = (jid: string) => (jid.endsWith("@s.whatsapp.net") ? `+${jid.split("@")[0]}` : null);
+
+/**
+ * Whose numbers a run sees beside its agent's own: the person behind it, or the creator of the routine it is (or whose
+ * work or report woke it), whose reach a routine has (ADR 0053 §2) while they are still a member. Null: nobody's.
+ */
+async function viewerOf(ctx: Pick<ToolContext, "db" | "orgId" | "runId">) {
+  const person = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
+  if (person) return person;
+  const creator = await routineCreatorOfCall(ctx).catch(() => null);
+  return creator && (await getMembership(ctx.db, creator, ctx.orgId).catch(() => null)) ? creator : null;
+}
 
 /** The agent's own numbers and those of the person behind this run. */
 function seesNumber(row: Pick<WhatsAppAccountRow, "agentId" | "people">, agentId: string, person: string | null) {
@@ -97,9 +96,8 @@ function seesNumber(row: Pick<WhatsAppAccountRow, "agentId" | "people">, agentId
 export async function whatsappNumbersFor(ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId">) {
   const rows = await ctx.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.orgId, ctx.orgId));
   if (rows.length === 0) return [];
-  const person =
-    (await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null)) ?? (await oneOffWhatsAppCreator(ctx));
-  return rows.filter((row) => seesNumber(row, ctx.agentId, person));
+  const viewer = await viewerOf(ctx);
+  return rows.filter((row) => seesNumber(row, ctx.agentId, viewer));
 }
 
 /**
@@ -111,18 +109,6 @@ async function numbersToManage(ctx: ToolContext, person: string | null) {
   if (!person || !can(await getMembership(ctx.db, person, ctx.orgId), "manage_connectors"))
     return whatsappNumbersFor(ctx);
   return ctx.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.orgId, ctx.orgId));
-}
-
-/**
- * A one-off task's run that sends the WhatsApp message its creator approved ahead
- * (docs/adr/doug-0153-one-off-scheduled-tasks.md) sends from the numbers that person is on, as when they set it up.
- * Null for any other run: a recurring routine reaches only its agent's own numbers.
- */
-async function oneOffWhatsAppCreator(ctx: Pick<ToolContext, "db" | "orgId" | "runId">) {
-  const routine = await actingRoutineOfCall(ctx).catch(() => null);
-  if (!routine) return null;
-  const task = await oneOffTaskOf(ctx.db, ctx.orgId, routine.routineId);
-  return task?.recipient.kind === "whatsapp" ? task.creatorUserId : null;
 }
 
 /** One number named by the model: its id or its label; with one number, nothing needs naming. */
@@ -150,6 +136,79 @@ async function chatIn(ctx: ToolContext, numbers: WhatsAppAccountRow[], chatId: s
   if (!chat) return null;
   const account = numbers.find((n) => n.id === chat.accountId);
   return account ? { chat, account } : null;
+}
+
+type SendPlace =
+  | { error: string; fix?: true }
+  | { account: WhatsAppAccountRow; chat: typeof schema.whatsappChats.$inferSelect | null; jid: string };
+
+/**
+ * Where a send goes, or why it can't (`fix`: the call itself is wrong, and sending it again right works). `chat` null:
+ * a phone number the number never talked to, so it starts a conversation.
+ */
+async function sendPlace(ctx: ToolContext, input: Record<string, unknown>): Promise<SendPlace> {
+  const numbers = await whatsappNumbersFor(ctx);
+  const phone = str(input.phone);
+  if (!phone || str(input.conversation)) {
+    const found = await chatIn(ctx, numbers, str(input.conversation));
+    if (!found) return { error: "No such conversation on a number you may see." };
+    if (found.account.status !== "connected") return { error: "That number isn't connected now." };
+    return { ...found, jid: found.chat.jid };
+  }
+  const picked = pickNumber(numbers, str(input.number));
+  if (picked.length === 0) return { error: "No such number you may see." };
+  if (picked.length > 1) {
+    return {
+      error: `Say which number sends (\`number\`): ${picked.map((n) => `"${n.label}"`).join(", ")}.`,
+      fix: true,
+    };
+  }
+  const account = picked[0] as WhatsAppAccountRow;
+  if (account.status !== "connected") return { error: "That number isn't connected now." };
+  let jid: string;
+  try {
+    jid = whatsappJidOf(phone);
+  } catch {
+    return { error: "Write the phone number with its country code.", fix: true };
+  }
+  const [known] = await ctx.db
+    .select()
+    .from(schema.whatsappChats)
+    .where(and(eq(schema.whatsappChats.accountId, account.id), eq(schema.whatsappChats.jid, jid)))
+    .limit(1);
+  if (known?.ignored) return { error: "This conversation is ignored." };
+  if (known) return { account, chat: known, jid };
+  // A conversation the number starts: a text opens it, then any file goes into it.
+  if (!str(input.text)) return { error: "A new conversation starts with a text.", fix: true };
+  // Any number the person sees, when they ask: the number's own switch is the only way out (doug-0004).
+  if (!account.agentsStartChats) {
+    return {
+      error: `"${account.label}" is set not to let agents start conversations (its settings on the WhatsApp page, or \`agentsStartChats\` of whatsapp_number_rules). Tell the person and offer to turn it on.`,
+    };
+  }
+  return { account, chat: null, jid };
+}
+
+/** What a routine's run does with a send that can't go: said to the people, never tried another way. */
+export const WHATSAPP_NOT_SENT =
+  "Nothing was sent. Say so clearly in hand_off (or in your reply), with who should have got it and the words, so a person sends it or fixes the number. Don't pass it to another agent, and don't send it another way (a browser, WhatsApp Web, another WhatsApp service, someone's computer).";
+
+/**
+ * Before a card opens for a run nobody is behind (a routine's, or one its work woke): a send that can't go is told
+ * now, not after a person approved it. `startsChat`: it writes first to someone, which always takes its own yes.
+ * `creatorsNumber`: the number isn't the agent's own, so it never goes out unasked.
+ */
+async function checkSend(input: Record<string, unknown>, ctx: ToolContext): Promise<CallCheck> {
+  if (!fedByRoutine(await runAuthorityById(ctx.db, ctx.orgId, ctx.runId))) return { ok: true };
+  const place = await sendPlace(ctx, input);
+  if ("error" in place) return { ok: false, message: place.fix ? place.error : `${place.error} ${WHATSAPP_NOT_SENT}` };
+  return {
+    ok: true,
+    data: {
+      ...(place.chat ? {} : { startsChat: true }),
+      ...(place.account.agentId === ctx.agentId ? {} : { creatorsNumber: true }),
+    },
+  };
 }
 
 /** Names of who wrote: the workspace's people and agents by name, the other side as WhatsApp tells it. */
@@ -411,6 +470,106 @@ function searchTool(): ToolDefinition {
   };
 }
 
+/** A time as a model writes it; null: none given. Refused when it isn't one, never quietly ignored. */
+function timeOf(value: unknown, field: string) {
+  const text = str(value);
+  if (!text) return null;
+  const at = new Date(text);
+  if (Number.isNaN(at.getTime())) throw new Error(`Write \`${field}\` as an ISO date or time.`);
+  return at;
+}
+
+/**
+ * Which ads brought people to a number (docs/adr/doug-0236-whatsapp-ad-origin.md): identifiers alone. It selects neither
+ * a message's words nor a contact's name, so an agent that only feeds a CRM never reads a conversation.
+ */
+function adLeadsTool(): ToolDefinition {
+  return {
+    name: "whatsapp_ad_leads",
+    description: `List the leads that came to the workspace's WhatsApp numbers from a click-to-WhatsApp ad (Meta: Facebook, Instagram): for each, the conversation, the phone, when they wrote, and the ad's source_type, source_id, ctwa_clid and campaign_id, for a CRM or a campaign report. Never the messages or the contact's name. "not told" means WhatsApp didn't say: never guess it. source_id is the ad's own id: its campaign is found by it in Meta Ads. ${NUMBERS_LINE}`,
+    scope: "",
+    readsOutside: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        conversation: { type: "string", description: "Only this conversation (its id)." },
+        number: { type: "string", description: "A number's name or id; omitted: all you may see." },
+        since: { type: "string", description: "Only leads from this time on (ISO)." },
+        before: { type: "string", description: "Only leads before this time (ISO), for older ones." },
+        limit: { type: "integer", minimum: 1, maximum: AD_LEADS_MAX, description: "Default 30." },
+      },
+      additionalProperties: false,
+    },
+    async execute(input, ctx) {
+      try {
+        const numbers = pickNumber(await whatsappNumbersFor(ctx), str(input.number));
+        if (numbers.length === 0) return { content: "No WhatsApp number you may see here." };
+        const conversation = str(input.conversation);
+        if (conversation && !(await chatIn(ctx, numbers, conversation))) {
+          return { content: "No such conversation on a number you may see.", isError: true };
+        }
+        const since = timeOf(input.since, "since");
+        const before = timeOf(input.before, "before");
+        const limit = int(input.limit, 30, AD_LEADS_MAX);
+        const messages = schema.whatsappMessages;
+        const chats = schema.whatsappChats;
+        const found = await ctx.db
+          .select({
+            chatId: messages.chatId,
+            accountId: messages.accountId,
+            at: messages.at,
+            origin: messages.adOrigin,
+            jid: chats.jid,
+          })
+          .from(messages)
+          .innerJoin(chats, eq(chats.id, messages.chatId))
+          .where(
+            and(
+              inArray(
+                messages.accountId,
+                numbers.map((n) => n.id),
+              ),
+              isNotNull(messages.adOrigin),
+              eq(chats.ignored, false),
+              conversation ? eq(messages.chatId, conversation) : undefined,
+              since ? gte(messages.at, since) : undefined,
+              before ? lt(messages.at, before) : undefined,
+            ),
+          )
+          .orderBy(desc(messages.at), desc(messages.id))
+          .limit(limit + 1);
+        if (found.length === 0) {
+          return {
+            content:
+              "No lead from an ad here. That doesn't prove nobody came from one: WhatsApp doesn't always say, and messages kept before this was recorded have no origin.",
+          };
+        }
+        const rows = found.slice(0, limit);
+        const label = new Map(numbers.map((n) => [n.id, n.label]));
+        const lines = rows.map(({ chatId, accountId, at, origin, jid }) =>
+          [
+            `- conversation ${chatId}`,
+            ...(numbers.length > 1 ? [`number "${label.get(accountId)}"`] : []),
+            `phone ${phoneOf(jid) ?? "not told"}`,
+            `at ${at.toISOString()}`,
+            `source_type ${origin?.sourceType ?? "not told"}`,
+            `source_id ${origin?.sourceId ?? "not told"}`,
+            `ctwa_clid ${origin?.ctwaClid ?? "not told"}`,
+            `campaign_id ${origin?.campaignId ?? "not told"}`,
+          ].join(" | "),
+        );
+        const oldest = rows.at(-1);
+        // A millisecond on: two leads of the same second never fall between two pages, one is only listed twice.
+        const next = found.length > limit && oldest ? new Date(oldest.at.getTime() + 1).toISOString() : null;
+        const more = next ? `\n\nThere are older ones: ask again with \`before\` ${next}.` : "";
+        return { content: `${untrustedBlock("whatsapp", lines.join("\n"), 80_000)}${more}` };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
 function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
   return {
     name: "whatsapp_send",
@@ -447,98 +606,66 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
       additionalProperties: false,
     },
     describe: whatsappSendCard,
+    checkCall: checkSend,
     async execute(input, ctx) {
       try {
-        const numbers = await whatsappNumbersFor(ctx);
         let text = str(input.text);
         const fileId = str(input.file);
         if (!text && !fileId) return { content: "Write the message or name the file.", isError: true };
         if (text.length > WHATSAPP_TEXT_MAX) {
           return { content: `A message has at most ${WHATSAPP_TEXT_MAX} characters.`, isError: true };
         }
-        const phone = str(input.phone);
-        let found: Awaited<ReturnType<typeof chatIn>>;
-        if (phone && !str(input.conversation)) {
-          const picked = pickNumber(numbers, str(input.number));
-          if (picked.length === 0) return { content: "No such number you may see.", isError: true };
-          if (picked.length > 1) {
+        const place = await sendPlace(ctx, input);
+        if ("error" in place) return { content: place.error, isError: true };
+        const { account, jid } = place;
+        let chat = place.chat;
+        if (!chat) {
+          if (!(await askedBySomeone(ctx))) {
             return {
-              content: `Say which number sends (\`number\`): ${picked.map((n) => `"${n.label}"`).join(", ")}.`,
+              content: "Nobody asked for this: an agent writes first to a phone number only when a person asks it to.",
               isError: true,
             };
           }
-          const account = picked[0] as WhatsAppAccountRow;
-          if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
-          let jid: string;
-          try {
-            jid = whatsappJidOf(phone);
-          } catch {
-            return { content: "Write the phone number with its country code.", isError: true };
+          if (!deps.mayStartChat || !(await deps.mayStartChat(account))) {
+            return {
+              content: `"${account.label}" started as many conversations as it may today; it only continues the ones it has until tomorrow.`,
+              isError: true,
+            };
           }
-          const [known] = await ctx.db
+          const { sent, stored } = await deliverWhatsAppText(
+            deps,
+            account,
+            { to: jid, text },
+            { agentId: ctx.agentId },
+          );
+          if (!stored.fresh) {
+            await ctx.db
+              .update(schema.whatsappMessages)
+              .set({ sentByAgentId: ctx.agentId })
+              .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)));
+          }
+          const [started] = await ctx.db
             .select()
             .from(schema.whatsappChats)
-            .where(and(eq(schema.whatsappChats.accountId, account.id), eq(schema.whatsappChats.jid, jid)))
-            .limit(1);
-          if (known?.ignored) return { content: "This conversation is ignored.", isError: true };
-          if (known) found = { chat: known, account };
-          else {
-            // A conversation the number starts: a text opens it, then any file goes into it.
-            if (!text) return { content: "A new conversation starts with a text.", isError: true };
-            if (!(await mayStartFrom(ctx, deps.newChatsFrom, account.phone))) {
-              return {
-                content: `"${account.label}" may not start conversations for you: only the numbers this server allows, each for its own agent, do.`,
-                isError: true,
-              };
-            }
-            if (!deps.mayStartChat || !(await deps.mayStartChat(account))) {
-              return {
-                content: `"${account.label}" started as many conversations as it may today; it only continues the ones it has until tomorrow.`,
-                isError: true,
-              };
-            }
-            const { sent, stored } = await deliverWhatsAppText(
-              deps,
-              account,
-              { to: jid, text },
-              { agentId: ctx.agentId },
-            );
-            if (!stored.fresh) {
-              await ctx.db
-                .update(schema.whatsappMessages)
-                .set({ sentByAgentId: ctx.agentId })
-                .where(
-                  and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)),
-                );
-            }
-            const [chat] = await ctx.db
-              .select()
-              .from(schema.whatsappChats)
-              .where(eq(schema.whatsappChats.id, stored.chatId));
-            if (!chat) throw new Error("whatsapp chat not stored");
-            if (!fileId) {
-              await publishWhatsAppChanged(deps, account, { chatId: chat.id });
-              return {
-                content: `Started a conversation with ${phoneOf(jid)} on "${account.label}" (conversation ${chat.id}).`,
-                data: {
-                  whatsappChatId: chat.id,
-                  whatsappMessageId: sent.id,
-                  outcome: stepOutcomeOf("messages_sent", 1),
-                },
-              };
-            }
-            // The text went already: the file follows without a caption.
-            found = { chat, account };
-            text = "";
+            .where(eq(schema.whatsappChats.id, stored.chatId));
+          if (!started) throw new Error("whatsapp chat not stored");
+          chat = started;
+          if (!fileId) {
+            await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+            return {
+              content: `Started a conversation with ${phoneOf(jid)} on "${account.label}" (conversation ${chat.id}).`,
+              data: {
+                whatsappChatId: chat.id,
+                whatsappMessageId: sent.id,
+                outcome: stepOutcomeOf("messages_sent", 1),
+              },
+            };
           }
-        } else {
-          found = await chatIn(ctx, numbers, str(input.conversation));
+          // The text went already: the file follows without a caption.
+          text = "";
         }
-        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
-        const { chat, account } = found;
         const gateway = gatewayOrNull(deps, account);
         if (!gateway) return { content: "WhatsApp is off on this server.", isError: true };
-        if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
         if (fileId) {
           if (!UUID.test(fileId)) return { content: "Name the file by its artifact id.", isError: true };
           const sent = await sendWhatsAppArtifact(
@@ -689,6 +816,7 @@ function pollTool(deps: WhatsAppToolDeps): ToolDefinition {
         detail: [str(input.question), ...options.map((o) => `• ${o}`)].join("\n").slice(0, 800),
       };
     },
+    checkCall: checkSend,
     async execute(input, ctx) {
       try {
         const question = str(input.question).slice(0, 255);
@@ -1093,7 +1221,7 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
   return {
     name: "whatsapp_number_rules",
     description:
-      'Read or change how the agent behaves on a WhatsApp number (its instructions, the direcionamento its agent follows there). Which agent answers the number is workspace_action set_whatsapp_agent. A team member who wants to talk with the Doug on WhatsApp ("quero falar com você pelo WhatsApp"): `teamDoug` true here, then whatsapp_link_me for their own WhatsApp; never make the Doug the number\'s agent for that, since the number\'s agent answers every contact. When the person you work for tells you, in any chat, how to act on WhatsApp (what to answer the people who write, tone, prices, what never to say, when to hand a conversation to a person), save it at once as `direction`, summarized in their language: it is merged into the number\'s instructions, keeping the rest, and saved. `instructions` replaces the whole text instead (read first). It also sets whether its agent answers, whether it answers by itself or only suggests, whether team members who write to it talk with the Doug, how long it stays quiet after a person writes from the phone, and its voice notes: the voice they are spoken in ("muda a sua voz no WhatsApp", "está robótica": `voice`, one of the names this tool lists) and whether it sends any. With nothing to change, it reads them. Only someone who manages connectors changes them.',
+      'Read or change how the agent behaves on a WhatsApp number (its instructions, the direcionamento its agent follows there). Which agent answers the number is workspace_action set_whatsapp_agent. A team member who wants to talk with the Doug on WhatsApp ("quero falar com você pelo WhatsApp"): `teamDoug` true here, then whatsapp_link_me for their own WhatsApp; never make the Doug the number\'s agent for that, since the number\'s agent answers every contact. When the person you work for tells you, in any chat, how to act on WhatsApp (what to answer the people who write, tone, prices, what never to say, when to hand a conversation to a person), save it at once as `direction`, summarized in their language: it is merged into the number\'s instructions, keeping the rest, and saved. `instructions` replaces the whole text instead (read first). It also sets whether its agent answers, whether it answers by itself or only suggests, whether team members who write to it talk with the Doug, whether agents may start conversations from it when someone asks (`agentsStartChats`), how long it stays quiet after a person writes from the phone, and its voice notes: the voice they are spoken in ("muda a sua voz no WhatsApp", "está robótica": `voice`, one of the names this tool lists) and whether it sends any. With nothing to change, it reads them. Only someone who manages connectors changes them.',
     scope: "",
     inputSchema: {
       type: "object",
@@ -1112,6 +1240,11 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
           description: "auto: answers by itself; suggest: a person sends.",
         },
         teamDoug: { type: "boolean", description: "Whether team members who write to it talk with the Doug." },
+        agentsStartChats: {
+          type: "boolean",
+          description:
+            "Whether an agent, when a person asks, may write first from it to a phone number it never talked to.",
+        },
         quietMinutes: { type: "integer", minimum: 0, description: "Quiet after a person writes from the phone." },
         voiceNotes: { type: "boolean", description: "Whether its agent sends voice notes." },
         voice: {
@@ -1174,6 +1307,7 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
           ...(typeof input.agentOn === "boolean" ? { agentOn: input.agentOn } : {}),
           ...(input.mode === "auto" || input.mode === "suggest" ? { agentMode: input.mode as "auto" | "suggest" } : {}),
           ...(typeof input.teamDoug === "boolean" ? { teamDoug: input.teamDoug } : {}),
+          ...(typeof input.agentsStartChats === "boolean" ? { agentsStartChats: input.agentsStartChats } : {}),
           ...(Object.keys(style).length > 0 ? { agentStyle: style } : {}),
         };
         const changed = Object.keys(patch).length > 0;
@@ -1196,6 +1330,7 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
           `- its agent answers: ${account.agentOn && account.agentId ? "yes" : "no"}`,
           `- mode: ${account.agentMode === "suggest" ? "suggests, a person sends" : "answers by itself"}`,
           `- team members talk with the Doug: ${account.teamDoug ? "yes" : "no"}`,
+          `- agents may start conversations from it when asked: ${account.agentsStartChats ? "yes" : "no"}`,
           `- quiet after a person writes from the phone: ${account.agentQuietMinutes} minutes`,
           ...(voices
             ? [
@@ -1284,9 +1419,38 @@ function groupRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
 }
 
 /**
- * The WhatsApp tools for a run: listed only when the agent may see a number. A run nobody is behind (a routine) reads
- * and may leave reply suggestions (`whatsapp_suggest`); sending (`whatsapp_send`) needs a person behind the run as
- * well as their approval, or a one-off task's message a person approved ahead.
+ * The workspace's numbers, as a run's tool list needs them: read once more when the first read fails (a busy
+ * database), and logged when that fails too. Before, a failed read left every `whatsapp_*` tool out of the run with
+ * nothing in the server's log, and the agent said it had no WhatsApp.
+ */
+async function listedNumbers(ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId">) {
+  const { whatsappAccounts } = schema;
+  const read = () =>
+    ctx.db
+      .select({ agentId: whatsappAccounts.agentId, people: whatsappAccounts.people })
+      .from(whatsappAccounts)
+      .where(eq(whatsappAccounts.orgId, ctx.orgId));
+  try {
+    return await read();
+  } catch {
+    try {
+      return await read();
+    } catch (error) {
+      console.warn("[whatsapp] the numbers could not be read: the run lists no WhatsApp tools", {
+        orgId: ctx.orgId,
+        agentId: ctx.agentId,
+        runId: ctx.runId,
+        error,
+      });
+      return [];
+    }
+  }
+}
+
+/**
+ * The WhatsApp tools for a run: listed only when it may see a number. A routine's run reads, leaves reply suggestions
+ * (`whatsapp_suggest`) and sends on a person's yes, its card (`isRoutineSend` in `tools/run-policy.ts`); who a contact
+ * is and the numbers' settings take a person behind the run.
  */
 export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSource {
   return {
@@ -1294,16 +1458,10 @@ export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSou
     async tools(ctx) {
       if (!deps || !ctx.runId) return [];
       // Only the audience is needed to list tools. Executing a tool still reads current access and its own data.
-      const { whatsappAccounts } = schema;
-      const numbers = await ctx.db
-        .select({ agentId: whatsappAccounts.agentId, people: whatsappAccounts.people })
-        .from(whatsappAccounts)
-        .where(eq(whatsappAccounts.orgId, ctx.orgId))
-        .catch(() => []);
+      const numbers = await listedNumbers(ctx);
       if (numbers.length === 0) return [];
       const person = await personOf(ctx);
-      const creator = !person || ctx.background ? await oneOffWhatsAppCreator(ctx).catch(() => null) : null;
-      const viewer = person ?? creator;
+      const viewer = person ?? (await viewerOf(ctx));
       if (!numbers.some((row) => seesNumber(row, ctx.agentId, viewer))) {
         // A person who manages connectors but isn't on any number's list still sets the numbers up by talking (the
         // app's number settings are theirs), never reading their conversations.
@@ -1311,10 +1469,15 @@ export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSou
         const membership = await getMembership(ctx.db, person, ctx.orgId).catch(() => null);
         return can(membership, "manage_connectors") ? [linkMeTool(), numberRulesTool(deps)] : [];
       }
-      const base = [listTool(), readTool(), searchTool(), openFileTool(deps), suggestTool(deps), groupInfoTool(deps)];
-      // A one-off task's run sends the message approved ahead for it, and only that (the Tool Gateway's
-      // `oneOffAheadApproved`, docs/adr/doug-0153-one-off-scheduled-tasks.md); any other routine only reads or suggests.
-      if (ctx.background && !creator) return base;
+      const base = [
+        listTool(),
+        readTool(),
+        searchTool(),
+        adLeadsTool(),
+        openFileTool(deps),
+        suggestTool(deps),
+        groupInfoTool(deps),
+      ];
       return ctx.background
         ? [...base, sendTool(deps), pollTool(deps)]
         : [

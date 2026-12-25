@@ -82,7 +82,7 @@ describe("the places (rule 3)", () => {
 });
 
 describe("Ferramentas (rule 2: nothing deleted, it moves)", () => {
-  test("the mockup's eight first, then every other tool, places and Buscar left out", () => {
+  test("the mockup's first, then every other tool, places and Buscar left out", () => {
     const tiles = toolTiles(TOOLS).map((t) => t.key);
     expect(tiles.slice(0, TOOLS_FIRST.length)).toEqual([...TOOLS_FIRST]);
     expect(tiles).not.toContain("review");

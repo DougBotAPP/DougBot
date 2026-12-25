@@ -1,7 +1,9 @@
 import {
+  ApiError,
   type Issue,
   keys,
   type Message,
+  refreshWorkAnchor,
   TASK_MANAGER_POLL_MS,
   useApprovals,
   useChannels,
@@ -9,7 +11,13 @@ import {
   useTaskSteps,
   type WorkView,
 } from "@dougbot/client";
-import { approvalCardItems, asOfNow, cardDeadline, workApproval } from "@dougbot/client/lib/approval-card";
+import {
+  approvalCardItems,
+  approvalCardSettled,
+  asOfNow,
+  cardDeadline,
+  workApproval,
+} from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
 import {
@@ -63,9 +71,20 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
   const agent = dir.agentById.get(work.agentId);
   const canStop = managesAgent(agent) || agent?.ownerUserId === me.user.id || work.requestedByUserId === me.user.id;
   const stop = useMutation({
-    mutationFn: (runId: string) => api.agents.cancelRun(org.id, runId),
+    mutationFn: async (runId: string) => {
+      try {
+        await api.agents.cancelRun(org.id, runId);
+      } catch (err) {
+        // 409 `run_finished`: the work already ended on the server; settle silently and refresh its anchor.
+        if (err instanceof ApiError && err.status === 409) return;
+        throw err;
+      }
+    },
     onError: () => toast.show(t("work.stopFailed"), "error"),
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["org", org.id, "channel", work.channelId] }),
+    onSettled: () => {
+      void refreshWorkAnchor(api, qc, org.id, work);
+      void qc.invalidateQueries({ queryKey: ["org", org.id, "channel", work.channelId] });
+    },
   });
   const ctx = {
     locale: i18n.language,
@@ -141,7 +160,8 @@ function WorkApproval({ work, excludeMessageIds }: { work: WorkView; excludeMess
   if (approval && approval.id !== shownId) setShownId(approval.id);
   const items = approval?.messageId ? approvalCardItems(approvals.data, approval.messageId, approval) : [];
   useExpired(cardDeadline(items));
-  if (!approval) return null;
+  // Settled, it leaves as the conversation's own cards do.
+  if (!approval || (calmChat(org) && approvalCardSettled(items))) return null;
   const members = new Map((people ?? []).map((m) => [m.userId, m]));
   const agent = dir.anyAgent(approval.agentId);
   if (items.length > 1)

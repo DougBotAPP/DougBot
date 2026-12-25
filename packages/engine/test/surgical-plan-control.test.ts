@@ -230,6 +230,70 @@ test("slot policy: queue order, primary promotion, isolated/paused compaction, a
   ).rejects.toThrow(ValidationError);
 });
 
+test("the fourth account can take over across providers without displacing Gemini when promoted", async () => {
+  f = await setup();
+  const fx = f;
+  const { machineId, ids, agent } = await seedAccounts(fx, "system");
+  const { c1: gemini, c2: plus, iso: claude, gpt: team } = ids;
+  for (const [id, kind, plan, used] of [
+    [gemini, "antigravity", "pro", 100],
+    [plus, "codex", "plus", 85],
+    [claude, "claude_code", "pro", 90],
+    [team, "codex", "team", 17],
+  ] as const) {
+    await fx.db
+      .update(schema.machineAccounts)
+      .set({ kind, plan, shared: true, usage: reading(used), policy: { maxWindowPercent: 80 } })
+      .where(eq(schema.machineAccounts.id, id));
+  }
+  await setStandInOrder(fx, fx.owner.id, fx.org.id, [gemini, plus, claude]);
+  const pick = () =>
+    chainStandIn(
+      fx.db,
+      fx.org.id,
+      "antigravity",
+      machineId,
+      { id: gemini, label: "Gemini", status: "active" },
+      Date.now(),
+      undefined,
+      undefined,
+      "gemini",
+      { origin: "chat", agentId: agent.id },
+    );
+  const edited = await setAccountPolicy(fx, fx.owner.id, fx.org.id, team, { policy: { maxWindowPercent: 85 } });
+  expect(edited.useOrder).toBeNull();
+  expect(await pick()).toBeUndefined();
+  const joined = await setAccountPolicy(fx, fx.owner.id, fx.org.id, team, { accountRole: "queue" });
+  expect(joined.useOrder).toBe(4);
+  expect(await pick()).toMatchObject({ kind: "codex", account: { id: team } });
+  await setAccountPolicy(fx, fx.owner.id, fx.org.id, team, { makePrimary: true });
+  const rows = await fx.db.select().from(schema.machineAccounts).orderBy(schema.machineAccounts.useOrder);
+  expect(rows.map((r) => r.id)).toEqual([team, gemini, plus, claude]);
+});
+
+test("a full queue rejects a thirteenth primary instead of silently removing the last reserve", async () => {
+  f = await setup();
+  const fx = f;
+  const { machineId, ids } = await seedAccounts(fx);
+  const ordered = Array.from({ length: 12 }, () => crypto.randomUUID());
+  await fx.db.insert(schema.machineAccounts).values(
+    ordered.map((id, i) => ({
+      id,
+      machineId,
+      orgId: fx.org.id,
+      createdBy: fx.owner.id,
+      kind: "codex",
+      label: `Account ${i + 1}`,
+    })),
+  );
+  await setStandInOrder(fx, fx.owner.id, fx.org.id, ordered);
+  await expect(setAccountPolicy(fx, fx.owner.id, fx.org.id, ids.gpt, { makePrimary: true })).rejects.toThrow(
+    ValidationError,
+  );
+  const rows = await fx.db.select().from(schema.machineAccounts).orderBy(schema.machineAccounts.useOrder);
+  expect(rows.filter((r) => r.useOrder).map((r) => r.id)).toEqual(ordered);
+});
+
 test("ceiling (maxWindowPercent), isolated/paused roles, standInModel, and nextAccountPlan", async () => {
   f = await setup();
   const { machineId, ids } = await seedAccounts(f);

@@ -23,6 +23,7 @@ import { DougLogo } from "@/ui/DougLogo";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { PaneGrid } from "@/ui/PaneGrid";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { matches } from "../search/logic";
 import { useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
@@ -33,9 +34,10 @@ import { useTabHeader } from "../shared/tabHeader";
 import { TabScreen } from "../shell/TabScreen";
 import { ClientEditSheet } from "./ClientEditSheet";
 import { GlassChips, GlassLabel, ProgressRing } from "./glass-parts";
-import { usePortalKnown, usePortalOn, usePortalRights, usePortalWords } from "./hooks";
+import { usePortalKnown, usePortalOn, usePortalRights, usePortalTurnedOff, usePortalWords } from "./hooks";
 import { approvedShare, gestaoBoards, latestAnswers, statusLine, summaryStatus } from "./model";
 import { NewBoardSheet } from "./NewBoardSheet";
+import { PortalTurnedOff } from "./PortalTurnedOff";
 import { openCard, openClient, openPost, PortalNotice } from "./parts";
 import { shortWhen } from "./short-when";
 
@@ -46,8 +48,8 @@ type View3 = "clients" | "answers" | "scheduled";
  * the answers the clients sent and what is scheduled; a glass card per client with its approved share as a ring, its
  * one most pressing line and a green count while something of theirs waits on the team, who waits first; then the
  * last client answer with "Responder". A card opens the client's board; for who may change the portal, a long press
- * (or a screen reader's action) opens the client's own sheet (`ClientEditSheet`). Where the approval portal isn't this
- * workspace's (the server has none, or keeps it for another workspace: `portalHere`), "Em breve" (`PortalSoon`).
+ * (or a screen reader's action) opens the client's own sheet (`ClientEditSheet`). Where there is no
+ * portal (the server has none, or an older one keeps it for another workspace: `portalHere`), "Em breve" (`PortalSoon`).
  */
 export function PortalScreen() {
   return (
@@ -64,6 +66,7 @@ function Clients() {
   const orgId = useOrgId();
   const on = usePortalOn();
   const known = usePortalKnown();
+  const turnedOff = usePortalTurnedOff();
   const overview = usePortalOverview(orgId, on);
   const pipeline = usePortalPipeline(orgId, on);
   const pull = usePullRefresh(() => Promise.all([overview.refetch(), pipeline.refetch()]));
@@ -113,6 +116,12 @@ function Clients() {
   };
   const answers = query.trim() ? allAnswers.filter(told) : allAnswers;
   const scheduled = query.trim() ? allScheduled.filter(told) : allScheduled;
+  if (turnedOff)
+    return (
+      <TabScreen title={w.title} noSearch>
+        <PortalTurnedOff />
+      </TabScreen>
+    );
   if (off) return <PortalSoon title={w.title} />;
   const ready = !off && known && !overview.isLoading && Boolean(overview.data) && clients.length > 0;
   const chips = (
@@ -165,7 +174,11 @@ function Clients() {
             ) : answers.length === 0 ? (
               <EmptyLine text={t("mobile.vidro.board.portal.noAnswers")} />
             ) : (
-              answers.map((e) => <AnswerCard key={`${e.kind}:${e.id}`} entry={e} />)
+              <PaneGrid min={CLIENT_MIN} gap={10} inset={16}>
+                {answers.map((e) => (
+                  <AnswerCard key={`${e.kind}:${e.id}`} entry={e} />
+                ))}
+              </PaneGrid>
             )}
           </>
         ) : view === "scheduled" ? (
@@ -178,9 +191,11 @@ function Clients() {
             ) : scheduled.length === 0 ? (
               <EmptyLine text={t("mobile.vidro.board.portal.noScheduled")} />
             ) : (
-              scheduled.map((e) => (
-                <EntryCard key={`${e.kind}:${e.id}`} entry={e} when={portalWhen(i18n.language, e.postOn)} />
-              ))
+              <PaneGrid min={CLIENT_MIN} gap={10} inset={16}>
+                {scheduled.map((e) => (
+                  <EntryCard key={`${e.kind}:${e.id}`} entry={e} when={portalWhen(i18n.language, e.postOn)} />
+                ))}
+              </PaneGrid>
             )}
           </>
         ) : (
@@ -200,11 +215,15 @@ function Clients() {
             {shown.length === 0 && query.trim() ? (
               <EmptyLine text={t("mobile.find.nothing", { q: query.trim() })} />
             ) : null}
-            {boards.clients.map(card)}
+            <PaneGrid min={CLIENT_MIN} gap={10} inset={16}>
+              {boards.clients.map(card)}
+            </PaneGrid>
             {boards.clients.length > 0 && boards.projects.length > 0 ? (
               <GlassLabel inset={16}>{t("lab.portal.projects")}</GlassLabel>
             ) : null}
-            {boards.projects.map(card)}
+            <PaneGrid min={CLIENT_MIN} gap={10} inset={16}>
+              {boards.projects.map(card)}
+            </PaneGrid>
             {answers[0] ? (
               <View>
                 <GlassLabel inset={16}>{t("mobile.vidro.board.portal.lastAnswer")}</GlassLabel>
@@ -232,7 +251,7 @@ function EmptyLine({ text }: { text: string }) {
 const SOON_TINT = { dark: "rgba(156, 250, 5, 0.14)", light: "rgba(127, 216, 0, 0.16)" } as const;
 
 /**
- * Portal where the approval portal isn't this workspace's (the server keeps it for one workspace, ADR 9001 §18): what
+ * Gestão where there is no portal (a server with none, or an older one that kept it for one workspace): what
  * it will be, in one glass card with the Doug, then "Em breve". No data and nothing to press, so no search either, and
  * the tab carries no dot (`placeItems`). The owner's decision, the same on the web through the shared `portalHere`.
  */
@@ -432,6 +451,9 @@ const EntryCard = memo(function EntryCard({ entry, when }: { entry: PortalPipeli
     </Pressable>
   );
 });
+
+/** A client's card beside another: its name, line, count and ring whole. */
+const CLIENT_MIN = 330;
 
 const styles = StyleSheet.create({
   in: { paddingHorizontal: 16, gap: 10 },

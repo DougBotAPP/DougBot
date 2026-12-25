@@ -51,6 +51,7 @@ import type { CommandApproval } from "./missions";
 import { recordOperatorEvent } from "./operator-events";
 import { can, getMembership, type Membership, requireActiveMembership, requirePermission } from "./organizations";
 import { wakeParkedOnAiChange } from "./outage-wake";
+import { planAfterOwnerChange } from "./plan-access";
 import { isRightHand, RIGHT_HAND_EDITABLE, refuseRightHand, rightHandPermanent } from "./right-hand";
 import type { RunGoal } from "./run-goal";
 import { newSetup, type SetupExtras, setupOf } from "./setup-checklist";
@@ -525,25 +526,6 @@ export async function createAgent(
   return agent;
 }
 
-/** Whose plan the agent's computer brain thinks with: its account's owner, else whoever connected its computer. */
-async function planOwner(
-  db: Database,
-  agent: Pick<Agent, "orgId" | "machineId" | "brainAccountId">,
-): Promise<string | null> {
-  if (!agent.machineId) return null;
-  const { machineAccounts, machines } = schema;
-  const [row] = agent.brainAccountId
-    ? await db
-        .select({ owner: machineAccounts.createdBy })
-        .from(machineAccounts)
-        .where(and(eq(machineAccounts.orgId, agent.orgId), eq(machineAccounts.id, agent.brainAccountId)))
-    : await db
-        .select({ owner: machines.pairedByUserId })
-        .from(machines)
-        .where(and(eq(machines.orgId, agent.orgId), eq(machines.id, agent.machineId)));
-  return row?.owner ?? null;
-}
-
 /**
  * An agent's new owner decides its approvals (those waiting or approved ahead move to them, inbox included), and one
  * its stored audience didn't take (`keptFor`) takes it out of the mailboxes other people gave it (`dropForeignMailGrants`).
@@ -694,15 +676,15 @@ export async function updateAgent(
   if (handle !== undefined && taken?.has(handle)) throw handleTaken(handle, taken);
   const owner = input.ownerUserId;
   const before = owner !== undefined ? current : null;
-  // A plan thinks only for its owner's agents (ADR 0059 §3): a new owner who doesn't own it sends the agent back
-  // to the API.
-  const handover =
-    before &&
-    before.ownerUserId !== owner &&
-    isComputerBrain(before.brain) &&
-    !(owner && (await planOwner(db, before)) === owner)
-      ? { brain: "model", brainAccountId: null }
-      : {};
+  // Who answers for it says nothing of what it thinks with: its plan stays while it serves the agent, and only with no
+  // account there that does the agent goes back to the API (`plan-access.ts`).
+  const newOwner = before && owner !== undefined && before.ownerUserId !== owner && isComputerBrain(before.brain);
+  const kept = newOwner ? await planAfterOwnerChange(db, before, owner, actorId) : null;
+  const handover = !newOwner
+    ? {}
+    : kept
+      ? { brainAccountId: kept.brainAccountId, brainAccountLentBy: kept.brainAccountLentBy }
+      : { brain: "model", brainAccountId: null, brainAccountLentBy: null };
   // The handle it leaves joins the ones it had, so what names it there still reaches it; taking one back takes it out.
   const previous =
     handle === undefined
@@ -771,7 +753,7 @@ export async function updateAgent(
     caches.agents.delete(`${orgId}:old-handles`);
     caches.channelMembers.deletePrefix(`${orgId}:`);
   }
-  if (before && "brain" in handover) {
+  if (before && newOwner && (!kept || kept.brainAccountId !== before.brainAccountId)) {
     await recordAudit(db, {
       orgId,
       ...actingFor(actorId),
@@ -779,7 +761,7 @@ export async function updateAgent(
       target: { type: "agent", id: agentId },
       details: {
         from: { brain: before.brain, account: before.brainAccountId },
-        to: { brain: "model", account: null },
+        to: kept ? { brain: before.brain, account: kept.brainAccountId } : { brain: "model", account: null },
         reason: "owner_changed",
       },
     });

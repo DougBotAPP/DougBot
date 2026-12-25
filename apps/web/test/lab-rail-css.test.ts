@@ -173,6 +173,42 @@ describe("the rail of pages, its icons straight on the window's ground", () => {
     expect(last(TOP, ".lab-rail__button", "position")).toBe("relative");
   });
 
+  test("with names: 84 wide, each button a finger tall, its focus ring uncut, in the simple shape too", () => {
+    const names = ".lab-rail.lab-rail--names";
+    const simple = atRule(read("apps/web/src/simple-mode.css"), "@media (min-width: 761px)");
+    const plain = new Map([...RAIL, ...own(TOP, names)]);
+    const inSimple = new Map([
+      ...plain,
+      ...own(simple, "html[data-simple-mode] .lab-rail:not(.lab-rail--inline)"),
+      ...own(simple, `html[data-simple-mode] ${names}`),
+    ]);
+    for (const scope of [plain, inSimple]) {
+      expect(pixels(last(TOP, ".lab-rail", "width"), scope)).toBe(84);
+      expect(pixels("var(--rail-air)", scope)).toBeGreaterThanOrEqual(RING);
+    }
+    expect(pixels(last(TOP, ".lab-rail--names .lab-rail__button", "min-height"))).toBe(44);
+    // A long name (another language's) ends in "…", never over its neighbour.
+    expect(last(TOP, ".lab-rail__name", "text-overflow")).toBe("ellipsis");
+    expect(last(TOP, ".lab-rail__name", "white-space")).toBe("nowrap");
+  });
+
+  test("at the left edge the rail and the shell's rooms are the right one's, mirrored, in both shapes", () => {
+    const wide = atRule(LAB, "@media (min-width: 761px)");
+    const simple = atRule(read("apps/web/src/simple-mode.css"), "@media (min-width: 761px)");
+    const right = sides(last(wide, 'html[data-shape="lab"] .shell', "padding"));
+    expect(last(wide, 'html[data-shape="lab"] .shell:has(> .lab-rail--left)', "padding-inline")).toBe(
+      `${right.right} ${right.left}px`,
+    );
+    expect(last(wide, ".lab-rail.lab-rail--left", "margin")).toBe("0 calc(-1 * var(--rail-air)) 0 0");
+    const inSimple = 'html[data-shape="lab"][data-simple-mode] .shell';
+    expect(last(simple, `${inSimple}:has(> .lab-rail--left)`, "padding-inline")).toBe(
+      `0 ${last(simple, inSimple, "padding-left")}`,
+    );
+    expect(last(simple, "html[data-simple-mode] .lab-rail.lab-rail--left", "margin-inline")).toBe(
+      `0 ${last(simple, "html[data-simple-mode] .lab-rail:not(.lab-rail--inline)", "margin-left")}`,
+    );
+  });
+
   test("the row at the drawer's foot keeps the sizes it has always had, 40 buttons with 20 icons, and cuts no focus ring", () => {
     expect(pixels("var(--rail-btn)", DRAWER)).toBe(40);
     expect(pixels("var(--rail-icon)", DRAWER)).toBe(20);
@@ -210,7 +246,10 @@ describe("the rail of pages, its icons straight on the window's ground", () => {
 
   test("the loading skeleton draws the rail's own sizes, never a number of its own", () => {
     const ghost = read("apps/web/src/components/ShellGhost.tsx");
-    const rail = ghost.slice(ghost.indexOf('className="lab-rail"'));
+    const rail = ghost.slice(
+      ghost.indexOf("const rail = ("),
+      ghost.indexOf("return (", ghost.indexOf("const rail = (")),
+    );
     const shapes = [...rail.matchAll(/<Skeleton [^>]*\/>/g)].map((m) => m[0]);
     expect(shapes.length).toBeGreaterThan(0);
     for (const shape of shapes) expect(shape).toContain('width="var(--rail-icon)" height="var(--rail-icon)"');

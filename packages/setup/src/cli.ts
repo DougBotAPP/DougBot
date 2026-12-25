@@ -165,6 +165,7 @@ import {
   upsertEnv,
   upstreamFolderProblem,
   versionAtLeast,
+  walletRecoveryKey,
   wayBefore,
   wayIn,
   withNetworkProfile,
@@ -945,6 +946,9 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
 
   const entries: Record<string, string> = secretEntries(content);
   const newSecrets = Object.keys(entries);
+  // Kept in the home too: a folder deleted and installed again still gets its Doug Wallet credits back.
+  if (!opts.dryRun && !envValue(content, "WALLET_RECOVERY_KEY"))
+    entries.WALLET_RECOVERY_KEY = walletRecoveryKey(homedir(), null);
   if (opts.vps && current !== "dougbot") entries.DOUGBOT_VPS_PENDING = "1";
   else if (!opts.vps && pendingVps) entries.DOUGBOT_VPS_PENDING = "0";
   Object.assign(entries, memoryEntries(content, machine.memory));

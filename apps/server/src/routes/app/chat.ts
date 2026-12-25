@@ -19,6 +19,7 @@ import {
   MAX_MESSAGE_LENGTH,
   MEDIA_REFUSALS,
   type MessageView,
+  messageApprovals,
   messageCard,
   messageCards,
   openConsultationsIn,
@@ -27,13 +28,12 @@ import {
   postPersonMessage,
   type RunConsultation,
   requireChannelAccess,
-  SCREEN_LIMITS,
   STICKER_MOODS,
   setFileComment,
   ValidationError,
   withPersonFacts,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import { Approval } from "./approvals";
 import { ArtifactDetail, BlockState, Choices, Poll } from "./artifacts";
@@ -49,9 +49,10 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { Channel, LiveSelection, Message, PendingReturn } from "./schemas";
+import { ScreenRefInput } from "./screen-ref";
 
 const tags = ["Chat"];
 const ChannelParams = OrgParams.extend({ channelId: z.uuid() });
@@ -125,19 +126,17 @@ export function serializeConsultation(q: RunConsultation) {
 export function chatRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels",
+    {
       summary:
         "Public channels, the private ones you belong to and those limited to a role you hold, with your unread count and the last message",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ channels: z.array(Channel) })), ...errors },
-    }),
+    },
     async (c) => {
       const rows = await listChannels(db, c.get("user").id, c.req.valid("param").orgId);
       return c.json(
@@ -174,12 +173,9 @@ export function chatRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/active-runs",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/active-runs",
+    {
       summary: "Agents working now in the conversations you are in (any member)",
       description:
         "Agent runs queued, running or waiting (approval or an answer) in the channels and DMs you are a member of, newest first (at most 100), and work agents handed each other from there (listed where it was handed off, with `forAgentId`). Never another person's DM or a private channel you're not in. No cost.",
@@ -247,19 +243,16 @@ export function chatRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const runs = await listWorkingRuns(db, c.get("user").id, c.req.valid("param").orgId);
       return c.json({ runs }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels",
+    {
       summary: "Create a channel (you join it)",
       request: {
         params: OrgParams,
@@ -277,7 +270,7 @@ export function chatRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Channel, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const r = await createChannel(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"), {
         pubsub: adapters.pubsub,
@@ -302,16 +295,13 @@ export function chatRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/join",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/join",
+    {
       summary: "Join a public channel",
       request: { params: ChannelParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       await joinChannel(db, c.get("user").id, orgId, channelId, { pubsub: adapters.pubsub });
@@ -319,12 +309,9 @@ export function chatRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/card",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/card",
+    {
       summary: "A #channel link's card: name, topic, counts, whether I'm in it (404 for a channel I can't see)",
       request: { params: ChannelParams },
       responses: {
@@ -345,19 +332,16 @@ export function chatRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       return c.json(await channelCard(db, c.get("user").id, orgId, channelId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/messages/{messageId}/card",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/messages/{messageId}/card",
+    {
       summary: "A message link's pill: where the message is and who wrote it, never its text",
       description:
         "404 for a message the viewer can't see: a private channel they can't see, a DM they aren't in, a deleted message. `name` is the channel's, or for a DM who else is in it. `threadId`: the thread a reply is in, else null.",
@@ -375,19 +359,16 @@ export function chatRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       return c.json(await messageCard(db, c.get("user").id, orgId, messageId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/refs/{id}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/refs/{id}",
+    {
       summary: "What an internal id written in a text names, as its pill shows it",
       description:
         "A file, a task, or a message (a run's id: its reply; a background work's: its card, else where it started), only when the viewer may see it. 404 for anything else: the text shows the id as written.",
@@ -419,19 +400,16 @@ export function chatRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, id } = c.req.valid("param");
       return c.json(await idRef(db, c.get("user").id, orgId, id), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/members",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/members",
+    {
       summary: "People and agents in a channel",
       request: { params: ChannelParams },
       responses: {
@@ -452,19 +430,16 @@ export function chatRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       return c.json({ members: await listChannelMembers(db, c.get("user").id, orgId, channelId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/members",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/members",
+    {
       summary: "Add a person or an agent to a channel (creator or admin; an agent also needs an admin or its owner)",
       request: {
         params: ChannelParams,
@@ -482,7 +457,7 @@ export function chatRoutes(deps: AppDeps) {
         ),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       await addChannelMember(db, c.get("user").id, orgId, channelId, c.req.valid("json"), { pubsub: adapters.pubsub });
@@ -490,12 +465,9 @@ export function chatRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/active-runs",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/active-runs",
+    {
       summary: "Agent runs still in progress here (call on load and reconnect to drop stale live rows)",
       request: { params: ChannelParams },
       responses: {
@@ -596,7 +568,7 @@ export function chatRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       await requireChannelAccess(db, c.get("user").id, orgId, channelId);
@@ -617,12 +589,9 @@ export function chatRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/consultations",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/consultations",
+    {
       summary:
         "Questions agents asked other agents from here, and work they handed them, latest first (drawn inside the reply that asked)",
       request: { params: ChannelParams },
@@ -634,7 +603,7 @@ export function chatRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -645,18 +614,15 @@ export function chatRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/consultations/{consultationId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/consultations/{consultationId}",
+    {
       summary: "One question asked from here, opened: what the two agents said for it (read only)",
       description:
         "The question as it went into the agents' DM, the consulted agent's messages there and the cards it posted here (approvals, questions, secret requests), oldest first. Only this question's part of their DM. 404 when it wasn't asked from this conversation.",
       request: { params: ChannelParams.extend({ consultationId: z.uuid() }) },
       responses: { 200: json(z.object({ consultation: Consultation, messages: z.array(Message) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId, consultationId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -676,17 +642,18 @@ export function chatRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/messages",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/messages",
+    {
       summary: "Messages of a channel or of one thread",
       request: {
         params: ChannelParams,
         query: z.object({
           threadId: z.uuid().optional(),
+          approvalSince: z.iso.datetime().optional().openapi({
+            description:
+              "With include=approvals alone, retain messages at or after this time within the selected page.",
+          }),
           before: z.iso.datetime().optional().openapi({ description: "Page backwards from this time." }),
           after: z.iso
             .datetime()
@@ -695,7 +662,7 @@ export function chatRoutes(deps: AppDeps) {
           limit: z.coerce.number().int().min(1).max(200).optional(),
           include: z.string().optional().openapi({
             description:
-              "`replies`: add reply count, last activity and the latest replies per thread. `cards`: add `cards`, what the messages' live blocks, votes, question cards, attached files and approval cards show, so they draw whole at once.",
+              "`approvals`: only the approvals on this page. `replies`: add reply count, last activity and the latest replies per thread. `cards`: add `cards`, what the messages' live blocks, votes, question cards, attached files and approval cards show, so they draw whole at once.",
           }),
         }),
       },
@@ -717,13 +684,13 @@ export function chatRoutes(deps: AppDeps) {
               .optional()
               .openapi({
                 description:
-                  "With `include=cards`: each card on these messages at the version it shows, with its state, the details of the files they attach (in `artifacts`, as `GET …/artifacts/{artifactId}` answers them, the newest 40) and the approvals their cards ask for (cards the reader can't see are left out).",
+                  "With `include=approvals`, just approvals and empty lists for the other cards. With `include=cards`: each card on these messages at the version it shows, with its state, the details of the files they attach (in `artifacts`, as `GET …/artifacts/{artifactId}` answers them, the newest 40) and the approvals their cards ask for (cards the reader can't see are left out).",
               }),
           }),
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const q = c.req.valid("query");
@@ -737,6 +704,16 @@ export function chatRoutes(deps: AppDeps) {
         includeReplies: include.includes("replies"),
       });
       const artifacts = deps.extras?.artifacts;
+      if (include.includes("approvals") && !include.includes("cards")) {
+        // Keep newest-first pagination and leave the shared channel cache intact.
+        const since = q.approvalSince ? Date.parse(q.approvalSince) : undefined;
+        const recent = since === undefined ? messages : messages.filter((m) => Date.parse(m.createdAt) >= since);
+        const approvals = await messageApprovals(db, userId, orgId, recent);
+        return c.json(
+          { messages: recent, cards: { approvals, artifacts: [], blocks: [], polls: [], choices: [] } },
+          200,
+        );
+      }
       if (!include.includes("cards") || !artifacts) return c.json({ messages }, 200);
       const cards = await messageCards(artifacts, userId, orgId, messages);
       if (cards.artifacts.length === 0) return c.json({ messages, cards }, 200);
@@ -757,12 +734,9 @@ export function chatRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/messages",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/messages",
+    {
       summary: "Post a message",
       description:
         "@mentioning an agent that is a member of the channel starts an agent run; its reply streams over the WebSocket.",
@@ -915,6 +889,17 @@ export function chatRoutes(deps: AppDeps) {
                 description:
                   "The web page open beside the conversation (docs/adr/doug-0078-browser-extension.md) or annotated visually (docs/adr/doug-0087-browser-annotation-mode.md). Stored as `meta.page` ({ url, title, selection?, text?, viewport?, annotations? }); every DOM-originated field is read by the agent as outside data, while each annotation's `note` is trusted author text. 400 `message.page` when `url` isn't http or https.",
               }),
+            googleFile: z
+              .object({
+                url: z.string().min(1).max(2048),
+                title: z.string().max(240).optional(),
+              })
+              .nullable()
+              .optional()
+              .openapi({
+                description:
+                  "The Google Docs, Sheets or Slides file open in the side panel beside the conversation. Stored as `meta.googleFile` ({ url, kind, documentId, title? }). 400 `message.google_file` when `url` isn't a Google Docs, Sheets or Slides link.",
+              }),
             clientId: z
               .string()
               .max(64)
@@ -940,84 +925,10 @@ export function chatRoutes(deps: AppDeps) {
               description:
                 "The panel's QA mode (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09), only with `fromBrowser`: stored as `meta.qa`, the agent tests what the message names in that browser and ends with a report.",
             }),
-            screen: z
-              .object({
-                app: z.string().min(1).max(SCREEN_LIMITS.app),
-                bundleId: z.string().max(SCREEN_LIMITS.bundleId).optional(),
-                windowTitle: z
-                  .string()
-                  .max(SCREEN_LIMITS.windowTitle * 2)
-                  .optional(),
-                role: z.string().max(SCREEN_LIMITS.role).optional(),
-                label: z
-                  .string()
-                  .max(SCREEN_LIMITS.label * 2)
-                  .optional(),
-                text: z
-                  .string()
-                  .max(SCREEN_LIMITS.text * 2)
-                  .optional(),
-                selection: z
-                  .string()
-                  .max(SCREEN_LIMITS.selection * 2)
-                  .optional(),
-                surroundingText: z
-                  .string()
-                  .max(SCREEN_LIMITS.surroundingText * 2)
-                  .optional(),
-                rect: z
-                  .object({
-                    x: z.number().finite(),
-                    y: z.number().finite(),
-                    width: z.number().finite().positive(),
-                    height: z.number().finite().positive(),
-                  })
-                  .optional(),
-                items: z
-                  .array(
-                    z.object({
-                      app: z.string().min(1).max(SCREEN_LIMITS.app),
-                      bundleId: z.string().max(SCREEN_LIMITS.bundleId).optional(),
-                      windowTitle: z
-                        .string()
-                        .max(SCREEN_LIMITS.windowTitle * 2)
-                        .optional(),
-                      role: z.string().max(SCREEN_LIMITS.role).optional(),
-                      label: z
-                        .string()
-                        .max(SCREEN_LIMITS.label * 2)
-                        .optional(),
-                      text: z
-                        .string()
-                        .max(SCREEN_LIMITS.text * 2)
-                        .optional(),
-                      selection: z
-                        .string()
-                        .max(SCREEN_LIMITS.selection * 2)
-                        .optional(),
-                      surroundingText: z
-                        .string()
-                        .max(SCREEN_LIMITS.surroundingText * 2)
-                        .optional(),
-                      rect: z
-                        .object({
-                          x: z.number().finite(),
-                          y: z.number().finite(),
-                          width: z.number().finite().positive(),
-                          height: z.number().finite().positive(),
-                        })
-                        .optional(),
-                    }),
-                  )
-                  .max(SCREEN_LIMITS.maxItems)
-                  .optional(),
-              })
-              .nullable()
-              .optional()
-              .openapi({
-                description:
-                  "An element or region on the person's screen pointed at from the desktop floating overlay. Stored as `meta.screen` and handed to the agent inside `<external_data>`.",
-              }),
+            screen: ScreenRefInput.nullish().openapi({
+              description:
+                "An element or region on the person's screen pointed at from the desktop floating overlay. Stored as `meta.screen` and handed to the agent inside `<external_data>`.",
+            }),
           }),
         ),
       },
@@ -1027,7 +938,7 @@ export function chatRoutes(deps: AppDeps) {
         429: errorResponse("Too many messages"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const user = c.get("user");
@@ -1067,12 +978,9 @@ export function chatRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/messages/{messageId}/answer-now",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/messages/{messageId}/answer-now",
+    {
       summary: "Once an AI is connected, the agent answers what it couldn't (Responder agora)",
       description:
         "The id is a no-AI card (`meta.noAi`: its agent's failed run in that conversation starts again on the person's message) or the person's message (its failed runs start again on that same message, \"Tentar de novo\" with no second copy, else a `no_ai` decision is routed again; long work goes on with its own Continuar). Who asked, the agent's owner or an admin. 409 `ai.still_missing` while there's still no AI; 409 `run.not_restartable` when that run had already done something (a tool, a reply, an approval), so starting over would repeat it; 403 `audience.only` or `audience.nobody` when the agent no longer answers who asked (an agent moved onto a plan answers only its owner until they turn on \"Atende outras pessoas\"). Pressed again, it returns the runs that answer it. On a stretch's pause card (`meta.actionCard.kind` `stretch_paused`, ADR 0089) it is Continuar: the wake-ups it holds start at hop 1 in a fresh stretch, once (pressed again, no runs); who asked, the agents' owners or an admin. On a long-work pause card (`usage_paused`, ADR 0118) it is Continuar agora: where the agent's long work never uses paid extra usage (someone else's plan lent to it, or the team's right hand) the run goes on up to the plan's own allowance, and 409 `run.continue_extra_off` once that window is used up (`run.continue_extra_used_up` when the plan has no extra usage left).",
@@ -1082,7 +990,7 @@ export function chatRoutes(deps: AppDeps) {
         429: errorResponse("Too many requests"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       const user = c.get("user");
@@ -1100,12 +1008,9 @@ export function chatRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/messages/{messageId}/comment",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/messages/{messageId}/comment",
+    {
       summary: "Resolves a comment on a live file, or opens it again",
       description:
         "A comment (`meta.comment`, docs/adr/doug-0152-comments-the-agent-carries-out.md) in a live file's conversation: `done` closes it, `open` opens it again. Whoever may write in that conversation. Everyone there hears `message.comment`. 404 `comment.not_found` for a message that isn't a comment or one you don't read.",
@@ -1123,7 +1028,7 @@ export function chatRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       const comment = await setFileComment(
@@ -1137,18 +1042,15 @@ export function chatRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/follow-ups",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/follow-ups",
+    {
       summary: "Returns agents set here, still to come: the bar above the composer holds them",
       description:
         "An agent's `follow_up` brings it back to this conversation at a time (ADR 0037): a line nobody sees in the timeline, listed here while its wake is queued, the soonest first, with who may cancel it. A thread's are those with its `threadId`; the main timeline's have none. Live: a `message.created` of a `follow_up` notice here changes the list (set, canceled, come).",
       request: { params: ChannelParams },
       responses: { 200: json(z.object({ followUps: z.array(PendingReturn) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -1158,18 +1060,15 @@ export function chatRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/messages/{messageId}/cancel-follow-up",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/messages/{messageId}/cancel-follow-up",
+    {
       summary: "Cancel a return an agent set (its follow-up)",
       description:
         "The id is the return's line (`meta.notice.kind` `follow_up`, `GET …/channels/{channelId}/follow-ups`). The person it is for, the agent's owner or an admin, reading the conversation; anyone else gets 403 `follow_up.not_yours`. The line changes in place (`message.created` with the same id) and the agent's status moves (`agent.status`); at its time the agent isn't woken. 409 `follow_up.not_pending` once it came or was canceled.",
       request: { params: OrgParams.extend({ messageId: z.uuid() }) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       await cancelFollowUp({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, messageId);

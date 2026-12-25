@@ -34,13 +34,13 @@ import {
   brainModelOptions,
   brainOf,
   brainOptions,
-  CLAUDE_CODE_MODELS,
+  claudeCodeModels,
   defaultBrainModel,
   executorBrain,
   normalizeBrainModel,
 } from "../src/brain-settings";
 import { contextFields, recordPlanUsage, speedFields } from "../src/brains/claude-code";
-import { brainAccountFor, brainSpeedFor, planIsOwners } from "../src/brains/select";
+import { brainAccountFor, brainSpeedFor, planThinksFor } from "../src/brains/select";
 import { paysExtraUsage } from "../src/usage-pause";
 import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -62,8 +62,8 @@ describe("brain settings", () => {
   test("a coding plan's models: any of them by id, its aliases named after what they run there", () => {
     expect(brainModelOptions("claude_code").map((o) => o.label)).toEqual([
       "Fable 5.2",
-      "Opus 5.5",
-      "Sonnet 5.5",
+      "Opus 5.6",
+      "Sonnet 5.6",
       "Haiku 5.5",
     ]);
     // Fable runs under Claude Code's own alias, and a full id is kept as its alias.
@@ -99,19 +99,19 @@ describe("brain settings", () => {
     // An alias the plan leaves out, or "Automático", is its main model; the value stays an alias.
     expect(brainModelLabel("claude_code", "opus", "zai")).toBe("GLM-5.3");
     expect(brainModelLabel("claude_code", "auto", "minimax")).toBe("MiniMax M3.1 Flash");
-    expect(brainModelLabel("claude_code", "opus")).toBe("Opus 5.5");
+    expect(brainModelLabel("claude_code", "opus")).toBe("Opus 5.6");
     expect(normalizeBrainModel("claude_code", "haiku")).toBe("haiku");
     // One of a plan's other models is stored by its id and named after it there; while Claude thinks it runs Sonnet.
     expect(normalizeBrainModel("claude_code", "deepseek-v4.1-flash")).toBe("deepseek-v4.1-flash");
     expect(normalizeBrainModel("claude_code", "k3-256k")).toBe("k3-256k");
     expect(brainModelLabel("claude_code", "deepseek-v4.1-flash", "opencode")).toBe("DeepSeek V4.1 Flash 1214");
     expect(brainModelLabel("claude_code", "deepseek-v4.1-flash", "kimi")).toBe("Kimi for Coding");
-    expect(brainModelLabel("claude_code", "deepseek-v4.1-flash")).toBe("Sonnet 5.5");
+    expect(brainModelLabel("claude_code", "deepseek-v4.1-flash")).toBe("Sonnet 5.6");
     expect(brainModelLabel("claude_code", "auto")).toBe("auto");
   });
 
   test("a Claude alias is named with its version from the catalog row it runs, so a new row renames it", () => {
-    for (const o of CLAUDE_CODE_MODELS) {
+    for (const o of claudeCodeModels()) {
       const row = MODEL_CATALOG[o.modelId ?? ""];
       expect(row?.provider).toBe("anthropic");
       expect(`Claude ${o.label}`).toBe(row?.label ?? "");
@@ -130,7 +130,10 @@ describe("brain settings", () => {
 
   test("models: Claude Code aliases mapped to today's ids, Codex free text, defaults", () => {
     expect(normalizeBrainModel("claude_code", "Opus")).toBe("opus");
-    expect(normalizeBrainModel("claude_code", "claude-sonnet-5-5")).toBe("sonnet");
+    expect(normalizeBrainModel("claude_code", "claude-sonnet-5-6")).toBe("sonnet");
+    // The previous generation is no alias of today: it stays the model someone chose.
+    expect(normalizeBrainModel("claude_code", "claude-sonnet-5-5")).toBe("claude-sonnet-5-5");
+    expect(brainModelLabel("claude_code", "claude-sonnet-5-5")).toBe("Sonnet 5.5");
     expect(normalizeBrainModel("claude_code", null)).toBeNull();
     expect(() => normalizeBrainModel("claude_code", "gpt-6-sol")).toThrow();
     expect(normalizeBrainModel("codex", "gpt-6.1-codex")).toBe("gpt-6.1-codex");
@@ -139,8 +142,8 @@ describe("brain settings", () => {
     expect(defaultBrainModel("claude_code")).toBe("sonnet");
     expect(defaultBrainModel("codex")).toBe("gpt-6.2-sol");
     expect(defaultBrainModel("model")).toBeNull();
-    expect(brainModelId("claude_code", "opus")).toBe("claude-opus-5-5");
-    expect(brainModelId("claude_code", null)).toBe("claude-sonnet-5-5");
+    expect(brainModelId("claude_code", "opus")).toBe("claude-opus-5-6");
+    expect(brainModelId("claude_code", null)).toBe("claude-sonnet-5-6");
     expect(brainModelId("codex", "gpt-6.1-codex")).toBe("gpt-6.1-codex");
   });
 
@@ -642,9 +645,52 @@ describe("a plan thinks only for its owner's agents, one account each", () => {
     expect(await row()).toMatchObject({ brain: "model", brainAccountId: null });
   });
 
-  test("a new owner who doesn't own the plan sends the agent to the API (audited); one who does keeps it, and who it answers", async () => {
+  test("a new owner, or none, keeps the AI: whoever connected an account that serves everyone lends it", async () => {
+    const { fx, deps, bia, account, row, audits } = await world();
+    await account(ANAS, fx.owner.id);
+    await fx.db
+      .update(schema.agents)
+      .set({ brain: "claude_code", brainAccountId: ANAS })
+      .where(eq(schema.agents.id, fx.agent.id));
+    for (const ownerUserId of [bia.id, null]) {
+      await updateAgent(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { ownerUserId });
+      expect(await row()).toMatchObject({
+        ownerUserId,
+        brain: "claude_code",
+        brainAccountId: ANAS,
+        brainAccountLentBy: fx.owner.id,
+      });
+    }
+    // Choosing who answers for it is no change of its AI.
+    expect(await audits("agent.brain")).toEqual([]);
+    // With nobody answering for it, whoever edits it gives it their own account, like any other agent.
+    expect(await getAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id)).toMatchObject({
+      canUsePlans: true,
+      canConnectPlans: true,
+    });
+    await fx.db.update(schema.agents).set({ brain: "model", brainAccountId: null });
+    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "claude_code", account: ANAS });
+    expect(await row()).toMatchObject({ ownerUserId: null, brain: "claude_code", brainAccountId: ANAS });
+  });
+
+  test("a plan kept to its person that no longer serves it gives way to another account there before the API", async () => {
+    const { fx, bia, account, row } = await world();
+    await account(ANAS, fx.owner.id);
+    await account(BIAS, bia.id);
+    await fx.db.update(schema.machineAccounts).set({ serves: "owner" }).where(eq(schema.machineAccounts.id, ANAS));
+    await fx.db.update(schema.machineAccounts).set({ shared: true });
+    await fx.db
+      .update(schema.agents)
+      .set({ brain: "claude_code", brainAccountId: ANAS })
+      .where(eq(schema.agents.id, fx.agent.id));
+    await updateAgent(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { ownerUserId: null });
+    expect(await row()).toMatchObject({ brain: "claude_code", brainAccountId: BIAS, brainAccountLentBy: fx.owner.id });
+  });
+
+  test("a new owner the plan is kept from, with no other there, sends the agent to the API (audited); one it serves keeps it, and who it answers", async () => {
     const { fx, bia, account, row, audits } = await world();
     await account(ANAS, fx.owner.id);
+    await fx.db.update(schema.machineAccounts).set({ serves: "owner" });
     await fx.db
       .update(schema.agents)
       .set({ brain: "claude_code", brainAccountId: ANAS })
@@ -694,10 +740,10 @@ describe("Usar planos de outras pessoas (ADR 0059 §3, amended 2026-11-04)", () 
     });
     // The plan stays Bia's: her usage, her limits. Its turns think with her account, and only she pays extra usage.
     const agent = await row();
-    expect(await planIsOwners(fx.db, agent, machineId, { id: BIAS })).toBe(true);
+    expect(await planThinksFor(fx.db, agent, machineId, { id: BIAS })).toBe(true);
     // Kept to Bia ("Só eu"), it thinks for nobody else's agent.
     await fx.db.update(schema.machineAccounts).set({ serves: "owner" }).where(eq(schema.machineAccounts.id, BIAS));
-    expect(await planIsOwners(fx.db, agent, machineId, { id: BIAS })).toBe(false);
+    expect(await planThinksFor(fx.db, agent, machineId, { id: BIAS })).toBe(false);
     await fx.db.update(schema.machineAccounts).set({ serves: "everyone" }).where(eq(schema.machineAccounts.id, BIAS));
     expect((await brainAccountFor(fx.db, agent, "claude_code", machineId))?.id).toBe(BIAS);
     const usage = await recordPlanUsage(fx.db, {
@@ -934,9 +980,10 @@ describe("what the agent thinks with changes: its computer waits look again", ()
     expect(after[0]?.nextAttemptAt.getTime()).toBe(moved?.nextAttemptAt.getTime());
   });
 
-  test("a new owner who doesn't own the plan: its computer waits go on through the API", async () => {
+  test("a new owner the plan is kept from: its computer waits go on through the API", async () => {
     const { fx, machineId, bia, account } = await world();
     await account(ANAS, fx.owner.id);
+    await fx.db.update(schema.machineAccounts).set({ serves: "owner" });
     await fx.db
       .update(schema.agents)
       .set({ brain: "claude_code", brainAccountId: ANAS })

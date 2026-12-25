@@ -16,6 +16,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { plainLine, plainLines } from "@dougbot/ui/markdown";
 import { getAgent } from "./agents";
 import { canTalkTo, speakerFor, talkError } from "./audience";
@@ -49,6 +50,7 @@ import { type IssueProjectRef, projectForTask, projectsById } from "./issue-proj
 import { type IssueWorkMeta, issueStartLine } from "./issue-work";
 import { fileIdsOf, getMessage, insertMessage, type MessageView, messageView, postPersonMessage } from "./messages";
 import { enqueueRunJob } from "./mission-runs";
+import type { Notice } from "./notices";
 import { notifyIssueChanged } from "./notification-producers";
 import { can, getMembership, requireActiveMembership } from "./organizations";
 import { membersWhoMaySql } from "./permissions";
@@ -76,6 +78,7 @@ import {
   taskOfThread,
 } from "./task-conversation";
 import { queueJoin, requeueTask } from "./task-queue";
+import { followRepeat } from "./task-repeat";
 import { promptAnswer, promptPoll, toolDetail } from "./tool-detail";
 import { syncWikiLinks, withWikiLinks } from "./wiki-links";
 import { type WorkRow, type WorkView, workViews } from "./works";
@@ -170,20 +173,7 @@ export interface IssueAudience {
  * an agent and no run is alive (it ended, failed or was stopped). With several
  * agents on it, the one whose run is alive, else the one whose run is the latest.
  */
-export interface IssueWork {
-  agentId: string;
-  runId: string | null;
-  state: "running" | "waiting_approval" | "waiting_input" | "stalled";
-  /** When the live run started, or when the work stopped (stalled). */
-  since: string;
-  /**
-   * The run's last tool calls, oldest first (safe labels only: built-in details, no connector inputs). A permission
-   * check also says when its command was refused or still waits on a person (`outcome`).
-   */
-  steps: { tool: string; detail?: string; at: string; outcome?: "refused" | "waiting" }[];
-  /** Stalled: how the last run ended, when it did not finish on its own. */
-  reason?: "failed" | "canceled" | "budget";
-}
+export type IssueWork = AppApi.IssueWork;
 
 /** One issue with its sub-issues. */
 export interface IssueDetailView extends IssueView {
@@ -505,7 +495,7 @@ const STEPS_READ = 64;
  * The assigned agents' work on these issues: the linked run among them that is alive, else their latest, and its last
  * tool calls. One agent's finished run never hides another's that is still going.
  */
-async function workOf(
+export async function agentWorkOnIssues(
   db: Database,
   rows: IssueRow[],
   assignees: Map<string, WorkActor[]>,
@@ -641,13 +631,17 @@ async function workOf(
             ? ("budget" as const)
             : ("failed" as const)
           : undefined;
+    const stoppedAt = mine ? (mine.finishedAt ?? mine.updatedAt) : null;
+    // With no run to date the stop, an edit of the task would read as a new one: cleared, it stays cleared.
+    const cleared = r.stallClearedAt !== null && (!stoppedAt || r.stallClearedAt >= stoppedAt);
     out.set(r.id, {
       agentId,
       runId: mine?.id ?? null,
       state: "stalled",
-      since: (mine ? (mine.finishedAt ?? mine.updatedAt) : r.updatedAt).toISOString(),
+      since: (stoppedAt ?? r.updatedAt).toISOString(),
       steps: runSteps,
       ...(reason ? { reason } : {}),
+      ...(cleared ? { cleared } : {}),
     });
   }
   return out;
@@ -665,7 +659,7 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
   );
   const [assignees, work, works, conversations, files, columns, tied, projects] = await Promise.all([
     assigneesRead,
-    assigneesRead.then((a) => workOf(db, rows, a)),
+    assigneesRead.then((a) => agentWorkOnIssues(db, rows, a)),
     backgroundWorksOf(db, rows, reader),
     taskConversationSummaries(db, rows),
     ids.length
@@ -952,6 +946,39 @@ export async function rankIssue(deps: IssueDeps, orgId: string, issueId: string,
     .where(and(eq(issues.orgId, orgId), eq(issues.id, issueId)))
     .returning();
   if (row && deps.pubsub) await announce(deps, orgId, await one(deps.db, row), "issue.updated");
+}
+
+/** How many tasks one "Limpar" takes: as many as the board reads. */
+export const CLEAR_STALLED_MAX = 500;
+
+/**
+ * "Limpar" on stalled tasks: the ones among `issueIds` this person sees leave the stalled list for the whole
+ * workspace, in their column and with whoever has them; `cleared: false` (Desfazer) brings them back. It's no change
+ * to the task: no activity, no notice, and `updatedAt` stays.
+ */
+export async function clearStalled(
+  deps: IssueDeps,
+  userId: string,
+  orgId: string,
+  issueIds: string[],
+  cleared: boolean,
+): Promise<IssueView[]> {
+  const { db } = deps;
+  await requireOrgMember(db, { type: "person", userId }, orgId);
+  if (issueIds.length === 0) return [];
+  const rows = await db
+    .update(issues)
+    .set({ stallClearedAt: cleared ? new Date() : null })
+    .where(
+      and(
+        eq(issues.orgId, orgId),
+        inArray(issues.id, issueIds.slice(0, CLEAR_STALLED_MAX)),
+        taskSeenSql("issues", sql`${userId}::text`),
+      ),
+    )
+    .returning();
+  for (const issue of deps.pubsub ? await views(db, rows) : []) await announce(deps, orgId, issue, "issue.updated");
+  return views(db, rows, userId);
 }
 
 /** Creates an issue with the next number of the org. */
@@ -1464,6 +1491,8 @@ export async function updateIssue(
       }
     }
   }
+  // Put in progress again after it was cleared from the stalled tasks: it may be said stalled again.
+  if (set.status) set.stallClearedAt = null;
   // Each assignee's queue (ADR doug-0022): someone new gets it at the end of theirs (`setAssignees`), and a closed
   // task opened again arrives again at the end of every assignee's.
   const reopened = !!set.status && OPEN_FOR_WORK.has(set.status) && !OPEN_FOR_WORK.has(current.status);
@@ -1510,6 +1539,8 @@ export async function updateIssue(
   if (joined.length > 0 || left.length > 0 || row.status !== current.status) {
     await notifyIssueChanged(deps, author, current, row, { added: joined, removed: left }).catch(() => {});
   }
+  // One that repeats: done, the next one is made; opened again, the untouched next one goes (`task-repeat.ts`).
+  if (row.status !== current.status && row.repeat) await followRepeat(deps, current, row).catch(() => null);
   // After the inbox, so the row of this change is there to be done for them. Its job tells it if this fails.
   if (ended) await tellTaskEnd(deps, orgId, ended).catch(() => {});
   if (row.status !== current.status || joined.length > 0) {
@@ -2034,7 +2065,14 @@ export async function askAgentToImplement(
    * The task waits its turn when the agent is at its limit of work at once (`agents.task_limit`), as a mention does,
    * instead of starting beside it: a portal card's (docs/adr/doug-0104-portal-agent-queue.md).
    */
-  options: { queue?: boolean } = {},
+  options: {
+    queue?: boolean;
+    /**
+     * Nobody asked: the server starts it on its own (the client asked for a change at the portal). The start is a
+     * notice only the agent reads, never a line in the person's name, and the task's history says this actor did it.
+     */
+    automatic?: WorkActor;
+  } = {},
 ): Promise<IssueView> {
   const { db } = deps;
   if (!deps.pubsub) throw new Error("askAgentToImplement needs pub/sub");
@@ -2056,7 +2094,8 @@ export async function askAgentToImplement(
   const conversation = await conversationFor(db, issue, { type: "agent", agentId });
   await admitTaskAgents(db, orgId, conversation.channelId, { ids: [agentId] });
   const card: IssueWorkMeta = { issueId: issue.id, number: issue.number, title: issue.title, agentId };
-  const author: WorkActor = by ? { type: "agent", id: by.agentId } : { type: "person", id: userId };
+  const automatic = by ? undefined : options.automatic;
+  const author: WorkActor = by ? { type: "agent", id: by.agentId } : (automatic ?? { type: "person", id: userId });
   // The line is written in the language of the person it is for (`meta.bodyCode` words it again for each reader).
   const startLine = issueStartLine(await personLocale(db, userId), issue.number);
   const { start, runId } = await db.transaction(async (tx) => {
@@ -2066,15 +2105,28 @@ export async function askAgentToImplement(
       orgId,
       channelId: conversation.channelId,
       threadId: conversation.rootId,
-      author: by ? { type: "agent", agentId: by.agentId, runId: by.runId, hop: by.hop } : { type: "person", userId },
+      author: by
+        ? { type: "agent", agentId: by.agentId, runId: by.runId, hop: by.hop }
+        : automatic
+          ? { type: "agent", agentId, runId: null, hop: 0, stretchId: null }
+          : { type: "person", userId },
       body: startLine,
-      origin: by ? "agent" : "system",
+      origin: by || automatic ? "agent" : "system",
       meta: {
         issueId: issue.id,
         issueWorkStart: true,
         bodyCode: "issue_work_start",
         bodyParams: { number: issue.number },
         ...(by ? { agentNote: { runId: by.runId }, consultation: { id: consultationId } } : {}),
+        ...(automatic
+          ? {
+              notice: {
+                kind: "portal_watch",
+                text: startLine,
+                refs: { personId: userId, relayed: "1", issueId: issue.id },
+              } satisfies Notice,
+            }
+          : {}),
       },
     });
     const { run, steered } = options.queue
@@ -2134,7 +2186,7 @@ export async function askAgentToImplement(
       action: "issue.agent_asked",
       target: { type: "issue", id: issue.id },
       details: { agentId },
-      ...(by ? { runId: by.runId, onBehalfOfUserId: userId } : {}),
+      ...(by ? { runId: by.runId, onBehalfOfUserId: userId } : automatic ? { onBehalfOfUserId: userId } : {}),
     });
   });
   // Working in the thread it came from, the start line there already says it (ADR doug-0018).

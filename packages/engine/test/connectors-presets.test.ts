@@ -39,6 +39,9 @@ describe("one-click MCP connectors", () => {
     expect(catalogConnector("geração de mídia")?.id).toBe("zimstudio");
     expect(catalogConnector("geracao de midia")?.id).toBe("zimstudio");
     expect(catalogConnector("Media generation")?.id).toBe("zimstudio");
+    expect(catalogConnector("ElevenLabs")?.id).toBe("elevenlabs");
+    expect(catalogConnector("texto para fala")?.id).toBe("elevenlabs");
+    expect(catalogConnector("voice agents")?.id).toBe("elevenlabs");
     // An id or a name still wins over an alias, and a word no preset answers to finds nothing.
     expect(catalogConnector("notion")?.id).toBe("notion");
     expect(catalogConnector("geração de planilha")).toBeNull();
@@ -70,9 +73,14 @@ describe("one-click MCP connectors", () => {
       "revenuecat",
       "semrush",
       "square",
-      "vercel",
     ]);
-    expect(mcpPreset("vercel")).toMatchObject({ serverUrl: "https://mcp.vercel.com", category: "dev", soon: true });
+    // Vercel is a connector of our own: its MCP server only takes the clients it approves.
+    expect(mcpPreset("vercel")).toBeNull();
+    expect(connectorListing({ oauthApps: {} }).find((e) => e.id === "vercel")).toMatchObject({
+      available: true,
+      auth: ["api_key"],
+      iconUrl: "/connectors/vercel.svg",
+    });
     expect(mcpPreset("figma")).toMatchObject({ serverUrl: "https://mcp.figma.com/mcp", soon: true });
     const listed = connectorListing({ oauthApps: {} });
     const entry = (id: string) => listed.find((e) => e.id === id);

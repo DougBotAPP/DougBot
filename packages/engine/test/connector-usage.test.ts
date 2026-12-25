@@ -260,7 +260,7 @@ describe("keys and labels", () => {
     // Another URL on a preset's host is still that service.
     expect(custom("https://mcp.supabase.com/mcp?read_only=true")).toBe("supabase");
     expect(custom("https://mcp.supabase.com/mcp?project_ref=abcdef")).toBe("supabase");
-    expect(custom("https://mcp.vercel.com/acme-team")).toBe("vercel");
+    expect(custom("https://mcp.railway.com/acme-team")).toBe("railway");
     expect(custom("https://mcp.notion.com/mcp")).toBe("notion");
     expect(custom("https://MCP.Acme.io:8443/v1/secret?key=1")).toBe("mcp.acme.io");
     expect(custom("https://localhost/mcp")).toBe("custom");
@@ -272,6 +272,7 @@ describe("keys and labels", () => {
     expect(connectorKeyOf({ provider: "imap", via: "imap", preset: "custom" })).toBe("imap");
     expect(connectorKeyOf({ provider: "imap", via: "imap", preset: null })).toBe("imap");
     expect(connectorKeyOf({ toolkit: "metaads" })).toBe("meta-ads");
+    expect(connectorKeyOf({ toolkit: "googleads" })).toBe("google-ads");
     expect(connectorKeyOf({ toolkit: "Vercel" })).toBe("vercel");
     expect(connectorKeyOf({ toolkit: "two words" })).toBe("other");
 

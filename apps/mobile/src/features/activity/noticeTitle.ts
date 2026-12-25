@@ -30,8 +30,9 @@ export function useNoticeTitle(n: AppNotification) {
   const who = whoOf(n.actors, (a) => dir.nameOf({ type: a.type === "agent" ? "agent" : "person", id: a.id }));
   const names = held
     ? (n.source.label ?? "")
-    : n.kind === "ai_limit"
-      ? (n.latest.title ?? "")
+    : n.kind === "ai_limit" || n.kind === "whatsapp_message"
+      ? // The account's name; a WhatsApp conversation's, as WhatsApp says it.
+        (n.latest.title ?? n.source.label ?? (n.kind === "whatsapp_message" ? "WhatsApp" : ""))
       : n.kind === "usage_cap" && n.source.agentId
         ? who.first || n.source.label || ""
         : who.second

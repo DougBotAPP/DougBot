@@ -5,7 +5,17 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { NEW_CHANNEL_EVENT } from "@/components/Sidebar";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedDm, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  GENERAL_ID,
+  ORG_ID,
+  seedDm,
+  seedLegacyState,
+  type seedState,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -18,7 +28,7 @@ const ENGINEERING = "00000000-0000-4000-8000-0000000000f1";
 const BOARD = "00000000-0000-4000-8000-0000000000f2";
 
 type State = ReturnType<typeof seedState>;
-const as = (role: "owner" | "member", state = seedState()) => {
+const as = (role: "owner" | "member", state = seedLegacyState()) => {
   if (state.me?.organizations[0]) state.me.organizations[0].role = role;
   return state;
 };

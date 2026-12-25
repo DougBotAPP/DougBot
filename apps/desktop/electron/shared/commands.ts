@@ -123,6 +123,7 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "disk_access",
     "privacy_open",
     "update_install",
+    "update_quiet",
     "app_update_found",
     "pointer_open",
   ],
@@ -150,6 +151,8 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "compat_set",
     "notch_set",
     "notch_info",
+    "doug_command_get",
+    "doug_command_set",
     "autostart_get",
     "autostart_set",
     "background_service_get",
@@ -221,6 +224,11 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "privacy_open",
     "setup_state_get",
     "setup_state_set",
+    "pointer_open",
+    "pointer_shortcuts_set",
+    "pointer_shortcuts_get",
+    "pointer_shortcut_preview",
+    "pointer_setup_take",
   ],
 };
 

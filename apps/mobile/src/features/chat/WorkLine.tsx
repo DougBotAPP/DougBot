@@ -1,5 +1,15 @@
-import { type Issue, keys, type Message, useApi, useApprovals, useChannels, type WorkView } from "@dougbot/client";
-import { workApproval } from "@dougbot/client/lib/approval-card";
+import {
+  ApiError,
+  type Issue,
+  keys,
+  type Message,
+  refreshWorkAnchor,
+  useApi,
+  useApprovals,
+  useChannels,
+  type WorkView,
+} from "@dougbot/client";
+import { approvalCardItems, approvalCardSettled, workApproval } from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
 import {
@@ -60,9 +70,20 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
   const agent = dir.agentById.get(work.agentId);
   const org = useOrgMaybe()?.org;
   const stop = useMutation({
-    mutationFn: (runId: string) => api.agents.cancelRun(orgId, runId),
+    mutationFn: async (runId: string) => {
+      try {
+        await api.agents.cancelRun(orgId, runId);
+      } catch (err) {
+        // 409 `run_finished`: the work already ended on the server; settle silently and refresh its anchor.
+        if (err instanceof ApiError && err.status === 409) return;
+        throw err;
+      }
+    },
     onError: () => toast({ title: t("work.stopFailed"), icon: "info" }),
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", work.channelId] }),
+    onSettled: () => {
+      void refreshWorkAnchor(api, qc, orgId, work);
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", work.channelId] });
+    },
   });
   const ctx = {
     locale: i18n.language || "pt-BR",
@@ -424,11 +445,16 @@ function AnchorWorkLine({
  * conversation.
  */
 function WorkApproval({ work, excludeMessageIds }: { work: WorkView; excludeMessageIds?: ReadonlySet<string> }) {
-  const approvals = useApprovals(useOrgId());
+  const orgId = useOrgId();
+  const { org } = useOrg();
+  const approvals = useApprovals(orgId);
   const [shownId, setShownId] = useState<string | null>(null);
   const approval = workApproval(approvals.data, work.runId, shownId, undefined, excludeMessageIds);
   if (approval && approval.id !== shownId) setShownId(approval.id);
   if (!approval?.messageId) return null;
+  // Settled, it leaves as the conversation's own cards do.
+  if (calmChat(org) && approvalCardSettled(approvalCardItems(approvals.data, approval.messageId, approval)))
+    return null;
   return <ApprovalInline approvalId={approval.id} messageId={approval.messageId} />;
 }
 

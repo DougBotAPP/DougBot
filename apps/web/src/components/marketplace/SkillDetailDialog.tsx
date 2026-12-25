@@ -86,9 +86,11 @@ export function SkillDetailDialog({
             ))}
           </span>
         )}
-        <div className="mp-know">
-          <Markdown source={skill.body} />
-        </div>
+        {skill.body?.trim() && (
+          <div className="mp-know">
+            <Markdown source={skill.body} />
+          </div>
+        )}
       </DialogBody>
       <DialogFooter bar note={skill.canDelete ? <DeleteListingButton item={skill} onDeleted={onClose} /> : undefined}>
         <Button disabled={busy} onClick={onClose}>

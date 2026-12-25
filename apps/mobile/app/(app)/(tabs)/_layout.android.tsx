@@ -6,6 +6,7 @@ import { useTabPlaces } from "@/features/shell/useTabPlaces";
 import { useTheme } from "@/ui";
 import { ActiveTabBlurHost } from "@/ui/android/BlurContext";
 import { stageLook } from "@/ui/glass-look";
+import { useSimpleMode } from "@/ui/simple-mode";
 
 /**
  * Android's tab layout (`_layout.android.tsx`, resolved by expo-router on Android while iOS keeps `_layout.tsx`'s
@@ -14,9 +15,10 @@ import { stageLook } from "@/ui/glass-look";
  * badges and active state (`useTabPlaces`) as every other bar. Buscar's route is registered but kept out of the pill.
  */
 export default function AndroidTabsLayout() {
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
+  const simple = useSimpleMode();
   const tabs = useTabPlaces();
-  const stage = stageLook(scheme).base;
+  const stage = simple ? colors.bg : stageLook(scheme).base;
   const renderTabBar = useCallback(
     (props: BottomTabBarProps) => (
       <ActiveTabBlurHost>

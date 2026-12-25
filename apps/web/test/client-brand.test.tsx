@@ -6,7 +6,7 @@ setupDom();
 import { setClientProductName } from "@dougbot/i18n/brand";
 import { Logo } from "@dougbot/ui";
 import { act, cleanup, render } from "@testing-library/react";
-import { createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, settle } from "./render";
 
 /**
@@ -30,7 +30,7 @@ const productLine = () => document.querySelector(".sidebar .vd-wspill .vd-wspill
 
 describe("a client's name and color in the web app (ADR doug-0032)", () => {
   test("the name the boot set is not cleared before the answers arrive, and arrives with the color", async () => {
-    const api = createFakeApi(seedState());
+    const api = createFakeApi(seedLegacyState());
     // main.tsx sets the name at boot, from `/api/instance`; here it is the same call, before the first render.
     setClientProductName("Padaria Aurora");
     // The render's `useClientLook` reads `me` and the instance; the instance is the one that names a client here.
@@ -49,7 +49,7 @@ describe("a client's name and color in the web app (ADR doug-0032)", () => {
   });
 
   test("a server with no client paints no color and keeps the build's name", async () => {
-    const api = createFakeApi(seedState());
+    const api = createFakeApi(seedLegacyState());
     await renderApp(`/org/${ORG_ID}/home`, { api });
     expect(styled()).toBe("");
     // No mark: a nested `[data-theme]` keeps the green of its own theme (doug.css).

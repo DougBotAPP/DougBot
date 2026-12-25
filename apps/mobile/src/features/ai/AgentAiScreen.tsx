@@ -2,6 +2,7 @@ import type { AgentBrain, AgentBrainInput, BrainScope, MachineAccount } from "@d
 import { keys, useAgentBrain, useAiAccounts, useApi, useMachines, useModels } from "@dougbot/client";
 import {
   accountChoices,
+  mayConnectPlans,
   offersSignInAgain,
   ownSignInListed,
   ownSignInName,
@@ -31,6 +32,7 @@ import {
   GroupedList,
   GroupedRow,
   ProviderLogo,
+  SearchField,
   Text,
   useReducedMotion,
   useToast,
@@ -39,6 +41,7 @@ import { router } from "@/ui/navigation";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { PlanMeter, PlanModels } from "../usage/parts";
 import { advancedOf, openAgentAdvanced } from "./AgentAdvancedScreen";
 import { openAgentSetup } from "./AgentSetupScreen";
@@ -50,6 +53,8 @@ import {
   accountSaved,
   agentAccounts,
   agentChain,
+  MODEL_SEARCH_FROM,
+  matchesModelQuery,
   modelInput,
   modelRows,
   modelSections,
@@ -66,8 +71,8 @@ import { AiRow, Note, PlanHoldNote, usePlanHold } from "./parts";
  * on that plan's default model), then the model, that plan's usage with, at its limit, the owner's other accounts that
  * could think instead, and
  * "Configuração avançada" (ADR 0086: effort, context window, the API when away, on a screen of its own). Each choice saves at once. Another AI, or one more login of an account other agents think with where it
- * may have one per agent ("Também usada por Theo"), goes through Connect an AI. Its owner and admins open it; only its
- * owner picks an account (`canUsePlans`).
+ * may have one per agent ("Também usada por Theo"), goes through Connect an AI. Whoever edits its AI opens it and picks an
+ * account or connects one (`mayConnectPlans`).
  */
 
 /** Opens an agent's AI. */
@@ -119,7 +124,6 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
   const agent = dir.agentById.get(agentId);
   const name = agent?.name ?? "";
   const g = agentGrammar(name);
-  const ownerFirst = agent?.ownerUserId ? dir.memberById.get(agent.ownerUserId)?.name.split(" ")[0] : undefined;
   // As on the web: its owner and who manages it (the server's `canManage`) load it, members don't.
   const allowed = (meId !== null && agent?.ownerUserId === meId) || managesAgent(agent);
   const brain = useAgentBrain(orgId, agentId, allowed);
@@ -131,8 +135,9 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
 
   const view = brain.data;
   const kind = accountKindOf(view?.brain);
+  const connects = view !== undefined && mayConnectPlans(view);
   // Its computer's row, where that computer's own sign-in shows once its CLI is signed in.
-  const row = useAiAccounts(orgId, view?.canUsePlans === true && kind !== null).data?.computers.find(
+  const row = useAiAccounts(orgId, connects && kind !== null).data?.computers.find(
     (c) => c.machineId === view?.computer?.machineId,
   );
   const thinks = brainLine(t, agent?.brain, t("brain.model"), { agents: dir.agents });
@@ -186,12 +191,10 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
         ? t("agentPage.work.brain.v2.fullWait", g)
         : lends
           ? t("agentPage.work.brain.accountOthers")
-          : view && !view.canUsePlans && ownerFirst
-            ? t("agentPage.work.brain.accountWho", { ...g, owner: ownerFirst })
-            : null;
+          : null;
   const ownRow = view !== undefined && kind !== null && ownSignInListed(view, row, kind);
   const choices = view ? accountChoices(accounts, [view.account]) : [];
-  const adds = view?.canUsePlans === true && view.canManageAccounts;
+  const adds = connects && view.canManageAccounts;
   // On someone else's computer only whoever connected it adds a sign-in: with nothing of the owner's there, why, in
   // place of the list.
   const lockedHere = view !== undefined && kind !== null && !ownRow && choices.length === 0 && !adds;
@@ -216,7 +219,7 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
         ) : brain.isPending ? (
           <ActivityIndicator color={c.muted} style={styles.loading} />
         ) : !view ? (
-          <Note icon="x">{t("common.loadFailed")}</Note>
+          <RetryLine onRetry={() => void brain.refetch()} />
         ) : (
           <>
             {/* The account first: on the phone the account list is the plan choice, which the model then follows. */}
@@ -302,7 +305,7 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
                       onPress={() => choose(a)}
                     />
                   ))}
-                  {waits && view.canUsePlans && view.canManageAccounts ? (
+                  {waits && adds ? (
                     <GroupedRow
                       icon="plus"
                       label={t("aiAccounts.usage.offer.connect")}
@@ -338,7 +341,7 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
                 ) : null}
               </GroupedList>
             </View>
-            {view.canUsePlans ? (
+            {connects ? (
               <>
                 <GroupedHeader>{t("mobile.ai.another")}</GroupedHeader>
                 <GroupedList>
@@ -389,11 +392,14 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
   const g = agentGrammar(dir.agentById.get(agentId)?.name ?? "");
   const brain = useAgentBrain(orgId, agentId, true, false, scope);
   const { busy, save } = useSaveBrain(agentId, scope);
+  const [query, setQuery] = useState("");
   // Opened straight from a link too: the plans' lists come with it.
   useModels();
   const view = brain.data;
   const plan = view ? brainPlan(view) : undefined;
   const rows = view ? modelRows(t, view, plan) : [];
+  const searchable = rows.length > MODEL_SEARCH_FROM;
+  const shown = searchable && query.trim() ? rows.filter((r) => matchesModelQuery(r, query)) : rows;
   const freeHint = planFreeHint(t, plan);
   // A model without a maker of its own wears its plan's mark, else its brain's.
   const mark = (plan && view?.accounts.find((a) => a.id === view.account)?.provider) || (view?.brain ?? "");
@@ -404,46 +410,65 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
       <PushedHeader title={t("agentPage.work.brain.planModel")} solid={false} grouped />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
       >
         {brain.isPending ? (
           <ActivityIndicator color={c.muted} style={styles.loading} />
         ) : !view || view.brain === "model" ? (
-          <Note icon="x">{t("common.loadFailed")}</Note>
+          <RetryLine onRetry={() => void brain.refetch()} />
         ) : (
-          modelSections(rows).map((s) => (
-            <Fragment key={s.maker ?? ""}>
-              {s.maker ? <GroupedHeader>{providerLabel(s.maker)}</GroupedHeader> : null}
-              <GroupedList>
-                {s.rows.map((r) => (
-                  <View key={r.value}>
-                    <GroupedRow
-                      label={r.label}
-                      {...(r.sub ? { sub: r.sub } : {})}
-                      {...(r.note ? { hint: { name: t("common.about", { label: r.label }), text: r.note } } : {})}
-                      {...(isAuto(r.value)
-                        ? { icon: "sparkle" as const }
-                        : { leading: <ProviderLogo id={r.maker ?? mark} size="sm" /> })}
-                      checked={r.checked}
-                      disabled={busy || !view.canEdit}
-                      onPress={() => {
-                        if (r.checked) return;
-                        const ai = aiChoiceOf(view);
-                        const done = t("agentPage.work.saved.brain", {
-                          ...g,
-                          brain: ai === "key" ? r.label : thinksWith(t, ai, r.label),
-                        });
-                        void save(modelInput(r.value, view), done);
-                      }}
-                    />
-                    {r.checked && fixed && !modelSetsEffort(view.brain, r.value) ? (
-                      <ModelEffort agentId={agentId} scope={scope} view={view} />
-                    ) : null}
-                  </View>
-                ))}
-              </GroupedList>
-            </Fragment>
-          ))
+          <>
+            {searchable ? (
+              <View style={styles.search}>
+                <SearchField
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder={t("brain.picker.search")}
+                  autoCorrect={false}
+                />
+              </View>
+            ) : null}
+            {shown.length === 0 ? (
+              <Text variant="footnote" tone="muted" style={styles.emptySearch}>
+                {t("channel.detailsEmpty", { q: query.trim() })}
+              </Text>
+            ) : (
+              modelSections(shown).map((s) => (
+                <Fragment key={s.maker ?? ""}>
+                  {s.maker ? <GroupedHeader>{providerLabel(s.maker)}</GroupedHeader> : null}
+                  <GroupedList>
+                    {s.rows.map((r) => (
+                      <View key={r.value}>
+                        <GroupedRow
+                          label={r.label}
+                          {...(r.sub ? { sub: r.sub } : {})}
+                          {...(r.note ? { hint: { name: t("common.about", { label: r.label }), text: r.note } } : {})}
+                          {...(isAuto(r.value)
+                            ? { icon: "sparkle" as const }
+                            : { leading: <ProviderLogo id={r.maker ?? mark} size="sm" /> })}
+                          checked={r.checked}
+                          disabled={busy || !view.canEdit}
+                          onPress={() => {
+                            if (r.checked) return;
+                            const ai = aiChoiceOf(view);
+                            const done = t("agentPage.work.saved.brain", {
+                              ...g,
+                              brain: ai === "key" ? r.label : thinksWith(t, ai, r.label),
+                            });
+                            void save(modelInput(r.value, view), done);
+                          }}
+                        />
+                        {r.checked && fixed && !modelSetsEffort(view.brain, r.value) ? (
+                          <ModelEffort agentId={agentId} scope={scope} view={view} />
+                        ) : null}
+                      </View>
+                    ))}
+                  </GroupedList>
+                </Fragment>
+              ))
+            )}
+          </>
         )}
         {view && freeHint ? <Note icon="info">{freeHint}</Note> : null}
       </ScrollView>
@@ -457,6 +482,8 @@ const styles = StyleSheet.create({
   hero: { alignItems: "center", gap: 10, paddingTop: 6, paddingBottom: 4 },
   center: { textAlign: "center" },
   loading: { marginTop: 16 },
+  search: { marginBottom: 12 },
+  emptySearch: { textAlign: "center", marginTop: 20 },
   meter: { paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
   // A list without a header keeps a header's room above it.
   advanced: { marginTop: 20 },

@@ -5,7 +5,9 @@ import babel from "@rolldown/plugin-babel";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { appFiles } from "./vite-app-files";
 import { bootStyles } from "./vite-boot-styles";
+import { firstScreenChunks, firstScreenOpens } from "./vite-first-screen";
 import { headOrder } from "./vite-head-order";
 import { htmlIntegrity } from "./vite-html-integrity";
 import { preloadLocale } from "./vite-locale-preload";
@@ -29,11 +31,14 @@ export default defineConfig({
     preloadLocale(),
     // The pages the address opens load beside the app, not after it (vite-route-preload.ts).
     preloadRoutes(),
+    firstScreenOpens(),
     // Doug: the first paint keeps its stylesheets and their order (vite-boot-styles.ts).
     bootStyles(),
     // What a new version brings, for the card an open tab shows after an update (vite-release-notes.ts).
     releaseNotes(),
     splitCss(),
+    // The build's own files by name, for the page kept on the computer (vite-app-files.ts).
+    appFiles(),
     headOrder(),
     precompress(),
     // The phone's screen page never runs the web app (vite-screen-alone.ts, ADR 0098).
@@ -62,10 +67,11 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: false,
-    // Keep unused woff2 unicode subsets (e.g. cyrillic-ext) and grain texture out of inline base64 data URIs.
+    // Keep unused woff2 unicode subsets (e.g. cyrillic-ext), the grain texture and the app's sounds (fetched only when
+    // they play, which the page's policy refuses for a data URI) out of inline base64 data URIs.
     assetsInlineLimit: (filePath) => {
       const clean = filePath.split("?")[0] ?? "";
-      return clean.endsWith(".woff2") || clean.endsWith("vidro-grain.png") ? false : undefined;
+      return /\.(?:woff2|mp3)$/.test(clean) || clean.endsWith("vidro-grain.png") ? false : undefined;
     },
     rolldownOptions: {
       input: {
@@ -166,6 +172,7 @@ export default defineConfig({
                 ),
               priority: 10,
             },
+            firstScreenChunks(fileURLToPath(new URL("./src", import.meta.url))),
           ],
         },
       },

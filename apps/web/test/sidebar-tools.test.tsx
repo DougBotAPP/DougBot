@@ -5,7 +5,7 @@ setupDom();
 
 import { ApiError } from "@dougbot/client";
 import { act, cleanup, createEvent, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, ORG_ID, seedLegacyState, type seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { renderApp, screen, settle } from "./render";
 
@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 type State = ReturnType<typeof seedState>;
-const go = async (state: State = seedState()) => {
+const go = async (state: State = seedLegacyState()) => {
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(8);
   return state;
@@ -73,7 +73,7 @@ const sent = (state: State) =>
     .filter((c) => c.method === "orgs.setSidebarItem" || c.method === "orgs.setSidebarItems")
     .map((c) => c.args.slice(1));
 const noneWaiting = () => {
-  const state = seedState();
+  const state = seedLegacyState();
   for (const a of state.approvals) a.status = "approved";
   for (const p of state.proposals) p.status = "accepted";
   return state;
@@ -82,7 +82,7 @@ const noneWaiting = () => {
 describe("the bell", () => {
   test("beside me at the foot, how many are unread in the sidebar's red count", async () => {
     await go(
-      seedState({
+      seedLegacyState({
         notifications: [notification({ id: "n1", kind: "mention" }), notification({ id: "n2", kind: "dm" })],
       }),
     );
@@ -98,7 +98,9 @@ describe("the bell", () => {
 
   test("more than 99 unread: the count on the bell's corner says 99+, its name says how many", async () => {
     await go(
-      seedState({ notifications: Array.from({ length: 120 }, (_, i) => notification({ id: `n${i}`, kind: "dm" })) }),
+      seedLegacyState({
+        notifications: Array.from({ length: 120 }, (_, i) => notification({ id: `n${i}`, kind: "dm" })),
+      }),
     );
     expect(within(nav()).getByRole("link", { name: "120 notificações não lidas" }).textContent).toBe("99+");
   });
@@ -115,7 +117,7 @@ describe("the bell", () => {
 // These read the tools' rows and their Personalizar in that rail, so they wait until the tools have a place there again.
 describe.skip("the tools on top", () => {
   test("each tool row shows its own grip, saying what it moves; a click on it opens nothing; Início carries the section's", async () => {
-    const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
+    const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedLegacyState()) });
     await settle(8);
     // The full sidebar's top is the five places: no tool row there.
     expect(nav().querySelector(".sidebar__top .places")).not.toBeNull();
@@ -151,8 +153,9 @@ describe.skip("the tools on top", () => {
     await toRail();
     expect(rows()).toEqual(["Início", "Esperando você", "Tarefas", "Quadros"]);
     const tiles = await openTools();
-    expect(tileIds(tiles)).toEqual(expect.arrayContaining(["issues", "routines", "drive", "calendar", "dashboards"]));
-    expect(tiles.find((t) => t.dataset.tool === "dashboards")?.getAttribute("href")).toBe(`/org/${ORG_ID}/dashboards`);
+    expect(tileIds(tiles)).toEqual(expect.arrayContaining(["issues", "routines", "drive", "calendar"]));
+    // Painéis left every menu (ADR 0135, addendum of 20 December 2026).
+    expect(tileIds(tiles)).not.toContain("dashboards");
     // Personalizar stays in the rail's More.
     await toRail();
     await click(nav().querySelector(".sidebar__more") as HTMLElement);
@@ -222,18 +225,16 @@ describe.skip("the tools on top", () => {
     expect(listed()).toEqual(["Tarefas", "Quadros", "Wiki", "Drive"]);
   });
 
-  test("Painéis and the task manager are tools like the rest: Sempre brings them into the list, each line one row", async () => {
+  test("the task manager is a tool like the rest: Sempre brings it into the list; Painéis is not one", async () => {
     const state = await go(noneWaiting());
     const dialog = await openSetup();
-    expect([...dialog.querySelectorAll(".sidebar-setup__name")].map((n) => n.textContent)).toEqual(
-      expect.arrayContaining(["Painéis", "Atividade dos agentes"]),
-    );
+    const names = [...dialog.querySelectorAll(".sidebar-setup__name")].map((n) => n.textContent);
+    expect(names).toContain("Atividade dos agentes");
+    expect(names).not.toContain("Painéis");
     expect(chosen(dialog, "Atividade dos agentes")).toBe("Em Mais");
     await choose(dialog, "Atividade dos agentes", "Sempre");
-    await choose(dialog, "Painéis", "Sempre");
     expect(sent(state)).toContainEqual(["taskManager", "always"]);
-    expect(sent(state)).toContainEqual(["dashboards", "always"]);
-    expect(listed()).toEqual(expect.arrayContaining(["Painéis", "Atividade dos agentes"]));
+    expect(listed()).toContain("Atividade dos agentes");
     expect(dialog.querySelector(".ac-dialog__foot-note")).toBeNull();
   });
 
@@ -281,7 +282,7 @@ describe.skip("the tools on top", () => {
   });
 
   test("the choices are the server's: the same sidebar on every device", async () => {
-    await go(seedState({ sidebarItems: { drive: "more", routines: "always", waiting: "more" } }));
+    await go(seedLegacyState({ sidebarItems: { drive: "more", routines: "always", waiting: "more" } }));
     await toRail();
     expect(listed()).toEqual(["Tarefas", "Quadros", "Rotinas"]);
     // Ferramentas shows every tool, the ones in the rows too.
@@ -289,7 +290,7 @@ describe.skip("the tools on top", () => {
   });
 
   test("the server refuses: the tool goes back where it was", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.sidebarItemsError = new ApiError(500, "internal", "Não deu");
     await go(state);
     const dialog = await openSetup();
@@ -300,7 +301,7 @@ describe.skip("the tools on top", () => {
   });
 
   test("two choices in a row, both refused: the sidebar ends as the server keeps it", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.sidebarItemsError = new ApiError(500, "internal", "Não deu");
     const api = createFakeApi(state);
     const refuse = api.orgs.setSidebarItem;
@@ -340,7 +341,7 @@ describe.skip("the tools on top", () => {
 
     test("the server's order: the same list on every device", async () => {
       await go(
-        seedState({
+        seedLegacyState({
           sidebarItems: { kanban: "more", proposals: "always", drive: "always" },
           sidebarToolOrder: ["drive", "issues", "waiting", "proposals", "wiki", "routines", "calendar"],
         }),
@@ -350,7 +351,7 @@ describe.skip("the tools on top", () => {
 
     test("Alt+Shift+↑/↓ moves a tool past its neighbour in the list, over the ones in More, and saves it", async () => {
       const state = await go(
-        seedState({ sidebarItems: { kanban: "more", wiki: "more", proposals: "always", drive: "always" } }),
+        seedLegacyState({ sidebarItems: { kanban: "more", wiki: "more", proposals: "always", drive: "always" } }),
       );
       expect(listed()).toEqual(["Esperando você", "Propostas de melhoria", "Tarefas", "Drive"]);
       await act(async () => fireEvent.keyDown(tool("Drive"), { key: "ArrowUp", altKey: true, shiftKey: true }));
@@ -371,7 +372,6 @@ describe.skip("the tools on top", () => {
           "routines",
           "calendar",
           "team",
-          "dashboards",
           "taskManager",
         ],
       ]);
@@ -386,7 +386,9 @@ describe.skip("the tools on top", () => {
     });
 
     test("a tool dragged onto another goes before or after it, and saves it", async () => {
-      const state = await go(seedState({ sidebarItems: { kanban: "more", proposals: "always", drive: "always" } }));
+      const state = await go(
+        seedLegacyState({ sidebarItems: { kanban: "more", proposals: "always", drive: "always" } }),
+      );
       await act(async () => fireEvent.dragStart(tool("Drive"), { dataTransfer }));
       const over = createEvent.dragOver(tool("Propostas de melhoria"), { dataTransfer });
       // happy-dom's DragEvent is a plain Event: no clientY from the init (a 0-tall box: 0 is its top half).
@@ -421,7 +423,6 @@ describe.skip("the tools on top", () => {
         "routines",
         "calendar",
         "team",
-        "dashboards",
         "taskManager",
       ]);
     });
@@ -457,7 +458,7 @@ describe.skip("the tools on top", () => {
 
 describe("the sidebar's parts", () => {
   test("space, no lines, between Fixado, the groups and Time; neither part is a category", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.channelCategories = [{ id: "00000000-0000-4000-8000-0000000000f1", name: "Engenharia", position: 0 }];
     for (const c of state.channels) if (c.id === ENG_ID) c.categoryId = "00000000-0000-4000-8000-0000000000f1";
     await go(state);

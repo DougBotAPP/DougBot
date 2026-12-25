@@ -32,6 +32,7 @@ import {
   leavingWords,
   lineFit,
   lineStops,
+  liveHandoffsOf,
   markedParts,
   markName,
   mayStopRun,
@@ -1045,7 +1046,7 @@ describe("an agent's question (ask_user)", () => {
     });
     expect(hidesBody(asked)).toBe(true);
     expect(hidesBody({ ...asked, body: "Antes, uma pergunta." })).toBe(false);
-    // An agent's proposal of a new agent is its card (ADR 0081); a Connect card, with no card here, keeps its text.
+    // An agent's proposal of a new agent is its card (ADR 0081); a Connect card is its card too.
     const draft = { name: "Nina", handle: "nina", role: "", instructions: "x", appearance: null, channelIds: [] };
     const proposal = {
       kind: "agent_proposal",
@@ -1059,7 +1060,7 @@ describe("an agent's question (ask_user)", () => {
     );
     const connect = { kind: "connect_ai", forUserId: null, params: { agentIds: [], why: "x" } };
     expect(hidesBody(message({ id: "a2", author: { type: "agent", id: "dev" }, meta: { actionCard: connect } }))).toBe(
-      false,
+      true,
     );
     // A stretch's pause card says who stopped and why itself (ADR 0089).
     const paused = { kind: "stretch_paused", state: "paused", reason: "runs", limit: 50, agentIds: ["ada"] };
@@ -1608,7 +1609,8 @@ describe("reading a conversation", () => {
     );
     // `focused` is the screen's own, read once above (the new-messages line goes with it too).
     expect(screen).toContain("const focused = useIsFocused();");
-    expect(reading).toContain("const inFront = useAppActive();");
+    expect(reading).toContain("const compactSurface = useCompactSurface();");
+    expect(reading).toContain("const inFront = useAppActive() && !compactSurface;");
     expect(reading).toContain("if (peeking || !focused || !inFront || !member || !postedNow || firstReadOn) return;");
     // Both are among what the effect runs again on: back on the screen, or back in the app, it reads.
     const again = reading.slice(reading.lastIndexOf("}, [")).replace(/\s+/g, " ");
@@ -1672,5 +1674,39 @@ describe("mobile inline working line deduplication and ConsultPairRow layout", (
     expect(mobileLineConsults([askingNote], nearEnd)).toEqual([]);
     expect(mobileLineConsults([askingNote], new Set())).toEqual([askingNote]);
     expect(mobileLineConsults([answeredNote], nearEnd)).toEqual([answeredNote]);
+  });
+});
+
+describe("calm chat's hand-offs while the asker still works", () => {
+  const ask = (over: Partial<RunConsultation>): RunConsultation => ({
+    id: "c1",
+    kind: "note",
+    runId: "r-doug",
+    agentId: "doug",
+    consultedAgentId: "sony",
+    consultedRunId: null,
+    status: "open",
+    waiting: null,
+    question: "Edita o vídeo",
+    answer: null,
+    createdAt: "2026-12-22T07:15:00.000Z",
+    answeredAt: null,
+    expiresAt: "2026-12-23T07:15:00.000Z",
+    ...over,
+  });
+
+  test("an open hand-off of a run at work with nothing posted yet draws over the dots, one row per asker", () => {
+    const later = ask({ id: "c2", consultedAgentId: "mark", createdAt: "2026-12-22T07:16:00.000Z" });
+    const first = ask({});
+    const groups = liveHandoffsOf([later, first], new Set(["r-doug"]));
+    expect(groups).toEqual([{ askerId: "doug", items: [first, later] }]);
+  });
+
+  test("answered, nested, or asked by a run that already posted here: none", () => {
+    const live = new Set(["r-doug"]);
+    expect(liveHandoffsOf([ask({ status: "answered" })], live)).toEqual([]);
+    expect(liveHandoffsOf([ask({ parentConsultationId: "c0" })], live)).toEqual([]);
+    expect(liveHandoffsOf([ask({})], new Set(["r-other"]))).toEqual([]);
+    expect(liveHandoffsOf([ask({})], new Set())).toEqual([]);
   });
 });

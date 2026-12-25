@@ -1,3 +1,4 @@
+import type { Accent, Palette } from "@dougbot/client/lib/appearance";
 import { durations, motion as motionCurves, type ShadowLayer, radius as tokenRadii } from "@dougbot/tokens";
 import * as SystemUI from "expo-system-ui";
 import {
@@ -15,7 +16,7 @@ import { Easing } from "react-native-reanimated";
 import { readValueSync, STORED, writeValue, writeValueSync } from "@/lib/storage";
 import { DB_FONTES, DB_RAIO } from "../brand/tokens";
 import { CALM } from "./calm";
-import { type AppColors, appColors, appShadows, type Scheme, simpleColors } from "./palette";
+import { type AppColors, appColors, appShadows, type Scheme, workspaceColors } from "./palette";
 import { SimpleModeContext } from "./simple-mode";
 import {
   nativeColorSchemeFor,
@@ -76,9 +77,6 @@ export const fonts = {
   /** Interface and conversation: Inter. */
   text: DB_FONTES.texto400,
 } as const;
-
-/** Kept for the platform fallbacks some screens still read. */
-export const SYSTEM_MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
 const bezier = (c: readonly number[]) => c as unknown as [number, number, number, number];
 
@@ -174,19 +172,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 }
 
 /** Keep the same navigation tree mounted when the member changes appearance or switches workspace. */
-export function WorkspaceAppearance({ simple, children }: { simple: boolean; children: ReactNode }) {
+export function WorkspaceAppearance({
+  simple,
+  accent,
+  palette,
+  children,
+}: {
+  simple: boolean;
+  accent?: Accent;
+  palette?: Palette;
+  children: ReactNode;
+}) {
   const theme = useTheme();
-  const value = useMemo(
-    () =>
-      simple
-        ? {
-            ...theme,
-            colors: simpleColors(theme.colors, theme.scheme),
-            shadows: { e1: "none", e2: "none", e3: "none", top: "none" },
-          }
-        : theme,
-    [theme, simple],
-  );
+  const value = useMemo(() => {
+    const colors = workspaceColors(theme.colors, theme.scheme, simple, accent, palette);
+    if (colors === theme.colors) return theme;
+    return { ...theme, colors, shadows: simple ? { e1: "none", e2: "none", e3: "none", top: "none" } : theme.shadows };
+  }, [theme, simple, accent, palette]);
   return (
     <SimpleModeContext.Provider value={simple}>
       <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>

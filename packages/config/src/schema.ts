@@ -531,7 +531,7 @@ export const envVars = {
     section: "Sign-in",
   },
   AGENT_DEFAULT_MODEL: {
-    schema: modelId.default("claude-sonnet-5-5"),
+    schema: modelId.default("claude-sonnet-5-6"),
     description:
       "Unused: new agents start on Automático (`auto`, each run picks the model and effort), whatever this says. Still checked when set; to be removed.",
     section: "Agents",
@@ -553,6 +553,13 @@ export const envVars = {
     description:
       "How the router starts: `jev` (TypeSafe Jev, with the server's Jev key from `TYPESAFE_API_KEY` or Settings › AI accounts) or `llm` (skips Jev). When a step can't decide, the next one does: a small model on the organization's keys, then, on a self-hosted server, the author's own plan, then simple rules. Default: `jev` when a Jev key is set.",
     section: "Agents",
+  },
+  JEV_OPENCODE_GO_API_KEY: {
+    schema: z.string().optional(),
+    description:
+      "Optional server-wide OpenCode Go key for Jev decisions, including screen questions. Uses the Go subscription and takes precedence over TYPESAFE_API_KEY and saved keys. Does not select a chat account or model.",
+    section: "Agents",
+    secret: true,
   },
   TYPESAFE_API_KEY: {
     schema: z.string().optional(),
@@ -812,7 +819,7 @@ export const envVars = {
   EMBEDDINGS_PROVIDER: {
     schema: z.enum(["none", "voyage", "openai"]).default("none"),
     description:
-      "Vector embeddings for search, so a request finds what was written in other words or another language (ADR 0167). `none`: full-text search only. `voyage`: Voyage AI (needs `VOYAGE_API_KEY`). `openai`: any server with OpenAI's embeddings API at `EMBEDDINGS_URL`: DeepInfra, OpenAI, or one of your own such as the compose file's `embeddings` profile. Usage is recorded per organization (kind `embedding`). When the server can't answer, search goes on with words alone.",
+      "Vector embeddings for search, so a request finds what was written in other words or another language (ADR 0167). `none`: full-text search only. `voyage`: Voyage AI (needs `VOYAGE_API_KEY`). `openai`: any server with OpenAI's embeddings API at `EMBEDDINGS_URL`: DeepInfra, OpenAI, or one of your own such as the compose file's `embeddings-fast` profile. Usage is recorded per organization (kind `embedding`). When the server can't answer, search goes on with words alone.",
     section: "Search",
   },
   VOYAGE_API_KEY: {
@@ -824,7 +831,7 @@ export const envVars = {
   EMBEDDINGS_URL: {
     schema: z.url().optional(),
     description:
-      "With `EMBEDDINGS_PROVIDER=openai`: the base of the embeddings API, requests go to `/embeddings` under it. DeepInfra: `https://api.deepinfra.com/v1/openai`. The compose file's `embeddings` profile: `http://embeddings:8080/v1`. It may be on your own network: only this server calls it.",
+      "With `EMBEDDINGS_PROVIDER=openai`: the base of the embeddings API, requests go to `/embeddings` under it. DeepInfra: `https://api.deepinfra.com/v1/openai`. The compose file's `embeddings-fast` and `embeddings` profiles: `http://embeddings:8080/v1`. It may be on your own network: only this server calls it.",
     section: "Search",
     example: "https://api.deepinfra.com/v1/openai",
   },
@@ -941,7 +948,7 @@ export const envVars = {
   APPROVAL_PORTAL_URL: {
     schema: z.url().optional(),
     description:
-      "Address of your own approval portal's bridge, optional: a small HTTP service you run next to a portal where your clients approve what the team made for them. With it and `APPROVAL_PORTAL_TOKEN`, the workspace gets the Portal page (each client's board: to do, in production, waiting for approval, adjustments, ready, posted) and agents get `send_for_approval`, which sends Drive files to the portal with no model in the way. It may be on your own network: only this server calls it. Unset (default): the installation gets its own portal kept in this server's database, served at `<PUBLIC_URL>/p/<token>` (docs/adr/doug-0031-embedded-approval-portal.md), and every client's own page works with no extra service.",
+      "Address of your own approval portal's bridge, optional: a small HTTP service you run next to a portal where your clients approve what the team made for them. With it and `APPROVAL_PORTAL_TOKEN`, one workspace of this server (the one that already has its tasks, else the first) has its Gestão page filled from there (each client's board: to do, in production, waiting for approval, adjustments, ready, posted) and agents get `send_for_approval`, which sends Drive files to the portal with no model in the way. It may be on your own network: only this server calls it. Every other workspace, and every one when this is unset (default), has its own portal kept in this server's database, with each client's page at `<PUBLIC_URL>/p/<token>` and no extra service (docs/adr/doug-0214-every-workspace-has-gestao.md).",
     section: "Connectors",
     example: "http://127.0.0.1:8978",
   },
@@ -1009,6 +1016,13 @@ export const envVars = {
       "Doug Wallet through DougBot (docs/adr/doug-0135-doug-wallet.md): a server without `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET` reaches the credit wallet and the paid services that aren't an agent's brain (images and videos, the fixed IP, and the house services as DougBot adds them) through DougBot's wallet relay, paid by each workspace in credits. The server registers there on first use, no account needed, sending its `PUBLIC_URL` and version; what a wallet-paid service needs then passes through DougBot's site to its provider, which keeps only what each call cost. Default: `https://dougbot.app/api/wallet-relay/v1` with `NODE_ENV=production` (the image, the installer's compose file, the desktop app); `off` otherwise, so a test or a development server registers nowhere unless this is set. `off` turns it off (no wallet, as before).",
     section: "Connectors",
   },
+  WALLET_RECOVERY_KEY: {
+    schema: z.string().min(32, "must be at least 32 characters").optional(),
+    description:
+      "What proves to DougBot's wallet relay that this is the same server after it is installed again from nothing, so the credits its workspaces bought come back by themselves (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-23). The installer and the desktop app write it and keep a copy in the person's home (`~/.config/dougbot/wallet-recovery-key`), outside the server's folder. Unset: derived from `DOUGBOT_SECRET`, which is enough while the `.env` stays. Only a hash of what is derived from it is kept at the relay.",
+    section: "Connectors",
+    secret: true,
+  },
   MARKETPLACE_FEED_URL: {
     schema: z
       .union([
@@ -1021,6 +1035,21 @@ export const envVars = {
       .default("https://dougbot.app"),
     description:
       "The Marketplace's catalog over the internet (docs/adr/doug-0151-marketplace-feed.md): every hour this server reads the bots and skills DougBot's site serves at `/api/marketplace-feed/v1/feed`, checks the feed's signature (`MARKETPLACE_FEED_PUBLIC_KEY`) and offers them in every workspace's Marketplace beside the ones built in, so a new item shows up with no update of this server; an item installed with automatic updates takes its new versions the same way. Workspaces send their own listings there to be reviewed. The request carries nothing of this server's but its address when a listing is sent. Default: DougBot's own site with `NODE_ENV=production`; `off` otherwise, so a test or a development server reads nothing unless this is set. `off`: only the built-in catalog and this server's own listings.",
+    section: "Connectors",
+    example: "https://dougbot.app",
+  },
+  MODEL_FEED_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => new URL(u).origin),
+      ])
+      .default("https://dougbot.app"),
+    description:
+      "The AI models' list over the internet (docs/adr/doug-0225-model-list-feed.md): every five minutes this server asks DougBot's site for a list newer than its own (`/api/model-feed/v1/models`), checks its signature with the Marketplace feed's key (`MARKETPLACE_FEED_PUBLIC_KEY`) and uses it at once, so a new model of a provider it already knows shows up with no update and no restart. The request carries only the number of the list in use. A server with `MARKETPLACE_FEED_SERVE=on` serves its own. Default: DougBot's own site with `NODE_ENV=production`; `off` otherwise. `off`: only the models this version came with.",
     section: "Connectors",
     example: "https://dougbot.app",
   },
@@ -1210,19 +1239,6 @@ export const envVars = {
     section: "Chat",
     secret: true,
   },
-  WHATSAPP_AGENT_NEW_CHATS_FROM: {
-    schema: z
-      .string()
-      .regex(
-        /^\s*\d{8,15}(\s*=\s*@?[a-z0-9_-]+)?(\s*,\s*\d{8,15}(\s*=\s*@?[a-z0-9_-]+)?)*\s*$/i,
-        "must be numbers' digits only, with their country code, each optionally `=agent-handle`, separated by commas",
-      )
-      .optional(),
-    description:
-      "The only connected WhatsApp numbers an agent may start a conversation from, writing first to a phone number that never talked to them (`whatsapp_send` with `phone`, a person approving each message): their digits only, country code first, separated by commas. `number=handle` keeps that number's new conversations to that one agent (by its @handle); a bare number lets any agent that sees it start one. Empty: agents only write into conversations a number already has. Each start counts against the number's own limit of new conversations a day, the same one the app spends.",
-    section: "Chat",
-    example: "5511999990001=doug,5511999990002=rosa",
-  },
   WHATSAPP_GATEWAY_URL: {
     schema: z.url().optional(),
     description:
@@ -1375,6 +1391,46 @@ export const envVars = {
   LOCAL_SPEECH_API_KEY: {
     schema: z.string().optional(),
     description: "The key that speech server asks for, if it asks for one (sent as `Authorization: Bearer`).",
+    section: "Chat",
+    secret: true,
+  },
+  LOCAL_DICTATION_FALLBACK_URL: {
+    schema: z.url().optional(),
+    description:
+      "Optional second OpenAI-compatible speech server for editable dictation only. Follows the environment's local engine if it fails or takes too long. Receives the recording and workspace hints. Does not apply to voice messages, meetings or an owner's replacement local engine.",
+    section: "Chat",
+    example: "http://whisper:8000/v1",
+  },
+  LOCAL_DICTATION_FALLBACK_MODEL: {
+    schema: z.string().optional(),
+    description: "Model on the second dictation server (default whisper-1).",
+    section: "Chat",
+  },
+  LOCAL_DICTATION_FALLBACK_API_KEY: {
+    schema: z.string().optional(),
+    description: "Bearer key for the second dictation server. The first server's key is never forwarded.",
+    section: "Chat",
+    secret: true,
+  },
+  LOCAL_SPEECH_POINTER: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Enable short microphone clips from pinned Portuguese and English Qwen Pointer calls on your own Parakeet service at LOCAL_SPEECH_POINTER_URL or LOCAL_SPEECH_URL. Local transcripts can request pointing, navigation clicks, scrolling and opening supported apps through the normal approval flow. Requires the bundled speech service.",
+    section: "Chat",
+  },
+  LOCAL_SPEECH_POINTER_URL: {
+    schema: z.url().optional(),
+    description:
+      "Dedicated Parakeet endpoint for pinned voice commands when LOCAL_SPEECH_POINTER is on. The speech-pointer Compose profile runs it separately from dictation and voice notes. Leave unset to share LOCAL_SPEECH_URL.",
+    section: "Chat",
+    example: "http://speech-pointer:8000/v1",
+  },
+  LOCAL_SPEECH_POINTER_API_KEY: {
+    schema: z.string().optional(),
+    description: "Bearer key for the dedicated Pointer service. The dictation key is never forwarded to this endpoint.",
     section: "Chat",
     secret: true,
   },
@@ -2085,7 +2141,7 @@ export const envVars = {
   PERSON_APPS_ENABLED: {
     schema: z.stringbool().default(false),
     description:
-      "Off by default. Lets agents with Desktop (`desktop:use`) and Run code inspect and operate apps on a person's connected computer via `agent-desktop` (ADR 0258: `apps_list`, `apps_read`, `apps_act`). While off, those tools are not offered and no agent can drive the person's desktop apps.",
+      "Offers `apps_list`, `apps_read` and `apps_act` to agents with Desktop and Run code. Off by default except on the server embedded in the desktop app. The computer's owner must still opt in locally per workspace and approve each action. Set false to disable these tools even in the desktop app (ADR doug-0191).",
     section: "Sandbox",
   },
   TUNNEL_RELAY_SERVE: {
@@ -2178,6 +2234,12 @@ export const envVars = {
       "WhatsApp number people reach whoever runs this server at, shown in Support under the account. Write it with its country code (`SUPPORT_EMAIL`'s companion): the apps open it as a chat (`wa.me`). Unset (default): Support shows no WhatsApp line.",
     section: "Operator",
     example: "+55 11 99999-0000",
+  },
+  DOUG_PROJECT_MANAGEMENT: {
+    schema: z.enum(["on", "off"]).default("on"),
+    description:
+      "Whether new workspaces start with Gestão de projetos (the clients, the board, and the client's Portal). `off`: they start without it, and whoever configures one turns it on in Settings › General. Workspaces that already exist keep what they have.",
+    section: "Operator",
   },
   DOUG_CLIENT_CODE: {
     schema: z

@@ -17,9 +17,6 @@ export const connectionWaitId = (requestId: string) => `${PREFIX}${requestId}`;
 
 export const isConnectionWaitId = (id: string | null | undefined) => typeof id === "string" && id.startsWith(PREFIX);
 
-/** The request a wait id names, or null. */
-export const requestOfWait = (id: string) => (isConnectionWaitId(id) ? id.slice(PREFIX.length) : null);
-
 /**
  * Something changed what an agent of the workspace may hold (a connection made or signed in again, access given): the
  * open requests are checked by a job, after the caller's transaction commits. Nothing is queued while none waits.

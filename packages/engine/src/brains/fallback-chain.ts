@@ -29,6 +29,7 @@ import {
 } from "../guardrails";
 import type { MachineStatus } from "../machine-hub";
 import { modelSpent } from "../model-quota";
+import { accountServes } from "../plan-access";
 import type { BrainUnavailability } from "./select";
 import { BRAIN_KINDS, type BrainAccount, type BrainKind, type ComputerBrainKind, isComputerBrain } from "./types";
 
@@ -141,7 +142,7 @@ export interface CustomFallbackHealth {
     accountId?: string,
   ): Promise<PlanUsage | null>;
   locksForRightHand(machineId: string, kind: BrainKind, now?: number): boolean;
-  planIsOwners(
+  planThinksFor(
     db: Executor,
     agent: Pick<Agent, "orgId" | "ownerUserId"> & Partial<Pick<Agent, "brainAccountId" | "brainAccountLentBy">>,
     machineId: string,
@@ -507,9 +508,8 @@ export async function resolvePlanSlotTarget(
       if (acc.serves !== "everyone" && (!options.actingUserId || acc.createdBy !== options.actingUserId)) {
         return null;
       }
-    } else if (agent.ownerUserId && acc.createdBy && acc.createdBy !== agent.ownerUserId) {
-      const lent = await deps.health.planIsOwners(deps.db, agent, slot.machineId, { id: acc.id });
-      if (!lent && acc.serves !== "everyone") return null;
+    } else if (!accountServes(acc, agent.ownerUserId)) {
+      return null;
     }
     account = {
       id: acc.id,
@@ -518,7 +518,7 @@ export async function resolvePlanSlotTarget(
       ...(acc.provider ? { provider: acc.provider } : {}),
     };
   } else {
-    const owns = await deps.health.planIsOwners(deps.db, agent, slot.machineId, undefined);
+    const owns = await deps.health.planThinksFor(deps.db, agent, slot.machineId, undefined);
     if (!owns && !rightHand) return null;
   }
 
@@ -559,31 +559,35 @@ export async function resolvePlanSlotTarget(
   };
 }
 
+type CustomSlotDeps = {
+  db: Executor;
+  gateway?: Pick<ModelGateway, "hasModelCredential">;
+  machines?: { status(machineId: string): Promise<MachineStatus | null> };
+  health: CustomFallbackHealth;
+};
+
+type CustomSlotAgent = Pick<
+  Agent,
+  | "id"
+  | "orgId"
+  | "ownerUserId"
+  | "builtin"
+  | "brain"
+  | "model"
+  | "credentialId"
+  | "machineId"
+  | "brainAccountId"
+  | "brainModel"
+> &
+  Partial<Pick<Agent, "brainAccountLentBy">>;
+
 /**
  * Walks an agent's configured `agent_ai_fallbacks` list in strict priority (`position`) order and
  * returns the first ready API or computer-plan slot, skipping already-tried slots and primary duplicates.
  */
 export async function pickCustomSlot(
-  deps: {
-    db: Executor;
-    gateway?: Pick<ModelGateway, "hasModelCredential">;
-    machines?: { status(machineId: string): Promise<MachineStatus | null> };
-    health: CustomFallbackHealth;
-  },
-  agent: Pick<
-    Agent,
-    | "id"
-    | "orgId"
-    | "ownerUserId"
-    | "builtin"
-    | "brain"
-    | "model"
-    | "credentialId"
-    | "machineId"
-    | "brainAccountId"
-    | "brainModel"
-  > &
-    Partial<Pick<Agent, "brainAccountLentBy">>,
+  deps: CustomSlotDeps,
+  agent: CustomSlotAgent,
   slots: readonly AgentFallbackSlot[],
   options: {
     tried?: ReadonlySet<string>;
@@ -648,26 +652,8 @@ export async function pickCustomSlot(
 
 /** True when an agent in `custom` mode has at least one ready fallback slot in `agent_ai_fallbacks`. */
 export async function hasReadyCustomFallback(
-  deps: {
-    db: Executor;
-    gateway?: Pick<ModelGateway, "hasModelCredential">;
-    machines?: { status(machineId: string): Promise<MachineStatus | null> };
-    health: CustomFallbackHealth;
-  },
-  agent: Pick<
-    Agent,
-    | "id"
-    | "orgId"
-    | "ownerUserId"
-    | "builtin"
-    | "brain"
-    | "model"
-    | "credentialId"
-    | "machineId"
-    | "brainAccountId"
-    | "brainModel"
-  > &
-    Partial<Pick<Agent, "brainAccountLentBy">>,
+  deps: CustomSlotDeps,
+  agent: CustomSlotAgent,
   options: { now?: number; actingUserId?: string | null } = {},
 ): Promise<boolean> {
   const slots = await loadAgentFallbacks(deps.db, agent.orgId, agent.id);

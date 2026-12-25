@@ -88,6 +88,14 @@ export async function checkPointer<Page extends { url: string; webSocketDebugger
       )) === true,
   );
   if (!readyWorkspace) throw new Error("The desktop session did not discover the workspace");
+  if (process.platform === "win32") {
+    // Right Alt hold-to-point is opt-in by default; enable it before pointer-check.ps1 holds Right Alt.
+    await evaluate(popover, `window.__dougbotElectron.invoke('show_window', {name: 'prefs'})`);
+    const prefs = await until(() => find("prefs"));
+    if (!prefs) throw new Error("No Preferences window");
+    await evaluate(prefs, `window.__dougbotElectron.invoke('pointer_shortcuts_set', {holdToPoint: true})`);
+    await evaluate(popover, `window.__dougbotElectron.invoke('hide_window', {name: 'prefs'})`);
+  }
   const recorder = await startDesktop();
   let pointer = recorder && (await until(() => find("pointer"), process.platform === "win32" ? 6000 : 3000));
   if (process.platform === "win32" && !pointer) {

@@ -55,7 +55,6 @@ const UPSTREAM_TTL_MS = 60_000;
 /** The wallet is asked for a new address at most this often per workspace. */
 const REPLACE_EVERY_MS = 30 * 60_000;
 const aad = (orgId: string) => `fixed-ip:${orgId}`;
-const MONTHLY_DEFAULT = 500;
 
 export interface FixedIpDeps {
   db: Database;
@@ -156,7 +155,7 @@ export function createFixedIp(deps: FixedIpDeps) {
     if (!membership) throw new ForbiddenError();
     let s = await settingsOf(orgId);
     let monthlyCredits: number | null = null;
-    if (deps.media && s.on) {
+    if (deps.media && (s.on || (deps.walletKnown?.() ?? true))) {
       // The wallet's word wins: a month it couldn't renew, an address it swapped.
       const answer = await deps.media.get(orgId).catch(() => null);
       if (answer) {
@@ -165,7 +164,7 @@ export function createFixedIp(deps: FixedIpDeps) {
           answer.status !== s.status ||
           (answer.renewsAt ?? null) !== (s.renewsAt?.toISOString() ?? null) ||
           (answer.status === "on" && !s.proxy);
-        if (changed && (answer.status !== "off" || s.status === "on")) {
+        if (s.on && changed && (answer.status !== "off" || s.status === "on")) {
           const before = await upstream(orgId);
           await store(orgId, true, answer);
           const after = await upstream(orgId);
@@ -179,7 +178,7 @@ export function createFixedIp(deps: FixedIpDeps) {
       available: deps.media !== null && (s.on || (deps.walletKnown?.() ?? true)),
       on: s.on,
       status: deps.media ? s.status : "off",
-      monthlyCredits: deps.media ? (monthlyCredits ?? MONTHLY_DEFAULT) : null,
+      monthlyCredits,
       renewsAt: s.on && s.status === "on" ? (s.renewsAt?.toISOString() ?? null) : null,
       country: s.on && s.status === "on" ? "BR" : null,
       editable: can(membership, "configure"),
@@ -187,17 +186,22 @@ export function createFixedIp(deps: FixedIpDeps) {
   }
 
   /** Turns the fixed IP on (the wallet charges the first month) or off, for owners and administrators. */
-  async function set(userId: string, orgId: string, on: boolean): Promise<FixedIpView> {
+  async function set(userId: string, orgId: string, on: boolean, quote?: number): Promise<FixedIpView> {
     await requirePermission(deps.db, userId, orgId, "configure");
     const media = deps.media;
     if (!media) throw new ValidationError("This server has no fixed IP", "fixed_ip.unavailable");
     let status: FixedIpStatus;
     if (on) {
       try {
-        const answer = await media.on(orgId);
+        const answer = await media.on(orgId, quote);
         await store(orgId, true, answer);
         status = answer.status === "on" ? "on" : answer.status;
       } catch (error) {
+        if (error instanceof ZimMediaError && error.status === 412)
+          throw new ValidationError(
+            "Refresh the monthly price before activating the fixed IP",
+            "fixed_ip.price_changed",
+          );
         if (!(error instanceof ZimMediaError) || (error.status !== 402 && error.status !== 409))
           throw walletDown(error);
         status = error.status === 402 ? "no_credit" : "none_available";

@@ -48,7 +48,8 @@ connected here, so no agent offers a connector for them.
 
 **It writes only with a person's approval** (`whatsapp_send`, `sensitive`, run policy `elsewhere`): a text, as the
 number, into a conversation that already exists (a new contact only since the addendum of 2026-11-24), stored as the
-agent's message, so the number's agent reads it as its own and the day's caps count it. Never a routine's.
+agent's message, so the number's agent reads it as its own and the day's caps count it. A routine's too, on its own terms (addendum of
+2026-12-23).
 
 ## Consequences
 
@@ -196,3 +197,42 @@ set up a number in any workspace of the server saw them, heard them and could an
 - **A voice nobody can tell about is refused** outside the owner's workspaces (the list didn't come, an id it doesn't
   have). The last list the provider gave is kept through a failure, so a number keeps its voice then.
 - A server whose voice Doug Wallet pays never had them: its relay speaks only in the recommended ones (doug-0135).
+
+## Addendum 2026-12-20: a person asks, the agent writes first, from any number
+
+`WHATSAPP_AGENT_NEW_CHATS_FROM` (addendum 2026-11-24) let an agent start a conversation only from numbers listed on the
+server. No screen showed it and no server had it filled in, so every "ask this shop if they have it" ended in a refusal
+the person could do nothing about. The variable is gone.
+
+- **Any number the run sees starts one**, in every workspace and installation, when someone asked: the run works for a
+  person, or sends the one-off task a person set up (doug-0153). A run nobody is behind (a ronda, a recurring routine)
+  writes only into conversations a number already has.
+- **Each number has its switch**, `whatsapp_accounts.agents_start_chats`, on by default: in the number's settings on the
+  web and the phone, `agentsStartChats` of `PATCH …/whatsapp/accounts/{id}` and of `whatsapp_number_rules`. Off, the
+  agent says where to turn it on.
+- What guards the number stays: at most 20 new conversations a day each, the app's own count, and the approval card for
+  an agent whose Approvals ask.
+
+## Addendum 2026-12-23: a routine sends too, with a card
+
+"Never a routine's" left a routine that had to tell a client something (a shop's webhook, a new order) with no way to
+do it: the tool was missing, WhatsApp read as "not connected" although the number was, and the agent tried another way
+(a browser, another service, a colleague that lost the tool too). It amends that rule and the addendum of 2026-12-20's
+"a run nobody is behind writes only into conversations a number already has".
+
+- **The same tools as in a conversation**, on the numbers the agent answers and those its creator is on while they are
+  a member (`viewerOf` in `whatsapp/tools.ts`), never any other number of the workspace.
+- **Every send asks a person**, with the card where the routine reports, even when the agent never asks: what started
+  the run was written outside (`isRoutineSend` in `tools/run-policy.ts`). "Sempre nesta tarefa que se repete" on the card
+  keeps it for that routine alone (`routines.own_actions`, ADR 0053 §2). Nobody lists it ahead when the routine is set
+  up (`routine.action_on_card`): the yes is given to a message a person read. The right hand's own routines at "never"
+  still send alone (ADR 9005 §7), only on the numbers it answers itself.
+- **Writing first to a number is one yes each time**, never "always": the number may come from what the run read.
+- **A teammate the routine asks or hands the send to** keeps its own numbers and asks on a card too, with no more: the
+  routine's "always" isn't theirs.
+- **A send that can't go is said at once** (number disconnected, not theirs), before any card, with what to do: tell the
+  people, not pass it on nor try another way. The run reads the same up front (`whatsapp/routine-line.ts`).
+- **The connector list says "connected" for the workspace's own numbers** (state `own_numbers`), so no agent offers to
+  connect WhatsApp, or opens it in a browser, because the number isn't its own.
+- **WhatsApp notices off also quiet the digests** (the right hand's cards that arrive by themselves and the ronda's
+  changes): only a conversation handed to a person counts, unless the ronda was told which numbers to watch.

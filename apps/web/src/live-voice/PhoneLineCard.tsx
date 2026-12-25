@@ -152,7 +152,7 @@ export function PhoneLineCard() {
   const showCallerIdRow = on && (supportsCallerId || callerId?.verified || callerId?.pending);
 
   return (
-    <Card aria-labelledby={`${id}-title`}>
+    <Card aria-labelledby={`${id}-title`} data-setting="phone-line">
       <CardHeader
         id={`${id}-title`}
         icon="phone"

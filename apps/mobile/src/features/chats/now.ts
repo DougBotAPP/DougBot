@@ -1,7 +1,7 @@
 import type { AppNotification } from "@dougbot/client";
 import type { WorkItem } from "../agents/logic";
 import { type AppHref, chatHref, notificationHref } from "../links/logic";
-import type { ConversationRow } from "./logic";
+import { type ConversationRow, opensAt } from "./logic";
 import type { WaitingItem, WaitingKind } from "./waiting";
 
 /**
@@ -77,7 +77,7 @@ export function confirmFinished(ended: readonly WorkItem[], rows: readonly Conve
     const row = rows.find((r) =>
       w.threadId && w.threadId !== w.channelId
         ? (r.kind === "thread" || r.kind === "mission") && r.threadId === w.threadId
-        : (r.kind === "dm" || r.kind === "channel") && r.channelId === w.channelId,
+        : (r.kind === "dm" || r.kind === "channel") && opensAt(r) === w.channelId,
     );
     if (!row?.last || !row.at) continue;
     const author = row.last.author;

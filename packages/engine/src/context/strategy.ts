@@ -11,6 +11,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { caches, strategiesPresenceKey } from "../cache";
 import { cutText } from "../format";
 import { injectableChannels } from "../search";
@@ -60,16 +61,7 @@ export interface StrategyView {
 }
 
 /** What a change did, for its receipt (`strategy.changed`). */
-export interface StrategyChange {
-  about: string;
-  headline: string;
-  why: string;
-  by: string | null;
-  /** The one before, with the day it started to hold; null: the first. */
-  previous: { headline: string; since: string } | null;
-  /** Each part as it was and as it is: null where it didn't exist. */
-  parts: { label: string; before: string | null; after: string | null }[];
-}
+export type StrategyChange = AppApi.StrategyChange;
 
 const sameLabel = (a: string, b: string) => normalizeSubject(a) === normalizeSubject(b);
 const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();

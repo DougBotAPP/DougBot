@@ -2,10 +2,12 @@ import {
   type BrowserTraffic,
   type EgressUpstream,
   HEARTBEAT_MS,
+  type MachineDisk,
   type MachineEgress,
   type MachineLoad,
   type MachineRequest,
   parseEgressUpstream,
+  parsePersonalControl,
   parseServerFrame,
   RUNNER_STOPPED_CLOSE,
   type RunnerFrame,
@@ -128,6 +130,8 @@ export interface ConnectionOptions {
   /** Protocol 23: the agents' browsers' last day of traffic, the same way. */
   browserTraffic?: () => BrowserTraffic | null;
   egress?: () => MachineEgress | null;
+  /** Its other disks: each new list goes out once, on the next `pong` (`hello` carries the one known then). */
+  disks?: () => MachineDisk[] | null;
   /** Called after each `welcome` (frames sent from here on reach the server). */
   onWelcome?: (welcome: {
     machineId: string;
@@ -181,6 +185,7 @@ export class RunnerConnection {
   private wake?: () => void;
   /** The welcomed session's sender (null while connecting or down). */
   private live: ((frame: RunnerFrame) => void) | null = null;
+  private handshake?: { personalControl?: Extract<RunnerFrame, { type: "personalControl.changed" }> };
   private readonly log: (line: string) => void;
 
   constructor(private readonly opts: ConnectionOptions) {
@@ -192,8 +197,17 @@ export class RunnerConnection {
     return this.live !== null;
   }
 
-  /** Sends a frame on the welcomed session; false when not connected (the next `hello` carries the state). */
+  /** Sends on a welcomed session or queues personal control between `hello` and `welcome`; false otherwise. */
   send(frame: RunnerFrame): boolean {
+    if (frame.type === "personalControl.changed") {
+      const update = parsePersonalControl(frame.apps, frame.desktopUse);
+      if (!update) return false;
+      if (this.handshake) {
+        this.handshake.personalControl = update;
+        return true;
+      }
+      frame = update;
+    }
     if (!this.live) return false;
     this.live(frame);
     return true;
@@ -293,10 +307,12 @@ export class RunnerConnection {
       let sentLoad: MachineLoad | null = null;
       let sentTraffic: BrowserTraffic | null = null;
       let sentEgress: MachineEgress | null = null;
+      let sentDisks: MachineDisk[] | null = null;
       let observeEgress = false;
 
       const send = (frame: RunnerFrame) => {
         if (finished || !socket) return;
+        if (frame.type === "hello") this.handshake = {};
         if (frame.type === "pong" && frame.egress && !observeEgress) {
           const { egress: _, ...privateFrame } = frame;
           frame = privateFrame;
@@ -326,6 +342,7 @@ export class RunnerConnection {
         finished = true;
         if (watchdog) clearTimeout(watchdog);
         if (this.live === send) this.live = null;
+        this.handshake = undefined;
         runner.close();
         tasks?.detach();
         opts.mcp?.detach();
@@ -363,6 +380,9 @@ export class RunnerConnection {
             if (typeof frame.heartbeatMs === "number" && frame.heartbeatMs > 0) heartbeatMs = frame.heartbeatMs;
             log(`connected as ${frame.name}`);
             this.live = send;
+            const control = this.handshake?.personalControl;
+            this.handshake = undefined;
+            if (control) send(control);
             opts.onState?.("online");
             opts.onWelcome?.({
               machineId: frame.machineId,
@@ -401,16 +421,19 @@ export class RunnerConnection {
             const load = opts.load?.() ?? null;
             const traffic = opts.browserTraffic?.() ?? null;
             const egress = observeEgress ? (opts.egress?.() ?? null) : null;
+            const disks = opts.disks?.() ?? null;
             send({
               type: "pong",
               at: frame.at,
               ...(load && load !== sentLoad ? { load } : {}),
               ...(traffic && traffic !== sentTraffic ? { browserTraffic: traffic } : {}),
               ...(egress && egress !== sentEgress ? { egress } : {}),
+              ...(disks && disks !== sentDisks ? { disks } : {}),
             });
             sentLoad = load;
             sentTraffic = traffic;
             sentEgress = egress;
+            sentDisks = disks;
             return;
           }
           case "request": {

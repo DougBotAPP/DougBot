@@ -2,6 +2,7 @@ import {
   type CodeToken,
   type CodeTokenKind,
   codeLabel,
+  codePreview,
   formatJson,
   highlightCode,
   isJsonLang,
@@ -49,8 +50,7 @@ export const CodeCard = memo(function CodeCard({ lang, text }: { lang: string; t
   const [raw, setRaw] = useState(false);
   const pretty = formatted !== null && !raw;
   const code = pretty ? formatted : text;
-  const lines = useMemo(() => highlightCode(code, lang), [code, lang]);
-  const shown = lines.length > SHOWN + 2 ? lines.slice(0, SHOWN) : lines;
+  const { shown, count } = useMemo(() => codePreview(code, lang, SHOWN), [code, lang]);
   return (
     <View style={[styles.card, { backgroundColor: c.sunken, borderColor: c.line }]}>
       <View style={styles.top}>
@@ -77,8 +77,8 @@ export const CodeCard = memo(function CodeCard({ lang, text }: { lang: string; t
           <CodeText lines={shown} />
         </ScrollView>
       )}
-      {shown.length < lines.length ? (
-        <CardMore label={t("mobile.code.more", { count: lines.length })} onPress={() => openFull(lang, code)} />
+      {shown.length < count ? (
+        <CardMore label={t("mobile.code.more", { count })} onPress={() => openFull(lang, code)} />
       ) : null}
     </View>
   );

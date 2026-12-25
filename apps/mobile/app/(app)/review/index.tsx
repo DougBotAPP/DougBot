@@ -1,6 +1,6 @@
-import { Redirect } from "expo-router";
+import { ReviewsScreen } from "@/features/review/ReviewsScreen";
 
-/** Revisão is a tab now (the web sidebar's row): the old address lands there. */
+/** The complete list by author, including my own submissions and the changes asked of me. */
 export default function ReviewsRoute() {
-  return <Redirect href="/reviews" />;
+  return <ReviewsScreen />;
 }

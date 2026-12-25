@@ -4,6 +4,7 @@ import {
   costNanoUsd,
   createCustomProvider,
   createModelProviders,
+  createOpenDesignProvider,
   customModelId,
   customModelOf,
   endpointModelId,
@@ -458,6 +459,69 @@ describe("calls", () => {
       )) as unknown as typeof fetch;
     const slow = await boundedFetch(silent, { maxBytes: 5000, timeoutMs: 20 })("https://gw.example/v1");
     await expect(slow.text()).rejects.toThrow();
+  });
+
+  test("Chat Completions: DeepSeek prompt_cache_hit_tokens counts toward cacheReadTokens and clamps cleanly", async () => {
+    const runUsage = async (usage: Record<string, unknown>) => {
+      const { fetcher } = scripted(
+        chat([{ choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] }, { choices: [], usage }]),
+      );
+      return (
+        await createCustomProvider({ fetch: fetcher, maxRetries: 0 }).stream(
+          { model: id, system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 100 },
+          { apiKey: "k-123456789", endpoint: { style: "openai", baseURL: "https://gw.example/v1" }, onDelta: () => {} },
+        )
+      ).usage;
+    };
+    expect(
+      await runUsage({
+        prompt_tokens: 1000,
+        completion_tokens: 10,
+        prompt_tokens_details: { cached_tokens: 0 },
+        prompt_cache_hit_tokens: 800,
+        prompt_cache_miss_tokens: 200,
+      }),
+    ).toEqual({ inputTokens: 200, outputTokens: 10, cacheReadTokens: 800, cacheWriteTokens: 0 });
+    expect(await runUsage({ prompt_tokens: 100, completion_tokens: 5, prompt_cache_hit_tokens: 250 })).toEqual({
+      inputTokens: 0,
+      outputTokens: 5,
+      cacheReadTokens: 100,
+      cacheWriteTokens: 0,
+    });
+    expect(await runUsage({ prompt_tokens: 100, completion_tokens: 5, prompt_cache_hit_tokens: -50 })).toEqual({
+      inputTokens: 100,
+      outputTokens: 5,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+    });
+  });
+
+  test("OpenDesign compatible provider maps DeepSeek V4.1 Flash effort=none to low and effort=medium to high", async () => {
+    const seen: Record<string, unknown>[] = [];
+    const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
+      seen.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+      return new Response(
+        chat([
+          { choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] },
+          { choices: [], usage: { prompt_tokens: 10, completion_tokens: 2 } },
+        ]),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
+    }) as unknown as typeof fetch;
+    const provider = createOpenDesignProvider({ fetch: fetcher, maxRetries: 0 });
+    for (const effort of ["none", "low", "medium", "high"] as const) {
+      await provider.stream(
+        {
+          model: "opendesign:deepseek-v4.1-flash",
+          system: "s",
+          messages: [{ role: "user", content: "hi" }],
+          maxTokens: 100,
+          effort,
+        },
+        { apiKey: "k-123456789", onDelta: () => {} },
+      );
+    }
+    expect(seen.map((b) => b.reasoning_effort)).toEqual(["low", "low", "high", "high"]);
   });
 
   test("a call without an endpoint fails", async () => {

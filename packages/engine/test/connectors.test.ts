@@ -342,11 +342,15 @@ describe("MCP tools through the Tool Gateway", () => {
     ).toMatchObject({
       output: { content: wrapExternal("github_issue_read", "boom"), isError: true },
     });
-    expect(
-      await gateway.invoke(rctx, { toolUseId: "t3", name: "github_star_repository", input: { repo: "app" } }),
-    ).toMatchObject({
-      output: { content: "Unknown tool github_star_repository", isError: true },
+    const unknownStar = await gateway.invoke(rctx, {
+      toolUseId: "t3",
+      name: "github_star_repository",
+      input: { repo: "app" },
     });
+    expect(unknownStar).toMatchObject({ output: { isError: true } });
+    expect(unknownStar.type === "result" ? unknownStar.output.content : "").toStartWith(
+      "Unknown tool github_star_repository",
+    );
     expect(mcp.calls.map((c) => c.tool)).toEqual(["pull_request_read"]);
     const used = await f.db.select().from(schema.connectorUsageDays).orderBy(schema.connectorUsageDays.tool);
     expect(used.map((r) => [r.connector, r.via, r.tool, r.calls, r.errors])).toEqual([

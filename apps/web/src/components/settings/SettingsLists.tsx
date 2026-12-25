@@ -10,19 +10,24 @@ import {
   useSetInstinctMode,
   useSettings,
   useSkills,
+  useUpdateSettings,
 } from "@dougbot/client";
+import { ACCENTS, accentColors, PALETTES, paletteColors } from "@dougbot/client/lib/appearance";
+import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { can } from "@dougbot/client/lib/permissions";
 import { DEV_ROWS, devModeOn } from "@dougbot/client/lib/simple-mode";
 import { Dialog, DialogBody, Icon, type IconName, Menu, MenuRadioGroup, Switch } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useId, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useOpenParam } from "@/lib/open-param";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { useOrg } from "../org-context";
 import { SimpleModeCard } from "./SimpleModeCard";
+import { SETTING_PARAM } from "./setting-landing";
 
 /*
  * The settings' two lists (docs/adr/doug-0055-redesign-vidro.md): Geral, the mock's six rows (the company, its text,
@@ -84,14 +89,21 @@ function MenuCard({ rows }: { rows: Row[] }) {
         const inner = rowInner(r);
         if (r.control) {
           return (
-            <div key={r.id} className="vd-menu__row" data-row={r.id}>
+            <div key={r.id} className="vd-menu__row" data-row={r.id} data-setting={`start-${r.id}`}>
               {inner}
             </div>
           );
         }
         if (r.menu || r.onClick) {
           const button = (
-            <button key={r.id} type="button" className="vd-menu__row" data-row={r.id} onClick={r.onClick}>
+            <button
+              key={r.id}
+              type="button"
+              className="vd-menu__row"
+              data-row={r.id}
+              data-setting={`start-${r.id}`}
+              onClick={r.onClick}
+            >
               {inner}
             </button>
           );
@@ -104,6 +116,7 @@ function MenuCard({ rows }: { rows: Row[] }) {
             params={{ orgId: org.id }}
             className="vd-menu__row"
             data-row={r.id}
+            data-setting={`start-${r.id}`}
           >
             {inner}
           </Link>
@@ -115,6 +128,7 @@ function MenuCard({ rows }: { rows: Row[] }) {
             search={r.search}
             className="vd-menu__row"
             data-row={r.id}
+            data-setting={`start-${r.id}`}
           >
             {inner}
           </Link>
@@ -167,6 +181,42 @@ function InstinctRow() {
               onCheckedChange={(on) => set.mutate({ on }, { onError: () => toast.show(t("instinct.failed"), "error") })}
               disabled={!view.canEdit || set.isPending}
               aria-label={t("instinct.title")}
+            />
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+/** Gestão de projetos on or off for the workspace (docs/adr/doug-0228-project-management-switch.md), for who configures it. */
+function ProjectManagementRow() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const configures = can(org, "configure");
+  const settings = useSettings(org.id).data;
+  const update = useUpdateSettings(org.id);
+  const toast = useToast();
+  // An older server, which can't turn it off, doesn't say.
+  if (!configures || settings?.projectManagement === undefined) return null;
+  return (
+    <MenuCard
+      rows={[
+        {
+          id: "projectManagement",
+          title: t("projectManagement.title"),
+          sub: t("projectManagement.switch"),
+          control: (
+            <Switch
+              checked={settings.projectManagement}
+              onCheckedChange={(projectManagement) =>
+                update.mutate(
+                  { projectManagement },
+                  { onError: () => toast.show(t("projectManagement.failed"), "error") },
+                )
+              }
+              disabled={update.isPending}
+              aria-label={t("projectManagement.title")}
             />
           ),
         },
@@ -262,6 +312,70 @@ function GeneralRows() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const theme = useTheme();
+  const prefs = useSetChatPrefs(org.id);
+  const toast = useToast();
+  const choices: Row[] = [];
+  if (org.chatPrefs !== undefined) {
+    const onError = () => toast.show(t("simpleMode.toggle.failed"), "error");
+    const selected = org.chatPrefs;
+    function choice<T extends string>(
+      id: string,
+      title: string,
+      options: readonly T[],
+      current: T,
+      name: (value: T) => string,
+      swatch: (value: T) => string | undefined,
+      save: (value: T) => void,
+    ): Row {
+      return {
+        id,
+        title,
+        value: name(current),
+        menu: (row) => (
+          <Menu trigger={row} align="end" label={title}>
+            <MenuRadioGroup
+              label={title}
+              value={current}
+              onValueChange={(value) => {
+                const next = options.find((item) => item === value);
+                if (next && next !== current && !prefs.isPending) save(next);
+              }}
+              options={options.map((value) => ({
+                value,
+                label: name(value),
+                leading: (
+                  <span aria-hidden="true" className="appearance-swatch" style={{ backgroundColor: swatch(value) }} />
+                ),
+              }))}
+            />
+          </Menu>
+        ),
+      };
+    }
+    if (simpleModeOf(selected))
+      choices.push(
+        choice(
+          "palette",
+          t("appearancePalette.title"),
+          PALETTES,
+          selected.palette ?? "default",
+          (value) => t(`appearancePalette.${value}`),
+          (value) => paletteColors(value, theme.resolved)?.own,
+          (palette) => prefs.mutate({ palette }, { onError }),
+        ),
+      );
+    choices.push(
+      choice(
+        "accent",
+        t("appearanceAccent.title"),
+        ACCENTS,
+        selected.accent ?? "default",
+        (value) => t(`appearanceAccent.${value}`),
+        (value) => accentColors(value, theme.resolved)?.fill,
+        (accent) => prefs.mutate({ accent }, { onError }),
+      ),
+    );
+  }
   const configures = can(org, "configure");
   const settings = useSettings(org.id);
   const notices = useNoticePrefs(org.id);
@@ -298,6 +412,7 @@ function GeneralRows() {
         />
       )}
       <InstinctRow />
+      <ProjectManagementRow />
       <MenuCard
         rows={[
           {
@@ -327,6 +442,7 @@ function GeneralRows() {
               </Menu>
             ),
           },
+          ...choices,
           {
             id: "notifications",
             section: "notifications",
@@ -404,6 +520,11 @@ function GeneralFold() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const id = useId();
+  // The settings' search leads to a row in here: the fold opens for it.
+  const [wanted] = useOpenParam(SETTING_PARAM);
+  useEffect(() => {
+    if (wanted) setOpen(true);
+  }, [wanted]);
   return (
     <>
       <div className="vd-menu vd-card">

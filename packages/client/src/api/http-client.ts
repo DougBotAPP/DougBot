@@ -1,4 +1,6 @@
 import type { ChatPrefs } from "../lib/chat-look";
+import type { DougCentralDay, DougCentralTaskRef } from "../lib/doug-central-day";
+import type { CentralCouncil, CouncilBoard } from "../lib/doug-council";
 import { humanCheckHeaders } from "../lib/human-check";
 import { withoutTrailingSlashes } from "../lib/server";
 import { getRealtimeSeedHooks } from "../realtime/seed-hooks";
@@ -33,6 +35,7 @@ import type {
   DeviceAccount,
   DirectMessage,
   DmRead,
+  DmTab,
   FormerAgent,
   Health,
   Instance,
@@ -91,17 +94,27 @@ export interface FeatureApiDeps {
 
 type FeatureApis = ReturnType<typeof createFeatureApis>;
 type MethodMap = Record<string, (...args: unknown[]) => unknown>;
+type Namespace = keyof FeatureApis & keyof HttpApi;
+// Loading a feature always returns a promise. All other methods (notably attachment URLs),
+// and anything missing from the deferred implementation, must be present at startup.
+type Eager<K extends Namespace, Api = NonNullable<HttpApi[K]>> = {
+  [P in keyof Api as P extends keyof FeatureApis[K]
+    ? NonNullable<Api[P]> extends (...args: never[]) => Promise<unknown>
+      ? never
+      : P
+    : P]-?: NonNullable<Api[P]>;
+};
 
-function lazyNamespace<K extends keyof FeatureApis & keyof HttpApi>(
+function lazyNamespace<K extends Namespace>(
   load: () => Promise<FeatureApis>,
   name: K,
-  sync?: Partial<NonNullable<HttpApi[K]>>,
+  ...[sync]: keyof Eager<K> extends never ? [] : [Eager<K>]
 ): HttpApi[K] {
   const cache = new Map<string | symbol, unknown>();
   return new Proxy((sync ?? {}) as object, {
     get(target, prop, receiver) {
       if (Reflect.has(target, prop)) return Reflect.get(target, prop, receiver);
-      if (typeof prop !== "string") return undefined;
+      if (typeof prop !== "string" || prop === "then" || prop === "toJSON") return undefined;
       let fn = cache.get(prop);
       if (!fn) {
         fn = (...args: unknown[]) =>
@@ -197,7 +210,7 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
       get: (orgId) => request<Organization>(org(orgId)),
       boot: (orgId, parts) =>
         request<WorkspaceBoot>(`${org(orgId)}/boot`, {
-          query: parts?.length ? { parts: parts.join(",") } : undefined,
+          query: { parts: parts?.length ? parts.join(",") : undefined, surface: dmSurface },
           askAgainAfterMs: ASK_AGAIN_MS,
         }),
       members: async (orgId) => (await request<{ members: Member[] }>(`${org(orgId)}/members`)).members,
@@ -327,9 +340,11 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
       list: async (orgId) =>
         (await request<{ dms: DirectMessage[] }>(`${org(orgId)}/dms`, { query: { surface: dmSurface } })).dms,
       mostTalked: (orgId) => request<{ talked: string[]; recent: string[] }>(`${org(orgId)}/me/most-talked-agents`),
-      open: (orgId, target) =>
+      tabs: (orgId, agentId) =>
+        request<{ tabs: DmTab[] }>(`${org(orgId)}/dms/${enc(agentId)}/tabs`, { query: { surface: dmSurface } }),
+      open: (orgId, target, tabId) =>
         request<{ channelId: string; dm?: DirectMessage }>(`${org(orgId)}/dms`, {
-          json: dmSurface && "agentId" in target ? { ...target, surface: dmSurface } : target,
+          json: "agentId" in target ? { ...target, surface: dmSurface, tabId } : target,
         }),
       markRead: (orgId, channelId) => request<void>(`${org(orgId)}/channels/${enc(channelId)}/read`, { json: {} }),
       reads: async (orgId, channelId) =>
@@ -365,7 +380,10 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     threadFollows: lazyNamespace(loadFeatures, "threadFollows"),
     reads: lazyNamespace(loadFeatures, "reads"),
     working: lazyNamespace(loadFeatures, "working"),
-    mail: lazyNamespace(loadFeatures, "mail"),
+    mail: lazyNamespace(loadFeatures, "mail", {
+      inboxAttachmentUrl: (orgId, agentId, messageId, index) =>
+        `${base}${org(orgId)}/agents/${enc(agentId)}/mailbox/messages/${enc(messageId)}/attachments/${index}`,
+    }),
     databases: lazyNamespace(loadFeatures, "databases"),
     browser: lazyNamespace(loadFeatures, "browser"),
     browserProfiles: lazyNamespace(loadFeatures, "browserProfiles"),
@@ -401,7 +419,10 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     houseAi: lazyNamespace(loadFeatures, "houseAi"),
     liveVoice: lazyNamespace(loadFeatures, "liveVoice"),
     voice: lazyNamespace(loadFeatures, "voice"),
-    approvals: lazyNamespace(loadFeatures, "approvals"),
+    approvals: lazyNamespace(loadFeatures, "approvals", {
+      googleDocPictureUrl: (orgId, id, artifactId) =>
+        `${base}${org(orgId)}/approvals/${enc(id)}/google-doc/pictures/${enc(artifactId)}`,
+    }),
     connectors: lazyNamespace(loadFeatures, "connectors"),
     carry: lazyNamespace(loadFeatures, "carry"),
     githubApp: lazyNamespace(loadFeatures, "githubApp"),
@@ -444,6 +465,22 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     cliMcps: lazyNamespace(loadFeatures, "cliMcps"),
     media: lazyNamespace(loadFeatures, "media"),
     wallet: lazyNamespace(loadFeatures, "wallet"),
+    dev: lazyNamespace(loadFeatures, "dev"),
+    proactivity: lazyNamespace(loadFeatures, "proactivity"),
+    dougCentral: lazyNamespace(loadFeatures, "dougCentral", {
+      audioUrl: (orgId) => `${base}/api/app/doug-central/briefing/${enc(orgId)}/audio`,
+    }),
+    dougCouncil: {
+      read: () => request<CouncilBoard>("/api/app/doug-central/councils"),
+      start: (input) => request<CentralCouncil>("/api/app/doug-central/councils", { json: input }),
+      cancel: (id) =>
+        request<CentralCouncil>(`/api/app/doug-central/councils/${enc(id)}/cancel`, { method: "POST", json: {} }),
+    },
+    dougCentralDay: {
+      read: (from, to) => request<DougCentralDay>("/api/app/doug-central/day", { query: { from, to } }),
+      completeTask: ({ orgId, id }) =>
+        request<DougCentralTaskRef>("/api/app/doug-central/tasks/complete", { json: { orgId, id } }),
+    },
     aiGovernance: lazyNamespace(loadFeatures, "aiGovernance"),
     portal: lazyNamespace(loadFeatures, "portal", {
       pictureUrl: (orgId, fileId) => `${base}${org(orgId)}/portal/pictures/${enc(fileId)}`,
@@ -457,6 +494,7 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     missions: lazyNamespace(loadFeatures, "missions"),
     routines: lazyNamespace(loadFeatures, "routines"),
     wiki: lazyNamespace(loadFeatures, "wiki"),
+    agenda: lazyNamespace(loadFeatures, "agenda"),
     calendar: lazyNamespace(loadFeatures, "calendar"),
     customConnectors: lazyNamespace(loadFeatures, "customConnectors"),
     questions: lazyNamespace(loadFeatures, "questions"),

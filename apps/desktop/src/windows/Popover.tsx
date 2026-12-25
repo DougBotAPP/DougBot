@@ -46,7 +46,7 @@ import { homeServer, type ServerList, type ServerWorkspaces, serverName } from "
 import { type Home, isIncompatible, isRefusedHome, orgName, pairedHomes } from "../control/store";
 import { answerThisMac, type PrefsTab, whenHostHomeReady } from "../control/this-mac";
 import { isOnline, macStateOf, trayStateOf } from "../control/tray";
-import { AUTO_UPDATE_PREF, autoUpdateOn, installNight } from "../control/version";
+import { AUTO_TRY_PREF, AUTO_UPDATE_PREF, type AutoTry, autoUpdateOn, mayTry, quietMoment } from "../control/version";
 import { agentOf, readPref, useLocalServer, useOnShown, usePending, useUpdateCheck, writePref } from "../hooks";
 import type { BadgeCounts, IslandSpot } from "../host/types";
 import { AgentFace, Banner, BrandFace, Count, HelpLink, MacPortrait, MenuRow, OrgTile, Spinner } from "../ui/bits";
@@ -264,17 +264,28 @@ export function Popover() {
       .catch(() => {});
   }, [latestVersion, latestNotes, host, t]);
 
-  // Preferences › Updates › "Install updates by itself, at night": the update the check found installs in the
-  // night's window once no agent works on this Mac, with "Update and reopen"'s path (its rollback included). A
-  // night's try is made once: one that fails or finds nothing waits for the next night.
-  const triedNight = useRef<string | null>(null);
+  // Preferences › Updates › "Install updates by itself": the update the check found installs once no agent works on
+  // this computer and nobody has touched it for a while (or in the night), with "Update and reopen"'s path (its
+  // rollback included). The try is kept, so a version that fails isn't downloaded over and over.
+  const working = jobs.length > 0;
   useEffect(() => {
-    const night = installNight(new Date(now));
-    if (!night || triedNight.current === night || !update.state.available || jobs.length > 0) return;
-    if (!autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null))) return;
-    triedNight.current = night;
-    void host.installUpdate().catch(() => {});
-  }, [now, update.state.available, jobs.length, host]);
+    if (!latestVersion || working) return;
+    let live = true;
+    const look = async () => {
+      if (!autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null))) return;
+      if (!mayTry(latestVersion, readPref<AutoTry | null>(AUTO_TRY_PREF, null), Date.now())) return;
+      const quiet = await host.quietSeconds().catch(() => 0);
+      if (!live || !quietMoment(quiet, new Date())) return;
+      writePref(AUTO_TRY_PREF, { version: latestVersion, at: Date.now() } satisfies AutoTry);
+      await host.installUpdate().catch(() => {});
+    };
+    void look();
+    const timer = setInterval(() => void look(), 30_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [latestVersion, working, host]);
 
   useOnShown("popover", () => {
     setPauseMenu(false);
@@ -1021,6 +1032,7 @@ function HereCard({ local, also, onPrefs }: { local: LocalServerStatus; also?: R
   };
   const banner = hereBanner(local);
   const running = local.phase === "running" || local.phase === "starting" || local.phase === "updating";
+  const bannerActs = (banner === "stopped" && !local.held) || banner === "failing" || banner === "otherBuild";
   const line = local.held
     ? local.heldUntil
       ? t("desktop.server.stoppedUntil", { time: clock(new Date(local.heldUntil).toISOString(), i18n.language) })
@@ -1036,7 +1048,8 @@ function HereCard({ local, also, onPrefs }: { local: LocalServerStatus; also?: R
           <b>{t("desktop.server.title")}</b>
           <small className={running && local.phase !== "running" ? "dk-shimmer" : undefined}>{line}</small>
         </span>
-        {!running && (
+        {/* A banner under it has its own way on (Start, Try again, Choose): the header doesn't say it twice. */}
+        {!running && !bannerActs && (
           <Button size="sm" variant="primary" icon="play" loading={busy} onClick={act(() => host.startLocalServer())}>
             {t("desktop.server.start")}
           </Button>

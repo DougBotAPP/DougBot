@@ -1,5 +1,5 @@
 import { type GlassLook, type GlassRim, glassLook } from "@/ui/glass-look";
-import type { Scheme } from "@/ui/palette";
+import type { AppColors, Scheme } from "@/ui/palette";
 
 /**
  * A conversation bubble in the redesign's glass (docs/adr/doug-0057-redesign-vidro-celular.md, rules 10 and 12), pure so it is
@@ -49,9 +49,9 @@ const LIGHT_OWN_RIM = {
   borderBottomColor: "rgba(80, 150, 0, 0.3)",
 };
 
-export function bubbleGlass(scheme: Scheme, mine: boolean, simple = false): BubbleGlass {
+export function bubbleGlass(scheme: Scheme, mine: boolean, simple = false, colors?: AppColors): BubbleGlass {
   if (simple) {
-    const look = glassLook(scheme, mine ? "own" : "card", true);
+    const look = glassLook(scheme, mine ? "own" : "card", true, colors);
     return { base: look.solid, look, stamp: mine ? OWN_STAMP[scheme] : null };
   }
   if (mine) {

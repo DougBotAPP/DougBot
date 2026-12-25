@@ -87,6 +87,7 @@ export function DesktopView({
   onSettled,
   onHeld,
   preview = false,
+  wake = !preview,
   onView,
 }: {
   agentId: string;
@@ -107,6 +108,11 @@ export function DesktopView({
   onHeld?: (held: boolean) => void;
   /** A browser card's view: watch only, never started by it (ADR 0058 §7). */
   preview?: boolean;
+  /**
+   * Opens the computer and wakes one in standby (a preview peeks by default): used when an agent shares its screen in
+   * a call, where nobody else would wake it.
+   */
+  wake?: boolean;
   /** What it shows, on every change (the card goes back to frames on one it can't show). */
   onView?: (state: DesktopViewState) => void;
 }) {
@@ -137,7 +143,7 @@ export function DesktopView({
   const [poll, setPoll] = useState(5_000);
   // The right hand's shared place when the view is inside one of it (the dialog opened for it).
   const seat = useSeat(agentId);
-  const status = useDesktopStatus(org.id, agentId, { poll: preview ? 30_000 : poll });
+  const status = useDesktopStatus(org.id, agentId, { poll: preview && !wake ? 30_000 : poll, wake });
   // Access lost: React Query keeps the last good status, which would still say who may watch.
   const lost = status.error instanceof ApiError && status.error.status === 403;
   const s = lost ? undefined : status.data;
@@ -253,7 +259,7 @@ export function DesktopView({
           desktopSocketUrl(
             window.location,
             preview
-              ? { orgId: org.id, agentId, mode: "watch", preview: true, seat }
+              ? { orgId: org.id, agentId, mode: "watch", preview: true, ...(wake ? { wake: true } : {}), seat }
               : { orgId: org.id, agentId, mode: opening, switches: true, seat },
           ),
         ) as unknown as WebSocket;
@@ -269,7 +275,7 @@ export function DesktopView({
           if (rfbRef.current === rfb) rfbRef.current = null;
           if (cancelled) return;
           setTaking(false);
-          const next = desktopCloseState(e.code, e.reason, { preview });
+          const next = desktopCloseState(e.code, e.reason, { preview, wake });
           // A card's screen that keeps dropping says so, and the card shows the frames.
           const spent = preview && next.retry !== "never" && attempts.current >= PREVIEW_RETRIES;
           // Control ended (handed back): it opens again as a watcher over the picture it had; any other close says why.
@@ -371,7 +377,7 @@ export function DesktopView({
       window.removeEventListener("pagehide", leave);
       end();
     };
-  }, [connect, round, org.id, agentId, seat, createSocket, refetch, copiedThere, preview]);
+  }, [connect, round, org.id, agentId, seat, createSocket, refetch, copiedThere, preview, wake]);
   // The page's last picture, when the dialog switches from it to the screen, waits here dimmed for the screen's
   // first one; going, the screen leaves its own for the page. Layout effects: the one leaving writes it before the one
   // coming reads it, and nothing paints in between.

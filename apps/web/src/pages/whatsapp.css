@@ -404,10 +404,6 @@ html:not([data-pointer]) .wa-chat:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.wa-conv__agent {
-  flex: none;
-  margin-inline-start: auto;
-}
 /* The name's block grows, so the controls need no auto margin to end the row: under the name they start at its edge. */
 .wa-conv__actions {
   display: flex;
@@ -996,7 +992,7 @@ a.wa-bubble__file {
 .wa-crm {
   width: 300px;
   flex: 0 0 300px;
-  border-left: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
   background: var(--surface);
   display: flex;
   flex-direction: column;
@@ -1561,24 +1557,23 @@ a.wa-bubble__file {
   border-block-end: 1px solid var(--line);
 }
 .wa-dossier__identity {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--space-2);
   min-width: 0;
 }
-.wa-dossier__identity > :nth-child(n + 3) {
+.wa-dossier__identity:has(> .ac-btn + .ac-btn) {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+.wa-dossier__identity > .ac-btn {
   align-self: center;
 }
 .wa-dossier__who {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
+  display: contents;
 }
 .wa-dossier__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: var(--text-md, var(--text-base));
   margin-block-start: calc(var(--cap-top) - 11px);
 }
@@ -1588,6 +1583,8 @@ a.wa-bubble__file {
   }
 }
 .wa-dossier__phone {
+  grid-column: 1 / -1;
+  grid-row: 2;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -1647,11 +1644,6 @@ a.wa-bubble__file {
   display: flex;
   justify-content: center;
   padding: var(--space-2);
-}
-.wa-dossier__quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 .wa-dossier__portal-list,
 .wa-dossier__checks,
@@ -1916,7 +1908,11 @@ html:not([data-pointer]) .wa-dossier__media-tile:focus-visible {
     background: rgb(0 0 0 / 0.36);
     cursor: pointer;
   }
-  .wa-dossier {
+  .wa:has(.wa-crm) {
+    grid-template-columns: var(--wa-side) minmax(0, 1fr);
+  }
+  .wa-dossier,
+  .wa-crm {
     position: absolute;
     inset-block: 0;
     inset-inline-end: 0;
@@ -1934,7 +1930,11 @@ html:not([data-pointer]) .wa-dossier__media-tile:focus-visible {
   .wa-dossier-backdrop {
     display: none;
   }
-  .wa-dossier {
+  .wa:has(.wa-crm) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wa-dossier,
+  .wa-crm {
     width: 100%;
     border-inline-start: 0;
   }

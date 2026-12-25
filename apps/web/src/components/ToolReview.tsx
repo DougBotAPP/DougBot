@@ -104,6 +104,7 @@ function ToolRow({
             <SuggestSpark />
             <span>
               <Trans
+                t={t}
                 i18nKey="toolReview.suggestion"
                 values={{
                   level: t(`toolReview.one.${tool.suggested}`),

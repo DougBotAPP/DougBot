@@ -54,7 +54,7 @@ export function DeviceHeadline({ n, dir }: { n: AppNotification; dir: Dir }) {
     "device.folder_request": "devices.notice.folderRequest",
     "device.internet_shared": "devices.notice.internetShared",
   }[d.kind];
-  return <Trans i18nKey={key as never} values={values} components={{ b: <b /> }} {...TYPED_VALUES} />;
+  return <Trans t={t} i18nKey={key as never} values={values} components={{ b: <b /> }} {...TYPED_VALUES} />;
 }
 
 /** The face of a device notice: the agent that uses or asks for the device, else the joining computer's system. */

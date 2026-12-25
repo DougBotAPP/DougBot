@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Switch, View } from "react-native";
 import { haptics } from "./haptics";
 import { useSimpleMode } from "./simple-mode";
 import { Text } from "./Text";
@@ -43,16 +43,17 @@ const ON = "#A6F516";
  * checked state, so the switch itself stays out of a screen reader's way.
  */
 export function ToggleSwitch({ value }: { value: boolean }) {
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   const simple = useSimpleMode();
   const off = scheme === "dark" ? "rgba(255, 255, 255, 0.16)" : "rgba(13, 14, 12, 0.12)";
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Switch
         value={value}
-        trackColor={{ false: off, true: simple ? "#317256" : ON }}
+        trackColor={{ false: off, true: colors.accent ?? (simple ? "#317256" : ON) }}
         ios_backgroundColor={off}
-        thumbColor="#FFFFFF"
+        thumbColor={value && colors.accent ? colors.onAction : "#FFFFFF"}
+        {...(Platform.OS === "web" && colors.accent ? { activeThumbColor: colors.onAction } : {})}
       />
     </View>
   );

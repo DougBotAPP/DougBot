@@ -1,3 +1,4 @@
+import type * as AppApi from "@dougbot/ui/app-api";
 import type { OutcomeKind } from "../context/outcomes";
 
 /**
@@ -43,17 +44,7 @@ export interface ConnectorTool {
 }
 
 /** Catalog groups (the app translates them, `connectors.category.*`): development, product, docs, data (analytics), payments, sales, support, marketing, automation, social. */
-export type ConnectorCategory =
-  | "dev"
-  | "product"
-  | "docs"
-  | "data"
-  | "payments"
-  | "sales"
-  | "support"
-  | "marketing"
-  | "automation"
-  | "social";
+export type ConnectorCategory = AppApi.ConnectorCategory;
 
 export interface ConnectorDefinition {
   id: string;
@@ -412,6 +403,41 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
       delete: { scope: "ads.write", ours: true, sensitive: true, title: "Delete Meta ad object {id}" },
     },
   },
+  vercel: {
+    id: "vercel",
+    category: "dev",
+    label: "Vercel",
+    description: "Vercel projects, deployments, build logs and domains.",
+    serverUrl: "https://api.vercel.com",
+    auth: ["api_key"],
+    native: true,
+    scopes: {
+      "projects.read": s("Read projects", "List the projects, their deployments, build logs and domains."),
+      "deploys.write": s(
+        "Deploy",
+        "Deploy again and put a deployment in production. Each one always asks for approval.",
+      ),
+    },
+    tools: {
+      list_projects: { scope: "projects.read", ours: true },
+      list_deployments: { scope: "projects.read", ours: true },
+      get_deployment: { scope: "projects.read", ours: true },
+      get_deployment_build_logs: { scope: "projects.read", ours: true },
+      list_domains: { scope: "projects.read", ours: true },
+      redeploy: {
+        scope: "deploys.write",
+        ours: true,
+        sensitive: true,
+        title: "Deploy {deployment} again on Vercel",
+      },
+      promote_deployment: {
+        scope: "deploys.write",
+        ours: true,
+        sensitive: true,
+        title: "Put {deployment} in production on Vercel",
+      },
+    },
+  },
   tiktok: {
     id: "tiktok",
     category: "social",
@@ -541,7 +567,7 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
       "drive.read": s("Read Google Drive", "Search and read Google Drive files, Docs, Sheets, Slides and comments."),
       "drive.write": s(
         "Edit Google Drive",
-        "Create, upload and update files and folders, move files and comment. Sharing and trashing ask for approval.",
+        "Create, upload and update files and folders, edit parts of Google Docs, move files and comment. Sharing, trashing and every Google Docs edit ask for approval.",
       ),
       "gmail.read": s("Read Gmail", "Search and read Gmail messages, threads, labels and attachments."),
       "gmail.write": s(
@@ -627,6 +653,24 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
         ours: true,
         sensitive: true,
         title: "Move Google Drive file {file_id} to trash",
+      },
+      // Google Docs by excerpts (docs/adr/doug-0233-google-docs-edits.md): every edit and undo shows its text before
+      // and after on a card a person applies, whatever the agent's approvals level (`NativeTool.preview`).
+      docs_read: { scope: "drive.read", ours: true },
+      docs_view: { scope: "drive.read", ours: true },
+      docs_edit: {
+        scope: "drive.write",
+        ours: true,
+        sensitive: true,
+        askAlways: true,
+        title: "Edit Google Doc {document}",
+      },
+      docs_undo: {
+        scope: "drive.write",
+        ours: true,
+        sensitive: true,
+        askAlways: true,
+        title: "Undo Google Doc edit {edit_id}",
       },
     },
   },

@@ -34,6 +34,7 @@ import {
   PlanMeter,
   ProviderLogo,
   Segmented,
+  Select,
   Switch,
   useNow,
 } from "@dougbot/ui";
@@ -67,6 +68,16 @@ import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { LanguageSelect } from "./LanguageSelect";
+
+/** The sounds' styles, then none. */
+const SOUND_OPTIONS = [
+  { value: "drop", label: "shell.soundDrop" },
+  { value: "harp", label: "shell.soundHarp" },
+  { value: "kalimba", label: "shell.soundKalimba" },
+  { value: "crystal", label: "shell.soundCrystal" },
+  { value: "breeze", label: "shell.soundBreeze" },
+  { value: "off", label: "shell.soundOff" },
+] as const satisfies readonly { value: SoundChoice; label: string }[];
 
 /** An outside page in a new tab, in the house link style (as the About card's). */
 function Out({ href, children }: { href: string; children?: ReactNode }) {
@@ -271,17 +282,13 @@ export function AccountSection() {
             icon="sound"
             label={t("shell.sounds")}
             control={
-              <Segmented
+              // Five choices don't fit a segmented control on a phone: the last one was cut.
+              <Select
                 size="sm"
-                label={t("shell.sounds")}
+                aria-label={t("shell.sounds")}
                 value={sounds}
-                onValueChange={(v) => setSoundChoice(v as SoundChoice)}
-                options={[
-                  { value: "tactile", label: t("shell.soundTactile") },
-                  { value: "sky", label: t("shell.soundSky") },
-                  { value: "pixel", label: t("shell.soundPixel") },
-                  { value: "off", label: t("shell.soundOff") },
-                ]}
+                onValueChange={setSoundChoice}
+                options={SOUND_OPTIONS.map(({ value, label }) => ({ value, label: t(label) }))}
               />
             }
           />

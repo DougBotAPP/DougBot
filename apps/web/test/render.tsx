@@ -17,6 +17,7 @@ import { createQueryClient } from "@/app/query-client";
 import type { RouterContext } from "@/app/router-context";
 import { backToSignIn } from "@/app/unauthorized";
 import type { AuthClient } from "@/auth/client";
+import { onScreen as shown } from "@/chat/on-screen";
 import { OrgProvider } from "@/components/org-context";
 import { loadSidebarState } from "@/components/shell-events";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
@@ -85,7 +86,7 @@ export const afterSealing = (check: () => void) => waitFor(check, { timeout: 10_
 export const screen = () => within(document.body);
 
 /** A conversation header's search field, opened from its icon when it is still closed. */
-export function headerSearchBox(header = document.querySelector(".channel__header") as HTMLElement) {
+export function headerSearchBox(header = shown(".channel__header") as HTMLElement) {
   const field = () => within(header).queryByRole("combobox", { name: "Buscar" }) as HTMLInputElement | null;
   if (!field()) fireEvent.click(within(header).getByRole("button", { name: "Buscar" }));
   return field() as HTMLInputElement;
@@ -103,11 +104,11 @@ export async function showIn(services: { i18n: AppServices["i18n"] }, lang: Loca
 }
 
 /**
- * Elements matching `selector` are on screen once observed, as a browser's IntersectionObserver says (happy-dom's
+ * Elements matching `selector` report the given visibility once observed, as a browser's IntersectionObserver says (happy-dom's
  * never answers): what streams only while on screen, like the browser card in the conversation, streams. Returns
  * the undo.
  */
-export function onScreen(selector: string) {
+export function onScreen(selector: string, isIntersecting = true) {
   const native = globalThis.IntersectionObserver;
   globalThis.IntersectionObserver = class {
     answer: IntersectionObserverCallback;
@@ -116,7 +117,7 @@ export function onScreen(selector: string) {
     }
     observe(target: Element) {
       if (target.matches(selector))
-        this.answer([{ isIntersecting: true, target } as IntersectionObserverEntry], this as never);
+        this.answer([{ isIntersecting, target } as IntersectionObserverEntry], this as never);
     }
     unobserve() {}
     disconnect() {}

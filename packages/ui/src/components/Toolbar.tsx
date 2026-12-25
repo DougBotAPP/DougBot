@@ -5,6 +5,7 @@ import {
   type ReactNode,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
 import { cx } from "../cx";
 import { Icon, type IconName } from "../icons/Icon";
@@ -37,14 +38,26 @@ export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElem
 
 /** The search box of every list: a field of the ruler with the search icon and, with text, a ×. Role `searchbox`. */
 export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(function SearchField(
-  { size = "md", onClear, clearLabel, shortcut, end, className, value, ...rest },
+  { size = "md", onClear, clearLabel, shortcut, end, className, value, onInput, ...rest },
   ref,
 ) {
-  const filled = typeof value === "string" ? value.length > 0 : value !== undefined && value !== null;
+  // Keep the open state local to this field. A :has(:placeholder-shown) rule also wakes up for chat edits.
+  const [hasText, setHasText] = useState(() => String(rest.defaultValue ?? "").length > 0);
+  const controlled = value != null;
+  const filled = controlled ? String(value).length > 0 : hasText;
+  const own = useRef<HTMLInputElement | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new form attribute changes the input's form owner
+  useLayoutEffect(() => {
+    const input = own.current;
+    const form = input?.form;
+    if (controlled || !input || !form) return;
+    const reset = () => queueMicrotask(() => setHasText(input.value !== ""));
+    form.addEventListener("reset", reset);
+    return () => form.removeEventListener("reset", reset);
+  }, [controlled, rest.form]);
   // Doug: Escape with text only clears the field (as the × does); with an empty field it goes on to close whatever
   // holds the field. Heard on the window as it starts down, before a dialog's or a menu's own Escape (Radix listens on
   // the document), which would otherwise close it with the text still there.
-  const own = useRef<HTMLInputElement | null>(null);
   const clear = useRef(onClear);
   useLayoutEffect(() => {
     clear.current = onClear;
@@ -90,6 +103,10 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
         autoComplete="off"
         className="ac-searchfield__input"
         value={value}
+        onInput={(event) => {
+          if (!controlled) setHasText(event.currentTarget.value !== "");
+          onInput?.(event);
+        }}
         {...rest}
       />
       {shortcut && !filled && <span className="ac-searchfield__hint">{shortcut}</span>}

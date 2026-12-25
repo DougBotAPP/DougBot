@@ -160,7 +160,8 @@ describe("what the wallet paid this month", () => {
     const names = [...document.querySelectorAll(".wallet-row__name")].map((n) => n.textContent);
     expect(names.slice(0, 4)).toEqual(["IA reserva", "IP fixo brasileiro", "Jev", "Imagens e vídeos"]);
     expect(names).not.toContain("Lugares");
-    expect(rowOf("IP fixo brasileiro").querySelector(".wallet-row__count")?.textContent).toBe("mensal");
+    // Its price line already says "por mês".
+    expect(rowOf("IP fixo brasileiro").querySelector(".wallet-row__count")).toBeNull();
     expect(rowOf("Jev").querySelector(".wallet-row__count")?.textContent).toBe("312 chamadas");
   });
 

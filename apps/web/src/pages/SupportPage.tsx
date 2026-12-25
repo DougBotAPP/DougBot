@@ -33,9 +33,9 @@ const WORDS: Record<"en" | "pt", Words> = {
     whatsapp: "WhatsApp",
     include: "To help us answer faster, tell us:",
     items: [
-      "the email address of your account and the name of your workspace;",
-      "what you were doing, what you expected and what happened instead;",
-      "the device (web, Mac, Windows, Linux, iPhone, Android or browser extension) and a screenshot, if you can.",
+      "the email address of your account and the name of your workspace",
+      "what you were doing, what you expected and what happened instead",
+      "the device (web, Mac, Windows, Linux, iPhone, Android or browser extension) and a screenshot, if you can",
     ],
     deletionTitle: "Delete your account or workspace",
     deletion:
@@ -52,9 +52,9 @@ const WORDS: Record<"en" | "pt", Words> = {
     whatsapp: "WhatsApp",
     include: "Para responder mais rápido, conte:",
     items: [
-      "o e-mail da sua conta e o nome do seu workspace;",
-      "o que você estava fazendo, o que esperava e o que aconteceu;",
-      "o aparelho (web, Mac, Windows, Linux, iPhone, Android ou extensão do navegador) e, se puder, uma captura de tela.",
+      "o e-mail da sua conta e o nome do seu workspace",
+      "o que você estava fazendo, o que esperava e o que aconteceu",
+      "o aparelho (web, Mac, Windows, Linux, iPhone, Android ou extensão do navegador) e, se puder, uma captura de tela",
     ],
     deletionTitle: "Excluir a sua conta ou um workspace",
     deletion:

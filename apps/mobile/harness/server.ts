@@ -17,7 +17,7 @@ import { TABS_FIXTURES } from "./areas/tabs";
 import { TOOLS_FIXTURES } from "./areas/tools";
 import { VOICE_AUDIO, VOICE_FIXTURES, WA_PICTURES } from "./areas/voice";
 import { readDefaults } from "./defaults";
-import { AURORA, FIXTURES as CORE, IMAGES, IPE, imageOfArtifact, ME, SESSION, VENTO } from "./fixtures";
+import { AURORA, FIXTURES as CORE, IMAGES, IPE, imageOfArtifact, ME, REVIEWS, SESSION, VENTO } from "./fixtures";
 
 /** Each area's answers (`areas/`) before the core's, so an area may answer a route the core answers too. */
 const FIXTURES = [
@@ -79,8 +79,8 @@ const me = () =>
 /**
  * The person's sidebar view (pins and their own categories, `SidebarView`), kept in memory so a category made on a
  * screen is there when the screen reads it back (`GET`/`PUT …/me/sidebar/view`). `HARNESS_FOLDERS=1` starts it with
- * two categories of the sample workspace (the clients' groups, and two of the team's agents). Unset and never saved:
- * the empty view of the defaults.
+ * two pins and two categories of the sample workspace (one with groups, agents and a person, and one with a group
+ * alone). Unset and never saved: the empty view of the defaults.
  */
 const SIDEBAR_VIEW = /^\/api\/app\/organizations\/[^/]+\/me\/sidebar\/view$/;
 let sidebarView: Record<string, unknown> | null =
@@ -88,11 +88,12 @@ let sidebarView: Record<string, unknown> | null =
     ? {
         agentSort: "recent",
         showAllAgents: false,
-        pins: null,
+        pins: { agents: ["a-sony", "a-rosa"], people: [], channels: [] },
         hiddenAgents: [],
         folders: [
-          { id: "f-clientes", name: "Clientes", items: [`c:${AURORA}`, `c:${VENTO}`, `c:${IPE}`] },
-          { id: "f-criacao", name: "Criação", items: ["a:a-sony", "a:a-rosa"] },
+          // One of each: the groups come first, whatever the order here.
+          { id: "f-dev", name: "DEV", items: ["a:a-kiara", "p:u-leo", `c:${AURORA}`, "a:a-junin", `c:${VENTO}`] },
+          { id: "f-clientes", name: "Clientes", items: [`c:${IPE}`] },
         ],
       }
     : null;
@@ -128,8 +129,10 @@ Bun.serve({
     }
     // A file's bytes and its picture (`…/artifacts/{id}/file`, `…/picture`): the sample picture behind it.
     const fileOf = path.match(/^\/api\/app\/organizations\/[^/]+\/artifacts\/([^/]+)\/(file|picture)$/);
-    if (fileOf) {
-      const svg = imageOfArtifact(fileOf[1] ?? "");
+    const slide = path.match(/^\/api\/app\/organizations\/[^/]+\/video-reviews\/([^/]+)\/versions\/(\d+)\/pages\/1$/);
+    if (fileOf || slide) {
+      const cover = slide && REVIEWS.find((r) => r.id === slide[1] && r.version === Number(slide[2]))?.cover;
+      const svg = imageOfArtifact(fileOf?.[1] ?? cover ?? "");
       if (!svg) return new Response("no", { status: 404, headers: cors(req) });
       return new Response(svg, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
     }

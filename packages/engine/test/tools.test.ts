@@ -22,6 +22,7 @@ import {
   validateJson,
   wrapExternal,
 } from "../src";
+import { matchOrigins, readEvidence } from "../src/answer-origins";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
 
@@ -117,9 +118,9 @@ describe("Tool Gateway", () => {
       },
     });
     expect(await call("rm_rf", {})).toMatchObject({ output: { isError: true, content: "Unknown tool rm_rf" } });
-    expect(await call("github_get_pr", { repo: "a/b" })).toMatchObject({
-      output: { isError: true, content: "Invalid input: input.pr: required" },
-    });
+    const badPr = await call("github_get_pr", { repo: "a/b" });
+    expect(badPr).toMatchObject({ output: { isError: true } });
+    expect(badPr.type === "result" ? badPr.output.content : "").toStartWith("Invalid input: input.pr: required");
     expect(await call("github_broken", { repo: "a/b", pr: 1 })).toMatchObject({
       output: { isError: true, content: "Tool failed: upstream 502" },
     });
@@ -374,6 +375,43 @@ describe("Tool Gateway", () => {
     expect(data.content.length).toBeLessThanOrEqual(4_000);
     expect(data.contentChars).toBe(9_000);
     expect(data.contentBytes).toBe(15_000);
+  });
+
+  test("115d7dfc13 5bea48f506: cutting a tool preview cannot supply the source of a different measurement", async () => {
+    f = await setup();
+    const url = "https://www.rfc-editor.org/rfc/rfc9000.txt";
+    let text = "";
+    const gateway = createToolGateway({
+      sources: [
+        {
+          name: "web",
+          tools: async () => [
+            {
+              name: "web_fetch",
+              description: "Read a page",
+              inputSchema: { type: "object" },
+              scope: "",
+              external: true,
+              execute: async () => ({ content: text, data: { url } }),
+            },
+          ],
+        },
+      ],
+    });
+    const ctx = await ctxOf(f);
+    for (const [i, value] of ["1200", "125", "15 de dezembro de 2026", "−12,99", "50%"].entries()) {
+      const partial = value.slice(0, -1);
+      text = `312 ${"a".repeat(3995 - partial.length)} ${value} at the end`;
+      const toolUseId = `size_${i}`;
+      const result = await gateway.invoke(ctx, { toolUseId, name: "web_fetch", input: { url } });
+      expect(result.type === "result" ? result.output.content : "").toContain(text);
+      const evidence = await readEvidence(ctx.db, { id: ctx.runId, orgId: ctx.orgId });
+      expect(evidence.length).toBe(i + 1);
+      expect(matchOrigins("312", evidence)).toEqual([{ text: "312", origin: { kind: "web", url } }]);
+      expect(matchOrigins(partial, evidence)).toEqual([]);
+    }
+    const steps = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.kind, "tool_result"));
+    for (const { data } of steps) expect(data.content).toHaveLength(4000);
   });
 });
 

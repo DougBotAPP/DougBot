@@ -5,7 +5,16 @@ setupDom();
 
 import type { MissionEligibleAgent } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  fakeMachinesOf,
+  ORG_ID,
+  seedLegacyState,
+  seedState,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -16,7 +25,9 @@ afterEach(() => {
 describe("Missões", () => {
   test("an old link to Threads' Missões tab opens Tarefas on its missions; empty: a designed state", async () => {
     // Missions live in Tarefas (ADR doug-0018): `/threads?tab=missions` (a notification, an older link) goes there.
-    const { router } = await renderApp(`/org/${ORG_ID}/threads?tab=missions`, { api: createFakeApi() });
+    const { router } = await renderApp(`/org/${ORG_ID}/threads?tab=missions`, {
+      api: createFakeApi(seedLegacyState()),
+    });
     await settle();
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/issues`);
     expect(router.state.location.search).toEqual({ view: "missions" });

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { EmailSender } from "@dougbot/adapters";
 import type { Database, Executor } from "@dougbot/db";
 import { and, asc, desc, eq, inArray, schema, sql } from "@dougbot/db";
@@ -7,6 +8,7 @@ import { queueEmail } from "./email";
 import { can, getMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { notArchivedSql } from "./portal-archive";
+import { projectManagementOn } from "./project-management";
 import { STANDING_COLUMNS, workRefusal } from "./standing";
 import { gatewayOrNull, type WhatsAppAccountRow, type WhatsAppDeps } from "./whatsapp/accounts";
 import { deliverWhatsAppText, whatsappJidOf } from "./whatsapp/conversations";
@@ -61,6 +63,8 @@ export interface PortalNoticeResult {
    * gateway that refused one number doesn't keep the others from hearing of the post.
    */
   pending?: string[];
+  /** A partial retry finishes only the post versions in this notice, even if its original trigger has changed. */
+  pendingPosts?: Record<string, number>;
 }
 
 /** A notice for one client inside this of another is that same notice (`posts[]` joined), and never a second one. */
@@ -97,13 +101,22 @@ interface WaitingPost {
   version: number;
 }
 
-/** Every post of this client waiting on it now: one notice gathers them, the newest first. */
-async function waitingPosts(db: Executor, orgId: string, client: string): Promise<WaitingPost[]> {
+/** Any delivery covers the normal sweep. A missing text is covered only by WhatsApp to that contact. */
+const notTold = (contact?: string) => sql`not exists (
+  select 1 from ${portalNotices}
+  where ${portalNotices.orgId} = ${portalPosts.orgId}
+    and ${portalNotices.client} = ${portalPosts.client}
+    and ${portalNotices.postId} = ${portalPosts.id}
+    and ${portalNotices.version} >= ${portalPosts.version}
+    ${contact === undefined ? sql`` : sql`and ${portalNotices.channel} = 'whatsapp' and ${portalNotices.contactId} = ${contact}`}
+)`;
+
+async function waitingPosts(db: Executor, orgId: string, client: string, contact?: string): Promise<WaitingPost[]> {
   return db
     .select({ id: portalPosts.id, title: portalPosts.title, version: portalPosts.version })
     .from(portalPosts)
-    .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.client, client), waitingSql))
-    .orderBy(desc(portalPosts.updatedAt));
+    .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.client, client), waitingSql, notTold(contact)))
+    .orderBy(desc(portalPosts.updatedAt), desc(portalPosts.id));
 }
 
 /** The client behind the job's payload, with its contacts (and the language its notices are written in). */
@@ -179,48 +192,6 @@ async function lastNoticeAt(db: Executor, orgId: string, client: string): Promis
   return row?.at ?? null;
 }
 
-/** The most a post's version reached when this client's contacts were told about it, by any way; 0 when never. */
-async function toldVersionOf(db: Executor, orgId: string, client: string, postId: string): Promise<number> {
-  const [row] = await db
-    .select({ version: portalNotices.version })
-    .from(portalNotices)
-    .where(and(eq(portalNotices.orgId, orgId), eq(portalNotices.client, client), eq(portalNotices.postId, postId)))
-    .orderBy(desc(portalNotices.version))
-    .limit(1);
-  return row?.version ?? 0;
-}
-
-/**
- * Keeps what went out, so every limit reads from what really happened: the client, the way, the contact, the post and
- * its version. Written after the email or the text is queued and sent, one row per (contact, post, way).
- */
-async function recordPortalNotice(
-  db: Executor,
-  orgId: string,
-  input: {
-    client: string;
-    channel: "email" | "whatsapp";
-    contactId: string | null;
-    postId: string;
-    version: number;
-    at: Date;
-  },
-): Promise<string[]> {
-  const rows = await db
-    .insert(portalNotices)
-    .values({
-      orgId,
-      client: input.client,
-      channel: input.channel,
-      contactId: input.contactId,
-      postId: input.postId,
-      version: input.version,
-      at: input.at,
-    })
-    .returning({ id: portalNotices.id });
-  return rows.map((row) => row.id);
-}
-
 /**
  * Tells a client's contacts that a post is waiting on them (job `portal.notify`), in the client's language, with the
  * client's own link. A contact with an address gets the email; a number that already talks to the contact gets a text,
@@ -240,8 +211,7 @@ export async function announcePortalPost(
   orgId: string,
   postId: string,
   /**
-   * The version the job was queued with (`portalNotifyPostKey`). Kept for the job's own record; what is fresh is read
-   * from each post's row, never from this, so a retry about a post that was answered never names its old version.
+   * Older text retries name only this version. Ordinary notices read what is fresh from the waiting posts.
    */
   version: number,
   /** The client the job names, when it does (`portal.notify`'s retry): what is told of is that client, whatever its
@@ -252,8 +222,8 @@ export async function announcePortalPost(
    * WhatsApp alone, and the client's hour is not read — this is the same notice finishing, not a second one.
    */
   onlyContacts?: readonly string[] | null,
+  onlyPosts?: Readonly<Record<string, number>>,
 ): Promise<PortalNoticeResult> {
-  void version;
   const now = deps.now?.() ?? new Date();
   // The client the payload names is the one to tell (a retry reads "tell client X", and by then its own post may be
   // answered while another landed). Without one, the post names it: a post the portal no longer has, and no client in
@@ -275,23 +245,13 @@ export async function announcePortalPost(
   // doesn't open either, so a notice saying a post is there would ask for something the workspace refuses.
   const [standing] = await deps.db.select(STANDING_COLUMNS).from(organizations).where(eq(organizations.id, orgId));
   if (workRefusal(standing ?? undefined)) return { sent: 0, skipped: "closed" };
+  // Nor one whose Gestão is off: the page doesn't open, and turning it on queues what waits (doug-0228).
+  if (!(await projectManagementOn(deps.db, orgId))) return { sent: 0, skipped: "off" };
   const client = await clientOfPost(deps.db, orgId, clientId);
   if (!client) return { sent: 0, skipped: "client" };
   const url = await clientLinkUrl(deps.db, deps.publicUrl, deps.secret, client.id);
   // No live link: the client's page wouldn't open, so a notice saying it is there helps no one (ADR doug-0031 §4).
   if (!url) return { sent: 0, skipped: "link" };
-  const waiting = await waitingPosts(deps.db, orgId, clientId);
-  // What this notice gathers: every post of the client waiting now whose own version is past the one it was told of —
-  // the job's own post and whatever landed meanwhile, one message for the hour, and a v2 after an adjustment is past
-  // its v1. Each post's wait is read from its own row, never from the version a job carried when it was queued.
-  const fresh: { id: string; title: string; version: number }[] = [];
-  for (const p of waiting) {
-    if (p.version > (await toldVersionOf(deps.db, orgId, clientId, p.id))) {
-      fresh.push({ id: p.id, title: p.title, version: p.version });
-    }
-  }
-  if (fresh.length === 0) return { sent: 0, skipped: "none" };
-  const posts = fresh.map((p) => ({ title: p.title, version: p.version }));
   const group = portalNoticeWindow(now);
   // The number and the language are read before the lock: they don't change what "this client's notice for this hour"
   // is, and every way this one goes is decided inside it.
@@ -300,30 +260,6 @@ export async function announcePortalPost(
   const number = chosen && deps.whatsapp && gatewayOrNull(deps.whatsapp, chosen) ? chosen : null;
   // The client's own language (or its workspace owner's), never one guessed from a name.
   const locale = await portalClientLocale(deps.db, orgId, client);
-  const payload = (contact: { id: string; email: string | null; whatsapp: string | null }) => {
-    const out: { email?: { to: string; key: string }; whatsapp?: { to: string; text: string } } = {};
-    if (deps.email && contact.email) {
-      // The client, the hour's window, the contact, and which post versions it names: a repeat of the same notice adds
-      // nothing, while a new version of a post inside the window (the client asked a change, the team redid it) is a
-      // notice of its own — the rule the ADR states, `posts[]` and all.
-      out.email = {
-        to: contact.email,
-        key: `portal-notice:${clientId}:${group.toISOString()}:${contact.id}:${fresh.map((p) => `${p.id}v${p.version}`).join("+")}`,
-      };
-    }
-    if (number && contact.whatsapp) {
-      const title = posts[0]?.title ?? "";
-      const more = posts.length > 1 ? ` (+${posts.length - 1})` : "";
-      out.whatsapp = {
-        to: whatsappJidOf(contact.whatsapp),
-        text:
-          locale === "pt-BR"
-            ? `Oi! Tem uma publicação do ${client.name} esperando o seu OK:\n${title}${more}\n${url}`
-            : `Hi! A ${client.name} post is waiting for your OK:\n${title}${more}\n${url}`,
-      };
-    }
-    return out;
-  };
   // One notice an hour for a client, and one at a time across every process: a transaction-scoped advisory lock named
   // by the workspace and the client, taken before the hour is read and kept until what went out is written. Two
   // `portal.notify` jobs that arrive together (a send and a new version, or a retry and a send) line up instead of both
@@ -340,57 +276,72 @@ export async function announcePortalPost(
       const retryAt = new Date(last.getTime() + PORTAL_NOTICE_GROUP_MS);
       return { result: { sent: 0, skipped: "recent", retryAt, client: clientId } as PortalNoticeResult, texts: [] };
     }
+    // Decide freshness after taking the lock. A retry of a partial notice may never claim a newer post.
+    const batch = owed ? null : await waitingPosts(tx, orgId, clientId);
+    const versions = batch
+      ? Object.fromEntries(batch.map((p) => [p.id, p.version]))
+      : (onlyPosts ?? { [postId]: version });
     const texts: { contactId: string; to: string; text: string; noticeIds: string[] }[] = [];
     let sent = 0;
     for (const contact of client.contacts) {
-      // A retry for the contacts whose text is owed tells them alone: the e-mail of everyone else's notice already
-      // went, and the rows it wrote are what the hour reads.
-      if (owed && !owed.has(contact.id)) continue;
-      const ways = payload(contact);
-      if (ways.email) {
-        try {
-          await queueEmail(tx, {
-            orgId,
-            key: ways.email.key,
-            to: [ways.email.to],
-            template: { kind: "portal_ready", locale, clientName: client.name, posts, url },
-          });
-          for (const p of fresh) {
-            await recordPortalNotice(tx, orgId, {
-              client: clientId,
-              channel: "email",
-              contactId: contact.id,
-              postId: p.id,
-              version: p.version,
-              at: now,
-            });
-          }
-          sent++;
-        } catch (error) {
-          deps.log?.warn("approval portal: a client's email could not be queued", { postId, error: String(error) });
+      if (owed && (!owed.has(contact.id) || !number || !contact.whatsapp)) continue;
+      const fresh =
+        batch ?? (await waitingPosts(tx, orgId, clientId, contact.id)).filter((p) => versions[p.id] === p.version);
+      if (!fresh.length) continue;
+      const record = async (channel: "email" | "whatsapp") => {
+        const ids: string[] = [];
+        // Bound the number of bind parameters even for a long backlog after a hold.
+        for (let i = 0; i < fresh.length; i += 1000) {
+          const rows = await tx
+            .insert(portalNotices)
+            .values(
+              fresh.slice(i, i + 1000).map((p) => ({
+                orgId,
+                client: clientId,
+                channel,
+                contactId: contact.id,
+                postId: p.id,
+                version: p.version,
+                at: now,
+              })),
+            )
+            .returning({ id: portalNotices.id });
+          for (const row of rows) ids.push(row.id);
         }
+        return ids;
+      };
+      if (!owed && deps.email && contact.email) {
+        // A backlog can exceed the B-tree limit of the outbox key. Keep every post in the email.
+        const items = fresh.map((p) => `${p.id}v${p.version}`).join("+");
+        const key = items.length <= 128 ? items : createHash("sha256").update(items).digest("hex");
+        const posts = fresh.map(({ title, version }) => ({ title, version }));
+        await queueEmail(tx, {
+          orgId,
+          key: `portal-notice:${clientId}:${group.toISOString()}:${contact.id}:${key}`,
+          to: [contact.email],
+          template: { kind: "portal_ready", locale, clientName: client.name, posts, url },
+        });
+        await record("email");
+        sent++;
       }
-      if (ways.whatsapp && number) {
-        // The rows go in now, under the lock, so the hour counts a text the moment it is decided; a text that can't be
-        // sent takes them back out (`after`, below), and the client still has the page and the e-mail.
-        const noticeIds: string[] = [];
-        for (const p of fresh) {
-          noticeIds.push(
-            ...(await recordPortalNotice(tx, orgId, {
-              client: clientId,
-              channel: "whatsapp",
-              contactId: contact.id,
-              postId: p.id,
-              version: p.version,
-              at: now,
-            })),
-          );
-        }
-        texts.push({ contactId: contact.id, to: ways.whatsapp.to, text: ways.whatsapp.text, noticeIds });
+      if (number && contact.whatsapp) {
+        const title = fresh[0]?.title ?? "";
+        const more = fresh.length > 1 ? ` (+${fresh.length - 1})` : "";
+        const text =
+          locale === "pt-BR"
+            ? `Oi! Tem uma publicação do ${client.name} esperando o seu OK:\n${title}${more}\n${url}`
+            : `Hi! A ${client.name} post is waiting for your OK:\n${title}${more}\n${url}`;
+        // Reserve these specific rows until delivery, and release only them on failure.
+        texts.push({
+          contactId: contact.id,
+          to: whatsappJidOf(contact.whatsapp),
+          text,
+          noticeIds: await record("whatsapp"),
+        });
         sent++;
       }
     }
-    return { result: { sent, skipped: sent === 0 ? "none" : null } as PortalNoticeResult, texts };
+    return { result: { sent, skipped: sent === 0 ? "none" : null } as PortalNoticeResult, texts, versions };
   });
   // The texts, once the hour is theirs: a number that may not start another conversation today leaves the notice for
   // the client's page, and the rows it would have written are taken back out, so it never reads as told by WhatsApp.
@@ -433,7 +384,7 @@ export async function announcePortalPost(
   return {
     ...settled.result,
     sent,
-    ...(pending.length > 0 ? { pending } : {}),
+    ...(pending.length > 0 ? { pending, pendingPosts: settled.versions, client: clientId } : {}),
     skipped: sent === 0 && settled.result.skipped === null ? "none" : settled.result.skipped,
   };
 }
@@ -484,18 +435,11 @@ export async function queuePortalNoticesFor(db: Database, orgId: string, now: Da
       id: portalPosts.id,
       client: portalPosts.client,
       version: portalPosts.version,
-      notified: sql<number>`(
-        select max(${portalNotices.version}) from ${portalNotices}
-        where ${portalNotices.orgId} = ${orgId}
-          and ${portalNotices.client} = ${portalPosts.client}
-          and ${portalNotices.postId} = ${portalPosts.id}
-      )`,
     })
     .from(portalPosts)
-    .where(and(eq(portalPosts.orgId, orgId), waitingSql));
+    .where(and(eq(portalPosts.orgId, orgId), waitingSql, notTold()));
   let queued = 0;
   for (const post of waiting) {
-    if (post.version <= (post.notified ?? 0)) continue;
     // Counted only when the row is really written: the same sweep run twice for the same moment takes the first
     // row and writes no second (`enqueue` answers false), and a sweep again at another moment is a notice by
     // `announcePortalPost`'s own per-version check.
@@ -513,6 +457,3 @@ export async function queuePortalNoticesFor(db: Database, orgId: string, now: Da
 /** The window of an hour `at` belongs to: the notice one client's sends inside it become. */
 export const portalNoticeWindow = (at: Date) =>
   new Date(Math.floor(at.getTime() / PORTAL_NOTICE_GROUP_MS) * PORTAL_NOTICE_GROUP_MS);
-
-/** Where a client's notice for a window begins: the `at` of the window, for a test that reads the rows back. */
-export const portalNoticeWindowKey = (client: string, at: Date) => `${client}:${portalNoticeWindow(at).toISOString()}`;

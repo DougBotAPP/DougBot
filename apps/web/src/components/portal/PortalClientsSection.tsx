@@ -35,11 +35,11 @@ function languageName(code: string | null, fallback: string): string {
 }
 
 /**
- * The clients of the installation's own approval portal (docs/adr/doug-0031-embedded-approval-portal.md), in Settings:
+ * The clients of the workspace's own portal (docs/adr/doug-0031-embedded-approval-portal.md), in Settings:
  * each client, its contacts (an e-mail, a WhatsApp number, or both) and the address of its own link, which opens its
  * page with no account. A person who may give agents work adds a client, edits its contacts, copies its link, makes a
- * new one (revoking the old), or removes the client. On a server whose portal is a bridge's the section isn't listed
- * (`approvalPortalEmbedded`).
+ * new one (revoking the old), or removes the client. In the workspace a bridge serves the section isn't listed
+ * (`portalEmbeddedHere`).
  */
 export function PortalClientsSection() {
   const { t, i18n } = useTranslation();
@@ -48,7 +48,7 @@ export function PortalClientsSection() {
   // A client with no language of its own is told in the workspace owner's: the member reading this is told in their
   // own, which is what the select's "the team's language" says.
   const ownerLocale = i18n.language;
-  // This page exists only where the server has its own portal (`approvalPortalEmbedded`), so `portal` is here.
+  // This page exists only where the server keeps the workspace's portal, so `portal` is here.
   const portal = api.portal as NonNullable<typeof api.portal>;
   const toast = useToast();
   const queryClient = useQueryClient();

@@ -78,6 +78,10 @@ export const STORAGE_KEYS = {
   sidebarWidth: "agentes.sidebar.width",
   /** The width in px the person dragged the pane beside a conversation to (an agent's side, a docked thread). */
   rightPaneWidth: "dougbot.rightPaneWidth",
+  /** The same for the pane that holds Google's editor, which wants more room (`lib/right-pane-width.ts`). */
+  editorPaneWidth: "dougbot.editorPaneWidth",
+  /** Which of the browser's Google accounts each file's editor opens as (JSON, `lib/google-account.ts`). */
+  googleAccounts: "dougbot.googleAccounts",
   /** Prefix (`.<user id>.<org id>`): the sidebar categories that person closed in that workspace (JSON array of ids). */
   sidebarSections: "agentes.sidebar.sections",
   /** Prefix (`.<user id>.<org id>`): how the lab's Todas stands, JSON `ListArrangement` (`lab-list.ts`). */
@@ -134,7 +138,7 @@ export const STORAGE_KEYS = {
   accountChanged: "agentes.accountChanged",
   /** The app icon this browser's tabs show (lib/app-icon.ts, ADR 0179); the desktop app keeps its own. */
   appIcon: "agentes.appIcon",
-  /** The app's sounds on this device: "tactile" (default), "sky", "pixel" or "off" (lib/sounds.ts). */
+  /** The app's sounds on this device: a style of `@dougbot/ui/sfx` or "off" (lib/sounds.ts). */
   sounds: "agentes.sounds",
   /** In `sessionStore`, this tab's id; in `storage`, the tab the person used last (it plays sounds while hidden). */
   soundTab: "agentes.sounds.tab",

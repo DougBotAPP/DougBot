@@ -189,7 +189,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "app",
         heading: "Vanuit de DougBot-app",
         blocks: [
-          "Installeer de app op de computer, open hem en meld je aan bij je werkruimte. Hij vraagt **Agents van <workspace> deze Mac laten gebruiken?** (deze pc op Windows, deze computer op Linux). Kies wie hem mag gebruiken en druk op **Toestaan**. Dat is alles.",
+          "Installeer de app op de computer, open hem en meld je aan bij je werkruimte. Hij vraagt **Agents van Acme deze Mac laten gebruiken?** (deze pc op Windows, deze computer op Linux). Kies wie hem mag gebruiken en druk op **Toestaan**. Dat is alles.",
           "Al aangemeld? Open **Voorkeuren\u00a0›\u00a0Algemeen** en druk op **Toestaan** in de rij van de werkruimte, in de eerste kaart. Staat hij er niet? Druk op **Werkruimte toevoegen…** onderaan die kaart en meld je aan.",
         ],
       },
@@ -392,6 +392,40 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Een Obsidian-vault meenemen",
         blocks: [
           "Sleep de map van de vault, of een .zip ervan, in de stap Context van de setup of in de eigen import van de wiki. [[Links]], [[notitie|alias]] en [[notitie#sectie]] blijven werken. Tags komen uit de frontmatter en de tekst. Bijlagen gaan naar de Drive, en ingesloten afbeeldingen en bestanden worden kaarten op de pagina. Callouts blijven callouts. Dataview-query's komen binnen als tekst: vraag een agent om de tabel te bouwen. Canvassen en de instellingen van Obsidian (.obsidian) blijven buiten.",
+        ],
+      },
+    ],
+  },
+  conversations: {
+    title: "Gesprekken met een agent",
+    summary: "Een nieuw gesprek beginnen, teruggaan naar een eerder gesprek en wat een agent ertussen onthoudt.",
+    sections: [
+      {
+        id: "go-back",
+        heading: "Teruggaan naar een eerder gesprek",
+        blocks: [
+          "De geschiedenis verdwijnt niet als er een nieuw gesprek begint. Open het gesprek met de agent en zoek het eerdere op:",
+          {
+            list: [
+              "**Op de website en in de computer-app**: de gesprekken zijn de tabbladen bovenaan, naast de naam van de agent. De pijl omlaag na de **+** toont onder **Andere sessies** de gesprekken die niet in de tabbladen staan. Klik er een aan om verder te gaan waar je was gebleven.",
+              "**Op de telefoon**: tik bovenaan het gesprek op **···** en dan op **Eerdere sessies**.",
+            ],
+          },
+          "De agent kan je ook de link naar het gesprek sturen. Die opent meteen in de app waarin je zit.",
+        ],
+      },
+      {
+        id: "new",
+        heading: "Een nieuw gesprek beginnen",
+        blocks: [
+          "De **+** naast de tabbladen opent een leeg gesprek met dezelfde agent. Het eerdere blijft bewaard en kan doorwerken. De agent begint het nieuwe zonder wat er in het andere is gezegd, maar houdt wat hij heeft geleerd, zie [Geheugen](/help/memory).",
+        ],
+      },
+      {
+        id: "everywhere",
+        heading: "Op de computer en de telefoon",
+        blocks: [
+          "De gesprekken zijn hetzelfde op de website, in de computer-app en op de telefoon. Alleen de browserextensie heeft een eigen gesprek met elke agent.",
         ],
       },
     ],
@@ -659,10 +693,35 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
               "`cancel_task`: stopt werk dat bezig is, zoals de Stop-knop. Alleen met toegang **Lezen en taken naar agents sturen**.",
               "`list_files`: de bestanden in de Drive die je ziet, op woord, map of agent.",
               "`read_file`: de tekst van een bestand in de Drive: een document, een tabel, een rapport.",
+              "`dev_agents`: de agents die kunnen programmeren, op welke computer en met welke AI’s.",
+              "`dev_projects`: de projecten die een agent bereikt: de toegestane mappen op zijn computer.",
+              "`dev_new`: vraagt een agent om een codewijziging in een GitHub-repository of een toegestane map, en die antwoordt met een plan. Alleen met toegang **Lezen en taken naar agents sturen**.",
+              "`dev_list`: jouw codeverzoeken.",
+              "`dev_status`: hoe een codeverzoek ervoor staat: plan, gewijzigde bestanden, branch en pull request.",
+              "`dev_diff`: de regels die een codeverzoek heeft gewijzigd.",
+              "`dev_start`: start een codeverzoek waarvan het plan klaar is, na jouw ja. Alleen met toegang **Lezen en taken naar agents sturen**.",
+              "`dev_pull_request`: opent de pull request van het verzoek op GitHub. Die wordt nooit gemerged. Alleen met toegang **Lezen en taken naar agents sturen**.",
+              "`dev_apply`: zet het werk van het verzoek in de projectmap op jouw computer. Bij een conflict blijft de map zoals hij was. Alleen met toegang **Lezen en taken naar agents sturen**.",
             ],
           },
           "Terwijl de agent werkt, zegt het antwoord wat hij nu doet: de tool die hij gebruikt, hoeveel stappen al en hoeveel goedkeuringen en vragen op iemand wachten. De app leest ook twee bronnen, `dougbot://agents` en `dougbot://channels`, en biedt twee kant-en-klare verzoeken: `ask_bot` (stuurt een agent een instructie) en `daily_briefing` (een samenvatting van de dag van de agents).",
           "De app handelt namens jou en ziet alleen wat jij ziet. Hij keurt nooit acties van agents goed: als een agent stopt om goedkeuring te vragen, zegt het antwoord dat met een link, en beslist een mens in DougBot. Hij verandert ook geen instellingen, leden of rechten.",
+        ],
+      },
+      {
+        id: "terminal",
+        heading: "Vanuit de terminal",
+        blocks: [
+          "De opdracht `doug` vraagt je agents om code vanuit de map van elk project, met dezelfde rechten als een verbonden app. Installeer hem één keer:",
+          {
+            list: [
+              "**Mac en Linux:** `curl -fsSL https://dougbot.app/install/doug.sh | sh`",
+              "**Windows (PowerShell):** `irm https://dougbot.app/install/doug.ps1 | iex`",
+              "**Met de DougBot-app:** **Voorkeuren\u00a0›\u00a0Algemeen**, op de regel van de terminalopdracht.",
+            ],
+          },
+          "Bij een eigen DougBot gebruik je het adres daarvan in plaats van `https://dougbot.app`.",
+          'Ga daarna naar de map van het project en voer `doug dev "repareer de login"` uit. `doug help` toont de andere opdrachten, en `doug skill` leert Claude Code en Codex hem te gebruiken.',
         ],
       },
       {

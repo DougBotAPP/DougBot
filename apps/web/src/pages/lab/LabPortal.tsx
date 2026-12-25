@@ -22,12 +22,12 @@ import { usePortalClientsQuery } from "@/components/portal/portal-link";
 import { SendDialog } from "@/components/portal/SendDialog";
 import { usePortalOn } from "@/components/SidebarSetup";
 import { useToast } from "@/lib/toast";
-import { NoClients, PortalSoon } from "../PortalPage";
+import { NoClients, PortalAway } from "../PortalPage";
 import "./lab-pages.css";
 
 export function LabPortal() {
-  // A workspace that doesn't hold the server's portal (ADR 9001 §18) says "Em breve", as the full page does.
-  return usePortalOn() ? <LabPortalHere /> : <PortalSoon />;
+  // Turned off in this workspace, or not the server's portal (ADR 9001 §18): said as the full page does.
+  return usePortalOn() ? <LabPortalHere /> : <PortalAway />;
 }
 
 function LabPortalHere() {
@@ -118,7 +118,7 @@ function LabPortalHere() {
                           color={c.color ?? undefined}
                           size={32}
                         />
-                        <span className="lab-rows__text">
+                        <span className="lab-rows__text ac-captop">
                           <span className="lab-rows__title">{name}</span>
                           <span className="lab-rows__detail">
                             {[

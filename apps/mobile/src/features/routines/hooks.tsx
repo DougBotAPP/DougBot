@@ -7,6 +7,7 @@ import {
   useRoutineAction,
 } from "@dougbot/client";
 import { cronSentence } from "@dougbot/client/lib/cron-words";
+import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 import { knownErrorText } from "@dougbot/client/lib/errors";
 import { relativeTime, toYmd, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -22,7 +23,7 @@ import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { type ActionItem, ActionList, copyText, errorHaptic, successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { isInbox, isRunning, nextLine, RUN_SLOTS, routineTitle, runCaption, toastParts } from "./logic";
-import { fromApiRule, nextLabel, ruleSentence } from "./rule";
+import { fromApiRule, nextLabel, routineZone, ruleSentence } from "./rule";
 
 /** Rotinas' words and actions, shared by the list, a routine's screen and the form. */
 
@@ -114,7 +115,7 @@ export function useNextText() {
             when: n.m ? t("routines.hoursMinutes", { h: n.h, m: n.m }) : t("format.inHours", { count: n.h }),
           });
         case "at":
-          return t("routines.next", { when: nextLabel(i18n.language, n.iso) });
+          return t("routines.next", { when: nextLabel(i18n.language, n.iso, routineZone(r.trigger)) });
       }
     },
     [t, i18n.language],
@@ -169,7 +170,7 @@ export function useTargetLabel() {
       }
       // From the chat: "na DM com o Dev", "no #produto (thread)".
       if (target.type === "conversation") {
-        const dm = dms.data?.find((d) => d.channelId === target.channelId);
+        const dm = dmOfChannel(dms.data, target.channelId);
         if (dm) return t("routines.inDm", agentGrammar(dm.with.name));
         const c = channels.data?.find((x) => x.id === target.channelId);
         if (!c) return t("routines.inConversation");

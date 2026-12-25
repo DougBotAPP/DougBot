@@ -6,7 +6,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
-import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
 import { renderApp, screen, settle, withCollapsedSidebar } from "./render";
 
@@ -44,7 +44,7 @@ afterEach(() => {
   restore = null;
 });
 
-const go = async (state = seedState()) => {
+const go = async (state = seedLegacyState()) => {
   const fake = createFakeAuth();
   // As the server: after signing out, no session, no one.
   const signOut = fake.auth.signOut;
@@ -162,7 +162,7 @@ describe("the account menu", () => {
   });
 
   test("with a line: it sits under my name in a well with when it clears, and what I'm up to opens it to change", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.statuses = new Map([
       ["u-walter", { availability: "busy", status: { text: "Em reunião", emoji: "📅", until: null } }],
     ]);
@@ -257,7 +257,7 @@ describe("the account menu", () => {
 
   test("a long name and @ are whole on top, the name's capitals at the face's top in the menu", async () => {
     const long = "Maria Eduarda Albuquerque de Vasconcelos Figueiredo";
-    const state = seedState();
+    const state = seedLegacyState();
     const walter = state.members.find((m) => m.userId === "u-walter");
     if (walter) Object.assign(walter, { name: long, handle: "maria.eduarda.vasconcelos.figueiredo" });
     if (state.me) state.me.user.name = long;

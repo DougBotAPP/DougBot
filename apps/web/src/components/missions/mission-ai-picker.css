@@ -1,0 +1,8 @@
+/* "Quem programa" as a field (`MissionAiPicker.tsx`): the kit select's trigger, the model and effort a step quieter. */
+.mi-ai {
+  width: 100%;
+}
+.mi-ai__detail {
+  margin-left: var(--space-2);
+  color: var(--ink-muted, var(--muted));
+}

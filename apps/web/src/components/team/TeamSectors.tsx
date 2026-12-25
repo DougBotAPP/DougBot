@@ -4,6 +4,7 @@ import { managesAgent } from "@dougbot/client/lib/audience";
 import { setDraftFor } from "@dougbot/client/lib/drafts";
 import { errorText } from "@dougbot/client/lib/errors";
 import { can } from "@dougbot/client/lib/permissions";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { sectorGap, sectorLineChanges, sectorReach, sectorSupervisor } from "@dougbot/client/lib/team-views";
 import { AvatarStack, Button, Card, Icon, SectorMark, Select } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -367,7 +368,7 @@ function SectorSupervisor({
           onValueChange={(v) => apply(v === NOBODY ? null : v)}
           options={[
             { value: NOBODY, label: t("team.sectors.none") },
-            ...choices.map((a) => ({ value: a.id, label: a.name })),
+            ...choices.map((a) => ({ value: a.id, label: shownName(a.name) })),
           ]}
         />
       ) : now ? (

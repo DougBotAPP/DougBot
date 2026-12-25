@@ -46,6 +46,7 @@ import {
 import { canTalk } from "@dougbot/client/lib/audience";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { clockAt, dayLabel, formatTime } from "@dougbot/client/lib/format";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { documentAsMedia, mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { whatsappSender } from "@dougbot/client/lib/whatsapp-runs";
 import {
@@ -53,7 +54,6 @@ import {
   Button,
   Chip,
   Composer,
-  ComposerFile,
   type ComposerMentions,
   type ComposerSuggestion,
   type ComposerVoice,
@@ -80,6 +80,7 @@ import {
 import { type DragEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { composerAttachments } from "@/components/ComposerAttachments";
 import { WhatsAppCrmPanel } from "@/components/kanban/WhatsAppCrmPanel";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -103,20 +104,14 @@ import { ConnectDialog, NewChatDialog, NumberDialog } from "@/components/whatsap
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import { WhatsAppVoice } from "@/components/whatsapp/WhatsAppVoice";
 import { useWhatsAppError } from "@/components/whatsapp/whatsapp-errors";
-import { showPhone, useWords, type WhatsAppWords } from "@/components/whatsapp/words";
+import { chatTitle, preview, showPhone, useWords, type WhatsAppWords } from "@/components/whatsapp/words";
 import { useDirectory } from "@/hooks/useDirectory";
+import { usePageVisible } from "@/hooks/useWindowActive";
 import { copyText } from "@/lib/context-menu";
+import { holdOnScreen } from "@/lib/island";
 import { useToast } from "@/lib/toast";
 import { voiceLabels } from "@/lib/voice-labels";
 import "./whatsapp.css";
-
-/** What a conversation is called: the name WhatsApp told, else its number, else what kind it is. */
-const chatTitle = (chat: WhatsAppChat, w: WhatsAppWords) =>
-  chat.name || showPhone(chat.phone) || (chat.group ? w.group : w.unknown);
-
-/** A message's words for the list: its text, or its kind's name when it has none. */
-const preview = (kind: string, text: string, w: WhatsAppWords) =>
-  text || (kind in w.kind ? w.kind[kind as keyof WhatsAppWords["kind"]] : kind === "text" ? "" : w.kind.other);
 
 const KIND_ICONS = {
   image: "image",
@@ -1045,9 +1040,13 @@ function Conversation({
   // Opening it, or a message arriving while it is open, is reading it.
   const unread = chat?.unread ?? 0;
   const markRead = read.mutate;
+  // Only while the tab shows: what arrives behind another one stays unread, and its notice reaches the person.
+  const visible = usePageVisible();
   useEffect(() => {
-    if (unread > 0) markRead(chatId);
-  }, [unread, chatId, markRead]);
+    if (unread > 0 && visible) markRead(chatId);
+  }, [unread, chatId, markRead, visible]);
+  // On screen, it raises no notice on the island: its messages already show here.
+  useEffect(() => holdOnScreen({ channelId: chatId, threadId: null }), [chatId]);
 
   const connected = account.status === "connected";
   const groupInfo = useWhatsAppGroupInfo(org.id, chat?.group ? chatId : null, Boolean(chat?.group && connected));
@@ -1269,7 +1268,7 @@ function Conversation({
             out.push({
               key: `wa-agent:${a.id}`,
               insert: a.handle,
-              label: a.name,
+              label: shownName(a.name),
               description: [`@${a.handle}`, a.role ? t("issues.agentRole", { role: a.role }) : null]
                 .filter(Boolean)
                 .join(" · "),
@@ -2096,33 +2095,24 @@ function Conversation({
                 </div>
               ) : undefined
             }
-            attachments={
-              files.length > 0
-                ? files.map((pending) =>
-                    pending.kind === "local" ? (
-                      <ComposerFile
-                        key={pending.key}
-                        name={pending.file.name}
-                        preview={pending.preview}
-                        detail={formatBytes(i18n.language, pending.file.size)}
-                        status={sending ? "uploading" : "done"}
-                        removeLabel={w.removeFile(pending.file.name)}
-                        onRemove={() => dropFile(pending.key)}
-                      />
-                    ) : (
-                      <ComposerFile
-                        key={pending.key}
-                        name={pending.name}
-                        icon={pending.icon}
-                        detail={pending.detail}
-                        status={sending ? "uploading" : "done"}
-                        removeLabel={w.removeFile(pending.name)}
-                        onRemove={() => dropFile(pending.key)}
-                      />
-                    ),
-                  )
-                : undefined
-            }
+            attachments={composerAttachments(
+              t,
+              files,
+              setFiles,
+              (pending) => {
+                const name = pending.kind === "local" ? pending.file.name : pending.name;
+                return {
+                  name,
+                  ...(pending.kind === "local"
+                    ? { preview: pending.preview, detail: formatBytes(i18n.language, pending.file.size) }
+                    : { icon: pending.icon, detail: pending.detail }),
+                  status: sending ? "uploading" : "done",
+                  removeLabel: w.removeFile(name),
+                  onRemove: () => dropFile(pending.key),
+                };
+              },
+              sending,
+            )}
           />
         </footer>
         {autopilot?.dialog}
@@ -2147,13 +2137,22 @@ function Conversation({
         )}
       </section>
       {crmOpen && chat && !chat.group && (
-        <WhatsAppCrmPanel
-          chatId={chatId}
-          fallbackName={chat.name}
-          fallbackPhone={chat.phone}
-          fallbackJid={chatId}
-          onClose={onToggleCrm}
-        />
+        <>
+          <button
+            type="button"
+            className="wa-dossier-backdrop"
+            data-no-tip=""
+            aria-label={w.dossier.backdropClose}
+            onClick={onToggleCrm}
+          />
+          <WhatsAppCrmPanel
+            chatId={chatId}
+            fallbackName={chat.name}
+            fallbackPhone={chat.phone}
+            fallbackJid={chatId}
+            onClose={onToggleCrm}
+          />
+        </>
       )}
     </div>
   );
@@ -2712,6 +2711,7 @@ function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace
           <button
             type="button"
             className="wa-dossier-backdrop"
+            data-no-tip=""
             aria-label={w.dossier.backdropClose}
             onClick={toggleDossier}
           />

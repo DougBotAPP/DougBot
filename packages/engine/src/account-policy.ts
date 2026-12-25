@@ -8,7 +8,7 @@ import type {
 } from "@dougbot/db";
 import { ACCOUNT_RUN_ORIGINS, MACHINE_ACCOUNT_ROLES } from "@dougbot/db";
 import { AUTO_MODEL, isAutoModel } from "@dougbot/providers";
-import { ownPoolModel, planState, usageForModel } from "@dougbot/ui/plan-state";
+import { blockingWindow, ownPoolModel, planState, usageForModel } from "@dougbot/ui/plan-state";
 import { BRAIN_KINDS, type BrainKind } from "./brains/types";
 import { ValidationError } from "./errors";
 
@@ -269,22 +269,16 @@ export function usedPercentOf(
   return bound && bound.windows.length > 0 ? planState(bound, now).used : null;
 }
 
-/** Earliest reset timestamp across currently active windows for reporting ceiling pauses. */
-export function windowResetsAtOf(
+/** A local ceiling may bind well before a provider refuses a turn. Only this model's pool counts. */
+export function ceilingWindow(
   usage: PlanUsage | null | undefined,
+  ceiling: number | null | undefined,
   now: number,
   kind?: string,
   model?: string | null,
-): string | undefined {
-  if (!usage) return undefined;
-  const bound = kind && ownPoolModel(kind, model) ? usageForModel(usage, kind, model) : usage;
-  if (!bound) return undefined;
-  let earliest: number | undefined;
-  for (const w of bound.windows) {
-    const t = w.resetsAt ? Date.parse(w.resetsAt) : Number.NaN;
-    if (Number.isFinite(t) && t > now && (earliest === undefined || t < earliest)) earliest = t;
-  }
-  return earliest !== undefined ? new Date(earliest).toISOString() : undefined;
+) {
+  if (!usage || ceiling == null) return undefined;
+  return blockingWindow(usageForModel(usage, kind, model), ceiling, now);
 }
 
 export type PolicyViolationKind = "paused" | "origin" | "agent" | "model" | "ceiling";

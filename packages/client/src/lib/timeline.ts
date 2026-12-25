@@ -45,28 +45,7 @@ export function landedAfter(m: Pick<Message, "id" | "createdAt">, at: number) {
   return placed > at || (placed > at - PLACE_KEPT_MS && postedAtOf(m.id) > at);
 }
 
-/**
- * A list read again from the server, keeping my messages of the list before that are still on their way or wait to
- * go out (`waits`, by `clientId`) while the server doesn't have them (no message of its with their `clientId`). One
- * the server refused goes with the read. `start` is the list when the read began: a message that came live while it
- * was on its way (in `before`, not in `start`) is kept too, since a read made before it was written lacks it.
- */
-export function withLocalCopies(
-  read: Message[],
-  before: Message[] | undefined,
-  waits: (clientId: string | null | undefined) => boolean,
-  start?: Message[],
-): Message[] {
-  const written = new Set(read.map((m) => m.clientId));
-  const readIds = new Set(read.map((m) => m.id));
-  const had = new Set((start ?? []).map((m) => m.id));
-  const kept = (before ?? []).filter((m) =>
-    m.local
-      ? (m.local === "pending" || waits(m.clientId)) && !written.has(m.clientId)
-      : !had.has(m.id) && !readIds.has(m.id),
-  );
-  return kept.length === 0 ? read : [...read, ...kept].sort(byTime);
-}
+export { withLocalCopies } from "./message-order";
 
 /**
  * Agents reply inside the thread of the message that called them (the

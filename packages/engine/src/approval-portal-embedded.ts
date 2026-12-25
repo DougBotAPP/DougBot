@@ -14,7 +14,6 @@ import type {
 import { ApprovalPortalError, PORTAL_FILE_BYTES, takesNewVersion } from "@dougbot/adapters";
 import type { Database, Executor } from "@dougbot/db";
 import { and, asc, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
-import { portalWorkspaceOf } from "./approval-portal-clients";
 import { ConflictError } from "./errors";
 import { assertStorageRoom } from "./limits";
 import { enqueue } from "./outbox";
@@ -113,6 +112,8 @@ const seconds = (at: Date) => Math.round(at.getTime());
 
 export interface EmbeddedPortalDeps {
   db: Database;
+  /** The workspace whose portal this is: every read and write is of its rows alone. */
+  orgId: string;
   /** The installation's platform storage: a post's files and the clients' logos live there. */
   blobs: BlobStore;
   /** Where a client's page is (`<PUBLIC_URL>/p/<token>`) and what its links are derived from. */
@@ -121,27 +122,11 @@ export interface EmbeddedPortalDeps {
 }
 
 /**
- * The portal's workspace: the one holding its rows, else the installation's first. One installation has one portal
- * (ADR 9001 §18), so its clients are one workspace's. It is `portalWorkspaceOf` (approval-portal-clients.ts), which
- * reads the portal's own rows and the tasks its watch made for them in the same order, so this function and
- * `portalHere` never name different workspaces.
- */
-export async function portalOrgId(db: Database): Promise<string | null> {
-  return portalWorkspaceOf(db);
-}
-
-/**
  * A portal in this server's own database. Idempotent by key like the bridge: the same send key answers the same job.
  * `notify` is enqueued as the `portal.notify` job, so every way a post reaches a client tells them once.
  */
 export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): ApprovalPortal {
-  const { db, blobs, publicUrl } = deps;
-
-  const org = async () => {
-    const orgId = await portalOrgId(db);
-    if (!orgId) throw new ApprovalPortalError(409, "This installation has no workspace yet");
-    return orgId;
-  };
+  const { db, blobs, publicUrl, orgId } = deps;
 
   const postsOf = async (orgId: string, client?: string) =>
     client
@@ -551,7 +536,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     state: async (): Promise<PortalState> => ({ stale: false, readAt: new Date().toISOString(), queued: 0 }),
 
     items: async () => {
-      const orgId = await org();
       const posts = await postsOf(orgId);
       const [files, notes] = await Promise.all([
         filesOf(
@@ -573,7 +557,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     cards: async (client) => {
-      const orgId = await org();
       const rows = client
         ? await db
             .select()
@@ -586,7 +569,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     createCard: async (client, input) => {
-      const orgId = await org();
       // Where the person asked for it ("Adicionar cartão" sends the end of its week), else after the list's last card.
       const [last] =
         input.order === undefined
@@ -633,7 +615,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     updateCard: async (id, input, by) => {
-      const orgId = await org();
       const card = await db.transaction(async (tx) => {
         const [before] = await tx
           .select()
@@ -687,7 +668,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     deleteCard: async (id, by) => {
-      const orgId = await org();
       // Read before the transaction opens: `shelvesOf` takes its own connection.
       const shelves = await shelvesOf(orgId);
       await db.transaction(async (tx) => {
@@ -717,7 +697,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     comment: async (cardId, text, by) => {
-      const orgId = await org();
       const [card] = await db
         .select()
         .from(portalCards)
@@ -734,7 +713,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     deleteComment: async (cardId, commentId) => {
-      const orgId = await org();
       const [card] = await db
         .select()
         .from(portalCards)
@@ -751,7 +729,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     lists: async (client) => {
-      const orgId = await org();
       const rows = await db
         .select()
         .from(portalLists)
@@ -761,7 +738,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     createList: async (client, name, kind = "plan", week = null) => {
-      const orgId = await org();
       const rows = await db
         .select()
         .from(portalLists)
@@ -777,7 +753,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     renameList: async (id, name) => {
-      const orgId = await org();
       const [row] = await db
         .update(portalLists)
         .set({ name })
@@ -788,7 +763,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     setListWeek: async (id, week) => {
-      const orgId = await org();
       const [row] = await db
         .update(portalLists)
         .set({ startsOn: week?.from ?? null, endsOn: week?.to ?? null })
@@ -799,7 +773,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     setListKind: async (id, kind) => {
-      const orgId = await org();
       const [row] = await db
         .update(portalLists)
         .set({ kind })
@@ -810,7 +783,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     orderLists: async (client, ids) => {
-      const orgId = await org();
       const rows = await db
         .select()
         .from(portalLists)
@@ -831,7 +803,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     deleteList: async (id) => {
-      const orgId = await org();
       await db
         .update(portalCards)
         .set({ list: null })
@@ -840,7 +811,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     labels: async () => {
-      const orgId = await org();
       const rows = await db
         .select()
         .from(portalLabels)
@@ -850,14 +820,12 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     createLabel: async (name, color) => {
-      const orgId = await org();
       const [row] = await db.insert(portalLabels).values({ orgId, name, color }).returning();
       if (!row) throw new ApprovalPortalError(500, "The label could not be made");
       return { id: row.id, name: row.name, color: row.color as never };
     },
 
     updateLabel: async (id, change) => {
-      const orgId = await org();
       const [row] = await db
         .update(portalLabels)
         .set({
@@ -871,7 +839,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     deleteLabel: async (id) => {
-      const orgId = await org();
       await db.delete(portalLabels).where(and(eq(portalLabels.orgId, orgId), eq(portalLabels.id, id)));
       const cards = await db.select().from(portalCards).where(eq(portalCards.orgId, orgId));
       for (const card of cards) {
@@ -884,7 +851,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     clientLooks: async () => {
-      const orgId = await org();
       const rows = await db
         .select({ client: portalClients.client, color: portalClients.color, logo: portalClients.logo })
         .from(portalClients)
@@ -899,7 +865,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     setClientColor: async (client, color) => {
-      const orgId = await org();
       await db
         .update(portalClients)
         .set({ color, updatedAt: new Date() })
@@ -907,7 +872,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     setClientLogo: async (client, file) => {
-      const orgId = await org();
       await db
         .update(portalClients)
         .set({ logo: file, updatedAt: new Date() })
@@ -915,7 +879,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     upload: async (name, bytes) => {
-      const orgId = await org();
       return (await keep(orgId, name, bytes, portalContentType(name))).id;
     },
 
@@ -924,7 +887,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         await stream.cancel().catch(() => undefined);
         throw new ApprovalPortalError(413, "That file is too large to send");
       }
-      const orgId = await org();
       const contentType = portalContentType(name);
       if (!blobs.putFile) {
         const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
@@ -979,7 +941,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     send: async (input) => {
-      const orgId = await org();
       // One send per key, whatever arrives at the same moment: the job's `(org_id, key)` is unique, so a second
       // request's insert loses and answers the first one's row instead of sending a second post. Without a key the
       // insert always goes, as the contract says (a key is the caller's own way of making a send idempotent).
@@ -1139,7 +1100,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     job: async (id) => {
-      const orgId = await org();
       const [job] = await db
         .select()
         .from(portalJobs)
@@ -1148,7 +1108,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     newVersion: async (client, item, input) => {
-      const orgId = await org();
       // Idempotent by key, and one version per post waiting on the client: the post's row is turned in the same
       // statement that reads its version, so a second send at the same moment (a retried request) finds the post
       // already `adjusted` and is refused, as the contract's own second send would be.
@@ -1238,7 +1197,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     editItem: async (client, item, edit) => {
-      const orgId = await org();
       const [post] = await db
         .select()
         .from(portalPosts)
@@ -1262,7 +1220,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     setCover: async (client, item, file) => {
-      const orgId = await org();
       await db.transaction(async (tx) => {
         const [post] = await tx
           .select()
@@ -1300,7 +1257,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     deleteItem: async (client, item, by) => {
-      const orgId = await org();
       const [post] = await db
         .select()
         .from(portalPosts)
@@ -1349,7 +1305,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     scheduleItem: async (client, item, when) => {
-      const orgId = await org();
       const [post] = await db
         .select()
         .from(portalPosts)
@@ -1367,7 +1322,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     archiveItem: async (client, item, by, reason) => {
-      const orgId = await org();
       if (!/^[0-9a-f-]{36}$/i.test(item)) throw new ApprovalPortalError(404, "item not found");
       const [post] = await db
         .select()
@@ -1390,7 +1344,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     restoreItem: async (client, item) => {
-      const orgId = await org();
       if (!/^[0-9a-f-]{36}$/i.test(item)) throw new ApprovalPortalError(404, "item not found");
       const gone = await db
         .delete(portalPostArchive)
@@ -1406,7 +1359,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     archivedItems: async (client): Promise<PortalArchivedItem[]> => {
-      const orgId = await org();
       const rows = await db
         .select({
           postId: portalPostArchive.postId,
@@ -1446,7 +1398,6 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     markPublished: async (client, item, input) => {
-      const orgId = await org();
       const [post] = await db
         .select()
         .from(portalPosts)

@@ -43,6 +43,7 @@ import { conversationWork, WORK_TICK_MS, workLine } from "@dougbot/client/lib/ag
 import { canTalk, hiddenAgentIds, listsAllAgents, managesAgent } from "@dougbot/client/lib/audience";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { workspaceNotes } from "@dougbot/client/lib/deletion";
+import { frontRow } from "@dougbot/client/lib/dm-tabs";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatTime, upperFirst } from "@dougbot/client/lib/format";
@@ -125,7 +126,7 @@ import { useAfterBoot } from "@/lib/after-boot";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
 import { requestChannelDetails } from "@/lib/channel-details";
 import type { MenuEntry } from "@/lib/context-menu";
-import { inDesktopApp, thisMac, useWarmDesktopDmRoutes } from "@/lib/desktop";
+import { thisMac, useWarmDesktopDmRoutes } from "@/lib/desktop";
 import { entityMenu } from "@/lib/entity-menu";
 import { markOpen } from "@/lib/perf";
 import { useKeepWithNext, useScrollEdges } from "@/lib/scroll-edges";
@@ -367,10 +368,10 @@ export function Sidebar() {
   const prefetch = usePrefetchMessages(orgId);
   // …and the unread and latest ones once initial workspace UI has settled.
   const booted = useAfterBoot();
-  usePrefetchRecent(orgId, inDesktopApp() ? 14 : RECENT_PREFETCH, { enabled: booted });
+  usePrefetchRecent(orgId, RECENT_PREFETCH, { enabled: booted });
   // The right hand (ADR 0137): the first row of AGENTES; outside its audience, none.
   const rightHand = dir.agents.find((a) => isRightHand(a) && a.canTalk !== false);
-  const dmOf = new Map((dms.data ?? []).map((d) => [d.with.id, d]));
+  const dmOf = new Map((dms.data ?? []).map((d) => [d.with.id, frontRow(d)]));
   const rightHandDm = rightHand ? dmOf.get(rightHand.id) : undefined;
   // New agent: one dialog for every way in (ADR 0164); outside the shell (a test's page), the full form.
   const newAgentDialog = useNewAgent();
@@ -391,7 +392,7 @@ export function Sidebar() {
   const directsUnread = directs.reduce((n, x) => n + x.dm.unread, 0);
   // When each agent's DM last spoke, for AGENTES' "latest message first".
   const lastActive = new Map<string, string>();
-  for (const d of dms.data ?? [])
+  for (const d of dmOf.values())
     if (d.with.type === "agent" && d.lastMessage) lastActive.set(d.with.id, d.lastMessage.createdAt);
 
   // Who works now: a run this tab hears, or the agents' list (work handed off in two agents' DM too). Who waits on
@@ -557,8 +558,8 @@ export function Sidebar() {
   // A section's heading never ends what shows of the list without a row under it (Time, last, in a new workspace).
   const belowFold = useKeepWithNext(navRef, [channels.data, directs.length, shownAgents.length, groups.length, rail]);
 
-  // A tablet's open sidebar folds back on a new page, a width change, Esc (before the page sees it: Esc in a channel
-  // would stop an agent; an open menu closes first), a press outside it and focus leaving it (Tab past its end would
+  // A tablet's open sidebar folds back on a new page, a width change, Esc (an open menu
+  // closes first), a press outside it and focus leaving it (Tab past its end would
   // land on the page under it).
   const sideRef = useRef<HTMLElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new page or width closes it

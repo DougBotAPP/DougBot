@@ -19,6 +19,7 @@ import {
   PROVIDERS,
 } from "@dougbot/providers";
 import { autoPlanModel, claudeCodeModel, modelLimitOf, ownLimitsModel, planOf } from "@dougbot/providers/plans";
+import type * as AppApi from "@dougbot/ui/app-api";
 import {
   accountRoleOf,
   policyViolation,
@@ -55,8 +56,8 @@ import {
   locksForRightHand,
   ownSignInProven,
   pickOwnSignInStandIn,
-  planIsOwners,
   planLimitOf,
+  planThinksFor,
   primaryQueueAccount,
   providerFailureHeld,
   STAND_IN_MODELS,
@@ -81,6 +82,7 @@ import type { MachineStatus } from "./machine-hub";
 import { machineOnline, machinePause, publishMachineAgentsChanged } from "./machines";
 import { lackedModelsOf, modelSpent } from "./model-quota";
 import { can, requirePermission } from "./organizations";
+import { accountServes, ownSignInServes } from "./plan-access";
 import { isRightHand, servingPlans, thinkingAgent } from "./right-hand";
 import { routineThinkerResolved } from "./routine-brain";
 
@@ -92,6 +94,8 @@ export interface AiCockpitAgent {
   rightHand: boolean;
   canEdit: boolean;
   canUsePlans: boolean;
+  /** The caller may give it an account of theirs that serves the workspace (`plan-access.ts`). */
+  canConnectPlans: boolean;
   ownSignIn: boolean;
   onlyOwner: boolean;
   brain: BrainKind;
@@ -216,7 +220,8 @@ export async function getAiCockpit(deps: { db: Database }, userId: string, orgId
       canEdit,
       // Any manager of the workspace's right hand can assign their own plans to it (`scope: "workspace"`).
       canUsePlans: rightHand ? canEdit : a.ownerUserId === userId,
-      ownSignIn: Boolean(machine?.pairedByUserId) && machine?.pairedByUserId === a.ownerUserId,
+      canConnectPlans: canEdit,
+      ownSignIn: machine !== null && ownSignInServes(machine, a.ownerUserId),
       onlyOwner: rightHand && !a.planForOthers,
       brain,
       model: brain === "model" ? null : a.brainModel,
@@ -368,15 +373,7 @@ export async function batchSetAiCockpit(
 export type SimulationContext = AccountRunOrigin;
 export type SimulationOutcome = "ready" | "stand_in" | "waiting" | "blocked";
 export type SimulationSource = "subscription" | "free_model" | "paid_api" | "house_ai" | "none";
-export type SimulationStepStatus =
-  | "selected"
-  | "skipped_ceiling"
-  | "skipped_limited"
-  | "skipped_paused"
-  | "skipped_offline"
-  | "skipped_blocked_paid_api"
-  | "skipped_policy"
-  | "available_backup";
+export type SimulationStepStatus = AppApi.SimulationStepStatus;
 
 export interface SimulationChainStep {
   slotIndex: number;
@@ -753,7 +750,7 @@ export async function simulateAgentBrain(
         hardSkip = { status: "skipped_limited", reason: "plan_limit" };
       } else if (
         !isRightHand(effectiveAgent) &&
-        !(await planIsOwners(db, effectiveAgent, acc.machineId, { id: acc.id }))
+        !(await planThinksFor(db, effectiveAgent, acc.machineId, { id: acc.id }))
       ) {
         hardSkip = { status: "skipped_policy", reason: "plan_not_owner" };
       } else if (isRightHand(effectiveAgent) && acc.serves !== "everyone" && acc.createdBy !== person) {
@@ -808,7 +805,7 @@ export async function simulateAgentBrain(
       hardSkip = { status: "skipped_paused", reason: "machine_paused" };
     } else if (!free && mh.row.pairedByUserId === null) {
       hardSkip = { status: "skipped_offline", reason: "not_logged_in" };
-    } else if (!free && !(await planIsOwners(db, effectiveAgent, machineId, undefined))) {
+    } else if (!free && !(await planThinksFor(db, effectiveAgent, machineId, undefined))) {
       hardSkip = { status: "skipped_policy", reason: "plan_not_owner" };
     } else if (
       planLimitOf(machineId, kind, undefined, usage, nowMs, rawModel) ||
@@ -842,6 +839,13 @@ export async function simulateAgentBrain(
     candidates.push(cand);
   };
 
+  const addAccount = async (id: string, model?: string | null, effort?: string | null) => {
+    const accountRow = accountById.get(id);
+    const key = `acc:${id}`;
+    if (accountRow && !seenKeys.has(key))
+      pushCandidate(key, await evaluateAccountCandidate({ accountRow, model, effort, isStandIn: true }));
+  };
+
   // Build ordered candidate list.
   if (primaryKind === "model") {
     pushCandidate(
@@ -852,39 +856,6 @@ export async function simulateAgentBrain(
         effort: brainEffortFor(effectiveAgent, "model") ?? null,
       }),
     );
-
-    if (fallbackMode === "custom") {
-      const slots = await loadAgentFallbacks(db, input.orgId, effectiveAgent.id);
-      for (const slot of slots) {
-        if (slot.kind === "api") {
-          const resolved = await resolveApiSlotTarget(db, input.orgId, slot).catch(() => null);
-          const model = resolved?.model ?? slot.model ?? "auto";
-          const credId = resolved?.credentialId ?? slot.credentialId ?? null;
-          pushCandidate(
-            `api:${credId ?? "default"}:${model}`,
-            await evaluateApiCandidate({ model, credentialId: credId, effort: slot.effort ?? null }),
-          );
-        } else if (slot.machineAccountId) {
-          const acc = accountById.get(slot.machineAccountId);
-          if (acc) {
-            pushCandidate(
-              `acc:${acc.id}`,
-              await evaluateAccountCandidate({
-                accountRow: acc,
-                model: slot.model,
-                effort: slot.effort,
-                isStandIn: true,
-              }),
-            );
-          }
-        } else if (slot.machineId) {
-          pushCandidate(
-            `own:${slot.machineId}:${slot.kind}`,
-            await evaluateOwnSignInCandidate(slot.kind, slot.machineId),
-          );
-        }
-      }
-    }
   } else {
     const targetMachineId = effectiveAgent.machineId ?? null;
     let primaryAccountRow: typeof schema.machineAccounts.$inferSelect | undefined;
@@ -918,7 +889,7 @@ export async function simulateAgentBrain(
               r.machineId === targetMachineId &&
               r.kind === primaryKind &&
               r.status === "active" &&
-              (r.serves === "everyone" || (owner !== null && r.createdBy === owner)),
+              accountServes(r, owner),
           )
           .map((r) => ({ ...r, rank: r.useOrder }));
         const picked = pickOwnSignInStandIn(ownStandInRows, owner);
@@ -943,53 +914,10 @@ export async function simulateAgentBrain(
     }
 
     // Add ordered reserve / fallback slots.
-    if (fallbackMode === "custom") {
-      const slots = await loadAgentFallbacks(db, input.orgId, effectiveAgent.id);
-      for (const slot of slots) {
-        if (slot.kind === "api") {
-          const resolved = await resolveApiSlotTarget(db, input.orgId, slot).catch(() => null);
-          const model = resolved?.model ?? slot.model ?? "auto";
-          const credId = resolved?.credentialId ?? slot.credentialId ?? null;
-          pushCandidate(
-            `api:${credId ?? "default"}:${model}`,
-            await evaluateApiCandidate({ model, credentialId: credId, effort: slot.effort ?? null }),
-          );
-        } else if (slot.machineAccountId) {
-          const acc = accountById.get(slot.machineAccountId);
-          if (acc) {
-            pushCandidate(
-              `acc:${acc.id}`,
-              await evaluateAccountCandidate({
-                accountRow: acc,
-                model: slot.model,
-                effort: slot.effort,
-                isStandIn: true,
-              }),
-            );
-          }
-        } else if (slot.machineId) {
-          pushCandidate(
-            `own:${slot.machineId}:${slot.kind}`,
-            await evaluateOwnSignInCandidate(slot.kind, slot.machineId),
-          );
-        }
-      }
-    } else if (!pinned) {
+    if (fallbackMode !== "custom" && !pinned) {
       const ownerId = primaryAccountRow?.createdBy ?? effectiveAgent.ownerUserId ?? null;
       if (chain?.mode === "custom" && chain.steps?.length) {
-        for (const step of chain.steps) {
-          const acc = accountById.get(step.accountId);
-          if (!acc) continue;
-          pushCandidate(
-            `acc:${acc.id}`,
-            await evaluateAccountCandidate({
-              accountRow: acc,
-              model: step.model ?? null,
-              effort: step.effort ?? null,
-              isStandIn: true,
-            }),
-          );
-        }
+        for (const step of chain.steps) await addAccount(step.accountId, step.model, step.effort);
       } else if (targetMachineId && ownerId) {
         const mh = await machineHealth(targetMachineId);
         const queueRows = allAccountRows.filter(
@@ -1000,15 +928,7 @@ export async function simulateAgentBrain(
             r.useOrder !== null &&
             (!mh.systemMode || r.shared),
         );
-        for (const acc of queueRows) {
-          pushCandidate(
-            `acc:${acc.id}`,
-            await evaluateAccountCandidate({
-              accountRow: acc,
-              isStandIn: true,
-            }),
-          );
-        }
+        for (const acc of queueRows) await addAccount(acc.id);
       }
 
       // For the right hand, also include other serving plans across computers.
@@ -1017,17 +937,7 @@ export async function simulateAgentBrain(
           exclude: primaryAccountRow?.id ?? effectiveAgent.brainAccountId,
           queueOnly: true,
         }).catch(() => []);
-        for (const p of plans) {
-          const acc = accountById.get(p.id);
-          if (!acc) continue;
-          pushCandidate(
-            `acc:${acc.id}`,
-            await evaluateAccountCandidate({
-              accountRow: acc,
-              isStandIn: true,
-            }),
-          );
-        }
+        for (const plan of plans) await addAccount(plan.id);
       }
 
       // End-of-chain API fallback (`brainChain.end === "api"`).
@@ -1072,6 +982,28 @@ export async function simulateAgentBrain(
             }),
           );
         }
+      }
+    }
+  }
+
+  if (fallbackMode === "custom") {
+    const slots = await loadAgentFallbacks(db, input.orgId, effectiveAgent.id);
+    for (const slot of slots) {
+      if (slot.kind === "api") {
+        const resolved = await resolveApiSlotTarget(db, input.orgId, slot).catch(() => null);
+        const model = resolved?.model ?? slot.model ?? "auto";
+        const credId = resolved?.credentialId ?? slot.credentialId ?? null;
+        pushCandidate(
+          `api:${credId ?? "default"}:${model}`,
+          await evaluateApiCandidate({ model, credentialId: credId, effort: slot.effort ?? null }),
+        );
+      } else if (slot.machineAccountId) {
+        await addAccount(slot.machineAccountId, slot.model, slot.effort);
+      } else if (slot.machineId) {
+        pushCandidate(
+          `own:${slot.machineId}:${slot.kind}`,
+          await evaluateOwnSignInCandidate(slot.kind, slot.machineId),
+        );
       }
     }
   }

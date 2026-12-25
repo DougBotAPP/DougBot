@@ -68,6 +68,11 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* Nothing opens the rest of one of the Doug team's: its words show whole. */
+.mp-card--doug .mp-card__about {
+  display: block;
+  -webkit-line-clamp: none;
+}
 .mp-card__meta {
   font-size: 13px;
   font-weight: 400;

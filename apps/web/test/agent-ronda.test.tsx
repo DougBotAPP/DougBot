@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, LODI_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
+import { ADA_ID, createFakeApi, LODI_ID, ORG_ID, seedLegacyState, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -17,7 +17,7 @@ const card = () => screen().getByRole("region", { name: "Acompanhar sozinho" });
 
 /** The agent's ronda in its settings (ADR 9004): off at first, on from the select, with its next pass and last one. */
 test("Ronda: turned on from the select, it shows the next pass, the last one and Fazer uma ronda agora", async () => {
-  const state = seedState();
+  const state = seedLegacyState();
   await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api: createFakeApi(state) });
   await settle(8);
   const select = within(card()).getByRole("combobox", { name: "Quando passa" });
@@ -35,7 +35,7 @@ test("Ronda: turned on from the select, it shows the next pass, the last one and
 });
 
 test("Ronda: a slot that passed with nothing new says so", async () => {
-  const state = seedState();
+  const state = seedLegacyState();
   state.rondas = {
     [ADA_ID]: {
       schedule: "daily",
@@ -53,7 +53,7 @@ test("Ronda: a slot that passed with nothing new says so", async () => {
 
 /** The right hand has its own page, not Configurações: the ronda is a row of what it does on its own. */
 test("Ronda on the right hand: a row in what it does on its own, with the select and Fazer uma ronda agora", async () => {
-  const state = withRightHand(seedState());
+  const state = withRightHand(seedLegacyState());
   await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}`, { api: createFakeApi(state) });
   await settle(8);
   const row = screen().getByText("Acompanhar sozinho").closest(".settings-row") as HTMLElement;

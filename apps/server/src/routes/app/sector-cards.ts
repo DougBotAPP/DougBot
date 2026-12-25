@@ -1,14 +1,23 @@
 import {
+  portalsWithoutFinance,
   runBlockAct,
   SECTORS,
   type SectorCardDeps,
   sectorPills,
   showSectorCard,
-  withoutFinance,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
-import { type AppDeps, createAppRouter, errors, json, requireSession, routineConnectorDeps, security } from "./context";
+import {
+  type AppDeps,
+  createAppRouter,
+  errors,
+  json,
+  requireSession,
+  routineConnectorDeps,
+  security,
+  sessionRoutes,
+} from "./context";
 
 const tags = ["Right hand"];
 
@@ -43,6 +52,7 @@ const SectorPill = z
  */
 export function sectorCardRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const cards = (): SectorCardDeps => {
     const a = deps.extras?.artifacts;
@@ -52,35 +62,29 @@ export function sectorCardRoutes(deps: AppDeps) {
       pubsub: deps.adapters.pubsub,
       connectors: routineConnectorDeps(deps),
       // Agents' cards never read a client's finance (ADR 9001 §21).
-      portal: deps.adapters.approvalPortal ? withoutFinance(deps.adapters.approvalPortal) : null,
+      portal: deps.adapters.approvalPortal ? portalsWithoutFinance(deps.adapters.approvalPortal) : null,
       judge: deps.extras?.context?.judge,
     };
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/sector-pills",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/sector-pills",
+    {
       summary: "The sectors with something for me, as pills above the composer in my conversation with the right hand",
       description:
         "The agenda's pill shows whenever a Google Calendar connection the right hand may read exists; the calendar is read only when it is pressed.",
       request: { params: AgentParams },
       responses: { 200: json(z.object({ pills: z.array(SectorPill) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json({ pills: await sectorPills(cards(), c.get("user").id, orgId, agentId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/sector-cards/{sector}",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/sector-cards/{sector}",
+    {
       summary: "A pill pressed: the right hand shows that sector's card in my conversation with it, now",
       request: { params: SectorParams },
       responses: {
@@ -88,7 +92,7 @@ export function sectorCardRoutes(deps: AppDeps) {
         ...errors,
         429: errorResponse("Too many at once (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const { orgId, agentId, sector } = c.req.valid("param");
       const user = c.get("user");

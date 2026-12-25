@@ -30,7 +30,7 @@ The person's browser and the agent's computer. Our server, database, logs, outbo
   - `name`: `^[A-Z][A-Z0-9_]{0,63}$` (e.g. `GITHUB_TOKEN`);
   - `purpose`: one sentence shown to the person ("publicar o repositório no npm");
   - `target`: where it goes (section 4).
-- The run suspends like `ask_user` (`waiting_input`) until the secret is delivered, declined or expires (15 min). The tool result is only metadata: `GITHUB_TOKEN delivered (env)`, `declined`, `expired`.
+- The run suspends like `ask_user` (`waiting_input`) until the secret is delivered, declined or expires (15 min; since 2026-12-24 the run goes on after that and the card stays open, see the addendum of that day). The tool result is only metadata: `GITHUB_TOKEN delivered (env)`, `declined`, `expired`.
 - **Who can answer:** only the person whose message started the run (`requested_for`). Everyone else in the conversation sees "Theo pediu um segredo a Walter" and nothing more. An agent can't request a secret for anyone else, and a run started by a routine or by another agent can't request one.
 - **The card** (chat, `meta.secretRequestId`): agent, computer (its name; "computador na nuvem" or "MacBook do Walter"), `name`, `purpose`, target, a password field, Enviar / Recusar. After delivery it reads "GITHUB_TOKEN entregue a Theo · 16/10 01:30"; the value is never rendered again.
 - **`secret_requests`** table (`org_id`, agent, run, channel, thread, `requested_for`, `name`, `purpose`, `target`, computer ref, `public_key`, `status` pending | delivered | declined | expired, `expires_at`, timestamps). There is no column for the value or the ciphertext.
@@ -104,3 +104,16 @@ The agent has a shell on its computer, so it can read a secret it was given. We 
 A key for a service we connect natively is the wrong first move: it leaves the connector's scopes, the approvals and the git proxy behind. The Tool Gateway decides this before the card (`tools/connector-first.ts`), from the connector catalog: a `request_secret` naming such a service (its variable, its site, or the purpose of a variable that says nothing) opens no card. It answers in one line with the way in, by how the agent stands with the service: its tools, `request_permission` for a connection it lacks, `offer_connect_app` for one the workspace hasn't, or how an admin does it.
 
 What goes on as before: a service this server can't connect, a one-time code, a file of the project (`.env`, `.npmrc`), a key the agent already holds (given or in the Vault), and a key a person asked for. That last one is checked, not trusted: the agent repeats the call with `person_said`, and those words must be in a person's recent message in the conversation.
+
+## Addendum 2026-12-24: a request outlives its run's wait
+
+A request closed 15 minutes after it was made, and the agent went on as if the answer were no. On one server over 45 days, 22 of 52 requests closed that way. In 21 of them the person wrote somewhere in the workspace within the hour, and in 12 the agent asked again: a second card for the same key.
+
+1. **The run waits 15 minutes, the card a day.** After `SECRET_HOLD_MS` the run goes on (`releaseSecretWaits`, every minute): the call reads that nobody gave it yet, that its card is still up, and to do now whatever doesn't need it. The card stays open for `SECRET_TTL_MS`, as a question's does.
+2. **Never past the key that opens it.** The computer says how long it keeps the key of a request nobody answers (`keepsMs` in its `keypair` answer; 25 hours now), and the card closes five minutes before that. A runner that doesn't say drops it after an hour, so its card stays 55 minutes. No protocol bump.
+3. **A one-time code keeps the 15 minutes**: later it is worth nothing (`secretTtlMs`).
+4. **The answer reaches the agent by itself** (`tellLate`). Given: it goes on with what waited, in the same run while it still works, else in a run of its own where it was asked, with what the secret was for and what it had been asked. Its computer changed meanwhile: it asks again from the one it uses now. Declined or out of time: written for its next turn there, waking nobody.
+5. **Asking again for a card that is up opens no second one**: the call answers that it is still open.
+6. **A computer that can't take it right now** (offline, or paused by its owner): the card says until when the request stays open, with the day when that is tomorrow (`untilTime`), on the web and the phone.
+
+What a site's password does after it is delivered is unchanged: the browser alone, for 15 minutes. The value still exists only in the person's browser and on the agent's computer. What changed there is how long the private key of an unanswered request waits: 25 hours instead of one, in the same folder and mode as before. It is dropped as soon as the request is answered, declined or closed.

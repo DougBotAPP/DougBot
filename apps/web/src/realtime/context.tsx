@@ -58,6 +58,7 @@ import {
   catchUpWorkspace,
   consultSeeds,
   createBrowserLiveConnection,
+  DEV_PARTS,
   desktopPointerOf,
   dismissRun,
   dropLocalVoice,
@@ -66,6 +67,7 @@ import {
   expectReply,
   guessedFrom,
   guessReceipt,
+  hasCachedActiveWork,
   isActiveStatus,
   isNotificationEvent,
   keys,
@@ -76,6 +78,7 @@ import {
   RealtimeConnection,
   type ReceiptsState,
   realtimeUrl,
+  reconcileChannelWorks,
   reconcileConsults,
   reconcileRuns,
   refreshMission,
@@ -100,11 +103,13 @@ import {
 import { type AgentUnavailableEvent, canTalk, isAgentUnavailable } from "@dougbot/client/lib/audience";
 import { newerBlockState } from "@dougbot/client/lib/blocks";
 import { deviceWaitEventOf } from "@dougbot/client/lib/devices";
+import { frontRow } from "@dougbot/client/lib/dm-tabs";
 import { knownErrorText } from "@dougbot/client/lib/errors";
 import { formatPercent } from "@dougbot/client/lib/format";
 import { settledBy } from "@dougbot/client/lib/island";
 import { isReturnLine } from "@dougbot/client/lib/notices";
 import { nextMonthIso, usageWhen } from "@dougbot/client/lib/plan-usage";
+import { dmActivityAt } from "@dougbot/client/lib/recent";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { useSeat } from "@dougbot/client/lib/seat-context";
 import { shownName } from "@dougbot/client/lib/shown-name";
@@ -118,8 +123,8 @@ import { useApi } from "@/api/context";
 import { checkAppVersion } from "@/lib/app-version";
 import { desktopNotice, desktopPlatform, inDesktopApp, thisMac } from "@/lib/desktop";
 import { inExtension, ticketedSocket } from "@/lib/extension";
-import { feedIsland, island } from "@/lib/island";
-import { notificationAudience } from "@/lib/sounds";
+import { feedIsland, island, onScreenHere } from "@/lib/island";
+import { notificationsAreMine } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
 import { countReconnect } from "@/lib/vitals";
 import { settleShownPushes } from "@/lib/web-push";
@@ -600,15 +605,16 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
         const settled = settledBy(event);
         if (settled) void thisMac.islandRead(orgId, settled).catch(() => {});
       }
-      // Its sound (ADR 0070): in one tab only, and in the background only what matters.
+      // Its sound (ADR 0070): in one tab only.
       if (isNotificationEvent(event) && event.type === "notification.upserted") {
-        const { mine, background } = notificationAudience();
-        const sound = mine ? soundForEvent(event, background) : null;
+        // A WhatsApp message in the conversation the person is on says itself.
+        const seen = event.notification.kind === "whatsapp_message" && document.hasFocus() && onScreenHere(event);
+        const sound = notificationsAreMine() && !seen ? soundForEvent(event) : null;
         if (sound) playSound(sound);
       }
       // Notifications in this browser (ADR 0071): what was read, done or snoozed closes there too; a drop in
       // the badge ("Marcar tudo como lido") has one tab ask the server which shown ones went stale.
-      if (isNotificationEvent(event)) settleShownPushes(orgId, event, notificationAudience().mine);
+      if (isNotificationEvent(event)) settleShownPushes(orgId, event, notificationsAreMine());
       // In the desktop app: what a phone would get pushed, shown by the app while its window is in the background,
       // unless the person turned that kind off (`alert`, ADR 0071 §8).
       if (
@@ -735,7 +741,6 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
     const buildPayload = () => {
       const state = streams.get().streams;
       const agents = qc.getQueryData<Agent[]>(keys.agents(orgId)) ?? [];
-      const dms = qc.getQueryData<DirectMessage[]>(keys.dms(orgId)) ?? [];
       const activeRuns = Object.values(state.runs)
         .filter(
           (run) =>
@@ -759,11 +764,8 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
         const agent = agents.find((a) => a.id === run.agentId);
         if (!agent) continue;
         seenAgents.add(run.agentId);
-        const dm = dms.find((d) => d.channelId === run.channelId);
-        const link =
-          dm && dm.with.type === "agent"
-            ? `/org/${encodeURIComponent(orgId)}/dm/agent/${encodeURIComponent(dm.with.id)}`
-            : `/org/${encodeURIComponent(orgId)}/c/${encodeURIComponent(run.channelId)}`;
+        // The very conversation it works in: a DM's channel opens as the DM, on that tab.
+        const link = `/org/${encodeURIComponent(orgId)}/c/${encodeURIComponent(run.channelId)}`;
         const rawTask = (run.step?.said || run.toolDetail || run.tool || "").replace(/\s+/g, " ").trim();
         const task = Array.from(rawTask).slice(0, 160).join("");
         out.push({
@@ -857,7 +859,7 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
       const dmTimeByAgent = new Map<string, string>();
       for (const dm of dms) {
         if (dm.with.type !== "agent") continue;
-        dmTimeByAgent.set(dm.with.id, dm.lastMessage?.createdAt ?? dm.openedAt ?? "");
+        dmTimeByAgent.set(dm.with.id, dmActivityAt(frontRow(dm)) ?? "");
       }
       const talkable = agents.filter((a) => !a.former && a.listed !== false && canTalk(a));
       talkable.sort((a, b) => {
@@ -1012,6 +1014,7 @@ export async function reconcileChannelRuns(
   orgId: string,
   channelId: string,
   runIds?: string[],
+  qc?: ReturnType<typeof useQueryClient>,
 ): Promise<boolean> {
   const live = runsInChannel(store.get().streams, channelId).filter(
     (r) => !r.provisional && r.status !== "failed" && (!runIds || runIds.includes(r.runId)),
@@ -1025,7 +1028,8 @@ export async function reconcileChannelRuns(
       for (const r of live) if (!known.has(r.runId)) store.dismiss(r.runId);
       for (const r of live) if (known.has(r.runId)) store.touch(r.runId);
     } else store.reconcile(channelId, active, askedAt);
-    return live.some((r) => !active.some((a) => a.runId === r.runId));
+    const worksClosed = qc ? await reconcileChannelWorks(api, qc, orgId, channelId, active, askedAt) : false;
+    return live.some((r) => !active.some((a) => a.runId === r.runId)) || worksClosed;
   }
   // No endpoint yet: ask about each live run.
   let dropped = false;
@@ -1097,7 +1101,10 @@ export function applyMissionEvent(
     owner: ["participants"],
     join_requests: ["joinRequests"],
     suggestion: [],
-    task: [],
+    // A session that ran or ended moved the folder the DEV area shows (doug-0217); `pull`: its branch on GitHub did.
+    task: [DEV_PARTS.changes],
+    code: [DEV_PARTS.changes, DEV_PARTS.diff],
+    pull: [DEV_PARTS.pull],
     command: ["commands"],
     delivery: ["deliveries"],
     status: ["deliveries"],
@@ -1141,7 +1148,7 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
     const reconciledAt = Date.now();
     let firstSubscribeHandled = false;
     let sawDisconnect = false;
-    void reconcileChannelRuns(api, streams, orgId, channelId).then((dropped) => {
+    void reconcileChannelRuns(api, streams, orgId, channelId, undefined, qc).then((dropped) => {
       if (dropped) void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
     });
     const offStatus = connection.onStatus((status) => {
@@ -1155,9 +1162,10 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
         !initial ||
         sawDisconnect ||
         Date.now() - reconciledAt >= 5_000 ||
-        runsInChannel(streams.get().streams, channelId).length > 0
+        runsInChannel(streams.get().streams, channelId).length > 0 ||
+        hasCachedActiveWork(qc, orgId, channelId)
       ) {
-        void reconcileChannelRuns(api, streams, orgId, channelId);
+        void reconcileChannelRuns(api, streams, orgId, channelId, undefined, qc);
       }
       catchUpLists(api, qc, streams, orgId, channelId);
       // The lines of its computers too: a `computer.queue` it missed leaves a wait's place unsaid.

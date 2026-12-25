@@ -13,6 +13,7 @@ import type { UpdateCheck } from "../src/hooks";
 import { createFakeHost, type FakeHost, type HereOptions, type Scenario } from "../src/host/fake";
 import { createDesktopI18n } from "../src/i18n";
 import { ToastProvider } from "../src/ui/Toast";
+import { PointerShortcutsSetup } from "../src/windows/PointerShortcutsSetup";
 import { Prefs } from "../src/windows/Prefs";
 import { Advanced } from "../src/windows/prefs/Advanced";
 import { Folders } from "../src/windows/prefs/Folders";
@@ -110,6 +111,31 @@ describe("Preferences: shortcut for pointing at the screen", () => {
     }
   };
 
+  test("Windows lets a person configure a trigger without silently opting in", () =>
+    pane(
+      "selfhost",
+      <PointerShortcutRow />,
+      ready,
+      async (root, host) => {
+        const toggle = root.querySelector<HTMLButtonElement>("#pointer-trigger-toggle");
+        expect(toggle).toBeTruthy();
+        expect(root.querySelector("#pointer-trigger-key")?.textContent).toContain("Right Alt");
+        expect(root.querySelector("#pointer-trigger-delay")?.textContent).toContain("140 ms");
+        await act(async () => toggle?.click());
+        expect((await host.pointerShortcuts()).holdControl?.toggle).toBe(true);
+        expect((await host.pointerShortcuts()).holdToPoint).toBe(false);
+        await act(async () => root.querySelector<HTMLButtonElement>("#pointer-hold")?.click());
+        const settings = await host.pointerShortcuts();
+        expect(settings.holdToPoint).toBe(true);
+        expect(settings.holdControl?.toggle).toBe(true);
+      },
+      {
+        host: (host) => {
+          Object.assign(host, { platform: "windows" });
+        },
+      },
+    ));
+
   test("Option + R is tested by the global callback, not by typing the symbol, before and after saving", () =>
     pane("selfhost", <PointerShortcutRow />, ready, async (root, host) => {
       let nativePress: ((accelerator: string) => void) | undefined;
@@ -120,12 +146,12 @@ describe("Preferences: shortcut for pointing at the screen", () => {
         };
       };
       const optionR = { code: "KeyR", key: "®", altKey: true };
-      await act(async () => buttonIn(root, "Option + Shift + Space")?.click());
+      await act(async () => buttonIn(root, "Ctrl + Shift + Space")?.click());
       await press(optionR);
       expect(recorder()?.textContent).toBe("OptionR");
-      expect((await host.pointerShortcuts()).accelerator).toBe("Alt+Shift+Space");
+      expect((await host.pointerShortcuts()).accelerator).toBe("Control+Shift+Space");
       await press(optionR);
-      await act(async () => nativePress?.("Alt+Space"));
+      await act(async () => nativePress?.("Control+Shift+D"));
       expect(recorder()?.dataset.phase).toBe("ready");
       await act(async () => nativePress?.("Alt+R"));
       expect(document.getElementById("pointer-shortcut-status")?.textContent).toBe("Shortcut works!");
@@ -138,21 +164,28 @@ describe("Preferences: shortcut for pointing at the screen", () => {
       expect(recorder()?.dataset.phase).toBe("tested");
       await act(async () => buttonIn(document, "Restore default")?.click());
       await act(async () => buttonIn(document, "Save")?.click());
-      expect((await host.pointerShortcuts()).accelerator).toBe("Alt+Shift+Space");
+      expect((await host.pointerShortcuts()).accelerator).toBe("Control+Shift+Space");
+      // Quick ask shortcut is also customizable, and Right Option hold starts off.
+      expect((await host.pointerShortcuts()).holdToPoint).toBe(false);
+      await act(async () => buttonIn(root, "Ctrl + Shift + D")?.click());
+      await press({ key: "F9", code: "F9" });
+      await act(async () => buttonIn(document, "Save")?.click());
+      expect((await host.pointerShortcuts()).quickAccelerator).toBe("F9");
+      expect(buttonIn(root, "F9")).toBeDefined();
     }));
 
   test("Windows: rejects typing, reserved and busy keys, retries, and discards a test on blur", () =>
     pane("windows", <PointerShortcutRow />, ready, async (root, host) => {
       const preview = host.previewPointerShortcut;
       const requested: (string | null)[] = [];
-      host.previewPointerShortcut = async (accelerator) => {
+      host.previewPointerShortcut = async (accelerator, kind) => {
         requested.push(accelerator);
-        return accelerator !== "Alt+T" && preview(accelerator);
+        return accelerator !== "Alt+T" && preview(accelerator, kind);
       };
-      await act(async () => buttonIn(root, "Alt + Shift + Space")?.click());
+      await act(async () => buttonIn(root, "Ctrl + Shift + Space")?.click());
       await press({ key: "r", code: "KeyR" });
       expect(document.querySelector('[role="alert"]')?.textContent).toContain("Shortcut unavailable");
-      await press({ key: " ", code: "Space", altKey: true });
+      await press({ key: "d", code: "KeyD", ctrlKey: true, shiftKey: true });
       expect(recorder()?.dataset.phase).toBe("unavailable");
       for (const attempt of [1, 2]) {
         await press({ key: "t", code: "KeyT", altKey: true });
@@ -168,11 +201,33 @@ describe("Preferences: shortcut for pointing at the screen", () => {
       });
       expect(recorder()).toBeNull();
       expect(requested.at(-1)).toBeNull();
-      expect((await host.pointerShortcuts()).accelerator).toBe("Alt+Shift+Space");
+      expect((await host.pointerShortcuts()).accelerator).toBe("Control+Shift+Space");
       await act(async () => control(root)?.click());
       expect((await host.pointerShortcuts()).on).toBe(false);
       expect(buttonIn(root, "Test")?.disabled).toBe(true);
     }));
+
+  test("startup setup sheet lets the user customize both shortcuts or disable them", () => {
+    let closed = 0;
+    return pane(
+      "windows",
+      <PointerShortcutsSetup onClose={() => (closed += 1)} />,
+      (el) => Boolean(buttonIn(el, "Ctrl + Shift + Space")),
+      async (root, host) => {
+        await act(async () => buttonIn(root, "Ctrl + Shift + Space")?.click());
+        await press({ key: "F8", code: "F8" });
+        await act(async () => buttonIn(document, "Save")?.click());
+        expect(buttonIn(root, "F8")).toBeDefined();
+        await act(async () => buttonIn(root, "Use these shortcuts")?.click());
+        expect(closed).toBe(1);
+        const saved = await host.pointerShortcuts();
+        expect(saved.on).toBe(true);
+        expect(saved.accelerator).toBe("F8");
+        expect(saved.holdToPoint).toBe(false);
+        expect(saved.configured).toBe(true);
+      },
+    );
+  });
 });
 
 describe("Preferences: a setting's explanation behind its ⓘ", () => {
@@ -202,7 +257,25 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
           },
           {
             title: "Point at the screen",
-            hint: "You can also hold the right Option key to point. Option + Space opens quick ask.",
+            hint: "Use the shortcut to select an item or area in another app.",
+            line: null,
+          },
+          {
+            title: "Quick ask",
+            hint: "Opens a floating bar to ask without switching apps.",
+            line: null,
+          },
+          {
+            title: "Hold right Option to point",
+            hint: "Optional. Off by default so it does not interfere with keyboards that use right Option for symbols like ?.",
+            switch:
+              "Optional. Off by default so it does not interfere with keyboards that use right Option for symbols like ?.",
+            line: null,
+          },
+          {
+            title: "The doug command in the terminal",
+            hint: "Ask for code changes, see what changed and open the pull request from the terminal.",
+            switch: "Ask for code changes, see what changed and open the pull request from the terminal.",
             line: null,
           },
           { title: "Show in the menu bar", hint: null, switch: null, line: null },
@@ -238,6 +311,50 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         expect(el.textContent).not.toContain("Each one has its own folders and tasks");
       },
     ));
+
+  test("General: turning the doug command on says the next step, and one already there is named and left alone", async () => {
+    const title = "The doug command in the terminal";
+    const press = (el: HTMLElement) => act(async () => el.querySelector<HTMLElement>("#doug-command")?.click());
+    await pane(
+      "selfhost",
+      <General />,
+      (el) => row(el, title),
+      async (el) => {
+        await press(el);
+        await until(() => row(el, title)?.line === "Ready. In a new terminal, run doug login.");
+        await press(el);
+        await until(() => row(el, title)?.line === null);
+      },
+    );
+    await pane(
+      "selfhost",
+      <General />,
+      (el) => row(el, title),
+      async (el) => {
+        await press(el);
+        const line = "This computer already has another doug command, at /opt/tools/bin/doug.";
+        await until(() => row(el, title)?.line === line);
+        expect(el.querySelector("#doug-command")?.getAttribute("aria-checked")).toBe("false");
+      },
+      {
+        host: (host) => {
+          host.setDougCommand = async () => ({ path: null, foreign: "/opt/tools/bin/doug" });
+        },
+      },
+    );
+    // A build that doesn't carry it says nothing of it.
+    await pane(
+      "selfhost",
+      <General />,
+      (el) => row(el, "Show the agents in the notch"),
+      (el) => expect(row(el, title)).toBeFalsy(),
+      {
+        host: (host) => {
+          host.dougCommand = async () => null;
+        },
+      },
+    );
+  });
 
   test("General: a screen without a notch has where the island goes, in the menu bar until chosen; with a notch it doesn't ask", async () => {
     const title = "Position on the screen";
@@ -660,7 +777,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
         // The dialog is described by the sentence alone; its ⓘ ends the sentence's line, outside the description.
         expect(describedBy(dialog)).toBe("Sign in with the account you want to add, then click Authorize.");
-        const info = dialog.querySelector(".ac-dialog__desc > button.ac-hint");
+        const info = dialog.querySelector(".ac-dialog__desc > .ac-dialog__desc-aside > button.ac-hint");
         expect(info).toBeTruthy();
         expect(document.getElementById(dialog.getAttribute("aria-describedby") ?? "")?.contains(info)).toBe(false);
         expect(info?.getAttribute("aria-label")).toBe("About the wrong account");

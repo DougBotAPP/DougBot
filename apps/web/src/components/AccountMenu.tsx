@@ -33,6 +33,8 @@ import { ownPlanLines, planNearLimit, planWord } from "@/lib/plan-usage";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { offersNewWorkspace, type WorkspaceGroup } from "@/lib/workspaces";
 import type { SettingsSection } from "@/pages/settings-sections";
+import { DougCentralMenuItem } from "./doug-central/SwitchEntry";
+import { RailCaption } from "./lab/RailLabel";
 import { COMPACT_QUERY, useMediaQuery } from "./NavDrawer";
 import { useOrg } from "./org-context";
 import { StatusLine } from "./Presence";
@@ -77,6 +79,8 @@ export function AccountMenu({
   personal = false,
   head = false,
   face = false,
+  names = false,
+  side = "left",
   sub,
   onWorkspace,
   actions,
@@ -89,6 +93,10 @@ export function AccountMenu({
   /** The face alone, at the foot of the page rail (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the
    * menu opens beside it, to the left. */
   face?: boolean;
+  /** Under the face, its name: the rail with names. */
+  names?: boolean;
+  /** Where the face's menu opens. */
+  side?: "top" | "left" | "right";
   /** Opens the workspace's full-screen menu, which holds the account's actions too ("Você"): from the head, and as an
    * item of the menu at the rail's foot. */
   onWorkspace?: () => void;
@@ -237,7 +245,7 @@ export function AccountMenu({
   return (
     <>
       <Menu
-        side={face ? "left" : onTop ? "bottom" : "top"}
+        side={face ? side : onTop ? "bottom" : "top"}
         align={face ? "end" : undefined}
         className="profile-menu"
         onClosed={() => {
@@ -253,6 +261,7 @@ export function AccountMenu({
               title={who}
             >
               <MyFace size="sm" presence={presence} presenceLabel={presenceWord} />
+              {names && <RailCaption>{t("shell.account")}</RailCaption>}
             </button>
           ) : onTop ? (
             // On top, as the workspace's header is in a team's: the face (how you appear on it) and the name.
@@ -441,9 +450,12 @@ export function MenuWorkspaces() {
       {t("shell.addAccount")}
     </MenuItem>
   );
+  // Doug Central first, over every workspace (docs/adr/doug-0212-doug-central.md, addendum 2026-12-18).
+  const central = <DougCentralMenuItem me={me} />;
   if (groups)
     return (
       <>
+        {central}
         <MenuHeading>{t("shell.yourWorkspaces")}</MenuHeading>
         {groups.map((g) => (
           <Fragment key={groupKey(g)}>
@@ -497,6 +509,7 @@ export function MenuWorkspaces() {
     );
   return (
     <>
+      {central}
       <MenuHeading>{t("shell.yourWorkspaces")}</MenuHeading>
       {me.organizations.map((o) => {
         const shown = look(o, "sm", 20);

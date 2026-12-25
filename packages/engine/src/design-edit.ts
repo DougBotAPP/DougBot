@@ -11,7 +11,7 @@ import {
 import { NotFoundError, ValidationError } from "./errors";
 import { replyThreadOf } from "./runs";
 import type { ToolContext } from "./tools/types";
-import { reviewVersionFile, type VideoReviewDeps } from "./video-reviews";
+import { DESIGN_PAGES, reviewVersionFile, type VideoReviewDeps } from "./video-reviews";
 
 const { videoReviews, videoReviewVersions } = schema;
 
@@ -321,6 +321,26 @@ export async function editDesignPage(
   if (!outcome) throw new ValidationError("The server's browser couldn't work on the page now: try again shortly");
   if ("refused" in outcome) throw new ValidationError(outcome.refused, "design_edit.refused");
   return outcome;
+}
+
+/** Each slide of a page pictured whole by the server's browser; null where it can't be done now. */
+export async function pictureDesignPage(
+  pageWork: NonNullable<VideoReviewDeps["pageMeasurer"]>["pageWork"],
+  html: string,
+): Promise<Uint8Array[] | null> {
+  if (!pageWork) return null;
+  return pageWork<Uint8Array[] | null>(async (page: PageWork) => {
+    if (!(await page.open(html, true))) return null;
+    const count = Number(await page.eval(MARK_SLIDES));
+    if (!Number.isInteger(count) || count < 1 || count > DESIGN_PAGES) return null;
+    const pictures: Uint8Array[] = [];
+    for (let i = 0; i < count; i++) {
+      const shot = await page.shot(`[data-dd-shot="${i}"]`);
+      if (!shot) return null;
+      pictures.push(shot);
+    }
+    return pictures;
+  });
 }
 
 /** The review's newest page and how to name its files, for the agent that sent it. */

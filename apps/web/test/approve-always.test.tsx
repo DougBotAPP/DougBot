@@ -5,7 +5,7 @@ setupDom();
 
 import type { Approval, ApprovalRule } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -16,7 +16,7 @@ const HINT =
   "Cobre Comentar numa issue (GitHub), de agora em diante, com qualquer valor. Para desfazer: Ferramentas e acesso, na página da Ada.";
 
 /** The seed's first request (Ada's card in #eng) as one through Composio's executor, which offers "Aprovar sempre". */
-function withComposio(state = seedState()) {
+function withComposio(state = seedLegacyState()) {
   const first = state.approvals[0];
   if (!first) throw new Error("no approval");
   Object.assign(first, {
@@ -239,7 +239,7 @@ describe("Ferramentas e acesso: Aprovado sempre", () => {
       createdAt: new Date().toISOString(),
     },
   ];
-  const page = async (state = seedState()) => {
+  const page = async (state = seedLegacyState()) => {
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=access`, { api: createFakeApi(state) });
     await settle(8);
     return state;
@@ -305,7 +305,7 @@ describe("Ferramentas e acesso: Aprovado sempre", () => {
 
 describe("a custom server's own tool, as Higgsfield's", () => {
   /** The seed's first request as one of a server connected by address, a tool that asks only because of its level. */
-  const withImage = (state = seedState()) => {
+  const withImage = (state = seedLegacyState()) => {
     const first = state.approvals[0];
     if (!first) throw new Error("no approval");
     Object.assign(first, {
@@ -376,7 +376,7 @@ describe("a custom server's own tool, as Higgsfield's", () => {
 describe("git requests", () => {
   const branches = ["old-1", "old-2", "old-3", "old-4", "old-5", "old-6", "old-7"];
   /** The seed's first request (Ada's card in #eng) as one of the git tools. */
-  const withGit = (over: Partial<Approval>, state = seedState()) => {
+  const withGit = (over: Partial<Approval>, state = seedLegacyState()) => {
     const first = state.approvals[0];
     if (!first) throw new Error("no approval");
     Object.assign(first, { scope: "github:git.write", connector: "github", detail: "", ...over });

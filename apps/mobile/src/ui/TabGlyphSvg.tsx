@@ -38,11 +38,11 @@ export function TabGlyphSvg({
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <Path d={TAB_GLYPH_GEOMETRY.portal.roof} />
+          <Path d={TAB_GLYPH_GEOMETRY.portal.roof} fill="none" stroke={color} />
           {selected ? (
             <Path d={TAB_GLYPH_GEOMETRY.portal.selectedBody} fill={color} fillRule="evenodd" stroke="none" />
           ) : (
-            <Path d={TAB_GLYPH_GEOMETRY.portal.outlineBody} />
+            <Path d={TAB_GLYPH_GEOMETRY.portal.outlineBody} fill="none" stroke={color} />
           )}
         </G>
       ) : glyph === "decisions" ? (
@@ -70,7 +70,7 @@ export function TabGlyphSvg({
           strokeLinejoin="round"
         >
           {selected ? (
-            <Path d={TAB_GLYPH_GEOMETRY.review.selectedBody} fill={color} fillRule="evenodd" />
+            <Path d={TAB_GLYPH_GEOMETRY.review.selectedBody} fill={color} fillRule="evenodd" stroke="none" />
           ) : (
             <>
               <Rect

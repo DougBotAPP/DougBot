@@ -7,6 +7,7 @@ import { caches, cachesEnabled } from "./cache";
 import { ConflictError } from "./errors";
 import { publishUserEvent } from "./events";
 import { cutTextEnd } from "./format";
+import { isAbsoluteMachinePath } from "./machine-access";
 import { MachineRequestError } from "./machine-hub";
 import {
   claimQueuedTask,
@@ -101,6 +102,12 @@ export const missionBranchName = (mission: Pick<MissionRow, "id" | "title">) =>
 export const missionCwd = (mission: Pick<MissionRow, "repoDir" | "worktreePath" | "worktreeState">) =>
   mission.worktreeState === "ready" && mission.worktreePath !== null ? mission.worktreePath : mission.repoDir;
 
+/**
+ * The mission's project is a folder of the computer allowed for the agent, written in full, and not one in the
+ * agent's own folder (docs/adr/doug-0220-local-folder-and-cli.md): nothing of ours is ever written there.
+ */
+export const localProject = (mission: Pick<MissionRow, "repoDir">) => isAbsoluteMachinePath(mission.repoDir);
+
 /** Work waits while the mission's folder is being prepared or failed to be (an active mission only). */
 export const worktreeBlocksWork = (mission: Pick<MissionRow, "status" | "worktreeState">) =>
   (mission.status === "active" || mission.status === "awaiting_close") &&
@@ -110,7 +117,7 @@ export const worktreeBlocksWork = (mission: Pick<MissionRow, "status" | "worktre
 export const missionFilesDir = (mission: Pick<MissionRow, "repoDir" | "worktreePath" | "worktreeState">) =>
   mission.worktreeState === "ready"
     ? (mission.worktreePath ?? mission.repoDir)
-    : mission.worktreeState === "none"
+    : mission.worktreeState === "none" && !localProject(mission)
       ? mission.repoDir
       : null;
 
@@ -223,6 +230,15 @@ export async function ensureMissionWorktree(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const code = error instanceof MachineRequestError ? error.code : null;
+    // A person's folder is only worked on in a copy: with no git there is none, and no way to bring the work back.
+    if (code === "not_git" && localProject(mission)) {
+      return failWorktree(
+        deps,
+        mission,
+        "ensure",
+        `${mission.repoDir} has no git: run git init and commit there first`,
+      );
+    }
     if (code === "not_git") {
       // No git: no copy, no commits; items still take turns writing in repo_dir.
       const row = await setWorktree(deps, mission, {
@@ -498,7 +514,7 @@ async function queueItem(deps: MissionDeps, mission: MissionRow, input: ItemInpu
 }
 
 /** A turn of the mission's main session runs now (its run in the home thread). */
-async function mainTurnRunning(db: Executor, mission: Pick<MissionRow, "threadRootId" | "agentId">) {
+export async function mainTurnRunning(db: Executor, mission: Pick<MissionRow, "threadRootId" | "agentId">) {
   const [row] = await db
     .select({ id: agentRuns.id })
     .from(agentRuns)
@@ -882,7 +898,14 @@ export async function writeItemLive(db: Executor, missionId: string) {
   return Boolean(row);
 }
 
-type Turn = { orgId: string; agentId: string; threadRootId: string | null; runId?: string };
+type Turn = {
+  orgId: string;
+  agentId: string;
+  threadRootId: string | null;
+  runId?: string;
+  /** Where the turn is about to start. */
+  session?: { cwd?: string };
+};
 
 async function turnMission(db: Executor, turn: Turn) {
   if (!turn.threadRootId) return null;
@@ -890,22 +913,37 @@ async function turnMission(db: Executor, turn: Turn) {
   return mission && mission.agentId === turn.agentId ? mission : null;
 }
 
-/** A mission turn only reads before Start and while a write item is live in the folder. */
-const readsOnly = async (db: Executor, mission: MissionRow) =>
-  mission.status === "proposed" || (await writeItemLive(db, mission.id));
+/**
+ * A turn about to start anywhere but the mission's own copy of a person's project (docs/adr/doug-0220-local-folder-and-cli.md):
+ * the project itself, as the planning turn that was still going when they pressed Start, or a copy not ready yet.
+ */
+const outsideCopy = (mission: MissionRow, turn: Turn) =>
+  localProject(mission) &&
+  (mission.worktreeState !== "ready" ||
+    !mission.branch ||
+    !mission.worktreePath ||
+    (turn.session !== undefined && turn.session.cwd !== mission.worktreePath));
+
+/**
+ * A mission turn only reads before Start, while a write item is live in the folder, and wherever it could write in a
+ * person's own project.
+ */
+const readsOnly = async (db: Executor, mission: MissionRow, turn: Turn) =>
+  mission.status === "proposed" || outsideCopy(mission, turn) || (await writeItemLive(db, mission.id));
 
 /**
  * A mission run's command policy for a computer brain's turn (`brain.turn`
  * `permissions`): plan before Start, while a write item of the mission is
  * live (ADR 0044: the item's end-of-item commit takes every change there, so
- * the main session only reads until it ends); work otherwise, whoever woke
+ * the main session only reads until it ends) or it stands outside the copy
+ * of a person's own project (doug-0220); work otherwise, whoever woke
  * the run (ADR 0109). Its branches and allowed commands.
  * Null: not a mission run.
  */
 export async function missionTurnPermissions(db: Executor, turn: Turn) {
   const mission = await turnMission(db, turn);
   if (!mission) return null;
-  const [plan, allow] = await Promise.all([readsOnly(db, mission), missionAllowRules(db, mission.id)]);
+  const [plan, allow] = await Promise.all([readsOnly(db, mission, turn), missionAllowRules(db, mission.id)]);
   return {
     mode: plan ? ("plan" as const) : ("work" as const),
     branchPrefix: missionBranchPrefix(mission.id),

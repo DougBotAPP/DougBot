@@ -1,5 +1,7 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { useApiMutation, useApiQuery } from "../api/api-hooks";
+import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
 import { keys } from "../api/keys";
@@ -75,20 +77,11 @@ export function dropWidget(qc: QueryClient, orgId: string, widgetId: string) {
 
 /** The Dashboards page, the phone's Dashboards list and its row on the home. */
 export function useDashboards(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.dashboardList(orgId),
-    queryFn: () => api.dashboards.list(orgId),
-    enabled,
-    staleTime: 30_000,
-  });
+  return useApiQuery(keys.dashboardList(orgId), (api) => api.dashboards.list(orgId), { enabled, staleTime: 30_000 });
 }
 
 export function useDashboard(orgId: string, dashboardId: string | null | undefined) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.dashboard(orgId, dashboardId ?? ""),
-    queryFn: () => api.dashboards.get(orgId, dashboardId ?? ""),
+  return useApiQuery(keys.dashboard(orgId, dashboardId ?? ""), (api) => api.dashboards.get(orgId, dashboardId ?? ""), {
     enabled: Boolean(dashboardId),
     staleTime: 30_000,
   });
@@ -96,21 +89,12 @@ export function useDashboard(orgId: string, dashboardId: string | null | undefin
 
 /** My home board (the Home mural, "My Home"), made on first use. */
 export function useHomeDashboard(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.dashboardHome(orgId),
-    queryFn: () => api.dashboards.home(orgId),
-    enabled,
-    staleTime: 30_000,
-  });
+  return useApiQuery(keys.dashboardHome(orgId), (api) => api.dashboards.home(orgId), { enabled, staleTime: 30_000 });
 }
 
 /** One widget with its history (the side panel, the phone's widget screen). */
 export function useWidget(orgId: string, widgetId: string | null | undefined) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.widget(orgId, widgetId ?? ""),
-    queryFn: () => api.dashboards.widget(orgId, widgetId ?? ""),
+  return useApiQuery(keys.widget(orgId, widgetId ?? ""), (api) => api.dashboards.widget(orgId, widgetId ?? ""), {
     enabled: Boolean(widgetId),
     staleTime: 15_000,
   });
@@ -126,10 +110,7 @@ export const WIDGET_DRAFT_POLL_MS = 2000;
  * tested.
  */
 export function useWidgetDraft(orgId: string, widgetId: string | null) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.widget(orgId, widgetId ?? ""),
-    queryFn: () => api.dashboards.widget(orgId, widgetId ?? ""),
+  return useApiQuery(keys.widget(orgId, widgetId ?? ""), (api) => api.dashboards.widget(orgId, widgetId ?? ""), {
     enabled: Boolean(widgetId),
     staleTime: 0,
     retry: false,
@@ -139,21 +120,16 @@ export function useWidgetDraft(orgId: string, widgetId: string | null) {
 
 /** What the agent reads and its suggestions ("New widget"). */
 export function useWidgetSuggestions(orgId: string, agentId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.widgetSuggestions(orgId, agentId ?? ""),
-    queryFn: () => api.dashboards.widgetSuggestions(orgId, agentId ?? ""),
-    enabled: Boolean(agentId) && enabled,
-    staleTime: 60 * 60_000,
-  });
+  return useApiQuery(
+    keys.widgetSuggestions(orgId, agentId ?? ""),
+    (api) => api.dashboards.widgetSuggestions(orgId, agentId ?? ""),
+    { enabled: Boolean(agentId) && enabled, staleTime: 60 * 60_000 },
+  );
 }
 
 /** "Pin from chat": the charts agents sent where I read. */
 export function usePinnableBlocks(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.widgetPinnable(orgId),
-    queryFn: () => api.dashboards.pinnableBlocks(orgId),
+  return useApiQuery(keys.widgetPinnable(orgId), (api) => api.dashboards.pinnableBlocks(orgId), {
     enabled,
     staleTime: 30_000,
   });
@@ -166,16 +142,14 @@ export function usePinnableBlocks(orgId: string, enabled = true) {
  * holds the choice, so it changes there at once.
  */
 export function useSetHomeDashboard(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (dashboardId: string | null) => api.dashboards.setHome(orgId, dashboardId),
     onSuccess: ({ homeDashboardId }) => {
       qc.setQueryData<DashboardList>(keys.dashboardList(orgId), (list) => (list ? { ...list, homeDashboardId } : list));
       void qc.invalidateQueries({ queryKey: keys.dashboardList(orgId) });
     },
-  });
+  }));
 }
 
 /**
@@ -202,48 +176,40 @@ export function useHomeBoard(orgId: string, enabled = true) {
 }
 
 export function useCreateDashboard(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (input: CreateDashboardInput) => api.dashboards.create(orgId, input),
     onSuccess: (board) => cacheDashboard(qc, orgId, board),
-  });
+  }));
 }
 
 export function useUpdateDashboard(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ dashboardId, ...patch }: UpdateDashboardInput & { dashboardId: string }) =>
       api.dashboards.update(orgId, dashboardId, patch),
     onSuccess: (board) => cacheDashboard(qc, orgId, board),
-  });
+  }));
 }
 
 export function useShareDashboard(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ dashboardId, ...input }: ShareDashboardInput & { dashboardId: string }) =>
       api.dashboards.share(orgId, dashboardId, input),
     onSuccess: (board) => cacheDashboard(qc, orgId, board),
-  });
+  }));
 }
 
 export function useDeleteDashboard(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (dashboardId: string) => api.dashboards.remove(orgId, dashboardId),
     onSuccess: (_, dashboardId) => {
       qc.removeQueries({ queryKey: keys.dashboard(orgId, dashboardId) });
       void qc.invalidateQueries({ queryKey: keys.dashboardList(orgId) });
     },
-  });
+  }));
 }
 
 /**
@@ -251,9 +217,7 @@ export function useDeleteDashboard(orgId: string) {
  * puts the board back as it was.
  */
 export function useSaveLayout(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ dashboardId, ...input }: DashboardLayoutInput & { dashboardId: string; home?: boolean }) =>
       api.dashboards.saveLayout(orgId, dashboardId, { widgets: input.widgets, tiles: input.tiles }),
@@ -277,19 +241,17 @@ export function useSaveLayout(orgId: string) {
       if (context?.before) qc.setQueryData(context.key, context.before);
     },
     onSuccess: (board) => cacheDashboard(qc, orgId, board),
-  });
+  }));
 }
 
 /** Publish or Keep only for me, on an agent's request. */
 export function useDecideDashboardProposal(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ dashboardId, decision }: { dashboardId: string; decision: DashboardProposalDecision }) =>
       api.dashboards.decideProposal(orgId, dashboardId, decision),
     onSuccess: (board) => cacheDashboard(qc, orgId, board),
-  });
+  }));
 }
 
 // ── Widgets ──────────────────────────────────────────────────────────────────
@@ -299,23 +261,19 @@ export function useDecideDashboardProposal(orgId: string) {
  * no board, so only its own query is seeded; drop it with `useRemoveWidget` when the dialog closes or tests again.
  */
 export function useTestWidget(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ dashboardId, ...input }: CreateWidgetInput & { dashboardId: string }) =>
       api.dashboards.testWidget(orgId, dashboardId, input),
     onSuccess: (draft) => {
       void qc.invalidateQueries({ queryKey: keys.widget(orgId, draft.id) });
     },
-  });
+  }));
 }
 
 /** "Create widget" after a test that worked (`{ widgetId, ...ConfirmWidgetInput }`): it goes first on that board. */
 export function useConfirmWidget(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ widgetId, ...input }: ConfirmWidgetInput & { widgetId: string }) =>
       api.dashboards.confirmWidget(orgId, widgetId, input),
@@ -324,50 +282,42 @@ export function useConfirmWidget(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.dashboard(orgId, widget.dashboardId) });
       void qc.invalidateQueries({ queryKey: keys.dashboardHome(orgId) });
     },
-  });
+  }));
 }
 
 export function usePinWidget(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ dashboardId, ...input }: PinWidgetInput & { dashboardId: string }) =>
       api.dashboards.pinWidget(orgId, dashboardId, input),
     onSuccess: (widget) => cacheWidget(qc, orgId, widget),
-  });
+  }));
 }
 
 export function useUpdateWidget(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ widgetId, ...patch }: UpdateWidgetInput & { widgetId: string }) =>
       api.dashboards.updateWidget(orgId, widgetId, patch),
     onSuccess: (widget) => cacheWidget(qc, orgId, widget),
-  });
+  }));
 }
 
 export function useRemoveWidget(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (widgetId: string) => api.dashboards.removeWidget(orgId, widgetId),
     onSuccess: (_, widgetId) => dropWidget(qc, orgId, widgetId),
-  });
+  }));
 }
 
 /** "Update now" and "Resolve". */
 export function useRefreshWidget(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (widgetId: string) => api.dashboards.refreshWidget(orgId, widgetId),
     onSuccess: (widget) => cacheWidget(qc, orgId, widget),
-  });
+  }));
 }
 
 /** Widgets this app started once their agent had an AI: each only once, so a status the server disagrees with can't loop. */
@@ -409,9 +359,7 @@ export function useWidgetLacksAi(orgId: string, widget: Widget | null | undefine
 
 /** "Ask for a change" (the widget panel's composer). */
 export function useAskWidgetChange(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ widgetId, text }: { widgetId: string; text: string }) =>
       api.dashboards.askWidgetChange(orgId, widgetId, text),
@@ -419,5 +367,5 @@ export function useAskWidgetChange(orgId: string) {
       cacheWidget(qc, orgId, widget);
       void qc.invalidateQueries({ queryKey: keys.widget(orgId, widget.id) });
     },
-  });
+  }));
 }

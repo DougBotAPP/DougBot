@@ -65,7 +65,7 @@ export type AccountMatch = { api: true } | { account: MatchableAccount } | { err
 /**
  * The account `wanted` names among `accounts` (the workspace's active ones), for an agent owned by `ownerId`: its id,
  * its name exactly, then its name or plan in part ("Gemini", "OpenCode Go", "Z.ai"). Several that answer: the agent
- * owner's alone, since only theirs may be given to it; still several, none is picked and they are listed. None: the
+ * owner's, when it is one alone; still several, none is picked and they are listed. None: the
  * accounts that are there, and that the API is "model".
  */
 export function matchAiAccount(

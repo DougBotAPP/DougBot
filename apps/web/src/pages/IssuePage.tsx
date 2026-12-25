@@ -18,6 +18,7 @@ import { NO_PROJECT } from "@dougbot/client/lib/issue-projects";
 import { issueEventText } from "@dougbot/client/lib/issues";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName } from "@dougbot/client/lib/portal";
+import { projectManagementOff } from "@dougbot/client/lib/sidebar-items";
 import { devModeOn } from "@dougbot/client/lib/simple-mode";
 import { foldSteps, shownSteps } from "@dougbot/client/lib/work";
 import {
@@ -146,6 +147,7 @@ function useIssueSource(i: Issue) {
       const channel = channels.data?.find((c) => c.id === channelId);
       return (
         <Trans
+          t={t}
           i18nKey="issues.fromMessage"
           values={{ channel: channel?.name ?? "" }}
           components={[
@@ -163,16 +165,22 @@ function useIssueSource(i: Issue) {
       const { client, cardId } = i.source;
       return (
         <Trans
+          t={t}
           i18nKey="issues.fromPortal"
           values={{ client: portalClientName(client) }}
           components={[
-            <Link
-              key="l"
-              to="/org/$orgId/portal"
-              params={{ orgId: org.id }}
-              search={{ client, card: cardId }}
-              className="ac-link"
-            />,
+            // With Gestão turned off there is no board to open: the words stay.
+            projectManagementOff(org) ? (
+              <span key="l" />
+            ) : (
+              <Link
+                key="l"
+                to="/org/$orgId/portal"
+                params={{ orgId: org.id }}
+                search={{ client, card: cardId }}
+                className="ac-link"
+              />
+            ),
           ]}
         />
       );
@@ -1055,7 +1063,12 @@ function PropsLine({ issue: i }: { issue: Issue }) {
           {...f.due}
           footer={
             i.dueDate && (
-              <Link to="/org/$orgId/calendar" params={{ orgId: org.id }} className="ac-link">
+              <Link
+                to="/org/$orgId/calendar"
+                params={{ orgId: org.id }}
+                search={{ view: "calendar" }}
+                className="ac-link"
+              >
                 {t("issues.seeCalendar")}
               </Link>
             )

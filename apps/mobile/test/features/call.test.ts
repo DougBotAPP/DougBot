@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Agent, LiveVoiceRoom } from "@dougbot/client";
 import {
+  applyRoomScreenEvent,
+  applyRoomStageEvent,
   type CallAudioDriver,
   callBarRoom,
   callBarShown,
@@ -13,10 +15,12 @@ import {
   inviteableCallAgents,
   levelsFromStats,
   phoneHostsOthers,
+  resolveCallStage,
   tilesOf,
   withLine,
 } from "../../src/features/call/logic";
 import { conversationControls } from "../../src/features/chat/logic";
+import { screenPageUrl } from "../../src/features/computer/screen-page";
 
 /** Voice calls in the phone app (docs/adr/doug-0006-live-voice.md, the phone app): the rules apart from WebRTC. */
 
@@ -352,5 +356,61 @@ describe("conversation controls: person-to-person calls stay, agent-only actions
     const viewSrc = readFileSync(resolve(import.meta.dir, "../../src/features/call/AgentCallView.tsx"), "utf8");
     expect(viewSrc).toContain("failed ? undefined : { color:");
     expect(viewSrc).not.toContain("{ color: failed ? undefined");
+  });
+});
+
+describe("mobile call screen sharing and live-file stage", () => {
+  test("applyRoomScreenEvent and applyRoomStageEvent update room stage immutably and ignore non-room agents", () => {
+    const r0 = room({ agentIds: ["a1"], screenAgentIds: [], stageWork: null });
+    const r1 = applyRoomScreenEvent(r0, "a1", true);
+    expect(r1.screenAgentIds).toEqual(["a1"]);
+    expect(r0.screenAgentIds).toEqual([]);
+    // Ignoring duplicate and non-member agent.
+    expect(applyRoomScreenEvent(r1, "a1", true).screenAgentIds).toEqual(["a1"]);
+    expect(applyRoomScreenEvent(r1, "stranger", true).screenAgentIds).toEqual(["a1"]);
+    // Turning screen off clears the agent.
+    expect(applyRoomScreenEvent(r1, "a1", false).screenAgentIds).toEqual([]);
+
+    const staged = applyRoomStageEvent(r1, { agentId: "a1", fileId: "f-1", kind: "spreadsheet" });
+    expect(staged.stageWork).toEqual({ agentId: "a1", fileId: "f-1", kind: "spreadsheet" });
+    expect(applyRoomStageEvent(staged, null).stageWork).toBeNull();
+  });
+
+  test("resolveCallStage picks live file, screen, or switches when both are active", () => {
+    expect(resolveCallStage({ screenAgentIds: [], hasFile: false, prefer: "file" })).toEqual({
+      mode: null,
+      screenAgentId: null,
+      hasBoth: false,
+    });
+    expect(resolveCallStage({ screenAgentIds: ["a1"], hasFile: false, prefer: "file" })).toEqual({
+      mode: "screen",
+      screenAgentId: "a1",
+      hasBoth: false,
+    });
+    expect(resolveCallStage({ screenAgentIds: [], hasFile: true, prefer: "screen" })).toEqual({
+      mode: "file",
+      screenAgentId: null,
+      hasBoth: false,
+    });
+    expect(resolveCallStage({ screenAgentIds: ["a1"], hasFile: true, prefer: "file" })).toEqual({
+      mode: "file",
+      screenAgentId: "a1",
+      hasBoth: true,
+    });
+    expect(resolveCallStage({ screenAgentIds: ["a1"], hasFile: true, prefer: "screen" })).toEqual({
+      mode: "screen",
+      screenAgentId: "a1",
+      hasBoth: true,
+    });
+  });
+
+  test("screenPageUrl passes w=1 when wake is requested for call screen previews", () => {
+    const peek = screenPageUrl("https://app.example.com", "o1", "a1", { preview: true });
+    expect(peek).toContain("p=1");
+    expect(peek).not.toContain("w=1");
+
+    const wake = screenPageUrl("https://app.example.com", "o1", "a1", { preview: true, wake: true });
+    expect(wake).toContain("p=1");
+    expect(wake).toContain("w=1");
   });
 });

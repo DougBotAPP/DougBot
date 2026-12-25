@@ -205,14 +205,10 @@ function Board({
           <div className="db-meta">
             <VisibilityChip board={board} />
             <OwnerLine owner={board.owner} mine={board.mine} />
-            <span className="db-dot" aria-hidden="true">
-              ·
-            </span>
-            <span>{t("dashboards.meta.widgets", { count })}</span>
-            <span className="db-dot" aria-hidden="true">
-              ·
-            </span>
+            {/* One item, so its dot never ends a line alone. */}
             <span>
+              {t("dashboards.meta.widgets", { count })}
+              {" · "}
               {t("dashboards.meta.updated", { when: relativeTime(t, i18n.language, board.updatedAt, new Date(now)) })}
             </span>
           </div>

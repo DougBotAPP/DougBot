@@ -2,9 +2,11 @@ import type { Approval } from "@dougbot/client";
 import { CAR_FACES } from "./faces";
 import {
   CAR_APPROVAL_LINE,
+  CAR_APPROVALS_AFTER_MS,
   CAR_APPROVALS_EVERY_MS,
   CAR_GIVE_UP_MS,
   CAR_INTERRUPTED_MS,
+  CAR_MIC_EVERY_MS,
   CAR_RULES,
   CAR_STATE_EVERY_MS,
   CAR_STATES,
@@ -96,6 +98,8 @@ export class CarController {
   private shownAt = 0;
   private stateTimer: ReturnType<typeof setTimeout> | null = null;
   private lastVoiceAt = 0;
+  /** Reading the microphone's permission again while the car says there is none. */
+  private micWait: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly o: CarDeps) {}
 
@@ -200,7 +204,15 @@ export class CarController {
     let ready = false;
     let lookedAt = 0;
     let looking = false;
+    let again = false;
+    let working = false;
+    let workedAt = Number.NEGATIVE_INFINITY;
     const look = () => {
+      if (this.call !== call) return;
+      if (looking) {
+        again = true;
+        return;
+      }
       looking = true;
       lookedAt = this.o.now();
       this.o
@@ -214,6 +226,10 @@ export class CarController {
         .catch(() => {})
         .finally(() => {
           looking = false;
+          if (again) {
+            again = false;
+            look();
+          }
         });
     };
     look();
@@ -232,6 +248,10 @@ export class CarController {
         return;
       }
       if (s.caption) this.lastVoiceAt = this.o.now();
+      if (s.working) workedAt = this.o.now();
+      // The work just stopped: most often at an approval, made as it stopped. Looked for now, not at the next tick.
+      if (working && !s.working) look();
+      working = s.working;
       this.setState(this.interrupted ? "muted" : carState(s));
     };
     this.off = call.subscribe(read);
@@ -249,7 +269,8 @@ export class CarController {
         void this.notice("ended");
         return;
       }
-      if ((ready && !s.working) || looking || now - lookedAt < CAR_APPROVALS_EVERY_MS) return;
+      const watching = !ready || s.working || now - workedAt < CAR_APPROVALS_AFTER_MS;
+      if (!watching || looking || now - lookedAt < CAR_APPROVALS_EVERY_MS) return;
       look();
     }, 1000);
     read();
@@ -268,6 +289,8 @@ export class CarController {
     this.interrupted = null;
     if (this.stateTimer) clearTimeout(this.stateTimer);
     this.stateTimer = null;
+    if (this.micWait) clearInterval(this.micWait);
+    this.micWait = null;
     if (call) void call.stop();
   }
 
@@ -350,6 +373,22 @@ export class CarController {
       ...(carRetries(notice) ? { talk: t("talk") } : {}),
       ...(notice !== "signedOut" && notice !== "noMic" ? { agents: t("agents") } : {}),
     });
+    if (notice === "noMic") this.waitForMic(mine);
+  }
+
+  /** Given on the phone while the car waits: the voice opens as if "Falar" was pressed. */
+  private waitForMic(mine: () => boolean) {
+    if (this.micWait) clearInterval(this.micWait);
+    const wait = setInterval(() => {
+      if (!mine() || this.micWait !== wait) return void clearInterval(wait);
+      void this.o.native.status().then((status) => {
+        if (this.micWait !== wait || !mine() || status.mic !== "granted") return;
+        clearInterval(wait);
+        this.micWait = null;
+        void this.begin();
+      });
+    }, CAR_MIC_EVERY_MS);
+    this.micWait = wait;
   }
 
   /** The last state wins, never faster than the template takes them. */

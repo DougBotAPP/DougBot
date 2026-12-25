@@ -47,19 +47,23 @@ export function AboutSection() {
     <div className="about-section">
       <section className="about-foot" aria-label={t("settings.section.about")}>
         <p>
-          <Trans i18nKey="settings.about.basedOn" components={{ site: <Out href={DOCS_SITE} /> }} /> ·{" "}
+          <Trans t={t} i18nKey="settings.about.basedOn" components={{ site: <Out href={DOCS_SITE} /> }} /> ·{" "}
           {t("settings.about.version")}{" "}
           {instance.data ? <span className="ac-num">{instance.data.version}</span> : <LoadingLine width={48} />} ·{" "}
           {t("settings.about.source")}:{" "}
           {source ? <Out href={source}>{shownAddress(source)}</Out> : <LoadingLine width={120} />}
         </p>
         <p>
-          <Trans i18nKey="settings.about.license" components={{ license: <Out href={LICENSE_URL} /> }} />{" "}
+          <Trans t={t} i18nKey="settings.about.license" components={{ license: <Out href={LICENSE_URL} /> }} />{" "}
           {t("settings.about.copyright")}
         </p>
         {instance.data?.firecrawlLocal && (
           <p>
-            <Trans i18nKey="settings.about.firecrawlLocal" components={{ repo: <Out href={FIRECRAWL_SOURCE_URL} /> }} />
+            <Trans
+              t={t}
+              i18nKey="settings.about.firecrawlLocal"
+              components={{ repo: <Out href={FIRECRAWL_SOURCE_URL} /> }}
+            />
           </p>
         )}
       </section>

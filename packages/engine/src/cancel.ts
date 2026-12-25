@@ -1,11 +1,12 @@
 import { type AgentScope, DESKTOP_PROTOCOL, type PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, gte, inArray, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, gte, inArray, schema, sql, type Transaction } from "@dougbot/db";
 import { announceAgentStatus } from "./agent-status";
 import { publishApproval } from "./approvals";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor, byHand } from "./audit-chain";
 import { personOfMessage } from "./authority";
+import { CONTINUATION_MARKS } from "./auto-continue";
 import { lineMachineOf, publishQueueChanged } from "./computer-queue";
 import { INBOX_JOB, kickParkedWakes } from "./dispatch";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
@@ -19,7 +20,7 @@ import { type AgentQuestionRow, publishQuestion, syncQuestionMessage } from "./q
 import { isRightHandId } from "./right-hand";
 import { seatScopes } from "./right-hand-seats";
 import { closeRoutineRun } from "./routine-ledger";
-import { ACTIVE_RUN_STATUSES, releaseInbox } from "./run-inbox";
+import { ACTIVE_RUN_STATUSES, releaseInbox, withoutInboxMessage } from "./run-inbox";
 import { tellAgentStopped } from "./run-stopped";
 import { bodyCode } from "./run-tools";
 import {
@@ -100,9 +101,6 @@ let restartHold = false;
 export function holdRunsForRestart(on: boolean) {
   restartHold = on;
 }
-
-/** Whether a restart was announced for this process. */
-export const restartHeld = () => restartHold;
 
 /**
  * Called by a run between two turns: with a restart announced, its own abort goes with the shutdown reason, so the
@@ -206,13 +204,13 @@ export function listenForRunCancels(pubsub: PubSub) {
   };
 }
 
-/**
- * Who asked for the run: the trigger's author, or, for a run that continues a stopped one or one at its step
- * limit (its trigger is that reply), who pressed "Continuar".
- */
-const continuedBy = sql`coalesce(${messages.meta}->'canceled'->>'continuedByUserId',
-  ${messages.meta}->'stepLimit'->>'continuedByUserId')`;
-export const runRequester = sql<string | null>`coalesce(${messages.authorUserId}, ${continuedBy})`;
+// Match triggerRequester for every continuation, including a provider's failed work and
+// "answer anyway". Extract only JSON strings: ->> by itself would also turn false into a user id.
+const continuedBy = CONTINUATION_MARKS.map((ending) => {
+  const id = sql`${messages.meta}->${ending}::text->'continuedByUserId'`;
+  return sql`case when jsonb_typeof(${id}) = 'string' then ${id} #>> '{}' end`;
+});
+export const runRequester = sql<string | null>`coalesce(${messages.authorUserId}, ${sql.join(continuedBy, sql`, `)})`;
 
 /** A run's agent as `managesAgent` reads it (`REACH_COLUMNS`). */
 type RunAgent = Parameters<typeof managesAgent>[0];
@@ -377,7 +375,13 @@ export async function stopRun(
   channelKind: string | null,
   actor: StopActor,
   /** `forAll`: the person stops a conversation's catch-up for everyone in it (the agent's owner, an admin). */
-  options: { stopMessageId?: string; sendMessageId?: string; forAll?: boolean } = {},
+  options: {
+    stopMessageId?: string;
+    sendMessageId?: string;
+    forAll?: boolean;
+    /** A delegator must own even the requests that arrived after it listed the run. */
+    beforeStop?: (tx: Transaction, current: typeof start) => Promise<void>;
+  } = {},
 ): Promise<{ id: string; status: RunStatus; previousStatus: RunStatus; joined?: string[] }> {
   const { db } = deps;
   const error = stopError(actor);
@@ -394,6 +398,15 @@ export async function stopRun(
     let closedApprovals: (typeof approvals.$inferSelect)[] = [];
     let heldPost: Message | null = null;
     const done = await db.transaction(async (tx) => {
+      if (options.beforeStop) {
+        const [current] = await tx
+          .select()
+          .from(agentRuns)
+          .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, run.id), eq(agentRuns.status, status)))
+          .for("update");
+        if (!current) return null;
+        await options.beforeStop(tx, current);
+      }
       const moved = await transitionRun(tx, run.id, status, "canceled", { error });
       if (!moved) return null;
       // Parked with a reply held for its wording, nobody runs its worker's stop (`stopCanceled`): that finished answer
@@ -438,13 +451,7 @@ export async function stopRun(
       }
       // The "stop" itself needs no answer: it never gets a run of its own.
       if (options.stopMessageId) {
-        await tx
-          .update(agentRuns)
-          .set({
-            pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${options.stopMessageId}::uuid)`,
-            afterMessageIds: sql`array_remove(${agentRuns.afterMessageIds}, ${options.stopMessageId}::uuid)`,
-          })
-          .where(eq(agentRuns.id, run.id));
+        await tx.update(agentRuns).set(withoutInboxMessage(options.stopMessageId)).where(eq(agentRuns.id, run.id));
         // A turn that took it live gives it back when it ends: marked, so it is not handed on then (`returnToInbox`).
         await tx
           .update(messages)

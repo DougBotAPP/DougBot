@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-02
 - Extends: ADR 0113 (live blocks and polls), 0053 (`ask_user`), 0121 (owner decisions on long work, below)
-- Code: `packages/engine/src/blocks.ts` (`ask_choices`, `answerChoices`, `getChoices`, `choiceReplyText`), `artifacts.ts` (kind `choices`, `choicesText`, limits), `context.ts` (`ASK_CHOICES_LINE`, `PLAIN_WORDS_LINE`), `tools/run-policy.ts` (`HERE`), `access.ts`, `events.ts` (`choices.updated`); server `routes/app/artifacts.ts` (`GET …/choices/{id}`, `POST …/choices/{id}/answer`); client `lib/choices.ts`, `useChoices`, `useAnswerChoices`; web `components/blocks/ChoicesCard.tsx`; phone `features/blocks/ChoicesCard.tsx`; migration `0178_choice_cards.sql`
+- Code: `packages/engine/src/blocks.ts` (`ask_choices`, `answerChoices`, `getChoices`, `choiceReplyText`), `artifacts.ts` (kind `choices`, `choicesText`, limits), `context.ts` (`ASK_CHOICES_LINE`, `PLAIN_WORDS_LINE`), `tools/run-policy.ts` (`HERE`), `access.ts`, `events.ts` (`choices.updated`); server `routes/app/artifacts.ts` (`GET …/choices/{id}`, `POST …/choices/{id}/answer`); client `lib/choices.ts`, `useChoices`, `useAnswerChoices`; web `components/blocks/ChoicesCard.tsx`, its own-words field `components/AnswerField.tsx`; phone `features/blocks/ChoicesCard.tsx`, `features/voice/AnswerForm.tsx`; migration `0178_choice_cards.sql`
 
 ## Context
 
@@ -49,3 +49,12 @@ Approved as recommended:
 - **Extend `ask_user`.** It would hold the run up to a day for what is really the end of a reply, and its answer isn't a message in the conversation.
 - **A live block with `<ac-choice>`.** A page in a frame could make the pick itself, and every brain would pay for the kit manual to draw buttons.
 - **The answer in the message's meta instead of a table.** Two people clicking at once both win, and the card would need its message id to answer.
+
+## Addendum 2026-12-20: the answer in words is written or spoken
+
+The field for an answer in the person's own words is one piece on every card where an agent asks (this one and
+`ask_user`'s, calm or full): `AnswerField` on the web and desktop, `AnswerForm` in the phone's sheet. On the web Enter
+and ⌘/Ctrl+Enter send, with the keys shown beside Cancelar. The microphone records with the composer's own recorder and
+the words land after what was typed, to be read before they go. Sending while it records ends the recording and sends
+what was said. Nothing new is stored: the answer is text, transcribed by the same route as the composer's dictation.
+Where the workspace has no voice the web uses the browser's own recognition, and with neither there is no microphone.

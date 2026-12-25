@@ -201,6 +201,11 @@ const CRITICAL_CLASSES = new Set<string>([
 export const CRITICAL_FAMILIES: readonly string[] = [
   "ac-bot",
   "ac-msg__stamp",
+  // Bound the code scroller before its observer sees the entire source as visible.
+  "code-card",
+  "code-line",
+  "code-page",
+  "code-pages",
   "dm-who",
   "lab-head",
   "lab-home",

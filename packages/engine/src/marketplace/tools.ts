@@ -10,7 +10,6 @@ import { MARKETPLACE_CATEGORIES, type MarketplaceCategory, type MarketplaceListi
 
 export const PUBLISH_BOT_TO_MARKETPLACE_TOOL = "publish_bot_to_marketplace";
 export const PUBLISH_SKILL_TO_MARKETPLACE_TOOL = "publish_skill_to_marketplace";
-export const MARKETPLACE_TOOL_NAMES = [PUBLISH_BOT_TO_MARKETPLACE_TOOL, PUBLISH_SKILL_TO_MARKETPLACE_TOOL] as const;
 
 const { agentSkills, organizationSettings, skills } = schema;
 

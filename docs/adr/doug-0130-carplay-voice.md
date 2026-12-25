@@ -104,3 +104,12 @@ no button, no API call, and the voice is told never to take a spoken yes. Decisi
   seen in the simulator; check it on a real car before a release.
 - Starting React's host goes through Objective-C (`DougCarLaunch.startReact`): in a release build
   `RCTDevMenuConfiguration.defaultConfiguration` is nil where its header says it never is, and Swift traps on it.
+
+## Addendum 2026-12-22: Apple gave the entitlement
+
+Apple granted `com.apple.developer.carplay-voice-based-conversation` to `app.dougbot`, and the App ID has the
+capability (`CARPLAY_VOICE_BASED_CONVERSATION`). Adding it made the app's App Store profiles made before invalid: a
+signed build gets a new one with it, from automatic signing (the iOS workflow) or from EAS's credentials. The switch
+stays off by default; the iOS workflow's `carplay` input and the EAS profile `carplay` turn it on for a build. The first
+builds with it go to TestFlight, to check on a real car what the simulator can't (the real voice, the locked phone,
+interruptions, the approvals notice, CarPlay's own X), before any build with it reaches the App Store.

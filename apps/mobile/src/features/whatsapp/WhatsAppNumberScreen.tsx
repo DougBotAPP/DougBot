@@ -163,14 +163,24 @@ function NumberForm({ account }: { account: WhatsAppAccount }) {
   return (
     <PushedLargeTitle title={account.label} grouped keyboard>
       <View style={styles.in}>
-        {draft.teamDoug !== null ? (
+        {draft.teamDoug !== null || draft.agentsStartChats !== null ? (
           <GroupedList>
-            <GroupedRow
-              label={s.doug}
-              hint={{ name: t("common.about", { label: s.doug }), text: s.dougHint }}
-              toggle={draft.teamDoug}
-              onPress={() => set({ teamDoug: !draft.teamDoug })}
-            />
+            {draft.teamDoug !== null ? (
+              <GroupedRow
+                label={s.doug}
+                hint={{ name: t("common.about", { label: s.doug }), text: s.dougHint }}
+                toggle={draft.teamDoug}
+                onPress={() => set({ teamDoug: !draft.teamDoug })}
+              />
+            ) : null}
+            {draft.agentsStartChats !== null ? (
+              <GroupedRow
+                label={s.startsChats}
+                hint={{ name: t("common.about", { label: s.startsChats }), text: s.startsChatsHint }}
+                toggle={draft.agentsStartChats}
+                onPress={() => set({ agentsStartChats: !draft.agentsStartChats })}
+              />
+            ) : null}
           </GroupedList>
         ) : null}
         <View>

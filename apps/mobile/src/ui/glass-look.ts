@@ -1,5 +1,5 @@
 import type { ViewStyle } from "react-native";
-import type { Scheme } from "./palette";
+import type { AppColors, Scheme } from "./palette";
 
 /**
  * The glass of the redesign (docs/adr/doug-0057-redesign-vidro-celular.md and docs/adr/doug-0045-simple-mode.md
@@ -42,10 +42,6 @@ export interface GlassLook {
   /** Words and icons on it. */
   ink: string;
 }
-
-/** The fill runs at about 160°: from the top left, a little past vertical. */
-export const GLASS_START = { x: 0.2, y: 0 } as const;
-export const GLASS_END = { x: 0.8, y: 1 } as const;
 
 const rim = (top: string, left: string, right: string, bottom: string): GlassRim => ({
   borderTopColor: top,
@@ -169,7 +165,9 @@ const LIGHT: Record<GlassKind, GlassLook> = {
 };
 
 export const SIMPLE_LAYOUT = { buttonRadius: 6, cardRadius: 8, fieldRadius: 10, inset: 12 } as const;
-export const SIMPLE_ACCENT = { dark: "#C2CFDA", light: "#45535B" } as const;
+/** The brand's lime, as the web's simple mode (`--vd-accent`, `--lab-lime-bg` in apps/web/src/simple-mode.css). */
+export const SIMPLE_ACCENT = { dark: "#D2F780", light: "#496200" } as const;
+const SIMPLE_LIME = { dark: "#D2F780", light: "#C5F563", ink: "#15160F" } as const;
 
 const uniformRim = (edge: string) => rim(edge, edge, edge, edge);
 const flat = (solid: string, edge: string, ink: string) => ({
@@ -179,39 +177,49 @@ const flat = (solid: string, edge: string, ink: string) => ({
 export const SIMPLE_SURFACES: Record<Scheme, Record<GlassKind, GlassLook>> = {
   dark: {
     card: flat("#222427", "#FFFFFF14", DARK.card.ink),
-    own: flat("#343B44", "#FFFFFF14", DARK.own.ink),
+    own: flat("#2B2C26", "#FFFFFF14", DARK.own.ink),
     clear: flat("#25272A", "#FFFFFF14", DARK.clear.ink),
     plate: flat("#303338", "#FFFFFF14", DARK.plate.ink),
     well: flat("#1B1D1F", "#FFFFFF14", DARK.well.ink),
-    green: flat("#E3E6E9", "#E3E6E9", "#17191C"),
+    green: flat(SIMPLE_LIME.dark, SIMPLE_LIME.dark, SIMPLE_LIME.ink),
   },
   light: {
     card: flat("#F2F3F5", "#15191E17", LIGHT.card.ink),
-    own: flat("#E1E7EF", "#15191E17", LIGHT.own.ink),
+    own: flat("#EDEFDF", "#15191E17", LIGHT.own.ink),
     clear: flat("#F3F4F6", "#15191E17", LIGHT.clear.ink),
     plate: flat("#E2E5E9", "#15191E17", LIGHT.plate.ink),
     well: flat("#E9EBEF", "#15191E17", LIGHT.well.ink),
-    green: flat("#30343B", "#30343B", "#FFFFFF"),
+    green: flat(SIMPLE_LIME.light, SIMPLE_LIME.light, SIMPLE_LIME.ink),
   },
 };
 
-export function glassLook(scheme: Scheme, kind: GlassKind, simple = false): GlassLook {
+export function glassLook(scheme: Scheme, kind: GlassKind, simple = false, colors?: AppColors): GlassLook {
+  if (kind === "green" && colors?.accent) {
+    const edge = colors.accent;
+    return simple ? flat(edge, edge, colors.greenInk) : specular(edge, edge, edge, edge, edge, colors.greenInk);
+  }
+  if (simple && colors?.palette && (kind === "own" || kind === "card")) {
+    const solid = colors.palette[kind];
+    return { ...SIMPLE_SURFACES[scheme][kind], solid, fill: [solid, solid] };
+  }
   if (simple) return SIMPLE_SURFACES[scheme][kind];
   return (scheme === "dark" ? DARK : LIGHT)[kind];
 }
 
 /** Directional lime focus rim for recessed input wells (`SearchField`, `TabScreen` inline search). */
-export const focusRim = (scheme: Scheme, simple = false): GlassRim =>
-  simple
-    ? uniformRim(SIMPLE_ACCENT[scheme])
-    : scheme === "dark"
-      ? rim(
-          "rgba(184, 255, 51, 0.62)",
-          "rgba(184, 255, 51, 0.42)",
-          "rgba(184, 255, 51, 0.32)",
-          "rgba(184, 255, 51, 0.48)",
-        )
-      : rim("rgba(62, 107, 0, 0.42)", "rgba(62, 107, 0, 0.32)", "rgba(62, 107, 0, 0.28)", "rgba(62, 107, 0, 0.36)");
+export const focusRim = (scheme: Scheme, simple = false, accent?: string): GlassRim =>
+  accent
+    ? uniformRim(accent)
+    : simple
+      ? uniformRim(SIMPLE_ACCENT[scheme])
+      : scheme === "dark"
+        ? rim(
+            "rgba(184, 255, 51, 0.62)",
+            "rgba(184, 255, 51, 0.42)",
+            "rgba(184, 255, 51, 0.32)",
+            "rgba(184, 255, 51, 0.48)",
+          )
+        : rim("rgba(62, 107, 0, 0.42)", "rgba(62, 107, 0, 0.32)", "rgba(62, 107, 0, 0.28)", "rgba(62, 107, 0, 0.36)");
 
 /** A glass piece's own box: its rim as a per-side border, its corner, its fill clipped to it. */
 export const glassBox = (look: GlassLook, radius: number): ViewStyle => ({
@@ -232,12 +240,6 @@ export function specularGlassBox(scheme: Scheme, kind: GlassKind, radius: number
     backgroundColor: look.solid,
   };
 }
-
-/** The lit corner of a card that leads the screen (`.g.lit`): white in dark, a touch of lime in light. */
-export const litCorner = (scheme: Scheme): readonly [string, string] =>
-  scheme === "dark"
-    ? ["rgba(225, 230, 236, 0.14)", "rgba(225, 230, 236, 0)"]
-    : ["rgba(156, 250, 5, 0.16)", "rgba(156, 250, 5, 0)"];
 
 /**
  * The stage behind every screen (rule 9): near black with an ambient lime-green focal glow at the top-left and a
@@ -413,16 +415,6 @@ export const barTint = (scheme: Scheme, blurred: boolean): string =>
 /** Translucent bar surface on Android, where native header blur is unavailable over scroll-under content. */
 export const androidGlassBarTint = (scheme: Scheme): string =>
   scheme === "dark" ? "rgba(18, 20, 20, 0.88)" : "rgba(244, 246, 242, 0.9)";
-
-/** A sheet's fill, top to bottom (`.sheet`): over the blur on iOS, nearly opaque elsewhere. */
-export const sheetFill = (scheme: Scheme): readonly [string, string] =>
-  scheme === "dark"
-    ? ["rgba(44, 46, 48, 0.9)", "rgba(14, 15, 14, 0.97)"]
-    : ["rgba(255, 255, 255, 0.97)", "rgba(244, 246, 242, 0.98)"];
-
-/** A small count or dot that says something waits (`.n`, the tab's dot). */
-export const pendingDot = (scheme: Scheme) =>
-  scheme === "dark" ? { color: "#9CFA05", edge: "rgba(156, 250, 5, 0.45)" } : { color: "#7FD800", edge: "#FFFFFF" };
 
 /**
  * The quiet words' colors of the redesign (`--t2`, `--t3`), and the green that reads as words (`--accT`). On the light

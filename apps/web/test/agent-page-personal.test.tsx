@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /* A personal workspace's agent page (ADR 0159 §3): a shorter bar, the hard parts in Advanced, every address working. */
@@ -12,7 +12,7 @@ import { renderApp, screen, settle } from "./render";
 afterEach(() => cleanup());
 
 const personal = () => {
-  const state = seedState();
+  const state = seedLegacyState();
   const org = state.me?.organizations[0];
   if (org) org.mode = "personal";
   return state;
@@ -77,7 +77,7 @@ describe("a personal workspace's agent page", () => {
   });
 
   test("a team's page is as before: Advanced is Configurações there", async () => {
-    await go("?tab=advanced", seedState());
+    await go("?tab=advanced", seedLegacyState());
     expect(within(bar()).queryByRole("tab", { name: "Avançado" })).toBeNull();
     expect(heading("Responsável")).not.toBeNull();
     expect(heading("Identidade e jeito")).not.toBeNull();

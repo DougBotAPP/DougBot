@@ -12,7 +12,10 @@ export type ChangeKind = "new" | "better" | "fixed";
 export interface ChangeWords {
   /** What changed, as a person would say it ("Aprovações entendem o que você escreve"). */
   title: string;
-  /** One short sentence on what it means for the reader (at most `CHANGE_BODY_MAX` characters). */
+  /**
+   * One short sentence on what it means for the reader (at most `CHANGE_BODY_MAX` characters). It says so when the change
+   * works only in one app or needs an administrator to turn it on ("No app do celular, …").
+   */
   body: string;
   /** What the person would say to use it, in their words ("Pode aprovar todos"). */
   example?: string;
@@ -38,6 +41,50 @@ export const CHANGE_BODY_MAX = 90;
 /** Newest first. A new entry goes on top. */
 export const CHANGELOG: readonly ChangeEntry[] = [
   {
+    id: "2026-12-24-agents-keep-their-word",
+    date: "2026-12-24",
+    kind: "better",
+    icon: "clock",
+    pt: {
+      title: "O agente cumpre o que promete",
+      body: "Se disser que avisa às 18h ou quando alguém responder, ele volta sozinho para contar.",
+      example: "Me avisa quando a Ana responder.",
+    },
+    en: {
+      title: "Agents keep their word",
+      body: "If one says it will report at 6 pm or once someone replies, it comes back on its own.",
+      example: "Tell me when Ana replies.",
+    },
+  },
+  {
+    id: "2026-12-24-password-card-waits",
+    date: "2026-12-24",
+    kind: "better",
+    icon: "key",
+    pt: {
+      title: "O cartão de senha espera você",
+      body: "Quando um agente pede uma senha, o cartão fica aberto por até um dia, não 15 minutos.",
+    },
+    en: {
+      title: "The password card waits for you",
+      body: "When an agent asks for a password, its card stays open for up to a day, not 15 minutes.",
+    },
+  },
+  {
+    id: "2026-12-20-new-sounds",
+    date: "2026-12-20",
+    kind: "new",
+    icon: "sound",
+    pt: {
+      title: "Cinco sons novos",
+      body: "Escolha entre Gota, Harpa, Kalimba, Cristal e Brisa nas preferências da sua conta.",
+    },
+    en: {
+      title: "Five new sounds",
+      body: "Choose Drop, Harp, Kalimba, Crystal or Breeze in your account preferences.",
+    },
+  },
+  {
     id: "2026-12-18-whatsapp-keep-draft",
     date: "2026-12-18",
     kind: "fixed",
@@ -49,6 +96,22 @@ export const CHANGELOG: readonly ChangeEntry[] = [
     en: {
       title: "Keep typing in WhatsApp",
       body: "Sending one message no longer clears the text you started typing for the next one.",
+    },
+  },
+  {
+    id: "2026-12-17-other-disks",
+    date: "2026-12-17",
+    kind: "fixed",
+    icon: "drive",
+    pt: {
+      title: "O Doug enxerga seus outros discos",
+      body: "HD externo e partições: ele acha o disco e pede a sua permissão para usar.",
+      example: "Organiza os vídeos que estão no meu HD externo.",
+    },
+    en: {
+      title: "Doug sees your other disks",
+      body: "External drives and partitions: it finds the disk and asks you before using it.",
+      example: "Sort the videos on my external drive.",
     },
   },
   {

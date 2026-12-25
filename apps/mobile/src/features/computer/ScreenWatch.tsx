@@ -30,6 +30,7 @@ export interface ScreenWatchHandle {
 export function ScreenWatch({
   agentId,
   connect,
+  wake = false,
   parked = false,
   onState,
   radius,
@@ -39,6 +40,8 @@ export function ScreenWatch({
   agentId: string;
   /** The stream may be open now (the card is open and the app in front, or just left). */
   connect: boolean;
+  /** Wake a stopped computer when watching (used when an agent shares its screen in a call). */
+  wake?: boolean;
   /** Kept loaded but out of sight (the card folded while the stream lingers): a quick reopen reuses the page. */
   parked?: boolean;
   onState: (state: DesktopViewState) => void;
@@ -138,6 +141,7 @@ export function ScreenWatch({
           orgId={orgId}
           agentId={agentId}
           preview
+          wake={wake}
           onEvent={(event) => {
             if (event.type === "ready") setReady(true);
             else if (event.type === "view") setPage(event.state);

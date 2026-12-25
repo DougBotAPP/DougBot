@@ -31,7 +31,7 @@ import { readValue, STORED, writeValue } from "./storage";
  * the build gets its pushes from Apple's sandbox.
  */
 
-/** A conversation on screen: a channel or a DM, or one of its threads. */
+/** A conversation on screen: a channel or a DM, one of its threads, or a WhatsApp conversation (its own id). */
 export interface OpenConversation {
   orgId: string;
   channelId: string;

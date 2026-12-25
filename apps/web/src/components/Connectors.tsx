@@ -224,7 +224,9 @@ export function ConnectorsSection({
   const googleDef = defs.find((d) => d.id === "google-workspace" && d.available);
   const composioGmail = listedMail.filter((a) => a.via === "composio" && a.provider === "gmail");
   const composioGoogleApps = apps.filter(
-    (a) => a.viaComposio && ["drive", "google-docs", "google-sheets", "google-calendar"].includes(a.def?.id ?? ""),
+    (a) =>
+      a.viaComposio &&
+      ["drive", "google-docs", "google-sheets", "google-slides", "google-calendar"].includes(a.def?.id ?? ""),
   );
   const nativeGoogleMailConns = everything.filter(
     (i) =>
@@ -664,7 +666,9 @@ function ServiceRow({
       details={[
         meta.join(" · "),
         // The request headers a server by address is also sent, by name: their values are never shown.
-        sent.length > 0 && <Trans i18nKey="connectors.sendsToo" components={{ names: <HeaderNames names={sent} /> }} />,
+        sent.length > 0 && (
+          <Trans t={t} i18nKey="connectors.sendsToo" components={{ names: <HeaderNames names={sent} /> }} />
+        ),
         !item.needsReconnect && adds,
       ]}
       actions={

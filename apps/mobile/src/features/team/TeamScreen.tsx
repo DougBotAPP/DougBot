@@ -12,7 +12,7 @@ import {
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   Button,
@@ -27,6 +27,7 @@ import {
   weights,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { chatHref } from "../links/logic";
 import { TeamTemplatesSheet } from "../right-hand/TeamCard";
 import { AgentFace, Face } from "../shared/Face";
@@ -158,7 +159,7 @@ export function TeamScreen() {
                   </View>
                 ))}
               </View>
-              <Text variant="small" tone="muted" numberOfLines={1} style={styles.grow}>
+              <Text variant="small" tone="muted" style={styles.grow}>
                 {`${t("team.list.noChannel")}: ${outside.map((a) => a.name).join(", ")}`}
               </Text>
             </View>
@@ -230,9 +231,14 @@ function OrgChart({
   const { t } = useTranslation();
   const c = useColors();
   const dir = useDirectory();
-  const { width } = useWindowDimensions();
+  const { width, form } = usePane();
   const wide = columns.length > 2;
-  const column = wide ? SCROLL_COLUMN : Math.floor((width - SCREEN_X * 2 - COLUMN_GAP) / 2);
+  const alone = columns.length === 1 && form !== "phone";
+  const column = wide
+    ? SCROLL_COLUMN
+    : alone
+      ? width - SCREEN_X * 2
+      : Math.floor((width - SCREEN_X * 2 - COLUMN_GAP) / 2);
   const stem = { backgroundColor: c.line2 };
   return (
     <View>
@@ -337,7 +343,7 @@ function ChannelCard({
   const { t } = useTranslation();
   const c = useColors();
   const surface = useSurface();
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const more = agents.length - CHANNEL_FACES;
   return (
     <Pressable

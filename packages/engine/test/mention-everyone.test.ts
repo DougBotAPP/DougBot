@@ -91,6 +91,25 @@ describe("@todos (a mention of everyone)", () => {
     }
   });
 
+  test("a name inside a quoted passage calls nobody; the comment's does, and the agent reads both", async () => {
+    const { bia, ops } = await world();
+    const quoted = "> @todos o @dev e a @bia viram isto\n>\n> - pedir à @dev";
+    const none = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: `${quoted}\n\nconcordo` });
+    expect(none.meta.mentionsEveryone).toBeUndefined();
+    expect(none.mentionedAgentIds).toEqual([]);
+    expect(none.mentionedUserIds).toEqual([]);
+    expect(await runsOf(none.id)).toEqual([]);
+
+    const body = `${quoted}\n\n@ops revisa este ponto\n\n> outro trecho\n\ne este também`;
+    const one = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body });
+    expect(one.mentionedAgentIds).toEqual([ops.id]);
+    expect(one.mentionedUserIds).not.toContain(bia.id);
+    await drainOutbox(f.db, f.handlers);
+    // The passages reach the model as they were quoted, apart from the comments.
+    const sent = JSON.stringify(f.provider.calls);
+    expect(sent).toContain(JSON.stringify(body).slice(1, -1));
+  });
+
   test("named too, an agent must answer; its run follows Caio's reach when he writes it", async () => {
     const { caio, ops } = await world();
     await f.db

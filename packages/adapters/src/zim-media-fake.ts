@@ -69,8 +69,9 @@ export function createFakeZimMediaProxy(
       step("get", orgId);
       return view(orgId);
     },
-    async on(orgId) {
+    async on(orgId, quote) {
       step("on", orgId);
+      if ((quote ?? 500) !== monthlyCredits) throw new ZimMediaError("Price changed", 412, "price_changed");
       if (state.has(orgId)) return view(orgId);
       const balance = credits.get(orgId) ?? options.credits ?? 1000;
       if (balance < monthlyCredits) throw new ZimMediaError("Sem créditos", 402, "no_credit", monthlyCredits, balance);
@@ -500,6 +501,23 @@ export function createFakeZimMedia(
         const tokens = input.inputTokens * 400 + input.cachedInputTokens * 100 + input.outputTokens * 800;
         return { ...take(orgId, Math.floor(tokens / 1_000_000), { kind: "ai", ...none }), repeated: false };
       });
+    },
+    async takeOver(orgId, installation) {
+      step("takeover", orgId);
+      let credits = 0;
+      let wallets = 0;
+      for (const old of [...ledgers.keys()].filter((id) => id.startsWith(`r_${installation}_`) && id !== orgId)) {
+        const paid = (ledgers.get(old) ?? [])
+          .filter((row) => row.kind === "topup" || row.kind === "adjust")
+          .reduce((sum, row) => sum + row.credits, 0);
+        const amount = Math.min(balanceOf(old), paid);
+        if (amount <= 0) continue;
+        write(old, { kind: "adjust", credits: -amount, ...none });
+        write(orgId, { kind: "adjust", credits: amount, ...none });
+        credits += amount;
+        wallets++;
+      }
+      return { credits, wallets, balance: balanceOf(orgId) };
     },
     async chargeUsage(orgId, input) {
       step(`usage ${input.service}`, orgId);

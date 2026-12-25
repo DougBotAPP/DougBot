@@ -15,6 +15,7 @@ import {
 } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, or, schema, sql } from "@dougbot/db";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { resolveWhatsAppMessages, resolveWhatsAppNeedsPerson } from "../notification-producers";
 import { can, getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { fireRoutineEvent } from "../routines";
@@ -44,6 +45,7 @@ import {
 } from "./groups";
 import { claimWhatsAppLinkCode } from "./link-me";
 import { probeAudioFacts, withAudioMetadata } from "./media";
+import { tellPeopleOfMessage } from "./message-notice";
 import {
   handleSharedWorkspaceCommand,
   hasAccountShares,
@@ -310,6 +312,9 @@ export async function whatsappChatFor(
   return kept.id;
 }
 
+/** The ad a contact came from: only on what they wrote themselves, one to one, never on what the number sends. */
+const adOriginOf = (message: WhatsAppMessage) => (message.fromMe || message.group ? null : (message.adOrigin ?? null));
+
 /**
  * One message into its conversation: the chat is made on its first message, an event told twice changes nothing.
  * Returns the chat's id, whether the message was new, and whether `personSent` already updated the chat's human
@@ -344,6 +349,7 @@ export async function storeWhatsAppMessage(
       media: message.media,
       raw: message.raw,
       mentions: message.mentions?.length ? [...new Set(message.mentions.map(bareJid).filter(Boolean))] : null,
+      adOrigin: adOriginOf(message),
       status: message.fromMe ? "sent" : "received",
       sentByUserId: by.userId ?? null,
       sentByAgentId: by.agentId ?? null,
@@ -441,6 +447,7 @@ export async function storeWhatsAppHistory(
             media: message.media,
             raw: message.raw,
             mentions: message.mentions?.length ? [...new Set(message.mentions.map(bareJid).filter(Boolean))] : null,
+            adOrigin: adOriginOf(message),
             status: message.status,
             at: message.at,
           })),
@@ -708,6 +715,7 @@ async function apply(
       // Keep these messages available to people, but never start routines, link accounts or wake any responder.
       if (stored.ignored) return { chatId: stored.chatId, scope: messageScope };
       if (!event.message.fromMe && stored.messageId) {
+        const adOrigin = adOriginOf(event.message);
         await fireRoutineEvent(
           { db },
           account.orgId,
@@ -719,6 +727,7 @@ async function apply(
             chatId: stored.chatId,
             messageId: stored.messageId,
             group: event.message.group,
+            ...(adOrigin ? { adOrigin } : {}),
           },
           {
             dedupeKey: `whatsapp.message_received:${stored.messageId}`,
@@ -738,6 +747,7 @@ async function apply(
           .update(schema.whatsappChats)
           .set({ personAt: event.message.at, needsPerson: false, agentNote: "", suggestion: null })
           .where(eq(schema.whatsappChats.id, stored.chatId));
+        await resolveWhatsAppNeedsPerson(deps, account.orgId, stored.chatId).catch(() => {});
         return { chatId: stored.chatId, scope: messageScope };
       }
       // A person's code from the app says this WhatsApp is theirs (`whatsapp/link-me.ts`): linked and answered, it
@@ -845,7 +855,9 @@ async function apply(
         fresh && !event.message.group ? await answerByRule(deps, account, stored.chatId, event.message) : null;
       // A welcome is no answer to what they wrote: the agent still gives one, where it may.
       const agentMay = rule === null || (rule === "welcome" && account.autoReply?.aiFallback !== false);
+      let answering = rule === "keyword";
       if (stored.messageId && groupJob) {
+        answering = groupConfig?.autopilotMode === "autopilot";
         await enqueue(db, {
           orgId: groupOrgId,
           kind: groupJob.kind,
@@ -866,6 +878,7 @@ async function apply(
         agentMay &&
         (await someoneAnswers(db, account, stored.chatId))
       ) {
+        answering = true;
         let jobOrgId = account.orgId;
         if (!event.message.group) {
           const [chatRow] = await db
@@ -890,6 +903,15 @@ async function apply(
           maxAttempts: WHATSAPP_AGENT_ATTEMPTS,
         });
       }
+      // Never what keeps the event from being taken: a notice that failed is only a notice.
+      if (fresh) {
+        await tellPeopleOfMessage(deps, account, stored.chatId, event.message, {
+          answering,
+          byRule: rule === "keyword",
+          groupConfig,
+          calls: () => callsAgent(db, { ...account, agentId: null }, event.message),
+        }).catch(() => {});
+      }
       return { chatId: stored.chatId, scope: messageScope };
     }
     case "history": {
@@ -909,6 +931,7 @@ async function apply(
           ),
         )
         .returning({ id: schema.whatsappChats.id });
+      if (changed[0]) await resolveWhatsAppMessages(deps, account.orgId, changed[0].id).catch(() => {});
       return changed[0] ? { chatId: changed[0].id } : null;
     }
     case "revoked":

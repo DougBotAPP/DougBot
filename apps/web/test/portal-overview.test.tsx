@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { pansBoard } from "@/components/portal/board-parts";
-import { ADA_ID, createFakeApi, fakePortalOf, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, fakePortalOf, ORG_ID, seedLegacyState } from "./fake-api";
 import type { FakePortal } from "./fakes/portal";
 import { agencyMembers, fillAgency, JOAO, ME } from "./fakes/portal-agency";
 import { renderApp, screen, settle } from "./render";
@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 const go = async (path = "portal?view=board", seed: (portal: FakePortal) => void = fillAgency) => {
-  const state = seedState({ authConfig: { approvalPortal: true } });
+  const state = seedLegacyState({ authConfig: { approvalPortal: true } });
   const like = state.members[0];
   if (like) state.members.push(...agencyMembers(like));
   const api = createFakeApi(state);
@@ -219,7 +219,7 @@ describe("the portal's first screen", () => {
   });
 
   test("without the permission to give agents work there is no Nova tarefa, and the way to the tasks stays", async () => {
-    const state = seedState({ authConfig: { approvalPortal: true } });
+    const state = seedLegacyState({ authConfig: { approvalPortal: true } });
     const org = state.me?.organizations[0];
     if (org) org.permissions = ["read", "post"];
     const api = createFakeApi(state);

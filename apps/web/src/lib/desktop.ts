@@ -27,6 +27,7 @@ const NOTICE_KINDS = [
   "routine_paused",
   "browser_handoff",
   "secret_request",
+  "whatsapp_message",
 ] as const;
 type NoticeKind = (typeof NOTICE_KINDS)[number];
 const isNoticeKind = (kind: string): kind is NoticeKind => (NOTICE_KINDS as readonly string[]).includes(kind);
@@ -40,7 +41,8 @@ const oneLine = (text: string, max: number) => clipWhole(text.replace(/\s+/g, " 
  * The desktop app's notification for one that just arrived (`notification.upserted`): new and unread, of a
  * kind a phone would get pushed, or waiting on the person. Its page, which its click opens, is where the inbox
  * opens it (the message itself, in its conversation or thread), or the inbox when it has no page of its own. Merged
- * into one already there, read, or done: none. Someone's agent using a phone of the person's: "Lia is using Pixel 8",
+ * into one already there, read, or done: none. A WhatsApp conversation is titled by its name, as WhatsApp's own, and
+ * comes again as it goes on (its event says when: `alert`). Someone's agent using a phone of the person's: "Lia is using Pixel 8",
  * what it does for whom, the phone's page, and `phoneId` for the notification's Stop (`agentName` names the agent).
  */
 export function desktopNotice(
@@ -49,7 +51,7 @@ export function desktopNotice(
   n: AppNotification,
   agentName?: (agentId: string) => string | undefined,
 ): { title: string; body: string; path: string; phoneId?: string } | null {
-  if (n.readAt || n.doneAt || n.count > 1) return null;
+  if (n.readAt || n.doneAt || (n.count > 1 && n.kind !== "whatsapp_message")) return null;
   const device = n.kind === "device.in_use" ? deviceNoticeOf(n) : null;
   if (device?.phoneId) {
     const agent = device.agentId ? agentName?.(device.agentId) : undefined;
@@ -79,7 +81,10 @@ export function desktopNotice(
   if (!kind) return null;
   const target = openTarget(n);
   return {
-    title: oneLine(t(`desktopNotice.${kind}`), NOTICE_TITLE_MAX),
+    title: oneLine(
+      kind === "whatsapp_message" ? (n.latest.title ?? n.source.label ?? "WhatsApp") : t(`desktopNotice.${kind}`),
+      NOTICE_TITLE_MAX,
+    ),
     // The snippet, an approval's action, or the word for a GIF, a sticker or a voice message (ADR 0091, 0100).
     body: oneLine(
       noticeLine(n, (media) => mediaWord(t, media)),

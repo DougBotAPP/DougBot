@@ -1,4 +1,4 @@
-import type { WhatsAppOverview } from "../whatsapp/types";
+import type { WhatsAppAccount, WhatsAppOverview } from "../whatsapp/types";
 
 /*
  * Whether WhatsApp is in sight, one rule for every place that shows it (docs/adr/doug-0001-whatsapp-numbers.md): the
@@ -21,8 +21,21 @@ export function whatsappQr(overview: Overview): boolean {
   return Boolean(overview?.on) && overview?.qr !== false;
 }
 
+/** The unread messages of the person's numbers, for the tab's title and the app's icon; none where WhatsApp isn't. */
+export function whatsappUnread(overview: Overview): number {
+  if (!whatsappShown(overview)) return 0;
+  return (overview?.accounts ?? []).reduce((n, a) => n + Math.max(0, a.unreadCount ?? 0), 0);
+}
+
 /** What waits in WhatsApp for the person: unread messages and conversations handed to a person, on every number. */
 export function whatsappWaiting(overview: Overview): number {
   if (!whatsappShown(overview)) return 0;
   return (overview?.accounts ?? []).reduce((n, a) => n + (a.unreadCount ?? 0) + (a.needsPersonCount ?? 0), 0);
 }
+
+/**
+ * The numbers the person reads and answers ("Quem pode ler e responder"): never one shared from another workspace,
+ * whose conversations stay there.
+ */
+export const whatsappMine = (overview: Overview): WhatsAppAccount[] =>
+  overview?.on ? overview.accounts.filter((a) => a.mine && !a.shared) : [];

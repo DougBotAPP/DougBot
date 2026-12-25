@@ -224,6 +224,8 @@ export const closedNoteText = (t: TFunction, closed: CatchUpClosed) =>
   );
 
 const PLAN_LIMIT_NOTES = new Set([
+  "plan_ceiling_wait",
+  "plan_ceiling_wait_unknown",
   "plan_limit_wait",
   "plan_limit_wait_unknown",
   "plan_limit_all_wait",

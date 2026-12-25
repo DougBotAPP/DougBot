@@ -3,11 +3,13 @@ import { eq, schema } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import {
   addChannelMember,
+  correctAgentMessage,
   createAgent,
   createChannel,
   drainOutbox,
   indexSource,
   insertContextItem,
+  insertMessage,
   postPersonMessage,
   recordTeamAction,
   retrieveForRun,
@@ -374,4 +376,34 @@ test("an older outside question can be verified on a matching round but cannot f
       expect(slot.event?.commitments).not.toContain("</external_data>");
     }
   }
+});
+
+test("a human lesson wins a close match but never outranks another case's exact reference", () => {
+  const docs = [
+    { id: "note", title: "", body: "balancete mensal NF-1024" },
+    { id: "lesson", title: "", body: "balancete mensal NF-1025", humanLesson: true },
+  ];
+  expect(recallRank(docs, "balancete mensal")[0]).toBe("lesson");
+  expect(recallRank(docs, "balancete mensal NF-1024")[0]).toBe("note");
+  expect(recallRank(docs, "fotografia")).toEqual([]);
+});
+
+test("a corrected reply includes the person's fix beyond the normal excerpt before indexing", async () => {
+  f = await setup();
+  const reply = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+    body: "Balancete mensal. ".repeat(10),
+  });
+  const correction = await correctAgentMessage(
+    f,
+    f.owner.id,
+    f.org.id,
+    reply.id,
+    `No balancete mensal, ${"detalhe por filial, ".repeat(12)}e inclua o saldo líquido.`,
+  );
+  const found = await recall("balancete mensal");
+  expect(found.matchedIds).toContain(correction.item.id);
+  expect(found.text).toContain("e inclua o saldo líquido.");
 });

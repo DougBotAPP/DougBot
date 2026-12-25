@@ -55,7 +55,7 @@ Loading:
    handlers are stable functions. Size estimates stay per row type (`rowType`). Legend List 3.7.3 has no per-item
    estimate callback, and it averages the measured sizes of each type.
 8. A conversation that opens with its messages already kept shows its list after at most `SHOW_KEPT_LIST_MS`
-   (250 ms) instead of 700.
+   (250 ms; 120 ms since the addendum of 2026-12-22) instead of 700.
 
 The round button, in `apps/mobile/src/features/chat/scroll-end.ts` (`createEndLanding`):
 
@@ -81,3 +81,43 @@ The round button, in `apps/mobile/src/features/chat/scroll-end.ts` (`createEndLa
 - The round button lands in one tap in a conversation with long replies. Close to the end, its trip still animates.
 - `apps/mobile/test/features/chat-scroll-end.test.ts` and `packages/client/test/open-chat-fast.test.ts` hold these
   rules. `CALM` and `apps/mobile/test/calm.test.ts` are unchanged.
+
+## Addendum of 2026-12-22: changing conversation, and the list itself
+
+People still felt a wait when they changed conversation, and when they pressed a chip over the list. A release build on
+the iPhone simulator, with a server 80 ms away, showed where the time went. Between the tap and the first frame of the
+conversation the phone drew things nobody was looking at.
+
+What changed:
+
+1. The router keeps its table of routes (`patches/expo-router@58.1.2.patch`). It built the table again on every
+   navigation: about 270 routes, each with its regular expression, then sorted. It is now built once and sorted once
+   for each place the person navigates from. The order is the original's.
+2. The tabs, the list and the gate no longer draw again because the address or the focus changed. A leaf that draws
+   nothing reads what must be known at once (`WhileOnShow`, `LendBlur`, `CameFrom`). What rests while a screen is
+   covered follows `useSettledFocus`, after the slide and in a transition.
+3. A conversation opens with the rows that show (`OPENING_DRAW`). The screen past each edge, the picker's faces and the
+   pinned last row come once it is standing. The guided camera is mounted at its first use.
+4. iOS menus on messages and on the list's rows are filled when the finger lands (`useHeldMenu`): the system reads
+   their actions only as the menu opens. With a screen reader on they are filled from the start.
+5. The list's rows on iOS read who is here, the clock and the channels from one place, as Android's did.
+6. A chip draws its first 12 rows at once and the rest right after. The last four chips' lists stay drawn out of sight,
+   with their loops at rest (`KeptLists`). A press lights the chip and shows a kept list at once (`usePressedTab`), and
+   the screen catches up in a transition.
+7. The parts every conversation draws run for the first time while the list is idle (`warm.ts`), so the first
+   conversation after the app starts does not run them all between the tap and its screen.
+
+Measured before and after, median in milliseconds from the tap. The Android emulator ran the ARM build translated, some
+five times slower than a phone: only its difference means anything.
+
+| | iPhone before | iPhone after | Android before | Android after |
+| --- | --- | --- | --- | --- |
+| Conversation opened again: its screen | 146 | 52 | 464 | 323 |
+| Conversation opened again: its messages | 416 | 183 | 1,358 | 1,017 |
+| Conversation opened again: longest block | 364 | 147 | 1,413 | 819 |
+| First conversation after the app starts: its screen | 330 | 218 | 482 | 401 |
+| Back to the list: longest block | 117 | 63 | 398 | 340 |
+| Todas chosen again: its list | 130 | 18 | – | – |
+
+These rules are held by `apps/mobile/test/chat-switch-speed.test.ts` and `apps/mobile/test/route-table.test.ts`. The
+patch goes when expo-router keeps the table itself.

@@ -128,6 +128,13 @@ describe("Approvals: the open request", () => {
     await renderApp(`/org/${ORG_ID}/approvals?open=ap-merge`, { api: createFakeApi(state) });
     await settle(8);
     const pane = screen().getByRole("region", { name: "Fazer um merge" });
+    // One line until it is opened.
+    expect(within(pane).queryByRole("list", { name: "Como chegou aqui" })).toBeNull();
+    const trail = within(pane).getByRole("button", { name: /^Como chegou aqui/ });
+    expect(trail.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => fireEvent.click(trail));
+    await settle(4);
+    expect(trail.getAttribute("aria-expanded")).toBe("true");
     const track = within(pane).getByRole("list", { name: "Como chegou aqui" });
     const steps = [...track.querySelectorAll(".ac-track__step")];
     expect(steps.map((li) => [...li.classList].find((c) => c.startsWith("is-")))).toEqual([
@@ -149,10 +156,10 @@ describe("Approvals: the open request", () => {
     expect(line()).not.toBe("");
     await act(async () => fireEvent.mouseLeave(first));
     expect(line()).toStartWith("Pediu autorização");
-    // "See each step" unfolds them as the reply's tool block.
-    await act(async () => fireEvent.click(within(pane).getByRole("button", { name: "Ver cada passo" })));
+    // The steps stand under the track as the reply's tool block, and the line closes them all.
+    await act(async () => fireEvent.click(trail));
     await settle(4);
-    expect(within(pane).getByRole("button", { name: "Esconder os passos" }).getAttribute("aria-expanded")).toBe("true");
+    expect(within(pane).queryByRole("list", { name: "Como chegou aqui" })).toBeNull();
   });
 });
 
@@ -192,6 +199,13 @@ describe("Approvals: a long way to the request", () => {
     await renderApp(`/org/${ORG_ID}/approvals?open=ap-merge`, { api: createFakeApi(state) });
     await settle(8);
     const pane = screen().getByRole("region", { name: "Fazer um merge" });
+    // One line until it is opened.
+    expect(within(pane).queryByRole("list", { name: "Como chegou aqui" })).toBeNull();
+    const trail = within(pane).getByRole("button", { name: /^Como chegou aqui/ });
+    expect(trail.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => fireEvent.click(trail));
+    await settle(4);
+    expect(trail.getAttribute("aria-expanded")).toBe("true");
     const track = within(pane).getByRole("list", { name: "Como chegou aqui" });
     const nodes = within(track).getAllByRole("button");
     const line = () => pane.querySelector(".ac-track__line")?.textContent ?? "";
@@ -212,14 +226,10 @@ describe("Approvals: a long way to the request", () => {
     await settle(2);
     expect(line()).toBe(`Rodou: ${command} # 0`);
     expect(nodes[0]?.hasAttribute("data-told")).toBe(true);
-    // The folded node tells how many it holds under the pointer, and a press on it shows them all.
+    // The folded node tells how many it holds under the pointer.
     await act(async () => fireEvent.mouseEnter(nodes[2] as HTMLElement));
     await settle(2);
     expect(line()).toBe("53 passos");
-    expect(within(pane).queryByRole("button", { name: "Esconder os passos" })).toBeNull();
-    await act(async () => fireEvent.click(nodes[2] as HTMLElement));
-    await settle(4);
-    expect(within(pane).getByRole("button", { name: "Esconder os passos" }).getAttribute("aria-expanded")).toBe("true");
   });
 });
 

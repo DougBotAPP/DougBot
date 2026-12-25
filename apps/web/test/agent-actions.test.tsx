@@ -8,7 +8,17 @@ import { AGENT_ACTION_KINDS, keys } from "@dougbot/client";
 import { en, ptBR } from "@dougbot/i18n";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { RECEIPT_ICONS } from "@/components/AgentActions";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedDm, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  type FakeState,
+  ORG_ID,
+  seedDm,
+  seedLegacyState,
+  seedState,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 let untouch: (() => void) | undefined;
@@ -73,7 +83,7 @@ const memory = (over: Partial<AgentAction> = {}) =>
   });
 
 const withActions = (actions: AgentAction[], patch: (s: FakeState) => void = () => {}) => {
-  const state = seedState();
+  const state = seedLegacyState();
   state.messages.push({
     id: "m-act",
     channelId: ENG_ID,

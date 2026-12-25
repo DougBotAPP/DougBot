@@ -31,6 +31,8 @@ export const strings: Partial<PushStrings> = {
   planResetUnknownBody: (a) => `${a} 的工作仍在等待。`,
   aiLimitTitle: (a) => `你的账号 ${a} 已达上限`,
   aiLimitBody: "使用它的智能体已停止。请更换它们的 AI，或添加一个备用账号。",
+  taskReminderTitle: "你的任务快到时间了",
+  taskReminderBody: (time) => `${time} 开始`,
   whatsappNeedsPersonTitle: (a) => `${a} 需要你处理 WhatsApp`,
   whatsappHandedBody: (c) => `它把与 ${c} 的对话交给了你。`,
   whatsappFailedBody: (c) => `它重试后仍无法回复 ${c}。请在那里回复，或把对话交还给它。`,

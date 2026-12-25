@@ -33,11 +33,91 @@ export interface BrowserLink {
 export const COMMAND_SECONDS = 30;
 export const OPEN_SECONDS = 60;
 
+/** A page with this much text has its content on it, whatever it still asks for. */
+const DRAWN_CHARS = 200;
+/**
+ * With less text than this and nothing to act on in view, a page is blank: an app that hasn't drawn yet, or a check
+ * ("Just a moment…") that goes on to the real page by itself.
+ */
+const BLANK_CHARS = 40;
+const SOMETHING_SELECTOR = "input,textarea,select,button,a[href],video,canvas,iframe,embed,object";
+/**
+ * What a page is doing, kept on the page itself (one record per document, shared by every wait below): when its DOM
+ * last changed (`dom`), when that or one of its own requests last did (`last`), its `fetch` and `XMLHttpRequest`
+ * requests on their way (`reqs`), and the frames that finished loading (`frames`). `fresh`: this wait is the first to
+ * meet the document. Images and other loads aren't requests here: a slow banner never holds a step.
+ */
+const WATCH = `
+  const key = Symbol.for("agentes.settle");
+  let s = window[key];
+  const fresh = !s;
+  if (!s) {
+    s = { last: performance.now(), dom: performance.now(), reqs: new Set(), frames: new WeakSet() };
+    new MutationObserver(() => { s.last = s.dom = performance.now(); }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    const begin = () => { const r = { at: performance.now() }; s.reqs.add(r); s.last = r.at; return r; };
+    const end = (r) => { s.reqs.delete(r); s.last = performance.now(); };
+    const f = window.fetch;
+    if (typeof f === "function") window.fetch = function (...a) { const r = begin(); try { const p = f.apply(this, a); p.then(() => end(r), () => end(r)); return p; } catch (e) { end(r); throw e; } };
+    const X = window.XMLHttpRequest && window.XMLHttpRequest.prototype;
+    if (X && X.send) { const send = X.send; X.send = function (...a) { const r = begin(); this.addEventListener("loadend", () => end(r), { once: true }); try { return send.apply(this, a); } catch (e) { end(r); throw e; } }; }
+    if (document.addEventListener) document.addEventListener("load", (e) => { if (e.target && e.target.tagName === "IFRAME") { s.frames.add(e.target); s.last = performance.now(); } }, true);
+    window[key] = s;
+    if (document.readyState === "complete" && document.querySelectorAll) for (const el of document.querySelectorAll("iframe")) s.frames.add(el);
+  }
+  const shown = (el) => {
+    if (!el.getClientRects || el.getClientRects().length === 0) return false;
+    const st = window.getComputedStyle ? window.getComputedStyle(el) : null;
+    return !st || (st.visibility !== "hidden" && st.display !== "none");
+  };
+  const inView = (el) => {
+    if (!el.getBoundingClientRect) return true;
+    const r = el.getBoundingClientRect();
+    return r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth;
+  };
+  const busy = (selector, words) => {
+    if (typeof document.querySelectorAll !== "function") return false;
+    for (const el of document.querySelectorAll(selector)) {
+      const says = el.getAttribute && el.getAttribute("aria-busy") === "true";
+      if (!says && (el.textContent || "").trim().length > words) continue;
+      if (shown(el) && inView(el)) return true;
+    }
+    return false;
+  };
+  const words = () => (document.body ? document.body.innerText || "" : "").trim().length;
+  const drawn = () => words() >= ${DRAWN_CHARS};
+  const blank = () => {
+    if (!document.body || !document.querySelectorAll || !/html/.test(document.contentType || "") || words() >= ${BLANK_CHARS}) return false;
+    for (const el of document.querySelectorAll("${SOMETHING_SELECTOR}")) if (shown(el) && inView(el)) return false;
+    return true;
+  };
+  const start = performance.now();`;
+
+/**
+ * A page that says it is still loading: `aria-busy`, or a skeleton or shimmer placeholder. Only one in view and shown
+ * counts (a template, a closed panel, a list that loads once scrolled to never do), and only an empty one: with words
+ * in it, its content is there and the shimmer is decoration.
+ */
+const BUSY_SELECTOR = '[aria-busy="true"],[class*="skeleton" i],[class*="shimmer" i]';
+/** For a pause the agent asked for, also a spinner or a progress bar, which may hold a few words ("Loading…"). */
+const SPINNER_SELECTOR = '[role="progressbar"],[class*="spinner" i],[class*="loading" i],[class*="loader" i]';
+const SPINNER_WORDS = 24;
+const QUIET_MS = 50;
+/** A document the wait meets for the first time: its scripts draw it in bursts, with longer gaps than a click's answer. */
+const FRESH_QUIET_MS = 150;
+/** A new page with its text drawn and its DOM still this long is ready, whatever requests it keeps open. */
+const FRESH_STILL_MS = 300;
+/** A new page that keeps gaining elements is waited on past `SETTLE_MS`, until it stops for this long. */
+const FRESH_GROWTH_MS = 500;
+/** The wait's own timer this late: the page's scripts held it, so they are still at work on it. */
+const LATE_TICK_MS = 100;
+const SETTLE_MS = 2000;
+const PENDING_MS = 5000;
+
 /**
  * Settling, so a look after a click sees what the click did, not the page
  * halfway through (ADR 0054): resolves once the document isn't loading, no
- * recent request is still in flight, and the DOM has been quiet for `QUIET_MS`
- * (at most 2 s). One observer per document remembers when the DOM last changed.
+ * recent request is still in flight, no placeholder is in view (`busy`), and
+ * the page has been quiet for `QUIET_MS` (at most 2 s).
  * Right after an action the quiet is counted from the start of the wait (a
  * response that renders a few frames later is still seen); the second wait,
  * after the load wait, counts from the last change, so on a page that didn't
@@ -48,65 +128,89 @@ export const OPEN_SECONDS = 60;
  * document the wait meets for the first time is that change (the action took
  * the browser to a new page), so it isn't waited for there.
  *
- * The page's own requests count too: the same object wraps `fetch` and
- * `XMLHttpRequest`, so a request the page started in the last second (a
- * click's "Load prices") holds the wait until its answer is drawn, up to
+ * The page's own requests count too: a request the page started in the last
+ * second (a click's "Load prices") holds the wait until its answer is drawn, up to
  * `PENDING_MS`; the look never reads "No prices yet" while the prices are on
- * their way. Images and other loads don't count: a slow banner never holds a
- * step. A request older than that second (a long poll, a stream) is left out,
+ * their way. A request older than that second (a long poll, a stream) is left out,
  * so a page that keeps one open isn't waited on at every step. Because network
  * requests are tracked directly, `QUIET_MS` only needs a few animation frames
  * to cover post-response body reads and framework DOM commits.
  *
- * A page that says it is still loading holds the wait too, within the same 2 s: a visible
- * `[aria-busy="true"]` or a skeleton or shimmer placeholder (`BUSY_SELECTOR`), so the look reads
- * the list and not its grey bars. A hidden one (a template, a closed panel) never counts.
+ * A page met for the first time has its own bar (measured on 42 sites, ADR 0054 addendum 2026-12-22): quiet for
+ * `FRESH_QUIET_MS`, or drawn and still for `FRESH_STILL_MS` with its trackers' and streams' requests still open; past
+ * 2 s only while it still grows. A blank one is waited on for those 2 s. The second wait adds nothing there, nor on a page the first one gave up on at its
+ * limit: it returns at once (`enough`), where it used to spend the same 2 s again on a placeholder that never goes.
  */
-const QUIET_MS = 50;
-const BUSY_SELECTOR = '[aria-busy="true"],[class*="skeleton" i],[class*="shimmer" i]';
-const PENDING_MS = 5000;
 /** Exported for its test, which runs it on a stand-in page. */
 export const settleScript = (fromStart: boolean, lateMs = 0) =>
-  `(() => {
-  const key = Symbol.for("agentes.settle");
-  let s = window[key];
-  const fresh = !s;
-  if (!s) {
-    s = { last: performance.now(), reqs: new Set() };
-    new MutationObserver(() => { s.last = performance.now(); }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    const begin = () => { const r = { at: performance.now() }; s.reqs.add(r); s.last = r.at; return r; };
-    const end = (r) => { s.reqs.delete(r); s.last = performance.now(); };
-    const f = window.fetch;
-    if (typeof f === "function") window.fetch = function (...a) { const r = begin(); try { const p = f.apply(this, a); p.then(() => end(r), () => end(r)); return p; } catch (e) { end(r); throw e; } };
-    const X = window.XMLHttpRequest && window.XMLHttpRequest.prototype;
-    if (X && X.send) { const send = X.send; X.send = function (...a) { const r = begin(); this.addEventListener("loadend", () => end(r), { once: true }); try { return send.apply(this, a); } catch (e) { end(r); throw e; } }; }
-    window[key] = s;
-  }
-  const start = performance.now();
+  `(() => {${WATCH}
+  if (!${fromStart} && !fresh && s.enough) return Promise.resolve(true);
+  s.enough = false;
   const from = ${fromStart} || fresh;
+  const need = fresh ? ${FRESH_QUIET_MS} : ${QUIET_MS};
   const pending = () => { let n = 0; for (const r of s.reqs) if (r.at >= start - 1000) n++; return n; };
-  const busy = () => {
-    if (typeof document.querySelectorAll !== "function") return false;
-    for (const el of document.querySelectorAll(${JSON.stringify(BUSY_SELECTOR)})) {
-      if (!el.getClientRects || el.getClientRects().length === 0) continue;
-      const st = window.getComputedStyle ? window.getComputedStyle(el) : null;
-      if (st && (st.visibility === "hidden" || st.display === "none")) continue;
-      return true;
-    }
-    return false;
-  };
+  let due = start, grown = start, size = 0;
   return new Promise((resolve) => {
     const tick = () => {
       const now = performance.now();
-      const quiet = now - (from ? Math.max(s.last, start) : s.last);
-      const changed = s.last > start;
-      const waiting = pending();
-      const ready = document.readyState !== "loading" && quiet >= ${QUIET_MS} && waiting === 0 && (changed || fresh || now - start >= ${lateMs}) && !busy();
-      if (ready || now - start >= (waiting > 0 ? ${PENDING_MS} : 2000)) resolve(true);
-      else {
-        const left = ${QUIET_MS} - quiet;
-        setTimeout(tick, waiting > 0 || left <= 0 ? 16 : Math.max(10, left));
+      if (fresh) {
+        if (now - due > ${LATE_TICK_MS}) s.last = s.dom = now;
+        const n = document.getElementsByTagName ? document.getElementsByTagName("*").length : 0;
+        if (Math.abs(n - size) > Math.max(5, size / 100)) { size = n; grown = now; }
       }
+      const quiet = now - (from ? Math.max(s.last, start) : s.last);
+      const waiting = pending();
+      const calm = waiting === 0 && quiet >= need && (s.last > start || fresh || now - start >= ${lateMs});
+      const still = fresh && waiting > 0 && now - Math.max(s.dom, start) >= ${FRESH_STILL_MS} && drawn();
+      const ready = document.readyState !== "loading" && (calm || still) && !busy(${JSON.stringify(BUSY_SELECTOR)}, 0) && !(fresh && blank());
+      const over = now - start >= ${PENDING_MS} || (now - start >= ${SETTLE_MS} && (fresh ? now - grown >= ${FRESH_GROWTH_MS} && (waiting === 0 || drawn()) : waiting === 0));
+      if (ready || over) {
+        s.enough = fresh || !ready;
+        resolve(true);
+      } else {
+        const left = need - quiet;
+        const next = waiting > 0 || left <= 0 ? 16 : Math.max(10, left);
+        due = now + next;
+        setTimeout(tick, next);
+      }
+    };
+    tick();
+  });
+})()`;
+
+/** Longest pause that may end early; a longer one is about time itself (a render, a limit), so it is kept whole. */
+export const REST_MAX_MS = 6000;
+/** A pause ends once the page has been still this long, or a fifth of the time asked for when that is more. */
+const REST_STILL_MS = 500;
+/**
+ * A pause the agent asked for ("wait 2 seconds" after a click), over as soon as the page has nothing left to show
+ * (ADR 0054 addendum 2026-12-22): loaded, not blank, no request on its way, no placeholder or spinner in view, its
+ * images and frames in view there, and still for `REST_STILL_MS`. Never longer than asked. Answers how long it took, or null
+ * when it ran whole. Asked again on a page that hasn't changed since, the agent is waiting for time to pass (a code
+ * that expires, a page that moves on by itself): it runs whole.
+ */
+export const restScript = (ms: number) =>
+  `(() => {${WATCH}
+  const again = s.rested !== undefined && s.last <= s.rested;
+  const need = Math.max(${REST_STILL_MS}, ${Math.round(ms / 5)});
+  const moving = () => {
+    const now = performance.now();
+    if (now - Math.max(s.last, start) < need || document.readyState !== "complete") return true;
+    for (const r of s.reqs) if (now - r.at < 10000) return true;
+    if (busy(${JSON.stringify(BUSY_SELECTOR)}, 0) || busy(${JSON.stringify(SPINNER_SELECTOR)}, ${SPINNER_WORDS})) return true;
+    for (const img of document.images || []) if (!img.complete && inView(img)) return true;
+    if (s.frames && document.querySelectorAll) for (const el of document.querySelectorAll("iframe")) if (!s.frames.has(el) && shown(el) && inView(el)) return true;
+    return blank();
+  };
+  return new Promise((resolve) => {
+    const tick = () => {
+      const took = performance.now() - start;
+      if (took >= ${ms}) return resolve(null);
+      if (!again && !moving()) {
+        s.rested = performance.now();
+        return resolve(Math.round(took));
+      }
+      setTimeout(tick, Math.min(40, ${ms} - took));
     };
     tick();
   });
@@ -343,6 +447,20 @@ export function browserSurface(options: BrowserSurfaceOptions): ScreenSurface {
         ok: true,
         observation: last?.ok ? seen(observationOf(last.data)) : null,
         ...(vault ? { typed: vault.label } : {}),
+      };
+    },
+    async rest(ms) {
+      const time = { timeoutSeconds: Math.ceil(ms / 1000) + 5 };
+      const pause: BrowserBatchCommand =
+        ms <= REST_MAX_MS
+          ? { command: "eval", args: ["-b", b64(restScript(ms))], tolerate: true, ...time }
+          : { command: "wait", args: [String(ms)], ...time };
+      // A page that moved on meanwhile took the pause with it: the new one is settled like any other.
+      const [paused, , , look] = await link.batch([pause, loaded, settledAgain, LOOK]);
+      const took = paused?.ok ? (paused.data as { result?: unknown } | null)?.result : null;
+      return {
+        observation: look?.ok ? seen(observationOf(look.data)) : null,
+        stillAfterMs: typeof took === "number" ? took : null,
       };
     },
     capture: () => link.capture(),

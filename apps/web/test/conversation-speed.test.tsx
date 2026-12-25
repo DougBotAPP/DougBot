@@ -62,6 +62,7 @@ describe("conversations load fast", () => {
       (services.queryClient.getQueryCache() as unknown as { listeners: Set<unknown> }).listeners.size;
     const before = listeners();
     const list = screen().getByRole("region", { name: "Mensagens" });
+    expect(list.hasAttribute("data-tail-ready")).toBe(true);
     await act(async () => {
       fireEvent.wheel(list);
       fireEvent.scroll(list, { target: { scrollTop: 0 } });
@@ -72,6 +73,75 @@ describe("conversations load fast", () => {
     expect(document.body.textContent).toContain("Mensagem antiga 129");
     expect(listeners()).toBe(before);
     // 180 messages rendered twice: ~2 s on a runner, more when it's busy; past 5 s the timeout broke the next files.
+  }, 15_000);
+
+  test("near the top, reveal the fetched rows before asking for another page", async () => {
+    const native = globalThis.IntersectionObserver;
+    let approach: (() => void) | undefined;
+    globalThis.IntersectionObserver = class extends native {
+      constructor(
+        private readonly answer: IntersectionObserverCallback,
+        options?: IntersectionObserverInit,
+      ) {
+        super(answer, options);
+      }
+      override observe(target: Element) {
+        if (target.classList.contains("channel__window-sentinel")) {
+          approach = () => this.answer([{ isIntersecting: true, target } as IntersectionObserverEntry], this);
+        }
+      }
+    };
+    try {
+      const state = seedState();
+      state.messages = history(130);
+      const api = createFakeApi(state);
+      const real = api.chat.messages;
+      let older = 0;
+      api.chat.messages = (orgId, channelId, options) => {
+        if (channelId === GENERAL_ID && options?.before) older++;
+        return real(orgId, channelId, options);
+      };
+      await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api });
+      await settle(8);
+      const list = screen().getByRole("region", { name: "Mensagens" });
+      Object.defineProperty(list, "clientHeight", { configurable: true, value: 500 });
+      const count = () => list.querySelectorAll("[data-message-id]").length;
+      const before = count();
+      let anchored = false;
+      Object.defineProperty(list, "scrollHeight", {
+        configurable: true,
+        get() {
+          // Chromium already shifts the scroll position by the new rows' height during layout.
+          if (!anchored && count() > before) {
+            anchored = true;
+            list.scrollTop += 500;
+          }
+          return anchored ? 3000 : 2500;
+        },
+      });
+      expect(before).toBeGreaterThan(0);
+      expect(list.querySelector(".channel__window-sentinel")).toBeTruthy();
+      expect(approach).toBeDefined();
+      await act(async () => {
+        fireEvent.wheel(list, { deltaY: -120 });
+        fireEvent.scroll(list, { target: { scrollTop: 140 } });
+      });
+      expect(older).toBe(0);
+      await act(async () => {
+        // The agent's intro sits above the first message, so the sentinel is already close at this offset.
+        list.scrollTop = 850;
+        approach?.();
+        await new Promise<void>((done) => requestAnimationFrame(() => done()));
+      });
+      await settle(4);
+      expect(older).toBe(0);
+      expect(count()).toBeGreaterThan(before);
+      expect(anchored).toBe(true);
+      expect(list.scrollTop).toBe(1350);
+      expect(list.textContent).toContain("Mensagem antiga 129");
+    } finally {
+      globalThis.IntersectionObserver = native;
+    }
   }, 15_000);
 
   test("older pages stay with the session that loaded them: the next one opens the channel without them", async () => {
@@ -151,6 +221,18 @@ describe("conversations load fast", () => {
     );
     await settle(4);
     expect(list.scrollTop).toBe(3000);
+  });
+
+  test("a link inside the first page mounts its target and context without drawing the entire history", async () => {
+    const state = seedState();
+    state.messages = history(90);
+    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}?m=h-50`, { api: createFakeApi(state) });
+    await settle(8);
+    const list = screen().getByRole("region", { name: "Mensagens" });
+    expect(list.querySelector('[data-message-id="h-50"]')).toBeTruthy();
+    expect(list.querySelector('[data-message-id="h-42"]')).toBeTruthy();
+    expect(list.querySelector('[data-message-id="h-89"]')).toBeTruthy();
+    expect(list.querySelector('[data-message-id="h-20"]')).toBeNull();
   });
 
   test("?m= (a copied link): pages back to the message, scrolls to it, centres it again once the rows around it are drawn, and highlights it", async () => {

@@ -18,6 +18,13 @@ export const RECONNECT_BANNER_HEIGHT = 36;
 export const RECONNECT_BANNER_RADIUS = 18;
 export const RECONNECT_BANNER_TOP_GAP = 6;
 export const RECONNECT_BANNER_BOTTOM_GAP = 8;
+/** What the banner takes of the page while it shows: the page goes down by it, so the banner covers nothing. */
+export const RECONNECT_ROOM = RECONNECT_BANNER_TOP_GAP + RECONNECT_BANNER_HEIGHT + RECONNECT_BANNER_BOTTOM_GAP;
+/**
+ * How long the socket may be away before the banner says so. It closes with the app in the background and opens again on
+ * coming back, in under a second: said at once, every return to the app read as a failure.
+ */
+export const RECONNECT_GRACE_MS = 3000;
 export const RECONNECT_SLIDE_DISTANCE = RECONNECT_BANNER_HEIGHT + RECONNECT_BANNER_TOP_GAP + 8;
 
 export const RECONNECT_ENTER_SPRING = { mass: 1, damping: 22, stiffness: 260 } as const;
@@ -64,10 +71,20 @@ export function headerStatusWords(lang: string | undefined): HeaderStatusWords {
   return lang?.toLowerCase().startsWith("pt") ? WORDS.pt : WORDS.en;
 }
 
-/** Shows only when reconnecting after an open socket, never on the first cold connect. */
-export function shouldShowReconnectPill(status: ConnectionStatus, everOpened: boolean): boolean {
+/**
+ * Whether the socket is away: reconnecting, or connecting once it was open or failed before (`known`), never on the first
+ * cold connect. The banner shows once this lasts `RECONNECT_GRACE_MS`.
+ */
+export function shouldShowReconnectPill(status: ConnectionStatus, known: boolean): boolean {
   if (status === "reconnecting") return true;
-  return everOpened && status === "connecting";
+  return known && status === "connecting";
+}
+
+/** How far down the page goes with the banner (`progress` as in `reconnectBannerTransform`), never past its room. */
+export function reconnectRoom(progress: number): number {
+  "worklet";
+  if (!Number.isFinite(progress)) return 0;
+  return RECONNECT_ROOM * (progress < 0 ? 0 : progress > 1 ? 1 : progress);
 }
 
 /** Formats non-negative elapsed seconds as `m:ss` (e.g. `0:01`, `1:05`). */

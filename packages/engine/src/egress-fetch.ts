@@ -183,5 +183,3 @@ export function createEgressFetch(
   };
   return api;
 }
-
-export type EgressFetch = ReturnType<typeof createEgressFetch>;

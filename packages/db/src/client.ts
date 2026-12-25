@@ -442,6 +442,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "member_user_id" text`,
   // The team talks with the Doug on a number (docs/adr/doug-0043-doug-on-whatsapp.md).
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "team_doug" boolean NOT NULL DEFAULT false`,
+  // Agents write first from a number when a person asks (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-12-20).
+  `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agents_start_chats" boolean NOT NULL DEFAULT true`,
   // The agent's voice notes (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-15).
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agent_voice_notes" boolean NOT NULL DEFAULT true`,
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agent_voice" text`,
@@ -469,6 +471,9 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "paused_until" timestamp with time zone`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "error_text" text`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "mentions" text[]`,
+  // The ad a contact wrote from (docs/adr/doug-0236-whatsapp-ad-origin.md).
+  `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "ad_origin" jsonb`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_ad_origin" ON "whatsapp_messages" ("account_id", "at" DESC) WHERE "ad_origin" IS NOT NULL`,
   // Agent suggest mode & per-chat reply suggestion (docs/adr/doug-0141-whatsapp-suggest-mode.md).
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agent_mode" text NOT NULL DEFAULT 'auto'`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "suggestion" jsonb`,
@@ -597,6 +602,15 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "credits" integer NOT NULL DEFAULT 0`,
   // Gemini Live (docs/adr/doug-0157-gemini-live-voice.md): each agent's voice of it.
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "gemini_voice" text`,
+  // Call screen sharing and live-file stage (ADR doug-0006): which agents share their desktop and which live file sits
+  // on the call's stage, in rooms and 1:1 agent calls.
+  `ALTER TABLE "live_voice_rooms" ADD COLUMN IF NOT EXISTS "screen_agent_ids" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "live_voice_rooms" ADD COLUMN IF NOT EXISTS "stage_agent_id" uuid`,
+  `ALTER TABLE "live_voice_rooms" ADD COLUMN IF NOT EXISTS "stage_file_id" uuid`,
+  `ALTER TABLE "live_voice_rooms" ADD COLUMN IF NOT EXISTS "stage_kind" text`,
+  `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "screen_on" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "stage_file_id" uuid`,
+  `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "stage_kind" text`,
   // Videos agents send for the team's review, their versions and the notes on them (docs/adr/doug-0007-video-review.md).
   `CREATE TABLE IF NOT EXISTS "video_reviews" (
     "id" uuid PRIMARY KEY,
@@ -614,6 +628,13 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "video_reviews_org_id_status_updated_at_index" ON "video_reviews" ("org_id", "status", "updated_at")`,
+  `CREATE TABLE IF NOT EXISTS "video_review_dismissals" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "review_id" uuid NOT NULL REFERENCES "video_reviews"("id") ON DELETE CASCADE,
+    "version" integer NOT NULL,
+    PRIMARY KEY ("org_id", "user_id", "review_id", "version")
+  )`,
   `CREATE TABLE IF NOT EXISTS "video_review_versions" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
@@ -1739,6 +1760,14 @@ export const EXTRA_COLUMNS = [
     "fetched_at" timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT "instance_media_catalog_one_row" CHECK ("instance_media_catalog"."id" = 1)
   )`,
+  // The workspace the approval portal's bridge belongs to (docs/adr/doug-0214-every-workspace-has-gestao.md): one row for
+  // the whole installation, no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_portal_bridge" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "workspace_id" uuid NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "instance_portal_bridge_one_row" CHECK ("id" = 1)
+  )`,
   // The newest DougBot server as this installation last heard it (docs/adr/doug-0071-outdated-server-notice.md): one
   // row for the whole installation, no tenant's.
   `CREATE TABLE IF NOT EXISTS "instance_server_update" (
@@ -1921,6 +1950,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "limit_connector_nano_usd" bigint`,
   // Instinct mode (docs/adr/doug-0080-instinct-mode.md): on by default, a workspace's owners may turn it off.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "instinct_mode" boolean NOT NULL DEFAULT true`,
+  // Gestão de projetos per workspace, on by default (docs/adr/doug-0228-project-management-switch.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "project_management" boolean NOT NULL DEFAULT true`,
   // Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the workspace's X agent, null until set up.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "x_replies_agent_id" uuid`,
   // The owner's purchase rule (docs/adr/doug-0080-instinct-mode.md): the limit of one purchase an agent makes alone, in
@@ -1949,6 +1980,37 @@ export const EXTRA_COLUMNS = [
   // proactivity level and watched sources.
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "proactivity" jsonb NOT NULL DEFAULT '{}'::jsonb`,
   `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "proactivity" jsonb`,
+  // The key belongs to a person across agents. A retry or a second agent cannot publish the same event twice.
+  `CREATE TABLE IF NOT EXISTS proactive_initiatives (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id uuid NOT NULL, user_id text NOT NULL,
+    FOREIGN KEY (org_id, user_id) REFERENCES organization_members(org_id, user_id) ON DELETE CASCADE,
+    agent_id uuid NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    routine_id uuid NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+    run_id uuid NOT NULL,
+    event_key text NOT NULL,
+    topic text NOT NULL,
+    source text,
+    source_channel_id uuid,
+    source_ref jsonb,
+    plan_at timestamptz,
+    task_id uuid,
+    channel_id uuid NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    message_id uuid,
+    body text NOT NULL,
+    status text NOT NULL DEFAULT 'open',
+    until_at timestamptz,
+    expires_at timestamptz,
+    digest_at timestamptz,
+    sent_at timestamptz,
+    snoozed_at timestamptz,
+    acted_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(org_id, user_id, event_key)
+  )`,
+  `CREATE INDEX IF NOT EXISTS proactive_recent ON proactive_initiatives (org_id, user_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS proactive_due ON proactive_initiatives (until_at) WHERE status = 'snoozed'`,
+  `CREATE INDEX IF NOT EXISTS proactive_by_message ON proactive_initiatives (org_id, message_id)`,
   // Flexible internal CRM & extended Boards (docs/adr/doug-0088-flexible-crm-boards.md): companies, contacts,
   // typed board fields, stage metadata, per-board audience, card links/values/archival, immutable card activity,
   // and WhatsApp chat contact link.
@@ -2796,6 +2858,16 @@ export const EXTRA_COLUMNS = [
   // 2026-12-05).
   `ALTER TABLE "wallet_relay_installations" ADD COLUMN IF NOT EXISTS "craft_unlocks" integer NOT NULL DEFAULT 0`,
   `ALTER TABLE "wallet_relay_installations" ADD COLUMN IF NOT EXISTS "craft_unlocked_at" timestamp with time zone`,
+  // The credits of a server installed again from nothing (docs/adr/doug-0135, addendum 2026-12-23).
+  `ALTER TABLE "wallet_relay_installations"
+    ADD COLUMN IF NOT EXISTS "first_org_id" uuid,
+    ADD COLUMN IF NOT EXISTS "recovery_hashes" text[],
+    ADD COLUMN IF NOT EXISTS "succeeded_by" uuid,
+    ADD COLUMN IF NOT EXISTS "succeeded_at" timestamp with time zone,
+    ADD COLUMN IF NOT EXISTS "claim_attempts" integer NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "claim_next_at" timestamp with time zone`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_installations_public_url_index"
+    ON "wallet_relay_installations" ("public_url")`,
   `CREATE TABLE IF NOT EXISTS "instance_wallet_relay" (
     "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
     "relay_url" text NOT NULL,
@@ -2857,6 +2929,8 @@ export const EXTRA_COLUMNS = [
   // marks its hold taken, and the charges' rows are found by when they were taken.
   `ALTER TABLE "wallet_relay_holds" ADD COLUMN IF NOT EXISTS "taken_at" timestamp with time zone`,
   `CREATE INDEX IF NOT EXISTS "wallet_charges_sent_index" ON "wallet_charges" ("wallet", "sent_at")`,
+  // A batch marked sent, found by its key instead of by reading every charge.
+  `CREATE INDEX IF NOT EXISTS "wallet_charges_batch_index" ON "wallet_charges" ("batch_id") WHERE "batch_id" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "wallet_relay_ai_charges_charged_index" ON "wallet_relay_ai_charges" ("wallet", "charged_at")`,
   // A voice session's heartbeat, so the sweep picks up one a restart lost at its next tick, and a session whose charge
   // the wallet service refused for good, parked and holding nothing (docs/adr/doug-0135-doug-wallet.md §6, §8.2, §8.3).
@@ -2951,6 +3025,14 @@ export const EXTRA_COLUMNS = [
     "last_error" text,
     CONSTRAINT "instance_marketplace_feed_one_row" CHECK ("id" = 1)
   )`,
+  // The newest model list read from DougBot's site (docs/adr/doug-0225-model-list-feed.md): no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_model_feed" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "revision" integer NOT NULL,
+    "signed" jsonb NOT NULL,
+    "fetched_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_model_feed_one_row" CHECK ("id" = 1)
+  )`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_key" text`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_submission" jsonb`,
   // A bot's or skill's public link on the feed's site (docs/adr/doug-0151-marketplace-feed.md, addendum 2026-12-10).
@@ -2968,6 +3050,8 @@ export const EXTRA_COLUMNS = [
   // (docs/adr/doug-0152-cli-mcps.md).
   `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "cli_mcp_disabled" jsonb DEFAULT '{}'::jsonb NOT NULL`,
   `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "cli_mcp_snapshot" jsonb`,
+  // A connected computer's other disks, which its agents may ask for (docs/adr/doug-0219-the-computers-other-disks.md).
+  `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "disks" jsonb`,
   // doug-0152 part 1: the audit trail nobody can change unseen (docs/adr/doug-0152-auditable-ai-governance.md). Each
   // workspace's rows chained by `seq`, `prev_hash` and `hash`; bulk operations and causes; the head signed daily into
   // `audit_checkpoints` with the server's own key (`instance_secrets` `audit_signing`); and a trigger that refuses any
@@ -3405,6 +3489,104 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now(),
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
+  // Doug Central's choices, the person's own across their workspaces (docs/adr/doug-0212-doug-central.md).
+  `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "doug_central" jsonb NOT NULL DEFAULT '{}'::jsonb`,
+  `CREATE TABLE IF NOT EXISTS "doug_councils" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "status" text NOT NULL,
+    "question" text NOT NULL,
+    "share_opinions" boolean NOT NULL,
+    "members" jsonb NOT NULL,
+    "agreement" text,
+    "disagreement" text,
+    "conclusion" text
+  )`,
+  `CREATE INDEX IF NOT EXISTS "doug_councils_history" ON "doug_councils" ("user_id", "created_at")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "doug_councils_active" ON "doug_councils" ("user_id") WHERE "status" IN ('queued','running')`,
+  // The DEV area: a mission's GitHub repository and pull request, for its lists (docs/adr/doug-0217-dev-area.md).
+  // When a person cleared a stalled task from the list above the board (`clearStalled` in the engine's issues).
+  `ALTER TABLE "issues" ADD COLUMN IF NOT EXISTS "stall_cleared_at" timestamp with time zone`,
+  `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "dev_repo" text`,
+  `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "dev_pull" jsonb`,
+  `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "team" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "ai" jsonb`,
+  `CREATE INDEX IF NOT EXISTS "missions_org_branch_idx" ON "missions" ("org_id", "branch") WHERE "branch" IS NOT NULL`,
+  // Agenda: when each person means to do a task, and the tasks that come back (docs/adr/doug-0222-agenda.md).
+  `ALTER TABLE "issue_assignees" ADD COLUMN IF NOT EXISTS "plan_day" date`,
+  `ALTER TABLE "issue_assignees" ADD COLUMN IF NOT EXISTS "plan_at" timestamp with time zone`,
+  `ALTER TABLE "issue_assignees" ADD COLUMN IF NOT EXISTS "plan_minutes" integer`,
+  `ALTER TABLE "issue_assignees" ADD COLUMN IF NOT EXISTS "plan_reminded_at" timestamp with time zone`,
+  `CREATE INDEX IF NOT EXISTS "issue_assignees_plan_at_idx" ON "issue_assignees" ("plan_at") WHERE "plan_at" IS NOT NULL`,
+  `ALTER TABLE "issues" ADD COLUMN IF NOT EXISTS "repeat" jsonb`,
+  // The desktop app kept conversations of its own with each agent for a day, which the web and the phone never listed
+  // (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-21 (2)): they join the ones every app shares. The
+  // only one with its agent becomes the conversation; beside another it becomes one of its tabs, nothing lost.
+  `UPDATE "channels" d SET
+     "dm_key" = CASE
+       WHEN NOT EXISTS (SELECT 1 FROM "channels" o
+         WHERE o."org_id" = d."org_id" AND o."dm_key" = replace(d."dm_key", '|x:desktop', ''))
+       THEN replace(d."dm_key", '|x:desktop', '')
+       -- A client may already have used the channel id as a tab id, even on a desktop tab moving in this update.
+       ELSE split_part(d."dm_key", '|x:desktop', 1) || '|x:tab:' ||
+         CASE WHEN EXISTS (SELECT 1 FROM "channels" t WHERE t."org_id" = d."org_id" AND t."dm_key" IN (
+           split_part(d."dm_key", '|x:desktop', 1) || '|x:tab:' || d."id",
+           split_part(d."dm_key", '|x:desktop', 1) || '|x:desktop|x:tab:' || d."id"
+         )) THEN gen_random_uuid() ELSE d."id" END
+     END,
+     "name" = 'dm-' || left(replace(d."id"::text, '-', ''), 20)
+   WHERE d."kind" = 'dm' AND d."dm_key" LIKE '%|x:desktop%'`,
+  // What a call will change, shown on its card before anyone decides, and the Google Docs edits an agent made, kept to
+  // undo them (docs/adr/doug-0233-google-docs-edits.md).
+  `ALTER TABLE "approvals" ADD COLUMN IF NOT EXISTS "preview" jsonb`,
+  `ALTER TABLE "approvals" ADD COLUMN IF NOT EXISTS "rule_id" uuid`,
+  `CREATE TABLE IF NOT EXISTS "google_doc_edits" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL,
+    "agent_id" uuid,
+    "run_id" uuid,
+    "document_id" text NOT NULL,
+    "tab_id" text,
+    "title" text NOT NULL,
+    "account" text,
+    "revision_before" text NOT NULL,
+    "revision_after" text NOT NULL,
+    "changes" jsonb NOT NULL,
+    "inverse" jsonb NOT NULL,
+    "undone_at" timestamp with time zone,
+    "undo_revision" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `ALTER TABLE "google_doc_edits" ADD COLUMN IF NOT EXISTS "settled" jsonb DEFAULT '[]'::jsonb NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "google_doc_edits_org_id_document_id_created_at_index" ON "google_doc_edits" ("org_id", "document_id", "created_at")`,
+  `CREATE TABLE IF NOT EXISTS "google_file_edit_rules" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "kind" text NOT NULL,
+    "file_id" text NOT NULL,
+    "created_by_user_id" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    UNIQUE ("org_id", "kind", "file_id")
+  )`,
+  // The Google Slides edits an agent made, kept the same way (docs/adr/doug-0234-google-slides-edits.md).
+  `CREATE TABLE IF NOT EXISTS "google_slide_edits" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL,
+    "agent_id" uuid,
+    "run_id" uuid,
+    "presentation_id" text NOT NULL,
+    "title" text NOT NULL,
+    "account" text,
+    "changes" jsonb NOT NULL,
+    "settled" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "redo_of" jsonb,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

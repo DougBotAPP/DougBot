@@ -1,5 +1,6 @@
 import type { BrainSpeed, PlanUsage } from "@dougbot/client";
 import { SPEEDS } from "@dougbot/client/lib/brain-advanced";
+import { matchesModelQuery } from "@dougbot/client/lib/brain-picker";
 import { autoContextLine, type ContextLimit, contextSize } from "@dougbot/client/lib/context-limits";
 import { planMeterText } from "@dougbot/client/lib/plan-usage";
 import { AUTO } from "@dougbot/client/lib/providers";
@@ -224,13 +225,20 @@ export function PickList({
   const dom = useId();
   const [query, setQuery] = useState("");
   const long = options.length > PICKS_SEARCHED && searchLabel !== undefined;
-  // Each word on its own, so a maker's name and the model's ("nvidia free") find it in any order.
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = words.length
-    ? options.filter((o) => {
-        const text = `${o.label} ${o.group ?? ""} ${o.keywords ?? ""}`.toLowerCase();
-        return words.every((w) => text.includes(w));
-      })
+  // Each word on its own, accents and case aside, across label, id, description, maker and keywords.
+  const typed = query.trim();
+  const shown = typed
+    ? options.filter((o) =>
+        matchesModelQuery(
+          {
+            label: o.label,
+            value: o.value,
+            sub: [o.description, o.keywords].filter(Boolean).join(" "),
+            ...(o.group ? { maker: o.group } : {}),
+          },
+          typed,
+        ),
+      )
     : options;
   const grouped = new Set(options.map((o) => o.group ?? "")).size > 1;
   const row = (o: PickOption) => (
@@ -262,7 +270,7 @@ export function PickList({
     ) : (
       groups.map((x) => (
         <Fragment key={x.name || "-"}>
-          {grouped && x.name && words.length === 0 && <p className="arrival-opts__label">{x.name}</p>}
+          {grouped && x.name && !typed && <p className="arrival-opts__label">{x.name}</p>}
           {x.rows.map(row)}
         </Fragment>
       ))

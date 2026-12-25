@@ -17,6 +17,8 @@ import { stepLabel } from "./work";
 const USAGE_NOTES = new Set([
   "plan_limit_cut",
   "plan_limit_cut_unknown",
+  "plan_ceiling_wait",
+  "plan_ceiling_wait_unknown",
   "plan_limit_wait",
   "plan_limit_wait_unknown",
   "plan_limit_all_wait",
@@ -155,7 +157,8 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
     }
     const resetsAt = (m.usageWait as { resetsAt?: unknown } | undefined)?.resetsAt;
     const when = typeof resetsAt === "string" ? usageWhen(t, locale, resetsAt) : "";
-    const text = t(`chat.body.${code}`, { ...params, when, defaultValue: body });
+    const window = typeof params.window === "string" ? { window: usageWindowText(t, params.window) } : {};
+    const text = t(`chat.body.${code}`, { ...params, ...window, when, defaultValue: body });
     // Someone said not to run it, or its agent was archived: the promise above no longer holds.
     const wait = m.usageWait as { canceled?: unknown; reason?: unknown } | undefined;
     if (wait?.canceled !== true) return text;

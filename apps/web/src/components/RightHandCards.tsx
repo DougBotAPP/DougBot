@@ -793,6 +793,7 @@ export function WorkspaceActionCardView({
   const label = t("rightHand.action.title");
   const sentence = (
     <Trans
+      t={t}
       i18nKey={actionCardKey(card) as "rightHand.action.other"}
       values={actionCardWords(card, t)}
       components={{ b: <b /> }}

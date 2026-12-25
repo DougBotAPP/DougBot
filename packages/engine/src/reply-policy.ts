@@ -1,5 +1,6 @@
-import { and, asc, type Executor, eq, gt, isNull, ne, schema, sql } from "@dougbot/db";
+import { and, asc, type Executor, eq, gte, isNull, ne, schema, sql } from "@dougbot/db";
 import { cutText } from "./format";
+import { messagePosition, messagePositionOf } from "./message-place";
 import type { Message } from "./messages";
 import type { AgentRun } from "./runs";
 import type { ToolDefinition, ToolSource } from "./tools/types";
@@ -127,9 +128,14 @@ export function replyPolicyFor(
   // it has nothing to add (docs/adr/doug-0161-whatsapp-group-autopilot.md). Only the server writes that meta.
   const group = trigger?.meta?.whatsappGroup as { mayPass?: unknown } | undefined;
   if (group?.mayPass === true) return { mayPass: true, background: false };
-  const notice = trigger?.meta?.notice as { kind?: unknown; refs?: { report?: unknown } } | undefined;
+  const notice = trigger?.meta?.notice as
+    | { kind?: unknown; refs?: { report?: unknown; issueId?: unknown } }
+    | undefined;
   if (typeof notice?.kind === "string" && INFORMING_NOTICES.has(notice.kind))
     return { mayPass: true, background: false };
+  // What the server found watching Gestão de projetos is handled out of sight: the person hears only what needs them.
+  // The start of a task's work (`refs.issueId`) is work like any other, answered in the task's conversation.
+  if (notice?.kind === "portal_watch" && !notice.refs?.issueId) return { mayPass: true, background: false };
   // A routine that speaks only when there is news (ADR 0053 §7): the run its report woke may find nothing new
   // for the people (only what it already told them) and stay quiet. One that reports every time always posts.
   if (notice?.kind === "routine_handoff" && notice.refs?.report !== "always")
@@ -315,7 +321,7 @@ export function createPassToolSource(): ToolSource {
       }
       const reason = typeof input.reason === "string" ? cutText(input.reason.trim(), 300) : "";
       return {
-        content: "Passed: nothing is posted. End your turn now without any text.",
+        content: `Passed: nothing is posted. End your turn now with only ${NO_REPLY}.`,
         data: { passed: { reason } },
       };
     },
@@ -351,13 +357,12 @@ export async function repliesAfterTrigger(
         threadId ? eq(messages.threadId, threadId) : isNull(messages.threadId),
         eq(messages.authorType, "agent"),
         ne(messages.authorAgentId, run.agentId),
-        // `createdAt` is cut to milliseconds while Postgres keeps microseconds: never the trigger itself.
-        ne(messages.id, trigger.id),
-        gt(messages.createdAt, trigger.createdAt),
+        gte(messages.createdAt, trigger.createdAt),
+        sql`${messagePosition} > ${messagePositionOf(run.orgId, run.channelId, trigger.id)}`,
         isNull(messages.deletedAt),
       ),
     )
-    .orderBy(asc(messages.createdAt))
+    .orderBy(asc(messages.createdAt), asc(messages.id))
     .limit(5);
   if (rows.length === 0) return null;
   return rows

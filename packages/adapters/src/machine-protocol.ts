@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 87;
+export const MACHINE_PROTOCOL_VERSION = 91;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -330,6 +330,22 @@ export interface MachineLoad {
   diskUse?: number;
   sharedGb?: number;
 }
+
+/**
+ * A disk of a person's computer besides its system's (docs/adr/doug-0219-the-computers-other-disks.md): `path` is the
+ * folder to ask for (`/Volumes/HD 2`, `D:\\`). `hello.disks`, and a `pong`'s when the list changed, whole. Nothing new
+ * goes to the runner, so no protocol number: from an older one, and in system mode, the disks are unknown.
+ */
+export interface MachineDisk {
+  name: string;
+  path: string;
+  sizeGb: number;
+  freeGb: number;
+  readOnly?: true;
+}
+
+/** The disks a computer lists at most. */
+export const MAX_DISKS = 24;
 
 /** How often a computer's load is sampled (protocol 22). */
 export const LOAD_SAMPLE_MS = 5 * 60_000;
@@ -725,12 +741,15 @@ export const isInstallableCli = (v: unknown): v is InstallableCli =>
  * older runner is asked for Claude Code and Codex alone, and never in system mode.
  */
 export const CLI_INSTALL_ALL_PROTOCOL = 86;
+/** From this protocol on, a Windows computer installs OpenCode too (doug-0196, addendum); an older one, only Claude Code. */
+export const CLI_INSTALL_WINDOWS_OPENCODE_PROTOCOL = 91;
 /** Which of them a computer installs when the apps ask: by its runner, its system and its mode. */
 export function cliInstallsOn(m: { protocol: number; os: string; system: boolean }): InstallableCli[] {
   const all = m.protocol >= CLI_INSTALL_ALL_PROTOCOL;
   if (m.protocol < CLI_INSTALL_PROTOCOL || (m.system && !all)) return [];
-  // On Windows only Anthropic's installer is one we run.
-  if (m.os === "windows") return ["claude"];
+  // Codex and the Antigravity CLI have no installer we run on Windows.
+  if (m.os === "windows")
+    return m.protocol >= CLI_INSTALL_WINDOWS_OPENCODE_PROTOCOL ? ["claude", "opencode"] : ["claude"];
   return all ? [...INSTALLABLE_CLIS] : ["claude", "codex"];
 }
 export const CLI_INSTALL_STATES = ["running", "done", "failed", "canceled", "unsupported"] as const;
@@ -891,8 +910,8 @@ export function parsePermissionNeeds(v: unknown): PermissionNeed[] {
 
 /**
  * From this protocol on (ADR 0258): agents use the apps on the person's own computer through the pinned
- * `agent-desktop` CLI, which reads an app's accessibility tree and acts on its elements by ref without the person's
- * pointer or keyboard. `apps.run` runs one command of `APPS_COMMANDS`; the runner adds its own flags and refuses the
+ * `agent-desktop` CLI, which reads an app's accessibility tree and acts on its elements by ref.
+ * `apps.run` runs one command of `APPS_COMMANDS`; the runner adds its own flags and refuses the
  * rest. `hello.apps` says whether it can run here: a computer where agents work as the person's own user (never
  * system mode). The server never sends `apps.run` to an older runner.
  */
@@ -921,7 +940,7 @@ export const agentDesktopUrl = (target: AgentDesktopTarget) =>
   `https://github.com/vercel-labs/agent-desktop/releases/download/v${AGENT_DESKTOP_VERSION}/agent-desktop-v${AGENT_DESKTOP_VERSION}-${target}.tar.gz`;
 /**
  * The `agent-desktop` commands an `apps.run` may name: reads, and actions on a ref that go through the
- * accessibility API. Pointer and held-key commands, the clipboard, sessions, sandboxes and the MCP server are not
+ * accessibility API. Coordinate and held-key commands, the clipboard, sessions, sandboxes and the MCP server are not
  * here: they take the person's input or reach past one app.
  */
 export const APPS_COMMANDS = [
@@ -931,6 +950,7 @@ export const APPS_COMMANDS = [
   "find",
   "get",
   "is",
+  "hover",
   "click",
   "double-click",
   "right-click",
@@ -951,6 +971,7 @@ export const APPS_COMMANDS = [
   "close-app",
 ] as const;
 export type AppsCommand = (typeof APPS_COMMANDS)[number];
+export const APPS_WAYLAND_OPT_IN = "apps_opted_in_wayland";
 export const isAppsCommand = (v: unknown): v is AppsCommand =>
   typeof v === "string" && (APPS_COMMANDS as readonly string[]).includes(v);
 /** The largest parts of an `apps.run`. */
@@ -961,7 +982,22 @@ export const APPS_LIMITS = {
   arg: 500,
   /** Characters typed or set in one action (`agent-desktop` takes 10,000 bytes for `type`). */
   text: 4000,
+  pointMs: 120_000,
 } as const;
+
+export function isProtectedAppElement(node: Record<string, unknown>): boolean {
+  const protectedRole = (role: unknown) =>
+    typeof role === "string" && /password|secure|protected/i.test(role.split(":", 1)[0] ?? "");
+  return (
+    protectedRole(node.role) ||
+    protectedRole(node.subrole) ||
+    node.is_password === true ||
+    node.isPassword === true ||
+    node.protected === true ||
+    (Array.isArray(node.states) && node.states.some(protectedRole)) ||
+    (Array.isArray(node.path) && node.path.some(protectedRole))
+  );
+}
 /** `apps.run`'s answer: `agent-desktop`'s own result, or its failure as it said it (`retry`: whether repeating is safe). */
 export type AppsRunReply =
   | { ok: true; data: unknown }
@@ -1844,7 +1880,6 @@ export const isBrainSpeed = (v: unknown): v is BrainSpeed =>
 
 /** Idle retention profile for persistent CLI sessions (`docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md` §3). */
 export type BrainIdleTier = "default" | "coding";
-export const BRAIN_IDLE_TIERS: readonly BrainIdleTier[] = ["default", "coding"];
 export const isBrainIdleTier = (v: unknown): v is BrainIdleTier => v === "default" || v === "coding";
 export const brainIdleTierOf = (v: unknown): BrainIdleTier => (v === "coding" ? "coding" : "default");
 
@@ -2201,6 +2236,12 @@ export const browserNeeded = (platform: string = process.platform, arch: string 
   usesChromium(platform, arch) ? CHROMIUM_NEEDED : CHROME_NEEDED;
 
 /**
+ * What a runner answers a read of a browser that isn't running. The server knows it by these words (runners of every
+ * version say them), so they never change.
+ */
+export const BROWSER_NOT_OPEN = "The browser isn't open: open a page first";
+
+/**
  * What the agent is told, in plain words, when the computer's Google Chrome fails it (a `browser_unavailable` error,
  * whose message starts with one of these): missing (`missingServer` where root installs it), not starting (more may
  * follow: the libraries it lacks), the agent's profile not opening, or Chrome older than the one that last opened the
@@ -2544,7 +2585,8 @@ export const GIT_SYNC_LIMITS = {
 
 /**
  * `mission.worktree` (protocol 14, ADR 0044). Paths are relative to the
- * agent's folder.
+ * agent's folder; from `LOCAL_PROJECT_PROTOCOL` on `repo` may be absolute, a
+ * project in a folder of the computer allowed for the agent.
  *
  * `ensure`: makes sure `path` is a worktree of the repository at `repo` on
  * `branch`. When the folder is missing and the branch exists, it is added
@@ -2593,6 +2635,313 @@ export interface MissionWorktreeEnsured {
   /** Files copied from `repo`, relative to the folder. */
   copied: string[];
 }
+
+/**
+ * From this protocol on (docs/adr/doug-0217-dev-area.md): `mission.git`, what the DEV area reads and does in a
+ * mission's own folder with the runner's hardened git. An older runner is asked to update.
+ */
+export const MISSION_GIT_PROTOCOL = 88;
+
+/**
+ * From this protocol on (docs/adr/doug-0220-local-folder-and-cli.md): a mission works on a project in a folder of the
+ * computer allowed for its agent. `mission.worktree`'s `repo` may be that folder's absolute path, `mission.git` lists
+ * the projects there (`projects`), says where the person's own checkout is (`project` on `changes`) and brings the
+ * mission's branch into it (`land`).
+ */
+export const LOCAL_PROJECT_PROTOCOL = 90;
+
+/** Largest pieces of a `mission.git` answer or request. */
+export const MISSION_GIT_LIMITS = {
+  files: 300,
+  commits: 50,
+  /** The whole patch, and one file's. */
+  patch: 600_000,
+  filePatch: 120_000,
+  message: 2000,
+  /** A value changed on a line (`edit`). */
+  value: 200,
+  discard: 300,
+  projects: 200,
+} as const;
+
+/**
+ * `mission.git` (protocol 88): `path` is the mission's folder, relative to the agent's. `changes` reads, `diff` is the
+ * patch from the base with what isn't committed and new files; `edit` changes one
+ * value on one line, only while the line still holds it (`from` at `column`); `discard` takes files back to the last
+ * commit; `commit` takes every change but the files `ensure` copied; `push` sends the mission's branch through our
+ * proxy, never forced; `pull` fast-forwards it to what GitHub has.
+ *
+ * `LOCAL_PROJECT_PROTOCOL`: `projects` lists the git projects in the folders allowed for the agent, or with `at` the
+ * one that folder is in, with how many changes it holds that no commit has. `land` merges the mission's branch into
+ * the branch checked out in `project` (that folder's absolute path), as the person would there: nothing of theirs is
+ * overwritten, a conflict leaves the folder as it was.
+ */
+export type MissionGitRequest =
+  | { action: "projects"; at?: string }
+  | { action: "land"; path: string; project: string; branch: string }
+  | ({ action: "changes"; path: string } & MissionGitBase)
+  | ({ action: "diff"; path: string; file?: string } & MissionGitBase)
+  | { action: "edit"; path: string; file: string; line: number; column: number; from: string; to: string }
+  | { action: "discard"; path: string; files: string[] }
+  | { action: "commit"; path: string; message: string; author: { name: string; email: string } }
+  | ({ action: "push" | "pull"; path: string; branch: string } & MissionGitRemote);
+
+/**
+ * What the changes are counted from: the commit the mission started at, or where it last met `baseBranch` on GitHub
+ * when that is later (a branch brought up to date doesn't show the others' work as its own).
+ */
+export interface MissionGitBase {
+  base?: string;
+  baseBranch?: string;
+  /** `LOCAL_PROJECT_PROTOCOL`: the person's folder the mission started from, for `MissionGitChanges.project`. */
+  project?: string;
+}
+
+/** `LOCAL_PROJECT_PROTOCOL`: one git project in a folder allowed for the agent. */
+export interface LocalProject {
+  /** Absolute path on the computer. */
+  path: string;
+  name: string;
+  /** The branch checked out there ("" when none is). */
+  branch: string;
+  /** Its GitHub repository (`owner/name`); null when `origin` is none. */
+  repo: string | null;
+  /** Only with `at`: files with changes no commit has, which a mission's copy starts without. */
+  loose?: number;
+}
+
+/** `LOCAL_PROJECT_PROTOCOL`: how bringing the mission's branch into the person's folder ended. */
+export type LandState =
+  | "landed"
+  /** Its commits are in that branch already. */
+  | "already"
+  /** The branch and the folder changed the same lines: the folder is as it was. */
+  | "conflict"
+  /** The folder has changes no commit has, in files the merge would write over. */
+  | "local_changes"
+  /** The person is in the middle of a merge, a rebase or the like there. */
+  | "in_progress"
+  /** No branch is checked out there. */
+  | "no_branch";
+
+export interface MissionLand {
+  state: LandState;
+  /** The branch checked out in the person's folder. */
+  branch: string;
+  /** Files in the way (`conflict`, `local_changes`). */
+  files: string[];
+}
+
+/** Where `push` and `pull` go: our proxy for the workspace's GitHub connection, and this agent's credential there. */
+export interface MissionGitRemote {
+  repo: string;
+  proxy: { base: string; token: string };
+}
+
+/** One file that changed since `base`. `loose`: it has changes no commit has yet. */
+export interface MissionGitFile {
+  path: string;
+  /** Renamed from. */
+  from?: string;
+  /** Added, modified, deleted, renamed. */
+  status: "A" | "M" | "D" | "R";
+  /** Null for a binary file. */
+  additions: number | null;
+  deletions: number | null;
+  loose: boolean;
+}
+
+export interface MissionGitCommit {
+  sha: string;
+  subject: string;
+  author: string;
+  at: string;
+}
+
+/** `changes` answer, and what every other action but `diff` answers once done. */
+export interface MissionGitChanges {
+  branch: string;
+  head: string;
+  /** The GitHub repository the folder's `origin` is (`owner/name`); null when it is no GitHub repository. */
+  repo: string | null;
+  files: MissionGitFile[];
+  /** More files changed than `MISSION_GIT_LIMITS.files`. */
+  more: boolean;
+  /** Since `base`, newest first. */
+  commits: MissionGitCommit[];
+  /** The person's own folder, asked for with `project`: its branch now, and whether that has all of these commits. */
+  project?: { branch: string; landed: boolean };
+}
+
+export interface MissionGitDiff {
+  patch: string;
+  truncated: boolean;
+}
+
+/**
+ * From this protocol on (docs/adr/doug-0218-orca-t3-dev-bridge.md): `dev.bridge`, bridging Orca and headless T3 Code
+ * (MCP) inside the DEV area over one mission's canonical worktree folder.
+ */
+export const DEV_BRIDGE_PROTOCOL = 89;
+
+export const DEV_BRIDGE_ACTIONS = [
+  "status",
+  "inspect",
+  "connect_orca",
+  "activate_orca",
+  "start_t3",
+  "start_orca",
+  "read",
+  "send",
+  "stop",
+] as const;
+export type DevBridgeAction = (typeof DEV_BRIDGE_ACTIONS)[number];
+export const isDevBridgeAction = (v: unknown): v is DevBridgeAction =>
+  typeof v === "string" && (DEV_BRIDGE_ACTIONS as readonly string[]).includes(v);
+
+export const DEV_BRIDGE_ORCA_AGENTS = ["claude", "codex", "opencode"] as const;
+export type DevBridgeOrcaAgent = (typeof DEV_BRIDGE_ORCA_AGENTS)[number];
+export const isDevBridgeOrcaAgent = (v: unknown): v is DevBridgeOrcaAgent =>
+  typeof v === "string" && (DEV_BRIDGE_ORCA_AGENTS as readonly string[]).includes(v);
+
+export const DEV_BRIDGE_TOOL_STATES = [
+  "ready",
+  "not_installed",
+  "not_running",
+  "unreachable_boxed",
+  "system_mode",
+  "error",
+] as const;
+export type DevBridgeToolState = (typeof DEV_BRIDGE_TOOL_STATES)[number];
+
+export const DEV_BRIDGE_SESSION_STATES = ["working", "waiting", "idle", "done", "failed", "unknown"] as const;
+export type DevBridgeSessionState = (typeof DEV_BRIDGE_SESSION_STATES)[number];
+
+export const DEV_BRIDGE_LIMITS = {
+  sessions: 40,
+  prompt: 16_000,
+  message: 8_000,
+  transcript: 32_000,
+  title: 200,
+  summary: 1200,
+  id: 160,
+  readLimit: 100,
+} as const;
+
+export interface DevBridgeToolStatus {
+  state: DevBridgeToolState;
+  version?: string;
+  why?: string;
+  running?: boolean;
+  syncedCount?: number;
+}
+
+export interface DevBridgeSession {
+  id: string;
+  tool: "t3" | "orca";
+  kind: "thread" | "agent" | "worker";
+  title: string;
+  state: DevBridgeSessionState;
+  model?: string;
+  agent?: string;
+  updatedAt?: string;
+  summary?: string;
+  canSend: boolean;
+  canStop: boolean;
+  pendingQuestion?: string;
+}
+
+export interface DevBridgeOrcaWorktree {
+  linked: boolean;
+  branch?: string;
+  canActivate: boolean;
+}
+
+export interface DevBridgeT3Project {
+  linked: boolean;
+  id?: string;
+  name?: string;
+}
+
+export interface DevBridgeStatusReply {
+  orca: DevBridgeToolStatus;
+  t3: DevBridgeToolStatus;
+  orcaAgents?: DevBridgeOrcaAgent[];
+}
+
+export interface DevBridgeInspectReply {
+  orca: DevBridgeToolStatus;
+  t3: DevBridgeToolStatus;
+  worktree: DevBridgeOrcaWorktree;
+  project: DevBridgeT3Project;
+  sessions: DevBridgeSession[];
+  orcaAgents?: DevBridgeOrcaAgent[];
+}
+
+export interface DevBridgeReadReply {
+  session: DevBridgeSession;
+  text: string;
+  truncated: boolean;
+}
+
+export interface DevBridgeActionReply {
+  ok: boolean;
+  session?: DevBridgeSession;
+  inspect?: DevBridgeInspectReply;
+  why?: string;
+}
+
+export type DevBridgeRequest =
+  | { action: "status"; accounts?: T3CodeAccountRef[] }
+  | { action: "inspect"; path: string; repoPath?: string; accounts?: T3CodeAccountRef[] }
+  | { action: "connect_orca"; path: string; repoPath?: string }
+  | { action: "activate_orca"; path: string }
+  | {
+      action: "start_t3";
+      path: string;
+      repoPath?: string;
+      title?: string;
+      prompt: string;
+      clientRequestId: string;
+      accounts?: T3CodeAccountRef[];
+      instanceId?: string;
+      model?: string;
+    }
+  | {
+      action: "start_orca";
+      path: string;
+      repoPath?: string;
+      orcaAgent: DevBridgeOrcaAgent;
+      prompt: string;
+      model?: string;
+    }
+  | {
+      action: "read";
+      path: string;
+      repoPath?: string;
+      tool: "t3" | "orca";
+      sessionId: string;
+      limit?: number;
+      accounts?: T3CodeAccountRef[];
+    }
+  | {
+      action: "send";
+      path: string;
+      repoPath?: string;
+      tool: "t3" | "orca";
+      sessionId: string;
+      message: string;
+      clientRequestId?: string;
+      accounts?: T3CodeAccountRef[];
+    }
+  | {
+      action: "stop";
+      path: string;
+      repoPath?: string;
+      tool: "t3" | "orca";
+      sessionId: string;
+      accounts?: T3CodeAccountRef[];
+    };
 
 /** `git.sync` (protocol 11): clone or update an agent's checkouts through our proxy. */
 export interface GitSyncRequest {
@@ -2811,7 +3160,8 @@ export interface TaskStart {
   account?: string;
   /**
    * `claude` on a coding plan's key: the model the agent thinks with there, as `BrainTurnRequest.model` (a runner
-   * that doesn't read it runs the plan's `sonnet`).
+   * that doesn't read it runs the plan's `sonnet`). On the CLI's own plan, the model picked for the mission
+   * (docs/adr/doug-0217-dev-area.md); a runner that doesn't read it there runs the CLI's own.
    */
   model?: string;
 }
@@ -3570,6 +3920,8 @@ export interface RunnerInfo {
   ownUsage?: OwnPlanUsage;
   /** Protocol 22: how big the computer is. */
   size?: MachineSize;
+  /** Its disks besides the system's (absent: unknown). */
+  disks?: MachineDisk[];
   /** `PHONES_PROTOCOL`: the phones it reaches, and what it can build with. */
   phones?: RunnerPhone[];
   toolchains?: RunnerToolchains;
@@ -3623,6 +3975,12 @@ export interface AgentScope {
    * it leaves the dock as it was.
    */
   coder?: boolean;
+  /**
+   * Protocol 90 (docs/adr/doug-0220-local-folder-and-cli.md): folders of the computer allowed for the agent that this
+   * work may only read. A mission on the person's own project works in a copy: the runner takes the project, and any
+   * allowed folder that holds it, out of what the turn, the task or the command may write.
+   */
+  readOnlyFolders?: string[];
 }
 
 /** What the server asks. Paths are always relative to the workspace (the agent's folder when `agent` is set). */
@@ -3666,6 +4024,8 @@ export type MachineRequest = (
   | ({ op: "git.sync" } & GitSyncRequest)
   /** Protocol 14: the mission's worktree (ADR 0044). */
   | ({ op: "mission.worktree" } & MissionWorktreeRequest)
+  | ({ op: "mission.git" } & MissionGitRequest)
+  | ({ op: "dev.bridge" } & DevBridgeRequest)
   /**
    * Protocol 10: the request's agent asks for a folder outside its own. The
    * runner shows it to the person and answers right away (`pending`, or
@@ -3771,17 +4131,17 @@ export type MachineRequest = (
   /** Protocol 18: answered once the data socket for `streamId` got `stream.ready`. */
   | ({ op: "stream.open" } & StreamOpenRequest)
   /** Protocol 21: what the agent's desktop shows now (it starts when it isn't running). */
-  | { op: "desktop.look" }
+  | { op: "desktop.look"; planId?: string }
   /** Protocol 21: one action on the agent's desktop; with `settle`, the screen settles and the answer has a look. */
-  | { op: "desktop.act"; action: DesktopAction; settle: boolean }
+  | { op: "desktop.act"; action: DesktopAction; settle: boolean; planId?: string }
   /** Protocol 21: a JPEG of the screen, or of a region of it at its own size. */
-  | { op: "desktop.capture"; region?: DesktopRegion }
+  | { op: "desktop.capture"; region?: DesktopRegion; planId?: string }
   /** Protocol 21: the apps the agent can start. */
-  | { op: "desktop.apps" }
+  | { op: "desktop.apps"; planId?: string }
   /** Protocol 25: the text on the agent's screen, read on the computer. */
   | { op: "desktop.text" }
   /** `PERSON_APPS_PROTOCOL`: one `agent-desktop` command on the person's apps; `text` goes in on its stdin. */
-  | { op: "apps.run"; command: AppsCommand; args: string[]; text?: string }
+  | { op: "apps.run"; command: AppsCommand; args: string[]; text?: string; buttonLookup?: true; buttonName?: string }
   /** Protocol 45: a one-use key the request's agent's Vault values are sealed to (ADR 0144). */
   | { op: "vault.key" }
   /** `requestId` and `publicKey`: what the answer is sealed to (`madePasswordAad`). */
@@ -3929,6 +4289,8 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "brain.prewarm",
   "git.sync",
   "mission.worktree",
+  "mission.git",
+  "dev.bridge",
   "access.request",
   "access.reduce",
   "access.allow",
@@ -4040,10 +4402,11 @@ export interface MachineReplies {
   /** What landed at the path: its bytes and SHA-256 (hex). */
   pull: { size: number; sha256: string };
   /**
-   * `keypair`: public key, and `sites` from a runner that keeps a `site` target out of its commands; `deliver`/
-   * `activate`: size; an older activation may be superseded.
+   * `keypair`: public key, `sites` from a runner that keeps a `site` target out of its commands, and `keepsMs` from
+   * one that says how long it keeps the key of a request nobody answers (an older one: an hour); `deliver`/`activate`:
+   * size; an older activation may be superseded.
    */
-  secret: { publicKey?: string; sites?: boolean; size?: number; superseded?: boolean };
+  secret: { publicKey?: string; sites?: boolean; keepsMs?: number; size?: number; superseded?: boolean };
   /**
    * `begin`: what the person needs (`url`; Claude Code: `publicKey`; Codex: `userCode`);
    * `status`: `state` and, when done, `account`; `list`: `accounts`; `code`, `cancel`, `remove`: `{}`.
@@ -4090,6 +4453,13 @@ export interface MachineReplies {
   "git.sync": { repos: GitSyncRepo[] };
   /** `remove` answers `{ removed }` (`false`: the folder was already gone). */
   "mission.worktree": Partial<MissionWorktreeEnsured> & { removed?: boolean };
+  "mission.git": { changes?: MissionGitChanges; diff?: MissionGitDiff; projects?: LocalProject[]; land?: MissionLand };
+  "dev.bridge": {
+    status?: DevBridgeStatusReply;
+    inspect?: DevBridgeInspectReply;
+    read?: DevBridgeReadReply;
+    action?: DevBridgeActionReply;
+  };
   "access.request": { requestId: string; status: "pending" | "granted" };
   "access.reduce": { access: RunnerAccess };
   "access.allow": { access: RunnerAccess };
@@ -4275,6 +4645,8 @@ export type MachineErrorCode =
    * whose top level is outside the agent's folder is `outside_workspace`.
    */
   | "not_git"
+  /** Protocol 88: what `mission.git` was asked to act on changed since it was read. Read it again. */
+  | "stale"
   /**
    * The agent's browser isn't open (never opened, idle shutdown, Stop): a
    * stream can't start until a command opens it. Older runners say
@@ -4402,6 +4774,7 @@ export type RunnerFrame =
       browserTraffic?: BrowserTraffic;
       egress?: MachineEgress;
       networkTransition?: MachineNetworkTransition | null;
+      disks?: MachineDisk[];
     }
   /** A task's progress: a human last line, files it touched, or elapsed time (throttled). */
   | {
@@ -4439,6 +4812,7 @@ export type RunnerFrame =
   | { type: "runner.state"; paused: RunnerPause }
   /** Protocol 10: what the machine allows changed (the person granted, removed, or turned a tool on or off). */
   | { type: "access.changed"; access: RunnerAccess }
+  | { type: "personalControl.changed"; apps: RunnerTerminalInfo; desktopUse: RunnerDesktopUseInfo }
   /**
    * Protocol 13: the accounts on the machine changed (signed in or removed from the desktop app, a sign-in
    * done, a status changed). Protocol 19: or their usage did (`ownUsage`: the computer's own sign-ins').
@@ -4498,7 +4872,7 @@ export interface McpToolInfo {
 export const MCP_ALWAYS_LOAD = "anthropic/alwaysLoad";
 
 /** Most tools one `mcp.tools` frame carries. */
-export const MCP_TOOLS_MAX = 200;
+export const MCP_TOOLS_MAX = 500;
 
 /**
  * Largest `mcp.call` arguments (JSON characters): a source file written whole through a connector's tool
@@ -4641,6 +5015,220 @@ export function parseMissionWorktreeEnsured(data: unknown): MissionWorktreeEnsur
           .slice(0, 100)
           .map((p) => p.slice(0, 300))
       : [],
+  };
+}
+
+/** Protocol 88: a `mission.git` answer's changes, checked (null when they aren't). */
+export function parseMissionGitChanges(data: unknown): MissionGitChanges | null {
+  const c = isObject(data) ? data.changes : undefined;
+  if (!isObject(c) || !isString(c.branch) || !isSha(c.head) || !Array.isArray(c.files) || !Array.isArray(c.commits)) {
+    return null;
+  }
+  const count = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+  return {
+    branch: c.branch.slice(0, 200),
+    head: c.head,
+    repo: isGitRepoName(c.repo) ? c.repo : null,
+    files: c.files.slice(0, MISSION_GIT_LIMITS.files).flatMap((f): MissionGitFile[] => {
+      if (!isObject(f) || !isString(f.path) || !f.path) return [];
+      const status = (["A", "M", "D", "R"] as const).find((s) => s === f.status) ?? "M";
+      return [
+        {
+          path: f.path.slice(0, 1000),
+          ...(isString(f.from) && f.from ? { from: f.from.slice(0, 1000) } : {}),
+          status,
+          additions: count(f.additions),
+          deletions: count(f.deletions),
+          loose: f.loose === true,
+        },
+      ];
+    }),
+    more: c.more === true,
+    commits: c.commits.slice(0, MISSION_GIT_LIMITS.commits).flatMap((k): MissionGitCommit[] =>
+      isObject(k) && isSha(k.sha)
+        ? [
+            {
+              sha: k.sha,
+              subject: isString(k.subject) ? k.subject.slice(0, 300) : "",
+              author: isString(k.author) ? k.author.slice(0, 200) : "",
+              at: isString(k.at) && !Number.isNaN(Date.parse(k.at)) ? k.at : new Date(0).toISOString(),
+            },
+          ]
+        : [],
+    ),
+    ...(isObject(c.project) && isString(c.project.branch)
+      ? { project: { branch: c.project.branch.slice(0, 200), landed: c.project.landed === true } }
+      : {}),
+  };
+}
+
+/** `mission.git` `projects`' answer, checked. */
+export function parseLocalProjects(data: unknown): LocalProject[] {
+  const list = isObject(data) && Array.isArray(data.projects) ? data.projects : [];
+  return list.slice(0, MISSION_GIT_LIMITS.projects).flatMap((p): LocalProject[] => {
+    if (!isObject(p) || !isString(p.path) || !p.path || p.path.length > 1024) return [];
+    const loose = p.loose;
+    return [
+      {
+        path: p.path,
+        name: (isString(p.name) && p.name ? p.name : p.path).slice(0, 200),
+        branch: isString(p.branch) ? p.branch.slice(0, 200) : "",
+        repo: isGitRepoName(p.repo) ? p.repo : null,
+        ...(typeof loose === "number" && Number.isInteger(loose) && loose >= 0 ? { loose } : {}),
+      },
+    ];
+  });
+}
+
+const LAND_STATES: readonly LandState[] = [
+  "landed",
+  "already",
+  "conflict",
+  "local_changes",
+  "in_progress",
+  "no_branch",
+];
+
+/** `mission.git` `land`'s answer, checked; null when it isn't one. */
+export function parseMissionLand(data: unknown): MissionLand | null {
+  const land = isObject(data) ? data.land : undefined;
+  if (!isObject(land)) return null;
+  const state = LAND_STATES.find((s) => s === land.state);
+  if (!state) return null;
+  return {
+    state,
+    branch: isString(land.branch) ? land.branch.slice(0, 200) : "",
+    files: Array.isArray(land.files)
+      ? land.files
+          .filter(isString)
+          .slice(0, 50)
+          .map((f) => f.slice(0, 1000))
+      : [],
+  };
+}
+
+function parseDevBridgeToolStatus(v: unknown): DevBridgeToolStatus | null {
+  if (!isObject(v) || !isString(v.state)) return null;
+  const state = (DEV_BRIDGE_TOOL_STATES as readonly string[]).find((s) => s === v.state) as
+    | DevBridgeToolState
+    | undefined;
+  if (!state) return null;
+  return {
+    state,
+    ...(isString(v.version) && v.version.trim() ? { version: v.version.trim().slice(0, 80) } : {}),
+    ...(isString(v.why) && v.why.trim() ? { why: v.why.trim().slice(0, 300) } : {}),
+    ...(typeof v.running === "boolean" ? { running: v.running } : {}),
+    ...(typeof v.syncedCount === "number" && Number.isInteger(v.syncedCount) && v.syncedCount >= 0
+      ? { syncedCount: Math.min(T3_CODE_LIMITS.accounts, v.syncedCount) }
+      : {}),
+  };
+}
+
+function parseDevBridgeSession(v: unknown): DevBridgeSession | null {
+  if (!isObject(v) || !isString(v.id) || !v.id.trim()) return null;
+  if (v.tool !== "t3" && v.tool !== "orca") return null;
+  if (v.kind !== "thread" && v.kind !== "agent" && v.kind !== "worker") return null;
+  const state =
+    ((DEV_BRIDGE_SESSION_STATES as readonly string[]).find((s) => s === v.state) as
+      | DevBridgeSessionState
+      | undefined) ?? "unknown";
+  return {
+    id: v.id.trim().slice(0, DEV_BRIDGE_LIMITS.id),
+    tool: v.tool,
+    kind: v.kind,
+    title: isString(v.title) ? v.title.slice(0, DEV_BRIDGE_LIMITS.title) : "",
+    state,
+    ...(isString(v.model) && v.model.trim() ? { model: v.model.trim().slice(0, 120) } : {}),
+    ...(isString(v.agent) && v.agent.trim() ? { agent: v.agent.trim().slice(0, 60) } : {}),
+    ...(isString(v.updatedAt) && v.updatedAt.trim() ? { updatedAt: v.updatedAt.trim().slice(0, 64) } : {}),
+    ...(isString(v.summary) && v.summary.trim()
+      ? { summary: v.summary.trim().slice(0, DEV_BRIDGE_LIMITS.summary) }
+      : {}),
+    ...(isString(v.pendingQuestion) && v.pendingQuestion.trim()
+      ? { pendingQuestion: v.pendingQuestion.trim().slice(0, 300) }
+      : {}),
+    canSend: v.canSend === true,
+    canStop: v.canStop === true,
+  };
+}
+
+function parseOrcaAgents(v: unknown): DevBridgeOrcaAgent[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = [...new Set(v.filter((x): x is DevBridgeOrcaAgent => isDevBridgeOrcaAgent(x)))];
+  return out.length > 0 ? out : undefined;
+}
+
+/** Protocol 89: a `dev.bridge` `status` answer, checked (null when malformed). */
+export function parseDevBridgeStatus(data: unknown): DevBridgeStatusReply | null {
+  const s = isObject(data) ? data.status : undefined;
+  if (!isObject(s)) return null;
+  const orca = parseDevBridgeToolStatus(s.orca);
+  const t3 = parseDevBridgeToolStatus(s.t3);
+  if (!orca || !t3) return null;
+  const orcaAgents = parseOrcaAgents(s.orcaAgents);
+  return { orca, t3, ...(orcaAgents ? { orcaAgents } : {}) };
+}
+
+/** Protocol 89: a `dev.bridge` `inspect` answer, checked (null when malformed). */
+export function parseDevBridgeInspect(data: unknown): DevBridgeInspectReply | null {
+  const raw =
+    isObject(data) && isObject(data.inspect) ? data.inspect : isObject(data) && isObject(data.orca) ? data : null;
+  if (!raw) return null;
+  const orca = parseDevBridgeToolStatus(raw.orca);
+  const t3 = parseDevBridgeToolStatus(raw.t3);
+  if (!orca || !t3 || !isObject(raw.worktree) || !isObject(raw.project) || !Array.isArray(raw.sessions)) return null;
+  const orcaAgents = parseOrcaAgents(raw.orcaAgents);
+  return {
+    orca,
+    t3,
+    worktree: {
+      linked: raw.worktree.linked === true,
+      ...(isString(raw.worktree.branch) && raw.worktree.branch.trim()
+        ? { branch: raw.worktree.branch.trim().slice(0, 200) }
+        : {}),
+      canActivate: raw.worktree.canActivate === true,
+    },
+    project: {
+      linked: raw.project.linked === true,
+      ...(isString(raw.project.id) && raw.project.id.trim()
+        ? { id: raw.project.id.trim().slice(0, DEV_BRIDGE_LIMITS.id) }
+        : {}),
+      ...(isString(raw.project.name) && raw.project.name.trim()
+        ? { name: raw.project.name.trim().slice(0, DEV_BRIDGE_LIMITS.title) }
+        : {}),
+    },
+    sessions: raw.sessions
+      .slice(0, DEV_BRIDGE_LIMITS.sessions)
+      .map(parseDevBridgeSession)
+      .filter((x): x is DevBridgeSession => x !== null),
+    ...(orcaAgents ? { orcaAgents } : {}),
+  };
+}
+
+/** Protocol 89: a `dev.bridge` `read` answer, checked (null when malformed). */
+export function parseDevBridgeRead(data: unknown): DevBridgeReadReply | null {
+  const r = isObject(data) ? data.read : undefined;
+  if (!isObject(r) || !isString(r.text)) return null;
+  const session = parseDevBridgeSession(r.session);
+  if (!session) return null;
+  return {
+    session,
+    text: r.text.slice(0, DEV_BRIDGE_LIMITS.transcript),
+    truncated: r.truncated === true,
+  };
+}
+
+/** Protocol 89: a `dev.bridge` mutating action answer, checked (null when malformed). */
+export function parseDevBridgeAction(data: unknown): DevBridgeActionReply | null {
+  const a = isObject(data) ? data.action : undefined;
+  if (!isObject(a) || typeof a.ok !== "boolean") return null;
+  const session = a.session !== undefined ? (parseDevBridgeSession(a.session) ?? undefined) : undefined;
+  const inspect = a.inspect !== undefined ? (parseDevBridgeInspect(a.inspect) ?? undefined) : undefined;
+  return {
+    ok: a.ok,
+    ...(session ? { session } : {}),
+    ...(inspect ? { inspect } : {}),
+    ...(isString(a.why) && a.why.trim() ? { why: a.why.trim().slice(0, 300) } : {}),
   };
 }
 
@@ -5024,6 +5612,7 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
         ...(f.mode === "system" ? { mode: "system" as const } : {}),
         ...(isObject(f.ownUsage) ? { ownUsage: parseOwnUsage(f.ownUsage) } : {}),
         ...(size ? { size } : {}),
+        ...(Array.isArray(f.disks) ? { disks: parseMachineDisks(f.disks) } : {}),
         ...(Array.isArray(f.claudeLoginMethods)
           ? { claudeLoginMethods: AUTH_METHODS.filter((m) => (f.claudeLoginMethods as unknown[]).includes(m)) }
           : {}),
@@ -5093,6 +5682,8 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
       const access = parseAccess(f.access);
       return access ? { type: "access.changed", access } : null;
     }
+    case "personalControl.changed":
+      return parsePersonalControl(f.apps, f.desktopUse);
     case "accounts.changed": {
       if (!Array.isArray(f.accounts)) return null;
       const ownUsage = parseOwnUsage(f.ownUsage);
@@ -5177,6 +5768,7 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
         ...(browserTraffic ? { browserTraffic } : {}),
         ...(egress ? { egress } : {}),
         ...(transition || rawTransition === null ? { networkTransition: transition } : {}),
+        ...(Array.isArray(f.disks) ? { disks: parseMachineDisks(f.disks) } : {}),
       };
     }
     case "task.event": {
@@ -5285,6 +5877,23 @@ export function parseServerFrame(raw: string): ServerFrame | null {
       return null;
     }
     if (f.op === "t3.status" && f.accounts !== undefined && !Array.isArray(f.accounts)) return null;
+    if (f.op === "dev.bridge") {
+      if (!isDevBridgeAction(f.action)) return null;
+      if (f.accounts !== undefined && !Array.isArray(f.accounts)) return null;
+      if ((f.action === "read" || f.action === "send" || f.action === "stop") && f.tool !== "t3" && f.tool !== "orca") {
+        return null;
+      }
+      if (f.action === "start_orca" && !isDevBridgeOrcaAgent(f.orcaAgent)) return null;
+      if (
+        (f.action === "start_t3" || f.action === "start_orca") &&
+        (!isString(f.prompt) || f.prompt.length > DEV_BRIDGE_LIMITS.prompt)
+      ) {
+        return null;
+      }
+      if (f.action === "send" && (!isString(f.message) || f.message.length > DEV_BRIDGE_LIMITS.message)) {
+        return null;
+      }
+    }
     if (f.op === "skills.read" && !isComputerSkillFolder(f.folder)) return null;
   }
   if ((f.type === "cancel" || f.type === "request") && !isString(f.id)) return null;
@@ -5297,11 +5906,6 @@ export function parseServerFrame(raw: string): ServerFrame | null {
   }
   if (!SERVER_FRAME_TYPES.includes(f.type)) return null;
   return f as ServerFrame;
-}
-
-/** A pairing code as people type it: 8 letters/digits, dash optional, any case. */
-export function normalizePairingCode(code: string) {
-  return code.replace(/[\s-]/g, "").toUpperCase();
 }
 
 /**
@@ -5760,6 +6364,16 @@ export function parseAvailability(v: Record<string, unknown>): RunnerTerminalInf
   };
 }
 
+export function parsePersonalControl(apps: unknown, desktopUse: unknown) {
+  if (!isObject(apps) || typeof apps.available !== "boolean") return null;
+  if (!isObject(desktopUse) || typeof desktopUse.available !== "boolean") return null;
+  return {
+    type: "personalControl.changed" as const,
+    apps: parseAvailability(apps),
+    desktopUse: parseAvailability(desktopUse),
+  };
+}
+
 /** A reason's code (`browser_download`): a short word, else none. */
 const reasonCode = (v: unknown) => (typeof v === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(v) ? v : undefined);
 
@@ -5776,6 +6390,36 @@ export function parseMachineSize(v: unknown): MachineSize | null {
       ? { limit: { cpus: l.cpus, memoryGb: l.memoryGb } }
       : {};
   return { cpus: v.cpus, memoryGb: v.memoryGb, diskGb: v.diskGb, ...limit };
+}
+
+/**
+ * `hello.disks`: the ones with a usable path and sane numbers. A disk's name is whatever someone called it and reaches
+ * the agents' prompt, so one with a line break or another control character is left out.
+ */
+export function parseMachineDisks(v: readonly unknown[]): MachineDisk[] {
+  const plain = (s: unknown, max: number): s is string =>
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is refused
+    isString(s) && s.length > 0 && s.length <= max && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(s);
+  return v
+    .flatMap((d): MachineDisk[] =>
+      isObject(d) &&
+      plain(d.name, 255) &&
+      plain(d.path, ACCESS_LIMITS.path) &&
+      /^(\/|[A-Za-z]:\\)/.test(d.path) &&
+      between(d.sizeGb, 0, 1 << 24) &&
+      between(d.freeGb, 0, 1 << 24)
+        ? [
+            {
+              name: d.name,
+              path: d.path,
+              sizeGb: d.sizeGb,
+              freeGb: d.freeGb,
+              ...(d.readOnly === true ? { readOnly: true as const } : {}),
+            },
+          ]
+        : [],
+    )
+    .slice(0, MAX_DISKS);
 }
 
 /** `pong.load` (protocol 22): sane numbers, else none. */

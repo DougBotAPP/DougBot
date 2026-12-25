@@ -1,8 +1,9 @@
-import { and, desc, eq, inArray, isNull, lt, schema, sql } from "@dougbot/db";
+import { and, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { getChannelCached } from "./context";
 import { type ContextDeps, isTrustedMessage, resolveSummaryModel } from "./context/summaries";
 import { publishChannelEvent } from "./events";
 import { mediaOf } from "./media";
+import { messagePosition, messagePositionOf } from "./message-place";
 import { replyExcerpt } from "./messages";
 import { neutralizeUntrusted } from "./untrusted";
 
@@ -103,7 +104,7 @@ async function conversationLines(db: ContextDeps["db"], orgId: string, root: Row
                 eq(messages.channelId, root.channelId),
                 isNull(messages.threadId),
                 isNull(messages.deletedAt),
-                lt(messages.createdAt, root.createdAt),
+                sql`${messagePosition} < ${messagePositionOf(orgId, root.channelId, root.id)}`,
               ),
             )
             .orderBy(desc(messages.createdAt), desc(messages.id))

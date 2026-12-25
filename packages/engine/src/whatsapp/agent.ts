@@ -56,7 +56,11 @@ import type { ModelGateway } from "../gateway";
 import { checkGuardrailPause } from "../guardrails";
 import { houseThinker } from "../house-ai";
 import type { MachineCaller } from "../machine-hub";
-import { notifyWhatsAppNeedsPerson, resolveWhatsAppNeedsPerson } from "../notification-producers";
+import {
+  notifyWhatsAppNeedsPerson,
+  resolveWhatsAppMessages,
+  resolveWhatsAppNeedsPerson,
+} from "../notification-producers";
 import { can, getMembership, requireActiveMembership } from "../organizations";
 import { enqueue, PermanentJobError } from "../outbox";
 import { rightHandId } from "../right-hand";
@@ -592,6 +596,7 @@ const routePlanOf = (brain: string): RoutePlan | null =>
   brain === "claude_code" || brain === "codex" || brain === "antigravity" ? brain : null;
 
 type ThinkInput = {
+  signal?: AbortSignal;
   system: string;
   prompt: string;
   /** The prompt a plan's route takes (`ROUTE_LIMITS.prompt`), when `prompt` is an API model's longer one. */
@@ -653,7 +658,7 @@ async function routeOnce(
       prompt: input.routePrompt ?? input.prompt,
       schema: input.schema,
     },
-    { timeoutMs: ROUTE_TIMEOUT_MAX_MS + 10_000 },
+    { timeoutMs: ROUTE_TIMEOUT_MAX_MS + 10_000, ...(input.signal ? { signal: input.signal } : {}) },
   );
   if ("busy" in reply) return "busy";
   await recordPlanUsage(deps.db, {
@@ -982,6 +987,25 @@ async function thinkOnceTracked(
   throw why;
 }
 
+/** A selected plan only (ADR doug-0212). A busy or absent participant leaves a partial report. */
+export async function planReplyOnce(deps: Pick<WhatsAppAgentDeps, "db" | "machines">, agent: Agent, input: ThinkInput) {
+  const kind = routePlanOf(agent.brain);
+  if (!kind || !agent.machineId) return null;
+  const result = await routeOnce(
+    deps,
+    agent,
+    {
+      kind,
+      machineId: agent.machineId,
+      account: agent.brainAccountId,
+      model: agent.brainModel,
+      effort: agent.brainEffort,
+    },
+    input,
+  );
+  return typeof result === "object" ? result.json : null;
+}
+
 export async function thinkOnce(
   deps: Pick<WhatsAppAgentDeps, "db" | "models" | "machines">,
   agent: Agent,
@@ -1255,6 +1279,7 @@ export async function answerWhatsAppChat(
         .limit(Math.min(chat.unread, 50));
       latestWaId = unread[0]?.waId;
       await deps.db.update(schema.whatsappChats).set({ unread: 0 }).where(eq(schema.whatsappChats.id, chat.id));
+      await resolveWhatsAppMessages(deps, account.orgId, chat.id).catch(() => {});
       await gateway.markRead(token, { chat: chat.jid, ids: unread.map((row) => row.waId) }).catch(() => {});
     } else {
       const [trigger] = await deps.db

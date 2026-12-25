@@ -35,6 +35,7 @@ import { currentProcess, isCompiled, selfCommand } from "./launch";
 import { readLines } from "./lines";
 import { McpBridge, type McpTaskInfo, mcpSocketPath } from "./mcp";
 import { RUNNER_COMMAND } from "./names";
+import { OrcaBridge } from "./orca";
 import { agentWorkspace } from "./paths";
 import { PULL_ID_HEADER } from "./pull";
 import type { FetchLike } from "./push";
@@ -857,6 +858,8 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     ...o.desktop,
   });
   const t3Code = new T3CodeManager({ accounts, log });
+  // System mode runs each agent as its own OS user: never attempt to attach to a personal Orca runtime.
+  const orca = new OrcaBridge({ mode: () => "system", log });
   const context: HandlerContext = {
     workspaceReal,
     get exec() {
@@ -886,6 +889,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     browser,
     desktopUse,
     t3Code,
+    orca,
   };
   const connection = new RunnerConnection({
     url: "supervisor",

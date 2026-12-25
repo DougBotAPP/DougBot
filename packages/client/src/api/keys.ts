@@ -1,4 +1,4 @@
-import { hashKey } from "@tanstack/react-query";
+import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { ScreenKind } from "./types";
 
 /** React Query keys. Everything under ["org", orgId] is dropped when switching organizations. */
@@ -169,6 +169,9 @@ export const keys = {
   /** A chat card's rows (under `proposals`: deciding any refreshes it too). */
   cardProposals: (orgId: string, ids: string[]) => ["org", orgId, "proposals", "card", ids.join(",")] as const,
   dms: (orgId: string) => ["org", orgId, "dms"] as const,
+  /** The tabs open with an agent (`GET …/dms/{agentId}/tabs`), by its DM; with no DM, every agent's. */
+  dmTabs: (orgId: string, ...dm: [userId: string, channelId: string | undefined] | []) =>
+    ["org", orgId, "dm-tabs", ...dm] as const,
   mostTalkedAgents: (orgId: string) => ["org", orgId, "most-talked-agents"] as const,
   dmReads: (orgId: string, channelId: string) => ["org", orgId, "dmReads", channelId] as const,
   storage: (orgId: string) => ["org", orgId, "storage"] as const,
@@ -255,6 +258,9 @@ export const keys = {
   /** A mission's reads (decisions, reviews, files, plan, participants): `["…", missionId, part]`. */
   missionPart: (orgId: string, missionId: string, part: string) =>
     ["org", orgId, "missions", "part", missionId, part] as const,
+  /** "Quem programa": the AIs of a mission's lead (`missionId`: the ones of a mission that exists). */
+  missionAi: (orgId: string, agentId: string, missionId?: string) =>
+    ["org", orgId, "missions", "ai", agentId, missionId ?? ""] as const,
   threadMission: (orgId: string, threadId: string) => ["org", orgId, "missions", "thread", threadId] as const,
   threadTasks: (orgId: string, threadId: string) => ["org", orgId, "missions", "tasks", threadId] as const,
   routines: (orgId: string) => ["org", orgId, "routines"] as const,
@@ -264,6 +270,9 @@ export const keys = {
   routineMcpEvents: (orgId: string, id: string) => ["org", orgId, "routines", "mcp-events", id] as const,
   webhookSetup: (orgId: string, provider: string) => ["org", orgId, "routines", "webhook", provider] as const,
   calendar: (orgId: string) => ["org", orgId, "calendar"] as const,
+  /** Under the calendar's key: whatever changes the calendar changes my days. */
+  agenda: (orgId: string) => ["org", orgId, "calendar", "agenda"] as const,
+  agendaFrom: (orgId: string, from: string) => ["org", orgId, "calendar", "agenda", from] as const,
   calendarRange: (orgId: string, from: string) => ["org", orgId, "calendar", from] as const,
   artifactList: (orgId: string, filters: object) => ["org", orgId, "artifacts", "list", filters] as const,
   artifactWeek: (orgId: string, who: string, tz: string) => ["org", orgId, "artifacts", "week", who, tz] as const,
@@ -424,3 +433,8 @@ export const keys = {
 
 /** `keys.me` as the query cache names it, for telling its events apart. */
 export const ME_HASH = hashKey(keys.me);
+
+/** Schedule each refresh in order. Callers that need to wait use invalidateQueries directly. */
+export function invalidate(qc: QueryClient, ...prefixes: QueryKey[]) {
+  for (const queryKey of prefixes) void qc.invalidateQueries({ queryKey });
+}

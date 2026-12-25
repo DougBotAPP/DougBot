@@ -12,7 +12,7 @@ import {
   parseWikiToken,
   SAFE_URL,
 } from "@dougbot/client/lib/markdown";
-import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
+import { atThisServer, parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
 import { FactContext, type FactReader, factParts } from "@dougbot/client/lib/origins";
 import type { AnswerDirective } from "@dougbot/ui/answer/cards";
 import { Link, useRouter } from "@tanstack/react-router";
@@ -21,6 +21,7 @@ import { FileRef } from "@/chat/FileRef";
 import { LinkPill } from "@/chat/LinkPill";
 import { MessageRef } from "@/chat/MessageRef";
 import { CodeBlock } from "@/components/CodeBlock";
+import { useOrgIfAny } from "@/components/org-context";
 import { TableCard } from "@/components/TableCard";
 import { besideClick } from "@/lib/extension";
 import { parseMarkdownCached } from "@/lib/markdown-cache";
@@ -141,6 +142,23 @@ function AppPathLink({ href, children }: { href: string; children: ReactNode }) 
   );
 }
 
+/** A page of a workspace (`/org/<id>/…`), at whatever address. */
+const WORKSPACE_PAGE = /^https?:\/\/[^/?#]+\/org\/[^/?#]/i;
+
+/**
+ * A full address of a workspace's page (a conversation an agent points at): one of the person's here opens in place, at
+ * whatever address of this server it was written with (`atThisServer`), never a new tab nor, in the desktop app, the
+ * browser. Another server's is a link like any other.
+ */
+function WorkspacePageLink({ href, bare, children }: { href: string; bare: boolean; children: ReactNode }) {
+  const me = useOrgIfAny()?.me;
+  const here = window.location.origin;
+  const at = atThisServer(href, here, me?.organizations.map((o) => o.id) ?? []);
+  if (!at.toLowerCase().startsWith(`${here.toLowerCase()}/`)) return outsideLink(href, "out", children, bare);
+  if (at !== href) return link(at, "here", children, bare);
+  return <AppPathLink href={at.slice(here.length)}>{children}</AppPathLink>;
+}
+
 /**
  * A link opens in a new tab; one to a message or a file here (`parseMessageLink`, `parseFileLink`) is its pill, opening
  * in the app. `bare`: an
@@ -159,6 +177,16 @@ function link(href: string, key: string, children: ReactNode, bare = false) {
         {children}
       </Link>
     );
+  if (WORKSPACE_PAGE.test(href))
+    return (
+      <WorkspacePageLink key={key} href={href} bare={bare}>
+        {children}
+      </WorkspacePageLink>
+    );
+  return outsideLink(href, key, children, bare);
+}
+
+function outsideLink(href: string, key: string, children: ReactNode, bare: boolean) {
   const pill = bare ? linkPill(href) : null;
   if (pill) return <LinkPill key={key} href={href} pill={pill} />;
   // In the browser extension's side panel the page opens in a tab beside it, read for the conversation

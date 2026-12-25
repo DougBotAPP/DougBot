@@ -10,6 +10,7 @@ import { useDirectory, useMeId } from "../shared/hooks";
 import { goBack } from "../shared/parts";
 import { AgentCallView, CallAction } from "./AgentCallView";
 import { type ActiveCall, useAgentCallState, useCalls, useRoomState, useTick } from "./CallProvider";
+import { CallStageCard } from "./CallStageCard";
 import { elapsedText, phoneHostsOthers, tilesOf } from "./logic";
 import type { PhoneAgentCall } from "./phone-agent-call";
 import type { PhoneRoom } from "./phone-room";
@@ -147,22 +148,34 @@ function RoomView({ call, active }: { call: PhoneRoom; active: ActiveCall }) {
           </Text>
         </View>
       ) : (
-        <ScrollView style={styles.flex} contentContainerStyle={styles.grid}>
-          {tiles.map((who) => (
-            <Tile
-              key={who}
-              who={who}
-              name={who === `person:${me}` ? t("liveVoice.you") : dir.nameOf(toRef(who))}
-              level={s.levels[who] ?? 0}
-              holder={s.holder}
-              voice={who.startsWith("agent:") ? s.agentVoices[who.slice(6)] : undefined}
-              working={who.startsWith("agent:") && Boolean(s.working[who.slice(6)])}
-              muted={who === `person:${me}` && !s.micOn}
-              onPress={
-                who.startsWith("agent:") ? () => call.give(s.holder === who.slice(6) ? null : who.slice(6)) : undefined
-              }
-            />
-          ))}
+        <ScrollView style={styles.flex} contentContainerStyle={styles.scrollContent}>
+          <CallStageCard
+            screenAgentIds={s.room?.screenAgentIds ?? []}
+            stageWork={s.room?.stageWork ?? null}
+            onHideScreen={(agentId) => void call.setAgentScreen(agentId, false).catch(() => {})}
+            onClearStage={() => void call.clearStage().catch(() => {})}
+          />
+          <View style={styles.grid}>
+            {tiles.map((who) => {
+              const agentId = who.startsWith("agent:") ? who.slice(6) : null;
+              const sharing = Boolean(agentId && (s.room?.screenAgentIds ?? []).includes(agentId));
+              return (
+                <Tile
+                  key={who}
+                  who={who}
+                  name={who === `person:${me}` ? t("liveVoice.you") : dir.nameOf(toRef(who))}
+                  level={s.levels[who] ?? 0}
+                  holder={s.holder}
+                  voice={agentId ? s.agentVoices[agentId] : undefined}
+                  working={Boolean(agentId && s.working[agentId])}
+                  sharing={sharing}
+                  muted={who === `person:${me}` && !s.micOn}
+                  onPress={agentId ? () => call.give(s.holder === agentId ? null : agentId) : undefined}
+                  onLongPress={agentId ? () => void call.setAgentScreen(agentId, !sharing).catch(() => {}) : undefined}
+                />
+              );
+            })}
+          </View>
         </ScrollView>
       )}
       {hostNote ? (
@@ -224,6 +237,7 @@ function AgentView({ call, active }: { call: PhoneAgentCall; active: ActiveCall 
   const now = useTick();
   const dir = useDirectory();
   const name = dir.nameOf({ type: "agent", id: call.agentId });
+  const hasStage = s.screenOn || s.stageWork !== null;
   return (
     <AgentCallView
       name={active.title || name}
@@ -235,6 +249,18 @@ function AgentView({ call, active }: { call: PhoneAgentCall; active: ActiveCall 
       caption={s.caption}
       micOn={s.micOn}
       speaker={s.route === "speaker"}
+      screenOn={s.screenOn}
+      stage={
+        hasStage ? (
+          <CallStageCard
+            screenAgentIds={s.screenOn ? [call.agentId] : []}
+            stageWork={s.stageWork}
+            onHideScreen={() => void call.setScreen(false)}
+            onClearStage={() => void call.clearStage()}
+          />
+        ) : null
+      }
+      onToggleScreen={s.sessionId ? () => void call.setScreen(!s.screenOn) : undefined}
       onMinimize={goBack}
       onMic={() => call.toggleMic()}
       onSpeaker={() => call.setRoute(s.route === "speaker" ? "earpiece" : "speaker")}
@@ -304,8 +330,10 @@ function Tile({
   holder,
   voice,
   working,
+  sharing = false,
   muted,
   onPress,
+  onLongPress,
 }: {
   who: Who;
   name: string;
@@ -313,8 +341,10 @@ function Tile({
   holder: string | null;
   voice?: "connecting" | "live" | "failed";
   working: boolean;
+  sharing?: boolean;
   muted: boolean;
   onPress?: () => void;
+  onLongPress?: () => void;
 }) {
   const { t } = useTranslation();
   const ref = toRef(who);
@@ -322,19 +352,22 @@ function Tile({
   const hasWord = agent && holder === ref.id;
   const line = muted
     ? t("liveVoice.room.muted")
-    : working
-      ? t("liveVoice.room.working")
-      : voice === "connecting"
-        ? t("liveVoice.room.connecting")
-        : voice === "failed"
-          ? t("liveVoice.room.voiceFailed")
-          : hasWord
-            ? t("liveVoice.room.word")
-            : "";
+    : sharing
+      ? t("liveVoice.room.screenShared")
+      : working
+        ? t("liveVoice.room.working")
+        : voice === "connecting"
+          ? t("liveVoice.room.connecting")
+          : voice === "failed"
+            ? t("liveVoice.room.voiceFailed")
+            : hasWord
+              ? t("liveVoice.room.word")
+              : "";
   return (
     <Pressable
-      disabled={!onPress}
+      disabled={!onPress && !onLongPress}
       onPress={onPress}
+      onLongPress={onLongPress}
       accessibilityRole={onPress ? "button" : undefined}
       accessibilityLabel={[
         name,
@@ -375,7 +408,8 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: 8 },
   topText: { flex: 1, minWidth: 0 },
   side: { width: 40 },
-  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 16, paddingVertical: 24 },
+  scrollContent: { paddingVertical: 12 },
+  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 16, paddingVertical: 12 },
   tile: { width: 104, alignItems: "center", gap: 4 },
   mutedMark: { position: "absolute", top: 4, right: 8 },
   note: { paddingHorizontal: 12, paddingBottom: 8 },

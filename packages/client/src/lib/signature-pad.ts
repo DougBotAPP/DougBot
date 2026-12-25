@@ -105,3 +105,31 @@ export function exportScale(box: InkBox, wanted = 3): number {
 
 /** A PNG data URL or bare base64 as the base64 the server takes. */
 export const pngBase64 = (dataUrl: string) => dataUrl.replace(/^data:image\/png;base64,/, "");
+
+export const signatureMethods = ["draw", "upload", "suggest"] as const;
+export type SignatureMethod = (typeof signatureMethods)[number];
+
+export function signatureName(name: string) {
+  const words = name.trim().split(/\s+/);
+  return words.length > 2 ? `${words[0]} ${words.at(-1)}` : words.join(" ");
+}
+
+/** A 720 × 480 RGBA bitmap fits the server's PNG cap even without compression. */
+export function signatureSize(w: number, h: number) {
+  if (!(w > 0 && h > 0) || w * h > 32_000_000) throw new Error("Invalid signature size");
+  const scale = Math.min(1, 720 / w, 480 / h);
+  return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
+}
+
+export function visibleSignature(data: Uint8Array | Uint8ClampedArray) {
+  let count = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (
+      (data[i + 3] ?? 0) > 40 &&
+      Math.min(data[i] ?? 255, data[i + 1] ?? 255, data[i + 2] ?? 255) < 200 &&
+      ++count >= 8
+    )
+      return true;
+  }
+  return false;
+}

@@ -14,6 +14,7 @@ import type { BrainKind } from "./types";
  * - Missing usage is `null`, never coerced to `0`.
  * - Unknown context window is `null`, never guessed to a fixed ceiling.
  * - Pre-turn trigger: `lastUsedTokens + ceil(inputChars / 4) >= 0.8 * window` (or `compactionPending` from retries),
+ *   with a 72% threshold in events mode for input at least 5% of the window,
  *   guarded by minimum growth `max(1024, floor(window * 0.05))` since the last compaction.
  * - Brakes: 2 consecutive compactions leaving >= 70% pause auto-compaction (`context_compaction_ineffective`, resets
  *   below 70%); 2 consecutive failures/timeouts pause auto-compaction (`context_compaction_stopped`, resets on
@@ -69,6 +70,9 @@ export function compactionModeOf(kind: BrainKind, protocol: number | null | unde
   return "unsupported";
 }
 
+const positiveTokens = (value: number | null | undefined) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0.5 ? Math.round(value) : null;
+
 /**
  * Real window to judge occupancy against: when the user explicitly configured `agents.context_tokens`, take the
  * smaller of the provider's reported window and that limit; otherwise use only the reported window (null if unknown).
@@ -77,14 +81,8 @@ export function effectiveWindow(
   sessionWindow: number | null | undefined,
   explicitAgentLimit: number | null | undefined,
 ): number | null {
-  const reported =
-    typeof sessionWindow === "number" && Number.isFinite(sessionWindow) && sessionWindow > 0
-      ? Math.round(sessionWindow)
-      : null;
-  const limit =
-    typeof explicitAgentLimit === "number" && Number.isFinite(explicitAgentLimit) && explicitAgentLimit > 0
-      ? Math.round(explicitAgentLimit)
-      : null;
+  const reported = positiveTokens(sessionWindow);
+  const limit = positiveTokens(explicitAgentLimit);
   if (reported !== null && limit !== null) return Math.min(reported, limit);
   return reported ?? limit;
 }
@@ -126,7 +124,11 @@ export function planPreTurnCompaction(
   }
   const estimatedInput = Math.ceil(inputText.length / CHARACTERS_PER_TOKEN);
   const estimatedTokens = state.lastUsedTokens + estimatedInput;
-  if (estimatedTokens / window >= CONTEXT_COMPACTION_THRESHOLD) {
+  // A large incoming turn leaves less headroom for its own tool results. Only
+  // compact early if the provider can do so in place, keeping the same thread.
+  const bulky = mode === "events" && estimatedInput >= window * 0.05;
+  const threshold = bulky ? 0.72 : CONTEXT_COMPACTION_THRESHOLD;
+  if (estimatedTokens / window >= threshold) {
     return { action, estimatedTokens, window };
   }
   return { action: "none", estimatedTokens, window };
@@ -172,139 +174,64 @@ export function onCompactionResult(
     };
   }
   // status === "completed"
-  const contextWindow =
-    typeof event.contextWindow === "number" && Number.isFinite(event.contextWindow) && event.contextWindow > 0
-      ? Math.round(event.contextWindow)
-      : state.contextWindow;
-  const used =
-    typeof event.usedTokens === "number" && Number.isFinite(event.usedTokens) && event.usedTokens >= 0
-      ? Math.round(event.usedTokens)
-      : null;
-  const clearedFailed = state.compactionStoppedReason === "failed" ? null : state.compactionStoppedReason;
-  if (used === null) {
-    return {
-      next: {
-        ...state,
-        contextWindow,
-        compactionPending: false,
-        compactionInstructions: null,
-        failedCompactions: 0,
-        compactionStoppedReason: clearedFailed,
-        lastCompactedTokens: state.lastUsedTokens,
-      },
-      awaitingPostCompactionUsage: true,
-    };
-  }
-  const window = effectiveWindow(contextWindow, explicitAgentLimit);
-  let ineffectiveCompactions = state.ineffectiveCompactions;
-  let compactionStoppedReason = clearedFailed;
-  let notice: CompactionOutcome["notice"];
-  if (window !== null) {
-    const share = used / window;
-    if (share >= INEFFECTIVE_COMPACTION_SHARE) {
-      ineffectiveCompactions += 1;
-      if (ineffectiveCompactions >= INEFFECTIVE_COMPACTION_LIMIT) {
-        compactionStoppedReason = "ineffective";
-        if (ineffectiveCompactions === INEFFECTIVE_COMPACTION_LIMIT) {
-          notice = { kind: "context_compaction_ineffective", percent: Math.round(share * 100) };
-        }
-      }
-    } else {
-      ineffectiveCompactions = 0;
-      compactionStoppedReason = null;
-    }
-  }
-  return {
-    next: {
-      lastUsedTokens: used,
-      contextWindow,
-      compactionPending: false,
-      compactionInstructions: null,
-      compactionStoppedReason,
-      ineffectiveCompactions,
-      failedCompactions: 0,
-      lastCompactedTokens: used,
-    },
-    ...(notice ? { notice } : {}),
+  const next: CompactionState = {
+    ...state,
+    contextWindow: positiveTokens(event.contextWindow) ?? state.contextWindow,
+    compactionPending: false,
+    compactionInstructions: null,
+    failedCompactions: 0,
+    compactionStoppedReason: state.compactionStoppedReason === "failed" ? null : state.compactionStoppedReason,
+    lastCompactedTokens: state.lastUsedTokens,
   };
+  // An explicit successful compaction can report zero. A usage event uses zero for an unknown reading.
+  const used = event.usedTokens;
+  return typeof used === "number" && Number.isFinite(used) && used >= 0
+    ? measuredUsage(next, Math.round(used), explicitAgentLimit, true)
+    : { next, awaitingPostCompactionUsage: true };
 }
 
-/**
- * Folds real per-call usage (`lastContextTokens` and `contextWindow`) into the session budget.
- * Never overwrites `lastUsedTokens` with 0 when absent. Evaluates post-compaction brake when a native compaction
- * completed without reporting `usedTokens`.
- */
+/** A window update without a token count leaves a pending post-compaction measurement for the next usage event. */
 export function onUsageObserved(
   state: CompactionState,
   usage: { lastContextTokens?: number | null; contextWindow?: number | null },
   explicitAgentLimit?: number | null,
   awaitingPostCompactionUsage = false,
-): { next: CompactionState; notice?: { kind: CompactionBrakeNoticeKind; percent?: number } } {
-  const contextWindow =
-    typeof usage.contextWindow === "number" && Number.isFinite(usage.contextWindow) && usage.contextWindow > 0
-      ? Math.round(usage.contextWindow)
-      : state.contextWindow;
-  const used =
-    typeof usage.lastContextTokens === "number" &&
-    Number.isFinite(usage.lastContextTokens) &&
-    usage.lastContextTokens > 0
-      ? Math.round(usage.lastContextTokens)
-      : null;
-  if (used === null) {
-    return { next: contextWindow === state.contextWindow ? state : { ...state, contextWindow } };
-  }
-  const window = effectiveWindow(contextWindow, explicitAgentLimit);
-  let ineffectiveCompactions = state.ineffectiveCompactions;
-  let failedCompactions = state.failedCompactions;
-  let compactionStoppedReason = state.compactionStoppedReason;
-  let lastCompactedTokens = state.lastCompactedTokens;
-  let notice: { kind: CompactionBrakeNoticeKind; percent?: number } | undefined;
+): CompactionOutcome {
+  const contextWindow = positiveTokens(usage.contextWindow) ?? state.contextWindow;
+  const next = contextWindow === state.contextWindow ? state : { ...state, contextWindow };
+  const used = positiveTokens(usage.lastContextTokens);
+  if (used === null) return awaitingPostCompactionUsage ? { next, awaitingPostCompactionUsage: true } : { next };
+  return measuredUsage(next, used, explicitAgentLimit, awaitingPostCompactionUsage);
+}
 
-  if (awaitingPostCompactionUsage) {
-    lastCompactedTokens = used;
-    if (window !== null) {
-      const share = used / window;
-      if (share >= INEFFECTIVE_COMPACTION_SHARE) {
-        ineffectiveCompactions += 1;
-        if (ineffectiveCompactions >= INEFFECTIVE_COMPACTION_LIMIT) {
-          compactionStoppedReason = "ineffective";
-          if (ineffectiveCompactions === INEFFECTIVE_COMPACTION_LIMIT) {
-            notice = { kind: "context_compaction_ineffective", percent: Math.round(share * 100) };
-          }
-        }
-      } else {
-        ineffectiveCompactions = 0;
-        if (compactionStoppedReason === "ineffective") compactionStoppedReason = null;
-      }
-    }
-  }
+/** Apply the brakes once, whether the reading came with the compaction or later. */
+function measuredUsage(
+  state: CompactionState,
+  used: number,
+  limit: number | null | undefined,
+  compacted: boolean,
+): CompactionOutcome {
+  const window = effectiveWindow(state.contextWindow, limit);
+  const next = { ...state, lastUsedTokens: used };
+  if (compacted) next.lastCompactedTokens = used;
+  if (window === null) return { next };
 
-  if (window !== null) {
-    const share = used / window;
-    if (share < INEFFECTIVE_COMPACTION_SHARE) {
-      ineffectiveCompactions = 0;
-      if (compactionStoppedReason === "ineffective") compactionStoppedReason = null;
-    }
-    if (share < CONTEXT_COMPACTION_THRESHOLD) {
-      failedCompactions = 0;
-      if (compactionStoppedReason === "failed") compactionStoppedReason = null;
-      if (!awaitingPostCompactionUsage) lastCompactedTokens = null;
-    }
+  const share = used / window;
+  if (share < CONTEXT_COMPACTION_THRESHOLD) {
+    next.failedCompactions = 0;
+    if (next.compactionStoppedReason === "failed") next.compactionStoppedReason = null;
+    if (!compacted) next.lastCompactedTokens = null;
   }
-
-  return {
-    next: {
-      lastUsedTokens: used,
-      contextWindow,
-      compactionPending: state.compactionPending,
-      compactionInstructions: state.compactionInstructions,
-      compactionStoppedReason,
-      ineffectiveCompactions,
-      failedCompactions,
-      lastCompactedTokens,
-    },
-    ...(notice ? { notice } : {}),
-  };
+  if (share < INEFFECTIVE_COMPACTION_SHARE) {
+    next.ineffectiveCompactions = 0;
+    if (next.compactionStoppedReason === "ineffective") next.compactionStoppedReason = null;
+  } else if (compacted) {
+    next.ineffectiveCompactions++;
+    if (next.ineffectiveCompactions >= INEFFECTIVE_COMPACTION_LIMIT) next.compactionStoppedReason = "ineffective";
+    if (next.ineffectiveCompactions === INEFFECTIVE_COMPACTION_LIMIT)
+      return { next, notice: { kind: "context_compaction_ineffective", percent: Math.round(share * 100) } };
+  }
+  return { next };
 }
 
 /**

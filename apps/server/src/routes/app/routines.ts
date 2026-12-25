@@ -27,7 +27,6 @@ import {
   normalizeRule,
   parseScheduleForOrg,
   ROUTINE_ACCESS,
-  ROUTINE_BRAIN_KINDS,
   ROUTINE_EVENTS,
   ROUTINE_REPORT,
   type RoutineDeps,
@@ -49,7 +48,7 @@ import {
   updateMcpEventSubscription,
   updateRoutine,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { errorResponse } from "../../http/errors";
 import {
   type AppDeps,
@@ -65,9 +64,9 @@ import {
   requireSession,
   routineConnectorDeps,
   routineHookDeps,
-  security,
+  sessionRoutes,
 } from "./context";
-import { AgentBrain, BrainEffortSetting, BrainKind } from "./schemas";
+import { AgentBrain, BrainEffortSetting, BrainKind, RoutineBrainInputSchema } from "./schemas";
 
 const tags = ["Routines"];
 const Event = z.enum(ROUTINE_EVENTS);
@@ -524,26 +523,6 @@ const McpEventSubscriptionInputSchema = z
   .openapi("McpEventSubscriptionInput");
 const McpEventSubscriptionParams = RoutineParams.extend({ subscriptionId: z.uuid() });
 
-const RoutineBrainInputSchema = z
-  .object({
-    brain: z
-      .object({
-        brain: z.enum(ROUTINE_BRAIN_KINDS as unknown as [string, ...string[]]).optional(),
-        model: z.string().max(200).nullable().optional(),
-        account: z.uuid().nullable().optional(),
-        effort: z.string().max(10).nullable().optional(),
-      })
-      .nullable()
-      .optional(),
-    model: z.string().max(200).optional().openapi({ description: "The API model, for the `model` brain." }),
-    credentialId: z
-      .uuid()
-      .nullable()
-      .optional()
-      .openapi({ description: "Optional workspace API credential id when `brain` is `model`." }),
-  })
-  .openapi("RoutineBrainInput");
-
 const RoutineBrainSchema = AgentBrain.extend({
   own: z.boolean().openapi({ description: "True when the routine runs with an AI of its own; false: its agent's." }),
   apiModel: z.string().openapi({ description: "The API model the picker marks: the routine's, else the agent's." }),
@@ -561,6 +540,7 @@ const RoutineBrainSchema = AgentBrain.extend({
 export function routineRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const hooks = hookConfig(deps.config);
   const routines: RoutineDeps = {
@@ -580,16 +560,13 @@ export function routineRoutes(deps: AppDeps) {
   });
   const hookDeps = routineHookDeps(deps);
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/routines",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/routines",
+    {
       summary: "Routines with their next run and last runs",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ routines: z.array(Routine) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -597,12 +574,9 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/parse-schedule",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/parse-schedule",
+    {
       summary: "A schedule phrase (any language) → cron and rule, in the person's time zone (or the one given)",
       request: {
         params: OrgParams,
@@ -653,7 +627,7 @@ export function routineRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { phrase, timezone, allowOnce } = c.req.valid("json");
@@ -692,12 +666,9 @@ export function routineRoutes(deps: AppDeps) {
     };
   };
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/parse-rule",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/parse-rule",
+    {
       summary: "A schedule phrase → a structured rule (to fill the period picker), with its description and next runs",
       request: {
         params: OrgParams,
@@ -712,7 +683,7 @@ export function routineRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(RuleAnswer), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { phrase, timezone } = c.req.valid("json");
@@ -754,12 +725,9 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/describe-rule",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/describe-rule",
+    {
       summary: "A rule from the picker → its description in pt-BR, cron (when possible) and next runs",
       request: {
         params: OrgParams,
@@ -775,7 +743,7 @@ export function routineRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(RuleAnswer), ...errors },
-    }),
+    },
     async (c) => {
       await requirePermission(db, c.get("user").id, c.req.valid("param").orgId, "read");
       try {
@@ -797,12 +765,9 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines",
+    {
       summary: "Create a routine (who manages the agent's routines: who edits it, `manage_routines` where it reaches)",
       description:
         "Refused: `routine.too_frequent` (a routine that starts the agent runs at most every 15 minutes), `routine.too_many` (20 active routines per agent), `routine.creator_cannot_post` (you must be able to post where it reports).",
@@ -825,7 +790,7 @@ export function routineRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Routine, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -834,12 +799,9 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/routines/{routineId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/routines/{routineId}",
+    {
       summary:
         "Edit a routine (its creator or who manages the agent's routines): what, when, where, access, report, pause/resume",
       request: {
@@ -870,7 +832,7 @@ export function routineRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Routine), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -879,16 +841,13 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/routines/{routineId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/routines/{routineId}",
+    {
       summary: "Delete a routine (it stops firing; its run history stays)",
       request: { params: RoutineParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       await deleteRoutine(routines, c.get("user").id, orgId, routineId);
@@ -896,12 +855,9 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/{routineId}/duplicate",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/{routineId}/duplicate",
+    {
       summary: "A paused copy of a routine",
       request: {
         params: RoutineParams,
@@ -916,7 +872,7 @@ export function routineRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Routine, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -926,16 +882,13 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/{routineId}/run",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/{routineId}/run",
+    {
       summary: "Run now",
       request: { params: RoutineParams },
       responses: { 200: json(Routine), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -945,18 +898,15 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/{routineId}/stop",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/{routineId}/stop",
+    {
       summary: "Stop the routine's run in progress (its creator or who manages the agent's routines)",
       description:
         "The background run is canceled quietly (nothing is posted) and the run ends `canceled` with code `stopped` and who stopped it. The routine keeps its schedule.",
       request: { params: RoutineParams },
       responses: { 200: json(Routine), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -965,19 +915,16 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/{routineId}/continue",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/{routineId}/continue",
+    {
       summary:
         "Continue a run paused near its plan's or budget's limit now (its creator or who manages the agent's routines)",
       description:
         "The paused run goes on past the pause line until that window resets. Nothing is posted. Where its long work never uses paid extra usage (someone else's plan lent to the agent, or the team's right hand) it goes on up to the plan's own allowance: refused with `routine.continue_extra_off` (409) once that window is used up, or `routine.continue_extra_used_up` when the plan has no extra usage left. Nothing paused: the routine as it is.",
       request: { params: RoutineParams },
       responses: { 200: json(Routine), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -987,18 +934,15 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/{routineId}/take-over",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/{routineId}/take-over",
+    {
       summary: "Take a routine over (who manages the agent's routines): you become its creator",
       description:
         "For a routine whose creator left or can no longer post where it reports: you become accountable for it (its approvals and notifications come to you).",
       request: { params: RoutineParams },
       responses: { 200: json(Routine), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -1007,16 +951,13 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/routines/{routineId}/runs",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/routines/{routineId}/runs",
+    {
       summary: "Run history",
       request: { params: RoutineParams },
       responses: { 200: json(z.object({ runs: z.array(RoutineRun) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       return c.json({ runs: await listRoutineRuns(db, c.get("user").id, orgId, routineId) }, 200);
@@ -1028,75 +969,60 @@ export function routineRoutes(deps: AppDeps) {
   const managed = (actor: string, param: { orgId: string; routineId: string }) =>
     managedWebhookRoutine(db, actor, param.orgId, param.routineId);
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/routines/{routineId}/hook",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/routines/{routineId}/hook",
+    {
       summary: "A webhook routine's address, whether calls must be signed, and its latest calls",
       request: { params: RoutineParams },
       responses: { 200: json(Hook), ...errors },
-    }),
+    },
     async (c) => c.json(await routineHookView(hookDeps, await managed(c.get("user").id, c.req.valid("param"))), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/{routineId}/hook/address",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/{routineId}/hook/address",
+    {
       summary: "A new address: the old one stops working at once",
       request: { params: RoutineParams },
       responses: { 200: json(Hook), ...errors },
-    }),
+    },
     async (c) => {
       const actor = c.get("user").id;
       return c.json(await newRoutineHookAddress(hookDeps, actor, await managed(actor, c.req.valid("param"))), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/{routineId}/hook/secret",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/{routineId}/hook/secret",
+    {
       summary: "A new signing secret (shown this once): from now on calls must be signed with it",
       description:
         "A call carries the HMAC-SHA256 of its raw body as `X-DougBot-Signature: sha256=<hex>` (GitHub's `X-Hub-Signature-256` works too, and `X-Agentes-Signature`, its name before DougBot had its own).",
       request: { params: RoutineParams },
       responses: { 200: json(z.object({ secret: z.string(), hook: Hook })), ...errors },
-    }),
+    },
     async (c) => {
       const actor = c.get("user").id;
       return c.json(await newRoutineHookSecret(hookDeps, actor, await managed(actor, c.req.valid("param"))), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/routines/{routineId}/hook/secret",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/routines/{routineId}/hook/secret",
+    {
       summary: "Calls no longer need a signature",
       request: { params: RoutineParams },
       responses: { 200: json(Hook), ...errors },
-    }),
+    },
     async (c) => {
       const actor = c.get("user").id;
       return c.json(await removeRoutineHookSecret(hookDeps, actor, await managed(actor, c.req.valid("param"))), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/{routineId}/hook/test",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/{routineId}/hook/test",
+    {
       summary:
         "Testar: a sample call, as a real one would come (the agent knows it is a test and reports what it would do)",
       description:
@@ -1107,7 +1033,7 @@ export function routineRoutes(deps: AppDeps) {
         429: errorResponse("Too many calls to this routine"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const result = await sendRoutineHookTest(hookDeps, await managed(c.get("user").id, c.req.valid("param")));
       deps.wakeWorkers?.();
@@ -1115,12 +1041,9 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/reminders",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/reminders",
+    {
       summary: '"Remind me": a one-off reminder about a message or a conversation',
       description:
         "Like an agent's reminder: at `at` an agent of the conversation posts \"@you Reminder: …\" where the message is (its thread; in a DM, the DM), which notifies you. The agent: `agentId`, else the message's author when it is an agent, else the first agent there you can talk to (`reminder.no_agent` when none). Text: `text`, else the message's first line. Refused: `when.past`, `when.too_far` (over a year).",
@@ -1141,7 +1064,7 @@ export function routineRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Reminder, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -1153,98 +1076,80 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/reminders",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/reminders",
+    {
       summary: "Your pending reminders in conversations, soonest first",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ reminders: z.array(Reminder) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ reminders: await listMyReminders(db, c.get("user").id, orgId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/reminders/{reminderId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/reminders/{reminderId}",
+    {
       summary: "Cancel one of your reminders (someone else's is not found)",
       request: { params: OrgParams.extend({ reminderId: z.uuid() }) },
       responses: { 200: json(Reminder), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, reminderId } = c.req.valid("param");
       return c.json(await cancelReminder(routines, c.get("user").id, orgId, reminderId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/routines/{routineId}/brain",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/routines/{routineId}/brain",
+    {
       summary: "What thinks on this routine: its own AI, or its agent's (docs/adr/doug-0085-routine-brain.md)",
       request: { params: RoutineParams },
       responses: { 200: json(RoutineBrainSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       return c.json(await getRoutineBrain(brainDeps(), c.get("user").id, orgId, routineId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/routines/{routineId}/mcp-events",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/routines/{routineId}/mcp-events",
+    {
       summary: "An MCP event routine's subscriptions, each with whether it listens now and its last error",
       request: { params: RoutineParams },
       responses: { 200: json(z.object({ subscriptions: z.array(McpEventSubscriptionSchema) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       return c.json({ subscriptions: await listMcpEventSubscriptions(db, c.get("user").id, orgId, routineId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/{routineId}/mcp-events",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/{routineId}/mcp-events",
+    {
       summary: "Subscribe the routine to a connected MCP server's notifications, or poll one of its read-only tools",
       description:
         "Refused (400): `mcp_events.not_mcp_routine`, `mcp_events.connection_not_found`, `mcp_events.agent_cannot_read` (the routine's agent has no read access to the server), `mcp_events.method`, `mcp_events.resource_invalid`, `mcp_events.filter_invalid`, `mcp_events.poll_tool_not_read`, `mcp_events.poll_interval`, `mcp_events.too_many` (10 per routine). Audited as `routine.mcp_event_subscribed`.",
       request: { params: RoutineParams, body: body(McpEventSubscriptionInputSchema) },
       responses: { 201: json(McpEventSubscriptionSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       return c.json(await createMcpEventSubscription(db, c.get("user").id, orgId, routineId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/routines/{routineId}/mcp-events/{subscriptionId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/routines/{routineId}/mcp-events/{subscriptionId}",
+    {
       summary: "Change a subscription (checked as when it was made)",
       request: { params: McpEventSubscriptionParams, body: body(McpEventSubscriptionInputSchema.partial()) },
       responses: { 200: json(McpEventSubscriptionSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, subscriptionId } = c.req.valid("param");
       return c.json(
@@ -1254,16 +1159,13 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/routines/{routineId}/mcp-events/{subscriptionId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/routines/{routineId}/mcp-events/{subscriptionId}",
+    {
       summary: "Stop listening: the subscription is removed",
       request: { params: McpEventSubscriptionParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, subscriptionId } = c.req.valid("param");
       await deleteMcpEventSubscription(db, c.get("user").id, orgId, subscriptionId);
@@ -1271,28 +1173,22 @@ export function routineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/routines/{routineId}/mcp-events/{subscriptionId}/reconnect",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/routines/{routineId}/mcp-events/{subscriptionId}/reconnect",
+    {
       summary: "Reconnect now: the last error cleared, the stream opened again (or the poll run) at the next tick",
       request: { params: McpEventSubscriptionParams },
       responses: { 200: json(McpEventSubscriptionSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, subscriptionId } = c.req.valid("param");
       return c.json(await reconnectMcpEventSubscription(db, c.get("user").id, orgId, subscriptionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/routines/{routineId}/brain",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/routines/{routineId}/brain",
+    {
       summary: "Set an AI of its own for this routine's runs",
       description:
         'Agent owners/managers (`ownsOrManagesAgent`) may choose any plan, account, API model or effort. Routine-only editors (`managesRoutinesOf`) may choose workspace API models (`brain: "model"`) or adjust `model`/`effort` within the agent\'s existing plan and account. Audited as `routine.brain_changed`.',
@@ -1301,23 +1197,20 @@ export function routineRoutes(deps: AppDeps) {
         body: body(RoutineBrainInputSchema),
       },
       responses: { 200: json(RoutineBrainSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       return c.json(await setRoutineBrain(brainDeps(), c.get("user").id, orgId, routineId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/routines/{routineId}/brain",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/routines/{routineId}/brain",
+    {
       summary: "Restore the agent's own AI for this routine",
       request: { params: RoutineParams },
       responses: { 200: json(RoutineBrainSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       return c.json(await clearRoutineBrain(brainDeps(), c.get("user").id, orgId, routineId), 200);

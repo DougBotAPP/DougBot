@@ -95,6 +95,9 @@ export interface ScreenStep {
   /** `read`: what to get from the screen ("the order total"): only the lines that answer it. */
   find?: string;
   /** After the step, this should be true on the screen; the plan stops when it isn't. */
+  /** Optional exact title checked on a fresh desktop observation before the action. */
+  window_title?: string;
+  require_control?: string;
   expect?: string;
 }
 
@@ -115,6 +118,8 @@ const STEP_TEXT = [
   "contact",
   "until",
   "find",
+  "window_title",
+  "require_control",
   "expect",
 ] as const;
 
@@ -201,6 +206,11 @@ export interface ScreenSurface {
   /** One action; with `settle`, waits until the screen stops changing and looks again. */
   perform(action: ScreenAction, options: { settle: boolean }): Promise<ScreenActOutcome>;
   /**
+   * A pause of `ms` and a look after it, on a surface that can tell when its screen has nothing left to show: the
+   * pause ends then, and says after how long (`stillAfterMs`; null when it ran whole). Without it, pauses run whole.
+   */
+  rest?(ms: number): Promise<{ observation: ScreenObservation | null; stillAfterMs: number | null }>;
+  /**
    * An image of the screen with its elements marked, or null when this surface can't. With a `region`
    * (only when `regions` is set), that part of the screen at its native size.
    */
@@ -230,6 +240,7 @@ export interface PlanDeps {
   last?: ScreenObservation | null;
   /** What the agent last saw of this screen (what the report's changes are counted from). */
   before?: ScreenObservation | null;
+  onFinalClick?: (prior: ScreenObservation, checking: ScreenObservation | null) => void;
   /** The judge may look at images (Jev's vision): the fallback for targets the text lacks. */
   vision?: boolean;
   /**
@@ -334,9 +345,6 @@ const USES: Partial<Record<ScreenVerb, TargetUse>> = {
   type_secret: "type_secret",
 };
 
-/** Steps that need a target (`type` and `scroll` act on one only when it is given). */
-export const needsTarget = (step: ScreenStep) => step.do in USES;
-
 const COVERED = /covered by|intercept|obscured|another element would receive/i;
 const STALE = /stale|unknown ref|ref\b.*\b(not found|no longer|invalid)|no element (for|matches) ref/i;
 /** Most boxes a code split in one box per character fills (ADR 0144). */
@@ -346,6 +354,10 @@ export const MAX_WAIT_MS = 120_000;
 /** How long a page's own lookup (a postal code's, a country's) gets before a filled form is checked again. */
 export const CONTACT_LOOKUP_MS = 1500;
 const POLL_MS = 700;
+/** Longest a `wait` with nothing to wait for (`until`, `text`) pauses. */
+const MAX_PAUSE_MS = 30_000;
+/** A `read` right after a step uses the look that step just took. */
+const SAME_LOOK_MS = 250;
 /** A wait gives up after this many failed looks or judgments in a row. */
 const WAIT_FAILURES = 3;
 /**
@@ -419,17 +431,18 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
   let stopped: PlanReport["stopped"];
   let dismissedOnce = false;
 
+  /** When this plan last looked at the screen. */
+  let lookedAt = Number.NEGATIVE_INFINITY;
+
   const look = async () => {
     screen = await deps.surface.observe();
+    lookedAt = now();
     return screen;
   };
   /** After an action that went through: a look that fails doesn't undo the action (the next step looks again). */
   const lookAfter = async (seen: ScreenObservation | null) => {
-    if (seen) {
-      screen = seen;
-      return;
-    }
-    screen = await deps.surface.observe().catch(() => null);
+    screen = seen ?? (await deps.surface.observe().catch(() => null));
+    lookedAt = now();
   };
 
   const settleOn = async (action: ScreenAction) => {
@@ -522,7 +535,7 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
 
   /** A look at the screen as a step: with `find`, only the lines that answer it go into the report. */
   async function readStep(step: ScreenStep, report: StepReport) {
-    const current = await look();
+    const current = screen && now() - lookedAt <= SAME_LOOK_MS ? screen : await look();
     const question = step.find?.trim() || step.target?.trim();
     if (!question) {
       report.note = `the ${noun}`;
@@ -543,8 +556,17 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
     const until = step.until?.trim();
     const text = step.text?.trim();
     if (!until && !text) {
-      await deps.surface.perform({ kind: "pause", ms: Math.min(ms, 30_000) }, { settle: false });
-      await lookAfter(null);
+      const pause = Math.min(ms, MAX_PAUSE_MS);
+      if (!deps.surface.rest) {
+        await deps.surface.perform({ kind: "pause", ms: pause }, { settle: false });
+        await lookAfter(null);
+        return;
+      }
+      const rested = await deps.surface.rest(pause);
+      await lookAfter(rested.observation);
+      if (rested.stillAfterMs !== null) {
+        report.note = `${(rested.stillAfterMs / 1000).toFixed(1)} s: the ${noun} had nothing left to load`;
+      }
       return;
     }
     const deadline = now() + ms;
@@ -953,10 +975,43 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
       if (deps.signal?.aborted) throw new Stop("stopped");
       const held = await deps.hold?.();
       if (held) throw new Stop(held);
+      if (kind === "desktop" && (step.window_title !== undefined || step.require_control !== undefined)) {
+        if (!step.window_title?.trim()) throw new Stop("Give the exact window title for a guarded desktop step.");
+        // Bound by both time and attempts, including when a remote surface returns immediately.
+        const deadline = now() + EXPECT_GRACE_MS;
+        for (let attempt = 0; ; attempt++) {
+          const fresh = await look();
+          if (!step.window_title.trim() || fresh.title !== step.window_title) {
+            throw new Stop(
+              "The active window no longer matches the requested title. Read the desktop before continuing.",
+            );
+          }
+          if (deps.signal?.aborted) throw new Stop("stopped");
+          const takeover = await deps.hold?.();
+          if (takeover) throw new Stop(takeover);
+          if (step.require_control === undefined) break;
+          if (!step.require_control.trim()) throw new Stop("Give a nonempty control name.");
+          const matches = fresh.elements.filter((el) => el.name === step.require_control);
+          if (matches.length > 1)
+            throw new Stop("Multiple controls match. Read the desktop and choose a unique target.");
+          if (matches.length === 1) break;
+          if (attempt >= 6 || now() >= deadline)
+            throw new Stop(
+              fresh.elements.length
+                ? "The required control did not appear."
+                : "No controls were readable. Read the desktop again.",
+            );
+          const paused = await deps.surface.perform({ kind: "pause", ms: EXPECT_POLL_MS }, { settle: false });
+          if (!paused.ok) throw new Stop(paused.error);
+          if (deps.signal?.aborted) throw new Stop("stopped");
+        }
+      }
       const prior: ScreenObservation | null = screen;
       await runStep(step, report);
       // The action went through; what follows only checks it.
       report.ran = true;
+      const finalClick = index === steps.length - 1 && step.do === "click" && prior && !report.dismissed;
+      if (finalClick && !step.expect?.trim()) deps.onFinalClick?.(prior, null);
       if (step.expect?.trim()) {
         const condition = step.expect.trim();
         // A judge that can't answer at all (none on the workspace's keys, or it failed) leaves the step unchecked,
@@ -970,6 +1025,7 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
             }),
           );
         let after = screen ?? (await look());
+        if (finalClick) deps.onFinalClick?.(prior, after);
         let check = await judgeOn(after);
         // Not true yet: the page may still be on its way (a submit that navigates later, a server's answer).
         const until = now() + (deps.expectGraceMs ?? EXPECT_GRACE_MS);

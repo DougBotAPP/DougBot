@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import type { SearchHit } from "@dougbot/client";
+import { searchNeighbours } from "@dougbot/client/lib/search-context";
 import {
   DM_SEARCH_OPS,
   ENGLISH_SEARCH_WORDS,
@@ -63,6 +65,29 @@ describe("conversation search: typing", () => {
 });
 
 describe("conversation search: where a hit goes", () => {
+  test("a reply's context can start with the root, never a different DM, timeline or thread", () => {
+    const message = (id: string, threadId: string | null): SearchHit => ({
+      kind: "message",
+      channelIds: [ana.id],
+      sourceId: id,
+      messageId: id,
+      threadId,
+      snippet: id,
+      title: "",
+      score: 0,
+      createdAt: new Date().toISOString(),
+    });
+    const root = message("root", null);
+    const hit = message("reply", "root");
+    const next = message("later", "root");
+    expect(searchNeighbours(hit, [root, hit, next])).toEqual({ before: root, after: next });
+    expect(searchNeighbours(root, [root])).toEqual({ before: undefined, after: undefined });
+    expect(searchNeighbours(hit, [root, next])).toBeNull();
+    expect(searchNeighbours(hit, [hit, { ...next, channelIds: [geral.id] }])).toBeNull();
+    expect(searchNeighbours(hit, [hit, message("outside", null)])).toBeNull();
+    expect(searchNeighbours(hit, [hit, message("outside", "other")])).toBeNull();
+  });
+
   test("a message on this conversation's timeline is gone to in place", () => {
     expect(hitTarget({ channelIds: ["c1"], messageId: "m1", threadId: null }, "c1")).toEqual({
       kind: "here",

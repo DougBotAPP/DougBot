@@ -158,6 +158,48 @@ async function prompt(id, params) {
     clearInterval(iv);
     return done("cancelled");
   }
+  if (said.includes("RETRY_LIMIT")) {
+    update(sid, {
+      sessionUpdate: "session_info_update",
+      _meta: {
+        "opencode/retry": {
+          attempt: 1,
+          delayMs: 45_000,
+          error: { type: "provider.free-limit", message: "Free usage limit reached." },
+        },
+      },
+    });
+    await cancelled;
+    return done("cancelled");
+  }
+  if (said.includes("RETRY_AUTH")) {
+    update(sid, {
+      sessionUpdate: "session_info_update",
+      _meta: {
+        "opencode/retry": {
+          attempt: 1,
+          delayMs: 1_000,
+          error: { type: "provider.auth", message: "401 Invalid API key" },
+        },
+      },
+    });
+    await cancelled;
+    return done("cancelled");
+  }
+  if (said.includes("RETRY_HUGE_BACKOFF")) {
+    update(sid, {
+      sessionUpdate: "session_info_update",
+      _meta: {
+        "opencode/retry": {
+          attempt: 1,
+          delayMs: 3_600_000,
+          error: { type: "provider.unavailable", message: "Upstream busy, retry in 1 hour" },
+        },
+      },
+    });
+    await cancelled;
+    return done("cancelled");
+  }
   if (said.includes("SLEEP") || said.includes("OWNTOOL")) {
     update(sid, { sessionUpdate: "tool_call", toolCallId: "call_s", ...own, kind: "execute", status: "pending" });
     await cancelled;

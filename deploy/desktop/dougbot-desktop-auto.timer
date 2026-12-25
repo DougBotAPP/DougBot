@@ -1,4 +1,5 @@
-# Every two hours: a deploy is picked up within two hours, and the script itself keeps it to one build a day.
+# Every two hours: a deploy is picked up within two hours; the script starts a build only when the newest
+# release doesn't carry production's shipped files and is at least MIN_HOURS (6) old.
 [Unit]
 Description=DougBot desktop release when production moves
 

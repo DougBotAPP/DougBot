@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { MAIL_PRESETS, type PubSub } from "@dougbot/adapters";
+import { APPS_LIMITS } from "@dougbot/adapters/machine-protocol";
 import {
   and,
   asc,
@@ -17,6 +19,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { approvalActionTitle } from "./approval-action-title";
 import { type ActiveCover, activeCoversFrom, activeCoversTo } from "./approval-covers";
 import {
@@ -32,10 +35,13 @@ import { ACCESS_COLUMNS, managesAgent, managesAgentSql, managesRoutinesOf, REACH
 import { recordAudit } from "./audit";
 import { actingFor, byHand } from "./audit-chain";
 import { approvalCardVia } from "./card-via";
+import { connectorEmail, mailboxFiles, namedFiles, type ReadEmail } from "./connector-email";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { toolPrefixOfConnection } from "./connectors/connections";
 import { isCustom } from "./connectors/custom";
+import { isDocEdit, replacesDocEdit } from "./connectors/google-doc-round";
 import { exposedToolName } from "./connectors/mcp";
+import { isSlidesEdit, replacesSlidesEdit } from "./connectors/native/google/slides-plan";
 import { auditLabel } from "./connectors/personal";
 import { learnFromRefusal } from "./context/feedback";
 import type { MemoryJudging } from "./context/items";
@@ -88,7 +94,15 @@ export interface ApprovalEmail extends MailPreview {
   /** The mailbox it goes through, and its provider's name ("iCloud", "Gmail"; null: unknown). */
   mailbox: string;
   provider: string | null;
+  /** The files that go with it, as `attachments` names them, with what is known of each. */
+  files?: ApprovalEmailFile[];
+  /** Where answers go, when that isn't who it comes from. */
+  replyTo?: string[];
+  /** When the service would send it, as the call says it (a date, or words); absent: at once. */
+  scheduledAt?: string;
 }
+
+export type ApprovalEmailFile = AppApi.ApprovalEmailFile;
 
 export interface ApprovalView {
   id: string;
@@ -120,6 +134,8 @@ export interface ApprovalView {
   reason: string | null;
   /** Whether the person asking may approve or refuse it. */
   canDecide: boolean;
+  pointVersion?: string;
+  clickVersion?: string;
   /** The agent's owner at request time (they and admins may decide). */
   ownerUserId: string | null;
   /** When the approved action ran (null: not yet, or never). */
@@ -128,7 +144,7 @@ export interface ApprovalView {
    * What the action returned once it ran (raw tool output, short). `notRunAfter`: it didn't run, because the request
    * asked before it on its card (that id) was refused or expired after it was approved (`approval-order.ts`).
    */
-  result: { ok: boolean; text: string; notRunAfter?: string } | null;
+  result: { ok: boolean; text: string; notRunAfter?: string; code?: string } | null;
   /** The connector the action goes through (`github`), and its account (`acme`); null for built-in tools. */
   connector: string | null;
   connectorAccount: string | null;
@@ -169,6 +185,13 @@ export interface ApprovalView {
    * docs/adr/doug-0140-post-draft-cards.md); null for any other request.
    */
   post: PostDraft | null;
+  /**
+   * What the call will change, read by the server when it asked (a Google Doc's text before and after,
+   * docs/adr/doug-0233-google-docs-edits.md); null for a tool that shows none.
+   */
+  preview: schema.ApprovalPreview | null;
+  /** It ran without waiting: the "Aprovar sempre neste documento" rule that covered it (maybe removed since). */
+  ruleId: string | null;
 }
 
 /** What the approval row alone doesn't say: the connector, the issue (and, for one, the trail). */
@@ -199,16 +222,20 @@ export function approvalOriginOf(value: Approval["origin"]): ApprovalOrigin | nu
 export const APPROVAL_REASON_MAX = 1000;
 
 const resultOf = (a: Approval): ApprovalView["result"] => {
-  const r = a.result as { content?: unknown; isError?: unknown; notRunAfter?: unknown } | null;
+  const r = a.result as { content?: unknown; isError?: unknown; notRunAfter?: unknown; code?: unknown } | null;
   if (!r) return null;
   const text = typeof r.content === "string" ? r.content.slice(0, 600) : "";
   return typeof r.notRunAfter === "string"
     ? { ok: false, text, notRunAfter: r.notRunAfter }
-    : { ok: r.isError !== true, text };
+    : { ok: r.isError !== true, text, ...(typeof r.code === "string" ? { code: r.code } : {}) };
 };
 
 /** Batched: connections, the runs' narration up to each approval step, the runs' issues. */
-async function approvalContexts(db: Database, rows: Approval[]): Promise<Map<string, ApprovalContext>> {
+async function approvalContexts(
+  db: Database,
+  rows: Approval[],
+  includeTrail: boolean,
+): Promise<Map<string, ApprovalContext>> {
   const out = new Map<string, ApprovalContext>();
   if (rows.length === 0) return out;
   // Mission approvals (ADR 0029) have no run.
@@ -222,6 +249,7 @@ async function approvalContexts(db: Database, rows: Approval[]): Promise<Map<str
             connector: connectorConnections.connector,
             label: connectorConnections.label,
             account: connectorConnections.accountLabel,
+            toolPrefix: connectorConnections.toolPrefix,
             ownerUserId: connectorConnections.ownerUserId,
           })
           .from(connectorConnections)
@@ -239,7 +267,7 @@ async function approvalContexts(db: Database, rows: Approval[]): Promise<Map<str
           .from(mailAccounts)
           .where(inArray(mailAccounts.id, connectionIds))
       : Promise.resolve([]),
-    runIds.length
+    includeTrail && runIds.length
       ? db
           .select({
             runId: agentRunSteps.runId,
@@ -274,6 +302,41 @@ async function approvalContexts(db: Database, rows: Approval[]): Promise<Map<str
     : [];
   const connectionOf = new Map(connections.map((c) => [c.id, c]));
   const mailboxOf = new Map(mailboxes.map((m) => [m.id, m]));
+  const emails = new Map<string, ReadEmail>();
+  for (const row of rows) {
+    const mailbox = row.connectionId ? mailboxOf.get(row.connectionId) : undefined;
+    const connection = row.connectionId ? connectionOf.get(row.connectionId) : undefined;
+    const own = mailbox ? approvalEmail(row, mailbox) : null;
+    const email = own
+      ? { ...own, files: mailboxFiles(row, own.attachments ?? []) }
+      : connection
+        ? // A person's own connection goes by the name others read it by.
+          connectorEmail(row, {
+            ...connection,
+            ...(connection.ownerUserId
+              ? { label: auditLabel({ ...connection, accountLabel: connection.account }), account: null }
+              : {}),
+            toolPrefix: toolPrefixOfConnection(connection),
+          })
+        : null;
+    if (email) emails.set(row.id, email);
+  }
+  const filesOf = await namedFiles(
+    db,
+    rows.flatMap((row) => {
+      const email = emails.get(row.id);
+      return email ? [{ row, files: email.files }] : [];
+    }),
+  );
+  const emailOf = (row: Approval): ApprovalEmail | null => {
+    const { files: _, attachments: __, ...email } = emails.get(row.id) ?? {};
+    if (!emails.has(row.id)) return null;
+    const files = filesOf.get(row.id) ?? [];
+    return {
+      ...(email as ApprovalEmail),
+      ...(files.length ? { files, attachments: files.map((f) => f.name).filter(Boolean) } : {}),
+    };
+  };
   const issueOfRun = new Map(runs.map((r) => [r.id, issueRows.find((i) => i.id === r.issueId) ?? null]));
   for (const row of rows) {
     // The narration of every turn before this approval's step.
@@ -302,7 +365,7 @@ async function approvalContexts(db: Database, rows: Approval[]): Promise<Map<str
             },
           }
         : {}),
-      email: mailbox ? approvalEmail(row, mailbox) : null,
+      email: emailOf(row),
       issue: row.runId ? (issueOfRun.get(row.runId) ?? null) : null,
       trail: trail.slice(-12),
     });
@@ -390,7 +453,7 @@ export async function approvalCardThreads(db: Executor, rows: Pick<Approval, "id
  * asked in the main timeline is its trigger, so a reply under it lands on its card), or the main timeline for a card
  * posted there. Each approval keeps its own row, hash and audit; only the card is shared. Never another run's card:
  * a card holds its own task (docs/adr/doug-0152-task-scoped-cards.md), so deciding one task's requests never touches
- * another's.
+ * another's. Nor a round of a Google Doc's edits (`openDocRound`), which holds several agents' and nothing else.
  */
 export async function openApprovalCard(
   db: Executor,
@@ -407,8 +470,13 @@ export async function openApprovalCard(
   },
   now = new Date(),
 ): Promise<string | null> {
-  const [open] = await db
-    .select({ messageId: approvals.messageId })
+  const open = await db
+    .select({
+      messageId: approvals.messageId,
+      tool: approvals.tool,
+      params: approvals.params,
+      preview: approvals.preview,
+    })
     .from(approvals)
     .innerJoin(messages, and(eq(messages.orgId, approvals.orgId), eq(messages.id, approvals.messageId)))
     .where(
@@ -428,9 +496,8 @@ export async function openApprovalCard(
         isNull(messages.deletedAt),
       ),
     )
-    .orderBy(asc(approvals.createdAt))
-    .limit(1);
-  return open?.messageId ?? null;
+    .orderBy(asc(approvals.createdAt));
+  return open.find((a) => !isDocEdit(a))?.messageId ?? null;
 }
 
 /**
@@ -497,7 +564,7 @@ async function viewsOf(
   viewer?: string,
 ) {
   const [contexts, cardThreads, routine, drafts, posts] = await Promise.all([
-    approvalContexts(db, rows).catch(() => new Map<string, ApprovalContext>()),
+    approvalContexts(db, rows, trail).catch(() => new Map<string, ApprovalContext>()),
     approvalCardThreads(db, rows).catch(() => new Map<string, string | null>()),
     routineIds(db, rows).catch(() => new Set<string>()),
     editableDrafts(db, rows.filter(canDecide)).catch(() => new Map<string, ApprovalDraft>()),
@@ -537,6 +604,51 @@ export function scalarParams(params: Record<string, unknown>) {
   return out;
 }
 
+// A precondition, not a credential. Only the single named owner can use it and the
+// locked row must still describe the exact action the desktop inspected.
+function controlVersion(a: Approval, action: "point" | "click") {
+  const named = a.approvers;
+  if (
+    a.status !== "pending" ||
+    a.tool !== "apps_act" ||
+    a.scope !== "desktop:use" ||
+    a.connectionId ||
+    a.routineId ||
+    a.runAt ||
+    !a.messageId ||
+    !a.ownerUserId ||
+    !named?.required ||
+    !named.personal ||
+    named.userIds.length !== 1 ||
+    named.userIds[0] !== a.ownerUserId ||
+    a.params.do !== action ||
+    typeof a.params.ref !== "string" ||
+    typeof a.params.personalMachineId !== "string" ||
+    Object.keys(a.params).length !== 3
+  )
+    return;
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        a.orgId,
+        a.id,
+        a.runId,
+        a.ownerUserId,
+        a.agentId,
+        a.channelId,
+        a.messageId,
+        a.createdAt,
+        a.expiresAt,
+        a.params.personalMachineId,
+        a.params.ref,
+        ...(action === "click" ? [action] : []),
+        a.actionHash,
+        approvalActionTitle(a),
+      ]),
+    )
+    .digest("hex");
+}
+
 export const approvalView = (a: Approval, canDecide = false, routine = false): ApprovalView => ({
   id: a.id,
   runId: a.runId,
@@ -561,6 +673,11 @@ export const approvalView = (a: Approval, canDecide = false, routine = false): A
   supersededById: a.supersededById ?? null,
   reason: a.reason,
   canDecide: canDecide && a.status === "pending",
+  ...(canDecide &&
+    a.tool === "apps_act" &&
+    (a.params.do === "click"
+      ? { clickVersion: controlVersion(a, "click") }
+      : { pointVersion: controlVersion(a, "point") })),
   ownerUserId: a.ownerUserId,
   executedAt: a.executedAt ? a.executedAt.toISOString() : null,
   result: resultOf(a),
@@ -584,10 +701,15 @@ export const approvalView = (a: Approval, canDecide = false, routine = false): A
   routine,
   editableDraft: null,
   post: null,
+  preview: a.preview ?? null,
+  ruleId: a.ruleId ?? null,
 });
 
 /** What "Aprovar sempre" would keep for an approval: the kind the gateway offered on it (`rememberKinds`). */
 const alwaysKindOf = (a: Pick<Approval, "approveAlways">): RememberedKind | null => rememberedKindOf(a.approveAlways);
+
+export const requiresControlCard = (row: Pick<Approval, "tool" | "connectionId" | "approvers">) =>
+  !row.connectionId && (row.tool === "apps_act" || (row.tool === "desktop_do" && row.approvers?.personal === true));
 
 /** An approval ahead that may still run: waiting for a person, or approved and not run yet. */
 const aheadLive = (a: Pick<Approval, "runAt" | "status" | "executedAt">) =>
@@ -723,7 +845,24 @@ type Askable = Pick<Approval, "orgId" | "ownerUserId"> &
  * without the person whose request it was unless they approve by role (ADR 0126). Nobody left: the admins. One that
  * `required` its people: only them. `notified`: who is told (inbox, push, email), `notifiedIds`.
  */
-export async function approverIds(db: Database, approval: Askable, notified = false) {
+export async function approverIds(db: Executor, approval: Askable, notified = false) {
+  // For a personal device only its named owner can decide. Checking every member's
+  // role twice (card and notification) would put the whole workspace on the voice path.
+  const required = approval.approvers;
+  if (required?.required && required.userIds.length === 1) {
+    const [member] = await db
+      .select({ userId: organizationMembers.userId })
+      .from(organizationMembers)
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .where(
+        and(
+          eq(organizationMembers.orgId, approval.orgId),
+          inArray(organizationMembers.userId, required.userIds),
+          accountInUse,
+        ),
+      );
+    return member ? [member.userId] : [];
+  }
   const keys = decidingKeys({ tool: approval.tool ?? "", params: approval.params ?? {} });
   // An access request's `manage_agents` counts on its own agent only (`managesAgentSql`, ADR 0085 addendum of
   // 2026-11-17): a private agent's request never goes to who merely holds the key.
@@ -952,7 +1091,13 @@ export async function supersedeApprovals(tx: Executor, newer: Approval): Promise
         ),
       )
   ).map((r) => r.row);
-  const ids = older.filter((r) => approvalTarget(r.params) === target).map((r) => r.id);
+  // An edit of a Google Doc or presentation is about what its card shows, not about the revision its params name.
+  const same = isDocEdit(newer)
+    ? (r: Approval) => replacesDocEdit(newer, r)
+    : isSlidesEdit(newer)
+      ? (r: Approval) => replacesSlidesEdit(newer, r)
+      : (r: Approval) => approvalTarget(r.params) === target;
+  const ids = older.filter(same).map((r) => r.id);
   if (ids.length === 0) return [];
   const rows = await tx
     .update(approvals)
@@ -994,15 +1139,16 @@ export async function publishApproval(
   const drafts = await editableDrafts(deps.db, [approval]).catch(() => null);
   const editableDraft = drafts?.get(approval.id) ?? null;
   for (const userId of deciders) {
-    const [theirs = view] = approval.approvers?.personal
-      ? await viewsOf(deps.db, [approval], () => false, false, userId)
-      : [view];
+    const [theirs = view] =
+      approval.approvers?.personal && approval.connectionId
+        ? await viewsOf(deps.db, [approval], () => false, false, userId)
+        : [view];
     await publishUserEvent(deps.pubsub, approval.orgId, userId, {
       type,
       approval: {
         ...theirs,
         editableDraft,
-        canDecide: true,
+        canDecide: approval.status === "pending",
         canCancel: approval.status === "approved" && aheadLive(approval),
       },
     });
@@ -1019,12 +1165,12 @@ export async function publishApproval(
 }
 
 /** What a decision wakes: the run that asked. */
-async function enqueueResume(tx: Executor, row: Pick<Approval, "id" | "orgId" | "runId">) {
+async function enqueueResume(tx: Executor, row: Pick<Approval, "id" | "orgId" | "runId">, pointResume = false) {
   if (row.runId) {
     await enqueue(tx, {
       orgId: row.orgId,
       kind: "agent_run.execute",
-      payload: { runId: row.runId },
+      payload: { runId: row.runId, ...(pointResume ? { pointResume: true } : {}) },
       dedupeKey: `agent_run.execute:${row.runId}:approval:${row.id}`,
       maxAttempts: 4,
     });
@@ -1043,12 +1189,20 @@ async function enqueueResume(tx: Executor, row: Pick<Approval, "id" | "orgId" | 
  */
 export async function decideApproval(
   /** `memory`: how the lesson from a refusal is judged (context/items.ts `MemoryJudging`). */
-  deps: { db: Database; pubsub: PubSub; now?: () => Date; memory?: MemoryJudging },
+  deps: { db: Database; pubsub: PubSub; now?: () => Date; memory?: MemoryJudging; wakeWorkers?: () => void },
   actorId: string,
   orgId: string,
   approvalId: string,
   /** `via`: the card message it was decided from (the audit's "via", `approvalCardVia`). */
-  input: { decision: "approve" | "refuse"; reason?: string; always?: boolean; via?: string; edits?: ApprovalEdits },
+  input: {
+    decision: "approve" | "refuse";
+    reason?: string;
+    always?: boolean;
+    via?: string;
+    edits?: ApprovalEdits;
+    pointVersion?: string;
+    clickVersion?: string;
+  },
 ): Promise<ApprovalView> {
   if (input.edits !== undefined && input.decision !== "approve") {
     throw new ValidationError("Only an approval can carry edits", "approval.edits_on_refuse");
@@ -1087,9 +1241,27 @@ export async function decideApproval(
     throw new ConflictError("This request can't be approved for good", "approval.always_unavailable");
   }
 
+  const control = input.clickVersion !== undefined ? "click" : input.pointVersion !== undefined ? "point" : null;
   const outcome = await db.transaction(async (tx) => {
     const [row] = await tx.select().from(approvals).where(eq(approvals.id, approvalId)).for("update");
     if (row?.status !== "pending") return { error: "This request was already decided" as const };
+    if (control) {
+      const now = deps.now?.() ?? new Date();
+      if (
+        input.decision !== "approve" ||
+        input.always ||
+        input.edits !== undefined ||
+        row.ownerUserId !== actorId ||
+        row.orgId !== orgId ||
+        !direct ||
+        row.createdAt > now ||
+        row.expiresAt <= now ||
+        now.getTime() - row.createdAt.getTime() >= APPS_LIMITS.pointMs ||
+        (input.clickVersion !== undefined && input.pointVersion !== undefined) ||
+        controlVersion(row, control) !== (input.clickVersion ?? input.pointVersion)
+      )
+        throw new ConflictError("The point changed or expired", "approval.point_changed");
+    }
     const expired = row.expiresAt <= at;
     // Read under the row's lock: what is hashed is these edits on the call as it waits.
     const edit = !expired && input.edits ? await applyDraftEdits(tx, row, input.edits) : null;
@@ -1122,7 +1294,7 @@ export async function decideApproval(
       )
       .where(eq(approvals.id, approvalId))
       .returning();
-    await enqueueResume(tx, row);
+    await enqueueResume(tx, row, control !== null && updated?.status === "approved");
     const always = !expired && kind ? { connectionId: row.connectionId, ...kind } : null;
     if (always) {
       // The agent changed hands since it asked: what its old owner approves for good is dropped with the handover
@@ -1156,6 +1328,9 @@ export async function decideApproval(
     if (updated) await auditDecision(tx, updated, expired ? null : actorId, always, via, edit?.changed);
     return expired ? { error: "This request has expired" as const, row: updated } : { row: updated };
   });
+  // The decision, audit and resume job have committed together. A verified desktop
+  // action can resume while the approval fans out to the channel and inbox.
+  if (control && outcome.row?.status === "approved") deps.wakeWorkers?.();
   if (outcome.row) await publishApproval(deps, outcome.row, "approval.decided");
   if (outcome.error || !outcome.row) throw new ConflictError(outcome.error ?? "approval vanished");
   // A refusal (with its reason) becomes an outcome and a lesson for the agent.
@@ -1208,6 +1383,7 @@ export async function decideApprovals(
     theirs = rows.length > 0 && mine.length === 0;
     const routine = input.only ? await routineIds(tx, mine) : null;
     for (const row of routine ? mine.filter((r) => routine.has(r.id)) : mine) {
+      if (input.decision === "approve" && requiresControlCard(row)) continue;
       const expired = row.expiresAt <= at;
       const [updated] = await tx
         .update(approvals)
@@ -1647,18 +1823,57 @@ export async function listApprovals(
 }
 
 export async function getApproval(db: Database, actorId: string, orgId: string, approvalId: string) {
-  const list = await db
+  const [visible] = await listApprovals(db, actorId, orgId, { ids: [approvalId], limit: 1 });
+  if (!visible) throw new NotFoundError("Approval not found");
+  return { ...visible, trail: visible.trail ?? [] };
+}
+
+/**
+ * Whether this person could decide this approval, whatever its status now (a Google Doc edit's "Desfazer" beside the
+ * conversation, doug-0233: who could approve the edit may put it back). Never more than `listApprovals` shows.
+ */
+export async function couldDecideApproval(db: Database, actorId: string, orgId: string, approvalId: string) {
+  const membership = await requirePermission(db, actorId, orgId, "read");
+  const [row] = await db
     .select()
     .from(approvals)
     .where(and(eq(approvals.id, approvalId), eq(approvals.orgId, orgId)));
-  const row = list[0];
-  if (!row) throw new NotFoundError("Approval not found");
-  const visible = (await listApprovals(db, actorId, orgId, { agentId: row.agentId, limit: 500 })).find(
-    (a) => a.id === row.id,
+  if (!row) return false;
+  const [covers, asking] = await Promise.all([activeCoversTo(db, orgId, actorId), askingAgents(db, orgId, [row])]);
+  return (
+    decides(row, actorId, membership, asking.get(row.agentId) ?? null) || coveredFor(row, actorId, covers) !== null
   );
-  if (!visible) throw new NotFoundError("Approval not found");
-  const [detailed] = await viewsOf(db, [row], () => visible.canDecide, true);
-  return { ...visible, trail: detailed?.trail ?? [] };
+}
+
+/**
+ * Of these approvals, the ones this person sees (`listApprovals`' own rule), each with whether they could decide it
+ * whatever its status now: a Google Doc's requests beside the conversation (doug-0233).
+ */
+export async function approvalsSeen(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  ids: string[],
+): Promise<{ row: Approval; couldDecide: boolean }[]> {
+  if (ids.length === 0) return [];
+  const membership = await requirePermission(db, actorId, orgId, "read");
+  const rows = await db
+    .select()
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.orgId, orgId),
+        inArray(approvals.id, ids),
+        can(membership, "approve_actions") ? undefined : seenBy(db, orgId, actorId),
+        personalSeenBy(db, orgId, actorId),
+      ),
+    );
+  const [covers, asking] = await Promise.all([activeCoversTo(db, orgId, actorId), askingAgents(db, orgId, rows)]);
+  return rows.map((row) => ({
+    row,
+    couldDecide:
+      decides(row, actorId, membership, asking.get(row.agentId) ?? null) || coveredFor(row, actorId, covers) !== null,
+  }));
 }
 
 /** Pending approvals per agent, for badges. */

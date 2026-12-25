@@ -10,7 +10,7 @@ import {
   revokeGrant,
   TOKEN_EXPIRY_DAYS,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { signedInLately } from "../../auth";
 import { apiError, errorResponse } from "../../http/errors";
 import {
@@ -22,7 +22,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["AI apps"];
@@ -114,6 +114,7 @@ const RequestParams = z.object({
 export function appRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   const oauth = { db, publicUrl: deps.config.PUBLIC_URL };
   app.use("/authorize/*", requireSession(deps.auth));
   app.use("/organizations/:orgId/apps/*", requireSession(deps.auth));
@@ -124,18 +125,15 @@ export function appRoutes(deps: AppDeps) {
   /** A request past its 30 minutes is 410, the rest of the engine's refusals as they are. */
   const expired = (error: unknown) => error instanceof ConflictError && error.code === "request_expired";
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/authorize/{req}",
-      tags,
-      security,
+  endpoints.get(
+    "/authorize/{req}",
+    {
       summary: "What the consent page shows",
       description:
         "The app asking (shown from this request's return address: `verified` for an app whose metadata document was fetched, `https`, `loopback` for a program on this computer, `app_scheme` for Cursor), the access it asks for, the signed-in account and its workspaces (`paused` ones can't be picked). 404 `request_unknown`, 409 `request_used`, 410 `request_expired`.",
       request: { params: RequestParams },
       responses: { 200: json(ConsentView), 410: errorResponse("Expired"), ...errors },
-    }),
+    },
     async (c) => {
       try {
         return c.json(await consentView(oauth, c.get("user").id, c.req.valid("param").req), 200);
@@ -146,12 +144,9 @@ export function appRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/authorize/{req}",
-      tags,
-      security,
+  endpoints.post(
+    "/authorize/{req}",
+    {
       summary: "Allow or deny the app",
       description:
         "Answers once. `allow` needs `orgId` (a workspace of yours that isn't paused) and `access` (`write` by default: reads and sends tasks; `read`: only reads; `manage`: also creates and edits agents, routines and skills, when the app asked for it). Either way `redirectTo` is where the browser goes, back in the app (with `error=access_denied` on deny); go there once. 403 `not_member`, 409 `workspace_paused` or `request_used`, 410 `request_expired`.",
@@ -162,7 +157,7 @@ export function appRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ redirectTo: z.string() })), 410: errorResponse("Expired"), ...errors },
-    }),
+    },
     async (c) => {
       try {
         const { redirectTo } = await decideConsent(
@@ -180,18 +175,15 @@ export function appRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/apps",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/apps",
+    {
       summary: "Connected AI apps and personal tokens",
       description:
         "Yours in this workspace; `all=1` everyone's, with `person` on each (needs `manage_members`). Expired personal tokens are left out.",
       request: { params: OrgParams, query: z.object({ all: z.enum(["1", "0"]).optional() }) },
       responses: { 200: json(AppsList), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const list = await listApps(db, c.get("user").id, orgId, { all: c.req.valid("query").all === "1" });
@@ -206,17 +198,14 @@ export function appRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/apps/{grantId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/apps/{grantId}",
+    {
       summary: "Disconnect an app",
       description: "It loses access now. Yours, or anyone's with `manage_members` (they aren't told).",
       request: { params: OrgParams.extend({ grantId: z.uuid() }) },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, grantId } = c.req.valid("param");
       await revokeGrant(db, c.get("user").id, orgId, grantId, "oauth");
@@ -224,12 +213,9 @@ export function appRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/tokens",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/tokens",
+    {
       summary: "Create a personal token",
       description:
         "For scripts and apps without OAuth sign-in: `Authorization: Bearer agp_…` on `/mcp`, in this workspace only. `secret` is returned here once. At most 10 live per person and workspace (409 `token_limit`). One with no expiry (`expiresInDays: null`) needs a sign-in in the last 10 minutes (403 `reauth.sign_in`): only a password reset or a revoke would end it, so a session alone can't make one.",
@@ -259,7 +245,7 @@ export function appRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       if (
@@ -279,17 +265,14 @@ export function appRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/tokens/{grantId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/tokens/{grantId}",
+    {
       summary: "Revoke a personal token",
       description: "It stops working now. Yours, or anyone's with `manage_members`.",
       request: { params: OrgParams.extend({ grantId: z.uuid() }) },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, grantId } = c.req.valid("param");
       await revokeGrant(db, c.get("user").id, orgId, grantId, "token");

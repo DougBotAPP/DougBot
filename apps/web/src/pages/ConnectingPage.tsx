@@ -4,6 +4,12 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AuthShell } from "@/components/AuthLayout";
 
+/** Closes the popup. A browser closes no tab a link or the person opened: that one goes to the app instead. */
+function leave() {
+  window.close();
+  if (!window.opener) window.location.assign("/");
+}
+
 /**
  * The sign-in popup while the computer looks up the provider's page: the opener sends it there (`sendPopup`), or closes
  * it and says why in the dialog. Fechar is the way out if the opener never does.
@@ -22,7 +28,7 @@ export function ConnectingPage({ kind }: { kind?: MachineAccountKind }) {
             <p className="auth__lead">{t("connectAi.popup.text")}</p>
           </div>
         </header>
-        <Button onClick={() => window.close()}>{t("common.close")}</Button>
+        <Button onClick={leave}>{t("common.close")}</Button>
       </div>
     </AuthShell>
   );

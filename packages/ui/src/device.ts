@@ -147,7 +147,9 @@ export const mayTakeFocus = () => {
   if (onScreenKeyboard() || document.querySelector(`${OPEN_LAYER}, ${IN_CONTROL}`)) return false;
   const held = document.activeElement;
   if (typingInField(held) && !(held as HTMLElement).closest(".ac-composer")) return false;
-  return !window.getSelection()?.toString();
+  // Reading the selected text can flush layout for the entire conversation, even with just a caret.
+  const selection = window.getSelection();
+  return !selection || selection.isCollapsed || !selection.toString();
 };
 
 /** Focus a text box with the caret after its text, the page left where it is (a jump to a message stays put). */
@@ -155,5 +157,5 @@ export const focusAtEnd = (box: HTMLTextAreaElement | HTMLInputElement) => {
   box.focus({ preventScroll: true });
   box.setSelectionRange(box.value.length, box.value.length);
   // A draft taller than the box: its end in view, where the caret is (not every browser scrolls to it).
-  box.scrollTop = box.scrollHeight;
+  if (box.value) box.scrollTop = box.scrollHeight;
 };

@@ -638,7 +638,12 @@ export class Supervisor {
       if (!grant) await this.opts.lend?.(kind, account, w.user.uid).catch(failed);
     }
     let t3Grants: Record<string, AccountGrant> | undefined;
-    if ((req.op === "t3.status" || req.op === "t3.call") && Array.isArray(req.accounts) && req.accounts.length > 0) {
+    if (
+      (req.op === "t3.status" || req.op === "t3.call" || req.op === "dev.bridge") &&
+      "accounts" in req &&
+      Array.isArray(req.accounts) &&
+      req.accounts.length > 0
+    ) {
       const seen = new Set<string>();
       for (const ref of req.accounts.slice(0, T3_CODE_LIMITS.accounts)) {
         if (!ref || !isAccountKind(ref.kind) || !isAccountId(ref.id)) continue;

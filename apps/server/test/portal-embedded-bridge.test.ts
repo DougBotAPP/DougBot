@@ -48,3 +48,44 @@ test("a bridge's installation keeps its board and its send: the tools and the ro
   // The overview still reads the bridge's portal.
   expect((await api("/portal")).status).toBe(200);
 });
+
+test("a bridge serves one workspace: every other one keeps its portal on the server, with its clients and links", async () => {
+  const bridge = createFakeApprovalPortal();
+  await bridge.createCard("acme", { title: "Reel da ponte" });
+  t = await createTestServer({
+    approvalPortalEmbedded: true,
+    approvalPortalBridge: bridge,
+    env: {
+      ALLOW_SIGNUP: "true",
+      APPROVAL_PORTAL_URL: "https://portal.example",
+      APPROVAL_PORTAL_TOKEN: "bridge-token-for-these-tests",
+    },
+  });
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const other = browser(t);
+  await signUp(other, "other@example.com");
+  const { orgId: otherId } = await seedOrg(other);
+  const mine = `/api/app/organizations/${orgId}`;
+  const theirs = `/api/app/organizations/${otherId}`;
+
+  // The bridge's workspace: its board, and its clients kept at the bridge.
+  expect(JSON.stringify(await (await owner(`${mine}/portal/clients/acme`)).json())).toContain("Reel da ponte");
+  expect(await code(await owner(`${mine}/portal-clients`))).toBe("portal.off");
+  // The other one's: its own, with nothing of the bridge's.
+  expect(JSON.stringify(await (await other(`${theirs}/portal/clients/acme`)).json())).not.toContain("Reel da ponte");
+  const made = await other(`${theirs}/portal-clients/sol`, { method: "PUT", json: { name: "Padaria Sol" } });
+  expect(made.status).toBe(200);
+  const { client } = (await made.json()) as { client: { link: string } };
+  expect((await t.app.request(`/p/api/${client.link.split("/").at(-1)}`)).status).toBe(200);
+
+  const me = async (b: typeof owner, id: string) =>
+    ((await (await b("/api/app/me")).json()) as { organizations: { id: string }[] }).organizations.find(
+      (o) => o.id === id,
+    );
+  expect(await me(owner, orgId)).toMatchObject({ portal: true, portalEmbedded: false });
+  expect(await me(other, otherId)).toMatchObject({ portal: true, portalEmbedded: true });
+  const config = (await (await other("/api/app/auth-config")).json()) as Record<string, unknown>;
+  expect(config).toMatchObject({ approvalPortal: true, approvalPortalEmbedded: false });
+});

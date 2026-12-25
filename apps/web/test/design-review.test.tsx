@@ -122,6 +122,24 @@ test("a piece shows its slides, the pins of the slide in view and its notes numb
   expect(within(main).getByText("Peça toda")).toBeTruthy();
 });
 
+test("the slide and its pins keep the picture's proportions when fit gives way to zoom", async () => {
+  await go(review());
+  const main = screen().getByRole("main");
+  const board = main.querySelector(".dr-board") as HTMLElement;
+  const picture = main.querySelector(".dr-picture") as HTMLImageElement;
+  Object.defineProperties(picture, { naturalWidth: { value: 1440 }, naturalHeight: { value: 900 } });
+  await act(async () => fireEvent.load(picture));
+  const fit = Number.parseFloat(board.style.width);
+  expect(board.style.aspectRatio).toBe("1440 / 900");
+  expect(board.style.height).toBe("");
+  expect(main.querySelector(".dr-canvas[data-zoomed]")).toBeNull();
+  await act(async () => fireEvent.click(within(main).getByRole("radio", { name: "200%" })));
+  expect(board.closest(".dr-canvas[data-zoomed]")).toBeTruthy();
+  expect(Number.parseFloat(board.style.width)).toBeCloseTo(fit * 2);
+  expect(board.style.aspectRatio).toBe("1440 / 900");
+  expect(board.querySelector(".dr-hit .dr-pin")?.textContent).toBe("1");
+});
+
 test("a tap on the slide opens a note there; saving sends its slide", async () => {
   const calls = await go(review({ notes: [] }));
   const main = screen().getByRole("main");
@@ -137,7 +155,7 @@ test("a tap on the slide opens a note there; saving sends its slide", async () =
   expect(calls).toContain("note:1:título maior");
 });
 
-test("Editar stays locked on pictures only and once decided", async () => {
+test("Editar stays locked on pictures only and while the agent works on changes", async () => {
   await go(
     review({
       versions: [
@@ -156,8 +174,18 @@ test("Editar stays locked on pictures only and once decided", async () => {
   );
   expect(screen().getByText("Esta versão é só imagem: não há o que editar.")).toBeTruthy();
   cleanup();
+  await go(review({ status: "changes" }));
+  expect(screen().getByText(/^Só a versão mais nova pode ser editada/)).toBeTruthy();
+  expect((screen().getByRole("radio", { name: "Editar" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("an approved piece opens in the editor", async () => {
   await go(review({ status: "approved" }));
-  expect(screen().getByText("Só a versão mais nova, em revisão, pode ser editada.")).toBeTruthy();
+  const edit = screen().getByRole("radio", { name: "Editar" }) as HTMLButtonElement;
+  expect(edit.disabled).toBe(false);
+  await act(async () => fireEvent.click(edit));
+  await settle(3);
+  expect(edit.getAttribute("aria-checked")).toBe("true");
 });
 
 test("carousel with multiple slides offers a .zip download link, single slide does not", async () => {

@@ -406,6 +406,7 @@ describe("push delivery", () => {
       "waiting",
       "replies",
       "mentions",
+      "whatsapp",
       "routines",
       "computers",
     ]);

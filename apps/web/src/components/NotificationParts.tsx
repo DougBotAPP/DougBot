@@ -105,6 +105,12 @@ export function SystemFace({ n, className = "nt-av24" }: { n: AppNotification; c
         <Icon name="wallet" size={16} />
       </span>
     );
+  if (n.kind === "whatsapp_message")
+    return (
+      <span className={cx("nt-sys", className)} aria-hidden="true">
+        <Icon name="phone" size={16} />
+      </span>
+    );
   // The AI management system asks (docs/adr/doug-0152-auditable-ai-governance.md): Governança's mark.
   if (n.kind === "ai_governance")
     return (
@@ -116,6 +122,12 @@ export function SystemFace({ n, className = "nt-av24" }: { n: AppNotification; c
     return (
       <span className={cx("nt-sys", className)} aria-hidden="true">
         <Icon name="plug" size={16} />
+      </span>
+    );
+  if (n.kind === "task_reminder")
+    return (
+      <span className={cx("nt-sys", className)} aria-hidden="true">
+        <Icon name="calendar" size={16} />
       </span>
     );
   if (n.kind === "skill_update")
@@ -167,6 +179,7 @@ type WhatKey =
   | "answeredIn"
   | "dm"
   | "question"
+  | "taskReminder"
   | "issueAssigned"
   | "kanbanAssigned"
   | "issueComment"
@@ -258,14 +271,17 @@ export function Headline({
     n.source.label && channel && n.source.label === channelName(channel) ? `#${n.source.label}` : n.source.label;
   // Names and titles are typed by people (someone asking to join is not even a member): text, never markup.
   const k = (key: WhatKey, values: Record<string, unknown>) => (
-    <Trans i18nKey={`notifications.what.${key}`} values={values} components={{ b: <b /> }} {...TYPED_VALUES} />
+    <Trans t={t} i18nKey={`notifications.what.${key}`} values={values} components={{ b: <b /> }} {...TYPED_VALUES} />
   );
   const own = workspaceHeadline(n);
   if (own === "computerSetup.notification.ready" && personal) return t("computerSetup.notification.readyPersonal");
+  // A WhatsApp conversation: its name, as WhatsApp says it; the message is the line under it.
+  if (n.kind === "whatsapp_message") return <b>{n.latest.title || n.source.label || "WhatsApp"}</b>;
   // A company's request: the company is the label, who asked is `latest.text`.
   if (n.kind === "company_request")
     return (
       <Trans
+        t={t}
         i18nKey="companies.notice.title"
         values={{ company: n.source.label ?? "", name: n.latest.text ?? "" }}
         components={{ b: <b /> }}
@@ -286,7 +302,13 @@ export function Headline({
           ? "widgets.notice.failed"
           : "widgets.notice.proposal";
     return (
-      <Trans i18nKey={key} values={{ name: agent, title: widget.title }} components={{ b: <b /> }} {...TYPED_VALUES} />
+      <Trans
+        t={t}
+        i18nKey={key}
+        values={{ name: agent, title: widget.title }}
+        components={{ b: <b /> }}
+        {...TYPED_VALUES}
+      />
     );
   }
   // What the right hand found (ADR 0177 §1): the problem itself. Who found it is the row's face and its top line.
@@ -310,6 +332,8 @@ export function Headline({
       return k("question", { name });
     case "issue_assigned":
       return k("issueAssigned", { name });
+    case "task_reminder":
+      return k("taskReminder", { time: n.latest.text ?? "" });
     case "kanban_assigned":
       return k("kanbanAssigned", { name });
     case "issue_comment":

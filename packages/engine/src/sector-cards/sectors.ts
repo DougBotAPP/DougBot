@@ -57,6 +57,8 @@ export interface SectorInput {
   now: Date;
   /** What "arrived" means: after this. */
   since: Date;
+  /** The person turned their WhatsApp notices off: only conversations handed to a person count. */
+  whatsappQuiet?: boolean;
   calendar: CalendarReader | null;
   portal: ApprovalPortal | null;
 }
@@ -102,6 +104,7 @@ async function whatsapp(q: SectorInput): Promise<SectorCard | null> {
         ),
         gt(chats.unread, 0),
         eq(chats.ignored, false),
+        q.whatsappQuiet ? eq(chats.needsPerson, true) : undefined,
       ),
     )
     .orderBy(desc(chats.lastAt))
@@ -346,7 +349,9 @@ async function tasks(q: SectorInput): Promise<SectorCard | null> {
 
 /** Revisão: pieces the agents sent that wait for the team's review. */
 async function review(q: SectorInput): Promise<SectorCard | null> {
-  const list = (await listVideoReviews({ db: q.db }, q.personId, q.orgId)).filter((r) => r.status === "in_review");
+  const list = (await listVideoReviews({ db: q.db }, q.personId, q.orgId)).filter(
+    (r) => r.status === "in_review" && r.sender?.id !== q.personId && !r.dismissed,
+  );
   if (list.length === 0) return null;
   const w = q.words;
   const first = list[0];
@@ -370,6 +375,7 @@ async function review(q: SectorInput): Promise<SectorCard | null> {
 
 /** Portal: approved posts nobody scheduled yet, and the changes clients asked for. */
 async function portal(q: SectorInput): Promise<SectorCard | null> {
+  // Resolved per workspace by `cards.ts` (`portalOf`, ADR doug-0214).
   if (!q.portal) return null;
   const [toSchedule, items] = await Promise.all([portalToSchedule(q.portal), q.portal.items()]);
   const adjusting = items.filter((i) => portalColumnOf(i) === "adjusting");

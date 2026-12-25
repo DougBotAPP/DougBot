@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { countQueries, type Database, eq, inArray, schema } from "@dougbot/db";
 import { createTestDatabase } from "@dougbot/db/testing";
+import { geminiRetryAt, ProviderError } from "@dougbot/providers";
 import {
   APP_JOB_KINDS,
   claimJobs,
@@ -27,6 +28,7 @@ import {
   resizeLanes,
   retryDelayMs,
 } from "../src";
+import { RETRY_BACKOFF_MS } from "../src/outbox";
 
 let db: Database;
 let close: () => Promise<void>;
@@ -437,6 +439,41 @@ test("createOutboxPump: a slow job doesn't hold back jobs claimed after it, and 
   expect((await rows()).every((r) => r.status === "done")).toBe(true);
 });
 
+test.each([384, 1024, 2048])(
+  "0e28b282ae 4a68790969: a %i MiB worker limits archive imports while messages and runs continue",
+  async (mb) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const cap = Math.max(1, Math.floor(mb / 512));
+    const key = "doug_team.skills";
+    const pump = createOutboxPump(
+      db,
+      { [key]: () => held, "agent_run.execute": () => held, "message.posted": () => held },
+      { workerId: "small", maxInFlight: 12, quickSlots: 2, memoryBytes: mb * 1024 ** 2 },
+    );
+    for (let n = 0; n < 14; n++) await enqueue(db, job(key));
+    try {
+      await Promise.all([pump.pump(), pump.pump()]);
+      expect(pump.inFlight()).toBe(cap);
+      expect(await pump.pump()).toBe(0);
+      for (const kind of ["agent_run.execute", "message.posted"]) await enqueue(db, job(kind));
+      expect(await pump.pump()).toBe(2);
+      expect(pump.longInFlight()).toBe(cap + 1);
+      expect((await rows()).filter((r) => r.kind === key && r.attempts > 0)).toHaveLength(cap);
+    } finally {
+      release();
+      await pump.idle();
+    }
+    for (let left = 14 - cap; left > 0; left -= cap) {
+      expect(await pump.pump()).toBe(Math.min(cap, left));
+      await pump.idle();
+    }
+    expect((await rows()).every((r) => r.status === "done" && r.attempts === 1)).toBe(true);
+  },
+);
+
 test("createOutboxPump: routines hold at most half of the slots, so other work always finds one", async () => {
   let release: () => void = () => {};
   const held = new Promise<void>((r) => {
@@ -511,35 +548,33 @@ test("createOutboxPump: long jobs hold at most the slots quick jobs keep for the
   expect((await rows()).every((r) => r.status === "done")).toBe(true);
 });
 
-test("createOutboxPump: routines hold at most half of the long slots; a person's run and quick jobs find theirs", async () => {
-  let release: () => void = () => {};
-  const held = new Promise<void>((r) => {
-    release = r;
-  });
-  const pump = createOutboxPump(
-    db,
-    { "routine.run": () => held, "agent_run.execute": () => held, "message.posted": () => held },
-    { workerId: "w", maxInFlight: 6, quickSlots: 2 },
-  );
-  for (let i = 0; i < 5; i++) await enqueue(db, job("routine.run"));
-  expect(await pump.pump()).toBe(2);
-  expect(await pump.pump()).toBe(0);
-  for (let i = 0; i < 3; i++) await enqueue(db, job("agent_run.execute"));
-  expect(await pump.pump()).toBe(2);
-  for (let i = 0; i < 3; i++) await enqueue(db, job("message.posted"));
-  expect(await pump.pump()).toBe(2);
-  const running = (await rows()).filter((r) => r.status === "processing").map((r) => r.kind);
-  expect(running.sort()).toEqual([
-    "agent_run.execute",
-    "agent_run.execute",
-    "message.posted",
-    "message.posted",
-    "routine.run",
-    "routine.run",
-  ]);
-  release();
-  await pump.idle();
-});
+test.each(["routine.run", "doug_council.run"])(
+  "createOutboxPump: %s holds at most half of the long slots, leaving room for a person's run and quick jobs",
+  async (kind) => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    const pump = createOutboxPump(
+      db,
+      { [kind]: () => held, "agent_run.execute": () => held, "message.posted": () => held },
+      { workerId: "w", maxInFlight: 6, quickSlots: 2 },
+    );
+    for (let i = 0; i < 5; i++) await enqueue(db, job(kind));
+    expect(await pump.pump()).toBe(2);
+    expect(await pump.pump()).toBe(0);
+    for (let i = 0; i < 3; i++) await enqueue(db, job("agent_run.execute"));
+    expect(await pump.pump()).toBe(2);
+    for (let i = 0; i < 3; i++) await enqueue(db, job("message.posted"));
+    expect(await pump.pump()).toBe(2);
+    const running = (await rows()).filter((r) => r.status === "processing").map((r) => r.kind);
+    expect(running.sort()).toEqual(
+      ["agent_run.execute", "agent_run.execute", "message.posted", "message.posted", kind, kind].sort(),
+    );
+    release();
+    await pump.idle();
+  },
+);
 
 test("createOutboxPump under load: 400 routines and 60 agent runs, quick jobs still go at once, every lane within its cap", async () => {
   const live = { all: 0, long: 0, background: 0, runs: 0 };
@@ -1009,3 +1044,100 @@ test("dueKindCounts ignores orphaned processing agent_run jobs so claimJobs skip
   expect(resumed).toHaveLength(1);
   expect(resumed[0]?.kind).toBe("agent_run.execute");
 });
+
+test("a provider's retry time can lengthen the backoff up to the queue's maximum, never shorten it", async () => {
+  for (const delay of [1, 5, 6, 30, 61, 120, 3600, 86400]) {
+    const kind = `test.limit.${delay}`;
+    await enqueue(db, job(kind));
+    const claimed = (await claimJobs(db, { workerId: "test" })).find((row) => row.kind === kind);
+    if (!claimed) throw new Error(kind);
+    const now = new Date();
+    const error = new ProviderError("rate limited by provider", true, 429);
+    error.retryNotBefore = geminiRetryAt("", [], String(delay), now.getTime());
+    expect(await failJob(db, claimed, error, { retryable: true, now })).toBe("retry");
+    const result = (await rows()).find((row) => row.kind === kind);
+    const wait = Math.max(retryDelayMs(1), Math.min(delay * 1000, Math.max(...RETRY_BACKOFF_MS)));
+    expect(result?.nextAttemptAt.getTime()).toBe(now.getTime() + wait);
+  }
+});
+
+test("an approved point can pass a recent burst within one workspace, without taking another's turn", async () => {
+  const [other] = await db.insert(schema.organizations).values({ name: "Other" }).returning();
+  if (!other) throw new Error("Missing workspace");
+  const now = new Date();
+  const add = (name: string, age: number, pointResume = false, workspace = orgId) =>
+    enqueue(db, {
+      orgId: workspace,
+      kind: "agent_run.execute",
+      payload: { name, pointResume },
+      runAt: new Date(now.getTime() - age),
+    });
+  await add("older", 361);
+  await add("burst", 200);
+  await add("point", 0, true);
+  await add("other", 0, false, other.id);
+  await add("future", -1, true);
+  const next = async (maxLong = 1) =>
+    (await claimJobs(db, { workerId: "one", now, batchSize: 1, maxLong })).map((j) => j.payload.name);
+  expect(await next(0)).toEqual([]);
+  expect(await next()).toEqual(["older"]);
+  expect(await next()).toEqual(["other"]);
+  expect(await next()).toEqual(["point"]);
+  expect(await next()).toEqual(["burst"]);
+  expect(await next()).toEqual([]);
+});
+
+test("the pointer preference cannot accelerate a retry or alter the measured queue wait", async () => {
+  const now = new Date();
+  const kind = "agent_run.execute";
+  await db.insert(schema.outbox).values([
+    { orgId, kind, payload: { name: "normal" }, nextAttemptAt: new Date(now.getTime() - 200) },
+    {
+      orgId,
+      kind,
+      payload: { name: "retry", pointResume: true },
+      attempts: 1,
+      nextAttemptAt: new Date(now.getTime() - 150),
+    },
+    { orgId, kind, payload: { name: "new", pointLookup: true }, nextAttemptAt: new Date(now.getTime() - 10) },
+  ]);
+  const waits: number[] = [];
+  const claim = async () =>
+    (await claimJobs(db, { workerId: "one", now, batchSize: 1, onTiming: (_name, ms) => waits.push(ms) }))[0]?.payload
+      .name;
+  expect(await claim()).toBe("new");
+  expect(await claim()).toBe("normal");
+  expect(await claim()).toBe("retry");
+  expect(waits).toEqual([10, 200, 150]);
+});
+
+test.skipIf(!process.env.TEST_DATABASE_URL)(
+  "a locked point does not stall other work and only one worker gets it after release",
+  async () => {
+    const now = new Date();
+    const [point] = await db
+      .insert(schema.outbox)
+      .values({
+        orgId,
+        kind: "agent_run.execute",
+        payload: { pointResume: true },
+        nextAttemptAt: now,
+      })
+      .returning();
+    if (!point) throw new Error("Missing point");
+    for (const age of [200, 100])
+      await enqueue(db, job("agent_run.execute", { payload: { age }, runAt: new Date(now.getTime() - age) }));
+    const claim = (workerId: string) => claimJobs(db, { workerId, now, batchSize: 1 });
+    await db.transaction(async (tx) => {
+      await tx.select().from(schema.outbox).where(eq(schema.outbox.id, point.id)).for("update");
+      const [other] = await claim("other");
+      expect(other?.payload.age).toBe(200);
+    });
+    const [first] = await claim("first");
+    expect(first?.id).toBe(point.id);
+    expect(first?.attempts).toBe(1);
+    const [second] = await claim("second");
+    expect(second?.payload.age).toBe(100);
+    expect(await claim("last")).toEqual([]);
+  },
+);

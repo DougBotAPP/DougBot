@@ -1,6 +1,7 @@
+import { unwrapToolCall } from "./cli-session/tool-catalog";
 import { nameWords } from "./connectors/classify";
 import { cutText } from "./format";
-import { bareName } from "./tools/directory";
+import { bareName, directoryCall } from "./tools/directory";
 import { canonicalJson } from "./tools/json-schema";
 
 /**
@@ -194,6 +195,8 @@ const PROTECTED_TOOLS: ReadonlySet<string> = new Set([
   "update_issue",
   "write_file",
   "edit_file",
+  "read_file",
+  "list_files",
   // Communication, hand-off, and run control
   "hand_off",
   "post_message",
@@ -243,11 +246,9 @@ const KNOWN_RESEARCH_CATEGORY: Readonly<Record<string, ResearchCategory>> = {
   history_search: "memory",
   history_read: "memory",
   read_conversation: "memory",
-  // Document, file, wiki, and board reads
+  // Document, wiki, and board reads (local workspace file navigation stays unprotected for multi-file coding/audits)
   read_artifact: "document",
   read_document: "document",
-  read_file: "document",
-  list_files: "document",
   read_wiki_page: "document",
   read_spreadsheet: "document",
   read_presentation: "document",
@@ -261,6 +262,7 @@ const KNOWN_RESEARCH_CATEGORY: Readonly<Record<string, ResearchCategory>> = {
   t3_read_thread: "document",
   browser_read: "document",
   person_browser_read: "document",
+  person_browser_listen: "document",
   // Search & web retrieval
   search_wiki: "search",
   web_search: "search",
@@ -270,6 +272,7 @@ const KNOWN_RESEARCH_CATEGORY: Readonly<Record<string, ResearchCategory>> = {
   search_board_cards: "search",
   find_reviews: "search",
   whatsapp_search: "search",
+  whatsapp_ad_leads: "search",
   query_app_data: "search",
   crm_search_contacts: "search",
   crm_search_companies: "search",
@@ -457,7 +460,7 @@ export function classifyResearchTool(name: string, scope?: string): ResearchCate
   )
     return null;
 
-  const known = KNOWN_RESEARCH_CATEGORY[bare];
+  const known = Object.hasOwn(KNOWN_RESEARCH_CATEGORY, bare) && KNOWN_RESEARCH_CATEGORY[bare];
   if (known) return known;
 
   const words = nameWords(bare);
@@ -502,12 +505,12 @@ export function unwrapToolInvocation(name: string, input: unknown, depth = 0): U
   if (depth >= 3) return [{ name: bare, input, weight: batchWeight(input) }];
 
   if (INDIRECT_CALL_TOOL.test(bare) && isRecord(input)) {
-    const innerName = [input.tool, input.name, input.tool_name].find(
-      (v): v is string => typeof v === "string" && v.trim() !== "",
-    );
-    if (innerName) {
-      const innerInput = input.arguments ?? input.input ?? {};
-      return unwrapToolInvocation(innerName, innerInput, depth + 1);
+    if (bare === "tool_call") {
+      const inner = unwrapToolCall(input);
+      if (inner.ok) return unwrapToolInvocation(inner.name, inner.input, depth + 1);
+    } else {
+      const { named, args } = directoryCall(input);
+      if (named) return unwrapToolInvocation(named, args ?? input.input ?? {}, depth + 1);
     }
   }
 

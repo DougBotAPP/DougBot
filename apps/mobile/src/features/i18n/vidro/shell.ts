@@ -33,7 +33,7 @@ export const shellEn = {
     usage: "AI and plan",
     developer: "Developer",
     /** Doug-0045's `advanced` choice, renamed: in Geral, each person's own. */
-    devMode: "Dev mode",
+    devMode: "Technical mode",
     devModeOff: "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs",
     devModeOn: "Technical settings are visible to you.",
   },
@@ -118,7 +118,7 @@ export const shellPtBR = {
     connectors: "Apps conectados",
     usage: "IA e plano",
     developer: "Desenvolvedor",
-    devMode: "Modo Dev",
+    devMode: "Modo técnico",
     devModeOff: "Mostra os ajustes técnicos: conectores MCP, chaves, webhooks, computadores, logs",
     devModeOn: "Os ajustes técnicos estão visíveis para você.",
   },

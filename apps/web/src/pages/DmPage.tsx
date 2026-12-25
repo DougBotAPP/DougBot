@@ -8,31 +8,37 @@ import { shownName } from "@dougbot/client/lib/shown-name";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { Avatar, Button, EmptyState, MenuItem } from "@dougbot/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect } from "react";
+import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentDoingLine } from "@/components/AgentDoingLine";
-import { AgentSetupIntro, useSetupSteps } from "@/components/AgentSetup";
 import { useAgentPanelShown, useOpenAgentPanel } from "@/components/agent-panel-context";
 import { LabModelPickerButton } from "@/components/ai/LabModelPicker";
 import { ModelPickerButton } from "@/components/ai/ModelPicker";
 import { ConversationPill } from "@/components/ConversationPill";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
 import { ErrorState } from "@/components/Loading";
+import { LoadingConversation } from "@/components/LoadingPrimitives";
 import { SessionTabs } from "@/components/lab/SessionTabs";
 import { COMPACT_QUERY, NavBack, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ProfileTrigger } from "@/components/ProfileCard";
-import { RightHandIntro } from "@/components/RightHandIntro";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
 import { requestHeaderSearch } from "@/hooks/header-search-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useDmTabs } from "@/hooks/useDmTabs";
+import { useSetupSteps } from "@/hooks/useSetupSteps";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { rightHandSeen } from "@/lib/storage";
 import { ChannelPage, type DmSideControl } from "./ChannelPage";
+
+// The greetings include setup dialogs for AI and connectors. A conversation opened at its tail
+// needs none of those modules until the greeting itself is on screen.
+const AgentSetupIntro = lazy(() => import("@/components/AgentSetup").then((m) => ({ default: m.AgentSetupIntro })));
+const RightHandIntro = lazy(() => import("@/components/RightHandIntro").then((m) => ({ default: m.RightHandIntro })));
 
 /** A direct message with an agent or a person: the channel layout with its own header and empty state. */
 export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMessageId?: string }) {
@@ -64,6 +70,12 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const dmData = knownDm ? { channelId: knownDm.channelId, dm: knownDm } : dm.data;
 
   const agent = "agentId" in target ? dir.agentById.get(target.agentId) : undefined;
+  const parallel = useDmTabs(
+    me.user.id,
+    org.id,
+    labShape(org) && agent && canTalk(agent) ? agent.id : undefined,
+    dmData?.channelId,
+  );
   const person = "userId" in target ? dir.memberById.get(target.userId) : undefined;
   const stored = agent?.name ?? person?.name ?? knownDm?.with.name ?? "";
   // An agent named in capitals reads as a name here as in its row and its messages (`shownName`).
@@ -95,7 +107,9 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       </main>
     );
   }
-  if (!dmData || (!agent && !person && !knownDm && dir.loading)) return <ChannelSkeleton dm={kind} />;
+  if (parallel && "error" in parallel) return <ErrorState error={parallel.error} onRetry={parallel.retry} />;
+  if (parallel === null || !dmData || (!agent && !person && !knownDm && dir.loading))
+    return <ChannelSkeleton dm={kind} />;
 
   const owner = agent?.ownerUserId ? dir.memberById.get(agent.ownerUserId) : undefined;
   const role = agent ? agent.role || `@${agent.handle}` : "";
@@ -138,7 +152,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               <h1 className="channel__title lab-head__name">{name}</h1>
             </div>
           </DmWho>
-          {talkableAgent && agent && <SessionTabs channelId={dmData.channelId} name={name} />}
+          {talkableAgent && agent && <SessionTabs channelId={dmData.channelId} name={name} parallel={parallel} />}
           <div className="lab-head__end">
             {/* The model picker stays in calm chat too (docs/adr/doug-0046, addendum 2026-12-09): which AI answers is
                 a choice the person makes, not a trace of the work. */}
@@ -240,12 +254,13 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       </header>
     );
   };
+  const activeChannel = parallel?.active ?? dmData.channelId;
   return (
     <ChannelPage
-      channelId={dmData.channelId}
+      channelId={activeChannel}
       focusMessageId={focusMessageId}
       fallback={{
-        id: dmData.channelId,
+        id: activeChannel,
         name,
         topic: "",
         visibility: "private",
@@ -254,14 +269,28 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       }}
       chrome={{
         header,
+        newTab: parallel?.create,
+        takeInitial: parallel?.takeInitial,
         composerTarget: name,
         ...(rightHand && agent
           ? {
               composerLabel: `${t("channel.composerDm")} · ${t("rightHand.composerHint")}`,
-              intro: <RightHandIntro agent={agent} channelId={dmData.channelId} />,
+              intro:
+                activeChannel === dmData.channelId ? (
+                  <Suspense fallback={<LoadingConversation count={1} />}>
+                    <RightHandIntro agent={agent} channelId={activeChannel} />
+                  </Suspense>
+                ) : undefined,
             }
           : setup && agent
-            ? { intro: <AgentSetupIntro agent={agent} />, introAfterLoad: true }
+            ? {
+                intro: (
+                  <Suspense fallback={<LoadingConversation count={1} />}>
+                    <AgentSetupIntro agent={agent} />
+                  </Suspense>
+                ),
+                introAfterLoad: true,
+              }
             : {}),
         dm: true,
         dmAgentId: agent?.id,

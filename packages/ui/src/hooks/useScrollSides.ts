@@ -19,8 +19,8 @@ export function useScrollSides(ref: RefObject<HTMLElement | null>): ScrollSides 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    measure();
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    if (!resize) measure();
     resize?.observe(el);
     if (el.firstElementChild) resize?.observe(el.firstElementChild);
     el.addEventListener("scroll", measure, { passive: true });

@@ -195,6 +195,7 @@ describe("coding plans' models", () => {
     expect(speedFits({ kind: "claude_code", model: "claude-fable-5-1" })).toBe(true);
     expect(speedFits({ kind: "claude_code", model: "auto" })).toBe(true);
     expect(speedFits({ kind: "claude_code", model: null })).toBe(true);
+    expect(speedFits({ kind: "claude_code", model: "claude-opus-5-6" })).toBe(false);
     expect(speedFits({ kind: "claude_code", model: "sonnet" })).toBe(false);
     expect(speedFits({ kind: "claude_code", model: "haiku" })).toBe(false);
     expect(speedFits({ kind: "claude_code", provider: "zai", model: "opus" })).toBe(false);

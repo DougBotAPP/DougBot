@@ -1,6 +1,24 @@
 import type { OsPermission } from "@dougbot/adapters/machine-protocol";
 import type { ServerCheck } from "@dougbot/client/lib/server";
-import type { PointerShortcutSettings } from "../../electron/shared/pointer-shortcut";
+import type {
+  PointerShortcutKind,
+  PointerShortcutSettings,
+  PointerShortcutUpdate,
+} from "../../electron/shared/pointer-shortcut";
+import type {
+  PointerAskInput,
+  PointerAskResult,
+  PointerCreateTaskInput,
+  PointerCreateTaskResult,
+  PointerHandoffInput,
+  PointerOpenMode,
+  PointerOpenPayload,
+  PointerPollResult,
+  PointerTargets,
+  PointerTranscribeInput,
+  ScreenHitTarget,
+} from "../../electron/shared/pointer-types";
+import type { DougCommand, SiteAnswer } from "../../electron/shared/types";
 import type { HelloLine } from "../control/client";
 import type { Candidate } from "../control/first-run";
 import type {
@@ -24,128 +42,7 @@ import type { TrayState } from "../control/tray";
 export type WindowName = "popover" | "welcome" | "prefs" | "notch" | "pointer";
 export const WINDOW_NAMES: readonly WindowName[] = ["popover", "welcome", "prefs", "notch", "pointer"];
 
-export interface ScreenHitRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface ScreenHitTarget {
-  app: string;
-  bundleId?: string;
-  windowTitle?: string;
-  role?: string;
-  label?: string;
-  text?: string;
-  selection?: string;
-  surroundingText?: string;
-  rect: ScreenHitRect;
-}
-
-export type PointerOpenMode = "pointing" | "quick";
-
-export interface PointerOpenPayload {
-  mode: PointerOpenMode;
-  display: ScreenHitRect;
-  cursor: { x: number; y: number };
-}
-
-export interface PointerAgent {
-  id: string;
-  name: string;
-  handle: string;
-  isRightHand: boolean;
-  look?: { color?: string; eyes?: string; accessory?: string };
-}
-
-export interface PointerWorkspace {
-  server: string;
-  orgId: string;
-  orgName: string;
-  agents: PointerAgent[];
-}
-
-export interface PointerTargets {
-  workspaces: PointerWorkspace[];
-  defaultServer: string | null;
-  defaultOrgId: string | null;
-  defaultAgentId: string | null;
-}
-
-export interface PointerMessage {
-  id: string;
-  authorType: "person" | "agent" | "system";
-  authorId: string;
-  authorName: string;
-  body: string;
-  createdAt: string;
-  screen?: { app: string; label?: string; text?: string } | null;
-}
-
-export interface PointerPollResult {
-  messages: PointerMessage[];
-  statusText: string | null;
-  working: boolean;
-}
-
-export interface PointerAskInput {
-  server: string;
-  orgId: string;
-  agentId: string;
-  channelId?: string | null;
-  text: string;
-  screen?: ScreenHitTarget | null;
-  pins?: ScreenHitTarget[] | null;
-  captureRect?: ScreenHitRect | null;
-}
-
-export interface PointerAskResult {
-  server: string;
-  orgId: string;
-  agentId: string;
-  channelId: string;
-  messageId: string;
-  createdAt: string;
-}
-
-export interface PointerTranscribeInput {
-  server: string;
-  orgId: string;
-  agentId: string;
-  channelId?: string | null;
-  audioBase64: string;
-  mimeType: string;
-  durationMs: number;
-  language?: string;
-}
-
-export interface PointerHandoffInput {
-  server: string;
-  orgId: string;
-  orgName?: string;
-  agentId: string;
-  agentName: string;
-  agentLook?: unknown;
-  channelId: string;
-  text: string;
-  label?: string;
-}
-
-export interface PointerCreateTaskInput {
-  server: string;
-  orgId: string;
-  agentId?: string | null;
-  title: string;
-  description?: string;
-}
-
-export interface PointerCreateTaskResult {
-  id: string;
-  number: number;
-  title: string;
-  path: string;
-}
+export type * from "../../electron/shared/pointer-types";
 
 /** One organization home and its runner child, as the Rust side knows it. */
 export interface RunnerInfo {
@@ -231,6 +128,8 @@ export interface AppInfo {
   details: string;
 }
 
+export type { DougCommand, SiteAnswer };
+
 /** Linux's Compatibility mode (graphics.ts): drawing without the graphics card at the next opening. */
 export interface CompatMode {
   on: boolean;
@@ -238,12 +137,6 @@ export interface CompatMode {
   fellBack: boolean;
   /** WEBKIT_DISABLE_DMABUF_RENDERER was set when the app started: it decides (`on` says what it does), not the switch. */
   own: boolean;
-}
-
-/** A server's answer to `siteFetch`: its status and body as text. */
-export interface SiteAnswer {
-  status: number;
-  body: string;
 }
 
 /** What the site last put on the Dock's badge (`this_mac` `badge`). */
@@ -339,6 +232,9 @@ export interface Host {
   setCompatMode(on: boolean): Promise<void>;
   /** Quits and opens the app again, for a setting read only when it starts. */
   reopen(): Promise<void>;
+  /** The `doug` command in the terminal (docs/adr/doug-0220-local-folder-and-cli.md); null: not in this build. */
+  dougCommand(): Promise<DougCommand | null>;
+  setDougCommand(on: boolean): Promise<DougCommand>;
   autostart(): Promise<boolean>;
   setAutostart(on: boolean): Promise<void>;
   /** macOS: keep this Mac connected in the background via LaunchAgents after quitting the app (ADR doug-0100). */
@@ -350,6 +246,8 @@ export interface Host {
    * there is nothing to install. Rejects with "cancelled" after `cancelUpdate`.
    */
   installUpdate(): Promise<boolean>;
+  /** Seconds since anyone touched this computer; 0 while one of the app's windows plays sound (a call, a video). */
+  quietSeconds(): Promise<number>;
   /** Drops the download under way: nothing is installed until it is whole. */
   cancelUpdate(): Promise<void>;
   /**
@@ -532,9 +430,10 @@ export interface Host {
   ): Promise<void>;
   /** Opens the floating overlay from another window (Preferences / Popover). */
   pointerOpen(mode: PointerOpenMode): Promise<void>;
-  setPointerShortcuts(on: boolean, accelerator?: string): Promise<PointerShortcutSettings>;
+  setPointerShortcuts(update: PointerShortcutUpdate): Promise<PointerShortcutSettings>;
   pointerShortcuts(): Promise<PointerShortcutSettings>;
-  previewPointerShortcut(accelerator: string | null): Promise<boolean>;
+  previewPointerShortcut(accelerator: string | null, kind?: PointerShortcutKind): Promise<boolean>;
+  takePointerSetup(): Promise<boolean>;
   onPointerShortcut(cb: (accelerator: string) => void): () => void;
   /** Fires when the main process opens the floating overlay in `pointing` or `quick` mode. */
   onPointerOpen(cb: (payload: PointerOpenPayload) => void): () => void;

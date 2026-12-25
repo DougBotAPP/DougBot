@@ -1,19 +1,24 @@
-import { decodeEntities, htmlToText } from "@dougbot/adapters";
+import { promisify } from "node:util";
+import { gunzip } from "node:zlib";
+import { decodeEntities, htmlMediaTags, htmlToText } from "@dougbot/adapters";
 import { bytesToBase64, type ToolImage } from "@dougbot/providers";
 import type { AnswerCard } from "@dougbot/ui/answer/cards";
 import { siteOf } from "@dougbot/ui/answer/cards";
 import { nextAnswerIds } from "./answer-cards";
 import { MODEL_IMAGE_BYTES } from "./avatars";
+import { sha256 } from "./crypto";
 import { cutMarked, cutText, stringsOf } from "./format";
 import {
   type HiddenInstructions,
   hiddenData,
+  ordersAnAgent,
   screenHtmlPage,
   screenMarkdownPage,
   screenPageText,
   screenRenderedPage,
 } from "./hidden-instructions";
 import { fetchWebPicture } from "./live/web-pictures";
+import { createSiteLook, type SiteLink } from "./nearest-page";
 import { assertPublicHttpsUrl, outboundFetch, privateServerAllowed, type ResolveHost } from "./net-guard";
 import { outboundRefusal } from "./outbound";
 import { longPageText, type PageHeading, type PagePick, pageHeadings, pagePart, picksPart } from "./page-parts";
@@ -37,6 +42,7 @@ export const WEB_USAGE_PROVIDER = "web";
  */
 export const WEB_SEARCH_TOOL = "web_search";
 export const WEB_FETCH_TOOL = "web_fetch";
+
 /**
  * A site's addresses, and several of its pages at once (docs/adr/doug-0113-firecrawl-local.md): Firecrawl's own map
  * and crawl, offered where this server has Firecrawl Local or a Firecrawl key.
@@ -183,7 +189,10 @@ const NEEDS_SCRIPT =
 
 /** A page that answered but shows nothing to read: almost no text, or only "turn JavaScript on". */
 export const thinPage = (text: string) => {
-  const flat = text.replace(/\s+/g, " ").trim();
+  const flatten = (s: string) => s.replace(/\s+/g, " ").trim();
+  // Normalizing a prefix gives a lower bound, even if it ends in the middle of a whitespace run.
+  if (text.length > 4096 && flatten(text.slice(0, 4096)).length >= 2000) return false;
+  const flat = flatten(text);
   return flat.length < THIN_PAGE_CHARS || (flat.length < 2000 && NEEDS_SCRIPT.test(flat));
 };
 
@@ -289,6 +298,16 @@ type Paid = { model: string; costNanoUsd: number };
 export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   const http = deps.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
   const readPages = deps.readPages ?? new ReadPages();
+  // Parallel first requests for different parts can share the download, never a cancellation
+  // across callers. Whole-page refreshes still reach the source independently.
+  const opening = new Map<string, Map<AbortSignal | undefined, Promise<ToolOutput>>>();
+  // Only an intact direct GET can be validated. Truncation creates a different object, and eviction frees both.
+  const validations = new WeakMap<KeptPage, { page: FetchedPage; type: string; digest: string; tag?: string }>();
+  const siteLook = createSiteLook({
+    fetch: deps.fetch ?? outboundFetch({ resolveHost: deps.resolveHost }),
+    resolveHost: deps.resolveHost,
+    lent: deps.lent,
+  });
   /** `open`, through the organization's lending computer first when one lends now. */
   const lentFirst = async (orgId: string, open: Fetch): Promise<Fetch> => {
     const lent = await deps.lent?.(orgId).catch(() => null);
@@ -516,37 +535,70 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       if (refused) return refused;
       const pick = pickOf(input);
       // A part of a page read moments ago is read from it: no second request, no second Firecrawl credit.
-      const kept = picksPart(pick) ? readPages.get(ctx.orgId, asked) : null;
-      if (kept) return keptAnswer(kept, pick);
-      const answer = await readPage(asked, ctx);
-      const read = answer.data?.read as KeptPage | undefined;
-      if (!read) return answer;
-      const { read: _kept, ...data } = answer.data ?? {};
-      readPages.set(ctx.orgId, [asked, read.url], read);
-      return { ...answer, content: pageAnswer(read, pick).text, data };
+      const part = picksPart(pick);
+      const kept = part ? readPages.get(ctx.orgId, asked) : null;
+      if (kept) {
+        return {
+          content: pageAnswer(kept, pick),
+          data: { url: kept.url, status: kept.status, kept: true, ...(kept.via ? { via: kept.via } : {}) },
+        };
+      }
+      const key = part ? JSON.stringify([ctx.orgId, ctx.agentId, ctx.runId, asked]) : "";
+      const batch = key ? (opening.get(key) ?? new Map<AbortSignal | undefined, Promise<ToolOutput>>()) : null;
+      const { signal } = ctx;
+      const pending = batch?.get(signal);
+      const download = pending ?? openPage(asked, ctx);
+      if (batch && !pending) opening.set(key, batch.set(signal, download));
+      try {
+        const answer = await download;
+        const read = answer.data?.read as KeptPage | undefined;
+        if (!read) return answer;
+        const { read: _kept, ...data } = answer.data ?? {};
+        if (pending) {
+          data.kept = true;
+          delete data.paidBy;
+        } else readPages.set(ctx.orgId, [asked, read.url], read);
+        return { ...answer, content: answer.content + pageAnswer(read, pick), data };
+      } finally {
+        if (batch && !pending) {
+          batch.delete(signal);
+          if (!batch.size) opening.delete(key);
+        }
+      }
     },
   };
 
   /** A page as `web_fetch` answers it: whole when it fits, else its start and its map, or the part asked for. */
-  function pageAnswer(read: KeptPage, pick: PagePick): { text: string; found: boolean } {
-    if (picksPart(pick)) {
-      return pagePart({ url: read.url, text: read.body, headings: read.headings, pick, budget: MAX_PAGE_CHARS });
-    }
-    const text = longPageText({
-      url: read.url,
-      text: read.body,
-      headings: read.headings,
-      budget: MAX_PAGE_CHARS,
-      extra: read.media,
-    });
-    return { text, found: true };
+  function pageAnswer(read: KeptPage, pick: PagePick): string {
+    const page = { url: read.url, text: read.body, headings: read.headings, budget: MAX_PAGE_CHARS };
+    return picksPart(pick) ? pagePart({ ...page, pick }).text : longPageText({ ...page, extra: read.media });
   }
 
-  function keptAnswer(read: KeptPage, pick: PagePick): ToolOutput {
-    const part = pageAnswer(read, pick);
+  /**
+   * `readPage`, and for an address the site has no page at, the page it was meant to be (`nearestPages`): read in the
+   * same call when the site's own lists leave no doubt which, else named with the nearest ones. One wrong address, and
+   * the agent still gets where it was going.
+   */
+  async function openPage(asked: string, ctx: ToolContext): Promise<ToolOutput> {
+    const answer = await readPage(asked, ctx);
+    if (!answer.data?.missing) return answer;
+    const { missing: _missing, ...data } = answer.data;
+    const { same, near } = await siteLook(new URL(asked), ctx.orgId, ctx.signal);
+    if (same) {
+      const page = await readPage(same.url, ctx);
+      if (page.data?.read) {
+        const at = (page.data.read as KeptPage).url;
+        return {
+          content: `There is no page at ${asked}: the site has it at ${at}, read here. Use that address from now on.\n\n`,
+          data: { ...page.data, asked },
+        };
+      }
+    }
+    if (near.length === 0) return { ...answer, data };
     return {
-      content: part.text,
-      data: { url: read.url, status: read.status, kept: true, ...(read.via ? { via: read.via } : {}) },
+      ...answer,
+      content: `${answer.content} Pages the site does have, the nearest first:\n${near.map(nearLine).join("\n")}\nOpen the right one.`,
+      data: { ...data, near: near.length },
     };
   }
 
@@ -575,12 +627,12 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         };
       }
       if (scraped.billed) await recordAt(ctx, cloud, FIRECRAWL_SCRAPE_NANO_USD);
-      if (!page.ok) return { content: `${page.text} (${scraped.text})`, isError: true, data: { url: asked } };
+      if (!page.ok) return failedRead(asked, page, [scraped.text]);
     }
-    if (!page.ok) return { content: page.text, isError: true, data: { url: asked } };
+    if (!page.ok) return failedRead(asked, page);
     return {
       content: "",
-      data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: fetchedRead(page) },
+      data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: page },
     };
   }
 
@@ -593,8 +645,10 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     const wait = timeout(ctx.signal);
     // Not `http`: that one also reaches the search service the operator set, which may be on this server's network.
     // A lent connection needs no pin here: the lending computer resolves the name and reaches public addresses only.
-    const openPage = await lentFirst(ctx.orgId, deps.fetch ?? outboundFetch({ resolveHost: deps.resolveHost }));
-    for (let hop = 0; ; hop++) {
+    const direct = deps.fetch ?? outboundFetch({ resolveHost: deps.resolveHost });
+    const openPage = await lentFirst(ctx.orgId, direct);
+    let retry: "unconditional" | "plain" | undefined;
+    for (let hop = 0; ; ) {
       let at: URL;
       try {
         at = await assertPublicHttpsUrl(next, deps.resolveHost);
@@ -605,29 +659,65 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           text: `Can't open ${next}: ${errorText(error)}.`,
         };
       }
+      const eligible = openPage === direct && !privateServerAllowed(at);
+      const kept = eligible ? readPages.get(ctx.orgId, at.href) : null;
+      // The starting address can also point to a page kept under its redirect destination.
+      const prior = kept?.url === at.href ? validations.get(kept) : undefined;
+      const tag = retry ? undefined : prior?.tag;
+      // The pinned HTTPS client returns raw bytes. Native fetch and lent routes handle their own encoding.
+      const rawBytes = eligible && direct !== fetch;
       let res: Response;
       try {
         res = await openPage(at.toString(), {
           method: "GET",
           redirect: "manual",
-          headers: { "user-agent": USER_AGENT, accept: "text/html,text/plain,application/json;q=0.9,*/*;q=0.5" },
+          headers: {
+            "user-agent": USER_AGENT,
+            accept: "text/html,text/plain,application/json;q=0.9,*/*;q=0.5",
+            ...(tag ? { "if-none-match": tag } : {}),
+            ...(rawBytes ? { "accept-encoding": retry === "plain" ? "identity" : "gzip" } : {}),
+          },
           signal: wait,
         });
       } catch (error) {
         return { ok: false, text: `Couldn't reach ${at.host} (${errorText(error)}). Try another source or a search.` };
       }
-      const location = res.headers.get("location");
-      if (res.status >= 300 && res.status < 400 && location) {
+      const type = res.headers.get("content-type") ?? "";
+      const reusable = eligible && !/\b(?:private|no-store)\b/i.test(res.headers.get("cache-control") ?? "");
+      const confirmed = reusable && retry !== "plain" ? publicTag(res.headers) : undefined;
+      if (prior && tag && (res.status === 304 || res.status === 412)) {
         await res.body?.cancel();
-        if (hop >= MAX_REDIRECTS) return { ok: false, text: `${at.host} redirects too many times.` };
+        if (res.status === 304 && confirmed === tag && (!type || type === prior.type)) return prior.page;
+        retry = "unconditional";
+        continue;
+      }
+      const location = res.headers.get("location");
+      if (res.status >= 300 && res.status < 400 && res.status !== 304 && location) {
+        await res.body?.cancel();
+        retry = undefined;
+        if (hop++ >= MAX_REDIRECTS) return { ok: false, text: `${at.host} redirects too many times.` };
         next = new URL(location, at).toString();
         continue;
       }
-      const body = await readCapped(res);
-      const type = res.headers.get("content-type") ?? "";
+      const decoded = await readCapped(res, rawBytes);
+      if (!decoded) {
+        if (retry || res.status !== 200)
+          return { ok: false, text: `${at.host} answered ${res.status} with an unreadable body.` };
+        retry = "plain";
+        continue;
+      }
+      const { body, complete } = decoded;
+      const digest = reusable && res.status === 200 && complete ? sha256(body) : undefined;
+      if (digest && prior?.digest === digest && prior.type === type) {
+        // Fresh, identical input to the screener. The site's validation policy may have changed.
+        const page = { ...prior.page };
+        validations.set(page, { page, type, digest, tag: confirmed });
+        return page;
+      }
       const isMarkup = /html|xml/i.test(type) || /^\s*</.test(body);
       // What the page hid for agents is cut out before anything reads it, and said to the people.
-      const markup = isMarkup ? screenHtmlPage(at.toString(), body) : null;
+      const headings: PageHeading[] = [];
+      const markup = isMarkup ? screenHtmlPage(at.toString(), body, headings) : null;
       const screened =
         markup ??
         (isMarkdownFile(at.toString(), type)
@@ -640,18 +730,24 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           text: `${at.host} answered ${res.status}${blockedPage(text) ? " with a captcha or a bot check" : ""}: it blocks this server. Try another source or a search, or open it in your browser if you have one: a page that needs a sign-in there (a social profile, a feed) is handed to the person at its sign-in step with browser_ask_person, never replaced by an older note about it.`,
         };
       }
-      if (!res.ok) return { ok: false, text: `${at.host} answered ${res.status} for ${at.pathname}.` };
+      if (!res.ok) {
+        const missing = res.status === 404 || res.status === 410;
+        const text = `${at.host} answered ${res.status} for ${at.pathname}.`;
+        return missing ? { ok: false, text, missing } : { ok: false, text };
+      }
       const media = markup ? extractPageMedia(markup.html, at.toString()) : [];
       const mediaBlock = media.length > 0 ? `\n\nMedia found on page:\n${media.map((u) => `- ${u}`).join("\n")}` : "";
-      return {
+      const page: FetchedPage = {
         ok: true,
         status: res.status,
         url: at.toString(),
         body: text,
-        headings: pageHeadings(text, markup?.html),
+        headings: pageHeadings(text, headings),
         media: mediaBlock,
         hidden: screened.report,
       };
+      if (digest) validations.set(page, { page, type, digest, tag: confirmed });
+      return page;
     }
   }
 
@@ -666,13 +762,9 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       page.ok
         ? {
             content: "",
-            data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: fetchedRead(page) },
+            data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: page },
           }
-        : {
-            content: why.length > 0 ? `${page.text} (${why.join("; ")})` : page.text,
-            isError: true,
-            data: { url: asked },
-          };
+        : failedRead(asked, page, why);
     const read = async () => {
       const page = await getPage(asked, ctx);
       await record(ctx, "fetch");
@@ -1219,19 +1311,17 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   };
 }
 
-/** One page read by this server's own GET. */
-type PageRead =
-  | {
-      ok: true;
-      body: string;
-      url: string;
-      status: number;
-      headings: PageHeading[];
-      /** The page's pictures and videos, as the line that ends its first answer. */
-      media: string;
-      hidden: HiddenInstructions;
-    }
-  | { ok: false; text: string; guarded?: true };
+/** Send only a single short, strong validator for an unpersonalized response. */
+function publicTag(headers: Headers): string | undefined {
+  const tag = headers.get("etag");
+  if (!tag || !/^"[!#-~]{1,120}"$/.test(tag) || headers.has("set-cookie")) return;
+  const vary = headers.get("vary");
+  if (!vary || vary.toLowerCase() === "accept-encoding") return tag;
+}
+
+type FetchedPage = KeptPage & { ok: true; hidden: HiddenInstructions };
+/** `missing`: the site answered that it has no page there. */
+type PageRead = FetchedPage | { ok: false; text: string; guarded?: true; missing?: true };
 
 /** A page read whole, kept a while for its parts (ADR 0109, addendum 2026-12-09). */
 interface KeptPage {
@@ -1243,12 +1333,11 @@ interface KeptPage {
   via?: string;
 }
 
-const fetchedRead = (page: Extract<PageRead, { ok: true }>): KeptPage => ({
-  url: page.url,
-  status: page.status,
-  body: page.body,
-  headings: page.headings,
-  media: page.media,
+/** A page that couldn't be read, with what else was tried; `missing` goes to `openPage` and never further. */
+const failedRead = (asked: string, page: Exclude<PageRead, FetchedPage>, why: string[] = []): ToolOutput => ({
+  content: why.length > 0 ? `${page.text} (${why.join("; ")})` : page.text,
+  isError: true,
+  data: { url: asked, ...(page.missing ? { missing: true } : {}) },
 });
 
 const scrapedRead = (page: { url: string; status: number; text: string }, via: string): KeptPage => ({
@@ -1269,6 +1358,17 @@ const pickOf = (input: Record<string, unknown>): PagePick => {
 const KEPT_PAGE_MS = 15 * 60_000;
 const KEPT_PAGE_CHARS = 600_000;
 const KEPT_PAGES_CHARS = 12_000_000;
+// Bound the keys and metadata too, even for empty or one-character responses.
+const KEPT_ADDRESSES = 4096;
+
+function retainedPage(page: KeptPage): KeptPage {
+  if (page.body.length <= KEPT_PAGE_CHARS) return page;
+  const body = cutText(page.body, KEPT_PAGE_CHARS);
+  // A cut inside a heading loses that heading. A cut just before its newline keeps it.
+  let complete = page.body[body.length] === "\n" || page.body.startsWith("\r\n", body.length) ? 1 : 0;
+  for (let i = body.indexOf("\n"); i >= 0; i = body.indexOf("\n", i + 1)) complete++;
+  return { ...page, body, headings: page.headings.filter((h) => h.line <= complete) };
+}
 
 /**
  * Pages read in this process, by workspace and address, for the parts asked next. Another server process reads the
@@ -1297,15 +1397,15 @@ export class ReadPages {
   }
 
   set(orgId: string, urls: string[], page: KeptPage) {
-    const kept = page.body.length > KEPT_PAGE_CHARS ? { ...page, body: page.body.slice(0, KEPT_PAGE_CHARS) } : page;
+    const kept = retainedPage(page);
     for (const url of new Set(urls)) {
       const key = `${orgId} ${url}`;
       this.drop(key);
       this.entries.set(key, { page: kept, until: this.now() + this.ttlMs });
-      this.chars += kept.body.length;
+      this.chars += Math.max(1, kept.body.length);
     }
     for (const [key] of this.entries) {
-      if (this.chars <= this.maxChars) break;
+      if (this.chars <= this.maxChars && this.entries.size <= KEPT_ADDRESSES) break;
       this.drop(key);
     }
   }
@@ -1314,7 +1414,7 @@ export class ReadPages {
     const hit = this.entries.get(key);
     if (!hit) return;
     this.entries.delete(key);
-    this.chars -= hit.page.body.length;
+    this.chars -= Math.max(1, hit.page.body.length);
   }
 }
 
@@ -1439,6 +1539,9 @@ const strings = (v: unknown) =>
     .filter(Boolean)
     .slice(0, 10);
 
+/** One of a site's pages: its address, and its link's words unless they talk to the agent instead of naming it. */
+const nearLine = ({ url, title }: SiteLink) => `- ${url}${title && !ordersAnAgent(title) ? ` (${title})` : ""}`;
+
 const oneLine = (v: unknown) => cutText(text(v).replace(/\s+/g, " ").trim(), 160);
 
 /** A wait a stopped run ends at once. */
@@ -1483,39 +1586,25 @@ const absolute = (v: unknown, base?: string) => {
 
 const SKIP_MEDIA = /(?:1x1|pixel|spacer|blank\.gif|favicon|apple-touch-icon|^data:)/i;
 
-function findHtmlAttr(lowerTag: string, rawTag: string, name: string): string | undefined {
-  let pos = 0;
-  while (pos < lowerTag.length) {
-    const idx = lowerTag.indexOf(name, pos);
-    if (idx < 0) return undefined;
-    pos = idx + name.length;
-    if (idx > 0 && !/[\s/]/.test(lowerTag.charAt(idx - 1))) continue;
-    let cursor = pos;
-    while (cursor < lowerTag.length && /\s/.test(lowerTag.charAt(cursor))) cursor++;
-    if (lowerTag.charAt(cursor) !== "=") continue;
-    cursor++;
-    while (cursor < lowerTag.length && /\s/.test(lowerTag.charAt(cursor))) cursor++;
-    const quote = rawTag.charAt(cursor);
-    if (quote === '"' || quote === "'") {
-      const end = rawTag.indexOf(quote, cursor + 1);
-      return end > cursor ? rawTag.slice(cursor + 1, end) : undefined;
-    }
-    let end = cursor;
-    while (end < rawTag.length && !/[\s>]/.test(rawTag.charAt(end))) end++;
-    return rawTag.slice(cursor, end);
-  }
-  return undefined;
-}
-
 function bestSrcsetCandidate(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
   let bestUrl = "";
   let bestScore = -1;
-  for (const part of raw.split(/,\s+/)) {
-    const tokens = part.trim().split(/\s+/);
-    const url = tokens[0];
-    if (!url) continue;
-    const desc = tokens[1] ?? "";
+  // A URL runs to whitespace, including internal commas. A trailing comma ends a
+  // descriptorless URL. After a descriptor the next candidate needs no leading space.
+  const urls = /[^,\s]\S*/g;
+  for (let match = urls.exec(raw); match; match = urls.exec(raw)) {
+    const token = match[0];
+    let end = token.length;
+    while (token[end - 1] === ",") end--;
+    const url = token.slice(0, end);
+    let desc = "";
+    if (end === token.length) {
+      const comma = raw.indexOf(",", urls.lastIndex);
+      const stop = comma < 0 ? raw.length : comma;
+      desc = raw.slice(urls.lastIndex, stop).trim().split(/\s+/, 1)[0] ?? "";
+      urls.lastIndex = stop;
+    }
     const wMatch = /^(\d+)w$/i.exec(desc);
     const xMatch = /^(\d+(?:\.\d+)?)x$/i.exec(desc);
     const score = wMatch ? Number(wMatch[1]) : xMatch ? Number(xMatch[1]) * 1000 : 0;
@@ -1529,51 +1618,33 @@ function bestSrcsetCandidate(raw: string | undefined): string | undefined {
 
 /** Pulls deduplicated visual media URLs (og/twitter meta, img src/data-src/srcset, video/source) from HTML in a linear scan. */
 export function extractPageMedia(html: string, baseUrl: string, max = 12): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
+  const urls = new Set<string>();
   const pushUrl = (raw: string | undefined) => {
-    if (!raw || out.length >= max) return;
-    const trimmed = decodeEntities(raw).trim();
-    if (!trimmed) return;
-    const abs = absolute(trimmed, baseUrl);
-    if (!/^https?:\/\//i.test(abs) || SKIP_MEDIA.test(abs) || seen.has(abs)) return;
-    seen.add(abs);
-    out.push(abs);
+    if (!raw || urls.size >= max) return;
+    const abs = absolute(raw, baseUrl);
+    if (/^https?:\/\//i.test(abs) && !SKIP_MEDIA.test(abs)) urls.add(abs);
   };
-  const lower = html.toLowerCase();
-  let from = 0;
-  while (from < html.length && out.length < max) {
-    const start = lower.indexOf("<", from);
-    if (start < 0) break;
-    const end = html.indexOf(">", start + 1);
-    if (end < 0) break;
-    from = end + 1;
-    const rawTag = html.slice(start + 1, end);
-    const lowerTag = lower.slice(start + 1, end);
-    if (/^meta[\s/]/.test(lowerTag)) {
-      const prop = (
-        findHtmlAttr(lowerTag, rawTag, "property") ??
-        findHtmlAttr(lowerTag, rawTag, "name") ??
-        ""
-      ).toLowerCase();
-      if (/^(?:og:image(?::secure_url)?|twitter:image(?::src)?|og:video(?::url|:secure_url)?)$/.test(prop)) {
-        pushUrl(findHtmlAttr(lowerTag, rawTag, "content"));
+  if (max <= 0) return [];
+  for (const { name, attrs } of htmlMediaTags(html)) {
+    if (name === "meta") {
+      const prop = attrs.get("property") ?? attrs.get("name") ?? "";
+      if (/^(?:og:image(?::secure_url)?|twitter:image(?::src)?|og:video(?::url|:secure_url)?)$/i.test(prop)) {
+        pushUrl(attrs.get("content"));
       }
-    } else if (/^img[\s/]/.test(lowerTag)) {
+    } else if (name === "img") {
       pushUrl(
-        bestSrcsetCandidate(
-          findHtmlAttr(lowerTag, rawTag, "srcset") ?? findHtmlAttr(lowerTag, rawTag, "data-srcset"),
-        ) ??
-          findHtmlAttr(lowerTag, rawTag, "data-original") ??
-          findHtmlAttr(lowerTag, rawTag, "data-src") ??
-          findHtmlAttr(lowerTag, rawTag, "src"),
+        bestSrcsetCandidate(attrs.get("srcset") ?? attrs.get("data-srcset")) ??
+          attrs.get("data-original") ??
+          attrs.get("data-src") ??
+          attrs.get("src"),
       );
-    } else if (/^(?:video|source)[\s/]/.test(lowerTag)) {
-      pushUrl(findHtmlAttr(lowerTag, rawTag, "poster"));
-      pushUrl(findHtmlAttr(lowerTag, rawTag, "src"));
+    } else {
+      pushUrl(attrs.get("poster"));
+      pushUrl(attrs.get("src"));
     }
+    if (urls.size >= max) break;
   }
-  return out;
+  return [...urls];
 }
 
 // What a search service answers is read by index below: a regex that tries the rest of the text again from each
@@ -1711,9 +1782,11 @@ const timeout = (signal?: AbortSignal) =>
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** A body as text, cut at `MAX_BYTES` while it streams (a page with no length can't run us out of memory). */
-async function readCapped(res: Response): Promise<string> {
-  if (!res.body) return "";
+const unzip = promisify(gunzip);
+
+/** Bound both the download and the expanded text. A bad or oversized gzip gets one ordinary capped GET. */
+async function readCapped(res: Response, rawBytes: boolean) {
+  if (!res.body) return { body: "", complete: true };
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of res.body) {
@@ -1721,5 +1794,15 @@ async function readCapped(res: Response): Promise<string> {
     size += chunk.byteLength;
     if (size >= MAX_BYTES) break;
   }
-  return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, MAX_BYTES));
+  const bytes = Buffer.concat(chunks, Math.min(size, MAX_BYTES));
+  const encoding = rawBytes && res.headers.get("content-encoding")?.toLowerCase();
+  if (!encoding || encoding === "identity")
+    return { body: new TextDecoder().decode(bytes), complete: size < MAX_BYTES };
+  if (encoding !== "gzip" || size >= MAX_BYTES) return null;
+  try {
+    const decoded = await unzip(bytes, { maxOutputLength: MAX_BYTES });
+    return { body: new TextDecoder().decode(decoded), complete: true };
+  } catch {
+    return null;
+  }
 }

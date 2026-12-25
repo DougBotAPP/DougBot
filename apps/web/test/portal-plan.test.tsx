@@ -7,7 +7,16 @@ import { ApiError, keys } from "@dougbot/client";
 import { peekDraft } from "@dougbot/client/lib/drafts";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { orderAfterDrop, pansBoard } from "@/components/portal/board-parts";
-import { ADA_ID, createFakeApi, ENG_ID, fakePortalOf, meWithRole, ORG_ID, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  createFakeApi,
+  ENG_ID,
+  fakePortalOf,
+  meWithRole,
+  ORG_ID,
+  seedLegacyState,
+  seedState,
+} from "./fake-api";
 import { type FakePortal, portalCard, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
 
@@ -31,7 +40,7 @@ const daysFromToday = (n: number) => {
   d.setDate(d.getDate() + n);
   return ymd(d);
 };
-const withPortal = () => seedState({ authConfig: { approvalPortal: true } });
+const withPortal = () => seedLegacyState({ authConfig: { approvalPortal: true } });
 
 /**
  * Acme's schedule: two weeks and a card in no list. Week one holds a card being made (labels, a member, a checklist,

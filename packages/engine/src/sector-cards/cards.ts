@@ -1,6 +1,7 @@
-import type { ApprovalPortal, PubSub } from "@dougbot/adapters";
+import type { PortalProvider, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, gte, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { parseBlockSpec } from "@dougbot/ui/blocks/spec";
+import { portalOf } from "../approval-portal-source";
 import { type ArtifactDeps, createConversationArtifact, getArtifact } from "../artifacts";
 import { markBlockActed } from "../block-state";
 import { replyToBlock } from "../blocks";
@@ -12,8 +13,11 @@ import { publishMessageCreated } from "../events";
 import type { Judge } from "../judge";
 import { OFFER_ACT_KINDS } from "../learned-words";
 import { insertMessage, type MessageView, messageView } from "../messages";
+import { noticeOn, readNoticePrefs } from "../notice-prefs";
 import { can, getMembership } from "../organizations";
 import { enqueue } from "../outbox";
+import { initiativeFeedback } from "../proactivity";
+import { projectManagementOn } from "../project-management";
 import { personLocale } from "../requester";
 import { isRightHand, isRightHandId, rightHandReader } from "../right-hand";
 import type { RondaSources } from "../ronda-changes";
@@ -55,7 +59,7 @@ export interface SectorCardDeps extends ArtifactDeps {
   pubsub: PubSub;
   /** How the Agenda reaches the Google Calendar connection; absent: no Agenda. */
   connectors?: ConnectorTriggerDeps | null;
-  portal?: ApprovalPortal | null;
+  portal?: PortalProvider | null;
   judge?: Judge;
   now?: () => Date;
   /** Tests: the calendar, in place of the connection. */
@@ -102,7 +106,7 @@ async function inputFor(
     now,
     since: q.since ?? new Date(now.getTime() - 3_600_000),
     calendar,
-    portal: deps.portal ?? null,
+    portal: await portalOf(deps.db, deps.portal, q.orgId),
   };
 }
 
@@ -240,6 +244,8 @@ export async function deliverSectorCards(
     });
     if (!watched.length) return [];
     const q = await inputFor(deps, { ...input, withCalendar: input.opening && watched.includes("calendar") });
+    // It speaks on its own here, so it keeps to what the person lets reach them; a card they ask for shows it all.
+    q.whatsappQuiet = !noticeOn(await readNoticePrefs(deps.db, input.orgId, input.personId), "whatsapp_message", false);
     const day = sectorDay(q.now, q.zone);
     const shown = await shownToday(
       deps.db,
@@ -460,6 +466,10 @@ export async function runBlockAct(
     await release();
     throw error;
   }
+  if (row.kind.startsWith("propose_") || row.kind === "dismiss_proposal")
+    await initiativeFeedback(deps.db, orgId, userId, artifactId, row.kind !== "dismiss_proposal").catch(
+      () => undefined,
+    );
   await markBlockActed(deps, userId, orgId, artifactId, a.version, act).catch(() => undefined);
   return { act, done: true, messageId };
 }
@@ -470,13 +480,13 @@ export async function runBlockAct(
  * it shows the person only what they may see, read as them.
  */
 export function createSectorCardToolSource(deps: SectorCardDeps): ToolSource {
-  const tool: ToolDefinition = {
+  const toolFor = (sectors: readonly Sector[]): ToolDefinition => ({
     name: SHOW_SECTOR_CARD_TOOL,
-    description: `Show the person a sector's card in your reply, with its live numbers and buttons: ${SECTORS.join(", ")} (calendar is their Google Calendar for today). Use it when they ask how a sector is ("how's WhatsApp?", "my agenda", "what needs me?") instead of describing it: the card is read live and its buttons act. One call per sector. Write at most one short line around it.`,
+    description: `Show the person a sector's card in your reply, with its live numbers and buttons: ${sectors.join(", ")} (calendar is their Google Calendar for today). Use it when they ask how a sector is ("how's WhatsApp?", "my agenda", "what needs me?") instead of describing it: the card is read live and its buttons act. One call per sector. Write at most one short line around it.`,
     scope: "",
     inputSchema: {
       type: "object",
-      properties: { sector: { type: "string", enum: [...SECTORS] } },
+      properties: { sector: { type: "string", enum: [...sectors] } },
       required: ["sector"],
       additionalProperties: false,
     },
@@ -485,7 +495,7 @@ export function createSectorCardToolSource(deps: SectorCardDeps): ToolSource {
       const person = await rightHandReader(ctx);
       if (!person) return { content: "Only in your private conversation with a person.", isError: true };
       const sector = input.sector;
-      if (!isSector(sector)) return { content: `sector is one of ${SECTORS.join(", ")}`, isError: true };
+      if (!isSector(sector)) return { content: `sector is one of ${sectors.join(", ")}`, isError: true };
       const q = await inputFor(deps, {
         orgId: ctx.orgId,
         agentId: ctx.agentId,
@@ -524,11 +534,14 @@ export function createSectorCardToolSource(deps: SectorCardDeps): ToolSource {
         data: { artifact: { id: a.id, version: a.version, title: a.title } },
       };
     },
-  };
+  });
   return {
     name: "sector-cards",
     tools: async (ctx) => {
-      return (await isRightHandId(ctx.db, ctx.orgId, ctx.agentId)) ? [tool] : [];
+      if (!(await isRightHandId(ctx.db, ctx.orgId, ctx.agentId))) return [];
+      // The board's card only where the workspace has Gestão on; called anyway, its reader has no portal to read.
+      const board = await projectManagementOn(ctx.db, ctx.orgId);
+      return [toolFor(board ? SECTORS : SECTORS.filter((s) => s !== "portal"))];
     },
   };
 }

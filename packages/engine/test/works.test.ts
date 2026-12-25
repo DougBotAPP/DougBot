@@ -1,6 +1,6 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { channelTopic } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, eq, schema, sql } from "@dougbot/db";
 import { type ModelRequest, systemText } from "@dougbot/providers";
 import {
   type AgentProposalCard,
@@ -47,6 +47,7 @@ import {
   releaseInbox,
   removeChannelMember,
   runAuthority,
+  runRequester,
   SAY_NOW_TOOL,
   STEER_WORK_TOOL,
   STOP_WORK_TOOL,
@@ -58,6 +59,7 @@ import {
   sweepEndedInboxes,
   type ToolSource,
   taskManager,
+  triggerRequester,
   WORK_CHECK_IN_JOB,
   WORK_FOLLOW_UP_JOB,
   WORK_IN_BACKGROUND_TOOL,
@@ -67,6 +69,7 @@ import {
   workView,
 } from "../src";
 import { decideApproval } from "../src/approvals";
+import { enableCaches } from "../src/cache";
 import { cardPlace, consultationOrigin } from "../src/consultations";
 import { PASSED_ON_NOTE, renderSteered } from "../src/live-steer";
 import { noticeText } from "../src/notices";
@@ -76,7 +79,7 @@ import { deliverNoticeToRun } from "../src/run-resume";
 import { postPauseCards } from "../src/run-tools";
 import { steerNote } from "../src/steer-framing";
 import { statusQuestion, workStatusReply } from "../src/work-status";
-import { personCardPlace } from "../src/works";
+import { liveWorksByAgent, personCardPlace, takeLocalMove } from "../src/works";
 import { addMember, answerSteering, type Fixture, setup } from "./fixtures";
 import { giveMail, imapAccount, mailSetup } from "./mail-fixtures";
 
@@ -495,6 +498,29 @@ test("a DM asks about a running task without invoking AI or treating an approval
   expect(await checkStatus(dm.id, "Já enviou o e-mail?")).toContain("confirmou um envio");
   expect(await checkStatus(dm.id, "Did you send the email?")).toContain("confirmed a send");
   expect(await f.db.select().from(schema.mailSends)).toHaveLength(1);
+});
+
+test("8dee6c4cd8: status only sees work anchored before the question, even within its millisecond", async () => {
+  f = await setup();
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const { work } = await moved(await working("Organize os dados", undefined, dm.id));
+  const run = await working("Já terminou?", undefined, dm.id);
+  const at = (us: number) => sql`${base}::timestamptz + ${us}::int * interval '1 microsecond'`;
+  const base = new Date().toISOString();
+  const [question] = await f.db
+    .update(schema.messages)
+    .set({ createdAt: at(500) })
+    .where(eq(schema.messages.id, run.triggerMessageId))
+    .returning();
+  if (!question) throw new Error("missing question");
+  for (const us of [0, 1, 499, 500, 501, 999]) {
+    await f.db
+      .update(schema.messages)
+      .set({ createdAt: at(us) })
+      .where(eq(schema.messages.id, work.anchorMessageId));
+    const before = us < 500 || (us === 500 && work.anchorMessageId < question.id);
+    expect(!!(await workStatusReply(f.db, run, question))).toBe(before);
+  }
 });
 
 test("a quick status never reaches across a tab, a quoted message, a relay or two live tasks", async () => {
@@ -1335,14 +1361,68 @@ test("Continuar on a work its AI provider cut off goes on from its end, once; ot
   expect(next).toMatchObject({ workId: work.id, triggerMessageId: end?.id, threadRootId: work.anchorMessageId });
   expect((await workView(f.db, f.org.id, work.id))?.status).toBe("live");
   const [marked] = await f.db
-    .select()
+    .select({ authorUserId: schema.messages.authorUserId, meta: schema.messages.meta, requester: runRequester })
     .from(schema.messages)
     .where(eq(schema.messages.id, end?.id ?? ""));
+  expect(marked?.requester).toBe(f.owner.id);
+  expect(triggerRequester(marked ?? null)).toBe(f.owner.id);
   expect(marked?.meta.workEnd).toMatchObject({ status: "failed", continuedRunId: runId });
   await expect(continueRun(deps(), f.owner.id, f.org.id, run.id)).rejects.toThrow("can't be continued");
 
   const budget = await fail("@dev outra coisa", "budget_exceeded");
   await expect(continueRun(deps(), f.owner.id, f.org.id, budget.run.id)).rejects.toThrow("can't be continued");
+});
+
+test("endWork: a background work that failed with no_ai after a CLI/timeout error surfaces the real reason, not 'sem uma IA disponível'", async () => {
+  f = await setup();
+  const run = await working("@dev checa o serviço");
+  const { work } = await moved(run);
+  await addRunStep(f.db, run, "error", {
+    reason: "brain_unavailable",
+    code: "timeout",
+    message: "OpenCode timed out: request timed out",
+  });
+  await f.db.update(schema.agentRuns).set({ status: "failed", error: "no_ai" }).where(eq(schema.agentRuns.id, run.id));
+  await endWork(deps(), { ...run, workId: work.id, error: "no_ai" }, "failed");
+  const [closed] = await f.db.select().from(schema.agentWorks).where(eq(schema.agentWorks.id, work.id));
+  const end = (await messages()).find((m) => m.id === closed?.resultMessageId);
+  expect(end?.meta.workEnd).toMatchObject({
+    status: "failed",
+    errorCode: "run.computer_timeout",
+  });
+
+  // CLI failure step (e.g. opencode_failed) preserves the CLI detail in errorParams.
+  const runCli = await working("@dev roda o opencode");
+  const { work: workCli } = await moved(runCli);
+  await addRunStep(f.db, runCli, "error", {
+    reason: "brain_unavailable",
+    code: "opencode_failed",
+    message: "OpenCode ended without an answer: upstream 503 unavailable",
+  });
+  await f.db
+    .update(schema.agentRuns)
+    .set({ status: "failed", error: "no_ai" })
+    .where(eq(schema.agentRuns.id, runCli.id));
+  await endWork(deps(), { ...runCli, workId: workCli.id, error: "no_ai" }, "failed");
+  const [closedCli] = await f.db.select().from(schema.agentWorks).where(eq(schema.agentWorks.id, workCli.id));
+  const endCli = (await messages()).find((m) => m.id === closedCli?.resultMessageId);
+  expect(endCli?.meta.workEnd).toMatchObject({
+    status: "failed",
+    errorCode: "run.cli_failed",
+    errorParams: { detail: expect.stringContaining("upstream 503 unavailable") },
+  });
+
+  // Genuine no_ai with no underlying CLI failure step still records run.no_ai.
+  const run2 = await working("@dev outra tarefa");
+  const { work: work2 } = await moved(run2);
+  await f.db.update(schema.agentRuns).set({ status: "failed", error: "no_ai" }).where(eq(schema.agentRuns.id, run2.id));
+  await endWork(deps(), { ...run2, workId: work2.id, error: "no_ai" }, "failed");
+  const [closed2] = await f.db.select().from(schema.agentWorks).where(eq(schema.agentWorks.id, work2.id));
+  const end2 = (await messages()).find((m) => m.id === closed2?.resultMessageId);
+  expect(end2?.meta.workEnd).toMatchObject({
+    status: "failed",
+    errorCode: "run.no_ai",
+  });
 });
 
 test("a work's card from a DM stays with who reads the DM until someone shows it to everyone", async () => {
@@ -2510,7 +2590,9 @@ test("auto-moved anchor is silent when the run already spoke, and visible withou
         scope: "context:read",
         inputSchema: { type: "object", properties: {} },
         execute: async () => {
-          await Bun.sleep(250);
+          // Keep the second tool open until the move is committed, even on a busy database.
+          const deadline = Date.now() + 5000;
+          while (!(await works()).length && Date.now() < deadline) await Bun.sleep(10);
           return { content: "built" };
         },
       },
@@ -2520,7 +2602,7 @@ test("auto-moved anchor is silent when the run already spoke, and visible withou
     workTools: true,
     sayNow: true,
     toolSources: [slow],
-    workAuto: { afterMs: 80, tickMs: 20 },
+    workAuto: { afterCalls: 2, minMs: 0, tickMs: 10 },
     reply: (_req, call) => {
       if (call === 1) return { chunks: [], toolUses: [{ name: SAY_NOW_TOOL, input: { text: "Já tô olhando isso." } }] };
       if (call === 2) return { chunks: [], toolUses: [{ name: "build", input: {} }] };
@@ -2637,4 +2719,201 @@ test("auto-moved anchor is silent when the run already spoke, and visible withou
   });
   const cardMove = await moveToBackground(deps(), cardOnlyRun.id, { how: "auto", title: "" });
   expect(cardMove?.anchor.meta.longWork).toEqual({ id: cardMove?.work.id, auto: true });
+});
+
+test("workViews, liveWorksByAgent and workBrief never report a work as live once its latest run is terminal", async () => {
+  f = await setup();
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const run = await working("edite esse reels", undefined, dm.id);
+  const { work } = await moved(run, { title: "Editar reels" });
+  const reply = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: dm.id,
+    threadId: null,
+    author: { type: "agent", agentId: f.agent.id, runId: run.id, hop: 0 },
+    body: "Vídeo final entregue com os cortes corrigidos.",
+    meta: { workEnd: { id: work.id, status: "done" } },
+  });
+  const finishedAt = new Date();
+  // Simulate the run finishing before `agent_works` has been updated (race or crash before `endWork`).
+  await f.db
+    .update(schema.agentRuns)
+    .set({ status: "done", finishedAt, replyMessageId: reply.id })
+    .where(eq(schema.agentRuns.id, run.id));
+
+  const view = await workView(f.db, f.org.id, work.id);
+  expect(view).toMatchObject({
+    status: "done",
+    state: null,
+    nextUpdateAt: null,
+    resultMessageId: reply.id,
+    finishedAt: finishedAt.toISOString(),
+  });
+  expect((await liveWorksByAgent(f.db, f.org.id, [f.agent.id])).get(f.agent.id)).toBeUndefined();
+  const followUp = await working("agora quanto tempo você levaria?", undefined, dm.id);
+  expect(await workBrief(f.db, followUp)).toBeNull();
+  await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, followUp.id));
+
+  // A work whose terminal run posted a failed `workEnd` report (e.g. step limit / stuck) resolves as `failed`.
+  const failedRun = await working("faça outro corte", undefined, dm.id);
+  const failedWork = await moved(failedRun, { title: "Outro corte" });
+  const failReply = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: dm.id,
+    threadId: null,
+    author: { type: "agent", agentId: f.agent.id, runId: failedRun.id, hop: 0 },
+    body: "Não consegui concluir.",
+    meta: { workEnd: { id: failedWork.work.id, status: "failed", errorCode: "run.stuck" } },
+  });
+  await f.db
+    .update(schema.agentRuns)
+    .set({ status: "done", finishedAt, replyMessageId: failReply.id })
+    .where(eq(schema.agentRuns.id, failedRun.id));
+  expect(await workView(f.db, f.org.id, failedWork.work.id)).toMatchObject({
+    status: "failed",
+    state: null,
+    errorCode: "run.stuck",
+    resultMessageId: failReply.id,
+  });
+
+  // A demo/seeded live work without any run stays `live`.
+  const orphanAnchor = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: dm.id,
+    threadId: null,
+    author: { type: "agent", agentId: f.agent.id, runId: null, hop: 0, stretchId: null },
+    body: "Vou cuidar disso.",
+    meta: { longWork: { id: "demo-seed" } },
+  });
+  const demoId = Bun.randomUUIDv7();
+  await f.db.insert(schema.agentWorks).values({
+    id: demoId,
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    channelId: dm.id,
+    homeThreadId: null,
+    anchorMessageId: orphanAnchor.id,
+    ownThread: true,
+    title: "Demo",
+    status: "live",
+    how: "agent",
+    lastUpdateAt: new Date(),
+  });
+  expect(await workView(f.db, f.org.id, demoId)).toMatchObject({ status: "live", state: null, runId: null });
+});
+
+test("cross-replica work_in_background closes work before publishing delivery reply and evicts channelLatest cache", async () => {
+  f = await setup();
+  enableCaches(true);
+  try {
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const seen: { type: string; status?: string; messageId?: string }[] = [];
+    const off = f.pubsub.subscribe(channelTopic(dm.id), (ev) => {
+      if (ev.type === "agent.work") {
+        seen.push({ type: "agent.work", status: (ev.work as { status?: string } | undefined)?.status });
+      } else if (ev.type === "message.created") {
+        seen.push({ type: "message.created", messageId: String(ev.messageId ?? "") });
+      } else if (ev.type === "run.finished") {
+        seen.push({ type: "run.finished", status: String(ev.status ?? "") });
+      }
+    });
+    const askMsg = await ask("edite o vídeo do reels", undefined, f.owner.id, dm.id);
+    const [run] = (await runs()).filter((r) => r.triggerMessageId === askMsg.id);
+    if (!run) throw new Error("missing run");
+
+    let workId = "";
+    let anchorId = "";
+    const fakeBrain = {
+      kind: "model" as const,
+      async *run() {
+        // Simulate MCP bridge on another replica calling `moveToBackground`: DB updated, `localMoves` cleared on worker.
+        const out = await moveToBackground(deps(), run.id, {
+          how: "agent",
+          title: "Editar reels",
+          say: "Vou montar o vídeo em segundo plano.",
+          plan: [
+            { id: "s1", text: "Baixar brutos", state: "done" },
+            { id: "s2", text: "Escolher tomadas", state: "doing" },
+          ],
+        });
+        if (!out) throw new Error("moveToBackground returned null");
+        workId = out.work.id;
+        anchorId = out.anchor.id;
+        // Drop the in-process marker so the executor must adopt the work from DB, just like a separate worker replica.
+        takeLocalMove(run.id);
+        // Warm `caches.channelLatest` with the live work anchor (simulating a web client reading before completion).
+        const warm = await listMessages(f.db, f.owner.id, f.org.id, dm.id);
+        expect(warm.find((m) => m.id === anchorId)?.longWork?.status).toBe("live");
+        yield {
+          type: "done" as const,
+          text: "Vídeo final entregue e revisado!",
+          usage: { inputTokens: 10, outputTokens: 10 },
+          model: "claude-opus-5-5",
+          stopReason: "end_turn" as const,
+        };
+      },
+    };
+    try {
+      await executeRun(
+        {
+          ...f.jobDeps,
+          brains: { model: () => fakeBrain },
+        },
+        run.id,
+        { finalAttempt: true },
+      );
+    } finally {
+      off();
+    }
+
+    const [closedWork] = (await works()).filter((w) => w.id === workId);
+    expect(closedWork?.status).toBe("done");
+    expect(closedWork?.finishedAt).not.toBeNull();
+    const allMsgs = await messages();
+    const delivery = allMsgs.find((m) => m.body === "Vídeo final entregue e revisado!");
+    expect(delivery).toBeTruthy();
+    expect(closedWork?.resultMessageId).toBe(delivery?.id);
+    expect(delivery?.meta.workEnd).toMatchObject({ id: workId, status: "done" });
+    // No redundant `work_end_done` placeholder posted alongside the real delivery reply.
+    expect(allMsgs.filter((m) => m.meta.bodyCode === "work_end_done")).toHaveLength(0);
+
+    // `agent.work` (`done`) went out BEFORE the delivery `message.created` and `run.finished`.
+    const doneWorkIdx = seen.findIndex((e) => e.type === "agent.work" && e.status === "done");
+    const deliveryIdx = seen.findIndex((e) => e.type === "message.created" && e.messageId === delivery?.id);
+    const finishedIdx = seen.findIndex((e) => e.type === "run.finished");
+    expect(doneWorkIdx).toBeGreaterThanOrEqual(0);
+    expect(deliveryIdx).toBeGreaterThan(doneWorkIdx);
+    expect(finishedIdx).toBeGreaterThan(doneWorkIdx);
+
+    // Cached `listMessages` immediately serves `status: "done"` instead of stale `"live"`.
+    const after = await listMessages(f.db, f.owner.id, f.org.id, dm.id);
+    expect(after.find((m) => m.id === anchorId)?.longWork?.status).toBe("done");
+  } finally {
+    enableCaches(false);
+  }
+});
+
+test("endWork adopts a real home reply without meta.workEnd instead of posting a duplicate work_end_done line", async () => {
+  f = await setup();
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const run = await working("faz o vídeo", undefined, dm.id);
+  const { work } = await moved(run, { title: "Vídeo final" });
+  const reply = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: dm.id,
+    threadId: null,
+    author: { type: "agent", agentId: f.agent.id, runId: run.id, hop: 0 },
+    body: "Pronto, aqui está o vídeo final.",
+  });
+  const [endedRun] = await f.db
+    .update(schema.agentRuns)
+    .set({ status: "done", finishedAt: new Date(), replyMessageId: reply.id })
+    .where(eq(schema.agentRuns.id, run.id))
+    .returning();
+  const closed = await endWork(deps(), endedRun as AgentRun, "done");
+  expect(closed?.status).toBe("done");
+  expect(closed?.resultMessageId).toBe(reply.id);
+  const all = await messages();
+  expect(all.filter((m) => m.meta.bodyCode === "work_end_done")).toHaveLength(0);
+  expect(all.find((m) => m.id === reply.id)?.meta.workEnd).toEqual({ id: work.id, status: "done" });
 });

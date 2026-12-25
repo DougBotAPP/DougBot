@@ -1,4 +1,5 @@
 import { installLiquidGlass, sight } from "@dougbot/ui/boot";
+import { installBeat } from "@dougbot/ui/motion/beat";
 import { installHoverPill } from "@dougbot/ui/motion/hover-pill";
 import type { QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
@@ -15,6 +16,7 @@ import {
   VERSION_CHECK_MS,
 } from "@/lib/app-version";
 import { downloadToasts } from "@/lib/desktop-downloads";
+import { keepPageHere } from "@/lib/page-worker";
 import { mayReloadQuietly, QUIET_RELOAD_AFTER_MS, quietStateNow, watchMediaInUse } from "@/lib/quiet-reload";
 import { fetchUpdate, loadedCommit, updateCard } from "@/lib/release-notes";
 import { installSounds } from "@/lib/sounds";
@@ -32,6 +34,7 @@ export function startPostBoot({
   router: AnyRouter;
   queryClient: QueryClient;
 }) {
+  installBeat();
   installLiquidGlass();
   installHoverPill();
   installSounds();
@@ -43,7 +46,9 @@ export function startPostBoot({
     createVersionWatch({
       loaded: loadedEntry(),
       fetchHtml: fetchIndexHtml,
-      onStale: () =>
+      onStale: (quiet) => {
+        // Opened just now from this computer, a build behind: the next page change is the new one, nothing to say.
+        if (quiet) return;
         void fetchUpdate(loadedCommit()).then((update) => {
           if (update) updateCard.show(update);
           else
@@ -51,9 +56,12 @@ export function startPostBoot({
               label: i18n.t("common.reload"),
               run: () => window.location.reload(),
             });
-        }),
+        });
+      },
     }),
   );
+  // The next opening draws from this computer (public/sw.js). Not in development, whose files have no fixed names.
+  if (import.meta.env.PROD) keepPageHere();
   router.subscribe("onBeforeNavigate", ({ toLocation, fromLocation }) => {
     if (versionWatch.stale && fromLocation && toLocation.href !== fromLocation.href) {
       window.location.assign(toLocation.href);

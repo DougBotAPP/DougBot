@@ -30,6 +30,8 @@ export const ptBR: PushStrings = {
   planResetUnknownBody: (a) => `O trabalho de ${a} segue esperando.`,
   aiLimitTitle: (a) => `Sua conta ${a} chegou ao limite`,
   aiLimitBody: "Os agentes nela pararam. Troque a IA ou adicione uma conta de backup.",
+  taskReminderTitle: "Sua tarefa está chegando",
+  taskReminderBody: (time) => `Às ${time}`,
   whatsappNeedsPersonTitle: (a) => `${a} precisa de você no WhatsApp`,
   whatsappHandedBody: (c) => `Passou a conversa com ${c} para você.`,
   whatsappFailedBody: (c) => `Não conseguiu responder ${c}, nem tentando de novo. Responda lá ou devolva a conversa.`,

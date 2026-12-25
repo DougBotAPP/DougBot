@@ -1,6 +1,6 @@
 import { Canvas, Path, Skia } from "@shopify/react-native-skia";
 import { useFocusEffect } from "expo-router";
-import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentRef, type ReactNode, startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type AccessibilityActionEvent, Platform, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -66,6 +66,8 @@ export interface EdgePickerAgent {
 const CANVAS_W = 100;
 /** Room kept between the pill and the bar above it, or the composer below. */
 const GAP = 10;
+/** When the wheel's faces are drawn after the conversation opened (ms), nobody having touched it before. */
+const FACES_AFTER_MS = 1200;
 /** What the gesture is doing. */
 const NONE = 0;
 const PULL = 1;
@@ -163,6 +165,11 @@ export function EdgePicker({
   }, [top, composer, topSV, composerSV]);
 
   const [height, setHeight] = useState(0);
+  const [rested, setRested] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => startTransition(() => setRested(true)), FACES_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const frame = useRef<ComponentRef<typeof View>>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -583,9 +590,11 @@ export function EdgePicker({
       </Canvas>
       <Animated.View pointerEvents="none" style={[styles.wheel, wheelStyle]}>
         <Animated.View style={[styles.lens, lensStyle]} />
-        {agents.map((a, i) => (
-          <WheelAgent key={a.id} agent={a} index={i} count={n} pos={pos} h={h} />
-        ))}
+        {/* The faces come once the conversation is standing (or the wheel is touched before): away, nobody sees them,
+            and drawing every agent held back the messages. */}
+        {open || rested
+          ? agents.map((a, i) => <WheelAgent key={a.id} agent={a} index={i} count={n} pos={pos} h={h} />)
+          : null}
       </Animated.View>
       {theme.scheme === "dark" ? (
         <Canvas pointerEvents="none" style={StyleSheet.flatten([styles.canvas, { height }])}>

@@ -66,6 +66,30 @@ function machine(fails = "", hangs = "") {
   return { commit, run };
 }
 
+describe("the services' Dockerfiles", () => {
+  const dockerfile = (name: string) => readFileSync(join(root, "deploy", name, "Dockerfile"), "utf8");
+
+  test("the WhatsApp gateway is compiled on the machine's own platform, never under emulation", () => {
+    const text = dockerfile("whatsapp");
+    expect(text).toMatch(/^FROM --platform=\$BUILDPLATFORM golang:\S+ AS build$/m);
+    expect(text).toContain("xx-go build");
+    expect(text).not.toMatch(/(^|\s)go build/m);
+  });
+
+  test("every model is checked against its sha256, and one that is downloaded names a full revision", () => {
+    const lines = readFileSync(join(root, "deploy/speech/models.txt"), "utf8")
+      .split("\n")
+      .filter((line) => line && !line.startsWith("#"));
+    expect(lines).toHaveLength(7);
+    for (const line of lines) {
+      expect(line).toMatch(/^[0-9a-f]{64} \d+ \S+ (image|https:\/\/\S+\/resolve\/[0-9a-f]{40}\/\S+)$/);
+    }
+    const text = dockerfile("speech");
+    expect(text).toMatch(/ghcr\.io\/dougbotapp\/speech@sha256:[0-9a-f]{64} AS parakeet$/m);
+    expect(text).toContain("sha256sum -c --quiet -");
+  });
+});
+
 describe("deploy/publish-service-images.sh", () => {
   test("with no names it publishes backup, speech, the meeting bot's two and the WhatsApp gateway as DougBot's, for both platforms", () => {
     const m = machine();

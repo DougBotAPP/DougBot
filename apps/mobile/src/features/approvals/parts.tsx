@@ -6,8 +6,8 @@ import {
   useCustomServers,
   useDecideApproval,
 } from "@dougbot/client";
+import { emailFileNote, emailFiles, emailScheduled, fromMailbox, missesFile } from "@dougbot/client/lib/approval-email";
 import { aheadPhase } from "@dougbot/client/lib/approval-kind";
-import { approvalOriginShort, approvalOriginWords } from "@dougbot/client/lib/approval-origin";
 import {
   type ApprovalChangeKind,
   type ApprovalWarning,
@@ -17,6 +17,7 @@ import {
 } from "@dougbot/client/lib/approval-review";
 import { approvalDoing, approvalLetter, approvalLetterTo, approvalTitle } from "@dougbot/client/lib/approval-words";
 import { fromServer, itemName } from "@dougbot/client/lib/connected";
+import { fileIcon } from "@dougbot/client/lib/files";
 import { nextLabel } from "@dougbot/client/lib/format";
 import { connectorName } from "@dougbot/client/lib/scopes";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
@@ -26,7 +27,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Button, Chip, haptics, type IconName, LineIcon, Text, useTheme, useToast } from "@/ui";
+import { Button, haptics, type IconName, LineIcon, Text, useTheme, useToast } from "@/ui";
 import { useInfoHint } from "@/ui/InfoHint";
 import { useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
@@ -37,16 +38,13 @@ import { Spans } from "../chat/MessageSpans";
 import { MessageText } from "../chat/MessageText";
 import { ConnectorIcon, IconTile } from "../connectors/ConnectorIcon";
 import { hasOwnMark } from "../connectors/logic";
-import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { genderOf } from "../shared/logic";
 import { successHaptic } from "../shared/parts";
 import {
   actsOnTitle,
   approvalRisk,
-  approvalSaid,
   approvalTable,
-  approvalTraits,
   approveAlwaysHint,
   approveAlwaysLabel,
   approveAlwaysOffered,
@@ -61,22 +59,6 @@ import {
  * screen draw the same pieces.
  */
 
-const TRAIT_ICON = {
-  production: "globe",
-  irreversible: "x",
-  reversible: "undo",
-  external: "send",
-  unsent: "archive",
-  deletable: "undo",
-} as const;
-
-/**
- * A trait's words. What leaves a personal workspace (ADR 0159) leaves its person's workspace, not a company: the one
- * trait with a personal sibling.
- */
-export const traitKey = (trait: keyof typeof TRAIT_ICON, personal: boolean) =>
-  trait === "external" && personal ? "mobile.approval.trait.externalPersonal" : `mobile.approval.trait.${trait}`;
-
 /**
  * The action in words, as the web says it: an email's ("Salvar um rascunho de resposta para…"), a tool run by
  * name ("Ver stack trace do evento", never "Sentry: Execute sentry tool"), the app's own tools, else the server's.
@@ -86,15 +68,6 @@ export function approvalTitleText(
   a: Pick<Approval, "tool" | "title" | "params" | "email"> & Partial<Pick<Approval, "connector" | "scope" | "why">>,
 ) {
   return approvalTitle(t, a);
-}
-
-/** "rotina «X»" / "sem ninguém acompanhando", for the card's top line; null when a person was there. */
-export function useOriginShort(a: Pick<Approval, "origin">) {
-  const { t } = useTranslation();
-  const origin = approvalOriginShort(a);
-  if (!origin) return null;
-  const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
-  return tt(origin.key, origin.values);
 }
 
 /**
@@ -140,7 +113,8 @@ export function useApprovalSources(list: readonly Pick<Approval, "connector">[])
   );
   const defs = catalog.data?.connectors ?? [];
   return (a: Approval) => {
-    if (a.email) return { kind: "mail" as const, name: a.email.mailbox, def: null, image: undefined, logo: false };
+    if (a.email && fromMailbox(a))
+      return { kind: "mail" as const, name: a.email.mailbox, def: null, image: undefined, logo: false };
     if (!a.connector)
       return { kind: "builtin" as const, name: t("approvals.panel.builtIn"), def: null, image: undefined, logo: false };
     const customId = a.connector.startsWith("custom:") ? a.connector.slice("custom:".length) : null;
@@ -303,7 +277,7 @@ export function ApprovalMark({
 export function useApprovalWhere(a: Approval, title = ""): { card: string | null; marked: boolean; target: string } {
   const { t } = useTranslation();
   const source = useApprovalSource(a);
-  if (a.email) {
+  if (a.email && fromMailbox(a)) {
     const from = t("mobile.approval.fromMailbox", { from: a.email.from || a.email.mailbox });
     return { card: null, marked: false, target: from };
   }
@@ -405,6 +379,7 @@ export function ApprovalPreview({ approval: a }: { approval: Approval }) {
           ) : null}
         </View>
       ) : null}
+      <EmailFiles email={a.email} />
       {a.email.body ? (
         <View style={[styles.previewDivider, { borderTopColor: c.line }]}>
           <MessageText body={a.email.body} small selectable={false} />
@@ -443,6 +418,64 @@ export function ApprovalLetter({ letter }: { letter: NonNullable<ReturnType<type
 }
 
 /**
+ * The files an email carries, each with its type and size: one kept in the Drive opens. With none while its words speak
+ * of an attachment, a line says so before anyone approves it.
+ */
+export function EmailFiles({ email }: { email: ApprovalEmail }) {
+  const { t, i18n } = useTranslation();
+  const c = useColors();
+  const files = emailFiles(email);
+  if (missesFile(email))
+    return (
+      <Text variant="footnote" style={[styles.medium, { color: c.amberInk }]}>
+        {t("approval.email.missingFile")}
+      </Text>
+    );
+  if (files.length === 0) return null;
+  return (
+    <View style={styles.files}>
+      {files.map((file, i) => {
+        const { artifactId } = file;
+        const name = file.name || t("approval.email.unnamedFile");
+        const note = emailFileNote(i18n.language, file);
+        return (
+          <Pressable
+            // biome-ignore lint/suspicious/noArrayIndexKey: two files may share a name, and the list never moves
+            key={i}
+            disabled={!artifactId}
+            accessibilityRole={artifactId ? "button" : "text"}
+            accessibilityLabel={[t("approval.email.attachments"), name, note].filter(Boolean).join(", ")}
+            onPress={() => artifactId && router.push({ pathname: "/file/[id]", params: { id: artifactId } })}
+            style={({ pressed }) => [
+              styles.file,
+              { backgroundColor: c.sunken, borderColor: c.line },
+              pressed && styles.pressed,
+            ]}
+          >
+            <LineIcon
+              variant="footnote"
+              name={fileIcon(file.name, file.contentType ?? "") as IconName}
+              size={18}
+              color={c.ink}
+            />
+            <View style={styles.fileWords}>
+              <Text variant="footnote" tone="ink" style={styles.medium}>
+                {name}
+              </Text>
+              {note ? (
+                <Text variant="caption" tone="muted">
+                  {note}
+                </Text>
+              ) : null}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
  * The email an approval writes, as it will be: its subject in bold, then De (the mailbox and its provider), Para,
  * Cc, Cco, each label above its value (never beside it), the text folded to four lines until "Ver mais" opens it in
  * place (unless `full`), and the message it answers. `flat`: drawn on a request card, no frame of its own (never a
@@ -457,7 +490,7 @@ export function ApprovalEmailLetter({
   full?: boolean;
   flat?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const c = useColors();
   const { scheme } = useTheme();
   const surface = calmCardSurface(scheme);
@@ -469,10 +502,9 @@ export function ApprovalEmailLetter({
     ...(email.to.length > 0 ? [{ label: t("approval.email.to"), value: email.to.join(", ") }] : []),
     ...(email.cc.length > 0 ? [{ label: t("approval.email.cc"), value: email.cc.join(", ") }] : []),
     ...(email.bcc.length > 0 ? [{ label: t("approval.email.bcc"), value: email.bcc.join(", ") }] : []),
-    ...(email.attachments?.length
-      ? [{ label: t("approval.email.attachments"), value: email.attachments.join(", ") }]
-      : []),
+    ...(email.replyTo?.length ? [{ label: t("approval.email.replyTo"), value: email.replyTo.join(", ") }] : []),
   ];
+  const scheduled = emailScheduled(t, i18n.language, email);
   const answers = email.original
     ? t(
         email.verb === "forward"
@@ -497,7 +529,7 @@ export function ApprovalEmailLetter({
               {r.label}
             </Text>
             <View style={[styles.emailChip, { backgroundColor: surface.chipBg, borderColor: surface.chipBorder }]}>
-              <Text variant="caption" tone="ink" numberOfLines={1}>
+              <Text variant="caption" tone="ink" numberOfLines={flat ? undefined : 1}>
                 {r.value}
               </Text>
             </View>
@@ -508,6 +540,12 @@ export function ApprovalEmailLetter({
             ) : null}
           </View>
         ))}
+        {scheduled ? (
+          <Text variant="footnote" tone="ink2">
+            {scheduled}
+          </Text>
+        ) : null}
+        <EmailFiles email={email} />
       </View>
       {email.body ? (
         <View style={flat ? styles.letterBodyFlat : styles.letterBody}>
@@ -548,45 +586,6 @@ export function ApprovalEmailLetter({
           </Text>
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/** What the agent said before asking, after the action: its face, "Lisa:" and its words. */
-export function ApprovalSaid({
-  approval: a,
-  name,
-}: {
-  approval: Pick<Approval, "agentId" | "why" | "trail">;
-  name: string;
-}) {
-  const { t } = useTranslation();
-  const said = approvalSaid(a);
-  if (!said) return null;
-  return (
-    <View style={styles.saidRow}>
-      <AgentFace agentId={a.agentId} size={20} />
-      <Text variant="small" tone="ink2" style={[styles.grow, styles.said]}>
-        <Text variant="small" tone="ink" style={styles.medium}>
-          {name}:{" "}
-        </Text>
-        {t("mobile.approval.saidText", { text: said })}
-      </Text>
-    </View>
-  );
-}
-
-/** "Para todos, em produção", "Dá para desfazer": only what the request itself says. */
-export function ApprovalTraits({ approval: a }: { approval: Approval }) {
-  const { t } = useTranslation();
-  const personal = isPersonal(useOrg().org);
-  const traits = approvalTraits(a);
-  if (traits.length === 0) return null;
-  return (
-    <View style={styles.chips}>
-      {traits.map((tr) => (
-        <Chip key={tr} icon={TRAIT_ICON[tr]} label={t(traitKey(tr, personal))} />
-      ))}
     </View>
   );
 }
@@ -640,40 +639,6 @@ export function ApprovalDetails({
           </Text>
         </View>
       ))}
-    </View>
-  );
-}
-
-/**
- * Why it asks, read before the action (ADR 0053 §8): "Pedido pela rotina «X» enquanto ninguém
- * acompanhava" when nobody was watching, then "Theo disse: “…”" (its reason, else its last words).
- * The request itself, or its notification (only its origin and why).
- */
-export function ApprovalWhy({
-  approval: a,
-  name,
-}: {
-  approval: Pick<Approval, "origin" | "why" | "trail">;
-  name: string;
-}) {
-  const { t } = useTranslation();
-  const said = approvalSaid(a);
-  const origin = approvalOriginWords(a);
-  if (!said && !origin) return null;
-  const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
-  return (
-    <View style={styles.why}>
-      {/* No icon before it: these words wrap, and an icon would set them in from the title and the quote. */}
-      {origin ? (
-        <Text variant="footnote" tone="muted">
-          {tt(origin.key, origin.values)}
-        </Text>
-      ) : null}
-      {said ? (
-        <Text variant="small" tone="ink2" style={styles.said}>
-          {t("mobile.approval.why", { name, text: said })}
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -789,6 +754,18 @@ const styles = StyleSheet.create({
   previewBody: { marginTop: 6 },
   letterRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   letterKey: { minWidth: 42 },
+  files: { gap: 8 },
+  file: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  fileWords: { flexShrink: 1 },
   emailChip: {
     flexDirection: "row",
     alignItems: "center",

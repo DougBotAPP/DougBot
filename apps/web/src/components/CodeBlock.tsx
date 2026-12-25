@@ -1,4 +1,4 @@
-import { type CodeToken, codeLabel, formatJson, highlightCode, isJsonLang } from "@dougbot/client/lib/code";
+import { type CodeToken, codeHighlighter, codeLabel, formatJson, isJsonLang } from "@dougbot/client/lib/code";
 import { Button, Dialog, DialogBody } from "@dougbot/ui";
 import { type CSSProperties, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -29,7 +29,7 @@ export const CodeBlock = memo(function CodeBlock({
   const [raw, setRaw] = useState(false);
   const pretty = formatted !== null && !raw;
   const shown = pretty ? formatted : text;
-  const lines = useMemo(() => highlightCode(shown, lang), [shown, lang]);
+  const pages = useMemo(() => codePages(shown, lang), [shown, lang]);
   const label = codeLabel(lang) || t("common.code");
   const [open, setOpen] = useState(false);
   const [dialogMounted, setDialogMounted] = useState(false);
@@ -77,7 +77,7 @@ export const CodeBlock = memo(function CodeBlock({
       ) : (
         <pre className="code-card__code" data-wrap={pretty || undefined}>
           <code>
-            <CodeLines lines={lines} hang={pretty} />
+            <CodePages pages={pages} hang={pretty} />
           </code>
         </pre>
       )}
@@ -106,7 +106,7 @@ export const CodeBlock = memo(function CodeBlock({
             ) : (
               <pre className="code-viewer__code" data-wrap={wrap}>
                 <code>
-                  <CodeLines lines={lines} numbered />
+                  <CodePages pages={pages} numbered />
                 </code>
               </pre>
             )}
@@ -117,13 +117,118 @@ export const CodeBlock = memo(function CodeBlock({
   );
 });
 
+// Enough for the first screen. Further down, keep the text (find, select and
+// copy all still work), and lay out the coloured spans only as their lines approach.
+const FIRST_LINES = 40;
+const PAGE_LINES = 128;
+
+function codePages(text: string, lang: string) {
+  const pages: { text: string; start: number; count: number }[] = [];
+  let from = 0;
+  let start = 0;
+  let count = 0;
+  for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) {
+    if (++count < (start ? PAGE_LINES : FIRST_LINES)) continue;
+    pages.push({ text: text.slice(from, at), start, count });
+    from = at + 1;
+    start += count;
+    count = 0;
+  }
+  pages.push({ text: text.slice(from), start, count: count + 1 });
+
+  // One tokenizer per block shared with full screen. Even a direct jump to a later page has to
+  // account for a comment opened earlier. Never tokenize the unseen tail on mount.
+  const highlight = codeHighlighter(lang);
+  const tokens: CodeToken[][][] = [];
+  const lines = (index: number) => {
+    while (tokens.length <= index) tokens.push((pages[tokens.length]?.text ?? "").split("\n").map(highlight));
+    return tokens[index] ?? [];
+  };
+  return { pages, lines };
+}
+
+interface CodePagesProps {
+  pages: ReturnType<typeof codePages>;
+  numbered?: boolean;
+  hang?: boolean;
+}
+
+function CodePages({ pages, numbered, hang }: CodePagesProps) {
+  const [visible, setVisible] = useState<Set<number>>(() => new Set());
+  const tail = useRef<HTMLSpanElement>(null);
+  const length = pages.pages.length;
+  useEffect(() => {
+    const el = tail.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const pending = new Set<number>();
+    const show = () => {
+      // Replacing a text node while dragging or using Find would drop the selection.
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && selection.containsNode(el, true)) {
+        document.addEventListener("selectionchange", show, { once: true });
+        return;
+      }
+      const indices = [...pending];
+      pending.clear();
+      setVisible((previous) => {
+        if (indices.every((i) => previous.has(i))) return previous;
+        return new Set([...previous, ...indices]);
+      });
+    };
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting) continue;
+          observer.unobserve(target);
+          pending.add(Number((target as HTMLElement).dataset.page));
+        }
+        if (pending.size) show();
+      },
+      { root: el.closest(".code-card__code, .code-viewer__body"), rootMargin: "180px 0px" },
+    );
+    for (let i = 1; i < length; i++) {
+      const child = el.children[i];
+      if (child) observer.observe(child);
+    }
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("selectionchange", show);
+    };
+  }, [length]);
+
+  if (length === 1) return <CodeLines lines={pages.lines(0)} numbered={numbered} hang={hang} />;
+  return (
+    <span ref={tail} className="code-pages">
+      {pages.pages.map((page, i) => (
+        <span
+          key={page.start}
+          className="code-page"
+          data-page={i}
+          style={{
+            containIntrinsicBlockSize: `auto ${page.count}lh`,
+            counterReset: numbered ? `code-line ${page.start}` : undefined,
+          }}
+        >
+          {i === 0 || visible.has(i) || typeof IntersectionObserver === "undefined" ? (
+            <CodeLines lines={pages.lines(i)} numbered={numbered} hang={hang} more={i < length - 1} />
+          ) : (
+            page.text + (i < length - 1 ? "\n" : "")
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** `hang`: a wrapped line goes on under its own indent (`--hang`, its leading spaces), not at the block's edge. */
 function CodeLines({
   lines,
   numbered = false,
   hang = false,
+  more = false,
 }: {
   lines: CodeToken[][];
+  more?: boolean;
   numbered?: boolean;
   hang?: boolean;
 }) {
@@ -144,7 +249,7 @@ function CodeLines({
           </span>
         ),
       )}
-      {i < lines.length - 1 ? "\n" : null}
+      {more || i < lines.length - 1 ? "\n" : null}
     </span>
   ));
 }

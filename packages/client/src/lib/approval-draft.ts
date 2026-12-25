@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import type { Approval, ApprovalDraft, ApprovalDraftEdits } from "../api/types";
+import type { Approval, ApprovalDraft, ApprovalDraftEdits, ApprovalEmail } from "../api/types";
+import { revisionHunks } from "./copy-craft";
 
 /**
  * An outbound message edited before approving it (docs/adr/doug-0131-editable-approval-drafts.md). The server says
@@ -67,6 +68,52 @@ export function draftEdits(editable: ApprovalDraft, values: DraftValues): Approv
     if (bcc.join("\n") !== editable.bcc.value.join("\n")) out.bcc = bcc;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** The card's email may have a shortened body. Keep its recipients and files, and apply only what approval sends. */
+export function draftEmail(email: ApprovalEmail, { editable, values }: DraftEntry): ApprovalEmail {
+  return { ...email, body: editable.body.value, ...draftEdits(editable, values) };
+}
+
+/** A long unchanged passage would hide the next edit. Keep the words beside the change, never cut a change. */
+function context(text: string, first: boolean, last: boolean) {
+  if (text.length <= 120) return text;
+  const start = first ? "" : text.slice(0, 48).replace(/\S+$/u, "");
+  const end = last ? "" : text.slice(-48).replace(/^\S+/u, "");
+  return `${start}…${end}`;
+}
+
+/** Compare only the fields going with the approval. Addresses stay whole, including an emptied Bcc list. */
+export function draftComparison({ editable, values }: DraftEntry) {
+  const edits = draftEdits(editable, values) ?? {};
+  const original = draftValues(editable);
+  let count = 0;
+  const fields = (["from", "bcc", "subject", "body"] as const).flatMap((field) => {
+    const edit = edits[field];
+    if (edit === undefined) return [];
+    const before = field === "body" ? lines(original.body) : original[field];
+    const now = Array.isArray(edit) ? edit.join(", ") : edit;
+    const changes = field === "body" || field === "subject" ? revisionHunks(before, now) : [{ before, now, at: 0 }];
+    count += changes.length;
+    const sides = (["before", "now"] as const).map((side) => {
+      const parts: { text: string; marked: boolean }[] = [];
+      let at = 0;
+      for (const change of changes) {
+        if (at < change.at) parts.push({ text: context(now.slice(at, change.at), at === 0, false), marked: false });
+        const text = change[side];
+        if (text)
+          parts.push({
+            text: text.trim() ? text : text.replace(/\s/gu, (s) => (s === "\n" ? "↵" : "␣")),
+            marked: true,
+          });
+        at = change.at + change.now.length;
+      }
+      if (at < now.length) parts.push({ text: context(now.slice(at), false, true), marked: false });
+      return { side, parts };
+    });
+    return [{ field, sides }];
+  });
+  return { fields, count };
 }
 
 /** What the server would refuse, by field. An untouched field is never a problem. */

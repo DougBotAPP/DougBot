@@ -135,7 +135,7 @@ function charWidth(ch: string, font: FontKey): number {
   return 556;
 }
 
-const textWidth = (text: string, font: FontKey, size: number) =>
+export const textWidth = (text: string, font: FontKey, size: number) =>
   ([...text].reduce((w, ch) => w + charWidth(ch, font), 0) * size) / 1000;
 
 /** A backslash escape of Markdown (`\_`, `\*`): the character itself, never a mark. */

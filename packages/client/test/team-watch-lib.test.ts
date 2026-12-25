@@ -107,8 +107,8 @@ test("it waits after what an agent asks, sounds once when it waits, and a budget
   const found = notice({ reason: "sign_in", names: ["Work"] });
   const question = { ...found, id: "n2", kind: "agent_question" as const, updatedAt: "2026-11-11T10:00:00.000Z" };
   expect(sortWaiting([found, question]).map((n) => n.id)).toEqual(["n2", "n1"]);
-  expect(soundForNotification(found, false)).toBe("attention");
-  expect(soundForNotification({ ...found, waiting: false }, false)).toBeNull();
+  expect(soundForNotification(found)).toBe("attention");
+  expect(soundForNotification({ ...found, waiting: false })).toBeNull();
 });
 
 test("a build from before the kind shows the stored sentence and opens nothing", () => {

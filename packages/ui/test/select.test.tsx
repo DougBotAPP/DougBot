@@ -1,11 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { setupDom } from "../testing/dom";
 
 setupDom();
 
-import { act, fireEvent, render, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { useState } from "react";
-import { Field, SearchSelect, Select } from "../src";
+import { Field, SEARCH_FROM, SearchSelect, Select, type SelectOption, SelectSearchContext } from "../src";
 
 const roles = [
   { value: "member", label: "Membro", description: "Conversa, cria issues" },
@@ -252,4 +252,42 @@ test("a value its options don't have shows the placeholder, never an empty box",
     />,
   );
   expect(trigger.textContent).toBe("Aguardando o jurídico");
+});
+
+describe("a long select", () => {
+  afterEach(() => cleanup());
+  const words = () => ({ search: "Buscar", searchPlaceholder: "Buscar…", noResults: "Nada com esse nome." });
+  const many = Array.from({ length: SEARCH_FROM }, (_, i) => ({ value: `a${i}`, label: `Agente ${i}` }));
+  const box = (name: string) => within(document.body).queryByRole("combobox", { name });
+  const open = async (options: SelectOption[], onValueChange = (_: string) => {}) => {
+    render(
+      <SelectSearchContext.Provider value={words}>
+        <Select aria-label="Quem lidera" value="a0" onValueChange={onValueChange} options={options} />
+      </SelectSearchContext.Provider>,
+    );
+    await act(async () => fireEvent.keyDown(box("Quem lidera") as HTMLElement, { key: "ArrowDown" }));
+  };
+
+  test("opens with a search over its options, Enter picks what it found", async () => {
+    const picked: string[] = [];
+    await open([...many, { value: "new", label: "Novo agente…", action: true }], (v) => picked.push(v));
+    const search = box("Buscar") as HTMLElement;
+    const shown = () =>
+      within(document.body)
+        .getAllByRole("option")
+        .map((o) => o.textContent);
+    await act(async () => fireEvent.change(search, { target: { value: "AGENTE 7" } }));
+    // What does something rather than choose stays, whatever was typed.
+    expect(shown()).toEqual(["Agente 7", "Novo agente…"]);
+    await act(async () => fireEvent.change(search, { target: { value: "zzz" } }));
+    expect(within(document.body).getByText("Nada com esse nome.")).toBeTruthy();
+    await act(async () => fireEvent.change(search, { target: { value: "7" } }));
+    await act(async () => fireEvent.keyDown(search, { key: "Enter" }));
+    expect(picked).toEqual(["a7"]);
+  });
+
+  test("a short one is read, with no search", async () => {
+    await open(many.slice(1).concat({ value: "a0", label: "Agente 0" }).slice(1));
+    expect(box("Buscar")).toBeNull();
+  });
 });

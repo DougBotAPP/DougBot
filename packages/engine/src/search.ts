@@ -12,6 +12,7 @@ import {
   and,
   asc,
   type Database,
+  desc,
   type Executor,
   eq,
   gt,
@@ -42,7 +43,7 @@ import {
   voiceOf,
 } from "./message-preview";
 import { getMessage, replyExcerpt } from "./messages";
-import { isQuietNotice } from "./notices";
+import { isQuietNotice, quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { can, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { isRoutineRoomKey } from "./routine-brief";
@@ -221,14 +222,18 @@ export async function queueEmbeddingBackfill(db: Database, input: { model: strin
   if (kinds.length === 0) return 0;
   const o = schema.organizations;
   const d = schema.searchDocuments;
-  const queued = await db.execute(sql`insert into ${schema.outbox} (id, org_id, kind, payload, dedupe_key)
+  // Match enqueue and claimJobs. PostgreSQL's now() may be a fraction of a millisecond
+  // later than the same timestamp read back by the worker as a Date.
+  const queued =
+    await db.execute(sql`insert into ${schema.outbox} (id, org_id, kind, payload, dedupe_key, next_attempt_at)
     select gen_random_uuid(), ${o.id}, 'search.reindex', ${JSON.stringify({ kinds })}::jsonb,
-      'search.reindex:' || ${o.id} || ':' || ${input.model}::text || ':' || ${kinds.join(",")}::text
+      'search.reindex:' || ${o.id} || ':' || ${input.model}::text || ':' || ${kinds.join(",")}::text,
+      ${new Date().toISOString()}::timestamptz
     from ${o}
     where ${openOrg} and exists (select 1 from ${d} where ${d.orgId} = ${o.id}
       and ${d.kind} = any(${`{${kinds.join(",")}}`}::text[]) and ${d.embeddingModel} is distinct from ${input.model}::text)
     on conflict (dedupe_key) do update
-      set status = 'pending', attempts = 0, next_attempt_at = now(), last_error = null, locked_by = null
+      set status = 'pending', attempts = 0, next_attempt_at = excluded.next_attempt_at, last_error = null, locked_by = null
       where ${schema.outbox.status} = 'failed'
     returning id`);
   return rowsOf(queued).length;
@@ -463,6 +468,7 @@ export async function searchVisible(
     "after" | "before" | "messages" | "sort" | "visibleIssueScopes" | "visibleFileScopes" | "minTextRank" | "signal"
   >,
 ): Promise<SearchHit[]> {
+  if (!deps.search) return [];
   // A list by date ranks by no vector: no embedding to pay for. A provider that fails or is slow leaves the words.
   const embedded =
     input.text.trim() && (input.sort ?? "relevance") === "relevance"
@@ -514,6 +520,8 @@ async function searchBounded(index: SearchIndex, q: SearchQuery): Promise<Search
 export interface UserSearchFilters extends Pick<SearchQuery, "after" | "before" | "sort" | "signal"> {
   /** Only these channels and DMs (`in:`); the ones the person can't read are dropped, never searched. */
   channelIds?: string[];
+  /** One message and its neighbours in the specified channel or DM, in reading order. */
+  around?: string;
   /** What an agent reads for them, in place of `userVisibleChannels` (`personReach`). */
   reach?: string[];
   messages?: MessageFilter;
@@ -527,12 +535,16 @@ export async function searchForUser(
   input: { text: string; kinds?: SearchKind[]; limit?: number } & UserSearchFilters,
 ) {
   const membership = await requirePermission(deps.db, userId, orgId, "read");
-  const { channelIds, reach, ...rest } = input;
+  const { channelIds, reach, around, ...rest } = input;
   let visible = reach ?? (await userVisibleChannels(deps.db, orgId, userId));
   if (channelIds) {
     const wanted = new Set(channelIds);
     visible = visible.filter((id) => wanted.has(id));
     if (visible.length === 0) return [];
+  }
+  if (around) {
+    // As with an in: search, a missing or inaccessible place reveals nothing, even with a known message id.
+    return channelIds?.length === 1 && visible[0] ? messagesAround(deps.db, orgId, visible[0], around) : [];
   }
   // A channel scope or a message filter searches messages alone (a workspace-wide wiki page is in no channel).
   const kinds = channelIds || input.messages ? (["message"] satisfies SearchKind[]) : input.kinds;
@@ -620,6 +632,67 @@ export async function searchForUser(
   if (pages.length === 0) return hits;
   const seen = await visibleWikiPageIds(deps.db, userId, pages);
   return hits.filter((h) => h.kind !== "wiki" || seen.has(h.sourceId));
+}
+
+/** A search result's neighbours needn't match the query or have reached the index yet. */
+async function messagesAround(db: Database, orgId: string, channelId: string, id: string): Promise<SearchHit[]> {
+  const scope = and(
+    eq(messages.orgId, orgId),
+    eq(messages.channelId, channelId),
+    isNull(messages.deletedAt),
+    sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
+    sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
+  );
+  const fields = {
+    sourceId: messages.id,
+    createdAt: messages.createdAt,
+    snippet: sql<string>`left(${messages.body}, 300)`,
+  };
+  // Keep the database's full timestamp precision, with the same tie-breaker as the conversation.
+  const [hit] = await db
+    .select({ ...fields, threadId: messages.threadId, at: sql<string>`${messages.createdAt}::text` })
+    .from(messages)
+    .where(and(scope, eq(messages.id, id)));
+  if (!hit) return [];
+  // A reply belongs to a visible, unarchived thread. Its root stays on the channel timeline even when archived.
+  const { threadId, at, ...center } = hit;
+  const { threads } = schema;
+  const [root] = threadId
+    ? await db
+        .select(fields)
+        .from(messages)
+        .leftJoin(threads, and(eq(threads.orgId, orgId), eq(threads.rootMessageId, messages.id)))
+        .where(
+          and(
+            scope,
+            eq(messages.id, threadId),
+            isNull(messages.threadId),
+            or(isNull(threads.state), ne(threads.state, "archived")),
+          ),
+        )
+    : [];
+  if (threadId && !root) return [];
+  const same = and(scope, threadId ? eq(messages.threadId, threadId) : isNull(messages.threadId));
+  const cursor = sql`(${at}::timestamptz, ${id}::uuid)`;
+  const position = sql`(${messages.createdAt}, ${messages.id})`;
+  const [[before], [after]] = await Promise.all([
+    db
+      .select(fields)
+      .from(messages)
+      .where(and(same, sql`${position} < ${cursor}`))
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(1),
+    db
+      .select(fields)
+      .from(messages)
+      .where(and(same, sql`${position} > ${cursor}`))
+      .orderBy(asc(messages.createdAt), asc(messages.id))
+      .limit(1),
+  ]);
+  // In a thread, the first reply follows the root, never the channel's intervening posts.
+  return [before ?? root, center, after]
+    .filter((row) => row !== undefined)
+    .map((row): SearchHit => ({ ...row, kind: "message", channelIds: [channelId], title: "", score: 0 }));
 }
 
 export interface HitSource {

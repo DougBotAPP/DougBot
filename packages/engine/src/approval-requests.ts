@@ -138,7 +138,7 @@ export function createApprovalRequestToolSource(): ToolSource {
   const tool: ToolDefinition = {
     name: REQUEST_APPROVAL_TOOL,
     description:
-      "Ask the people who decide to approve something before you do it, when your instructions, the workspace's rules or the person say it needs approval (a query, a discount, a refund, a publication). Never ask the requester with ask_user instead: they can't approve their own request. A card goes to the approvers; your turn pauses until one decides, then you hear who and their note. Without role or people it asks the agent's owner and admins; name a role (the board, a department) or people when your instructions say who approves. A tool that asks a person by itself doesn't need this.",
+      "Ask designated approvers (default: owner/admins, or named `role`/`people`) before actions requiring rule-based approval. Pauses until decided; never use ask_user for approvals.",
     scope: "",
     sensitive: true,
     inputSchema: {
@@ -148,25 +148,15 @@ export function createApprovalRequestToolSource(): ToolSource {
           type: "string",
           minLength: 1,
           maxLength: 200,
-          description: "What to approve, one short line in the approvers' language.",
+          description: "One-line summary in approvers' language.",
         },
-        details: {
-          type: "string",
-          minLength: 1,
-          maxLength: 2000,
-          description:
-            "Exactly what you will do once approved (the query, the amount, the recipient): it covers only that.",
-        },
-        role: {
-          type: "string",
-          maxLength: 60,
-          description: "A workspace role whose people approve it.",
-        },
+        details: { type: "string", minLength: 1, maxLength: 2000, description: "Exact action covered if approved." },
+        role: { type: "string", maxLength: 60, description: "Approver role." },
         people: {
           type: "array",
           maxItems: PEOPLE_MAX,
           items: { type: "string", minLength: 1, maxLength: 100 },
-          description: "Approvers, by @handle or name.",
+          description: "Approver @handles/names.",
         },
       },
       required: ["summary", "details"],

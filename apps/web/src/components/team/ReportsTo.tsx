@@ -3,6 +3,7 @@ import { useSetAgentLines, useTeam } from "@dougbot/client";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { mayReportTo, mayUndoLines, reportsOf, supervisorOf } from "@dougbot/client/lib/team-views";
 import { Field, Icon, MenuRadioGroup, Select } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
@@ -108,7 +109,7 @@ export function ReportsToField({ agentId, id }: { agentId: string; id: string })
               },
               ...supervisorChoices(agent, team, lodiId).map((a) => ({
                 value: a.id,
-                label: a.name,
+                label: shownName(a.name),
                 leading: <AgentAvatar agentId={a.id} name={a.name} size="sm" />,
               })),
             ]}
@@ -173,7 +174,7 @@ export function ReportsToMenu({
       }}
       options={[
         { value: NOBODY, label: t("team.reportsTo.none") },
-        ...supervisorChoices(agent, team, lodiId).map((a) => ({ value: a.id, label: a.name })),
+        ...supervisorChoices(agent, team, lodiId).map((a) => ({ value: a.id, label: shownName(a.name) })),
       ]}
     />
   );

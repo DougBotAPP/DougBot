@@ -9,11 +9,8 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { appHeaders, lastCookie } from "@/lib/auth";
 import { openLink } from "@/lib/open-link";
 import {
@@ -30,6 +27,7 @@ import {
   useTheme,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { chooseAction } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
 import { PushedHeader, tapHaptic, useSurface } from "../shared/parts";
@@ -57,6 +55,7 @@ import { fraction, reviewOpen } from "./logic";
 import { ownSource, useReviewWords } from "./media";
 import { type Draft, NoteDraft } from "./NoteDraft";
 import { ReviewNotes } from "./ReviewNotes";
+import { ReviewPages, useReviewPages } from "./ReviewPages";
 import { SendNext } from "./SendWorkScreen";
 
 /*
@@ -67,6 +66,8 @@ import { SendNext } from "./SendWorkScreen";
  */
 
 const GAP = 16;
+/** How much of the window's height a slide takes at most beside its notes. */
+const STAGE_TALL = 0.68;
 
 /** One note's pin: a teardrop whose point (bottom-left) sits on the spot. */
 function Pin({ n, sent, draft }: { n: number | null; sent?: boolean; draft?: boolean }) {
@@ -96,14 +97,17 @@ export function DesignReview({ review }: { review: VideoReview }) {
   const { colors: c } = useTheme();
   const api = useApi();
   const orgId = useOrgId();
-  const insets = useSafeAreaInsets();
   const surface = useSurface();
-  const { width: screen } = useWindowDimensions();
-  const width = screen - 2 * GAP;
+  const room = useReviewPages();
+  const tall = usePane().height;
   const [version, setVersion] = useState(review.version);
   const [slide, setSlide] = useState(1);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [aspect, setAspect] = useState(4 / 5);
+  // Beside its notes a slide is seen whole, never taller than the page.
+  const width = Math.floor(
+    Math.min(room.stage - 2 * GAP, room.two ? tall * STAGE_TALL * aspect : Number.POSITIVE_INFINITY),
+  );
   const [liveSlides, setLiveSlides] = useState(0);
   const [loadedSlides, setLoadedSlides] = useState<Record<string, boolean>>({});
   const [failedSlides, setFailedSlides] = useState<Record<string, boolean>>({});
@@ -333,331 +337,326 @@ export function DesignReview({ review }: { review: VideoReview }) {
     </>
   );
 
+  const picture = (
+    <>
+      {review.versions.length > 1 ? (
+        <Segmented
+          wide
+          value={String(version)}
+          onChange={(v) => {
+            setVersion(Number(v));
+            setSlide(1);
+            setDraft(null);
+            setLiveSlides(0);
+          }}
+          items={review.versions.map((v) => ({ key: String(v.version), label: w.version(v.version) }))}
+        />
+      ) : null}
+
+      <View style={styles.bar}>
+        <Button variant="ghost" size="sm" label="‹" hint={d.prev} disabled={slide <= 1} onPress={() => go(slide - 1)} />
+        <Text variant="subhead" style={styles.count}>
+          {d.slide(slide, count)}
+        </Text>
+        <Button
+          variant="ghost"
+          size="sm"
+          label="›"
+          hint={d.next}
+          disabled={slide >= count}
+          onPress={() => go(slide + 1)}
+        />
+      </View>
+
+      {live ? (
+        source.data ? (
+          <View style={[styles.sheet, { width }]}>
+            <PieceView
+              ref={piece}
+              html={source.data}
+              width={width}
+              slide={slide}
+              mode="view"
+              onMessage={(m) => {
+                if (m.ed === "ready") setLiveSlides(m.slides);
+              }}
+            />
+            {/* The page shows; a tap over it is where a note goes. */}
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              disabled={!open}
+              onPress={(e) => noteAt(slide, e.nativeEvent.locationX / width, e.nativeEvent.locationY / height)}
+              onLayout={(e) => setAspect(e.nativeEvent.layout.width / Math.max(1, e.nativeEvent.layout.height))}
+              accessibilityRole="button"
+              accessibilityLabel={d.tapHint}
+            >
+              {pinsHere(slide, height)}
+            </Pressable>
+          </View>
+        ) : (
+          <View style={[styles.sheet, styles.center, { width, height: width * 1.25, backgroundColor: c.sunken }]}>
+            <Text variant="footnote" tone="muted">
+              {source.isError ? d.failedLoad : d.loading}
+            </Text>
+          </View>
+        )
+      ) : (
+        <ScrollView
+          ref={pager}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onMomentumScrollEnd={onPaged}
+          style={[styles.sheet, { width }]}
+        >
+          {pages.map((_, i) => {
+            const n = i + 1;
+            const key = `${version}:${n}`;
+            const uri = pageUrl(n, DESIGN_SCREEN_WIDTH);
+            const state = designSlideState({
+              removed: missingPages.includes(n),
+              failed: Boolean(failedSlides[key]),
+              loaded: Boolean(loadedSlides[key]),
+            });
+            return (
+              <Pressable
+                key={key}
+                disabled={!open || state === "removed"}
+                onPress={(e) => noteAt(n, e.nativeEvent.locationX / width, e.nativeEvent.locationY / height)}
+                accessibilityRole="image"
+                accessibilityLabel={d.slideShort(n)}
+                accessibilityHint={open && state !== "removed" ? d.tapHint : undefined}
+                style={{ width, height, backgroundColor: c.sunken }}
+              >
+                {state === "removed" ? (
+                  <View style={[StyleSheet.absoluteFill, styles.center, styles.stateBox]}>
+                    <Icon name="image" size={28} color={c.faint} />
+                    <Text variant="footnote" tone="muted" style={styles.stateText}>
+                      {t("reviewHome.fileRemoved")}
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    <Image
+                      source={ownSource(uri, uri)}
+                      cachePolicy="memory-disk"
+                      recyclingKey={uri}
+                      style={{ width, height }}
+                      contentFit="contain"
+                      transition={120}
+                      onLoad={(e) => {
+                        setLoadedSlides((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+                        if (n === 1 && e.source.width > 0) setAspect(e.source.width / e.source.height);
+                      }}
+                      onError={() => {
+                        setFailedSlides((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+                      }}
+                    />
+                    {state === "loading" ? (
+                      <View
+                        style={[StyleSheet.absoluteFill, styles.center, styles.stateBox, { backgroundColor: c.sunken }]}
+                        pointerEvents="none"
+                      >
+                        <ActivityIndicator color={c.muted} />
+                        <Text variant="footnote" tone="muted" style={styles.stateText}>
+                          {d.loading}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {pinsHere(n, height)}
+                  </>
+                )}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
+
+      {pages.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
+          {pages.map((_, i) => {
+            const n = i + 1;
+            const key = `${version}:${n}`;
+            const thumbUri = pageUrl(n, DESIGN_THUMB_WIDTH);
+            const thumbGone = missingPages.includes(n) || Boolean(failedThumbs[key]);
+            const waiting = openOn(notes, n);
+            return (
+              <Pressable
+                key={key}
+                onPress={() => go(n)}
+                accessibilityRole="button"
+                accessibilityLabel={d.slideShort(n)}
+                accessibilityState={{ selected: n === slide }}
+                style={[
+                  styles.thumb,
+                  { borderColor: n === slide ? c.green : c.line, aspectRatio: aspect, backgroundColor: c.sunken },
+                ]}
+              >
+                {thumbGone ? (
+                  <View style={[StyleSheet.absoluteFill, styles.center]}>
+                    <Icon name="image" size={16} color={c.faint} />
+                  </View>
+                ) : (
+                  <Image
+                    source={ownSource(thumbUri, thumbUri)}
+                    cachePolicy="memory-disk"
+                    recyclingKey={thumbUri}
+                    style={StyleSheet.absoluteFill}
+                    contentFit="cover"
+                    onError={() => setFailedThumbs((prev) => (prev[key] ? prev : { ...prev, [key]: true }))}
+                  />
+                )}
+                {waiting > 0 ? (
+                  <View style={[styles.thumbCount, { backgroundColor: c.green }]}>
+                    <Text variant="caption" style={[styles.pinText, { color: c.greenInk }]}>
+                      {String(waiting)}
+                    </Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+    </>
+  );
+  const talk = (
+    <>
+      <SendNext review={review} />
+      {shown?.editedBy ? (
+        <Text variant="footnote" tone="muted">
+          {d.editedBy(shown.editedBy.name)}
+        </Text>
+      ) : null}
+      {shown?.note ? (
+        <Text variant="footnote" tone="muted">
+          {`${w.versionNote}: ${shown.note}`}
+        </Text>
+      ) : null}
+
+      <View style={styles.row}>
+        {open ? (
+          <View style={styles.grow}>
+            <Button
+              variant="secondary"
+              size="sm"
+              wide
+              label={d.wholeTitle}
+              onPress={() => setDraft({ atMs: null, endMs: null, page: null, x: null, y: null })}
+            />
+          </View>
+        ) : null}
+        {editable(review, version) ? (
+          <View style={styles.grow}>
+            <Button
+              variant="secondary"
+              size="sm"
+              wide
+              label={d.edit}
+              onPress={() => {
+                tapHaptic();
+                router.push(`/review/edit/${review.id}?v=${version}`);
+              }}
+            />
+          </View>
+        ) : null}
+      </View>
+      {!approvedDock && (slideDownloadUrl || zipDownloadUrl) ? (
+        <View style={styles.row}>
+          {slideDownloadUrl ? (
+            <View style={styles.grow}>
+              <Button
+                variant="secondary"
+                size="sm"
+                wide
+                label={w.download}
+                loading={dl.busy === "download"}
+                disabled={dl.busy !== null}
+                onPress={() => void dl.download(slideTarget, "download")}
+              />
+            </View>
+          ) : null}
+          {zipDownloadUrl ? (
+            <View style={styles.grow}>
+              <Button
+                variant="secondary"
+                size="sm"
+                wide
+                label={d.downloadAll}
+                loading={dl.busy === "zip"}
+                disabled={dl.busy !== null}
+                onPress={() => void dl.download(zipTarget, "zip")}
+              />
+            </View>
+          ) : slideDownloadUrl ? (
+            <View style={styles.grow}>
+              <Button
+                variant="secondary"
+                size="sm"
+                wide
+                label={t("mobile.files.savePhotos")}
+                loading={dl.busy === "photos"}
+                disabled={dl.busy !== null}
+                onPress={() => void dl.saveToPhotos(slideTarget)}
+              />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+      {open && !draft ? (
+        <Text variant="footnote" tone="faint" style={styles.hint}>
+          {d.tapHint}
+        </Text>
+      ) : null}
+
+      <GroupedHeader>{w.notesTitle}</GroupedHeader>
+      {notes.length > 0 ? (
+        <ReviewNotes reviewId={review.id} notes={notes} onSeek={() => {}} pins={numbers} onSlide={(p) => go(p)} />
+      ) : (
+        <View style={[styles.empty, surface]}>
+          <Text variant="footnote" tone="muted">
+            {open ? d.noNotes : w.noNotesClosed}
+          </Text>
+        </View>
+      )}
+
+      <GroupedHeader>{w.briefTitle}</GroupedHeader>
+      <View style={[styles.empty, surface]}>
+        <Text variant="body" tone={review.brief ? "ink" : "muted"} selectable>
+          {review.brief || d.briefNone}
+        </Text>
+      </View>
+      {review.links.length > 0 ? (
+        <GroupedList>
+          {review.links.map((l) => (
+            <GroupedRow
+              key={l.url}
+              icon="link"
+              label={l.label || l.url}
+              sub={l.label ? l.url : undefined}
+              chevron
+              onPress={() => openLink(l.url)}
+            />
+          ))}
+        </GroupedList>
+      ) : null}
+      {!review.agent && !review.sender ? (
+        <Text variant="footnote" tone="muted">
+          {d.agentGone}
+        </Text>
+      ) : null}
+    </>
+  );
+  const foot = open ? (
+    <Decision key={review.version} review={review} />
+  ) : (
+    <Decided review={review} version={version} actions={dockActions} />
+  );
+
   return (
     <View style={[styles.fill, { backgroundColor: c.grouped }]}>
       <PushedHeader title={review.title} subtitle={header} solid={false} grouped actions={headerActions} />
-      <KeyboardAwareScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        bottomOffset={24}
-        contentContainerStyle={[styles.content, { paddingBottom: (approvedDock ? 168 : 120) + insets.bottom }]}
-      >
-        {review.versions.length > 1 ? (
-          <Segmented
-            wide
-            value={String(version)}
-            onChange={(v) => {
-              setVersion(Number(v));
-              setSlide(1);
-              setDraft(null);
-              setLiveSlides(0);
-            }}
-            items={review.versions.map((v) => ({ key: String(v.version), label: w.version(v.version) }))}
-          />
-        ) : null}
-
-        <View style={styles.bar}>
-          <Button
-            variant="ghost"
-            size="sm"
-            label="‹"
-            hint={d.prev}
-            disabled={slide <= 1}
-            onPress={() => go(slide - 1)}
-          />
-          <Text variant="subhead" style={styles.count}>
-            {d.slide(slide, count)}
-          </Text>
-          <Button
-            variant="ghost"
-            size="sm"
-            label="›"
-            hint={d.next}
-            disabled={slide >= count}
-            onPress={() => go(slide + 1)}
-          />
-        </View>
-
-        {live ? (
-          source.data ? (
-            <View style={[styles.sheet, { width }]}>
-              <PieceView
-                ref={piece}
-                html={source.data}
-                width={width}
-                slide={slide}
-                mode="view"
-                onMessage={(m) => {
-                  if (m.ed === "ready") setLiveSlides(m.slides);
-                }}
-              />
-              {/* The page shows; a tap over it is where a note goes. */}
-              <Pressable
-                style={StyleSheet.absoluteFill}
-                disabled={!open}
-                onPress={(e) => noteAt(slide, e.nativeEvent.locationX / width, e.nativeEvent.locationY / height)}
-                onLayout={(e) => setAspect(width / Math.max(1, e.nativeEvent.layout.height))}
-                accessibilityRole="button"
-                accessibilityLabel={d.tapHint}
-              >
-                {pinsHere(slide, height)}
-              </Pressable>
-            </View>
-          ) : (
-            <View style={[styles.sheet, styles.center, { width, height: width * 1.25, backgroundColor: c.sunken }]}>
-              <Text variant="footnote" tone="muted">
-                {source.isError ? d.failedLoad : d.loading}
-              </Text>
-            </View>
-          )
-        ) : (
-          <ScrollView
-            ref={pager}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            onMomentumScrollEnd={onPaged}
-            style={[styles.sheet, { width }]}
-          >
-            {pages.map((_, i) => {
-              const n = i + 1;
-              const key = `${version}:${n}`;
-              const uri = pageUrl(n, DESIGN_SCREEN_WIDTH);
-              const state = designSlideState({
-                removed: missingPages.includes(n),
-                failed: Boolean(failedSlides[key]),
-                loaded: Boolean(loadedSlides[key]),
-              });
-              return (
-                <Pressable
-                  key={key}
-                  disabled={!open || state === "removed"}
-                  onPress={(e) => noteAt(n, e.nativeEvent.locationX / width, e.nativeEvent.locationY / height)}
-                  accessibilityRole="image"
-                  accessibilityLabel={d.slideShort(n)}
-                  accessibilityHint={open && state !== "removed" ? d.tapHint : undefined}
-                  style={{ width, height, backgroundColor: c.sunken }}
-                >
-                  {state === "removed" ? (
-                    <View style={[StyleSheet.absoluteFill, styles.center, styles.stateBox]}>
-                      <Icon name="image" size={28} color={c.faint} />
-                      <Text variant="footnote" tone="muted" style={styles.stateText}>
-                        {t("reviewHome.fileRemoved")}
-                      </Text>
-                    </View>
-                  ) : (
-                    <>
-                      <Image
-                        source={ownSource(uri, uri)}
-                        cachePolicy="memory-disk"
-                        recyclingKey={uri}
-                        style={{ width, height }}
-                        contentFit="contain"
-                        transition={120}
-                        onLoad={(e) => {
-                          setLoadedSlides((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
-                          if (n === 1 && e.source.width > 0) setAspect(e.source.width / e.source.height);
-                        }}
-                        onError={() => {
-                          setFailedSlides((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
-                        }}
-                      />
-                      {state === "loading" ? (
-                        <View
-                          style={[
-                            StyleSheet.absoluteFill,
-                            styles.center,
-                            styles.stateBox,
-                            { backgroundColor: c.sunken },
-                          ]}
-                          pointerEvents="none"
-                        >
-                          <ActivityIndicator color={c.muted} />
-                          <Text variant="footnote" tone="muted" style={styles.stateText}>
-                            {d.loading}
-                          </Text>
-                        </View>
-                      ) : null}
-                      {pinsHere(n, height)}
-                    </>
-                  )}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        )}
-
-        {pages.length > 1 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-            {pages.map((_, i) => {
-              const n = i + 1;
-              const key = `${version}:${n}`;
-              const thumbUri = pageUrl(n, DESIGN_THUMB_WIDTH);
-              const thumbGone = missingPages.includes(n) || Boolean(failedThumbs[key]);
-              const waiting = openOn(notes, n);
-              return (
-                <Pressable
-                  key={key}
-                  onPress={() => go(n)}
-                  accessibilityRole="button"
-                  accessibilityLabel={d.slideShort(n)}
-                  accessibilityState={{ selected: n === slide }}
-                  style={[
-                    styles.thumb,
-                    { borderColor: n === slide ? c.green : c.line, aspectRatio: aspect, backgroundColor: c.sunken },
-                  ]}
-                >
-                  {thumbGone ? (
-                    <View style={[StyleSheet.absoluteFill, styles.center]}>
-                      <Icon name="image" size={16} color={c.faint} />
-                    </View>
-                  ) : (
-                    <Image
-                      source={ownSource(thumbUri, thumbUri)}
-                      cachePolicy="memory-disk"
-                      recyclingKey={thumbUri}
-                      style={StyleSheet.absoluteFill}
-                      contentFit="cover"
-                      onError={() => setFailedThumbs((prev) => (prev[key] ? prev : { ...prev, [key]: true }))}
-                    />
-                  )}
-                  {waiting > 0 ? (
-                    <View style={[styles.thumbCount, { backgroundColor: c.green }]}>
-                      <Text variant="caption" style={[styles.pinText, { color: c.greenInk }]}>
-                        {String(waiting)}
-                      </Text>
-                    </View>
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
-
-        <SendNext review={review} />
-        {shown?.editedBy ? (
-          <Text variant="footnote" tone="muted">
-            {d.editedBy(shown.editedBy.name)}
-          </Text>
-        ) : null}
-        {shown?.note ? (
-          <Text variant="footnote" tone="muted">
-            {`${w.versionNote}: ${shown.note}`}
-          </Text>
-        ) : null}
-
-        <View style={styles.row}>
-          {open ? (
-            <View style={styles.grow}>
-              <Button
-                variant="secondary"
-                size="sm"
-                wide
-                label={d.wholeTitle}
-                onPress={() => setDraft({ atMs: null, endMs: null, page: null, x: null, y: null })}
-              />
-            </View>
-          ) : null}
-          {editable(review, version) ? (
-            <View style={styles.grow}>
-              <Button
-                variant="secondary"
-                size="sm"
-                wide
-                label={d.edit}
-                onPress={() => {
-                  tapHaptic();
-                  router.push(`/review/edit/${review.id}?v=${version}`);
-                }}
-              />
-            </View>
-          ) : null}
-        </View>
-        {!approvedDock && (slideDownloadUrl || zipDownloadUrl) ? (
-          <View style={styles.row}>
-            {slideDownloadUrl ? (
-              <View style={styles.grow}>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  wide
-                  label={w.download}
-                  loading={dl.busy === "download"}
-                  disabled={dl.busy !== null}
-                  onPress={() => void dl.download(slideTarget, "download")}
-                />
-              </View>
-            ) : null}
-            {zipDownloadUrl ? (
-              <View style={styles.grow}>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  wide
-                  label={d.downloadAll}
-                  loading={dl.busy === "zip"}
-                  disabled={dl.busy !== null}
-                  onPress={() => void dl.download(zipTarget, "zip")}
-                />
-              </View>
-            ) : slideDownloadUrl ? (
-              <View style={styles.grow}>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  wide
-                  label={t("mobile.files.savePhotos")}
-                  loading={dl.busy === "photos"}
-                  disabled={dl.busy !== null}
-                  onPress={() => void dl.saveToPhotos(slideTarget)}
-                />
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-        {open && !draft ? (
-          <Text variant="footnote" tone="faint" style={styles.hint}>
-            {d.tapHint}
-          </Text>
-        ) : null}
-
-        <GroupedHeader>{w.notesTitle}</GroupedHeader>
-        {notes.length > 0 ? (
-          <ReviewNotes reviewId={review.id} notes={notes} onSeek={() => {}} pins={numbers} onSlide={(p) => go(p)} />
-        ) : (
-          <View style={[styles.empty, surface]}>
-            <Text variant="footnote" tone="muted">
-              {open ? d.noNotes : w.noNotesClosed}
-            </Text>
-          </View>
-        )}
-
-        <GroupedHeader>{w.briefTitle}</GroupedHeader>
-        <View style={[styles.empty, surface]}>
-          <Text variant="body" tone={review.brief ? "ink" : "muted"} selectable>
-            {review.brief || d.briefNone}
-          </Text>
-        </View>
-        {review.links.length > 0 ? (
-          <GroupedList>
-            {review.links.map((l) => (
-              <GroupedRow
-                key={l.url}
-                icon="link"
-                label={l.label || l.url}
-                sub={l.label ? l.url : undefined}
-                chevron
-                onPress={() => openLink(l.url)}
-              />
-            ))}
-          </GroupedList>
-        ) : null}
-        {!review.agent && !review.sender ? (
-          <Text variant="footnote" tone="muted">
-            {d.agentGone}
-          </Text>
-        ) : null}
-      </KeyboardAwareScrollView>
+      <ReviewPages picture={picture} talk={talk} foot={foot} bottom={approvedDock ? 168 : 120} />
       <Sheet open={open && draft !== null} onClose={() => setDraft(null)} solid>
         {draft ? (
           <NoteDraft
@@ -672,14 +671,12 @@ export function DesignReview({ review }: { review: VideoReview }) {
           />
         ) : null}
       </Sheet>
-      {open ? <Decision review={review} /> : <Decided review={review} version={version} actions={dockActions} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { paddingHorizontal: GAP, paddingTop: 8, gap: 12 },
   bar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   count: { fontWeight: "600", fontVariant: ["tabular-nums"] },
   sheet: { borderRadius: 12, overflow: "hidden", alignSelf: "center" },

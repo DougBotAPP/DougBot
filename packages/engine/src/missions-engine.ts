@@ -191,6 +191,16 @@ export async function missionSession(
 }
 
 /**
+ * Where the mission's turns start now. A run thinks many turns, and Start moves the mission from the project to its own
+ * copy while the planning run still goes: read again before each turn, never kept from the run's start
+ * (docs/adr/doug-0220-local-folder-and-cli.md). Undefined: the mission is gone.
+ */
+export async function missionFolderNow(db: Executor, missionId: string): Promise<string | undefined> {
+  const mission = await getMissionRow(db, missionId);
+  return mission ? missionCwd(mission) : undefined;
+}
+
+/**
  * The first step of `resolveBrain` (`brainFor(agent, run, mission?)`): a run of
  * the mission's agent in an open mission's home thread thinks with the
  * mission's brain, in its main session. Null: not a mission run (the agent's

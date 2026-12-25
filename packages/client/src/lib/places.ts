@@ -60,7 +60,7 @@ export function placeOfPath(pathname: string): Place | null {
 
 /**
  * The tiles of Ferramentas, in order: the four the team opens most (Tarefas, Rotinas, Arquivos, Agenda), the ones the
- * phone mock shows next (WhatsApp, Painéis, Mídia, Time), then everything else that had a row in the old sidebar. Ids
+ * phone mock shows next (WhatsApp, Mídia, Time), then everything else that had a row in the old sidebar. Ids
  * are the sidebar's tools (`SidebarItem`) plus `whatsapp`, `notifications` and `memory` (Memória, what the agents learned).
  */
 export const TOOL_TILES = [
@@ -69,7 +69,6 @@ export const TOOL_TILES = [
   "drive",
   "calendar",
   "whatsapp",
-  "dashboards",
   "media",
   "team",
   "kanban",

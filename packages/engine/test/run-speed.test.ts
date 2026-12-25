@@ -60,6 +60,7 @@ for (const kind of BRAIN_KINDS) {
     const lists: string[][] = [];
     const prompts: string[] = [];
     const launches: { answer: boolean; hasSkills: boolean; session?: string; resumed?: boolean }[] = [];
+    const handoffs: (string | undefined)[] = [];
     const brain: Brain = {
       kind,
       async *run(turn) {
@@ -71,6 +72,7 @@ for (const kind of BRAIN_KINDS) {
           session: turn.session?.id,
           resumed: turn.session?.resume,
         });
+        handoffs.push(turn.handoff);
         yield { type: "done", text: "Ok." };
       },
     };
@@ -124,11 +126,18 @@ for (const kind of BRAIN_KINDS) {
       expect(prompts[2]).toContain("load `oficio-atendimento` with `load_skill`");
       const session = launches[0]?.session;
       expect(session).toBeString();
+      // The work after a quick answer starts on the full prompt, never on the short one's session, and knows what
+      // was said; from there on the conversation keeps that session (doug-0068 addendum 2026-12-24).
+      const full = launches[1]?.session;
+      expect(full).toBeString();
+      expect(full).not.toBe(session);
       expect(launches).toEqual([
         { answer: true, hasSkills: false, resumed: false, session },
-        { answer: false, hasSkills: true, resumed: true, session },
-        { answer: false, hasSkills: true, resumed: true, session },
+        { answer: false, hasSkills: true, resumed: false, session: full },
+        { answer: false, hasSkills: true, resumed: true, session: full },
       ]);
+      expect(handoffs[1]).toContain("Qual o prazo do suporte? Só o dia.");
+      expect(handoffs[2]).toBeUndefined();
     }
   });
 

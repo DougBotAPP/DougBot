@@ -247,8 +247,28 @@ html:has(.shell) body {
   overflow: visible;
   box-shadow: none;
 }
+/* The refresh bar's place over the shell (RefetchBar), always there: no box of its own in the row. */
+.refetch-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+}
 .shell__pages > .shell__main {
   height: auto;
+}
+/* A conversation kept while another is on screen (chat/channel-keep-alive.tsx): its box waits beside the sheet, the
+   size it had, and nothing in it is styled, laid out, drawn, focused or read out. Only properties that no element
+   inside inherits: `visibility` or `pointer-events` here would make every style in it again on the way back. */
+@supports (content-visibility: hidden) {
+  .shell__pages > [data-kept-away] {
+    content-visibility: hidden;
+    position: absolute;
+    top: 0;
+    left: -200%;
+    width: 100%;
+    height: 100%;
+    animation: none;
+  }
 }
 
 /* "The MacBook Air went offline": a thin neutral strip on top of the work area, one line, our attention
@@ -830,7 +850,9 @@ html[data-sidebar-resizing] .shell > .sidebar {
    panels, the wiki's and the calendar's) shows its thumb only while the pointer is on it or the keyboard moves through
    it. The scrollbar is still drawn, clear, so nothing moves when it shows. Through the token: Chrome repaints a
    scrollbar when its element's style changes, never for a `:hover` that only its pseudo-elements read. A list of
-   columns, not every box: a rule on every box would restyle a long chat's whole subtree on each hover. */
+   columns, not every box: a rule on every box would restyle a long chat's whole subtree on each hover. A caret in a
+   field moves through no list, and opening a conversation puts it in the composer: counted, the whole conversation was
+   restyled each time. */
 :is(
   .sidebar__scroll,
   .shell__main,
@@ -845,7 +867,7 @@ html[data-sidebar-resizing] .shell > .sidebar {
   .cal-agenda,
   .cal-week__scroll,
   .onb
-):not(:hover, :has(:focus-visible)) {
+):not(:hover, :has(:focus-visible:not(textarea, input, [contenteditable]))) {
   --scroll-thumb: transparent;
 }
 /* The kit's 8px scrollbar sits at the sidebar's edge, in room kept whether the list scrolls or not, and the 4px of the
@@ -1747,12 +1769,13 @@ html:not([data-pointer]) .member-row--add:focus-visible {
  */
 .ac-list__row:has(> .ac-avatar:first-child + .list-col > :nth-child(2)) {
   align-items: flex-start;
+  --row-rest: center;
 }
 .ac-list__row > .ac-avatar:first-child:has(+ .list-col > :nth-child(2)) {
   translate: 0 calc(11px - var(--cap-mid) - 50%);
 }
-.ac-list__row:has(> .ac-avatar:first-child + .list-col > :nth-child(2)) > :not(.ac-avatar, .list-col) {
-  align-self: center;
+.ac-list__row.ac-list__row > .ac-avatar:first-child + .list-col ~ :not(.ac-avatar, .list-col) {
+  align-self: var(--row-rest, auto);
 }
 
 /* Memory and proposals */
@@ -1799,6 +1822,10 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 .memory-item__source {
   flex: 1 1 260px;
   min-width: 0;
+}
+.memory-item .ac-acts {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
 }
 .struck {
   text-decoration: line-through;
@@ -1871,7 +1898,7 @@ html:not([data-pointer]) .member-row--add:focus-visible {
   height: 18px;
   padding: 0 5px;
   background: var(--danger);
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
   font-size: 11.5px;
   font-weight: 700;
   font-variant-numeric: normal;
@@ -3039,6 +3066,15 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.code-pages,
+.code-page {
+  display: block;
+}
+/* Wrapped code can skip layout below the fold. For unwrapped text every line contributes
+   to the horizontal scroll range, even before its syntax colours are needed. */
+[data-wrap="true"] > code > .code-pages > .code-page {
+  content-visibility: auto;
+}
 .code-line--numbered {
   display: block;
   padding: 0 20px 0 56px;
@@ -3720,16 +3756,20 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   .drive-card__kind > span {
     display: none;
   }
+  /* Over the floating tab bar, where there is one. */
   .drive-selbar {
     left: 12px;
     right: 12px;
-    bottom: 12px;
+    bottom: calc(12px + var(--vd-tabbar-room, 0px));
     width: auto;
     max-width: none;
   }
   .drive-selbar__count {
     margin-right: auto;
   }
+}
+/* Beside a sidebar on a tablet the bar's words ran out past its end: the same icons as a phone's. */
+@media (max-width: 1023px) {
   .drive-selbar__label {
     position: absolute;
     width: 1px;
@@ -4025,8 +4065,8 @@ html:not([data-pointer]) .profile-trigger:focus-visible {
 }
 /* A list of workspaces: an action's 16 glyph ("Adicionar conta") in the middle of the marks' 20 column, so every name
    starts at one edge. */
-.ac-menu:has(.ac-menu__leading > .org-mark) .ac-menu__item > .ac-icon:first-child {
-  margin-inline: 2px;
+.ac-menu:has(.ac-menu__leading > .org-mark) {
+  --menu-glyph-in: 2px;
 }
 /* Your name and @ start beside your face, the name's capitals at its top, and what the face's height can't hold goes on
    under it at the menu's width: a face never owns a column, and a long name or @ wraps whole, never past the edge. */
@@ -5578,7 +5618,7 @@ html:not([data-pointer]) .catalog-tile:focus-visible {
   place-items: center;
   background: var(--ok);
   /* The card's color, as a count on red is: dark's green is light, and white on it didn't read. */
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
   box-shadow: 0 0 0 2px var(--raised);
 }
 .catalog-icon__check .ac-icon {
@@ -5988,7 +6028,7 @@ html:not([data-pointer]) .catalog-tile:focus-visible {
 .cflow__title:has(> .ac-captop) {
   align-items: flex-start;
 }
-.cflow__title:has(> .ac-captop) > :first-child {
+.cflow__title > :first-child:is(.ac-captop, :has(~ .ac-captop)) {
   translate: none;
 }
 .cflow__steps {
@@ -7045,6 +7085,14 @@ html:not([data-pointer]) .tr-ok:focus-visible {
 .channel__messages > .ac-msg:nth-last-of-type(-n + 3) {
   content-visibility: visible;
 }
+/* On narrow screens rewrapping a skipped reply during the first scroll can move the text by
+   several lines. Once the chat has painted, lay out the last two batches at their real height.
+   Count messages only, so day headings and the loading marker never displace a reply. */
+@media (max-width: 760px) {
+  .channel__messages[data-tail-ready] > .ac-msg:nth-last-child(-n + 12 of .ac-msg) {
+    content-visibility: visible;
+  }
+}
 .channel__messages {
   padding-top: 28px;
 }
@@ -7924,6 +7972,19 @@ html:not([data-pointer]) .save-wiki__page:focus-visible {
    concentric with the pill's corner. */
 .composer-reply {
   padding-right: 7px;
+}
+/* A passage quoted in the draft: enough of its words to know it, several to a row. */
+.composer-passage {
+  max-width: min(260px, 100%);
+}
+/* The 18 px × takes a press on the 32 around it. */
+.composer-passage .composer-reply__close {
+  position: relative;
+}
+.composer-passage .composer-reply__close::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
 }
 .composer-reply__close {
   display: inline-grid;
@@ -9460,12 +9521,12 @@ a.machine-row__name:hover {
 .outage.ai-limit:has(> .ac-brand:first-child) > .ac-brand:first-child {
   translate: none;
 }
-.outage.ai-limit:has(> .ac-brand:first-child) > .outage__text > b {
+.outage.ai-limit > .ac-brand:first-child ~ .outage__text > b {
   display: block;
   margin-block-start: calc(var(--cap-top) - 11px);
 }
 @supports (top: 1lh) {
-  .outage.ai-limit:has(> .ac-brand:first-child) > .outage__text > b {
+  .outage.ai-limit > .ac-brand:first-child ~ .outage__text > b {
     margin-block-start: calc(var(--cap-top) - 0.5lh);
   }
 }
@@ -10434,11 +10495,11 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
 .newag__role-head:has(> .ac-avatar) {
   align-items: flex-start;
 }
-.newag__role-head:has(> .ac-avatar) > .newag__role-name > b {
+.newag__role-head > .ac-avatar ~ .newag__role-name > b {
   margin-block-start: calc(var(--cap-top) - 13px);
 }
 @supports (top: 1lh) {
-  .newag__role-head:has(> .ac-avatar) > .newag__role-name > b {
+  .newag__role-head > .ac-avatar ~ .newag__role-name > b {
     margin-block-start: calc(var(--cap-top) - 0.5lh);
   }
 }
@@ -10848,6 +10909,8 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
     top: 0;
     z-index: var(--z-sticky);
     height: auto;
+    /* Its base clips, and a grid row gives what clips no height: the steps were cut to a 21px strip. */
+    overflow: visible;
     flex-direction: row;
     align-items: center;
     gap: 8px;
@@ -11651,6 +11714,18 @@ html:not([data-pointer]) .agp-cell:focus-visible {
 .agp-overview > * {
   grid-column: 1;
 }
+/* By the room it has, never the window's: in the profile's column two columns left the cards one word wide. */
+:has(> .agp-overview) {
+  container: agp-over / inline-size;
+}
+@container agp-over (max-width: 800px) {
+  .agp-overview {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+}
 .agp-overview > .agp-overview__side {
   grid-column: 2;
   grid-row: 1 / span 3;
@@ -11672,7 +11747,7 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   gap: 0;
   padding-top: 0;
 }
-.agp-work:has(> .ac-grouphead) > :not(.ac-grouphead, .agp-ficha__card) {
+.agp-work > :not(.ac-grouphead, .agp-ficha__card):is(.ac-grouphead ~ *, :has(~ .ac-grouphead)) {
   margin-top: 10px;
 }
 /* One line each: the key (24), its label, the value with its note after it on its line, then the chevron or a button.
@@ -13358,11 +13433,14 @@ html[data-menu-overlay] .shell {
 }
 .sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar + .sidebar__item-text > .sidebar__item-role) {
   align-items: flex-start;
+  --row-rest: center;
 }
 .sidebar:not([data-rail="true"])
-  .sidebar__item:has(> .ac-avatar + .sidebar__item-text > .sidebar__item-role)
-  > :not(.ac-avatar, .sidebar__item-text) {
-  align-self: center;
+  .sidebar__item.sidebar__item
+  > .ac-avatar
+  + .sidebar__item-text
+  ~ :not(.ac-avatar, .sidebar__item-text) {
+  align-self: var(--row-rest, auto);
 }
 .sidebar:not([data-rail="true"]) .sidebar__item-text > .sidebar__item-label {
   line-height: 20px;
@@ -14423,6 +14501,13 @@ html:not([data-pointer]) .sidebar__bell:focus-visible {
   padding: 0;
   list-style: none;
 }
+/* How the rail looks, over the pages it holds: the dialog has its own sides, so the rows bring none. */
+.sidebar-setup__looks {
+  border-bottom: 1px solid var(--line);
+}
+.sidebar-setup__looks > .settings-row {
+  padding: var(--row-py) 0;
+}
 .sidebar-setup__row {
   display: grid;
   grid-column: 1 / -1;
@@ -14597,7 +14682,7 @@ html:not([data-pointer]) .channel__latest-btn.ac-btn:focus-visible {
 }
 .channel__latest-count[data-mention] {
   background: var(--danger);
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
 }
 @media (prefers-reduced-motion: no-preference) {
   .channel__latest {
@@ -14669,10 +14754,10 @@ html:not([data-pointer]) .channel__latest-btn.ac-btn:focus-visible {
 }
 /* With their boxes gone, the name and the step stand over the bar's sky themselves, as its other pieces do (the
    bar's children); unpositioned, the sky would paint over them. */
-.ac-typing__agents:has(> .ac-typing__step) > * {
+.ac-typing__agents > :is(.ac-typing__step, .ac-typing__step ~ *, :has(~ .ac-typing__step)) {
   position: relative;
 }
-.ac-typing__agents:has(> .ac-typing__step) > b {
+.ac-typing__agents > b:is(.ac-typing__step ~ *, :has(~ .ac-typing__step)) {
   white-space: normal;
 }
 .ac-typing__step {
@@ -15157,14 +15242,16 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 .jev:focus {
   outline: none;
 }
-/* TypeSafe's tile beside Jev's name and line: the name's capitals at the tile's top, the state and the key's actions
-   on the name's line (`.ac-captail`). */
+/* Keep the key's name and its actions at the top when the details run to several lines. */
 .jev__key {
   align-items: flex-start;
 }
 /* A fact breaks between facts, never inside one ("US$ 0,13"). */
 .jev__fact {
   white-space: nowrap;
+}
+.jev__account {
+  overflow-wrap: anywhere;
 }
 .jev__title {
   margin: 0;
@@ -15174,6 +15261,11 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 .jev__body:not(.ac-actrow) {
   flex-flow: column nowrap;
   align-items: stretch;
+}
+/* The 200px basis of a list column is for a horizontal row. Here it would turn into empty height. */
+.jev__body > .list-col {
+  flex-basis: auto;
+  gap: var(--space-2);
 }
 .jev__body > .ac-btn {
   align-self: flex-start;
@@ -15391,28 +15483,12 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 .settings-row__lead:has(> .settings-row__text > :nth-child(2)) > .settings-row__text {
   display: contents;
 }
-.settings-row__lead:has(> .settings-row__text > :nth-child(2)) > .settings-row__text > :first-child {
+.settings-row__lead.settings-row__lead > .settings-row__text > :first-child:not(:only-child) {
   grid-column: 2;
   grid-row: 1;
   align-self: center;
 }
-.settings-row__lead:has(> .settings-row__text > :nth-child(2)):has(
-    > .settings-row__icon:not(:has(> .ac-avatar, > .ac-brand, > .ac-rolemark))
-  )
-  > .settings-row__text
-  > :first-child {
-  margin-block-start: calc(var(--cap-top) - 9px);
-}
-@supports (top: 1lh) {
-  .settings-row__lead:has(> .settings-row__text > :nth-child(2)):has(
-      > .settings-row__icon:not(:has(> .ac-avatar, > .ac-brand, > .ac-rolemark))
-    )
-    > .settings-row__text
-    > :first-child {
-    margin-block-start: calc(var(--cap-top) - 0.5lh);
-  }
-}
-.settings-row__lead:has(> .settings-row__text > :nth-child(2)) > .settings-row__text > :nth-child(n + 2) {
+.settings-row__lead.settings-row__lead > .settings-row__text.settings-row__text > :nth-child(n + 2) {
   grid-column: 1 / -1;
 }
 /* An empty status node leaves no row and no gap in a MediaRow. */
@@ -15438,10 +15514,10 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 }
 .settings-row--lead:has(> .settings-row__end > .ac-switch)
   > .settings-row__text:has(> .settings-row__status:not(:empty))
-  > :first-child,
+  > :first-child:where(.settings-row__label, .ac-hintline, .settings-tool),
 .settings-row--lead:not(.settings-row--open, :has(> .settings-row__end))
   > .settings-row__text:has(> .settings-row__status:not(:empty))
-  > :first-child {
+  > :first-child:where(.settings-row__label, .ac-hintline, .settings-tool) {
   flex: 1 1 24ch;
   max-width: max-content;
   min-width: 0;
@@ -15715,10 +15791,10 @@ html:not([data-pointer]) .app-icons__agent:focus-visible {
   }
   .settings-row--lead:has(> .settings-row__end > .ac-switch)
     > .settings-row__text:has(> .settings-row__status)
-    > :first-child,
+    > :first-child:where(.settings-row__label, .ac-hintline, .settings-tool),
   .settings-row--lead:not(.settings-row--open, :has(> .settings-row__end))
     > .settings-row__text:has(> .settings-row__status)
-    > :first-child {
+    > :first-child:where(.settings-row__label, .ac-hintline, .settings-tool) {
     flex: 1 1 24ch;
     max-width: max-content;
     min-width: 0;
@@ -15870,7 +15946,7 @@ html:not([data-pointer]) .voice-tile:has(.voice-tile__radio:focus-visible) {
   height: 20px;
   border-radius: 50%;
   background: var(--ink);
-  color: var(--pane);
+  color: var(--on-ink, var(--bg));
 }
 .voice-tile:has(.voice-tile__radio[data-state="checked"]) .voice-tile__check {
   display: grid;
@@ -16427,7 +16503,7 @@ html:not([data-pointer]) .composer-page--annotate:focus-visible {
   box-shadow: inset 0 0 0 1px var(--line2);
 }
 .xr-join__steps li[data-on] {
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
   background: var(--ink);
   box-shadow: none;
 }

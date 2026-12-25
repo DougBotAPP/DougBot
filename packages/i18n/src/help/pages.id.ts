@@ -149,7 +149,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "app",
         heading: "Dari aplikasi DougBot",
         blocks: [
-          "Pasang aplikasi di komputer itu, buka, lalu masuk ke ruang kerjamu. Aplikasi bertanya **Izinkan agen <workspace> memakai Mac ini?** (PC ini di Windows, komputer ini di Linux). Pilih siapa yang boleh memakainya lalu tekan **Izinkan**. Selesai.",
+          "Pasang aplikasi di komputer itu, buka, lalu masuk ke ruang kerjamu. Aplikasi bertanya **Izinkan agen Acme memakai Mac ini?** (PC ini di Windows, komputer ini di Linux). Pilih siapa yang boleh memakainya lalu tekan **Izinkan**. Selesai.",
           "Sudah masuk? Buka **Preferensi\u00a0›\u00a0Umum** dan tekan **Izinkan** di baris ruang kerjanya, di kartu pertama. Tidak ada? Tekan **Tambah ruang kerja…** di bagian bawah kartu itu lalu masuk.",
         ],
       },
@@ -390,6 +390,40 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Bawa vault Obsidian",
         blocks: [
           "Taruh folder vault, atau file .zip-nya, di langkah Konteks saat penyiapan atau di impor milik wiki. [[Tautan]], [[note|alias]], dan [[note#section]] tetap berfungsi. Tag diambil dari frontmatter dan teksnya. Lampiran masuk ke Drive, dan gambar serta file yang disematkan menjadi kartu di halaman. Callout tetap menjadi callout. Kueri Dataview masuk sebagai teks: minta agen membuat tabelnya. Canvas dan pengaturan Obsidian (.obsidian) tidak dibawa.",
+        ],
+      },
+    ],
+  },
+  conversations: {
+    title: "Percakapan dengan agen",
+    summary: "Memulai percakapan baru, kembali ke percakapan sebelumnya, dan apa yang diingat agen di antaranya.",
+    sections: [
+      {
+        id: "go-back",
+        heading: "Kembali ke percakapan sebelumnya",
+        blocks: [
+          "Riwayat tidak hilang saat percakapan baru dimulai. Buka percakapan dengan agen itu lalu cari yang sebelumnya:",
+          {
+            list: [
+              "**Di situs web dan aplikasi komputer**: percakapan adalah tab di bagian atas, di samping nama agen. Panah ke bawah setelah **+** menampilkan yang tidak ada di tab, di **Sesi lainnya**. Klik salah satu untuk melanjutkan dari tempat terakhir.",
+              "**Di ponsel**: ketuk **···** di bagian atas percakapan, lalu **Sesi sebelumnya**.",
+            ],
+          },
+          "Agen juga bisa mengirimkan tautan percakapan. Tautan itu langsung terbuka di aplikasi yang sedang kamu pakai.",
+        ],
+      },
+      {
+        id: "new",
+        heading: "Memulai percakapan baru",
+        blocks: [
+          "Tombol **+** di samping tab membuka percakapan kosong dengan agen yang sama. Percakapan sebelumnya tetap tersimpan dan bisa terus bekerja. Agen memulai yang baru tanpa isi percakapan lain, tetapi tetap mengingat yang sudah dipelajarinya, lihat [Memori](/help/memory).",
+        ],
+      },
+      {
+        id: "everywhere",
+        heading: "Di komputer dan ponsel",
+        blocks: [
+          "Percakapan sama di situs web, aplikasi komputer, dan ponsel. Hanya ekstensi browser yang punya percakapan sendiri dengan setiap agen.",
         ],
       },
     ],
@@ -659,10 +693,35 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
               "`cancel_task`: menghentikan pekerjaan yang sedang berjalan, seperti tombol Hentikan. Hanya dengan akses **Membaca dan mengirim tugas ke agen**.",
               "`list_files`: file Drive yang kamu lihat, menurut kata, folder, atau agen.",
               "`read_file`: teks sebuah file Drive: dokumen, tabel, laporan.",
+              "`dev_agents`: agen yang bisa memprogram, di komputer mana dan dengan AI apa.",
+              "`dev_projects`: proyek yang dijangkau agen: folder yang diizinkan di komputernya.",
+              "`dev_new`: meminta agen mengubah kode di repositori GitHub atau folder yang diizinkan, dan ia menjawab dengan rencana. Hanya dengan akses **Membaca dan mengirim tugas ke agen**.",
+              "`dev_list`: permintaan kode milikmu.",
+              "`dev_status`: status permintaan kode: rencana, file yang berubah, branch, dan pull request.",
+              "`dev_diff`: baris yang diubah permintaan kode.",
+              "`dev_start`: memulai permintaan kode yang rencananya siap, setelah persetujuanmu. Hanya dengan akses **Membaca dan mengirim tugas ke agen**.",
+              "`dev_pull_request`: membuka pull request permintaan itu di GitHub. Tidak pernah melakukan merge. Hanya dengan akses **Membaca dan mengirim tugas ke agen**.",
+              "`dev_apply`: memasukkan hasil kerja ke folder proyek di komputermu. Jika ada konflik, folder tetap seperti semula. Hanya dengan akses **Membaca dan mengirim tugas ke agen**.",
             ],
           },
           "Selama agen bekerja, balasan menyebut apa yang sedang ia lakukan: alat yang dipakai, berapa langkah sejauh ini, dan berapa persetujuan dan pertanyaan yang menunggu seseorang. Aplikasi juga membaca dua sumber, `dougbot://agents` dan `dougbot://channels`, dan menawarkan dua permintaan siap pakai: `ask_bot` (mengirim instruksi ke agen) dan `daily_briefing` (ringkasan hari para agen).",
           "Aplikasi bertindak atas namamu dan hanya melihat apa yang kamu lihat. Aplikasi tidak pernah menyetujui tindakan agen: saat agen berhenti untuk meminta persetujuan, balasannya memberi tahu hal itu dengan tautan, dan orang yang memutuskan di DougBot. Aplikasi juga tidak mengubah pengaturan, anggota, atau izin.",
+        ],
+      },
+      {
+        id: "terminal",
+        heading: "Dari terminal",
+        blocks: [
+          "Perintah `doug` meminta kode ke agenmu dari folder proyek mana pun, dengan izin yang sama seperti aplikasi terhubung. Pasang sekali saja:",
+          {
+            list: [
+              "**Mac dan Linux:** `curl -fsSL https://dougbot.app/install/doug.sh | sh`",
+              "**Windows (PowerShell):** `irm https://dougbot.app/install/doug.ps1 | iex`",
+              "**Dengan aplikasi DougBot:** **Preferensi\u00a0›\u00a0Umum**, di baris perintah terminal.",
+            ],
+          },
+          "Di DougBot milikmu sendiri, pakai alamatnya sebagai ganti `https://dougbot.app`.",
+          'Lalu masuk ke folder proyek dan jalankan `doug dev "perbaiki login"`. `doug help` menampilkan perintah lain, dan `doug skill` mengajari Claude Code dan Codex memakainya.',
         ],
       },
       {

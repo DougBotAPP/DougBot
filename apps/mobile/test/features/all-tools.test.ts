@@ -27,7 +27,6 @@ describe("the tools in Tudo", () => {
       "portal",
       "team",
       "routines",
-      "dashboards",
       "marketplace",
       "wiki",
       "media",

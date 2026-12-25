@@ -16,7 +16,7 @@ const off: FixedIp = {
   available: true,
   on: false,
   status: "off",
-  monthlyCredits: 500,
+  monthlyCredits: 1990,
   renewsAt: null,
   country: null,
   editable: true,
@@ -43,7 +43,7 @@ test("the owner turns it on: the price in credits, then active", async () => {
   await renderApp(`/org/${ORG_ID}/settings/usage`, { api });
   await settle(6);
   expect(screen().getByText("IP fixo brasileiro")).toBeTruthy();
-  expect(document.body.textContent).toContain("R$ 5/mês, pago com créditos.");
+  expect(document.body.textContent).toContain("R$ 19,90/mês (1.990 créditos).");
   const toggle = screen().getByRole("switch", { name: "Usar IP fixo brasileiro" });
   await act(async () => fireEvent.click(toggle));
   await settle(6);

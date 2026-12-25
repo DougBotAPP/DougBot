@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { type ApprovalPortal, type BlobStore, PORTAL_LOGO_FILE, type PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema, sql } from "@dougbot/db";
+import { jpegFrame } from "@dougbot/tokens/images";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
@@ -33,18 +34,18 @@ export const sniffModelImage = (bytes: Uint8Array) =>
 
 /** JPEG without EXIF/XMP (APP1), Photoshop/IPTC (APP13) or comments; the image data is untouched. */
 function stripJpeg(b: Uint8Array): Uint8Array {
-  const out: Uint8Array[] = [b.subarray(0, 2)];
-  let i = 2;
-  while (i + 4 <= b.length && b[i] === 0xff) {
-    const marker = b[i + 1] as number;
-    if (marker === 0xda) break; // start of scan: the rest is image data
-    const length = ((b[i + 2] as number) << 8) | (b[i + 3] as number);
-    const end = i + 2 + length;
-    if (end > b.length) break;
-    if (marker !== 0xe1 && marker !== 0xed && marker !== 0xfe) out.push(b.subarray(i, end));
-    i = end;
-  }
-  out.push(b.subarray(i));
+  const out: Uint8Array[] = [];
+  let keep = 0;
+  jpegFrame(
+    b,
+    (marker, start, length, from) => {
+      if (marker !== 0xe1 && marker !== 0xed && marker !== 0xfe) return;
+      out.push(b.subarray(keep, from));
+      keep = start + length;
+    },
+    true,
+  );
+  out.push(b.subarray(keep));
   return concat(out);
 }
 
@@ -76,7 +77,7 @@ function stripWebp(b: Uint8Array): Uint8Array {
     const end = i + 8 + size + (size % 2);
     if (end > b.length + 1) break;
     if (type !== "EXIF" && type !== "XMP ") {
-      const chunk = b.slice(i, Math.min(end, b.length));
+      const chunk = new Uint8Array(b.subarray(i, end));
       if (type === "VP8X" && chunk.length > 8) chunk[8] = (chunk[8] as number) & ~0x0c; // no EXIF / XMP flags
       chunks.push(chunk);
     }

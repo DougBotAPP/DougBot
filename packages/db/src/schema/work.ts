@@ -136,6 +136,11 @@ export const issues = pgTable(
     /** Long work stopped on something (ADR 0121 §4): a badge on the card, the card stays in its stage. */
     blocked: jsonb().$type<{ reason: string; since: string; text?: string }>(),
     /**
+     * When a person cleared it from the stalled tasks ("Limpar"): its stall up to then is said nowhere, and stopping
+     * again after it is a new stall. Null again once its status changes.
+     */
+    stallClearedAt: timestamp({ withTimezone: true }),
+    /**
      * Its conversation (ADR 0145): a channel of kind `task` and the thread root in it, made on first use. No
      * foreign key to the root (`messages` is partitioned).
      */
@@ -154,6 +159,11 @@ export const issues = pgTable(
      * columns, and goes with them.
      */
     queuePosition: doublePrecision(),
+    /**
+     * Comes back on its rule (docs/adr/doug-0222-agenda.md): done, the next one is made and takes this over. `from`:
+     * the task it came from, so opening that one again takes the untouched next one back.
+     */
+    repeat: jsonb().$type<{ rule?: Record<string, unknown> | null; from?: string | null }>(),
     createdByType: text().notNull(),
     createdById: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -196,6 +206,15 @@ export const issueAssignees = pgTable(
      * Fractional, so a move between two tasks renumbers nothing. Each assignee has their own.
      */
     queuePosition: doublePrecision(),
+    /**
+     * When this person means to do it (docs/adr/doug-0222-agenda.md), theirs alone: the day, the time of that day and
+     * how long it takes. The deadline is the task's `due_date`; with no plan, its day is that one.
+     */
+    planDay: date({ mode: "string" }),
+    planAt: timestamp({ withTimezone: true }),
+    planMinutes: integer(),
+    /** The `plan_at` they were already reminded of, so a time is said once and a new one is said again. */
+    planRemindedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

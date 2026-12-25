@@ -11,7 +11,7 @@ import type {
   RunConsultation,
   TypingWho,
 } from "@dougbot/client";
-import { agentProposalOf, costlyProposalOf, stretchCardOf } from "@dougbot/client/lib/action-cards";
+import { actionCardOf, agentProposalOf, costlyProposalOf, stretchCardOf } from "@dougbot/client/lib/action-cards";
 import {
   type ActivityEntry,
   barEntries,
@@ -31,6 +31,7 @@ import { issueWorkOf } from "@dougbot/client/lib/issues";
 import { detailsAt, MENTION, plainLine, type TableAlign, tableAt } from "@dougbot/client/lib/markdown";
 import { messageMediaOf } from "@dougbot/client/lib/media";
 import { parseMessageLink } from "@dougbot/client/lib/message-links";
+import { missionCommandOf } from "@dougbot/client/lib/missions";
 import {
   answeredNotices,
   isAgentOnlyNotice,
@@ -217,6 +218,9 @@ export function standsAlone(m: Message) {
       meta.missionPlan ||
       meta.missionReview ||
       meta.missionDecision ||
+      meta.missionCommand ||
+      meta.missionDelivery ||
+      meta.missionSuggestion ||
       meta.missionSetup ||
       meta.missionStart ||
       meta.missionLink ||
@@ -473,11 +477,14 @@ export const hidesBody = (m: Message) =>
       stretchCardOf(m.meta) ||
       costlyProposalOf(m.meta) ||
       usagePauseCardOf(m.meta) ||
+      actionCardOf(m.meta)?.kind === "connect_ai" ||
       m.meta?.missionStart ||
       m.meta?.threadStart ||
       m.meta?.issueWork ||
       m.meta?.browserHandoff ||
       m.meta?.missionSetup ||
+      missionCommandOf(m.meta) ||
+      missionCardRef(m.meta, "missionDelivery") ||
       // A voice message shows only what was typed beside it as text; its words are the player's.
       (voiceOf(m.meta) && !voiceOf(m.meta)?.text) ||
       questionOf(m.meta)?.text.trim() === m.body.trim(),
@@ -517,6 +524,34 @@ export function mobileLineConsults<T extends Pick<LiveConsult, "runId" | "kind" 
     ),
     ...consults.filter((x) => x.kind === "note" && x.status !== "asking"),
   ];
+}
+
+/** One asking agent's hand-offs still out from a run at work that has posted nothing here yet. */
+export interface LiveHandoffs {
+  askerId: string;
+  items: RunConsultation[];
+}
+
+/**
+ * Calm chat's working line says only "writing…" (docs/adr/doug-0046, addendum 2026-12-13), so the questions and
+ * hand-offs of a run still at work would show nowhere until its reply arrives: the web draws them over the dots
+ * (`LiveConsultTree`), and the phone draws one pair row per asking agent there. `list` is the conversation's
+ * questions as their rows draw them (`asExchanges`); `liveTurns`: the runs at work with no message here yet (a run
+ * with one draws its row under it).
+ */
+export function liveHandoffsOf(list: readonly RunConsultation[], liveTurns: ReadonlySet<string>): LiveHandoffs[] {
+  if (liveTurns.size === 0) return [];
+  const byAsker = new Map<string, RunConsultation[]>();
+  for (const c of list) {
+    if (c.parentConsultationId || c.status !== "open" || !liveTurns.has(c.runId)) continue;
+    const own = byAsker.get(c.agentId);
+    if (own) own.push(c);
+    else byAsker.set(c.agentId, [c]);
+  }
+  return [...byAsker].map(([askerId, items]) => ({
+    askerId,
+    items: items.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
+  }));
 }
 
 /**
@@ -1223,9 +1258,12 @@ function plainBlocks(body: string): Block[] {
 
 function textBlocks(chunk: string, out: Block[]) {
   let para: string[] = [];
+  let quoted: string[] = [];
   const flush = () => {
     if (para.length) out.push({ kind: "paragraph", inline: parseInline(para.join("\n")) });
     para = [];
+    if (quoted.length) out.push({ kind: "quote", inline: parseInline(quoted.join("\n").trim()) });
+    quoted = [];
   };
   const lines = chunk.split("\n");
   for (let n = 0; n < lines.length; n++) {
@@ -1273,9 +1311,13 @@ function textBlocks(chunk: string, out: Block[]) {
       flush();
       out.push({ kind: "bullet", inline: parseInline(bullet[2] ?? ""), ordinal: bullet[1] ?? null });
     } else if (quote) {
-      flush();
-      out.push({ kind: "quote", inline: parseInline(quote[1] ?? "") });
-    } else para.push(line);
+      // Lines quoted one after the other are one quote, on one plate, as on the web.
+      if (para.length) flush();
+      quoted.push(quote[1] ?? "");
+    } else {
+      if (quoted.length) flush();
+      para.push(line);
+    }
   }
   flush();
 }

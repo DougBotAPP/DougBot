@@ -562,6 +562,16 @@ th.pu-num .pu-sort {
 .ru-mini td:last-child {
   padding-right: 0;
 }
+.ru-mini td.ru-route {
+  padding-bottom: 0;
+  overflow-wrap: anywhere;
+  border-bottom: 0;
+  font-weight: 600;
+}
+.ru-route span {
+  display: block;
+  font-weight: 400;
+}
 .ru-errors {
   display: block;
   margin-top: 4px;

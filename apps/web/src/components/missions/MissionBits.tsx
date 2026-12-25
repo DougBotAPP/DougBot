@@ -1,7 +1,6 @@
-import type { CommandApproval, Mission, MissionExecutor, ThreadMissionSummary } from "@dougbot/client";
+import type { CommandApproval, Mission, MissionAi, ThreadMissionSummary } from "@dougbot/client";
 import { engineOfExecutor } from "@dougbot/client/lib/brain";
-import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { executorOnText, type PlanCell, tickFor } from "@dougbot/client/lib/missions";
+import { executorOnText, type PlanCell, programmerMark, tickFor } from "@dougbot/client/lib/missions";
 import { Chip, type IconName, PlanStrip, ProviderLogo, Select } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import { type ReactNode, useEffect, useState } from "react";
@@ -29,11 +28,16 @@ export function ExecutorMark({
   executor,
   agentId,
   agentName,
+  ai,
 }: {
   executor: string;
   agentId?: string;
   agentName?: string;
+  /** The AI picked to program: its own mark. */
+  ai?: MissionAi | null;
 }) {
+  const mark = programmerMark(ai);
+  if (mark) return <ProviderLogo id={mark} size="xs" />;
   const engine = engineOfExecutor(executor);
   if (engine !== "agent") return <ProviderLogo id={engine} size="xs" />;
   return <AgentAvatar agentId={agentId} name={agentName ?? ""} size="xs" />;
@@ -47,7 +51,7 @@ export function ExecutorChip({
   mission,
   agentName,
 }: {
-  mission: Pick<Mission, "executor" | "agentId" | "machine">;
+  mission: Pick<Mission, "executor" | "ai" | "agentId" | "machine">;
   agentName: string;
 }) {
   const { t } = useTranslation();
@@ -55,26 +59,11 @@ export function ExecutorChip({
   const names = useNamesComputers(org.id);
   return (
     <span className="mi-pill mi-exec">
-      <ExecutorMark executor={mission.executor} agentId={mission.agentId} agentName={agentName} />
-      {executorOnText(t, mission.executor, agentName, names ? mission.machine?.name : null)}
+      <ExecutorMark executor={mission.executor} ai={mission.ai} agentId={mission.agentId} agentName={agentName} />
+      {executorOnText(t, mission.executor, agentName, names ? mission.machine?.name : null, mission.ai)}
       {mission.machine && !mission.machine.online && <small>{t("missions.offline")}</small>}
     </span>
   );
-}
-
-/**
- * "Quem programa": Claude Code, Codex or the agent itself,
- * only those its computer can run, each with one line on what it means and
- * its mark (`leading`).
- */
-export function executorOptions(t: TFunction, executors: MissionExecutor[], agentName: string, agentId?: string) {
-  const g = agentGrammar(agentName);
-  return executors.map((e) => ({
-    value: e,
-    label: t(`missions.executor.${e}` as const, g),
-    description: t(`missions.executor.${e}Text` as const, g),
-    leading: <ExecutorMark executor={e} agentId={agentId} agentName={agentName} />,
-  }));
 }
 
 /** Autonomia, from asking the most to asking nothing; the middle one is recommended. */

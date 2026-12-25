@@ -50,7 +50,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
   const theme = useTheme();
   const { t } = useTranslation();
   const look = primaryLook(theme, simple);
-  const greenLook = glassLook(theme.scheme, "green", simple);
+  const greenLook = glassLook(theme.scheme, "green", simple, theme.colors);
   const s = BUTTON_SIZES[size];
   const radius = simple ? SIMPLE_LAYOUT.buttonRadius : s.radius;
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -65,7 +65,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
   const confirmRef = useRef(onConfirm);
   confirmRef.current = onConfirm;
 
-  const holdEffect = simple ? null : getVidroEffect("hold-liquid", HOLD_LIQUID_SHADER);
+  const holdEffect = simple || theme.colors.accent ? null : getVidroEffect("hold-liquid", HOLD_LIQUID_SHADER);
   const useShaderFill = Boolean(holdEffect) && !theme.reducedMotion && box.w > 0 && box.h > 0;
   const darkFlag = theme.scheme === "dark" ? 1 : 0;
   const restInk = theme.scheme === "dark" ? "#DEFF8C" : "#255900";

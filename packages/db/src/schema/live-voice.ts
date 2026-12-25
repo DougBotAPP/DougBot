@@ -1,4 +1,4 @@
-import { bigint, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { organizations } from "./tenancy";
 
@@ -64,6 +64,11 @@ export const liveVoiceSessions = pgTable(
      * paid in credits) or `platform` (Gemini Live on the server's `LIVE_VOICE_GEMINI_KEY`).
      */
     paidBy: text().$type<"own" | "wallet" | "platform">().notNull().default("own"),
+    /** 1:1 agent call (`kind: "agent"`): whether the agent's desktop is shown during the call (`EXTRA_COLUMNS`). */
+    screenOn: boolean().notNull().default(false),
+    /** 1:1 agent call: live file currently shown on the call's stage (`EXTRA_COLUMNS`). */
+    stageFileId: uuid(),
+    stageKind: text().$type<"spreadsheet" | "document" | "slides" | "canvas">(),
   },
   (t) => [index().on(t.orgId, t.startedAt), index().on(t.userId, t.startedAt)],
 );
@@ -115,6 +120,12 @@ export const liveVoiceRooms = pgTable(
     mode: text().$type<"live" | "maestro">().notNull().default("live"),
     /** What the call opens on (a maestro room started to debate something). */
     topic: text(),
+    /** Agents in this room currently sharing their desktop screen (`EXTRA_COLUMNS`). */
+    screenAgentIds: jsonb().$type<string[]>().notNull().default([]),
+    /** Live file currently on the room's stage, and the agent presenting it (`EXTRA_COLUMNS`). */
+    stageAgentId: uuid(),
+    stageFileId: uuid(),
+    stageKind: text().$type<"spreadsheet" | "document" | "slides" | "canvas">(),
     reportMessageId: uuid(),
     startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     endedAt: timestamp({ withTimezone: true }),

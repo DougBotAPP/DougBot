@@ -1,5 +1,6 @@
 import type { Agent, StepOutcome } from "@dougbot/client";
-import { runsAtWork, useArtifact, useArtifacts } from "@dougbot/client";
+import { runsAtWork, useAgentInbox, useArtifact, useArtifacts } from "@dougbot/client";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { layWords } from "@dougbot/client/lib/lay-words";
 import { planNext } from "@dougbot/client/lib/run-plan";
 import { shownName } from "@dougbot/client/lib/shown-name";
@@ -10,6 +11,7 @@ import { Button, Icon, Segmented } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { onScreen } from "@/chat/on-screen";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
 import { relocalize } from "@/components/live/live-cover-helpers";
@@ -19,8 +21,18 @@ const LazyLiveCover = lazy(() => import("@/components/live/LiveCover").then((m) 
 import { useOrg } from "@/components/org-context";
 import { useStopRun } from "@/components/StopRun";
 import { useAgentPresence } from "@/hooks/usePresence";
-import { AgentMailPane, useMailTab } from "@/pages/agent/AgentInbox";
 import { useStreams } from "@/realtime/context";
+
+// The full mailbox also imports the agent editor. Only the availability and badge belong in the chat.
+const LazyAgentMailPane = lazy(() => import("@/pages/agent/AgentInbox").then((m) => ({ default: m.AgentMailPane })));
+
+/** Whether the pane offers the "E-mail" tab: who manages the agent, on a server with agent mailboxes. */
+function useMailTab(agent: Agent): { shown: boolean; unread: number } {
+  const { org } = useOrg();
+  const manages = managesAgent(agent);
+  const inbox = useAgentInbox(org.id, agent.id, manages);
+  return { shown: manages && Boolean(inbox.data?.available), unread: inbox.data?.mailbox?.unread ?? 0 };
+}
 
 export type RunPaneTab = "now" | "screen" | "files" | "mail" | "settings";
 type Tab = RunPaneTab;
@@ -176,10 +188,7 @@ export function RunPane({
                   {t("places.run.stop")}
                 </Button>
               )}
-              <Button
-                className="vd-runpane__btn"
-                onClick={() => document.querySelector<HTMLTextAreaElement>(".ac-composer textarea")?.focus()}
-              >
+              <Button className="vd-runpane__btn" onClick={() => onScreen(".ac-composer textarea")?.focus()}>
                 {t("places.run.idea")}
               </Button>
             </div>
@@ -189,7 +198,11 @@ export function RunPane({
         ))}
       {tab === "screen" && screen}
       {tab === "files" && <RunFiles channelId={channelId} />}
-      {tab === "mail" && <AgentMailPane agent={agent} />}
+      {tab === "mail" && (
+        <Suspense fallback={null}>
+          <LazyAgentMailPane agent={agent} />
+        </Suspense>
+      )}
       {tab === "settings" && <div className="vd-runpane__settings">{settings}</div>}
     </div>
   );

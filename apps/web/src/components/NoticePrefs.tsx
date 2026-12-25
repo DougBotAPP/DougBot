@@ -13,6 +13,7 @@ const ICONS: Record<NoticeCategory, IconName> = {
   waiting: "waiting",
   replies: "reply",
   mentions: "message",
+  whatsapp: "phone",
   threads: "thread",
   tasks: "issues",
   routines: "routines",
@@ -203,7 +204,7 @@ export function PrefRow({
   // icon a column beside three lines.
   if (actions)
     return (
-      <div className="settings-row settings-row--lead settings-row--acts ac-actline">
+      <div className="settings-row settings-row--lead settings-row--acts ac-actline" data-setting={id}>
         <span className="settings-row__lead">
           {face}
           {words}
@@ -225,7 +226,12 @@ export function PrefRow({
   );
   if (onOpen)
     return (
-      <button type="button" className="settings-row ac-actrow settings-row--lead settings-row--open" onClick={onOpen}>
+      <button
+        type="button"
+        className="settings-row ac-actrow settings-row--lead settings-row--open"
+        data-setting={id}
+        onClick={onOpen}
+      >
         {body}
       </button>
     );
@@ -236,6 +242,7 @@ export function PrefRow({
           ? "settings-row ac-actrow settings-row--lead settings-row--toggle"
           : "settings-row ac-actrow settings-row--lead"
       }
+      data-setting={id}
     >
       {body}
     </div>

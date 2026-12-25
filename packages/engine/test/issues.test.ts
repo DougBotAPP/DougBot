@@ -6,6 +6,7 @@ import {
   addRunStep,
   askAgentToImplement,
   buildRunContext,
+  clearStalled,
   commentIssue,
   createAgent,
   createAgentRuns,
@@ -326,6 +327,26 @@ describe("issues", () => {
       (a) => a.event === "status_changed",
     );
     expect(moved.map((a) => [a.textParams?.status, a.auto ?? false])).toEqual([["in_progress", true]]);
+
+    // "Limpar": off the stalled list for everyone, the task as it was and with nothing in its activity; undone, back.
+    const before = (await listIssueActivity(f.db, person(f.owner.id), f.org.id, issue.id)).length;
+    const [cleared] = await clearStalled(deps, f.owner.id, f.org.id, [issue.id], true);
+    expect(cleared?.work).toMatchObject({ state: "stalled", cleared: true });
+    expect(cleared).toMatchObject({ status: "in_progress", assignees: after.assignees, updatedAt: after.updatedAt });
+    expect((await listIssueActivity(f.db, person(f.owner.id), f.org.id, issue.id)).length).toBe(before);
+    const [back] = await clearStalled(deps, f.owner.id, f.org.id, [issue.id], false);
+    expect(back?.work?.cleared).toBeUndefined();
+    // A run that stops after it was cleared is a new stall.
+    await clearStalled(deps, f.owner.id, f.org.id, [issue.id], true);
+    await f.db.update(schema.agentRuns).set({ finishedAt: new Date(Date.now() + 60_000) });
+    expect((await getIssue(f.db, person(f.owner.id), f.org.id, { id: issue.id })).work?.cleared).toBeUndefined();
+    await f.db.update(schema.agentRuns).set({ finishedAt: new Date(Date.now() - 60_000) });
+    expect((await getIssue(f.db, person(f.owner.id), f.org.id, { id: issue.id })).work?.cleared).toBe(true);
+    // Put in progress again by a person: said again.
+    await updateIssue(deps, person(f.owner.id), f.org.id, issue.id, { status: "todo" });
+    const again = await updateIssue(deps, person(f.owner.id), f.org.id, issue.id, { status: "in_progress" });
+    expect(again.work).toMatchObject({ state: "stalled" });
+    expect(again.work?.cleared).toBeUndefined();
 
     // A linked PR moves it to review on its own; in review, an ended run is not "stalled".
     const reviewed = await updateIssue(deps, person(f.owner.id), f.org.id, issue.id, {

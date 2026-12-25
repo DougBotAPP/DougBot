@@ -459,9 +459,6 @@ html:not([data-pointer]) .portal-files__open:focus-visible {
   padding: 0;
   border: 0;
 }
-.portal-tab__short {
-  display: none;
-}
 /* A phone gives the board the room (ADR 9001 §8): the header's buttons are their icons beside the title (their words
    stay their names and tooltips), and the tabs, under their short names, share one row with the schedule's views. */
 @media (max-width: 640px) {
@@ -486,12 +483,6 @@ html:not([data-pointer]) .portal-files__open:focus-visible {
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
-  }
-  .portal-tab__long {
-    display: none;
-  }
-  .portal-tab__short {
-    display: inline;
   }
   .portal-tabs > .ac-seg {
     display: flex;
@@ -720,7 +711,9 @@ html:not([data-pointer]) .portal-files__open:focus-visible {
 .portal-edge {
   position: sticky;
   z-index: 1;
-  bottom: 0;
+  /* The page's own edge: a sticky box's offset stops inside the page's padding, where a phone keeps its tab bar's room,
+     and the strip cut the cards in the middle of the screen. */
+  bottom: calc(-1 * var(--vd-tabbar-room, 0px));
   height: var(--feather);
   margin: calc(-1 * var(--feather)) calc(-1 * var(--board-bleed)) 0;
   background: linear-gradient(to top, var(--canvas), transparent 70%);
@@ -1001,7 +994,7 @@ html:not([data-pointer]) .portal-files__open:focus-visible {
 }
 .plan-cal__day[data-today] .plan-cal__num {
   background: var(--ink);
-  color: var(--pane);
+  color: var(--on-ink, var(--bg));
   font-weight: 650;
 }
 .plan-cal__chips {

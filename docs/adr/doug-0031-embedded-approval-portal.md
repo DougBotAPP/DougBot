@@ -22,23 +22,14 @@ its own address, so a team can send a client a link and a client can approve wit
    either implementation.
 2. **Which one is on.** The bridge when the installation set one (`APPROVAL_PORTAL_URL` and `APPROVAL_PORTAL_TOKEN`),
    else the embedded one (`approvalPortalAdapters` in `apps/server/src/start.ts`). `Adapters.approvalPortalEmbedded`
-   tells the rest which, so the client-managing routes and the clients' own page are wired only on the embedded portal.
+   tells the rest that workspaces here keep their portal in this database, so the client-managing routes and the
+   clients' own page are wired; with a bridge, every workspace but the bridge's has the embedded one (doug-0214).
    Neither set: the embedded portal is the default, so a fresh server has its Portal page out of the box. An address
    without its token is a setup mistake, not "no bridge": the server logs it and keeps the portal off, and never
    silently falls back to the embedded one, reading an operation's portal differently than the team expects.
-3. **One workspace's.** The portal is one workspace's operation (ADR 9001 §18). `portalWorkspaceOf`
-   (`packages/engine/src/approval-portal-clients.ts`) reads, in this order, the workspace holding the first
-   `portal_clients` row, else the one whose watch already made a task of it (`issues.source` of type `portal`), else
-   the installation's first workspace. `portalOrgId` (the embedded contract) and `portalBelongsTo` read that same
-   function, and so does every client, link and post of the embedded portal. The watch's own `portalHere`/
-   `portalWorkspace` (`approval-portal-tasks.ts`) is a narrower read: the portal's task first, the installation's
-   first workspace after it, and `portal_clients` never — a workspace with no client yet is one the watch has nothing
-   to put in step, so it reads only what its own work is on. The two agree wherever both have something to answer (a
-   workspace that made a client or whose watch made a task of it), and a task the watch made in the installation's
-   first workspace is always that workspace's, so a client made and a task the watch later makes never name different
-   workspaces. `upsertPortalClient`, `makeClientLink`, `revokeClientLink`, `removePortalClient`, the tool and every
-   route of `…/portal-clients*` call `portalBelongsTo`: another workspace on the same server answers `404 portal.off`
-   on each, never gets a client or its link, and its agents get no portal tool.
+3. **One for each workspace.** Every workspace has a portal of its own, and each query of it names that workspace
+   ([doug-0214](doug-0214-every-workspace-has-gestao.md); until 2026-12-19 the portal was one workspace's per server).
+   A bridge serves one workspace, and there the client-managing routes answer `404 portal.off`.
 4. **A client has its own link, and that link is the whole access.** The team adds a client (its name, its contacts,
    a colour) in Settings or with the `portal_clients` tool. Each client gets `<PUBLIC_URL>/p/<token>`, a token derived
    from the link's id and this server's `AGENTES_SECRET` (`portalClientToken`), so only its hash

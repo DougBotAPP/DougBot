@@ -1,0 +1,99 @@
+/*
+ * Doug Central's pieces drawn outside its page (docs/adr/doug-0212-doug-central.md): the switcher's row and its count,
+ * the offer and the notices it shares with the page. Imported by those pieces themselves, so they are styled wherever
+ * they show (a page's own sheet loads with that page alone, ui-polish 9a); the page brings it in through them.
+ */
+.dgc-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--vd-ink-2);
+}
+.dgc-notice > svg:first-child {
+  flex: none;
+  /* On the first line's capitals' middle, as `.ac-iconline` places a lead (ui-polish 10); 9px: half its line. */
+  translate: 0 calc(9px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .dgc-notice > svg:first-child {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
+}
+.dgc-notice--quiet {
+  font-size: 12px;
+  color: var(--vd-ink-3);
+}
+.dgc-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  font: 700 11px / 1 var(--db-f-texto);
+  font-variant-numeric: tabular-nums;
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+}
+
+/* The switcher's row */
+.dgc-switchrow .db-doug-tile {
+  flex: none;
+}
+
+/* The offer */
+.dgc-offer__title {
+  margin: 0;
+  font: 800 18px / 1.25 var(--db-f-titulo);
+}
+.dgc-offer--card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-6);
+}
+.dgc-offer__in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.dgc-offer__marks {
+  display: flex;
+  padding-left: var(--space-3);
+}
+.dgc-offer__marks .db-doug-tile {
+  margin-left: calc(var(--space-3) * -1);
+  box-shadow: 0 0 0 3px var(--vd-base);
+}
+.dgc-offer__body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--vd-ink-2);
+}
+.dgc-offer__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dgc-offer__facts li {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--space-3);
+  border-radius: 999px;
+  font: 600 12px / 1 var(--db-f-texto);
+  background: var(--vd-pill);
+}
+.dgc-offer__acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

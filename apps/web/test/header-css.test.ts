@@ -31,7 +31,7 @@ test("the channel header's icons never get a plate, are 32 boxes 8 apart, and a 
 
   // The threads count: an ink pill in either theme (the page's color on the ink), never the header's own gray.
   expect(last(shipped, ".channel__icon-count.ac-count", "background")).toBe("var(--ink2)");
-  expect(last(shipped, ".channel__icon-count.ac-count", "color")).toBe("var(--pane)");
+  expect(last(shipped, ".channel__icon-count.ac-count", "color")).toBe("var(--on-ink,var(--bg))");
   expect(last(shipped, ".channel__icon-count.ac-count", "font-weight")).toBe("700");
   expect(last(shipped, ".channel__icon-count.ac-count", "font-size")).toBe("10px");
   expect(last(shipped, ".channel__icon-count.ac-count", "box-shadow")).toBe("0 0 0 2px var(--pane)");
@@ -57,7 +57,13 @@ test("the channel header's icons never get a plate, are 32 boxes 8 apart, and a 
   expect(last(shipped, ".channel__search.search-box:focus-within", "width")).toBe("300px");
   // Short of room the open field gives way, never the model's chip beside it (its words would wrap).
   expect(last(shipped, ".channel__acts>.channel__search.search-box", "min-width")).toBe("120px");
-  expect(last(shipped, ".channel__acts:has(>.channel__search)>:not(.channel__search)", "flex-shrink")).toBe("0");
+  expect(
+    last(
+      shipped,
+      ".channel__acts>:not(.channel__search):is(.channel__search~*,:has(~.channel__search))",
+      "flex-shrink",
+    ),
+  ).toBe("0");
   expect(last(shipped, ".channel__search .search-box__field", "background")).toBe("var(--plate-soft)");
   // The minifier writes `transparent` as `#0000`.
   expect(last(shipped, ".channel__search .search-box__field", "border-color")).toBe("#0000");

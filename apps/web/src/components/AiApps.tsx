@@ -676,6 +676,7 @@ export function ClientSteps({
   const guide = client.guide(url);
   const words = (s: GuideStep) => (
     <Trans
+      t={t}
       i18nKey={`apps.dialog.${s.text}`}
       values={{ access: t("apps.consent.manage"), ...s.vars }}
       components={CODE}
@@ -718,7 +719,7 @@ export function ClientSteps({
       )}
       {guide.notes.map((n) => (
         <SettingNote key={n.text} icon={n.icon}>
-          <Trans i18nKey={`apps.dialog.${n.text}`} components={CODE} />
+          <Trans t={t} i18nKey={`apps.dialog.${n.text}`} components={CODE} />
         </SettingNote>
       ))}
     </>

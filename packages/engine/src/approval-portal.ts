@@ -12,6 +12,7 @@ import {
   type PortalClientColor,
   type PortalItem,
   type PortalJob,
+  type PortalProvider,
   type PortalState,
   type PortalStatus,
   type PortalType,
@@ -20,7 +21,8 @@ import {
   type VideoCopies,
 } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
-import { sheetTag } from "@dougbot/ui/blocks/card-sheet";
+import { afterSheetTag } from "@dougbot/ui/blocks/card-sheet";
+import { cutWhole } from "@dougbot/ui/clip";
 import {
   getPortalClient,
   listPortalClients,
@@ -39,7 +41,8 @@ import {
   type ReviewsOf,
 } from "./approval-portal-plan";
 import { type CardReview, cardReviews } from "./approval-portal-reviews";
-import { cancelPortalTask, portalHere, syncPortalTaskForItem } from "./approval-portal-tasks";
+import { portalEmbeddedOf, portalOf } from "./approval-portal-source";
+import { cancelPortalTask, syncPortalTaskForItem } from "./approval-portal-tasks";
 import {
   type ArtifactActor,
   type ArtifactDeps,
@@ -66,7 +69,8 @@ import {
 import { cardDayRefusal } from "./portal-list-weeks";
 import { tellNewVersionUp } from "./portal-loop";
 import { isPortalVideoName, unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
-import { lineLocale, personBehindCall } from "./requester";
+import { PROJECT_MANAGEMENT_OFF, projectManagementOn } from "./project-management";
+import { lineLocale, personBehindCall, routineCreatorOfCall } from "./requester";
 import { reviewGate, reviewGateRefusal } from "./review-gate";
 import { replyThreadOf } from "./runs";
 import { stepOutcomeOf } from "./step-outcome";
@@ -815,15 +819,13 @@ export const EDIT_PORTAL_POST_TOOL = "edit_portal_post";
 
 export interface PortalToolDeps {
   /** null: this server has no approval portal, and the tools aren't listed. */
-  portal: ApprovalPortal | null;
+  portal: PortalProvider | null;
   artifacts: ArtifactDeps;
   /** ffmpeg's copies: a large video goes up as its post copy (`portalFileBytes`); absent, the original. */
   videoCopies?: VideoCopies | null;
-  /** Whether the portal is the run's workspace's (ADR 9001 §18); `portalHere` unless a test says otherwise. */
-  here?: (ctx: ToolContext) => Promise<boolean>;
   /**
-   * On a server that keeps its own portal (`approvalPortalEmbedded`), the clients and their links: the tool that adds
-   * one with its contacts and its link, docs/adr/doug-0031-embedded-approval-portal.md. Absent on a bridge's portal.
+   * The clients and their links, for a workspace whose portal this server keeps (`portalEmbeddedOf`): the tool that
+   * adds one with its contacts and its link, docs/adr/doug-0031-embedded-approval-portal.md. Never on a bridge's portal.
    */
   clients?: { publicUrl: string; secret: string };
   /** Polling window for `settled()` (tests shorten this; production keeps 20 s / 1 s). */
@@ -1299,7 +1301,7 @@ export function describedCard(
   if (!work.thread && !SPEAKS_OF_WORK.test(`${work.asked}\n${speaks}`)) return {};
   // Typed again by hand, a block's work loses the shape the person approved: the server puts the block itself there.
   const typed = pieces.find((piece) => piece.block && carriesWork(given, piece.text));
-  if (typed && !given.includes(sheetTag(typed.id))) {
+  if (typed && afterSheetTag(given, typed.id) === undefined) {
     return {
       refusal: `This work is a live block of this conversation, and the card shows it exactly as the person saw it (each scene, slide, caption and translation in its place) when the block itself goes on it. Call again with \`description_from: "${typed.ref}"\`, and in \`description\` only what the block doesn't have (folders, sources, who edits), or nothing. Only if your text is different on purpose, \`description_from: "none"\`.`,
     };
@@ -1547,11 +1549,14 @@ function cardTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
             const { block } = made;
             carried = block.text.length;
             const before = cardId ? (await portal.cards()).find((c) => c.id === cardId) : undefined;
-            // The card's own briefing stays; the same work typed by hand before gives way to the block.
-            const kept = ownWords(before?.description ?? "", block.id);
-            fields.description = describedByBlock(block, given || (carriesWork(kept, block.text) ? "" : kept));
+            // Similar wording is no reason to erase a briefing. Only replace an exact, unmarked copy.
+            const previous = before?.description.trim() ?? "";
+            fields.description = describedByBlock(
+              block,
+              given || (previous === block.text ? "" : ownWords(previous, block.id)),
+            );
             if (block.caption && fields.caption === undefined && !before?.caption.trim()) {
-              fields.caption = block.caption.slice(0, 5000);
+              fields.caption = cutWhole(block.caption, 5000);
             }
           }
         }
@@ -2280,6 +2285,17 @@ const workLine = (card: PlanCard, labels: Map<string, string>) =>
     : "") +
   (card.comments.length ? `\n  last comment: ${card.comments.at(-1)?.text.slice(0, 500)}` : "");
 
+/** Who set up the routine this run is of, while they are a member here. Null for any other run. */
+async function routineCreatorHere(ctx: ToolContext): Promise<{ id: string; name: string } | null> {
+  const creator = await routineCreatorOfCall(ctx);
+  if (!creator || !(await getMembership(ctx.db as Database, creator, ctx.orgId))) return null;
+  const [person] = await ctx.db
+    .select({ id: schema.users.id, name: schema.users.name })
+    .from(schema.users)
+    .where(eq(schema.users.id, creator));
+  return person ?? null;
+}
+
 function workTool(portal: ApprovalPortal): ToolDefinition {
   return {
     name: PORTAL_WORK_TOOL,
@@ -2318,9 +2334,12 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
               : `${plan.client}'s schedule is empty.`,
           };
         }
-        const member = str(input.member)
+        const said = str(input.member)
           ? (await memberIdsByName(ctx.db as Database, ctx.orgId, [str(input.member)]))[0]
           : await personBehindCall(ctx);
+        // Nobody is behind a routine's run: with no name given, it is about whoever set the routine up, and says so.
+        const creator = said ? null : await routineCreatorHere(ctx);
+        const member = said ?? creator?.id;
         if (!member) throw new ValidationError("say whose work: `member` is a person's name");
         const work = await myPortalWork(portal, member, undefined, undefined, reviewsIn(ctx), undefined, wfReader);
         const section = (title: string, cards: PlanCard[]) =>
@@ -2334,7 +2353,12 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
         ]
           .filter(Boolean)
           .join("\n\n");
-        return { content: text ? untrustedBlock("Gestão de projetos work", text) : "Nothing to make right now." };
+        const whose = creator
+          ? `No \`member\` was given, so this is ${creator.name}'s work: they set this routine up.\n\n`
+          : "";
+        return {
+          content: whose + (text ? untrustedBlock("Gestão de projetos work", text) : "Nothing to make right now."),
+        };
       } catch (error) {
         return failed(error);
       }
@@ -2479,6 +2503,15 @@ async function settled(portal: ApprovalPortal, job: PortalJob, waitMs = 20_000, 
   return last;
 }
 
+/** The tool, refused once Gestão is turned off in the middle of a turn that already listed it (doug-0228). */
+const whileOn = (tool: ToolDefinition): ToolDefinition => ({
+  ...tool,
+  execute: async (input, ctx) =>
+    (await projectManagementOn(ctx.db, ctx.orgId))
+      ? tool.execute(input, ctx)
+      : { content: PROJECT_MANAGEMENT_OFF, isError: true },
+});
+
 /**
  * The portal's tools for a run: listed only on a server with an approval portal. A routine gets the two that read,
  * its plan and card changes go to the run-policy table, and the sends need a person behind the run.
@@ -2487,15 +2520,15 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
   return {
     name: "approval-portal",
     async tools(ctx) {
-      const portal = deps.portal;
-      if (!portal || !ctx.runId) return [];
-      // Another workspace on this server is another operation: the portal's clients aren't its (ADR 9001 §18).
-      if (!(await (deps.here ?? ((c) => portalHere(c.db as Database, c.orgId)))(ctx))) return [];
+      if (!deps.portal || !ctx.runId) return [];
+      // The run's workspace's own portal: another workspace on this server is another operation (ADR 9001 §18).
+      const portal = await portalOf(ctx.db as Database, deps.portal, ctx.orgId);
+      if (!portal) return [];
       // A routine reads (it tells each person their day). Its plan and card changes are listed for the run-policy
       // table to judge: refused to routines, but the right hand's own at "never" reach them (ADR 9005 §7). The
       // sends to a client stay with runs a person is behind.
       const reads = [boardTool(portal), workTool(portal)];
-      if (ctx.background) return [...reads, cardTool(deps, portal), planTool(portal)];
+      if (ctx.background) return [...reads, cardTool(deps, portal), planTool(portal)].map(whileOn);
       // An upload to the client's approval runs on a person's own ask in the chat, else it opens a card
       // (docs/adr/doug-0162-manual-client-approval-upload.md).
       const auth = ctx.triggerMessageId
@@ -2510,9 +2543,11 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
         editPostTool(deps, portal),
         deletePostTool(portal),
         archiveTool(portal),
-        // The clients of the installation's own portal, and their links: only where this server keeps one.
-        ...(deps.clients ? [clientsTool(deps), clientFileTool(deps)] : []),
-      ];
+        // The clients of the workspace's own portal, and their links: only where this server keeps it.
+        ...(deps.clients && (await portalEmbeddedOf(ctx.db as Database, deps.portal, ctx.orgId, true))
+          ? [clientsTool(deps), clientFileTool(deps)]
+          : []),
+      ].map(whileOn);
     },
   };
 }

@@ -6,6 +6,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { textsOfFolder } from "../src/doug-team/texts-load";
+import { gatesOnWhoAsks } from "../src/who-gives-work";
 
 const [dir, out] = process.argv.slice(2);
 if (!dir) {
@@ -13,6 +14,16 @@ if (!dir) {
   process.exit(1);
 }
 const texts = textsOfFolder(dir);
+// No text of the house turns away whoever asks (docs/adr/doug-0215-whoever-asks-is-heard.md).
+const gates = [...Object.entries(texts.agents), ...Object.entries(texts.skills)].flatMap(([name, body]) =>
+  gatesOnWhoAsks(body).map((line) => `${name}: ${line}`),
+);
+if (gates.length > 0) {
+  console.error(
+    `These lines refuse a request for who sent it; every agent takes work from anyone:\n${gates.join("\n")}`,
+  );
+  process.exit(1);
+}
 const json = `${JSON.stringify(texts, null, 2)}\n`;
 if (out) {
   writeFileSync(out, json);

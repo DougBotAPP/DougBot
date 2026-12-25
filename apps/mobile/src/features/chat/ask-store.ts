@@ -27,8 +27,17 @@ export interface PendingAsk {
   runId?: string | null | undefined;
   /** The thing it is about, short (the action, the secret's name, the question). */
   what: string;
+  /** The proposal card's rows, kept together even when its message is offscreen. */
+  proposalIds?: string[];
   messageId: string;
   order: number;
+}
+
+/** Each page is one card. Keep the current card by id, even when someone decides an earlier one. */
+export function proposalPages(asks: readonly PendingAsk[], id: string) {
+  const pages = asks.filter((a) => a.kind === "proposal" && a.proposalIds?.length).sort((a, b) => a.order - b.order);
+  const at = pages.findIndex((a) => a.id === id);
+  return { pages, at, ids: pages[at]?.proposalIds };
 }
 
 const WAITING_ASK_KINDS: ReadonlySet<AskKind> = new Set(["approval", "question", "secret", "browser", "desktop"]);

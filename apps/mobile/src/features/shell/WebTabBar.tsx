@@ -1,13 +1,24 @@
 import type { BottomTabBarProps } from "expo-router/tabs";
 import { useEffect, useState } from "react";
-import { type LayoutChangeEvent, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { useTranslation } from "react-i18next";
+import {
+  type LayoutChangeEvent,
+  Platform,
+  Pressable,
+  Text as RNText,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { DB_FONTES } from "@/brand/tokens";
 import { TAB_BADGE } from "@/lib/nav";
 import { useReducedMotion, useTheme } from "@/ui";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { TabGlyphSvg } from "@/ui/TabGlyphSvg";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import {
+  floatingTabWords,
   type ResolvedPlace,
   TAB_INDICATOR,
   TAB_LIME,
@@ -31,24 +42,31 @@ const LENS_SPRING = { damping: 20, stiffness: 240, mass: 1 } as const;
  */
 export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTabBarProps) {
   const { scheme, colors } = useTheme();
-  const reduced = useReducedMotion();
-  const lime = TAB_LIME[scheme];
-  const indicator = TAB_INDICATOR[scheme];
+  const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const simple = useSimpleMode();
+  const reduced = useReducedMotion() || simple;
+  const lime = colors.accent ?? (simple ? colors.ink : TAB_LIME[scheme]);
+  const indicator = simple || colors.accent ? colors.chosen : TAB_INDICATOR[scheme];
   const dark = scheme === "dark";
   const bottom = webTabBarBottom(insets.bottom);
   const badgeRing = dark ? "rgba(24, 26, 25, 0.92)" : "rgba(250, 251, 249, 0.95)";
 
   const [pillWidth, setPillWidth] = useState(0);
   const activeRouteName = state.routes[state.index]?.name;
-  const activeSlot = Math.max(
-    0,
-    tabs.findIndex((tab) => tab.route === activeRouteName),
-  );
+  const activeSlot = tabs.findIndex((tab) => tab.route === activeRouteName);
   const count = Math.max(1, tabs.length);
   const innerWidth = Math.max(0, pillWidth - PILL_PAD_X * 2 - PILL_GAP * (count - 1));
   const slotWidth = innerWidth / count;
-  const targetX = activeSlot * (slotWidth + PILL_GAP);
+  const targetX = Math.max(activeSlot, 0) * (slotWidth + PILL_GAP);
 
+  const { labels, fontSize: labelSize } = floatingTabWords(
+    tabs,
+    slotWidth,
+    Math.min(fontScale, CHROME_MAX_SCALE),
+    t("shell.more"),
+    t("mobile.compactChats"),
+  );
   const lensX = useSharedValue(targetX);
   useEffect(() => {
     if (pillWidth <= 0) return;
@@ -56,7 +74,7 @@ export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTa
   }, [targetX, pillWidth, reduced, lensX]);
 
   const lensStyle = useAnimatedStyle(() => ({
-    opacity: slotWidth > 0 ? 1 : 0,
+    opacity: activeSlot >= 0 && slotWidth > 0 ? 1 : 0,
     width: slotWidth,
     transform: [{ translateX: lensX.value }],
   }));
@@ -71,7 +89,19 @@ export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTa
       <View
         onLayout={onPillLayout}
         accessibilityRole="tablist"
-        style={[styles.pill, dark ? styles.pillDark : styles.pillLight, WEB_GLASS_STYLE]}
+        style={[
+          styles.pill,
+          simple
+            ? {
+                backgroundColor: colors.glassSolid,
+                borderColor: colors.glassEdge,
+                borderRadius: SIMPLE_LAYOUT.fieldRadius,
+              }
+            : dark
+              ? styles.pillDark
+              : styles.pillLight,
+          !simple && WEB_GLASS_STYLE,
+        ]}
       >
         {slotWidth > 0 ? (
           <Animated.View
@@ -83,11 +113,17 @@ export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTa
                 borderTopColor: dark ? "rgba(206, 255, 99, 0.34)" : "rgba(93, 190, 0, 0.28)",
                 borderColor: dark ? "rgba(156, 250, 5, 0.16)" : "rgba(63, 133, 0, 0.14)",
               },
+              simple && {
+                borderRadius: SIMPLE_LAYOUT.buttonRadius,
+                borderColor: "transparent",
+                borderTopColor: "transparent",
+              },
+              colors.accent && { borderColor: colors.accent, borderTopColor: colors.accent },
               lensStyle,
             ]}
           />
         ) : null}
-        {tabs.map((tab) => {
+        {tabs.map((tab, index) => {
           const routeIndex = state.routes.findIndex((r) => r.name === tab.route);
           const route = routeIndex >= 0 ? state.routes[routeIndex] : undefined;
           const focused = routeIndex === state.index;
@@ -112,12 +148,13 @@ export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTa
               accessibilityLabel={tab.a11y ? `${tab.label}, ${tab.a11y}` : tab.label}
               style={({ pressed }) => [
                 styles.item,
+                simple && { borderRadius: SIMPLE_LAYOUT.buttonRadius },
                 focused && slotWidth <= 0 ? { backgroundColor: indicator } : null,
                 pressed ? styles.pressed : null,
               ]}
             >
               <View style={styles.iconBox}>
-                <TabGlyphSvg glyph={tab.glyph} selected={focused} color={focused ? lime : colors.faint} size={22} />
+                <TabGlyphSvg glyph={tab.glyph} selected={focused} color={focused ? lime : colors.ink2} size={22} />
                 {tab.badge ? (
                   <View style={[styles.badge, { backgroundColor: TAB_BADGE.background, borderColor: badgeRing }]}>
                     <RNText
@@ -135,11 +172,12 @@ export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTa
                 maxFontSizeMultiplier={CHROME_MAX_SCALE}
                 style={[
                   styles.label,
+                  { fontSize: labelSize, lineHeight: Math.ceil(labelSize * 1.2) },
                   focused ? styles.labelSelected : null,
-                  { color: focused ? colors.ink : colors.faint },
+                  { color: focused ? colors.ink : colors.ink2 },
                 ]}
               >
-                {tab.label}
+                {labels[index]}
               </RNText>
             </Pressable>
           );
@@ -221,13 +259,13 @@ const styles = StyleSheet.create({
   },
   badge: {
     position: "absolute",
-    top: -4,
+    top: -5,
     right: -10,
     minWidth: 17,
     height: 17,
     borderRadius: 9,
     borderWidth: 1.5,
-    paddingHorizontal: 4,
+    paddingHorizontal: 3,
     alignItems: "center",
     justifyContent: "center",
   },

@@ -6,7 +6,16 @@ setupDom();
 import type { ApiClient, VideoReviewSummary } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
-import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import {
+  ADA_ID,
+  createFakeApi,
+  ENG_ID,
+  GENERAL_ID,
+  ORG_ID,
+  seedLegacyState,
+  seedState,
+  withChatPrefs,
+} from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { renderApp, screen, settle } from "./render";
 
@@ -48,7 +57,7 @@ afterEach(() => {
 const click = (el: Element) => act(async () => fireEvent.click(el));
 
 const go = async (path: string, personal = true) => {
-  const state = seedState();
+  const state = seedLegacyState();
   const org = state.me?.organizations[0];
   if (org && personal) org.mode = "personal";
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });

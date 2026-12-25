@@ -71,9 +71,9 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
       setPlace(null);
       return;
     }
+    let sidebar: HTMLElement | undefined;
+    let work: HTMLElement | undefined;
     const measure = () => {
-      const sidebar = el.querySelector<HTMLElement>(":scope > .sidebar");
-      const work = el.querySelector<HTMLElement>(":scope > .shell__work");
       if (!sidebar || !work || sidebar.dataset.float === "true" || OVER_PAGE.has(getComputedStyle(sidebar).position)) {
         setPlace(null);
         return;
@@ -90,11 +90,21 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
       setPlace((now) => (now && samePlace(now, next) ? now : next));
     };
     const sizes = new ResizeObserver(measure);
+    // Only the shell's direct children matter. A conversation switch can move other children and
+    // must not scan the message tree or force layout by reconnecting unchanged observers.
     const watch = () => {
+      const children = Array.from(el.children);
+      const side = children.find((c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains("sidebar"));
+      const page = children.find(
+        (c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains("shell__work"),
+      );
+      if (sidebar === side && work === page) return;
+      sidebar = side;
+      work = page;
       sizes.disconnect();
       sizes.observe(el);
-      for (const child of el.querySelectorAll<HTMLElement>(":scope > .sidebar, :scope > .shell__work"))
-        sizes.observe(child);
+      if (sidebar) sizes.observe(sidebar);
+      if (work) sizes.observe(work);
       measure();
     };
     // The sidebar is another element as it goes to its rail and back (the lab draws each on its own).

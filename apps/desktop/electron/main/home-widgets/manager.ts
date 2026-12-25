@@ -103,12 +103,6 @@ export function resetHomeWidgetsForTests(dir?: string): void {
   closingAll = false;
 }
 
-/** Keeping the directory override for tests that reuse configurePaths instead. */
-export function useStoreDirectory(dir: string | undefined): void {
-  storeDir = dir;
-  store = null;
-}
-
 function clearTimer(timer: ReturnType<typeof setTimeout> | null): null {
   if (timer) clearTimeout(timer);
   return null;
@@ -1223,10 +1217,6 @@ export function setDesktopAppearance(
   return { widget: infoOf(entry) };
 }
 
-export function pushAll(): void {
-  for (const runtime of runtimes.values()) push(runtime);
-}
-
 /** Reopens the active widgets when the app starts, with their cached state and placement. */
 export function restoreActiveWidgets(): void {
   closingAll = false;
@@ -1261,10 +1251,6 @@ export function windowClosedExternally(key: string): void {
     entry.pausedAt = nowIso();
     getStore().put(entry);
   });
-}
-
-export function currentRuntimeKeys(): string[] {
-  return [...runtimes.keys()];
 }
 
 export { widgetKey };

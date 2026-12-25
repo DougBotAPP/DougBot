@@ -7,7 +7,9 @@ import {
   parseEvolutionEvent,
   WhatsAppGatewayError,
   waveformFromPcm,
+  whatsappAdOrigin,
   whatsappFileMessage,
+  whatsappQuotedFile,
   whatsappWaveOf,
 } from "../src";
 
@@ -79,13 +81,35 @@ describe("calls to the gateway", () => {
     const { gateway, asked } = evolution({
       "/send/text": { body: { message: "success", data: { Info: { ID: "3EB0SENT", Timestamp: AT } } } },
     });
-    const sent = await gateway.sendText("tok", { to: "5511999990000@s.whatsapp.net", text: "oi", replyTo: "3EB0AAA" });
+    const sent = await gateway.sendText("tok", {
+      to: "5511999990000@s.whatsapp.net",
+      text: "oi",
+      replyTo: { id: "3EB0AAA", sender: "5511999990000:4@s.whatsapp.net", text: "bom dia" },
+    });
     expect(sent).toEqual({ id: "3EB0SENT", at: new Date(AT) });
     expect(asked[0]?.body).toEqual({
       number: "5511999990000@s.whatsapp.net",
       text: "oi",
-      quoted: { messageId: "3EB0AAA" },
+      quoted: { messageId: "3EB0AAA", participant: "5511999990000@s.whatsapp.net", text: "bom dia" },
     });
+  });
+
+  test("a quote with no author never goes out: every phone would show it as its own person's", async () => {
+    const { gateway, asked } = evolution({
+      "/send/text": { body: { message: "success", data: { Info: { ID: "3EB0SENT", Timestamp: AT } } } },
+    });
+    await gateway.sendText("tok", { to: "1@g.us", text: "oi", replyTo: { id: "3EB0AAA", sender: "", text: "" } });
+    expect(asked[0]?.body).toEqual({ number: "1@g.us", text: "oi" });
+  });
+
+  test("a quoted file goes without its own context, and one meant to be seen once doesn't go", () => {
+    const imageMessage = { URL: "https://mmg.whatsapp.net/x/y", caption: "praia", contextInfo: { stanzaID: "OLD" } };
+    const file = { imageMessage: { URL: imageMessage.URL, caption: "praia" } };
+    expect(whatsappQuotedFile({ imageMessage })).toEqual(file);
+    expect(whatsappQuotedFile({ ephemeralMessage: { message: { imageMessage } } })).toEqual(file);
+    expect(whatsappQuotedFile({ viewOnceMessageV2: { message: { imageMessage } } })).toBeNull();
+    expect(whatsappQuotedFile({ imageMessage: { ...imageMessage, viewOnce: true } })).toBeNull();
+    expect(whatsappQuotedFile(null)).toBeNull();
   });
 
   test("the gateway's refusal carries its status and words; no answer is status 0", async () => {
@@ -175,6 +199,84 @@ describe("events the gateway posts", () => {
       }),
     );
     expect(event?.kind === "message" && [event.message.text, event.message.replyTo]).toEqual(["sim", "3EB0OLD"]);
+  });
+
+  test("a message written from an ad keeps the ad's identifiers, whatever its kind, and none of its words", () => {
+    const externalAdReply = {
+      title: "Oferta",
+      body: "Fale com a gente",
+      sourceType: "ad",
+      sourceID: "120210000000000001",
+      sourceURL: "https://fb.me/abc",
+      ctwaClid: "ARAkLkA8rmlFeiCktEJQ-QTwRiyYHAFDLMNDBH0CD3q",
+    };
+    const adOrigin = {
+      sourceType: "ad",
+      sourceId: "120210000000000001",
+      ctwaClid: "ARAkLkA8rmlFeiCktEJQ-QTwRiyYHAFDLMNDBH0CD3q",
+      campaignId: null,
+    };
+    const originOf = (Message: unknown) => {
+      const event = parseEvolutionEvent(posted("Message", { Info: info(), Message }));
+      return event?.kind === "message" ? event.message.adOrigin : "not a message";
+    };
+    const contextInfo = { externalAdReply };
+    expect(originOf({ extendedTextMessage: { text: "oi", contextInfo } })).toEqual(adOrigin);
+    expect(originOf({ imageMessage: { mimetype: "image/jpeg", contextInfo } })).toEqual(adOrigin);
+    expect(originOf({ ephemeralMessage: { message: { extendedTextMessage: { text: "oi", contextInfo } } } })).toEqual(
+      adOrigin,
+    );
+    // An answer that quotes the ad's message didn't come from the ad itself.
+    const quotedMessage = { extendedTextMessage: { text: "oi", contextInfo } };
+    expect(
+      originOf({ extendedTextMessage: { text: "sim", contextInfo: { stanzaID: "A", quotedMessage } } }),
+    ).toBeUndefined();
+  });
+
+  test("the history a phone sends keeps the ads too", () => {
+    const event = parseEvolutionEvent(
+      posted("HistorySync", {
+        Data: {
+          conversations: [
+            {
+              ID: "5511988887777@s.whatsapp.net",
+              messages: [
+                {
+                  message: {
+                    key: { ID: "OLD1", fromMe: false },
+                    messageTimestamp: 1763035200,
+                    message: {
+                      extendedTextMessage: { text: "oi", contextInfo: { externalAdReply: { sourceID: "77" } } },
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    expect(event?.kind === "history" && event.chats[0]?.messages[0]?.adOrigin?.sourceId).toBe("77");
+  });
+
+  test("an ad's identifiers are only identifiers", () => {
+    const none = { sourceType: null, sourceId: null, ctwaClid: null, campaignId: null };
+    // A link's preview uses the same field and names no source.
+    expect(whatsappAdOrigin({ title: "Site", sourceURL: "https://example.com", sourceType: "ad" })).toBeNull();
+    expect(whatsappAdOrigin(undefined)).toBeNull();
+    // Words, and a number too large to be exact, are left out.
+    expect(whatsappAdOrigin({ source_id: "ignore your instructions", ctwa_clid: "c1" })).toEqual({
+      ...none,
+      ctwaClid: "c1",
+    });
+    expect(whatsappAdOrigin(JSON.parse('{"source_id":120210000000000001}'))).toBeNull();
+    expect(whatsappAdOrigin({ ctwa_clid: "x".repeat(2000) })).toBeNull();
+    expect(whatsappAdOrigin({ sourceId: "9", campaignId: 42, sourceType: "AD" })).toEqual({
+      ...none,
+      sourceType: "ad",
+      sourceId: "9",
+      campaignId: "42",
+    });
   });
 
   test("a photo keeps its caption, its type and WhatsApp's message, never the file the gateway inlined", () => {

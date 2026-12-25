@@ -15,7 +15,7 @@ import { type Dir, nameOf } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
 import "./routine-alert-card.css";
 
-type SnoozeChoice = "hour" | "tomorrow" | "nextWeek";
+type SnoozeChoice = "tomorrow" | "custom";
 
 function toNavigateArgs(orgId: string, target: OpenTarget) {
   const params = "params" in target ? { orgId, ...target.params } : { orgId };
@@ -282,6 +282,9 @@ export function RoutineAlertCard({
               )}
               <MenuItem icon="clock" onSelect={() => onSnooze("tomorrow")}>
                 {t("notifications.snoozeMenu.tomorrow")}
+              </MenuItem>
+              <MenuItem icon="calendar" onSelect={() => onSnooze("custom")}>
+                {t("proactivity.custom")}
               </MenuItem>
               <MenuItem icon="check" onSelect={onDone}>
                 {t("notifications.done")}

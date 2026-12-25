@@ -401,7 +401,8 @@ const handlers: Record<string, Handler> = {
     // The methods its webhook address answers are kept with the address, not on the routine.
     const { methods: fromMethods, ...fromRow } = from;
     const { methods: toMethods, ...toRow } = to;
-    const now = routineSnapshot(row);
+    // Who does it is only in a receipt that changed it (`update_routine` with `agent`).
+    const now: Record<string, unknown> = { ...routineSnapshot(row), agentId: row.agentId };
     if (Object.keys(fromRow).some((k) => !same(now[k], fromRow[k]))) throw changedSince();
     if (Array.isArray(toMethods)) {
       if (!same((await routineHookKeys(deps.db, [row.id])).get(row.id)?.methods, fromMethods)) throw changedSince();

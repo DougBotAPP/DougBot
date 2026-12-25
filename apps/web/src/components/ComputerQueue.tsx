@@ -28,6 +28,7 @@ import {
   waitingFor,
 } from "@dougbot/client/lib/computer-queue";
 import { spillDeviceText } from "@dougbot/client/lib/devices";
+import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 import { devicePlanName } from "@dougbot/client/lib/no-ai";
 import { badgeCount } from "@dougbot/client/lib/unread";
 import {
@@ -71,7 +72,7 @@ function useQueueNames(): QueueNames & { place: (w: QueueWhere) => QueuePlace } 
       if (w.agents) return { kind: "agents" };
       const channel = channels.data?.find((c) => c.id === w.channelId);
       if (channel) return { kind: "channel", name: channel.name, thread: w.threadId !== null };
-      if (dms.data?.some((d) => d.channelId === w.channelId)) return { kind: "dm", mine: true };
+      if (w.channelId && dmOfChannel(dms.data, w.channelId)) return { kind: "dm", mine: true };
       return { kind: "hidden" };
     },
   };

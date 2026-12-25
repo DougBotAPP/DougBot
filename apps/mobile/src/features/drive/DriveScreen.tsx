@@ -1,7 +1,16 @@
-import { type Artifact, type ArtifactAuthor, type ArtifactFilters, useApi, useArtifacts } from "@dougbot/client";
+import {
+  type Artifact,
+  type ArtifactAuthor,
+  type ArtifactFilters,
+  useApi,
+  useArtifact,
+  useArtifacts,
+  useDriveFolders,
+} from "@dougbot/client";
+import { folderChain, folderPathOf, foldersIn } from "@dougbot/client/lib/drive-folders";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
-import { useCallback, useDeferredValue, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, Text as RNText, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,13 +33,15 @@ import {
   changeKey,
   DRIVE_TYPES,
   DRIVE_WHENS,
-  type DriveFolder,
+  type DriveConversation,
   type DriveOrder,
   type DriveType,
   type DriveWhen,
-  driveFolders,
+  driveConversations,
   fileMark,
+  folderLine,
   gridRows,
+  kindsOfType,
   matchesType,
   orderFiles,
   suggestedFiles,
@@ -40,22 +51,30 @@ import { useDriveUpload } from "./useDriveUpload";
 
 /** Rows shown at first and added by "Mostrar mais". */
 const PAGE = 30;
-/** Folders shown at the top before "Mais pastas". */
-const FOLDERS = 3;
+/** No filter: every file, in any folder or none. */
+const WHOLE: ArtifactFilters = {};
 
 /**
- * Arquivos, pushed from Você: the workspace's files the way the phone's file apps show them. A big search, three
- * filters (Tipo, Pessoas, Modificado), "Sugeridos" (the two changed last, with their picture), then the list: the
- * conversations the files came from as folders, and each file with its type's tile, who changed it and when, and its
- * menu. "Novo" makes a document, a spreadsheet, a presentation or a canvas (ADR 0196 §9, opened on its own screen) or
- * sends a file from the phone. `highlightId`: the item "Ver nos arquivos" came from, marked.
+ * Arquivos, pushed from Você: the workspace's files the way the phone's file apps show them. A big search, four
+ * filters (Tipo, Pessoas, Modificado, Conversa), "Sugeridos" (the two changed last, with their picture), then the
+ * list: the Drive's folders, the web's own (docs/adr/doug-0036-drive-folders.md), each opening as a page over this one
+ * (`folderId`), and each file with its type's tile, who changed it and when, and its menu. While looking for something
+ * the list reaches this folder and every one under it. "Novo" makes a document, a spreadsheet, a presentation or a
+ * canvas (ADR 0196 §9, opened on its own screen) or sends a file from the phone, into the folder open. `highlightId`:
+ * the item "Ver nos arquivos" came from, marked, in its folder.
  */
 export function DriveScreen({
   highlightId = null,
   agentId = null,
+  folderId = null,
+  startOrder = "name",
+  startGrid = false,
 }: {
   highlightId?: string | null;
   agentId?: string | null;
+  folderId?: string | null;
+  startOrder?: DriveOrder;
+  startGrid?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const api = useApi();
@@ -70,25 +89,37 @@ export function DriveScreen({
   const [type, setType] = useState<DriveType>("all");
   const [who, setWho] = useState<ArtifactAuthor | null>(() => (agentId ? { type: "agent", id: agentId } : null));
   const [when, setWhen] = useState<DriveWhen>("any");
-  const [folder, setFolder] = useState<DriveFolder | null>(null);
-  const [order, setOrder] = useState<DriveOrder>("name");
-  const [grid, setGrid] = useState(false);
+  const [chat, setChat] = useState<string | null>(null);
+  const [order, setOrder] = useState<DriveOrder>(startOrder);
+  const [grid, setGrid] = useState(startGrid);
   const [shown, setShown] = useState(PAGE);
-  const [allFolders, setAllFolders] = useState(false);
   const search = useDeferredValue(q.trim());
+  const filtered = Boolean(search) || type !== "all" || who !== null || when !== "any" || chat !== null;
+  const tree = useDriveFolders(orgId);
+  const allFolders = useMemo(() => tree.data?.folders ?? [], [tree.data]);
+  const marked = useArtifact(orgId, folderId ? null : highlightId);
+  // The folder open; one gone meanwhile is the top.
+  const folder = folderChain(allFolders, folderId ?? marked.data?.folderId ?? null).at(-1) ?? null;
+  const here = folder?.id ?? null;
+  // A server with no folders lists every file, as one list.
+  const noFolders = tree.isError && !tree.data;
   const filters = useMemo<ArtifactFilters>(
     () => ({
       ...(search ? { q: search } : {}),
       ...(who ? { author: who, changed: true } : {}),
-      ...(folder ? { channelId: folder.id } : {}),
+      ...(chat ? { channelId: chat } : {}),
+      ...(type !== "all" ? { kinds: kindsOfType(type) } : {}),
+      ...(noFolders ? {} : { folder: { id: here, deep: filtered } }),
     }),
-    [search, who, folder],
+    [search, who, chat, type, noFolders, here, filtered],
   );
   const list = useArtifacts(orgId, filters);
-  const pull = usePullRefresh(list.refetch);
+  // The whole Drive, whatever folder is open: what "Sugeridos" and the filters' choices come from.
+  const whole = useArtifacts(orgId, WHOLE);
+  const readAgain = () => Promise.all([list.refetch(), tree.refetch(), whole.refetch()]);
+  const pull = usePullRefresh(readAgain);
   const mayUpload = can(useOrg().org, "upload_files");
-  const uploader = useDriveUpload(list.refetch);
-  const filtered = Boolean(search) || type !== "all" || who !== null || when !== "any";
+  const uploader = useDriveUpload(here, readAgain);
   const all = useMemo(
     () => (list.artifacts ?? []).filter((a) => matchesType(a, type) && changedWithin(a.updatedAt, when, new Date(now))),
     [list.artifacts, type, when, now],
@@ -105,19 +136,28 @@ export function DriveScreen({
     },
     [meId, dir, t],
   );
-  const folderName = useCallback((f: DriveFolder) => f.name ?? (f.dmWith ? dir.nameOf(f.dmWith) : ""), [dir]);
-  // Folders only at the top level and with no filter: inside one, or while looking for something, only files.
+  const chatName = useCallback((c: DriveConversation) => c.name ?? (c.dmWith ? dir.nameOf(c.dmWith) : ""), [dir]);
+  const chats = useMemo(() => driveConversations(whole.artifacts ?? []), [whole.artifacts]);
+  // The folders in the one open; while looking for something, only files, from every folder under it.
   const folders = useMemo(
-    () => (folder || filtered ? [] : orderFiles(driveFolders(list.artifacts ?? []), order, i18n.language, folderName)),
-    [folder, filtered, list.artifacts, order, i18n.language, folderName],
+    () => (filtered ? [] : orderFiles(foldersIn(allFolders, here), order, i18n.language)),
+    [filtered, allFolders, here, order, i18n.language],
   );
-  const suggested = folder || filtered ? [] : suggestedFiles(list.artifacts ?? []);
+  const suggested = here || filtered ? [] : suggestedFiles(whole.artifacts ?? []);
 
   const ago = (iso: string) => relativeTime(t, i18n.language, iso, new Date(now));
   const fileLine = (a: Artifact) =>
     `${t(`mobile.drive.change.${changeKey(a)}`, { name: nameOf(a.updatedBy) })} · ${ago(a.updatedAt)}`;
 
   const total = all.length;
+  // A type or a date is told apart here, page by page: with nothing found yet, the next page is read by itself.
+  const looking = total === 0 && filtered && Boolean(list.hasNextPage) && !list.isError;
+  const readOn = looking && !list.isFetchingNextPage && !list.isPlaceholderData;
+  const { fetchNextPage } = list;
+  useEffect(() => {
+    if (readOn) void fetchNextPage();
+  }, [readOn, fetchNextPage]);
+  const loading = list.isLoading || tree.isLoading || looking || (!here && !filtered && whole.isLoading);
   const more = () => {
     setShown((n) => n + PAGE);
     if (files.length + PAGE > total && list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
@@ -127,13 +167,11 @@ export function DriveScreen({
     setType("all");
     setWho(null);
     setWhen("any");
+    setChat(null);
   };
-  const back = () => {
-    if (folder) {
-      setFolder(null);
-      setShown(PAGE);
-    } else router.back();
-  };
+  const back = () => router.back();
+  const openFolder = (id: string) =>
+    router.push({ pathname: "/drive", params: { folder: id, order, ...(grid ? { grid: "1" } : {}) } });
 
   const pickType = async () => {
     const key = await pickOne({
@@ -146,12 +184,12 @@ export function DriveScreen({
   // The people and agents who changed something here, me first.
   const people = useMemo(() => {
     const seen = new Map<string, ArtifactAuthor>();
-    for (const a of list.artifacts ?? []) for (const w of [a.updatedBy, a.createdBy]) seen.set(`${w.type}:${w.id}`, w);
+    for (const a of whole.artifacts ?? []) for (const w of [a.updatedBy, a.createdBy]) seen.set(`${w.type}:${w.id}`, w);
     if (meId) seen.set(`person:${meId}`, { type: "person", id: meId });
     return [...seen.values()].sort((x, y) =>
       x.id === meId ? -1 : y.id === meId ? 1 : nameOf(x).localeCompare(nameOf(y), i18n.language),
     );
-  }, [list.artifacts, meId, nameOf, i18n.language]);
+  }, [whole.artifacts, meId, nameOf, i18n.language]);
   const pickWho = async () => {
     const key = await pickOne({
       title: t("mobile.drive.filter.people"),
@@ -179,6 +217,17 @@ export function DriveScreen({
     });
     if (key) setWhen(key as DriveWhen);
   };
+  const pickChat = async () => {
+    const key = await pickOne({
+      title: t("mobile.drive.filter.chat"),
+      options: [
+        { key: "any", label: t("mobile.drive.anyChat") },
+        ...chats.map((c) => ({ key: c.id, label: chatName(c) })),
+      ],
+      value: chat ?? "any",
+    });
+    if (key) setChat(key === "any" ? null : key);
+  };
   const download = useDownload();
   const fileMenu = (a: Artifact) => {
     const place = a.channelId && openable(a) ? a.channelId : null;
@@ -191,16 +240,14 @@ export function DriveScreen({
       ...(place ? [{ label: t("mobile.drive.goToChat"), onPress: () => router.push(chatHref(place) as never) }] : []),
     ]);
   };
-  const folderMenu = (f: DriveFolder) =>
-    showActionSheet(folderName(f), [
-      { label: t("mobile.drive.open"), onPress: () => setFolder(f) },
-      { label: t("mobile.drive.goToChat"), onPress: () => router.push(chatHref(f.id) as never) },
-    ]);
   const maker = useCreateLive();
-  // "Novo": a live file made in the Drive at once, or a file from the phone.
+  // "Novo": a live file made at once, or a file from the phone, in the folder open.
   const newMenu = () =>
     showActionSheet(t("live.kinds.newMenu"), [
-      ...LIVE_KINDS_MADE.map((kind) => ({ label: t(`live.kinds.${kind}`), onPress: () => void maker.make(kind) })),
+      ...LIVE_KINDS_MADE.map((kind) => ({
+        label: t(`live.kinds.${kind}`),
+        onPress: () => void maker.make(kind, { folderId: here }),
+      })),
       { label: t("files.upload"), onPress: uploader.pick },
     ]);
   const moreMenu = () =>
@@ -217,7 +264,8 @@ export function DriveScreen({
   const typeLabel = type === "all" ? t("mobile.drive.filter.type") : t(`mobile.drive.type.${type}`);
   const whoLabel = who ? nameOf(who) : t("mobile.drive.filter.people");
   const whenLabel = when === "any" ? t("mobile.drive.filter.modified") : t(`mobile.drive.when.${when}`);
-  const shownFolders = allFolders ? folders : folders.slice(0, FOLDERS);
+  const picked = chats.find((c) => c.id === chat);
+  const chatLabel = picked ? chatName(picked) : t("mobile.drive.filter.chat");
   const empty = total === 0 && folders.length === 0 && !list.hasNextPage;
 
   return (
@@ -270,29 +318,55 @@ export function DriveScreen({
           <FilterChip label={typeLabel} on={type !== "all"} onPress={() => void pickType()} />
           <FilterChip label={whoLabel} on={who !== null} onPress={() => void pickWho()} />
           <FilterChip label={whenLabel} on={when !== "any"} onPress={() => void pickWhen()} />
+          {chats.length > 0 ? (
+            <FilterChip label={chatLabel} on={chat !== null} onPress={() => void pickChat()} />
+          ) : null}
         </ScrollView>
 
-        {list.isLoading ? (
+        {loading ? (
           <View style={styles.loading}>
             <SkeletonList rows={5} />
           </View>
         ) : list.isError && !list.data ? (
           <View style={styles.center}>
             <RNText style={[styles.centerText, { color: look.sub }]}>{t("mobile.drive.loadFailed")}</RNText>
-            <Button
-              variant="secondary"
-              size="sm"
-              label={t("mobile.common.retry")}
-              onPress={() => void list.refetch()}
-            />
+            <View>
+              <Button
+                variant="secondary"
+                size="sm"
+                label={t("mobile.common.retry")}
+                onPress={() => void list.refetch()}
+              />
+            </View>
           </View>
         ) : empty ? (
-          filtered || folder ? (
+          filtered ? (
             <EmptyState
               size="inline"
               title={t("mobile.drive.noResults")}
               action={<Button variant="secondary" size="sm" label={t("filters.clearAll")} onPress={clear} />}
             />
+          ) : folder ? (
+            <>
+              <RNText accessibilityRole="header" style={[styles.heading, { color: look.ink }]}>
+                {folderPathOf(allFolders, folder.id)}
+              </RNText>
+              <EmptyState
+                size="inline"
+                title={t("drive.folders.emptyTitle")}
+                action={
+                  mayUpload ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      label={t("files.upload")}
+                      loading={uploader.busy}
+                      onPress={uploader.pick}
+                    />
+                  ) : undefined
+                }
+              />
+            </>
           ) : (
             <FirstUse
               place="drive"
@@ -325,8 +399,8 @@ export function DriveScreen({
               </>
             ) : null}
             <View style={styles.listHead}>
-              <RNText accessibilityRole="header" numberOfLines={1} style={[styles.headingText, { color: look.ink }]}>
-                {folder ? folderName(folder) : t("mobile.drive.list")}
+              <RNText accessibilityRole="header" style={[styles.headingText, { color: look.ink }]}>
+                {folder ? folderPathOf(allFolders, folder.id) : t("mobile.drive.list")}
               </RNText>
               <PressScale
                 to={0.95}
@@ -363,33 +437,19 @@ export function DriveScreen({
                 <ViewGlyph grid={grid} color={look.sub} />
               </PressScale>
             </View>
-            {shownFolders.map((f) => (
-              <DriveRow
-                key={f.id}
-                tile={<FileTile mark="folder" />}
-                title={folderName(f)}
-                sub={`${nameOf(f.updatedBy)} · ${ago(f.updatedAt)}`}
-                label={`${folderName(f)}, ${t("mobile.drive.folder", { count: f.count })}`}
-                menuLabel={t("mobile.drive.menu", { name: folderName(f) })}
-                onPress={() => {
-                  setFolder(f);
-                  setShown(PAGE);
-                }}
-                onMenu={() => folderMenu(f)}
-              />
-            ))}
-            {folders.length > FOLDERS && !allFolders ? (
-              <PressScale
-                to={0.98}
-                onPress={() => setAllFolders(true)}
-                accessibilityRole="button"
-                contentStyle={styles.moreFolders}
-              >
-                <RNText style={[styles.sortText, { color: look.sub }]}>
-                  {t("mobile.drive.moreFolders", { count: folders.length - FOLDERS })}
-                </RNText>
-              </PressScale>
-            ) : null}
+            {folders.map((f) => {
+              const holds = folderLine(f, allFolders, (count) => t("drive.folders.files", { count }), i18n.language);
+              return (
+                <DriveRow
+                  key={f.id}
+                  tile={<FileTile mark="folder" />}
+                  title={f.name}
+                  sub={holds}
+                  label={`${f.name}, ${holds}`}
+                  onPress={() => openFolder(f.id)}
+                />
+              );
+            })}
             {grid ? (
               <View style={styles.grid}>
                 {gridRows(files).map((row) => (
@@ -493,7 +553,6 @@ const styles = StyleSheet.create({
   sortText: { fontFamily: driveText.medium, fontSize: 13.5 },
   viewToggle: { width: 32, height: 32 },
   centered: { alignItems: "center", justifyContent: "center" },
-  moreFolders: { height: 44, justifyContent: "center", paddingLeft: 60 },
   grid: { paddingHorizontal: 16, gap: 16, paddingTop: 8 },
   gridRow: { flexDirection: "row", gap: 12 },
   loading: { paddingTop: 16 },

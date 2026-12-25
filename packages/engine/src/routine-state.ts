@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, or, type SQL, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { notifyRoutinePaused } from "./notification-producers";
 import { channelMaySql } from "./permissions";
@@ -14,23 +15,13 @@ const { routines, routineRuns, outbox, channels, channelMembers, organizationMem
  */
 
 /** Why a routine turned itself off (`routines.paused_reason`); `completed`: its own run said its goal was met. */
-export type RoutinePausedReason =
-  | "completed"
-  | "creator_left"
-  | "creator_no_access"
-  | "agent_archived"
-  | "agent_not_in_channel"
-  | "audience"
-  | "failing";
+export type RoutinePausedReason = AppApi.RoutinePausedReason;
 
 /** Failed runs in a row that pause a routine (`failing`). */
 export const ROUTINE_FATIGUE_LIMIT = 5;
 
 /** A waiting run whose slot is older than this when its computer returns is `missed`, not run. */
 export const ROUTINE_CATCH_UP_MS = 12 * 3600_000;
-
-/** Statuses a routine run is still open in (it may still end). */
-export const OPEN_ROUTINE_RUN = ["queued", "starting", "started", "reported"] as const;
 
 /** English fallback of the coded reasons a routine or its runs carry. */
 export const ROUTINE_CODE_TEXT: Record<string, string> = {
@@ -179,17 +170,24 @@ export async function endOpenRoutineRun(
 }
 
 /**
- * A one-off whose slot has passed is done however it ended (ran, skipped, failed, lost): it stays listed, inactive,
- * and never fires again. Nothing happens while its slot is still ahead or one of its runs still waits to start.
+ * A routine whose last slot has passed is done however that slot ended (ran, skipped, failed, lost): it stays listed,
+ * inactive, and never fires again. That is a one-off, and a schedule whose rule has an end (a count or a last day),
+ * which also says why (`completed`). Nothing happens while a slot is still ahead or a run still waits to start.
  */
 export async function retireSpentOnce(db: Executor, routineId: string) {
   await db
     .update(routines)
-    .set({ active: false, updatedAt: new Date() })
+    .set({
+      active: false,
+      pausedReason: sql`case when ${routines.triggerType} = 'schedule' then 'completed' else ${routines.pausedReason} end`,
+      updatedAt: new Date(),
+    })
     .where(
       and(
         eq(routines.id, routineId),
-        eq(routines.triggerType, "once"),
+        // A schedule with no time at all is a widget updated by hand: it has no last slot.
+        sql`(${routines.triggerType} = 'once' or (${routines.triggerType} = 'schedule'
+          and coalesce(${routines.rule}::text, ${routines.cron}) is not null))`,
         eq(routines.active, true),
         isNull(routines.nextRunAt),
         sql`not exists (select 1 from ${routineRuns} r where r.routine_id = ${routineId}

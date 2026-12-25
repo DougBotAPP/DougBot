@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, ENG_ID, GENERAL_ID, meWithRole, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, GENERAL_ID, meWithRole, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { fromHeader } from "./header-menu";
 import { renderApp, screen, settle } from "./render";
 
@@ -13,7 +13,7 @@ import { renderApp, screen, settle } from "./render";
 afterEach(() => cleanup());
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
-const go = async (channel: string, state = seedState()) => {
+const go = async (channel: string, state = seedLegacyState()) => {
   const r = await renderApp(`/org/${ORG_ID}/c/${channel}`, { api: createFakeApi(state) });
   await settle(8);
   await fromHeader("Configurações do grupo");
@@ -66,7 +66,7 @@ test("the name typed to confirm, then the channel is gone and its page left", as
 });
 
 test("Grupos arquivados, in Grupos' +: the archived channels this person may bring back, each with Restaurar", async () => {
-  const state = seedState();
+  const state = seedLegacyState();
   state.archivedChannels = [
     { id: "ch-old", name: "lancamento", topic: "", visibility: "public", archivedAt: "2026-11-01T12:00:00.000Z" },
     // The worst case the dialog lays out: a name as long as a channel's may be, private.

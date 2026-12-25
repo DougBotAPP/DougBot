@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, type Ref, useId, useState } from "react";
 import { cx } from "../cx";
 import { Icon } from "../icons/Icon";
 
@@ -7,6 +7,7 @@ import { Icon } from "../icons/Icon";
  * button, and what it holds (the details, the row's actions) unfolds under it. Closed, the rest is out of reach of the
  * keyboard and of screen readers, so whatever needs the person must be said on the line itself (a pill, a short word).
  * `end` leaves the line for one of its own under the name when the list is narrow (`.ac-mediarow__end--wrap`).
+ * Supports uncontrolled (`defaultOpen`) or controlled (`open` + `onOpenChange`) disclosure.
  */
 export function FoldRow({
   face,
@@ -15,6 +16,9 @@ export function FoldRow({
   end,
   children,
   defaultOpen = false,
+  open: controlledOpen,
+  onOpenChange,
+  rowRef,
   className,
 }: {
   face?: ReactNode;
@@ -24,18 +28,27 @@ export function FoldRow({
   end?: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  rowRef?: Ref<HTMLDivElement>;
   className?: string;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const toggle = () => {
+    const next = !open;
+    if (controlledOpen === undefined) setUncontrolledOpen(next);
+    onOpenChange?.(next);
+  };
   const id = useId();
   return (
-    <div className={cx("ac-list__row ac-foldrow", open && "ac-foldrow--open", className)}>
+    <div ref={rowRef} className={cx("ac-list__row ac-foldrow", open && "ac-foldrow--open", className)}>
       <button
         type="button"
         className="ac-foldrow__head ac-mediarow"
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
       >
         {face && <span className="ac-mediarow__face">{face}</span>}
         <span className="ac-mediarow__head">{title}</span>

@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ATLAS_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { ATLAS_ID, createFakeApi, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -12,7 +12,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const go = async (state = seedState()) => {
+const go = async (state = seedLegacyState()) => {
   const r = await renderApp(`/org/${ORG_ID}/memory`, { api: createFakeApi(state) });
   await settle(6);
   return { ...r, state };
@@ -47,7 +47,7 @@ describe("Memória (docs/adr/doug-0055-redesign-vidro.md)", () => {
   });
 
   test("no memory yet: one line says where they come from", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.memories = [];
     await go(state);
     expect(screen().getByText(/Nada aprendido ainda/)).toBeTruthy();
@@ -55,7 +55,7 @@ describe("Memória (docs/adr/doug-0055-redesign-vidro.md)", () => {
   });
 
   test("a tile of Ferramentas opens it", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.memories = state.memories.map((m, i) => (i % 2 ? { ...m, agentId: ATLAS_ID } : m));
     const { router } = await renderApp(`/org/${ORG_ID}/tools`, { api: createFakeApi(state) });
     await settle(4);

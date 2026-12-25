@@ -6,7 +6,7 @@ setupDom();
 import { NetworkError, type SignInOptions } from "@dougbot/client";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { KeyPanel } from "../src/components/ai/ConnectAiSteps";
-import { createFakeApi, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, GENERAL_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -60,7 +60,7 @@ describe("a form whose action is on its way", () => {
   });
 
   test("a dialog: its fields are off, Cancelar and × stay, and a failure gives them back", async () => {
-    const api = createFakeApi(seedState());
+    const api = createFakeApi(seedLegacyState());
     const call = held<never>();
     api.chat.createChannel = () => call.answer;
     await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api });

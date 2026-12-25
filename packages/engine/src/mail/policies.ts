@@ -1,4 +1,5 @@
 import { and, type Database, type Executor, eq, inArray, like, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { type Agent, getAgent } from "../agents";
 import { canTalkTo, managesAgent, speakerFor, talkError } from "../audience";
 import { recordAudit } from "../audit";
@@ -13,15 +14,7 @@ import { isEmailAddress, normalizeAddress, normalizeAddressRule } from "./text";
 const { mailAccounts, mailAgentPolicies, agentScopes } = schema;
 
 /** What one agent may do with one mailbox beyond its scopes (checked per call). Empty lists = no limit. */
-export interface MailPolicy {
-  folders: string[];
-  senders: string[];
-  windowDays: number | null;
-  allowedRecipients: string[];
-  dailySendCap: number;
-  sendWithoutAsking: boolean;
-  fromAddress: string | null;
-}
+export type MailPolicy = AppApi.MailPolicy;
 
 export type MailLevel = "none" | "read" | "read_write";
 
@@ -260,13 +253,4 @@ export async function setAgentMail(
   caches.scopes.delete(`${orgId}:${agentId}`);
   const theirs = account.createdByUserId !== null && account.createdByUserId !== actorId;
   return { accountId, ...levelOf(new Set(scopes)), policy: theirs ? { ...DEFAULT_MAIL_POLICY } : policy };
-}
-
-/** Whether `connectionId` is one of the org's mailboxes (connected or not). */
-export async function isMailAccount(db: Database, orgId: string, connectionId: string) {
-  const [row] = await db
-    .select({ id: mailAccounts.id })
-    .from(mailAccounts)
-    .where(and(eq(mailAccounts.id, connectionId), eq(mailAccounts.orgId, orgId)));
-  return !!row;
 }

@@ -1,8 +1,10 @@
-import { useVideoReviews } from "@dougbot/client";
+import { reviewFeedRows, useVideoReviews } from "@dougbot/client";
+import { projectManagementOff } from "@dougbot/client/lib/sidebar-items";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { useTranslation } from "react-i18next";
 import { usePortalOn, useToSchedule } from "@/features/portal/hooks";
 import { pendingBadge } from "@/features/portal/schedule";
+import { useMeId } from "@/features/shared/hooks";
 import { useUnreadConversations, useUnreadThreads, useWaitingCount } from "@/features/shared/queries";
 import { useOrg } from "@/providers/org";
 import { noticesButton, type ResolvedPlace, resolvedPlaces } from "./places";
@@ -16,9 +18,13 @@ export function useTabPlaces(): ResolvedPlace[] {
   const { t } = useTranslation();
   const unread = useUnreadConversations() + useUnreadThreads();
   const toSchedule = useToSchedule().items.length;
-  const toReview = (useVideoReviews(useOrg().orgId).data ?? []).filter((r) => r.status === "in_review").length;
+  const id = useMeId();
+  const { orgId, org } = useOrg();
+  const reviews = useVideoReviews(orgId).data;
+  const toReview = id ? reviewFeedRows(reviews ?? [], id, "all", false).length : 0;
   const portalOn = usePortalOn();
-  return resolvedPlaces(t, { chats: unread, portal: toSchedule, review: toReview, tools: 0 }, portalOn);
+  const counts = { chats: unread, portal: toSchedule, review: toReview, tools: 0 };
+  return resolvedPlaces(t, counts, portalOn, projectManagementOff(org));
 }
 
 /**

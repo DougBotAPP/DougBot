@@ -13,16 +13,6 @@
  */
 import type { EstadoDoKit, OlhoDoKit } from "../brand/dougbot-avatares.js";
 
-/** Numeric code for `EstadoDoKit` so SharedValues carry numbers cleanly on the UI thread. */
-export const ESTADO_CODE = {
-  ok: 0,
-  pensando: 1,
-  trabalhando: 2,
-  pedindo: 3,
-  terminou: 4,
-  dormindo: 5,
-} as const;
-
 /** Duration of the kit's celebration turn (`DONE_TURN_S` in `dougbot-avatares.js`). */
 export const DONE_TURN_S = 3.87;
 

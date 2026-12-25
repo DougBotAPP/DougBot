@@ -9,9 +9,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 24px 28px 0;
+  padding: calc(24px + var(--desktop-strip-h, 0px)) 28px 0;
 }
 .legal__bar a {
+  text-decoration: none;
   display: inline-flex;
   border-radius: 6px;
 }
@@ -19,16 +20,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-.legal__date {
-  margin: 0;
-  color: var(--faint);
-  font-size: 13px;
-}
-.legal__courtesy {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
 }
 /* The line over the document saying it is a draft: the kit's neutral notice, kept close under the title. */
 .legal__draft {

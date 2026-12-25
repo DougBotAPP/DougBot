@@ -39,19 +39,32 @@ export function formatTokensShort(t: TFunction, locale: string, value: number) {
   return formatInt(locale, value);
 }
 
-const dateFormats = new Map<string, Intl.DateTimeFormat>();
+// A cached Intl formatter fixes its time zone. Two devices' zones can have the same offset today and
+// different offsets on the day of a message. Copy that instant's local calendar fields before formatting.
+// These formats show no zone name. A routine with an explicit zone uses the original instant instead.
+function localClock(date: Date) {
+  const clock = new Date(0);
+  clock.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+  clock.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+  return clock;
+}
 
-/**
- * One formatter per language and options, kept: making one costs far more than using it, and opening a conversation
- * formats every message's time (over a thousand made for a conversation of 185 messages before they were kept).
- * A formatter fixes the time zone it was made in, so the device's offset is in the key: an app left open across a
- * time zone change formats in the new zone.
- */
+function makeDateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
+  const fmt = new Intl.DateTimeFormat(locale, { timeZone: "UTC", ...options });
+  return {
+    hour12: fmt.resolvedOptions().hour12 === true,
+    format: (date: Date) => fmt.format(options.timeZone ? date : localClock(date)),
+    formatToParts: (date: Date) => fmt.formatToParts(options.timeZone ? date : localClock(date)),
+  };
+}
+
+const dateFormats = new Map<string, ReturnType<typeof makeDateFormat>>();
+
 function dateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
-  const key = `${locale}|${new Date().getTimezoneOffset()}|${JSON.stringify(options)}`;
+  const key = `${locale}|${JSON.stringify(options)}`;
   let format = dateFormats.get(key);
   if (!format) {
-    format = new Intl.DateTimeFormat(locale, options);
+    format = makeDateFormat(locale, options);
     dateFormats.set(key, format);
   }
   return format;
@@ -60,7 +73,7 @@ function dateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
 /** Whether the locale writes 12-hour times ("1 PM") rather than 24-hour ("13:00"). */
 export function uses12h(locale: string) {
   try {
-    return dateFormat(locale, { hour: "numeric" }).resolvedOptions().hour12 === true;
+    return dateFormat(locale, { hour: "numeric" }).hour12;
   } catch {
     return false;
   }
@@ -125,6 +138,10 @@ const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDat
 /** Calendar distance in days (0 = today, 1 = yesterday). */
 export const daysBetween = (iso: string, now: Date) =>
   Math.round((startOfDay(now) - startOfDay(new Date(iso))) / 86_400_000);
+
+/** When a conversation last spoke, at its row's end: "14:32" today, "26 nov" before. */
+export const rowTime = (locale: string, iso: string, now = new Date()) =>
+  daysBetween(iso, now) === 0 ? formatTime(locale, iso) : formatShortDate(locale, iso);
 
 /** A line's first letter in upper case, by the language's rules (Turkish "i" → "İ"). */
 export const capitalize = (s: string, locale?: string) => s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
@@ -268,18 +285,26 @@ export function sentAtLine(t: TFunction, locale: string, iso: string, now = new 
   });
 }
 
-/** A time ahead, weekday and time on this device's clock: "seg 20 out, 09:00". */
-export const nextLabel = (locale: string, iso: string) =>
+/**
+ * A time ahead, weekday and time: "seg 20 out, 09:00". On this device's clock, or in `timeZone` beside words that name
+ * the hour there (a routine's "toda segunda às 09:00" and its next runs are the same hour wherever it is read).
+ */
+export const nextLabel = (locale: string, iso: string, timeZone?: string) =>
   dateFormat(locale, {
     weekday: "short",
     day: "numeric",
     month: "short",
     hour: clockHour(locale),
     minute: "2-digit",
+    ...(timeZone ? { timeZone } : {}),
   })
     .format(new Date(iso))
     .replace(/\./g, "")
     .replace(/ de /g, " ");
+
+/** The zone a routine's clock runs in, as its rule says it. Undefined: none of its own, the reader's. */
+export const routineZone = (trigger: { type: string; timezone?: string | null }) =>
+  (trigger.type === "schedule" || trigger.type === "once") && trigger.timezone ? trigger.timezone : undefined;
 
 /** When something is coming: "hoje 18:00", "amanhã 09:00", "sex 10:00" within the week, then "12 out". */
 export function upcomingAt(t: TFunction, locale: string, iso: string, now = new Date()) {
@@ -369,6 +394,10 @@ export function dueLabel(_t: TFunction, locale: string, ymd: string, now = new D
   const days = daysBetween(iso, now);
   return days === 0 || days === -1 ? relativeDay(locale, days === 0 ? 0 : 1) : formatShortDate(locale, iso);
 }
+
+/** When something a day long at most ends: its hour, with tomorrow's word before it when it ends then ("amanhã, 09:42"). */
+export const untilTime = (locale: string, iso: string, now = new Date()) =>
+  `${daysBetween(iso, now) < 0 ? `${relativeDay(locale, 1)}, ` : ""}${formatTime(locale, iso)}`;
 
 /** How close a due date is: past (`late`), today or tomorrow (`soon`), else null (an open task's date in its tone). */
 export function dueTone(ymd: string, now = new Date()): "late" | "soon" | null {

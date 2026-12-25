@@ -3,6 +3,7 @@
  * notifications, onboarding (harness/README.md): the mockups' own sample (5 people and 6 agents, 6 apps connected,
  * 64% of the month's AI spent).
  */
+import { DEFAULT_PROACTIVITY } from "@dougbot/ui/proactivity";
 import { ago, type Fixture, fixed, get, id, ORG } from "../kit";
 
 const connection = (id: string, connector: string, label: string, accountLabel: string | null) => ({
@@ -115,10 +116,24 @@ export const SETTINGS_FIXTURES: Fixture[] = [
     ],
   }),
   // Notificações: the kinds this workspace can notify, each on (what the server lists, ADR 0071 §8).
+  get("/me/proactivity", {
+    prefs: DEFAULT_PROACTIVITY,
+    stats: { sent: 12, accepted: 6, dismissed: 1, ignored: 2, snoozed: 3, costUsd: 0.43 },
+    items: [],
+  }),
+  get("/agents/[^/]+/ronda", { schedule: "three_daily", timezone: "America/Sao_Paulo" }),
   get("/notification-prefs", {
-    categories: ["waiting", "replies", "mentions", "threads", "tasks", "routines", "computers", "reactions"].map(
-      (id) => ({ id, on: id !== "reactions" }),
-    ),
+    categories: [
+      "waiting",
+      "replies",
+      "mentions",
+      "whatsapp",
+      "threads",
+      "tasks",
+      "routines",
+      "computers",
+      "reactions",
+    ].map((id) => ({ id, on: id !== "reactions" })),
   }),
   get("/overview", {
     name: "Estúdio Farol",

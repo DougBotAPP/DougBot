@@ -1,9 +1,19 @@
 import { planState } from "@dougbot/ui/plan-state";
-import type { Agent, AgentSetup, AgentSetupResult, AgentStatus, AiAccounts, AiLimit } from "../api/types";
+import { useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
+import { useState } from "react";
+import { useApi } from "../api/context";
+import { useAiAccounts, useAiLimits, useSetupPreview } from "../api/feature-queries";
+import { invalidate, keys } from "../api/keys";
+import { useAgentStatuses, useCredentials, useModels, usePlatformKey } from "../api/queries";
+import type { Agent, AgentSetup, AgentSetupResult, AgentStatus, AiAccounts, AiLimit, OrgSummary } from "../api/types";
+import { setupResultLine } from "./agent-setup";
 import { accountCardTitle, standingOf } from "./ai-panel";
 import { managesAgent } from "./audience";
 import { mayPickModel } from "./brain-picker";
-import { AUTO } from "./providers";
+import { can } from "./permissions";
+import { usageWhen } from "./plan-usage";
+import { AUTO, modelChoices, usableModels } from "./providers";
 import { isRightHand } from "./right-hand";
 
 /*
@@ -164,3 +174,131 @@ export const targetHelps = (target: Pick<QuotaTarget, "kind">, s: Pick<StuckAgen
  */
 export const movers = (results: readonly AgentSetupResult[]) =>
   results.filter((r) => r.status === "applied" && !r.keeps).map((r) => r.agentId);
+
+export function useStuckAgents(orgId: string, agents: readonly Agent[], viewerId: string | null) {
+  const statuses = useAgentStatuses(orgId);
+  const limits = useAiLimits(orgId);
+  return stuckAgents(agents, statuses.data, limits.data?.alerts, viewerId);
+}
+
+export function stuckLine(t: TFunction, locale: string, s: StuckAgent) {
+  const why =
+    s.reason === "budget"
+      ? t("aiPanel.noQuota.budget")
+      : s.account
+        ? t("aiPanel.noQuota.plan", { account: s.account.title })
+        : t("aiPanel.noQuota.planUnknown");
+  const back = s.until ? t("presence.agent.backAt", { when: usageWhen(t, locale, s.until) }) : null;
+  return [why, back].filter(Boolean).join(" · ");
+}
+
+/** The checkbox gives its new state. A tap toggles the latest state instead. */
+export function toggleQuotaAgent(off: ReadonlySet<string>, id: string, on = off.has(id)) {
+  const next = new Set(off);
+  if (on) next.delete(id);
+  else next.add(id);
+  return next;
+}
+
+export function quotaSelection(
+  targets: readonly QuotaTarget[],
+  chosenKey: string | null,
+  stuck: readonly StuckAgent[],
+  off: ReadonlySet<string>,
+) {
+  const target = targets.find((x) => x.key === chosenKey) ?? targets[0];
+  const asked = target
+    ? stuck.filter((s) => !off.has(s.agent.id) && targetHelps(target, s)).map((s) => s.agent.id)
+    : [];
+  return { target, asked };
+}
+
+/** Keep the preview's order, even when the selection has changed since it was requested. */
+export function quotaPreview(asked: readonly string[], data: readonly AgentSetupResult[]) {
+  const requested = new Set(asked);
+  const results = new Map(data.map((r) => [r.agentId, r]));
+  return { results, go: movers(data.filter((r) => requested.has(r.agentId))) };
+}
+
+interface QuotaOptions {
+  t: TFunction;
+  org: OrgSummary | null;
+  memberById: ReadonlyMap<string, { name: string }>;
+  ownTitle: Parameters<typeof quotaTargets>[2];
+  onDone: (message: string) => void;
+  onError: (message: string) => void;
+}
+
+/** Mounted only while the section is visible. New agents start picked and a choice survives a list refresh. */
+export function useQuotaSwitch(orgId: string, stuck: readonly StuckAgent[], options: QuotaOptions) {
+  const { t, org, memberById, ownTitle, onDone, onError } = options;
+  const api = useApi();
+  const qc = useQueryClient();
+  const ai = useAiAccounts(orgId);
+  const models = useModels().data?.models ?? [];
+  const credentials = useCredentials(orgId, can(org, "manage_credentials"));
+  const platform = usePlatformKey(orgId);
+  const hasKey = usableModels(modelChoices(models, credentials.data ?? [], platform.data ?? false)).size > 0;
+  const targets = quotaTargets(ai.data, hasKey, ownTitle, stuck);
+  const [off, setOff] = useState<ReadonlySet<string>>(() => new Set());
+  const [chosenKey, setChosenKey] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toggle = (id: string, on?: boolean) => setOff((prev) => toggleQuotaAgent(prev, id, on));
+  const { target, asked } = quotaSelection(targets, chosenKey, stuck, off);
+  const preview = useSetupPreview(orgId, target && asked.length > 0 ? target.setup : null, asked);
+  const { results, go } = quotaPreview(asked, preview.data ?? []);
+  const checking = asked.length > 0 && preview.isPending;
+
+  const title = (p: QuotaTarget) => (p.kind === "key" ? t("aiPanel.noQuota.key") : p.title);
+  const ownerLine = (p: QuotaTarget) => (p.owner ? t("aiPanel.noQuota.of", { name: p.owner }) : null);
+  const placeName = (p: QuotaTarget) => [title(p), ownerLine(p)].filter(Boolean).join(" · ");
+  const outcome = (s: StuckAgent) => {
+    if (!target || off.has(s.agent.id)) return null;
+    if (!targetHelps(target, s)) return { text: t("aiPanel.noQuota.keyBudget"), ok: false };
+    const r = results.get(s.agent.id);
+    if (!r) return null;
+    const place = placeName(target);
+    if (go.includes(r.agentId)) return { text: t("aiPanel.noQuota.moves", { place }), ok: true };
+    const owner = s.agent.ownerUserId ? memberById.get(s.agent.ownerUserId)?.name : null;
+    return { text: setupResultLine(t, r, { now: place, owner }), ok: false };
+  };
+
+  const run = async () => {
+    if (!target || go.length === 0) return;
+    setBusy(true);
+    try {
+      const res = await api.agents.applySetup(orgId, { setup: target.setup, agentIds: go });
+      const moved = movers(res).length;
+      const missed = go.length - moved;
+      if (moved > 0) onDone(t("aiAccounts.page.useAllDone", { count: moved, model: placeName(target) }));
+      if (missed > 0) onError(t("aiAccounts.page.useAllMissed", { count: missed }));
+    } catch {
+      onError(t("agentPage.work.failed"));
+    } finally {
+      setBusy(false);
+      invalidate(qc, keys.agents(orgId), keys.agentStatus(orgId), keys.aiStatus(orgId), keys.aiLimits(orgId));
+    }
+  };
+  return {
+    targets: targets.map((p) => ({
+      key: p.key,
+      mark: p.mark,
+      title: title(p),
+      description:
+        p.kind === "key"
+          ? t("aiPanel.noQuota.keyLine")
+          : [ownerLine(p), p.computer].filter(Boolean).join(" · ") || undefined,
+      usage: p.kind === "key" ? undefined : t("aiPanel.noQuota.used", { percent: p.used }),
+    })),
+    targetKey: target?.key,
+    setChosenKey,
+    off,
+    toggle,
+    busy,
+    checking,
+    outcome,
+    run,
+    disabled: checking || go.length === 0,
+    action: go.length > 0 ? t("aiPanel.noQuota.go", { count: go.length }) : t("aiPanel.noQuota.pick"),
+  };
+}

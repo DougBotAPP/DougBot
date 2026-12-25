@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { type Browser, browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { type Browser, browser, createTestServer, portalIn, seedOrg, signUp, type TestServer } from "./harness";
 
 /** What the client's page reads (docs/adr/doug-0105-client-portal-loop.md §4), as far as these tests look. */
 type ClientPage = {
@@ -109,7 +109,7 @@ test("a client approves through its own page; the workspace's people are told", 
   const token = client.link.split("/").at(-1) as string;
 
   // A post goes up through the same portal the agents' tools use.
-  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const portal = await portalIn(t);
   const upload = await portal.upload("reel.mp4", new Uint8Array([1, 2, 3]));
   const job = await portal.send({
     client: "padaria-aurora",
@@ -151,7 +151,7 @@ test("a client's file is read only through its own link", async () => {
   const auroraToken = aurora.client.link.split("/").at(-1) as string;
   const solToken = sol.client.link.split("/").at(-1) as string;
 
-  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const portal = await portalIn(t);
   const upload = await portal.upload("post.png", new Uint8Array([7, 7, 7]));
   await portal.send({ client: "padaria-aurora", type: "image", files: [upload], title: "Foto", caption: "x" });
   const page = (await (await t.app.request(`/p/api/${auroraToken}`)).json()) as ClientPage;
@@ -284,7 +284,7 @@ test("on a server with a bridge (not the embedded portal) the client routes answ
 test("a post sent with no card: the overview pictures it by its own first picture, which members read and others don't", async () => {
   const { api, base } = await start();
   expect((await api("/portal-clients/aurora", { method: "PUT", json: { name: "Café Aurora" } })).status).toBe(200);
-  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const portal = await portalIn(t);
   const upload = await portal.upload("capa.png", new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]));
   const job = await portal.send({ client: "aurora", type: "image", files: [upload], title: "Capa", caption: "x" });
   const pipeline = (await (await api("/portal/pipeline")).json()) as {
@@ -308,7 +308,7 @@ test("a post waiting for approval or approved is deleted from the board: it leav
     await api("/portal-clients/padaria-aurora", { method: "PUT", json: { name: "Padaria Aurora" } })
   ).json()) as { client: { link: string } };
   const token = client.link.split("/").at(-1) as string;
-  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const portal = await portalIn(t);
   const send = async (title: string) => {
     const upload = await portal.upload("post.png", new Uint8Array([1, 2, 3]));
     return (await portal.send({ client: "padaria-aurora", type: "image", files: [upload], title, caption: "x" })).item;
@@ -333,7 +333,7 @@ test("a post waiting for approval or approved is deleted from the board: it leav
 test("a post already released for publication can't be deleted from the board", async () => {
   const { api } = await start();
   await api("/portal-clients/padaria-aurora", { method: "PUT", json: { name: "Padaria Aurora" } });
-  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const portal = await portalIn(t);
   const upload = await portal.upload("post.png", new Uint8Array([1, 2, 3]));
   const item = (
     await portal.send({ client: "padaria-aurora", type: "image", files: [upload], title: "Já vai", caption: "x" })
@@ -352,7 +352,7 @@ test("taking a post off the portal hides it from the board and client, lists it 
     await api("/portal-clients/padaria-aurora", { method: "PUT", json: { name: "Padaria Aurora" } })
   ).json()) as { client: { link: string } };
   const token = client.link.split("/").at(-1) as string;
-  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const portal = await portalIn(t);
   const upload = await portal.upload("post.png", new Uint8Array([1, 2, 3]));
   const item = (
     await portal.send({ client: "padaria-aurora", type: "image", files: [upload], title: "Duplicado", caption: "x" })

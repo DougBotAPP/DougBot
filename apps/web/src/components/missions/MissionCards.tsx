@@ -2,7 +2,6 @@ import type {
   Message,
   Mission,
   MissionDecision,
-  MissionExecutor,
   MissionFinding,
   MissionLinkMeta,
   MissionPlanMeta,
@@ -23,7 +22,6 @@ import {
   useMissionReviews,
   useRetryMissionWorktree,
   useSetCommandApproval,
-  useSetMissionExecutor,
   useThreadMission,
   useThreadTasks,
 } from "@dougbot/client";
@@ -63,7 +61,6 @@ import {
   Locked,
   RadioCard,
   RadioGroup,
-  Select,
   Skeleton,
   Switch,
   Textarea,
@@ -85,14 +82,8 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { inlineWords } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import { useStreams } from "@/realtime/context";
-import {
-  CommandApprovalSelect,
-  ExecutorMark,
-  executorOptions,
-  MissionHead,
-  MissionStatusChip,
-  useMissionPanel,
-} from "./MissionBits";
+import { MissionAiSwitch } from "./MissionAiPicker";
+import { CommandApprovalSelect, ExecutorMark, MissionHead, MissionStatusChip, useMissionPanel } from "./MissionBits";
 import { BlockedCommands } from "./MissionCommandCard";
 import { SessionRows } from "./MissionSessions";
 
@@ -151,16 +142,16 @@ export function MissionPlanCard({ plan: meta }: { plan: MissionPlanMeta }) {
   const mission = useMission(org.id, meta.missionId);
   const plan = useMissionPlan(org.id, meta.missionId);
   const control = useMissionControl(org.id);
-  const switchExecutor = useSetMissionExecutor(org.id);
   const stamp = useStamp();
   const m = mission.data;
   const agentName = dir.agentById.get(m?.agentId ?? "")?.name ?? "";
   const current = m?.executor ?? meta.executor;
-  const executor = executorName(current, agentName);
+  const executor = executorName(current, agentName, m?.ai);
   // "do Claude Code", "da Ada": its words in Portuguese.
   const xg = agentGrammar(executor);
-  // Before Start the owner may switch who programs, among those the computer can run.
-  const choices = m?.role === "owner" && m.status === "proposed" ? (m.machine?.executors ?? []) : [];
+  // Before Start the owner may switch who programs, among every AI the lead can use.
+  const lead = dir.agentById.get(m?.agentId ?? "");
+  const switches = m?.role === "owner" && m.status === "proposed" && m.machine && lead ? lead : null;
   const items = (plan.data?.current?.items ?? []).filter((i) => i.status !== "dropped");
   const computer = m?.machine?.name ?? meta.computer;
   // The computer by its name only where the workspace has more than one; else its state only when it's offline.
@@ -221,7 +212,7 @@ export function MissionPlanCard({ plan: meta }: { plan: MissionPlanMeta }) {
     <div className={investigated ? "mi-card mi-plan mi-plan--investigated" : "mi-card mi-plan"}>
       <div className="mi-plan__head">
         <span className="mi-cap">
-          <ExecutorMark executor={current} agentId={m?.agentId} agentName={agentName} />
+          <ExecutorMark executor={current} ai={m?.ai} agentId={m?.agentId} agentName={agentName} />
           {investigated ? t("missions.findings.proposed") : t("missions.plan.cap", { executor, context: xg.context })}
         </span>
         <h3>{meta.title}</h3>
@@ -292,29 +283,20 @@ export function MissionPlanCard({ plan: meta }: { plan: MissionPlanMeta }) {
             </span>
           </div>
         )}
-        {m && choices.length > 1 && (
+        {m && switches && (
           <div className="mi-plan__meta">
             <span className="mi-plan__label">
               <Icon name="code" size={14} />
               {t("missions.new.who")}
             </span>
-            <Select
-              size="sm"
-              className="mi-plan__who"
-              aria-label={t("missions.new.who")}
-              value={current}
-              disabled={switchExecutor.isPending}
-              onValueChange={(v) =>
-                switchExecutor.mutate(
-                  { missionId: m.id, executor: v as MissionExecutor },
-                  {
-                    onSuccess: () => toast.show(t("missions.plan.switched", { executor: executorName(v, agentName) })),
-                    onError: (error) => toast.show(errorText(t, error), "error"),
-                  },
-                )
-              }
-              options={executorOptions(t, choices, agentName, m.agentId)}
-            />
+            <div className="mi-plan__who">
+              <MissionAiSwitch
+                mission={m}
+                agent={switches}
+                size="sm"
+                onSwitched={(name) => toast.show(t("missions.plan.switched", { executor: name }))}
+              />
+            </div>
           </div>
         )}
         {m?.canAct && (
@@ -637,8 +619,8 @@ function DecisionBody({ decision: d, mission: m }: { decision: MissionDecision; 
           <Chip icon="clock">{t("missions.decision.provisional", { option: d.chosen ?? "" })}</Chip>
         )}
         <span className="mi-pill mi-exec">
-          <ExecutorMark executor={m.executor} agentId={m.agentId} agentName={agentName} />
-          {viaText(t, m.executor, agentName, names ? m.machine?.name : null)}
+          <ExecutorMark executor={m.executor} ai={m.ai} agentId={m.agentId} agentName={agentName} />
+          {viaText(t, m.executor, agentName, names ? m.machine?.name : null, m.ai)}
         </span>
       </div>
       <div className="mi-q">
@@ -1203,6 +1185,7 @@ export function MissionReportExtras({ report, message }: { report: MissionReport
   const { t } = useTranslation();
   const { org } = useOrg();
   const names = useNamesComputers(org.id);
+  const ai = useMission(org.id, report.missionId).data?.ai;
   const tasks = useThreadTasks(org.id, message.threadId);
   const task = report.main ? undefined : tasks.data?.find((x) => x.id === report.taskId);
   const dir = useDirectory(org.id);
@@ -1211,8 +1194,13 @@ export function MissionReportExtras({ report, message }: { report: MissionReport
   return (
     <>
       <span className="mi-tag mi-exec">
-        <ExecutorMark executor={report.executor} agentId={message.author.id ?? undefined} agentName={agentName} />
-        {viaText(t, report.executor, agentName, names ? report.computer : null)}
+        <ExecutorMark
+          executor={report.executor}
+          ai={ai}
+          agentId={message.author.id ?? undefined}
+          agentName={agentName}
+        />
+        {viaText(t, report.executor, agentName, names ? report.computer : null, ai)}
       </span>
       {task && <SessionRows tasks={[task]} defaultOpen />}
     </>
@@ -1325,8 +1313,8 @@ export function MissionLinkCard({ link }: { link: MissionLinkMeta }) {
         title={<Link {...threadLink}>{m.title}</Link>}
         meta={[
           <span key="via" className="mi-exec">
-            <ExecutorMark executor={m.executor} agentId={m.agentId} agentName={agentName} />
-            {viaText(t, m.executor, agentName, names ? m.machine?.name : null)}
+            <ExecutorMark executor={m.executor} ai={m.ai} agentId={m.agentId} agentName={agentName} />
+            {viaText(t, m.executor, agentName, names ? m.machine?.name : null, m.ai)}
           </span>,
         ]}
         right={

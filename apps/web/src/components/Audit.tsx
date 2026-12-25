@@ -37,6 +37,7 @@ import {
 } from "@dougbot/client/lib/audit";
 import { humanize } from "@dougbot/client/lib/custom-tools";
 import { dayLabel, formatTime, whenAt } from "@dougbot/client/lib/format";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import {
   Button,
   Chip,
@@ -128,7 +129,7 @@ export function AuditSection({ agent }: { agent?: string }) {
     { value: ANY, label: t("audit.anyAgent"), leading: <Icon name="members" size={18} className="muted" /> },
     ...dir.agents.map((a) => ({
       value: a.id,
-      label: a.name,
+      label: shownName(a.name),
       leading: <AgentAvatar agentId={a.id} name={a.name} size="sm" />,
     })),
   ];

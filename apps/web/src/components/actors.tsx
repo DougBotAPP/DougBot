@@ -1,5 +1,6 @@
 import type { Actor } from "@dougbot/client";
 import { listsAgent } from "@dougbot/client/lib/audience";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { Icon, type SelectOption } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
@@ -41,7 +42,7 @@ export function useActors() {
       .filter((a) => listsAgent(org, a) || `agent:${a.id}` === current)
       .map((a) => ({
         value: `agent:${a.id}`,
-        label: a.name,
+        label: shownName(a.name),
         description: a.role ? t("issues.agentRole", { role: a.role }) : undefined,
         leading: avatar({ type: "agent", id: a.id }, "sm"),
       })),

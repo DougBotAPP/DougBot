@@ -157,6 +157,7 @@ function PhoneCode() {
                   <>
                     <span>
                       <Trans
+                        t={t}
                         i18nKey="openOnPhone.stepAndroidApk"
                         values={{ page: downloadPage }}
                         components={[<b key="page" />]}

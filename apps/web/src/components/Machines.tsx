@@ -380,6 +380,7 @@ export function HostComputerCard({ onlyOff = false }: { onlyOff?: boolean } = {}
       ) : (
         <p className="small" style={{ margin: 0 }}>
           <Trans
+            t={t}
             i18nKey="computers.hostMissing"
             components={{ guide: <HelpLink slug="install-on-a-server" section="computers" /> }}
           />

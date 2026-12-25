@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { type Browser, browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { type Browser, browser, createTestServer, portalIn, seedOrg, signUp, type TestServer } from "./harness";
 
 // The review's items on the server's side of the installation's own approval portal (docs/adr/
-// doug-0031-embedded-approval-portal.md): the portal is one workspace's, a file's name survives any character, a
+// doug-0031-embedded-approval-portal.md): each workspace has its own portal, a file's name survives any character, a
 // decision's body is capped and limited, a workspace closed to work answers nothing of it, and a post marked posted
 // goes to `published`.
 
@@ -28,7 +28,7 @@ async function start() {
 async function secondWorkspace(owner: Browser, orgId: string) {
   await owner(`/api/app/organizations/${orgId}/onboarding`, { method: "PATCH", json: { finished: true } });
   const created = (await (
-    await owner("/api/app/organizations", { json: { name: "Consig", finished: true } })
+    await owner("/api/app/organizations", { json: { name: "Padaria Sol", finished: true } })
   ).json()) as { organization: { id: string } };
   return created.organization.id;
 }
@@ -46,26 +46,36 @@ async function aClient(
   return { link: saved.client.link, token: saved.client.link.split("/").at(-1) as string };
 }
 
-test("another workspace of the server has none of the portal, and can't make a client", async () => {
+test("another workspace of the server has a portal of its own, and neither sees the other's", async () => {
   const { owner, api, orgId } = await start();
   await aClient(api);
-  // The same person makes a second workspace on this server: it has no portal of its own (ADR 9001 §18).
+  // The same person makes a second workspace on this server (docs/adr/doug-0214-every-workspace-has-gestao.md).
   const otherId = await secondWorkspace(owner, orgId);
-  const other = `/api/app/organizations/${otherId}`;
-  const list = await owner(`${other}/portal-clients`);
-  expect(list.status).toBe(404);
-  expect(await code(list)).toBe("portal.off");
-  const make = await owner(`${other}/portal-clients/acme`, { method: "PUT", json: { name: "Acme" } });
-  expect(make.status).toBe(404);
-  expect(await code(make)).toBe("portal.off");
-  // The portal's own workspace still has it.
-  expect((await api("/portal-clients")).status).toBe(200);
+  const other = (path: string, init?: Parameters<Browser>[1]) =>
+    owner(`/api/app/organizations/${otherId}${path}`, init);
+  const clientsOf = async (at: typeof other) =>
+    ((await (await at("/portal-clients")).json()) as { clients: { client: string }[] }).clients.map((c) => c.client);
+  expect(await clientsOf(other)).toEqual([]);
+  const theirs = await aClient(other, "acme");
+  expect(await clientsOf(other)).toEqual(["acme"]);
+  expect(await clientsOf(api)).toEqual(["padaria-aurora"]);
+  // Its board takes cards at once, and the link of its client opens its own page.
+  expect((await other("/portal/cards", { json: { client: "acme", title: "Story" } })).status).toBe(200);
+  const boards = async (at: typeof other) => JSON.stringify(await (await at("/portal/clients/acme")).json());
+  expect(await boards(other)).toContain("Story");
+  expect(await boards(api)).not.toContain("Story");
+  expect((await t.app.request(`/p/api/${theirs.token}`)).status).toBe(200);
+  const me = (await (await owner("/api/app/me")).json()) as {
+    organizations: { id: string; portal?: boolean; portalEmbedded?: boolean }[];
+  };
+  for (const id of [orgId, otherId])
+    expect(me.organizations.find((o) => o.id === id)).toMatchObject({ portal: true, portalEmbedded: true });
 });
 
 test("a file's name goes in the header as UTF-8, with an ASCII fallback, and no control character ever reaches it", async () => {
   const { api } = await start();
   const { token } = await aClient(api);
-  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const portal = await portalIn(t);
   // A name with an emoji, CJK, and a newline: the header must hold it and still be readable.
   const name = "foto 🍞 写真\n.jpeg";
   const upload = await portal.upload(name, new Uint8Array([1, 2, 3, 4, 5]));
@@ -88,7 +98,7 @@ test("a file's name goes in the header as UTF-8, with an ASCII fallback, and no 
 test("a file is served in parts: a Range answers 206 with the part it asks for", async () => {
   const { api } = await start();
   const { token } = await aClient(api);
-  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const portal = await portalIn(t);
   const upload = await portal.upload("reel.mp4", new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
   await portal.send({ client: "padaria-aurora", type: "reel", files: [upload], title: "Reel", caption: "x" });
   const page = (await (await t.app.request(`/p/api/${token}`)).json()) as {
@@ -104,7 +114,7 @@ test("a file is served in parts: a Range answers 206 with the part it asks for",
 test("a decision's body past 64 KiB is refused before it is read", async () => {
   const { api } = await start();
   const { token } = await aClient(api);
-  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const portal = await portalIn(t);
   const upload = await portal.upload("reel.mp4", new Uint8Array([1]));
   const job = await portal.send({
     client: "padaria-aurora",
@@ -137,7 +147,7 @@ test("the page and its decision are rate-limited by the caller's address", async
 test("a workspace on hold, suspended or being deleted closes its clients' page and their decisions", async () => {
   const { api, orgId } = await start();
   const { token } = await aClient(api);
-  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const portal = await portalIn(t);
   const upload = await portal.upload("reel.mp4", new Uint8Array([1]));
   const job = await portal.send({
     client: "padaria-aurora",
@@ -164,7 +174,7 @@ test("a workspace on hold, suspended or being deleted closes its clients' page a
 test("a scheduled post is marked posted by a person: `published`, with its date and address", async () => {
   const { api } = await start();
   const { token } = await aClient(api);
-  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const portal = await portalIn(t);
   const upload = await portal.upload("reel.mp4", new Uint8Array([1]));
   const job = await portal.send({
     client: "padaria-aurora",
@@ -239,7 +249,7 @@ test("a file's id that isn't one answers 404, not a failure of the query", async
 test("a range off the end answers 416 with the file's own size; a multi-range is the whole file", async () => {
   const { api } = await start();
   const { token } = await aClient(api);
-  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const portal = await portalIn(t);
   const upload = await portal.upload("reel.mp4", new Uint8Array(10));
   await portal.send({ client: "padaria-aurora", type: "reel", files: [upload], title: "Reel", caption: "x" });
   const page = (await (await t.app.request(`/p/api/${token}`)).json()) as {

@@ -26,7 +26,8 @@ import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useWhen } from "../shared/hooks";
 import { agentLook, displayCase } from "../shared/logic";
 import { useAgentWorkLine, usePresenceOf } from "../status/hooks";
-import { agentDmWorkDisplay, type ConversationRow } from "./logic";
+import { useOnPage } from "../wide/useWhere";
+import { agentDmWorkDisplay, type ConversationRow, opensAt } from "./logic";
 import type { AgentRowState } from "./now";
 import {
   PINNED_DOUG_AVATAR,
@@ -117,6 +118,7 @@ export const PinnedDougCard = memo(function PinnedDougCard({
   }
 
   const name = displayCase(row.with.name);
+  const onPage = useOnPage(row.channelId ? opensAt(row) : null, null);
   const orbitColor = agentLook(dir.agentById.get(row.with.id)).color;
   const timeText = row.at ? when.short(row.at) : null;
   const unreadLabel =
@@ -127,12 +129,12 @@ export const PinnedDougCard = memo(function PinnedDougCard({
       : null;
 
   const open = () => {
-    if (row.channelId) router.push(chatHref(row.channelId));
+    if (row.channelId) router.push(chatHref(opensAt(row)));
     else onStart?.(row.with.id);
   };
 
   const warm = () => {
-    if (org && row.channelId) prefetch(row.channelId);
+    if (org && row.channelId) prefetch(opensAt(row));
   };
 
   const subtitleColor = subtitleTone === "waiting" ? c.amber : subtitleTone === "working" ? ink.green : ink.ink2;
@@ -166,6 +168,7 @@ export const PinnedDougCard = memo(function PinnedDougCard({
         : {})}
       accessibilityRole="button"
       accessibilityLabel={a11y}
+      {...(onPage ? { accessibilityState: { selected: true } } : {})}
       style={styles.wrap}
       contentStyle={styles.pressContent}
     >
@@ -174,9 +177,10 @@ export const PinnedDougCard = memo(function PinnedDougCard({
         intensity={34}
         tint="transparent"
         opaque={surface.opaque}
-        style={[styles.card, edge, !simple && surface.rim]}
+        style={[styles.card, edge, !simple && surface.rim, onPage ? { borderColor: ink.green } : null]}
       >
         {!simple && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: surface.tint }]} />}
+        {onPage ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.chosen }]} /> : null}
         <View style={styles.row}>
           <AgentFace
             agentId={row.with.id}

@@ -1,5 +1,49 @@
 import { describe, expect, test } from "bun:test";
-import { MACHINE_PROTOCOL_VERSION, parseBrainEvent, SESSION_COMPACTION_PROTOCOL } from "../src/machine-protocol";
+import {
+  BROWSER_LIMITS,
+  MACHINE_PROTOCOL_VERSION,
+  type MachineRequest,
+  parseBrainEvent,
+  parseRunnerFrame,
+  parseServerFrame,
+  SESSION_COMPACTION_PROTOCOL,
+} from "../src/machine-protocol";
+
+test("personalControl.changed requires both availability snapshots and keeps only hello's bounded fields", () => {
+  const type = "personalControl.changed";
+  const apps = { available: false, code: "apps_paused", reason: "Paused" };
+  const desktopUse = { available: true, code: "personal_desktop_opted_in" };
+  const parse = (input: Record<string, unknown>) => parseRunnerFrame(JSON.stringify({ type, ...input }));
+  expect(parse({ apps: { ...apps, paths: ["private"] }, desktopUse, executors: {}, mode: "system" })).toEqual({
+    type,
+    apps,
+    desktopUse,
+  });
+  expect(parse({ apps, desktopUse: { available: false, code: "bad code", reason: "x".repeat(10_000) } })).toEqual({
+    type,
+    apps,
+    desktopUse: { available: false, reason: "x".repeat(BROWSER_LIMITS.message) },
+  });
+  for (const invalid of [undefined, null, [], {}, true, { available: "true" }]) {
+    expect(parse({ apps: invalid, desktopUse })).toBeNull();
+    expect(parse({ apps, desktopUse: invalid })).toBeNull();
+  }
+});
+
+test("desktop machine requests carry an optional plan id without changing legacy requests", () => {
+  const planId = crypto.randomUUID();
+  const requests: MachineRequest[] = [
+    { op: "desktop.look", planId },
+    { op: "desktop.act", action: { kind: "pause", ms: 1 }, settle: false, planId },
+    { op: "desktop.capture", planId },
+    { op: "desktop.apps", planId },
+    { op: "desktop.look" },
+  ];
+  for (const request of requests) {
+    const frame = { type: "request" as const, id: "request", ...request };
+    expect(parseServerFrame(JSON.stringify(frame))).toEqual(frame);
+  }
+});
 
 describe("machine-protocol session compaction (doug-0093)", () => {
   test("protocol version covers SESSION_COMPACTION_PROTOCOL", () => {
@@ -103,6 +147,7 @@ test("a computer says which coding CLIs it installs from the apps: by its runner
   const {
     CLI_INSTALL_ALL_PROTOCOL: all,
     CLI_INSTALL_PROTOCOL: first,
+    CLI_INSTALL_WINDOWS_OPENCODE_PROTOCOL: windows,
     cliInstallsOn,
   } = await import("../src/machine-protocol");
   const on = (protocol: number, os = "linux", system = false) => cliInstallsOn({ protocol, os, system });
@@ -111,5 +156,6 @@ test("a computer says which coding CLIs it installs from the apps: by its runner
   expect(on(all)).toEqual(["claude", "codex", "opencode", "antigravity"]);
   expect(on(all - 1, "linux", true)).toEqual([]);
   expect(on(all, "linux", true)).toEqual(["claude", "codex", "opencode", "antigravity"]);
-  expect(on(all, "windows")).toEqual(["claude"]);
+  expect(on(windows - 1, "windows")).toEqual(["claude"]);
+  expect(on(windows, "windows")).toEqual(["claude", "opencode"]);
 });

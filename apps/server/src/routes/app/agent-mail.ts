@@ -10,7 +10,7 @@ import {
   removeAgentMailbox,
   restoreAgentMailRoutine,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
@@ -20,7 +20,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Agents"];
@@ -98,6 +98,7 @@ const RoutineText = z
 export function agentMailRoutes(deps: AppDeps) {
   const { db, config, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const mail: MailDeps & { routines: RoutineDeps } = {
     db,
@@ -108,29 +109,23 @@ export function agentMailRoutes(deps: AppDeps) {
   };
   const path = "/organizations/{orgId}/agents/{agentId}/mailbox";
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path,
-      tags,
-      security,
+  endpoints.get(
+    path,
+    {
       summary: "The agent's own mailbox",
       description: "Who manages the agent. `available` false: this server gives agents no mailboxes.",
       request: { params: AgentParams },
       responses: { 200: json(Mailbox), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await agentMailboxView(mail, c.get("user").id, orgId, agentId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path,
-      tags,
-      security,
+  endpoints.post(
+    path,
+    {
       summary: "Give the agent its own email address",
       description:
         "Who manages the agent. `local` is the agent's part, before the workspace's (`rosa` in `rosa.acme@…`: letters, numbers, hyphens, underscores, up to 32); absent: the suggested one. The agent may read, draft, organize and send there (a send asks a person, as in any mailbox), and a routine wakes it on each message. 409 `agent_mail.address_taken` when the address is someone else's.",
@@ -139,24 +134,21 @@ export function agentMailRoutes(deps: AppDeps) {
         body: body(z.object({ local: z.string().max(64).nullable().optional(), routine: RoutineText })),
       },
       responses: { 200: json(Mailbox), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await createAgentMailbox(mail, c.get("user").id, orgId, agentId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: `${path}/routine`,
-      tags,
-      security,
+  endpoints.post(
+    `${path}/routine`,
+    {
       summary: "Make again the routine that wakes the agent on each message",
       description: "Who manages the agent; nothing changes when the mailbox has its routine.",
       request: { params: AgentParams, body: body(z.object({ routine: RoutineText })) },
       responses: { 200: json(Mailbox), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(
@@ -166,17 +158,14 @@ export function agentMailRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path,
-      tags,
-      security,
+  endpoints.delete(
+    path,
+    {
       summary: "Take the agent's mailbox away",
       description: "Who manages the agent. Its routines, its access and its messages go; the address is free again.",
       request: { params: AgentParams },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       await removeAgentMailbox(mail, c.get("user").id, orgId, agentId);
@@ -184,12 +173,9 @@ export function agentMailRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: `${path}/messages`,
-      tags,
-      security,
+  endpoints.get(
+    `${path}/messages`,
+    {
       summary: "What arrived in the agent's mailbox",
       description: "Who manages the agent. Newest first; `q` looks in the sender, subject and text.",
       request: {
@@ -201,7 +187,7 @@ export function agentMailRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(z.object({ messages: z.array(Item) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const messages = await listAgentMail(mail, c.get("user").id, orgId, agentId, c.req.valid("query"));
@@ -209,17 +195,14 @@ export function agentMailRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: `${path}/messages/{messageId}`,
-      tags,
-      security,
+  endpoints.get(
+    `${path}/messages/{messageId}`,
+    {
       summary: "One message of the agent's mailbox",
       description: "Who manages the agent. Opening it marks it read.",
       request: { params: MessageParams },
       responses: { 200: json(Message), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId, messageId } = c.req.valid("param");
       return c.json(await readAgentMail(mail, c.get("user").id, orgId, agentId, messageId), 200);

@@ -201,7 +201,14 @@ async function checkoutsOnMachine(
 export async function cloneOnMachine(
   deps: MachineGitDeps,
   target: { orgId: string; agentId: string; machineId: string; scope: AgentScope },
-  input: { repo: string; dir?: string; signal?: AbortSignal; onOutput?: MachineCallOptions["onOutput"] },
+  input: {
+    repo: string;
+    dir?: string;
+    signal?: AbortSignal;
+    onOutput?: MachineCallOptions["onOutput"];
+    /** A shorter wait than a tool's, where a runner answers `cloning` and the download goes on. */
+    waitSeconds?: number;
+  },
 ): Promise<GitSyncRepo> {
   const status = await deps.hub.status(target.machineId);
   const unavailable = machineGitUnavailable(status, target.orgId);
@@ -220,7 +227,10 @@ export async function cloneOnMachine(
       repos: [
         { repo: input.repo, dir: input.dir || gitCheckoutDir(input.repo), clone: true, ...(github ? { github } : {}) },
       ],
-      timeoutSeconds: status.protocol >= GIT_DIRECT_PROTOCOL ? MACHINE_CLONE_WAIT_SECONDS : MACHINE_CLONE_SECONDS,
+      timeoutSeconds:
+        status.protocol >= GIT_DIRECT_PROTOCOL
+          ? (input.waitSeconds ?? MACHINE_CLONE_WAIT_SECONDS)
+          : MACHINE_CLONE_SECONDS,
       stream: Boolean(input.onOutput),
     },
     { ...(input.signal ? { signal: input.signal } : {}), ...(input.onOutput ? { onOutput: input.onOutput } : {}) },

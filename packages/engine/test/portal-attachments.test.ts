@@ -40,6 +40,7 @@ import {
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { connectedComputer } from "./machine-fixtures";
+import { everywhere } from "./portals";
 
 /**
  * Every team agent (ROSA, CHESS, SONY, Doug...) can inspect portal cards (active, sent, done, archived or deleted)
@@ -157,7 +158,7 @@ describe("portal card and task attachments readable by every team agent", () => 
     const sources = [
       createArtifactToolSource(artifactDeps),
       createIssueToolSource(artifactDeps),
-      createPortalToolSource({ portal: agentsPortal, artifacts: artifactDeps, here: async () => true }),
+      createPortalToolSource({ portal: everywhere(agentsPortal), artifacts: artifactDeps }),
     ];
 
     const week = await portal.createList("aurora", "SEMANA 24/11 a 30/11");
@@ -309,7 +310,7 @@ describe("portal card and task attachments readable by every team agent", () => 
     const sources = [
       createArtifactToolSource(artifactDeps),
       createIssueToolSource(artifactDeps),
-      createPortalToolSource({ portal: agentsPortal, artifacts: artifactDeps, here: async () => true }),
+      createPortalToolSource({ portal: everywhere(agentsPortal), artifacts: artifactDeps }),
     ];
 
     // Video uploaded privately by Diego in a DM, then attached to a portal card that gets deleted before sync.
@@ -387,7 +388,7 @@ describe("portal card and task attachments readable by every team agent", () => 
     const sources = [
       createArtifactToolSource(artifactDeps),
       createIssueToolSource(artifactDeps),
-      createPortalToolSource({ portal: agentsPortal, artifacts: artifactDeps, here: async () => true }),
+      createPortalToolSource({ portal: everywhere(agentsPortal), artifacts: artifactDeps }),
     ];
 
     // 1. Finance card + private file attached ONLY to the finance card.
@@ -487,6 +488,7 @@ describe("portal card and task attachments readable by every team agent", () => 
     const dm = await openPersonAgentDm(f.db, f.org.id, diego.id, rosa.id);
 
     const embedded = createEmbeddedApprovalPortal({
+      orgId: f.org.id,
       db: f.db,
       blobs: f.platformBlobs,
       publicUrl: "https://dougbot.test",
@@ -497,7 +499,7 @@ describe("portal card and task attachments readable by every team agent", () => 
     const sources = [
       createArtifactToolSource(artifactDeps),
       createIssueToolSource(artifactDeps),
-      createPortalToolSource({ portal: agentsPortal, artifacts: artifactDeps, here: async () => true }),
+      createPortalToolSource({ portal: everywhere(agentsPortal), artifacts: artifactDeps }),
       createKanbanToolSource({ pubsub: f.pubsub }),
     ];
 
@@ -548,6 +550,7 @@ describe("portal card and task attachments readable by every team agent", () => 
     const dm = await openPersonAgentDm(f.db, f.org.id, diego.id, rosa.id);
 
     const embedded = createEmbeddedApprovalPortal({
+      orgId: f.org.id,
       db: f.db,
       blobs: f.platformBlobs,
       publicUrl: "https://dougbot.test",
@@ -706,7 +709,7 @@ describe("portal card and task attachments readable by every team agent", () => 
     if (!f.sandboxDeps) throw new Error("sandboxDeps missing");
     const sources = [
       createArtifactToolSource(artifactDeps),
-      createPortalToolSource({ portal: agentsPortal, artifacts: artifactDeps, here: async () => true }),
+      createPortalToolSource({ portal: everywhere(agentsPortal), artifacts: artifactDeps }),
       createSandboxToolSource({
         ...f.sandboxDeps,
         artifacts: artifactDeps,

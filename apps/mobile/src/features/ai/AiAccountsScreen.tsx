@@ -46,13 +46,14 @@ import { chooseAction } from "../settings/parts";
 import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
 import { errorHaptic, PushedHeader, successHaptic } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { AddAccount } from "./AddAccount";
 import { AccountCardView, PanelHeading, UsesList } from "./AiPanel";
 import { openChangeAi } from "./ChangeAiSheet";
 import { openKeyForAll } from "./KeyForAllScreen";
 import { openConnectAi } from "./NoAiCard";
 import { NoQuotaSection } from "./NoQuota";
-import { alertKeyRefused, Note, PlanHoldNote, usePlanHold } from "./parts";
+import { alertKeyRefused, PlanHoldNote, usePlanHold } from "./parts";
 
 /*
  * Contas de IA, as the web's Settings › Contas de IA (ADR 0059, ADR 0061): "Seus planos", first the sign-ins of the
@@ -236,7 +237,7 @@ export function AiAccountsScreen() {
       >
         {hold && !again ? <PlanHoldNote org={org} /> : null}
         {ai.isLoading ? <ActivityIndicator color={c.muted} /> : null}
-        {ai.isError ? <Note icon="x">{t("common.loadFailed")}</Note> : null}
+        {ai.isError ? <RetryLine onRetry={() => void ai.refetch()} /> : null}
         {/* "Sem cota agora": the agents stopped at a limit, moved to an AI with room in one go. */}
         {hold ? null : <NoQuotaSection />}
         {none ? (

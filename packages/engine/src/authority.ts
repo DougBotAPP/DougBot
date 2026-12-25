@@ -33,7 +33,7 @@ const { agentRuns, messages, routineRuns } = schema;
  */
 export type RunAuthority =
   /** `relayed`: the person's message it roots in wasn't typed in DougBot's apps (`ownTyped`): theirs to answer, not to teach. */
-  | { kind: "person"; personId: string; relayed?: true }
+  | { kind: "person"; personId: string; relayed?: true; docRequestId?: string }
   | { kind: "routine"; personId: null; brief: RoutineBrief | null }
   /**
    * `brief`: the routine whose report or work woke it (reasons `routine_report` and `routine`), whose bounds it keeps.
@@ -51,7 +51,7 @@ export type UnattendedReason = "routine_report" | "routine" | "agent" | "app";
 /** What a message's chain roots in. */
 export type MessageRoot =
   /** `relayed`: that person's message wasn't typed in DougBot's apps (`ownTyped`, ADR 0250). */
-  | { kind: "person"; personId: string; relayed?: true }
+  | { kind: "person"; personId: string; relayed?: true; docRequestId?: string }
   /** `briefMessageId`: the routine's brief the chain started from, when known. */
   | { kind: "routine"; briefMessageId: string | null }
   /** `backgroundRunId`: the routine's run that handed it off (the notice's `refs.runId`). */
@@ -208,7 +208,7 @@ async function walkRoot(db: Executor, orgId: string, messageId: string, walked: 
       if (routineBriefOf(m.meta) || m.meta.background === true) return { kind: "routine", briefMessageId: id };
       if (!m.authorUserId) return { kind: "agent" };
       return ownTyped(m)
-        ? { kind: "person", personId: m.authorUserId }
+        ? { kind: "person", personId: m.authorUserId, ...(m.meta.googleDoc ? { docRequestId: id } : {}) }
         : { kind: "person", personId: m.authorUserId, relayed: true };
     }
     const notice = noticeOf(m.meta);
@@ -221,8 +221,14 @@ async function walkRoot(db: Executor, orgId: string, messageId: string, walked: 
     }
     // What happened on GitHub (`git/github-events.ts`): the member whose linked account wrote it, or who asked the
     // agent to answer it; nobody for anyone else. What a person passed on to a work that ended (`followUpWork`): that
-    // person, not who asked for the work. A review's decision (`reachReviewAuthor`): the person who decided.
-    if (notice?.kind === "github_event" || notice?.kind === "work_follow_up" || notice?.kind === "review_decision") {
+    // person, not who asked for the work. A review's decision (`reachReviewAuthor`): the person who decided. What the
+    // server found watching Gestão de projetos (`portal_watch`): the person it watches for, who typed none of it.
+    if (
+      notice?.kind === "github_event" ||
+      notice?.kind === "work_follow_up" ||
+      notice?.kind === "review_decision" ||
+      notice?.kind === "portal_watch"
+    ) {
       const personId = notice.refs?.personId;
       if (typeof personId !== "string" || !personId) return { kind: "agent" };
       return notice.refs?.relayed === "1" ? { kind: "person", personId, relayed: true } : { kind: "person", personId };
@@ -314,13 +320,25 @@ export async function steeredByOthers(db: Executor, orgId: string, forUserId: st
         ),
       ),
     );
+  const channels = [...new Set([...runs, ...asked].map((r) => r.channelId))];
+  return steeredInChannels(db, orgId, forUserId, runIds, channels, since);
+}
+
+export async function steeredInChannels(
+  db: Executor,
+  orgId: string,
+  forUserId: string,
+  runIds: string[],
+  channels: string[],
+  since: Date,
+) {
   const written = await db
     .select({ id: messages.id, authorType: messages.authorType, authorUserId: messages.authorUserId })
     .from(messages)
     .where(
       and(
         eq(messages.orgId, orgId),
-        inArray(messages.channelId, [...new Set([...runs, ...asked].map((r) => r.channelId))]),
+        inArray(messages.channelId, channels),
         gte(messages.createdAt, since),
         sql`${messages.meta} -> 'steeredRunIds' ?| ${`{${runIds.join(",")}}`}::text[]`,
       ),

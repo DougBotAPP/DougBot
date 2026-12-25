@@ -12,11 +12,13 @@ import {
 } from "@dougbot/client";
 import { editsAgent, managesAgent, opensDm } from "@dougbot/client/lib/audience";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
+import { unreadChannelsOf } from "@dougbot/client/lib/dm-tabs";
 import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { leavesChannel, managesChannel } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { leaves, removes } from "@dougbot/client/lib/roles";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
@@ -97,15 +99,17 @@ function useMarkRead() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const mark = useMarkChannelRead(org.id);
-  return (channelId: string | undefined, unread: number): MenuEntry[] =>
-    channelId && unread > 0
+  return (channelIds: string[]): MenuEntry[] =>
+    channelIds.length > 0
       ? [
           {
             kind: "item",
             id: "mark-read",
             label: t("contextMenu.markRead"),
             icon: "check",
-            run: () => mark.mutate(channelId),
+            run: () => {
+              for (const id of channelIds) mark.mutate(id);
+            },
           },
         ]
       : [];
@@ -181,7 +185,7 @@ export function useChannelMenu() {
     const manages = managesChannel(c, me.user.id, org);
     return [
       { kind: "header", label: c.displayName ? channelTitle(c) : `#${c.name}` },
-      ...markRead(c.id, c.unreadCount ?? 0),
+      ...markRead(c.unreadCount ? [c.id] : []),
       // Muted, it never looks unread to me (a mention of me still counts).
       ...(c.isMember
         ? [
@@ -280,7 +284,7 @@ export function useAgentMenu() {
         search: tab ? { tab } : {},
       });
     return [
-      { kind: "header", label: a.name },
+      { kind: "header", label: shownName(a.name) },
       // Its DM only where the server opens it: someone's private agent, or one I only edit, would refuse it (ADR 0085
       // addendum of 2026-11-17).
       ...(opensDm(a)
@@ -317,7 +321,7 @@ export function useAgentMenu() {
       ...(isRightHand(a) ? [] : [pins.entry("agents", a.id)]),
       ...mention(a.handle),
       ...copyHandle(a.handle),
-      ...markRead(dm?.channelId, dm?.unread ?? 0),
+      ...markRead(unreadChannelsOf(dm)),
       ...extra,
       { kind: "separator" },
       ...(edits
@@ -409,7 +413,7 @@ export function usePersonMenu() {
       ...(mine ? [] : [pins.entry("people", p.userId)]),
       ...mention(handle),
       ...copyHandle(handle),
-      ...markRead(dm?.channelId, dm?.unread ?? 0),
+      ...markRead(unreadChannelsOf(dm)),
       ...(mine || !blocked
         ? []
         : ([

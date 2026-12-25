@@ -207,6 +207,7 @@ describe("manual card stage progression, external approval, history, and client 
     f = await setup();
     const blobs = createMemoryBlobStore();
     const portal = createEmbeddedApprovalPortal({
+      orgId: f.org.id,
       db: f.db,
       blobs,
       publicUrl: "https://portal.test",

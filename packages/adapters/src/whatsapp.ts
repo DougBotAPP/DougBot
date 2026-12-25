@@ -24,6 +24,21 @@ export type WhatsAppMessageKind =
   | "reaction"
   | "other";
 
+/**
+ * The ad (or post) a contact tapped to write to the number, as WhatsApp tells it on the message they sent from it: the
+ * identifiers alone, never the ad's words or addresses. Null where WhatsApp told none.
+ */
+export interface WhatsAppAdOrigin {
+  /** What was tapped, in Meta's word: `ad` or `post`. */
+  sourceType: string | null;
+  /** The ad's (or post's) id at Meta. */
+  sourceId: string | null;
+  /** The click's own id, which Meta's Conversions API takes back. */
+  ctwaClid: string | null;
+  /** Rarely told: Meta names the ad, and the ad's id leads to its campaign. */
+  campaignId: string | null;
+}
+
 /** One message as the gateway tells it, whoever sent it. */
 export interface WhatsAppMessage {
   /** WhatsApp's own id: the same message never has two. */
@@ -58,6 +73,8 @@ export interface WhatsAppMessage {
    * decrypts votes tells the choices; empty: the vote came but couldn't be read.
    */
   pollVote?: { pollId: string; selected: string[] };
+  /** The ad it was written from. Absent: none told. */
+  adOrigin?: WhatsAppAdOrigin;
   /** A file's type and name, when it is one. */
   media: { mimeType: string; fileName: string | null; seconds: number | null } | null;
   /**
@@ -65,6 +82,21 @@ export interface WhatsAppMessage {
    * (`downloadMedia`). Null for anything else.
    */
   raw: unknown;
+}
+
+/**
+ * The message another one answers, as it goes out. WhatsApp's apps draw the quoted box from what the reply itself
+ * carries, not from the message it points at: with no `sender` every phone shows it as its own ("You") and tells its
+ * person they were answered, and with no words the box is empty.
+ */
+export interface WhatsAppQuote {
+  id: string;
+  /** Who wrote it, by address. Never empty: a message whose author isn't known is not quoted. */
+  sender: WhatsAppJid;
+  /** Its words: a text's body, a file's caption. Outside text. */
+  text: string;
+  /** A file's own message (`whatsappQuotedFile`), so the box shows the photo or the recording. */
+  message?: Record<string, unknown> | null;
 }
 
 /** What the gateway tells us happened to one of its numbers. */
@@ -147,7 +179,7 @@ export interface WhatsAppGateway {
    */
   sendText(
     token: string,
-    input: { to: WhatsAppJid; text: string; replyTo?: string | null; mentions?: WhatsAppJid[] },
+    input: { to: WhatsAppJid; text: string; replyTo?: WhatsAppQuote | null; mentions?: WhatsAppJid[] },
   ): Promise<WhatsAppSent>;
   /**
    * Sends a file. `kind` is how WhatsApp shows it: a picture (JPEG, PNG or WebP), a video (MP4), a voice message
@@ -164,7 +196,7 @@ export interface WhatsAppGateway {
       mimeType: string;
       fileName: string;
       caption?: string;
-      replyTo?: string | null;
+      replyTo?: WhatsAppQuote | null;
       /**
        * A video WhatsApp should play as a GIF (silent, looping, no play button): asked as `gifPlayback`. A gateway
        * that doesn't know the field sends an ordinary short video.
@@ -237,18 +269,6 @@ export interface WhatsAppGateway {
 }
 
 export type WhatsAppFileKind = "image" | "video" | "audio" | "document";
-
-/**
- * How WhatsApp shows a file of this type: only what its apps draw as a picture or play as a video goes as one,
- * a recording goes as a voice message, and everything else as a document.
- */
-export function whatsappFileKind(mimeType: string, voice = false): WhatsAppFileKind {
-  const type = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (voice || type.startsWith("audio/")) return "audio";
-  if (type === "image/jpeg" || type === "image/png" || type === "image/webp") return "image";
-  if (type === "video/mp4") return "video";
-  return "document";
-}
 
 export interface WhatsAppFile {
   mimeType: string;
@@ -352,7 +372,7 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
         await call("POST", "/send/text", token, {
           number: to,
           text,
-          ...(replyTo ? { quoted: { messageId: replyTo } } : {}),
+          ...(replyTo?.sender ? { quoted: quotedOf(replyTo) } : {}),
           ...(mentions?.length ? { mentionedJid: mentions.map(bareJid) } : {}),
         }),
       );
@@ -368,7 +388,11 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
       form.set("type", kind);
       form.set("filename", fileName);
       if (caption) form.set("caption", caption);
-      if (replyTo) form.set("quoted.messageId", replyTo);
+      if (replyTo?.sender) {
+        const { message, ...quoted } = quotedOf(replyTo);
+        for (const [field, value] of Object.entries(quoted)) form.set(`quoted.${field}`, value);
+        if (message) form.set("quoted.message", JSON.stringify(message));
+      }
       if (gif && kind === "video") form.set("gifPlayback", "true");
       for (const jid of mentions ?? []) form.append("mentionedJid", bareJid(jid));
       // A file on disk goes as it is read (Bun streams a file-backed `Blob` into the form), never whole in memory here.
@@ -491,6 +515,17 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
   };
 }
 
+/**
+ * A quote in the gateway's own fields. `text` and `message` are DougBot's (deploy/whatsapp/quoted-message.patch): a
+ * gateway without them still says who wrote the message, with an empty box.
+ */
+const quotedOf = (quote: WhatsAppQuote) => ({
+  messageId: quote.id,
+  participant: bareJid(quote.sender),
+  ...(quote.text ? { text: quote.text } : {}),
+  ...(quote.message ? { message: quote.message } : {}),
+});
+
 const rec = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -585,6 +620,18 @@ export function whatsappFileMessage(raw: unknown): Record<string, unknown> | nul
   return field ? { [field]: withMediaAddress(rec(body[field])) } : null;
 }
 
+/**
+ * A file's message as a reply carries it in its quoted box: without what it answered or mentioned itself. Null: no
+ * file, or one meant to be seen once, which a quote must never hand over again.
+ */
+export function whatsappQuotedFile(raw: unknown): Record<string, unknown> | null {
+  if (/"viewOnceMessage/.test(JSON.stringify(raw ?? null))) return null;
+  const [field, part] = Object.entries(whatsappFileMessage(raw) ?? {})[0] ?? [];
+  if (!field) return null;
+  const { contextInfo: _context, ...file } = rec(part);
+  return file.viewOnce === true ? null : { [field]: file };
+}
+
 /** WhatsApp's media server, where a file's `directPath` lives. */
 const MEDIA_HOST = "https://mmg.whatsapp.net";
 
@@ -626,6 +673,40 @@ export function whatsappWaveOf(raw: unknown): number[] | null {
   const bytes = Buffer.from(coded, "base64");
   if (bytes.length < 8 || bytes.length > 256) return null;
   return [...bytes].map((b) => Math.min(100, b));
+}
+
+/**
+ * An ad's identifiers out of what carries them: WhatsApp's `externalAdReply` (`sourceID`, or `sourceId` from a proxy) or
+ * the Cloud API's `referral` (`source_id`). Any sender can write these fields, so only what looks like an identifier is
+ * kept, never words; a number too large to be exact is left out, since a wrong id is worse than none. Null: neither a
+ * click nor a source is named, as in a plain link's preview.
+ */
+export function whatsappAdOrigin(told: unknown): WhatsAppAdOrigin | null {
+  const part = rec(told);
+  const id = (max: number, ...names: string[]) => {
+    for (const name of names) {
+      const value = part[name];
+      const text = Number.isSafeInteger(value) ? String(value) : str(value).trim();
+      if (text.length <= max && /^[\w.:=+/-]+$/.test(text)) return text;
+    }
+    return null;
+  };
+  const origin = {
+    sourceType: id(32, "sourceType", "source_type")?.toLowerCase() ?? null,
+    sourceId: id(128, "sourceID", "sourceId", "source_id"),
+    ctwaClid: id(1024, "ctwaClid", "ctwa_clid"),
+    campaignId: id(128, "campaignID", "campaignId", "campaign_id"),
+  };
+  return origin.sourceId || origin.ctwaClid ? origin : null;
+}
+
+/** The ad a message was written from, wherever its kind keeps its `contextInfo`. */
+function adOriginIn(message: Record<string, unknown>): Pick<WhatsAppMessage, "adOrigin"> {
+  for (const part of Object.values(unwrap(message))) {
+    const adOrigin = whatsappAdOrigin(rec(rec(part).contextInfo).externalAdReply);
+    if (adOrigin) return { adOrigin };
+  }
+  return {};
 }
 
 /** What kind of message it is, its words and the id of the one it answers. */
@@ -735,6 +816,7 @@ function message(data: Record<string, unknown>): WhatsAppMessage | null {
     groupName: group ? str(rec(data.groupData).Name) : "",
     at: date(info.Timestamp),
     ...parsed,
+    ...adOriginIn(body),
     // The file itself is fetched later from what WhatsApp sent, never from the event: the gateway's inline copy
     // (`base64`) would make an event as large as the file.
     raw: parsed.media ? withoutInline(body) : null,
@@ -792,6 +874,7 @@ function history(data: Record<string, unknown>): Pick<Extract<WhatsAppEvent, { k
         groupName: "",
         at: new Date(seconds * 1000),
         ...parsed,
+        ...adOriginIn(content),
         raw: parsed.media ? withoutInline(content) : null,
         status: historyStatus(fromMe, info.status),
       });
@@ -872,7 +955,9 @@ export type FakeWhatsAppCall =
       token: string;
       to: WhatsAppJid;
       text: string;
+      /** The id of the message it answers, and all of what was quoted of it. */
       replyTo: string | null;
+      quote?: WhatsAppQuote;
       /** Who it named with an @, when any. */
       mentions?: WhatsAppJid[];
     }
@@ -891,6 +976,7 @@ export type FakeWhatsAppCall =
       /** The file's first bytes, to tell what was really sent (a test reads an MP4's `ftyp`). */
       head?: Uint8Array;
       replyTo?: string | null;
+      quote?: WhatsAppQuote;
       mentions?: WhatsAppJid[];
     }
   | { op: "sticker"; token: string; to: WhatsAppJid; url: string }
@@ -968,7 +1054,7 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
     },
     async sendText(
       token: string,
-      input: { to: WhatsAppJid; text: string; replyTo?: string | null; mentions?: WhatsAppJid[] },
+      input: { to: WhatsAppJid; text: string; replyTo?: WhatsAppQuote | null; mentions?: WhatsAppJid[] },
     ) {
       guard();
       fake.calls.push({
@@ -976,7 +1062,8 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
         token,
         to: input.to,
         text: input.text,
-        replyTo: input.replyTo ?? null,
+        replyTo: input.replyTo?.id ?? null,
+        ...(input.replyTo ? { quote: input.replyTo } : {}),
         ...(input.mentions?.length ? { mentions: [...input.mentions] } : {}),
       });
       return { id: `SENT${++sent}`, at: new Date() };
@@ -990,7 +1077,7 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
         mimeType: string;
         fileName: string;
         caption?: string;
-        replyTo?: string | null;
+        replyTo?: WhatsAppQuote | null;
         gif?: boolean;
         voice?: boolean;
         mentions?: WhatsAppJid[];
@@ -1011,7 +1098,8 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
         size: blob ? blob.size : (input.bytes as Uint8Array).byteLength,
         mimeType: input.mimeType,
         head,
-        replyTo: input.replyTo ?? null,
+        replyTo: input.replyTo?.id ?? null,
+        ...(input.replyTo ? { quote: input.replyTo } : {}),
         ...(input.gif ? { gif: true } : {}),
         ...(input.voice ? { voice: true } : {}),
         ...(input.mentions?.length ? { mentions: [...input.mentions] } : {}),

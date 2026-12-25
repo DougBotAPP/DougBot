@@ -39,12 +39,19 @@ export function withMissingSkills(text: string) {
   return `${text}\n\n## Skills this server doesn't have\nThe text above names ${missing.map((s) => `\`${s}\``).join(", ")}, not available here: don't try to load them unless your skills list shows one by that name. Do that part with what you have, and say so when it limits the result.`;
 }
 
+/**
+ * The workspace's own words after the house's text, and above it: a rule a person added or accepted there used to lose
+ * to the house's line it was meant to change (docs/adr/doug-0215-whoever-asks-is-heard.md).
+ */
+const withWorkspaceWords = (house: string, own: string) =>
+  `${house}\n\n## Added by this workspace\nThis is what the people here decided: where it and the text above disagree, this wins.\n\n${own}`;
+
 /** What an agent runs with: the template's instructions first, then the workspace's own additions. */
 export function agentInstructions(agent: { houseTemplate?: string | null; instructions: string }) {
   const house = withMissingSkills(houseInstructions(agent.houseTemplate));
   const own = agent.instructions.trim();
   if (!house) return agent.instructions;
-  return own ? `${house}\n\n## Added by this workspace\n${own}` : house;
+  return own ? withWorkspaceWords(house, own) : house;
 }
 
 /** A house skill's text, or "" (no house skill, or one the material no longer has). */
@@ -70,7 +77,7 @@ export function skillBodyOf(skill: { houseSkill?: string | null; body: string })
   const house = withMissingSkills(houseSkillBody(skill.houseSkill));
   const own = skill.body.trim();
   if (!house) return skill.body;
-  return own ? `${house}\n\n## Added by this workspace\n${own}` : house;
+  return own ? withWorkspaceWords(house, own) : house;
 }
 
 /**

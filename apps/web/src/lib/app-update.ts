@@ -28,6 +28,11 @@ export interface AppUpdateCard {
 export const NOTES_SHOWN = 3;
 /** "Depois" puts the card away this long; the next check after it shows it again. */
 export const LATER_MS = 24 * 60 * 60 * 1000;
+/**
+ * "Reopening" lasts seconds: the page goes with the app. Still here after this, the install failed without a word (the
+ * apps up to 0.8.62 said nothing when the Mac refused the new version), and the card says so, with the site's installer.
+ */
+export const REOPENING_MS = 90_000;
 const LATER_KEY = "dougbot.appUpdate.later";
 const CALL = "__agentesAppUpdate";
 const PROGRESS = "__agentesAppUpdateProgress";
@@ -107,8 +112,15 @@ export function createAppUpdateStore(now: () => number = Date.now) {
     card = next;
     emit();
   };
+  let stuck: ReturnType<typeof setTimeout> | undefined;
   const setStage = (stage: AppUpdateStage) => {
-    if (card) put({ ...card, stage });
+    if (!card) return;
+    // Said twice (by the app's progress, then by its answer), "reopening" counts from the first.
+    if (stage.kind === "reopening" && card.stage.kind === "reopening") return;
+    clearTimeout(stuck);
+    if (stage.kind === "reopening")
+      stuck = setTimeout(() => setStage({ kind: "failed", offline: false }), REOPENING_MS);
+    put({ ...card, stage });
   };
   /** The card when it shows: put away by "Depois" until its day is over (a download under way always shows). */
   const shown = (): AppUpdateCard | null => {

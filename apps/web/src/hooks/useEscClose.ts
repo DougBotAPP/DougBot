@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { onScreen } from "@/chat/on-screen";
 import { holdsText } from "@/lib/keys";
 
 /** What takes Esc before any panel. */
@@ -22,8 +23,8 @@ const open: object[] = [];
  * Esc closes this panel, wherever the focus is, unless something nearer has a use for it: a dialog, menu or picker
  * over it, anything marked `data-esc-layer` (not one of those, yet it takes Esc wherever the focus is, or a close would
  * lose it: a voice note, staged files), a text field with something in it (unless `data-esc-free`: the panel closing
- * loses nothing there), a field marked `data-esc-own` (the main composer while Esc there stops an agent, a field whose
- * Esc leaves a step). It listens first, so nothing under the panel acts on that Esc; the conversation's own Esc skips
+ * loses nothing there), a field marked `data-esc-own` (one whose Esc leaves a step). It listens first, so nothing
+ * under the panel acts on that Esc; the conversation's own Esc skips
  * one whose target is in a panel. The focus goes back to what opened the panel, else to the conversation's composer.
  * Undefined `close`: not a panel here (a thread shown as a page).
  */
@@ -50,8 +51,7 @@ export function useEscClose(close: (() => void) | undefined) {
       open.splice(open.indexOf(me), 1);
       if (!escaped || document.activeElement !== document.body) return;
       opener?.focus({ preventScroll: true });
-      if (document.activeElement === document.body)
-        document.querySelector<HTMLElement>('[id^="composer-"]')?.focus({ preventScroll: true });
+      if (document.activeElement === document.body) onScreen('[id^="composer-"]')?.focus({ preventScroll: true });
     };
   }, [active, opener]);
 }

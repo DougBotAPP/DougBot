@@ -78,7 +78,12 @@ function portableLex(pool: MemoryDocument[], words: string[], refs: string[]) {
 }
 
 /** Rank only currently readable documents. No cross-request index or file cache. */
-export function recallRank(docs: MemoryDocument[], text: string, hybrid: string[] = [], lex = qmdLex) {
+export function recallRank(
+  docs: (MemoryDocument & { humanLesson?: boolean })[],
+  text: string,
+  hybrid: string[] = [],
+  lex = qmdLex,
+) {
   const { refs, words } = memoryTerms(text);
   if (!docs.length || !(refs.length || words.length)) return hybrid;
   const byId = new Map(docs.map((d) => [d.id, d]));
@@ -123,7 +128,12 @@ export function recallRank(docs: MemoryDocument[], text: string, hybrid: string[
   return fused
     .map((h) => ({
       id: h.file,
-      score: h.score + (exact.has(h.file) ? 1 : 0) + 0.04 * swapFidelity(query, states.get(h.file) ?? []),
+      // Give a verified human lesson a second coverage vote. No match earns
+      // nothing, and an exact case reference still outweighs both votes.
+      score:
+        h.score +
+        (exact.has(h.file) ? 1 : 0) +
+        (byId.get(h.file)?.humanLesson ? 0.08 : 0.04) * swapFidelity(query, states.get(h.file) ?? []),
     }))
     .sort((a, b) => b.score - a.score)
     .map((h) => h.id);

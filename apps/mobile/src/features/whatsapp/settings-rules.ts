@@ -40,6 +40,8 @@ export interface NumberDraft {
    * offer it.
    */
   teamDoug: boolean | null;
+  /** Agents may write first from this number when a person asks; null: a server that doesn't offer it. */
+  agentsStartChats: boolean | null;
 }
 
 export const draftOf = (a: WhatsAppAccount): NumberDraft => ({
@@ -50,6 +52,7 @@ export const draftOf = (a: WhatsAppAccount): NumberDraft => ({
   style: a.agentStyle,
   instructions: a.instructions ?? "",
   teamDoug: a.teamDoug ?? null,
+  agentsStartChats: a.agentsStartChats ?? null,
 });
 
 /** Choosing who answers: an agent for a number that had none starts answering, nobody turns it off. */
@@ -75,6 +78,8 @@ export function patchOf(saved: WhatsAppAccount, draft: NumberDraft): WhatsAppAcc
   if (Object.keys(style).length > 0) patch.agentStyle = style;
   if (draft.instructions !== was.instructions) patch.instructions = draft.instructions;
   if (draft.teamDoug !== null && draft.teamDoug !== was.teamDoug) patch.teamDoug = draft.teamDoug;
+  if (draft.agentsStartChats !== null && draft.agentsStartChats !== was.agentsStartChats)
+    patch.agentsStartChats = draft.agentsStartChats;
   return patch;
 }
 

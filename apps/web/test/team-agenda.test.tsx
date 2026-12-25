@@ -6,7 +6,7 @@ setupDom();
 import type { TaskQueueMove, TeamAgenda, TeamAgendaTask } from "@dougbot/client";
 import { localDay } from "@dougbot/client/lib/team-agenda";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -41,7 +41,7 @@ const task = (
 
 /** João is the editor: Clara's video reached him before Aurora's, so it leads, whatever the dates. */
 function agendaApi() {
-  const state = seedState();
+  const state = seedLegacyState();
   const api = createFakeApi(state);
   let tasks: TeamAgendaTask[] = [
     task(12, "Vídeo da Clara: corte de 60 s para os Reels", "u-joao", {

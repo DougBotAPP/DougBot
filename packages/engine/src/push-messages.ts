@@ -37,6 +37,8 @@ export interface PushTextInput {
   label?: string | null;
   /** Title of the thing (approval, mission, routine, topic). */
   title?: string | null;
+  /** `whatsapp_message` in a group: who wrote it. */
+  sender?: string | null;
   /** `join_request` from a member's suggestion (ADR 0090): who suggested. */
   suggestedBy?: string | null;
   /** Snippet of what was said. */
@@ -164,6 +166,15 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
         input.reason === "failed" ? s.whatsappFailedBody(chat) : s.whatsappHandedBody(chat),
       );
     }
+    case "whatsapp_message": {
+      // As WhatsApp itself says it: the contact or the group, then the words (in a group, whose).
+      const sender = input.sender?.trim();
+      const said = text || s.openBody;
+      return out(what || "WhatsApp", sender ? `${sender}: ${said}` : said);
+    }
+    case "task_reminder":
+      // The task's own words, then its time where the person is.
+      return out(input.title?.trim() || s.taskReminderTitle, text ? s.taskReminderBody(text) : s.openBody);
     case "ai_limit":
       // `title`: the account's name.
       return out(s.aiLimitTitle(input.title?.trim() || "AI"), s.aiLimitBody);

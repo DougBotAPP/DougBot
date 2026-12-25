@@ -120,9 +120,12 @@ export const chatChannelOf = (href: string) => /^\/chat\/([^/?#]+)/.exec(href)?.
 /** Whether I'm in a conversation: one of my channels, or one of my DMs (`GET /channels` lists no DM). */
 export function inConversation(
   channels: readonly { id: string; isMember: boolean }[],
-  dms: readonly { channelId: string }[],
+  dms: readonly { channelId: string; tabs?: readonly { channelId: string }[] }[],
 ): (channelId: string) => boolean {
-  const mine = new Set([...channels.filter((c) => c.isMember).map((c) => c.id), ...dms.map((d) => d.channelId)]);
+  const mine = new Set([
+    ...channels.filter((c) => c.isMember).map((c) => c.id),
+    ...dms.flatMap((d) => [d.channelId, ...(d.tabs ?? []).map((tab) => tab.channelId)]),
+  ]);
   return (id) => mine.has(id);
 }
 

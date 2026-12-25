@@ -21,9 +21,9 @@ export interface GlassCardProps {
  * list of them scrolls as plain views do.
  */
 export const GlassCard = memo(function GlassCard({ kind = "card", radius = 22, style, children }: GlassCardProps) {
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   const simple = useSimpleMode();
-  const look = glassLook(scheme, kind, simple);
+  const look = glassLook(scheme, kind, simple, colors);
   return (
     <View
       style={[

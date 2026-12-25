@@ -259,7 +259,7 @@ test("the agents' line is the conversation's width, the pair on its middle, and 
   expect(last(".ag-rcs .ag-rc--talk", "padding-block")).toBe("calc(var(--msg-turn-gap) - var(--msg-part-gap))");
   // A message that ends on it: what follows takes the part gap, which the line's room makes a turn's.
   const after = rules(css).find((r) =>
-    r.selectors.some((s) => s.includes(".ag-rc--talk:last-child") && s.endsWith("+*")),
+    r.selectors.some((s) => s.includes(".ag-rc--talk:last-child") && s.endsWith("+:where([class])")),
   );
   expect(after?.declarations).toContainEqual(["--row-gap", "var(--msg-part-gap)"]);
   // Two in a row stack at the part gap: the room under the first, the stack's 6px and this margin add up to it.

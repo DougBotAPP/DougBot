@@ -1,5 +1,6 @@
 import { canTalk } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Locked, Select, Textarea } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -78,7 +79,7 @@ export function WikiAskDialog({
               aria-label={t("wiki.ask.agent")}
               options={agents.map((a) => ({
                 value: a.id,
-                label: a.name,
+                label: shownName(a.name),
                 description: a.role || undefined,
                 leading: <AgentAvatar agent={a} name={a.name} size="sm" />,
               }))}

@@ -1,15 +1,19 @@
-import { and, type Database, eq, isNull, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, ne, schema, sql } from "@dougbot/db";
+import { portalOf } from "./approval-portal-source";
 import { type ArtifactActor, createFileArtifact, storedFileOfArtifact } from "./artifacts";
 import { caches, cachesEnabled } from "./cache";
 import { checkDesignPage, type DesignFinding, findingLines } from "./design-check";
-import { DESIGN_EDITS, editDesign } from "./design-edit";
+import { DESIGN_EDITS, editDesign, pictureDesignPage } from "./design-edit";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { type DesignPreviewWidth, previewKey, previewWidthOf } from "./file-reader";
+import { enqueue } from "./outbox";
 import { resolveReviewCard } from "./portal-card-links";
 import { syncTaskForReviewEvent } from "./portal-task-apply";
+import { replacedOnCard } from "./review-gate";
 import { replyThreadOf } from "./runs";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import {
+  askAgentForEditedSlides,
   cardBackfill,
   cleanLinks,
   cleanReviewBrief,
@@ -30,7 +34,7 @@ import {
   type VideoReviewDeps,
   type VideoReviewSummary,
 } from "./video-reviews";
-import { zip } from "./zip";
+import { zipAsRead } from "./zip";
 
 const { videoReviewNotes, videoReviews, videoReviewVersions } = schema;
 
@@ -42,6 +46,8 @@ const { videoReviewNotes, videoReviews, videoReviewVersions } = schema;
  * decision goes back to the agent like a video's, with the page to work from.
  */
 
+/** The slides of an approved piece a person edited, pictured from its page (addendum 2026-12-22). */
+export const DESIGN_PICTURES_JOB = "design_review.pictures";
 export const SEND_DESIGN_FOR_REVIEW_TOOL = DESIGN_TOOL_NAME;
 /** The largest editable page: a carousel with its photos and fonts inlined. */
 export const DESIGN_SOURCE_BYTES = 40 * 1024 * 1024;
@@ -518,31 +524,40 @@ export async function designPage(
   return load;
 }
 
-/** Packs every slide of a design version into one `.zip` archive, in order, for download. */
+/**
+ * Every slide of a design version as one `.zip`, in order, for download. Read slide by slide while it goes out
+ * (`zipAsRead`): a removed file is refused before the first byte, and a slide the store loses midway ends the download
+ * with an error, never with a zip that lacks it.
+ */
 export async function designPagesZip(
   deps: Pick<VideoReviewDeps, "db" | "artifacts">,
   userId: string,
   orgId: string,
   reviewId: string,
   version: number,
-): Promise<Uint8Array> {
+): Promise<AsyncGenerator<Uint8Array>> {
   const review = await designReview(deps, userId, orgId, reviewId);
   const v = await versionRow(deps, review.id, version);
   const pages = v.pages ?? [];
   if (pages.length === 0) throw new NotFoundError("No slides");
-  const entries: [string, Uint8Array][] = [];
-  for (let i = 0; i < pages.length; i++) {
-    const slide = pages[i];
-    if (!slide) continue;
-    const file = await reviewVersionFile(deps, orgId, slide.artifactId);
-    if (!file) throw new NotFoundError("The file of this version was removed", "video_review.file_removed");
-    const object = await file.store.get(file.blobKey);
-    if (!object) throw new NotFoundError("The file of this version was removed", "video_review.file_removed");
+  const removed = () => new NotFoundError("The file of this version was removed", "video_review.file_removed");
+  const files = await Promise.all(pages.map((slide) => reviewVersionFile(deps, orgId, slide.artifactId)));
+  const read = async (i: number): Promise<[string, Uint8Array]> => {
+    const file = files[i];
+    const object = file ? await file.store.get(file.blobKey) : null;
+    if (!object) throw removed();
     const type = object.contentType || "image/png";
     const ext = type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : type.includes("pdf") ? "pdf" : "png";
-    entries.push([`${String(i + 1).padStart(2, "0")}.${ext}`, object.body]);
-  }
-  return zip(entries, { store: () => true });
+    return [`${String(i + 1).padStart(2, "0")}.${ext}`, object.body];
+  };
+  if (files.some((file) => !file)) throw removed();
+  const first = await read(0);
+  return zipAsRead(
+    (async function* () {
+      yield first;
+      for (let i = 1; i < files.length; i++) yield await read(i);
+    })(),
+  );
 }
 
 /** A version's editable page, as text: the editor runs it in a frame cut off from the app and the network. */
@@ -571,8 +586,9 @@ const slug = (text: string) =>
 /**
  * A person saves what they did in the editor as the next version: the page goes into the review's conversation as
  * their file, the version is theirs (`edited_by`), and the notes they had not sent yet move along with it, so the
- * decision still carries them. Only on the newest version while it is in review: an agent working on changes would
- * otherwise build on a page that is no longer the piece.
+ * decision still carries them. Only on the newest version, and never while an agent works on changes: it would
+ * otherwise build on a page that is no longer the piece. An approved piece stays approved: the edit takes its place,
+ * approved by who saved it, and its slides are pictured in the background (`design_review.pictures`).
  */
 export async function saveDesignEdit(
   deps: Pick<VideoReviewDeps, "db" | "pubsub" | "artifacts">,
@@ -582,7 +598,8 @@ export async function saveDesignEdit(
   input: { baseVersion: number; html: string; note?: string },
 ): Promise<VideoReviewSummary> {
   const review = await designReview(deps, userId, orgId, reviewId);
-  if (review.status !== "in_review") {
+  const approved = review.status === "approved";
+  if (review.status !== "in_review" && !approved) {
     throw new ConflictError("This piece is not in review now", "video_review.not_open");
   }
   if (input.baseVersion !== review.version) {
@@ -614,7 +631,7 @@ export async function saveDesignEdit(
       .from(videoReviews)
       .where(eq(videoReviews.id, review.id))
       .for("update");
-    if (!locked || locked.version !== review.version || locked.status !== "in_review") {
+    if (!locked || locked.version !== review.version || locked.status !== review.status) {
       throw new ConflictError("A newer version arrived while you edited", "video_review.stale_version");
     }
     await tx.insert(videoReviewVersions).values({
@@ -627,7 +644,19 @@ export async function saveDesignEdit(
       sourceArtifactId: file.id,
       editedBy: userId,
     });
-    await tx.update(videoReviews).set({ version: next, updatedAt: new Date() }).where(eq(videoReviews.id, review.id));
+    const now = new Date();
+    await tx
+      .update(videoReviews)
+      .set({ version: next, updatedAt: now, ...(approved ? { decidedBy: userId, decidedAt: now } : {}) })
+      .where(eq(videoReviews.id, review.id));
+    if (approved) {
+      await enqueue(tx, {
+        orgId,
+        kind: DESIGN_PICTURES_JOB,
+        payload: { reviewId: review.id, version: next },
+        maxAttempts: 3,
+      });
+    }
     await tx
       .update(videoReviewNotes)
       .set({ version: next })
@@ -642,4 +671,75 @@ export async function saveDesignEdit(
   const [summary] = await reviewSummaries(deps.db, orgId, [review.id]);
   if (!summary) throw new NotFoundError("No such review");
   return summary;
+}
+
+/**
+ * Job `design_review.pictures`: the slides of an approved piece as a person left them, pictured by the server's
+ * browser, put on the version and, on its Gestão card and on the videos whose cover it is, in the old ones' place.
+ * Where the server can't picture them, the agent that made the piece is asked to. A version that is no longer the
+ * piece still gets its pictures, and changes nothing else.
+ */
+export async function pictureApprovedEdit(
+  deps: VideoReviewDeps,
+  orgId: string,
+  reviewId: string,
+  version: number,
+  options: { finalAttempt: boolean },
+): Promise<void> {
+  const [review] = await deps.db
+    .select()
+    .from(videoReviews)
+    .where(and(eq(videoReviews.orgId, orgId), eq(videoReviews.id, reviewId)));
+  const v = await versionRow(deps, reviewId, version).catch(() => null);
+  if (!review || !v?.sourceArtifactId || !v.editedBy) return;
+  const userId = v.editedBy;
+  let pages = v.pages ?? [];
+  if (pages.length === 0) {
+    const pageWork = deps.pageMeasurer?.pageWork?.bind(deps.pageMeasurer);
+    const html = new TextDecoder().decode((await bytesOf(deps, orgId, v.sourceArtifactId)).body);
+    const pictures = await pictureDesignPage(pageWork, html);
+    if (!pictures) {
+      if (pageWork && !options.finalAttempt) throw new Error("the slides couldn't be pictured now");
+      if (review.version === version && review.status === "approved") {
+        await askAgentForEditedSlides(deps, userId, review, v.sourceArtifactId);
+      }
+      return;
+    }
+    const name = `${review.title.slice(0, 60)} V${version}`;
+    for (const [i, bytes] of pictures.entries()) {
+      const slide = String(i + 1).padStart(2, "0");
+      const made = await createFileArtifact(deps.artifacts, { type: "person", userId }, orgId, {
+        title: `${name} · ${slide}`,
+        name: `${slug(review.title)}-v${version}-${slide}.png`,
+        contentType: "image/png",
+        channelId: review.channelId,
+        threadId: review.threadId,
+        placed: true,
+        bytes,
+      });
+      pages = [...pages, { artifactId: made.id }];
+    }
+    await deps.db
+      .update(videoReviewVersions)
+      .set({ pages, artifactId: pages[0]?.artifactId ?? v.artifactId })
+      .where(eq(videoReviewVersions.id, v.id));
+  }
+  const [now] = await deps.db
+    .select({ version: videoReviews.version, status: videoReviews.status })
+    .from(videoReviews)
+    .where(eq(videoReviews.id, reviewId));
+  if (now?.version !== version || now.status !== "approved") return;
+  await replacedOnCard(deps.db, await portalOf(deps.db, deps.portal, orgId), orgId, reviewId, userId);
+  const cover = pages[0]?.artifactId;
+  const before = await deps.db
+    .select({ pages: videoReviewVersions.pages })
+    .from(videoReviewVersions)
+    .where(and(eq(videoReviewVersions.reviewId, reviewId), ne(videoReviewVersions.version, version)));
+  const old = before.flatMap((b) => (b.pages?.length === 1 ? b.pages.map((p) => p.artifactId) : []));
+  if (cover && pages.length === 1 && old.length > 0) {
+    await deps.db
+      .update(videoReviews)
+      .set({ post: sql`jsonb_set(${videoReviews.post}, '{cover}', to_jsonb(${cover}::text))` })
+      .where(and(eq(videoReviews.orgId, orgId), inArray(sql`${videoReviews.post}->>'cover'`, old)));
+  }
 }

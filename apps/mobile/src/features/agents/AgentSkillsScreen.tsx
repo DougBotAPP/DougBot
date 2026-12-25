@@ -10,6 +10,7 @@ import { Note } from "../ai/parts";
 import { searchSkills } from "../settings/logic";
 import { Gap, SettingsPage } from "../settings/parts";
 import { useColors, useDirectory, useErrorToast, useOrgId } from "../shared/hooks";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 
 /** Opens an agent's skills screen from its profile. */
 export const openAgentSkills = (agentId: string) =>
@@ -94,7 +95,7 @@ export function AgentSkillsScreen({ agentId }: { agentId: string }) {
             <ActivityIndicator color={c.muted} style={styles.loading} />
           ) : skills.isError && !skills.data ? (
             <View style={styles.note}>
-              <Note icon="x">{t("common.loadFailed")}</Note>
+              <RetryLine onRetry={() => void skills.refetch()} />
             </View>
           ) : (
             <>

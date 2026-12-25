@@ -91,7 +91,7 @@ import {
   whatsappMessageThumb,
   whatsappPortalClients,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { servedFile } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
@@ -106,7 +106,7 @@ import {
   MULTIPART_SLACK_BYTES,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
   whatsappDeps,
 } from "./context";
 import { AgentBrain, BrainKind } from "./schemas";
@@ -320,6 +320,10 @@ const Account = z
       description:
         "The team talks with the workspace's Doug on this number: a member's messages go to their own conversation with it, with all it can do there; everyone else stays with the number's agent or its people.",
     }),
+    agentsStartChats: z.boolean().openapi({
+      description:
+        "An agent may write first from this number to a phone number it never talked to, when a person asks it to. On by default.",
+    }),
     provider: z.enum(["evolution", "meta"]).openapi({
       description: "What carries it: the server's gateway (`evolution`) or Meta's own Cloud API.",
     }),
@@ -327,6 +331,10 @@ const Account = z
     pixConfig: PixConfig.nullable(),
     kanbanBoardId: z.string().nullable().openapi({ description: "The board its conversations become cards on." }),
     unreadCount: z.number().int().openapi({ description: "Unread messages; 0 for someone not on its list." }),
+    unreadChats: z
+      .number()
+      .int()
+      .openapi({ description: "Conversations with something unread; 0 for someone not on its list." }),
     needsPersonCount: z.number().int().openapi({ description: "Conversations waiting for a person." }),
     ignoredCount: z.number().int(),
     suggestionsCount: z.number().int().openapi({ description: "Conversations with a pending reply suggestion." }),
@@ -489,6 +497,7 @@ function formatServerTiming(stages: [string, number | undefined][]): string {
  */
 export function whatsappRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const wa = whatsappDeps(deps);
   const limited = async (key: string, limit: { limit: number; windowMs: number }) =>
@@ -505,12 +514,9 @@ export function whatsappRoutes(deps: AppDeps) {
     }
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp",
+    {
       summary: "The WhatsApp numbers the asker may use (members)",
       description:
         "`on`: WhatsApp is on (always: a number of Meta's Cloud API needs no gateway). `qr`: the server has a gateway, so numbers may be connected by QR code; false: only Meta's Cloud API (`POST …/whatsapp/accounts/meta`). Someone who manages connectors gets every number (`manage`), anyone else only the ones they are listed on. A change to a number or its conversations is told to its people as the user event `whatsapp.changed` (`accountId`, `chatId` when it is about one conversation).",
@@ -519,19 +525,16 @@ export function whatsappRoutes(deps: AppDeps) {
         200: json(z.object({ on: z.boolean(), qr: z.boolean(), manage: z.boolean(), accounts: z.array(Account) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await listWhatsAppAccounts(wa, c.get("user").id, orgId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts",
+    {
       summary: "Connect a WhatsApp number (manage_connectors)",
       description: `Makes the number and starts its session; its QR code arrives a moment later (\`whatsapp.changed\`, then \`qr\` on the number). The asker starts on its list. ${off}`,
       request: {
@@ -539,7 +542,7 @@ export function whatsappRoutes(deps: AppDeps) {
         body: body(z.object({ label: z.string().trim().min(1).max(WHATSAPP_LABEL_MAX) })),
       },
       responses: { 201: json(Account, "Created"), ...tooMany, ...gatewayDown, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const user = c.get("user");
@@ -551,12 +554,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}",
+    {
       summary: "Rename a number, choose its people and the agent that answers it (manage_connectors)",
       description: "`people` replaces the list (members of the workspace). `agentId` null: only people answer it.",
       request: {
@@ -581,28 +581,29 @@ export function whatsappRoutes(deps: AppDeps) {
               .boolean()
               .optional()
               .openapi({ description: "Talk with the Doug on this number. 400 `whatsapp.no_doug` without one." }),
+            agentsStartChats: z
+              .boolean()
+              .optional()
+              .openapi({ description: "Whether agents may start conversations from this number when a person asks." }),
           }),
         ),
       },
       responses: { 200: json(Account), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       return c.json(await updateWhatsAppAccount(wa, c.get("user").id, orgId, accountId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/reconnect",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/reconnect",
+    {
       summary: "A new QR code for a number that is out (manage_connectors)",
       description: `400 while the number is connected. ${off}`,
       request: { params: AccountParams },
       responses: { 200: json(Account), ...tooMany, ...gatewayDown, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       const user = c.get("user");
@@ -614,30 +615,24 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}",
+    {
       summary: "Remove a number and its conversations here (manage_connectors)",
       description:
         "Its session ends on the phone too. `leftover`: why the gateway's side couldn't be cleaned (it didn't answer); the number is gone here all the same.",
       request: { params: AccountParams },
       responses: { 200: json(z.object({ removed: z.boolean(), leftover: z.string().nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       return c.json(await removeWhatsAppAccount(wa, c.get("user").id, orgId, accountId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats",
+    {
       summary: "A number's conversations, the latest first (its people)",
       description:
         "`q` finds words in the contact, its tags or any of its messages, or a phone number. `filter` keeps one kind.",
@@ -649,19 +644,16 @@ export function whatsappRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(z.object({ chats: z.array(Chat), next: z.string().nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       return c.json(await listWhatsAppChats(wa, c.get("user").id, orgId, accountId, c.req.valid("query")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/messages",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/messages",
+    {
       summary: "A conversation's messages, the latest first (the number's people)",
       description: "Only what arrived or was sent since the number was connected here: WhatsApp's history isn't read.",
       request: { params: ChatParams, query: Page },
@@ -669,7 +661,7 @@ export function whatsappRoutes(deps: AppDeps) {
         200: json(z.object({ chat: Chat, messages: z.array(Message), next: z.string().nullable() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const started = performance.now();
       const { orgId, accountId, chatId } = c.req.valid("param");
@@ -705,12 +697,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages",
+    {
       summary: "Send a text from the number (its people)",
       description: `Into a conversation it has (\`chatId\`) or to a phone number with its country code (\`phone\`), which starts one. 400 while the number isn't connected; 429 past 30 messages a minute, and \`whatsapp.new_chats_limit\` past 20 conversations started by phone number in a day for this number. ${off}`,
       request: {
@@ -743,7 +732,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ...gatewayDown,
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const started = performance.now();
       const { orgId, accountId } = c.req.valid("param");
@@ -795,29 +784,23 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/read",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/read",
+    {
       summary: "The asker opened the conversation: nothing in it is unread (the number's people)",
       description: "The other side sees its messages read, as opening the conversation on the phone does.",
       request: { params: ChatParams },
       responses: { 200: json(z.object({ read: z.number().int() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       return c.json(await readWhatsAppChat(wa, c.get("user").id, orgId, accountId, chatId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/typing",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/typing",
+    {
       summary: "The asker is writing in the conversation, or stopped (the number's people)",
       description:
         "The other side sees \"typing…\", as when someone writes in WhatsApp's own apps. Tell it every few seconds while the person writes and `typing: false` when they stop. `told` false: the gateway didn't take it, which stops nothing.",
@@ -833,7 +816,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ told: z.boolean() })), ...tooMany, ...errors },
-    }),
+    },
     async (c) => {
       const started = performance.now();
       const { orgId, accountId, chatId } = c.req.valid("param");
@@ -872,12 +855,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/files",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/files",
+    {
       summary: "Send a file or a voice message from the number (its people)",
       description:
         "A form with the file in `file`, read as it arrives (never whole in memory), up to 2 GB: WhatsApp's own limit for a file. It goes as WhatsApp's app sends it (docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21): a photo as a photo (a HEIC made a JPEG), a video as a video (made an MP4 WhatsApp plays, at most 720p when it has to be made again), a recording as a voice message (any audio, or `voice: true`), anything else as a document. `as: document` sends it as a document whatever it is (a video's full quality). A video past 100 MB, which WhatsApp sends only as a document, goes as one: `why` says `too_large` (`format`: it couldn't be made into what WhatsApp plays). `caption` goes with a photo, a video or a document; `replyToId` quotes a message. 413 past 2 GB; 400 while the number isn't connected; 429 past 30 sends a minute.",
@@ -919,7 +899,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ...gatewayDown,
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       const user = c.get("user");
@@ -964,12 +944,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/stickers",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/stickers",
+    {
       summary: "The stickers the number sent or received lately (its people)",
       description:
         "The latest first, each once, up to 60. Each is a message's id: its picture loads with `GET …/messages/{messageId}/file`, and `POST …/stickers` sends it again.",
@@ -978,25 +955,22 @@ export function whatsappRoutes(deps: AppDeps) {
         200: json(z.object({ stickers: z.array(z.object({ messageId: z.string(), at: z.string() })) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       return c.json(await listWhatsAppStickers(wa, c.get("user").id, orgId, accountId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/stickers",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/stickers",
+    {
       summary: "Send a sticker the number already has (its people)",
       description:
         "`messageId`: a message of this number that carried the sticker. It goes as a still sticker: one that moved arrives without its motion. 400 while the number isn't connected, or when the message isn't a sticker of this number; 429 past 30 sends a minute.",
       request: { params: AccountParams, body: body(z.object({ chatId: z.uuid(), messageId: z.uuid() })) },
       responses: { 201: json(z.object({ chatId: z.string() }), "Sent"), ...tooMany, ...gatewayDown, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       const user = c.get("user");
@@ -1102,12 +1076,9 @@ export function whatsappRoutes(deps: AppDeps) {
     });
   });
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages/{messageId}/reaction",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages/{messageId}/reaction",
+    {
       summary: "React to a message as the number (its people)",
       description:
         "One emoji, as WhatsApp keeps one per person: a new one replaces the number's, an empty one takes it back. The other side sees it at once. 400 while the number isn't connected.",
@@ -1116,7 +1087,7 @@ export function whatsappRoutes(deps: AppDeps) {
         body: body(z.object({ emoji: z.string().max(32) })),
       },
       responses: { 200: json(z.object({ emoji: z.string() })), ...tooMany, ...gatewayDown, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, messageId } = c.req.valid("param");
       const user = c.get("user");
@@ -1129,18 +1100,15 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages/{messageId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages/{messageId}",
+    {
       summary: "Delete one of the number's own messages for everyone (its people)",
       description:
         "As WhatsApp's \"Delete for everyone\": the other side and this conversation show that it was deleted. Only the number's own messages, in their first two days (400 otherwise).",
       request: { params: MessageParams },
       responses: { 200: json(z.object({ deleted: z.boolean() })), ...gatewayDown, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, messageId } = c.req.valid("param");
       const done = await reaching(c, () => deleteWhatsAppMessage(wa, c.get("user").id, orgId, accountId, messageId));
@@ -1148,12 +1116,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages/{messageId}/forward",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages/{messageId}/forward",
+    {
       summary: "Forward a message to other conversations of the number (its people)",
       description: `Its words, or its file as the same kind (a voice message stays one). To 1 to ${WHATSAPP_FORWARD_MAX} conversations, as WhatsApp allows; each counts as a send.`,
       request: {
@@ -1161,7 +1126,7 @@ export function whatsappRoutes(deps: AppDeps) {
         body: body(z.object({ chatIds: z.array(z.uuid()).min(1).max(WHATSAPP_FORWARD_MAX) })),
       },
       responses: { 200: json(z.object({ chatIds: z.array(z.string()) })), ...tooMany, ...gatewayDown, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, messageId } = c.req.valid("param");
       const user = c.get("user");
@@ -1176,18 +1141,15 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/history",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/history",
+    {
       summary: "Ask the phone for the conversation's older messages (the number's people)",
       description:
         "Up to 50 messages from before the oldest one kept here. They arrive a moment later (`whatsapp.changed`), only while the phone is on and still has them: an answer here says the phone was asked, not that anything came. 400 while the number isn't connected.",
       request: { params: ChatParams },
       responses: { 202: json(z.object({ asked: z.number().int() }), "Asked"), ...tooMany, ...gatewayDown, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       const user = c.get("user");
@@ -1199,12 +1161,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/agent",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/agent",
+    {
       summary: "Turn the number's agent on or off in one conversation (the number's people)",
       description:
         "`on: false`: it says nothing more here until someone turns it back on. `on: true` gives the conversation back to it: whatever kept it quiet (a person who wrote, its own handoff) is cleared, and a message still waiting gets its answer. `on: false` with `pauseMinutes`: quiet for that long, then on again by itself.",
@@ -1224,7 +1183,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ on: z.boolean(), pausedUntil: z.string().optional() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       return c.json(
@@ -1234,16 +1193,13 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp/clients",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/clients",
+    {
       summary: "The approval portal's clients a contact may be (members of the workspace)",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ clients: z.array(z.string()) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requireActiveMembership(wa.db, c.get("user").id, orgId);
@@ -1251,12 +1207,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp/voices",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/voices",
+    {
       summary: "The voices a number's agent may speak in (whoever manages connectors)",
       description:
         "`on`: the server has a voice (ElevenLabs). `default`: the one used until a number picks another, `defaultFemale` in its place for an agent with a feminine name. Voices come recommended first, then the account's own, then the rest (`group`). 502 when the provider doesn't answer.",
@@ -1283,7 +1236,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ...gatewayDown,
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(wa.db, c.get("user").id, orgId, "manage_connectors");
@@ -1327,12 +1280,9 @@ export function whatsappRoutes(deps: AppDeps) {
     });
   });
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/contact",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/contact",
+    {
       summary: "Say who the contact is: a member of the workspace, a portal client, or neither (the number's people)",
       description:
         "`member`: a member's messages go to their own conversation with the number's agent, which answers with all it has, and its answers come back to WhatsApp. Only that member, or someone who manages members, sets it (403). `client`: the agent's answers read that client's own work on the portal's board. One or the other; both null: neither. Audited as `whatsapp.contact_set`. 400 for a group, a non-member or an unknown client.",
@@ -1346,7 +1296,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ member: z.string().nullable(), client: z.string().nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       return c.json(await setWhatsAppContact(wa, c.get("user").id, orgId, accountId, chatId, c.req.valid("json")), 200);
@@ -1373,30 +1323,24 @@ export function whatsappRoutes(deps: AppDeps) {
     })
     .openapi("WhatsAppGroupConfig");
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp/chats/{chatId}/group-config",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/chats/{chatId}/group-config",
+    {
       summary: "A WhatsApp group's autopilot settings (the number's people, or who manages connectors)",
       description:
         "`configured: false`: the group follows the number's default (its agent answers when called, without tools). 400 for a conversation that is no group.",
       request: { params: GroupChatParams },
       responses: { 200: json(GroupConfig), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, chatId } = c.req.valid("param");
       return c.json(await getWhatsAppGroupConfig(wa, c.get("user").id, orgId, chatId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/whatsapp/chats/{chatId}/group-config",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/whatsapp/chats/{chatId}/group-config",
+    {
       summary: "Set a WhatsApp group's autopilot (who manages connectors)",
       description:
         "`autopilotMode`: `off` (the agent stays out of the group), `suggest` (a reply waits for a person's click), `reply_only` (answers without tools) or `autopilot` (a run with the agent's tools in the group's private channel, approvals asked there). `triggerMode`: `mention`, `session` (called, then 30 quiet minutes) or `always`. `senderPolicy`: `team_only` (only senders whose number a member linked to themselves), `allowlist` or `anyone`; anything but `team_only` runs under the integration ceiling. Fields left out stay. Audited as `whatsapp.group_config_set`.",
@@ -1415,19 +1359,16 @@ export function whatsappRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(GroupConfig), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, chatId } = c.req.valid("param");
       return c.json(await setWhatsAppGroupConfig(wa, c.get("user").id, orgId, chatId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp/chats/{chatId}/group-info",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/chats/{chatId}/group-info",
+    {
       summary: "A WhatsApp group's subject, description and members, each with the workspace member it is linked to",
       description:
         "`supported: false`: the number can't read its groups (not connected, or Meta's Cloud API). A member is someone whose own conversation on a workspace number was linked to them; WhatsApp's names never count.",
@@ -1454,7 +1395,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, chatId } = c.req.valid("param");
       return c.json(await whatsappGroupInfo(wa, c.get("user").id, orgId, chatId), 200);
@@ -1473,29 +1414,23 @@ export function whatsappRoutes(deps: AppDeps) {
   const brainSummary =
     "Managers of the number (`manage_connectors`) who may also choose the agent's AI (an admin or its owner). 409 `whatsapp.no_agent` while the number has no agent.";
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/brain",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/brain",
+    {
       summary: "What thinks on the number: its own AI, or its agent's (docs/adr/doug-0004-whatsapp-bridge.md)",
       description: `The agent's brain view (\`GET …/agents/{agentId}/brain\`) with the number's choice in its place. ${brainSummary}`,
       request: { params: AccountParams },
       responses: { 200: json(NumberBrain), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       return c.json(await getWhatsAppBrain(wa, c.get("user").id, orgId, accountId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/brain",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/brain",
+    {
       summary: "Give the number an AI of its own: an API model, or a Claude or ChatGPT plan on the agent's computer",
       description: `The agent stays who answers (its instructions, memory, skills, budget); only what thinks changes, on this number alone. \`brain\` carries the picker's choice for a plan (its account among the agent's, its model, its effort), \`model\` the API model. Audited as \`whatsapp.brain_changed\`. ${brainSummary}`,
       request: {
@@ -1516,36 +1451,30 @@ export function whatsappRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(NumberBrain), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       return c.json(await setWhatsAppBrain(wa, c.get("user").id, orgId, accountId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/brain",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/brain",
+    {
       summary: "The number answers with its agent's own AI again",
       description: brainSummary,
       request: { params: AccountParams },
       responses: { 200: json(NumberBrain), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       return c.json(await clearWhatsAppBrain(wa, c.get("user").id, orgId, accountId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/instructions/draft",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/instructions/draft",
+    {
       summary: "Rewrite the number's instructions with a new direction, typed or recorded",
       description:
         "A form with `text` (typed), `audio` (a recording, put into words by the server's speech engines) or both, and `current`, the instructions as the settings hold them (absent: the saved ones). The AI that answers on the number rewrites the whole Markdown with the direction; nothing is saved: the draft comes back for the person to read and save (`PATCH …/accounts/{id}`). `manage_connectors`. 409 `whatsapp.no_agent` while the number has no agent, `whatsapp.voice_off` for a recording on a server that hears none, `whatsapp.ai_busy` while the plan's account is taken; 400 `whatsapp.unheard` when nothing could be heard; 413 past 7 MB; 429 past 20 drafts an hour. Docs: docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-17.",
@@ -1577,7 +1506,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ...tooMany,
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       const user = c.get("user");
@@ -1615,12 +1544,9 @@ export function whatsappRoutes(deps: AppDeps) {
 
   // ── A number of Meta's Cloud API, and what its people do beside a conversation ──────────────────────────────────
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/meta",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/meta",
+    {
       summary: "Connect a number of Meta's WhatsApp Cloud API (manage_connectors)",
       description:
         "No QR code: what Meta's console gives. Paste `webhookPath` (after this server's address) and `verifyToken` there; both are told only in this answer. With `appSecret`, events must carry Meta's signature.",
@@ -1641,7 +1567,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ...tooMany,
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const user = c.get("user");
@@ -1661,12 +1587,9 @@ export function whatsappRoutes(deps: AppDeps) {
     done: z.boolean(),
   });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/details",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/details",
+    {
       summary: "A conversation's panel: what is kept about it, its client's work, its card (the number's people)",
       description: "`kanbanBoard` with no `kanbanCard`: the number's own board, to make a card on.",
       request: { params: ChatParams },
@@ -1694,19 +1617,16 @@ export function whatsappRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       return c.json(await getWhatsAppChatDetails(wa, c.get("user").id, orgId, accountId, chatId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/meta",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/meta",
+    {
       summary: "What the number's people keep about a conversation (its people)",
       description: "Each part given replaces the one kept, a dossier field by field. The contact never sees any of it.",
       request: {
@@ -1735,7 +1655,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Chat), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       return c.json(
@@ -1745,17 +1665,14 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/media",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/media",
+    {
       summary: "A conversation's pictures and videos, its documents or its links (the number's people)",
       description: "The latest 100, the newest first.",
       request: { params: ChatParams, query: z.object({ tab: z.enum(WHATSAPP_MEDIA_TABS).default("media") }) },
       responses: { 200: json(z.object({ items: z.array(Message) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       const { tab } = c.req.valid("query");
@@ -1763,12 +1680,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/kanban-card",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/kanban-card",
+    {
       summary: "Make the conversation a card on a board (the number's people who may post)",
       request: {
         params: ChatParams,
@@ -1782,7 +1696,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(KanbanCard, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       return c.json(
@@ -1811,12 +1725,9 @@ export function whatsappRoutes(deps: AppDeps) {
   const aiSummary =
     "The number's agent thinks, else the workspace's right hand. 409 `whatsapp.no_agent`, `whatsapp.ai_busy` or `whatsapp.ai_failed`; 429 past 60 an hour.";
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/suggest",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/suggest",
+    {
       summary: "Suggest a message for the person to send (the number's people)",
       description: `An answer (\`reply\`) or a follow-up to someone gone quiet (\`followup\`). With \`save: true\`, saves the suggestion on the conversation. Nothing is sent. ${aiSummary}`,
       request: {
@@ -1835,7 +1746,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ...tooMany,
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       const user = c.get("user");
@@ -1846,12 +1757,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/suggestion/send",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/suggestion/send",
+    {
       summary: "Send the conversation's pending reply suggestion as the person (the number's people)",
       description:
         "Sends the saved suggestion (or edited texts) through WhatsApp as the logged-in user and clears it atomically. 409 `whatsapp.suggestion_stale` if already sent or changed.",
@@ -1881,7 +1789,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ...gatewayDown,
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       const user = c.get("user");
@@ -1895,33 +1803,27 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/suggestion",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/suggestion",
+    {
       summary: "Discard the conversation's pending reply suggestion (the number's people)",
       request: { params: ChatParams },
       responses: { 200: json(z.object({ dismissed: z.boolean() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       return c.json(await dismissWhatsAppSuggestion(wa, c.get("user").id, orgId, accountId, chatId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/dossier",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/dossier",
+    {
       summary: "Fill in the contact's dossier from the conversation (the number's people)",
       description: `Kept on the conversation, in place of the one there. ${aiSummary}`,
       request: { params: ChatParams },
       responses: { 200: json(z.object({ dossier: Dossier })), ...tooMany, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       const user = c.get("user");
@@ -1932,12 +1834,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/simulate",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/simulate",
+    {
       summary: "What the number would answer (its people, or manage_connectors)",
       description:
         "Its rules first, else its agent with the prompt it really reads, turned on or not. Nothing is kept or sent. 409 `whatsapp.ai_busy`; 429 past 60 an hour.",
@@ -1968,7 +1867,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ...tooMany,
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       const user = c.get("user");
@@ -1979,12 +1878,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/pix",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/pix",
+    {
       summary: "Send a Pix charge (the number's people)",
       description:
         'Its "copia e cola" code, to the key given or the number\'s own (400 `whatsapp.no_pix` with neither). No bank is called: nothing here knows whether it was paid.',
@@ -2006,7 +1902,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ...gatewayDown,
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       const user = c.get("user");
@@ -2020,12 +1916,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/drive-file",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/drive-file",
+    {
       summary: "Send a file of the Drive the asker may read (the number's people)",
       description: "As WhatsApp shows its type; a written document or a table goes as its PDF.",
       request: {
@@ -2052,7 +1945,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ...gatewayDown,
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       const user = c.get("user");
@@ -2066,12 +1959,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/files",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/files",
+    {
       summary: "Recent file attachments across this number's conversations (the number's people)",
       request: {
         params: AccountParams,
@@ -2099,7 +1989,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       const { q, limit } = c.req.valid("query");
@@ -2107,12 +1997,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/message-file",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/message-file",
+    {
       summary: "Re-send an attachment from another WhatsApp message on this number (the number's people)",
       request: {
         params: ChatParams,
@@ -2139,7 +2026,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ...gatewayDown,
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       const user = c.get("user");
@@ -2153,12 +2040,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/handoff",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/handoff",
+    {
       summary: "Hand a WhatsApp conversation to a workspace colleague (the number's people)",
       description:
         "Sends nothing to WhatsApp: notifies the colleague directly with a link to the conversation and records any note.",
@@ -2175,7 +2059,7 @@ export function whatsappRoutes(deps: AppDeps) {
         200: json(z.object({ chatId: z.string(), toUserId: z.string() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       return c.json(
@@ -2185,12 +2069,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/voice-text",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/voice-text",
+    {
       summary: "Send a text as a voice message in the server's voice (the number's people)",
       description:
         "`voice`: one of `…/whatsapp/voices`; null: the number's. 409 `whatsapp.voice_off` on a server with no voice, `whatsapp.voice_unavailable` when its provider doesn't answer.",
@@ -2209,7 +2090,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ...gatewayDown,
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       const user = c.get("user");
@@ -2223,12 +2104,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages/{messageId}/retry",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages/{messageId}/retry",
+    {
       summary: "Send a failed text again (the number's people)",
       description: "400 for a message that was sent. 502: it failed again, and stays `failed` with the new reason.",
       request: { params: MessageParams },
@@ -2244,7 +2122,7 @@ export function whatsappRoutes(deps: AppDeps) {
         ...gatewayDown,
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, messageId } = c.req.valid("param");
       const user = c.get("user");
@@ -2256,18 +2134,15 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages/{messageId}/transcribe",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages/{messageId}/transcribe",
+    {
       summary: "Put a voice message into words (the number's people)",
       description:
         "Kept as the message's `body`, so it is heard once. 409 `whatsapp.voice_off` on a server that hears none; 400 `whatsapp.unheard` when nothing could be heard.",
       request: { params: MessageParams },
       responses: { 200: json(z.object({ text: z.string() })), ...tooMany, ...gatewayDown, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, messageId } = c.req.valid("param");
       const user = c.get("user");
@@ -2302,17 +2177,14 @@ export function whatsappRoutes(deps: AppDeps) {
     replyId: z.uuid().openapi({ param: { name: "replyId", in: "path" } }),
   });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp/quick-replies",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/quick-replies",
+    {
       summary: "The workspace's quick replies, and with `accountId` that number's too (its people)",
       description: "Without `accountId`: whoever is on some number or manages connectors.",
       request: { params: OrgParams, query: z.object({ accountId: z.uuid().optional() }) },
       responses: { 200: json(z.object({ replies: z.array(QuickReply) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { accountId } = c.req.valid("query");
@@ -2320,12 +2192,9 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/quick-replies",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/quick-replies",
+    {
       summary: "Make a quick reply, for one number or the whole workspace",
       description:
         "A number's: its people. The workspace's: whoever is on some number or manages connectors. 409 `whatsapp.shortcut_taken`.",
@@ -2334,39 +2203,33 @@ export function whatsappRoutes(deps: AppDeps) {
         body: body(QuickReplyFields.extend({ accountId: z.uuid().nullable().optional() })),
       },
       responses: { 201: json(QuickReply, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await createWhatsAppQuickReply(wa, c.get("user").id, orgId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/whatsapp/quick-replies/{replyId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/whatsapp/quick-replies/{replyId}",
+    {
       summary: "Change a quick reply",
       request: { params: QuickReplyParams, body: body(QuickReplyFields.partial()) },
       responses: { 200: json(QuickReply), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, replyId } = c.req.valid("param");
       return c.json(await updateWhatsAppQuickReply(wa, c.get("user").id, orgId, replyId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/whatsapp/quick-replies/{replyId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/whatsapp/quick-replies/{replyId}",
+    {
       summary: "Delete a quick reply",
       request: { params: QuickReplyParams },
       responses: { 200: json(z.object({ deleted: z.boolean() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, replyId } = c.req.valid("param");
       return c.json(await deleteWhatsAppQuickReply(wa, c.get("user").id, orgId, replyId), 200);
@@ -2386,32 +2249,26 @@ export function whatsappRoutes(deps: AppDeps) {
     targetOrgId: z.uuid().openapi({ param: { name: "targetOrgId", in: "path" } }),
   });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/shares",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/shares",
+    {
       summary: "Workspaces this number is shared with and other workspaces you manage",
       request: { params: AccountParams },
       responses: { 200: json(SharesResponse), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       return c.json(await listWhatsAppAccountShares(deps.db, c.get("user").id, orgId, accountId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/shares",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/shares",
+    {
       summary: "Share this Doug WhatsApp number with another workspace you manage",
       request: { params: AccountParams, body: body(z.object({ targetOrgId: z.uuid() })) },
       responses: { 200: json(SharesResponse), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       const { targetOrgId } = c.req.valid("json");
@@ -2419,32 +2276,26 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/shares/{targetOrgId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/shares/{targetOrgId}",
+    {
       summary: "Stop sharing this WhatsApp number with a workspace",
       request: { params: ShareTargetParams },
       responses: { 200: json(z.object({ ok: z.boolean() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, targetOrgId } = c.req.valid("param");
       return c.json(await unshareWhatsAppAccount(wa, c.get("user").id, orgId, accountId, targetOrgId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/workspace",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/workspace",
+    {
       summary: "Bind a WhatsApp group on a shared number to a specific workspace",
       request: { params: ChatParams, body: body(z.object({ targetOrgId: z.uuid() })) },
       responses: { 200: json(z.object({ chatId: z.string(), orgId: z.string(), orgName: z.string() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       const { targetOrgId } = c.req.valid("json");
@@ -2452,16 +2303,13 @@ export function whatsappRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/whatsapp/link-code",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/whatsapp/link-code",
+    {
       summary: "Generate a one-use code to link your WhatsApp phone to your member account in this workspace",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ code: z.string(), expiresAt: z.string() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const made = await makeWhatsAppLinkCode(deps.db, orgId, c.get("user").id);

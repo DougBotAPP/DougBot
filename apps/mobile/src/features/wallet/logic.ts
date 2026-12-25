@@ -164,7 +164,10 @@ export function serviceRowWords(
       : s && !s.on
         ? t("wallet.paidBy.off")
         : unit === "monthly"
-          ? t("wallet.count.monthly")
+          ? // The price beside it says "por mês" already.
+            sayablePrice(s?.price ?? null)
+            ? null
+            : t("wallet.count.monthly")
           : t(`wallet.count.${unit}`, { count: row.calls, formatted: row.calls.toLocaleString(lang) });
   const toggle =
     opts.editable && s

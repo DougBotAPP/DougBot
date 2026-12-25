@@ -343,7 +343,7 @@ export function editsAgentSql(alias: string, userId: SQL): SQL<boolean> {
   const a = sql.raw(alias);
   return sql<boolean>`(${managesAgentSql(alias, userId)}
     or (exists (select 1 from organization_members em where em.org_id = ${a}.org_id and em.user_id = ${userId})
-      and (${a}.owner_user_id = ${userId} or ${userId} = any(${a}.editor_user_ids)
+      and (coalesce(${a}.owner_user_id = ${userId}, false) or ${userId} = any(${a}.editor_user_ids)
         or exists (select 1 from organization_member_roles er where er.org_id = ${a}.org_id
           and er.user_id = ${userId} and er.role_id = any(${a}.editor_role_ids)))))`;
 }
@@ -440,12 +440,12 @@ type PlanAgent = Pick<Agent, "id" | "brain" | "ownerUserId"> &
   Partial<Pick<Agent, "brainAccountId" | "brainAccountLentBy">>;
 
 /**
- * Whose plan an agent on a computer brain thinks with: its owner's, or the owner of the plan someone else gave it
- * (`brainAccountLentBy`, ADR 0059 §3). Null on the API.
+ * Whose plan an agent on a computer brain thinks with (ADR 0059 §3): whoever connected its account, else its owner (the
+ * computer's own sign-in). Null on the API.
  */
 async function planOwnerOf(db: Executor, orgId: string, agent: PlanAgent): Promise<string | null> {
   if (!isComputerBrain(agent.brain)) return null;
-  if (!agent.brainAccountLentBy || !agent.brainAccountId) return agent.ownerUserId;
+  if (!agent.brainAccountId) return agent.ownerUserId;
   const [row] = await db
     .select({ ownerId: schema.machineAccounts.createdBy })
     .from(schema.machineAccounts)

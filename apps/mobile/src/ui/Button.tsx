@@ -77,7 +77,7 @@ export function slopOf(height: number) {
  * greens top to bottom (`--db-verde-botao`) with ink on it, the same in both themes.
  */
 export function primaryLook(theme: Pick<Theme, "colors">, simple = false) {
-  if (simple) {
+  if (simple || theme.colors.accent) {
     const { green, greenInk } = theme.colors;
     return {
       gradient: [green, green, green] as const,
@@ -124,7 +124,7 @@ export function Button({
   const primary = variant === "primary";
   const glass =
     variant === "primary"
-      ? glassLook(scheme, "green", simple)
+      ? glassLook(scheme, "green", simple, colors)
       : variant === "secondary"
         ? glassLook(scheme, "plate", simple)
         : null;
@@ -147,7 +147,7 @@ export function Button({
           alignSelf: wide ? "stretch" : "flex-start",
           opacity: disabled ? 0.5 : 1,
         },
-        !simple && glow && primary && !disabled ? { boxShadow: GLOW[scheme] } : null,
+        !simple && !colors.accent && glow && primary && !disabled ? { boxShadow: GLOW[scheme] } : null,
       ]}
     >
       <View

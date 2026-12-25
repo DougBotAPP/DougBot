@@ -6,7 +6,7 @@ setupDom();
 import type { ConversationSession, Message } from "@dougbot/client";
 import { sessionFresh } from "@dougbot/client/lib/session-fresh";
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { ATLAS_ID, createFakeApi, ORG_ID, seedDm, seedState } from "./fake-api";
+import { ATLAS_ID, createFakeApi, ORG_ID, seedDm, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /**
@@ -33,7 +33,7 @@ const session = (over: Partial<ConversationSession> = {}): ConversationSession =
 });
 
 async function open() {
-  const state = seedState();
+  const state = seedLegacyState();
   const dmId = seedDm(state, { type: "agent", id: ATLAS_ID });
   const api = createFakeApi(state);
   let sessions: ConversationSession[] = [];

@@ -1,0 +1,5 @@
+{
+  "platforms": ["android", "apple"],
+  "android": { "modules": ["app.dougbot.fold.DougFoldModule"] },
+  "apple": { "modules": ["DougFoldModule"] }
+}

@@ -21,6 +21,7 @@ export function useReveal(box: RefObject<HTMLElement | null>, open: boolean) {
     el.tabIndex = -1;
     el.addEventListener("blur", () => el.removeAttribute("tabindex"), { once: true });
     el.focus({ preventScroll: true });
+    if (el.ownerDocument.documentElement.hasAttribute("data-simple-mode")) return;
     const end = el.offsetHeight;
     if (end <= start || prefersReducedMotion() || typeof el.animate !== "function") return;
     el.animate(
@@ -32,6 +33,7 @@ export function useReveal(box: RefObject<HTMLElement | null>, open: boolean) {
     );
   }, [box, open]);
   return () => {
-    from.current = box.current?.offsetHeight ?? 0;
+    const el = box.current;
+    from.current = el && !el.ownerDocument.documentElement.hasAttribute("data-simple-mode") ? el.offsetHeight : 0;
   };
 }

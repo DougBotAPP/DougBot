@@ -14,6 +14,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
 import { setAgentComputerTarget } from "./machines";
 import { can, getMembership, requirePermission } from "./organizations";
+import { accountServes } from "./plan-access";
 import { reportsToRefusal, setReportsTo } from "./reporting";
 import { isRightHand } from "./right-hand";
 import { setAgentSkills } from "./skills";
@@ -44,9 +45,9 @@ type Proposal = typeof contextProposals.$inferSelect;
  * Who decides a line (ADR 0137, amending 0092 §5): whoever may make that change on the agent's page. `admin`: who
  * manages that agent (`managesAgent`: model, budget, owner, archive, delete); `editor`: who edits it (`editsAgent`:
  * its owner, who manages it, its "Quem pode editar"; its skills, ADR 0085 addendum of 2026-11-17); `admin_or_owner`:
- * who manages it or its owner (its channels and how it replies there); `account`: only the owner of
- * the AI account, who must own the agent too (a personal plan is assigned by its owner alone, ADR 0059 §3). One row
- * per agent and group, so a row is decided by one rule.
+ * who manages it or its owner (its channels and how it replies there); `account`: the same people, for an AI account
+ * that serves the agent (`plan-access.ts`), as its page lets them choose. One row per agent and group, so a row is
+ * decided by one rule.
  */
 export const SETTING_GROUP: Record<SettingField, "admin" | "editor" | "admin_or_owner" | "account"> = {
   model: "admin",
@@ -332,7 +333,7 @@ export const deletes = (p: Pick<Proposal, "settings">) => (p.settings ?? []).som
 
 /**
  * Who decides one line (`SETTING_GROUP`). Back to the API takes no one's plan: it is decided as its model is, by who
- * manages the agent; only a plan is its owner's to give (ADR 0059 §3).
+ * manages the agent.
  */
 export const lineGroup = (l: Pick<SettingLine, "field" | "to">) =>
   l.field === "ai_account" && !(l.to as AccountValue | null)?.accountId ? "admin" : SETTING_GROUP[l.field];
@@ -343,14 +344,15 @@ export const settingsGroup = (p: Pick<Proposal, "settings">) => {
   return first ? lineGroup(first) : SETTING_GROUP.model;
 };
 
-const accountOwner = async (db: Executor, orgId: string, lines: SettingLine[]) => {
+/** The AI account a row gives its agent serves it still. */
+const accountServesIt = async (db: Executor, agent: Agent, lines: SettingLine[]) => {
   const id = (lines.find((l) => l.field === "ai_account")?.to as AccountValue | undefined)?.accountId;
-  if (!id) return null;
+  if (!id) return false;
   const [row] = await db
-    .select({ createdBy: machineAccounts.createdBy })
+    .select({ createdBy: machineAccounts.createdBy, serves: machineAccounts.serves })
     .from(machineAccounts)
-    .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, id)));
-  return row?.createdBy ?? null;
+    .where(and(eq(machineAccounts.orgId, agent.orgId), eq(machineAccounts.id, id)));
+  return row !== undefined && accountServes(row, agent.ownerUserId);
 };
 
 /**
@@ -381,8 +383,8 @@ export async function maySettle(db: Database, actorId: string, p: Proposal) {
     return admin && (!supervisor || managesAgent(supervisor, actorId, membership));
   }
   if (group === "editor") return editsAgent(agent, actorId, membership);
-  if (group === "admin_or_owner") return admin || agent.ownerUserId === actorId;
-  return agent.ownerUserId === actorId && (await accountOwner(db, p.orgId, p.settings ?? [])) === actorId;
+  const theirs = admin || agent.ownerUserId === actorId;
+  return theirs && (group !== "account" || (await accountServesIt(db, agent, p.settings ?? [])));
 }
 
 /**
@@ -393,15 +395,11 @@ export async function maySettle(db: Database, actorId: string, p: Proposal) {
  */
 export async function settingsDeciders(db: Database, p: Proposal): Promise<string[]> {
   const group = settingsGroup(p);
-  if (group === "account") {
-    const owner = await accountOwner(db, p.orgId, p.settings ?? []);
-    return owner ? [owner] : [];
-  }
   const agent = p.agentId ? await getAgent(db, p.orgId, p.agentId) : null;
-  if (!agent) return [];
+  if (!agent || (group === "account" && !(await accountServesIt(db, agent, p.settings ?? [])))) return [];
   if (group === "editor") return agentEditorIds(db, p.orgId, agent.id);
   const ids = new Set(await agentManagerIds(db, p.orgId, agent.id));
-  if (group === "admin_or_owner" && agent.ownerUserId) ids.add(agent.ownerUserId);
+  if ((group === "admin_or_owner" || group === "account") && agent.ownerUserId) ids.add(agent.ownerUserId);
   const under = group === "admin" ? supervisorOf(p) : null;
   if (under && (await getAgent(db, p.orgId, under))) {
     const theirs = new Set(await agentManagerIds(db, p.orgId, under));
@@ -533,8 +531,8 @@ async function refusal(db: Database, orgId: string, requesterId: string, agent: 
             )
         : [];
       if (!account || !isComputerBrain(account.kind)) return "no such AI account is connected.";
-      if (!(account.createdBy && account.createdBy === agent.ownerUserId))
-        return "an AI account is given only by its owner, to an agent they own: its owner must own the agent first.";
+      if (!accountServes(account, agent.ownerUserId))
+        return "that AI account only serves the agents of whoever connected it: another account, or they make it serve everyone in Settings › AI.";
       // The model goes with the account: checked against the brain the agent moves to, never the one it leaves.
       if (carriesModel(value))
         try {

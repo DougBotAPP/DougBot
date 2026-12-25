@@ -7,7 +7,7 @@ import {
   type Unsubscribe,
 } from "@dougbot/adapters";
 import { and, type Executor, eq, schema } from "@dougbot/db";
-import { isLiveOrigin, LIVE_LIMITS, type LiveKind, type LiveOrigin } from "@dougbot/live";
+import { isLiveKind, isLiveOrigin, LIVE_LIMITS, type LiveKind, type LiveOrigin } from "@dougbot/live";
 import {
   agentClientId,
   type PeerKind,
@@ -146,6 +146,17 @@ export interface LiveDeps extends ArtifactDeps {
   log: LiveLog;
   now?: () => Date;
   timing?: Partial<LiveTiming>;
+  /**
+   * Called when an agent enters (`present: true`) or leaves (`present: false`) a live file in this process, so live
+   * voice calls containing that agent can put the file on the call's stage.
+   */
+  onAgentPresence?: (event: {
+    orgId: string;
+    agentId: string;
+    fileId: string;
+    kind: LiveKind;
+    present: boolean;
+  }) => void | Promise<void>;
 }
 
 /** A person's socket as a document sees it. */
@@ -302,6 +313,7 @@ interface Hosted {
 interface AgentHere {
   orgId: string;
   fileId: string;
+  kind: LiveKind | null;
   clientId: number;
   user: PeerUser;
   state: PeerState;
@@ -794,6 +806,12 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
     a.clock = nextClock(a.clock);
     publishAgent(a, null);
     board.changed(a.fileId);
+    const stillHere = [...(agents.get(a.fileId)?.values() ?? [])].some((other) => other.user.id === a.user.id);
+    if (!stillHere && a.kind && deps.onAgentPresence) {
+      void Promise.resolve(
+        deps.onAgentPresence({ orgId: a.orgId, agentId: a.user.id, fileId: a.fileId, kind: a.kind, present: false }),
+      ).catch(() => {});
+    }
   }
 
   async function setAgent(
@@ -812,17 +830,23 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
       list = new Map();
       agents.set(fileId, list);
     }
-    if (!hostedOf(fileId) && !agentChannels.has(fileId)) {
+    const hosted = hostedOf(fileId);
+    let kind: LiveKind | null = hosted?.kind ?? null;
+    if ((!hosted && !agentChannels.has(fileId)) || (kind === null && !list.get(clientId)?.kind)) {
       const [row] = await db
-        .select({ channelId: schema.artifacts.channelId })
+        .select({ channelId: schema.artifacts.channelId, kind: schema.artifacts.kind })
         .from(schema.artifacts)
         .where(and(eq(schema.artifacts.id, fileId), eq(schema.artifacts.orgId, orgId)));
-      agentChannels.set(fileId, row?.channelId ?? null);
+      if (!hosted && !agentChannels.has(fileId)) agentChannels.set(fileId, row?.channelId ?? null);
+      if (row && isLiveKind(row.kind)) kind = row.kind;
     }
     let a = list.get(clientId);
+    const wasHere = [...list.values()].some((other) => other.user.id === who.agentId);
     if (!a) {
-      a = { orgId, fileId, clientId, user, state, clock: 0, until, held: 0, renew: null };
+      a = { orgId, fileId, kind, clientId, user, state, clock: 0, until, held: 0, renew: null };
       list.set(clientId, a);
+    } else if (!a.kind && kind) {
+      a.kind = kind;
     }
     a.state = state;
     a.until = until;
@@ -841,6 +865,11 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
       unref(here.renew);
     }
     board.changed(fileId);
+    if (a.kind && deps.onAgentPresence && (!wasHere || partial.mode === "editing")) {
+      void Promise.resolve(
+        deps.onAgentPresence({ orgId, agentId: who.agentId, fileId, kind: a.kind, present: true }),
+      ).catch(() => {});
+    }
     return a;
   }
 

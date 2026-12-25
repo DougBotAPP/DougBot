@@ -1,7 +1,6 @@
-import type { Widen } from "@dougbot/i18n/widen";
-
 /** The app's own strings in English, the source: every other language follows this shape. */
 export const mobileEn = {
+  compactChats: "Chats",
   common: {
     back: "Back",
     cancel: "Cancel",
@@ -13,6 +12,28 @@ export const mobileEn = {
     openSettings: "Open Settings",
     loading: "Loading",
     or: "or",
+  },
+  fold: {
+    failed: "Could not refresh",
+    loading: "Checking…",
+    empty: "Nothing waiting for you",
+    one: "1 pending item",
+    many: "{{total}} pending items",
+    resume: "Open your phone to continue.",
+    refresh: "Refresh",
+    layout: "Tabletop mode",
+    auto: "Automatic",
+    table: "Turn on manually",
+    single: "Turn off",
+    openDoug: "Open Doug in tabletop mode",
+    space: "Not enough room for tabletop. Open the conversation full screen in portrait.",
+    pending: "Pending",
+    missions: "Missions",
+    pendingHint: "Open your phone to see pending items.",
+    missionsHint: "Open your phone to see missions.",
+    missionCount: "Missions waiting for you",
+    reply: "Reply",
+    chats: "Conversations",
   },
   auth: {
     demo: {
@@ -296,6 +317,3 @@ export const mobileEn = {
     },
   },
 };
-
-/** Every language of these strings has this shape (English is the source). */
-export type MobileTranslations = Widen<typeof mobileEn>;

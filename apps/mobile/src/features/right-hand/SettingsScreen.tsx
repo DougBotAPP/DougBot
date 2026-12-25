@@ -193,6 +193,7 @@ export function RightHandMine({ agent }: { agent: Agent }) {
       .setBrain(orgId, agent.id, { scope: "mine", brain: "model" })
       .then(() => {
         void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, agent.id) });
+        void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
         void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
       })
       .catch(failed);

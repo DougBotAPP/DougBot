@@ -2,12 +2,12 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  type ApprovalPortal,
   type BlobStore,
   type FileBackup,
   firstWords,
   type ImagePreview,
   type LightCopy,
+  type PortalProvider,
   type PubSub,
   type SpeechEngine,
   StorageError,
@@ -19,6 +19,7 @@ import {
   type VideoMeasurer,
 } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNull, ne, type SQL, schema, sql } from "@dougbot/db";
+import { portalOf } from "./approval-portal-source";
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
 import { recordAudit } from "./audit";
 import { rangePart } from "./byte-range";
@@ -126,7 +127,7 @@ export interface VideoReviewDeps {
   /** Makes a design slide's light preview (WebP/JPEG via ffmpeg); absent: the apps receive the original. */
   imagePreview?: ImagePreview | null;
   /** The approval portal, where an approved design piece goes (doug-0010 §8); absent: the agent delivers it. */
-  portal?: ApprovalPortal | null;
+  portal?: PortalProvider | null;
   /** Copies made from a file on disk (a master of up to 2 GB): the light one and the post's (doug-0012). */
   videoCopies?: VideoCopies | null;
   /** Where an editor's approved final gets its second copy (doug-0012); absent: the workspace's storage only. */
@@ -224,6 +225,12 @@ export interface VideoReviewNoteView {
 }
 
 export interface VideoReviewSummary {
+  /** A short preview of the caption, version note or brief. */
+  excerpt?: string;
+  /** A video's post cover when one was chosen. */
+  poster?: string | null;
+  /** In the personal list only, for the current version. */
+  dismissed?: boolean;
   id: string;
   /** A `video`, or a `design` piece (docs/adr/doug-0010-design-review.md). */
   medium: schema.ReviewMedium;
@@ -1940,10 +1947,25 @@ export function createVideoReviewToolSource(deps: VideoReviewDeps | null): ToolS
 
 // ---------- reading ----------
 
-async function summaries(db: Database, orgId: string, ids?: string[], newest = 200): Promise<VideoReviewSummary[]> {
+async function summaries(
+  db: Database,
+  orgId: string,
+  ids?: string[],
+  newest = 200,
+  viewer?: string,
+): Promise<VideoReviewSummary[]> {
   const rows = await db
     .select({
       review: videoReviews,
+      ...(viewer
+        ? {
+            dismissed: sql<boolean>`exists (
+              select 1 from ${schema.videoReviewDismissals} d
+              where d.org_id = ${orgId} and d.user_id = ${viewer}
+              and d.review_id = ${videoReviews.id} and d.version = ${videoReviews.version}
+            )`,
+          }
+        : {}),
       agentName: agents.name,
       agentHandle: agents.handle,
       senderName: users.name,
@@ -1964,6 +1986,7 @@ async function summaries(db: Database, orgId: string, ids?: string[], newest = 2
       reviewId: videoReviewVersions.reviewId,
       version: videoReviewVersions.version,
       artifactId: videoReviewVersions.artifactId,
+      note: sql<string>`left(${videoReviewVersions.note}, 240)`,
       pages: videoReviewVersions.pages,
     })
     .from(videoReviewVersions)
@@ -2003,7 +2026,9 @@ async function summaries(db: Database, orgId: string, ids?: string[], newest = 2
     db,
     rows.filter((r) => r.review.senderUserId).map((r) => r.review.id),
   );
-  return rows.map(({ review, agentName, agentHandle, senderName, taskNumber, taskTitle }) => {
+  return rows.map(({ review, agentName, agentHandle, senderName, taskNumber, taskTitle, dismissed }) => {
+    const current = versions.find((v) => v.reviewId === review.id && v.version === review.version);
+    const excerpt = review.post?.caption?.trim() || current?.note?.trim() || review.brief.trim();
     const coverEntry = review.medium === "design" ? coverEntryOf(review.id) : undefined;
     return {
       id: review.id,
@@ -2013,7 +2038,14 @@ async function summaries(db: Database, orgId: string, ids?: string[], newest = 2
       status: review.status,
       archivedReason: review.archivedReason ?? null,
       version: review.version,
-      artifactId: versions.find((v) => v.reviewId === review.id && v.version === review.version)?.artifactId ?? null,
+      artifactId: current?.artifactId ?? null,
+      ...(viewer
+        ? {
+            dismissed: Boolean(dismissed),
+            excerpt: excerpt.replace(/\s+/g, " ").slice(0, 240),
+            poster: review.medium === "video" && !review.post?.noCover ? (review.post?.cover ?? null) : null,
+          }
+        : {}),
       cover: coverEntry?.pages?.[0]?.artifactId ?? null,
       coverVersion: coverEntry?.version ?? null,
       pageCount: coverEntry?.pages?.length ?? 0,
@@ -2050,7 +2082,36 @@ export async function listVideoReviews(
   orgId: string,
 ): Promise<VideoReviewSummary[]> {
   if (!(await sees(deps.db, userId, orgId))) return [];
-  return summaries(deps.db, orgId);
+  return summaries(deps.db, orgId, undefined, undefined, userId);
+}
+
+/** A per-person preference. Never archive work, notify its author or touch the shared review's order. */
+export async function dismissVideoReview(
+  deps: Pick<VideoReviewDeps, "db">,
+  userId: string,
+  orgId: string,
+  reviewId: string,
+  input: { version: number; dismissed: boolean },
+) {
+  const review = await requireReview(deps.db, userId, orgId, reviewId);
+  if (review.version !== input.version || review.status !== "in_review") {
+    throw new ConflictError("This version is no longer waiting", "video_review.not_open");
+  }
+  const table = schema.videoReviewDismissals;
+  if (input.dismissed) {
+    await deps.db.insert(table).values({ orgId, userId, reviewId, version: input.version }).onConflictDoNothing();
+  } else {
+    await deps.db
+      .delete(table)
+      .where(
+        and(
+          eq(table.orgId, orgId),
+          eq(table.userId, userId),
+          eq(table.reviewId, reviewId),
+          eq(table.version, input.version),
+        ),
+      );
+  }
 }
 
 async function requireReview(db: Database, userId: string, orgId: string, reviewId: string) {
@@ -2175,7 +2236,11 @@ export async function getVideoReview(
           afterApprove: portalSetting[0]?.afterApprove === "direct" ? "direct" : "portal",
           // The caption that goes up with it, while it can still be changed: read from the card only then.
           ...(review.status !== "approved" || !review.delivery
-            ? { caption: review.post?.caption || (await cardCaptionOf(deps.db, deps.portal, review)) }
+            ? {
+                caption:
+                  review.post?.caption ||
+                  (await cardCaptionOf(deps.db, await portalOf(deps.db, deps.portal, orgId), review)),
+              }
             : {}),
         }
       : null,
@@ -2602,14 +2667,85 @@ async function reachReviewAuthor(
   if (delivered) await publishDelivery(deps.pubsub, delivered).catch(() => {});
 }
 
+/**
+ * An approved piece a person edited, whose slides this server couldn't picture (doug-0010, addendum 2026-12-22): the
+ * agent that made it is asked to export them from the page and put them in the old ones' place.
+ */
+export async function askAgentForEditedSlides(
+  deps: Pick<VideoReviewDeps, "db" | "pubsub">,
+  userId: string,
+  review: typeof videoReviews.$inferSelect,
+  sourceArtifactId: string,
+) {
+  if (!review.agentId) return;
+  const [agent] = await deps.db
+    .select({ handle: agents.handle, archivedAt: agents.archivedAt })
+    .from(agents)
+    .where(and(eq(agents.orgId, review.orgId), eq(agents.id, review.agentId)));
+  if (!agent || agent.archivedAt) return;
+  const [editor] = await deps.db.select({ name: users.name }).from(users).where(eq(users.id, userId));
+  const said = "Editei a peça aprovada. Esta versão fica no lugar da anterior.";
+  const body = [
+    decisionMessage({
+      handle: agent.handle,
+      title: review.title,
+      version: review.version,
+      reviewId: review.id,
+      decision: "approve",
+      design: {
+        sourceArtifactId,
+        editedBy: editor?.name ?? "",
+        portal: review.portalClient
+          ? {
+              client: review.portalClient,
+              afterApprove: await afterApproveOf(deps.db, review.orgId, review.portalClient),
+              delivered: false,
+              savedOnCard: false,
+            }
+          : null,
+      },
+      notes: [],
+      message: "",
+    }),
+    "",
+    "Esta versão substitui a que já estava aprovada: troque as lâminas antigas pelas novas onde elas estiverem guardadas.",
+  ].join("\n");
+  const place = await decisionPlace(deps.db, userId, review.orgId, review.channelId);
+  const posted = await postPersonMessage(
+    deps,
+    userId,
+    review.orgId,
+    review.channelId,
+    {
+      body,
+      threadId: review.threadId,
+      meta: {
+        videoReview: {
+          id: review.id,
+          version: review.version,
+          decision: "approve",
+          title: review.title,
+          handle: agent.handle,
+          said,
+        },
+      },
+    },
+    { place },
+  );
+  await reachReviewAuthor(deps, { ...review, agentId: review.agentId }, userId, posted.id, body);
+}
+
 export async function decideVideoReview(
   deps: Pick<VideoReviewDeps, "db" | "pubsub" | "portal">,
   userId: string,
   orgId: string,
   reviewId: string,
-  input: { decision: ReviewDecision; message?: string; caption?: string },
+  input: { decision: ReviewDecision; message?: string; caption?: string; version?: number },
 ): Promise<VideoReviewSummary> {
   const review = await requireReview(deps.db, userId, orgId, reviewId);
+  if (input.version !== undefined && (review.version !== input.version || review.status !== "in_review")) {
+    throw new ConflictError("This version is no longer waiting", "video_review.not_open");
+  }
   if (review.status === "archived") {
     throw new ConflictError("This review was archived", "video_review.not_open");
   }
@@ -2674,11 +2810,12 @@ export async function decideVideoReview(
       .where(and(eq(videoReviewVersions.reviewId, review.id), eq(videoReviewVersions.version, review.version)));
     designPages = pics?.pages ?? [];
     const pagesCount = designPages.length;
-    const skip = review.portalClient ? await designDeliverSkipReason(deps.db, deps.portal, review, pagesCount) : null;
+    const portal = review.portalClient ? await portalOf(deps.db, deps.portal, orgId) : null;
+    const skip = review.portalClient ? await designDeliverSkipReason(deps.db, portal, review, pagesCount) : null;
     const afterApprove = review.portalClient ? await afterApproveOf(deps.db, orgId, review.portalClient) : null;
     const plan =
-      review.portalClient && deps.portal && pagesCount > 0
-        ? await inspectDesignDelivery({ db: deps.db, portal: deps.portal }, review, pagesCount)
+      review.portalClient && portal && pagesCount > 0
+        ? await inspectDesignDelivery({ db: deps.db, portal }, review, pagesCount)
         : null;
     // A cover for a video post (its card has the video or will): it goes on the card and on the video's review as its
     // cover, never anywhere on its own.
@@ -2703,7 +2840,7 @@ export async function decideVideoReview(
       ...(coverForVideo ? { coverForVideo: true } : {}),
       // On a Gestão card: the approval saves the piece there. Nothing goes to the client's approval portal on its own.
       portal:
-        review.portalClient && afterApprove && deps.portal
+        review.portalClient && afterApprove && portal
           ? {
               client: review.portalClient,
               afterApprove,
@@ -2720,7 +2857,7 @@ export async function decideVideoReview(
   // Before anything changes: a conversation gone refuses the decision with the review as it was.
   const place = await decisionPlace(deps.db, userId, orgId, review.channelId);
   const now = new Date();
-  await deps.db
+  const [decided] = await deps.db
     .update(videoReviews)
     .set({
       status: input.decision === "approve" ? "approved" : "changes",
@@ -2728,7 +2865,15 @@ export async function decideVideoReview(
       decidedAt: now,
       updatedAt: now,
     })
-    .where(eq(videoReviews.id, review.id));
+    .where(
+      and(
+        eq(videoReviews.id, review.id),
+        eq(videoReviews.version, review.version),
+        eq(videoReviews.status, review.status),
+      ),
+    )
+    .returning({ id: videoReviews.id });
+  if (!decided) throw new ConflictError("This version is no longer waiting", "video_review.not_open");
   if (notes.length > 0) {
     await deps.db
       .update(videoReviewNotes)
@@ -2838,7 +2983,8 @@ async function putApprovedOnCard(
   userId: string,
   opts: { caption?: string } = {},
 ) {
-  await approvedOnCard(deps.db, deps.portal, orgId, reviewId, userId, opts).catch(() => {});
+  const portal = await portalOf(deps.db, deps.portal, orgId);
+  await approvedOnCard(deps.db, portal, orgId, reviewId, userId, opts).catch(() => {});
 }
 
 // ---------- the light copy for phones ----------

@@ -14,7 +14,7 @@ import {
 import { Stack, useIsFocused } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BackHandler, Keyboard, ScrollView, StyleSheet, type TextInputInstance, View } from "react-native";
+import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, type TextInputInstance, View } from "react-native";
 import Animated from "react-native-reanimated";
 import type { SearchBarCommands } from "react-native-screens";
 import { STORED } from "@/lib/storage";
@@ -253,7 +253,8 @@ export function SearchTab() {
           title: t("mobile.find.title"),
           headerShown: true,
           headerLargeTitle: true,
-          headerTransparent: true,
+          headerTransparent: Platform.OS === "ios",
+          headerStyle: Platform.OS === "ios" ? undefined : { backgroundColor: colors.bg },
           headerShadowVisible: false,
           headerTintColor: colors.ink,
           headerSearchBarOptions: {
@@ -269,7 +270,7 @@ export function SearchTab() {
         }}
       />
       <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+        contentInsetAdjustmentBehavior={Platform.OS === "ios" ? "automatic" : "never"}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
       >

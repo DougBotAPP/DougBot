@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { detectedLocale } from "@/i18n";
 import { setNavigateAway } from "@/lib/navigate";
 import { pick, rowMenu } from "./catalog";
-import { createFakeApi, OPENROUTER_KEY, OPENROUTER_MODELS, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, OPENROUTER_KEY, OPENROUTER_MODELS, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { shownText } from "./hint";
 import { pick as pickOption } from "./new-agent-flow";
 import { renderApp, screen, settle, showIn } from "./render";
@@ -28,7 +28,7 @@ async function keyMenu(label: string) {
   return screen().getByRole("menu");
 }
 
-const go = async (state = seedState(), path = "settings/general") => {
+const go = async (state = seedLegacyState(), path = "settings/general") => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(5);
   return { ...r, state };
@@ -652,7 +652,7 @@ describe("Configurações do workspace", () => {
   });
 
   test("members see only their own settings: no Geral, roles, GIFs or voice, never the workspace's keys or money", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await go(state, "settings");
     // The five sections and Desenvolvedor (docs/adr/doug-0055-redesign-vidro.md; the seed's server sends no choice, so
@@ -748,7 +748,7 @@ describe("Configurações do workspace", () => {
 describe("a plan account's agents (IA e uso › Contas)", () => {
   /** The shared account with more agents than the list shows: Ada and Atlas, and five made-up colleagues. */
   const crowded = () => {
-    const api = createFakeApi(seedState());
+    const api = createFakeApi(seedLegacyState());
     const plain = api.orgs.planUsage;
     api.orgs.planUsage = async (...args) => {
       const usage = await plain(...args);

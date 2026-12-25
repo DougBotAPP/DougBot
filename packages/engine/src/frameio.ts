@@ -15,9 +15,6 @@ import { hasScope } from "./tools/scopes";
  * words, the file and the link, and spends its run on what to do about them.
  */
 
-/** The Frame.io events routines listen to: what the webhook made at next.frame.io must send. */
-export const FRAMEIO_HOOK_EVENTS = ["comment.created", "file.upload.completed"] as const;
-
 /** Where Frame.io's webhooks are made (an account owner or content admin). */
 export const FRAMEIO_WEBHOOKS_PAGE = "https://next.frame.io/settings/webhooks";
 

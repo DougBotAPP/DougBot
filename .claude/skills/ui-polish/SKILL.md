@@ -84,7 +84,7 @@ Discord-style layout
 
 The glass (docs/adr/doug-0055-redesign-vidro.md; the owner's QA of 24 November 2026, each rule from a real defect)
 36. Nothing covers a conversation on a wide window: a side pane opened beside it (a thread, search, an agent's page, its tasks) stands beside it as its own column from 1280 (`SidePanel` with `dock`), floating over a scrim only on narrower windows. One right column at a time: the DM's side and the members column step aside while a pane is docked.
-37. Words on a solid block (today's date, a step's number, a filled badge) read `var(--on-ink, var(--bg))`, never `var(--bg)`: `--bg` is see-through inside the glass panels and the words vanish. Today and the current step are lime glass in both themes. `apps/web/test/vidro-rules.test.ts` holds it.
+37. Words on a solid block (today's date, a step's number, a filled badge) read `var(--on-ink, var(--bg))`, never `var(--bg)` nor `var(--raised)`: both are see-through inside the glass panels and the words vanish. Today and the current step are lime glass in both themes. `apps/web/test/vidro-rules.test.ts` holds it.
 38. A segmented control is sized through `--seg-h` and `--seg-in`, never a bare `height` or `padding` on its track: its chosen pill stands as far from the rim on every side and the words sit in its middle. Geometry rule `segpill` and the vidro rules test hold it.
 39. Every dropdown, select and right-click menu keeps rule 12 in the glass: 4 around the rows, 2 between, the corner the row's plus 4 (pill rows of 32 under a 20). A separator is a straight hairline between rows, never a border on a rounded row.
 40. A presence dot stands a little past its face's corner, in a 2 px ring of the ground, never over the face or the Doug's logo. Two faces standing for a group show no dot.
@@ -92,14 +92,14 @@ The glass (docs/adr/doug-0055-redesign-vidro.md; the owner's QA of 24 November 2
 42. Fields are glass inside glass panels. A token computed from tokens a panel overrides (`--field-bg` from `--sunken`) is computed once at the root: re-declare it in the panel's scope too.
 43. One class names one thing. A button sharing its class with a dialog's body (`portal-send`) took the body's column and stacked its icon over its words.
 44. Only the brand's colours on a chart or a meter: lines silver, lime for now and today. An agent's own colour stays on its face.
-45. Simple screens show no ids and no field names in another language: a request's values are labelled in the reader's words (`approvals.fields`), ids only with Modo Dev.
+45. Simple screens show no ids and no field names in another language: a request's values are labelled in the reader's words (`approvals.fields`), ids only with Modo técnico.
 46. A button floating over words ("Fim da resposta", the jump to the latest) is opaque, its hover too: built on `--vd-base`, never `--vd-pill`. `apps/web/test/vidro-rules.test.ts` holds it.
 47. One agent, one face: a still bot (`BotFace`, small sizes, the Mac at rest) is the figure the living one (`BotVivo`) has, never the old SVG form. `packages/ui/test/bot-still.test.ts` holds it.
 
 The phone's Conversas (the owner's pass of 4 December 2026, docs/adr/doug-0045-simple-mode.md addendum 2026-12-04)
-48. A list of conversations is a chat app's: the face alone at 56 (no square or plate behind it, its presence badge on its corner), the name at 18 in bold, one line of preview at 15 in the quiet tone, the time in the code face at the right, a thin line between rows from the words' edge. At a row's right only what the app knows: the action that waits ("Publicar ↗"), a percent only where a plan counts its steps, "Em pausa" and why, "OK". One row look on every list of conversations (`ListRow` `compact`). `apps/mobile/test/features/home-light.test.ts` holds it.
+48. A list of conversations is a chat app's: the face alone (no square or plate behind it, its presence badge on its corner), the words of every row from one edge, the time in the code face at the right. A group is a 42 face, the name at 17 over one line of preview at 15; an agent or a person is a 34 face and one line, the name at 16, then what was last said in the room it leaves. In each category the groups come first, a drawn hairline, then agents and people together, by last message, and no line between two rows. At a row's right only what the app knows: how much waits, the action that waits ("Publicar ↗"), a percent only where a plan counts its steps, "Em pausa" and why, "OK". One row look on every list of conversations (`ListRow` `convo`). `apps/mobile/test/features/home-light.test.ts` and `apps/mobile/test/android-chats-virtualization.test.ts` hold it.
 49. No card pushes the conversations down: over the title only "Hoje", one closed line of what stopped and what counts (`TodayStrip`), whose chevron opens what stopped as a row and the person's own widgets small; it remembers being open. No black fill on the light stage: the kit's glass, the system's Liquid Glass only on fixed bars (a list redraws it as it scrolls).
-50. A page's title never ends in "…" nor breaks inside a word at any text size: it grows at most twice, and a search beside it takes a row of its own when the title doesn't fit. A conversation's name wraps to a second line rather than ending in "…"; its preview is the one line that may.
+50. A page's title never ends in "…" nor breaks inside a word at any text size: it grows at most twice, and a search beside it takes a row of its own when the title doesn't fit. A conversation's name wraps to a second line rather than ending in "…" (an agent's or a person's one line becomes two at a large text size); its preview is the one line that may.
 51. What waits on the person is a round glass button at the top of every tab root, beside their face, with its count on its corner (the bell, `NoticesButton`), opening its page pushed with a way back. Never a fifth place in the tab bar, which keeps four so iOS 26's round search fits beside it, and never a tab hidden from the bar (it opens alone, with no way out). Where there is no round search, a large page's search is a field under its title, never one more round button at the top: four cut the workspace's name at 375. The site at a phone's width the same (`PhoneNotices`), its top bar's name giving way before its chevron (a step smaller, then "…"). `apps/mobile/test/features/home-light.test.ts` and `apps/web/test/mobile-tab-bar.test.tsx` hold it.
 52. Usage in words people use: a share of a window ("semana 36%") or money, never "tokens"; an address by its start ("ana.ribeiro…"), never wrapped over three lines; what every row would repeat ("de Ana · Todos usam") said once over the list. A plan's bar on the phone is the lime while it has room (`usePlanTone`), never black on the light stage. A tool's app is where it happens ("Publicar no Instagram", `toolNames.on`), never a noun of it. `apps/mobile/test/features/usage-sheet.test.ts` and `packages/client/test/tool-review.test.ts` hold it.
 
@@ -200,7 +200,12 @@ A conversation's page (a WhatsApp number's, 8 December 2026)
 The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-0045-simple-mode.md addendum 2026-12-08)
 71. The sidebar has one edge on each side: the workspace's mark, the first tab's word and every face start on one
     line, and the header's last glyph, the tabs' last glyph and the rows' times end on another. Geometry rule
-    `sideedge`.
+    `sideedge`. Its glyphs ("+", the toggle, the search) are 20 in their 32 boxes, the search in ink at rest, and the one
+    plate at rest is what is open (a tab, a row), flat with no rim: a category's title stands on none. `apps/web/test/lab-glass-css.test.ts` holds it.
+71a. In a category the groups stand on top, a hairline, then the agents and the people together by their last message.
+    A group is a 32 face and two lines in 50, an agent or a person a 26 face and one line in 40, their words on one
+    edge. A category's line is never mixed by kind again. `apps/web/test/lab-sectors.test.tsx` and
+    `apps/web/test/lab-glass-css.test.ts` hold it.
 72. A face that stands for a conversation with no name beside it says the name on hover and on keyboard focus and
     carries its unread count on its corner. It says it once: what the rail's own label names (`data-rail-label`, a
     face or a rail button) carries `data-no-tip`, or the kit's tip says the name again over it. Where it is the
@@ -226,7 +231,7 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     release after it is no click, reduced motion lands at once. Every move is in the thing's menu too, for a finger and
     for the keys, and a menu the keys opened gives them back to what it was opened on when it closes (`MenuAt`'s
     `opener`), so the next move is the same keys again. `apps/web/test/side-drag.test.ts`, `lab-side.test.tsx` and
-    `packages/ui/test/menu-at.test.tsx` hold it; a row moved to another part of the list, `part-drag.test.ts` and
+    `packages/ui/test/menu-at.test.tsx` hold it; a row moved to another part of the list, or a part among the others, `part-drag.test.ts` and
     `lab-sectors.test.tsx`.
 77. A hairline or a gap that only ends a group (the pinned over the list) is drawn, never said: a plain box, or a
     hidden item where it stands in a list, never an `<hr>`, which a screen reader calls a separator (and the lint
@@ -276,6 +281,67 @@ A gradient is no colour (18 December 2026)
     held row of the list drew see-through, a stage well and a sent bubble lost their ground). Where a colour is
     needed, a colour token stands beside it (`--vd-pill-tint`, `--vd-green-tint`). `apps/web/test/gradient-token-css.test.ts`
     sweeps every stylesheet.
+
+While the agent works (19 December 2026)
+86. An agent at work takes nothing from the message box: typing, sending and recording an audio stay, the microphone
+    beside the stop button, on the web and the phone. Only typed text hides the microphone, as Send takes its place.
+    `apps/web/test/vidro-rules.test.ts` and `packages/ui/test/composer-voice.test.tsx` hold it.
+
+Room, not the window (19 December 2026)
+87. What stacks or gives way does so by the room it has (a container query, a track with a least), never by the
+    window alone: the same profile, table or toolbar stands in a page, a docked pane and a sheet. A `<Trans>` takes
+    `t={t}`, or it keeps showing its key when the language lands after it, and a routine's next run is said on the
+    routine's own clock (`routineZone`). `apps/web/test/ui-sweep-css.test.ts` and
+    `packages/client/test/routine-zone.test.ts` hold it.
+
+The window's own buttons (19 December 2026)
+88. In the Mac and Windows apps nothing of ours stands on the window's buttons, at any width: the Mac's room at the
+    bar's left end stays at 720 too, what floats from the window's top (a side pane, a scrim, a call's stage) starts at
+    `--titlebar-h`, and a page outside a workspace adds `--desktop-strip-h` over its head.
+    `apps/web/test/ui-sweep-css.test.ts` holds it. Look at it with `data-desktop="mac"` and `"windows"` at 1024 and 720.
+
+An answer in words (20 December 2026)
+89. Where an agent's card takes an answer in the person's own words, the field is `AnswerField` (phone `AnswerForm`):
+    ⌘/Ctrl+Enter sends and the keys show, the microphone stands at the row's end, and sending while it records sends
+    what was said. Never a bare textarea with buttons of its own. `apps/web/test/answer-field.test.tsx` holds it.
+
+An email is an email (20 December 2026)
+90. A request to send an email shows as the email, whichever app sends it (a mailbox, Resend, Gmail through Composio):
+    subject, sender (a face, the name over the address), to, then its files as tiles with type and size over its words, and a line when the words speak of an
+    attachment and none goes (`EmailFiles`, web and phone, the chat's card too). A file's glyph is of its name's first
+    line. A request's dialog uses the window's sides: what it will do in the wide column, with all about the request (why,
+    where, until when) in a narrow one beside it, parted by its own room, its top clear of the notice island. How it got there is one quiet line that opens on a click, never a card of its own. A time ahead is said by `upcomingAt`, never `whenAt` ("agora").
+    `apps/web/test/approval-email.test.tsx`, `packages/engine/test/connector-email.test.ts` and
+    `packages/client/test/approval-email.test.ts` hold it.
+
+A long list has a search (21 December 2026)
+91. A select of ten options or more opens with a search field, focused, that ignores accents and capitals. The kit's
+    `Select` does it alone (`SEARCH_FROM`): never a long list to scroll, nor a search of a screen's own beside one.
+    `packages/ui/test/select.test.tsx` holds it.
+
+Plates and names (21 December 2026)
+92. A rule that repaints every glass leaves the ink tips out (`.ac-hint__bubble`): their words are the ground's colour,
+    and vanish on any plate but their own. `apps/web/test/vidro-rules.test.ts` holds it.
+93. A name of one word is never broken inside ("Cloudflar / e"). Beside a button it keeps its width and the button
+    takes the line under it, and columns come only where the longest name and its button fit one line.
+    `apps/web/test/dev-page-css.test.ts` holds it.
+94. A choice of AI offers every one the workspace has, in the one picker (`LabPickerBody`): its accounts, keys, models
+    and effort, and "+" to connect another. Never a short list of a screen's own. `apps/web/test/dev-page.test.tsx`
+    holds it.
+
+A state that comes and goes (24 December 2026)
+95. What the app says of itself for a moment (the phone's "Reconectando") covers nothing: the page goes down by its room
+    and comes back with it, on the page's own edges, and a page that can't go down shows none. It is said only once it
+    lasts (`RECONNECT_GRACE_MS`): the socket closes with the app in the background, and every return to it read as a
+    failure. A row that scrolls sideways inside a card runs to the card's edges, never cut by a line inside it.
+    `apps/mobile/test/features/header-status.test.ts` and `today.test.ts` hold it.
+
+Big screens (24 December 2026, docs/adr/doug-0237-big-screens.md)
+96. A phone app's screen is laid out by the room it has (`usePane`), never by the window's width: on an iPad it stands
+    beside a rail and a list, on an iPhone Duo open it is one page of two and nothing pressable crosses the fold. A page
+    that needs both pages or its whole width is named in `wide/rooms.ts`, any other gets a column of reading. A
+    conversation, a page of words and a sheet never stretch over a big screen, and cards go in columns (`PaneGrid`).
+    `apps/mobile/test/big-screens.test.ts` and `apps/mobile/test/features/pane-layout.test.ts` hold it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing

@@ -8,35 +8,48 @@ const app = join(import.meta.dir, "../../app");
 
 /**
  * Conversas from the owner's passes of 4 December 2026 (a reference, then the kit's glass): the names read first, each
- * face alone (no square behind it), a thin line between rows, and at a row's right only what the app knows.
+ * face alone (no square behind it), and at a row's right only what the app knows. Since 24 December 2026 the groups come
+ * first and the agents and people under them, smaller, in rows of one line (docs/adr/doug-0045-simple-mode.md).
  */
 describe("a light Conversas", () => {
-  test("a conversation's row: a 56 face, the name at 18, one quiet line at 15, a thin line between rows", () => {
+  test("a group's row: a 42 face, its name at 17 over one quiet line at 15; an agent's or a person's: 34, one line", () => {
     const row = src("ui/ListRow.tsx");
-    expect(row).toContain("export const COMPACT_AVATAR = 56;");
-    expect(row).toContain("const CONVO_NAME = { fontSize: 18, lineHeight: 23 } as const;");
+    expect(row).toContain("export const CONVO_AVATAR = 42;");
+    expect(row).toContain("export const DIRECT_AVATAR = 34;");
     expect(row).toContain("export const CONVO_PREVIEW: TextStyle = { fontSize: 15, lineHeight: 20 };");
-    // The line starts at the words' edge, never under the face.
-    expect(row).toContain("compactDivider: { left: COMPACT_SIDE + COMPACT_AVATAR + COMPACT_GAP }");
-    // The preview one line, the same tone read or unread; the name wraps rather than ending in "…".
-    expect(row).toContain("numberOfLines={compact ? 1 : subLines}");
-    expect(row).toContain("numberOfLines={compact ? 2 : titleLines}");
+    // Both kinds of row start their words on one edge.
+    expect(row).toContain("export const CONVO_INSET = SIDE + CONVO_AVATAR + GAP;");
+    // At a large text size the one line becomes two, rather than cutting the name.
+    expect(row).toContain('(scale > DIRECT_STACK_AT ? "stacked" : "direct")');
     // At the largest text size the row's words grow at most twice ("Café…" before).
     expect(row).toContain("export const CONVO_MAX_SCALE = 2;");
-    // Every row of a list but its first has the line, the first after the pinned ones too.
+    // On one line only the trailing takes the free room: two auto margins would split it, the tag left mid-row.
+    expect(row).toContain('directTrailing: { flexShrink: 1, minWidth: 0, marginLeft: "auto" }');
+    expect(row).toContain("afterTrailing: { marginLeft: 0 }");
+  });
+
+  test("groups first, a drawn hairline, then agents and people; no line between two rows", () => {
+    const rows = src("features/chats/ConversationRowView.tsx");
+    expect(rows).not.toContain("divider=");
     const chats = src("features/chats/ChatsScreen.tsx");
-    expect(chats).toContain("after || i > 0");
-    expect(chats).toContain("labRowsOf(labList.rest, false, labList.pinned.length > 0)");
-    expect(src("features/chats/ConversationRowView.tsx")).toContain("divider={divider}");
+    expect(chats).toContain("{i > 0 ? <HalfLine /> : null}");
+    // The hairline is drawn, never said (rule 77).
+    const section = src("features/chats/HomeSection.tsx");
+    const line = section.slice(
+      section.indexOf("export function HalfLine()"),
+      section.indexOf("export function SeeAllRow"),
+    );
+    expect(line).toContain('importantForAccessibility="no-hide-descendants"');
+    expect(line).toContain("accessibilityElementsHidden");
   });
 
   test("a conversation's face stands alone, no square behind it; the bar of its work takes the agent's own color", () => {
     const face = src("features/chats/RowFace.tsx");
-    expect(face).toMatch(/size=\{COMPACT_AVATAR\}\s+framed=\{false\}/);
+    expect(face).toMatch(/size=\{DIRECT_AVATAR\}\s+framed=\{false\}/);
     expect(face).not.toMatch(/glassLook|backgroundColor|#0E0F0D/);
-    // Its presence badge on its corner (rule 40), none while the unread count sits there; a group's two faces have none.
-    expect(face).toMatch(/live=\{live\}\s+presence=\{presence\}\s+\/>/);
-    expect(src("features/chats/ConversationRowView.tsx")).toContain("presence={!badgeOnAvatar}");
+    // Its presence badge on its corner (rule 40), always: the unread count sits at the row's right. A group has none.
+    expect(face).toMatch(/live=\{live\}\s+presence\s+\/>/);
+    expect(src("features/chats/ConversationRowView.tsx")).not.toContain("badgeOnAvatar");
     // As `#RRGGBB`: an agent's `color` names a sky.
     expect(src("features/chats/ConversationRowView.tsx")).toContain("color={botColor(agentLook(");
   });

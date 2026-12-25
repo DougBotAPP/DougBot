@@ -238,3 +238,77 @@ Work now follows its tab, as T3 Code keeps each thread to itself:
   the stretches the tab already carries.
 - A new CLI session of a tab (another AI, the tab opened again) reads its compacted stretches first
   (`tabCompacted`), when the newest messages don't hold the whole tab (doug-0092 addendum 2026-12-18).
+
+## Addendum 2026-12-20 — Parallel agent conversations
+
+Web, desktop and the browser panel open separate agent DMs. Existing shared history stays in the original web DM.
+Person-to-person DMs keep their address everywhere. Boot, reconnect and the saved snapshot use the same surface
+as opening the DM. Older native panels identify themselves through their extension origin.
+
+The tab strip creates a private DM channel for each new tab. Its stable channel ID scopes messages, drafts, live
+events, runs and model context. The directory lists those channels under one agent. Switching or closing a tab
+only changes the local selection. Each window remembers its selection and a fresh window restores the last choice
+on that device. Historical stretches in the original channel keep their existing continuation and naming rules.
+The native browser panel continues to use one thread per task inside its own DM.
+
+## Addendum 2026-12-21: isolated historical tab summaries/memory and desktop shared-conversation option
+
+1. **Tab isolation for compacted summaries and memory.** In conversations using session boundaries (`conversation_sessions`),
+   `earlierSessionsBlock` filters closed summaries to the current run's tab (`SessionWindow.tab`), so summaries and open
+   items ("Still open") from other tabs never bleed into the current tab. Session compaction scopes distilled items and
+   summaries to `${channelId}:tab:${tab}`, which `retrieveForRun` filters to the active tab while explicit `search_context`
+   still finds them across tabs. Legacy un-tabbed compaction `open_question` items are also excluded from automatic
+   injection across tabs.
+2. **Desktop app option for shared agent conversations** (gone, see the next addendum). In the desktop app (`Settings › Account`), a device preference
+   (`agentes.desktop.dmMode`: `"separate"` default vs `"shared"`) lets a person choose whether agent DMs stay on the
+   desktop surface (`x:desktop`) or open the same conversation as web and mobile (no surface suffix), applied consistently
+   to boot prefetch, the API client and the IndexedDB snapshot store.
+
+## Addendum 2026-12-21 (2): one conversation on the web, the desktop and the phone
+
+A person who talked to an agent in the desktop app found nothing of it on the phone, nor the other way round: the
+desktop had conversations of its own (addendum 2026-12-20) and the option to share them was off and hidden in the
+settings. Tabs opened with "+" were not on the phone either. An agent's conversation is one, wherever it is opened:
+
+1. **The desktop opens the web's and the phone's conversation.** Its own surface and the option of item 2 above are
+   gone. The routes still take `surface: "desktop"` from an app installed before and answer with the shared
+   conversation. The browser extension keeps its own (doug-0078).
+2. **What was said there stays.** At boot (`EXTRA_COLUMNS`) a desktop conversation becomes the agent's conversation
+   when it is the only one, else one of its tabs; its own tabs become the agent's tabs.
+3. **`GET …/dms` carries each agent's tabs** (`tabs`, the 20 opened last, with their last message and unread count)
+   under its one row. The phone's row speaks of the conversation in front and opens it (`frontOf`: the unread one said
+   to last, else the one said to last), counts the unread of all of them, and lists the others in "Sessões
+   anteriores". "+" on the phone still starts a session in the agent's own conversation, which every app follows, and
+   leaves the tab on show for it.
+4. **A new window opens on the conversation said to last** (`lastAt` in `GET …/dms/{agentId}/tabs`), whichever device
+   it was said on. The window keeps its own choice from then on. The tab directory is read again when a tab is opened
+   or written in elsewhere.
+
+## Addendum 2026-12-21 (3): a conversation's link opens that conversation, in the app
+
+Someone whose conversations had been split asked the agent for the earlier one. It sent the link, which opened in the
+browser instead of the app, and nothing told either of them where earlier conversations are.
+
+1. **`/c/<channel>` opens the conversation it names.** On the web and the desktop a link, a notice or a search hit to an
+   agent's tab opens the agent's DM with that tab in front (`OpenDm` in `ChannelPage.tsx`, `frontDmTab`), and one to the
+   agent's own conversation leaves the tab that was in front. Every place that asks whose DM a channel is counts the
+   tabs (`dmOfChannel`).
+2. **A link to a page of a workspace the person is in opens in place**, at whatever address of the server it was
+   written with (`atThisServer`, by the workspace's id): a server answers at several, and an agent writes the one it
+   knows. Never a new tab, nor the browser outside the desktop app or the phone.
+3. **The help says how to go back** (`conversations` in the help pages, which agents read with `product_help`).
+
+## Addendum 2026-12-21 (4): the conversations on a phone's browser
+
+The web on a phone listed the Doug, the clients' rooms, the groups and the team, never the conversations with one agent
+or person: reaching one took four presses. And the web's lists still read an agent's own conversation alone, so one held
+in a tab showed an old date and no unread count.
+
+1. **Conversas on a narrow window has "Mensagens diretas"**, under Fixado and before the rest: one row per agent and
+   person talked to, latest first, with the last line, when, and what is unread. Eight show, and any with something
+   unread; "Ver tudo" shows the rest. The other parts stay as they were.
+2. **Every list reads an agent as one row** (`frontRow` in `packages/client/src/lib/dm-tabs.ts`): the line, the time and
+   the order are the front conversation's, the count is of all of them, and marking it read clears them all. This holds
+   for the sidebars, Início, the tab bar's count, the window's title and the Mac's list.
+3. **A row opens what it says**: on the phone's browser, the conversation in front. In the sidebar the window keeps its
+   own choice of tab, but one with something unread comes to the front.

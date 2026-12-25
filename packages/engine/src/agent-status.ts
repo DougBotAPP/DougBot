@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, gt, inArray, isNull, schema, sql } from "@dougbot/db";
 import { type AgentWork, agentWorkFor, bareWork, type QuotaWait, quotaWaitOf } from "./agent-work";
 import { LATER_JOB } from "./brakes";
 import { getChannelCached } from "./channel-cache";
@@ -13,6 +13,7 @@ import { type OutOfOffice, outOfOffice } from "./out-of-office";
 import { rightHandId } from "./right-hand";
 import { routineSeer } from "./routines";
 import { computerWaitOf, outageParkedOf, outageParkedSql, outageQuotaSql, usageWaitOf } from "./runs";
+import { SECRET_HOLD_MS } from "./secret-hold";
 import { toolGroupKey } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 import { liveWorksByAgent, type WorkView } from "./works";
@@ -1070,6 +1071,8 @@ export async function loadDelegatorAgentStats(
               and(
                 eq(secretRequests.orgId, orgId),
                 eq(secretRequests.status, "pending"),
+                // Older than that, its run went on without it.
+                gt(secretRequests.createdAt, new Date(Date.now() - SECRET_HOLD_MS)),
                 inArray(secretRequests.runId, activeRunIds),
               ),
             ),

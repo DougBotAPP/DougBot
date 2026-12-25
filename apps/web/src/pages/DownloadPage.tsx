@@ -230,6 +230,7 @@ function PhoneDownload({ phone }: { phone: "ios" | "android" }) {
               <p className="dlp__get-note">
                 {appPairsWith(address) ? (
                   <Trans
+                    t={t}
                     i18nKey="install.page.phoneServer"
                     values={{ host: serverHost(address) }}
                     components={[<b key="host" />]}

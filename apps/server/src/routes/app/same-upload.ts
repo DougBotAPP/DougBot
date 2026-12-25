@@ -1,6 +1,6 @@
 import { sameFileInConversation } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Artifacts"];
 
@@ -18,14 +18,12 @@ const SameFile = z
  */
 export function sameUploadRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/files/same",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/files/same",
+    {
       summary: "The conversation's file with these bytes",
       description:
         "A file of this conversation whose stored bytes have this SHA-256 and size, whatever its name, or null. Only for someone who reads the conversation; files in the trash and drafts past their time never match.",
@@ -42,7 +40,7 @@ export function sameUploadRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ file: SameFile.nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const { sha256, size } = c.req.valid("json");

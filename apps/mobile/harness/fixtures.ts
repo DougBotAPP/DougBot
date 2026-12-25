@@ -153,6 +153,8 @@ export const PEOPLE = [
 // ── Conversations ────────────────────────────────────────────────────────────
 
 export const DM_DOUG = id(101);
+const DM_LEO = id(191);
+const DM_KIARA = id(192);
 export const AURORA = id(201);
 export const VENTO = id(202);
 export const IPE = id(203);
@@ -211,6 +213,32 @@ export const DMS = [
     lastReadAt: at(9, 24),
     everRead: true,
   },
+  // Conversations with a person and an agent under the groups of a category (`HARNESS_FOLDERS=1`, see server.ts).
+  ...(process.env.HARNESS_FOLDERS === "1"
+    ? [
+        {
+          channelId: DM_LEO,
+          with: { type: "person", id: "u-leo", name: "Leo Martins", handle: "leo" },
+          lastMessage: { id: "m-leo-1", body: "Subi os arquivos.", createdAt: at(9, 2), authorType: "person" },
+          unread: 1,
+          lastReadAt: at(8, 0),
+          everRead: true,
+        },
+        {
+          channelId: DM_KIARA,
+          with: { type: "agent", id: "a-kiara", name: "Kiara", handle: "kiara" },
+          lastMessage: {
+            id: "m-kiara-1",
+            body: "Cobrança do mês enviada para os três clientes.",
+            createdAt: at(8, 40),
+            authorType: "agent",
+          },
+          unread: 0,
+          lastReadAt: at(8, 41),
+          everRead: true,
+        },
+      ]
+    : []),
 ];
 
 const MEMBERS: Record<string, { type: "person" | "agent"; id: string }[]> = {
@@ -315,6 +343,40 @@ export const ARTIFACTS: Record<string, Record<string, unknown>> = {
   }),
   [VISTA_MAR]: file(VISTA_MAR, "Vista Mar v3.mp4", "video/mp4", 48_000_000, { image: "mar", channelId: VENTO }),
 };
+
+const driveFolder = (n: number, name: string, parentId: string | null, files: number) => ({
+  id: id(n),
+  name,
+  parentId,
+  files,
+  createdBy: { type: "agent", id: "a-rosa" },
+  createdAt: ago(60 * 24 * 9),
+  updatedAt: ago(60 * (n - 950)),
+});
+export const DRIVE_FOLDERS = [
+  driveFolder(951, "Clientes", null, 0),
+  driveFolder(952, "Café Aurora", id(951), 2),
+  driveFolder(953, "Vento Sul Turismo e Experiências de Aventura", id(951), 1),
+  driveFolder(954, "Marca", null, 1),
+  driveFolder(955, "Reuniões", null, 0),
+  driveFolder(956, "Capas aprovadas para o carrossel de outubro", id(952), 1),
+];
+/** Where each sample file is filed; the others are loose. */
+const FILED: Record<string, string> = {
+  [POST_CACAU]: id(952),
+  [POST_CANELA]: id(952),
+  [POST_INVERNO]: id(956),
+  [VISTA_MAR]: id(953),
+  [CAPA_IPE]: id(954),
+};
+/** The files in a folder (null: in none), or with `deep` in it and every folder under it. */
+function driveFiles(folder: string | null, deep: boolean) {
+  const inside = new Set([folder]);
+  if (deep) for (const f of DRIVE_FOLDERS) if (inside.has(f.parentId)) inside.add(f.id);
+  return Object.values(ARTIFACTS)
+    .map((a): Record<string, unknown> => ({ ...a, folderId: FILED[String(a.id)] ?? null }))
+    .filter((a) => inside.has(a.folderId as string | null));
+}
 
 const APPROVAL_POST = id(401);
 export const APPROVALS = [
@@ -645,7 +707,40 @@ export const FIXTURES: Fixture[] = [
             },
           ]
         : [];
-    return { ...r, versions: [{ version: r.version, artifactId: r.artifactId, createdAt: r.updatedAt }], notes };
+    return {
+      ...r,
+      links: [],
+      brief: "",
+      versions: [
+        {
+          version: r.version,
+          artifactId: r.artifactId,
+          createdAt: r.updatedAt,
+          pages: r.medium === "design" ? [r.cover] : [],
+        },
+      ],
+      notes: notes.map((note) => ({
+        ...note,
+        attachments: [],
+        endMs: null,
+        page: null,
+        kind: null,
+        x: null,
+        y: null,
+        voice: false,
+      })),
+    };
+  }),
+  // The Drive: folders in folders, one that only holds folders, one empty, and a file loose at the top.
+  get("/drive-folders", {
+    folders: DRIVE_FOLDERS,
+    loose: driveFiles(null, false).length,
+  }),
+  get("/artifacts", (_m: RegExpMatchArray, url: URL) => {
+    const at = url.searchParams.get("folderId");
+    const kinds = url.searchParams.get("kinds")?.split(",");
+    const files = driveFiles(at === "root" ? null : at, !at || url.searchParams.get("deep") === "1");
+    return { artifacts: files.filter((f) => !kinds || kinds.includes(String(f.kind))), nextCursor: null };
   }),
   get(`/artifacts/${ID}`, (m: RegExpMatchArray) => ARTIFACTS[m[1] ?? ""] ?? {}),
   // A file's short-lived link: this server's own `…/file` (the sample picture behind it), on the address it was asked

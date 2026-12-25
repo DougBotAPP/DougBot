@@ -1,6 +1,6 @@
-import type { ApprovalPortal, PortalCard } from "@dougbot/adapters";
+import type { ApprovalPortal, PortalCard, PortalProvider } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
-import { enqueue } from "./outbox";
+import { portalOf } from "./approval-portal-source";
 import { isPortalVideoName } from "./portal-send-verify";
 import type { VideoReviewDeps } from "./video-reviews";
 
@@ -75,28 +75,6 @@ export async function setAfterApprove(
       target: [portalClientSettings.orgId, portalClientSettings.client],
       set: { afterApprove: value, updatedBy: userId, updatedAt: new Date() },
     });
-}
-
-/**
- * The portal's client and card a piece belongs to, from the task the agent names (`#125`): a portal task carries
- * both (ADR 9001 §11). A task of another kind, or none: only `client` when given.
- */
-export async function portalPlaceOf(
-  db: Database,
-  orgId: string,
-  input: { task?: string | number; client?: string },
-): Promise<{ client: string | null; card: string | null }> {
-  const number = typeof input.task === "number" ? input.task : Number(String(input.task ?? "").replace(/^#/, ""));
-  if (Number.isInteger(number) && number > 0) {
-    const [task] = await db
-      .select({ source: issues.source })
-      .from(issues)
-      .where(and(eq(issues.orgId, orgId), eq(issues.number, number)));
-    const source = (task?.source ?? {}) as { type?: string; client?: string; cardId?: string };
-    if (source.type === "portal" && source.client) return { client: source.client, card: source.cardId ?? null };
-  }
-  const client = input.client?.trim().toLowerCase();
-  return { client: client || null, card: null };
 }
 
 /**
@@ -503,13 +481,8 @@ export async function attachApprovedCoverToVideo(
   return true;
 }
 
-/** Asks for the delivery of an approved design version, once per version (a second approval is refused before). */
-export async function queueDesignDelivery(db: Database, orgId: string, reviewId: string, version: number) {
-  await enqueue(db, { orgId, kind: DESIGN_DELIVER_JOB, payload: { reviewId, version }, maxAttempts: 6 });
-}
-
 type DeliveryDeps = Pick<VideoReviewDeps, "db" | "pubsub" | "artifacts" | "videoCopies"> & {
-  portal: ApprovalPortal | null;
+  portal: PortalProvider | null;
 };
 
 async function setDelivery(db: Database, reviewId: string, delivery: DesignDelivery | null) {
@@ -601,11 +574,12 @@ export async function attachCoverToPendingVideoReview(
  */
 export async function deliverDesign(deps: DeliveryDeps, reviewId: string, version: number): Promise<void> {
   const [review] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, reviewId));
-  if (review?.medium !== "design" || !review.portalClient || !deps.portal) return;
+  if (review?.medium !== "design" || !review.portalClient) return;
   if (review.status !== "approved" || review.version !== version) return;
   const done = (review.delivery ?? null) as DesignDelivery | null;
   if (done && done.state !== "sending" && done.state !== "failed") return;
-  const portal = deps.portal;
+  const portal = await portalOf(deps.db, deps.portal, review.orgId);
+  if (!portal) return;
   const client = review.portalClient;
   const [v] = await deps.db
     .select()

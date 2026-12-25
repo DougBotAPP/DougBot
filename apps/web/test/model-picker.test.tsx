@@ -4,7 +4,16 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, fakeMachinesOf, meWithRole, ORG_ID, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  createFakeApi,
+  ENG_ID,
+  fakeMachinesOf,
+  meWithRole,
+  ORG_ID,
+  seedLegacyState,
+  seedState,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /*
@@ -28,7 +37,7 @@ const closeSide = async () => {
   if (toggle?.getAttribute("aria-pressed") === "true") await click(toggle);
 };
 
-async function openPicker(state = seedState()) {
+async function openPicker(state = seedLegacyState()) {
   const api = createFakeApi(state);
   await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
   await settle(8);
@@ -63,7 +72,7 @@ test("the DM header's button opens the tiles and models; a model of another AI s
 });
 
 test("the picker opens on the AI the agent thinks with, even when the models come after it", async () => {
-  const state = seedState();
+  const state = seedLegacyState();
   const ada = state.agents.find((a) => a.id === ADA_ID);
   if (ada) ada.model = "gpt-5";
   state.credentials.push({ ...state.credentials[0], id: "cred-oa", provider: "openai", label: "OpenAI" } as never);
@@ -89,7 +98,7 @@ test("the picker opens on the AI the agent thinks with, even when the models com
 });
 
 test("who can't change it reads what it thinks with, with nothing to press", async () => {
-  const state = seedState();
+  const state = seedLegacyState();
   const ada = state.agents.find((a) => a.id === ADA_ID);
   if (ada) ada.ownerUserId = "someone_else";
   meWithRole(state, []);
@@ -205,7 +214,7 @@ test("Ajustes' Pensa com opens the picker; a model saves at once, and Mais opÃ§Ã
 });
 
 test("the front's IA row opens the picker in place, never the Painel de IA", async () => {
-  const { router } = await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api: createFakeApi(seedState()) });
+  const { router } = await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api: createFakeApi(seedLegacyState()) });
   await settle(8);
   await click(screen().getByRole("button", { name: "Trocar a IA" }));
   expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);

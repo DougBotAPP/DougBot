@@ -157,6 +157,24 @@ describe("the desktop app's notifications", () => {
     });
   });
 
+  test("a WhatsApp message: the contact's name, the words, its conversation, again as it goes on", () => {
+    const written = n({
+      kind: "whatsapp_message",
+      count: 3,
+      source: { accountId: "w1", chatId: "k1", label: "João Silva" },
+      latest: { title: "João Silva", text: "Vocês abrem sábado?" },
+    });
+    expect(desktopNotice(t, "o1", written)).toEqual({
+      title: "João Silva",
+      body: "Vocês abrem sábado?",
+      path: "/org/o1/whatsapp?account=w1&chat=k1",
+    });
+    expect(
+      desktopNotice(t, "o1", { ...written, latest: { title: "Projeto", sender: "Ana", media: "voice" } }),
+    ).toMatchObject({ title: "Projeto", body: "Ana: Voice message" });
+    expect(desktopNotice(t, "o1", { ...written, readAt: "2026-12-21T12:00:00Z" })).toBeNull();
+  });
+
   test("someone's agent on a phone of mine: who, what for whom, the phone's page and its Stop", () => {
     const inUse = n({
       kind: "device.in_use",

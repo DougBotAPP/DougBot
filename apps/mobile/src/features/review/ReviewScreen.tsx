@@ -1,9 +1,14 @@
-import { ApiError, useApi, useVideoReview, useVideoReviews, type VideoReview } from "@dougbot/client";
+import {
+  ApiError,
+  useApi,
+  useVideoReview,
+  useVideoReviews,
+  type VideoReview,
+  type VideoReviewNote,
+} from "@dougbot/client";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { openLink } from "@/lib/open-link";
 import {
   Button,
@@ -31,6 +36,7 @@ import { notesOf, reviewOpen, versionFile } from "./logic";
 import { useReviewWords } from "./media";
 import { type Draft, NoteDraft } from "./NoteDraft";
 import { ReviewNotes } from "./ReviewNotes";
+import { ReviewPages } from "./ReviewPages";
 import { ReviewStage, type StageControls } from "./ReviewStage";
 import { SendNext } from "./SendWorkScreen";
 
@@ -83,7 +89,6 @@ function Detail({ review }: { review: VideoReview }) {
   const { colors: c } = useTheme();
   const api = useApi();
   const orgId = useOrgId();
-  const insets = useSafeAreaInsets();
   const surface = useSurface();
   const reviews = useVideoReviews(orgId);
   const [version, setVersion] = useState(review.version);
@@ -99,6 +104,7 @@ function Detail({ review }: { review: VideoReview }) {
   useEffect(() => {
     if (review.version !== newest.current) {
       newest.current = review.version;
+      startAt.current = 0;
       setVersion(review.version);
       setDraft(null);
     }
@@ -203,229 +209,240 @@ function Detail({ review }: { review: VideoReview }) {
       minute: "2-digit",
     });
 
-  const seek = (ms: number) => {
-    controls.current?.seek(ms);
+  const seek = (note: VideoReviewNote) => {
+    controls.current?.seekNote(note);
     scroll.current?.scrollTo({ y: 0, animated: true });
   };
+
+  const picture = (
+    <>
+      {parts.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.parts}>
+          <Text variant="footnote" tone="muted" style={styles.partsLabel}>
+            {w.editor.videosOfTask}
+          </Text>
+          {parts.map((part) => {
+            const current = part.id === review.id;
+            return (
+              <Pressable
+                key={part.id}
+                onPress={() => !current && router.replace(`/review/${part.id}`)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: current }}
+                accessibilityLabel={`${w.editor.part(part.taskPart ?? 1)} · ${w.status[part.status]}`}
+                style={[
+                  styles.partPill,
+                  { borderColor: current ? c.ink : c.line2, backgroundColor: current ? c.ink : "transparent" },
+                ]}
+              >
+                {part.status === "approved" ? (
+                  <Icon name="check" size={12} color={current ? c.bg : c.ink} />
+                ) : part.status === "changes" ? (
+                  <Icon name="pen" size={12} color={current ? c.bg : c.ink} />
+                ) : null}
+                <Text variant="footnote" style={{ color: current ? c.bg : c.ink, fontVariant: ["tabular-nums"] }}>
+                  {part.taskPart ?? 1}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+      {review.versions.length > 1 ? (
+        <Segmented
+          wide
+          value={String(version)}
+          onChange={(v) => {
+            setVersion(Number(v));
+            setDraft(null);
+            startAt.current = 0;
+          }}
+          items={review.versions.map((v) => ({ key: String(v.version), label: w.version(v.version) }))}
+        />
+      ) : null}
+      {file ? (
+        <ReviewStage
+          key={`${file}:${version}:${hd}`}
+          version={version}
+          uri={
+            api.videoReviews?.videoUrl(orgId, review.id, version, { original: hd }) ??
+            api.artifacts.fileUrl(orgId, file)
+          }
+          startMs={startAt.current}
+          notes={notes}
+          draft={draft && draft.x !== null && draft.y !== null ? { x: draft.x, y: draft.y } : null}
+          controls={controls}
+          onTime={(ms) => {
+            startAt.current = ms;
+          }}
+          onPoint={(p) => (open ? setDraft({ atMs: p.atMs, endMs: null, x: p.x, y: p.y }) : undefined)}
+        />
+      ) : null}
+      {shownVersion?.light || (!approvedDock && originalVideoUrl) ? (
+        <View style={styles.row}>
+          {shownVersion?.light ? (
+            <View style={styles.grow}>
+              <Button
+                variant={hd ? "primary" : "secondary"}
+                size="sm"
+                wide={!approvedDock && Boolean(originalVideoUrl)}
+                label={w.hd}
+                hint={hd ? w.hdOn : w.hdOff}
+                onPress={() => {
+                  startAt.current = controls.current?.now() ?? 0;
+                  setHd((on) => !on);
+                }}
+              />
+            </View>
+          ) : null}
+          {!approvedDock && originalVideoUrl ? (
+            <View style={styles.grow}>
+              <Button
+                variant="secondary"
+                size="sm"
+                wide={Boolean(shownVersion?.light)}
+                label={w.download}
+                loading={dl.busy === "download"}
+                disabled={dl.busy !== null}
+                onPress={() => void dl.download(videoTarget, "download")}
+              />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+    </>
+  );
+  const talk = (
+    <>
+      <SendNext review={review} />
+      {shownVersion?.note ? (
+        <Text variant="footnote" tone="muted">
+          {`${w.versionNote}: ${shownVersion.note}`}
+        </Text>
+      ) : null}
+
+      {open ? (
+        <View style={styles.row}>
+          <View style={styles.grow}>
+            <Button
+              variant="secondary"
+              size="sm"
+              wide
+              label={w.noteHere}
+              onPress={() => {
+                controls.current?.pause();
+                setDraft({ atMs: Math.round(controls.current?.now() ?? 0), endMs: null, x: null, y: null });
+              }}
+            />
+          </View>
+          <View style={styles.grow}>
+            <Button
+              variant="secondary"
+              size="sm"
+              wide
+              label={w.wholeNote}
+              onPress={() => setDraft({ atMs: null, endMs: null, x: null, y: null })}
+            />
+          </View>
+        </View>
+      ) : null}
+      {open && !draft ? (
+        <Text variant="footnote" tone="faint" style={styles.hint}>
+          {w.tapHint}
+        </Text>
+      ) : null}
+
+      <GroupedHeader>{w.notesTitle}</GroupedHeader>
+      {notes.length > 0 ? (
+        <ReviewNotes reviewId={review.id} notes={notes} onSeek={seek} />
+      ) : (
+        <View style={[styles.empty, surface]}>
+          <Text variant="footnote" tone="muted">
+            {open ? w.noNotes : w.noNotesClosed}
+          </Text>
+        </View>
+      )}
+
+      <GroupedHeader>{w.briefTitle}</GroupedHeader>
+      <View style={[styles.empty, surface]}>
+        <Text variant="body" tone={review.brief ? "ink" : "muted"} selectable>
+          {review.brief || w.noBrief}
+        </Text>
+      </View>
+      {review.links.length > 0 ? (
+        <GroupedList>
+          {review.links.map((l) => (
+            <GroupedRow
+              key={l.url}
+              icon="link"
+              label={l.label || l.url}
+              sub={l.label ? l.url : undefined}
+              chevron
+              onPress={() => openLink(l.url)}
+            />
+          ))}
+        </GroupedList>
+      ) : null}
+      {!review.agent && !review.sender ? (
+        <Text variant="footnote" tone="muted">
+          {w.agentGone}
+        </Text>
+      ) : null}
+      {rounds.length > 0 ? (
+        <>
+          <Pressable
+            onPress={() => setLogOpen((o) => !o)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: logOpen }}
+            style={styles.logToggle}
+          >
+            <GroupedHeader>{`${w.editor.log} · ${rounds.length}`}</GroupedHeader>
+            <Icon name={logOpen ? "down" : "right"} size={14} color={c.muted} />
+          </Pressable>
+          {logOpen ? (
+            <GroupedList>
+              {[...rounds].reverse().map((r) => {
+                const sub = [
+                  w.editor.asked(r.askedBy, fmtWhen(r.askedAt)),
+                  r.notified?.whatsapp
+                    ? w.editor.told(r.notified.whatsapp.chat, fmtWhen(r.notified.whatsapp.at))
+                    : r.notified?.error
+                      ? w.editor.toldFailed(r.notified.error)
+                      : w.editor.notTold,
+                  r.seenAt ? w.editor.seen(fmtWhen(r.seenAt)) : w.editor.notSeen,
+                  r.answeredAt && r.answeredVersion
+                    ? w.editor.answered(
+                        r.answeredVersion,
+                        fmtWhen(r.answeredAt),
+                        formatDuration(r.askedAt, r.answeredAt),
+                      )
+                    : w.editor.waiting,
+                ].join("\n");
+                return (
+                  <GroupedRow
+                    key={r.id}
+                    label={r.fromClient ? `V${r.version} · ${w.editor.fromClient}` : `V${r.version}`}
+                    sub={sub}
+                    subLines={4}
+                  />
+                );
+              })}
+            </GroupedList>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+  const foot = open ? (
+    <Decision key={review.version} review={review} />
+  ) : (
+    <Decided review={review} version={version} actions={dockActions} />
+  );
 
   return (
     <View style={[styles.fill, { backgroundColor: c.grouped }]}>
       <PushedHeader title={review.title} subtitle={header} solid={false} grouped actions={headerActions} />
-      <KeyboardAwareScrollView
-        ref={scroll as never}
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        bottomOffset={24}
-        contentContainerStyle={[styles.content, { paddingBottom: (approvedDock ? 168 : 120) + insets.bottom }]}
-      >
-        {parts.length > 1 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.parts}>
-            <Text variant="footnote" tone="muted" style={styles.partsLabel}>
-              {w.editor.videosOfTask}
-            </Text>
-            {parts.map((part) => {
-              const current = part.id === review.id;
-              return (
-                <Pressable
-                  key={part.id}
-                  onPress={() => !current && router.replace(`/review/${part.id}`)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: current }}
-                  accessibilityLabel={`${w.editor.part(part.taskPart ?? 1)} · ${w.status[part.status]}`}
-                  style={[
-                    styles.partPill,
-                    { borderColor: current ? c.ink : c.line2, backgroundColor: current ? c.ink : "transparent" },
-                  ]}
-                >
-                  {part.status === "approved" ? (
-                    <Icon name="check" size={12} color={current ? c.bg : c.ink} />
-                  ) : part.status === "changes" ? (
-                    <Icon name="pen" size={12} color={current ? c.bg : c.ink} />
-                  ) : null}
-                  <Text variant="footnote" style={{ color: current ? c.bg : c.ink, fontVariant: ["tabular-nums"] }}>
-                    {part.taskPart ?? 1}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
-        {review.versions.length > 1 ? (
-          <Segmented
-            wide
-            value={String(version)}
-            onChange={(v) => {
-              setVersion(Number(v));
-              setDraft(null);
-              startAt.current = 0;
-            }}
-            items={review.versions.map((v) => ({ key: String(v.version), label: w.version(v.version) }))}
-          />
-        ) : null}
-        {file ? (
-          <ReviewStage
-            key={`${file}:${hd}`}
-            uri={
-              api.videoReviews?.videoUrl(orgId, review.id, version, { original: hd }) ??
-              api.artifacts.fileUrl(orgId, file)
-            }
-            startMs={startAt.current}
-            notes={notes}
-            draft={draft && draft.x !== null && draft.y !== null ? { x: draft.x, y: draft.y } : null}
-            controls={controls}
-            onPoint={(p) => (open ? setDraft({ atMs: p.atMs, endMs: null, x: p.x, y: p.y }) : undefined)}
-          />
-        ) : null}
-        {shownVersion?.light || (!approvedDock && originalVideoUrl) ? (
-          <View style={styles.row}>
-            {shownVersion?.light ? (
-              <View style={styles.grow}>
-                <Button
-                  variant={hd ? "primary" : "secondary"}
-                  size="sm"
-                  wide={!approvedDock && Boolean(originalVideoUrl)}
-                  label={w.hd}
-                  hint={hd ? w.hdOn : w.hdOff}
-                  onPress={() => {
-                    startAt.current = controls.current?.now() ?? 0;
-                    setHd((on) => !on);
-                  }}
-                />
-              </View>
-            ) : null}
-            {!approvedDock && originalVideoUrl ? (
-              <View style={styles.grow}>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  wide={Boolean(shownVersion?.light)}
-                  label={w.download}
-                  loading={dl.busy === "download"}
-                  disabled={dl.busy !== null}
-                  onPress={() => void dl.download(videoTarget, "download")}
-                />
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-        <SendNext review={review} />
-        {shownVersion?.note ? (
-          <Text variant="footnote" tone="muted">
-            {`${w.versionNote}: ${shownVersion.note}`}
-          </Text>
-        ) : null}
-
-        {open ? (
-          <View style={styles.row}>
-            <View style={styles.grow}>
-              <Button
-                variant="secondary"
-                size="sm"
-                wide
-                label={w.noteHere}
-                onPress={() => {
-                  controls.current?.pause();
-                  setDraft({ atMs: Math.round(controls.current?.now() ?? 0), endMs: null, x: null, y: null });
-                }}
-              />
-            </View>
-            <View style={styles.grow}>
-              <Button
-                variant="secondary"
-                size="sm"
-                wide
-                label={w.wholeNote}
-                onPress={() => setDraft({ atMs: null, endMs: null, x: null, y: null })}
-              />
-            </View>
-          </View>
-        ) : null}
-        {open && !draft ? (
-          <Text variant="footnote" tone="faint" style={styles.hint}>
-            {w.tapHint}
-          </Text>
-        ) : null}
-
-        <GroupedHeader>{w.notesTitle}</GroupedHeader>
-        {notes.length > 0 ? (
-          <ReviewNotes reviewId={review.id} notes={notes} onSeek={seek} />
-        ) : (
-          <View style={[styles.empty, surface]}>
-            <Text variant="footnote" tone="muted">
-              {open ? w.noNotes : w.noNotesClosed}
-            </Text>
-          </View>
-        )}
-
-        <GroupedHeader>{w.briefTitle}</GroupedHeader>
-        <View style={[styles.empty, surface]}>
-          <Text variant="body" tone={review.brief ? "ink" : "muted"} selectable>
-            {review.brief || w.noBrief}
-          </Text>
-        </View>
-        {review.links.length > 0 ? (
-          <GroupedList>
-            {review.links.map((l) => (
-              <GroupedRow
-                key={l.url}
-                icon="link"
-                label={l.label || l.url}
-                sub={l.label ? l.url : undefined}
-                chevron
-                onPress={() => openLink(l.url)}
-              />
-            ))}
-          </GroupedList>
-        ) : null}
-        {!review.agent && !review.sender ? (
-          <Text variant="footnote" tone="muted">
-            {w.agentGone}
-          </Text>
-        ) : null}
-        {rounds.length > 0 ? (
-          <>
-            <Pressable
-              onPress={() => setLogOpen((o) => !o)}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: logOpen }}
-              style={styles.logToggle}
-            >
-              <GroupedHeader>{`${w.editor.log} · ${rounds.length}`}</GroupedHeader>
-              <Icon name={logOpen ? "down" : "right"} size={14} color={c.muted} />
-            </Pressable>
-            {logOpen ? (
-              <GroupedList>
-                {[...rounds].reverse().map((r) => {
-                  const sub = [
-                    w.editor.asked(r.askedBy, fmtWhen(r.askedAt)),
-                    r.notified?.whatsapp
-                      ? w.editor.told(r.notified.whatsapp.chat, fmtWhen(r.notified.whatsapp.at))
-                      : r.notified?.error
-                        ? w.editor.toldFailed(r.notified.error)
-                        : w.editor.notTold,
-                    r.seenAt ? w.editor.seen(fmtWhen(r.seenAt)) : w.editor.notSeen,
-                    r.answeredAt && r.answeredVersion
-                      ? w.editor.answered(
-                          r.answeredVersion,
-                          fmtWhen(r.answeredAt),
-                          formatDuration(r.askedAt, r.answeredAt),
-                        )
-                      : w.editor.waiting,
-                  ].join("\n");
-                  return (
-                    <GroupedRow
-                      key={r.id}
-                      label={r.fromClient ? `V${r.version} · ${w.editor.fromClient}` : `V${r.version}`}
-                      sub={sub}
-                      subLines={4}
-                    />
-                  );
-                })}
-              </GroupedList>
-            ) : null}
-          </>
-        ) : null}
-      </KeyboardAwareScrollView>
+      <ReviewPages picture={picture} talk={talk} foot={foot} bottom={approvedDock ? 168 : 120} scroll={scroll} />
       {/* A note opens over the video, where the finger is, not at the foot of the screen; the picture's ring stays. */}
       <Sheet open={open && draft !== null} onClose={() => setDraft(null)} solid>
         {draft ? (
@@ -441,7 +458,6 @@ function Detail({ review }: { review: VideoReview }) {
           />
         ) : null}
       </Sheet>
-      {open ? <Decision review={review} /> : <Decided review={review} version={version} actions={dockActions} />}
     </View>
   );
 }
@@ -450,7 +466,6 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32 },
   centerText: { textAlign: "center" },
-  content: { paddingHorizontal: 16, paddingTop: 8, gap: 12 },
   row: { flexDirection: "row", gap: 8, alignItems: "center" },
   grow: { flex: 1, minWidth: 0 },
   hint: { textAlign: "center" },

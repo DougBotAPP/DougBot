@@ -250,12 +250,14 @@ export function WikiScreen({ folder = "" }: { folder?: string }) {
             <Text tone="muted" style={styles.centerText}>
               {t("common.loadFailed")}
             </Text>
-            <Button
-              variant="secondary"
-              size="sm"
-              label={t("mobile.common.retry")}
-              onPress={() => void tree.refetch()}
-            />
+            <View>
+              <Button
+                variant="secondary"
+                size="sm"
+                label={t("mobile.common.retry")}
+                onPress={() => void tree.refetch()}
+              />
+            </View>
           </View>
         ) : null}
         {tree.isSuccess && pages.length === 0 ? (
@@ -713,12 +715,14 @@ function WikiPage({ slug }: { slug: string }) {
               <Text tone="muted" style={styles.centerText}>
                 {t("common.loadFailed")}
               </Text>
-              <Button
-                variant="secondary"
-                size="sm"
-                label={t("mobile.common.retry")}
-                onPress={() => void page.refetch()}
-              />
+              <View>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label={t("mobile.common.retry")}
+                  onPress={() => void page.refetch()}
+                />
+              </View>
             </View>
           )
         ) : null}

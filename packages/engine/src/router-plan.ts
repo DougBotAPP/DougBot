@@ -3,6 +3,7 @@ import { and, asc, type Database, type Executor, eq, isNotNull, isNull, schema }
 import { recordPlanUsage, toolOff } from "./brains/claude-code";
 import { publishChannelEvent } from "./events";
 import type { MachineCaller } from "./machine-hub";
+import { accountServesAgentSql, ownSignInServesSql } from "./plan-access";
 import { parseRouterJson, RouterSkip, type RouterStrategy, routerPrompt, scoresOf } from "./router";
 
 const { agents, machineAccounts, machines } = schema;
@@ -50,7 +51,7 @@ export async function planSignInsOf(
         and(
           eq(agents.orgId, machineAccounts.orgId),
           eq(agents.brainAccountId, machineAccounts.id),
-          eq(agents.ownerUserId, machineAccounts.createdBy),
+          accountServesAgentSql(),
           eq(agents.brain, machineAccounts.kind),
           eq(agents.machineId, machineAccounts.machineId),
           isNull(agents.archivedAt),
@@ -72,7 +73,7 @@ export async function planSignInsOf(
         and(
           eq(machines.orgId, agents.orgId),
           eq(machines.id, agents.machineId),
-          eq(machines.pairedByUserId, agents.ownerUserId),
+          ownSignInServesSql(),
           isNull(machines.deletedAt),
         ),
       )

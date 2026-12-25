@@ -2,7 +2,7 @@ import type { PhoneReason, PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gt, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { accountablePerson, runAuthorityById } from "./authority";
-import { caches, cachesEnabled } from "./cache";
+import { caches } from "./cache";
 import {
   type ComputerDevice,
   type DeviceRule,
@@ -15,6 +15,7 @@ import {
   phoneRule,
 } from "./devices";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { disksLine } from "./machine-disks";
 import { formatDuration } from "./machine-task-text";
 import { taskRequester } from "./machine-tasks";
 import { notify, resolveNotifications } from "./notifications";
@@ -518,14 +519,9 @@ async function loadRoster(db: Executor, orgId: string): Promise<DeviceRoster> {
  * (`caches.deviceRoster`, a few seconds). Picking a device for an op reads `workspaceDevices` fresh instead.
  */
 export function deviceRoster(db: Executor, orgId: string): Promise<DeviceRoster> {
-  if (!cachesEnabled()) return loadRoster(db, orgId);
-  const key = `${orgId}:roster`;
-  const hit = caches.deviceRoster.get(key) as Promise<DeviceRoster> | undefined;
-  if (hit) return hit;
-  const loading = loadRoster(db, orgId);
-  caches.deviceRoster.set(key, loading);
-  loading.catch(() => caches.deviceRoster.delete(key));
-  return loading;
+  const load = () => loadRoster(db, orgId);
+  if ("rollback" in db) return load();
+  return caches.deviceRoster.getOrLoad(`${orgId}:roster`, load) as Promise<DeviceRoster>;
 }
 
 /** Whether the roster has a phone, and a device besides `machineId` (the agent's own computer). */
@@ -666,6 +662,7 @@ async function machineDetails(db: Database, orgId: string, options: { personApps
       execAllowed: machines.execAllowed,
       access: machines.access,
       executors: machines.executors,
+      disks: machines.disks,
     })
     .from(machines)
     .where(and(eq(machines.orgId, orgId), isNull(machines.deletedAt)));
@@ -675,6 +672,7 @@ async function machineDetails(db: Database, orgId: string, options: { personApps
       {
         off: offThereText(m),
         controls: computerControlsText(m, options),
+        disks: m.kind === "managed" ? "" : disksLine(m.disks, true),
       },
     ]),
   );
@@ -684,7 +682,7 @@ function computerLine(
   d: ComputerDevice,
   people: Map<string, string>,
   requester: string | null,
-  details?: { off?: string; controls?: string },
+  details?: { off?: string; controls?: string; disks?: string },
 ) {
   const size = [d.cpus ? `${d.cpus} CPUs` : "", d.memoryGb ? `${d.memoryGb} GB` : ""].filter(Boolean).join(", ");
   const facts = [osName(d.os), d.arch, size].filter(Boolean).join(" ");
@@ -705,6 +703,7 @@ function computerLine(
     tools ? `  Tools: ${tools}.` : "",
     details?.controls ? `  ${details.controls}` : "",
     details?.off ? `  ${details.off}` : "",
+    details?.disks ? `  ${details.disks}` : "",
     ...phones.map((line) => `  Phone ${line}.`),
   ]
     .filter(Boolean)
@@ -733,7 +732,7 @@ export async function devicesForRequester(
   ]);
   const forWhom = people.get(requester) ?? "the person you work for";
   const details = await machineDetails(ctx.db, ctx.orgId, options).catch(
-    () => new Map<string, { off: string; controls: string }>(),
+    () => new Map<string, { off: string; controls: string; disks: string }>(),
   );
   const tabLink = await tabLinkOf(ctx.db, ctx.orgId, requester).catch(() => null);
   const personalBrowserLine = tabLink

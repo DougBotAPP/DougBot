@@ -144,3 +144,19 @@ by hand in the editor could be lost in the rewrite. The server's browser that ch
    through `sendDesignForReview` with the check it already made (`checked`).
 4. **Offered where it works.** The tool is offered only where the server's browser can work on pages
    (`ServerBrowser.pageWork`), beside `send_design_for_review`, which stays for a new layout or a new piece.
+
+## Addendum 2026-12-22: an approved piece is edited in place
+
+"Editar" did nothing on an approved piece (§5): a small fix after the approval needed a whole new piece. Now the newest
+version opens in the editor in review or approved; only while the agent works on changes, or once archived, it doesn't.
+
+1. **The edit takes the approved one's place.** Saving makes the next version, the review stays `approved`, and who
+   saved it is who approved it: every member may approve a piece, so an edit asks for no second approval. The earlier
+   version stays in the history.
+2. **Its slides are pictured by the server** (job `design_review.pictures`, `pictureApprovedEdit`), and take the old
+   ones' place on the piece's Gestão card (`replacedOnCard`: only files of this review leave the card) and as the cover
+   of a video that used it. Where the server's browser can't, the agent that made the piece is asked to export them.
+3. **Nothing goes to the client on its own.** A piece already sent stays as sent until a person sends it again
+   (doug-0162), and the editor says so when it saves.
+
+An agent still can't change an approved piece (`edit_design`, part 2 of 2026-12-09).

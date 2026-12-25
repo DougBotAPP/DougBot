@@ -24,6 +24,7 @@ import {
 import { Note } from "../ai/parts";
 import { useColors, useEdition } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { platformText, type S3Form, s3FormOf, s3Missing, storageKey, toS3Input } from "./logic";
 import { confirmAction, Gap, Meter, SettingsPage } from "./parts";
 
@@ -67,7 +68,7 @@ export function StorageScreen() {
       ) : null}
       {admin && storage.isError && !storage.data ? (
         <View style={styles.note}>
-          <Note icon="x">{t("common.loadFailed")}</Note>
+          <RetryLine onRetry={() => void storage.refetch()} />
         </View>
       ) : null}
       {config && edition ? (

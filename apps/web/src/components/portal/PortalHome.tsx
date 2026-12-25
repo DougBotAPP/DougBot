@@ -186,8 +186,8 @@ const visitText = (t: TFunction, locale: string, iso: string) =>
   });
 
 /**
- * When each client last opened its own link, by the client's id: only a server that keeps its own portal knows
- * (`approvalPortalEmbedded`); read with the Settings' list of clients, under its key.
+ * When each client last opened its own link, by the client's id: only a server that keeps the workspace's portal
+ * knows (`portalEmbeddedHere`); read with the Settings' list of clients, under its key.
  */
 function useVisits(): ReadonlyMap<string, string> {
   const list = usePortalClientsQuery();

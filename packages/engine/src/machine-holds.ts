@@ -1,5 +1,6 @@
 import type { MachineReplies, MachineRequest, PubSub, RunnerFrame, RunnerHolds } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, inArray, isNotNull, isNull, lte, type SQL, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
 import { publishOrgEvent } from "./events";
@@ -25,17 +26,7 @@ export type HoldRow = typeof machineHolds.$inferSelect;
 export type HoldEndReason = NonNullable<HoldRow["endReason"]>;
 
 /** A hold as people and the apps see it. */
-export interface HoldView {
-  id: string;
-  agentId: string;
-  machineId: string;
-  what: string;
-  why: string;
-  /** What it is bound to: one of the agent's programs, its browser, or a time alone. */
-  kind: "program" | "browser" | "time";
-  since: string;
-  until: string | null;
-}
+export type HoldView = AppApi.Hold;
 
 export const holdView = (row: HoldRow): HoldView => ({
   id: row.id,

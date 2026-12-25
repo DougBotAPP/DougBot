@@ -3,11 +3,12 @@ import { marketplaceWords } from "@dougbot/client/lib/marketplace-words";
 import { can } from "@dougbot/client/lib/permissions";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { Button, Icon, type IconName, PressScale, Text, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { usePane } from "@/ui/pane";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { pillSurface, surfaceStyle } from "@/ui/surfaces";
 import { useCreateAgent } from "../agents/elsewhere";
@@ -125,7 +126,6 @@ export function useAllTools({ whatsappCount }: { whatsappCount: boolean }) {
     // "Time" (the mockups' Ferramentas): agents and people, the page it opens.
     team: t("mobile.vidro.toolName.team"),
     routines: t("routines.title"),
-    dashboards: t("mobile.me.dashboards"),
     marketplace: marketplaceWords(i18n.language).title,
     wiki: t("wiki.title"),
     drive: t("mobile.me.drive"),
@@ -372,7 +372,7 @@ function ToolCell({
   const c = useColors();
   const simple = useSimpleMode();
   const { scheme } = useTheme();
-  const narrow = useWindowDimensions().width < NARROW_PHONE;
+  const narrow = usePane().width < NARROW_PHONE;
   const said = [tool.label, tool.count > 0 ? String(tool.count) : null, pinned ? t("mobile.homeTools.pinned") : null]
     .filter(Boolean)
     .join(", ");
@@ -427,7 +427,7 @@ function ToolCell({
 /** The round glass pills under the grid (the tiles' surface), sharing their row's width. */
 function Pills({ items }: { items: readonly Pill[] }) {
   const c = useColors();
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const simple = useSimpleMode();
   const { scheme } = useTheme();
   // The row's width as laid out; before that, the window's less the sheet's sides.

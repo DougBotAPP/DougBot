@@ -22,6 +22,7 @@ import { recordAudit } from "../audit";
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "../errors";
 import { publishUserEvent } from "../events";
 import { requireActiveMembership } from "../organizations";
+import { agentBudgetState, periodOf } from "../usage";
 import {
   HOME_WIDGET_ERRORS,
   HOME_WIDGET_LOG,
@@ -48,7 +49,6 @@ const {
   usageRecords,
   agents,
   organizationSettings,
-  agentBudgetPeriods,
 } = schema;
 
 const nowOf = (deps: HomeWidgetDeps) => deps.now?.() ?? new Date();
@@ -1476,20 +1476,19 @@ async function checkAskBudget(deps: HomeWidgetDeps, orgId: string, agentId: stri
     .select({ budget: agents.monthlyBudgetNanoUsd })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
-  const [settings] = await deps.db
-    .select({ fallback: organizationSettings.defaultAgentBudgetNanoUsd })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  const limit = agent?.budget ?? settings?.fallback ?? null;
-  if (limit === null || limit === undefined) return;
-  const periodStart = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
-  const [usage] = await deps.db
-    .select({ spent: agentBudgetPeriods.spentNanoUsd, reserved: agentBudgetPeriods.reservedNanoUsd })
-    .from(agentBudgetPeriods)
-    .where(and(eq(agentBudgetPeriods.agentId, agentId), eq(agentBudgetPeriods.periodStart, periodStart)));
-  if ((usage?.spent ?? 0) + (usage?.reserved ?? 0) >= limit) {
+  let limit = agent?.budget;
+  if (limit == null) {
+    const [settings] = await deps.db
+      .select({ fallback: organizationSettings.defaultAgentBudgetNanoUsd })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId));
+    limit = settings?.fallback;
+  }
+  if (limit == null) return;
+  const { spentNanoUsd, reservedNanoUsd } = await agentBudgetState(deps.db, orgId, agentId, now);
+  if (spentNanoUsd + reservedNanoUsd >= limit) {
     throw new ConflictError("This agent has used its monthly budget", HOME_WIDGET_ERRORS.budget, {
-      resetsAt: `${periodStart.slice(0, 7)}-next`,
+      resetsAt: `${periodOf(now).slice(0, 7)}-next`,
     });
   }
 }

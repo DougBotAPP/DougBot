@@ -18,7 +18,7 @@ import {
   updateCrmCompany,
   updateCrmContact,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
@@ -28,7 +28,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 /** Internal CRM routes: companies, contacts, merge, CSV import/export, and WhatsApp links (`docs/adr/doug-0088-flexible-crm-boards.md`). */
@@ -163,6 +163,7 @@ const boolQuery = z
 
 export function crmRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const { db } = deps;
   const cd: CrmDeps = { db, pubsub: deps.adapters.pubsub };
@@ -170,12 +171,9 @@ export function crmRoutes(deps: AppDeps) {
 
   // ── Companies ────────────────────────────────────────────────────────────────────────
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/crm/companies",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/crm/companies",
+    {
       summary: "List CRM companies",
       request: {
         params: OrgParams,
@@ -190,19 +188,16 @@ export function crmRoutes(deps: AppDeps) {
         200: json(z.object({ companies: z.array(CrmCompany), total: z.number().int(), hasMore: z.boolean() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await listCrmCompanies(db, me(c.get("user").id), orgId, c.req.valid("query")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/crm/companies",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/crm/companies",
+    {
       summary: "Create a CRM company",
       request: {
         params: OrgParams,
@@ -218,35 +213,29 @@ export function crmRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(CrmCompany, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await createCrmCompany(cd, me(c.get("user").id), orgId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/crm/companies/{companyId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/crm/companies/{companyId}",
+    {
       summary: "Read a CRM company with linked contacts and visible cards",
       request: { params: CompanyParams },
       responses: { 200: json(CrmCompanyDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, companyId } = c.req.valid("param");
       return c.json(await getCrmCompany(db, me(c.get("user").id), orgId, companyId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/crm/companies/{companyId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/crm/companies/{companyId}",
+    {
       summary: "Update or archive a CRM company",
       request: {
         params: CompanyParams,
@@ -263,23 +252,20 @@ export function crmRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(CrmCompany), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, companyId } = c.req.valid("param");
       return c.json(await updateCrmCompany(cd, me(c.get("user").id), orgId, companyId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/crm/companies/{companyId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/crm/companies/{companyId}",
+    {
       summary: "Delete a CRM company",
       request: { params: CompanyParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, companyId } = c.req.valid("param");
       await deleteCrmCompany(cd, me(c.get("user").id), orgId, companyId);
@@ -289,12 +275,9 @@ export function crmRoutes(deps: AppDeps) {
 
   // ── Contacts ─────────────────────────────────────────────────────────────────────────
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/crm/contacts",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/crm/contacts",
+    {
       summary: "List CRM contacts",
       request: {
         params: OrgParams,
@@ -312,19 +295,16 @@ export function crmRoutes(deps: AppDeps) {
         200: json(z.object({ contacts: z.array(CrmContact), total: z.number().int(), hasMore: z.boolean() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await listCrmContacts(db, me(c.get("user").id), orgId, c.req.valid("query")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/crm/contacts/duplicates",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/crm/contacts/duplicates",
+    {
       summary: "Check for duplicate contacts by email, phone or WhatsApp JID",
       request: {
         params: OrgParams,
@@ -336,7 +316,7 @@ export function crmRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(z.object({ contacts: z.array(CrmContact) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const contacts = await findDuplicateContacts(db, me(c.get("user").id), orgId, c.req.valid("query"));
@@ -344,12 +324,9 @@ export function crmRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/crm/contacts/export.csv",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/crm/contacts/export.csv",
+    {
       summary: "Export CRM contacts as CSV",
       request: {
         params: OrgParams,
@@ -362,7 +339,7 @@ export function crmRoutes(deps: AppDeps) {
         },
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { filename, csv } = await exportCrmContactsCsv(db, me(c.get("user").id), orgId, c.req.valid("query"));
@@ -372,12 +349,9 @@ export function crmRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/crm/contacts/import-csv",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/crm/contacts/import-csv",
+    {
       summary: "Import CRM contacts from CSV",
       request: {
         params: OrgParams,
@@ -394,19 +368,16 @@ export function crmRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await importCrmContactsCsv(cd, me(c.get("user").id), orgId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/crm/contacts",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/crm/contacts",
+    {
       summary: "Create a CRM contact",
       request: {
         params: OrgParams,
@@ -427,35 +398,29 @@ export function crmRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(CrmContact.extend({ merged: z.boolean().optional() }), "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await createCrmContact(cd, me(c.get("user").id), orgId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/crm/contacts/{contactId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/crm/contacts/{contactId}",
+    {
       summary: "Read a CRM contact with unified timeline (visible board cards, activity, WhatsApp chats)",
       request: { params: ContactParams },
       responses: { 200: json(CrmContactDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, contactId } = c.req.valid("param");
       return c.json(await getCrmContact(db, me(c.get("user").id), orgId, contactId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/crm/contacts/{contactId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/crm/contacts/{contactId}",
+    {
       summary: "Update or archive a CRM contact",
       request: {
         params: ContactParams,
@@ -476,26 +441,23 @@ export function crmRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(CrmContact), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, contactId } = c.req.valid("param");
       return c.json(await updateCrmContact(cd, me(c.get("user").id), orgId, contactId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/crm/contacts/{contactId}/merge",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/crm/contacts/{contactId}/merge",
+    {
       summary: "Merge this contact into targetId, repointing cards and WhatsApp conversations",
       request: {
         params: ContactParams,
         body: body(z.object({ targetId: z.uuid() })),
       },
       responses: { 200: json(CrmContact), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, contactId } = c.req.valid("param");
       const { targetId } = c.req.valid("json");
@@ -503,16 +465,13 @@ export function crmRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/crm/contacts/{contactId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/crm/contacts/{contactId}",
+    {
       summary: "Delete a CRM contact",
       request: { params: ContactParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, contactId } = c.req.valid("param");
       await deleteCrmContact(cd, me(c.get("user").id), orgId, contactId);
@@ -522,35 +481,29 @@ export function crmRoutes(deps: AppDeps) {
 
   // ── WhatsApp CRM context ─────────────────────────────────────────────────────────────
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/crm/whatsapp-chats/{chatId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/crm/whatsapp-chats/{chatId}",
+    {
       summary: "Read CRM context, linked cards and suggested contacts for a WhatsApp chat",
       request: { params: ChatParams },
       responses: { 200: json(CrmWhatsAppContext), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, chatId } = c.req.valid("param");
       return c.json(await getWhatsAppChatCrm(db, me(c.get("user").id), orgId, chatId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/crm/whatsapp-chats/{chatId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/crm/whatsapp-chats/{chatId}",
+    {
       summary: "Link or unlink a WhatsApp conversation to a CRM contact",
       request: {
         params: ChatParams,
         body: body(z.object({ contactId: z.uuid().nullable() })),
       },
       responses: { 200: json(CrmWhatsAppContext), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, chatId } = c.req.valid("param");
       return c.json(

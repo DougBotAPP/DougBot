@@ -11,10 +11,12 @@ import {
   allowAuditPurge,
   ConflictError,
   type CustomDeps,
+  cimdClientId,
   completeOAuth,
   connectCustomServer,
   connectionHeaders,
   connectorGrantValidator,
+  connectorListing,
   createConnectorToolSource,
   createToolGateway,
   DIRECTORY_MAX_TOOLS,
@@ -1076,9 +1078,36 @@ describe("custom MCP servers", () => {
     // Every connection to that server gone: the server may have dropped the client ("Unrecognized
     // client_id"), so the next connect registers again and replaces the row in place.
     await revokeConnection(f.db, f.owner.id, f.org.id, connection.id);
+    // Nothing started with it can come back any more.
+    await f.db.update(schema.oauthStates).set({ expiresAt: new Date(0) });
     await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: SERVER });
     expect(auth.seen.registrations).toBe(2);
     expect(await f.db.select().from(schema.oauthClients)).toHaveLength(1);
+  });
+
+  test("an authorization still open finishes as the client it was started with, whatever is started after it", async () => {
+    f = await setup();
+    const mcp = ticketsMcp();
+    let n = 0;
+    const auth = oauthServer({ register: () => Response.json({ client_id: `dcr-client-${++n}` }, { status: 201 }) });
+    const deps = depsOf(f, { connect: mcp.connect, http: auth.http });
+    const start = async () => {
+      const started = await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: SERVER });
+      if (started.status !== "oauth") throw new Error(`expected oauth, got ${started.status}`);
+      return new URL(started.authorizeUrl).searchParams;
+    };
+    const finish = (asked: URLSearchParams) => {
+      auth.seen.challenge = asked.get("code_challenge") ?? "";
+      return completeOAuth(deps, { id: f.owner.id }, { state: asked.get("state") ?? "", code: "code-1" });
+    };
+    // Two tabs, nothing connected yet: the second registers again, and the person approves the first.
+    const first = await start();
+    const second = await start();
+    expect(second.get("client_id")).not.toBe(first.get("client_id"));
+    await finish(first);
+    expect(auth.seen.tokenForms.at(-1)?.get("client_id")).toBe(first.get("client_id"));
+    await finish(second);
+    expect(auth.seen.tokenForms.at(-1)?.get("client_id")).toBe(second.get("client_id"));
   });
 
   test("a client registered for another address or under another name: a new one, the old kept for its connections", async () => {
@@ -1119,6 +1148,7 @@ describe("custom MCP servers", () => {
     expect(auth.seen.tokenForms.at(-1)?.get("client_id")).toBe("dcr-client-1");
     // A row registered before the name and address were kept (the upstream name), in use: also left alone.
     await f.db.update(schema.oauthClients).set({ redirectUri: null, clientName: null });
+    await f.db.update(schema.oauthStates).set({ expiresAt: new Date(0) });
     await connectCustomServer(after, f.owner.id, f.org.id, { serverUrl: SERVER });
     expect(auth.seen.registrations).toBe(3);
     const rows = await f.db.select().from(schema.oauthClients);
@@ -1150,6 +1180,133 @@ describe("custom MCP servers", () => {
       if (before === undefined) delete process.env.MCP_CIMD_ISSUERS;
       else process.env.MCP_CIMD_ISSUERS = before;
     }
+  });
+
+  test("a server whose only way in is a metadata document (ElevenLabs) gets ours as client_id, unlisted", async () => {
+    const before = process.env.MCP_CIMD_ISSUERS;
+    try {
+      delete process.env.MCP_CIMD_ISSUERS;
+      f = await setup();
+      // No registration endpoint and no metadata document either: still not one we can connect.
+      const closed = oauthServer({ registration: false });
+      const refused = depsOf(f, { connect: ticketsMcp().connect, http: closed.http });
+      expect(await connectCustomServer(refused, f.owner.id, f.org.id, { serverUrl: SERVER })).toEqual({
+        status: "needs_key",
+        reason: "not_approved",
+      });
+      // No registration endpoint, but it takes a document: ours, with nothing registered.
+      const auth = oauthServer({ registration: false, cimd: true });
+      const deps = depsOf(f, { connect: ticketsMcp().connect, http: auth.http });
+      const { url, connection } = await signIn(deps, auth);
+      expect(url.searchParams.get("client_id")).toBe("https://chat.example.com/oauth/client-metadata.json");
+      expect(auth.seen.registrations).toBe(0);
+      expect(auth.seen.tokenForms.at(-1)?.get("client_id")).toBe("https://chat.example.com/oauth/client-metadata.json");
+      expect(connection.authType).toBe("oauth");
+    } finally {
+      if (before === undefined) delete process.env.MCP_CIMD_ISSUERS;
+      else process.env.MCP_CIMD_ISSUERS = before;
+    }
+  });
+
+  test("a server on the person's own computer signs in with DougBot's document for local servers (ElevenLabs)", async () => {
+    const before = process.env.MCP_CIMD_ISSUERS;
+    try {
+      delete process.env.MCP_CIMD_ISSUERS;
+      f = await setup();
+      const auth = oauthServer({ registration: false, cimd: true });
+      const local = depsOf(f, {
+        connect: ticketsMcp().connect,
+        http: auth.http,
+        publicUrl: "http://127.0.0.1:4310",
+      });
+      const { url, connection } = await signIn(local, auth);
+      const document = "https://dougbot.app/oauth/local-client-metadata.json";
+      expect(url.searchParams.get("client_id")).toBe(document);
+      expect(url.searchParams.get("redirect_uri")).toBe("http://127.0.0.1:4310/api/app/connectors/oauth/callback");
+      expect(auth.seen.registrations).toBe(0);
+      expect(auth.seen.tokenForms.at(-1)?.get("client_id")).toBe(document);
+      expect(auth.seen.tokenForms.at(-1)?.get("redirect_uri")).toBe(url.searchParams.get("redirect_uri"));
+      expect(connection).toMatchObject({ authType: "oauth", status: "active" });
+      // A server that registers still does, from here too.
+      const meta = { issuer: "https://auth.example.com", client_id_metadata_document_supported: true };
+      const endpoints = { authorization_endpoint: "https://a.example.com", token_endpoint: "https://t.example.com" };
+      const only = (redirectUri: string, registration_endpoint?: string) =>
+        cimdClientId(meta.issuer, { ...meta, ...endpoints, registration_endpoint }, redirectUri);
+      expect(only("http://localhost:4311/cb")).toBe(document);
+      expect(only("http://localhost:4311/cb", "https://auth.example.com/register")).toBeNull();
+      // Plain http anywhere but this computer has no document: nobody else's address passes for it.
+      for (const uri of [
+        "http://192.168.0.9:4310/cb",
+        "http://127.0.0.1.example.com/cb",
+        "http://localhost.example.com/cb",
+      ])
+        expect(only(uri)).toBeNull();
+    } finally {
+      if (before === undefined) delete process.env.MCP_CIMD_ISSUERS;
+      else process.env.MCP_CIMD_ISSUERS = before;
+    }
+  });
+
+  test("ElevenLabs takes no key: a key is refused before anything is stored, and Reconectar on an old one signs in", async () => {
+    f = await setup();
+    const preset = mcpPreset("elevenlabs");
+    const serverUrl = preset?.serverUrl ?? "";
+    expect(connectorListing({ oauthApps: {} }).find((e) => e.id === "elevenlabs")?.auth).toEqual(["oauth"]);
+    // As the live server answers (checked 2026-12-24): OAuth only, no registration endpoint, a metadata document.
+    const issuer = "https://api.us.elevenlabs.io";
+    const http = (async (input: string | URL) => {
+      const url = new URL(String(input));
+      if (url.toString() === serverUrl) {
+        return Response.json(
+          { detail: "OAuth bearer token required for the hosted MCP." },
+          {
+            status: 401,
+            headers: {
+              "www-authenticate":
+                'Bearer resource_metadata="https://api.elevenlabs.io/.well-known/oauth-protected-resource"',
+            },
+          },
+        );
+      }
+      if (url.pathname === "/.well-known/oauth-protected-resource") {
+        return Response.json({ resource: serverUrl, authorization_servers: [issuer], scopes_supported: ["user_read"] });
+      }
+      if (url.toString() === `${issuer}/.well-known/oauth-authorization-server`) {
+        return Response.json({
+          issuer,
+          authorization_endpoint: "https://elevenlabs.io/app/oauth/authorize",
+          token_endpoint: `${issuer}/v1/oauth/token`,
+          code_challenge_methods_supported: ["S256"],
+          token_endpoint_auth_methods_supported: ["none", "client_secret_post", "private_key_jwt"],
+          client_id_metadata_document_supported: true,
+        });
+      }
+      return new Response("not found", { status: 404 });
+    }) as unknown as typeof fetch;
+    const resolveHost = async () => ["93.184.216.34"];
+    const deps = depsOf(f, { http, resolveHost, publicUrl: "http://127.0.0.1:4310" });
+    await expect(
+      connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl, apiKey: "sk_fake_elevenlabs_key" }),
+    ).rejects.toMatchObject({ code: "connector.oauth_only" });
+    expect(await f.db.select().from(schema.connectorConnections)).toEqual([]);
+    // One connected with a key before this: its row, name and grants stay, and the sign-in replaces the key.
+    const { connection } = await storeCustomConnection(deps, {
+      orgId: f.org.id,
+      actorId: f.owner.id,
+      serverUrl,
+      label: "ElevenLabs",
+      authType: "api_key",
+      secret: { apiKey: "sk_fake_elevenlabs_key" },
+    });
+    const again = await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl, connectionId: connection.id });
+    if (again.status !== "oauth") throw new Error(`expected oauth, got ${again.status}`);
+    expect(new URL(again.authorizeUrl).origin).toBe("https://elevenlabs.io");
+    const [state] = await f.db.select().from(schema.oauthStates);
+    expect(state?.connectionId).toBe(connection.id);
+    // On plain http away from this computer the sign-in ends on the person's own: they paste its address back.
+    expect(
+      await connectCustomServer({ ...deps, publicUrl: "http://192.168.0.9:4310" }, f.owner.id, f.org.id, { serverUrl }),
+    ).toMatchObject({ status: "oauth", pasteBack: true });
   });
 
   test("MCP_PRIVATE_SERVERS: its exact internal origin connects over http; any other internal address is still refused", async () => {

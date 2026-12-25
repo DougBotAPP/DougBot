@@ -395,6 +395,7 @@ describe("large video uploads to approval portal", () => {
     putKeys.length = 0;
 
     const portal = createEmbeddedApprovalPortal({
+      orgId: f.org.id,
       db: f.db,
       blobs: store,
       publicUrl: "https://doug.example",

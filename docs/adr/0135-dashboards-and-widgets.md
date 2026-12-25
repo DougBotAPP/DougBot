@@ -252,3 +252,14 @@ people than asked.
 The web already drew a widget's fills as glass in DougBot (doug.css). The phone's `DitherShape` now does the same: the
 color at the fill's strength with a light on its top and its clean outline, no Bayer cells
 (docs/adr/doug-0055-redesign-vidro.md, addendum of 27 November 2026).
+
+## Addendum, 20 December 2026: Painéis in no menu
+
+The owner: "that Painéis tab isn't needed, let's remove it; don't touch the main page". Painéis leaves every menu: the
+rail and its "…", Ferramentas, Personalizar, the workspace's "Ferramentas na barra" and ⌘K on the web; Ferramentas,
+Tudo and Você on the phone (§14's "More" entry no longer holds). `dashboards` is no longer a sidebar tool
+(`SIDEBAR_ITEMS`), a page of the rail (`RAIL_PAGES`) or a tile (`TOOL_TILES`); a saved place or order that names it
+reads without it.
+
+Início is as it was: its widgets, "+", and "See all". Nobody's board or widget is deleted, and the addresses
+(`/org/<org>/dashboards` and a board's) still open from there, from notifications and from links.

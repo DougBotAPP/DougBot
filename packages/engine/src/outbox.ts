@@ -1,10 +1,12 @@
 import { startInFlight } from "@dougbot/adapters/in-flight";
 import { and, type Database, type Executor, eq, inArray, type SQL, schema, sql } from "@dougbot/db";
+import { ProviderError } from "@dougbot/providers";
 import { runAutomatically } from "./audit-chain";
 import { errorNumber } from "./errors";
 import { percentile } from "./format";
 
 const { outbox } = schema;
+const TEAM_IMPORT = "doug_team.skills";
 
 export type OutboxJob = typeof outbox.$inferSelect;
 
@@ -80,6 +82,8 @@ export interface ClaimOptions {
    * free long slots. Undefined: no cap (batches, tests).
    */
   maxLong?: number;
+  /** Team archives still fitting in this worker's memory budget. */
+  maxTeamImports?: number;
   /**
    * At most this many background jobs in this claim (`backgroundJobSql`): the pump's free background
    * slots. Undefined: no cap (batches, tests).
@@ -98,6 +102,7 @@ export type ClaimedJob = OutboxJob & { long: boolean; background: boolean };
  * indexing, push, email) never waits behind them. Every other kind is quick. Background work is long too.
  */
 export const LONG_JOB_KINDS = [
+  "doug_council.run",
   "agent_run.execute",
   "routine.run",
   "autonomy.later",
@@ -115,7 +120,7 @@ export const LONG_JOB_KINDS = [
   "skills.update",
   // A Doug team's third-party skills, read from GitHub after the team is made (docs/adr/doug-0030-time-doug.md): the
   // same reads as an update, and a quick job never waits behind them.
-  "doug_team.skills",
+  TEAM_IMPORT,
   "vault.sync",
   "org.delete",
   "account.delete",
@@ -130,8 +135,8 @@ export const LONG_JOB_KINDS = [
 
 const longJobSql = inArray(outbox.kind, LONG_JOB_KINDS);
 const LONG_KINDS = new Set(LONG_JOB_KINDS);
-/** The only kinds `backgroundJobSql` can take (both long). */
-const BACKGROUND_KINDS = new Set(["routine.run", "agent_run.execute"]);
+/** The only kinds `backgroundJobSql` can take (all long). */
+const BACKGROUND_KINDS = new Set(["routine.run", "agent_run.execute", "doug_council.run"]);
 
 /**
  * Kinds only a process serving the app runs (`SERVER_ROLE=all`), never a worker: a push waits while its person has the
@@ -151,11 +156,11 @@ const runOfJob = payloadId("runId");
 /**
  * Background work (ADR 0053 §10): a routine firing (`routine.run`), or the execution of a routine's
  * background run (`agent_run.execute` of a run with `agent_runs.background`). A person's message never
- * waits behind it: it holds at most half of a worker's long slots. Both kinds are in `LONG_JOB_KINDS`.
+ * waits behind it: it holds at most half of a worker's long slots. Councils share that limit. All are in `LONG_JOB_KINDS`.
  * A widget's test before it is made (a draft, ADR 0135 §16) isn't: its creator watches the preview build, so its
  * routine's firing and its run take a person's slots.
  */
-const backgroundJobSql = sql`((${outbox.kind} = 'routine.run' and not exists (
+const backgroundJobSql = sql`(${outbox.kind} = 'doug_council.run' or (${outbox.kind} = 'routine.run' and not exists (
     select 1 from ${schema.routineRuns} rr join ${schema.dashboardWidgets} w on w.routine_id = rr.routine_id and w.draft
     where rr.id = ${payloadId("routineRunId")}))
   or (${outbox.kind} = 'agent_run.execute' and exists (
@@ -203,7 +208,17 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   const quickRoom = Math.min(batch, options.maxQuick ?? batch);
   const quick = quickRoom > 0 && anyQuick ? await claimWhere(db, options, now, lanes.quick, quickRoom) : [];
   const longRoom = Math.min(batch - quick.length, options.maxLong ?? batch);
-  const long = longRoom > 0 && anyLong ? await claimWhere(db, options, now, lanes.long, longRoom) : [];
+  // An import holds the archive and its chunks (up to 50 MiB each), plus the expanded skill.
+  // Keep the normal order for the first turns. Fill the rest with non-imports only, even if a
+  // new import arrives between counting and claiming. Never lease jobs just to wait for memory.
+  const maxImports = options.maxTeamImports ?? longRoom;
+  const first =
+    maxImports >= longRoom || due.some((row) => row.kind === TEAM_IMPORT) ? Math.min(longRoom, maxImports) : 0;
+  const long = first > 0 && anyLong ? await claimWhere(db, options, now, lanes.long, first, true) : [];
+  if (first < longRoom && due.some((row) => row.kind !== TEAM_IMPORT && LONG_KINDS.has(row.kind))) {
+    const filter = sql`${lanes.long} and ${outbox.kind} <> ${TEAM_IMPORT}`;
+    long.push(...(await claimWhere(db, options, now, filter, longRoom - long.length, true)));
+  }
   const room = Math.min(longRoom - long.length, options.maxBackground ?? batch);
   // Every due row of `BACKGROUND_KINDS` (`agent_run.execute`, `routine.run`) is either long or background.
   // If `long` already claimed as many rows of those kinds as were due, no background row can be due right now.
@@ -277,7 +292,7 @@ const turnKey = sql`coalesce(${outbox.orgId}::text, ${outbox.kind}) collate "C"`
  * `FOR UPDATE`), then locked and checked again: only the first turns, twice the claim and some, so the lock looks each
  * one up by its id, with room for the ones another worker is taking.
  */
-function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL, limit: number) {
+function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL, limit: number, foreground = false) {
   const leaseUntil = new Date(now.getTime() + (options.leaseMs ?? DEFAULT_LEASE_MS));
   const at = sql`${now.toISOString()}::timestamptz`;
   const due = sql`((${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
@@ -286,6 +301,14 @@ function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL,
   // ponytail: every due job of the lane is read and sorted by workspace (the claim read them all before turns too: the
   // due condition's two states can't come in order from the partial indexes); about 60 ms for 100,000 on PGlite. Past
   // backlogs like that, an index on (workspace, due) and a lateral per workspace.
+  // A pinned control lookup or verified pointer resume can pass one speech pause's worth of
+  // new work in its own workspace. Real due times still drive eligibility, timing
+  // and ties between workspaces. Retries and expired leases get no preference.
+  const rankAt = foreground
+    ? sql`case when ${outbox.kind} = 'agent_run.execute' and ${outbox.attempts} = 0
+        and (${outbox.payload}->'pointResume' = 'true'::jsonb or ${outbox.payload}->'pointLookup' = 'true'::jsonb)
+        then ${outbox.nextAttemptAt} - interval '360 milliseconds' else ${outbox.nextAttemptAt} end`
+    : sql`${outbox.nextAttemptAt}`;
   const room = limit * 2 + 64;
   return db
     .update(outbox)
@@ -305,7 +328,7 @@ function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL,
           select c.id, c.due_at, coalesce(b.n, 0) + c.nth as turn
           from (
             select ${outbox.id} as id, ${turnKey} as key, ${outbox.nextAttemptAt} as due_at,
-              row_number() over (partition by ${turnKey} order by ${outbox.nextAttemptAt}, ${outbox.id}) as nth
+              row_number() over (partition by ${turnKey} order by ${rankAt}, ${outbox.id}) as nth
             from ${outbox} where ${due}
           ) c left join busy b on b.key = c.key
           where c.nth <= ${room}
@@ -392,6 +415,13 @@ export async function failJob(
     return "retry";
   }
   const final = !options.retryable || job.attempts >= job.maxAttempts;
+  const normal = now.getTime() + retryDelayMs(job.attempts);
+  // A 429 can arrive just before a quota window resets. Don't spend attempts while it is still closed.
+  const announced = error instanceof ProviderError ? error.retryNotBefore : undefined;
+  const next =
+    announced && Number.isFinite(announced)
+      ? Math.max(normal, Math.min(announced, now.getTime() + Math.max(...RETRY_BACKOFF_MS)))
+      : normal;
   await db
     .update(outbox)
     .set(
@@ -401,7 +431,7 @@ export async function failJob(
             status: "pending",
             ...said,
             lockedUntil: null,
-            nextAttemptAt: new Date(now.getTime() + retryDelayMs(job.attempts)),
+            nextAttemptAt: new Date(next),
           },
     )
     .where(held(job));
@@ -748,7 +778,7 @@ async function poolMs(db: Database) {
 export function createOutboxPump(
   db: Database,
   handlers: JobHandlers,
-  options: Omit<ProcessOptions, "batchSize" | "maxQuick" | "maxLong" | "maxBackground"> & {
+  options: Omit<ProcessOptions, "batchSize" | "maxQuick" | "maxLong" | "maxBackground" | "maxTeamImports"> & {
     maxInFlight?: number;
     quickSlots?: number;
     /** How far `tune` may grow the lanes (`laneLimits`); default: where they start, quick jobs in any free slot. */
@@ -772,6 +802,12 @@ export function createOutboxPump(
   const running = new Set<Promise<void>>();
   let longRunning = 0;
   let backgroundRunning = 0;
+  // Budget up to a quarter of memory for concurrent downloads, leaving room for the app and DB.
+  const importLimit = options.memoryBytes
+    ? Math.max(1, Math.floor(options.memoryBytes / (512 * 1024 ** 2)))
+    : limits.lanes.long;
+  let importing = 0;
+  let claiming = false;
   const noWaits = (): Record<Lane, number[]> => ({ quick: [], long: [], background: [] });
   let waits = noWaits();
   const peak: LaneSlots = { quick: 0, long: 0 };
@@ -785,25 +821,34 @@ export function createOutboxPump(
       const quickRunning = running.size - longRunning;
       // Runs the long lane shed while they ran (`MEMORY_SHED_AT`) hold none of the quick lane's slots.
       const free = slots.quick + slots.long - quickRunning - Math.min(longRunning, slots.long);
-      if (free <= 0) return 0;
+      if (free <= 0 || claiming) return 0;
       const held = options.holdLong?.() === true;
-      const jobs = await claimJobs(db, {
-        ...options,
-        onTiming,
-        batchSize: free,
-        maxQuick: Math.max(0, limits.lanes.quick - quickRunning),
-        maxLong: held ? 0 : Math.max(0, slots.long - longRunning),
-        maxBackground: held ? 0 : Math.max(0, backgroundSlotsOf(slots.long) - backgroundRunning),
-      });
+      let jobs: ClaimedJob[];
+      claiming = true;
+      try {
+        jobs = await claimJobs(db, {
+          ...options,
+          onTiming,
+          batchSize: free,
+          maxQuick: Math.max(0, limits.lanes.quick - quickRunning),
+          maxLong: held ? 0 : Math.max(0, slots.long - longRunning),
+          maxBackground: held ? 0 : Math.max(0, backgroundSlotsOf(slots.long) - backgroundRunning),
+          maxTeamImports: importLimit - importing,
+        });
+      } finally {
+        claiming = false;
+      }
       for (const job of jobs) {
         if (job.long) longRunning++;
         if (job.background) backgroundRunning++;
+        if (job.kind === TEAM_IMPORT) importing++;
         const p: Promise<void> = runJob(db, handlers, job, options)
           .then(() => undefined)
           .finally(() => {
             running.delete(p);
             if (job.long) longRunning--;
             if (job.background) backgroundRunning--;
+            if (job.kind === TEAM_IMPORT) importing--;
             options.onSlotFree?.();
           });
         running.add(p);

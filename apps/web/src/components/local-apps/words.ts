@@ -1,6 +1,5 @@
 import { errorText } from "@dougbot/client/lib/errors";
-import { en, STRINGS } from "@dougbot/i18n";
-import { appLocale } from "@dougbot/i18n/locale";
+import type { i18n as I18n } from "i18next";
 import { useTranslation } from "react-i18next";
 
 interface RawLocalApps {
@@ -85,17 +84,16 @@ function buildWords(raw: RawLocalApps) {
 
 export type LocalAppsWords = ReturnType<typeof buildWords>;
 
-/** Returns localized Mini-Apps copy from the canonical 14-locale `@dougbot/i18n` catalog. */
-export function localAppsWords(lang?: string): LocalAppsWords {
-  const code = appLocale([lang]) ?? "en";
-  const tree = STRINGS[code] as { localApps?: RawLocalApps };
-  const fallback = (en as unknown as { localApps: RawLocalApps }).localApps;
-  return buildWords(tree.localApps ?? fallback);
+/** The sidebar uses these labels on first paint. Read the active bundle without importing every language. */
+export function localAppsWords(i18n: I18n, language: string): LocalAppsWords {
+  const raw =
+    i18n.getResource(language, "translation", "localApps") ?? i18n.getResource("en", "translation", "localApps");
+  return buildWords(raw as RawLocalApps);
 }
 
 export function useLocalAppsWords(): LocalAppsWords {
   const { i18n } = useTranslation();
-  return localAppsWords(i18n.language);
+  return localAppsWords(i18n, i18n.language);
 }
 
 export function useLocalAppError() {

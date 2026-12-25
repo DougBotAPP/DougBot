@@ -386,14 +386,13 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
     expect(within(d).getByRole("button", { name: "Esperar" })).toBeTruthy();
   });
 
-  test("an admin changes the account among its owner's, told whose they are; an old app on the computer shows nothing about it", async () => {
+  test("an admin changes the account of someone else's agent; an old app on the computer shows nothing about it", async () => {
     await onMac({ canUsePlans: false, canManageAccounts: false });
     let d = await brainDialog();
     // Someone else's agents don't share the viewer's sign-in: to them it is the computer's.
     expect(brainRows(d).map((r) => r.title)).toEqual(["Conta deste MacBook"]);
-    expect(d.textContent).toContain(
-      "Só contas de João, responsável pela Ada: um plano só pensa pelos agentes do seu dono.",
-    );
+    // Whose agent she is says nothing about which accounts serve her.
+    expect(d.textContent).not.toMatch(/Só contas de|responsável/);
     expect(d.textContent).not.toMatch(/Só João troca|Entrar de novo/);
     // The admin may still switch it.
     expect(within(d).getByRole("button", { name: "Trocar de conta" })).toBeTruthy();
@@ -449,8 +448,8 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
     });
     expect(rows.find((r) => r.title === "Pro do Caio")).toMatchObject({ lines: ["De Caio"], off: true });
     await pickRow(d, "Max da Bia");
-    // Its owner hears of it.
-    expect(d.textContent).toContain("Bia recebe um aviso por e-mail.");
+    // Picked like any other: nothing about whose it is stands in the way.
+    expect(d.textContent).not.toContain("e-mail");
     await click(mainButton(d) as HTMLElement);
     await settle(6);
     expect(brainCalls(state).at(-1)).toMatchObject({ account: "acct_bia" });

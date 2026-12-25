@@ -8,7 +8,6 @@ import {
   type MeetingBridge,
   MeetingBridgeError,
   type MeetingFailureReason,
-  type MeetingFeedEvent,
   type MeetingParticipant,
   type MeetingPlatform,
   type MeetingSessionPlatform,
@@ -22,7 +21,7 @@ import {
 } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, gte, isNull, lte, ne, notInArray, or, schema, sql } from "@dougbot/db";
 import { getAgent } from "./agents";
-import { type ArtifactDeps, createArtifact } from "./artifacts";
+import { type ArtifactDeps, createDocument } from "./artifacts";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { runPerson } from "./authority";
@@ -33,6 +32,7 @@ import { deliverNotice, publishDelivery } from "./delivery";
 import { openPersonAgentDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishMeetingSegment, publishMeetingUpdated, publishMessageCreated } from "./events";
+import { cutText, pgSafeText } from "./format";
 import {
   isMeetingSummaryTemplate,
   type MeetingStructuredSummary,
@@ -44,7 +44,7 @@ import { insertMessage, messageView } from "./messages";
 import { can, getMembership } from "./organizations";
 import { rightHandId } from "./right-hand";
 import type { SpeechSettings } from "./speech-settings";
-import { closedRefusal, orgStanding } from "./standing";
+import { closedOrg, closedRefusal, orgStanding } from "./standing";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 
@@ -240,24 +240,18 @@ export function extractMeetingUrls(text: string): ParsedMeetingUrl[] {
   return out;
 }
 
+const meetingLabel = (raw: string, max: number) =>
+  cutText(pgSafeText(cleanOutside(raw)).replace(/\s+/g, " ").trim(), max);
+
 /** Sanitizes the bot display name: single line, no parentheses (Teams restriction), <= 48 chars. */
 export function sanitizeMeetingDisplayName(raw: string | null | undefined): string {
-  const cleaned = cleanOutside(raw ?? "")
-    .replace(/[()[\]{}]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 48);
+  const cleaned = meetingLabel((raw ?? "").replace(/[()[\]{}]/g, " "), 48);
   return cleaned.length >= 2 ? cleaned : MEETING_DEFAULT_DISPLAY_NAME;
 }
 
 /** Sanitizes an external participant name: single line, <= 80 chars, stripped of hidden/bidi chars. */
 export function sanitizeMeetingParticipantName(raw: string | null | undefined): string {
-  const cleaned = cleanOutside(raw ?? "")
-    .replace(/[\r\n\t]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 80);
-  return cleaned || "Participante";
+  return meetingLabel(raw ?? "", 80) || "Participante";
 }
 
 /**
@@ -731,10 +725,7 @@ export async function startMeetingSession(
   const proxyPass = randomBytes(24).toString("hex");
   const maxDurationSec = (deps.maxDurationMin ?? 240) * 60;
   const lobbyTimeoutSec = deps.lobbyTimeoutSec ?? 600;
-  const title = cleanOutside(input.title ?? "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 120);
+  const title = meetingLabel(input.title ?? "", 120);
   const sealedUrl = await sealSecret(deps.keyWrapper, parsed.canonicalUrl, MEETING_URL_AAD(input.orgId, sessionId));
 
   // Insert session & usage ledger first, then start worker; roll back to failed if worker rejects.
@@ -966,15 +957,20 @@ export async function leaveMeetingSession(
   const [updated] = await deps.db
     .update(schema.meetingSessions)
     .set({ status: "leaving", updatedAt: now, ...(row.platform === CAPTURE_PLATFORM ? captureOver(row.id, now) : {}) })
-    .where(eq(schema.meetingSessions.id, sessionId))
+    .where(and(eq(schema.meetingSessions.id, sessionId), isNull(schema.meetingSessions.finalizedAt)))
     .returning();
+  if (!updated) {
+    // Finalized since it was read: it is over, and "leaving" would put it back in the pull loop for good.
+    const [over] = await deps.db.select().from(schema.meetingSessions).where(eq(schema.meetingSessions.id, sessionId));
+    return sessionRowToView(over ?? row);
+  }
 
   if (deps.bridge && row.workerUrl) {
     await deps.bridge.leave(row.workerUrl, sessionId).catch((err) => {
       deps.log?.warn("meeting leave call failed", { sessionId, error: String(err) });
     });
   }
-  const view = sessionRowToView(updated ?? row);
+  const view = sessionRowToView(updated);
   if (deps.pubsub) {
     await publishMeetingUpdated(deps.pubsub, { channelId: row.channelId, threadId: row.threadId, session: view });
   }
@@ -1188,17 +1184,21 @@ export function buildMapReduceMinutesPrompt(
     .join("\n");
 }
 
-/** The call's whole transcript as a document in the Drive; null when the storage didn't take it. */
+const mayRecover = () => sql`exists (select 1 from ${schema.organizations}
+  where ${schema.organizations.id}=${schema.meetingSessions.orgId} and not ${closedOrg})`;
+
+/** Attach the transcript in the file transaction. A lost lease must not leave a second Drive document. */
 async function saveTranscript(
   deps: MeetingDeps,
   session: typeof schema.meetingSessions.$inferSelect,
   segments: Array<typeof schema.meetingSegments.$inferSelect>,
-): Promise<string | null> {
+) {
   if (!deps.artifacts) return null;
+  const t = schema.meetingSessions;
+  let attached: typeof session | null = null;
   try {
-    const markdown = buildMeetingTranscriptMarkdown(session, segments);
     const dateStr = (session.endedAt ?? deps.now?.() ?? new Date()).toISOString().slice(0, 10);
-    const artifact = await createArtifact(
+    await createDocument(
       deps.artifacts,
       {
         type: "agent",
@@ -1209,71 +1209,87 @@ async function saveTranscript(
       },
       session.orgId,
       {
-        title: `Transcrição — ${session.title || session.urlLabel} (${dateStr})`.slice(0, 140),
-        content: { kind: "document", markdown },
+        title: cutText(`Transcrição — ${session.title || session.urlLabel} (${dateStr})`, 140),
+        markdown: buildMeetingTranscriptMarkdown(session, segments),
         channelId: session.channelId,
         threadId: session.threadId,
         note: "meeting-transcript",
       },
+      async (tx, transcriptArtifactId) => {
+        const [row] = await tx
+          .update(t)
+          .set({
+            transcriptArtifactId,
+            ...(session.finalizedAt ? { leaseOwner: null, leaseExpiresAt: null } : {}),
+          })
+          .where(
+            and(
+              eq(t.id, session.id),
+              eq(t.orgId, session.orgId),
+              isNull(t.transcriptArtifactId),
+              session.finalizedAt ? mayRecover() : undefined,
+              session.leaseOwner ? eq(t.leaseOwner, session.leaseOwner) : isNull(t.leaseOwner),
+            ),
+          )
+          .returning();
+        if (!row) throw new Error("Meeting transcript already saved or lease lost");
+        attached = row;
+      },
     );
-    return artifact.id;
+    return attached as typeof session | null;
   } catch (error) {
     deps.log?.warn("failed to persist meeting transcript artifact", { sessionId: session.id, error: String(error) });
     return null;
   }
 }
 
-/** When each transcript the storage didn't take is tried again, in this process. */
-const transcriptRetryAt = new Map<string, { at: number; waitMs: number }>();
-
-/**
- * Transcripts of the last day's calls that never reached the Drive, saved now: the words are in the database, and a
- * storage that was slow for a minute must not cost the document. Each is tried again at growing intervals.
- */
+/** Reuse a finished call's idle lease to claim its transcript and keep retry delays across workers and restarts. */
 export async function saveMissingTranscripts(deps: MeetingDeps): Promise<number> {
   if (!deps.artifacts) return 0;
-  const now = (deps.now?.() ?? new Date()).getTime();
+  const now = deps.now?.() ?? new Date();
+  const t = schema.meetingSessions;
+  const s = schema.meetingSegments;
+  const due = and(
+    mayRecover(),
+    isNull(t.transcriptArtifactId),
+    gte(t.finalizedAt, new Date(now.getTime() - 24 * 3600_000)),
+    or(isNull(t.leaseExpiresAt), lte(t.leaseExpiresAt, now)),
+  );
   const missing = await deps.db
-    .select()
-    .from(schema.meetingSessions)
+    .select({ id: t.id, orgId: t.orgId, owner: t.leaseOwner })
+    .from(t)
     .where(
       and(
-        isNull(schema.meetingSessions.transcriptArtifactId),
-        gte(schema.meetingSessions.finalizedAt, new Date(now - 24 * 3600_000)),
-        sql`exists (select 1 from ${schema.meetingSegments} where ${schema.meetingSegments.sessionId} = ${schema.meetingSessions.id} and ${schema.meetingSegments.kind} = 'speech')`,
+        due,
+        sql`exists (select 1 from ${s} where ${s.orgId}=${t.orgId} and ${s.sessionId}=${t.id} and ${s.kind}='speech')`,
       ),
     )
-    .orderBy(desc(schema.meetingSessions.finalizedAt))
+    .orderBy(desc(t.finalizedAt))
     .limit(20);
   let saved = 0;
-  for (const session of missing) {
-    const retry = transcriptRetryAt.get(session.id);
-    if (retry && retry.at > now) continue;
-    if (closedRefusal(await orgStanding(deps.db, session.orgId))) continue;
+  for (const { id, orgId, owner } of missing) {
+    const previous = Number(/^transcript:(\d+):/.exec(owner ?? "")?.[1]) || 30_000;
+    const wait = Math.min(3600_000, previous * 2);
+    const leaseOwner = `transcript:${wait}:${randomUUID()}`;
+    const [session] = await deps.db
+      .update(t)
+      .set({ leaseOwner, leaseExpiresAt: new Date(now.getTime() + wait) })
+      .where(and(eq(t.id, id), eq(t.orgId, orgId), due))
+      .returning();
+    if (!session) continue;
     const segments = await deps.db
       .select()
-      .from(schema.meetingSegments)
-      .where(and(eq(schema.meetingSegments.orgId, session.orgId), eq(schema.meetingSegments.sessionId, session.id)))
-      .orderBy(schema.meetingSegments.seq);
-    const transcriptArtifactId = await saveTranscript(deps, session, segments);
-    if (!transcriptArtifactId) {
-      const waitMs = Math.min(3600_000, (retry?.waitMs ?? 30_000) * 2);
-      transcriptRetryAt.set(session.id, { at: now + waitMs, waitMs });
-      continue;
-    }
-    transcriptRetryAt.delete(session.id);
-    const [updated] = await deps.db
-      .update(schema.meetingSessions)
-      .set({ transcriptArtifactId })
-      .where(and(eq(schema.meetingSessions.id, session.id), isNull(schema.meetingSessions.transcriptArtifactId)))
-      .returning();
-    if (updated && deps.pubsub) {
+      .from(s)
+      .where(and(eq(s.orgId, orgId), eq(s.sessionId, id)))
+      .orderBy(s.seq);
+    const updated = await saveTranscript(deps, session, segments);
+    if (!updated) continue;
+    if (deps.pubsub)
       await publishMeetingUpdated(deps.pubsub, {
         channelId: updated.channelId,
         threadId: updated.threadId,
         session: sessionRowToView(updated),
       });
-    }
     saved++;
   }
   return saved;
@@ -1297,13 +1313,8 @@ async function finalizeMeetingSession(
   const shouldWriteMinutes =
     (finalState === "ended" || finalState === "interrupted" || failureReason === "limit") && hasSpeech;
 
-  let transcriptArtifactId: string | null = session.transcriptArtifactId;
-  if (shouldWriteMinutes && deps.artifacts && !transcriptArtifactId) {
-    transcriptArtifactId = await saveTranscript(
-      deps,
-      { ...session, status: finalState, failureReason, durationSeconds },
-      segments,
-    );
+  if (shouldWriteMinutes && deps.artifacts && !session.transcriptArtifactId) {
+    await saveTranscript(deps, { ...session, status: finalState, failureReason, durationSeconds }, segments);
   }
 
   // Single atomic transaction: mark finalized + deliver wait_result notice so crashes never drop minutes.
@@ -1314,7 +1325,6 @@ async function finalizeMeetingSession(
         status: finalState,
         failureReason,
         durationSeconds,
-        transcriptArtifactId,
         endedAt: session.endedAt ?? now,
         finalizedAt: now,
         leaseOwner: null,
@@ -1332,7 +1342,7 @@ async function finalizeMeetingSession(
       .where(and(eq(schema.meetingUsage.orgId, session.orgId), eq(schema.meetingUsage.sessionId, session.id)));
 
     const noticeText = shouldWriteMinutes
-      ? buildMapReduceMinutesPrompt(updated, segments, transcriptArtifactId)
+      ? buildMapReduceMinutesPrompt(updated, segments, updated.transcriptArtifactId)
       : `${updated.platform === CAPTURE_PLATFORM ? "A gravação pelo navegador" : "A sessão do bot na reunião"} "${updated.title || updated.urlLabel}" encerrou sem transcrição (${finalState}${failureReason ? `: ${failureReason}` : ""}).${failureReason ? ` ${FAILURE_FACTS[failureReason] ?? ""}`.trimEnd() : ""} Informe em uma linha curta na conversa o motivo do encerramento.`;
 
     const noticeDelivery = await deliverNotice(tx, {
@@ -1412,6 +1422,23 @@ export async function pollOneMeetingSession(
     )
     .returning();
   if (!leased) return false;
+  // Already finalized (its minutes were told) and put back in a going-on state by a late write: finalizing again changes
+  // nothing, so it would be pulled for ever and keep the workspace from sending the bot to another meeting.
+  if (leased.finalizedAt) {
+    const [over] = await deps.db
+      .update(schema.meetingSessions)
+      .set({ status: leased.failureReason ? "interrupted" : "ended", leaseOwner: null, leaseExpiresAt: null })
+      .where(and(eq(schema.meetingSessions.id, leased.id), eq(schema.meetingSessions.leaseOwner, leaseOwner)))
+      .returning();
+    if (over && deps.pubsub) {
+      await publishMeetingUpdated(deps.pubsub, {
+        channelId: over.channelId,
+        threadId: over.threadId,
+        session: sessionRowToView(over),
+      });
+    }
+    return true;
+  }
   // A browser recording holds its own lease while it sends (`meetings-capture.ts`): one that ran out was stopped by
   // its person, or its tab is gone. Either way what was said is kept.
   if (leased.platform === CAPTURE_PLATFORM) {
@@ -1537,7 +1564,7 @@ export async function pollOneMeetingSession(
 
     if (ev.kind === "participants_changed") {
       const sanitized = ev.participants.slice(0, 100).map((p) => ({
-        id: p.id ? String(p.id).slice(0, 64) : null,
+        id: p.id ? cutText(pgSafeText(String(p.id)), 64) : null,
         name: sanitizeMeetingParticipantName(p.name),
       }));
       const [u] = await deps.db

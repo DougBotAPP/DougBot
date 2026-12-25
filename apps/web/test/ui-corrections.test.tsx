@@ -15,7 +15,7 @@ import { ActorWho, AgentAvatar, withAgentFace, withAgentFaces } from "@/componen
 import { SidebarHorizon } from "@/components/Sky";
 import { boldNames, CalmTyping } from "@/components/WorkingLine";
 import { atRule, declarations, topLevel } from "./built-css";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, renderPage, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -66,7 +66,7 @@ describe("a message that mentions me", () => {
 
   for (const colored of [true, false]) {
     test(`a mention of another person stands out like an agent's, led by their face (${colored ? "their role's tone" : "no colored role: a neutral plate"})`, async () => {
-      const state = seedState();
+      const state = seedLegacyState();
       // João is an Admin, a role with a color; without it his chip keeps the neutral plate.
       if (!colored) state.members = state.members.map((m) => (m.userId === "u-joao" ? { ...m, roleIds: [] } : m));
       state.messages.push({
@@ -242,7 +242,7 @@ describe("Fixar mensagem", () => {
 
 describe("right click in the browser", () => {
   const withLink = () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.messages.push({
       id: "m-link",
       channelId: ENG_ID,
@@ -312,7 +312,7 @@ describe("official provider logos", () => {
   });
 
   test("the DM header shows the API model's maker, not a generic brain", async () => {
-    await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(seedState()) });
+    await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(seedLegacyState()) });
     await settle(8);
     // With the side panel beside it (DougBot's wide default) the header leaves how it thinks to the panel: closed.
     const toggle = document.querySelector(".dm-side-toggle");
@@ -481,7 +481,7 @@ describe("the agent page's cards and the chat's", () => {
 
 describe("the pinned bar under the channel header", () => {
   const pinOf = (messageId: string, pinnedAt: string) => {
-    const message = seedState().messages.find((m) => m.id === messageId) as Message;
+    const message = seedLegacyState().messages.find((m) => m.id === messageId) as Message;
     return { messageId, channelId: ENG_ID, threadId: null, pinnedByUserId: "u-joao", pinnedAt, message };
   };
   const button = () => screen().getByRole("button", { name: /^Mensagens fixadas \(/ });

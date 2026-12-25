@@ -107,8 +107,43 @@ export function brainModelLine(
 ): string | undefined {
   if (!plan && kind === "claude_code" && isClaudeAlias(m.value)) return t(`agentPage.work.brain.modelLine.${m.value}`);
   if (cursorPlanSays) return t(m.inPlan ? "brain.cursorModel.inPlan" : "brain.cursorModel.apiPrice");
-  const parts = [m.free ? t("brain.free") : undefined, m.tag ? t(`brain.modelTag.${m.tag}`) : undefined];
+  // OpenCode lists free tier, Zen pay-as-you-go (`opencode/*`), and Go subscription (`opencode-go/*`) models together:
+  // name the billing pool so paid Zen models aren't confused with an OpenCode Go plan's quota.
+  const opencodeTier =
+    !plan && kind === "opencode" && !m.free
+      ? m.value.startsWith("opencode-go/")
+        ? "OpenCode Go"
+        : m.value.startsWith("opencode/")
+          ? "OpenCode Zen"
+          : undefined
+      : undefined;
+  const parts = [opencodeTier, m.free ? t("brain.free") : undefined, m.tag ? t(`brain.modelTag.${m.tag}`) : undefined];
   return parts.filter(Boolean).join(" · ") || undefined;
+}
+
+/** Above this many models a model list shows a search field (web and phone). */
+export const MODEL_SEARCH_FROM = 8;
+
+/** Normalizes text for accent- and case-insensitive search ("gratis" matches "Grátis"). */
+const foldSearch = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/**
+ * Whether a model row matches a search query: every whitespace-separated term must match its label, id, subtitle
+ * (e.g. "Grátis", "OpenCode Go", "OpenCode Zen") or maker (e.g. "deepseek", "anthropic"), accents and case aside.
+ */
+export function matchesModelQuery(
+  row: { value: string; label: string; sub?: string | undefined; maker?: string | undefined },
+  query: string,
+): boolean {
+  const terms = foldSearch(query).trim().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return true;
+  const makerLabel = row.maker ? providerLabel(row.maker) : "";
+  const haystack = foldSearch(`${row.label} ${row.value} ${row.sub ?? ""} ${makerLabel} ${row.maker ?? ""}`);
+  return terms.every((term) => haystack.includes(term));
 }
 
 /** What a search reads of an option. */
@@ -568,6 +603,7 @@ export interface PickerModel {
   value: string;
   label: string;
   sub?: string;
+  maker?: string;
   /** Automático: what new agents start with. */
   auto: boolean;
   /** The agent runs it now (on this tile and account). */
@@ -737,6 +773,7 @@ export function modelPickerModels(
       value: r.value,
       label: r.label,
       ...(r.sub ? { sub: r.sub } : {}),
+      ...(r.maker ? { maker: r.maker } : {}),
       auto: isAuto(r.value),
       checked: here && r.checked,
       refused: Boolean(limit && (limit.off || limit.region || limit.inactive)),
