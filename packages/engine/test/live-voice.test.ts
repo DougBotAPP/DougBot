@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { userTopic } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
-import { LIVE_VOICE_NANO_USD_PER_SECOND, liveVoiceFor } from "@dougbot/providers/live-voice";
+import { LIVE_VOICE_MODEL, LIVE_VOICE_NANO_USD_PER_SECOND, liveVoiceFor } from "@dougbot/providers/live-voice";
 import {
   activeCallsForAgent,
   addAgentsToLiveRoom,
@@ -61,7 +61,7 @@ function openai(options: { refuseVoice?: boolean; refuseKey?: boolean } = {}) {
   const fetch: typeof globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
     const u = String(url);
     if (options.refuseKey) return new Response("no", { status: 401 });
-    if (u.endsWith("/models/gpt-live-1")) return Response.json({ id: "gpt-live-1" });
+    if (u.endsWith(`/models/${LIVE_VOICE_MODEL}`)) return Response.json({ id: LIVE_VOICE_MODEL });
     if (u.endsWith("/live/sessions")) {
       const body = JSON.parse(String(init?.body));
       const voice = body.session.audio.output.voice;
@@ -199,13 +199,13 @@ describe("Ouvir: a message told by voice", () => {
     const usage = await f.db
       .select()
       .from(schema.usageRecords)
-      .where(and(eq(schema.usageRecords.orgId, f.org.id), eq(schema.usageRecords.model, "gpt-live-1")));
+      .where(and(eq(schema.usageRecords.orgId, f.org.id), eq(schema.usageRecords.model, LIVE_VOICE_MODEL)));
     expect(usage).toHaveLength(1);
     expect(usage[0]).toMatchObject({ agentId: f.agent.id, personId: f.owner.id, provider: "openai" });
     // Ending twice bills once.
     await endLiveSession(d, f.owner.id, f.org.id, session.id);
     expect(
-      await f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.model, "gpt-live-1")),
+      await f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.model, LIVE_VOICE_MODEL)),
     ).toHaveLength(1);
   });
 

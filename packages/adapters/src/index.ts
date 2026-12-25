@@ -39,6 +39,7 @@ export * from "./ffmpeg";
 export * from "./file-backup";
 export * from "./gifs";
 export { createGoogleMailAdapter } from "./google-mail";
+export * from "./gpt-live-voice";
 export {
   type ConcealedPart,
   cleanOutside,

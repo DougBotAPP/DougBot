@@ -212,6 +212,18 @@ export async function authorizeStream(deps: StreamPolicyDeps, input: StreamInput
 }
 
 /**
+ * Why `userId` may not watch this desktop now, or null: a watching stream's own check, for a picture of it shown
+ * somewhere else (an external call, docs/adr/doug-0238-meeting-live-assistant.md). Someone else in control hides it.
+ */
+export async function desktopWatchRefusal(
+  db: Database,
+  input: { userId: string; orgId: string; agentId: string; shared: boolean },
+): Promise<string | null> {
+  const access = await streamAccess(db, { ...input, request: { kind: "desktop", mode: "watch" } });
+  return "refused" in access ? access.reason : null;
+}
+
+/**
  * The broker's `reauthorize`, as its handoff changed: whether a desktop stream may go on in `mode` on the same
  * sockets (ADR 0058 §17), as `authorizeStream` decides for one that opens in it, on the computer it runs on. Control
  * is new work, not for a held agent, and its holder is back: the grace of their control starts again.

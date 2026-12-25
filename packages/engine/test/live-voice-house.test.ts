@@ -311,7 +311,7 @@ describe("which voice a workspace's calls use", () => {
 
   test("a workspace with a GPT-Live key of its own stays on GPT-Live by default; it can still pick the house voice", async () => {
     f = await setup();
-    const fetch = (async () => Response.json({ id: "gpt-live-1" })) as unknown as typeof globalThis.fetch;
+    const fetch = (async () => Response.json({ id: "gpt-live-1.2" })) as unknown as typeof globalThis.fetch;
     const d = deps({ fetch, house: { apiKey: "k", media: wallet(1000).media, open: model().open } });
     await saveLiveVoiceKey(d, f.owner.id, f.org.id, "sk-proj-live-voice-test-key-9f3c");
     expect(await liveVoiceView(d, f.owner.id, f.org.id)).toMatchObject({ engine: "gpt-live", chosenEngine: null });
@@ -338,7 +338,7 @@ describe("a house voice session", () => {
     f = await setup();
     const { media, charged } = wallet(1000, 20);
     const m = model();
-    const fetch = (async () => Response.json({ id: "gpt-live-1" })) as unknown as typeof globalThis.fetch;
+    const fetch = (async () => Response.json({ id: "gpt-live-1.2" })) as unknown as typeof globalThis.fetch;
     const d = deps({ fetch, house: { apiKey: "k", media, open: m.open } });
     await setAgentVoice(f.db, f.owner.id, f.org.id, f.agent.id, "luca_v3.1", { engine: "house" });
 
@@ -458,7 +458,7 @@ describe("a house voice session", () => {
 
   test("no credits for a minute, or the month's limit reached: no call", async () => {
     f = await setup();
-    const fetch = (async () => Response.json({ id: "gpt-live-1" })) as unknown as typeof globalThis.fetch;
+    const fetch = (async () => Response.json({ id: "gpt-live-1.2" })) as unknown as typeof globalThis.fetch;
     const poor = deps({ fetch, house: { apiKey: "k", media: wallet(10, 20).media, open: model().open } });
     await expect(
       startLiveSession(poor, f.owner.id, f.org.id, { kind: "sample", transports: ["relay"] }),
@@ -485,7 +485,7 @@ describe("a house voice session", () => {
     const fetch = (async (url: string | URL) =>
       String(url).endsWith("/live/sessions")
         ? Response.json({ session: { id: "sess_1" }, transport: { sdp: "v=0 answer" } }, { status: 201 })
-        : Response.json({ id: "gpt-live-1" })) as unknown as typeof globalThis.fetch;
+        : Response.json({ id: "gpt-live-1.2" })) as unknown as typeof globalThis.fetch;
     const d = deps({ fetch, house: { apiKey: "k", media: wallet().media, open: model().open } });
     await expect(startLiveSession(d, f.owner.id, f.org.id, { kind: "sample", sdp: "v=0" })).rejects.toThrow(
       "Update the app",
@@ -1154,7 +1154,7 @@ describe("a house voice session", () => {
       },
     });
     await saveLiveVoiceKey(
-      { ...d, fetch: (async () => Response.json({ id: "gpt-live-1" })) as unknown as typeof globalThis.fetch },
+      { ...d, fetch: (async () => Response.json({ id: "gpt-live-1.2" })) as unknown as typeof globalThis.fetch },
       f.owner.id,
       f.org.id,
       "sk-proj-live-voice-test-key-9f3c",
