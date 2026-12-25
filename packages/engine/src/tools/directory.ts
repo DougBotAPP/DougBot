@@ -1172,19 +1172,29 @@ export function shortGroupLabel(label: string): string {
 /** Max length from which `maxLength` carries no useful signal to the model (Gateway still enforces the real schema). */
 const WIRE_MAX_LENGTH_FROM = 4000;
 
+const apiSchemas = new WeakMap<object, JsonSchema>();
+
 /**
  * Lean JSON Schema sent to API models in `ModelRequest.tools`: strips `additionalProperties: false`,
  * `minLength <= 1` and `maxLength >= 4000` while the Tool Gateway still validates every call against the tool's
  * full `inputSchema`. Never used on `outputSchema` (structured output).
  */
 export function apiToolSchema(schema: JsonSchema): JsonSchema {
-  return trimSchemaNode(schema) as JsonSchema;
+  if (!schema || typeof schema !== "object") return schema;
+  const cached = apiSchemas.get(schema);
+  if (cached) return cached;
+  const out = trimSchemaNode(schema, undefined, 0, true) as JsonSchema;
+  apiSchemas.set(schema, out);
+  return out;
 }
 
 /** Only discovery and repair messages limit descriptions and stop trimming at depth five. */
-function trimSchemaNode(node: unknown, descMax?: number, depth = 0): unknown {
+function trimSchemaNode(node: unknown, descMax?: number, depth = 0, freeze = false): unknown {
   if (!node || typeof node !== "object" || (descMax !== undefined && depth > 5)) return node;
-  if (Array.isArray(node)) return node.map((v) => trimSchemaNode(v, descMax, depth + 1));
+  if (Array.isArray(node)) {
+    const arr = node.map((v) => trimSchemaNode(v, descMax, depth + 1, freeze));
+    return freeze ? Object.freeze(arr) : arr;
+  }
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
     if (k === "additionalProperties" && v === false) continue;
@@ -1196,17 +1206,20 @@ function trimSchemaNode(node: unknown, descMax?: number, depth = 0): unknown {
     }
     out[k] =
       k === "properties" && v && typeof v === "object"
-        ? Object.fromEntries(
-            Object.entries(v as Record<string, unknown>).map(([pk, pv]) => [
-              pk,
-              trimSchemaNode(pv, descMax, depth + 1),
-            ]),
-          )
+        ? (() => {
+            const props = Object.fromEntries(
+              Object.entries(v as Record<string, unknown>).map(([pk, pv]) => [
+                pk,
+                trimSchemaNode(pv, descMax, depth + 1, freeze),
+              ]),
+            );
+            return freeze ? Object.freeze(props) : props;
+          })()
         : k === "enum" || k === "required" || k === "const" || k === "default" || k === "examples" || k === "example"
           ? v
-          : trimSchemaNode(v, descMax, depth + 1);
+          : trimSchemaNode(v, descMax, depth + 1, freeze);
   }
-  return out;
+  return freeze ? Object.freeze(out) : out;
 }
 
 /** Compact one-line typed parameter signature (`req*: string, opt?: "a"|"b"`) for `find_tools` matches. */

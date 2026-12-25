@@ -785,16 +785,24 @@ const ownsWhy = (schema: JsonSchema) =>
  * A tool's input schema with the required `why` added (as is when the tool has its own). `replace`: the tool's own
  * `why` is optional and every call asks, so the required one takes its place.
  */
+const whySchemas = new WeakMap<object, JsonSchema>();
+const whyReplacedSchemas = new WeakMap<object, JsonSchema>();
+
 export function withWhy(schema: JsonSchema, replace = false): JsonSchema {
   if (ownsWhy(schema) && !replace) return schema;
+  const cache = replace ? whyReplacedSchemas : whySchemas;
+  const cached = cache.get(schema);
+  if (cached) return cached;
   const properties = (schema.properties ?? {}) as Record<string, unknown>;
   const required = Array.isArray(schema.required) ? schema.required.filter((r) => r !== "why") : [];
-  return {
+  const out: JsonSchema = Object.freeze({
     ...schema,
     type: "object",
-    properties: { ...properties, why: WHY_PROPERTY },
-    required: [...required, "why"],
-  };
+    properties: Object.freeze({ ...properties, why: WHY_PROPERTY }),
+    required: Object.freeze([...required, "why"]),
+  });
+  cache.set(schema, out);
+  return out;
 }
 
 /**

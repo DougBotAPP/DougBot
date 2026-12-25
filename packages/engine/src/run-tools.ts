@@ -58,7 +58,7 @@ import { goalOf, isSetGoal, type RunGoal } from "./run-goal";
 import { stepResult } from "./run-proof";
 import { isFinishStage, type RunStage, stageFinishedOf } from "./run-stages";
 import type { BridgeIdentity } from "./run-tool-tokens";
-import { type AgentRun, replyThreadOf } from "./runs";
+import { AGENT_RUN_META_COLUMNS, type AgentRun, replyThreadOf } from "./runs";
 import { isSayNow, type SaidNow } from "./say-now";
 import { publishSecret, type SecretRequestRow, secretLabelOf, secretRequestView, syncSecretMessage } from "./secrets";
 import { type StepOutcome, stepOutcome } from "./step-outcome";
@@ -743,10 +743,11 @@ export async function invokeWithChip(
   );
 }
 
-type Located = { ctx: ToolContext; run: AgentRun | null };
+type Located = { ctx: ToolContext; run: AgentRun | null; answerCatalog: boolean };
 
 /**
- * The tool context of an identity. A run: its row (org and agent must match).
+ * The tool context of an identity. A run: its non-transcript columns plus only the two small transcript keys
+ * (`toolGroups`, `answerCatalog`) needed by bridge calls, avoiding multi-hundred-KB TOAST wire reads.
  * A mission task (`taskId`): the task's channel and thread, no run (the
  * gateway records no steps), marked as the task's bridge call.
  */
@@ -761,6 +762,7 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
     if (!task) throw new NotFoundError("Task not found");
     return {
       run: null,
+      answerCatalog: false,
       ctx: {
         db,
         orgId: task.orgId,
@@ -774,15 +776,22 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
     };
   }
   const [located] = await db
-    .select({ run: agentRuns, meta: messages.meta })
+    .select({
+      run: AGENT_RUN_META_COLUMNS,
+      toolGroups: sql<unknown>`${agentRuns.transcript}->'toolGroups'`,
+      answerCatalog: sql<boolean>`coalesce(${agentRuns.transcript}->'answerCatalog' = 'true'::jsonb, false)`,
+      meta: messages.meta,
+    })
     .from(agentRuns)
     .leftJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
     .where(and(eq(agentRuns.id, id.runId), eq(agentRuns.orgId, id.orgId), eq(agentRuns.agentId, id.agentId)));
   if (!located) throw new NotFoundError("Run not found");
-  const { run, meta } = located;
+  const { run: runMeta, toolGroups, answerCatalog, meta } = located;
+  const run: AgentRun = { ...runMeta, transcript: null };
   const control = run.trigger === "dm" ? voiceControl(meta) : undefined;
   return {
     run,
+    answerCatalog: answerCatalog === true,
     ctx: {
       db,
       orgId: run.orgId,
@@ -795,17 +804,15 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
       ...(control ? { personalControl: control } : {}),
       ...(id.machineId ? { bridge: { machineId: id.machineId } } : {}),
       // Tools on demand (ADR 0043): the same list the run's turns see.
-      loadedGroups: loadedGroupsOf(run.transcript),
+      loadedGroups: loadedGroupsOf(toolGroups),
       ...(run.background ? { background: true } : {}),
     },
   };
 }
 
 /** The tool groups a run listed up front (`Transcript.toolGroups`, ADR 0043); null = every tool. */
-const loadedGroupsOf = (transcript: unknown): string[] | null => {
-  const groups = (transcript as { toolGroups?: unknown } | null)?.toolGroups;
-  return Array.isArray(groups) ? groups.filter((g): g is string => typeof g === "string") : null;
-};
+const loadedGroupsOf = (groups: unknown): string[] | null =>
+  Array.isArray(groups) ? groups.filter((g): g is string => typeof g === "string") : null;
 
 /**
  * The tools of a bridge identity, as `BrainTool[]`: a run's (the Tool Gateway
@@ -843,10 +850,10 @@ async function allBridgeTools(
 }> {
   const nothing = { notes: [], why: new Map<string, string>() };
   if (!deps.tools) return { tools: [], ...nothing };
-  const { ctx, run } = await locate(deps.db, id);
+  const { ctx, run, answerCatalog } = await locate(deps.db, id);
   if (ctx.personalControl)
     return { tools: (await deps.tools.granted(ctx)).map((t) => brainToolOf(t)), personalControl: true, ...nothing };
-  const answering = !!catalog && (run?.transcript as { answerCatalog?: boolean } | null)?.answerCatalog === true;
+  const answering = !!catalog && answerCatalog;
   const asked = catalog?.queries || catalog?.names ? await deps.tools.reach(ctx, catalog) : null;
   const listing: ToolListing = {};
   const tools =

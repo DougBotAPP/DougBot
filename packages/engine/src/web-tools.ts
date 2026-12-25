@@ -1299,6 +1299,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
 
   return {
     name: "web",
+    names: [WEB_SEARCH_TOOL, WEB_FETCH_TOOL, WEB_MAP_TOOL, WEB_CRAWL_TOOL, IMAGE_SEARCH_TOOL],
     async tools(ctx) {
       // Per workspace: Doug Wallet's Firecrawl serves a workspace while its wallet pays.
       const site = await scrapes(ctx);

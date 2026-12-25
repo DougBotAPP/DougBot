@@ -14,6 +14,42 @@ import { parseUsageCapRunError, USAGE_CAP_ERROR } from "./usage-caps";
 const { agentRuns, agentRunSteps } = schema;
 
 export type AgentRun = typeof agentRuns.$inferSelect;
+export type AgentRunMeta = Omit<AgentRun, "transcript">;
+
+/** Every `agent_runs` column except the TOASTed `transcript` jsonb, avoiding multi-hundred-KB wire reads. */
+export const AGENT_RUN_META_COLUMNS = {
+  id: agentRuns.id,
+  orgId: agentRuns.orgId,
+  agentId: agentRuns.agentId,
+  channelId: agentRuns.channelId,
+  threadRootId: agentRuns.threadRootId,
+  replyInThread: agentRuns.replyInThread,
+  triggerMessageId: agentRuns.triggerMessageId,
+  trigger: agentRuns.trigger,
+  hop: agentRuns.hop,
+  stretchId: agentRuns.stretchId,
+  status: agentRuns.status,
+  error: agentRuns.error,
+  replyMessageId: agentRuns.replyMessageId,
+  turns: agentRuns.turns,
+  pendingMessageIds: agentRuns.pendingMessageIds,
+  afterMessageIds: agentRuns.afterMessageIds,
+  issueId: agentRuns.issueId,
+  browserProfileId: agentRuns.browserProfileId,
+  browserProfileOwn: agentRuns.browserProfileOwn,
+  browserProfileTurnAt: agentRuns.browserProfileTurnAt,
+  heartbeatAt: agentRuns.heartbeatAt,
+  workingSince: agentRuns.workingSince,
+  waitingMachineId: agentRuns.waitingMachineId,
+  brainSessionId: agentRuns.brainSessionId,
+  background: agentRuns.background,
+  brain: agentRuns.brain,
+  workId: agentRuns.workId,
+  createdAt: agentRuns.createdAt,
+  startedAt: agentRuns.startedAt,
+  finishedAt: agentRuns.finishedAt,
+  updatedAt: agentRuns.updatedAt,
+} as const satisfies Record<keyof AgentRunMeta, unknown>;
 
 export type RunStatus = AgentRun["status"];
 

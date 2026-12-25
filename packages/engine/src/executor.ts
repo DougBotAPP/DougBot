@@ -357,7 +357,13 @@ import {
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
-import { agentInstructions, copiesHouseMaterial, houseAwayMark, withheldFor } from "./doug-team/protected";
+import {
+  agentInstructions,
+  copiesHouseMaterial,
+  createHouseMaterialScanner,
+  houseAwayMark,
+  withheldFor,
+} from "./doug-team/protected";
 import {
   BudgetExceededError,
   codedErrorMessage,
@@ -584,6 +590,7 @@ import {
   waitOf,
 } from "./run-tools";
 import {
+  AGENT_RUN_META_COLUMNS,
   type AgentRun,
   addRunStep,
   brainFailureText,
@@ -4483,8 +4490,11 @@ async function executeRunInner(
         .update(agentRuns)
         .set({ ...(m ? { replyMessageId: m.id } : {}), transcript: storedTranscript(t), updatedAt: new Date() })
         .where(eq(agentRuns.id, run.id))
-        .returning();
-      return { message: m, canceledRow: canceledRow ?? null };
+        .returning(AGENT_RUN_META_COLUMNS);
+      return {
+        message: m,
+        canceledRow: canceledRow ? { ...canceledRow, transcript: t as unknown as Record<string, unknown> } : null,
+      };
     });
     await closeWorkNow("canceled", canceledRow);
     const [view] = message ? await withWikiLinks(db, run.orgId, [messageView(message)]) : [];
@@ -4611,14 +4621,14 @@ async function executeRunInner(
           ...worked(),
         })
         .where(eq(agentRuns.id, run.id))
-        .returning(),
+        .returning(AGENT_RUN_META_COLUMNS),
       addRunStep(db, run, "model_call", {
         turn,
         stopReason: "interrupted",
         ...(said ? { narration: cutText(said, 4000) } : {}),
       }),
     ]);
-    if (counted[0]) run = counted[0];
+    if (counted[0]) run = { ...counted[0], transcript: run.transcript };
   };
 
   /** Moves what a tool returned onto the transcript (cards for the next post) and tells the channel about memory. */
@@ -9530,7 +9540,7 @@ async function executeRunInner(
           .update(agentRuns)
           .set({ turns: sql`${agentRuns.turns} + 1` })
           .where(eq(agentRuns.id, run.id))
-          .returning(),
+          .returning(AGENT_RUN_META_COLUMNS),
         localCall || receipt
           ? undefined
           : addRunStep(db, run, "model_call", {
@@ -9559,7 +9569,7 @@ async function executeRunInner(
             }),
       ]);
       moveReason = undefined;
-      if (counted[0]) run = counted[0];
+      if (counted[0]) run = { ...counted[0], transcript: run.transcript };
       await ensureWorkAdopted();
       // A computer brain's call through the bridge paused the run during the turn: it waits now.
       if (turnPlan.kind !== "model" && (run.status === "waiting_approval" || run.status === "waiting_input")) {
@@ -11825,6 +11835,7 @@ function createTurnText(
   let stretchNo = 0;
   let drafting = false;
   let withheld = false;
+  const houseScan = createHouseMaterialScanner();
   let sentText = "";
   let sends = 0;
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
@@ -11850,7 +11861,7 @@ function createTurnText(
     if (/NO_REPLY/.test(open)) return;
     // A reply that copies the house's material stops going out as it is written; its post says so instead
     // (`publishable`, docs/adr/doug-0063-protected-house-material.md).
-    if (withheld || copiesHouseMaterial(open) || (first.holds?.() && claimsAnything(open))) {
+    if (withheld || houseScan.check(open) || (first.holds?.() && claimsAnything(open))) {
       withheld = true;
       return;
     }
@@ -11902,6 +11913,7 @@ function createTurnText(
     } else stretchNo++;
     drafting = false;
     sentText = "";
+    houseScan.reset();
   };
   return {
     push(text: string) {

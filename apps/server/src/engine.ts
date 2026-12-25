@@ -269,6 +269,7 @@ import { createS3AudioBankSearcher } from "./routes/wallet-relay/audio-bank";
 import type { WalletRelayServiceDeps } from "./routes/wallet-relay/kit";
 import { relayHouseVoiceKey } from "./routes/wallet-relay/voice";
 import { runnerBundleSha256 } from "./runner-bundle";
+import { asConnectedOnlySource, withStaticToolNames } from "./tool-source-names";
 import { version } from "./version";
 
 /** Why `/api/terminal` closes (with 4404) where sessions are screened (ADR 0076 §7). */
@@ -1373,9 +1374,12 @@ export function buildEngine(o: EngineOptions) {
       }),
     ],
   };
+  const routedBuiltIns = groups.builtIns.map(withStaticToolNames);
+  const routedConnectors = groups.connectors.map(asConnectedOnlySource);
+  const routedExecution = groups.execution.map(withStaticToolNames);
   const tools = createToolGateway({
-    sources: [...groups.builtIns, ...groups.connectors, ...groups.execution, ...(o.toolSources ?? [])],
-    fixedNames: new Set<ToolSource>([...groups.builtIns, ...groups.execution]),
+    sources: [...routedBuiltIns, ...routedConnectors, ...routedExecution, ...(o.toolSources ?? [])],
+    fixedNames: new Set<ToolSource>([...routedBuiltIns, ...routedExecution]),
     catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
     pubsub: adapters.pubsub,
     // WhatsApp Web in an agent's browser gives way to the workspace's WhatsApp page (docs/adr/doug-0001).
