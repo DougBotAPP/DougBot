@@ -23,7 +23,7 @@ import { mcpFailure } from "./mcp-recovery";
 import { NATIVE_SERVICES } from "./native/services";
 import { NativeError } from "./native/types";
 import { clientAuth, getOAuthClient, type McpOAuthDeps, probeMcpServer } from "./oauth-mcp";
-import { LOOPBACK_OAUTH_REDIRECT, oauthReturnTo } from "./oauth-return";
+import { isPasteReturn, LOOPBACK_OAUTH_REDIRECT, oauthReturnTo } from "./oauth-return";
 import {
   auditLabel,
   connectionFor,
@@ -1142,7 +1142,10 @@ async function tokenRequest(
       Object.entries(form).filter((e): e is [string, string] => typeof e[1] === "string"),
     ).toString(),
   });
-  const body = (await res.json().catch(() => ({}))) as TokenResponse;
+  const answer = (await res.json().catch(() => ({}))) as TokenResponse & { detail?: TokenResponse | string };
+  // ElevenLabs wraps its refusal: `{"detail":{"error":"invalid_grant","error_description":"…"}}`.
+  const body: TokenResponse =
+    !answer.error && typeof answer.detail === "object" ? { ...answer, ...answer.detail } : answer;
   if (!res.ok || body.error || !body.access_token) {
     const said = `The provider refused the authorization: ${body.error_description ?? body.error ?? res.status}`;
     if (ownApp && clientRefused(body.error)) {
@@ -1667,7 +1670,9 @@ async function nativeAuthorizeUrl(
     returnTo,
     personal,
   });
-  return started.status === "oauth" ? started.authorizeUrl : null;
+  // One that ends on the person's computer needs the dialog that takes the pasted address, which only a server by
+  // address opens.
+  return started.status === "oauth" && !started.pasteBack ? started.authorizeUrl : null;
 }
 
 /** Callback of an MCP-native authorization: token with PKCE and `resource`, then the connection. */
@@ -1689,9 +1694,7 @@ async function completeMcpOAuth(
       grant_type: "authorization_code",
       code,
       // The redirect the authorization was asked with: the person's computer for a pasted return.
-      redirect_uri: presetForServer(row.serverUrl)?.pasteBack
-        ? LOOPBACK_OAUTH_REDIRECT
-        : oauthRedirectUri(deps.publicUrl),
+      redirect_uri: isPasteReturn(row.returnTo) ? LOOPBACK_OAUTH_REDIRECT : oauthRedirectUri(deps.publicUrl),
       code_verifier: verifier,
       ...(row.resource ? { resource: row.resource } : {}),
       ...auth.form,

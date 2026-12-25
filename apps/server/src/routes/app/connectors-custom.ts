@@ -138,7 +138,7 @@ const ConnectStart = z.union([
     authorizeUrl: z.string(),
     pasteBack: z.literal(true).optional().openapi({
       description:
-        "The sign-in comes back to the person's computer, where nothing listens (Frame.io takes no other redirect): open `authorizeUrl` in a new tab, then send the `state` and `code` of the address that tab ends on to `oauth/complete`.",
+        "The sign-in comes back to the person's computer, where nothing listens (Frame.io takes no other redirect; ElevenLabs, when only a private network reaches this server): open `authorizeUrl` in a new tab, then send the `state` and `code` of the address that tab ends on to `oauth/complete`.",
     }),
   }),
   z.object({
