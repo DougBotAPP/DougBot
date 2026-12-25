@@ -86,7 +86,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.platforms == 'signing-check' && 'refs/heads/main' || github.sha }}
+          # The whole history of commits and tags, for the version and the notes, and only this commit's files.
           fetch-depth: 0
+          filter: blob:none
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
           persist-credentials: ${{ inputs.release != 'none' }}
 
