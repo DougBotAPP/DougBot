@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Button, Card, Filters, GroupedList, GroupedRow, Icon, Locked, Sheet, Text, useToast } from "@/ui";
 import { Stepper } from "../reminders/DayTimePicker";
+import { dateTimeFormat } from "../shared/date-format";
 import { useColors, useOrgId } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { successHaptic, Tile } from "../shared/parts";
@@ -123,13 +124,12 @@ function ScheduleForm({ item, onBack, onDone }: { item: PortalItem; onBack: (() 
   const picked = portalWhen(i18n.language, portalSendDate(day, time)) ?? portalSendDate(day, time);
   const when = zone === PORTAL_ZONE ? picked : `${picked} (${timezoneName(zone, i18n.language)})`;
   const [hh, mm] = time.split(":");
+  const dayLabelFmt = dateTimeFormat(i18n.language, { weekday: "short", day: "numeric", month: "short" });
   const dayLabel = (d: string, i: number) => {
     if (i === 0) return w.today;
     if (i === 1) return w.tomorrow;
     const date = new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
-    return new Intl.DateTimeFormat(i18n.language, { weekday: "short", day: "numeric", month: "short" })
-      .format(date)
-      .replace(/\./g, "");
+    return dayLabelFmt.format(date).replace(/\./g, "");
   };
   const submit = () => {
     if (!ahead || !at || schedule.isPending) return;

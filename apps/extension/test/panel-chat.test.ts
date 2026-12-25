@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setupDom } from "../../../packages/ui/testing/dom";
-import { agentReply, chatView, outgoing, setReply } from "../src/panel-chat";
+import { agentReply, chatView, createDraftCoalescer, createDraftRenderer, outgoing, setReply } from "../src/panel-chat";
 import { attachmentTray, fileCards } from "../src/panel-files";
 
 setupDom();
@@ -71,6 +71,109 @@ describe("panel conversation", () => {
     setReply(body, `\`\`\`\n${long}\n\`\`\`\n\n| Result |\n| -- |\n| ${long} |`);
     expect(body.querySelector("pre")?.tabIndex).toBe(0);
     expect(body.querySelector<HTMLElement>(".md-table")?.tabIndex).toBe(0);
+  });
+
+  it("streams Markdown incrementally with exact DOM parity across paragraphs, fences, tables, and non-prefix resets", () => {
+    const streamed = agentReply(agent, avatar, null).body;
+    const reference = agentReply(agent, avatar, null).body;
+    const draft = createDraftRenderer(streamed);
+
+    const chunks = [
+      "First **paragraph**",
+      "First **paragraph** with `code`.\n\nSecond",
+      "First **paragraph** with `code`.\n\nSecond *para*.\n\n```ts\nconst a = 1;\n\nconst b = 2;",
+      "First **paragraph** with `code`.\n\nSecond *para*.\n\n```ts\nconst a = 1;\n\nconst b = 2;\n```\n\n~~~txt\ninside tilde\n\nstill tilde",
+      "First **paragraph** with `code`.\n\nSecond *para*.\n\n```ts\nconst a = 1;\n\nconst b = 2;\n```\n\n~~~txt\ninside tilde\n\nstill tilde\n~~~\n\n| Col |\n| --- |\n| Val |\n\nFinal tail",
+    ];
+
+    let committedFirstP: Element | null = null;
+    let committedPre: HTMLPreElement | null = null;
+
+    for (const chunk of chunks) {
+      const hasStreamed = draft.update(chunk);
+      const hasRef = setReply(reference, chunk);
+      expect(hasStreamed).toBe(hasRef);
+      expect(streamed.innerHTML).toBe(reference.innerHTML);
+
+      // Once paragraph 1 is committed at `\n\n`, its DOM node is never torn down or replaced.
+      if (chunk.includes("\n\nSecond")) {
+        const firstP = streamed.firstElementChild;
+        if (!committedFirstP) committedFirstP = firstP;
+        else expect(firstP).toBe(committedFirstP);
+      }
+      // Once the ``` fenced block closes and gets followed by `\n\n`, its <pre> node stays stable too.
+      if (chunk.includes("```\n\n")) {
+        const pre = streamed.querySelector("pre");
+        if (!committedPre) committedPre = pre;
+        else expect(pre).toBe(committedPre);
+      }
+    }
+
+    // CRLF line endings produce exact parity as well.
+    draft.reset();
+    const crlf = "Line one\r\n\r\n```\r\na\r\n\r\nb\r\n```\r\n\r\nLine two";
+    expect(draft.update(crlf)).toBe(setReply(reference, crlf));
+    expect(streamed.innerHTML).toBe(reference.innerHTML);
+
+    // Non-prefix edit (shrinking or editing an earlier committed paragraph) falls back cleanly to full re-render.
+    const rewritten = "Rewritten opening\n\nDifferent ending";
+    expect(draft.update(rewritten)).toBe(setReply(reference, rewritten));
+    expect(streamed.innerHTML).toBe(reference.innerHTML);
+
+    // Hidden directives only return false until visible text arrives.
+    expect(draft.update("::card[hidden]\n\n::images[hidden]")).toBe(false);
+    expect(streamed.hasChildNodes()).toBe(false);
+  });
+
+  it("coalesces bursty draft frames to rAF when visible, 50ms timer when hidden, and cancels on final message", async () => {
+    const painted: string[] = [];
+    const queuedRafs = new Map<number, FrameRequestCallback>();
+    let nextRafId = 1;
+    let hidden = false;
+
+    const coalescer = createDraftCoalescer<string>((text) => painted.push(text), {
+      hiddenDelayMs: 25,
+      isHidden: () => hidden,
+      raf: (cb) => {
+        const id = nextRafId++;
+        queuedRafs.set(id, cb);
+        return id;
+      },
+      cancelRaf: (id) => {
+        queuedRafs.delete(id);
+      },
+    });
+
+    // Visible: multiple rapid drafts schedule only one rAF and deliver only the latest text.
+    coalescer.schedule("a");
+    coalescer.schedule("ab");
+    coalescer.schedule("abc");
+    expect(queuedRafs.size).toBe(1);
+    expect(painted).toEqual([]);
+    const [rafCb] = queuedRafs.values();
+    queuedRafs.clear();
+    rafCb?.(16);
+    expect(painted).toEqual(["abc"]);
+
+    // Cancel before rAF fires (e.g. authoritative message.created arrived first): never paints stale draft.
+    coalescer.schedule("stale");
+    expect(queuedRafs.size).toBe(1);
+    coalescer.cancel();
+    expect(queuedRafs.size).toBe(0);
+    expect(painted).toEqual(["abc"]);
+
+    // Hidden tab: coalesces via timer instead of rAF.
+    hidden = true;
+    coalescer.schedule("h1");
+    coalescer.schedule("h2");
+    expect(queuedRafs.size).toBe(0);
+    await new Promise((r) => setTimeout(r, 45));
+    expect(painted).toEqual(["abc", "h2"]);
+
+    // Flush paints synchronously and cancels timer.
+    coalescer.schedule("sync");
+    coalescer.flush();
+    expect(painted).toEqual(["abc", "h2", "sync"]);
   });
 });
 

@@ -75,6 +75,8 @@ export interface GridLayout {
 
 export interface GridSource {
   layout: GridLayout;
+  /** Optional revision token when a source mutates in place; `SheetGrid` invalidates memoized quadrants when it changes. */
+  rev?: number;
   /** Cells holding a value or a look in `box`, a merge's top-left cell included wherever the merge reaches into it. */
   cells(box: GridBox): GridCellView[];
   /** What the cell bar shows: a formula or a value as the person would type it. */
@@ -117,18 +119,71 @@ function lookOf(
   return view;
 }
 
+/** Column stride for packing `(row, col)` into a safe integer key without allocating `"r:c"` strings. */
+const COL_STRIDE = 0x100000;
+/** Cap indexed merge cells so pathological whole-sheet merges fall back to linear scan cleanly. */
+const MAX_INDEXED_MERGE_CELLS = 20_000;
+
+type MergeIndex = Map<number, GridBox>;
+
+function buildMergeIndex(merges: readonly GridBox[]): MergeIndex | null {
+  if (merges.length === 0) return null;
+  let total = 0;
+  for (const m of merges) {
+    if (m.r1 < 0 || m.c1 < 0 || m.c2 >= COL_STRIDE) return null;
+    total += (m.r2 - m.r1 + 1) * (m.c2 - m.c1 + 1);
+    if (total > MAX_INDEXED_MERGE_CELLS) return null;
+  }
+  const index: MergeIndex = new Map();
+  for (const m of merges) {
+    for (let r = m.r1; r <= m.r2; r++) {
+      const rowBase = r * COL_STRIDE;
+      for (let c = m.c1; c <= m.c2; c++) {
+        const key = rowBase + c;
+        if (!index.has(key)) index.set(key, m);
+      }
+    }
+  }
+  return index;
+}
+
+function lookupMerge(row: number, col: number, merges: readonly GridBox[], index: MergeIndex | null): GridBox | null {
+  if (merges.length === 0) return null;
+  if (index && row >= 0 && col >= 0 && col < COL_STRIDE) return index.get(row * COL_STRIDE + col) ?? null;
+  return mergeAt(row, col, merges);
+}
+
 /**
  * Text that doesn't fit runs over the empty cells on its right, as in other spreadsheets: left-aligned text that
  * doesn't wrap, until the next cell holding anything or a merge.
  */
-function spill(views: GridCellView[], box: GridBox, merges: readonly GridBox[], colStarts: readonly number[]) {
+function spill(
+  views: GridCellView[],
+  box: GridBox,
+  merges: readonly GridBox[],
+  mergeIndex: MergeIndex | null,
+  colStarts: readonly number[],
+) {
+  const lastCol = Math.min(box.c2 + SPILL_COLS, colStarts.length - 2);
+  const numericKeys = box.r1 >= 0 && box.c1 >= 0 && lastCol < COL_STRIDE;
+  if (numericKeys) {
+    const taken = new Set<number>();
+    for (const v of views) taken.add(v.r * COL_STRIDE + v.c);
+    for (const v of views) {
+      if (v.wrap || v.align !== "l" || !v.text || v.cols > 1 || v.rows > 1 || v.error) continue;
+      let end = v.c + 1;
+      const rowBase = v.r * COL_STRIDE;
+      while (end <= lastCol && !taken.has(rowBase + end) && !lookupMerge(v.r, end, merges, mergeIndex)) end++;
+      v.spill = (colStarts[end] ?? 0) - (colStarts[v.c + 1] ?? 0);
+    }
+    return views;
+  }
   const taken = new Set<string>();
   for (const v of views) taken.add(`${v.r}:${v.c}`);
   for (const v of views) {
     if (v.wrap || v.align !== "l" || !v.text || v.cols > 1 || v.rows > 1 || v.error) continue;
     let end = v.c + 1;
-    const last = Math.min(box.c2 + SPILL_COLS, colStarts.length - 2);
-    while (end <= last && !taken.has(`${v.r}:${end}`) && !mergeAt(v.r, end, merges)) end++;
+    while (end <= lastCol && !taken.has(`${v.r}:${end}`) && !lookupMerge(v.r, end, merges, mergeIndex)) end++;
     v.spill = (colStarts[end] ?? 0) - (colStarts[v.c + 1] ?? 0);
   }
   return views;
@@ -147,20 +202,24 @@ function emptyMerge(r: number, c: number, merge: GridBox): GridCellView {
   };
 }
 
-/** The cells to read for `box`: its own, and the top-left cells of merges that reach into it from outside. */
-function cellsToRead(box: GridBox, merges: readonly GridBox[]): { r: number; c: number; merge: GridBox | null }[] {
-  const out: { r: number; c: number; merge: GridBox | null }[] = [];
+/** Visits every cell to read for `box`: top-left cells of merges reaching in from outside, then cells inside `box`. */
+function visitCellsToRead(
+  box: GridBox,
+  merges: readonly GridBox[],
+  mergeIndex: MergeIndex | null,
+  visit: (r: number, c: number, merge: GridBox | null) => void,
+): void {
   for (const m of merges) {
     if (m.r1 > box.r2 || m.r2 < box.r1 || m.c1 > box.c2 || m.c2 < box.c1) continue;
-    if (m.r1 < box.r1 || m.c1 < box.c1) out.push({ r: m.r1, c: m.c1, merge: m });
+    if (m.r1 < box.r1 || m.c1 < box.c1) visit(m.r1, m.c1, m);
   }
-  for (let r = box.r1; r <= box.r2; r++)
+  for (let r = box.r1; r <= box.r2; r++) {
     for (let c = box.c1; c <= box.c2; c++) {
-      const m = mergeAt(r, c, merges);
+      const m = lookupMerge(r, c, merges, mergeIndex);
       if (m && (m.r1 !== r || m.c1 !== c)) continue;
-      out.push({ r, c, merge: m });
+      visit(r, c, m);
     }
-  return out;
+  }
 }
 
 // ── A live spreadsheet ──────────────────────────────────────────────────────────────────────────────────────────
@@ -206,41 +265,63 @@ export function liveGridSource(
   locale: SheetLocale,
 ): GridSource {
   const map = cellsMap(doc, sheetId);
+  const mergeIndex = buildMergeIndex(layout.merges);
   const idsAt = (row: number, col: number) => {
     const rowId = layout.rowIds[row];
     const colId = layout.colIds[col];
     return rowId !== undefined && colId !== undefined ? { rowId, colId } : null;
+  };
+  const plainValueOf = (v: unknown): CellValue => {
+    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    return typeof v === "string" || typeof v === "boolean" ? v : null;
   };
   return {
     layout,
     cells(box) {
       const views: GridCellView[] = [];
       if (!map) return views;
-      for (const { r, c, merge } of cellsToRead(box, layout.merges)) {
-        const ids = idsAt(r, c);
-        if (!ids) continue;
-        const raw = readCell(map.get(cellKey(ids.rowId, ids.colId)));
+      const { rowIds: rIds, colIds: cIds } = layout;
+      visitCellsToRead(box, layout.merges, mergeIndex, (r, c, merge) => {
+        const rowId = rIds[r];
+        const colId = cIds[c];
+        if (rowId === undefined || colId === undefined) return;
+        const raw = readCell(map.get(cellKey(rowId, colId)));
         if (!raw) {
           if (merge) views.push(emptyMerge(r, c, merge));
-          continue;
+          return;
         }
-        const filled = raw.v !== undefined || raw.f !== undefined;
+        const hasFormula = typeof raw.f === "string" && raw.f.length > 0;
+        const filled = raw.v !== undefined || hasFormula;
         let text = "";
         let align: "l" | "c" | "r" = "l";
         let color: string | undefined;
         let error: GridCellView["error"];
         if (filled) {
-          const value = engine.value(sheetId, ids.rowId, ids.colId);
-          text = engine.display(sheetId, ids.rowId, ids.colId, locale);
-          const shown = formatValue(value, raw.s?.nf, locale);
-          align = shown.align ?? "l";
-          color = shown.color;
+          const value = hasFormula ? engine.value(sheetId, rowId, colId) : plainValueOf(raw.v);
+          if (hasFormula && raw.s?.nf === undefined) {
+            // Formula without an explicit format keeps engine.display's inferred format (dates, currency) without a
+            // second formatValue pass; default General alignment matches formatValue(value, undefined, locale).
+            text = engine.display(sheetId, rowId, colId, locale);
+            align =
+              typeof value === "number"
+                ? Number.isFinite(value)
+                  ? "r"
+                  : "c"
+                : typeof value === "boolean" || isError(value)
+                  ? "c"
+                  : "l";
+          } else {
+            const shown = formatValue(value, raw.s?.nf, locale);
+            text = shown.text;
+            align = shown.align ?? "l";
+            color = shown.color;
+          }
           if (isError(value)) {
-            const info = engine.errorInfo(sheetId, ids.rowId, ids.colId);
+            const info = engine.errorInfo(sheetId, rowId, colId);
             error = info ? { code: info.code, ...(info.circular ? { circular: true } : {}) } : { code: value.error };
           }
         }
-        if (!text && !raw.s?.bg && !raw.s?.bd && !merge) continue;
+        if (!text && !raw.s?.bg && !raw.s?.bd && !merge) return;
         views.push({
           r,
           c,
@@ -251,8 +332,8 @@ export function liveGridSource(
           ...lookOf(raw.s, align, color),
           ...(error ? { error } : {}),
         });
-      }
-      return spill(views, box, layout.merges, layout.colStarts);
+      });
+      return spill(views, box, layout.merges, mergeIndex, layout.colStarts);
     },
     input(row, col) {
       const ids = idsAt(row, col);
@@ -287,6 +368,7 @@ export function dataGridSource(sheet: SheetData, locale: SheetLocale, key: strin
   const byKey = new Map<string, SheetData["cells"][number]>();
   for (const cell of sheet.cells) byKey.set(`${cell.r}:${cell.c}`, cell);
   const merges = (sheet.merges ?? []).map(({ r1, c1, r2, c2 }) => ({ r1, c1, r2, c2 }));
+  const mergeIndex = buildMergeIndex(merges);
   const layout: GridLayout = {
     key,
     rows,
@@ -306,17 +388,17 @@ export function dataGridSource(sheet: SheetData, locale: SheetLocale, key: strin
     layout,
     cells(box) {
       const views: GridCellView[] = [];
-      for (const { r, c, merge } of cellsToRead(box, merges)) {
+      visitCellsToRead(box, merges, mergeIndex, (r, c, merge) => {
         const cell = byKey.get(`${r}:${c}`);
         if (!cell) {
           if (merge) views.push(emptyMerge(r, c, merge));
-          continue;
+          return;
         }
         const value = cellValue(cell);
         // The value in the reader's language; what the file showed only when it kept no value (a formula's text).
         const shown = value !== null ? formatValue(value, cell.s?.nf, locale) : null;
         const text = cell.e ? errorText(cell.e, locale) : (shown?.text ?? cell.t ?? "");
-        if (!text && !cell.s?.bg && !cell.s?.bd && !merge) continue;
+        if (!text && !cell.s?.bg && !cell.s?.bd && !merge) return;
         views.push({
           r,
           c,
@@ -327,8 +409,8 @@ export function dataGridSource(sheet: SheetData, locale: SheetLocale, key: strin
           ...lookOf(cell.s, shown?.align ?? "l", shown?.color),
           ...(cell.e ? { error: { code: cell.e } } : {}),
         });
-      }
-      return spill(views, box, merges, layout.colStarts);
+      });
+      return spill(views, box, merges, mergeIndex, layout.colStarts);
     },
     input(row, col) {
       const cell = byKey.get(`${row}:${col}`);

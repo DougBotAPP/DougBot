@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyHomeWidgetStateOps } from "@dougbot/ui/home-widgets";
@@ -597,4 +597,65 @@ test("this_mac home widget requests validate ids, booleans and the initial theme
   });
   expect(() => checked({ kind: "homeWidgetAddToDesktop", orgId: ORG, widgetId: "../bad" })).toThrow("bad widget id");
   expect(() => checked({ kind: "homeWidgetList", orgId: "not an org" })).toThrow("bad organization id");
+});
+
+test("WidgetStore coalesces rapid async saves, writes compact atomic JSON with 0o600 permissions, and flushes cleanly", async () => {
+  const storeDir = mkdtempSync(join(tmpdir(), "dougbot-widget-store-"));
+  try {
+    const store = new WidgetStore(storeDir);
+    for (let i = 0; i < 25; i += 1) {
+      store.put({
+        orgId: ORG,
+        widgetId: WIDGET,
+        origin: ORIGIN,
+        title: `Rev ${i}`,
+        icon: "widgets",
+        installId: "inst-1",
+        token: TOKEN,
+        active: true,
+        size: "m",
+        theme: "dark",
+        bounds: { x: i * 10, y: i * 5, width: 384, height: 430 },
+        snapshot: null,
+        etag: null,
+        state: { count: i },
+        stateRev: i,
+        queue: [],
+        answer: null,
+        questionCount: 0,
+        questionLimit: 30,
+        pausedAt: null,
+        addedAt: "2026-12-25T00:00:00.000Z",
+        updatedAt: "2026-12-25T00:00:00.000Z",
+        syncedAt: null,
+      });
+    }
+    await store.flush();
+    const raw = readFileSync(store.path, "utf8");
+    // Compact JSON (no pretty indentation bloat) with the latest coalesced state.
+    expect(raw.includes("\n")).toBe(false);
+    const parsed = JSON.parse(raw) as {
+      widgets: Record<string, { title: string; bounds: { x: number }; stateRev: number }>;
+    };
+    const saved = parsed.widgets[`${ORG}:${WIDGET}`];
+    expect(saved?.title).toBe("Rev 24");
+    expect(saved?.bounds.x).toBe(240);
+    expect(saved?.stateRev).toBe(24);
+    // No leftover temp files after atomic rename.
+    const leftoverTmp = readdirSync(storeDir).filter((f) => f.includes(".tmp-"));
+    expect(leftoverTmp).toEqual([]);
+    if (process.platform !== "win32") {
+      expect(statSync(store.path).mode & 0o777).toBe(0o600);
+    }
+    // Explicit synchronous flush for shutdown writes immediately.
+    const entry = store.get(ORG, WIDGET);
+    expect(entry).not.toBeNull();
+    if (entry) entry.title = "Shutdown State";
+    store.save();
+    store.flushSync();
+    expect(readFileSync(store.path, "utf8")).toContain("Shutdown State");
+    store.dispose();
+  } finally {
+    rmSync(storeDir, { recursive: true, force: true });
+  }
 });

@@ -97,6 +97,7 @@ export function setWidgetWindowAdapter(next: WidgetWindowAdapter): void {
 export function resetHomeWidgetsForTests(dir?: string): void {
   for (const runtime of [...runtimes.values()]) stopRuntime(runtime, false);
   runtimes.clear();
+  store?.dispose();
   store = null;
   storeDir = dir;
   adapter = noopAdapter;
@@ -1236,6 +1237,7 @@ export function suspendHomeWidgets(): void {
     runtime.retryTimer = clearTimer(runtime.retryTimer);
     runtimes.delete(runtime.key);
   }
+  store?.flushSync();
 }
 
 /** A surface window closed by the person (not by our own quit/remove): drop it from the desktop and its installation. */

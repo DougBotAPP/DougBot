@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { provideApi } from "../../electron/main/api";
+import { setCookieJar } from "../../electron/main/cookies";
 import { configurePaths } from "../../electron/main/paths";
 import {
   chatUrlFor,
@@ -15,13 +17,16 @@ import {
   resetPointer,
   SHORTCUT_POINT,
   SHORTCUT_QUICK,
+  setShortcuts,
   setShortcutsEnabled,
   shortcutsEnabled,
   stepHoldState,
+  targets,
   uninstallShortcuts,
 } from "../../electron/main/pointer";
 import {
   cropBoxFor,
+  isHoldTriggerPressed,
   LINUX_HIT_SCRIPT,
   physicalRectToDip,
   rightAltDown,
@@ -29,6 +34,8 @@ import {
   WINDOWS_WORKER_SCRIPT,
   windowsHoldDown,
 } from "../../electron/main/screen-hit";
+import * as servers from "../../electron/main/servers";
+import * as workspaces from "../../electron/main/workspaces";
 import { sitePathAllowed } from "../../electron/main/workspaces";
 import { APP_EVENTS, APP_WINDOWS, WINDOW_COMMANDS } from "../../electron/shared/commands";
 import { suggestAgentForScreen } from "../../src/pointer/suggest-agent";
@@ -373,4 +380,188 @@ test("custom delay and toggle respect release and a locked selection", () => {
   expect(stepHoldState(true, 810, state, control)).toBe("hide");
   state.locked = true;
   expect(stepHoldState(true, 820, state, control)).toBeNull();
+});
+
+test("targets() fetches org agents concurrently with order & error isolation and caches with invalidation on sign-out/server change", async () => {
+  const home = mkdtempSync(join(tmpdir(), "dougbot-pointer-targets-"));
+  const origFetch = globalThis.fetch;
+  try {
+    configurePaths({
+      home,
+      platform: "linux",
+      env: { XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, ".local/share") },
+      resources: null,
+    });
+    const s1 = "https://p1.example.test";
+    const s2 = "https://p2.example.test";
+    servers.load();
+    servers.choose(s1);
+    servers.choose(s2); // s2 is now preferred!
+    setCookieJar({
+      get: async () => [
+        { name: "s", value: "t1", domain: "p1.example.test", path: "/", secure: true },
+        { name: "s", value: "t2", domain: "p2.example.test", path: "/", secure: true },
+      ],
+      remove: async () => {},
+    });
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    let agentFetches = 0;
+    let failOrg = "org-fail";
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/api/app/me")) {
+        const isS2 = url.startsWith(s2);
+        return new Response(
+          JSON.stringify({
+            organizations: isS2
+              ? [
+                  { id: "org-a", name: "Alpha", logo: null, permissions: [] },
+                  { id: "org-fail", name: "Broken", logo: null, permissions: [] },
+                  { id: "org-b", name: "Beta", logo: null, permissions: [] },
+                ]
+              : [{ id: "org-c", name: "Gamma", logo: null, permissions: [] }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/api/app/me/unread"))
+        return new Response(JSON.stringify({ organizations: [] }), { status: 200 });
+      if (url.endsWith("/api/app/device-accounts"))
+        return new Response(JSON.stringify({ accounts: [] }), { status: 200 });
+      if (url.endsWith("/api/auth/sign-out")) return new Response("{}", { status: 200 });
+      if (url.endsWith("/agents")) {
+        agentFetches += 1;
+        inFlight += 1;
+        if (inFlight > maxInFlight) maxInFlight = inFlight;
+        await new Promise((r) => setTimeout(r, 15));
+        inFlight -= 1;
+        if (failOrg && url.includes(`/${failOrg}/`)) return new Response("{}", { status: 500 });
+        return new Response(
+          JSON.stringify({
+            agents: [{ id: "11111111-1111-4111-8111-111111111111", name: "Doug", handle: "doug", isRightHand: true }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    }) as typeof fetch;
+
+    workspaces.resetWorkspaces();
+    await workspaces.refreshNow();
+
+    // First call: all 4 orgs run in parallel; org-fail is isolated; preferred server (s2) comes first.
+    const first = await targets();
+    expect(maxInFlight).toBe(4);
+    expect(first.workspaces.map((ws) => `${ws.server}/${ws.orgId}`)).toEqual([
+      `${s2}/org-a`,
+      `${s2}/org-b`,
+      `${s1}/org-c`,
+    ]);
+    // Because org-fail errored, the partial result is not cached (recovers on next call once healthy).
+    failOrg = "";
+    agentFetches = 0;
+    const recovered = await targets();
+    expect(agentFetches).toBe(4);
+    expect(recovered.workspaces.map((ws) => ws.orgId)).toEqual(["org-a", "org-fail", "org-b", "org-c"]);
+
+    // Healthy call is cached for 30s (0 network requests on immediate repeat).
+    agentFetches = 0;
+    const warm = await targets();
+    expect(agentFetches).toBe(0);
+    expect(warm.workspaces.map((ws) => ws.orgId)).toEqual(["org-a", "org-fail", "org-b", "org-c"]);
+
+    // Switching preferred server invalidates the cache immediately.
+    servers.choose(s1);
+    const afterSwitch = await targets();
+    expect(agentFetches).toBe(4);
+    expect(afterSwitch.workspaces[0]?.server).toBe(s1);
+
+    // Signing out invalidates the cache immediately too.
+    agentFetches = 0;
+    await servers.signOut(s1);
+    await targets();
+    expect(agentFetches).toBe(4);
+  } finally {
+    globalThis.fetch = origFetch;
+    setCookieJar(null);
+    workspaces.resetWorkspaces();
+    configurePaths(null);
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("hold-to-point watcher pauses on powerMonitor lock-screen/suspend and resumes on unlock/resume with clean teardown", async () => {
+  const home = mkdtempSync(join(tmpdir(), "dougbot-pointer-power-"));
+  const pm = new EventEmitter();
+  try {
+    configurePaths({ home, platform: "darwin", env: {} });
+    provideApi({
+      globalShortcut: {
+        register: () => true,
+        unregister: () => {},
+      } as unknown as Electron.GlobalShortcut,
+      powerMonitor: pm as unknown as Electron.PowerMonitor,
+    });
+
+    // Cached mac-native dynamic import resolves cleanly on repeated calls.
+    expect(await isHoldTriggerPressed()).toBe(false);
+    expect(await isHoldTriggerPressed()).toBe(false);
+
+    installShortcuts();
+    // Hold-to-point is off by default; turning it on starts the 55ms watcher and subscribes to powerMonitor.
+    expect(pm.listenerCount("lock-screen")).toBe(0);
+
+    const origSetInterval = globalThis.setInterval;
+    const origClearInterval = globalThis.clearInterval;
+    let activeIntervals = 0;
+    const tracked = new Set<unknown>();
+    globalThis.setInterval = ((...args: Parameters<typeof setInterval>) => {
+      const id = origSetInterval(...args);
+      tracked.add(id);
+      activeIntervals += 1;
+      return id;
+    }) as typeof setInterval;
+    globalThis.clearInterval = ((id?: Parameters<typeof clearInterval>[0]) => {
+      if (tracked.delete(id)) activeIntervals -= 1;
+      return origClearInterval(id);
+    }) as typeof clearInterval;
+
+    try {
+      setShortcuts({ on: true, holdToPoint: true });
+      expect(pm.listenerCount("lock-screen")).toBe(1);
+      expect(pm.listenerCount("suspend")).toBe(1);
+      expect(pm.listenerCount("unlock-screen")).toBe(1);
+      expect(pm.listenerCount("resume")).toBe(1);
+      expect(activeIntervals).toBe(1);
+
+      // Lock screen stops the 55ms interval completely (0 wakeups while locked).
+      pm.emit("lock-screen");
+      expect(activeIntervals).toBe(0);
+      pm.emit("unlock-screen");
+      expect(activeIntervals).toBe(1);
+
+      // Suspend stops the interval completely too; resume restarts it.
+      pm.emit("suspend");
+      expect(activeIntervals).toBe(0);
+      pm.emit("resume");
+      expect(activeIntervals).toBe(1);
+
+      uninstallShortcuts();
+      expect(activeIntervals).toBe(0);
+      expect(pm.listenerCount("lock-screen")).toBe(0);
+      expect(pm.listenerCount("suspend")).toBe(0);
+      expect(pm.listenerCount("unlock-screen")).toBe(0);
+      expect(pm.listenerCount("resume")).toBe(0);
+    } finally {
+      globalThis.setInterval = origSetInterval;
+      globalThis.clearInterval = origClearInterval;
+    }
+  } finally {
+    resetPointer();
+    configurePaths(null);
+    rmSync(home, { recursive: true, force: true });
+  }
 });

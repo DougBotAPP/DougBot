@@ -221,12 +221,33 @@ export function applyDiff(element: Y.XmlElement, diff: TextDiff, marks: Marks): 
 
 /** Whether every character of a range carries a mark (a range with no words: no). */
 export function rangeHas(element: Y.XmlElement, from: number, to: number, mark: string): boolean {
+  if (from >= to) return false;
   let seen = false;
-  for (let pos = from; pos < to; pos++) {
-    const attributes = attributesAt(element, pos);
-    if (!attributes) continue;
-    seen = true;
-    if (!Object.entries(attributes).some(([key, value]) => markName(key) === mark && value != null)) return false;
+  for (const s of segmentsOf(element)) {
+    if (s.start + s.length <= from) continue;
+    if (s.start >= to) break;
+    if (!s.text) continue;
+    let at = s.start;
+    for (const op of (s.node as Y.XmlText).toDelta() as DeltaOp[]) {
+      const length = typeof op.insert === "string" ? op.insert.length : 1;
+      if (length <= 0) continue;
+      const end = at + length;
+      if (end > from && at < to) {
+        seen = true;
+        const attrs = op.attributes;
+        if (!attrs) return false;
+        let matched = false;
+        for (const [key, value] of Object.entries(attrs)) {
+          if (markName(key) === mark && value != null) {
+            matched = true;
+            break;
+          }
+        }
+        if (!matched) return false;
+      }
+      at = end;
+      if (at >= to) break;
+    }
   }
   return seen;
 }

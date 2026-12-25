@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type CookieEntry,
   type CookieJar,
@@ -10,6 +13,8 @@ import {
   sentTo,
   setCookieJar,
 } from "../../electron/main/cookies";
+import { configurePaths } from "../../electron/main/paths";
+import * as servers from "../../electron/main/servers";
 import * as w from "../../electron/main/workspaces";
 import type { Org, ServerWorkspaces } from "../../electron/shared/types";
 
@@ -276,5 +281,125 @@ describe("workspaces across servers", () => {
     w.setWelcomeMode("add");
     expect(w.takeWelcomeMode()).toBe("add");
     expect(w.takeWelcomeMode()).toBeNull();
+  });
+
+  test("refresh fetches /me, /unread, and /device-accounts in parallel, bounds logo concurrency at 8, and isolates partial errors", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dougbot-ws-par-"));
+    const origFetch = globalThis.fetch;
+    try {
+      configurePaths({
+        home: dir,
+        platform: "linux",
+        env: { XDG_CONFIG_HOME: join(dir, ".config"), XDG_DATA_HOME: join(dir, ".local/share") },
+        resources: null,
+      });
+      const origin = "https://parallel-ws.example.test";
+      servers.load();
+      servers.choose(origin);
+      setCookieJar({
+        get: async () => [{ name: "s", value: "tok", domain: "parallel-ws.example.test", path: "/", secure: true }],
+        remove: async () => {},
+      });
+
+      const orgs = Array.from({ length: 18 }, (_, i) => ({
+        id: `org-${i + 1}`,
+        name: `Org ${i + 1}`,
+        // Share one duplicate logo path and include one cross-origin logo (must be ignored).
+        logo:
+          i === 0 || i === 1
+            ? "/api/app/org-logos/shared.png"
+            : i === 2
+              ? "https://evil.example/logo.png"
+              : `/api/app/org-logos/org-${i + 1}.png`,
+        permissions: ["post"],
+      }));
+
+      let apiInFlight = 0;
+      let maxApiInFlight = 0;
+      let logoInFlight = 0;
+      let maxLogoInFlight = 0;
+      const logoCalls: string[] = [];
+      let meStatus = 200;
+      let unreadStatus = 200;
+      let accountsStatus = 200;
+      const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/api/app/org-logos/")) {
+          logoCalls.push(url);
+          logoInFlight += 1;
+          if (logoInFlight > maxLogoInFlight) maxLogoInFlight = logoInFlight;
+          await new Promise((r) => setTimeout(r, 15));
+          logoInFlight -= 1;
+          return new Response(png, { status: 200, headers: { "content-type": "image/png" } });
+        }
+        apiInFlight += 1;
+        if (apiInFlight > maxApiInFlight) maxApiInFlight = apiInFlight;
+        await new Promise((r) => setTimeout(r, 15));
+        apiInFlight -= 1;
+        if (url.endsWith("/api/app/me")) {
+          if (meStatus !== 200) return new Response("{}", { status: meStatus });
+          return new Response(JSON.stringify({ organizations: orgs }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (url.endsWith("/api/app/me/unread")) {
+          if (unreadStatus !== 200) return new Response("{}", { status: unreadStatus });
+          return new Response(JSON.stringify({ organizations: [{ orgId: "org-1", unread: 4, waiting: 1 }] }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (url.endsWith("/api/app/device-accounts")) {
+          if (accountsStatus !== 200) return new Response("{}", { status: accountsStatus });
+          return new Response(JSON.stringify({ accounts: [] }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response("{}", { status: 404 });
+      }) as typeof fetch;
+
+      w.resetWorkspaces();
+      await w.refreshNow();
+      expect(maxApiInFlight).toBe(3);
+      expect(maxLogoInFlight).toBeGreaterThan(1);
+      expect(maxLogoInFlight).toBeLessThanOrEqual(8);
+      // 18 orgs: 2 share shared.png (fetched once), 1 is cross-origin (skipped), 15 unique -> 16 fetches.
+      expect(logoCalls).toHaveLength(16);
+      const listed = w.list();
+      expect(listed).toHaveLength(1);
+      expect(listed[0]?.signedIn).toBe(true);
+      expect(listed[0]?.orgs.map((o) => o.id)).toEqual(orgs.map((o) => o.id));
+      expect(listed[0]?.orgs[0]?.logo).toStartWith("data:image/png;base64,");
+      expect(listed[0]?.orgs[1]?.logo).toBe(listed[0]?.orgs[0]?.logo);
+      expect(listed[0]?.orgs[2]?.logo).toBeNull();
+      expect(listed[0]?.orgs[0]?.unread).toBe(4);
+
+      // Warm refresh reuses cached logos (0 new logo fetches) and tolerates /unread + /device-accounts failures.
+      logoCalls.length = 0;
+      unreadStatus = 404;
+      accountsStatus = 500;
+      await w.refreshNow();
+      expect(logoCalls).toHaveLength(0);
+      expect(w.list()[0]?.signedIn).toBe(true);
+      expect(w.list()[0]?.orgs).toHaveLength(18);
+      expect(w.list()[0]?.orgs[0]?.unread).toBe(0);
+
+      // /me 401 still reports signedOut even when other endpoints succeed.
+      meStatus = 401;
+      unreadStatus = 200;
+      accountsStatus = 200;
+      await w.refreshNow();
+      expect(w.list()[0]?.signedIn).toBe(false);
+      expect(w.list()[0]?.orgs).toEqual([]);
+    } finally {
+      globalThis.fetch = origFetch;
+      w.resetWorkspaces();
+      configurePaths(null);
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

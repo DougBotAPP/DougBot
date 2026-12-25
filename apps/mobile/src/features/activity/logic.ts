@@ -1,4 +1,4 @@
-import type { AppNotification, MediaKind, NotificationActor, Routine } from "@dougbot/client";
+import type { AppNotification, Approval, MediaKind, NotificationActor, Routine } from "@dougbot/client";
 import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "@dougbot/client/lib/approval-lead";
 import { approvalOriginWords } from "@dougbot/client/lib/approval-origin";
 import { namesText, upperFirst } from "@dougbot/client/lib/format";
@@ -279,4 +279,24 @@ export function decisionCounts(items: readonly Pick<AppNotification, "kind">[]):
     if (k !== "other") counts[k]++;
   }
   return counts;
+}
+
+export interface WaitingApprovalIndex<T extends Pick<Approval, "id" | "messageId"> = Approval> {
+  byId: Map<string, T>;
+  countByMessageId: Map<string, number>;
+}
+
+/** Pre-indexes waiting approvals once per render so decision cards resolve `id` and card peers in O(1). */
+export function indexWaitingApprovals<T extends Pick<Approval, "id" | "messageId">>(
+  approvals: readonly T[],
+): WaitingApprovalIndex<T> {
+  const byId = new Map<string, T>();
+  const countByMessageId = new Map<string, number>();
+  for (const a of approvals) {
+    if (!byId.has(a.id)) byId.set(a.id, a);
+    if (a.messageId) {
+      countByMessageId.set(a.messageId, (countByMessageId.get(a.messageId) ?? 0) + 1);
+    }
+  }
+  return { byId, countByMessageId };
 }

@@ -16,6 +16,7 @@ import {
   todayYmd,
   weekMoveOf,
 } from "../../src/features/portal/model";
+import { dateTimeFormat } from "../../src/features/shared/date-format";
 import { appColors } from "../../src/ui/palette";
 
 const STAGES: PortalColumn[] = ["todo", "doing", "approval", "adjusting", "approved", "scheduled", "posted"];
@@ -188,4 +189,41 @@ test("the harness board has its lists' weeks: the heads say their range and the 
   expect(weekMoveOf({ ...jeitos, postOn: jeitos.date, item: null, done: false, material: false }, two?.week)).toBe(
     "2026-12-12",
   );
+});
+
+test("dateTimeFormat caches Intl.DateTimeFormat instances with exact output parity and bounded eviction", () => {
+  const sample = new Date("2026-12-25T12:00:00");
+  const cases = [
+    ["pt-BR", { weekday: "narrow" as const }],
+    ["pt-BR", { weekday: "long" as const, day: "numeric" as const, month: "long" as const }],
+    ["pt-BR", { month: "long" as const, year: "numeric" as const }],
+    ["en-US", { weekday: "long" as const, day: "numeric" as const, month: "short" as const }],
+    ["en-US", { day: "2-digit" as const, month: "2-digit" as const }],
+    ["pt-BR", { weekday: "short" as const, day: "numeric" as const, month: "short" as const }],
+  ] as const;
+
+  for (const [locale, opts] of cases) {
+    const a = dateTimeFormat(locale, opts);
+    const b = dateTimeFormat(locale, opts);
+    expect(a).toBe(b);
+    expect(a.format(sample)).toBe(new Intl.DateTimeFormat(locale, opts).format(sample));
+  }
+
+  // Requesting >64 distinct keys evicts oldest entries cleanly without breaking formatting.
+  const first = dateTimeFormat("en-US", { year: "numeric" });
+  for (let i = 0; i < 70; i++) {
+    const locale = i % 2 === 0 ? "en-US" : "pt-BR";
+    const tz = `Etc/GMT${i % 12 === 0 ? "" : i % 12 <= 6 ? `+${i % 12}` : `-${(i % 12) - 6}`}`;
+    const opts = {
+      year: i % 3 === 0 ? ("numeric" as const) : ("2-digit" as const),
+      month: i % 4 === 0 ? ("short" as const) : ("long" as const),
+      day: i % 5 === 0 ? ("2-digit" as const) : ("numeric" as const),
+      hour: i % 2 === 0 ? ("2-digit" as const) : undefined,
+      timeZone: tz,
+    };
+    const fmt = dateTimeFormat(locale, opts);
+    expect(fmt.format(sample)).toBe(new Intl.DateTimeFormat(locale, opts).format(sample));
+  }
+  // Cache evicted earlier entries instead of growing unboundedly, while re-creating valid formatters on demand.
+  expect(dateTimeFormat("en-US", { year: "numeric" }).format(sample)).toBe(first.format(sample));
 });

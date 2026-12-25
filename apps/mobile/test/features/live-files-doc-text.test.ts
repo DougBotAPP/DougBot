@@ -129,6 +129,37 @@ describe("marks on the words chosen", () => {
     expect(runsOf(element)[1]).toEqual({ text: "dois", italic: true });
   });
 
+  test("rangeHas single-pass matches boundary, hard-break, multi-segment, and hashed-mark edge cases", () => {
+    const { doc, element } = docWith([
+      para([{ text: "abc", bold: true }, { text: "\n" }, { text: "def", bold: true, italic: true }, { text: "ghi" }]),
+    ]);
+    // Empty / inverted / out-of-bounds ranges return false.
+    expect(rangeHas(element, 0, 0, "bold")).toBe(false);
+    expect(rangeHas(element, 3, 2, "bold")).toBe(false);
+    expect(rangeHas(element, 50, 60, "bold")).toBe(false);
+    // Range covering only a hard_break (offset 3..4) has no text characters -> false.
+    expect(rangeHas(element, 3, 4, "bold")).toBe(false);
+    // Range spanning bold text + hard_break + bold text -> true (hard_break is skipped).
+    expect(rangeHas(element, 0, 7, "bold")).toBe(true);
+    // Including the first non-bold character ("g" at offset 7) flips to false.
+    expect(rangeHas(element, 0, 8, "bold")).toBe(false);
+    // Negative start clamps cleanly to overlapping text.
+    expect(rangeHas(element, -3, 3, "bold")).toBe(true);
+    // Italic holds only on [4, 7).
+    expect(rangeHas(element, 4, 7, "italic")).toBe(true);
+    expect(rangeHas(element, 3, 7, "italic")).toBe(true);
+    expect(rangeHas(element, 2, 7, "italic")).toBe(false);
+    // y-prosemirror hashed overlapping mark attribute (`bold--abcdefgh`).
+    doc.transact(() => {
+      const hashed = new Y.XmlText();
+      hashed.insert(0, "xyz", { "bold--AbCd1234": {} });
+      element.insert(element.length, [hashed]);
+    });
+    const end = plainOf(element).length;
+    expect(rangeHas(element, end - 3, end, "bold")).toBe(true);
+    expect(rangeHas(element, end - 4, end, "bold")).toBe(false);
+  });
+
   test("the format bar's marks for the next words, turned on and off", () => {
     const on = withMark({ italic: {} }, "bold", true);
     expect(hasMark(on, "bold")).toBe(true);
