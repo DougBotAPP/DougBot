@@ -158,6 +158,7 @@ import {
   NetworkDrain,
   type NetworkProcess,
   type NetworkProcessIndex,
+  needsNetworkProcessScan,
   networkConfig,
   networkKey,
   readNetworkPins,
@@ -2249,14 +2250,17 @@ export class RunnerDaemon implements RequestObserver {
   }
 
   private needsNetworkProcessScan(session: Session): boolean {
-    if (!this.canInspectNetworkProcesses() || !this.networkIsolationConfigured()) return false;
-    if (session.supervisor?.hasNetworkTransition() || this.uidNetworks.hasPendingPin()) return true;
-    for (const uid of this.uidNetworks.pinnedUids()) {
-      const user = this.networkUsers.get(uid);
-      if (!user) continue;
-      if (session.supervisor?.runningNetwork(user.id) == null && !this.networkScopesBusy(user.id)) return true;
-    }
-    return false;
+    return needsNetworkProcessScan({
+      canInspect: this.canInspectNetworkProcesses(),
+      isolationConfigured: this.networkIsolationConfigured(),
+      hasWorkerTransition: Boolean(session.supervisor?.hasNetworkTransition()),
+      uidNetworks: this.uidNetworks,
+      hasKnownUser: (uid) => this.networkUsers.has(uid),
+      hasLiveScope: (uid) => {
+        const user = this.networkUsers.get(uid);
+        return !!user && (session.supervisor?.runningNetwork(user.id) != null || this.networkScopesBusy(user.id));
+      },
+    });
   }
 
   private networkScopesBusy(agentId: string): boolean {

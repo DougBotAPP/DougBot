@@ -8,6 +8,7 @@ import {
 } from "@dougbot/adapters";
 import { countQueries, eq, schema } from "@dougbot/db";
 import { createMachineHub, MachineDroppedError, type MachineHub, MachineOfflineError } from "../src";
+import { RPC_FALLBACK_POLL_STEPS_MS, RPC_LIVENESS_MS } from "../src/machine-hub";
 import { type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 import { until } from "./stream-fixtures";
@@ -102,7 +103,7 @@ describe("MachineHub.callRemote pub/sub wakeup and fallback polling", () => {
     expect(fastElapsed - delay).toBeLessThan(250);
 
     // Multi-second RPC (2.2 s): before this change 500 ms polling ran 5+ extra SELECTs (11+ queries total).
-    // With stepped 1 s -> 5 s -> 15 s fallback, only the single 1 s fallback poll fires in 2.2 s -> 7 queries total.
+    // With stepped 1 s -> 3 s -> 10 s fallback, only the single 1 s fallback poll fires in 2.2 s -> 7 queries total.
     delay = 2200;
     const slowStart = performance.now();
     const slow = await countQueries(() =>
@@ -114,7 +115,7 @@ describe("MachineHub.callRemote pub/sub wakeup and fallback polling", () => {
     expect(slowElapsed - delay).toBeLessThan(250);
   }, 15_000);
 
-  test("recovers cleanly via fallback poll when the pub/sub reply notification is lost", async () => {
+  test("recovers cleanly via fallback poll when the pub/sub reply notification is lost (step 1 at 1 s and step 2 at +3 s)", async () => {
     f = await setup({ machines: true });
     const hubA = f.machineHub as MachineHub;
     const dropReplyPubSub: PubSub = {
@@ -128,22 +129,64 @@ describe("MachineHub.callRemote pub/sub wakeup and fallback polling", () => {
     hubs.push(hubB);
     const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id);
 
-    const runner = delayedRunner(hubA, () => 20, "recovered-via-poll");
+    let delay = 20;
+    const runner = delayedRunner(hubA, () => delay, "recovered-via-poll");
     await runner.hello(paired.token);
 
-    const started = performance.now();
-    const res = await hubB.call(paired.machineId, {
+    // Reply arrives before step 1 (1 s) -> recovered at ~1 s.
+    const started1 = performance.now();
+    const res1 = await hubB.call(paired.machineId, {
       op: "exec",
-      command: "lost-notify",
+      command: "lost-notify-fast",
       timeoutSeconds: 30,
       stream: false,
     });
-    const elapsed = performance.now() - started;
-    expect(res).toMatchObject({ exitCode: 0, stdout: "recovered-via-poll" });
-    // First fallback poll is at 1 s, so recovery lands around ~1 s (well under 3 s).
-    expect(elapsed).toBeGreaterThanOrEqual(900);
-    expect(elapsed).toBeLessThan(3000);
+    const elapsed1 = performance.now() - started1;
+    expect(res1).toMatchObject({ exitCode: 0, stdout: "recovered-via-poll" });
+    expect(elapsed1).toBeGreaterThanOrEqual(900);
+    expect(elapsed1).toBeLessThan(2500);
+
+    // Reply arrives after step 1 (1.2 s) -> recovered on step 2 (1 s + 3 s = 4 s, well under 5.5 s).
+    delay = 1200;
+    const started2 = performance.now();
+    const res2 = await hubB.call(paired.machineId, {
+      op: "exec",
+      command: "lost-notify-step2",
+      timeoutSeconds: 30,
+      stream: false,
+    });
+    const elapsed2 = performance.now() - started2;
+    expect(res2).toMatchObject({ exitCode: 0, stdout: "recovered-via-poll" });
+    expect(elapsed2).toBeGreaterThanOrEqual(3800);
+    expect(elapsed2).toBeLessThan(5500);
   }, 15_000);
+
+  test("default stepped poll and liveness intervals keep >10x fewer polling SELECTs on 5-minute turns with <=10 s worst-case lag", () => {
+    expect(RPC_FALLBACK_POLL_STEPS_MS).toEqual([1_000, 3_000, 10_000]);
+    expect(RPC_LIVENESS_MS).toBe(10_000);
+
+    const turnMs = 5 * 60_000;
+    let t = 0;
+    let step = 0;
+    let fallbackPolls = 0;
+    for (;;) {
+      const delay = RPC_FALLBACK_POLL_STEPS_MS[Math.min(step, RPC_FALLBACK_POLL_STEPS_MS.length - 1)] ?? 10_000;
+      t += delay;
+      if (t >= turnMs) break;
+      fallbackPolls++;
+      step++;
+    }
+    const machineRpcSelects = fallbackPolls + 1; // +1 final readReply on pub/sub wakeup
+    const livenessSelects = Math.floor((turnMs - 1) / RPC_LIVENESS_MS);
+    const totalSelects = machineRpcSelects + livenessSelects;
+
+    // Baseline (500 ms busy-poll + 5 s liveness): 602 machine_rpc + 60 machines = 662 polling SELECTs.
+    expect(machineRpcSelects).toBe(32);
+    expect(livenessSelects).toBe(29);
+    expect(totalSelects).toBe(61);
+    expect(602 / machineRpcSelects).toBeGreaterThan(18);
+    expect(662 / totalSelects).toBeGreaterThan(10);
+  });
 
   test("recovers immediately when pubsub.resumed signals LISTEN reconnect after a lost reply", async () => {
     f = await setup({ machines: true });

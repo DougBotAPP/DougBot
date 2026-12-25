@@ -4163,8 +4163,9 @@ test.if(posix)(
         },
         readAsync: async () => {
           asyncScans++;
+          const snapshot = procSnapshot;
           await Bun.sleep(5);
-          return procSnapshot;
+          return snapshot;
         },
       },
       dial: (_url, handlers) => {
@@ -4241,6 +4242,138 @@ test.if(posix)(
       expect(syncScans).toBe(0);
       expect(asyncScans).toBe(0);
     } finally {
+      await daemon.stop();
+    }
+  },
+  15000,
+);
+
+test.if(posix)(
+  "desktop and terminal holds keep steady state at zero /proc scans after worker exit, and closing scopes triggers fail-closed async drain until clean",
+  async () => {
+    const home = newHome();
+    const ws = tempDir("network-scopes-");
+    dirs.push(ws);
+    const initial = { networkLauncher: "/root/network-launcher", networkMark: 0x08000000, networkRevision: 1 };
+    writeConfig(
+      {
+        server: "https://agentes.test",
+        machineId: "m1",
+        name: "box",
+        token: "agm_test_only",
+        workspace: ws,
+        exec: true,
+        mode: "system" as const,
+        agentUidRange: [21000, 21099] as [number, number],
+        ...initial,
+      },
+      home,
+    );
+    const workers: FakeWorker[] = [];
+    const sockets: FakeSocket[] = [];
+    let syncScans = 0;
+    let asyncScans = 0;
+    let emptyScansCompleted = 0;
+    let procSnapshot: NetworkProcess[] | null = [];
+    let desktopHeld = true;
+    let terminalCount = 1;
+    const daemon = new RunnerDaemon({
+      home,
+      mode: "start",
+      log: () => {},
+      watch: false,
+      executors: () => ({}),
+      caffeinate: false,
+      self: { command: ["/opt/agentes-runner/agentes-runner"], compiled: true },
+      fetch: async () => new Response("", { status: 404 }),
+      probeEgress: async () => null,
+      workers: {
+        user: userOf,
+        start: (user) => {
+          const worker = new FakeWorker(user, 52000 + workers.length * 10);
+          workers.push(worker);
+          return worker;
+        },
+      },
+      networkProcesses: {
+        intervalMs: 25,
+        readSync: () => {
+          syncScans++;
+          return procSnapshot;
+        },
+        readAsync: async () => {
+          asyncScans++;
+          const snapshot = procSnapshot;
+          await Bun.sleep(5);
+          if (snapshot !== null && snapshot.length === 0) emptyScansCompleted++;
+          return snapshot;
+        },
+      },
+      dial: (_url, handlers) => {
+        const socket = new FakeSocket(handlers);
+        sockets.push(socket);
+        return socket;
+      },
+    });
+    const desktopSpy = spyOn(daemon.desktops, "hasActivity").mockImplementation((id) => id === ANA.id && desktopHeld);
+    const terminalSpy = spyOn(daemon.terminals, "count").mockImplementation((id) =>
+      id === ANA.id ? terminalCount : 0,
+    );
+    daemon.start();
+    try {
+      await waitFor(() => sockets.length === 1);
+      const socket = sockets[0] as FakeSocket;
+      socket.handlers.onOpen();
+      socket.frame({ type: "welcome", machineId: "m1", name: "box", heartbeatMs: 25000, observeEgress: false });
+      socket.frame({ type: "agents", agents: [ANA] });
+      socket.frame({ type: "request", id: "r1", ...exec(ANA) });
+      await waitFor(() => workers.length === 1);
+      const worker = workers[0] as FakeWorker;
+      worker.hello();
+      const req1 = await requestOn(worker);
+      worker.send({ type: "result", ok: true, id: req1.id, data: execDone });
+      await waitFor(() => socket.of("result").some((r) => r.id === "r1"));
+
+      // Worker exits while desktop + terminal still hold UID 21000 under matching revision -> still 0 /proc scans.
+      worker.crash(0);
+      await worker.exited;
+      await Bun.sleep(40);
+      syncScans = 0;
+      asyncScans = 0;
+      await Bun.sleep(160);
+      expect(syncScans).toBe(0);
+      expect(asyncScans).toBe(0);
+
+      // Closing desktop alone still leaves terminal holding the pin -> still 0 /proc scans.
+      desktopHeld = false;
+      await Bun.sleep(140);
+      expect(syncScans).toBe(0);
+      expect(asyncScans).toBe(0);
+
+      // Closing last terminal uncovers the pin -> async scans start; null /proc fails closed (keeps scanning).
+      procSnapshot = null;
+      terminalCount = 0;
+      await waitFor(() => asyncScans >= 3, 3000);
+      expect(syncScans).toBe(0);
+
+      // Lingering child process of UID 21000 also holds the pin -> keeps scanning, never lifts early.
+      procSnapshot = [{ pid: 61001, ppid: 1, uids: [21000, 21000, 21000, 21000] }];
+      const scansWithLingering = asyncScans;
+      await waitFor(() => asyncScans >= scansWithLingering + 3, 3000);
+      expect(syncScans).toBe(0);
+
+      // Lingering process exits -> pin lifts cleanly on next async scan -> steady state returns to 0 /proc scans.
+      emptyScansCompleted = 0;
+      procSnapshot = [];
+      await waitFor(() => emptyScansCompleted >= 1, 3000);
+      await Bun.sleep(50);
+      const settled = asyncScans;
+      await Bun.sleep(160);
+      expect(asyncScans).toBe(settled);
+      expect(syncScans).toBe(0);
+    } finally {
+      desktopSpy.mockRestore();
+      terminalSpy.mockRestore();
       await daemon.stop();
     }
   },

@@ -323,7 +323,7 @@ export interface MachineHubDeps {
   replicaId?: string;
   heartbeatMs?: number;
   helloTimeoutMs?: number;
-  /** Cross-replica callers' fallback `machine_rpc` poll interval (default: pub/sub wake with stepped 1 s → 5 s → 15 s fallback). */
+  /** Cross-replica callers' fallback `machine_rpc` poll interval (default: pub/sub wake with stepped 1 s → 3 s → 10 s fallback). */
   rpcPollMs?: number;
   /** A machine offline this long has its running tasks interrupted (default `TASK_OFFLINE_GRACE_MS`). */
   taskOfflineGraceMs?: number;
@@ -331,7 +331,7 @@ export interface MachineHubDeps {
   mcpRepeatWaitMs?: number;
   /** A brain turn with no frame of its own (event, tool call) for this long fails (default `BRAIN_IDLE_TIMEOUT_MS`). */
   brainIdleMs?: number;
-  /** A cross-replica caller checks this often that the replica it asked still holds the socket (default 20 s). */
+  /** A cross-replica caller checks this often that the replica it asked still holds the socket (default 10 s). */
   rpcLivenessMs?: number;
   /** The server sends email: the workspace's own computer, ready after a long wait, is emailed to its owners. */
   readyEmail?: Omit<ReadyEmailDeps, "machines"> | null;
@@ -593,10 +593,10 @@ export interface MachineBrowserHooks {
   connected?(machineId: string): void;
 }
 
-/** Fallback `machine_rpc` poll schedule when pub/sub is quiet: fast 1 s recovery for lost notifications, backing off to 15 s. */
-const RPC_FALLBACK_POLL_MAX_MS = 15_000;
-const RPC_FALLBACK_POLL_STEPS_MS = [1_000, 5_000, RPC_FALLBACK_POLL_MAX_MS] as const;
-const RPC_LIVENESS_MS = 20_000;
+/** Fallback `machine_rpc` poll schedule when pub/sub is quiet: fast 1 s recovery for lost notifications, backing off to 10 s. */
+const RPC_FALLBACK_POLL_MAX_MS = 10_000;
+export const RPC_FALLBACK_POLL_STEPS_MS = [1_000, 3_000, RPC_FALLBACK_POLL_MAX_MS] as const;
+export const RPC_LIVENESS_MS = 10_000;
 const MCP_REPEAT_POLL_MS = 500;
 
 export function createMachineHub(deps: MachineHubDeps) {
@@ -1530,7 +1530,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         if (wokeByPubsub || afterWait >= nextPollAt) {
           const res = await readReply();
           if (res.done) return res.value;
-          if (!wokeByPubsub) {
+          if (afterWait >= nextPollAt) {
             pollStep++;
             nextPollAt = Date.now() + nextPollDelay(pollStep);
           }

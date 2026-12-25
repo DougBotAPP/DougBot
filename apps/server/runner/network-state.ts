@@ -158,6 +158,30 @@ export class AgentNetworks {
   }
 }
 
+export interface NetworkScanCheck {
+  canInspect: boolean;
+  isolationConfigured: boolean;
+  hasWorkerTransition: boolean;
+  uidNetworks: AgentNetworks;
+  hasKnownUser: (uid: number) => boolean;
+  hasLiveScope: (uid: number) => boolean;
+}
+
+/**
+ * Whether observing network state requires reading `/proc`. Returns `false` only when
+ * a fail-closed `null` observation is guaranteed to produce the same pin and worker
+ * transitions as a full `/proc` snapshot.
+ */
+export function needsNetworkProcessScan(input: NetworkScanCheck): boolean {
+  if (!input.canInspect || !input.isolationConfigured) return false;
+  if (input.hasWorkerTransition || input.uidNetworks.hasPendingPin()) return true;
+  for (const uid of input.uidNetworks.pinnedUids()) {
+    if (!input.hasKnownUser(uid)) continue;
+    if (!input.hasLiveScope(uid)) return true;
+  }
+  return false;
+}
+
 function trustedDirectory(home: string) {
   let dir = path.resolve(home);
   for (;;) {
