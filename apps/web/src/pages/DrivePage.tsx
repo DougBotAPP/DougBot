@@ -4,21 +4,15 @@ import {
   keys as queryKeys,
   useApi,
   useArtifacts,
-  useChannels,
   useDriveFolders,
   useDriveOrganize,
 } from "@dougbot/client";
-import { ARTIFACT_KINDS, KIND_ICON } from "@dougbot/client/lib/artifacts";
 import {
-  DRIVE_GROUPS,
-  DRIVE_SORTS,
   type DriveGroup,
   type DriveSection,
   type DriveSort,
-  type DriveView,
   type DriveWho,
   driveSections,
-  isDriveView,
   PRIVATE_SECTION,
   rangeOf,
 } from "@dougbot/client/lib/drive";
@@ -26,24 +20,16 @@ import { folderChain, folderPathOf, foldersIn } from "@dougbot/client/lib/drive-
 import { errorText } from "@dougbot/client/lib/errors";
 import { joinNames } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
-import { labShape } from "@dougbot/client/lib/simple-mode";
 import {
   Button,
   Checkbox,
   cx,
   EmptyState,
-  FilterBar,
-  FilterChip,
-  type FilterOption,
   GroupHeading,
   Icon,
   Kbd,
-  Menu,
-  MenuRadioGroup,
-  MenuSeparator,
   PageHeader,
   SearchField,
-  Segmented,
   Toolbar,
   useMatchMedia,
 } from "@dougbot/ui";
@@ -57,19 +43,16 @@ import { useArtifactViewer, useAuthorName } from "@/components/artifacts/Artifac
 import { UploadButton, useDriveUpload } from "@/components/artifacts/Upload";
 import { DriveCopyLinks } from "@/components/drive/DriveCopyLinks";
 import { DRAG_TYPE, FolderPath, FolderTiles, useFolderActions } from "@/components/drive/DriveFolders";
-import { DriveCard, DriveRow, type ItemProps } from "@/components/drive/DriveItems";
+import { DriveRow, type ItemProps } from "@/components/drive/DriveItems";
 import { DriveTrash } from "@/components/drive/DriveTrash";
 import { DropOverlay, UploadProgress, useFileDrop } from "@/components/drive/DriveUploads";
-import { useActorFilterOptions } from "@/components/filters";
 import { ErrorState, LoadingList } from "@/components/Loading";
-import { LivePresenceScope } from "@/components/live/LiveCover";
 import { NewFileMenu } from "@/components/live/NewFile";
 import { cachedKind, openLivePage } from "@/components/live/open";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { SelectionBar } from "@/components/SelectionBar";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
-import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import "./drive.css";
 import { typingInField } from "@/lib/keys";
@@ -90,9 +73,9 @@ export interface DriveSearchState {
 }
 
 /**
- * Drive: everything the viewer can see, as a
- * grid of real previews (or a list), with quick filters, grouping, a details
- * panel, multi-select with a floating bar, drop to upload and the trash.
+ * Drive: everything the viewer can see, as a list under its search (docs/adr/doug-0045-simple-mode.md, addendum
+ * 2026-11-26), with folders, multi-select with a floating bar, drop to upload and the trash. An address may still
+ * filter or arrange it (`DriveSearchState`).
  */
 export function DrivePage({
   open,
@@ -114,7 +97,6 @@ export function DrivePage({
   const uploads = can(org, "upload_files");
   const viewer = useArtifactViewer();
   const authorName = useAuthorName();
-  const channels = useChannels(org.id);
   const toast = useToast();
   const downloads = useArtifactDownload();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -137,23 +119,11 @@ export function DrivePage({
 
   const [q, setQState] = useState(urlSearch?.q ?? "");
   const [trashOpen, setTrashOpenState] = useState(Boolean(urlSearch?.trash));
-  // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the lab's Drive, the files as a list
-  // under the search, no arranging, layout or filters to choose.
-  const lab = labShape(org);
-  const [view, setViewState] = useState<DriveView>(() => {
-    const saved = storage.get(STORAGE_KEYS.driveView);
-    return isDriveView(saved) ? saved : "grid";
-  });
-  const setView = (v: DriveView) => {
-    setViewState(v);
-    storage.set(STORAGE_KEYS.driveView, v);
-  };
   const [who, setWhoState] = useState<DriveWho>(urlSearch?.who ?? "all");
   const [kinds, setKindsState] = useState<ArtifactKind[]>(urlSearch?.kinds ?? []);
-  const [channelIds, setChannelIds] = useState<string[]>([]);
-  const [authors, setAuthors] = useState<string[]>([]);
-  const [group, setGroupState] = useState<DriveGroup>(urlSearch?.group ?? "date");
-  const [sort, setSortState] = useState<DriveSort>(urlSearch?.sort ?? "recent");
+  // How an address arranges the list; there is nothing on the page to change it.
+  const group = urlSearch?.group ?? "date";
+  const sort = urlSearch?.sort ?? "recent";
   const setQ = (next: string) => {
     setQState(next);
     onSearchChange?.({ q: next });
@@ -161,22 +131,6 @@ export function DrivePage({
   const setTrashOpen = (next: boolean) => {
     setTrashOpenState(next);
     onSearchChange?.({ trash: next });
-  };
-  const setWho = (next: DriveWho) => {
-    setWhoState(next);
-    onSearchChange?.({ who: next });
-  };
-  const setKinds = (next: ArtifactKind[]) => {
-    setKindsState(next);
-    onSearchChange?.({ kinds: next });
-  };
-  const setGroup = (next: DriveGroup) => {
-    setGroupState(next);
-    onSearchChange?.({ group: next });
-  };
-  const setSort = (next: DriveSort) => {
-    setSortState(next);
-    onSearchChange?.({ sort: next });
   };
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const anchor = useRef<string | null>(null);
@@ -188,19 +142,13 @@ export function DrivePage({
     const f: ArtifactFilters = {};
     if (search) f.q = search;
     if (kinds.length > 0) f.kinds = kinds;
-    if (channelIds.length > 0) f.channelIds = channelIds;
-    const picked = authors.flatMap((key) => {
-      const [type, id] = key.split(":");
-      return (type === "agent" || type === "person") && id ? [{ type, id } as const] : [];
-    });
-    if (picked.length > 0) f.authors = picked;
     if (who !== "all") f.who = who;
     if (sort !== "recent") f.sort = sort;
     // Looking for something: this folder and every one under it (at the top, the whole Drive), Google Drive's way.
-    const looking = Boolean(search) || kinds.length > 0 || channelIds.length > 0 || picked.length > 0 || who !== "all";
+    const looking = Boolean(search) || kinds.length > 0 || who !== "all";
     f.folder = { id: here, deep: looking };
     return f;
-  }, [search, kinds, channelIds, authors, who, sort, here]);
+  }, [search, kinds, who, sort, here]);
   const list = useArtifacts(org.id, filters);
 
   const remover = useDeleteArtifact((ids) => {
@@ -272,7 +220,7 @@ export function DrivePage({
     ? [...counts].reduce((n, [k, c]) => (kinds.length === 0 || kinds.includes(k) ? n + c : n), 0)
     : rows.length;
 
-  const filtered = Boolean(search) || kinds.length > 0 || channelIds.length > 0 || authors.length > 0 || who !== "all";
+  const filtered = Boolean(search) || kinds.length > 0 || who !== "all";
   // Found across folders: where each one is filed says more than its conversation.
   const channelLabel = (a: Artifact) =>
     filtered && a.folderId && a.folderId !== here ? folderPathOf(folders, a.folderId) : conversationLabel(a);
@@ -291,14 +239,10 @@ export function DrivePage({
     });
   const clearFilters = () => {
     setKindsState([]);
-    setChannelIds([]);
-    setAuthors([]);
     setWhoState("all");
     onSearchChange?.({ kinds: [], who: "all" });
   };
   const picked = shown.filter((a) => selected.has(a.id));
-  // Who is in the live files shown, asked once for the page (their cards show the faces).
-  const liveIds = shown.filter((a) => isLiveFileKind(a.kind)).map((a) => a.id);
   const selectAll = () => setSelected(new Set(shown.map((a) => a.id)));
 
   const toggle = (a: Artifact) => {
@@ -364,14 +308,6 @@ export function DrivePage({
 
   const deletable = picked.filter((a) => a.canDelete);
 
-  const authorOptions = useActorFilterOptions();
-  const channelOptions: FilterOption[] = (channels.data ?? []).map((c) => ({ value: c.id, label: `#${c.name}` }));
-  const clearOf = (name: string) => t("filters.clear", { name });
-  const chipText = {
-    searchLabel: t("filters.search"),
-    searchPlaceholder: t("filters.searchPlaceholder"),
-    noResults: t("filters.noResults"),
-  };
   const itemProps = (a: Artifact): ItemProps => ({
     artifact: a,
     selected: selected.has(a.id),
@@ -435,15 +371,6 @@ export function DrivePage({
       />
     );
   };
-
-  const kindOptions: FilterOption[] = ARTIFACT_KINDS.filter((k) => (counts.get(k) ?? 0) > 0 || kinds.includes(k)).map(
-    (k) => ({
-      value: k,
-      label: t(`drive.kindMany.${k}`),
-      leading: <Icon name={KIND_ICON[k]} size={16} />,
-      count: counts.get(k) ?? 0,
-    }),
-  );
 
   return (
     <div className={cx("page drive drive-drop", drop.over && "drive-drop--over")} {...drop.props}>
@@ -531,165 +458,7 @@ export function DrivePage({
                   }
                 />
               }
-              actions={
-                !lab && (
-                  <>
-                    <Menu
-                      align="end"
-                      label={t("drive.arrange")}
-                      trigger={
-                        // On a phone its icon alone, so the search keeps its words whole beside it.
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          icon="layers"
-                          iconOnly={phone}
-                          aria-label={t("drive.arrangeValue", { group: t(`drive.group.${group}`) })}
-                        >
-                          {t(`drive.group.${group}`)}
-                        </Button>
-                      }
-                    >
-                      <MenuRadioGroup
-                        label={t("drive.groupBy")}
-                        value={group}
-                        onValueChange={(v) => setGroup(v as DriveGroup)}
-                        options={DRIVE_GROUPS.map((g) => ({ value: g, label: t(`drive.group.${g}`) }))}
-                      />
-                      <MenuSeparator />
-                      <MenuRadioGroup
-                        label={t("drive.sortBy")}
-                        value={sort}
-                        onValueChange={(v) => setSort(v as DriveSort)}
-                        options={DRIVE_SORTS.map((s) => ({ value: s, label: t(`drive.sort.${s}`) }))}
-                      />
-                    </Menu>
-                    <Segmented<DriveView>
-                      size="sm"
-                      label={t("drive.view")}
-                      value={view}
-                      onValueChange={setView}
-                      className="drive-view"
-                      options={[
-                        {
-                          value: "grid",
-                          label: (
-                            <>
-                              <Icon name="grid" size={16} />
-                              <span className="ac-visually-hidden">{t("drive.viewGrid")}</span>
-                            </>
-                          ),
-                        },
-                        {
-                          value: "list",
-                          label: (
-                            <>
-                              <Icon name="list" size={16} />
-                              <span className="ac-visually-hidden">{t("drive.viewList")}</span>
-                            </>
-                          ),
-                        },
-                      ]}
-                    />
-                  </>
-                )
-              }
-            >
-              {!lab && (
-                <>
-                  <Segmented<DriveWho>
-                    label={t("drive.who")}
-                    value={who}
-                    onValueChange={setWho}
-                    options={[
-                      { value: "all", label: t("drive.everyone") },
-                      {
-                        value: "agents",
-                        label: (
-                          <>
-                            <Icon name="agent" size={16} />
-                            {t("drive.agents")}
-                          </>
-                        ),
-                      },
-                      {
-                        value: "people",
-                        label: (
-                          <>
-                            <Icon name="person" size={16} />
-                            {t("drive.people")}
-                          </>
-                        ),
-                      },
-                    ]}
-                  />
-                  <FilterBar
-                    label={t("drive.filters")}
-                    clearText={t("drive.clear")}
-                    onClear={clearFilters}
-                    filters={[
-                      {
-                        key: "channel",
-                        active: channelIds.length > 0,
-                        node: (
-                          <FilterChip
-                            label={t("drive.channel")}
-                            icon="channel"
-                            multiple
-                            options={channelOptions}
-                            value={channelIds}
-                            onChange={setChannelIds}
-                            valueText={(o) => o.label}
-                            countText={(count) => t("filters.channels", { count })}
-                            clearLabel={clearOf(t("drive.channel"))}
-                            {...chipText}
-                          />
-                        ),
-                      },
-                      {
-                        key: "author",
-                        active: authors.length > 0,
-                        node: (
-                          <FilterChip
-                            label={t("drive.author")}
-                            icon="person"
-                            multiple
-                            options={authorOptions}
-                            value={authors}
-                            onChange={setAuthors}
-                            valueText={(o) => o.label}
-                            countText={(count) => t("filters.people", { count })}
-                            clearLabel={clearOf(t("drive.author"))}
-                            {...chipText}
-                          />
-                        ),
-                      },
-                      ...(kindOptions.length > 0
-                        ? [
-                            {
-                              key: "kind",
-                              active: kinds.length > 0,
-                              node: (
-                                <FilterChip
-                                  label={t("drive.kind")}
-                                  icon="file"
-                                  multiple
-                                  options={kindOptions}
-                                  value={kinds}
-                                  onChange={(v) => setKinds(v as ArtifactKind[])}
-                                  countText={(count) => t("filters.kinds", { count })}
-                                  clearLabel={clearOf(t("drive.kind"))}
-                                  {...chipText}
-                                />
-                              ),
-                            },
-                          ]
-                        : []),
-                    ]}
-                  />
-                </>
-              )}
-            </Toolbar>
+            />
 
             {here !== null && (
               <FolderPath
@@ -790,51 +559,35 @@ export function DrivePage({
               </EmptyState>
             )}
 
-            <LivePresenceScope ids={liveIds}>
-              {rows.length > 0 && view === "grid" && !lab && (
-                <div className={cx("ac-groups", selected.size > 0 && "drive--selecting")}>
-                  {sections.map((s) => (
-                    <section key={s.key || "all"} className="drive-group">
-                      {sectionHead(s)}
-                      <div className="drive-grid">
-                        {s.items.map((a) => (
-                          <DriveCard key={a.id} {...itemProps(a)} onDelete={(x) => remover.ask(x)} />
-                        ))}
-                      </div>
-                    </section>
-                  ))}
+            {rows.length > 0 && (
+              <div className={cx("drive-table", selected.size > 0 && "drive--selecting")}>
+                <div className="drive-table__head">
+                  <Checkbox
+                    className="drive-check"
+                    checked={picked.length === shown.length ? true : picked.length > 0 ? "indeterminate" : false}
+                    onCheckedChange={(on) => (on ? selectAll() : setSelected(new Set()))}
+                    aria-label={t("drive.selectAll", { count: shown.length })}
+                  />
+                  <span aria-hidden="true">{t("drive.name")}</span>
+                  <span aria-hidden="true">{t("drive.by")}</span>
+                  <span className="drive-row__where" aria-hidden="true">
+                    {t("drive.where")}
+                  </span>
+                  <span aria-hidden="true">{t("drive.when")}</span>
+                  <span />
                 </div>
-              )}
-              {rows.length > 0 && (view === "list" || lab) && (
-                <div className={cx("drive-table", selected.size > 0 && "drive--selecting")}>
-                  <div className="drive-table__head">
-                    <Checkbox
-                      className="drive-check"
-                      checked={picked.length === shown.length ? true : picked.length > 0 ? "indeterminate" : false}
-                      onCheckedChange={(on) => (on ? selectAll() : setSelected(new Set()))}
-                      aria-label={t("drive.selectAll", { count: shown.length })}
-                    />
-                    <span aria-hidden="true">{t("drive.name")}</span>
-                    <span aria-hidden="true">{t("drive.by")}</span>
-                    <span className="drive-row__where" aria-hidden="true">
-                      {t("drive.where")}
-                    </span>
-                    <span aria-hidden="true">{t("drive.when")}</span>
-                    <span />
-                  </div>
-                  {sections.map((s) => (
-                    <section key={s.key || "all"} className="drive-group">
-                      {sectionHead(s)}
-                      <ul className="drive-list">
-                        {s.items.map((a) => (
-                          <DriveRow key={a.id} {...itemProps(a)} onDelete={(x) => remover.ask(x)} />
-                        ))}
-                      </ul>
-                    </section>
-                  ))}
-                </div>
-              )}
-            </LivePresenceScope>
+                {sections.map((s) => (
+                  <section key={s.key || "all"} className="drive-group">
+                    {sectionHead(s)}
+                    <ul className="drive-list">
+                      {s.items.map((a) => (
+                        <DriveRow key={a.id} {...itemProps(a)} onDelete={(x) => remover.ask(x)} />
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
 
             {list.hasNextPage && rows.length > 0 && (
               <div className="drive-more">

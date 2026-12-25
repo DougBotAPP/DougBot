@@ -384,7 +384,9 @@ describe("the list", () => {
     expect(line.getAttribute("href")).toBe(`/org/${ORG_ID}/waiting`);
     expect(line.closest(".agora-row")?.querySelector(".rq-wait--still")).not.toBeNull();
     await click(line);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/waiting`);
+    await settle(4);
+    // An address of its own no more: Revisão, on its Decisões.
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/review`);
     expect(screen().queryByRole("dialog", { name: "Agora" })).toBeNull();
     cleanup();
 

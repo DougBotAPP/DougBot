@@ -386,9 +386,6 @@ html:not([data-pointer]) .portal-files__open:focus-visible {
   width: 14px;
   height: 14px;
 }
-.portal-table__client > .portal-clientdot {
-  margin-right: var(--space-2);
-}
 .portal-colorbtn {
   gap: var(--space-2);
 }
@@ -409,13 +406,6 @@ html:not([data-pointer]) .portal-files__open:focus-visible {
     inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent),
     inset 0 0 0 1px color-mix(in srgb, var(--client) 40%, transparent),
     0 12px 24px -18px color-mix(in srgb, var(--client) 80%, transparent);
-}
-/* The label with the client's name on that glass: a deeper pane of the same colour. */
-.portal-card .portal-clientchip[data-client-color] {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--client) 30%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--client) 55%, transparent);
-  color: var(--ink);
 }
 /* The mark a chip leads with: a dot in its stage's colour, a small bar in its label's. */
 .portal-dot {
@@ -1698,81 +1688,10 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   flex: 1;
 }
 
-/* ── Home: your tasks ───────────────────────────────────────────────────── */
-.home-tasks__card {
-  display: flex;
-  flex-direction: column;
-}
-.home-tasks__group + .home-tasks__group {
-  border-top: 1px solid var(--line2);
-}
-.home-tasks__name {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  padding: var(--space-3) var(--space-4) var(--space-1);
-  font-size: 12.5px;
-  font-weight: 650;
-  color: var(--muted);
-}
-.home-tasks__name > span {
-  font-weight: 400;
-  color: var(--faint);
-}
-/* Late is what the person must look at first. */
-.home-tasks__group[data-group="late"] > .home-tasks__name {
-  color: var(--attention);
-}
-.home-tasks__list {
-  margin: 0;
-  padding: 0 0 var(--space-1);
-  list-style: none;
-}
-.home-tasks__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-  padding: var(--row-py) var(--space-4);
-  color: inherit;
-  text-decoration: none;
-}
-.home-tasks__row:hover {
-  background: var(--surface);
-}
-.home-tasks__text {
-  flex: 1 1 240px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.home-tasks__title {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.home-tasks__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-3);
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.home-tasks__chips {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.home-tasks__chips:empty {
-  display: none;
-}
-.home-tasks__review,
 .team-agenda__review {
   margin-top: var(--space-3);
 }
-.team-agenda__review-sum,
-.home-tasks__review > summary {
+.team-agenda__review-sum {
   cursor: pointer;
   list-style: none;
   padding: var(--space-3) var(--space-4);
@@ -1786,13 +1705,6 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   user-select: text;
 }
 
-/* ── The first screen (ADR 9001 §10) ────────────────────────────────────── */
-/* Three parts, read from top to bottom, 32 apart: what needs the team, how each client is, the whole pipeline. */
-.portal-home {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
 .portal-home__part {
   display: flex;
   flex-direction: column;
@@ -1825,123 +1737,7 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The pipeline's own actions at its heading's end: the way to every task, "New task", then its two views. */
-.portal-home__acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2) var(--space-4);
-}
-.portal-home__acts > .portal-views {
-  margin: 0;
-}
-/* "Now": four numbers side by side, two by two on a phone. One idea each: the number, its name, one quiet line. */
-.portal-tiles {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-@media (max-width: 720px) {
-  .portal-tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-.portal-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-  min-width: 0;
-  margin: 0;
-  padding: var(--space-4);
-  border: 0;
-  border-radius: var(--radius-section);
-  background: var(--raised);
-  box-shadow: var(--e1), var(--top);
-  font: inherit;
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    transform 0.2s var(--spring),
-    box-shadow 0.2s var(--out);
-}
-.portal-tile:hover {
-  /* Its shadow rises, the card stays put: one that slid lost the pointer on its edge every frame (no-blink.test.ts). */
-  box-shadow: var(--e2), var(--top);
-}
-html:not([data-pointer]) .portal-tile:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-/* The one the pipeline is filtered to. */
-.portal-tile[aria-pressed="true"] {
-  background: var(--chosen-bg);
-  box-shadow: var(--chosen-shadow);
-}
-.portal-tile__num {
-  font-size: 40px;
-  font-weight: 650;
-  line-height: 44px;
-  letter-spacing: -0.02em;
-}
-.portal-tile[data-attention] .portal-tile__num {
-  color: var(--attention);
-}
-.portal-tile__name {
-  font-size: 14.5px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-.portal-tile__hint {
-  font-size: 12.5px;
-  line-height: 18px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
 
-/* "Clients": a card each, three across, two on a narrower window, one on a phone. */
-.portal-cards {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-@media (max-width: 1100px) {
-  .portal-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 640px) {
-  .portal-cards {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.portal-cards > li {
-  display: flex;
-  min-width: 0;
-}
-/* The boards' card, roomier, and a link: its shadow rises on hover. Outranks `.issue-card` regardless of CSS chunk order. */
-.issue-card.portal-clientcard,
-.issue-card.portal-clientcard:hover {
-  flex: 1;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  cursor: pointer;
-}
-.issue-card.portal-clientcard:hover {
-  /* Its shadow rises, the card stays put: one that slid lost the pointer on its edge every frame (no-blink.test.ts). */
-  box-shadow: var(--e2), var(--top);
-}
-.portal-clientcard__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-}
 /* The client's mark: its initials on a tint of its own hue, or the photo of the group named after it. */
 .portal-mark {
   flex: none;
@@ -1969,215 +1765,10 @@ html:not([data-pointer]) .portal-tile:focus-visible {
   outline: 2px solid var(--client);
   outline-offset: 2px;
 }
-.portal-clientcard__name {
-  flex: 1;
-  min-width: 0;
-  font-size: 17px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.portal-clientcard__open {
-  flex: none;
-  font-size: 12.5px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-/* The card's main line: the one thing that matters most about the client. */
-.portal-clientcard__status {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 22px;
-  color: var(--ink);
-}
-.portal-clientcard__status > .ac-icon {
-  flex: none;
-  color: var(--ok);
-}
-.portal-clientcard__status[data-attention],
-.portal-clientcard__status[data-attention] > .ac-icon {
-  color: var(--attention);
-}
-/* The client's work stage by stage: each stage's name beside how many it has, three to a row, the same places on
-   every client's card. A stage with none steps back. */
-.portal-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: var(--space-2) var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.portal-stat {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--ink-muted);
-  white-space: nowrap;
-}
-.portal-stat__num {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--ink);
-}
-.portal-stat[data-empty] {
-  opacity: 0.45;
-}
-.portal-clientcard__foot {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: 24px;
-}
-.portal-clientcard__people {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-}
-.portal-clientcard__more {
-  font-size: 12px;
-  color: var(--muted);
-}
-.portal-clientcard__next {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  margin-left: auto;
-  font-size: 13px;
-  line-height: 18px;
-  white-space: nowrap;
-}
-.portal-clientcard__label {
-  font-size: 11.5px;
-  color: var(--muted);
-}
-/* Nothing open: the same card, quieter. */
-.portal-clientcard[data-idle] :is(.portal-clientcard__name, .portal-clientcard__status) {
-  font-weight: 400;
-  color: var(--muted);
-}
-.portal-home__legend {
-  margin-top: var(--space-3);
-}
-
-/* The pipeline's filters on one row that wraps: the two selects, then the four tiles as chips. */
-.portal-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-}
-.portal-filters > .ac-select {
-  width: 184px;
-}
-.portal-filters__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-@media (max-width: 520px) {
-  .portal-filters > .ac-select {
-    flex: 1 1 140px;
-    width: auto;
-  }
-}
-/* The client's name leads a pipeline card: a step stronger than the chips after it. */
-.portal-clientchip {
-  font-weight: 700;
-}
 
 /* The pipeline as a table. It scrolls sideways where its six columns don't fit. */
 .portal-table__wrap {
   overflow-x: auto;
-}
-.portal-table {
-  width: 100%;
-  min-width: 720px;
-  border-collapse: collapse;
-  font-size: 13.5px;
-}
-.portal-table th,
-.portal-table td {
-  padding: var(--row-py) var(--space-3);
-  text-align: left;
-  vertical-align: middle;
-}
-.portal-table th:first-child,
-.portal-table td:first-child {
-  padding-left: var(--space-4);
-}
-.portal-table thead th {
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.portal-table tbody tr {
-  border-top: 1px solid var(--line2);
-}
-.portal-table__group > th {
-  padding-block: var(--space-2);
-  background: var(--sunken);
-}
-.portal-table__group > th > .tabular {
-  margin-left: var(--space-2);
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--faint);
-}
-.portal-table__client {
-  font-weight: 650;
-  white-space: nowrap;
-}
-.portal-table__title {
-  max-width: 320px;
-}
-.portal-table__title > a {
-  display: block;
-  color: inherit;
-  text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.portal-table__title > a:hover {
-  text-decoration: underline;
-}
-/* A row's task number, quiet under its title's line: the title keeps the cell's width. */
-.portal-table__task {
-  display: block;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.portal-table td.tabular {
-  white-space: nowrap;
-}
-.portal-table__late {
-  font-weight: 650;
-  color: var(--attention);
-}
-.portal-table__sort {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
 }
 
 /* ── A client on a phone: the board first ───────────────────────────────── */
@@ -2429,33 +2020,6 @@ html:not([data-pointer]) .portal-tile:focus-visible {
   .portal-plan .plan-card .portal-card__head .ac-btn {
     transition: none;
   }
-}
-
-/* A client's ring on the overview (docs/adr/doug-0055-redesign-vidro.md): the lime share of what got past approval, a
-   static conic gradient (no animation). */
-.portal-ring {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  margin-left: auto;
-  border-radius: 50%;
-  background:
-    radial-gradient(closest-side, var(--vd-base) 78%, transparent 80% 100%),
-    conic-gradient(#9cfa05 calc(var(--p) * 1%), color-mix(in srgb, var(--vd-ink) 16%, transparent) 0);
-  font-family: var(--db-f-titulo);
-  font-weight: 800;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-.issue-card.portal-clientcard {
-  border: 1.5px solid transparent;
-  background:
-    var(--vd-glass) padding-box,
-    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
-    var(--vd-rim) border-box;
-  box-shadow: var(--vd-shadow);
 }
 
 /* The mock's card heights (docs/adr/doug-0055-redesign-vidro.md): the card's own buttons float over its top right

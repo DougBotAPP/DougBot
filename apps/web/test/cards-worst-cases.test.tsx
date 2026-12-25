@@ -3,7 +3,6 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { ManagedTask } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle, showIn } from "./render";
@@ -202,9 +201,6 @@ describe("heads at their worst", () => {
   });
 });
 
-// Names too long to share a phone's line with the header's glyphs.
-const LONG_PERSON = "Maria Eduarda Albuquerque de Figueiredo";
-const LONG_AGENT = "Assistente de Atendimento ao Cliente";
 const LONG_CHANNEL = "atendimento-ao-cliente-filial-norte";
 
 /** A header's name and its glyphs: an action line, the glyphs one group after the words (`.channel__acts`). */
@@ -218,68 +214,6 @@ const lineOf = () => {
 };
 
 describe("headers at their worst: the name wraps whole, the glyphs go under it as one group", () => {
-  test("a DM with a person: the face and the name, then the search", async () => {
-    const state = seedLegacyState();
-    state.members.push({
-      userId: "u-maria",
-      name: LONG_PERSON,
-      email: "maria.eduarda@example.com",
-      image: null,
-      role: "member",
-      joinedAt: new Date(Date.now() - 86_400_000).toISOString(),
-      handle: "maria",
-      timezone: "America/Sao_Paulo",
-    });
-    await renderApp(`/org/${ORG_ID}/dm/person/u-maria`, { api: createFakeApi(state) });
-    await settle(8);
-    const { header, line, acts } = lineOf();
-    expect(line.firstElementChild?.matches(".dm-who")).toBe(true);
-    expect(within(header).getByRole("heading", { level: 1, name: LONG_PERSON })).toBeTruthy();
-    expect(within(acts).getByRole("button", { name: "Buscar" })).toBeTruthy();
-  });
-
-  test("a DM with an agent: the side panel's toggle and the glass pill (its tasks in the docked pane)", async () => {
-    const state = seedLegacyState();
-    const ada = state.agents.find((a) => a.id === ADA_ID);
-    if (!ada) throw new Error("no Ada");
-    ada.name = LONG_AGENT;
-    const at = new Date(Date.now() - 6 * 60_000).toISOString();
-    const task: ManagedTask = {
-      runId: "r-long",
-      agentId: ADA_ID,
-      channelId: ENG_ID,
-      channelKind: "channel",
-      channelName: "eng",
-      threadId: null,
-      status: "running",
-      startedAt: at,
-      createdAt: at,
-      label: "Responder os chamados da fila de reembolso",
-      background: false,
-      routine: null,
-      plan: null,
-      requester: { userId: "u-walter", name: "Walter" },
-      brain: "model",
-      machine: null,
-      now: null,
-      steps: 1,
-      pendingMessageIds: [],
-      canStop: true,
-    };
-    state.taskManager = { tasks: [task], ended: [], activity: {} };
-    await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(state) });
-    await settle(8);
-    const { header, line, acts } = lineOf();
-    expect(line.firstElementChild?.matches(".dm-who")).toBe(true);
-    expect(within(header).getByRole("heading", { level: 1, name: LONG_AGENT })).toBeTruthy();
-    // As the mock (docs/adr/doug-0055-redesign-vidro.md): the docked pane shows its tasks, so no tasks pill here.
-    expect(acts.querySelector(".tm-pill")).toBeNull();
-    // Then the conversation's glass pill (the pencil and "···", docs/adr/doug-0055-redesign-vidro.md), and the side
-    // panel's toggle last, beside the "···" (the owner, 24 November 2026).
-    expect(acts.lastElementChild?.matches(".dm-side-toggle")).toBe(true);
-    expect(acts.lastElementChild?.previousElementSibling?.matches(".vd-convpill")).toBe(true);
-  });
-
   test("a channel: its name, then the glass pill (docs/adr/doug-0055-redesign-vidro.md: the rest is in its ···)", async () => {
     const state = seedState();
     const eng = state.channels.find((c) => c.id === ENG_ID);

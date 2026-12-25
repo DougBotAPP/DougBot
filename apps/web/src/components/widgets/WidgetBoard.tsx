@@ -1,4 +1,4 @@
-import type { Dashboard, HomeTile, Widget } from "@dougbot/client";
+import type { Dashboard, Widget } from "@dougbot/client";
 import {
   type BoardItem,
   boardItems,
@@ -10,21 +10,7 @@ import {
   widgetCardStatus,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import {
-  Button,
-  Card,
-  CardHorizon,
-  CardMore,
-  cx,
-  Dialog,
-  DialogBody,
-  Icon,
-  Menu,
-  MenuItem,
-  MenuSeparator,
-  useCardCut,
-  WidgetCard,
-} from "@dougbot/ui";
+import { Button, cx, Menu, MenuItem, MenuSeparator, WidgetCard } from "@dougbot/ui";
 import { layoutToSize, nextSize, sizeToLayout } from "@dougbot/ui/widgets/spec";
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,85 +24,41 @@ import "./widgets.css";
 /** The grip of a card in Organize: the board's drag on it (Space or Enter picks the card up, the arrows move it). */
 export type GripProps = ButtonHTMLAttributes<HTMLButtonElement> & { "data-grip"?: string };
 
-/** A fixed tile's controls in Organize: it moves (dragged, or by its grip's keys) but keeps its size. */
-export interface TileOrganize {
-  grip: GripProps;
-}
-
-/** A fixed tile of a home board: what it shows, or a function of Organize (null outside it) that draws it. */
-export type BoardTileSlot = ReactNode | ((organize: TileOrganize | null) => ReactNode);
-
-type TileKey = "waiting" | "working";
-
 export interface WidgetBoardProps {
   orgId: string;
   board: Dashboard;
   /** "Organize": drag to reorder, cycle the size, remove. */
   arranging: boolean;
-  /** Home's fixed tiles ("Waiting on you", "Working now"), placed by the board's `tiles`. */
-  tiles?: Partial<Record<TileKey, BoardTileSlot>>;
-  /** The fixed tiles' names, for what a screen reader hears while one moves. */
-  tileNames?: Partial<Record<TileKey, string>>;
-  /**
-   * Início showing another board ("Use on Home", ADR 0135 §18): the person's own home board, whose fixed tiles sit
-   * among this board's widgets. Their places are saved on it (the person's alone), the widgets' order on the board
-   * (when the person edits it).
-   */
-  homeTiles?: { boardId: string; tiles: HomeTile[] };
   onOpen: (widgetId: string) => void;
   /** "Change when it updates" (else it opens the widget, whose panel changes it). */
   onChangeSchedule?: (widgetId: string) => void;
 }
 
 /**
- * A board's grid (ADR 0135): 4 columns, each widget S (1×1), M (2×1) or L (2×2), a home board's fixed tiles among
- * them; a widget is added from the header's "+", not from a tile on the board. Each card has Update now and its
- * menu (Open, Update now, Ask for a change, Change when it updates, Remove), a failure's Resolve, and in Organize:
- * drag with a mouse or a finger (`useGridDrag`: the card lifts, the others slide out of its way, a pixel well marks
- * where it lands), the grip's keys, the size button, remove. Every change is saved at once (`useSaveLayout`,
+ * A board's grid (ADR 0135): 4 columns, each widget S (1×1), M (2×1) or L (2×2); a widget is added from the header's
+ * "+", not from a tile on the board. Each card has Update now and its menu (Open, Update now, Ask for a change,
+ * Change when it updates, Remove), a failure's Resolve, and in Organize: drag with a mouse or a finger
+ * (`useGridDrag`: the card lifts, the others slide out of its way, a pixel well marks where it lands), the grip's
+ * keys, the size button, remove. Every change is saved at once (`useSaveLayout`,
  * optimistic) and the cells slide to their new places; a remove asks first (`RemoveWidgetDialog`).
  */
-export function WidgetBoard({
-  orgId,
-  board,
-  arranging,
-  tiles,
-  tileNames,
-  homeTiles,
-  onOpen,
-  onChangeSchedule,
-}: WidgetBoardProps) {
+export function WidgetBoard({ orgId, board, arranging, onOpen, onChangeSchedule }: WidgetBoardProps) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const save = useSaveLayout(orgId);
   const [removing, setRemoving] = useState<Widget | null>(null);
   const now = useNow(60_000);
   const helpId = useId();
-  const fixed = homeTiles ? homeTiles.tiles : board.kind === "home" ? board.tiles : [];
-  const items = boardItems(
-    board.widgets,
-    fixed.filter((x) => tiles?.[x.key]),
-  );
+  const items = boardItems(board.widgets);
   const fresh = useArrivals(board.widgets);
   const editable = board.canEdit;
-  // The fixed tiles are the person's own: they move even on a board on Início that the person only sees.
-  const organizing = arranging && (editable || Boolean(homeTiles));
+  const organizing = arranging && editable;
 
   const failed = (e: unknown) => toast.show(errorText(t, e, i18n.language), "error");
   const commit = (next: BoardItem[]) => {
-    const layout = layoutOf(next);
-    if (!homeTiles) {
-      save.mutate({ dashboardId: board.id, home: board.kind === "home", ...layout }, { onError: failed });
-      return;
-    }
-    save.mutate(
-      { dashboardId: homeTiles.boardId, home: true, widgets: [], tiles: layout.tiles ?? [] },
-      { onError: failed },
-    );
-    if (editable) save.mutate({ dashboardId: board.id, widgets: layout.widgets }, { onError: failed });
+    save.mutate({ dashboardId: board.id, home: board.kind === "home", ...layoutOf(next) }, { onError: failed });
   };
-  const nameOf = (item: BoardItem) =>
-    item.type === "widget" ? widgetTitle(t, item.widget) : (tileNames?.[item.id] ?? "");
+  const nameOf = (item: BoardItem) => (item.type === "widget" ? widgetTitle(t, item.widget) : "");
   const grid = useGridDrag<BoardItem>({
     items,
     enabled: organizing,
@@ -190,11 +132,7 @@ export function WidgetBoard({
               />
             );
           const { item, state } = entry;
-          if (item.type === "tile") {
-            const slot = tiles?.[item.id];
-            const organize = organizing ? { grip: gripOf(item) } : null;
-            return cell(item, state, typeof slot === "function" ? slot(organize) : slot);
-          }
+          if (item.type !== "widget") return null;
           return cell(
             item,
             state,
@@ -372,97 +310,6 @@ function useBoardLabels() {
   return useMemo(
     () => ({ seeMore: t("widgets.seeMore"), hidden: (count: number) => t("widgets.seeMoreHidden", { count }) }),
     [t],
-  );
-}
-
-/**
- * A fixed tile of a board (Home's "Waiting on you", "Working now"): a card like a widget's, its title and count, an
- * action at the head's end; in Organize, "Fixed" and the grip (the board's drag) in their place. Like a widget, its
- * height is capped: rows past it fade out under "See more", which opens the tile whole in a dialog; with room to
- * spare under its rows (nothing at work), the horizon at its foot.
- */
-export function BoardTile({
-  title,
-  count,
-  action,
-  horizon = true,
-  organize,
-  children,
-}: {
-  title: string;
-  count?: number;
-  action?: ReactNode;
-  /** False when the body draws its own sky. */
-  horizon?: boolean;
-  organize: TileOrganize | null;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const labels = useBoardLabels();
-  const body = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  const capped = !organize;
-  const cut = useCardCut(body, capped);
-  const badge = count !== undefined && count > 0 && <span className="wg__badge">{count}</span>;
-  return (
-    <Card
-      as="section"
-      className="wg wg--fixed"
-      aria-label={title}
-      data-organize={organize ? "" : undefined}
-      data-capped={capped || undefined}
-      data-cut={cut.cut || undefined}
-    >
-      <div className="wg__head">
-        <h2 className="wg__title">
-          {title}
-          {badge}
-        </h2>
-        {organize ? (
-          <span className="wg__arr">
-            <span className="wg__badge">{t("widgets.organize.fixed")}</span>
-            <button
-              type="button"
-              className="wg__grip"
-              aria-label={t("widgets.organize.drag")}
-              title={t("widgets.organize.drag")}
-              {...organize.grip}
-            >
-              <Icon name="grip" size={16} />
-            </button>
-          </span>
-        ) : (
-          action
-        )}
-      </div>
-      <div ref={body} className="wg__body">
-        {children}
-        {cut.cut && (
-          <CardMore
-            label={labels.seeMore}
-            hiddenLabel={cut.hidden ? labels.hidden(cut.hidden) : undefined}
-            hidden={cut.hidden}
-            onOpen={() => setOpen(true)}
-          />
-        )}
-      </div>
-      {capped && horizon && <CardHorizon content={body} />}
-      <Dialog
-        open={open}
-        onOpenChange={setOpen}
-        title={
-          <span className="wg-whole__title">
-            {title}
-            {badge}
-          </span>
-        }
-        closeLabel={t("common.close")}
-        actions={action}
-        className="wg-whole"
-      >
-        <DialogBody className="wg-whole__body">{children}</DialogBody>
-      </Dialog>
-    </Card>
   );
 }
 

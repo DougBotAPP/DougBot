@@ -38,11 +38,6 @@ export function usePortalClientLogos(): ReadonlyMap<string, string> {
   return portalClientLogos(usePortalOverview(org.id).data?.clients);
 }
 
-/** A client's colour as a dot: before its name wherever several clients' work shows together. */
-export function ClientDot({ color }: { color: PortalClientColor | undefined }) {
-  return color ? <span className="portal-clientdot" data-client-color={color} aria-hidden="true" /> : null;
-}
-
 /**
  * The client's mark: the logo the team gave it, else a picture lent to it (`photo`: the group named after it), else
  * its initials, on its colour when it has one and on a hue of its name when it has none.

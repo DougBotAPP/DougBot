@@ -41,7 +41,7 @@ const { sheetLocale } = await import("@dougbot/live/spreadsheet");
 const { closeAllLiveRooms } = await import("@dougbot/client/live");
 const { act, cleanup, fireEvent, waitFor, within } = await import("@testing-library/react");
 const { relocalize } = await import("@/components/live/LiveCover");
-const { ADA_ID, createFakeApi, fakeLiveOf, ORG_ID, seedLegacyState } = await import("./fake-api");
+const { createFakeApi, fakeLiveOf, ORG_ID, seedLegacyState } = await import("./fake-api");
 const { renderApp, renderPage, screen, settle } = await import("./render");
 const { ArtifactCard } = await import("@/components/artifacts/ArtifactCard");
 const { ArtifactViewerProvider } = await import("@/components/artifacts/ArtifactViewer");
@@ -88,10 +88,10 @@ function setup() {
 }
 
 const pageOf = (path: string) => /\/org\/[^/]+\/drive\/([^/?]+)$/.exec(path)?.[1] ?? null;
-const cardOf = (title: string) =>
-  (screen().getByRole("button", { name: title }).closest(".drive-card") as HTMLElement | null) ??
+const rowOf = (title: string) =>
+  (screen().getByRole("button", { name: title }).closest(".drive-row") as HTMLElement | null) ??
   (() => {
-    throw new Error(`no card for ${title}`);
+    throw new Error(`no file for ${title}`);
   })();
 
 describe("live files in the Drive", () => {
@@ -123,7 +123,7 @@ describe("live files in the Drive", () => {
     expect(empty.getByRole("button", { name: "Novo" })).toBeTruthy();
   });
 
-  test("cards draw a live file's preview and who is in it; a click opens its own page", async () => {
+  test("rows draw a live file's preview; a click opens its own page", async () => {
     const { api, live } = setup();
     const sheet = await live.addFile(ORG_ID, {
       kind: "spreadsheet",
@@ -139,25 +139,16 @@ describe("live files in the Drive", () => {
     });
     await live.addFile(ORG_ID, { kind: "canvas", title: "Ideias" });
     await live.addFile(ORG_ID, { kind: "slides", title: "Pitch" });
-    live.presence.set(sheet.id, [
-      { kind: "person", id: "u-joao", mode: "editing" },
-      { kind: "agent", id: ADA_ID, mode: "editing" },
-    ]);
     everythingInView();
     const app = await renderApp(`/org/${ORG_ID}/drive`, { api });
     await settle(6);
-    const card = await waitFor(() => cardOf("Receitas"));
-    // Its first cells on their grid, the numbers as the reader writes them.
-    await waitFor(() => expect(card.querySelector(".lf-mini-grid")).toBeTruthy());
-    expect(within(card).getByText("Receita")).toBeTruthy();
-    expect(within(card).getByText("1234,5")).toBeTruthy();
-    // Who is in it now (on the cover, which is a picture of the file: the title's button is what a reader hears).
-    const here = await waitFor(() => within(card).getByRole("img", { name: "Aqui agora: João e Ada", hidden: true }));
-    expect(here.querySelectorAll(".ac-avatar")).toHaveLength(2);
-    await waitFor(() => expect(within(cardOf("Ideias")).getByTestId("canvas-mini")).toBeTruthy());
-    expect(cardOf("Pitch").querySelector(".lf-cover--slides")).toBeTruthy();
+    const row = await waitFor(() => rowOf("Receitas"));
+    // At a row's size a spreadsheet is its paper alone: its cells wouldn't read.
+    await waitFor(() => expect(row.querySelector(".lf-cover--sheet.lf-cover--tiny")).toBeTruthy());
+    await waitFor(() => expect(within(rowOf("Ideias")).getByTestId("canvas-mini")).toBeTruthy());
+    expect(rowOf("Pitch").querySelector(".lf-cover--slides")).toBeTruthy();
 
-    await click(within(card).getByRole("button", { name: "Receitas" }));
+    await click(within(row).getByRole("button", { name: "Receitas" }));
     await settle(6);
     expect(pageOf(app.router.state.location.pathname)).toBe(sheet.id);
     expect(screen().queryByRole("dialog")).toBeNull();

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { atRule, builtCss, declarations, topLevel } from "./built-css";
 
 test("what ships keeps an empty conversation's suggestions inside their card at every width, phones too", async () => {
-  const css = await builtCss("src/styles.css", "src/pages/home.css");
+  const css = await builtCss("src/styles.css");
   const shipped = topLevel(css);
   const phone = atRule(css, "@media (max-width: 640px)");
   const touch = atRule(css, "@media (pointer: coarse)");
@@ -28,10 +28,4 @@ test("what ships keeps an empty conversation's suggestions inside their card at 
   const card = declarations(phone, ".channel__empty .ac-empty").map(([p]) => p);
   expect(card.length).toBeGreaterThan(0);
   expect(card.filter((p) => !/^padding-(inline|left|right)/.test(p))).toEqual([]);
-
-  // Início's rows are MediaRows: in a list under 480px their button goes under the text (`__end--wrap`), which keeps
-  // the row's width; no phone rule of the page's own puts it in a column beside the face.
-  expect(last(shipped, ".home-list", "container-type")).toBe("inline-size");
-  expect(last(phone, ".home-row", "grid-template-columns")).toBeUndefined();
-  expect(last(phone, ".home-row__act", "grid-column")).toBeUndefined();
 });

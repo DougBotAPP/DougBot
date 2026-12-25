@@ -35,11 +35,6 @@ const thisMonth = (day: number) => {
   const now = new Date();
   return ymd(new Date(now.getFullYear(), now.getMonth(), day));
 };
-const daysFromToday = (n: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  return ymd(d);
-};
 const withPortal = () => seedLegacyState({ authConfig: { approvalPortal: true } });
 
 /**
@@ -1063,93 +1058,6 @@ describe("a card opened", () => {
     await act(async () => fireEvent.change(field, { target: { value: "Posso ajudar" } }));
     await click(within(dialog).getByRole("button", { name: "Comentar" }));
     expect(calls(state, "portal.addComment")).toEqual([[ORG_ID, "c-000001", "Posso ajudar"]]);
-  });
-});
-
-describe("Suas tarefas on Home", () => {
-  const tasks = () => document.querySelector(".home-tasks") as HTMLElement | null;
-  const mine = (portal: FakePortal) => {
-    portal.cards = [
-      portalCard({
-        id: "c-00000a",
-        client: "acme",
-        title: "Roteiro atrasado",
-        members: [ME],
-        produceOn: daysFromToday(-2),
-      }),
-      portalCard({
-        id: "c-00000b",
-        client: "acme",
-        title: "Gravar hoje",
-        state: "doing",
-        members: [ME],
-        produceOn: daysFromToday(0),
-        date: `${daysFromToday(3)}T10:00`,
-      }),
-      portalCard({
-        id: "c-00000c",
-        client: "zeta",
-        title: "Editar depois",
-        members: [ME],
-        produceOn: daysFromToday(4),
-      }),
-      portalCard({ id: "c-00000d", client: "zeta", title: "Sem dia", members: [ME] }),
-      // Not mine, and one of mine already with the client: neither is a task of mine.
-      portalCard({
-        id: "c-00000e",
-        client: "acme",
-        title: "De outra pessoa",
-        members: ["u-joao"],
-        produceOn: daysFromToday(0),
-      }),
-      portalCard({
-        id: "c-00000f",
-        client: "acme",
-        title: "Já enviado",
-        members: [ME],
-        produceOn: daysFromToday(-5),
-        item: "p9",
-      }),
-    ];
-    portal.items = [portalItem({ id: "p9", client: "acme", title: "Já enviado", status: "seen" })];
-  };
-
-  test("late first and standing out, then today, what comes next and what has no day; a row opens its card", async () => {
-    // What Início held is Meu Início now (docs/adr/doug-0055-redesign-vidro.md).
-    await go("dashboards/home", withPortal(), mine);
-    const section = tasks() as HTMLElement;
-    expect([...section.querySelectorAll(".home-tasks__group")].map((g) => g.getAttribute("aria-label"))).toEqual([
-      "Atrasadas",
-      "Hoje",
-      "Próximas",
-      "Sem data",
-    ]);
-    const titles = (group: string) =>
-      [...within(section).getByRole("region", { name: group }).querySelectorAll(".home-tasks__title")].map(
-        (r) => r.textContent,
-      );
-    expect(titles("Atrasadas")).toEqual(["Roteiro atrasado"]);
-    expect(titles("Hoje")).toEqual(["Gravar hoje"]);
-    expect(titles("Próximas")).toEqual(["Editar depois"]);
-    expect(titles("Sem data")).toEqual(["Sem dia"]);
-    expect(section.querySelector('[data-group="late"]')).toBeTruthy();
-    const row = within(section).getByRole("link", { name: /Gravar hoje/ });
-    expect(row.getAttribute("href")).toBe(`/org/${ORG_ID}/portal?client=acme&tab=plan&card=c-00000b`);
-    expect(row.textContent).toContain("Acme");
-    expect(row.textContent).toContain("Reel");
-    expect(row.textContent).toContain("Em produção");
-    expect(row.textContent).toMatch(/Produção \d+ de /);
-    expect(row.textContent).toMatch(/Post \d+ de /);
-  });
-
-  test("with nothing to make it doesn't show, and neither on a server without a portal", async () => {
-    await go("dashboards/home", withPortal(), (p) => {
-      p.cards = [portalCard({ id: "c-00000e", client: "acme", title: "De outra pessoa", members: ["u-joao"] })];
-    });
-    expect(tasks()).toBeNull();
-    cleanup();
-    await go("dashboards/home", seedState(), mine);
-    expect(tasks()).toBeNull();
   });
 });
 

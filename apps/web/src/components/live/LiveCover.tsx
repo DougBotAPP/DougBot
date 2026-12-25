@@ -1,11 +1,11 @@
-import type { ArtifactContent, ArtifactLiveContent, LivePresent, PresenceSummary } from "@dougbot/client";
+import type { ArtifactContent, ArtifactLiveContent, LivePresent } from "@dougbot/client";
 import { useApi, useLivePresence } from "@dougbot/client";
 import { joinNames } from "@dougbot/client/lib/format";
 import { colName } from "@dougbot/live";
 import { type SlidesPreview, THEMES } from "@dougbot/live/slides";
 import { type SheetPreview, sheetList, sheetLocale } from "@dougbot/live/spreadsheet";
 import { AvatarStack, cx } from "@dougbot/ui";
-import { type CSSProperties, createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { CanvasMini } from "./canvas/CanvasMini";
@@ -20,7 +20,7 @@ export { relocalize };
 /**
  * Live files drawn small (ADR 0196 §7, §9), from the preview the server keeps with each file: a spreadsheet's first
  * cells on its grid, a presentation's first slide, a canvas's map, a document's first page (ADR 0200); and the faces
- * of who is in the file now. The Drive's cards and rows (`DrivePreview`) and the cards in messages (`ArtifactCard`)
+ * of who is in the file now. The Drive's rows (`DrivePreview`) and the cards in messages (`ArtifactCard`)
  * draw these.
  */
 
@@ -29,27 +29,10 @@ export type LiveCoverSize = "sm" | "md" | "lg" | "tile";
 /** The faces a cover shows before it stops (who else is in the file). */
 export const HERE_FACES = 3;
 
-/** Who is in each of the files on screen, asked once for all of them (the Drive's page). */
-const PresenceContext = createContext<{ ids: ReadonlySet<string>; summary: PresenceSummary | undefined } | null>(null);
-
-/**
- * Asks who is in the live files among `ids` in one request for the whole page (refreshed every 15 seconds and when a
- * conversation says someone came or left); the covers inside read from it.
- */
-export function LivePresenceScope({ ids, children }: { ids: readonly string[]; children: ReactNode }) {
-  const { org } = useOrg();
-  const query = useLivePresence(org.id, ids);
-  const value = useMemo(() => ({ ids: new Set(ids), summary: query.data }), [ids, query.data]);
-  return <PresenceContext.Provider value={value}>{children}</PresenceContext.Provider>;
-}
-
-/** Who is in the file now, but the person reading (a page's scope, else a request of its own). */
+/** Who is in the file now, but the person reading. */
 export function useHere(fileId: string): LivePresent[] {
   const { org, me } = useOrg();
-  const scope = useContext(PresenceContext);
-  const inScope = Boolean(scope?.ids.has(fileId));
-  const own = useLivePresence(org.id, inScope ? [] : [fileId], { enabled: !inScope });
-  const list = (inScope ? scope?.summary : own.data)?.[fileId] ?? [];
+  const list = useLivePresence(org.id, [fileId]).data?.[fileId] ?? [];
   return list.filter((p) => !(p.kind === "person" && p.id === me.user.id));
 }
 

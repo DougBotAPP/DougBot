@@ -66,12 +66,6 @@ export function useSessions(orgId: string, channelId: string | null | undefined)
   return shown ? { ...query, data } : query;
 }
 
-/** The current session of a conversation, or null when it never had a boundary. */
-export function useCurrentSession(orgId: string, channelId: string | null | undefined) {
-  const sessions = useSessions(orgId, channelId).data;
-  return sessions?.find((s) => s.current) ?? null;
-}
-
 /** One earlier session's messages (its read-only view). `first`: the conversation's first. */
 export function useSessionMessages(orgId: string, channelId: string, sessionId: string | null, enabled = true) {
   const api = useApi();

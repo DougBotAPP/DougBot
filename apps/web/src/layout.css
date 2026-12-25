@@ -3406,33 +3406,6 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   gap: 0 20px;
   padding-bottom: 96px;
 }
-.drive-card__kind {
-  position: absolute;
-  top: 15px;
-  right: 15px;
-  z-index: var(--z-lifted);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  max-width: calc(100% - 64px);
-  padding: 0 9px 0 7px;
-  border-radius: var(--radius-full);
-  /* Solid, not glass: one per card, and a blur on each would cost on every scroll frame. */
-  background: var(--glass-solid);
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 2px 6px -2px rgba(0, 0, 0, 0.15);
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--ink2);
-  pointer-events: none;
-}
-.drive-card__kind > span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 /* Previews: scale with their box (container units). */
 .drive-pv {
   position: relative;
@@ -3747,14 +3720,6 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   .drive {
     padding-left: 16px;
     padding-right: 16px;
-  }
-  .drive-card__kind {
-    top: 11px;
-    right: 11px;
-    padding: 0 6px;
-  }
-  .drive-card__kind > span {
-    display: none;
   }
   /* Over the floating tab bar, where there is one. */
   .drive-selbar {

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -21,7 +21,7 @@ import { setMermaidRenderer } from "@/components/artifacts/Mermaid";
 import { ConversationPill } from "@/components/ConversationPill";
 import { Markdown, parseMarkdown } from "@/lib/markdown";
 import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
-import { renderApp, renderPage, screen, settle, showIn } from "./render";
+import { renderApp, renderPage, screen, settle } from "./render";
 
 const saved: { url: string; name: string }[] = [];
 const copied: string[] = [];
@@ -90,7 +90,7 @@ test("the conversation menu downloads the approved file version, even after a ne
     downloads.push(args);
     return new Blob(["png"]);
   };
-  await renderPage(<ConversationPill channelId={ENG_ID} sessions={false} phoneCalls={false} />, { api, org: true });
+  await renderPage(<ConversationPill channelId={ENG_ID} phoneCalls={false} />, { api, org: true });
   await pick(document.body, "Mais", "Baixar 1 aprovado");
   await waitFor(() => expect(saved.map((file) => file.name)).toEqual(["Campanha.zip"]));
   expect(downloads).toEqual([[ORG_ID, "logo", 2]]);
@@ -491,38 +491,15 @@ describe("Drive", () => {
     await settle(8);
     return { ...r, api, state };
   };
-  /** The items' titles, in the order shown (cards or rows). */
+  /** The files' titles, in the order shown. */
   const names = () => Array.from(document.querySelectorAll(".drive-hit")).map((b) => b.textContent);
   const card = (title: string) => screen().getByRole("button", { name: title });
   const keyDown = (key: string, init: Record<string, unknown> = {}) =>
     act(async () => fireEvent.keyDown(document.body, { key, ...init }));
-  /** Opens a dropdown (Radix: keyboard) and picks one of its radio items. */
-  const pickRadio = async (trigger: RegExp, item: string) => {
-    const button = screen().getByRole("button", { name: trigger });
-    button.focus();
-    await act(async () => {
-      fireEvent.keyDown(button, { key: "Enter" });
-      fireEvent.keyUp(button, { key: "Enter" });
-    });
-    await act(() => new Promise((r) => setTimeout(r, 0)));
-    await click(within(screen().getByRole("menu")).getByRole("menuitemradio", { name: item }));
-    await settle(2);
-  };
-  beforeEach(() => localStorage.removeItem("agentes.drive.view"));
-
-  /** Tipo, one filter of the bar (FilterChip): its trigger. */
-  const kindTrigger = () =>
-    screen()
-      .getAllByRole("button")
-      .find((b) => b.classList.contains("ac-filter__trigger") && /Tipo|tipos/.test(b.textContent ?? "")) as HTMLElement;
-  const pressEscape = () =>
-    act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
-
-  test("lists everything, newest update first; search and Tipo narrow it", async () => {
+  test("lists everything, newest update first; search narrows it", async () => {
     await goDrive();
     expect(screen().getByRole("heading", { level: 1, name: "Drive" })).toBeTruthy();
-    // Grid by default, grouped by date.
-    expect(document.querySelector(".drive-grid")).not.toBeNull();
+    expect(document.querySelectorAll(".drive-list .drive-row")).toHaveLength(5);
     expect(names()).toEqual([
       "Painel de erros da semana",
       "Organograma do time",
@@ -537,139 +514,26 @@ describe("Drive", () => {
     await type(screen().getByRole("searchbox", { name: "Buscar arquivos" }), "");
     await settle(4);
 
-    // Tipo: one filter of the bar, never a row of its own; each kind with its icon and how many there are.
-    expect(screen().queryByRole("group", { name: "Tipos" })).toBeNull();
-    await click(kindTrigger());
-    const kinds = screen().getByRole("listbox", { name: "Tipo" });
-    const diffs = within(kinds).getByRole("option", { name: /^Alterações de código/ });
-    expect(diffs.querySelector("svg")).not.toBeNull();
-    expect(diffs.querySelector(".ac-countchip")?.textContent).toBe("1");
-    await click(diffs);
-    await settle(4);
-    expect(diffs.getAttribute("aria-selected")).toBe("true");
-    expect(names()).toEqual(["Corrige o checkout com carrinho vazio"]);
-    // Two kinds: either of them.
-    await click(within(kinds).getByRole("option", { name: /^Diagramas/ }));
-    await pressEscape();
-    await settle(4);
-    expect(names()).toEqual(["Organograma do time", "Corrige o checkout com carrinho vazio"]);
-    expect(kindTrigger().textContent).toContain("2 tipos");
-
     // Nothing matches → explained, with a way out that also clears the search.
     await type(screen().getByRole("searchbox", { name: "Buscar arquivos" }), "nada disso");
     await settle(4);
     expect(screen().getByText("Nenhum arquivo com esses filtros.")).toBeTruthy();
-    // The bar's own "Limpar filtros" shows too, with Tipo active: the empty state's clears the search as well.
     const empty = screen().getByText("Nenhum arquivo com esses filtros.").closest(".ac-empty") as HTMLElement;
     await click(within(empty).getByRole("button", { name: "Limpar filtros" }));
     await settle(4);
     expect(names()).toHaveLength(5);
   });
 
-  test("past 100 files: Carregar mais brings the next ones, and Tipo counts every file", async () => {
+  test("past 100 files: Carregar mais brings the next ones", async () => {
     const api = createFakeApi(seedLegacyState(), { seed: true });
     for (let i = 1; i <= 100; i++)
       await api.artifacts.create(ORG_ID, { title: `Nota ${i}`, content: { kind: "document", markdown: "x" } });
-    const documents = (await api.artifacts.page(ORG_ID)).counts?.document ?? 0;
-    expect(documents).toBeGreaterThan(100);
     await goDrive({ api });
     expect(names()).toHaveLength(100);
-    await click(kindTrigger());
-    const kinds = screen().getByRole("listbox", { name: "Tipo" });
-    const docs = within(kinds).getByRole("option", { name: /^Documentos/ });
-    expect(docs.querySelector(".ac-countchip")?.textContent).toBe(String(documents));
-    await pressEscape();
     await click(screen().getByRole("button", { name: "Carregar mais" }));
     await settle(6);
     expect(names()).toHaveLength(105);
     expect(screen().queryByRole("button", { name: "Carregar mais" })).toBeNull();
-  });
-
-  test("who made it: agents or people", async () => {
-    await goDrive();
-    await click(screen().getByRole("radio", { name: "Pessoas" }));
-    await settle(4);
-    expect(names()).toEqual([]);
-    expect(screen().getByText("Nenhum arquivo com esses filtros.")).toBeTruthy();
-    await click(screen().getByRole("radio", { name: "Agentes" }));
-    await settle(4);
-    expect(names()).toHaveLength(5);
-  });
-
-  test("filter by person or agent and by channel", async () => {
-    const { api } = await goDrive();
-    const list = await api.artifacts.list(ORG_ID);
-    const doc = list.find((a) => a.kind === "document") as Artifact;
-    await click(screen().getByRole("button", { name: "Pessoa ou agente" }));
-    const listbox = screen().getByRole("listbox", { name: "Pessoa ou agente" });
-    expect(listbox.getAttribute("aria-multiselectable")).toBe("true");
-    expect(listbox.querySelector(".ac-avatar--agent")).not.toBeNull();
-    expect(listbox.textContent).toContain("Agentes");
-    expect(listbox.textContent).toContain("Pessoas");
-    // The person who edited the report (v2) finds it.
-    const me = (await api.account.me())?.user.name ?? "";
-    await click(within(listbox).getByRole("option", { name: me }));
-    await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
-    await settle(4);
-    expect(names()).toEqual([doc.title]);
-
-    const channels = await api.chat.channels(ORG_ID);
-    const home = channels.find((c) => c.id === doc.channelId);
-    const elsewhere = channels.find((c) => c.id !== doc.channelId);
-    const pickChannel = async (name: string) => {
-      const trigger = screen()
-        .getAllByRole("button")
-        .find((b) => b.classList.contains("ac-filter__trigger") && /Grupo|#|grupos/.test(b.textContent ?? ""));
-      await click(trigger as HTMLElement);
-      await click(within(screen().getByRole("listbox", { name: "Grupo" })).getByRole("option", { name: `#${name}` }));
-      await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
-      await settle(4);
-    };
-    await pickChannel(elsewhere?.name ?? "");
-    expect(screen().getByText("Nenhum arquivo com esses filtros.")).toBeTruthy();
-    expect(screen().getByRole("button", { name: `#${elsewhere?.name}` })).toBeTruthy();
-    // Several channels: any of them, and the chip counts them.
-    await pickChannel(home?.name ?? "");
-    expect(names()).toEqual([doc.title]);
-    expect(screen().getByRole("button", { name: "2 grupos" })).toBeTruthy();
-  });
-
-  // The worst case for CI's geometry check (the capture keeps each of these screens): German words, a long channel,
-  // every filter in use and Typ open, then Japanese. One toolbar, on two rows only where one can't hold it.
-  test("German and Japanese with every filter in use: still one toolbar, Typ among its filters", async () => {
-    const state = seedLegacyState();
-    const eng = state.channels.find((c) => c.id === ENG_ID);
-    if (eng) eng.name = "produkteinfuehrung-herbstkampagne-2026";
-    const { services, api } = await goDrive({ api: createFakeApi(state, { seed: true }) });
-    await showIn(services, "de");
-    const trigger = (name: RegExp) =>
-      screen()
-        .getAllByRole("button")
-        .find((b) => b.classList.contains("ac-filter__trigger") && name.test(b.textContent ?? "")) as HTMLElement;
-    // Typ first, while every kind is there to pick.
-    await click(trigger(/^Typ/));
-    const kinds = screen().getByRole("listbox", { name: "Typ" });
-    for (const kind of [/^Dokumente/, /^Codeänderungen/])
-      await click(within(kinds).getByRole("option", { name: kind }));
-    await pressEscape();
-    await settle(4);
-    await click(trigger(/Kanal/));
-    await click(
-      within(screen().getByRole("listbox", { name: "Kanal" })).getByRole("option", {
-        name: "#produkteinfuehrung-herbstkampagne-2026",
-      }),
-    );
-    await pressEscape();
-    await settle(4);
-    const me = (await api.account.me())?.user.name ?? "";
-    await click(trigger(/Person oder Agent/));
-    await click(within(screen().getByRole("listbox", { name: "Person oder Agent" })).getByRole("option", { name: me }));
-    await pressEscape();
-    await settle(4);
-    expect(trigger(/Typen/).textContent).toContain("2 Typen");
-    expect(document.querySelectorAll(".drive .ac-toolbar")).toHaveLength(1);
-    await showIn(services, "ja");
-    expect(screen().getByRole("searchbox", { name: "ファイルを検索" })).toBeTruthy();
   });
 
   test("empty state when there is nothing yet", async () => {
@@ -685,43 +549,9 @@ describe("Drive", () => {
     );
   });
 
-  test("grid or list, remembered", async () => {
-    await goDrive();
-    const view = screen().getByRole("radiogroup", { name: "Visualização" });
-    expect(within(view).getByRole("radio", { name: "Grade" }).getAttribute("aria-checked")).toBe("true");
-    await click(within(view).getByRole("radio", { name: "Lista" }));
-    await settle(2);
-    expect(document.querySelector(".drive-grid")).toBeNull();
-    expect(document.querySelectorAll(".drive-list .drive-row")).toHaveLength(5);
-    expect(localStorage.getItem("agentes.drive.view")).toBe("list");
-    // Rows keep the same actions: the "…" menu per file.
-    expect(screen().getByRole("button", { name: "Mais ações: Organograma do time" })).toBeTruthy();
-    cleanup();
-
-    await goDrive();
-    expect(document.querySelector(".drive-grid")).toBeNull();
-    expect(names()).toHaveLength(5);
-  });
-
-  test("group by channel or none, sort by name", async () => {
-    await goDrive();
-    await pickRadio(/^Organizar:/, "Sem grupos");
-    expect(document.querySelectorAll(".drive-group__head")).toHaveLength(0);
-    await pickRadio(/^Organizar:/, "Nome");
-    expect(names()).toEqual([
-      "Corrige o checkout com carrinho vazio",
-      "Organograma do time",
-      "Painel de erros da semana",
-      "Pedidos mais comuns nos reviews",
-      "Relatório de incidente: checkout",
-    ]);
-    await pickRadio(/^Organizar:/, "Grupo");
-    expect(document.querySelector(".drive-group__head .ac-grouphead__title")?.textContent).toMatch(/^#/);
-  });
-
   test("a click opens the file in the viewer at once, with no details dialog before it", async () => {
     await goDrive();
-    // The card says it opens a dialog (checked before: the open modal hides the page behind it).
+    // The file says it opens a dialog (checked before: the open modal hides the page behind it).
     expect(card("Organograma do time").getAttribute("aria-haspopup")).toBe("dialog");
     await click(card("Organograma do time"));
     await settle(6);
@@ -845,8 +675,6 @@ describe("Drive", () => {
 
   test("the list's head checkbox: all, some (a dash) and none", async () => {
     await goDrive();
-    const view = screen().getByRole("radiogroup", { name: "Visualização" });
-    await click(within(view).getByRole("radio", { name: "Lista" }));
     const all = screen().getByRole("checkbox", { name: "Selecionar os 5" });
     expect(all.closest(".drive-table__head")).not.toBeNull();
     expect(all.getAttribute("aria-checked")).toBe("false");
@@ -896,7 +724,7 @@ describe("Drive", () => {
     await type(screen().getByRole("searchbox", { name: "Buscar arquivos" }), "organograma");
     await settle(6);
     expect(files()).toEqual(["Organograma do time"]);
-    expect(document.querySelector(".drive-card__where")?.textContent).toBe("Aurora");
+    expect(document.querySelector(".drive-row .drive-row__where")?.textContent).toBe("Aurora");
     expect(screen().queryByRole("button", { name: /^Aurora/ })).toBeNull();
   });
 });

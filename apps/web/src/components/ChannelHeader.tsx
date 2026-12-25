@@ -181,7 +181,6 @@ export function ChannelHeader({
           {isMember ? (
             <ConversationPill
               channelId={channel.id}
-              sessions={false}
               phoneCalls={agents.length > 0 && hasRightHand}
               more={
                 <>

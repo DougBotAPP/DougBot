@@ -34,6 +34,7 @@ import {
   DialogFooter,
   FactLine,
   Icon,
+  type IconName,
   type LineFact,
   Menu,
   MenuItem,
@@ -58,11 +59,21 @@ import {
 import { useCopyCardLink } from "./card-link";
 import { ExternalApprovalDialog } from "./ExternalApprovalDialog";
 import { ItemDialog } from "./ItemDialog";
-import { COLUMN_ICON } from "./PortalOverview";
 import { PostHistoryDialog } from "./PostHistoryDialog";
 import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
 import { ScheduleDialog } from "./ScheduleDialog";
 import { InPortalApproval, StageChip } from "./stage";
+
+/** Each column's icon: the stages of the team's work, then whose turn it is at the portal. */
+const COLUMN_ICON: Record<PortalColumn, IconName> = {
+  todo: "stageTodo",
+  doing: "stageProgress",
+  approval: "eye",
+  adjusting: "alert",
+  approved: "check",
+  scheduled: "calendar",
+  posted: "stageDone",
+};
 
 /** The two columns always open for team cards, even when a client requires sending via Portal. */
 const TEAM_COLUMNS: readonly PortalCardState[] = ["todo", "doing"];
