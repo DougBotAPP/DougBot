@@ -13,7 +13,7 @@ import {
   useAiStatus,
   useMemory,
   useModels,
-  useProposals,
+  useOpenProposals,
   useRuns,
   useUsage,
 } from "@dougbot/client";
@@ -182,7 +182,7 @@ export function LabProfile({
   const detail = useAgentDetail(org.id, agent.id);
   const memory = useMemory(org.id, agent.id).data;
   const access = useAgentAccess(org.id, agent.id);
-  const proposals = useProposals(org.id);
+  const proposals = useOpenProposals(org.id);
   const runs = useRuns(org.id, agent.id, !rightHand && viewer !== "member");
   const visible = useVisibleChannels();
   const marketplace = useMarketplaceWords();

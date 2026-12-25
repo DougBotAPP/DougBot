@@ -5,7 +5,7 @@ import {
   useLearnedSkills,
   useMemory,
   useMemoryAction,
-  useProposals,
+  useOpenProposals,
   useSkillAction,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
@@ -507,7 +507,7 @@ export function MemoryTab({ item }: { item?: string }) {
   const { org } = useOrg();
   const { agent, g } = useAgentEdit();
   const memory = useMemory(org.id, agent.id);
-  const proposals = useProposals(org.id);
+  const proposals = useOpenProposals(org.id);
   const skills = useLearnedSkills(org.id, agent.id).data ?? [];
   const [picked, setKind] = useState<Kind | "learned" | null>(null);
   const [q, setQ] = useState("");

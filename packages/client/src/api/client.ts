@@ -2387,8 +2387,8 @@ export interface ApiClient {
     revert(orgId: string, memoryId: string): Promise<void>;
   };
   proposals: {
-    /** The newest 200, pending ones first; with `ids`, only those (a chat card's rows). */
-    list(orgId: string, filter?: { ids?: string[] }): Promise<Proposal[]>;
+    /** The newest 200, pending ones first; with `ids`, only those (a chat card's rows); `status`, only the open ones. */
+    list(orgId: string, filter?: { ids?: string[]; status?: "pending" }): Promise<Proposal[]>;
     accept(orgId: string, proposalId: string, finalText?: string): Promise<Proposal>;
     refuse(orgId: string, proposalId: string): Promise<Proposal>;
     /** "Pedir a um admin" (ADR 0137): the person who asked sends a row they can't decide to whoever may, once. */
