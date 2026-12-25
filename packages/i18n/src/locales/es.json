@@ -28882,7 +28882,11 @@
     "wait": {
       "thinking": "Pensando…",
       "held": "Esperando aprobación…",
-      "said": "«{{text}}»"
+      "said": "«{{text}}»",
+      "elapsed": "Trabajando desde hace {{time}}",
+      "opaque": "Este modelo no muestra el paso a paso. Sigue trabajando.",
+      "show": "Ver detalles",
+      "hide": "Ocultar detalles"
     },
     "retry": {
       "next": "Proveedor no disponible · reintentando en {{seconds}} s (intento {{attempt}})",

@@ -344,6 +344,9 @@ export function platformCapJudge(
     get name() {
       return jev.name;
     },
+    get calibrated() {
+      return jev.calibrated;
+    },
     nameFor: (orgId) => jev.nameFor?.(orgId) ?? jev.name,
     async ask(request) {
       if ((await platformCapReached(db, request.orgId)) && !(await paysPastCap?.(request.orgId))) {

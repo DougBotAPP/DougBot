@@ -27535,7 +27535,11 @@
     "wait": {
       "thinking": "Berpikir…",
       "held": "Menunggu persetujuan…",
-      "said": "“{{text}}”"
+      "said": "“{{text}}”",
+      "elapsed": "Bekerja selama {{time}}",
+      "opaque": "Model ini tidak menampilkan langkah demi langkah. Masih bekerja.",
+      "show": "Tampilkan detail",
+      "hide": "Sembunyikan detail"
     },
     "retry": {
       "next": "Penyedia tidak tersedia · mencoba lagi dalam {{seconds}} dtk (percobaan {{attempt}})",

@@ -410,7 +410,7 @@ test("chooseToolGroups: one calibrated question per group, the threshold, and th
   expect(Object.keys(chosen.scores).sort()).toEqual(["browser", "issues", "sentry", "wiki"]);
   expect(judge.calls[0]).toMatchObject({ kind: "tool_groups", calibrated: true });
 
-  const slow: Judge = { name: "slow", ask: () => new Promise(() => {}) };
+  const slow: Judge = { name: "slow", calibrated: true, ask: () => new Promise(() => {}) };
   expect(await chooseToolGroups(slow, { ...input, timeoutMs: 5 })).toEqual({
     groups: [],
     scores: {},
@@ -427,11 +427,30 @@ test("chooseToolGroups: one calibrated question per group, the threshold, and th
   expect(Object.keys(kept.scores)).not.toContain("browser");
   const broken: Judge = {
     name: "broken",
+    calibrated: true,
     ask: async () => {
       throw new Error("down");
     },
   };
   expect(await chooseToolGroups(broken, input)).toEqual({ groups: [], scores: {}, source: "error", kept: [] });
+
+  // A common model (the LLM judge has calibrated false) is not asked or waited on: the core groups start at once.
+  let asked = 0;
+  const common: Judge = {
+    name: "llm",
+    calibrated: false,
+    ask: async () => {
+      asked++;
+      throw new Error("a calibrated judge is required (no Jev)");
+    },
+  };
+  expect(await chooseToolGroups(common, { ...input, keep: ["browser"] })).toEqual({
+    groups: ["browser"],
+    scores: {},
+    source: "none",
+    kept: ["browser"],
+  });
+  expect(asked).toBe(0);
 });
 
 test("a run lists what the judge expects it to need, keeps it for the whole run, and reaches the rest on demand", async () => {
