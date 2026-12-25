@@ -230,24 +230,6 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
 .pins-pop__item:has(> .returns-pop__still):hover {
   background: transparent;
 }
-.thread-pop__foot {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 6px;
-  padding: 8px 4px 2px;
-  border-top: 1px solid var(--line);
-}
-.thread-kind {
-  width: 32px;
-  height: 32px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-item);
-  background: var(--sunken);
-  color: var(--ink2);
-}
 
 /* ── Channel threads / parallel conversations side panel (`ChannelThreadsPanel.tsx`) ── */
 .threads-panel__head-count {
