@@ -27050,6 +27050,23 @@
       "blockedText_other": "{{names}}이(가) #{{channel}}에 없어요. 컨텍스트는 스레드를 읽는 모든 사람이 이미 읽을 수 있는 곳에만 들어가요.",
       "someone": "누군가",
       "someAgent": "에이전트"
+    },
+    "settle": {
+      "button": "정리",
+      "action": "해결",
+      "one": "{{title}} 해결",
+      "stopOne": "{{title}} 중지 및 해결",
+      "menuLabel": "대화 정리",
+      "idle": "완료된 대화 해결 ({{count}})",
+      "idleHint": "진행 중인 작업이 없는 대화를 보관합니다",
+      "stuck": "진행 중인 대화 중지 및 해결 ({{count}})",
+      "stuckHint": "멈추거나 진행 중인 작업을 중지하고 보관합니다",
+      "all": "모두 해결 ({{count}})",
+      "allHint": "여기의 모든 대화를 보관합니다",
+      "select": "대화 선택",
+      "selectAll": "모두 선택",
+      "confirm": "해결 ({{count}})",
+      "restoreConfirm": "보관 해제 ({{count}})"
     }
   },
   "voice": {

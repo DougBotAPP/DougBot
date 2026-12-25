@@ -2446,7 +2446,7 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
     justify-content: center;
     padding: 0;
   }
-  .lab-head__brain > :is(.mpl-trigger__text, .mpl-trigger__effort, .mpl-trigger__chevron) {
+  .lab-head__brain > .mpl-trigger__track {
     display: none;
   }
 }
@@ -2462,6 +2462,10 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+/* In a narrow header (a docked side panel beside the chat), the expanded model pill stops short of crowding the tabs. */
+.lab-head .lab-head__brain {
+  max-width: min(300px, 45cqi);
 }
 @media (max-width: 760px) {
   .lab-sessions__title {

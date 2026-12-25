@@ -27818,6 +27818,23 @@
       "blockedText_other": "{{names}} sind nicht in #{{channel}}. Kontext geht nur dorthin, wo alle, die den Thread lesen, ihn schon lesen konnten.",
       "someone": "Jemand",
       "someAgent": "Ein Agent"
+    },
+    "settle": {
+      "button": "Aufräumen",
+      "action": "Erledigen",
+      "one": "{{title}} erledigen",
+      "stopOne": "{{title}} stoppen und erledigen",
+      "menuLabel": "Unterhaltungen aufräumen",
+      "idle": "Abgeschlossene erledigen ({{count}})",
+      "idleHint": "Archiviert Unterhaltungen ohne laufende Arbeit",
+      "stuck": "Laufende stoppen und erledigen ({{count}})",
+      "stuckHint": "Stoppt hängende oder laufende Arbeit und archiviert",
+      "all": "Alle erledigen ({{count}})",
+      "allHint": "Archiviert alle Unterhaltungen hier",
+      "select": "Unterhaltungen auswählen",
+      "selectAll": "Alle auswählen",
+      "confirm": "Erledigen ({{count}})",
+      "restoreConfirm": "Wiederherstellen ({{count}})"
     }
   },
   "voice": {
