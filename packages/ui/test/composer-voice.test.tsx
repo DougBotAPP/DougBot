@@ -101,10 +101,15 @@ describe("record, attach, then send", () => {
     expect(button("Parar o Theo").getAttribute("data-mode")).toBe("stop");
     await record();
     expect(recorder()).not.toBeNull();
+    // While recording, the dedicated stop stays visible and clickable (doug-0226).
+    await act(async () => fireEvent.click(button("Parar o Theo")));
+    expect(stops).toHaveBeenCalledTimes(1);
     await finish();
+    // With the audio attached the stop is still there beside Send.
+    expect(button("Parar o Theo")).toBeTruthy();
     await act(async () => fireEvent.click(button(LABELS.send)));
     expect(out.takes).toHaveLength(1);
-    expect(stops).not.toHaveBeenCalled();
+    expect(stops).toHaveBeenCalledTimes(1);
     // Sent, the box is empty again: stop and microphone, ready for the next one.
     expect(button("Parar o Theo").getAttribute("data-mode")).toBe("stop");
     expect(button(LABELS.record)).not.toBeNull();

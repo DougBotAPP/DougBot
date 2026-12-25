@@ -960,18 +960,6 @@ img.ac-logo__mark {
     radial-gradient(60% 45% at 50% 42%, color-mix(in srgb, var(--db-verde-acento) 10%, transparent), transparent 70%),
     var(--db-palco);
 }
-.sky-boot__in {
-  color: var(--db-texto-2);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-}
-.sky-boot__in .ac-logo {
-  color: var(--db-texto);
-  text-transform: none;
-  letter-spacing: -0.04em;
-}
 
 /* ── Sign in: the portal's card, glass with a hair rim, the mark with its lime glow ── */
 .auth__mark {
@@ -1987,18 +1975,6 @@ img.ac-logo__mark {
 /* ── The boot screen: the stage and the signature, the Doug at work while it loads ── */
 .sky-boot {
   background: var(--db-palco);
-}
-.sky-boot__in {
-  color: var(--db-texto-2);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-}
-.sky-boot__in .ac-logo {
-  color: var(--db-texto);
-  text-transform: none;
 }
 
 /* ── The Doug walking into his tile (DougStage; docs/adr/doug-0060-animations.md, addendum 2026-11-29): the boot screen

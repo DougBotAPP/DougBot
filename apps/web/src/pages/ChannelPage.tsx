@@ -18,6 +18,7 @@ import type {
   ScreenKind,
   SecretRequest,
   ThreadInfo,
+  WorkView,
 } from "@dougbot/client";
 import {
   ApiError,
@@ -116,7 +117,7 @@ import { answerCardsOf, answerSourcesOf } from "@dougbot/client/lib/answers";
 import { looksLikeApiKey } from "@dougbot/client/lib/api-key-text";
 import { approvalCardItems, asOfNow, cardDeadline } from "@dougbot/client/lib/approval-card";
 import { artifactRefs } from "@dougbot/client/lib/artifacts";
-import { canTalk, seesDetails, unavailableNotice } from "@dougbot/client/lib/audience";
+import { canTalk, managesAgent, seesDetails, unavailableNotice } from "@dougbot/client/lib/audience";
 import { viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
 import { accessInput, accessOf, accessValid, type ChannelAccess } from "@dougbot/client/lib/channel-access";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
@@ -485,7 +486,15 @@ import { AlertRefLine } from "@/components/RoutineAlertCard";
 import { SidePanel } from "@/components/SidePanel";
 import { ActivitySky, ChannelWelcome, chartColorOf, colorOf } from "@/components/Sky";
 import type { SlashEphemeralState } from "@/components/SlashCommandCard";
-import { isStoppable, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
+import {
+  ComposerStopContext,
+  isStoppable,
+  useContinueRun,
+  useStopRun,
+  useWasContinued,
+  WorkStopAllowedContext,
+  WorkStripStopContext,
+} from "@/components/StopRun";
 import { StrategyCards } from "@/components/StrategyCards";
 import { SeenMessagesContext } from "@/components/seen-messages-context";
 import { ToLatest } from "@/components/ToLatest";
@@ -513,6 +522,7 @@ import {
   BarStep,
   CalmTyping,
   ConsultClock,
+  LiveReasoningText,
   TypingMark,
   WorkingStack,
 } from "@/components/WorkingLine";
@@ -1192,8 +1202,8 @@ function ChannelView({
   const { canStop: mayStop, stop: stopRun } = useStopRun();
   const stoppableKey = useStreamsStructural((s) =>
     scopedRuns(s)
-      .filter((r) => isStoppable(r) && !r.stopping)
-      .map((r) => r.runId)
+      .filter((r) => isStoppable(r))
+      .map((r) => `${r.runId}${r.stopping ? "!" : ""}`)
       .join(" "),
   );
   /** The most recent run at work here (anyone writing chooses "Juntar" or "Parar e mandar" for it). */
@@ -1202,12 +1212,23 @@ function ChannelView({
         .filter((r) => isStoppable(r) && !r.stopping)
         .at(-1)
     : undefined;
-  /** The most recent run here that I may stop. */
+  /** The most recent run here that I may stop (a stopping one stays for its "Parando…" label). */
   const stopTarget = stoppableKey
     ? scopedRuns(live.get().streams)
-        .filter((r) => isStoppable(r) && !r.stopping && mayStop(r))
+        .filter((r) => isStoppable(r) && mayStop(r))
         .at(-1)
     : undefined;
+  /** The run the composer really stops here (it hides the duplicate Stop on working/activity lines for that same run). */
+  const composerStopRunId =
+    stopTarget &&
+    !adjustThreadId &&
+    !org.deletion &&
+    !chrome?.composerReplacement &&
+    isMember &&
+    channel.can?.post !== false &&
+    !chrome?.locked
+      ? stopTarget.runId
+      : undefined;
   // "Ir para" from another conversation's results: they stay open here.
   const headerSearch = useHeaderSearch();
   useEffect(() => {
@@ -1219,6 +1240,48 @@ function ChannelView({
   });
   // The thread open in the panel beside the channel ("Responder", a thread's line); `reply`: to its composer.
   const [panel, setPanel] = useThreadPanel(!thread);
+  const openPanelId = panel?.id;
+  const panelInfo = useThreadInfo(org.id, openPanelId);
+  // A work born in the channel lives in its anchor's thread: opening that thread in the panel shows the work, with
+  // its own Stop. Read the panel's thread messages here too so the channel's covered Stop hides when the panel shows
+  // the same run's Stop, without hiding it when the panel cannot stop it (archived, read-only).
+  const panelMessages = useThreadMessages(org.id, openPanelId && readable ? channel.id : undefined, openPanelId ?? "");
+  const workMayStop = (w: Pick<WorkView, "agentId" | "requestedByUserId">) => {
+    const agent = dir.agentById.get(w.agentId);
+    return managesAgent(agent) || agent?.ownerUserId === me.user.id || w.requestedByUserId === me.user.id;
+  };
+  // The panel is another mounted conversation: its composer can show a Stop for a run of the thread while this
+  // channel's strip still lists the same run as background work. Include the run the panel composer stops in the
+  // context read by the strips/work lines, so one run never gets two Stops across the channel and its panel.
+  const panelStopKey = useStreamsStructural((s) =>
+    openPanelId
+      ? runsInChannel(s, channel.id)
+          .filter((r) => r.threadId === openPanelId && isStoppable(r))
+          .map((r) => r.runId)
+          .join(" ")
+      : "",
+  );
+  const panelStopTarget = panelStopKey
+    ? runsInChannel(live.get().streams, channel.id)
+        .filter((r) => r.threadId === openPanelId && isStoppable(r) && mayStop(r))
+        .at(-1)
+    : undefined;
+  const panelPageOpen = Boolean(
+    openPanelId &&
+      panelInfo.data &&
+      panelInfo.data.channelId === channel.id &&
+      panelInfo.data.state !== "archived" &&
+      !org.deletion &&
+      channel.can?.post !== false,
+  );
+  const panelWorks = useMemo(
+    () => (openPanelId ? conversationWorks(panelMessages.data ?? [], openPanelId).active : []),
+    [openPanelId, panelMessages.data],
+  );
+  const panelStopRunId = panelPageOpen ? panelStopTarget?.runId : undefined;
+  const panelWorkStopRunIds = panelPageOpen
+    ? panelWorks.flatMap((w) => (w.runId && workMayStop(w) ? [w.runId] : []))
+    : [];
   // "Responder" in a thread view: the next message from here answers this one (`meta.replyTo`).
   const [quote, setQuote] = useState<MessageType | null>(null);
   // Before the panel's Esc, whose close the bar holds back (`data-esc-layer`): spent here, it sees it taken.
@@ -2560,6 +2623,10 @@ function ChannelView({
     () => (thread ? background.active : conversationWorks(channelList?.visible ?? [], null).active),
     [thread, background, channelList?.visible],
   );
+  // Archived or read-only thread: the panel shows its works but cannot stop them; the channel keeps its Stop.
+  const workStopsAllowed = !thread || (thread.state !== "archived" && !org.deletion && channel.can?.post !== false);
+  // In a thread's conversation the active work strip owns the work's Stop; the line under the anchor hides its copy.
+  const stripStopRunIds = thread ? activeLongWorks.flatMap((w) => (w.runId && workMayStop(w) ? [w.runId] : [])) : [];
   // Safety net for background works left showing after a missed WebSocket event while the tab stayed visible:
   // reconcile against `/active-runs` once a minute while any active work strip is mounted (zero traffic when none).
   const activeWorkKey = activeLongWorks.map((w) => `${w.id}:${w.runId ?? ""}`).join(",");
@@ -3726,17 +3793,16 @@ function ChannelView({
           onReview: (take) => setReviewTake(take),
         }
       : undefined;
-  // While an agent works here: the send button turns into stop (box empty); a message sent with ↵ joins what it does,
-  // with ⌘↵ stops it to be read now (anyone who writes, the stop button only for who may stop it).
+  // While an agent works here: the send button stays Send; a message sent with ↵ joins what it does, with ⌘↵ stops
+  // it to be read now (anyone who writes, the dedicated stop button only for who may stop it, always visible).
   const stopName = stopTarget ? (dir.agentById.get(stopTarget.agentId)?.name ?? t("channel.unknownAgent")) : "";
   const stopGrammar = agentGrammar(stopName);
   const working = stopTarget
     ? {
         stopLabel: t("run.stopAgent", stopGrammar),
         onStop: () => stopRun(stopTarget),
-        // In an agent's DM its pane's "Parar" stops it (docs/adr/doug-0055-redesign-vidro.md): the box keeps its voice
-        // button while that pane is open. Closed, the box takes the stop: the DM otherwise had no visible button.
-        stopInPane: Boolean(chrome?.dmAgentId && dmSidebar.open),
+        stopping: Boolean(stopTarget.stopping),
+        stoppingLabel: t("run.stopping"),
       }
     : null;
   // The round button's count (red for a mention of me), and its label: how many, who spoke, who is writing now.
@@ -4431,7 +4497,7 @@ function ChannelView({
                               onSeeAsk={seeAsk}
                               waiting={waitingHere}
                               onSeeWaiting={seeWaiting}
-                              stoppable={stopTarget?.runId}
+                              stoppable={composerStopRunId}
                               consultBlocks={consultGroups.nearEnd}
                               member={isMember}
                               inlineSlot={inlineSlot}
@@ -5011,7 +5077,18 @@ function ChannelView({
       </PushAskContext.Provider>
     </SecondaryReadyContext.Provider>
   );
-  return <GoogleDocPanelContext.Provider value={docControl}>{page}</GoogleDocPanelContext.Provider>;
+  const composerStopRunIds = [
+    ...new Set([composerStopRunId, panelStopRunId, ...panelWorkStopRunIds].filter((id): id is string => Boolean(id))),
+  ];
+  return (
+    <GoogleDocPanelContext.Provider value={docControl}>
+      <WorkStopAllowedContext.Provider value={workStopsAllowed}>
+        <WorkStripStopContext.Provider value={stripStopRunIds}>
+          <ComposerStopContext.Provider value={composerStopRunIds}>{page}</ComposerStopContext.Provider>
+        </WorkStripStopContext.Provider>
+      </WorkStopAllowedContext.Provider>
+    </GoogleDocPanelContext.Provider>
+  );
 }
 
 /** Rows right after a thread marker or a closed thread's line keep their own header. */
@@ -5977,9 +6054,12 @@ function LiveWorkSummary({ run, name, color }: { run: LiveRun; name: string; col
     ? retryWords(t, run.retry, now)
     : waitStep(t, work, elapsed >= STEP_WORDS_AFTER_MS ? run.step : undefined, simpleScreens(org));
   const steps = (
-    <Suspense fallback={null}>
-      <LazyLiveTools work={work} agentName={name} color={color} inDetails />
-    </Suspense>
+    <>
+      <LiveReasoningText run={run} now={now} />
+      <Suspense fallback={null}>
+        <LazyLiveTools work={work} agentName={name} color={color} inDetails />
+      </Suspense>
+    </>
   );
   if (look === "line")
     return (
@@ -6350,6 +6430,7 @@ function ActivityBar({
   member,
   inlineSlot,
   named = true,
+  stoppable,
   onSeePane,
 }: {
   channelId: string;
@@ -6371,7 +6452,7 @@ function ActivityBar({
   waiting: WaitingItem[];
   /** "Ver" on that count: goes to the oldest one. */
   onSeeWaiting: (item: WaitingItem) => void;
-  /** The run the viewer may stop (the pill shows its stop). */
+  /** The run whose stop the composer already shows: the quiet line doesn't draw a duplicate stop for that same run. */
   stoppable?: string;
   /** Runs whose questions a block near the end shows (`ConsultGroup`): the line doesn't say them again. */
   consultBlocks: ReadonlySet<string>;
@@ -6750,7 +6831,7 @@ function ActivityBar({
                   label={t("channel.writing")}
                   liveRun={working[0]}
                   now={now}
-                  {...(working[0] && isStoppable(working[0]) && canStop(working[0])
+                  {...(working[0] && isStoppable(working[0]) && canStop(working[0]) && working[0].runId !== stoppable
                     ? { run: working[0], onStop: stopRun }
                     : {})}
                 />
@@ -6807,22 +6888,40 @@ function InlineWorkLine({
   };
   // How far it is in its own plan, when its computer brain keeps one ("3 de 4", `agent.plan`).
   const position = planPosition(run.plan);
+  const [open, setOpen] = useState(false);
   return (
-    <div className="vd-inl" role="status">
-      <LineFaces ids={[run.agentId]} runs={[run]} nameOf={() => name} onSee={onSee} />
-      <span className="vd-inl__text">
-        {named && (
-          <>
-            <LineName name={name} onSee={onSee && (() => onSee(run.agentId))} />
-            {" · "}
-          </>
-        )}
-        {stepOf(run)}
-        {position && ` · ${t("places.run.planAt", position)}`}
-      </span>
-      <Suspense fallback={null}>
-        <LazyRunPeek runs={[run]} nameOf={() => name} stepOf={stepOf} now={now} />
-      </Suspense>
+    <div className="vd-inl-wrap">
+      <div className="vd-inl" role="status">
+        <LineFaces ids={[run.agentId]} runs={[run]} nameOf={() => name} onSee={onSee} />
+        <span className="vd-inl__text">
+          {named && (
+            <>
+              <LineName name={name} onSee={onSee && (() => onSee(run.agentId))} />
+              {" · "}
+            </>
+          )}
+          {stepOf(run)}
+          {position && ` · ${t("places.run.planAt", position)}`}
+        </span>
+        <button
+          type="button"
+          className="vd-inl__expand"
+          aria-expanded={open}
+          aria-label={open ? t("chat.wait.hide") : t("chat.wait.show")}
+          title={open ? t("chat.wait.hide") : t("chat.wait.show")}
+          onClick={() => setOpen((was) => !was)}
+        >
+          <Icon name="chevronRight" size={14} />
+        </button>
+        <Suspense fallback={null}>
+          <LazyRunPeek runs={[run]} nameOf={() => name} stepOf={stepOf} now={now} />
+        </Suspense>
+      </div>
+      {open && (
+        <section className="calm-reasoning" aria-label={t("chat.wait.show")}>
+          <LiveReasoningText run={run} now={now} />
+        </section>
+      )}
     </div>
   );
 }
