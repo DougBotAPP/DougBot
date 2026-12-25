@@ -7,6 +7,7 @@ import {
   SpeechError,
 } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   activeMeetingContextLine,
   asksByChoice,
@@ -454,6 +455,91 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
     bridge.leave = leave;
     await pollDueMeetingSessions(deps, "p", { waitSec: 0 });
     expect((await getMeetingSessionView(deps, ws.user.id, ws.org.id, session.id)).status).toBe("ended");
+  });
+
+  test("a leave that races the finalize leaves the session ended, told once and never pulled again", async () => {
+    const { db, ws, bridge, deps } = await setup([silentEngine]);
+    const { session } = await startMeetingSession(deps, {
+      orgId: ws.org.id,
+      userId: ws.user.id,
+      meetingUrl: "https://meet.google.com/abc-defg-hij",
+      channelId: ws.channel.id,
+      source: "ui",
+    });
+    bridge.pushEvent(session.id, { kind: "ended", durationSeconds: 60 });
+    // The leave reads the session still going on; the pull loop finalizes it before the leave writes.
+    let raced = false;
+    const racing = new Proxy(db, {
+      get(target, key) {
+        if (key === "select" && !raced) {
+          raced = true;
+          return () => ({
+            from: (table: typeof schema.meetingSessions) => ({
+              where: async (condition: ReturnType<typeof eq>) => {
+                const rows = await target.select().from(table).where(condition);
+                await pollDueMeetingSessions(deps, "p", { waitSec: 0 });
+                return rows;
+              },
+            }),
+          });
+        }
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const left = await leaveMeetingSession({ ...deps, db: racing }, ws.user.id, ws.org.id, session.id);
+    expect(raced).toBe(true);
+    expect(left.status).toBe("ended");
+    expect(await pollDueMeetingSessions(deps, "p", { waitSec: 0 })).toBe(0);
+    expect((await getMeetingSessionView(deps, ws.user.id, ws.org.id, session.id)).status).toBe("ended");
+    const notices = (await db.select().from(schema.messages)).filter((m) =>
+      JSON.stringify(m.meta).includes("wait_result"),
+    );
+    expect(notices).toHaveLength(1);
+  });
+
+  test("a finalized session stuck leaving heals on one poll, with no call to the worker, and frees the bot", async () => {
+    const { db, ws, bridge, deps } = await setup([silentEngine]);
+    const t = schema.meetingSessions;
+    const start = (code: string) =>
+      startMeetingSession(deps, {
+        orgId: ws.org.id,
+        userId: ws.user.id,
+        meetingUrl: `https://meet.google.com/${code}`,
+        channelId: ws.channel.id,
+        source: "ui",
+      });
+    const { session } = await start("abc-defg-hij");
+    bridge.pushEvent(session.id, { kind: "ended", durationSeconds: 60 });
+    await pollDueMeetingSessions(deps, "p", { waitSec: 0 });
+    const messages = (await db.select().from(schema.messages)).length;
+    let calls = 0;
+    for (const name of ["pullFeed", "leave", "cleanup", "ack"] as const) {
+      const real = bridge[name] as (...args: unknown[]) => Promise<unknown>;
+      Object.assign(bridge, {
+        [name]: (...args: unknown[]) => {
+          calls++;
+          return real(...args);
+        },
+      });
+    }
+
+    for (const [failureReason, healed] of [
+      [null, "ended"],
+      ["worker_lost", "interrupted"],
+    ] as const) {
+      await db.update(t).set({ status: "leaving", failureReason }).where(eq(t.id, session.id));
+      const statements = await statementsDuring(async () => {
+        for (let i = 0; i < 10; i++) await pollDueMeetingSessions(deps, "p", { waitSec: 0 });
+      });
+      expect(calls).toBe(0);
+      // Ten looks for what is due, and the one session leased and healed once.
+      expect(statements).toHaveLength(12);
+      const [row] = await db.select().from(t).where(eq(t.id, session.id));
+      expect(row).toMatchObject({ status: healed, failureReason, leaseOwner: null, leaseExpiresAt: null });
+    }
+    expect((await db.select().from(schema.messages)).length).toBe(messages);
+    expect((await start("xyz-abcd-efg")).session.status).toBe("joining");
   });
 
   test("a transcript the storage didn't take is saved later, once", async () => {
