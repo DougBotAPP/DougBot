@@ -27158,6 +27158,23 @@
       "blockedText_other": "{{names}} tidak ada di #{{channel}}. Konteks hanya bisa dipindah ke tempat yang semua pembaca utasnya sudah bisa membacanya.",
       "someone": "Seseorang",
       "someAgent": "Sebuah agen"
+    },
+    "settle": {
+      "button": "Rapikan",
+      "action": "Selesaikan",
+      "one": "Selesaikan {{title}}",
+      "stopOne": "Hentikan dan selesaikan {{title}}",
+      "menuLabel": "Rapikan percakapan",
+      "idle": "Selesaikan yang selesai ({{count}})",
+      "idleHint": "Mengarsipkan percakapan tanpa aktivitas berjalan",
+      "stuck": "Hentikan dan selesaikan yang aktif ({{count}})",
+      "stuckHint": "Menghentikan tugas macet atau berjalan lalu mengarsipkan",
+      "all": "Selesaikan semua ({{count}})",
+      "allHint": "Mengarsipkan semua percakapan di sini",
+      "select": "Pilih percakapan",
+      "selectAll": "Pilih semua",
+      "confirm": "Selesaikan ({{count}})",
+      "restoreConfirm": "Batal arsipkan ({{count}})"
     }
   },
   "voice": {

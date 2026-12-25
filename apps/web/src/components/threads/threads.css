@@ -249,6 +249,292 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
   color: var(--ink2);
 }
 
+/* ── Channel threads / parallel conversations side panel (`ChannelThreadsPanel.tsx`) ── */
+.threads-panel__head-count {
+  font-variant-numeric: tabular-nums;
+}
+.threads-panel__settle-btn {
+  flex: none;
+}
+.threads-panel__controls {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+.threads-panel__body {
+  --pane-x: var(--space-4);
+  padding: var(--space-3) var(--pane-x) var(--space-6);
+}
+.threads-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.threads-panel__card {
+  position: relative;
+  flex: none;
+  border-radius: var(--radius-lg);
+  background: var(--plate-soft);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition:
+    background-color 0.14s ease,
+    box-shadow 0.14s ease,
+    opacity 0.14s ease;
+}
+.threads-panel__card:hover {
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.threads-panel__card[data-tone="you"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 40%, var(--line));
+}
+.threads-panel__card[data-tone="you"]:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 58%, var(--line));
+}
+.threads-panel__card[data-tone="working"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agent) 34%, var(--line));
+}
+.threads-panel__card[data-tone="working"]:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agent) 50%, var(--line));
+}
+.threads-panel__card[data-picked] {
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+.threads-panel__card[data-dim] {
+  opacity: 0.76;
+}
+.threads-panel__card[data-dim]:hover,
+.threads-panel__card[data-dim]:focus-within {
+  opacity: 1;
+}
+.threads-panel__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+html:not([data-pointer]) .threads-panel__item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.threads-panel__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+.threads-panel__who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.threads-panel__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1.5px var(--line2);
+  background: transparent;
+  color: var(--on-ink, #fff);
+  transition:
+    background-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+.threads-panel__check[data-checked] {
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.threads-panel__faces {
+  display: inline-flex;
+  flex: none;
+}
+.threads-panel__faces .ac-avatar-stack > .ac-avatar:where(:not([data-kind="person"]:not(:has(img)))) + .ac-avatar {
+  margin-left: -3px;
+}
+.threads-panel__kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  background: var(--plate);
+  color: var(--muted);
+}
+.threads-panel__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.threads-panel__state--you {
+  color: var(--warn);
+}
+.threads-panel__state--working {
+  color: var(--agent);
+}
+.threads-panel__state--neutral {
+  color: var(--muted);
+}
+.threads-panel__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+}
+.threads-panel__time {
+  font-size: 12px;
+  color: var(--faint);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.threads-panel__title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.38;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.threads-panel__card[data-dim] .threads-panel__title {
+  color: var(--ink2);
+  font-weight: 500;
+}
+.threads-panel__preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.threads-panel__preview b {
+  font-weight: 600;
+  color: var(--ink2);
+}
+.threads-panel__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 24px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--faint);
+}
+.threads-panel__card:has(> .threads-panel__quick) .threads-panel__count {
+  max-width: calc(100% - 112px);
+}
+.threads-panel__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.threads-panel__chev {
+  flex: none;
+  color: var(--faint);
+  opacity: 0.55;
+  transition:
+    transform 0.14s ease,
+    opacity 0.14s ease,
+    color 0.14s ease;
+}
+.threads-panel__card:has(> .threads-panel__quick):is(:hover, :focus-within) .threads-panel__chev {
+  opacity: 0;
+}
+.threads-panel__card:not(:has(> .threads-panel__quick)):hover .threads-panel__chev {
+  opacity: 1;
+  color: var(--ink2);
+  transform: translateX(2px);
+}
+.threads-panel__quick {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+.threads-panel__card:is(:hover, :focus-within) > .threads-panel__quick {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .threads-panel__card:has(> .threads-panel__quick) .threads-panel__chev {
+    display: none;
+  }
+  .threads-panel__quick {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+.threads-panel__foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.threads-panel__settle-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+.threads-panel__settle-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .threads-panel__card,
+  .threads-panel__chev,
+  .threads-panel__quick {
+    transition: none;
+  }
+}
+
 /* ── Thread view ───────────────────────────────────────────────────────── */
 .thread-head__text {
   display: flex;
@@ -1275,5 +1561,26 @@ html:not([data-pointer]) .thread-line:focus-visible {
 @media (max-width: 760px) {
   .pinbar {
     padding: 6px 12px;
+  }
+  /* The threads list panel only has its icon, title and close button: keep them on one clean row on phones. */
+  .threads-panel__head:has(> .thread-head__text) {
+    flex-wrap: nowrap;
+  }
+  .threads-panel__head:has(> .thread-head__text)::after {
+    display: none;
+  }
+  .threads-panel__head > .thread-head__who,
+  .threads-panel__head > .thread-head__text {
+    order: initial;
+  }
+  .threads-panel__controls {
+    padding: var(--space-3) var(--space-3) var(--space-2);
+  }
+  .threads-panel__body {
+    --pane-x: var(--space-3);
+    padding: var(--space-3) var(--pane-x) var(--space-6);
+  }
+  .threads-panel__foot {
+    padding: var(--space-3);
   }
 }
