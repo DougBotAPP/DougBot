@@ -1889,13 +1889,14 @@ export async function pollOneMeetingSession(
         .where(eq(schema.meetingSessions.id, current.id))
         .returning();
       if (u) current = u;
+      const mediaState = ev.state;
       if (ev.channel === "speech") {
-        if (ev.state === "failed" || ev.state === "cancelled") {
-          await utteranceStopped(deps, current.id, ev.id, ev.state, ev.reason);
-          if (ev.state === "cancelled" && ev.reason === "barge_in") {
+        if (mediaState === "failed" || mediaState === "cancelled") {
+          await utteranceStopped(deps, current.id, ev.id, mediaState, ev.reason);
+          if (mediaState === "cancelled" && ev.reason === "barge_in") {
             await onMeetingBargeIn(deps, current, ev.id, ev.text);
           }
-        } else if (ev.state === "ended") {
+        } else if (mediaState === "ended") {
           const seg = await utteranceHeard(deps, current, ev.id, ev.seq);
           if (seg && deps.pubsub) {
             await publishMeetingSegment(deps.pubsub, {
@@ -1906,10 +1907,10 @@ export async function pollOneMeetingSession(
             });
           }
         }
-      } else if (ev.state === "active" && ev.text) {
+      } else if (mediaState === "active" && ev.text) {
         recordMeetingScreenShown(current.id, ev.text);
-      } else if (ev.state === "ended" || ev.state === "failed" || ev.state === "cancelled") {
-        await screenShareGone(deps, current, ev.id, ev.reason ?? ev.state);
+      } else if (mediaState === "ended" || mediaState === "failed" || mediaState === "cancelled") {
+        await screenShareGone(deps, current, ev.id, ev.reason ?? mediaState);
       }
       continue;
     }
