@@ -7,7 +7,7 @@ import {
   WalletRelayIdentityError,
   type ZimMedia,
 } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
+import { eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import {
   authenticateWalletRelay,
   createDougWallet,
@@ -349,6 +349,59 @@ describe("charges (§6)", () => {
     expect(rows.every((r) => r.sentAt && r.batchId)).toBe(true);
     // Nothing left: the next tick sends nothing.
     expect(await charges.settle()).toEqual({ batches: 0, credits: 0 });
+  });
+
+  test("after a sent history, the planner still gives each wallet and service one batch, kept on a retry", async () => {
+    f = await setup();
+    // Analyzed with every row sent, the planner expects one unsent row, and a batch id made in a subquery is then made
+    // again for each row it joins: 30 charges used to be 30 batches.
+    await f.db.insert(schema.walletCharges).values(
+      Array.from({ length: 200 }, (_, i) => ({
+        wallet: `past-${i % 50}`,
+        service: "jev",
+        costNanoUsd: 1000,
+        key: `past-${i}`,
+        batchId: Bun.randomUUIDv7(),
+        sentAt: new Date(),
+        credits: 0,
+      })),
+    );
+    await f.db.execute(sql`analyze wallet_charges`);
+    const media = createFakeZimMedia({ credits: 10_000 });
+    const charges = createWalletCharges({ db: f.db, media });
+    const wallets = [ORG, OTHER, INSTALLATION];
+    const costOf = (i: number) => 100_000_000 + i * 1_000_000;
+    for (let i = 0; i < 30; i++) {
+      await charges.charge({
+        wallet: wallets[i % 3] as string,
+        service: "jev",
+        costNanoUsd: costOf(i),
+        key: `now-${i}`,
+      });
+    }
+    const batchesOf = async () =>
+      rowsOf<{ wallet: string; batch: string; cost: string }>(
+        await f?.db.execute(sql`
+          select wallet, batch_id::text as batch, sum(cost_nano_usd)::text as cost from wallet_charges
+          where key like 'now-%' group by wallet, batch_id order by wallet`),
+      );
+    const usageCalls = () => media.calls.filter((c) => c.startsWith("usage ")).length;
+
+    // The wallet service is down: the first batch isn't taken, the rest wait, and all keep their ids.
+    media.failNext(502);
+    expect(await charges.settle()).toEqual({ batches: 0, credits: 0 });
+    const formed = await batchesOf();
+    expect(formed).toHaveLength(3);
+    const total = Array.from({ length: 30 }, (_, i) => costOf(i)).reduce((a, b) => a + b, 0);
+    expect(formed.reduce((sum, b) => sum + Number(b.cost), 0)).toBe(total);
+
+    const tried = usageCalls();
+    // 3.435 dollars at 1,000 credits a dollar and 15% on top, whole credits taken per wallet.
+    const due = formed.reduce((sum, b) => sum + Math.floor((Number(b.cost) * 1150) / 1e9), 0);
+    expect(await charges.settle()).toEqual({ batches: 3, credits: due });
+    expect(usageCalls() - tried).toBe(3);
+    expect(await batchesOf()).toEqual(formed);
+    expect(await f.db.select().from(schema.walletCharges).where(isNull(schema.walletCharges.sentAt))).toHaveLength(0);
   });
 
   test("a failed batch goes again with the same key; a wallet service without the meter keeps the rows", async () => {

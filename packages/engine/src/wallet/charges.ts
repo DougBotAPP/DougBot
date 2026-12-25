@@ -319,13 +319,16 @@ export function createWalletCharges(deps: {
         await db.delete(walletRelayHolds).where(lt(walletRelayHolds.expiresAt, new Date(now() - 86_400_000)));
         // Each wallet and service's rows not yet in a batch get one, in one statement: a row written meanwhile waits
         // for the next tick, and two ticks at once never put a row in two batches.
+        // `materialized` matters: as a subquery the planner may work the groups out again for every row it joins (its
+        // choice when it expects one unsent row), and a new `gen_random_uuid()` each time gave each charge a batch.
         await db.execute(sql`
-          update wallet_charges w set batch_id = g.batch
-          from (
+          with g as materialized (
             select wallet, service, gen_random_uuid() as batch from wallet_charges
             where batch_id is null and sent_at is null and failed_at is null
             group by wallet, service
-          ) g
+          )
+          update wallet_charges w set batch_id = g.batch
+          from g
           where w.wallet = g.wallet and w.service = g.service and w.batch_id is null and w.sent_at is null
             and w.failed_at is null`);
         // Batches already sent this tick, per wallet: one sent later answers a balance that holds them all.
