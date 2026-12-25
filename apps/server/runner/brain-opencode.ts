@@ -421,11 +421,16 @@ export class OpencodeTurnReader {
   private lastMessage?: string;
   private boundary = false;
   private afterTool = false;
+  /** The end of what was said, held until what follows shows it isn't the start of a secret. */
+  private tail = "";
+  private tailOf: "text" | "thought" = "text";
 
   constructor(
     private readonly opts: {
       chat?: boolean;
       redact?: (text: string) => string;
+      /** How much of the text is held back (the longest secret less one), so one cut between chunks is still read. */
+      hold?: number;
       /** Whether a tool is our bridge's (OpenCode names it `<server>_<tool>`; another CLI by its own rule). */
       isBridge?: (name: string) => boolean;
       /** The CLI's name, for why a `chat` turn stopped. */
@@ -439,6 +444,42 @@ export class OpencodeTurnReader {
 
   private clean(text: string) {
     return this.opts.redact ? this.opts.redact(text) : text;
+  }
+
+  /** Whether anything was said yet, what is still held included. */
+  get begun() {
+    return !!this.streamed || !!this.tail;
+  }
+
+  /** One more chunk of text or thinking: redacted with what was held before it, all but the end of it let go. */
+  private say(kind: "text" | "thought", chunk: string): CodexBrainEvent[] {
+    if (!chunk) return [];
+    const before = kind === this.tailOf ? [] : this.flush();
+    this.tailOf = kind;
+    const all = this.clean(this.tail + chunk);
+    let at = Math.max(0, all.length - Math.max(0, this.opts.hold ?? 0));
+    // Never between the two halves of a character.
+    if (at && at < all.length && /[\uD800-\uDBFF]/.test(all[at - 1] ?? "")) at--;
+    this.tail = all.slice(at);
+    return [...before, ...this.let(all.slice(0, at))];
+  }
+
+  /** What was still held: before a tool call and at the turn's end. */
+  flush(): CodexBrainEvent[] {
+    const held = this.tail;
+    this.tail = "";
+    return this.let(held);
+  }
+
+  private let(text: string): CodexBrainEvent[] {
+    if (!text) return [];
+    if (this.tailOf === "thought") return [{ type: "reasoning_delta", text }];
+    // Text after a tool call is a paragraph of its own.
+    const lead = this.afterTool && this.streamed && !this.streamed.endsWith("\n") ? "\n\n" : "";
+    this.afterTool = false;
+    this.streamed += lead + text;
+    this.answer += text;
+    return [{ type: "text_delta", text: lead + text }];
   }
 
   private step(messageId?: string) {
@@ -461,21 +502,12 @@ export class OpencodeTurnReader {
       case "agent_message_chunk": {
         const content = isRecord(update.content) ? update.content : {};
         this.step(str(update.messageId) || undefined);
-        if (content.type !== "text") return [];
-        const said = this.clean(str(content.text));
-        if (!said) return [];
-        // Text after a tool call is a paragraph of its own.
-        const lead = this.afterTool && this.streamed && !this.streamed.endsWith("\n") ? "\n\n" : "";
-        this.afterTool = false;
-        this.streamed += lead + said;
-        this.answer += said;
-        return [{ type: "text_delta", text: lead + said }];
+        return content.type === "text" ? this.say("text", str(content.text)) : [];
       }
       case "agent_thought_chunk": {
         this.step(str(update.messageId) || undefined);
         const content = isRecord(update.content) ? update.content : {};
-        const thought = content.type === "text" ? this.clean(str(content.text)) : "";
-        return thought ? [{ type: "reasoning_delta", text: thought }] : [];
+        return content.type === "text" ? this.say("thought", str(content.text)) : [];
       }
       case "tool_call": {
         const id = str(update.toolCallId);
@@ -485,12 +517,13 @@ export class OpencodeTurnReader {
         const name = (str(update.name) || str(update.title) || "tool").slice(0, 128);
         this.tools.set(id, { name, input: update.rawInput ?? {} });
         this.running.add(id);
+        const held = this.flush();
         this.answer = "";
         this.afterTool = true;
         if (this.opts.chat && !this.bridge(name) && !this.breach) {
           this.breach = `${this.opts.cli ?? "OpenCode"} called a tool of its own (${name}), so the turn stopped.`;
         }
-        return [];
+        return held;
       }
       case "tool_call_update": {
         const id = str(update.toolCallId);
@@ -605,6 +638,8 @@ export interface OpencodeTurnOptions {
   runnerHome: string;
   env?: Record<string, string>;
   redact?: (text: string) => string;
+  /** How much of the text to hold back, so a secret cut between two chunks is still read. */
+  redactHold?: number;
   /** Tests: the executable, how it starts, the system, the silence limit, and the exit grace. */
   bin?: string;
   spawn?: Spawn;
@@ -762,6 +797,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   const redact = key
     ? (text: string) => redactSecrets(opts.redact ? opts.redact(text) : text, [{ name: OPENCODE_KEY_ENV, value: key }])
     : opts.redact;
+  const hold = redact ? Math.max(opts.redactHold ?? 0, key ? key.length - 1 : 0) : 0;
 
   const run = cliSpawn([opts.bin ?? OPENCODE_BIN], ["acp"], envValue(env, "PATH", platform), platform);
   let child: ChildProcess;
@@ -786,12 +822,12 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   }
 
   const exited = brainExit(child);
-  const reader = new OpencodeTurnReader({ ...(input.chat ? { chat: true } : {}), ...(redact ? { redact } : {}) });
+  const reader = new OpencodeTurnReader({ ...(input.chat ? { chat: true } : {}), ...(redact ? { redact, hold } : {}) });
   const sessionKey = opencodeSessionKey(input.sessionId, input.account?.id, input.cwd);
   const silenceMs = opts.silenceMs ?? OPENCODE_SILENCE_MS;
   const firstOutputSilenceMs = opts.silenceMs ?? OPENCODE_FIRST_OUTPUT_SILENCE_MS;
   const activeSilenceMs = () =>
-    !reader.streamed && !reader.worked && reader.steps === 0 && reader.running.size === 0
+    !reader.begun && !reader.worked && reader.steps === 0 && reader.running.size === 0
       ? firstOutputSilenceMs
       : silenceMs;
   /** What the turn's callbacks change as it goes. */
@@ -1113,6 +1149,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
         (error: unknown) => ({ ok: false as const, error }),
       );
     liveTurns.delete(input.runId);
+    if (reader.breach === undefined) for (const event of reader.flush()) emit(event);
     if (answer.ok) {
       admit();
       for (const event of reader.usage(answer.result?.usage, model)) emit(event);
@@ -1269,7 +1306,7 @@ export async function handleOpencodeBrainTurn(
       signal: scope.signal,
       runnerHome: ctx.runnerHome,
       ...(ctx.mcp ? { mcpCommand: ctx.mcp.command, socketPath: ctx.mcp.socketPath } : {}),
-      ...(secrets ? { env: secrets.env, redact: secrets.redact } : {}),
+      ...(secrets ? { env: secrets.env, redact: secrets.redact, redactHold: secrets.hold } : {}),
       ...(ctx.bin ? { bin: ctx.bin } : {}),
       ...(ctx.spawn ? { spawn: ctx.spawn } : {}),
     },

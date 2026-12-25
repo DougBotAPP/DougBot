@@ -13,6 +13,7 @@ import {
   type AgentMailAdapter,
   AgentMailRelayUnreachableError,
   type BlobStore,
+  composeAgentMail,
   type EmailSender,
   forwardBody,
   forwardSubject,
@@ -200,9 +201,35 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
         ? `"${label.label.replace(/["\\\r\n<>]/g, "")}" <${account.address}>`
         : account.address;
 
-      const keep = async (mail: OutgoingMail, folder: "sent" | "drafts", extra: Partial<MessageRow> = {}) => {
-        const id = Bun.randomUUIDv7();
+      type OutFile = { filename: string; contentType: string; content: Uint8Array };
+      // A name and type as any sender takes them: a quote or slash in the name, or a type's parameters, never keep a
+      // file from going out.
+      const outFile = (file: { filename: string; contentType: string; data: Uint8Array }): OutFile => ({
+        filename: mailAttachmentFilename(file.filename),
+        contentType: mailAttachmentType(file.contentType),
+        content: file.data,
+      });
+
+      const keep = async (
+        mail: OutgoingMail,
+        folder: "sent" | "drafts",
+        files: OutFile[],
+        id: string = Bun.randomUUIDv7(),
+      ) => {
         const now = new Date();
+        // With files, its source is kept as an arriving message's is: they are listed and open the same way.
+        const raw = files.length
+          ? await composeAgentMail({
+              from: fromLine,
+              to: mail.to,
+              cc: mail.cc,
+              subject: mail.subject,
+              text: mail.text,
+              attachments: files,
+            })
+          : null;
+        const rawKey = raw ? agentMailRawKey(account.orgId, accountId, id) : null;
+        if (raw && rawKey) await deps.blobs.put(rawKey, raw, { contentType: "message/rfc822" });
         const to = (list: string[]) => list.map((address): MailAddress => ({ address: address.toLowerCase() }));
         await db.insert(agentMailMessages).values({
           id,
@@ -220,7 +247,7 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
           snippet: mail.text.replace(/\s+/g, " ").trim().slice(0, 200),
           unread: false,
           receivedAt: now,
-          ...extra,
+          ...(raw ? { rawKey, size: raw.byteLength, attachments: (await parseInboundMail(raw, now)).attachments } : {}),
         });
         return id;
       };
@@ -274,7 +301,7 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
           return file;
         },
         async createDraft(mail) {
-          return { id: await keep(mail, "drafts") };
+          return { id: await keep(mail, "drafts", (mail.attachments ?? []).map(outFile)) };
         },
         async send(mail) {
           // On the relay, whether it sends is its answer: asked now if this process hasn't heard it yet.
@@ -290,7 +317,7 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
           let subject = mail.subject;
           let text = mail.text;
           let headers: Record<string, string> | undefined;
-          let attachments: { filename: string; contentType: string; content: Uint8Array }[] | undefined;
+          const attachments = (mail.attachments ?? []).map(outFile);
           if (mail.inReplyTo) {
             const original = await one(mail.inReplyTo);
             subject = replySubject(mail.subject, original.subject);
@@ -312,17 +339,9 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
             if (original.rawKey && original.attachments.length > 0) {
               const raw = await deps.blobs.get(original.rawKey);
               if (raw) {
-                attachments = [];
                 for (const a of original.attachments) {
                   const file = await inboundAttachment(raw.body, a.index);
-                  // Its name and type as any sender takes them: a quote or slash in the name, or a type's
-                  // parameters, never keep a forwarded file from going out.
-                  if (file)
-                    attachments.push({
-                      filename: mailAttachmentFilename(file.filename),
-                      contentType: mailAttachmentType(file.contentType),
-                      content: file.data,
-                    });
+                  if (file) attachments.push(outFile(file));
                 }
               }
             }
@@ -338,9 +357,9 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
             html: textHtml(text),
             idempotencyKey: mail.idempotencyKey ?? `agent-mail:${id}`,
             ...(headers && Object.keys(headers).length ? { headers } : {}),
-            ...(attachments?.length ? { attachments } : {}),
+            ...(attachments.length ? { attachments } : {}),
           });
-          await keep({ ...mail, subject, text }, "sent", { id, deliveryId: `sent-${id}` });
+          await keep({ ...mail, subject, text }, "sent", attachments, id);
           return { id: sent.id };
         },
         async move(id, folder) {
@@ -370,6 +389,11 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
 }
 
 // ── Arriving mail ───────────────────────────────────────────────────────────
+
+/** The message itself is broken: trying it again changes nothing, unlike a storage or database failure. */
+export class UnreadableMailError extends Error {
+  override name = "UnreadableMailError";
+}
 
 export type AgentMailReceipt =
   /** Kept, and handed to `fired` routines. */
@@ -429,7 +453,9 @@ export async function storeAgentMailMessage(
   // Delivered again because the first time failed after the message was kept, or its answer was lost: the routines
   // that didn't get the news yet get it now, and the ones that did have it marked seen.
   if (already) return { outcome: "duplicate", messageId: already.id, fired: await tellRoutines(db, already, now) };
-  const parsed = await parseInboundMail(body, now);
+  const parsed = await parseInboundMail(body, now).catch((cause) => {
+    throw new UnreadableMailError("The message couldn't be read", { cause });
+  });
   const id = Bun.randomUUIDv7();
   const rawKey = agentMailRawKey(account.orgId, account.id, id);
   await blobs.put(rawKey, body, { contentType: "message/rfc822" });

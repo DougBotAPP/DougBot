@@ -3510,6 +3510,7 @@
       "cardDeleted": "卡片已删除",
       "notFound": "这张卡片已不存在。",
       "customFields": "自定义字段",
+      "badNumber": "这不是数字",
       "archive": "归档卡片",
       "restore": "恢复卡片",
       "archivedBadge": "已归档",

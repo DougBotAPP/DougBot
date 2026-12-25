@@ -4014,6 +4014,29 @@ const browserOn = (): RunnerAccess => ({
   tools: { claude: false, codex: false, commands: true, browser: true },
 });
 
+test.if(posix)("two profiles made in the same minute never share a session", async () => {
+  const t = setup();
+  const ctx = { workspaceReal: t.ws, exec: true, token: "agm_x", access: browserOn, browser: t.manager };
+  // Ids made close together start alike: only their ends tell them apart.
+  const ids = ["0b1d2c3e-4f50-7000-8000-00000000aaaa", "0b1d2c3e-4f51-7000-8000-00000000bbbb"];
+  for (const id of ids)
+    await handleRequest(
+      ctx,
+      {
+        agent: dev,
+        profile: { id },
+        op: "browser.act",
+        command: "open",
+        args: ["https://a.example"],
+        timeoutSeconds: 5,
+      } as MachineRequest,
+      profileScope,
+    );
+  const sessions = new Set(t.logged().map((l) => l.args[l.args.indexOf("--session") + 1]));
+  expect([...sessions].sort()).toEqual(ids.map((id) => `profile-${id.slice(-12)}`));
+  expect(t.chromes).toHaveLength(2);
+});
+
 test.if(posix)(
   "two agents' commands in one profile share one session and one Chrome, in the profile's own folder",
   async () => {
@@ -4043,7 +4066,7 @@ test.if(posix)(
         .map((l) => l.args[l.args.indexOf("--session") + 1])
         .filter(Boolean),
     );
-    expect([...sessions]).toEqual([`profile-${PROFILE.slice(0, 8)}`]);
+    expect([...sessions]).toEqual([`profile-${PROFILE.slice(-12)}`]);
     // No agent folder was made for it.
     expect(readdirSync(t.ws).some((d) => d.includes("profile"))).toBe(false);
     // A person's "show it on the desktop" is refused for a profile.

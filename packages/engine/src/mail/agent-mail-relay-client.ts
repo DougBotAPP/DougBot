@@ -15,7 +15,7 @@ import {
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { openSecret, type SealedSecret, SealedValueError, sealSecret } from "../crypto";
 import { ConflictError, ForbiddenError, ValidationError } from "../errors";
-import { AGENT_MAIL_VIA, createAgentMailConnector, storeAgentMailMessage } from "./agent-mailbox";
+import { AGENT_MAIL_VIA, createAgentMailConnector, storeAgentMailMessage, UnreadableMailError } from "./agent-mailbox";
 
 const { instanceAgentMailRelay, mailAccounts } = schema;
 
@@ -125,6 +125,8 @@ export interface AgentMailRelaySync {
   stored: number;
   fired: number;
   failed: number;
+  /** Messages that can't be read, let go for good. */
+  givenUp: { id: string; address: string }[];
 }
 
 /**
@@ -223,7 +225,7 @@ export function createRelayedAgentMailAdapter(deps: RelayedAgentMailDeps): Agent
       await client.releaseAddress(address);
     },
     async syncInbox(input: { waitSeconds?: number } = {}) {
-      const totals: AgentMailRelaySync = { pulled: 0, stored: 0, fired: 0, failed: 0 };
+      const totals: AgentMailRelaySync = { pulled: 0, stored: 0, fired: 0, failed: 0, givenUp: [] };
       for (let round = 0; round < SYNC_ROUNDS; round++) {
         const items = await client.inbox({
           limit: SYNC_PAGE,
@@ -251,11 +253,15 @@ export function createRelayedAgentMailAdapter(deps: RelayedAgentMailDeps): Agent
             } catch (error) {
               if (error instanceof AgentMailRelayUnreachableError) throw error;
               totals.failed++;
+              // What failed was this server (its storage, its database): the relay keeps the message meanwhile, up to
+              // its own limit. Only one that can't be read at all is given up.
+              if (!(error instanceof UnreadableMailError)) continue;
               const tries = (attempts.get(item.id) ?? 0) + 1;
               attempts.set(item.id, tries);
               if (tries >= GIVE_UP_AFTER) {
                 attempts.delete(item.id);
                 done.push(item.id);
+                totals.givenUp.push({ id: item.id, address: item.address });
               }
             }
           }

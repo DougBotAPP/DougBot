@@ -54,6 +54,9 @@ services:
     environment:
       DATABASE_URL: "postgres://dougbot:${POSTGRES_PASSWORD}@postgres:5432/dougbot"
       FILES_DIR: /data/files
+      # Os temporários ficam no disco do cliente, não no /tmp abaixo: um tmpfs é memória contada em DOUG_MEMORY, e aqui
+      # passam envios de até 2 GB e vídeos sendo cortados. O servidor cria a pasta e limpa o que sobrou nela.
+      TMPDIR: /data/files/.tmp
       DOUG_COMPOSE_SERVICE: dougbot
       # Um uid sem entrada em /etc/passwd não tem HOME.
       HOME: /tmp
@@ -97,7 +100,8 @@ services:
       - ALL
     read_only: true
     tmpfs:
-      - /tmp
+      # O que ainda escreve no próprio /tmp: pequeno e com teto, para não crescer dentro da memória.
+      - "/tmp:size=${DOUG_TMP_SIZE:-256m}"
     logging: *logs
 
   whatsapp-db:

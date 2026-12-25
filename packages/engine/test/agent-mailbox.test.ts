@@ -275,3 +275,38 @@ test("the news that a message arrived carries the message: its text and its atta
   expect(summary).toContain("Fim do pedido.");
   expect(summary).toContain("Attachments: pedido.pdf");
 });
+
+test("files the agent attaches go out with a send, a reply and a draft, and open again from the mailbox", async () => {
+  const { deps, email } = await setupAgentMail();
+  const view = await createAgentMailbox(deps, m.f.owner.id, m.f.org.id, m.f.agent.id, { local: "doug" });
+  const address = view.mailbox?.address ?? "";
+  const d = delivery(address, mime("Orçamento"));
+  const got = await receiveAgentMail({ db: m.f.db, mail: m.mail }, d.headers, d.body);
+  if (got.outcome !== "stored") throw new Error("not stored");
+  const { openMailProvider } = await import("../src");
+  const box = await openMailProvider(m.deps, m.f.org.id, view.mailbox?.accountId ?? "");
+  const mail = {
+    to: ["ana@acme.com"],
+    cc: [],
+    bcc: [],
+    subject: "Proposta",
+    text: "Segue!",
+    attachments: [{ filename: "proposta.pdf", contentType: "application/pdf", data: enc("%PDF proposta") }],
+  };
+  await box.send(mail);
+  await box.send({ ...mail, subject: "", inReplyTo: got.messageId });
+  expect(email.sent.map((x) => x.attachments?.map((a) => [a.filename, new TextDecoder().decode(a.content)]))).toEqual([
+    [["proposta.pdf", "%PDF proposta"]],
+    [["proposta.pdf", "%PDF proposta"]],
+  ]);
+
+  const draft = await box.createDraft(mail);
+  const sent = await box.search({ folder: "sent" });
+  expect(sent).toHaveLength(2);
+  for (const id of [draft.id, ...sent.map((x) => x.id)]) {
+    const kept = await box.read(id);
+    expect(kept.attachments.map((a) => a.filename)).toEqual(["proposta.pdf"]);
+    const file = await box.attachment(id, kept.attachments[0]?.id ?? "");
+    expect(new TextDecoder().decode(file.data)).toBe("%PDF proposta");
+  }
+});

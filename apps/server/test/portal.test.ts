@@ -603,6 +603,25 @@ test("an agent put on a card gets it once, says so to the person, and its card s
   expect(said[0]?.body).toContain('"Carrossel premiação"');
 });
 
+test("a card's new title or order never starts again the agent that already did it", async () => {
+  const portal = createFakeApprovalPortal();
+  const { api, agentId, orgId } = await start(portal);
+  const made = await api("/portal/cards", {
+    json: { client: "acme", title: "Carrossel", produceOn: "2026-12-01", members: [agentId] },
+  });
+  const { card } = (await made.json()) as { card: { id: string } };
+  const starts = () =>
+    t.db
+      .select({ id: schema.messages.id })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.orgId, orgId), sql`${schema.messages.meta}->>'issueWorkStart' = 'true'`));
+  expect(await starts()).toHaveLength(1);
+  await t.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.agentId, agentId));
+  for (const json of [{ title: "Carrossel novo" }, { order: 5 }])
+    expect((await api(`/portal/cards/${card.id}`, { method: "PATCH", json })).status).toBe(200);
+  expect(await starts()).toHaveLength(1);
+});
+
 test("past its agent's limit a portal task waits its turn, the earliest production day first", async () => {
   const portal = createFakeApprovalPortal();
   const { api, agentId, orgId } = await start(portal);

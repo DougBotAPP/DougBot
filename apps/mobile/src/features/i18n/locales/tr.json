@@ -3659,6 +3659,7 @@
       "cardDeleted": "Kart silindi",
       "notFound": "Bu kart artık yok.",
       "customFields": "Özel alanlar",
+      "badNumber": "Bu bir sayı değil",
       "archive": "Kartı arşivle",
       "restore": "Kartı geri yükle",
       "archivedBadge": "Arşivlendi",

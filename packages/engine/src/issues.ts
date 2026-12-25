@@ -401,7 +401,7 @@ async function inConversation(db: Database, userId: string, orgId: string, chann
 }
 
 /** Whether a person sees a task (ADR 0151). Mirrors `taskSeenSql`. */
-async function personSees(db: Database, userId: string, orgId: string, t: TaskScope) {
+export async function personSees(db: Database, userId: string, orgId: string, t: TaskScope) {
   if (t.restricted ? t.audienceUserIds.includes(userId) : !t.channelId) return true;
   const membership = await getMembership(db, userId, orgId);
   if (membership && can(membership, "administrator")) return true;

@@ -6167,10 +6167,10 @@ const globRe = (pattern: string) =>
   );
 
 /** The `Bash(...)` pattern of a rule, or null for another tool's rule. */
-const bashPattern = (rule: string) => /^Bash\((.*)\)$/s.exec(rule.trim())?.[1] ?? null;
+export const bashPattern = (rule: string) => /^Bash\((.*)\)$/s.exec(rule.trim())?.[1] ?? null;
 
 /** One part of a command against one `Bash(...)` pattern (Claude Code's `*` matches anything; `x *` also matches `x`). */
-function partMatches(pattern: string, part: string) {
+export function partMatches(pattern: string, part: string) {
   if (globRe(pattern).test(part)) return true;
   return pattern.endsWith(" *") && part === pattern.slice(0, -2);
 }
@@ -6179,7 +6179,7 @@ function partMatches(pattern: string, part: string) {
  * Does a permission rule cover this call? `Bash(...)` rules: a deny rule
  * matches when any part of the command matches (`mode: "any"`), an allow
  * rule set covers a command when every part matches one of them (see
- * `allowedBy`). Other tools: the bare name, or `WebFetch(domain:host)`.
+ * `allowedBy` in `command-policy.ts`). Other tools: the bare name, or `WebFetch(domain:host)`.
  */
 export function ruleMatches(rule: string, toolName: string, input: Record<string, unknown> | null | undefined) {
   const pattern = bashPattern(rule);
@@ -6198,76 +6198,6 @@ export function ruleMatches(rule: string, toolName: string, input: Record<string
     }
   }
   return false;
-}
-
-/** Every part of the call is covered by one of these allow rules. */
-export function allowedBy(
-  rules: readonly string[],
-  toolName: string,
-  input: Record<string, unknown> | null | undefined,
-) {
-  if (toolName !== "Bash") return rules.some((r) => ruleMatches(r, toolName, input));
-  const parts = commandParts(commandOf("Bash", input));
-  if (parts.length === 0) return false;
-  return parts.every((part) =>
-    rules.some((r) => {
-      const pattern = bashPattern(r);
-      return pattern !== null && partMatches(pattern, part);
-    }),
-  );
-}
-
-/** Tools whose rules keep two words (`git init`, `npm run`): the rest keep one (`swift`, `python3`). */
-const TWO_WORD_COMMANDS = new Set([
-  "git",
-  "gh",
-  "npm",
-  "pnpm",
-  "yarn",
-  "bun",
-  "cargo",
-  "go",
-  "docker",
-  "kubectl",
-  "brew",
-  "pip",
-  "pip3",
-  "uv",
-  "xcrun",
-  "swift",
-  "eas",
-  "npx",
-]);
-
-/**
- * "Aprovar sempre nesta missão": the rules that allow this call from now on,
- * from the first word (or two) of each part (`swift build -c release` →
- * `Bash(swift build *)`; `sips -Z 800 a.png` → `Bash(sips *)`); another
- * tool: its name (WebFetch: its domain). At most 5.
- */
-export function rulesFor(toolName: string, input: Record<string, unknown> | null | undefined): string[] {
-  if (toolName === "Bash") {
-    const out: string[] = [];
-    for (const part of commandParts(commandOf("Bash", input))) {
-      const words = part.split(" ").filter((w) => !/^[A-Z_][A-Z0-9_]*=/.test(w));
-      const first = words[0];
-      if (!first) continue;
-      const second = words[1];
-      const head = TWO_WORD_COMMANDS.has(first) && second && !second.startsWith("-") ? `${first} ${second}` : first;
-      const rule = `Bash(${head.replace(/[()*]/g, "")} *)`;
-      if (!out.includes(rule)) out.push(rule);
-      if (out.length >= 5) break;
-    }
-    return out;
-  }
-  if (toolName === "WebFetch") {
-    try {
-      return [`WebFetch(domain:${new URL(String(input?.url ?? "")).hostname})`];
-    } catch {
-      return ["WebFetch"];
-    }
-  }
-  return /^[A-Za-z_][\w]*$/.test(toolName) ? [toolName] : [];
 }
 
 /** A rule we accept from the server for a task's settings (no wildcards for whole tools, no odd characters). */

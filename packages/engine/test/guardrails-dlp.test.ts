@@ -160,6 +160,16 @@ describe("scanDlpText", () => {
     const off = scanDlpText(`pix: ${VALID_CPF_FMT}`, config({ detectors: { ...ALL_ON, pixKey: false } }));
     expect(off.findings.map((f) => f.detector)).toEqual(["cpf"]);
     expect(scanDlpText(`pixel ${evp}`, only("pixKey")).matched).toBe(false);
+    expect(scanDlpText(`pix da loja da minha mãe - ${evp}`, only("pixKey")).matched).toBe(true);
+  });
+
+  test("ordinary prose with the word pix is read at once", () => {
+    const prose =
+      "O pagamento por pix deve ser confirmado pelo financeiro antes da entrega dos produtos aos clientes finais. ";
+    const started = performance.now();
+    expect(scanDlpText(prose.repeat(500), only("pixKey")).matched).toBe(false);
+    expect(scanDlpText(`pix ${"a".repeat(20_000)} ${"- ".repeat(20_000)}`, only("pixKey")).matched).toBe(false);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   test("custom terms: case-insensitive, whole words at letter edges, longest first", () => {
@@ -423,6 +433,22 @@ describe("outbound recipients", () => {
     const deny = { ...policy, emailDomainsMode: "denylist" as const, emailDomains: ["competitor.com"] };
     expect(checkOutboundPolicy("mail_a_send", "mail:send", { cc: "boss@competitor.com" }, deny).allowed).toBe(false);
     expect(checkOutboundPolicy("mail_a_send", "mail:send", { to: "x@client.com" }, deny).allowed).toBe(true);
+    const gmail = { recipient_email: "x@client.com" };
+    for (const input of [
+      { recipient_email: "x@rival.com" },
+      { to_email: "x@rival.com" },
+      { ...gmail, extra_recipients: ["x@rival.com"] },
+      { ...gmail, cc_recipients: [{ emailAddress: { address: "x@rival.com" } }] },
+    ]) {
+      expect(checkOutboundPolicy("GMAIL_SEND_EMAIL", "", input, allow)).toMatchObject({ target: "x@rival.com" });
+      // Run by name, or as one of Composio's several calls: the call inside is what counts.
+      expect(
+        checkOutboundPolicy("composio_run", "", { name: "GMAIL_SEND_EMAIL", arguments: input }, allow).allowed,
+      ).toBe(false);
+      const tools = [{ tool_slug: "GMAIL_SEND_EMAIL", arguments: input }];
+      expect(checkOutboundPolicy("composio_COMPOSIO_MULTI_EXECUTE_TOOL", "", { tools }, allow).allowed).toBe(false);
+    }
+    expect(checkOutboundPolicy("GMAIL_SEND_EMAIL", "", gmail, allow).allowed).toBe(true);
     const empty = { ...policy, emailDomainsMode: "allowlist" as const, emailDomains: [] };
     expect(checkOutboundPolicy("mail_a_send", "mail:send", { to: "x@client.com" }, empty).allowed).toBe(false);
   });

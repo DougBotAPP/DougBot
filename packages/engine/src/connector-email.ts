@@ -3,6 +3,7 @@ import { and, type Executor, eq, inArray, or, schema, sql } from "@dougbot/db";
 import { isOutboundMessageTool, ownName } from "./approval-drafts";
 import type { ApprovalEmail, ApprovalEmailFile } from "./approvals";
 import type { ConnectorConnection } from "./connectors/connections";
+import { EMAIL_BCC_KEYS as BCC, EMAIL_CC_KEYS as CC, EMAIL_TO_KEYS as TO } from "./guardrails-dlp";
 import { withoutReplyPrefix } from "./mail/preview";
 import type { Approval } from "./tools/gateway";
 
@@ -21,9 +22,6 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** An address alone or after a name ("Ana <ana@acme.com>"). */
 const ADDRESS = /[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+/;
 
-const TO = ["to", "recipient_email", "recipient", "recipients", "to_recipients", "to_email", "to_emails"];
-const CC = ["cc", "cc_recipients", "cc_emails"];
-const BCC = ["bcc", "bcc_recipients", "bcc_emails"];
 const FROM = ["from", "from_email", "sender"];
 const REPLY_TO = ["replyTo", "reply_to"];
 const HTML = ["html", "html_body", "htmlBody", "body_html"];

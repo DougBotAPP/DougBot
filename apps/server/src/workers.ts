@@ -853,6 +853,7 @@ export function startWorkers(deps: WorkerDeps) {
     // Out of reach: asked again after a pause that grows to 5 minutes, said once when it goes and once when it's back.
     let pausedUntil = 0;
     let misses = 0;
+    let unkept = 0;
     let reconciledAt = 0;
     every(
       "agentMailRelaySync",
@@ -877,6 +878,12 @@ export function startWorkers(deps: WorkerDeps) {
           const r = await sync();
           if (misses > 0) log.info("mail relay: reachable again", { misses });
           misses = 0;
+          for (const lost of r.givenUp) log.error("mail relay: a message that can't be read was let go", lost);
+          // Nothing could be kept here: this server's storage gets a growing pause too, the mail waiting at the relay.
+          unkept = r.failed > 0 && r.stored === 0 ? unkept + 1 : 0;
+          if (unkept > 0)
+            pausedUntil =
+              Date.now() + Math.min(5 * 60_000, WORKER_INTERVALS_MS.agentMailRelaySync * 2 ** Math.min(unkept, 6));
           if (r.stored > 0 || r.fired > 0) {
             log.info("mail relay: mail taken", r);
             void ticks.get("outbox")?.();

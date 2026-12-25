@@ -3510,6 +3510,7 @@
       "cardDeleted": "カードを削除しました",
       "notFound": "このカードはもうありません。",
       "customFields": "カスタム項目",
+      "badNumber": "数字ではありません",
       "archive": "カードをアーカイブ",
       "restore": "カードを復元",
       "archivedBadge": "アーカイブ済み",

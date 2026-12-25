@@ -78,6 +78,7 @@ const FETCH = define("web_fetch", "web:read");
 const SEND_EMAIL = connected("gmail_send_email", "gmail:mail.write");
 const READ_EMAIL = connected("gmail_fetch_emails", "gmail:mail.read");
 const WHATSAPP = define("whatsapp_send", "whatsapp:send");
+const WHATSAPP_POLL = define("whatsapp_send_poll", "whatsapp:send");
 const NOTE = connected("crm_create_note", "crm:notes.write");
 const DELETE_CONTACT = connected("crm_delete_contact", "crm:contacts.write");
 /** One of ours that asks at the default level, as a delete would. */
@@ -93,7 +94,18 @@ const READER = define("page_reader", "web:read", {
 
 const guard: ToolSource = {
   name: "guard",
-  tools: async () => [FETCH, SEND_EMAIL, READ_EMAIL, WHATSAPP, NOTE, DELETE_CONTACT, PURGE, SAVE, READER],
+  tools: async () => [
+    FETCH,
+    SEND_EMAIL,
+    READ_EMAIL,
+    WHATSAPP,
+    WHATSAPP_POLL,
+    NOTE,
+    DELETE_CONTACT,
+    PURGE,
+    SAVE,
+    READER,
+  ],
 };
 
 async function world(level: ApprovalsLevel = "risky") {
@@ -249,6 +261,36 @@ describe("the recipient policy", () => {
     expect(await outcome(ctx, WHATSAPP, { to: "+1 (555) 123-4567", text: "hi" })).toBe("guardrail.outbound_blocked");
     expect(await outcome(ctx, WHATSAPP, { to: "+55 11 98765-4321", text: "oi" })).toBe("ran");
     expect(calls.map((c) => c.input.to)).toEqual(["+55 11 98765-4321"]);
+  });
+
+  test("a send that names a conversation is read by that conversation's own number", async () => {
+    await world();
+    await policies({ outbound: { whatsappMode: "denylist", whatsappNumbers: ["+1 555"] } });
+    const [account] = await fx()
+      .db.insert(schema.whatsappAccounts)
+      .values({
+        orgId: fx().org.id,
+        label: "N",
+        instanceId: "i",
+        tokenCiphertext: "x",
+        wrappedDataKey: "x",
+        kekId: "x",
+        hookHash: "x",
+      } as never)
+      .returning();
+    const chatOf = async (jid: string) => {
+      const [row] = await fx()
+        .db.insert(schema.whatsappChats)
+        .values({ orgId: fx().org.id, accountId: account?.id ?? "", jid } as never)
+        .returning();
+      return row?.id ?? "";
+    };
+    const [blocked, free] = [await chatOf("15551234567@s.whatsapp.net"), await chatOf("5511987654321@s.whatsapp.net")];
+    const ctx = await personRun();
+    for (const tool of [WHATSAPP, WHATSAPP_POLL]) {
+      expect(await outcome(ctx, tool, { conversation: blocked, text: "hi" })).toBe("guardrail.outbound_blocked");
+      expect(await outcome(ctx, tool, { conversation: free, text: "oi" })).toBe("ran");
+    }
   });
 
   test("an allowlisted WhatsApp prefix goes, everything else is refused", async () => {

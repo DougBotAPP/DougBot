@@ -360,6 +360,26 @@ describe("an installation without a domain", () => {
     expect(performance.now() - started).toBeLessThan(2000);
   });
 
+  test("mail this server can't store waits at the relay for as long as it takes, and is kept once it can", async () => {
+    const { b, orgId, agentId } = await ownerOf(c.server, "owner@install.example");
+    const made = (await (await b(mailboxPath(orgId, agentId), { json: {} })).json()) as View;
+    const address = made.mailbox?.address ?? "";
+    expect((await workerPost(r.server, address, plain(address, "Contract"))).status).toBe(200);
+    const blobs = c.server.platformBlobs;
+    const put = blobs.put;
+    blobs.put = async () => {
+      throw new Error("disk full");
+    };
+    try {
+      for (let i = 0; i < 8; i++)
+        expect(await c.adapter.syncInbox()).toMatchObject({ pulled: 1, stored: 0, failed: 1, givenUp: [] });
+    } finally {
+      blobs.put = put;
+    }
+    expect((await r.server.db.select().from(schema.agentMailRelayInbox))[0]?.ackedAt).toBeNull();
+    expect(await c.adapter.syncInbox()).toMatchObject({ stored: 1, failed: 0 });
+  });
+
   test("a full queue keeps the Worker trying, and mail never taken goes after 7 days", async () => {
     const { b, orgId, agentId } = await ownerOf(c.server, "owner@install.example");
     const address =

@@ -37,6 +37,7 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
+import { localInputValue } from "@/meetings/hub-format";
 import {
   DeleteCardDialog,
   KanbanFace,
@@ -665,7 +666,9 @@ function CustomFieldControl({
     );
   }
   if (field.type === "datetime") {
-    const localVal = typeof value === "string" ? value.slice(0, 16) : "";
+    // Kept as an instant, typed and read in the person's own time.
+    const at = typeof value === "string" ? new Date(value) : null;
+    const localVal = at && !Number.isNaN(at.getTime()) ? localInputValue(at) : "";
     return (
       <Field label={field.name}>
         <Input
@@ -673,11 +676,10 @@ function CustomFieldControl({
           defaultValue={localVal}
           onBlur={(e) => {
             const raw = e.currentTarget.value.trim();
-            if (!raw) onCommit(null);
-            else {
-              const iso = new Date(raw).toISOString();
-              if (!Number.isNaN(Date.parse(iso))) onCommit(iso);
-            }
+            if (raw === localVal) return;
+            if (!raw) return onCommit(null);
+            const typed = new Date(raw);
+            if (!Number.isNaN(typed.getTime())) onCommit(typed.toISOString());
           }}
         />
       </Field>

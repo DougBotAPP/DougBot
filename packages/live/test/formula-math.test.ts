@@ -139,6 +139,7 @@ const MATH: Case[] = [
   ["=FACT(-1)", err("#NUM!")],
   ["=COMBIN(8,2)", 28],
   ["=COMBIN(4,5)", err("#NUM!")],
+  ["=COMBIN(1E15,5E14)", err("#NUM!")],
   ["=DEGREES(PI())", 180],
   ["=RADIANS(180)", Math.PI],
   ["=SIN(PI()/2)", 1],

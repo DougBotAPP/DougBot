@@ -49,6 +49,7 @@ const {
   issues,
   organizationMembers,
   organizations,
+  outbox,
   users,
   videoReviewNotes,
   videoReviews,
@@ -256,7 +257,8 @@ export async function submitEditorVideo(
     throw new ValidationError("That video is not one of this task's", "editor_delivery.bad_review");
   }
   const delivery = (existing?.delivery ?? null) as DesignDelivery | null;
-  const atClient = Boolean(delivery?.item) && delivery?.state !== "failed";
+  // On its way counts too: a new version now would leave the client with the old one.
+  const atClient = delivery?.state === "sending" || (Boolean(delivery?.item) && delivery?.state !== "failed");
   // The client asked for a change on the post it has: the new version is theirs at once.
   const toClient = Boolean(existing && atClient && clientStageOf(existing, issue.source) === "adjusting");
   if (existing && atClient && !toClient) {
@@ -734,10 +736,64 @@ async function waitFor(portal: ApprovalPortal, job: PortalJob) {
  * for a client whose approval is the team's, straight to approved (a person schedules it). `version`: the new
  * version of a post the client sent back goes to them at once.
  */
-export async function runEditorSend(
-  deps: Deps,
-  payload: { reviewId: string; version: number; kind: "post" | "version"; by?: string },
-): Promise<void> {
+export async function runEditorSend(deps: Deps, payload: SendPayload, options = { finalAttempt: false }) {
+  try {
+    await sendToPortal(deps, payload);
+  } catch (error) {
+    // No attempt is left: the review says so and can be sent again, instead of standing as on its way for ever.
+    if (options.finalAttempt) await failSend(deps, payload);
+    throw error;
+  }
+}
+
+type SendPayload = { reviewId: string; version: number; kind: "post" | "version"; by?: string };
+
+const SEND_GAVE_UP = "o envio não terminou, mesmo com novas tentativas";
+
+async function failSend(deps: Deps, payload: SendPayload) {
+  const [review] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, payload.reviewId));
+  if (!review) return;
+  if (payload.kind === "post") {
+    const held = (review.delivery ?? null) as DesignDelivery | null;
+    if (held?.state !== "sending") return;
+    // Its portal job stays: trying again goes on with that one instead of sending the post twice.
+    await setDelivery(deps.db, review.id, { ...held, state: "failed", error: SEND_GAVE_UP, at: now() });
+  }
+  const what = payload.kind === "version" ? `A V${payload.version} de «${review.title}»` : `«${review.title}»`;
+  const next = payload.kind === "post" ? " Dá para tentar de novo na tarefa." : "";
+  await line(deps, review, "assistant", `${what} não subiu ao portal: ${SEND_GAVE_UP}.${next}`, "delivered").catch(
+    () => {},
+  );
+}
+
+/** How long a send may stand without a job before it is taken as lost. */
+const STUCK_SEND_MS = 15 * 60_000;
+
+/** Posts left as on their way with no job behind them (a server that died on the last attempt): failed, to send again. */
+export async function settleStuckSends(db: Database, orgId: string): Promise<number> {
+  const rows = await db
+    .update(videoReviews)
+    .set({
+      delivery: sql`${videoReviews.delivery} || ${JSON.stringify({ state: "failed", error: SEND_GAVE_UP, at: now() })}::jsonb`,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(videoReviews.orgId, orgId),
+        eq(videoReviews.medium, "video"),
+        sql`${videoReviews.delivery}->>'state' = 'sending'`,
+        sql`${videoReviews.delivery}->>'item' is null`,
+        sql`(${videoReviews.delivery}->>'at')::timestamptz < ${new Date(Date.now() - STUCK_SEND_MS).toISOString()}::timestamptz`,
+        sql`not exists (select 1 from ${outbox} where ${outbox.kind} = ${EDITOR_SEND_JOB}
+          and ${outbox.status} in ('pending', 'processing')
+          and ${outbox.payload}->>'reviewId' = ${videoReviews.id}::text)`,
+      ),
+    )
+    .returning({ id: videoReviews.id });
+  return rows.length;
+}
+
+async function sendToPortal(deps: Deps, payload: SendPayload): Promise<void> {
   const [review] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, payload.reviewId));
   const portal = review?.portalClient ? await portalOf(deps.db, deps.portal, review.orgId) : null;
   if (!review?.portalClient) return;
@@ -750,7 +806,15 @@ export async function runEditorSend(
     }
     return;
   }
-  if (review.version !== payload.version || review.status !== "approved") return;
+  if (review.version !== payload.version || review.status !== "approved") {
+    // Not the video that was sent any more: nothing goes, and the review isn't left as on its way.
+    const held = (review.delivery ?? null) as DesignDelivery | null;
+    if (payload.kind === "post" && held?.state === "sending" && !held.item) {
+      const error = "o vídeo mudou antes de o envio começar";
+      await setDelivery(deps.db, review.id, { state: "failed", error, at: now() });
+    }
+    return;
+  }
   const client = review.portalClient;
   const done = (review.delivery ?? null) as DesignDelivery | null;
   const [by] = payload.by

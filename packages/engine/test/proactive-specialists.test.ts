@@ -23,7 +23,7 @@ import {
   updateIssue,
   worthThresholdOf,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup } from "./fixtures";
 import { giveMail, imapAccount, mailSetup } from "./mail-fixtures";
 import { fire, minutesFromNow } from "./routine-fixtures";
 
@@ -423,6 +423,74 @@ describe("expanded ROUTINE_EVENTS and sweepProactiveRoutineEvents", () => {
     expect(secondSweep.issueOverdue).toBe(0);
     expect(secondSweep.whatsappUnanswered).toBe(0);
   });
+});
+
+test("a routine on an event hears only about what its creator may see", async () => {
+  f = await setup();
+  const now = new Date();
+  const bia = await addMember(f.db, f.org.id, "member", "Bia");
+  const day = (offset: number) => new Date(now.getTime() + offset * 24 * 3600_000).toISOString().slice(0, 10);
+  const events = [
+    "calendar.event_starting_soon",
+    "calendar.event_ended",
+    "issue.overdue",
+    "kanban.card_created",
+    "kanban.card_moved",
+    "kanban.card_updated",
+    "kanban.card_due_soon",
+    "kanban.card_stale",
+  ] as const;
+  for (const [who, userId] of [
+    ["ana", f.owner.id],
+    ["bia", bia.id],
+  ] as const) {
+    for (const event of events) {
+      const routine = await createRoutine(deps(), f.owner.id, f.org.id, {
+        name: `${who} ${event}`,
+        agentId: f.agent.id,
+        prompt: "Olhe.",
+        trigger: { type: "event", event },
+        target: { type: "dm" },
+      });
+      await f.db.update(schema.routines).set({ createdByUserId: userId }).where(eq(schema.routines.id, routine.id));
+    }
+  }
+  const at = (minutes: number) => new Date(now.getTime() + minutes * 60_000).toISOString();
+  const ana = { type: "person", userId: f.owner.id } as const;
+  await createCalendarEvent(deps(), f.owner.id, f.org.id, {
+    title: "Privada",
+    start: at(20),
+    end: at(50),
+    participants: [],
+  });
+  await createCalendarEvent(deps(), f.owner.id, f.org.id, {
+    title: "Privada 2",
+    start: at(-50),
+    end: at(-5),
+    participants: [],
+  });
+  const issue = await createIssue(deps(), ana, f.org.id, { title: "Reajuste", dueDate: day(-1) });
+  await f.db
+    .update(schema.issues)
+    .set({ restricted: true, audienceUserIds: [f.owner.id] })
+    .where(eq(schema.issues.id, issue.id));
+  const board = await createBoard(deps(), ana, f.org.id, {
+    name: "Pessoas",
+    lists: ["A fazer", "Feito"],
+    audience: { mode: "owner" },
+  });
+  const listId = board.lists[0]?.id ?? "";
+  const card = await createCard(deps(), ana, f.org.id, board.id, { listId, title: "Desligar Caio", due: day(1) });
+  await updateCard(deps(), ana, f.org.id, card.id, { listId: board.lists[1]?.id ?? "" });
+  await updateCard(deps(), ana, f.org.id, card.id, { title: "Desligar o Caio" });
+  await sweepProactiveRoutineEvents(deps(), { now });
+  await sweepProactiveRoutineEvents(deps(), { now: new Date(now.getTime() + 60 * 24 * 3600_000) });
+
+  const fired = await f.db
+    .select({ name: schema.routines.name })
+    .from(schema.routineRuns)
+    .innerJoin(schema.routines, eq(schema.routines.id, schema.routineRuns.routineId));
+  expect([...new Set(fired.map((r) => r.name))].sort()).toEqual(events.map((e) => `ana ${e}`).sort());
 });
 
 describe("proactivity levels, specialist brief and 1-click Doug Team onboarding", () => {

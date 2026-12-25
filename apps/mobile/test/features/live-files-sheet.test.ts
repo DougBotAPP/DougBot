@@ -18,6 +18,7 @@ import {
   commitCell,
   formulaKeys,
   formulaProblem,
+  heldCells,
   insertReference,
   takesReference,
 } from "../../src/features/live-files/spreadsheet/edit";
@@ -30,6 +31,12 @@ import {
   tableWorkbook,
   workbookTabs,
 } from "../../src/features/live-files/spreadsheet/model";
+
+test("a held cell's menu is about the selection only when it holds the cell", () => {
+  const selection = { row: 1, col: 1, box: { r1: 1, c1: 1, r2: 3, c2: 2 } };
+  expect(heldCells(selection, 3, 2)).toEqual({ box: selection.box, at: { row: 1, col: 1 } });
+  expect(heldCells(selection, 4, 0)).toEqual({ box: { r1: 4, c1: 0, r2: 4, c2: 0 }, at: { row: 4, col: 0 } });
+});
 
 const PT = sheetLocale("pt-BR");
 const EN = sheetLocale("en-US");

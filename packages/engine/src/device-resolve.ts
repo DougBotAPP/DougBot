@@ -13,6 +13,7 @@ import {
   mayUseDevice,
   type PhoneDevice,
   phoneRule,
+  requestIsFor,
 } from "./devices";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { disksLine } from "./machine-disks";
@@ -285,7 +286,7 @@ async function askDeviceOwner(
         eq(deviceAccessRequests.orgId, ctx.orgId),
         eq(deviceAccessRequests.requesterUserId, input.requester),
         eq(deviceAccessRequests.status, "pending"),
-        phoneId ? eq(deviceAccessRequests.phoneId, phoneId) : eq(deviceAccessRequests.machineId, machineId ?? ""),
+        requestIsFor({ machineId: machineId ?? "", ...(phoneId ? { phoneId } : {}) }),
         gt(deviceAccessRequests.expiresAt, now),
       ),
     )

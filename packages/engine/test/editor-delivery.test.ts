@@ -21,6 +21,7 @@ import {
   taskDelivery,
   type VideoReviewDeps,
 } from "../src";
+import { settleStuckSends } from "../src/editor-delivery";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 /** An editor's video from a task to the client and the backup (docs/adr/doug-0012-editor-delivery.md). */
@@ -285,6 +286,49 @@ describe("editor delivery", () => {
     expect(key).toMatch(/^Acme\/aurora\/\d{4}-\d{2}-\d{2} - Reel Aurora\.mp4$/);
     expect(backup.files.get(key as string)?.byteLength).toBe(MP4.byteLength);
     expect((await lastBody(view.channelId)).body).toContain("com cópia no Google Drive");
+  });
+
+  test("a send the portal never takes ends as failed, after the last try, and can be sent again", async () => {
+    f = await setup({ rightHand: true });
+    const { portal, calls } = fakePortal({ id: "card-7", date: null });
+    const working = portal.upload;
+    portal.upload = async () => {
+      throw new Error("portal is down");
+    };
+    const { d } = deps(portal);
+    const { editor, taskId } = await portalTask();
+    const file = await upload(editor.id, taskId, "aurora.mp4");
+    const { review } = await submitEditorVideo(d, editor.id, f.org.id, taskId, { artifactId: file.id });
+    await decideVideoReview(d, f.owner.id, f.org.id, review.id, { decision: "approve" });
+    const cover = await upload(editor.id, taskId, "capa.jpg", JPG);
+    await setReviewPost(d, f.owner.id, f.org.id, review.id, { caption: "ok", cover: cover.id });
+    await setReviewPost(d, f.owner.id, f.org.id, review.id, { captionOk: true, coverOk: true });
+    await sendPostToClient(d, f.owner.id, f.org.id, review.id);
+    const state = async () => (await getVideoReview(d, f.owner.id, f.org.id, review.id)).delivery?.state;
+    const [job] = await jobsOf(EDITOR_SEND_JOB);
+    await expect(runEditorSend(d, job?.payload as never, { finalAttempt: false })).rejects.toThrow("down");
+    expect(await state()).toBe("sending");
+    // On its way: a new version waits, or the client would be left with the old one.
+    const v2 = await upload(editor.id, taskId, "aurora-v2.mp4");
+    await expect(
+      submitEditorVideo(d, editor.id, f.org.id, taskId, { artifactId: v2.id, reviewId: review.id }),
+    ).rejects.toThrow();
+    await expect(runEditorSend(d, job?.payload as never, { finalAttempt: true })).rejects.toThrow("down");
+    expect(await state()).toBe("failed");
+
+    portal.upload = working;
+    await sendPostToClient(d, f.owner.id, f.org.id, review.id);
+    await runEditorSend(d, (await jobsOf(EDITOR_SEND_JOB)).at(-1)?.payload as never);
+    expect(await state()).toBe("sent");
+    expect(calls.filter((c) => c.startsWith("send "))).toHaveLength(1);
+
+    // A server that died in the middle: on its way for a while with no job behind it.
+    const old = { state: "sending", at: new Date(Date.now() - 60 * 60_000).toISOString() };
+    await f.db.update(schema.videoReviews).set({ delivery: old }).where(eq(schema.videoReviews.id, review.id));
+    expect(await settleStuckSends(f.db, f.org.id)).toBe(0); // its job is still queued
+    await f.db.update(schema.outbox).set({ status: "done" }).where(eq(schema.outbox.kind, EDITOR_SEND_JOB));
+    expect(await settleStuckSends(f.db, f.org.id)).toBe(1);
+    expect(await state()).toBe("failed");
   });
 
   test("a `direct` client: approved and kept as final at once, never scheduled on its card's day", async () => {

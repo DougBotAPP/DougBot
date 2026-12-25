@@ -103,6 +103,7 @@
     "./quote": "./src/quote.ts",
     "./recurrence": "./src/recurrence.ts",
     "./search": "./src/search.ts",
+    "./typed-number": "./src/typed-number.ts",
     "./timezones": "./src/timezones.ts",
     "./brand/flags": "./src/brand/flags.ts",
     "./blocks/expr": "./src/blocks/expr.ts",

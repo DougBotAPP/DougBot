@@ -3739,6 +3739,7 @@ export const featureKeysPtBR = {
       cardDeleted: "Cartão excluído",
       notFound: "Este cartão não existe mais.",
       customFields: "Campos personalizados",
+      badNumber: "Isso não é um número",
       archive: "Arquivar cartão",
       restore: "Restaurar cartão",
       archivedBadge: "Arquivado",

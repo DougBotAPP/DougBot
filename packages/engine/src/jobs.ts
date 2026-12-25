@@ -1210,14 +1210,18 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       );
     },
     // An editor's post to the client, and its final kept and backed up (docs/adr/doug-0012-editor-delivery.md).
-    [EDITOR_SEND_JOB]: async (job) => {
+    [EDITOR_SEND_JOB]: async (job, ctx) => {
       if (!deps.videoReviews) throw new PermanentJobError("no video review configured");
-      await runEditorSend(deps.videoReviews, {
-        reviewId: String(job.payload.reviewId),
-        version: Number(job.payload.version),
-        kind: job.payload.kind === "version" ? "version" : "post",
-        ...(typeof job.payload.by === "string" ? { by: job.payload.by } : {}),
-      });
+      await runEditorSend(
+        deps.videoReviews,
+        {
+          reviewId: String(job.payload.reviewId),
+          version: Number(job.payload.version),
+          kind: job.payload.kind === "version" ? "version" : "post",
+          ...(typeof job.payload.by === "string" ? { by: job.payload.by } : {}),
+        },
+        { finalAttempt: ctx.finalAttempt },
+      );
     },
     [EDITOR_FINAL_JOB]: async (job, ctx) => {
       if (!deps.videoReviews) throw new PermanentJobError("no video review configured");

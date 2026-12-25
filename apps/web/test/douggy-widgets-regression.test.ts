@@ -389,6 +389,34 @@ test("B-1 background Allow in the sheet and Deny inline target the conversation 
   expect(calls.filter((c) => c.url.endsWith("/permission")).at(-1)?.url).toContain("/p-b/permission");
 });
 
+test("a widget's block ids, styles, tones and numbers are text, never markup", async () => {
+  const evil = '"><img src=x onerror=alert(1)>';
+  const target = viewById("g-b");
+  const kept = structuredClone(target);
+  Object.assign(target, { permission: "granted", permissionRequired: false, status: "ok", failureCode: "" });
+  target.spec = {
+    ...target.spec,
+    template: "custom",
+    blocks: [
+      { id: "t", type: "text", style: evil, text: "Texto do bloco" },
+      { id: "l", type: "list", items: [{ t: "Item", s: "tag", tone: evil }] },
+      { id: evil, type: "button", action: "reset", label: "Zerar" },
+      { id: "p", type: "progress", key: "n", max: evil },
+    ],
+  };
+  go("#/chat?c=c-reuniao");
+  window.dispatchEvent(new Event("online"));
+  await flushUntil(() => !!appDocument.textContent?.includes("Texto do bloco"));
+  expect(appDocument.querySelector("img[src='x']")).toBeNull();
+  expect([...appDocument.querySelectorAll("[data-block]")].some((b) => b.getAttribute("data-block") === evil)).toBe(
+    true,
+  );
+  go("#/editor/g-b");
+  await flushUntil(() => !!appDocument.querySelector("#blklist"));
+  expect(appDocument.querySelector("img[src='x']")).toBeNull();
+  Object.assign(target, kept);
+});
+
 test("A-1 gallery exposes Habitos and M-1 renders failure status with Resolve", async () => {
   go("#/ajustes");
   await flushUntil(() => appDocument.textContent?.includes("Hábitos"));

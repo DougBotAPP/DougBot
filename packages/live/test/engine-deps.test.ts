@@ -269,6 +269,13 @@ describe("limits and determinism", () => {
     expect(val(b, "A2")).toBe(-1);
   });
 
+  test("a loop over a formula's own numbers spends the budget too", () => {
+    const b = book(["Sheet1"], { rows: 3, cols: 3 });
+    put(b, "A1", "=CUMIPMT(0.01,1E12,1000,1,1E12,0)");
+    put(b, "A2", "=CUMPRINC(0.01,1E12,1000,1,1E12,0)");
+    expect([val(b, "A1"), val(b, "A2")]).toEqual([err("#CALC!"), err("#CALC!")]);
+  });
+
   test("RAND is the same on every device and stable across edits", () => {
     const b = book(["Sheet1"], { rows: 5, cols: 3, seed: "abc" });
     putAll(b, { A1: "=RAND()", A2: "=RAND()", B1: 1 });
