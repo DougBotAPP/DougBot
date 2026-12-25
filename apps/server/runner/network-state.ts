@@ -1,4 +1,5 @@
 import { lstatSync, readdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 export interface NetworkConfig {
@@ -124,6 +125,26 @@ export class AgentNetworks {
   has(uid: number) {
     return this.pins.has(uid);
   }
+  matchesCurrent(uid: number): boolean {
+    const pin = this.pins.get(uid);
+    return pin !== undefined && networkKey(pin) === networkKey(this.current);
+  }
+  hasIsolatedPin(): boolean {
+    for (const value of this.pins.values()) {
+      if (value.networkLauncher || value.networkMark || value.networkRevision) return true;
+    }
+    return false;
+  }
+  hasPendingPin(): boolean {
+    const currentKey = networkKey(this.current);
+    for (const value of this.pins.values()) {
+      if (networkKey(value) !== currentKey) return true;
+    }
+    return false;
+  }
+  pinnedUids(): IterableIterator<number> {
+    return this.pins.keys();
+  }
   snapshot(): UidNetwork[] {
     return [...this.pins].map(([uid, value]) => ({ uid, ...value }));
   }
@@ -241,6 +262,82 @@ export interface NetworkProcess {
   ppid: number;
   uids: number[];
 }
+
+export interface NetworkProcessIndex {
+  readonly byPid: ReadonlyMap<number, NetworkProcess>;
+  readonly byUid: ReadonlyMap<number, readonly NetworkProcess[]>;
+}
+
+export const EMPTY_NETWORK_PROCESS_INDEX: NetworkProcessIndex = {
+  byPid: new Map(),
+  byUid: new Map(),
+};
+
+const DEFAULT_PROC_CONCURRENCY = 8;
+
+function parseNetworkProcessStatus(pid: number, status: string): NetworkProcess | "ignore" | null {
+  let ppid: number | null = null;
+  let uids: number[] | null = null;
+  let seenState = false;
+  let pos = 0;
+  const len = status.length;
+  while (pos < len) {
+    let end = status.indexOf("\n", pos);
+    if (end === -1) end = len;
+    const lineEnd = end > pos && status.charCodeAt(end - 1) === 13 ? end - 1 : end;
+    if (!seenState && status.startsWith("State:", pos)) {
+      seenState = true;
+      let i = pos + 6;
+      while (i < lineEnd && (status.charCodeAt(i) === 32 || status.charCodeAt(i) === 9)) i++;
+      if (i < lineEnd) {
+        const ch = status.charCodeAt(i);
+        // Z = zombie, X = dead
+        if (ch === 90 || ch === 88) return "ignore";
+      }
+      if (ppid !== null && uids !== null) break;
+    } else if (ppid === null && status.startsWith("PPid:", pos)) {
+      let i = pos + 5;
+      while (i < lineEnd && (status.charCodeAt(i) === 32 || status.charCodeAt(i) === 9)) i++;
+      const start = i;
+      while (i < lineEnd) {
+        const ch = status.charCodeAt(i);
+        if (ch < 48 || ch > 57) break;
+        i++;
+      }
+      if (i > start) {
+        ppid = Number(status.slice(start, i));
+        if (seenState && uids !== null) break;
+      }
+    } else if (uids === null && status.startsWith("Uid:", pos)) {
+      let i = pos + 4;
+      while (i < lineEnd && (status.charCodeAt(i) === 32 || status.charCodeAt(i) === 9)) i++;
+      const parsed: number[] = [];
+      let valid = true;
+      while (i < lineEnd) {
+        const start = i;
+        while (i < lineEnd) {
+          const ch = status.charCodeAt(i);
+          if (ch < 48 || ch > 57) break;
+          i++;
+        }
+        if (i === start) {
+          valid = false;
+          break;
+        }
+        parsed.push(Number(status.slice(start, i)));
+        while (i < lineEnd && (status.charCodeAt(i) === 32 || status.charCodeAt(i) === 9)) i++;
+      }
+      if (valid && parsed.length > 0) {
+        uids = parsed;
+        if (seenState && ppid !== null) break;
+      }
+    }
+    pos = end + 1;
+  }
+  if (!uids?.length || ppid === null) return null;
+  return { pid, ppid, uids };
+}
+
 /** A root-only observation. Incomplete scans must never authorize a UID network change. */
 export function readNetworkProcesses(procRoot = "/proc"): NetworkProcess[] | null {
   try {
@@ -249,11 +346,10 @@ export function readNetworkProcesses(procRoot = "/proc"): NetworkProcess[] | nul
       if (!/^\d+$/.test(name)) continue;
       try {
         const status = readFileSync(path.join(procRoot, name, "status"), "utf8");
-        if (/^State:\s+[ZX]/m.test(status)) continue;
-        const uids = /^Uid:\s+([\d\s]+)$/m.exec(status)?.[1]?.trim().split(/\s+/).map(Number);
-        const parent = /^PPid:\s+(\d+)/m.exec(status)?.[1];
-        if (!uids?.length || !parent) return null;
-        found.push({ pid: Number(name), ppid: Number(parent), uids });
+        const parsed = parseNetworkProcessStatus(Number(name), status);
+        if (parsed === "ignore") continue;
+        if (!parsed) return null;
+        found.push(parsed);
       } catch (err) {
         if ((err as { code?: string }).code !== "ENOENT" && (err as { code?: string }).code !== "ESRCH") return null;
       }
@@ -264,24 +360,125 @@ export function readNetworkProcesses(procRoot = "/proc"): NetworkProcess[] | nul
   }
 }
 
-/** Only the launch wrapper's first UID-owned child is the worker; all its children and unrelated services hold. */
-export function uidHasOtherProcesses(processes: NetworkProcess[] | null, uid: number, wrapperPid?: number): boolean {
-  if (!processes) return true;
-  const byPid = new Map(processes.map((proc) => [proc.pid, proc]));
-  const own = processes.filter((proc) => proc.uids.includes(uid));
-  const worker = own.filter((proc) => {
-    if (proc.pid === wrapperPid) return true;
-    let parent = proc.ppid;
-    const seen = new Set<number>();
-    while (parent > 0 && !seen.has(parent)) {
-      if (parent === wrapperPid) return true;
-      seen.add(parent);
-      const ancestor = byPid.get(parent);
-      if (!ancestor || ancestor.uids.includes(uid)) return false;
-      parent = ancestor.ppid;
+/** Non-blocking `/proc` scan with bounded concurrency; preserves fail-closed `null` semantics on any incomplete read. */
+export async function readNetworkProcessesAsync(
+  procRoot = "/proc",
+  concurrency = DEFAULT_PROC_CONCURRENCY,
+): Promise<NetworkProcess[] | null> {
+  let entries: string[];
+  try {
+    entries = await readdir(procRoot);
+  } catch {
+    return null;
+  }
+  const pids: string[] = [];
+  for (const name of entries) {
+    if (/^\d+$/.test(name)) pids.push(name);
+  }
+  if (pids.length === 0) return [];
+  const found: NetworkProcess[] = [];
+  let cursor = 0;
+  let failed = false;
+  const workerCount = Math.max(1, Math.min(concurrency, pids.length));
+  const worker = async () => {
+    while (!failed) {
+      const idx = cursor++;
+      if (idx >= pids.length) return;
+      const name = pids[idx] as string;
+      try {
+        const status = await readFile(path.join(procRoot, name, "status"), "utf8");
+        if (failed) return;
+        const parsed = parseNetworkProcessStatus(Number(name), status);
+        if (parsed === "ignore") continue;
+        if (!parsed) {
+          failed = true;
+          return;
+        }
+        found.push(parsed);
+      } catch (err) {
+        const code = (err as { code?: string }).code;
+        if (code !== "ENOENT" && code !== "ESRCH") {
+          failed = true;
+          return;
+        }
+      }
     }
-    return false;
-  });
-  // More than one first UID child means the wrapper's identity is ambiguous: retain the old context.
-  return own.some((proc) => worker.length !== 1 || proc !== worker[0]);
+  };
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return failed ? null : found;
+}
+
+/** Indexes one `/proc` snapshot once so checking many pinned UIDs stays O(P + U) instead of O(U * P). */
+export function indexNetworkProcesses(processes: readonly NetworkProcess[] | null): NetworkProcessIndex | null {
+  if (!processes) return null;
+  const byPid = new Map<number, NetworkProcess>();
+  const byUid = new Map<number, NetworkProcess[]>();
+  for (const proc of processes) {
+    byPid.set(proc.pid, proc);
+    const u0 = proc.uids[0];
+    if (u0 === undefined) continue;
+    let allSame = true;
+    for (let i = 1; i < proc.uids.length; i++) {
+      if (proc.uids[i] !== u0) {
+        allSame = false;
+        break;
+      }
+    }
+    if (allSame) {
+      let list = byUid.get(u0);
+      if (!list) {
+        list = [];
+        byUid.set(u0, list);
+      }
+      list.push(proc);
+    } else {
+      const seen = new Set<number>();
+      for (const uid of proc.uids) {
+        if (seen.has(uid)) continue;
+        seen.add(uid);
+        let list = byUid.get(uid);
+        if (!list) {
+          list = [];
+          byUid.set(uid, list);
+        }
+        list.push(proc);
+      }
+    }
+  }
+  return { byPid, byUid };
+}
+
+function isWrapperFirstUidChild(
+  proc: NetworkProcess,
+  uid: number,
+  wrapperPid: number,
+  byPid: ReadonlyMap<number, NetworkProcess>,
+): boolean {
+  if (proc.pid === wrapperPid) return true;
+  let parent = proc.ppid;
+  const seen = new Set<number>();
+  while (parent > 0 && !seen.has(parent)) {
+    if (parent === wrapperPid) return true;
+    seen.add(parent);
+    const ancestor = byPid.get(parent);
+    if (!ancestor || ancestor.uids.includes(uid)) return false;
+    parent = ancestor.ppid;
+  }
+  return false;
+}
+
+/** Only the launch wrapper's first UID-owned child is the worker; all its children and unrelated services hold. */
+export function uidHasOtherProcesses(
+  processes: readonly NetworkProcess[] | NetworkProcessIndex | null,
+  uid: number,
+  wrapperPid?: number,
+): boolean {
+  if (!processes) return true;
+  const index = Array.isArray(processes) ? indexNetworkProcesses(processes) : (processes as NetworkProcessIndex);
+  if (!index) return true;
+  const own = index.byUid.get(uid);
+  if (!own || own.length === 0) return false;
+  // More than one UID-owned process means either a child/daemonized service exists or wrapper identity is ambiguous.
+  if (own.length > 1 || wrapperPid === undefined) return true;
+  return !isWrapperFirstUidChild(own[0] as NetworkProcess, uid, wrapperPid, index.byPid);
 }

@@ -31,7 +31,7 @@ import { RunnerError } from "../../runner/errors";
 import { type HandlerContext, handleRequest, type RequestScope } from "../../runner/handlers";
 import { readLines } from "../../runner/lines";
 import { runMcpRelay } from "../../runner/mcp";
-import { AgentNetworks } from "../../runner/network-state";
+import { AgentNetworks, type NetworkProcess } from "../../runner/network-state";
 import { type FetchLike, pushPath } from "../../runner/push";
 import { agentSecrets, secretValue } from "../../runner/secrets";
 import { RelayCount } from "../../runner/streams";
@@ -109,7 +109,10 @@ class FakeWorker implements WorkerProcess {
   readonly exited: Promise<unknown>;
   private exit: (code: unknown) => void = () => {};
 
-  constructor(readonly user: AgentUser) {
+  constructor(
+    readonly user: AgentUser,
+    readonly pid?: number,
+  ) {
     this.exited = new Promise((resolve) => {
       this.exit = resolve;
     });
@@ -4008,7 +4011,7 @@ test.if(posix)(
       workers: {
         user: userOf,
         start: (user) => {
-          const worker = new FakeWorker(user);
+          const worker = new FakeWorker(user, 50000 + workers.length * 10);
           workers.push(worker);
           return worker;
         },
@@ -4109,6 +4112,140 @@ test("a restored owner with a temporarily unavailable network does not prevent c
   expect(worker.user).toMatchObject(target);
   expect(t.sup.list()).toMatchObject([{ taskId: "restored", agentId: ANA.id }]);
 });
+
+test.if(posix)(
+  "steady-state pinned UIDs run zero /proc scans across ticks; active drain scans asynchronously, fails closed on null, and lifts pins once drained",
+  async () => {
+    const home = newHome();
+    const ws = tempDir("network-steady-");
+    dirs.push(ws);
+    const initial = { networkLauncher: "/root/network-launcher", networkMark: 0x08000000, networkRevision: 1 };
+    const config = {
+      server: "https://agentes.test",
+      machineId: "m1",
+      name: "box",
+      token: "agm_test_only",
+      workspace: ws,
+      exec: true,
+      mode: "system" as const,
+      agentUidRange: [21000, 21099] as [number, number],
+      ...initial,
+    };
+    writeConfig(config, home);
+    const workers: FakeWorker[] = [];
+    const sockets: FakeSocket[] = [];
+    let syncScans = 0;
+    let asyncScans = 0;
+    let procSnapshot: NetworkProcess[] | null = [];
+    const daemon = new RunnerDaemon({
+      home,
+      mode: "start",
+      log: () => {},
+      watch: true,
+      executors: () => ({}),
+      caffeinate: false,
+      self: { command: ["/opt/agentes-runner/agentes-runner"], compiled: true },
+      fetch: async () => new Response("", { status: 404 }),
+      probeEgress: async () => null,
+      workers: {
+        user: userOf,
+        start: (user) => {
+          const worker = new FakeWorker(user, 50000 + workers.length * 10);
+          workers.push(worker);
+          return worker;
+        },
+      },
+      networkProcesses: {
+        intervalMs: 25,
+        readSync: () => {
+          syncScans++;
+          return procSnapshot;
+        },
+        readAsync: async () => {
+          asyncScans++;
+          await Bun.sleep(5);
+          return procSnapshot;
+        },
+      },
+      dial: (_url, handlers) => {
+        const socket = new FakeSocket(handlers);
+        sockets.push(socket);
+        return socket;
+      },
+    });
+    daemon.start();
+    try {
+      await waitFor(() => sockets.length === 1);
+      const socket = sockets[0] as FakeSocket;
+      socket.handlers.onOpen();
+      socket.frame({ type: "welcome", machineId: "m1", name: "box", heartbeatMs: 25000, observeEgress: false });
+      socket.frame({ type: "agents", agents: [ANA] });
+      socket.frame({ type: "request", id: "r1", ...exec(ANA) });
+      await waitFor(() => workers.length === 1);
+      const old = workers[0] as FakeWorker;
+      old.hello();
+      const req1 = await requestOn(old);
+      old.send({ type: "result", ok: true, id: req1.id, data: execDone });
+      await waitFor(() => socket.of("result").some((r) => r.id === "r1"));
+
+      // Steady state: UID 21000 is pinned and held by its running worker with matching network -> 0 /proc scans.
+      await Bun.sleep(40);
+      syncScans = 0;
+      asyncScans = 0;
+      await Bun.sleep(160); // > 5 ticks at 25 ms
+      expect(syncScans).toBe(0);
+      expect(asyncScans).toBe(0);
+
+      // Start an active network transition with /proc temporarily unreadable (null) -> fail closed, async scan only.
+      const nextNet = { ...initial, networkRevision: 2 };
+      procSnapshot = null;
+      writeConfig({ ...config, ...nextNet }, home);
+      await waitFor(() => asyncScans >= 2, 3000);
+      expect(syncScans).toBe(0);
+      expect(old.stdin.writableEnded).toBe(false);
+
+      // A lingering child process owned by UID 21000 still holds the old network.
+      const wrapperPid = old.pid as number;
+      procSnapshot = [
+        { pid: wrapperPid, ppid: 1, uids: [0, 0, 0, 0] },
+        { pid: wrapperPid + 1, ppid: wrapperPid, uids: [21000, 21000, 21000, 21000] },
+        { pid: wrapperPid + 2, ppid: wrapperPid + 1, uids: [21000, 21000, 21000, 21000] },
+      ];
+      const scansWithChild = asyncScans;
+      await waitFor(() => asyncScans >= scansWithChild + 2, 3000);
+      expect(old.stdin.writableEnded).toBe(false);
+
+      // Once only the wrapper's worker process remains, the idle worker retires promptly.
+      procSnapshot = [
+        { pid: wrapperPid, ppid: 1, uids: [0, 0, 0, 0] },
+        { pid: wrapperPid + 1, ppid: wrapperPid, uids: [21000, 21000, 21000, 21000] },
+      ];
+      await waitFor(() => old.stdin.writableEnded, 3000);
+      procSnapshot = [];
+      await old.exited;
+
+      // Next request launches a fresh worker under the new revision; once settled, steady state returns to 0 scans.
+      socket.frame({ type: "request", id: "r2", ...exec(ANA) });
+      await waitFor(() => workers.length === 2, 3000);
+      const next = workers[1] as FakeWorker;
+      expect(next.user).toMatchObject(nextNet);
+      next.hello();
+      const req2 = await requestOn(next);
+      next.send({ type: "result", ok: true, id: req2.id, data: execDone });
+      await waitFor(() => socket.of("result").some((r) => r.id === "r2"));
+
+      await Bun.sleep(40);
+      syncScans = 0;
+      asyncScans = 0;
+      await Bun.sleep(160);
+      expect(syncScans).toBe(0);
+      expect(asyncScans).toBe(0);
+    } finally {
+      await daemon.stop();
+    }
+  },
+  15000,
+);
 
 test("clone slots are the computer's: two at once across every agent's worker; a stopped worker gives its back; the cache sees the worker's own uid", async () => {
   const filled: { repo: string; uid: number }[] = [];
