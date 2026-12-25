@@ -175,6 +175,9 @@ describe("the client's page", () => {
     await act(async () => {
       fireEvent.click(view.container.querySelector(".ig-slide img") as HTMLElement);
     });
+    const where = view.getByRole("dialog").querySelector(".cp-wherecard.ac-faceline");
+    expect(where?.querySelector(".cp-wherecard__thumb .cp-pin--mini")).toBeTruthy();
+    expect(where?.querySelector(".ac-captop")?.textContent).toContain("1");
     const box = view.getByRole("textbox", { name: /(neste ponto|change here)/ }) as HTMLTextAreaElement;
     expect(box.value).toBe("Título maior");
     await press(/^(Salvar ajuste|Save change)$/);

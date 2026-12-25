@@ -600,7 +600,7 @@ export function RoomStage({
       aria-modal="true"
       aria-label={t("liveVoice.room.title")}
     >
-      <header className="lv-top">
+      <header className="lv-top ac-actline">
         <span className="lv-top__title">
           {title || t("liveVoice.room.title")}
           <span className="lv-top__time">{elapsed(room?.startedAt, now)}</span>
@@ -847,13 +847,13 @@ function ScreenSpotlight({
 
   return (
     <section className="lv-screen-spot" aria-label={t("liveVoice.room.stageScreen", { name: agent.name })}>
-      <header className="lv-screen-spot__bar">
+      <header className="lv-screen-spot__bar ac-actline">
         <span className="lv-screen-spot__info">
           <AgentAvatar agentId={agent.id} name={agent.name} size="xs" running={working} />
           <span className="lv-screen-spot__title">{t("liveVoice.room.stageScreen", { name: agent.name })}</span>
           {working && <span className="lv-screen-spot__chip">{t("liveVoice.room.working")}</span>}
         </span>
-        <span className="lv-screen-spot__acts">
+        <span className="lv-screen-spot__acts ac-acts">
           <Button size="sm" variant="ghost" icon="grid" onClick={onGrid}>
             {t("liveVoice.room.grid")}
           </Button>
@@ -984,75 +984,79 @@ function Tile({
           </>
         )}
       </div>
-      {holder && <span className="lv-tile__chip">{t("liveVoice.room.word")}</span>}
-      {working && !holder && <span className="lv-tile__chip lv-tile__chip--muted">{t("liveVoice.room.working")}</span>}
-      {screenActive && !screenLive && !screenFailed && !holder && !working && (
-        <span className="lv-tile__chip lv-tile__chip--muted">{t("liveVoice.room.connectingScreen")}</span>
-      )}
-      {screenFailed && (
-        <span className="lv-tile__chip lv-tile__chip--bad">{t("liveVoice.room.screenUnavailable")}</span>
-      )}
-      {voice === "connecting" && (
-        <span className="lv-tile__chip lv-tile__chip--muted">{t("liveVoice.room.connecting")}</span>
-      )}
-      {voice === "failed" && (
-        <span className="lv-tile__chip lv-tile__chip--bad">{t("liveVoice.room.voiceFailed")}</span>
-      )}
-      {(onToggleScreen || onSpotlight || onOpenComputer || onGive || onRemove) && (
-        <span className="lv-tile__acts">
-          {onSpotlight && (
-            <button
-              type="button"
-              className="lv-tile__icon"
-              aria-label={spotlighted ? t("liveVoice.room.grid") : t("liveVoice.room.spotlight")}
-              title={spotlighted ? t("liveVoice.room.grid") : t("liveVoice.room.spotlight")}
-              onClick={onSpotlight}
-            >
-              <Icon name={spotlighted ? "grid" : "expand"} />
-            </button>
-          )}
-          {onOpenComputer && (
-            <button
-              type="button"
-              className="lv-tile__icon"
-              aria-label={t("liveVoice.room.openComputer")}
-              title={t("liveVoice.room.openComputer")}
-              onClick={onOpenComputer}
-            >
-              <Icon name="external" />
-            </button>
-          )}
-          {onToggleScreen && (
-            <button
-              type="button"
-              className="lv-tile__icon"
-              data-on={sharing || undefined}
-              aria-pressed={sharing}
-              aria-label={sharing ? t("liveVoice.room.hideScreen") : t("liveVoice.room.shareScreen")}
-              title={sharing ? t("liveVoice.room.hideScreen") : t("liveVoice.room.shareScreen")}
-              onClick={onToggleScreen}
-            >
-              {sharing ? <ScreenOffIcon /> : <ScreenShareIcon />}
-            </button>
-          )}
-          {onGive && (
-            <button type="button" className="lv-tile__give" onClick={onGive}>
-              {holder ? t("liveVoice.room.takeWord") : t("liveVoice.room.giveWord")}
-            </button>
-          )}
-          {onRemove && (
-            <button
-              type="button"
-              className="lv-tile__remove"
-              aria-label={t("liveVoice.room.removeAgent", { name })}
-              title={t("liveVoice.room.removeAgent", { name })}
-              onClick={onRemove}
-            >
-              <Icon name="close" />
-            </button>
-          )}
-        </span>
-      )}
+      <div className="lv-tile__tools">
+        {holder && <span className="lv-tile__chip">{t("liveVoice.room.word")}</span>}
+        {working && !holder && (
+          <span className="lv-tile__chip lv-tile__chip--muted">{t("liveVoice.room.working")}</span>
+        )}
+        {screenActive && !screenLive && !screenFailed && !holder && !working && (
+          <span className="lv-tile__chip lv-tile__chip--muted">{t("liveVoice.room.connectingScreen")}</span>
+        )}
+        {screenFailed && (
+          <span className="lv-tile__chip lv-tile__chip--bad">{t("liveVoice.room.screenUnavailable")}</span>
+        )}
+        {voice === "connecting" && (
+          <span className="lv-tile__chip lv-tile__chip--muted">{t("liveVoice.room.connecting")}</span>
+        )}
+        {voice === "failed" && (
+          <span className="lv-tile__chip lv-tile__chip--bad">{t("liveVoice.room.voiceFailed")}</span>
+        )}
+        {(onToggleScreen || onSpotlight || onOpenComputer || onGive || onRemove) && (
+          <span className="lv-tile__acts">
+            {onSpotlight && (
+              <button
+                type="button"
+                className="lv-tile__icon"
+                aria-label={spotlighted ? t("liveVoice.room.grid") : t("liveVoice.room.spotlight")}
+                title={spotlighted ? t("liveVoice.room.grid") : t("liveVoice.room.spotlight")}
+                onClick={onSpotlight}
+              >
+                <Icon name={spotlighted ? "grid" : "expand"} />
+              </button>
+            )}
+            {onOpenComputer && (
+              <button
+                type="button"
+                className="lv-tile__icon"
+                aria-label={t("liveVoice.room.openComputer")}
+                title={t("liveVoice.room.openComputer")}
+                onClick={onOpenComputer}
+              >
+                <Icon name="external" />
+              </button>
+            )}
+            {onToggleScreen && (
+              <button
+                type="button"
+                className="lv-tile__icon"
+                data-on={sharing || undefined}
+                aria-pressed={sharing}
+                aria-label={sharing ? t("liveVoice.room.hideScreen") : t("liveVoice.room.shareScreen")}
+                title={sharing ? t("liveVoice.room.hideScreen") : t("liveVoice.room.shareScreen")}
+                onClick={onToggleScreen}
+              >
+                {sharing ? <ScreenOffIcon /> : <ScreenShareIcon />}
+              </button>
+            )}
+            {onGive && (
+              <button type="button" className="lv-tile__give" onClick={onGive}>
+                {holder ? t("liveVoice.room.takeWord") : t("liveVoice.room.giveWord")}
+              </button>
+            )}
+            {onRemove && (
+              <button
+                type="button"
+                className="lv-tile__remove"
+                aria-label={t("liveVoice.room.removeAgent", { name })}
+                title={t("liveVoice.room.removeAgent", { name })}
+                onClick={onRemove}
+              >
+                <Icon name="close" />
+              </button>
+            )}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -1590,7 +1594,7 @@ export function AgentCallStage({
       aria-modal="true"
       aria-label={t("liveVoice.agentCall.title", { name })}
     >
-      <header className="lv-top">
+      <header className="lv-top ac-actline">
         <span className="lv-top__title">
           {t("liveVoice.agentCall.title", { name })}
           {state.phase === "live" && <span className="lv-top__time">{elapsed(startedIso, now)}</span>}
@@ -1812,23 +1816,61 @@ export function AgentCallBar({
   return createPortal(
     <section
       ref={float.ref}
-      className="lv-callbar"
+      className="lv-callbar ac-mediarow ac-mediarow--row"
       data-dragging={float.dragging || undefined}
       style={float.style}
       {...float.handlers}
       aria-label={t("liveVoice.agentCall.title", { name })}
     >
       {!done && <VoiceWave read={call.spectrum} pitch={5} className="lv-wave--bar" />}
-      <div ref={ref} className="lv-callbar__face">
+      <div ref={ref} className="lv-callbar__face ac-mediarow__face">
         <AgentAvatar agentId={agentId} name={name} size="sm" />
       </div>
-      <div className="lv-callbar__text">
-        <span className="lv-callbar__name">
-          {name}
-          {state.phase === "live" && (
-            <span className="lv-callbar__time">{elapsed(new Date(state.startedAt).toISOString(), now)}</span>
-          )}
-        </span>
+      <span className="ac-mediarow__head">
+        <b>{name}</b>
+        {state.phase === "live" && (
+          <span className="lv-callbar__time">{elapsed(new Date(state.startedAt).toISOString(), now)}</span>
+        )}
+      </span>
+      <span className="ac-mediarow__end">
+        {!done && onExpand && (
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="expand"
+            aria-label={t("liveVoice.room.open")}
+            title={t("liveVoice.room.open")}
+            onClick={onExpand}
+          />
+        )}
+        {!done && (
+          <button
+            type="button"
+            className="lv-round lv-round--sm"
+            data-off={!state.micOn || undefined}
+            aria-pressed={!state.micOn}
+            aria-label={state.micOn ? t("liveVoice.room.micOff") : t("liveVoice.room.micOn")}
+            title={state.micOn ? t("liveVoice.room.micOff") : t("liveVoice.room.micOn")}
+            onClick={() => call.toggleMic()}
+          >
+            {state.micOn ? <Icon name="mic" /> : <MicOffIcon />}
+          </button>
+        )}
+        <button
+          type="button"
+          className={done ? "lv-round lv-round--sm" : "lv-round lv-round--sm lv-round--leave"}
+          aria-label={done ? t("common.close") : t("liveVoice.agentCall.hangUp")}
+          title={done ? t("common.close") : t("liveVoice.agentCall.hangUp")}
+          onClick={() => {
+            void call.stop();
+            onClose();
+          }}
+        >
+          {done ? <Icon name="close" /> : <HandsetIcon hangUp />}
+        </button>
+      </span>
+      <div className="ac-mediarow__body">
         <span
           className="lv-callbar__line"
           data-who={state.caption?.who}
@@ -1837,42 +1879,6 @@ export function AgentCallBar({
           {line}
         </span>
       </div>
-      {!done && onExpand && (
-        <Button
-          size="sm"
-          variant="ghost"
-          iconOnly
-          icon="expand"
-          aria-label={t("liveVoice.room.open")}
-          title={t("liveVoice.room.open")}
-          onClick={onExpand}
-        />
-      )}
-      {!done && (
-        <button
-          type="button"
-          className="lv-round lv-round--sm"
-          data-off={!state.micOn || undefined}
-          aria-pressed={!state.micOn}
-          aria-label={state.micOn ? t("liveVoice.room.micOff") : t("liveVoice.room.micOn")}
-          title={state.micOn ? t("liveVoice.room.micOff") : t("liveVoice.room.micOn")}
-          onClick={() => call.toggleMic()}
-        >
-          {state.micOn ? <Icon name="mic" /> : <MicOffIcon />}
-        </button>
-      )}
-      <button
-        type="button"
-        className={done ? "lv-round lv-round--sm" : "lv-round lv-round--sm lv-round--leave"}
-        aria-label={done ? t("common.close") : t("liveVoice.agentCall.hangUp")}
-        title={done ? t("common.close") : t("liveVoice.agentCall.hangUp")}
-        onClick={() => {
-          void call.stop();
-          onClose();
-        }}
-      >
-        {done ? <Icon name="close" /> : <HandsetIcon hangUp />}
-      </button>
     </section>,
     document.body,
   );

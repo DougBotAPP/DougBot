@@ -22,15 +22,17 @@
   overflow: hidden;
 }
 
-.lv-top {
-  display: flex;
+.lv-top.ac-actline,
+.lv-screen-spot__bar.ac-actline {
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  min-height: 40px;
+}
+.lv-top {
+  min-height: var(--control-h-md);
 }
 .lv-top__title {
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: baseline;
   gap: var(--space-3);
   font-size: var(--text-lg);
@@ -46,6 +48,7 @@
 }
 .lv-top__acts {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
@@ -78,9 +81,12 @@
 }
 
 .lv-grid {
+  /* Keep the call's column count as a ceiling. A tile needs the screen controls and both insets. */
+  --lv-col: calc((100% + var(--space-3)) / var(--lv-cols, 2) - var(--space-3));
   display: grid;
-  grid-template-columns: repeat(var(--lv-cols, 2), minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(clamp(var(--lv-col), 290px, 100%), 1fr));
+  grid-auto-rows: minmax(min-content, 1fr);
+  overflow-y: auto;
   gap: var(--space-3);
   min-height: 0;
 }
@@ -88,8 +94,10 @@
 .lv-tile {
   --lv-level: 0;
   position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
   min-height: 120px;
   border-radius: var(--radius-xl);
   background: var(--lv-tile);
@@ -106,6 +114,11 @@
     0 0 calc(12px + var(--lv-level) * 36px) color-mix(in srgb, var(--lv-glow) 55%, transparent);
 }
 .lv-tile__face {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
   border-radius: var(--radius-full);
   transition: transform 120ms ease;
   transform: scale(calc(1 + var(--lv-level) * 0.06));
@@ -114,13 +127,13 @@
   box-shadow: 0 0 0 calc(4px + var(--lv-level) * 10px) color-mix(in srgb, var(--lv-glow) 35%, transparent);
 }
 .lv-tile__name {
-  position: absolute;
-  left: var(--space-3);
-  bottom: var(--space-3);
-  right: var(--space-3);
+  position: relative;
+  order: 1;
+  margin-top: auto;
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
   font-size: var(--text-sm);
   font-weight: 600;
   text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
@@ -129,16 +142,19 @@
 .lv-tile__role {
   font-weight: 400;
   color: var(--lv-muted);
-  overflow-wrap: anywhere;
 }
 .lv-tile__muted {
   color: #f28b82;
   flex: none;
 }
+.lv-tile__tools {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
 .lv-tile__chip {
-  position: absolute;
-  top: var(--space-3);
-  left: var(--space-3);
   padding: 2px var(--space-2);
   border-radius: var(--radius-full);
   background: var(--lv-glow);
@@ -154,14 +170,17 @@
   background: #f28b82;
 }
 .lv-tile__acts {
-  position: absolute;
-  top: var(--space-3);
-  right: var(--space-3);
+  margin-inline-start: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   opacity: 0;
   transition: opacity 120ms ease;
+}
+.lv-tile__acts > button {
+  flex: none;
 }
 .lv-tile__give,
 .lv-tile__remove {
@@ -239,8 +258,10 @@
 .lv-round {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  flex: none;
+  width: var(--control-h-lg);
+  height: var(--control-h-lg);
+  padding: 0;
   border: 0;
   border-radius: var(--radius-full);
   background: var(--lv-tile);
@@ -262,7 +283,6 @@
   color: #202124;
 }
 .lv-round--leave {
-  width: 64px;
   background: #ea4335;
 }
 .lv-round--leave:hover:not(:disabled) {
@@ -291,9 +311,6 @@
 @media (max-width: 640px) {
   .lv-stage {
     padding: var(--space-3);
-  }
-  .lv-grid {
-    grid-template-columns: repeat(min(var(--lv-cols, 2), 2), minmax(0, 1fr));
   }
   .lv-bar {
     grid-template-columns: 1fr;
@@ -459,11 +476,16 @@
   grid-template-rows: 1fr;
 }
 .lv-round--sm {
-  width: 32px;
-  height: 32px;
+  position: relative;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
 }
-.lv-round--sm.lv-round--leave {
-  width: 40px;
+@media (pointer: coarse) {
+  .lv-round--sm::after {
+    content: "";
+    position: absolute;
+    inset: calc((var(--control-h-sm) - var(--touch-target)) / 2) calc(-1 * var(--space-1));
+  }
 }
 .lv-pill .lv-round:not(.lv-round--leave):not([data-off]) {
   background: transparent;
@@ -483,6 +505,10 @@
 
 /* The call bar of a call with one agent: at the top, the conversation in sight under it; dragged anywhere by the
    person (--float-x/--float-y from useFloatDrag). */
+.lv-callbar.ac-mediarow {
+  --mediarow-axis: var(--control-h-sm);
+  row-gap: var(--space-1);
+}
 .lv-callbar {
   position: fixed;
   top: 104px;
@@ -492,9 +518,6 @@
   touch-action: none;
   user-select: none;
   z-index: var(--z-floating);
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
   width: min(520px, calc(100vw - 2 * var(--space-4)));
   min-height: 56px;
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
@@ -512,24 +535,9 @@
 }
 .lv-callbar__face {
   --lv-level: 0;
-  flex: none;
-  display: grid;
-  place-items: center;
   border-radius: var(--radius-full);
   box-shadow: 0 0 0 calc(var(--lv-level) * 8px) color-mix(in srgb, #8ab4f8 50%, transparent);
   transition: box-shadow 80ms linear;
-}
-.lv-callbar__text {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-.lv-callbar__name {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  font-weight: 600;
-  font-size: var(--text-sm);
 }
 .lv-callbar__time {
   font-weight: 400;
@@ -687,7 +695,7 @@
 }
 .lv-callbar,
 .lv-listen {
-  padding-bottom: calc(var(--space-2) + 12px);
+  padding-bottom: calc(var(--space-2) + var(--space-3));
 }
 .lv-callbar > :not(.lv-wave),
 .lv-listen > :not(.lv-wave) {
@@ -783,11 +791,7 @@
   pointer-events: none;
 }
 .lv-tile[data-screen] .lv-tile__name {
-  left: var(--space-3);
-  bottom: var(--space-3);
-  right: auto;
   z-index: 1;
-  max-width: calc(100% - var(--space-4));
 }
 .lv-tile__screen-badge {
   display: inline-flex;
@@ -846,21 +850,13 @@
 }
 .lv-tile[data-compact] {
   min-height: 92px;
+  padding: var(--space-2);
 }
 .lv-tile[data-compact] .lv-tile__chip {
-  top: var(--space-2);
-  left: var(--space-2);
   font-size: 11px;
 }
 .lv-tile[data-compact] .lv-tile__name {
-  left: var(--space-2);
-  bottom: var(--space-2);
-  right: var(--space-2);
   font-size: var(--text-xs);
-}
-.lv-tile[data-compact] .lv-tile__acts {
-  top: var(--space-2);
-  right: var(--space-2);
 }
 
 /* ── Spotlight layout (live file or expanded agent screen + participant rail) ── */
@@ -889,6 +885,7 @@
 /* Expanded agent screen in Spotlight */
 .lv-screen-spot {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   border-radius: var(--radius-xl);
   background: #111315;
@@ -897,10 +894,6 @@
   min-height: 0;
 }
 .lv-screen-spot__bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   background: rgb(255 255 255 / 5%);
   border-bottom: 1px solid rgb(255 255 255 / 10%);
@@ -926,10 +919,11 @@
   color: var(--lv-ink);
 }
 .lv-screen-spot__acts {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: none;
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
+.lv-screen-spot__acts.ac-acts > .lv-screen-spot__open {
+  margin-inline: 0;
 }
 .lv-screen-spot__body {
   position: relative;
@@ -1243,7 +1237,7 @@
     padding: var(--space-3);
     gap: var(--space-2);
   }
-  .lv-top {
+  .lv-top.ac-actline {
     gap: var(--space-2);
   }
   .lv-top__title {
@@ -1252,10 +1246,6 @@
   }
   .lv-top__invite {
     display: none;
-  }
-  .lv-top__acts {
-    gap: var(--space-1);
-    flex: none;
   }
   .lv-work__agent,
   .lv-work__open-text {
@@ -1289,11 +1279,8 @@
   .lv-bar__side--end:empty {
     display: none;
   }
-  .lv-round {
-    width: 44px;
-    height: 44px;
-  }
-  .lv-round--leave {
-    width: 56px;
+  .lv-bar__main .lv-round {
+    width: var(--touch-target);
+    height: var(--touch-target);
   }
 }
