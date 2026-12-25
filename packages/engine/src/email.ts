@@ -23,7 +23,7 @@ import { appLocale, localeInfo } from "@dougbot/i18n/locale";
 import { deepMerge } from "@dougbot/i18n/tree";
 import { nanoUsdToUsd } from "@dougbot/providers";
 import { z } from "zod";
-import { notifiedIds } from "./approvals";
+import { notifiedIdsMany } from "./approvals";
 import { isComputerBrain, planName } from "./brains/types";
 import { invitationMailProof } from "./crypto";
 import { invitationEmailKey, type QueuedEmail } from "./email/delivery";
@@ -45,12 +45,12 @@ import { wordsFor } from "./email/words";
 import { dayAndTime } from "./format";
 import { adminIds } from "./gateway";
 import { publicHostAddress, type ResolveHost, resolveHostDns } from "./net-guard";
-import { enqueue, PermanentJobError } from "./outbox";
+import { enqueue, enqueueMany, PermanentJobError } from "./outbox";
 import { billingHold } from "./standing";
 import { isAgentesCloud } from "./telemetry";
 import { withoutTrailingSlashes } from "./url-text";
 import { budgetPercent } from "./usage";
-import { isPersonalWorkspace } from "./workspace-mode";
+import { isPersonalWorkspace, isWorkspaceMode } from "./workspace-mode";
 
 export { EMAIL_DARK_HEAD, EMAIL_PICTURES, type EmailArt, type EmailLocale } from "./email/layout";
 
@@ -1306,7 +1306,14 @@ export function renderEmail(
  */
 export function emailsByLocale(recipients: { email: string; locale: EmailLocale }[], key: string) {
   const groups = new Map<EmailLocale, string[]>();
-  for (const r of recipients) groups.set(r.locale, [...(groups.get(r.locale) ?? []), r.email]);
+  for (const r of recipients) {
+    let list = groups.get(r.locale);
+    if (!list) {
+      list = [];
+      groups.set(r.locale, list);
+    }
+    list.push(r.email);
+  }
   return [...groups].map(([locale, to]) => ({ locale, to, key: locale === "pt-BR" ? key : `${key}:${locale}` }));
 }
 
@@ -1320,6 +1327,7 @@ const ABOUT_THE_ACCOUNT: ReadonlySet<EmailTemplate["kind"]> = new Set([
 
 /** These addresses, less the accounts waiting for their deletion (ADR 0088 §10): nothing else reaches them. */
 async function inUse(tx: Executor, to: string[]) {
+  if (to.length === 0) return [];
   const leaving = await tx
     .select({ email: schema.users.email })
     .from(schema.users)
@@ -1716,77 +1724,124 @@ export async function queueApprovalDigests(db: Database, publicUrl: string, afte
     )
     .limit(500);
   if (due.length === 0) return 0;
-  const agentRows = await db
-    .select({
-      id: agents.id,
-      name: agents.name,
-      handle: agents.handle,
-      role: agents.role,
-      builtin: agents.builtin,
-      appearance: agents.appearance,
-    })
-    .from(agents)
-    .where(inArray(agents.id, [...new Set(due.map((a) => a.agentId))]));
+  const orgIds = [...new Set(due.map((a) => a.orgId))];
+  const agentIds = [...new Set(due.map((a) => a.agentId))];
+  const [agentRows, orgRows, settingsRows, notifiedList] = await Promise.all([
+    db
+      .select({
+        id: agents.id,
+        name: agents.name,
+        handle: agents.handle,
+        role: agents.role,
+        builtin: agents.builtin,
+        appearance: agents.appearance,
+      })
+      .from(agents)
+      .where(inArray(agents.id, agentIds)),
+    db
+      .select({ id: organizations.id, name: organizations.name })
+      .from(organizations)
+      .where(inArray(organizations.id, orgIds)),
+    db
+      .select({ orgId: schema.organizationSettings.orgId, mode: schema.organizationSettings.mode })
+      .from(schema.organizationSettings)
+      .where(inArray(schema.organizationSettings.orgId, orgIds)),
+    notifiedIdsMany(db, due),
+  ]);
   const agentOf = new Map(agentRows.map((a) => [a.id, a]));
-  let queued = 0;
-  for (const orgId of new Set(due.map((a) => a.orgId))) {
-    const mine = due.filter((a) => a.orgId === orgId);
-    const [org] = await db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId));
-    const mode = await modeStamp(db, orgId);
-    const byUser = new Map<string, typeof mine>();
-    for (const a of mine) for (const u of await notifiedIds(db, a)) byUser.set(u, [...(byUser.get(u) ?? []), a]);
-    const people = new Map(
-      (byUser.size
-        ? await db
-            .select({ id: users.id, email: users.email, locale: users.locale })
-            .from(users)
-            .where(inArray(users.id, [...byUser.keys()]))
-        : []
-      ).map((u) => [u.id, u]),
-    );
-    await db.transaction(async (tx) => {
-      for (const [userId, items] of byUser) {
-        const person = people.get(userId);
-        if (!person) continue;
-        await queueEmail(tx, {
-          orgId,
-          key: `approval-digest:${userId}:${items
-            .map((i) => i.id)
-            .sort()
-            .join(",")
-            .slice(0, 200)}`,
-          to: [person.email],
-          template: {
-            kind: "approval_digest",
-            locale: emailLocale(person.locale),
-            orgName: org?.name ?? "",
-            items: items.map((i) => ({
-              agentName: agentOf.get(i.agentId)?.name ?? "",
-              agentColor: agentOf.get(i.agentId)?.appearance?.color,
-              agentLook: lookOf(agentOf.get(i.agentId)),
-              title: i.title,
-              ageHours: (now.getTime() - i.createdAt.getTime()) / 3600_000,
-            })),
-            // One request: the button opens it.
-            url: `${publicUrl.replace(/\/$/, "")}/org/${orgId}/approvals${items.length === 1 ? `?open=${items[0]?.id}` : ""}`,
-            afterHours,
-            ...mode,
-          },
-        });
-        queued++;
+  const orgNameOf = new Map(orgRows.map((o) => [o.id, o.name]));
+  const modeOf = new Map<string, { personal?: true }>(
+    settingsRows.map((s) => [s.orgId, isWorkspaceMode(s.mode) && s.mode === "personal" ? { personal: true } : {}]),
+  );
+
+  const byOrgUser = new Map<string, Map<string, (typeof due)[number][]>>();
+  const allUserIds = new Set<string>();
+  for (let i = 0; i < due.length; i++) {
+    const a = due[i] as (typeof due)[number];
+    let byUser = byOrgUser.get(a.orgId);
+    if (!byUser) {
+      byUser = new Map();
+      byOrgUser.set(a.orgId, byUser);
+    }
+    for (const u of notifiedList[i] ?? []) {
+      allUserIds.add(u);
+      let items = byUser.get(u);
+      if (!items) {
+        items = [];
+        byUser.set(u, items);
       }
-      await tx
-        .update(approvals)
-        .set({ remindedAt: now })
-        .where(
-          inArray(
-            approvals.id,
-            mine.map((a) => a.id),
-          ),
-        );
-    });
+      items.push(a);
+    }
   }
-  return queued;
+
+  const people = new Map(
+    (allUserIds.size > 0
+      ? await db
+          .select({ id: users.id, email: users.email, locale: users.locale })
+          .from(users)
+          .where(inArray(users.id, [...allUserIds]))
+      : []
+    ).map((u) => [u.id, u]),
+  );
+
+  const baseUrl = publicUrl.replace(/\/$/, "");
+  const drafts: { orgId: string; key: string; email: string; template: EmailTemplate }[] = [];
+  for (const orgId of orgIds) {
+    const byUser = byOrgUser.get(orgId);
+    if (!byUser) continue;
+    const orgName = orgNameOf.get(orgId) ?? "";
+    const mode = modeOf.get(orgId) ?? {};
+    for (const [userId, items] of byUser) {
+      const person = people.get(userId);
+      if (!person) continue;
+      drafts.push({
+        orgId,
+        key: `approval-digest:${userId}:${items
+          .map((i) => i.id)
+          .sort()
+          .join(",")
+          .slice(0, 200)}`,
+        email: person.email,
+        template: {
+          kind: "approval_digest",
+          locale: emailLocale(person.locale),
+          orgName,
+          items: items.map((i) => ({
+            agentName: agentOf.get(i.agentId)?.name ?? "",
+            agentColor: agentOf.get(i.agentId)?.appearance?.color,
+            agentLook: lookOf(agentOf.get(i.agentId)),
+            title: i.title,
+            ageHours: (now.getTime() - i.createdAt.getTime()) / 3600_000,
+          })),
+          // One request: the button opens it.
+          url: `${baseUrl}/org/${orgId}/approvals${items.length === 1 ? `?open=${items[0]?.id}` : ""}`,
+          afterHours,
+          ...mode,
+        },
+      });
+    }
+  }
+
+  const dueIds = due.map((a) => a.id);
+  await db.transaction(async (tx) => {
+    if (drafts.length > 0) {
+      const activeEmails = new Set(
+        (await inUse(tx, [...new Set(drafts.map((d) => d.email))])).map((e) => e.toLowerCase()),
+      );
+      const jobs = drafts
+        .filter((d) => activeEmails.has(d.email.toLowerCase()))
+        .map((d) => ({
+          orgId: d.orgId,
+          kind: "email.send",
+          payload: { key: d.key, to: [d.email], template: d.template },
+          dedupeKey: `email:${d.key}`,
+          maxAttempts: 6,
+        }));
+      await enqueueMany(tx, jobs);
+    }
+    await tx.update(approvals).set({ remindedAt: now }).where(inArray(approvals.id, dueIds));
+  });
+  return drafts.length;
 }
 
 /** The query parameter an emailed invitation link carries its `invitationMailProof` in (ADR 0090). */

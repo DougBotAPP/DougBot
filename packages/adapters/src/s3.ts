@@ -314,6 +314,18 @@ export function createS3BlobStore(
       const res = await send("DELETE", key);
       if (!res.ok && res.status !== 404) throw await fail(res);
     },
+    async deleteMany(keys) {
+      if (keys.length === 0) return;
+      const unique = [...new Set(keys)];
+      for (let i = 0; i < unique.length; i += 16) {
+        await Promise.all(
+          unique.slice(i, i + 16).map(async (key) => {
+            const res = await send("DELETE", key);
+            if (!res.ok && res.status !== 404) throw await fail(res);
+          }),
+        );
+      }
+    },
     async list(prefix, limit = 1000) {
       const res = await send("GET", "", {
         query: { "list-type": "2", prefix, "max-keys": String(Math.min(1000, limit)) },

@@ -190,7 +190,14 @@ export async function autoLinkTwins(db: Database): Promise<number> {
     .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
     .where(and(eq(organizationMembers.role, "owner"), openOrg));
   const orgsOf = new Map<string, string[]>();
-  for (const o of owned) orgsOf.set(o.userId, [...(orgsOf.get(o.userId) ?? []), o.orgId]);
+  for (const o of owned) {
+    let list = orgsOf.get(o.userId);
+    if (!list) {
+      list = [];
+      orgsOf.set(o.userId, list);
+    }
+    list.push(o.orgId);
+  }
   let changed = 0;
   for (const [userId, orgIds] of orgsOf) {
     if (orgIds.length < 2) continue;
@@ -208,7 +215,14 @@ export async function autoLinkTwins(db: Database): Promise<number> {
         ),
       );
     const byHandle = new Map<string, typeof team>();
-    for (const a of team) byHandle.set(a.handle, [...(byHandle.get(a.handle) ?? []), a]);
+    for (const a of team) {
+      let list = byHandle.get(a.handle);
+      if (!list) {
+        list = [];
+        byHandle.set(a.handle, list);
+      }
+      list.push(a);
+    }
     for (const same of byHandle.values()) {
       if (new Set(same.map((a) => a.orgId)).size < 2) continue;
       const first = same[0]?.twinId;
@@ -729,7 +743,15 @@ async function syncMemory(
 
   if (fence.on) {
     const families = new Map<string, ItemRow[]>();
-    for (const r of rows) if (r.twinKey) families.set(r.twinKey, [...(families.get(r.twinKey) ?? []), r]);
+    for (const r of rows) {
+      if (!r.twinKey) continue;
+      let list = families.get(r.twinKey);
+      if (!list) {
+        list = [];
+        families.set(r.twinKey, list);
+      }
+      list.push(r);
+    }
     const takeBack: ItemRow[] = [];
     const untie: ItemRow[] = [];
     for (const list of families.values()) {
@@ -775,7 +797,14 @@ async function syncMemory(
   const sayKey = (r: ItemRow) => `${r.kind}|${r.scopeType}|${normalizeSubject(r.content)}`;
   const bySaying = new Map<string, ItemRow[]>();
   for (const r of rows) {
-    if (memoryReach(r) === "all") bySaying.set(sayKey(r), [...(bySaying.get(sayKey(r)) ?? []), r]);
+    if (memoryReach(r) !== "all") continue;
+    const k = sayKey(r);
+    let list = bySaying.get(k);
+    if (!list) {
+      list = [];
+      bySaying.set(k, list);
+    }
+    list.push(r);
   }
   for (const list of bySaying.values()) {
     if (new Set(list.map((r) => r.agentId)).size < 2) continue;
@@ -798,7 +827,12 @@ async function syncMemory(
   const families = new Map<string, ItemRow[]>();
   for (const r of rows) {
     const key = r.twinKey ?? r.id;
-    families.set(key, [...(families.get(key) ?? []), r]);
+    let list = families.get(key);
+    if (!list) {
+      list = [];
+      families.set(key, list);
+    }
+    list.push(r);
   }
   let copies = 0;
   let more = false;
@@ -984,7 +1018,12 @@ async function syncSkills(
   const bySlug = new Map<string, { agentId: string; skill: SkillRow }[]>();
   for (const r of kept) {
     current.get(r.agentId)?.add(r.skill.slug);
-    bySlug.set(r.skill.slug, [...(bySlug.get(r.skill.slug) ?? []), r]);
+    let list = bySlug.get(r.skill.slug);
+    if (!list) {
+      list = [];
+      bySlug.set(r.skill.slug, list);
+    }
+    list.push(r);
   }
   // A company's own skill (and a person's rules) is outside the sets: off or on in one copy, never a change for the others.
   const known =
@@ -1171,6 +1210,27 @@ async function syncScopes(
     }
     return { connectionId: there, scope: scope.replaceAll(connectionId, there) };
   };
+  const allAddedKeys = new Set<string>();
+  for (const change of changes.values()) {
+    for (const key of change.added) allAddedKeys.add(key);
+  }
+  const pendingDeletes: { agentId: string; connectionId: string | null; scope: string }[] = [];
+  const pendingDeleteKeys = new Set<string>();
+  const flushScopeDeletes = async () => {
+    if (pendingDeletes.length === 0) return;
+    for (let i = 0; i < pendingDeletes.length; i += 500) {
+      const chunk = pendingDeletes.slice(i, i + 500);
+      await db.execute(sql`
+        delete from ${agentScopes} as s
+        using jsonb_to_recordset(${JSON.stringify(chunk)}::jsonb) as v("agentId" uuid, "connectionId" uuid, scope text)
+        where s.agent_id = v."agentId"
+          and s.scope = v.scope
+          and s.connection_id is not distinct from v."connectionId"
+      `);
+    }
+    pendingDeletes.length = 0;
+    pendingDeleteKeys.clear();
+  };
   for (const [from, change] of changes) {
     for (const to of members) {
       if (to.agent.id === from) continue;
@@ -1181,6 +1241,9 @@ async function syncScopes(
         if (g && !has.has(keyOf(g.connectionId, g.scope))) give.push(g);
       }
       if (give.length > 0) {
+        if (give.some((g) => pendingDeleteKeys.has(`${to.agent.id}|${keyOf(g.connectionId, g.scope)}`))) {
+          await flushScopeDeletes();
+        }
         await grantScopes(db, to.agent.orgId, to.agent.id, give, actor);
         for (const g of give) has.add(keyOf(g.connectionId, g.scope));
         logOf(to).added.push(...give);
@@ -1188,24 +1251,18 @@ async function syncScopes(
       }
       for (const key of change.removed) {
         // Taken in one copy: taken in the others, unless another copy gave it since.
-        if ([...changes.values()].some((c) => c.added.includes(key))) continue;
+        if (allAddedKeys.has(key)) continue;
         const g = await translate(key, to);
         if (!g || !has.has(keyOf(g.connectionId, g.scope))) continue;
-        await db
-          .delete(agentScopes)
-          .where(
-            and(
-              eq(agentScopes.agentId, to.agent.id),
-              eq(agentScopes.scope, g.scope),
-              g.connectionId === null ? isNull(agentScopes.connectionId) : eq(agentScopes.connectionId, g.connectionId),
-            ),
-          );
+        pendingDeletes.push({ agentId: to.agent.id, connectionId: g.connectionId, scope: g.scope });
+        pendingDeleteKeys.add(`${to.agent.id}|${keyOf(g.connectionId, g.scope)}`);
         has.delete(keyOf(g.connectionId, g.scope));
         logOf(to).removed.push(g);
         changed++;
       }
     }
   }
+  await flushScopeDeletes();
   for (const [orgId, copies] of log) {
     await withAuditOperation(
       db,

@@ -193,35 +193,87 @@ export async function clientPageData(db: Database, row: ClientRow, now = new Dat
       ])
     : [[], [], []];
 
+  const filesByPostVersion = new Map<string, Map<number, (typeof files)[number][]>>();
+  for (const f of files) {
+    let byVersion = filesByPostVersion.get(f.postId);
+    if (!byVersion) {
+      byVersion = new Map();
+      filesByPostVersion.set(f.postId, byVersion);
+    }
+    let list = byVersion.get(f.version);
+    if (!list) {
+      list = [];
+      byVersion.set(f.version, list);
+    }
+    list.push(f);
+  }
+  const eventsByPost = new Map<string, (typeof events)[number][]>();
+  const newVersionNoteByPostVersion = new Map<string, (typeof events)[number]>();
+  for (const e of events) {
+    let list = eventsByPost.get(e.postId);
+    if (!list) {
+      list = [];
+      eventsByPost.set(e.postId, list);
+    }
+    list.push(e);
+    if (e.kind === "new_version") {
+      const k = `${e.postId}:${e.version}`;
+      if (!newVersionNoteByPostVersion.has(k)) newVersionNoteByPostVersion.set(k, e);
+    }
+  }
+  const marksByPost = new Map<string, (typeof notes)[number][]>();
+  for (const n of notes) {
+    if (n.kind === "approve") continue;
+    let list = marksByPost.get(n.postId);
+    if (!list) {
+      list = [];
+      marksByPost.set(n.postId, list);
+    }
+    list.push(n);
+  }
+
   const shown: ClientPagePost[] = posts.map((post) => {
-    const mine = files.filter((f) => f.postId === post.id);
-    const versionNumbers = [...new Set(mine.map((f) => f.version))].sort((a, b) => a - b);
+    const byVersion = filesByPostVersion.get(post.id);
+    const versionNumbers = byVersion ? [...byVersion.keys()].sort((a, b) => a - b) : [];
     const versions = versionNumbers.map((version) => {
-      const of = mine.filter((f) => f.version === version);
-      const media = of
-        .filter((f) => f.role === "media")
-        .map((f) => ({
-          id: f.id,
-          kind: f.contentType.startsWith("video/")
-            ? ("video" as const)
-            : f.contentType.startsWith("image/")
-              ? ("image" as const)
-              : ("file" as const),
-          name: f.name,
-        }));
-      const made = of.reduce((min, f) => (f.createdAt < min ? f.createdAt : min), of[0]?.createdAt ?? post.createdAt);
-      const note = events.find((e) => e.postId === post.id && e.kind === "new_version" && e.version === version);
+      const of = byVersion?.get(version) ?? [];
+      const media: ClientPagePost["versions"][number]["media"] = [];
+      let cover: string | null = null;
+      let made = of[0]?.createdAt ?? post.createdAt;
+      for (const f of of) {
+        if (f.createdAt < made) made = f.createdAt;
+        if (f.role === "media") {
+          media.push({
+            id: f.id,
+            kind: f.contentType.startsWith("video/")
+              ? ("video" as const)
+              : f.contentType.startsWith("image/")
+                ? ("image" as const)
+                : ("file" as const),
+            name: f.name,
+          });
+        } else if (f.role === "cover" && cover === null) {
+          cover = f.id;
+        }
+      }
+      const note = newVersionNoteByPostVersion.get(`${post.id}:${version}`);
       return {
         version,
         at: made.toISOString(),
         note: note?.text ?? null,
         media,
-        cover: of.find((f) => f.role === "cover")?.id ?? null,
+        cover,
       };
     });
-    const history = events
-      .filter((e) => e.postId === post.id)
-      .map((e) => ({ id: e.id, kind: e.kind, at: e.at.toISOString(), version: e.version, by: e.by, text: e.text }));
+    const postEvents = eventsByPost.get(post.id) ?? [];
+    const history = postEvents.map((e) => ({
+      id: e.id,
+      kind: e.kind,
+      at: e.at.toISOString(),
+      version: e.version,
+      by: e.by,
+      text: e.text,
+    }));
     // A post from before the history was kept still says when it went up.
     if (!history.some((h) => h.kind === "sent")) {
       history.push({
@@ -233,32 +285,29 @@ export async function clientPageData(db: Database, row: ClientRow, now = new Dat
         text: null,
       });
     }
-    const marks = notes
-      .filter((n) => n.postId === post.id && n.kind !== "approve")
-      .map(
-        (n): ClientPageMark => ({
-          id: n.id,
-          version: n.version,
-          page: n.page,
-          x: n.x,
-          y: n.y,
-          atSeconds: n.atSeconds,
-          text: n.text,
-          voice: n.voice
-            ? { seconds: n.voice.seconds, wave: n.voice.wave, transcription: n.voice.transcription }
-            : null,
-          attachments: n.attachments.map((a) => ({
-            id: a.id,
-            name: a.name,
-            contentType: a.contentType,
-            size: a.size,
-          })),
-          links: n.links,
-          sentAt: n.draft ? null : n.at.toISOString(),
-          at: n.at.toISOString(),
-          by: "client",
-        }),
-      );
+    const postMarks = marksByPost.get(post.id) ?? [];
+    const marks = postMarks.map(
+      (n): ClientPageMark => ({
+        id: n.id,
+        version: n.version,
+        page: n.page,
+        x: n.x,
+        y: n.y,
+        atSeconds: n.atSeconds,
+        text: n.text,
+        voice: n.voice ? { seconds: n.voice.seconds, wave: n.voice.wave, transcription: n.voice.transcription } : null,
+        attachments: n.attachments.map((a) => ({
+          id: a.id,
+          name: a.name,
+          contentType: a.contentType,
+          size: a.size,
+        })),
+        links: n.links,
+        sentAt: n.draft ? null : n.at.toISOString(),
+        at: n.at.toISOString(),
+        by: "client",
+      }),
+    );
     return {
       id: post.id,
       title: post.title,

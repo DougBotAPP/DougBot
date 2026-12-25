@@ -1,4 +1,4 @@
-import { type Database, eq, like, schema } from "@dougbot/db";
+import { type Database, eq, inArray, like, schema } from "@dougbot/db";
 import { type BlobStore, badBlobRange, readableRange } from "./blob";
 
 const { blobs } = schema;
@@ -71,6 +71,13 @@ export function createPostgresBlobStore(db: Database): BlobStore {
     },
     async delete(key) {
       await db.delete(blobs).where(eq(blobs.key, key));
+    },
+    async deleteMany(keys) {
+      if (keys.length === 0) return;
+      const unique = [...new Set(keys)];
+      for (let i = 0; i < unique.length; i += 500) {
+        await db.delete(blobs).where(inArray(blobs.key, unique.slice(i, i + 500)));
+      }
     },
     async list(prefix, limit = 1000) {
       const escaped = prefix.replace(/[\\%_]/g, (c) => `\\${c}`);

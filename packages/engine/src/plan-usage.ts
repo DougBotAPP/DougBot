@@ -948,7 +948,14 @@ export async function agentUsageFor(
   const total = rows.reduce((s, r) => s + tokensOf(r), 0);
   const curKey = currentKey(ctx, agentId);
   const groups = new Map<string, UsageRow[]>();
-  for (const r of rows) groups.set(r.key, [...(groups.get(r.key) ?? []), r]);
+  for (const r of rows) {
+    let list = groups.get(r.key);
+    if (!list) {
+      list = [];
+      groups.set(r.key, list);
+    }
+    list.push(r);
+  }
   if (curKey && !groups.has(curKey)) groups.set(curKey, []);
   const budget = budgets.get(agentId);
   let equivalent: number | null = null;

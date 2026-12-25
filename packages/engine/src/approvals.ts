@@ -21,7 +21,7 @@ import {
 } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { approvalActionTitle } from "./approval-action-title";
-import { type ActiveCover, activeCoversFrom, activeCoversTo } from "./approval-covers";
+import { type ActiveCover, activeCoversFrom, activeCoversFromMany, activeCoversTo } from "./approval-covers";
 import {
   type ApprovalDraft,
   type ApprovalEdits,
@@ -911,6 +911,134 @@ export async function approverIds(db: Executor, approval: Askable, notified = fa
  * Aprovações and may decide it, silently.
  */
 export const notifiedIds = (db: Database, approval: Askable) => approverIds(db, approval, true);
+
+/**
+ * Batch counterpart of `notifiedIds` across many approvals (spanning one or more orgs):
+ * loads active members and `approve_actions` holders once for all orgs, caches rare `request_permission`
+ * admin checks per `(orgId, agentId, keys)`, and resolves active covers in one batched query.
+ */
+export async function notifiedIdsMany(db: Executor, list: readonly Askable[]): Promise<string[][]> {
+  if (list.length === 0) return [];
+  const orgIds = [...new Set(list.map((a) => a.orgId))];
+  const memberRows = await db
+    .select({
+      orgId: organizationMembers.orgId,
+      userId: organizationMembers.userId,
+      canApprove: sql<boolean>`${maySql(organizationMembers.orgId, organizationMembers.userId, "approve_actions")}`,
+    })
+    .from(organizationMembers)
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .where(and(inArray(organizationMembers.orgId, orgIds), accountInUse));
+  const membersByOrg = new Map<string, Set<string>>();
+  const approveAdminsByOrg = new Map<string, string[]>();
+  for (const row of memberRows) {
+    let set = membersByOrg.get(row.orgId);
+    if (!set) {
+      set = new Set();
+      membersByOrg.set(row.orgId, set);
+    }
+    set.add(row.userId);
+    if (row.canApprove === true || String(row.canApprove) === "t") {
+      let admins = approveAdminsByOrg.get(row.orgId);
+      if (!admins) {
+        admins = [];
+        approveAdminsByOrg.set(row.orgId, admins);
+      }
+      admins.push(row.userId);
+    }
+  }
+  const specialAdminsCache = new Map<string, string[]>();
+  const adminsFor = async (approval: Askable): Promise<string[]> => {
+    const keys = decidingKeys({ tool: approval.tool ?? "", params: approval.params ?? {} });
+    if (keys.length === 1 && keys[0] === "approve_actions") {
+      return approveAdminsByOrg.get(approval.orgId) ?? [];
+    }
+    const cacheKey = `${approval.orgId}|${approval.agentId ?? ""}|${keys.join(",")}`;
+    const cached = specialAdminsCache.get(cacheKey);
+    if (cached) return cached;
+    const holds = (key: RolePermission) =>
+      key === "manage_agents" && approval.agentId
+        ? sql`exists (select 1 from ${agents} pa where pa.id = ${approval.agentId} and pa.org_id = ${approval.orgId}
+            and ${managesAgentSql("pa", sql`${organizationMembers.userId}`)})`
+        : maySql(approval.orgId, organizationMembers.userId, key);
+    const rows = await db
+      .select({
+        userId: organizationMembers.userId,
+        admin: sql<boolean>`(${sql.join(keys.map(holds), sql` and `)})`,
+      })
+      .from(organizationMembers)
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .where(and(eq(organizationMembers.orgId, approval.orgId), accountInUse));
+    const admins = rows.filter((m) => m.admin === true || String(m.admin) === "t").map((m) => m.userId);
+    specialAdminsCache.set(cacheKey, admins);
+    return admins;
+  };
+
+  type Pending = {
+    approval: Askable;
+    member: Set<string>;
+    admins: string[];
+    ids: Set<string>;
+    coverable: Coverable;
+    personal: string[];
+  };
+  const resolved: (string[] | null)[] = new Array(list.length).fill(null);
+  const pending: { index: number; item: Pending }[] = [];
+  const coverOrgIds: string[] = [];
+  const coverFromIds: string[] = [];
+
+  for (let i = 0; i < list.length; i++) {
+    const approval = list[i] as Askable;
+    const member = membersByOrg.get(approval.orgId) ?? new Set<string>();
+    const required = approval.approvers;
+    if (required?.required && required.userIds.length === 1) {
+      const uid = required.userIds[0] as string;
+      resolved[i] = member.has(uid) ? [uid] : [];
+      continue;
+    }
+    const admins = await adminsFor(approval);
+    const named = approval.approvers;
+    if (named?.required) {
+      resolved[i] = named.userIds.filter((id) => member.has(id));
+      continue;
+    }
+    const owner =
+      approval.ownerUserId && member.has(approval.ownerUserId) && !adminsDecide({ tool: approval.tool ?? "" })
+        ? approval.ownerUserId
+        : null;
+    const ids = new Set(
+      named?.userIds.length
+        ? named.userIds.filter((id) => member.has(id))
+        : [...(owner ? [] : admins), ...(owner ? [owner] : [])],
+    );
+    const requester = named?.requestedBy;
+    if (requester && !named.requesterDecides && !admins.includes(requester)) ids.delete(requester);
+    const coverable: Coverable = { ...approval, tool: approval.tool ?? "" };
+    const personal = [...ids].filter((id) => askedPersonally(coverable, id));
+    if (personal.length === 0) {
+      resolved[i] = ids.size > 0 ? [...ids] : admins;
+      continue;
+    }
+    coverOrgIds.push(approval.orgId);
+    for (const id of personal) coverFromIds.push(id);
+    pending.push({ index: i, item: { approval, member, admins, ids, coverable, personal } });
+  }
+
+  if (pending.length > 0) {
+    const coversByKey = await activeCoversFromMany(db, coverOrgIds, coverFromIds);
+    for (const { index, item } of pending) {
+      for (const fromId of item.personal) {
+        for (const cover of coversByKey.get(`${item.approval.orgId}:${fromId}`) ?? []) {
+          if (!item.member.has(cover.toUserId) || !coveredFor(item.coverable, cover.toUserId, [cover])) continue;
+          item.ids.add(cover.toUserId);
+          if (cover.fromOut) item.ids.delete(cover.fromUserId);
+        }
+      }
+      resolved[index] = item.ids.size > 0 ? [...item.ids] : item.admins;
+    }
+  }
+  return resolved as string[][];
+}
 
 /** People's names as a card says who decides: "Ana, Bruno e Caio" is the app's; here "Ana, Bruno, Caio +2". */
 export const namesLabel = (names: string[]) =>

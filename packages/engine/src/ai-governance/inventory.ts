@@ -175,13 +175,27 @@ export async function loadAgentReach(
   }
   const out = new Map<string, { connections: AiConnectionGrant[]; builtinScopes: string[]; reach: AiReach }>();
   const byAgent = new Map<string, typeof grants>();
-  for (const g of grants) byAgent.set(g.agentId, [...(byAgent.get(g.agentId) ?? []), g]);
+  for (const g of grants) {
+    let list = byAgent.get(g.agentId);
+    if (!list) {
+      list = [];
+      byAgent.set(g.agentId, list);
+    }
+    list.push(g);
+  }
   for (const agentId of agentIds ?? byAgent.keys()) {
     const rows = byAgent.get(agentId) ?? [];
     const builtinScopes = [...new Set(rows.filter((r) => !r.connectionId).map((r) => r.scope))].sort();
     const byConnection = new Map<string, string[]>();
-    for (const r of rows)
-      if (r.connectionId) byConnection.set(r.connectionId, [...(byConnection.get(r.connectionId) ?? []), r.scope]);
+    for (const r of rows) {
+      if (!r.connectionId) continue;
+      let list = byConnection.get(r.connectionId);
+      if (!list) {
+        list = [];
+        byConnection.set(r.connectionId, list);
+      }
+      list.push(r.scope);
+    }
     const connections: AiConnectionGrant[] = [...byConnection.entries()].map(([connectionId, scopes]) => {
       const c = known.get(connectionId);
       const kind: ConnectionKind = c?.kind ?? { type: "connector", connector: "" };
