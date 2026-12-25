@@ -30,6 +30,9 @@ button.mpl-trigger {
 html:not([data-pointer]) button.mpl-trigger:focus-visible,
 button.mpl-trigger[aria-expanded="true"] {
   background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.mpl-trigger:hover,
+button.mpl-trigger[aria-expanded="true"] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
 }
 button.mpl-trigger:active {
