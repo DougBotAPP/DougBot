@@ -468,7 +468,7 @@ export function Avatar({
           framed={tile}
         />
       ) : portrait ? (
-        <PersonPortrait recipe={portrait} />
+        <PersonPortrait recipe={portrait} size={size} />
       ) : imageUrl && !photoFailed ? (
         // The initials hold the place while the photo loads, and it fades in over them (doug-0084). A photo that
         // doesn't load (gone, or none behind the address) leaves the initials, never a broken image.

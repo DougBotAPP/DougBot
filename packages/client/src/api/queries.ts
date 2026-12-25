@@ -7,6 +7,7 @@ import {
   notifyManager,
   type Query,
   type QueryClient,
+  QueryObserver,
   queryOptions,
   useInfiniteQuery,
   useIsMutating,
@@ -5921,6 +5922,190 @@ export function useUnreadThreads(orgId: string, enabled = true) {
   });
 }
 
+interface UnreadCounts {
+  readonly unread: number;
+  readonly mentions: number;
+}
+
+const ZERO_UNREAD: UnreadCounts = Object.freeze({ unread: 0, mentions: 0 });
+const NOOP_UNREAD_UNSUB = () => {};
+const NOOP_UNREAD_SUBSCRIBE = () => NOOP_UNREAD_UNSUB;
+const RETURN_ZERO_UNREAD = () => ZERO_UNREAD;
+
+interface UnreadByIdStore {
+  subscribeId(id: string, listener: () => void): () => void;
+  getIdSnapshot(id: string): UnreadCounts;
+  subscribeTotals(listener: () => void): () => void;
+  getTotalsSnapshot(): UnreadCounts;
+}
+
+/**
+ * One shared `QueryObserver` per `(QueryClient, ApiClient, orgId)` for per-item unread lists (`unreadTasks` /
+ * `unreadFiles`), indexed in a `Map` for O(1) lookup and per-id listener fan-out via `useSyncExternalStore`.
+ */
+function createUnreadByIdStore<T extends { unread: number; mentions: number }>(
+  qc: QueryClient,
+  queryKey: readonly unknown[],
+  queryFn: () => Promise<T[]>,
+  idOf: (item: T) => string,
+  onEmpty: () => void,
+): UnreadByIdStore {
+  const observer = new QueryObserver<T[]>(qc, {
+    queryKey,
+    queryFn,
+    staleTime: 30_000,
+  });
+  const idListeners = new Map<string, Set<() => void>>();
+  const totalsListeners = new Set<() => void>();
+  let totalSubscribers = 0;
+  let stop: (() => void) | null = null;
+  let lastData: T[] | undefined;
+  let byId = new Map<string, UnreadCounts>();
+  let totals: UnreadCounts = ZERO_UNREAD;
+
+  const readData = (): T[] | undefined =>
+    (stop ? observer.getCurrentResult() : observer.getOptimisticResult(qc.defaultQueryOptions(observer.options))).data;
+
+  function sync(notify: boolean): void {
+    const data = readData();
+    if (data === lastData) return;
+    lastData = data;
+    const prevById = byId;
+    const nextById = new Map<string, UnreadCounts>();
+    let totalUnread = 0;
+    let totalMentions = 0;
+    if (data) {
+      for (const item of data) {
+        if (item.unread > 0) totalUnread += 1;
+        totalMentions += item.mentions;
+        if (item.unread === 0 && item.mentions === 0) continue;
+        const id = idOf(item);
+        const prev = prevById.get(id);
+        nextById.set(
+          id,
+          prev && prev.unread === item.unread && prev.mentions === item.mentions
+            ? prev
+            : { unread: item.unread, mentions: item.mentions },
+        );
+      }
+    }
+    byId = nextById;
+
+    const changedIds: string[] = [];
+    if (notify) {
+      for (const id of idListeners.keys()) {
+        const prev = prevById.get(id) ?? ZERO_UNREAD;
+        const next = nextById.get(id) ?? ZERO_UNREAD;
+        if (prev.unread !== next.unread || prev.mentions !== next.mentions) {
+          changedIds.push(id);
+        }
+      }
+    }
+
+    let totalsChanged = false;
+    if (totals.unread !== totalUnread || totals.mentions !== totalMentions) {
+      totals =
+        totalUnread === 0 && totalMentions === 0 ? ZERO_UNREAD : { unread: totalUnread, mentions: totalMentions };
+      totalsChanged = true;
+    }
+
+    if (notify) {
+      for (const id of changedIds) {
+        const set = idListeners.get(id);
+        if (set) for (const listener of [...set]) listener();
+      }
+      if (totalsChanged && totalsListeners.size > 0) {
+        for (const listener of [...totalsListeners]) listener();
+      }
+    }
+  }
+
+  const acquire = () => {
+    totalSubscribers += 1;
+    if (totalSubscribers === 1) {
+      stop = observer.subscribe(() => sync(true));
+      sync(false);
+    }
+  };
+
+  const release = () => {
+    totalSubscribers -= 1;
+    if (totalSubscribers === 0) {
+      stop?.();
+      stop = null;
+      queueMicrotask(() => {
+        if (totalSubscribers === 0) onEmpty();
+      });
+    }
+  };
+
+  return {
+    subscribeId(id, listener) {
+      let set = idListeners.get(id);
+      if (!set) {
+        set = new Set();
+        idListeners.set(id, set);
+      }
+      set.add(listener);
+      acquire();
+      return () => {
+        set.delete(listener);
+        if (set.size === 0) idListeners.delete(id);
+        release();
+      };
+    },
+    getIdSnapshot(id) {
+      sync(false);
+      return byId.get(id) ?? ZERO_UNREAD;
+    },
+    subscribeTotals(listener) {
+      totalsListeners.add(listener);
+      acquire();
+      return () => {
+        totalsListeners.delete(listener);
+        release();
+      };
+    },
+    getTotalsSnapshot() {
+      sync(false);
+      return totals;
+    },
+  };
+}
+
+const taskUnreadRegistry = new WeakMap<QueryClient, WeakMap<ApiClient, Map<string, UnreadByIdStore>>>();
+const fileUnreadRegistry = new WeakMap<QueryClient, WeakMap<ApiClient, Map<string, UnreadByIdStore>>>();
+
+function getUnreadStore<T extends { unread: number; mentions: number }>(
+  reg: WeakMap<QueryClient, WeakMap<ApiClient, Map<string, UnreadByIdStore>>>,
+  qc: QueryClient,
+  api: ApiClient,
+  orgId: string,
+  queryKey: readonly unknown[],
+  queryFn: () => Promise<T[]>,
+  idOf: (item: T) => string,
+): UnreadByIdStore {
+  let byApi = reg.get(qc);
+  if (!byApi) {
+    byApi = new WeakMap();
+    reg.set(qc, byApi);
+  }
+  let byOrg = byApi.get(api);
+  if (!byOrg) {
+    byOrg = new Map();
+    byApi.set(api, byOrg);
+  }
+  let store = byOrg.get(orgId);
+  if (!store) {
+    const created = createUnreadByIdStore(qc, queryKey, queryFn, idOf, () => {
+      if (byOrg.get(orgId) === created) byOrg.delete(orgId);
+    });
+    byOrg.set(orgId, created);
+    store = created;
+  }
+  return store;
+}
+
 /**
  * The tasks whose conversation has a reply I haven't read (ADR 0145), with the ones that mention me. Under the tasks'
  * key, so whatever reads the boards again reads it too; a notice about a task and my reads refresh it as well.
@@ -5936,9 +6121,35 @@ export function useUnreadTasks(orgId: string) {
 }
 
 /** One task's unread replies and mentions of me in its conversation; none: zeros. */
-export function useTaskUnread(orgId: string, issueId: string) {
-  const found = useUnreadTasks(orgId).data?.find((u) => u.issueId === issueId);
-  return { unread: found?.unread ?? 0, mentions: found?.mentions ?? 0 };
+export function useTaskUnread(orgId: string, issueId: string): UnreadCounts {
+  const api = useApi();
+  const qc = useQueryClient();
+  const fetchTasks = api.reads?.unreadTasks;
+  const on = Boolean(orgId) && Boolean(issueId) && Boolean(fetchTasks);
+  const store = on
+    ? getUnreadStore(
+        taskUnreadRegistry,
+        qc,
+        api,
+        orgId,
+        keys.unreadTasks(orgId),
+        () => fetchTasks?.(orgId) ?? Promise.resolve([]),
+        (u) => u.issueId,
+      )
+    : null;
+  const subscribe = useCallback(
+    (listener: () => void) => (store && issueId ? store.subscribeId(issueId, listener) : NOOP_UNREAD_UNSUB),
+    [store, issueId],
+  );
+  const getSnapshot = useCallback(
+    () => (store && issueId ? store.getIdSnapshot(issueId) : ZERO_UNREAD),
+    [store, issueId],
+  );
+  return useSyncExternalStore(
+    on ? subscribe : NOOP_UNREAD_SUBSCRIBE,
+    on ? getSnapshot : RETURN_ZERO_UNREAD,
+    RETURN_ZERO_UNREAD,
+  );
 }
 
 /**
@@ -5956,21 +6167,67 @@ export function useUnreadFiles(orgId: string) {
 }
 
 /** One live file's unread replies and mentions of me in its conversation (its "Conversation" toggle); none: zeros. */
-export function useFileUnread(orgId: string, artifactId: string) {
-  const found = useUnreadFiles(orgId).data?.find((u) => u.artifactId === artifactId);
-  return { unread: found?.unread ?? 0, mentions: found?.mentions ?? 0 };
+export function useFileUnread(orgId: string, artifactId: string): UnreadCounts {
+  const api = useApi();
+  const qc = useQueryClient();
+  const fetchFiles = api.reads?.unreadFiles;
+  const on = Boolean(orgId) && Boolean(artifactId) && Boolean(fetchFiles);
+  const store = on
+    ? getUnreadStore(
+        fileUnreadRegistry,
+        qc,
+        api,
+        orgId,
+        keys.unreadFiles(orgId),
+        () => fetchFiles?.(orgId) ?? Promise.resolve([]),
+        (u) => u.artifactId,
+      )
+    : null;
+  const subscribe = useCallback(
+    (listener: () => void) => (store && artifactId ? store.subscribeId(artifactId, listener) : NOOP_UNREAD_UNSUB),
+    [store, artifactId],
+  );
+  const getSnapshot = useCallback(
+    () => (store && artifactId ? store.getIdSnapshot(artifactId) : ZERO_UNREAD),
+    [store, artifactId],
+  );
+  return useSyncExternalStore(
+    on ? subscribe : NOOP_UNREAD_SUBSCRIBE,
+    on ? getSnapshot : RETURN_ZERO_UNREAD,
+    RETURN_ZERO_UNREAD,
+  );
 }
 
 /**
  * The Tarefas entry's marks, as a channel's: how many tasks have a reply I haven't read in their conversation (it goes
  * bold) and every mention of me there not read yet (its red number).
  */
-export function useTasksUnread(orgId: string) {
-  const list = useUnreadTasks(orgId).data ?? [];
-  return {
-    unread: list.filter((u) => u.unread > 0).length,
-    mentions: list.reduce((n, u) => n + u.mentions, 0),
-  };
+export function useTasksUnread(orgId: string): UnreadCounts {
+  const api = useApi();
+  const qc = useQueryClient();
+  const fetchTasks = api.reads?.unreadTasks;
+  const on = Boolean(orgId) && Boolean(fetchTasks);
+  const store = on
+    ? getUnreadStore(
+        taskUnreadRegistry,
+        qc,
+        api,
+        orgId,
+        keys.unreadTasks(orgId),
+        () => fetchTasks?.(orgId) ?? Promise.resolve([]),
+        (u) => u.issueId,
+      )
+    : null;
+  const subscribe = useCallback(
+    (listener: () => void) => (store ? store.subscribeTotals(listener) : NOOP_UNREAD_UNSUB),
+    [store],
+  );
+  const getSnapshot = useCallback(() => (store ? store.getTotalsSnapshot() : ZERO_UNREAD), [store]);
+  return useSyncExternalStore(
+    on ? subscribe : NOOP_UNREAD_SUBSCRIBE,
+    on ? getSnapshot : RETURN_ZERO_UNREAD,
+    RETURN_ZERO_UNREAD,
+  );
 }
 
 /**

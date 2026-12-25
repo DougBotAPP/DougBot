@@ -416,7 +416,7 @@ export function DrivePage({
         title={
           <>
             {group === "author" && first && (
-              <ActorAvatar size="xs" actor={first.createdBy} name={authorName(first.createdBy)} />
+              <ActorAvatar size="xs" actor={first.createdBy} name={authorName(first.createdBy)} state="idle" />
             )}
             {group === "channel" && <Icon name={s.key ? "channel" : "drive"} size={16} />}
             {sectionTitle(s)}
@@ -427,7 +427,7 @@ export function DrivePage({
           group === "channel" && (
             <span className="drive-group__stack" aria-hidden="true">
               {[...people.values()].slice(0, STACK_MAX).map((p) => (
-                <ActorAvatar key={`${p.type}:${p.id}`} size="xs" actor={p} name={authorName(p)} />
+                <ActorAvatar key={`${p.type}:${p.id}`} size="xs" actor={p} name={authorName(p)} state="idle" />
               ))}
             </span>
           )
