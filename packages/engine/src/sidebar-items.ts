@@ -310,7 +310,8 @@ export const SIDEBAR_PIN_KINDS = ["agents", "channels", "people"] as const;
 /** How the rail draws its pages: the icons alone (the default), or each with its name under it and its count. */
 export const RAIL_LOOKS = ["icons", "names"] as const;
 export type RailLook = (typeof RAIL_LOOKS)[number];
-/** Where the rail stands: right of the page (the default), or at the window's left edge, before the conversations. */
+export const SIDEBAR_AVATAR_SIZES = ["small", "medium", "large"] as const;
+/** The rail and the conversations can each stand on either side of the page. */
 export const RAIL_SIDES = ["right", "left"] as const;
 export type RailSide = (typeof RAIL_SIDES)[number];
 export type SidebarPins = Record<(typeof SIDEBAR_PIN_KINDS)[number], string[]>;
@@ -354,6 +355,10 @@ export interface SidebarView {
   /** The rail with its pages' names and counts, or the icons alone (docs/adr/doug-0227-sidebar-choices.md). */
   railLook: RailLook;
   railSide: RailSide;
+  chatSide: RailSide;
+  avatarSize: (typeof SIDEBAR_AVATAR_SIZES)[number];
+  /** Until a custom layout is saved the width belongs to this device. */
+  chatWidth: number | null;
   /** Each of the person's WhatsApp numbers as a part of the conversations, and what is unread there among the unread. */
   whatsapp: boolean;
 }
@@ -475,6 +480,12 @@ export function sidebarViewOf(raw: unknown): SidebarView {
     partOrder: partOrderOf(v.partOrder),
     railLook: RAIL_LOOKS.find((look) => look === v.railLook) ?? "icons",
     railSide: RAIL_SIDES.find((side) => side === v.railSide) ?? "right",
+    chatSide: v.chatSide === "right" ? "right" : "left",
+    avatarSize: SIDEBAR_AVATAR_SIZES.find((size) => size === v.avatarSize) ?? "medium",
+    chatWidth:
+      typeof v.chatWidth === "number" && Number.isInteger(v.chatWidth) && v.chatWidth >= 240 && v.chatWidth <= 480
+        ? v.chatWidth
+        : null,
     whatsapp: v.whatsapp === true,
   };
 }
@@ -510,6 +521,9 @@ export async function setMySidebarView(
     partOrder?: string[];
     railLook?: RailLook;
     railSide?: RailSide;
+    chatSide?: RailSide;
+    avatarSize?: SidebarView["avatarSize"];
+    chatWidth?: number | null;
     whatsapp?: boolean;
   },
 ): Promise<SidebarView> {
@@ -522,6 +536,9 @@ export async function setMySidebarView(
     view.partOrder &&
     view.railLook &&
     view.railSide &&
+    view.chatSide &&
+    view.avatarSize &&
+    view.chatWidth !== undefined &&
     view.whatsapp !== undefined
       ? null
       : await mySidebarView(db, orgId, userId);
@@ -534,6 +551,9 @@ export async function setMySidebarView(
     partOrder: view.partOrder ?? saved?.partOrder,
     railLook: view.railLook ?? saved?.railLook,
     railSide: view.railSide ?? saved?.railSide,
+    chatSide: view.chatSide ?? saved?.chatSide,
+    avatarSize: view.avatarSize ?? saved?.avatarSize,
+    chatWidth: view.chatWidth === undefined ? saved?.chatWidth : view.chatWidth,
     whatsapp: view.whatsapp ?? saved?.whatsapp,
   });
   const items = organizationMembers.sidebarItems;
@@ -542,4 +562,24 @@ export async function setMySidebarView(
     .set({ sidebarItems: sql`${items} || jsonb_build_object(${VIEW_KEY}::text, ${JSON.stringify(clean)}::jsonb)` })
     .where(mine(orgId, userId));
   return clean;
+}
+
+/** Merge just the layout into the current row. Pins and folders may have changed on another device during editing. */
+export async function patchSidebarLayout(
+  db: Database,
+  orgId: string,
+  userId: string,
+  layout: Partial<Pick<SidebarView, "rail" | "railSide" | "railLook" | "chatSide" | "chatWidth" | "avatarSize">>,
+): Promise<SidebarView> {
+  await requirePermission(db, userId, orgId, "read");
+  const items = organizationMembers.sidebarItems;
+  const patch = { ...layout, ...(layout.rail !== undefined && { rail: railOf(layout.rail) }) };
+  const [row] = await db
+    .update(organizationMembers)
+    .set({
+      sidebarItems: sql`jsonb_set(${items}, '{view}', coalesce(${items}->'view', '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)`,
+    })
+    .where(mine(orgId, userId))
+    .returning({ items });
+  return sidebarViewOf((row?.items as Record<string, unknown> | undefined)?.[VIEW_KEY]);
 }

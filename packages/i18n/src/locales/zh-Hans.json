@@ -302,6 +302,14 @@
       "taskManagerPersonal": "你的智能体现在在做什么，并停止需要停止的任务",
       "homePersonal": "你的一天：等着你的事和你的智能体正在做的事"
     },
+    "customMode": {
+      "title": "自定义模式",
+      "notice": "即将进入自定义模式。点击“保存”后，此工作区的布局会保存到你的账号并同步到所有设备。",
+      "hint": "拖动侧栏可切换左右位置，拖动图标可调整顺序。",
+      "avatars": "头像大小",
+      "reset": "重置界面",
+      "failed": "保存失败，请重试。"
+    },
     "customizeSidebar": "自定义侧边栏",
     "launcher": {
       "title": "工具",
