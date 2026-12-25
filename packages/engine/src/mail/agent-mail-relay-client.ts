@@ -15,6 +15,7 @@ import {
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { openSecret, type SealedSecret, SealedValueError, sealSecret } from "../crypto";
 import { ConflictError, ForbiddenError, ValidationError } from "../errors";
+import { pMap } from "../p-map";
 import { AGENT_MAIL_VIA, createAgentMailConnector, storeAgentMailMessage } from "./agent-mailbox";
 
 const { instanceAgentMailRelay, mailAccounts } = schema;
@@ -233,14 +234,34 @@ export function createRelayedAgentMailAdapter(deps: RelayedAgentMailDeps): Agent
         totals.pulled += items.length;
         const done: string[] = [];
         try {
-          for (const item of items) {
+          // Fetch raw message bodies concurrently from the relay, then persist and ack sequentially in exact page order.
+          let unreachable = false;
+          const fetched = await pMap(
+            items,
+            async (
+              item,
+            ): Promise<{ ok: true; raw: Uint8Array | null } | { ok: false; error: unknown } | { skipped: true }> => {
+              if (unreachable) return { skipped: true };
+              try {
+                return { ok: true, raw: await client.raw(item.id) };
+              } catch (error) {
+                if (error instanceof AgentMailRelayUnreachableError) unreachable = true;
+                return { ok: false, error };
+              }
+            },
+            12,
+          );
+          for (let i = 0; i < items.length; i++) {
+            const item = items[i] as (typeof items)[number];
+            const got = fetched[i] as (typeof fetched)[number];
             try {
-              const raw = await client.raw(item.id);
+              if ("skipped" in got) throw new AgentMailRelayUnreachableError("relay unreachable");
+              if (!got.ok) throw got.error;
               // Gone at the relay (taken by another replica of this server, or past its time): nothing to keep.
-              if (raw) {
+              if (got.raw) {
                 const receipt = await storeAgentMailMessage(
                   { db, blobs, now: () => new Date(clock()) },
-                  { to: item.address, delivery: item.deliveryId, body: raw },
+                  { to: item.address, delivery: item.deliveryId, body: got.raw },
                 );
                 if (receipt.outcome === "stored") totals.stored++;
                 totals.fired += receipt.fired;

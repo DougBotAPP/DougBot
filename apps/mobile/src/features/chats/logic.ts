@@ -133,6 +133,21 @@ export function buildConversations(input: {
   workingChannels?: ReadonlySet<string>;
   hiddenAgents?: ReadonlySet<string>;
 }): ConversationRow[] {
+  let dmByChannel: Map<string, DirectMessage> | null = null;
+  const dmFor = (channelId: string): DirectMessage | undefined => {
+    if (!dmByChannel) {
+      dmByChannel = new Map<string, DirectMessage>();
+      for (const d of input.dms) {
+        if (!dmByChannel.has(d.channelId)) dmByChannel.set(d.channelId, d);
+        if (d.tabs) {
+          for (const tab of d.tabs) {
+            if (!dmByChannel.has(tab.channelId)) dmByChannel.set(tab.channelId, d);
+          }
+        }
+      }
+    }
+    return dmByChannel.get(channelId);
+  };
   const rows: ConversationRow[] = [];
   for (const t of input.threads) {
     if (!isListedThread(t)) continue;
@@ -145,7 +160,7 @@ export function buildConversations(input: {
       title: threadTitle(t),
       channelName: t.channelName,
       channelKind: t.channelKind,
-      dmWith: t.channelKind === "dm" ? (dmOfChannel(input.dms, t.channelId)?.with ?? null) : null,
+      dmWith: t.channelKind === "dm" ? (dmFor(t.channelId)?.with ?? null) : null,
       closed: t.state === "closed",
       working: t.working,
       needsYou: t.needsYou,

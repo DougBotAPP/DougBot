@@ -1,7 +1,21 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto";
 import type { KeyWrapper } from "@dougbot/adapters";
-import { and, asc, type Database, desc, type Executor, eq, gt, isNotNull, isNull, lte, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { type AuditEntry, recordAudit } from "./audit";
 import { caches, cachesEnabled } from "./cache";
 import { openSecret, sealSecret } from "./crypto";
@@ -283,7 +297,46 @@ export async function lockAuditChain(tx: Executor, orgId: string) {
  * second connection would wait for the lock this one holds until it ends, and it never ends.
  */
 export async function lockAuditChains(tx: Executor, orgIds: string[]) {
-  for (const orgId of [...new Set(orgIds.map(uuidCase))].sort()) await lockAuditChain(tx, orgId);
+  const sorted = [...new Set(orgIds.map(uuidCase))].sort();
+  if (sorted.length === 0) return;
+  if (sorted.length === 1) {
+    await lockAuditChain(tx, sorted[0] as string);
+    return;
+  }
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(${AUDIT_CHAIN_LOCK}::int, hashtext(u.id))
+        from (
+          select id from unnest(${`{${sorted.join(",")}}`}::text[]) with ordinality as t(id, ord)
+          order by ord
+        ) u`,
+  );
+}
+
+/** The last chained row for each workspace in `orgIds`, read under their locks (`lockAuditChains`). */
+export async function auditChainHeads(
+  tx: Executor,
+  orgIds: readonly string[],
+): Promise<Map<string, { seq: number; hash: string }>> {
+  const unique = [...new Set(orgIds.map(uuidCase))];
+  const heads = new Map<string, { seq: number; hash: string }>();
+  if (unique.length === 0) return heads;
+  const CHUNK = 5000;
+  for (let i = 0; i < unique.length; i += CHUNK) {
+    const chunk = unique.slice(i, i + CHUNK);
+    const rows = await tx
+      .selectDistinctOn([schema.auditLog.orgId], {
+        orgId: schema.auditLog.orgId,
+        seq: schema.auditLog.seq,
+        hash: schema.auditLog.hash,
+      })
+      .from(schema.auditLog)
+      .where(and(inArray(schema.auditLog.orgId, chunk), isNotNull(schema.auditLog.seq)))
+      .orderBy(schema.auditLog.orgId, desc(schema.auditLog.seq));
+    for (const head of rows) {
+      if (head.seq && head.hash) heads.set(uuidCase(head.orgId), { seq: Number(head.seq), hash: head.hash });
+    }
+  }
+  return heads;
 }
 
 /** The workspace's last chained row, read under its lock. */

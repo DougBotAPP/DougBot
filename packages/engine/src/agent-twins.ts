@@ -14,7 +14,7 @@ import { and, type Database, eq, inArray, isNull, lt, or, rowsOf, schema, sql } 
 import type * as AppApi from "@dougbot/ui/app-api";
 import { insertAnchored, joinInstructions, mergeInstructions } from "./agent-twins-merge";
 import { ownsOrManagesAgent } from "./audience";
-import { recordAudit } from "./audit";
+import { recordAudit, recordAuditBatch, recordAuditMultiOrg } from "./audit";
 import { actingFor, runAutomatically, withAuditOperation } from "./audit-chain";
 import { invalidateOrg } from "./cache";
 import { type CarryDeps, carrySkill, connectionIn } from "./carry";
@@ -166,15 +166,16 @@ export async function linkTwins(db: Database, actorId: string | null, agentIds: 
       .update(agentTwins)
       .set({ base: base as Record<string, unknown>, fingerprint: null })
       .where(eq(agentTwins.id, twinId));
-    for (const r of rows) {
-      await recordAudit(tx, {
+    await recordAuditMultiOrg(
+      tx,
+      rows.map((r) => ({
         orgId: r.orgId,
         ...actingFor(actorId),
         action: "agent.twin_linked",
         target: { type: "agent", id: r.id },
         details: { twinId, copies: ids.length },
-      });
-    }
+      })),
+    );
     return twinId;
   });
 }
@@ -1211,14 +1212,16 @@ async function syncScopes(
       db,
       { orgId, kind: "sync", summary: `Twin sync changed what ${copies.size} agents may use`, ...actingFor(actor) },
       async () => {
-        for (const [agentId, { added, removed }] of copies)
-          await recordAudit(db, {
-            orgId,
+        await recordAuditBatch(
+          db,
+          orgId,
+          [...copies].map(([agentId, { added, removed }]) => ({
             ...actingFor(actor),
             action: "agent.access_changed",
             target: { type: "agent", id: agentId },
             details: { via: "twin_sync", added, removed },
-          });
+          })),
+        );
       },
     );
   }

@@ -3768,17 +3768,23 @@ export async function trashRows(
       )
       .returning({ id: artifacts.id });
     const ids = new Set(rows.map((r) => r.id));
+    const deletedAudits: {
+      actor: typeof actor;
+      action: string;
+      target: { type: string; id: string };
+      details: Record<string, unknown>;
+    }[] = [];
     for (const a of list) {
       if (!ids.has(a.id)) continue;
       await enqueueIndex(tx, { orgId, kind: "file", sourceId: a.id });
-      await recordAudit(tx, {
-        orgId,
+      deletedAudits.push({
         actor,
         action: "artifact.deleted",
         target: { type: "artifact", id: a.id },
         details: why ? { title: a.title, why } : { title: a.title },
       });
     }
+    await recordAuditBatch(tx, orgId, deletedAudits);
     if (ids.size > 0) await archiveReviewsForRemovedArtifacts(tx, orgId, [...ids], actor);
     return ids;
   });
@@ -5021,15 +5027,16 @@ export async function fileArtifacts(
         ),
       )
       .returning();
-    for (const a of out) {
-      await recordAudit(tx, {
-        orgId,
+    await recordAuditBatch(
+      tx,
+      orgId,
+      out.map((a) => ({
         ...auditActor(authorOf(actor)),
         action: "artifact.filed",
         target: { type: "artifact", id: a.id },
         details: { title: a.title, folderId },
-      });
-    }
+      })),
+    );
     return out;
   });
   for (const a of moved) caches.artifacts.delete(`${orgId}:${a.id}`);

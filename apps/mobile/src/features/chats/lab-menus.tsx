@@ -1,4 +1,5 @@
 import {
+  type AgentGroup,
   type SidebarFolder,
   type SidebarView,
   useAgentGroupAction,
@@ -37,6 +38,7 @@ import type { ConversationRow } from "./logic";
 import { usePins } from "./pins";
 
 const NO_FOLDERS: SidebarFolder[] = [];
+const NO_GROUPS: AgentGroup[] = [];
 
 /** How Todas stands and the way to change it (`STORED.listGrouping`, sectors.ts). */
 export interface Arrangement {
@@ -82,7 +84,7 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
     setView((now) => ({ ...now, folders: change(now.folders ?? []) }));
   // The team's sectors (ADR 0083): an agent's row moves to another one for who manages agents, the same move the web's
   // list makes when its row is let go on a sector (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-18).
-  const groups = useAgentGroups(orgId).data ?? [];
+  const groups = useAgentGroups(orgId).data ?? NO_GROUPS;
   const groupAction = useAgentGroupAction(orgId);
   const toast = useToast();
   const movesAgents = can(org, "manage_agents");
@@ -160,8 +162,11 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
     );
   };
 
-  const nameOf = (r: ConversationRow) =>
-    r.kind === "channel" ? r.displayName || `#${r.name}` : r.kind === "dm" ? dir.nameOf(r.with) : "";
+  const nameOf = useCallback(
+    (r: ConversationRow) =>
+      r.kind === "channel" ? r.displayName || `#${r.name}` : r.kind === "dm" ? dir.nameOf(r.with) : "",
+    [dir.nameOf],
+  );
   const rowActions = (r: ConversationRow): RowAction[] => {
     const key = labKeyOf(r);
     if (!key || (r.kind !== "channel" && r.kind !== "dm")) return [];

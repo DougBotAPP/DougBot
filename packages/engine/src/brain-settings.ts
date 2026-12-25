@@ -72,7 +72,7 @@ import {
 } from "./account-policy";
 import { type Agent, getAgent, rememberAgentSetup, setupOfAgent } from "./agents";
 import { managesAgent, planOpened } from "./audience";
-import { recordAudit } from "./audit";
+import { recordAudit, recordAuditBatch } from "./audit";
 import { actingFor } from "./audit-chain";
 import {
   AGENT_FALLBACKS_MAX,
@@ -2274,24 +2274,23 @@ export async function takeBackPlan(
     : [];
   // Their right hand's user lets the sign-in go now, not at the next change (`machineAgents`).
   if (personal.length > 0) await publishMachineAgentsChanged(deps.pubsub, orgId);
-  for (const p of personal) {
-    await recordAudit(deps.db, {
-      orgId,
-      ...actingFor(userId),
+  const takenBy = actingFor(userId);
+  await recordAuditBatch(deps.db, orgId, [
+    ...personal.map((p) => ({
+      ...takenBy,
       action: "account.taken_back",
       target: { type: "machine_account", id: accountId },
       details: { scope: "mine", lentBy: p.userId },
-    });
-  }
-  for (const a of lent.filter((x) => ids.includes(x.id))) {
-    await recordAudit(deps.db, {
-      orgId,
-      ...actingFor(userId),
-      action: "account.taken_back",
-      target: { type: "machine_account", id: accountId },
-      details: { agentId: a.id, lentBy: a.lentBy },
-    });
-  }
+    })),
+    ...lent
+      .filter((x) => ids.includes(x.id))
+      .map((a) => ({
+        ...takenBy,
+        action: "account.taken_back",
+        target: { type: "machine_account", id: accountId },
+        details: { agentId: a.id, lentBy: a.lentBy },
+      })),
+  ]);
   await resolveNotifications(deps, orgId, {
     groupKeyPrefix: planLentGroup(accountId, agentId),
     userIds: [userId],
@@ -2375,15 +2374,16 @@ export async function setAccountServes(
   const moved = serves === "owner" ? await agentsMovedOnto(deps.db, orgId, changed.ids) : [];
   await wakeAgentsBrainWaits(deps, orgId, [...changed.agentIds, ...moved]);
   if (changed.people > 0) await publishMachineAgentsChanged(deps.pubsub, orgId);
-  for (const id of changed.ids) {
-    await recordAudit(deps.db, {
-      orgId,
+  await recordAuditBatch(
+    deps.db,
+    orgId,
+    changed.ids.map((id) => ({
       ...actingFor(userId),
       action: "account.serves",
       target: { type: "machine_account", id },
       details: { serves, agents: changed.agentIds },
-    });
-  }
+    })),
+  );
   for (const id of logins) {
     await resolveNotifications(deps, orgId, {
       groupKeyPrefix: planServesGroup(id),

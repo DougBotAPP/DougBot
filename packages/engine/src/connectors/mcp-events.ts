@@ -8,6 +8,7 @@ import { recordAudit } from "../audit";
 import { connectorNotYours } from "../connector-triggers";
 import { NotFoundError, ValidationError } from "../errors";
 import { outboundFetch } from "../net-guard";
+import { pMap } from "../p-map";
 import { queueEventRun } from "../routine-events";
 import { requireRoutineManager } from "../routines";
 import { listAgentScopes } from "../tools/scopes";
@@ -724,14 +725,18 @@ export function createMcpEventManager(deps: McpEventDeps): McpEventManager {
         streams.set(connection.id, entry);
       }
       for (const id of [...held.keys()]) if (!streams.has(id)) await drop(id);
-      for (const { connection, subs } of streams.values()) {
-        if (await lease(connection.id, now)) await keep(connection, subs, now);
-        else if (held.has(connection.id)) {
-          const h = held.get(connection.id);
-          held.delete(connection.id);
-          await h?.listener?.close().catch(() => {});
-        }
-      }
+      await pMap(
+        [...streams.values()],
+        async ({ connection, subs }) => {
+          if (await lease(connection.id, now)) await keep(connection, subs, now);
+          else if (held.has(connection.id)) {
+            const h = held.get(connection.id);
+            held.delete(connection.id);
+            await h?.listener?.close().catch(() => {});
+          }
+        },
+        12,
+      );
       for (const id of reconnectAsked) {
         // A poll subscription's "Reconectar" runs its poll now.
         await deps.db
@@ -744,12 +749,18 @@ export function createMcpEventManager(deps: McpEventDeps): McpEventManager {
       const due = await duePolls(now);
       if (due.length > 0) {
         const byId = new Map(rows.map((r) => [r.sub.id, r]));
-        for (const sub of due) {
+        const toPoll = due.flatMap((sub) => {
           const row = byId.get(sub.id);
-          if (!row) continue;
-          await poll(sub, row.routine, row.connection, now);
-          polled++;
-        }
+          return row ? [{ sub, row }] : [];
+        });
+        await pMap(
+          toPoll,
+          async ({ sub, row }) => {
+            await poll(sub, row.routine, row.connection, now);
+            polled++;
+          },
+          12,
+        );
       }
       const delivered = events;
       events = 0;

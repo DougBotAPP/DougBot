@@ -17,6 +17,7 @@ import { ConflictError, ValidationError } from "../errors";
 import { composioUserId, orgOfComposioUser } from "../mail/accounts";
 import { notifyComposioLimit } from "../notification-producers";
 import { requirePermission } from "../organizations";
+import { pMap } from "../p-map";
 import { actionLevel, POSTING_ACTIONS } from "./classify";
 import { fileInputs } from "./composio-files";
 import {
@@ -376,26 +377,34 @@ export async function reconcileComposioConnectors(db: Database, client: Composio
       ),
     )
     .limit(500);
+  const outcomes = await pMap(
+    rows,
+    async (row) => {
+      try {
+        const remote = await client.getConnectedAccount(
+          row.composioAccountId ?? "",
+          composioUserId(row.composioUserOrgId ?? row.orgId, row.ownerUserId),
+          {
+            readAddress: false,
+          },
+        );
+        if (remote.status !== "active") return { healed: 0 as const, failure: null };
+        await db
+          .update(connectorConnections)
+          .set({ status: "active", lastError: null, updatedAt: new Date() })
+          .where(and(eq(connectorConnections.id, row.id), eq(connectorConnections.status, "needs_reconnect")));
+        caches.connections.delete(`${row.orgId}:active`);
+        return { healed: 1 as const, failure: null };
+      } catch (error) {
+        return { healed: 0 as const, failure: { orgId: row.orgId, connectionId: row.id, error: String(error) } };
+      }
+    },
+    12,
+  );
   let healed = 0;
-  for (const row of rows) {
-    try {
-      const remote = await client.getConnectedAccount(
-        row.composioAccountId ?? "",
-        composioUserId(row.composioUserOrgId ?? row.orgId, row.ownerUserId),
-        {
-          readAddress: false,
-        },
-      );
-      if (remote.status !== "active") continue;
-      await db
-        .update(connectorConnections)
-        .set({ status: "active", lastError: null, updatedAt: new Date() })
-        .where(and(eq(connectorConnections.id, row.id), eq(connectorConnections.status, "needs_reconnect")));
-      caches.connections.delete(`${row.orgId}:active`);
-      healed++;
-    } catch (error) {
-      failed.push({ orgId: row.orgId, connectionId: row.id, error: String(error) });
-    }
+  for (const outcome of outcomes) {
+    healed += outcome.healed;
+    if (outcome.failure) failed.push(outcome.failure);
   }
   return { checked: rows.length, healed, failed };
 }
@@ -418,15 +427,25 @@ export async function findEndedComposioAccounts(db: Database, client: ComposioCl
       ),
     );
   const accounts = new Map(rows.map((row) => [row.composioAccountId ?? "", row]));
+  const outcomes = await pMap(
+    [...accounts.entries()],
+    async ([accountId, row]) => {
+      try {
+        const userId = composioUserId(row.composioUserOrgId ?? row.orgId, row.ownerUserId);
+        const remote = await client.getConnectedAccount(accountId, userId, { readAddress: false });
+        const broken =
+          remote.status === "expired" ? await markComposioAccountBroken(db, accountId, "composio_expired") : 0;
+        return { ended: broken, failure: null };
+      } catch (error) {
+        return { ended: 0, failure: { orgId: row.orgId, connectionId: row.id, error: String(error) } };
+      }
+    },
+    12,
+  );
   let ended = 0;
-  for (const [accountId, row] of accounts) {
-    try {
-      const userId = composioUserId(row.composioUserOrgId ?? row.orgId, row.ownerUserId);
-      const remote = await client.getConnectedAccount(accountId, userId, { readAddress: false });
-      if (remote.status === "expired") ended += await markComposioAccountBroken(db, accountId, "composio_expired");
-    } catch (error) {
-      failed.push({ orgId: row.orgId, connectionId: row.id, error: String(error) });
-    }
+  for (const outcome of outcomes) {
+    ended += outcome.ended;
+    if (outcome.failure) failed.push(outcome.failure);
   }
   return { checked: accounts.size, ended, failed };
 }
