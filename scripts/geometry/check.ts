@@ -4,7 +4,7 @@
  *
  *   GEOMETRY_OUT=<states dir> bun test --preload ./scripts/geometry/capture.ts apps/web packages/ui
  *   bun run check:geometry <states dir> [--report <file>] [--update] [--text-size xs,xl] [--shard 1/4]
- *   bun run check:geometry <states dir> --list  # the selected filenames, for CI's archive
+ *   bun run check:geometry <states dir> --list  # the selected filenames, for each part of CI's web tests
  *
  * `--update` rewrites the baseline: after fixing offenders, or to accept one the rules got wrong. `--text-size` lays a
  * screen with messages out again at those steps of Tamanho do texto (`html[data-text-size]`), the only screens it
