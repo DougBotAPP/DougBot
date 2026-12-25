@@ -80,6 +80,7 @@ test("a stored sidebar view is never trusted as is: known orders only, each pin 
     folders: [],
     rail: null,
     pinOrder: [],
+    partOrder: [],
     railLook: "icons",
     railSide: "right",
     whatsapp: false,
@@ -98,6 +99,7 @@ test("a stored sidebar view is never trusted as is: known orders only, each pin 
     folders: [],
     rail: null,
     pinOrder: [],
+    partOrder: [],
     railLook: "icons",
     railSide: "right",
     whatsapp: false,
@@ -117,6 +119,14 @@ test("the pins' own order (doug-0045's addendum of 2026-12-08): each key once, o
   // Nothing saved as pinned (day one), or no list at all: no order.
   expect(sidebarViewOf({ pins: null, pinOrder: ["a:a1"] }).pinOrder).toEqual([]);
   expect(sidebarViewOf({ pins, pinOrder: "a:a1" }).pinOrder).toEqual([]);
+});
+
+test("the categories' and sectors' own order (doug-0045's addendum of 2026-12-25): each id once, nothing else", () => {
+  expect(
+    sidebarViewOf({ partOrder: ["group:g1", "lab:folder:f1", "group:g1", "lab:rest", "lab:pinned", 7, "f1"] })
+      .partOrder,
+  ).toEqual(["group:g1", "lab:folder:f1"]);
+  expect(sidebarViewOf({ partOrder: "group:g1" }).partOrder).toEqual([]);
 });
 
 test("the rail's pages (doug-0045's addendum of 2026-12-08): page ids once each, in the person's order", () => {
@@ -363,6 +373,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     folders: [],
     rail: null,
     pinOrder: [],
+    partOrder: [],
     railLook: "icons",
     railSide: "right",
     whatsapp: false,
@@ -376,6 +387,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     folders: [{ id: "f1", name: "Clientes", items: ["c:channel-3", "a:agent-3"] }],
     rail: ["home", "whatsapp", "drive"],
     pinOrder: ["c:channel-2", "a:agent-1", "c:channel-1"],
+    partOrder: ["group:g1", "lab:folder:f1"],
     railLook: "names",
     railSide: "left",
     whatsapp: true,
@@ -397,13 +409,14 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
   expect((await put({ view: { ...mine, agentSort: "workspace" } })).status).toBe(200);
   expect(await view()).toEqual({ ...mine, agentSort: "recent" });
   await put({ view: mine });
-  // An older app knows neither the hidden agents nor the categories, the rail, its look, its side, WhatsApp's part or the pins' order: a
-  // pin it saves keeps them as they were.
+  // An older app knows neither the hidden agents nor the categories, the rail, its look, its side, WhatsApp's part or the pins' and
+  // the parts' orders: a pin it saves keeps them as they were.
   const {
     hiddenAgents: _hidden,
     folders: _folders,
     rail: _rail,
     pinOrder: _order,
+    partOrder: _parts,
     railLook: _look,
     railSide: _side,
     whatsapp: _whatsapp,
@@ -456,6 +469,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     folders: [],
     rail: null,
     pinOrder: [],
+    partOrder: [],
     railLook: "icons",
     railSide: "right",
     whatsapp: false,

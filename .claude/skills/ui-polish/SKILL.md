@@ -231,7 +231,7 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     release after it is no click, reduced motion lands at once. Every move is in the thing's menu too, for a finger and
     for the keys, and a menu the keys opened gives them back to what it was opened on when it closes (`MenuAt`'s
     `opener`), so the next move is the same keys again. `apps/web/test/side-drag.test.ts`, `lab-side.test.tsx` and
-    `packages/ui/test/menu-at.test.tsx` hold it; a row moved to another part of the list, `part-drag.test.ts` and
+    `packages/ui/test/menu-at.test.tsx` hold it; a row moved to another part of the list, or a part among the others, `part-drag.test.ts` and
     `lab-sectors.test.tsx`.
 77. A hairline or a gap that only ends a group (the pinned over the list) is drawn, never said: a plain box, or a
     hidden item where it stands in a list, never an `<hr>`, which a screen reader calls a separator (and the lint

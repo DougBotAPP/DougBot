@@ -9339,6 +9339,12 @@ export interface SidebarView {
    */
   pinOrder?: string[];
   /**
+   * My categories and the team's sectors on Todas in my own order (docs/adr/doug-0045-simple-mode.md, addendum
+   * 2026-12-25): `lab:folder:<id>` or `group:<id>`, read through `inPartOrder` (lib/lab-list.ts). Absent (an older
+   * server, or a view sent without it): the server keeps what was saved.
+   */
+  partOrder?: string[];
+  /**
    * The rail's pages as icons alone, or each with its name under it and its count
    * (docs/adr/doug-0227-sidebar-choices.md). Absent: the icons alone.
    */

@@ -4,14 +4,19 @@ import {
   byKind,
   bySector,
   type ConversationKind,
+  folderPart,
+  inPartOrder,
   LIST_GROUPINGS,
   type ListGrouping,
   type Sector,
   sectorOfTab,
+  sectorPart,
   sectorsWith,
 } from "@dougbot/client/lib/lab-list";
 import { type LabRow, labKeyOf } from "./lab-list";
 import type { ConversationRow } from "./logic";
+
+export { folderPart, sectorPart };
 
 /*
  * The team's sectors in Conversas (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-09), the web's on the phone: a
@@ -26,9 +31,6 @@ export const PARTS_OPEN_UP_TO = 12;
 
 /** The part that holds every conversation in no sector ("Outras conversas"). */
 export const REST_PART = "lab:rest";
-
-/** A sector's part, as the web's sidebar names it (`group:<id>`). */
-export const sectorPart = (sectorId: string) => `group:${sectorId}`;
 
 /** Whether a part is open by default: open while the team is small. */
 export const partsOpenByDefault = (agents: number) => agents <= PARTS_OPEN_UP_TO;
@@ -112,9 +114,6 @@ export function partSummary(
 /** The pinned conversations' part. */
 export const PINNED_PART = "lab:pinned";
 
-/** A category's part, as the web names it. */
-export const folderPart = (folderId: string) => `lab:folder:${folderId}`;
-
 /** A kind's part, as the web names it. */
 export const kindPart = (kind: ConversationKind) => `lab:kind:${kind}`;
 
@@ -132,8 +131,8 @@ export type TodasPart<S extends Sector> =
 
 /**
  * Todas in parts, in the order they show, each with rows (a part with none is left out): "Fixadas" (`pinned`), then by
- * category the person's categories, the sectors and the rest, or by kind its three. Null where Todas stays one list:
- * `grouping` "none", or nothing but the rest to show.
+ * category the person's categories and the sectors (in the person's own `order`, else in that one) and the rest,
+ * or by kind its three. Null where Todas stays one list: `grouping` "none", or nothing but the rest to show.
  */
 export function todasParts<S extends Sector>(
   pinned: readonly LabRow[],
@@ -141,9 +140,10 @@ export function todasParts<S extends Sector>(
   grouping: ListGrouping,
   folders: readonly SidebarFolder[],
   sectors: readonly S[],
+  order: readonly string[] = [],
 ): TodasPart<S>[] | null {
   if (grouping === "none") return null;
-  const parts: TodasPart<S>[] = [];
+  let parts: TodasPart<S>[] = [];
   if (grouping === "category") {
     const filed = byFolder(rest, folders);
     const grouped = bySector(filed.rest, sectors);
@@ -151,6 +151,7 @@ export function todasParts<S extends Sector>(
       parts.push({ id: folderPart(folder.id), kind: "folder", folder, rows });
     for (const { sector, rows } of grouped.sectors)
       parts.push({ id: sectorPart(sector.id), kind: "sector", sector, rows });
+    parts = inPartOrder(parts, (p) => p.id, order);
     if (parts.length > 0 || pinned.length > 0) parts.push({ id: REST_PART, kind: "rest", rows: grouped.rest });
   } else {
     for (const { kind, rows } of byKind(rest)) parts.push({ id: kindPart(kind), kind: "kind", of: kind, rows });

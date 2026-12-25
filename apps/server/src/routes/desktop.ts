@@ -20,6 +20,12 @@ export const DESKTOP_TAG_PREFIX = "dougbot-desktop-v";
 const TAURI_ARCHIVE = `${DESKTOP_TAG_PREFIX}0.8.19`;
 const TAURI_HANDOFF = `${DESKTOP_TAG_PREFIX}0.8.40`;
 const LATEST_TTL_MS = 5 * 60_000;
+/** How old an answer may be and still be given, while GitHub is asked for the next one or doesn't answer. */
+const LATEST_STALE_MS = 60 * 60_000;
+/** How long after a failed read GitHub is asked again. */
+const RETRY_MS = 60_000;
+/** The most a read of a list, a checksum, a signature or a manifest takes: one that hangs would hold its refresh. */
+const READ_TIMEOUT_MS = 15_000;
 const GITHUB_API = "https://api.github.com";
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
@@ -279,7 +285,13 @@ interface ReleaseSource {
   repo: string;
   fetch?: typeof fetch;
   now?: () => number;
-  publicCatalog?: () => Promise<GitHubRelease[]>;
+  publicCatalog?: () => Promise<Catalog>;
+}
+
+/** The release list and when it was asked for, which is the age of every answer made from it. */
+interface Catalog {
+  at: number;
+  releases: GitHubRelease[];
 }
 
 const publicAssetUrl = (repo: string, tag: string, name: string) =>
@@ -293,20 +305,31 @@ export function createDesktopSource({
   const http = source.fetch ?? fetch;
   const now = source.now ?? Date.now;
   const api = `${GITHUB_API}/repos/${source.repo}/releases`;
-  let cached: { until: number; pending: Promise<GitHubRelease[]> } | undefined;
+  let cached: { until: number; pending: Promise<Catalog> } | undefined;
+  /** The last list that was read: what a failed read gives, up to an hour. */
+  let good: Catalog | undefined;
+  /** The pinned releases as last seen: published once and never changed, so a failed read of one takes nothing away. */
+  const pinned = new Map<string, GitHubRelease>();
 
   async function load() {
-    const response = await http(`${api}?per_page=30`, { signal: AbortSignal.timeout(15_000) });
+    const response = await http(`${api}?per_page=30`, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
     const releases = (await response.json()) as GitHubRelease[];
     if (releases.length === 30) {
       await Promise.all(
         [TAURI_ARCHIVE, TAURI_HANDOFF].map(async (tag) => {
-          if (releases.some((release) => release.tag_name === tag)) return;
+          const listed = releases.find((release) => release.tag_name === tag);
+          if (listed) {
+            pinned.set(tag, listed);
+            return;
+          }
           const archived = await http(`${api}/tags/${tag}`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
-          if (!archived?.ok) return;
-          const release = (await archived.json().catch(() => null)) as GitHubRelease | null;
-          if (release?.tag_name === tag) releases.push(release);
+          // Gone, not unread: a withdrawn release is let go.
+          if (archived?.status === 404) pinned.delete(tag);
+          const read = archived?.ok ? ((await archived.json().catch(() => null)) as GitHubRelease | null) : null;
+          if (read?.tag_name === tag) pinned.set(tag, read);
+          const release = pinned.get(tag);
+          if (release) releases.push(release);
         }),
       );
     }
@@ -331,11 +354,22 @@ export function createDesktopSource({
 
   function publicCatalog() {
     if (cached && now() < cached.until) return cached.pending;
-    const pending = load().catch((error) => {
-      if (cached?.pending === pending) cached.until = now() + 60_000;
-      throw error;
-    });
-    cached = { pending, until: now() + LATEST_TTL_MS };
+    const at = now();
+    const pending = load().then(
+      (releases) => {
+        good = { at, releases };
+        return good;
+      },
+      (error) => {
+        const kept = good && now() - good.at < LATEST_STALE_MS ? good : undefined;
+        const retryAt = now() + RETRY_MS;
+        // The old list is given only until its hour is over, even within the minute.
+        if (cached?.pending === pending) cached.until = kept ? Math.min(retryAt, kept.at + LATEST_STALE_MS) : retryAt;
+        if (kept) return kept;
+        throw error;
+      },
+    );
+    cached = { pending, until: at + LATEST_TTL_MS };
     return pending;
   }
   return { ...source, token: undefined, publicCatalog };
@@ -353,7 +387,9 @@ interface ReleaseFiles {
  * Reads one kind of release, by tag prefix (`desktop-v*`, or `v*` for the server), with the token
  * (`fetch` injectable: tests use a fake GitHub). The newest one with what `key` needs (`has`: a
  * release may lack a platform), as `read` makes it, is cached 5 minutes per process and key; the
- * release list too, once for every key.
+ * release list too, once for every key. Past that and up to an hour it is still given, and GitHub is
+ * asked behind it: nobody waits on GitHub for a list that changes a few times a day. Each answer is one
+ * read's whole (its link, checksum and signature together), replaced whole.
  */
 function releaseReader<T, K extends string>(
   options: ReleaseSource & {
@@ -365,8 +401,10 @@ function releaseReader<T, K extends string>(
   const http = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const enabled = Boolean(options.token || options.publicCatalog);
-  const latest = new Map<K, { at: number; value: Promise<T | null> }>();
-  let list: { at: number; value: GitHubRelease[] } | null = null;
+  /** Per key: the last good answer (null: no build), the read under way, and when a failed one is tried again. */
+  const latest = new Map<K, { good?: Answer; pending?: Promise<T | null>; retryAt: number }>();
+  type Answer = { at: number; value: T | null };
+  let list: Catalog | null = null;
   const headers = () => ({
     authorization: `Bearer ${options.token}`,
     accept: "application/vnd.github+json",
@@ -375,7 +413,10 @@ function releaseReader<T, K extends string>(
   });
 
   async function getJson<R>(path: string): Promise<R | null> {
-    const res = await http(`${GITHUB_API}${path}`, { headers: headers() });
+    const res = await http(`${GITHUB_API}${path}`, {
+      headers: headers(),
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
     return (await res.json()) as R;
@@ -384,16 +425,19 @@ function releaseReader<T, K extends string>(
   /**
    * An asset's bytes: GitHub redirects to a signed URL, which must not get our token. `range`: the part a
    * client asked for (differential updates or resumed downloads), asked of the signed URL, never with our token.
+   * `signal`: the time limit of a small file's read; a build's download has none.
    */
-  async function assetResponse(asset: GitHubAsset, range?: string | null): Promise<Response> {
-    if (options.publicCatalog) return http(asset.url, { redirect: "follow", ...(range ? { headers: { range } } : {}) });
+  async function assetResponse(asset: GitHubAsset, range?: string | null, signal?: AbortSignal): Promise<Response> {
+    const follow: RequestInit = { redirect: "follow", signal, ...(range ? { headers: { range } } : {}) };
+    if (options.publicCatalog) return http(asset.url, follow);
     const first = await http(asset.url, {
       headers: { ...headers(), accept: "application/octet-stream" },
       redirect: "manual",
+      signal,
     });
     const location = first.headers.get("location");
     if (first.status >= 300 && first.status < 400 && location) {
-      return http(location, { redirect: "follow", ...(range ? { headers: { range } } : {}) });
+      return http(location, follow);
     }
     return first;
   }
@@ -401,26 +445,29 @@ function releaseReader<T, K extends string>(
   const versionOf = (tag: string) => tag.slice(options.prefix.length);
   const ours = (r: GitHubRelease) => r.tag_name.startsWith(options.prefix) && SEMVER.test(versionOf(r.tag_name));
 
-  async function releaseList(): Promise<GitHubRelease[]> {
+  async function releaseList(): Promise<Catalog> {
     if (options.publicCatalog) return options.publicCatalog();
-    if (list && now() - list.at < LATEST_TTL_MS) return list.value;
-    const value = (await getJson<GitHubRelease[]>(`/repos/${options.repo}/releases?per_page=30`)) ?? [];
-    list = { at: now(), value };
-    return value;
+    if (list && now() - list.at < LATEST_TTL_MS) return list;
+    const at = now();
+    const releases = (await getJson<GitHubRelease[]>(`/repos/${options.repo}/releases?per_page=30`)) ?? [];
+    list = { at, releases };
+    return list;
   }
 
-  async function readLatest(key: K): Promise<T | null> {
-    const release = (await releaseList()).find(
+  async function readLatest(key: K): Promise<Answer> {
+    const { at, releases } = await releaseList();
+    const release = releases.find(
       (r) =>
         !r.draft && !r.prerelease && ours(r) && (options.has?.(r.assets ?? [], versionOf(r.tag_name), key) ?? true),
     );
-    if (!release) return null;
+    if (!release) return { at, value: null };
     const text = async (asset: GitHubAsset) => {
-      const response = await assetResponse(asset);
+      const response = await assetResponse(asset, null, AbortSignal.timeout(READ_TIMEOUT_MS));
       if (!response.ok) throw new Error(`GitHub asset answered ${response.status}`);
       return response.text();
     };
-    return options.read({ release, version: versionOf(release.tag_name), assets: release.assets ?? [], text }, key);
+    const files = { release, version: versionOf(release.tag_name), assets: release.assets ?? [], text };
+    return { at, value: await options.read(files, key) };
   }
 
   /** One asset of the published release of this kind and version, as GitHub lists it; null when it isn't one. */
@@ -428,7 +475,7 @@ function releaseReader<T, K extends string>(
     if (!enabled || !SEMVER.test(version) || !FILE_NAME.test(file)) return null;
     const tag = `${options.prefix}${version}`;
     const release = options.publicCatalog
-      ? (await options.publicCatalog()).find((entry) => entry.tag_name === tag)
+      ? (await options.publicCatalog()).releases.find((entry) => entry.tag_name === tag)
       : await getJson<GitHubRelease>(`/repos/${options.repo}/releases/tags/${encodeURIComponent(tag)}`);
     if (!release || release.draft || release.tag_name !== tag) return null;
     return (release.assets ?? []).find((a) => a.name === file) ?? null;
@@ -443,17 +490,38 @@ function releaseReader<T, K extends string>(
       return asset ? { tag: `${options.prefix}${version}`, name: asset.name, size: asset.size } : null;
     },
 
-    /** The newest published release of this kind with what `key` needs, as `read` makes it; null when there is none. */
-    async latest(key: K): Promise<T | null> {
+    /**
+     * The newest published release of this kind with what `key` needs, as `read` makes it; null when there is none.
+     * `fresh`: past 5 minutes the caller waits for the new answer, and gets the old one only when that fails.
+     */
+    async latest(key: K, { fresh = false } = {}): Promise<T | null> {
       if (!enabled) return null;
-      const cached = latest.get(key);
-      if (cached && now() - cached.at < LATEST_TTL_MS) return cached.value;
-      const value = readLatest(key).catch((error) => {
-        if (latest.get(key)?.value === value) latest.delete(key);
-        throw error;
-      });
-      latest.set(key, { at: now(), value });
-      return value;
+      const kept = latest.get(key) ?? { retryAt: 0 };
+      latest.set(key, kept);
+      const { good } = kept;
+      const age = good ? now() - good.at : Number.POSITIVE_INFINITY;
+      if (good && age < LATEST_TTL_MS) return good.value;
+      const usable = good && age < LATEST_STALE_MS ? good : null;
+      if (usable && now() < kept.retryAt) return usable.value;
+      kept.pending ??= readLatest(key)
+        .then(
+          (answer) => {
+            kept.good = answer;
+            // Made from an old list, because the new one failed: that is a failed read too.
+            kept.retryAt = now() - answer.at < LATEST_TTL_MS ? 0 : now() + RETRY_MS;
+            return answer.value;
+          },
+          (error) => {
+            kept.retryAt = now() + RETRY_MS;
+            throw error;
+          },
+        )
+        .finally(() => {
+          kept.pending = undefined;
+        });
+      if (!usable) return kept.pending;
+      const next = kept.pending.catch(() => usable.value);
+      return fresh ? next : usable.value;
     },
 
     /**
@@ -523,8 +591,11 @@ export function createDesktopReleases(options: ReleaseSource) {
   const tauri = catalog
     ? desktopReader({
         ...options,
-        publicCatalog: async () =>
-          (await catalog()).filter((entry) => entry.tag_name === TAURI_ARCHIVE || entry.tag_name === TAURI_HANDOFF),
+        publicCatalog: async () => {
+          const { at, releases } = await catalog();
+          const ours = releases.filter((entry) => entry.tag_name === TAURI_ARCHIVE || entry.tag_name === TAURI_HANDOFF);
+          return { at, releases: ours };
+        },
       })
     : releases;
   return { ...releases, tauriLatest: tauri.latest };
@@ -839,7 +910,7 @@ export function registerDesktopRoutes(
     if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many requests. Try again in a minute.");
     c.header("cache-control", "no-store");
     const platform = desktopTarget(c.req.query("target"), c.req.query("arch"));
-    const release = platform ? await releases.latest(platform).catch(() => null) : null;
+    const release = platform ? await releases.latest(platform, { fresh: true }).catch(() => null) : null;
     const file = c.req.query("file") === "appimage" ? release?.appImage : release;
     if (!file) return apiError(c, 404, "desktop.no_release", "No desktop build for this computer yet");
     return c.redirect(`${base}${file.url}`, 302);

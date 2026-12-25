@@ -1,5 +1,6 @@
 import {
   type SidebarFolder,
+  type SidebarView,
   useAgentGroupAction,
   useAgentGroups,
   useSetSidebarView,
@@ -11,9 +12,13 @@ import {
   deleteFolder,
   FOLDER_LIMIT,
   folderOf,
+  folderPart,
+  inPartOrder,
   LIST_GROUPINGS,
   type ListGrouping,
+  movePart,
   moveToFolder,
+  sectorPart,
 } from "@dougbot/client/lib/lab-list";
 import { can } from "@dougbot/client/lib/permissions";
 import { useCallback, useRef } from "react";
@@ -70,7 +75,8 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
   const dir = useDirectory();
   const pins = usePins();
   const c = useColors();
-  const folders = useSidebarView(orgId).folders ?? NO_FOLDERS;
+  const view = useSidebarView(orgId);
+  const folders = view.folders ?? NO_FOLDERS;
   const setView = useSetSidebarView(orgId);
   const setFolders = (change: (now: SidebarFolder[]) => SidebarFolder[]) =>
     setView((now) => ({ ...now, folders: change(now.folders ?? []) }));
@@ -265,6 +271,43 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
       </>,
     );
   };
+  /**
+   * A category or a sector one place up or down among the ones the list shows (`shownOrder`, set by the list as it
+   * draws): what the web does by dragging its title (addendum 2026-12-25), saved for every device.
+   */
+  const shownOrder = useRef<readonly string[]>([]);
+  const orderSteps = (id: string) => {
+    const shown = shownOrder.current;
+    const at = shown.indexOf(id);
+    if (at < 0) return [];
+    const next = (now: SidebarView, to: number) =>
+      movePart(
+        inPartOrder(
+          [...(now.folders ?? []).map((f) => folderPart(f.id)), ...groups.map((g) => sectorPart(g.id))],
+          (x) => x,
+          now.partOrder,
+        ),
+        shown,
+        id,
+        to,
+      );
+    const step = (to: number) => () => {
+      sheet.close();
+      if (!next(view, to)) return;
+      setView((now) => {
+        const partOrder = next(now, to);
+        return partOrder ? { ...now, partOrder } : now;
+      });
+    };
+    return [
+      ...(at > 0
+        ? [{ key: "up", icon: "up" as const, label: t("mobile.chats.pins.moveUp"), onPress: step(at - 1) }]
+        : []),
+      ...(at < shown.length - 1
+        ? [{ key: "down", icon: "down" as const, label: t("mobile.chats.pins.moveDown"), onPress: step(at + 1) }]
+        : []),
+    ];
+  };
   const folderMenu = (folder: SidebarFolder) =>
     sheet.open(
       <>
@@ -280,6 +323,7 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
                 router.push(categoryHref({ id: folder.id }));
               },
             },
+            ...orderSteps(folderPart(folder.id)),
             {
               key: "delete",
               icon: "trash",
@@ -324,12 +368,19 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
         {groupingChoices(arrange)}
       </>,
     );
-  const partsMenu = (title: string, all: (open: boolean) => void, sectorId?: string, arrange?: Arrangement) =>
+  const partsMenu = (
+    title: string,
+    all: (open: boolean) => void,
+    sectorId?: string,
+    arrange?: Arrangement,
+    partId?: string,
+  ) =>
     sheet.open(
       <>
         <SheetTitle title={title} />
         <ActionList
           items={[
+            ...(partId ? orderSteps(partId) : []),
             {
               key: "close",
               icon: "shrink",
@@ -372,5 +423,17 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
   latest.current = { rowMenu, rowActions };
   const openRowMenu = useCallback((r: ConversationRow) => latest.current.rowMenu(r), []);
   const rowActionsOf = useCallback((r: ConversationRow) => latest.current.rowActions(r), []);
-  return { folders, openRowMenu, rowActionsOf, folderMenu, newFolder, nameOf, partsMenu, arrangeMenu, shownPins };
+  return {
+    folders,
+    partOrder: view.partOrder,
+    openRowMenu,
+    rowActionsOf,
+    folderMenu,
+    newFolder,
+    nameOf,
+    partsMenu,
+    arrangeMenu,
+    shownPins,
+    shownOrder,
+  };
 }
