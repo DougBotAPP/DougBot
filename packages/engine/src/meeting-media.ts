@@ -104,6 +104,9 @@ export async function toMeetingFrame(
     const drawn = await drawSvg(picture);
     if (drawn) bytes = drawn;
   }
+  // On Windows/Mac desktop installations without ffmpeg installed, let an already-valid JPEG pass through directly
+  // (meeting-bot's virtual screen canvas letterboxes any JPEG cleanly onto 1280×720).
+  if (!findFfmpeg() && isMeetingFrame(bytes)) return bytes;
   for (const quality of QUALITIES) {
     const frame = await convert(
       bytes,

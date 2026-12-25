@@ -951,7 +951,8 @@ async function drainPlayback(
   return { status: "spoken" };
 }
 
-const isRealMediaBridge = (bridge: MeetingDeps["bridge"]) => Boolean(bridge?.name.startsWith("http-meeting-bridge"));
+const isRealMediaBridge = (bridge: MeetingDeps["bridge"]) =>
+  Boolean(bridge && (bridge.name.startsWith("http-meeting-bridge") || bridge.name === "relay"));
 
 /** Sends a buffered PCM track a little ahead of what is heard, then waits until it was all heard. */
 async function stream(

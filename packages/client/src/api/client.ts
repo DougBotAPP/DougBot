@@ -704,7 +704,7 @@ export interface MeetingSettingsInfo {
    * DougBot's own bot for this server's Google Meet calls; null where it isn't offered. `next`: the next one goes
    * through it, so its audio crosses dougbot.app.
    */
-  relay: { on: boolean; next: boolean } | null;
+  relay: { on: boolean; next: boolean; interactiveNext?: boolean } | null;
   /** Whether the bot answers aloud when called by name and may share a screen (doug-0238). */
   interactive?: boolean;
   voice?: string | null;

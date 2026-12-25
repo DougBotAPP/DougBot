@@ -50,8 +50,8 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
     onError: (e) => setError(errorText(t, e)),
   });
   const isGoogleMeet = /^https:\/\/meet\.google\.com\//i.test(url.trim());
-  const viaDougBot = Boolean(settings?.relay?.next) && !interactiveOn && isGoogleMeet;
-  const interactiveGuest = interactiveOn && settings?.hasBotAccount === false && isGoogleMeet;
+  const viaDougBot = Boolean(interactiveOn ? settings?.relay?.interactiveNext : settings?.relay?.next) && isGoogleMeet;
+  const interactiveGuest = interactiveOn && !viaDougBot && settings?.hasBotAccount === false && isGoogleMeet;
 
   const ready =
     !statusQuery.isPending &&

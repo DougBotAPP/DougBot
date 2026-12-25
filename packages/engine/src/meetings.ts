@@ -425,6 +425,8 @@ export interface MeetingSettingsView {
     on: boolean;
     /** Whether the next Google Meet call goes through it, as things stand. */
     next: boolean;
+    /** Whether the next interactive Google Meet call goes through DougBot's signed-in V2 bot. */
+    interactiveNext?: boolean;
   } | null;
   /** Whether the next call's bot answers aloud when called and may show a screen (doug-0238); each start may choose. */
   interactive: boolean;
@@ -633,10 +635,14 @@ export async function meetingSettingsView(
   const { relayOn, ...cfg } = await readOrgMeetingSettings(deps, orgId);
   const workers = deps.bridge ? await deps.bridge.health().catch(() => []) : [];
   const offered = deps.bridge?.relay ? await deps.bridge.relay.offered().catch(() => false) : false;
+  const offeredInteractive = deps.bridge?.relay?.offeredInteractive
+    ? await deps.bridge.relay.offeredInteractive().catch(() => false)
+    : false;
   const allowed = offered && relayAllowed({ ...cfg, relayOn });
+  const relayInteractiveAllowed = offeredInteractive && relayAllowed({ ...cfg, relayOn });
   const voice = await meetingVoiceInfo(deps, orgId, cfg.speechMode);
   const v2Workers = workers.filter((w) => w.media?.microphone && w.media?.screen);
-  const hasV2Worker = Boolean(deps.bridge?.media) && v2Workers.length > 0;
+  const hasV2Worker = Boolean(deps.bridge?.media) && (v2Workers.length > 0 || relayInteractiveAllowed);
   const interactiveAvailable = hasV2Worker && voice.engine !== "none";
   const interactiveUnavailableReason = interactiveAvailable
     ? null
@@ -654,7 +660,13 @@ export async function meetingSettingsView(
     voiceEngine: voice.engine,
     voicePaidBy: voice.paidBy,
     hasBotAccount: v2Workers.length > 0 ? v2Workers.some((w) => w.account && !w.busy) : workers.some((w) => w.account),
-    relay: offered ? { on: relayOn, next: allowed && !workers.some((w) => w.account && !w.busy) } : null,
+    relay: offered
+      ? {
+          on: relayOn,
+          next: allowed && !workers.some((w) => w.account && !w.busy),
+          interactiveNext: relayInteractiveAllowed && !v2Workers.some((w) => w.account && !w.busy),
+        }
+      : null,
     interactiveAvailable,
     interactiveUnavailableReason,
     canConfigure: can(membership, "configure"),
@@ -903,9 +915,17 @@ export async function startMeetingSession(
   }
 
   const explicitlyInteractive = input.interactive === true;
-  if (explicitlyInteractive && deps.bridge.relay?.alone) {
+  if (
+    explicitlyInteractive &&
+    deps.bridge.relay?.alone &&
+    !(
+      relay &&
+      parsed.platform === "google_meet" &&
+      Boolean(await deps.bridge.relay.offeredInteractive?.().catch(() => false))
+    )
+  ) {
     throw new ValidationError(
-      "Interactive mode requires this server's own meeting-bot worker and never routes audio through dougbot.app.",
+      "Interactive mode requires a V2 meeting worker on this server or DougBot's interactive relay for Google Meet.",
       "meeting.interactive_unavailable",
     );
   }
@@ -992,8 +1012,7 @@ export async function startMeetingSession(
   markOrgResource(input.orgId, "meetings");
 
   const { bridge } = deps;
-  // Never silently route an explicitly interactive join (or its listen-only downgrade) through dougbot.app's shared relay.
-  const allowRelay = explicitlyInteractive || wanted ? false : relay;
+  const allowRelay = relay;
   const send = (interactive: boolean) =>
     bridge.startSession(
       {

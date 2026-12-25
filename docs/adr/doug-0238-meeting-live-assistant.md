@@ -125,3 +125,8 @@ An audit of `doug-0126` revealed three V1 defects fixed alongside V2:
   (`VoiceOut` / ElevenLabs or custom TTS adapter); when `speechMode === "local_only"`, external cloud TTS is not leaked.
 - Tables `meeting_turns` and `meeting_utterances` are created via `EXTRA_COLUMNS` with `org_id` and listed in
   `RESET_ERASES`; `resetWorkspace` stops active meeting sessions before erasing rows.
+- **Desktop & self-host interactive relay**: Windows/Mac desktop builds ("Run DougBot on this computer") and self-hosted
+  servers without a locally signed-in Google meeting bot route interactive Google Meet sessions through `dougbot.app`'s
+  signed-in V2 workers over `/api/wallet-relay/v1/meetings/sessions/*` (`capabilities.meetingsInteractive`), preserving
+  server-authored transparency notices, per-org session ownership, payload caps, and `local_only` isolation; without
+  `ffmpeg`, valid JPEGs pass directly to the worker's letterboxed canvas.

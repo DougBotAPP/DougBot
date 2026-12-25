@@ -567,7 +567,9 @@ export function onMeetingSegment(deps: MeetingDeps, session: MeetingSessionRow, 
   // is waiting and the same speaker continues, coalesce them into one complete turn before firing!
   // While the speaker is still actively talking on the worker, extend the hold (up to STITCH_MAX_HOLD_MS) so
   // multi-second continuations never flush prematurely mid-sentence.
-  const stitchMs = deps.stitchWaitMs ?? (deps.bridge?.name.startsWith("http-meeting-bridge") ? 1300 : 0);
+  const stitchMs =
+    deps.stitchWaitMs ??
+    (deps.bridge && (deps.bridge.name.startsWith("http-meeting-bridge") || deps.bridge.name === "relay") ? 1300 : 0);
   const held = pendingStitch.get(session.id);
   let stitchStartedAt = Date.now();
   if (held) {

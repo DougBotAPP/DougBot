@@ -150,6 +150,22 @@ test("Join dialog swaps relay notice for guest hint when interactive mode is on 
   );
 });
 
+test("Join dialog shows DougBot relay disclosure when interactive Google Meet routes via signed-in V2 relay", async () => {
+  await openVoiceSettings({
+    interactive: true,
+    interactiveAvailable: true,
+    hasBotAccount: false,
+    relay: { on: true, next: true, interactiveNext: true },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Entrar em reunião" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText(/Link da reunião/), {
+    target: { value: "https://meet.google.com/abc-defg-hij" },
+  });
+  expect(within(dialog).getByText(/áudio passa pelo dougbot\.app/)).toBeTruthy();
+  expect(within(dialog).queryByText(/bot próprio da instalação/)).toBeNull();
+});
+
 test("MeetingLiveCard renders interactive status, screen-share badge, Silence, Stop screen, and assistant transcript", async () => {
   const state = seedState();
   const sessionId = "99999999-9999-4999-8999-999999999999";

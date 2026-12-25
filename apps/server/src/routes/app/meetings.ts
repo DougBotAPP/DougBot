@@ -200,7 +200,7 @@ const SettingsSchema = z.object({
   }),
   displayName: z.string(),
   useLogoCamera: z.boolean(),
-  relay: z.object({ on: z.boolean(), next: z.boolean() }).nullable(),
+  relay: z.object({ on: z.boolean(), next: z.boolean(), interactiveNext: z.boolean().optional() }).nullable(),
   interactive: z.boolean(),
   voice: z.string().nullable(),
   voiceEngine: z.enum(["local", "gpt-live", "elevenlabs", "none"]),

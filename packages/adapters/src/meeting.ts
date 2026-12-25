@@ -326,7 +326,11 @@ export interface MeetingBridge {
    * present on an installation that reaches DougBot's relay. `offered` reads from memory, never waiting on a relay
    * that is away. `alone`: this server runs no bot of its own.
    */
-  readonly relay?: { readonly alone: boolean; offered(): Promise<boolean> };
+  readonly relay?: {
+    readonly alone: boolean;
+    offered(): Promise<boolean>;
+    offeredInteractive?(): Promise<boolean>;
+  };
   /** Optional V2 live media transport (speech injection + screen presentation) on workers that advertise it. */
   readonly media?: MeetingMediaBridge;
   /** Lists configured worker endpoints' health. Unreachable workers are omitted rather than throwing. */
