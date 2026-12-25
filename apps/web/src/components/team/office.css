@@ -91,12 +91,12 @@
   inset: 0;
   border-radius: var(--radius-section);
 }
-.office-desk__open:focus-visible {
+html:not([data-pointer]) .office-desk__open:focus-visible {
   outline: none;
   box-shadow: none;
 }
-.office-desk__open:focus-visible::after,
-.office-monitor__picture:focus-visible {
+html:not([data-pointer]) .office-desk__open:focus-visible::after,
+html:not([data-pointer]) .office-monitor__picture:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

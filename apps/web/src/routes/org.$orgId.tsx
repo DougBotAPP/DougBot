@@ -434,7 +434,12 @@ function OrgLayout() {
                         <PaletteHost />
                         <LeaveChannelHost />
                         {lab && <RailSetupHost />}
-                        <WorkspaceColumns key={membership.id} orgId={membership.id} lab={lab} focused={focused}>
+                        <WorkspaceColumns
+                          key={lab ? membership.id : "classic"}
+                          orgId={membership.id}
+                          lab={lab}
+                          focused={focused}
+                        >
                           {membership.deletion && (
                             <Suspense fallback={null}>
                               <LazyDeletingBanner />

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { eta, snapshot, team, time } from "./model";
+import { eta, snapshot, team, time } from "../../../docs/design/office/model";
 
 test("the office distinguishes work, blocked time and time since completion", () => {
   const desks = team.map((desk) => snapshot(desk, 0, null));
