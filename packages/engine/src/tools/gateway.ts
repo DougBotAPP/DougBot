@@ -88,6 +88,15 @@ import {
   shouldScanToolForDlp,
 } from "../guardrails-dlp";
 import { HIDDEN_INSTRUCTIONS_CUE, hiddenHostsOf } from "../hidden-instructions";
+import {
+  asksForMeetingInBrowser,
+  containsMeetingCallUrl,
+  isMeetingCallUrl,
+  MEETING_BROWSER_REFUSED,
+  meetingBrowserRefusal,
+  meetingCallUrlsInText,
+  personBrowserMeetingTargets,
+} from "../meetings-web-guard";
 import { oneOffTaskOf } from "../once-tasks";
 import { recordToolRead } from "../outbound";
 import { ownerOnlyPerson, personalLostNote } from "../personal-use";
@@ -132,6 +141,7 @@ import {
 } from "./directory";
 import { canonicalJson, validateJson } from "./json-schema";
 import { withListingMemo } from "./listing-memo";
+import { madeWhole, madeWholeNote } from "./own-input";
 import { missingPermissions, REQUEST_PERMISSION_TOOL } from "./permission";
 import { repairInput } from "./repair-input";
 import {
@@ -572,10 +582,14 @@ const ASK_USER = "ask_user";
 
 const isBuiltIn = (tool: Pick<ToolDefinition, "scope" | "connectionId">) => tool.scope === "" && !tool.connectionId;
 
-/** `input` with the text under `from` moved to `to`; blank text stays, for the refusal to say `to` is missing. */
+/**
+ * `input` with the text or number under `from` moved to `to` (`repairInput` writes a number as text where the tool
+ * takes text); blank text stays, for the refusal to say `to` is missing.
+ */
 function renamed(input: Record<string, unknown>, from: string, to: string) {
   const { [from]: value, ...rest } = input;
-  return typeof value !== "string" || !value.trim() || to in input ? input : { ...rest, [to]: value };
+  const said = typeof value === "number" || (typeof value === "string" && value.trim() !== "");
+  return !said || to in input ? input : { ...rest, [to]: value };
 }
 
 /**
@@ -607,6 +621,8 @@ export const FIELD_ALIASES: Readonly<Record<string, Record<string, string>>> = {
   },
   whatsapp_conversations: { account: "number", query: "who" },
   whatsapp_search: { account: "number", q: "query" },
+  whatsapp_ad_leads: { conversation_id: "conversation", chat_id: "conversation", account: "number" },
+  whatsapp_send: { conversation_id: "conversation", chat_id: "conversation" },
   find_agent: { need: "query" },
   comment_issue: { body: "text", comment: "text" },
   delete_routine: { routine_id: "id", routine: "id" },
@@ -616,11 +632,31 @@ export const FIELD_ALIASES: Readonly<Record<string, Record<string, string>>> = {
   read_presentation: { artifact_id: "file", file_id: "file", id: "file" },
   read_canvas: { artifact_id: "file", file_id: "file", id: "file" },
   read_artifact: { file: "artifact_id", file_id: "artifact_id" },
-  read_conversation: { thread: "thread_id", message_id: "message" },
+  read_conversation: {
+    thread: "thread_id",
+    message_id: "message",
+    url: "message",
+    link: "message",
+    conversation: "channel",
+    conversation_id: "channel",
+    channel_id: "channel",
+    channel_name: "channel",
+    with: "channel",
+    person: "channel",
+    agent: "channel",
+    issue: "channel",
+    issue_id: "channel",
+    task: "channel",
+    task_id: "channel",
+  },
+  search_context: { q: "query" },
+  save_how_to: { content: "how", how_to: "how", steps: "how" },
   product_help: { question: "query" },
   crm_search_contacts: { query: "q" },
   crm_search_companies: { query: "q" },
   portal_card: { card_id: "card" },
+  portal_board: { item: "card", project: "client" },
+  portal_work: { person: "member", item: "card", project: "client" },
 };
 
 /** What a CLI writes for its own screen into a call's arguments, never a field of ours. */
@@ -850,6 +886,8 @@ export function createToolGateway(deps: {
   pubsub?: PubSub;
   /** The server has a WhatsApp gateway: WhatsApp Web in an agent's browser is refused for its page (`whatsappPageWay`). */
   whatsappPage?: boolean;
+  /** Whether the external meeting bot is configured on this server (tunes the meeting-browser refusal wording). */
+  meetingBot?: boolean;
 }) {
   const now = deps.now ?? (() => new Date());
 
@@ -2081,6 +2119,8 @@ export function createToolGateway(deps: {
           }),
         );
       };
+      /** What the server changed in the call to run it (`madeWhole`), said on top of its answer. */
+      let putRight: string[] = [];
       /**
        * `outcome`: what the audit says; none for a call that never really was one (a malformed input). `ran`: the
        * tool itself answered (not a gateway refusal).
@@ -2088,7 +2128,8 @@ export function createToolGateway(deps: {
       const finish = async (output: ToolOutput, outcome?: AuditOutcome, ran = false) => {
         // A result read from outside marks the run (`runReadOutside`, ADR 0117), an error too: its text came from there.
         const outside = ran && tool && readsOutsideText(tool, output) ? { outside: true } : null;
-        const data = output.data || outside ? { ...output.data, ...outside } : null;
+        const whole = ran && putRight.length > 0 ? { madeWhole: true } : null;
+        const data = output.data || outside || whole ? { ...output.data, ...outside, ...whole } : null;
         await recordToolRead(ctx, call.name, output, call.input);
         await record(ctx.db, step, "tool_result", {
           toolUseId: call.toolUseId,
@@ -2129,7 +2170,9 @@ export function createToolGateway(deps: {
               ? { about: callSubject(output) }
               : { reason: shown(output.shownContent ?? output.content), refusal },
           );
-        return { type: "result" as const, output, ...(autoApproved ? { autoApproved } : {}) };
+        // The server's own line on top, outside the envelope of what came from outside; the step keeps the answer alone.
+        const said = whole ? { ...output, content: `${madeWholeNote(putRight)}\n\n${output.content}` } : output;
+        return { type: "result" as const, output: said, ...(autoApproved ? { autoApproved } : {}) };
       };
 
       const unknown = { code: "tool.unknown" };
@@ -2159,12 +2202,14 @@ export function createToolGateway(deps: {
       }
       // Put right before anything reads it: every check below sees what will really run.
       const { why: saidWhy, ...bare } = call.input;
-      if (
-        !("why" in ((tool.inputSchema.properties as object | undefined) ?? {})) &&
-        validateJson(tool.inputSchema, bare).length > 0
-      ) {
-        const repaired = repairInput(tool.inputSchema, bare);
-        if (repaired) call = { ...call, input: saidWhy === undefined ? repaired : { ...repaired, why: saidWhy } };
+      const ownWhy = "why" in ((tool.inputSchema.properties as object | undefined) ?? {});
+      const given = ownWhy ? call.input : bare;
+      if (validateJson(tool.inputSchema, given).length > 0) {
+        const repaired = repairInput(tool.inputSchema, given);
+        const whole = repaired || tool.connectionId ? null : madeWhole(tool, toolKind(tool).kind === "read", given);
+        const input = repaired ?? whole?.input;
+        if (input) call = { ...call, input: ownWhy || saidWhy === undefined ? input : { ...input, why: saidWhy } };
+        putRight = whole?.said ?? [];
       }
       // A tool that runs other actions (Composio's executor): a call whose actions all only read is the
       // connection's read, when the agent may read the connection. Everything below then sees a read.
@@ -2285,6 +2330,41 @@ export function createToolGateway(deps: {
       if (agentBrowser && browserOpens(tool.name, call.input).some(isWhatsAppWeb)) {
         const way = await whatsappPageWay(ctx, Boolean(deps.whatsappPage)).catch(() => null);
         if (way) return finish({ content: way, isError: true, data: { code: WHATSAPP_PAGE_FIRST } }, "refused");
+      }
+      // Live external video meetings (Google Meet, Teams calls, Zoom calls): never opened or joined in a browser
+      // (docs/adr/doug-0126-meeting-bot.md). Prevents impersonating the person in calls/chat and bypassing the bot.
+      if (agentBrowser) {
+        const agentMeetingUrl = browserOpens(tool.name, call.input).find(isMeetingCallUrl);
+        const taskMeetingUrls = tool.name === "web_task" ? meetingCallUrlsInText(String(call.input.task ?? "")) : [];
+        const personMeetingTargets = personBrowserMeetingTargets(tool.name, call.input);
+        const personMeetingHandOver =
+          tool.name === "person_browser_hand_over" && asksForMeetingInBrowser(String(call.input.message ?? ""));
+        const meetingUrl =
+          agentMeetingUrl ??
+          taskMeetingUrls[0] ??
+          personMeetingTargets[0] ??
+          (personMeetingHandOver ? meetingCallUrlsInText(String(call.input.message ?? ""))[0] : undefined);
+        if (
+          agentMeetingUrl ||
+          taskMeetingUrls.length > 0 ||
+          (tool.name === "web_task" && containsMeetingCallUrl(String(call.input.task ?? ""))) ||
+          personMeetingTargets.length > 0 ||
+          personMeetingHandOver
+        ) {
+          const personBrowser = personMeetingTargets.length > 0 || personMeetingHandOver;
+          return finish(
+            {
+              content: meetingBrowserRefusal(ctx, {
+                botAvailable: deps.meetingBot,
+                url: meetingUrl,
+                personBrowser,
+              }),
+              isError: true,
+              data: { code: MEETING_BROWSER_REFUSED },
+            },
+            "refused",
+          );
+        }
       }
       // A page of a service we connect natively: the connector is suggested first, once per conversation. Not in the
       // person's own browser (`browserOpens` leaves it out), where they are signed in and watching (doug-0079).

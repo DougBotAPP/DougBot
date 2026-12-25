@@ -49,6 +49,8 @@ describe.skipIf(!Bun.which("google-chrome") || !Bun.which("Xvfb"))("Google Meet 
         if (url === "https://accounts.google.com/") return "<!doctype html><body>Sign in</body>";
         if (url === "https://accounts.google.com/through")
           return `<!doctype html><body><script>setTimeout(() => location.replace("${input.meetingUrl}"), 250)</script></body>`;
+        if (url === "https://consent.google.com/m")
+          return `<!doctype html><body><button onclick='location.replace("${input.meetingUrl}")'>Reject all</button></body>`;
         return null;
       },
     });
@@ -252,10 +254,12 @@ describe.skipIf(!Bun.which("google-chrome") || !Bun.which("Xvfb"))("Google Meet 
     [{ reply: "pending" }, "lobby_timeout"],
     [{ onLoad: "captcha" }, "captcha"],
     [{ onLoad: "signin" }, "signin_required"],
+    [{ onLoad: "inPageSignin" }, "signin_required"],
+    [{ onLoad: "callError" }, "network"],
     [{ onLoad: "unknown" }, "platform_changed"],
   ] as const) {
     test(`${JSON.stringify(scenario)} ends with ${reason} without retrying or gating`, async () => {
-      expect(await join(scenario, { lobbyTimeoutSec: 1 })).toEqual({ ok: false, reason });
+      expect(await join(scenario, { lobbyTimeoutSec: 1 })).toMatchObject({ ok: false, reason });
       expect(states).not.toContain("gating");
       expect(visits).toBe(1);
     });
@@ -264,6 +268,20 @@ describe.skipIf(!Bun.which("google-chrome") || !Bun.which("Xvfb"))("Google Meet 
   test("Google's sign-in page passed through on the way to the call is no refusal", async () => {
     expect(await join((visit) => (visit === 1 ? { onLoad: "through" } : { account: "asks" }))).toEqual({ ok: true });
     expect(visits).toBe(2);
+  });
+
+  test("Google consent bounce, pre-join device modal, Switch here re-entry, and localized recording modal all join cleanly", async () => {
+    // 1. consent.google.com interstitial -> dismissed -> returns to Meet -> joins!
+    expect(await join((visit) => (visit === 1 ? { onLoad: "consent" } : { account: "joins" }))).toEqual({ ok: true });
+    expect(visits).toBe(2);
+
+    // 2. "Continue without microphone and camera" modal shown before prejoin form -> dismissed while loading!
+    expect(await join({ prejoinModal: true })).toEqual({ ok: true });
+    expect(await state()).toMatchObject({ admitted: true, name: input.displayName });
+
+    // 3. Re-entry with "Switch here" + localized Portuguese recording notice ("Participar agora").
+    expect(await join({ account: "switchHere", joinNotice: "ptRecording" })).toEqual({ ok: true });
+    expect(await state()).toMatchObject({ admitted: true, name: "Account" });
   });
 
   test("leaving ends only once the page is out of the call", async () => {

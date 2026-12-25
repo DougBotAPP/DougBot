@@ -102,8 +102,8 @@ describe("mobile table card, scroller, and message rhythm invariants", () => {
     expect(card).toContain('<CopyButton text={tsv} label={t("mobile.table.copy")} />');
     expect(card).toContain("<FullScreenButton onPress={open} />");
     expect(card).toContain("rows.slice(0, TABLE_PREVIEW_ROWS)");
-    expect(card).toContain("ScreenOrientation.OrientationLock.DEFAULT");
-    expect(card).toContain("ScreenOrientation.OrientationLock.PORTRAIT_UP");
+    expect(card).toContain("orientation.free();");
+    expect(card).toContain("return orientation.rest;");
   });
 
   test("app/(app)/table route and stack screen are wired", async () => {

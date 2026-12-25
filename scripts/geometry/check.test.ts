@@ -90,6 +90,20 @@ describe("geometry check", () => {
     }
   });
 
+  test("selecting in each web shard and again over their union picks the whole suite's screens", () => {
+    // Screens sharing pairs in many ways, dealt out to the shards in several orders.
+    const html = (i: number) =>
+      [i % 7, i % 11, (i * i) % 13, (i * 5) % 17].map((c, k) => `<p class="k${k}-${c}"></p>`).join("");
+    const names = Array.from({ length: 400 }, (_, i) => `${Bun.hash(String(i)).toString(36)}.html`);
+    const read = (name: string) => html(names.indexOf(name));
+    const whole = coverage(names, read);
+    for (const deal of [(i: number) => i % 6, (i: number) => Math.floor(i / 67), (i: number) => (i * i + 3) % 6]) {
+      const shards = Array.from({ length: 6 }, (_, s) => names.filter((_, i) => deal(i) === s));
+      const union = [...new Set(shards.flatMap((shard) => coverage(shard, read)))];
+      expect(coverage(union, read)).toEqual(whole);
+    }
+  });
+
   test("every rule the run checks has an offender and a sound twin in the fixture, the floating panes, cards' sides, icon gaps and square icon buttons too", () => {
     const fixture = readFileSync(join(import.meta.dir, "fixture.html"), "utf8");
     const rules = readFileSync(join(import.meta.dir, "rules.js"), "utf8");

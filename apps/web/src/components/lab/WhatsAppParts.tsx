@@ -175,7 +175,7 @@ function LoadingRows({ count }: { count: number }) {
           {Array.from({ length: count }, (_, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: shapes, all alike.
             <span key={i} className="lab-side__row">
-              <Skeleton shape="circle" width={44} height={44} />
+              <Skeleton shape="circle" width={32} height={32} />
               <span className="lab-side__ghost-text">
                 <Skeleton width="58%" />
                 <Skeleton width="78%" />

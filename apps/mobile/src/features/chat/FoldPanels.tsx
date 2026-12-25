@@ -14,12 +14,12 @@ import { FoldSession } from "./FoldSession";
 import type { Posture } from "./fold-layout";
 
 const tracker =
-  Platform.OS === "android"
+  Platform.OS === "android" || Platform.OS === "ios"
     ? requireOptionalNativeModule<{
         addListener: (event: "change", listener: (event: Posture) => void) => EventSubscription;
       }>("DougFold")
     : null;
-// Android emits the current posture only when the first observer subscribes.
+// Both emit the current posture only when the first observer subscribes.
 // A second conversation must also see a hinge that has not moved.
 const flat: Posture = { axis: "flat", start: 0, end: 0 };
 let current = flat;
@@ -123,7 +123,7 @@ export function FoldList({
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>
       {list.loading ? (
-        <SkeletonList rows={3} />
+        <SkeletonList convo rows={3} />
       ) : list.failed ? (
         <RetryLine onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (

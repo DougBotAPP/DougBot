@@ -2446,12 +2446,12 @@ html[data-theme] .ac-composer .ac-btn {
     flex-wrap: nowrap;
     margin: 0;
   }
-  /* Only the pill on the row, as the mock: the agent's pane opens from the working line's "ver", the queue from the
+  /* The pill and the DM’s threads and guide stay on the row: the agent's pane opens from the working line's "ver", the queue from the
      page; `.search-sheet` renders inside `.channel__acts` as a modal overlay so it stays visible when opened. */
   [data-theme]
     .channel__header:not(.mh):not(.thread-head)
     .channel__acts
-    > :not(.vd-convpill, .vd-pop-anchor, .search-sheet) {
+    > :not(.vd-convpill, .vd-pop-anchor, .search-sheet, .dm-threads, .dm-guide-toggle) {
     display: none;
   }
   [data-theme] .channel__header:not(.mh):not(.thread-head) .nav-back {
@@ -3620,6 +3620,42 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   gap: 8px;
   padding: 0 0 8px;
 }
+/* The activity-mode working line with its expandable reasoning panel below (doug-0226). */
+.vd-inl-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+.vd-inl__expand {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--vd-ink-2, var(--muted));
+  cursor: pointer;
+}
+.vd-inl__expand:hover {
+  color: var(--vd-ink, var(--ink2));
+}
+.vd-inl__expand:focus-visible {
+  outline: 2px solid var(--focus, #2563eb);
+  outline-offset: 2px;
+}
+.vd-inl__expand svg {
+  transition: transform 0.16s ease;
+}
+.vd-inl__expand[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
 .vd-inl {
   position: relative;
   isolation: isolate;
@@ -3644,6 +3680,10 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 }
 .vd-inl:has(> .vd-inl__see) {
   padding-inline-end: 4px;
+}
+/* The reasoning chevron is the line's last ink: its 14px glyph already carries 5px of air in its 24px button. */
+.vd-inl:has(> .vd-inl__expand):not(:has(> .vd-inl__see)) {
+  padding-inline-end: 1px;
 }
 .vd-inl--ask,
 .vd-inl:not(:has(> .vd-inl__faces)) {
@@ -3791,6 +3831,16 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   font-weight: 500;
   color: var(--vd-ink-3);
   white-space: nowrap;
+}
+/* The role and time wrap together under a long name, starting at its edge. */
+.ac-msg__bubble-head > .ac-msg__author:has(> .vd-who) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+}
+.ac-msg__bubble-head > .ac-msg__author > .vd-who {
+  margin-left: 0;
 }
 [data-theme] .ac-msg--agent:has(.vd-who) :is(.ac-msg__stamp > .ac-msg__time, .ac-msg__head > .ac-msg__time) {
   display: none;
@@ -4090,6 +4140,9 @@ html[data-theme="light"]
   [data-theme] .channel__header .channel__acts {
     gap: 0;
     padding: 0;
+  }
+  [data-theme] .channel__header .channel__acts:has(> .dm-threads) {
+    gap: var(--space-2);
   }
   [data-theme] .channel__header .dm-who {
     padding-right: 8px;
@@ -4416,7 +4469,9 @@ html[data-theme="light"]
     height: 44px;
     margin: calc((var(--name-face, 32px) - 44px) / 2);
   }
-  [data-theme] .ac-msg__author > .profile-trigger--name {
+  /* When the role wraps below the name, its ::after below gives the name its full target
+     without negative margins pulling the lines over each other. */
+  [data-theme] .ac-msg__author:not(:has(> .vd-who)) > .profile-trigger--name {
     position: relative;
     z-index: 1;
     display: inline-flex;

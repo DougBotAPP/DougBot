@@ -1,4 +1,4 @@
-import { type BrowserHandle, isAllowedNavigationUrl } from "../chrome";
+import { type BrowserHandle, isAllowedNavigationUrl, isBrowserErrorUrl } from "../chrome";
 import { isStopCommand } from "../gate";
 import { mediaControls } from "./media";
 import type { DriverFailureCode, MeetingPlatformDriver } from "./types";
@@ -501,6 +501,7 @@ interface ScreenState {
 
 function classifyHardFailure(st: ScreenState): DriverFailureCode | null {
   if (st.href === "about:blank") return null;
+  if (isBrowserErrorUrl(st.href)) return "network";
   if (!isAllowedNavigationUrl("microsoft_teams", st.href)) return "platform_changed";
   if (/login\.microsoftonline\.com|login\.live\.com/i.test(st.href)) return "signin_required";
   if (st.captcha) return "captcha";

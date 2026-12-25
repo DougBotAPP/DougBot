@@ -4,6 +4,7 @@ import { type ErrorBoundaryProps, Stack } from "expo-router";
 import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CallProvider } from "@/features/call/CallProvider";
 import { DougCentralOfferHost } from "@/features/doug-central/Offer";
 import { NoticeIsland } from "@/features/island/NoticeIsland";
@@ -17,7 +18,10 @@ import { TalkInbox } from "@/features/shortcuts/useTalk";
 import { useVaultEvents } from "@/features/vault/live";
 import { useVoiceOutbox } from "@/features/voice/useVoiceOutbox";
 import { WatchInbox } from "@/features/watch/WatchInbox";
+import { type Room, roomOf } from "@/features/wide/rooms";
+import { WideShell } from "@/features/wide/WideShell";
 import { useSounds } from "@/lib/sounds";
+import { useAppFonts } from "@/providers/fonts";
 import { useOrg, useOrgGate } from "@/providers/org";
 import {
   coverBarOptions,
@@ -29,6 +33,9 @@ import {
   useToast,
 } from "@/ui";
 import { SwipeBackHost } from "@/ui/android/SwipeBackHost";
+import { ON_GROUND } from "@/ui/navigation";
+import { ClearSide, PaneWidth, usePane } from "@/ui/pane";
+import { READING_WIDTH, SHEET_WIDTH, sideOf } from "@/ui/pane-layout";
 import { Stage } from "@/ui/Stage";
 
 /**
@@ -56,15 +63,44 @@ function stagedLayout({
   // profile included: they draw their own stage, but they are pushed like any other. Not the tabs, sheets, modals or
   // a screen that turned the gesture off.
   const canSwipeBack = route.name !== "(tabs)" && options.gestureEnabled !== false && card;
+  const roomed = <Roomed room={roomOf(route.name, options.presentation)}>{children}</Roomed>;
   const page = needsStage ? (
     <View style={styles.staged}>
       <Stage />
-      {children}
+      {roomed}
     </View>
   ) : (
-    children
+    roomed
   );
-  return <SwipeBackHost enabled={canSwipeBack}>{page}</SwipeBackHost>;
+  // The tabs hold the system's own bar: each of their pages keeps clear by itself (`TabStack`).
+  return (
+    <SwipeBackHost enabled={canSwipeBack}>
+      {card && route.name !== "(tabs)" ? <ClearSide>{page}</ClearSide> : page}
+    </SwipeBackHost>
+  );
+}
+
+/**
+ * The page's own room on a big screen (docs/adr/doug-0237-big-screens.md): reading, settings and forms in a column in
+ * the middle, a sheet the system's width. Always the same view around the page, so a fold never starts it again.
+ */
+function Roomed({ room, children }: { room: Room; children: ReactElement }) {
+  const pane = usePane();
+  const { colors } = useTheme();
+  const big = pane.form !== "phone";
+  if (room === "full" || room === "window") return children;
+  const width = Math.min(pane.width, big ? (room === "sheet" ? SHEET_WIDTH : READING_WIDTH) : pane.width);
+  const column = big && room === "reading";
+  // Most pages paint their own ground: the sides take it too, or the column shows as a strip over the stage.
+  return (
+    <View style={[styles.staged, column ? { backgroundColor: colors.bg } : null]}>
+      <View style={[styles.staged, column ? [styles.reading, { width }] : null]}>
+        <PaneWidth width={width} inset={column ? (pane.width - width) / 2 : 0}>
+          {children}
+        </PaneWidth>
+      </View>
+    </View>
+  );
 }
 
 /** A link straight to a pushed screen or a sheet still has the tabs under it (the back button works). */
@@ -85,13 +121,17 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 export default function AppLayout() {
   const { colors } = useTheme();
   const org = useOrgGate();
+  // A name measured before its font is in keeps the other font's width, and ends in "…" with room to spare.
+  const fontsReady = useAppFonts();
   // Signed in, the organization not known yet (the splash or `Entering` covers this) or none (the first run, `OnboardingFlow`, covers it):
   // the screens need one, so they mount once it's chosen, at the URL the app opened with.
-  if (!org.state) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  if (!org.state || !fontsReady) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
     // Voice calls (docs/adr/doug-0006-live-voice.md, the phone app): the call on now, its bar and the ring.
     <CallProvider>
-      <AppStack />
+      <WideShell>
+        <AppStack />
+      </WideShell>
       {/* What reaches me while the app is open, out of the camera's island (ADR 0071 §9). */}
       <NoticeIsland />
       <WorkspaceSwitch />
@@ -107,8 +147,16 @@ export default function AppLayout() {
   );
 }
 
+/** A conversation picked in the column beside the page is the page itself: it changes in place, with no way back. */
+const ON_PAGE = { animation: "none", gestureEnabled: false, headerBackVisible: false } as const;
+const isPage = ({ route, navigation }: { route: { key?: string }; navigation: { getState: () => unknown } }) =>
+  route.key !== undefined &&
+  (navigation.getState() as { routes: readonly { key: string }[] }).routes[1]?.key === route.key;
+
 function AppStack() {
   const { colors } = useTheme();
+  const { beside, form, width, height } = usePane();
+  const shut = sideOf(form, width, height, useSafeAreaInsets().right) > 0;
   useUserEvents();
   // The Vault's screens follow changes made anywhere (ADR 0144).
   useVaultEvents();
@@ -158,7 +206,15 @@ function AppStack() {
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, gestureEnabled: true }}
     >
       <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="chat/[channelId]" options={{ ...pushed, ...glassPushed }} />
+      <Stack.Screen
+        name="chat/[channelId]"
+        options={(at) => ({
+          ...pushed,
+          ...glassPushed,
+          ...(shut ? ON_GROUND : null),
+          ...(beside && isPage(at) ? ON_PAGE : null),
+        })}
+      />
       <Stack.Screen name="unread-topics/[channelId]" options={{ ...pushed, ...scrollUnder }} />
       {/* Two agents' conversation, read only, over the one it was asked from (the web's dialog). */}
       <Stack.Screen name="consultation/[id]" options={formSheet} />
@@ -291,6 +347,7 @@ function AppStack() {
       <Stack.Screen name="agent-pick" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="widget-pin" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="team" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="office" options={pushed} />
       <Stack.Screen name="proposals" options={{ ...pushed, ...scrollUnder }} />
       {/* The Marketplace (docs/adr/doug-0114-marketplace-bots-skills.md): pushed from Ferramentas, sheets inside it. */}
       <Stack.Screen name="marketplace" options={{ ...pushed, ...scrollUnder }} />
@@ -495,4 +552,5 @@ function AppStack() {
 
 const styles = StyleSheet.create({
   staged: { flex: 1 },
+  reading: { alignSelf: "center" },
 });

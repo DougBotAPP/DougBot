@@ -215,6 +215,15 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
   -webkit-line-clamp: none;
   overflow: visible;
 }
+@media (max-width: 390px) {
+  .returns-pop .thread-pop__name {
+    grid-column: 2 / -1;
+  }
+  .returns-pop .pins-pop__time {
+    grid-area: auto / 1 / auto / -1;
+    height: auto;
+  }
+}
 .returns-pop__still {
   cursor: default;
 }

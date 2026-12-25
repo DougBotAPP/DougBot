@@ -11,6 +11,7 @@ import {
   hiddenCount,
   shownCauses,
   taskPlace,
+  tasksByConversation,
   taskTime,
   taskTitle,
   taskWaitGroups,
@@ -163,6 +164,47 @@ test("the group's words: routines or tasks, by what holds them", () => {
   const own = wait({ code: "plan_limit", percent: null, scope: "model", model: "GLM-5.3" });
   expect(group(task("plan", own))).toContain("taskManager.waitGroup.modelLimit");
   expect(group(task("budget", wait({ code: "budget", percent: null })))).toContain("taskManager.waitGroup.budgetOut");
+});
+
+test("conversation grouping follows readable handoffs, keeps same-named channels apart and never duplicates work", () => {
+  const main = task(null, null, {
+    runId: "main",
+    background: false,
+    agentId: "a",
+    channelId: "team",
+    channelKind: "channel",
+    channelName: "eng",
+    createdAt: new Date(now).toISOString(),
+  });
+  const other = { ...main, runId: "other", channelId: "other" };
+  const handoff = {
+    ...main,
+    runId: "helper",
+    agentId: "b",
+    channelId: "private",
+    channelKind: "dm" as const,
+    channelName: null,
+    betweenAgents: true,
+    delegation: {
+      agentId: "a",
+      origin: { kind: "agent" as const },
+      from: {
+        channelId: "team",
+        channelKind: "channel" as const,
+        channelName: "eng",
+        threadId: "reply",
+        messageId: null,
+        label: null,
+      },
+    },
+  };
+  const privateTask = { ...handoff, runId: "private", delegation: { ...handoff.delegation, from: null } };
+  const groups = tasksByConversation(t, [main, other, handoff, privateTask], (id) => id);
+  expect(groups.map((g) => [g.title, g.tasks.map((x) => x.runId)])).toEqual([
+    ["#eng", ["main", "helper"]],
+    ["#eng", ["other"]],
+    ["chat.consultPanel.whereDm", ["private"]],
+  ]);
 });
 
 test("a task agents asked of each other: its own section, by who asked, saying what started it", () => {

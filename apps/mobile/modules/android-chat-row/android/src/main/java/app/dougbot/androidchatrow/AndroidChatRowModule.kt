@@ -15,12 +15,10 @@ class AndroidChatRowModule : Module() {
     View(AndroidChatRowView::class) {
       Events("onRowPress", "onRowPressIn", "onRowLongPress", "onRowActionPress")
 
+      Prop("shape") { view: AndroidChatRowView, value: String? -> view.setShape(value) }
       Prop("title") { view: AndroidChatRowView, value: String? -> view.setTitle(value) }
       Prop("titleColor") { view: AndroidChatRowView, value: Int? -> view.setTitleColor(value) }
       Prop("unread") { view: AndroidChatRowView, value: Boolean? -> view.setUnread(value) }
-      Prop("roleText") { view: AndroidChatRowView, value: String? -> view.setRoleText(value) }
-      Prop("roleColor") { view: AndroidChatRowView, value: Int? -> view.setRoleColor(value) }
-      Prop("roleBgColor") { view: AndroidChatRowView, value: Int? -> view.setRoleBgColor(value) }
       Prop("timeText") { view: AndroidChatRowView, value: String? -> view.setTimeText(value) }
       Prop("timeColor") { view: AndroidChatRowView, value: Int? -> view.setTimeColor(value) }
       Prop("pinned") { view: AndroidChatRowView, value: Boolean? -> view.setPinned(value) }
@@ -60,8 +58,7 @@ class AndroidChatRowModule : Module() {
       Prop("presenceRingColor") { view: AndroidChatRowView, value: Int? -> view.setPresenceRingColor(value) }
       Prop("presenceInset") { view: AndroidChatRowView, value: Double? -> view.setPresenceInset(value) }
       Prop("presenceTopCorner") { view: AndroidChatRowView, value: Boolean? -> view.setPresenceTopCorner(value) }
-      Prop("divider") { view: AndroidChatRowView, value: Boolean? -> view.setDivider(value) }
-      Prop("dividerColor") { view: AndroidChatRowView, value: Int? -> view.setDividerColor(value) }
+      Prop("trackColor") { view: AndroidChatRowView, value: Int? -> view.setTrackColor(value) }
       Prop("rippleColor") { view: AndroidChatRowView, value: Int? -> view.setRippleColor(value) }
       Prop("isLight") { view: AndroidChatRowView, value: Boolean? -> view.setIsLight(value) }
       Prop("convoTextScale") { view: AndroidChatRowView, value: Double? -> view.setConvoTextScale(value) }

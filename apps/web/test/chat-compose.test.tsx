@@ -7,9 +7,10 @@ import { localMeta, quoteExcerpt, replyOf } from "@dougbot/client/lib/reply";
 import { installTitleTips, TITLE_TIP_ID, TITLE_TIP_OPEN_MS } from "@dougbot/ui";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { objectUrls } from "@/components/artifacts/FileView";
+import { readDraftAttachments } from "@/hooks/useComposerDraft";
 import * as printImage from "@/lib/print-image";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { openMoreMenu, renderApp, screen, settle } from "./render";
+import { openMoreMenu, renderApp, screen, settle, showIn } from "./render";
 
 afterEach(() => {
   cleanup();
@@ -254,6 +255,65 @@ describe("quotes", () => {
 });
 
 describe("attachments", () => {
+  test("the order picked during upload survives a retry, the draft and the post", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    state.uploadFails = "plan.txt";
+    let finish = () => {};
+    const wait = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const upload = api.artifacts.upload;
+    api.artifacts.upload = async (...args) => {
+      if (args[1].name === "slow.txt") await wait;
+      return upload(...args);
+    };
+    const path = `/org/${ORG_ID}/c/${ENG_ID}`;
+    const draft = () => readDraftAttachments("u-walter", `channel:${ENG_ID}`);
+    const button = (name: string) => screen().getByRole("button", { name }) as HTMLButtonElement;
+    await renderApp(path, { api });
+    await settle(6);
+    const input = document.querySelector('.channel__composer input[type="file"]') as HTMLInputElement;
+    const files = ["slow.txt", "plan.txt", "notes.txt"].map((name) => new File([name], name, { type: "text/plain" }));
+    await act(async () => fireEvent.change(input, { target: { files } }));
+    await settle(4);
+    expect(draft().map((f) => f.title)).toEqual(["notes.txt"]);
+    await act(async () => fireEvent.click(button("Selecionar plan.txt, anexo 2 de 3")));
+    await act(async () => fireEvent.click(button("Mover para a esquerda")));
+    expect(button("Selecionar plan.txt, anexo 1 de 3").getAttribute("aria-pressed")).toBe("true");
+    state.uploadFails = undefined;
+    const strip = within(document.querySelector(".ac-composer__strip") as HTMLElement);
+    await act(async () => fireEvent.click(strip.getByRole("button", { name: "Tentar de novo" })));
+    await settle(3);
+    expect(draft().map((f) => f.title)).toEqual(["plan.txt", "notes.txt"]);
+    await act(async () => finish());
+    await settle(3);
+    const saved = draft();
+    expect(saved.map((f) => f.title)).toEqual(["plan.txt", "slow.txt", "notes.txt"]);
+    const slow = button("Selecionar slow.txt, anexo 2 de 3");
+    await act(async () => {
+      slow.focus();
+      fireEvent.keyDown(slow, { key: "ArrowRight" });
+    });
+    expect(document.activeElement).toBe(slow);
+    expect(button("Mover para a direita").disabled).toBe(true);
+    const order = draft();
+    expect(order.map((f) => f.title)).toEqual(["plan.txt", "notes.txt", "slow.txt"]);
+    cleanup();
+    const { services } = await renderApp(path, { api, reload: true });
+    await settle(6);
+    await showIn(services, "en");
+    expect(button("Select slow.txt, attachment 3 of 3")).toBeTruthy();
+    expect(button("Move left").disabled).toBe(true);
+    await act(async () => fireEvent.click(button("Send")));
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "chat.post")?.args[2]).toMatchObject({
+      attachments: order.map((f) => f.id),
+    });
+    expect(state.calls.filter((c) => c.method === "artifacts.upload")).toHaveLength(4);
+    expect(draft()).toEqual([]);
+  });
+
   test("the approved copy replaces the screenshot before the first upload", async () => {
     const scan = spyOn(printImage, "scanPrint").mockResolvedValue({
       aspect: 1,
@@ -332,13 +392,25 @@ describe("attachments", () => {
       await settle(4);
       await act(async () => fireEvent.click(screen().getByRole("button", { name: "Usar original" })));
       await settle(4);
-      const tiles = document.querySelectorAll(".ac-composer__attachments > .ac-composer__file");
+      const tiles = document.querySelectorAll(".ac-composer__strip > .ac-composer__file");
       expect(tiles).toHaveLength(2);
       expect(tiles[0]?.querySelector("img")?.getAttribute("src")).toBe("blob:local-1");
       expect(tiles[1]?.querySelector("img")).toBeNull();
       expect(tiles[1]?.textContent).toMatch(/notas\.txt2\s?(byte|B)/);
+      const thumbnail = screen().getByRole("button", { name: "Selecionar foto.png, anexo 1 de 2" });
+      await act(async () => fireEvent.click(thumbnail));
+      expect((screen().getByRole("button", { name: "Mover para a esquerda" }) as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+      await act(async () => fireEvent.click(screen().getByRole("button", { name: "Mover para a direita" })));
+      expect(screen().getByRole("button", { name: "Selecionar foto.png, anexo 2 de 2", pressed: true })).toBe(
+        thumbnail,
+      );
+      expect(document.querySelector(".ac-composer__strip")?.lastElementChild).toBe(tiles[0]);
+      expect(revoked).toEqual([]);
       await act(async () => fireEvent.click(screen().getByRole("button", { name: "Remover foto.png" })));
       expect(revoked).toEqual(["blob:local-1"]);
+      expect(screen().queryByRole("button", { name: "Mover para a direita" })).toBeNull();
     } finally {
       objectUrls.create = realCreate;
       objectUrls.revoke = realRevoke;

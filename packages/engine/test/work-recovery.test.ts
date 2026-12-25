@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { and, desc, eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   addRunStep,
   type Brain,
@@ -786,5 +787,24 @@ describe("general revisitOpenWork recovery sweep (reconnect & server boot)", () 
     );
     expect(swept.continuedRuns).toEqual([]);
     expect(swept.reopenedWorks).toEqual([]);
+  });
+
+  test("the sweep asks the database as many times for many agents as for one", async () => {
+    const fx = await setup();
+    f = fx;
+    const sweep = () => statementsDuring(() => revisitOpenWork({ db: fx.db, pubsub: fx.pubsub }, { trigger: "sweep" }));
+    const before = await sweep();
+    for (const handle of ["ana", "bia", "caio"]) {
+      await createAgent(
+        fx.db,
+        fx.owner.id,
+        fx.org.id,
+        { name: handle, handle, role: "Analista", instructions: "Ajude o time." },
+        { model: "claude-sonnet-5-5" },
+      );
+    }
+    const after = await sweep();
+    expect(before.length).toBeGreaterThan(0);
+    expect(after.length).toBe(before.length);
   });
 });

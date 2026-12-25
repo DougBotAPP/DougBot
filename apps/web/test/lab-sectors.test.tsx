@@ -137,6 +137,58 @@ describe("the team's sectors in the conversations", () => {
     expect(all(".lab-side__part .lab-side__row-name").map((n) => n.textContent)).not.toContain("Doug");
   });
 
+  test("in a category the groups stand on top, then agents and people by their last message, a hairline between", async () => {
+    const state = scene();
+    const group = state.channels[0] as State["channels"][number];
+    const ana = state.members[1] as State["members"][number];
+    const dm = "dm-ana";
+    state.dms.push({
+      channelId: dm,
+      with: { type: "person", id: ana.userId, name: ana.name, handle: null },
+      unread: 0,
+    });
+    state.channelMembers[dm] = [
+      { type: "person", id: state.members[0]?.userId ?? "" },
+      { type: "person", id: ana.userId },
+    ];
+    state.messages.push({
+      id: "m-ana",
+      channelId: dm,
+      threadId: null,
+      author: { type: "person", id: ana.userId },
+      body: "Revisei",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: ago(7),
+    });
+    if (state.sidebarView)
+      state.sidebarView.folders = [
+        { id: "f1", name: "Minha pasta", items: [`a:${ROSA}`, `p:${ana.userId}`, `a:${SONY}`, `c:${group.id}`] },
+      ];
+    await go(state);
+    const kinds = () => {
+      const list = all(".lab-side__part-body, .lab-side__list--all")[0];
+      return [...(list?.children ?? [])].map((li) =>
+        li.matches(".lab-side__sep") ? "-" : (li.getAttribute("data-row-key")?.slice(0, 2) ?? ""),
+      );
+    };
+    // Sony 5 minutes ago, the person 7, Rosa 30; the group never spoke and is on top all the same.
+    expect(kinds()).toEqual(["c:", "-", "a:", "p:", "a:"]);
+    expect(namesIn("Minha pasta").slice(1)).toEqual(["Sony", ana.name, "Rosa"]);
+    expect(part("Minha pasta").querySelector(".lab-side__sep")?.getAttribute("aria-hidden")).toBe("true");
+    // Agents and people in one line, smaller; the group in two.
+    expect(all(".lab-side__part .lab-side__row--one").length).toBeGreaterThan(3);
+    expect(
+      part("Minha pasta")
+        .querySelector('[data-row-key^="c:"] .lab-side__row')
+        ?.classList.contains("lab-side__row--one"),
+    ).toBe(false);
+    // Its own tab stands the same way; a sector with no group has no hairline.
+    expect(part("Criação").querySelector(".lab-side__sep")).toBeNull();
+    await click(all('[role="tab"]').find((b) => b.textContent?.includes("Minha pasta")) as HTMLElement);
+    expect(kinds()).toEqual(["c:", "-", "a:", "p:", "a:"]);
+  });
+
   test("a part closes and stays closed, its head saying who works and what is unread in it", async () => {
     await go(scene());
     const toggle = part("Criação").querySelector(".lab-side__part-toggle") as HTMLElement;
@@ -388,5 +440,69 @@ describe("a conversation moved to another part by hand", () => {
       [SOLTO, { groupId: "atd", index: undefined }],
     ]);
     expect(namesIn("Atendimento")).toContain("Solto");
+  });
+});
+
+describe("the categories and the sectors in the person's own order (addendum 2026-12-25)", () => {
+  const ORDER = ["group:cri", "lab:folder:f1", "group:atd", "group:vazio"];
+  test("the parts and the tabs stand in it, the other conversations last", async () => {
+    const state = scene();
+    if (state.sidebarView) state.sidebarView.partOrder = ORDER;
+    await go(state);
+    expect(parts()).toEqual(["Criação", "Minha pasta", "Atendimento", "Outras conversas"]);
+    expect(tabs()).toEqual(["Todas", "Não lidas2", "Criação", "Minha pasta", "Atendimento"]);
+  });
+
+  test("a title dragged up puts its part there and saves it, the ones out of sight keeping their place", async () => {
+    const state = scene();
+    await go(state);
+    const sections = () => all("section[data-part]");
+    const win = document.defaultView as unknown as typeof globalThis;
+    const proto = win.HTMLElement.prototype;
+    const was = (["offsetTop", "offsetHeight"] as const).map(
+      (name) => [name, Object.getOwnPropertyDescriptor(proto, name) as PropertyDescriptor] as const,
+    );
+    Object.defineProperty(proto, "offsetTop", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return sections().indexOf(this) * 108;
+      },
+    });
+    Object.defineProperty(proto, "offsetHeight", { configurable: true, get: () => 100 });
+    try {
+      expect(part("Outras conversas").hasAttribute("data-order")).toBe(false);
+      await act(async () => {
+        part("Criação")
+          .querySelector(".lab-side__part-toggle")
+          ?.dispatchEvent(pointerEvent("pointerdown", 40, 230));
+        document.dispatchEvent(pointerEvent("pointermove", 40, 20));
+        document.dispatchEvent(pointerEvent("pointerup", 40, 20));
+        await new Promise((done) => setTimeout(done, 420));
+      });
+      await settle(4);
+      expect(parts()).toEqual(["Criação", "Minha pasta", "Atendimento", "Outras conversas"]);
+      expect(state.sidebarView?.partOrder).toEqual(ORDER);
+      // The page has it there: nothing of the hand's is left on it.
+      expect(sections().map((el) => el.style.transform)).toEqual(["", "", "", ""]);
+      expect(all("[data-carried]")).toHaveLength(0);
+      expect(part("Criação").hasAttribute("data-open")).toBe(true);
+    } finally {
+      for (const [name, own] of was) Object.defineProperty(proto, name, own);
+    }
+  });
+
+  test("its menu moves it too, one place at a time", async () => {
+    const state = scene();
+    await go(state);
+    const open = async () => {
+      const title = part("Minha pasta").querySelector(".lab-side__part-toggle") as HTMLElement;
+      await act(async () => fireEvent.contextMenu(title, { clientX: 120, clientY: 300 }));
+      return within(screen().getByRole("menu"));
+    };
+    const menu = await open();
+    expect(menu.getByRole("menuitem", { name: "Mover para cima" }).hasAttribute("data-disabled")).toBe(true);
+    await click(menu.getByRole("menuitem", { name: "Mover para baixo" }));
+    await settle(4);
+    expect(parts()).toEqual(["Atendimento", "Minha pasta", "Criação", "Outras conversas"]);
   });
 });

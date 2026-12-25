@@ -302,6 +302,14 @@
       "taskManagerPersonal": "你的智能体现在在做什么，并停止需要停止的任务",
       "homePersonal": "你的一天：等着你的事和你的智能体正在做的事"
     },
+    "customMode": {
+      "title": "自定义模式",
+      "notice": "即将进入自定义模式。点击“保存”后，此工作区的布局会保存到你的账号并同步到所有设备。",
+      "hint": "拖动侧栏可切换左右位置，拖动图标可调整顺序。",
+      "avatars": "头像大小",
+      "reset": "重置界面",
+      "failed": "保存失败，请重试。"
+    },
     "customizeSidebar": "自定义侧边栏",
     "launcher": {
       "title": "工具",
@@ -657,6 +665,12 @@
     "uploading": "上传中…",
     "uploadFailed": "未上传",
     "removeFile": "移除 {{name}}",
+    "fileOrder": {
+      "select": "选择 {{name}}，共 {{total}} 个附件中的第 {{position}} 个",
+      "position": "第 {{position}} 个，共 {{total}} 个",
+      "left": "向左移动",
+      "right": "向右移动"
+    },
     "tooManyFiles": "每条消息最多 {{max}} 个文件。",
     "reminder": "提醒",
     "reactions": "回应",
@@ -3880,7 +3894,14 @@
       "jumpLabel": "前往 {{name}} 的消息",
       "threadIn": "#{{channel}} 中的话题"
     },
-    "dm": "与 {{name}} 的私信"
+    "dm": "与 {{name}} 的私信",
+    "context": {
+      "show": "查看上下文",
+      "hide": "隐藏上下文",
+      "empty": "这段对话只有这一条消息。",
+      "unavailable": "无法查看此消息的上下文。",
+      "failed": "无法加载上下文。"
+    }
   },
   "safety": {
     "report": "举报",
@@ -4281,7 +4302,9 @@
       "nextWeek": "下周",
       "toastHour": "我会在 1 小时后提醒你",
       "toastTomorrow": "我会在明天 9 点提醒你",
-      "toastNextWeek": "我会在下周提醒你"
+      "toastNextWeek": "我会在下周提醒你",
+      "schedule": "设置提醒",
+      "scheduled": "已将提醒设为 {{when}}。"
     },
     "toast": {
       "done": "已标为已处理",
@@ -5807,7 +5830,11 @@
     "htmlNote": "页面在隔离环境中运行，无法访问你的账号。",
     "htmlFailed": "页面无法在这个浏览器中打开。下载后可在其他地方打开。",
     "htmlError": "页面出错：{{message}}",
-    "markdownSource": "Markdown 文本"
+    "markdownSource": "Markdown 文本",
+    "compareImages": "对比",
+    "imageVersion": "版本 {{version}}",
+    "compareWith": "对比版本",
+    "selectedVersion": "所选版本"
   },
   "outage": {
     "region": "离线的电脑",
@@ -8414,6 +8441,7 @@
     "viewLabel": "团队视图",
     "view": {
       "now": "现在",
+      "office": "办公室",
       "list": "列表",
       "chart": "组织架构图",
       "map": "地图",
@@ -10608,6 +10636,11 @@
       "slidePublish": "滑动发布",
       "slideAll": "滑动全部批准",
       "edited": "你已编辑，尚未批准",
+      "compare": "对比修改",
+      "final": "查看最终文本",
+      "original": "原文",
+      "yours": "你修改的文本",
+      "empty": "空白",
       "position": "{{n}} / {{total}}",
       "previous": "上一条",
       "next": "下一条",
@@ -11263,6 +11296,40 @@
     "revokeTitle": "要从 {{name}} 收回 {{app}} 吗？",
     "revokeText": "{{name}} 现在起不再使用 {{app}}。你随时可以再给它。",
     "revoke": "收回"
+  },
+  "teamOffice": {
+    "search": "搜索智能体或任务",
+    "layout": "布局",
+    "grid": "网格",
+    "list": "紧凑列表",
+    "running": "执行中",
+    "waiting": "等待中",
+    "free": "空闲",
+    "other": "其他",
+    "offline": "不可用",
+    "private": "私密",
+    "noResults": "未找到匹配的智能体",
+    "clear": "清除筛选条件",
+    "activity": "过去 30 分钟的活动",
+    "calls_other": "{{count}} 次操作",
+    "last": "上一个任务",
+    "idle": "没有正在进行的任务",
+    "since": "已用时 {{time}}",
+    "eta": "预计还需 {{time}}",
+    "soon": "剩余不到 1 分钟",
+    "unknown": "暂无预计时间",
+    "overdue": "已超过预计时间",
+    "plan": "已完成 {{done}} 步，共 {{total}} 步",
+    "screen": "查看屏幕",
+    "execution": "执行详情",
+    "review": "查看请求",
+    "previous": "上一个智能体",
+    "next": "下一个智能体",
+    "profile": "查看资料",
+    "task": "当前选中的任务",
+    "more_other": "另有 {{count}} 个任务",
+    "stale": "更新已中断",
+    "active": "活动中"
   },
   "teamNow": {
     "title": "你的团队现在",
@@ -14632,6 +14699,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "显示本地时间",
+    "hideLocalTime": "隐藏本地时间",
+    "localTime": "你的时间（{{zone}}）",
     "sleeps": {
       "title": "这台电脑睡眠时，例行任务会停止",
       "text": "一台一直开着的服务器让你的智能体昼夜工作。",
@@ -15773,6 +15843,13 @@
       "endDate": "结束日期",
       "endTime": "结束",
       "timeInvalid": "结束时间必须晚于开始时间。",
+      "timeGap": "这一天没有这个时刻，请检查时区。",
+      "busy": "你有日程安排到 {{time}}。",
+      "useSlot": "使用 {{start}} 至 {{end}}",
+      "restore": "恢复到 {{time}}",
+      "free": "此时段没有安排。",
+      "checking": "正在检查日程…",
+      "checkFailed": "无法检查日程。",
       "repeat": "重复",
       "participants": "参与者",
       "participantsSearch": "搜索成员和智能体",
@@ -16971,6 +17048,11 @@
     "selected_other": "已选择 {{count}} 项",
     "clearSelection": "清除选择",
     "copyLinks": "复制链接",
+    "restrictedLinks_other": "{{count}} 个链接的访问权限受限",
+    "keepAccess": "复制链接不会更改当前权限。",
+    "reviewAccess": "查看访问权限",
+    "specificAccess": "已与指定人员共享",
+    "linksFailed": "无法复制链接，请重试。",
     "linksCopied_other": "已复制 {{count}} 个链接。",
     "moveToTrash": "移到回收站",
     "details": "{{title}} 的详情",
@@ -23610,7 +23692,12 @@
         "done": "今天完成"
       },
       "none": "{{name}} 现在空闲。"
-    }
+    },
+    "groupBy": "任务分组",
+    "byAgent": "按智能体",
+    "byConversation": "按对话",
+    "directWith": "与 {{name}} 的聊天",
+    "conversation": "对话"
   },
   "agentPicker": {
     "search": "搜索智能体",
@@ -23667,8 +23754,7 @@
     "undo": "撤销",
     "fileRef": "文件 {{title}}",
     "fileRefNone": "无权访问的文件",
-    "also": "{{text}}。也已与 {{who}} 共享。",
-    "someOnlyHere": "其中一些链接只有已经能看到文件的人才能打开。"
+    "also": "{{text}}。也已与 {{who}} 共享。"
   },
   "linkErrors": {
     "signIn": {
@@ -27061,6 +27147,9 @@
       "see": "查看"
     },
     "popover": {
+      "direct": "旁支对话",
+      "replyAside": "在话题中回复",
+      "directEmpty": "要单独讨论某个主题，请打开消息菜单并选择“在话题中回复”。",
       "title": "话题",
       "button_other": "话题：此频道中有 {{count}} 个",
       "many": "{{count}}+",
@@ -27545,7 +27634,11 @@
     "wait": {
       "thinking": "思考中…",
       "held": "等待审批…",
-      "said": "“{{text}}”"
+      "said": "“{{text}}”",
+      "elapsed": "已工作 {{time}}",
+      "opaque": "此模型不显示分步过程。它仍在工作。",
+      "show": "显示详情",
+      "hide": "隐藏详情"
     },
     "retry": {
       "next": "服务商暂不可用 · {{seconds}} 秒后重试（第 {{attempt}} 次）",
@@ -28722,6 +28815,32 @@
     "useBackup": "将 {{account}} 设为备用",
     "backupSet": "{{account}} 现在是备用账号。智能体会用它继续。",
     "dismiss": "隐藏此通知"
+  },
+  "dmGuide": {
+    "title": "快速指南",
+    "skip": "跳过指南",
+    "next": "下一步",
+    "done": "完成",
+    "ask": {
+      "title": "先提出一个请求",
+      "text": "说明需求和交付格式。试试“制定一份发布计划，列出截止日期和负责人”。"
+    },
+    "attach": {
+      "title": "分享参考资料",
+      "text": "点击输入框旁的 + 即可附加文件或图片。"
+    },
+    "reply": {
+      "title": "在这里回复",
+      "text": "选择消息上的“回复”即可引用原文，继续在当前对话中交流。"
+    },
+    "threads": {
+      "title": "继续之前的话题",
+      "text": "在消息菜单中选择“在话题中回复”。之后可从顶部的“旁支对话”返回该话题。"
+    },
+    "find": {
+      "title": "查找团队成员",
+      "text": "在对话列表中按名称搜索。点击顶部的问号即可再次打开本指南。"
+    }
   },
   "dm": {
     "subtitle": "{{role}} · 负责人：{{owner}}",

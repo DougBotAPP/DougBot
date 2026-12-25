@@ -623,3 +623,70 @@ moves agents, on the web (right click, the menu key, "…") and in the phone's l
 a conversation between groups. The controller is `apps/web/src/components/lab/part-drag.ts`, framework-free like the
 strip's `side-drag.ts`, which keeps the rows while the strip of faces shows; the rules of what each part takes are
 `partTakes` in `LabSidebar`. `apps/web/test/part-drag.test.ts` and `apps/web/test/lab-sectors.test.tsx` hold it.
+
+## Addendum 2026-12-24: groups on top, agents and people smaller under them
+
+The owner found the list too tall and its categories mixed: a group stood between two agents, every row as large as
+the next. Chosen among drawn directions, on the web and so in the desktop app, which loads the site:
+
+1. **Two halves in every category.** In a category, a sector and "Outras conversas" (and in a category's own tab) the
+   groups stand on top by their last message, then a hairline, then the agents and the people together by theirs; who
+   never spoke comes last. With only one of the two there is no hairline. "Fixadas" keeps the person's own order, and
+   a search, Não lidas, "Tipo" and "Não agrupar" keep theirs.
+2. **Smaller rows.** A group is a 32 face and two lines in a row of 50 (it was 44 in 60). An agent or a person is a 26
+   face and one line in a row of 40 (44 under a finger): the name, what was last said or the role in the room it
+   leaves, how much waits, the time. What was said goes when only a scrap of it would fit. A category's title is 32.
+3. **What stays.** The Doug's line, the pinned strip and the collapsed rail keep their faces. The words of every row
+   start on one edge, now the rows' own, no longer the Doug's, whose face is larger.
+
+This replaces the row sizes of the addenda of 2026-12-08 and 2026-12-18. The rule is `groupsFirst`
+(`packages/client/src/lib/lab-list.ts`), the phone's too. Held by
+`packages/client/test/lab-sectors.test.ts`, `apps/web/test/lab-sectors.test.tsx`, `lab-side.test.tsx` and
+`lab-glass-css.test.ts`.
+
+The line over the list grew with it (the owner, the same day: "a lupa de pesquisa tem que aumentar"): the search, "+" and
+the toggle are 20 in their 32 boxes, the search in ink at rest, the tabs' words are 13 in tabs of 28, and the open tab
+stands on a plate. A category's title lost its own and the open conversation its lit rim ("isso aqui não está clean":
+three boxes one over the other): the one plate at rest is what is open, flat. This replaces the small tabs of 29 November 2026.
+
+The phone the same day, iPhone and Android, by the same rule (`labHalves` in `apps/mobile/src/features/chats/lab-list.ts`):
+
+1. **Sizes for a finger.** A group is a 42 face and two lines (17 and 15) in a row of 62, it was 56 in 76. An agent or a
+   person is a 34 face and one line (16 and 14) in a row of 50. Every row's words start at 70. The lines between rows
+   are gone: only the hairline between the two halves is left.
+2. **What a row says at its right.** How much waits left the face's corner for there, and what an agent's work says (the
+   action that waits, its progress, "Em pausa" and why) stands on the same line, in the time's place. Under "Fixadas"
+   no row repeats the pin.
+3. **Each device its own room.** One line while it fits: on a narrow phone what was said goes first, never the name. Past
+   1.35 times the text size an agent's row takes two lines. On a tablet the words use the width and the states stay on
+   the right edge. The Android row drawn natively (`AndroidChatRowView`) follows the same numbers.
+4. **The search is the system's.** On iOS 26 it stays the round search beside the tab bar, with none of ours on the page.
+   Where there is no such search, the field under the title keeps its place, its magnifier 20 as on the web.
+
+Held by `apps/mobile/test/features/home-light.test.ts`, `android-chats-virtualization.test.ts` and
+`android-native-row-and-boot.test.ts`.
+
+The top of the phone's page, the same day (the owner, from an Android phone: the lime "Reconectando" stood over "Hoje"):
+
+- The banner covers nothing: every tab's page goes down with it by a transform on the UI thread (`useReconnectRoom`),
+  Android's own list too, and comes back as it leaves. A bar over a page that can't go down (the release notes) has none.
+- It shows only after three seconds away. The app closes its socket in the background, so each return to it opened a new
+  one and said "Reconectando · 0:01".
+- The widgets inside an open "Hoje" scroll to the card's own edges.
+
+Held by `apps/mobile/test/features/header-status.test.ts` and `today.test.ts`.
+
+## Addendum 2026-12-25: the categories and the sectors, moved by hand
+
+The owner, from the sidebar: "let me drag a category up or down to change the sequence". On Todas grouped by category,
+the title of a category or of a sector, taken with the mouse or a pen, moves the whole part among the others: it
+follows the pointer, the others make room, a quiet plate shows where it would land, and let go it glides there. A click
+still opens and closes it, and Esc puts everything back. A long part passes the next one once its own edge is past
+that one's middle. Fixadas and WhatsApp's numbers stay on top and Outras conversas last.
+
+The order is each person's own, a sector's too (nobody else's list changes), the same on every device, and the tabs
+follow it: `SidebarView.partOrder`, the parts' ids, read through `inPartOrder` and changed by `movePart`
+(`packages/client/src/lib/lab-list.ts`). A category made later stands after the ones that have a place. Mover para cima
+and Mover para baixo are in the part's menu on the web and in its long press on the phone, which is how a finger and
+the keys do it. Held by `apps/web/test/part-drag.test.ts`, `apps/web/test/lab-sectors.test.tsx`,
+`packages/client/test/lab-shape.test.ts` and `apps/mobile/test/features/lab-sectors.test.ts`.

@@ -6,6 +6,7 @@ import {
   bySector,
   chatList,
   DEFAULT_ARRANGEMENT,
+  groupsFirst,
   type Listed,
   sectorFolders,
   sectorOfTab,
@@ -103,5 +104,16 @@ describe("Todas grouped as the person chose (addendum 2026-12-18)", () => {
     expect(arrangementOf({ group: "kind", pins: "faces" })).toEqual({ group: "kind", pins: "faces" });
     expect(arrangementOf({ group: "alphabet", pins: 3 })).toEqual(DEFAULT_ARRANGEMENT);
     expect(arrangementOf("faces")).toEqual(DEFAULT_ARRANGEMENT);
+  });
+
+  test("a category's halves: the groups, then agents and people together, each in the order the rows came", () => {
+    const [ada, geral, atlas, bia] = (["a:ada", "c:general", "a:atlas", "p:bia"] as const).map((k) => row(k, null)) as [
+      Listed,
+      Listed,
+      Listed,
+      Listed,
+    ];
+    expect(groupsFirst([ada, geral, bia, atlas])).toEqual({ groups: [geral], direct: [ada, bia, atlas] });
+    expect(groupsFirst([ada])).toEqual({ groups: [], direct: [ada] });
   });
 });

@@ -383,19 +383,27 @@ export function publicHttpsFetch(
             for (const v of Array.isArray(value) ? value : [value]) out.append(name, v);
           }
           // Pulled as the reader reads: a caller that stops reading (a capped body) stops the socket too.
+          // What was already on its way then has no reader, and its events nobody who could catch an error.
+          let left = false;
           const stream = new ReadableStream<Uint8Array>({
             start(controller) {
               res.on("data", (chunk: Buffer) => {
+                if (left) return;
                 controller.enqueue(new Uint8Array(chunk));
                 if ((controller.desiredSize ?? 0) <= 0) res.pause();
               });
-              res.on("end", () => controller.close());
-              res.on("error", (error) => controller.error(error));
+              res.on("end", () => {
+                if (!left) controller.close();
+              });
+              res.on("error", (error) => {
+                if (!left) controller.error(error);
+              });
             },
             pull() {
               res.resume();
             },
             cancel() {
+              left = true;
               res.destroy();
             },
           });

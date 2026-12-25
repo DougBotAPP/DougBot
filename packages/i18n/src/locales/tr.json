@@ -305,6 +305,14 @@
       "taskManagerPersonal": "Ajanlarınızın şu an ne yaptığı ve gerekeni durdurma",
       "homePersonal": "Günün: seni bekleyenler ve ajanlarının şu an yaptıkları"
     },
+    "customMode": {
+      "title": "Özelleştirme modu",
+      "notice": "Özelleştirme moduna geçiyorsunuz. Kaydet seçeneğiyle bu çalışma alanının düzeni tüm cihazlarınız için hesabınıza kaydedilir.",
+      "hint": "Taraf değiştirmek için çubukları, sıralamayı değiştirmek için simgeleri sürükleyin.",
+      "avatars": "Avatar boyutu",
+      "reset": "Arayüzü sıfırla",
+      "failed": "Kaydedilemedi. Tekrar deneyin."
+    },
     "customizeSidebar": "Kenar çubuğunu özelleştir",
     "launcher": {
       "title": "Araçlar",
@@ -678,6 +686,12 @@
     "uploading": "yükleniyor…",
     "uploadFailed": "yüklenmedi",
     "removeFile": "{{name}} kaldır",
+    "fileOrder": {
+      "select": "{{name}} dosyasını seç, {{total}} ekten {{position}}. ek",
+      "position": "{{position}} / {{total}}",
+      "left": "Sola taşı",
+      "right": "Sağa taşı"
+    },
     "tooManyFiles": "Mesaj başına en fazla {{max}} dosya.",
     "reminder": "Hatırlatıcı",
     "reactions": "Tepkiler",
@@ -4057,7 +4071,14 @@
       "jumpLabel": "{{name}} adlı kişinin mesajına git",
       "threadIn": "#{{channel}} kanalındaki ileti dizisi"
     },
-    "dm": "{{name}} ile DM"
+    "dm": "{{name}} ile DM",
+    "context": {
+      "show": "Bağlamı göster",
+      "hide": "Bağlamı gizle",
+      "empty": "Bu sohbette yalnızca bu mesaj var.",
+      "unavailable": "Bu mesajın bağlamı kullanılamıyor.",
+      "failed": "Bağlam yüklenemedi."
+    }
   },
   "safety": {
     "report": "Bildir",
@@ -4481,7 +4502,9 @@
       "nextWeek": "Gelecek hafta",
       "toastHour": "1 saat sonra hatırlatacağım",
       "toastTomorrow": "Yarın saat 9'da hatırlatacağım",
-      "toastNextWeek": "Gelecek hafta hatırlatacağım"
+      "toastNextWeek": "Gelecek hafta hatırlatacağım",
+      "schedule": "Hatırlatıcı ayarla",
+      "scheduled": "Hatırlatıcı {{when}} için ayarlandı."
     },
     "toast": {
       "done": "Tamamlandı olarak işaretlendi",
@@ -6011,7 +6034,11 @@
     "htmlNote": "Sayfa, hesabınıza erişimi olmadan yalıtılmış olarak çalışır.",
     "htmlFailed": "Sayfa bu tarayıcıda açılmadı. Başka bir yerde açmak için indirin.",
     "htmlError": "Sayfada bir hata oluştu: {{message}}",
-    "markdownSource": "Markdown metni"
+    "markdownSource": "Markdown metni",
+    "compareImages": "Karşılaştır",
+    "imageVersion": "Sürüm {{version}}",
+    "compareWith": "Şununla karşılaştır",
+    "selectedVersion": "Seçilen sürüm"
   },
   "outage": {
     "region": "Çevrimdışı bilgisayarlar",
@@ -8700,6 +8727,7 @@
     "viewLabel": "Ekip görünümü",
     "view": {
       "now": "Şimdi",
+      "office": "Ofis",
       "list": "Liste",
       "chart": "Organizasyon şeması",
       "map": "Harita",
@@ -10948,6 +10976,11 @@
       "slidePublish": "Paylaşmak için kaydır",
       "slideAll": "Tümünü onaylamak için kaydır",
       "edited": "Sen düzenledin, henüz onaylanmadı",
+      "compare": "Düzenlemeleri karşılaştır",
+      "final": "Son metni gör",
+      "original": "Özgün metin",
+      "yours": "Metnin",
+      "empty": "Boş",
       "position": "{{n}} / {{total}}",
       "previous": "Önceki",
       "next": "Sonraki",
@@ -11608,6 +11641,42 @@
     "revokeTitle": "{{app}}, {{name}} ajanından alınsın mı?",
     "revokeText": "{{name}} artık {{app}} kullanmayacak. İstediğin zaman geri verebilirsin.",
     "revoke": "Al"
+  },
+  "teamOffice": {
+    "search": "Ajan veya görev ara",
+    "layout": "Görünüm",
+    "grid": "Izgara",
+    "list": "Kompakt liste",
+    "running": "Çalışıyor",
+    "waiting": "Bekliyor",
+    "free": "Boşta",
+    "other": "Diğer",
+    "offline": "Kullanılamıyor",
+    "private": "Özel",
+    "noResults": "Eşleşen ajan yok",
+    "clear": "Filtreleri temizle",
+    "activity": "Son 30 dakikadaki etkinlik",
+    "calls_one": "{{count}} işlem",
+    "calls_other": "{{count}} işlem",
+    "last": "Son görev",
+    "idle": "Devam eden görev yok",
+    "since": "Geçen süre {{time}}",
+    "eta": "Yaklaşık {{time}} kaldı",
+    "soon": "1 dakikadan az kaldı",
+    "unknown": "Tahmin yok",
+    "overdue": "Tahmini süre aşıldı",
+    "plan": "{{total}} adımın {{done}} kadarı tamamlandı",
+    "screen": "Ekranı gör",
+    "execution": "Yürütme",
+    "review": "İsteği incele",
+    "previous": "Önceki ajan",
+    "next": "Sonraki ajan",
+    "profile": "Profili gör",
+    "task": "Seçilen görev",
+    "more_one": "+{{count}} görev",
+    "more_other": "+{{count}} görev",
+    "stale": "Güncellemeler kesildi",
+    "active": "Etkin"
   },
   "teamNow": {
     "title": "Ekibiniz şu anda",
@@ -15034,6 +15103,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Yerel saati göster",
+    "hideLocalTime": "Yerel saati gizle",
+    "localTime": "Saatiniz ({{zone}})",
     "sleeps": {
       "title": "Bu bilgisayar uykuya geçince rutinler durur",
       "text": "Hep açık bir sunucu, ajanlarını gece gündüz çalıştırır.",
@@ -16198,6 +16270,13 @@
       "endDate": "Bitiş tarihi",
       "endTime": "Bitiş",
       "timeInvalid": "Bitiş, başlangıçtan sonra olmalı.",
+      "timeGap": "Bu tarihte böyle bir saat yok. Saat dilimini kontrol edin.",
+      "busy": "{{time}} saatine kadar meşgulsünüz.",
+      "useSlot": "{{start}}–{{end}} aralığını kullan",
+      "restore": "{{time}} saatine dön",
+      "free": "Takviminizde bu aralık boş.",
+      "checking": "Takviminiz kontrol ediliyor…",
+      "checkFailed": "Takviminiz kontrol edilemedi.",
       "repeat": "Yinelenme",
       "participants": "Katılımcılar",
       "participantsSearch": "Kişi ve ajan ara",
@@ -17418,6 +17497,12 @@
     "selected_other": "{{count}} seçildi",
     "clearSelection": "Seçimi temizle",
     "copyLinks": "Bağlantıları kopyala",
+    "restrictedLinks_one": "Erişimi kısıtlı {{count}} bağlantı",
+    "restrictedLinks_other": "Erişimi kısıtlı {{count}} bağlantı",
+    "keepAccess": "Bağlantıları kopyalamak mevcut izinleri değiştirmez.",
+    "reviewAccess": "Erişimi gözden geçir",
+    "specificAccess": "Belirli kişilerle paylaşıldı",
+    "linksFailed": "Bağlantılar kopyalanamadı. Tekrar dene.",
     "linksCopied_one": "Bağlantı kopyalandı.",
     "linksCopied_other": "{{count}} bağlantı kopyalandı.",
     "moveToTrash": "Çöp kutusuna taşı",
@@ -24086,7 +24171,12 @@
         "done": "Bugün bitenler"
       },
       "none": "{{name}} şu an boşta."
-    }
+    },
+    "groupBy": "Görevleri grupla",
+    "byAgent": "Aracıya göre",
+    "byConversation": "Sohbete göre",
+    "directWith": "{{name}} ile sohbet",
+    "conversation": "Sohbet"
   },
   "agentPicker": {
     "search": "Ajan ara",
@@ -24143,8 +24233,7 @@
     "undo": "Geri al",
     "fileRef": "Dosya {{title}}",
     "fileRefNone": "Erişim olmayan dosya",
-    "also": "{{text}}. {{who}} ile de paylaşıldı.",
-    "someOnlyHere": "Bu bağlantılardan bazılarını yalnızca dosyayı zaten görenler açabilir."
+    "also": "{{text}}. {{who}} ile de paylaşıldı."
   },
   "linkErrors": {
     "signIn": {
@@ -27592,6 +27681,9 @@
       "see": "Gör"
     },
     "popover": {
+      "direct": "Yan sohbetler",
+      "replyAside": "Konuda yanıtla",
+      "directEmpty": "Bir konuyu ayrı konuşmak için mesaj menüsünden “Konuda yanıtla” seçeneğini seçin.",
       "title": "İleti dizileri",
       "button_one": "İleti dizileri: bu kanalda {{count}}",
       "button_other": "İleti dizileri: bu kanalda {{count}}",
@@ -28091,7 +28183,11 @@
     "wait": {
       "thinking": "Düşünüyor…",
       "held": "Onay bekleniyor…",
-      "said": "“{{text}}”"
+      "said": "“{{text}}”",
+      "elapsed": "{{time}} süredir çalışıyor",
+      "opaque": "Bu model adım adım göstermiyor. Hâlâ çalışıyor.",
+      "show": "Detayları göster",
+      "hide": "Detayları gizle"
     },
     "retry": {
       "next": "Sağlayıcı kullanılamıyor · {{seconds}} sn sonra yeniden deneniyor ({{attempt}}. deneme)",
@@ -29268,6 +29364,32 @@
     "useBackup": "{{account}} hesabını yedek yap",
     "backupSet": "{{account}} artık yedek. Ajanlar onunla devam ediyor.",
     "dismiss": "Bu bildirimi gizle"
+  },
+  "dmGuide": {
+    "title": "Hızlı rehber",
+    "skip": "Rehberi atla",
+    "next": "İleri",
+    "done": "Bitti",
+    "ask": {
+      "title": "Bir istekle başlayın",
+      "text": "İhtiyacınızı ve istediğiniz biçimi belirtin. Örneğin “Tarihleri ve sorumluları içeren bir lansman planı hazırla”."
+    },
+    "attach": {
+      "title": "Örneklerinizi paylaşın",
+      "text": "Mesaj kutusunun yanındaki + ile dosya veya resim ekleyin."
+    },
+    "reply": {
+      "title": "Burada yanıtlayın",
+      "text": "Bir mesajı alıntılayıp bu sohbette devam etmek için Yanıtla seçeneğini kullanın."
+    },
+    "threads": {
+      "title": "Bir konuya geri dönün",
+      "text": "Mesaj menüsünden “Konuda yanıtla” seçeneğini seçin. Konuya dönmek için üstteki Yan sohbetler bölümünü açın."
+    },
+    "find": {
+      "title": "Ekibinizi bulun",
+      "text": "Sohbet listesinde ada göre arama yapın. Bu rehberi tekrar açmak için üstteki ? düğmesini kullanın."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · sahibi: {{owner}}",

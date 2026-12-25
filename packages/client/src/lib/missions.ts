@@ -375,6 +375,14 @@ export function missionAutoApprovedOf(meta: Message["meta"]): MissionAutoApprove
   };
 }
 
+/** `Bash(swift build *)` → `swift build …` (what people read). */
+export const ruleText = (rule: string) => {
+  const m = /^Bash\((.*)\)$/.exec(rule);
+  if (m) return (m[1] ?? "").replace(/ \*$/, " …");
+  const d = /^WebFetch\(domain:(.+)\)$/.exec(rule);
+  return d ? (d[1] ?? rule) : rule;
+};
+
 /** `meta.missionCommand`: the executor asks to run a command (the command card). */
 export function missionCommandOf(meta: Message["meta"]): MissionCommandMeta | null {
   const p = obj(meta?.missionCommand);

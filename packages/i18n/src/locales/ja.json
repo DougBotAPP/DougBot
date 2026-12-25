@@ -302,6 +302,14 @@
       "taskManagerPersonal": "あなたのエージェントが今していることと、必要なものの停止",
       "homePersonal": "あなたの一日：待っていることとエージェントが今していること"
     },
+    "customMode": {
+      "title": "カスタムモード",
+      "notice": "カスタムモードに切り替えます。「保存」を選ぶと、このワークスペースのレイアウトがアカウントに保存され、すべてのデバイスに反映されます。",
+      "hint": "バーをドラッグして左右を切り替え、アイコンをドラッグして並べ替えます。",
+      "avatars": "アバターのサイズ",
+      "reset": "画面配置をリセット",
+      "failed": "保存できませんでした。もう一度お試しください。"
+    },
     "customizeSidebar": "サイドバーをカスタマイズ",
     "launcher": {
       "title": "ツール",
@@ -657,6 +665,12 @@
     "uploading": "アップロード中…",
     "uploadFailed": "アップロードされませんでした",
     "removeFile": "{{name}}を削除",
+    "fileOrder": {
+      "select": "{{name}}を選択、添付ファイル{{total}}件中{{position}}件目",
+      "position": "{{total}}件中{{position}}件目",
+      "left": "左へ移動",
+      "right": "右へ移動"
+    },
     "tooManyFiles": "1つのメッセージに添付できるファイルは{{max}}個までです。",
     "reminder": "リマインダー",
     "reactions": "リアクション",
@@ -3874,7 +3888,14 @@
       "jumpLabel": "{{name}} のメッセージに移動",
       "threadIn": "#{{channel}}のスレッド"
     },
-    "dm": "{{name}}とのDM"
+    "dm": "{{name}}とのDM",
+    "context": {
+      "show": "前後のメッセージを表示",
+      "hide": "前後のメッセージを非表示",
+      "empty": "この会話には他のメッセージがありません。",
+      "unavailable": "このメッセージの前後は表示できません。",
+      "failed": "前後のメッセージを読み込めませんでした。"
+    }
   },
   "safety": {
     "report": "報告",
@@ -4275,7 +4296,9 @@
       "nextWeek": "来週",
       "toastHour": "1時間後にお知らせします",
       "toastTomorrow": "明日の9時にお知らせします",
-      "toastNextWeek": "来週お知らせします"
+      "toastNextWeek": "来週お知らせします",
+      "schedule": "リマインダーを設定",
+      "scheduled": "{{when}}にリマインダーを設定しました。"
     },
     "toast": {
       "done": "完了にしました",
@@ -5757,7 +5780,11 @@
     "htmlNote": "このページは隔離された環境で動作し、あなたのアカウントにはアクセスできません。",
     "htmlFailed": "このブラウザではページを開けませんでした。ダウンロードして別の場所で開いてください。",
     "htmlError": "ページでエラーが発生しました: {{message}}",
-    "markdownSource": "Markdownテキスト"
+    "markdownSource": "Markdownテキスト",
+    "compareImages": "比較",
+    "imageVersion": "バージョン {{version}}",
+    "compareWith": "比較対象",
+    "selectedVersion": "選択したバージョン"
   },
   "outage": {
     "region": "オフラインのコンピューター",
@@ -8364,6 +8391,7 @@
     "viewLabel": "チームの表示",
     "view": {
       "now": "いま",
+      "office": "オフィス",
       "list": "一覧",
       "chart": "組織図",
       "map": "マップ",
@@ -10557,6 +10585,11 @@
       "slidePublish": "スライドして投稿",
       "slideAll": "スライドしてすべて承認",
       "edited": "編集済み・未承認",
+      "compare": "編集内容を比較",
+      "final": "最終テキストを表示",
+      "original": "元のテキスト",
+      "yours": "編集後のテキスト",
+      "empty": "空欄",
       "position": "{{n}}/{{total}}",
       "previous": "前へ",
       "next": "次へ",
@@ -11208,6 +11241,40 @@
     "revokeTitle": "{{name}}から{{app}}を外しますか？",
     "revokeText": "{{name}}は今から{{app}}を使いません。いつでも戻せます。",
     "revoke": "外す"
+  },
+  "teamOffice": {
+    "search": "エージェントやタスクを検索",
+    "layout": "表示形式",
+    "grid": "グリッド",
+    "list": "コンパクトリスト",
+    "running": "実行中",
+    "waiting": "待機中",
+    "free": "空き",
+    "other": "その他",
+    "offline": "利用不可",
+    "private": "非公開",
+    "noResults": "該当するエージェントはいません",
+    "clear": "フィルターをクリア",
+    "activity": "過去30分間のアクティビティ",
+    "calls_other": "{{count}}件の操作",
+    "last": "前回のタスク",
+    "idle": "進行中のタスクなし",
+    "since": "{{time}}経過",
+    "eta": "残り約{{time}}",
+    "soon": "残り1分未満",
+    "unknown": "見積もりなし",
+    "overdue": "予定時間を超過",
+    "plan": "全{{total}}ステップ中{{done}}完了",
+    "screen": "画面を見る",
+    "execution": "実行内容",
+    "review": "依頼を確認",
+    "previous": "前のエージェント",
+    "next": "次のエージェント",
+    "profile": "プロフィールを見る",
+    "task": "選択中のタスク",
+    "more_other": "ほか{{count}}件のタスク",
+    "stale": "更新が中断されました",
+    "active": "作業中"
   },
   "teamNow": {
     "title": "いまのチーム",
@@ -14543,6 +14610,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "現地時刻を表示",
+    "hideLocalTime": "現地時刻を非表示",
+    "localTime": "あなたの時刻（{{zone}}）",
     "sleeps": {
       "title": "このコンピューターがスリープするとルーティンは止まります",
       "text": "常時稼働のサーバーなら、エージェントが昼も夜も働き続けます。",
@@ -15687,6 +15757,13 @@
       "endDate": "終了日",
       "endTime": "終了",
       "timeInvalid": "終了は開始より後にしてください。",
+      "timeGap": "この日には指定した時刻が存在しません。タイムゾーンを確認してください。",
+      "busy": "{{time}}まで予定があります。",
+      "useSlot": "{{start}}から{{end}}に変更",
+      "restore": "{{time}}に戻す",
+      "free": "この時間帯は空いています。",
+      "checking": "予定を確認中…",
+      "checkFailed": "予定を確認できませんでした。",
       "repeat": "繰り返し",
       "participants": "参加者",
       "participantsSearch": "人とエージェントを検索",
@@ -16874,6 +16951,11 @@
     "selected_other": "{{count}}件を選択中",
     "clearSelection": "選択を解除",
     "copyLinks": "リンクをコピー",
+    "restrictedLinks_other": "アクセス制限のあるリンク {{count}} 件",
+    "keepAccess": "リンクをコピーしても現在の権限は変わりません。",
+    "reviewAccess": "アクセス権を確認",
+    "specificAccess": "特定のユーザーと共有",
+    "linksFailed": "リンクをコピーできませんでした。もう一度お試しください。",
     "linksCopied_other": "{{count}}件のリンクをコピーしました。",
     "moveToTrash": "ゴミ箱に移動",
     "details": "{{title}}の詳細",
@@ -23462,7 +23544,12 @@
         "done": "今日完了"
       },
       "none": "{{name}}は今、手が空いています。"
-    }
+    },
+    "groupBy": "タスクのグループ化",
+    "byAgent": "エージェント別",
+    "byConversation": "会話別",
+    "directWith": "{{name}}とのチャット",
+    "conversation": "会話"
   },
   "agentPicker": {
     "search": "エージェントを検索",
@@ -23519,8 +23606,7 @@
     "undo": "元に戻す",
     "fileRef": "ファイル {{title}}",
     "fileRefNone": "アクセスできないファイル",
-    "also": "{{text}}。{{who}}とも共有しています。",
-    "someOnlyHere": "これらのリンクの一部は、すでにファイルを見られる人しか開けません。"
+    "also": "{{text}}。{{who}}とも共有しています。"
   },
   "linkErrors": {
     "signIn": {
@@ -26912,6 +26998,9 @@
       "see": "見る"
     },
     "popover": {
+      "direct": "サイドチャット",
+      "replyAside": "スレッドで返信",
+      "directEmpty": "話題を分けるには、メッセージのメニューで「スレッドで返信」を選びます。",
       "title": "スレッド",
       "button_other": "スレッド: このチャンネルに{{count}}件",
       "many": "{{count}}+",
@@ -27398,7 +27487,11 @@
     "wait": {
       "thinking": "考えています…",
       "held": "承認を待っています…",
-      "said": "「{{text}}」"
+      "said": "「{{text}}」",
+      "elapsed": "{{time}}間作業中",
+      "opaque": "このモデルは手順を表示しません。まだ作業中です。",
+      "show": "詳細を表示",
+      "hide": "詳細を隠す"
     },
     "retry": {
       "next": "プロバイダーが利用できません · {{seconds}} 秒後に再試行（{{attempt}} 回目）",
@@ -28563,6 +28656,32 @@
     "useBackup": "{{account}} を予備にする",
     "backupSet": "{{account}} が予備になりました。エージェントはこのアカウントで続けます。",
     "dismiss": "この通知を閉じる"
+  },
+  "dmGuide": {
+    "title": "クイックガイド",
+    "skip": "ガイドをスキップ",
+    "next": "次へ",
+    "done": "完了",
+    "ask": {
+      "title": "まずは依頼してみましょう",
+      "text": "目的と形式を伝えます。例えば「期限と担当者を明記した発売計画を作って」と頼んでみましょう。"
+    },
+    "attach": {
+      "title": "参考資料を共有",
+      "text": "入力欄の横の＋からファイルや画像を添付できます。"
+    },
+    "reply": {
+      "title": "ここで返信",
+      "text": "メッセージの「返信」を選ぶと、元の文を引用してこのチャットで会話を続けられます。"
+    },
+    "threads": {
+      "title": "スレッドに戻る",
+      "text": "メッセージのメニューで「スレッドで返信」を選びます。後で上部の「サイドチャット」からそのスレッドに戻れます。"
+    },
+    "find": {
+      "title": "チームを探す",
+      "text": "チャット一覧で名前を検索します。上部の「？」からこのガイドをもう一度開けます。"
+    }
   },
   "dm": {
     "subtitle": "{{role}} · オーナー: {{owner}}",

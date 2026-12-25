@@ -76,9 +76,14 @@ export { ICON_NAMES } from "./icons.data";
 export { LargeTitleScreen, type LargeTitleScreenProps, TabFoot } from "./LargeTitleScreen";
 export { LineIcon, type LineIconProps } from "./LineIcon";
 export {
-  COMPACT_AVATAR,
+  CONVO_AVATAR,
+  CONVO_INSET,
   CONVO_MAX_SCALE,
   CONVO_PREVIEW,
+  type ConvoShape,
+  DIRECT_AVATAR,
+  directPreview,
+  directShape,
   LIST_AVATAR,
   LIST_INSET,
   LIST_PREVIEW,

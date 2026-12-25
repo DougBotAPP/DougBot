@@ -305,6 +305,14 @@
       "taskManagerPersonal": "Wat je agents nu doen, en stoppen wat nodig is",
       "homePersonal": "Je dag: wat op je wacht en wat je agents nu doen"
     },
+    "customMode": {
+      "title": "Aanpassingsmodus",
+      "notice": "Je gaat naar de aanpassingsmodus. Kies Opslaan om de indeling voor deze werkruimte in je account op al je apparaten te bewaren.",
+      "hint": "Sleep de balken naar de gewenste kant en de pictogrammen in de gewenste volgorde.",
+      "avatars": "Avatargrootte",
+      "reset": "Interface herstellen",
+      "failed": "Opslaan is mislukt. Probeer het opnieuw."
+    },
     "customizeSidebar": "Zijbalk aanpassen",
     "launcher": {
       "title": "Hulpmiddelen",
@@ -678,6 +686,12 @@
     "uploading": "uploaden…",
     "uploadFailed": "is niet geüpload",
     "removeFile": "{{name}} verwijderen",
+    "fileOrder": {
+      "select": "{{name}} selecteren, bijlage {{position}} van {{total}}",
+      "position": "{{position}} van {{total}}",
+      "left": "Naar links verplaatsen",
+      "right": "Naar rechts verplaatsen"
+    },
     "tooManyFiles": "Maximaal {{max}} bestanden per bericht.",
     "reminder": "Herinnering",
     "reactions": "Reacties",
@@ -4081,7 +4095,14 @@
       "jumpLabel": "Ga naar het bericht van {{name}}",
       "threadIn": "thread in #{{channel}}"
     },
-    "dm": "DM met {{name}}"
+    "dm": "DM met {{name}}",
+    "context": {
+      "show": "Context tonen",
+      "hide": "Context verbergen",
+      "empty": "Dit is het enige bericht in het gesprek.",
+      "unavailable": "De context van dit bericht is niet beschikbaar.",
+      "failed": "Kan de context niet laden."
+    }
   },
   "safety": {
     "report": "Melden",
@@ -4508,7 +4529,9 @@
       "nextWeek": "Volgende week",
       "toastHour": "Ik herinner je er over 1 uur aan",
       "toastTomorrow": "Ik herinner je er morgen om 9 uur aan",
-      "toastNextWeek": "Ik herinner je er volgende week aan"
+      "toastNextWeek": "Ik herinner je er volgende week aan",
+      "schedule": "Herinnering instellen",
+      "scheduled": "Herinnering ingesteld voor {{when}}."
     },
     "toast": {
       "done": "Gemarkeerd als afgehandeld",
@@ -6086,7 +6109,11 @@
     "htmlNote": "De pagina draait afgeschermd, zonder toegang tot je account.",
     "htmlFailed": "De pagina opende niet in deze browser. Download hem om hem elders te openen.",
     "htmlError": "De pagina liep tegen een fout aan: {{message}}",
-    "markdownSource": "Markdown-tekst"
+    "markdownSource": "Markdown-tekst",
+    "compareImages": "Vergelijken",
+    "imageVersion": "Versie {{version}}",
+    "compareWith": "Vergelijken met",
+    "selectedVersion": "Geselecteerde versie"
   },
   "outage": {
     "region": "Offline computers",
@@ -8775,6 +8802,7 @@
     "viewLabel": "Teamweergave",
     "view": {
       "now": "Nu",
+      "office": "Kantoor",
       "list": "Lijst",
       "chart": "Organogram",
       "map": "Kaart",
@@ -11028,6 +11056,11 @@
       "slidePublish": "Veeg om te plaatsen",
       "slideAll": "Veeg om alles goed te keuren",
       "edited": "Door jou bewerkt, nog niet goedgekeurd",
+      "compare": "Wijzigingen vergelijken",
+      "final": "Definitieve tekst bekijken",
+      "original": "Origineel",
+      "yours": "Jouw tekst",
+      "empty": "Leeg",
       "position": "{{n}} van {{total}}",
       "previous": "Vorige",
       "next": "Volgende",
@@ -11692,6 +11725,42 @@
     "revokeTitle": "{{app}} afnemen van {{name}}?",
     "revokeText": "{{name}} gebruikt {{app}} vanaf nu niet meer. Je kunt het altijd teruggeven.",
     "revoke": "Afnemen"
+  },
+  "teamOffice": {
+    "search": "Agent of taak zoeken",
+    "layout": "Weergave",
+    "grid": "Raster",
+    "list": "Compacte lijst",
+    "running": "Bezig",
+    "waiting": "Wachtend",
+    "free": "Vrij",
+    "other": "Overige",
+    "offline": "Niet beschikbaar",
+    "private": "Privé",
+    "noResults": "Geen agenten gevonden",
+    "clear": "Filters wissen",
+    "activity": "Activiteit in de afgelopen 30 minuten",
+    "calls_one": "{{count}} actie",
+    "calls_other": "{{count}} acties",
+    "last": "Laatste taak",
+    "idle": "Geen lopende taak",
+    "since": "Al {{time}}",
+    "eta": "Nog ongeveer {{time}}",
+    "soon": "Minder dan 1 min over",
+    "unknown": "Geen schatting",
+    "overdue": "Schatting overschreden",
+    "plan": "{{done}} van {{total}} stappen",
+    "screen": "Scherm bekijken",
+    "execution": "Uitvoering",
+    "review": "Verzoek bekijken",
+    "previous": "Vorige agent",
+    "next": "Volgende agent",
+    "profile": "Profiel bekijken",
+    "task": "Geselecteerde taak",
+    "more_one": "+{{count}} taak",
+    "more_other": "+{{count}} taken",
+    "stale": "Updates onderbroken",
+    "active": "Actief"
   },
   "teamNow": {
     "title": "Je team nu",
@@ -15176,6 +15245,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Lokale tijd tonen",
+    "hideLocalTime": "Lokale tijd verbergen",
+    "localTime": "Jouw tijd ({{zone}})",
     "sleeps": {
       "title": "Routines stoppen als deze computer slaapt",
       "text": "Een server die altijd aan staat, laat je agents dag en nacht werken.",
@@ -16340,6 +16412,13 @@
       "endDate": "Einddatum",
       "endTime": "Einde",
       "timeInvalid": "Het einde moet na het begin liggen.",
+      "timeGap": "Dit tijdstip bestaat niet op deze datum. Controleer de tijdzone.",
+      "busy": "Je hebt een afspraak tot {{time}}.",
+      "useSlot": "{{start}} tot {{end}} gebruiken",
+      "restore": "Terug naar {{time}}",
+      "free": "Dit tijdvak is vrij in je agenda.",
+      "checking": "Je agenda wordt gecontroleerd…",
+      "checkFailed": "Je agenda kon niet worden gecontroleerd.",
       "repeat": "Herhalen",
       "participants": "Deelnemers",
       "participantsSearch": "Mensen en agents zoeken",
@@ -17571,6 +17650,12 @@
     "selected_other": "{{count}} geselecteerd",
     "clearSelection": "Selectie wissen",
     "copyLinks": "Links kopiëren",
+    "restrictedLinks_one": "{{count}} link met beperkte toegang",
+    "restrictedLinks_other": "{{count}} links met beperkte toegang",
+    "keepAccess": "Bij het kopiëren van de links blijven de huidige rechten behouden.",
+    "reviewAccess": "Toegang controleren",
+    "specificAccess": "Gedeeld met specifieke personen",
+    "linksFailed": "Kopiëren van de links is mislukt. Probeer het opnieuw.",
     "linksCopied_one": "Link gekopieerd.",
     "linksCopied_other": "{{count}} links gekopieerd.",
     "moveToTrash": "Naar prullenbak",
@@ -24300,7 +24385,12 @@
         "done": "Vandaag klaar"
       },
       "none": "{{name}} is nu vrij."
-    }
+    },
+    "groupBy": "Taken groeperen",
+    "byAgent": "Per agent",
+    "byConversation": "Per gesprek",
+    "directWith": "Gesprek met {{name}}",
+    "conversation": "Gesprek"
   },
   "agentPicker": {
     "search": "Agents zoeken",
@@ -24357,8 +24447,7 @@
     "undo": "Ongedaan maken",
     "fileRef": "Bestand {{title}}",
     "fileRefNone": "Bestand zonder toegang",
-    "also": "{{text}}. Ook gedeeld met {{who}}.",
-    "someOnlyHere": "Sommige van deze links gaan alleen open voor wie het bestand al ziet."
+    "also": "{{text}}. Ook gedeeld met {{who}}."
   },
   "linkErrors": {
     "signIn": {
@@ -27807,6 +27896,9 @@
       "see": "Bekijken"
     },
     "popover": {
+      "direct": "Zijgesprekken",
+      "replyAside": "Antwoorden in een thread",
+      "directEmpty": "Kies ‘Antwoorden in een thread’ in het berichtmenu om een onderwerp apart te bespreken.",
       "title": "Threads",
       "button_one": "Threads: {{count}} in dit kanaal",
       "button_other": "Threads: {{count}} in dit kanaal",
@@ -28306,7 +28398,11 @@
     "wait": {
       "thinking": "Denkt na…",
       "held": "Wacht op goedkeuring…",
-      "said": "‘{{text}}’"
+      "said": "‘{{text}}’",
+      "elapsed": "Werkt al {{time}}",
+      "opaque": "Dit model toont geen stappen. Het werkt nog steeds.",
+      "show": "Details tonen",
+      "hide": "Details verbergen"
     },
     "retry": {
       "next": "Provider niet beschikbaar · opnieuw over {{seconds}} s (poging {{attempt}})",
@@ -29495,6 +29591,32 @@
     "useBackup": "{{account}} als reserve gebruiken",
     "backupSet": "{{account}} is nu de reserve. De agents gaan ermee verder.",
     "dismiss": "Deze melding verbergen"
+  },
+  "dmGuide": {
+    "title": "Snelgids",
+    "skip": "Gids overslaan",
+    "next": "Volgende",
+    "done": "Klaar",
+    "ask": {
+      "title": "Begin met een verzoek",
+      "text": "Geef aan wat je nodig hebt en in welke vorm. Probeer ‘Maak een lanceringsplan met deadlines en verantwoordelijken’."
+    },
+    "attach": {
+      "title": "Deel je voorbeelden",
+      "text": "Met de + naast het berichtvak voeg je een bestand of afbeelding toe."
+    },
+    "reply": {
+      "title": "Hier antwoorden",
+      "text": "Kies Antwoorden bij een bericht om het te citeren en in deze chat te blijven."
+    },
+    "threads": {
+      "title": "Ga verder in een thread",
+      "text": "Kies ‘Antwoorden in een thread’ in het berichtmenu. Open bovenaan Zijgesprekken om de thread terug te vinden."
+    },
+    "find": {
+      "title": "Vind je team",
+      "text": "Zoek op naam in de chatlijst. Met het vraagteken bovenaan open je deze gids opnieuw."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · eigenaar {{owner}}",

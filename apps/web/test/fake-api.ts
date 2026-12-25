@@ -2522,6 +2522,17 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       sidebarView: async () =>
         structuredClone(state.sidebarView ?? { agentSort: "recent", showAllAgents: false, pins: null }),
+      patchSidebarLayout: async (orgId, layout) => {
+        log("orgs.patchSidebarLayout", orgId, layout);
+        state.sidebarView = {
+          agentSort: "recent",
+          showAllAgents: false,
+          pins: null,
+          ...state.sidebarView,
+          ...structuredClone(layout),
+        };
+        return structuredClone(state.sidebarView);
+      },
       setSidebarView: async (orgId, view) => {
         log("orgs.setSidebarView", orgId, view);
         state.sidebarView = structuredClone(view);
@@ -5166,6 +5177,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
               author: m.author.id && m.author.type !== "app" ? { type: m.author.type, id: m.author.id, name } : null,
             };
           });
+        if (f?.around) {
+          const hit = messages.find((m) => m.messageId === f.around);
+          if (!hit) return [];
+          const timeline = messages.filter((m) => m.threadId === hit.threadId || m.messageId === hit.threadId);
+          const index = timeline.indexOf(hit);
+          return timeline.slice(Math.max(0, index - 1), index + 2);
+        }
         const items = state.memories
           .filter((m) => m.text.toLowerCase().includes(q))
           .map((m) => ({
@@ -5378,8 +5396,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     },
     proposals: {
       list: async (_orgId, filter) => {
-        const ids = filter?.ids;
-        return structuredClone(ids ? state.proposals.filter((p) => ids.includes(p.id)) : state.proposals);
+        const { ids, status } = filter ?? {};
+        return structuredClone(
+          state.proposals.filter((p) => (!ids || ids.includes(p.id)) && (!status || p.status === status)),
+        );
       },
       accept: async (orgId, id, text) => {
         log("proposals.accept", orgId, id, text);

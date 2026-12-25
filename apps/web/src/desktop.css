@@ -335,9 +335,11 @@ html:not([data-pointer]) .winbtns__btn:focus-visible {
     padding-right: 8px;
   }
   /* The Mac draws its own buttons over the left end at every width: only there their room stays. */
+  .titlebar:has(.winbtns),
   html:is([data-desktop="windows"], [data-desktop="linux"], [data-fullscreen]) .titlebar {
     --titlebar-lights: 8px;
   }
+  .titlebar:has(.winbtns),
   html[data-desktop="windows"] .titlebar {
     padding-right: 0;
   }
@@ -556,8 +558,8 @@ html[data-desktop] .ac-menu__reaction--more > .ac-icon:last-child {
 .shell-ghost__mark {
   border-radius: 8px;
 }
-/* The tabs' words where the real ones will stand: the first on the faces' edge, the next a tab's 6, the strip's 8 and
-   its own 6 after it. */
+/* The tabs' words where the real ones will stand: the first on the faces' edge, the next a tab's 10 and
+   its own 10 after it. */
 .shell-ghost .lab-side__tabs {
   gap: 20px;
   padding-left: var(--side-in);

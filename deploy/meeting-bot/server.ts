@@ -9,7 +9,7 @@ import { BufferBudget, SessionBuffer } from "./buffer";
 import { type BrowserHandle, launchMeetingBrowser } from "./chrome";
 import { googleMeetDriver } from "./drivers/google-meet";
 import { microsoftTeamsDriver } from "./drivers/microsoft-teams";
-import type { MeetingPlatformDriver } from "./drivers/types";
+import type { DriverFailureDetail, MeetingPlatformDriver } from "./drivers/types";
 import {
   CHAT_LOST_TIMEOUT_MS,
   nextLateJoinRepostAt,
@@ -87,11 +87,16 @@ function logStep(run: ActiveRun, step: string, detail: Record<string, string | n
 }
 
 async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: WorkerFixture) {
-  const driver = fixture?.driver ?? DRIVERS[req.platform]!;
-  const fail = (reason: string, durationSeconds: number) => {
+  const driver = fixture?.driver ?? DRIVERS[req.platform];
+  if (!driver) {
+    run.state = "failed";
+    run.buffer.push({ kind: "failed", reason: "platform_changed", durationSeconds: 0 });
+    return;
+  }
+  const fail = (reason: string, durationSeconds: number, detail?: DriverFailureDetail) => {
     run.state = "failed";
     run.buffer.push({ kind: "failed", reason, durationSeconds });
-    logStep(run, "failed", { reason, durationSeconds });
+    logStep(run, "failed", { reason, durationSeconds, ...detail });
   };
 
   const over = (durationSeconds: number) => {
@@ -173,7 +178,7 @@ async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: Wo
       // Told to leave while it waited: nobody turned it down.
       await leave();
       if (run.cancelled) over(0);
-      else fail(serverGone() ? "bridge_lost" : joined.reason, 0);
+      else fail(serverGone() ? "bridge_lost" : joined.reason, 0, serverGone() ? undefined : joined.detail);
       return;
     }
 
@@ -293,7 +298,11 @@ async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: Wo
       }
 
       // One reading is not the truth: a page busy or redrawing itself must not end a meeting people are in.
-      const snap = await driver.observeRoom(browser, req.sessionCode, joinedAtMs).catch(() => null);
+      let observeErr: string | undefined;
+      const snap = await driver.observeRoom(browser, req.sessionCode, joinedAtMs).catch((err) => {
+        observeErr = err instanceof Error ? err.name : "Error";
+        return null;
+      });
       if (run.cancelled) break;
       if (!permitsOutput(snap)) {
         if (snap?.inCall) run.capturer?.setPaused(true);
@@ -305,7 +314,7 @@ async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: Wo
         lostSinceMs ??= now;
         run.capturer?.setPaused(true);
         if (now - lostSinceMs >= PAGE_LOST_MS) {
-          fail("platform_changed", seconds());
+          fail("platform_changed", seconds(), { stage: "observe_room", screen: observeErr ?? "eval_failed" });
           return;
         }
         await Bun.sleep(1000);

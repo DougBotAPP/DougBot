@@ -35,15 +35,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  type LayoutChangeEvent,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -72,6 +64,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { accentInk } from "@/ui/palette";
+import { usePane } from "@/ui/pane";
 import { CARD_PAD, TOUCH } from "@/ui/rhythm";
 import { useTheme } from "@/ui/theme";
 import { ChartView } from "../chat/ChartCard";
@@ -1409,7 +1402,7 @@ function Timeline({ part: p, values }: { part: Extract<BlockViewPart, { kind: "t
 function RowCarousel({ parts, values, accent }: { parts: BlockViewPart[]; values: Values; accent: AgentColorName }) {
   const c = useColors();
   const copy = useContext(Copy);
-  const { width: winW } = useWindowDimensions();
+  const { width: winW } = usePane();
   const [at, setAt] = useState(0);
   const cardW = Math.max(220, Math.min(284, Math.round(winW - 92)));
   const step = cardW + 10;

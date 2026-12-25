@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { BlobStore } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, like, schema, sql } from "@dougbot/db";
+import { reachableFromInternet } from "../apps/urls";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
@@ -50,7 +51,9 @@ import type { McpCallResult, McpConnect, McpSession, McpTool } from "./mcp";
 import { onFreshSession, relists } from "./mcp-recovery";
 import {
   authServerMetadata,
+  cimdClientId,
   ensureOAuthClient,
+  LOCAL_CLIENT_HOSTS,
   type McpOAuthDeps,
   oauthScope,
   probeMcpServer,
@@ -956,9 +959,9 @@ export async function connectCustomServer(
   };
   if (apiKey && apiKey.length < 8) throw new ValidationError("The key looks too short", "connector.key_too_short");
   // The vendor's terms forbid asking for a token: on the Cloud it signs in only (ADR 0107). A service whose sign-in
-  // ends on the person's computer (`pasteBack`) takes no key anywhere.
+  // ends on the person's computer (`pasteBack`), or whose server refuses every key (`oauthOnly`), takes none anywhere.
   const preset = presetForServer(serverUrl);
-  if (apiKey && preset?.pasteBack) throw signInOnly();
+  if (apiKey && (preset?.pasteBack || preset?.oauthOnly)) throw signInOnly();
   if ((apiKey || headers) && preset?.cloudOAuthOnly && isAgentesCloud(deps.publicUrl)) {
     throw signInOnly();
   }
@@ -974,7 +977,7 @@ export async function connectCustomServer(
       "connector.headers_with_sign_in",
     );
   }
-  return beginMcpOAuth(deps, actorId, orgId, {
+  const started = await beginMcpOAuth(deps, actorId, orgId, {
     connector: "custom",
     serverUrl,
     label,
@@ -985,6 +988,16 @@ export async function connectCustomServer(
     connectionId: input.connectionId,
     personal,
   });
+  // `needs_key` opens the key's form, which this server would refuse whatever is typed.
+  if (started.status === "needs_key" && preset?.oauthOnly) {
+    throw started.reason === "not_approved"
+      ? new ValidationError(
+          `${preset.label} doesn't take sign-ins from this server's address`,
+          "connector.not_approved",
+        )
+      : new ValidationError(`Couldn't read how ${preset.label} signs in`, "connector.mcp_unreachable");
+  }
+  return started;
 }
 
 /**
@@ -1013,8 +1026,15 @@ export async function beginMcpOAuth(
 ): Promise<Exclude<CustomConnectStart, { status: "connected" }>> {
   const meta = await authServerMetadata(deps, input.issuer);
   if (!meta) return { status: "needs_key" };
-  const pasteBack = presetForServer(input.serverUrl)?.pasteBack === true;
-  const redirectUri = pasteBack ? LOOPBACK_OAUTH_REDIRECT : oauthRedirectUri(deps.publicUrl);
+  const own = oauthRedirectUri(deps.publicUrl);
+  // A server that takes our metadata document has to fetch it: one at an address only this network reaches (plain http,
+  // a private https name) goes by the document for local servers, whose sign-in ends on the person's computer.
+  const pasteBack =
+    presetForServer(input.serverUrl)?.pasteBack === true ||
+    (cimdClientId(input.issuer, meta, LOOPBACK_OAUTH_REDIRECT) !== null &&
+      !LOCAL_CLIENT_HOSTS.includes(new URL(own).hostname) &&
+      !(await reachableFromInternet(deps.publicUrl, deps.resolveHost)));
+  const redirectUri = pasteBack ? LOOPBACK_OAUTH_REDIRECT : own;
   // Worked out again each time: a client still in use keeps the scope it was registered with, maybe without
   // offline_access.
   const scope = oauthScope(meta, input.scopes);
@@ -1230,20 +1250,30 @@ export async function classifiedTools(db: Database, connectionId: string) {
 }
 
 /** Of a connection's rows (`connectionToolRows`), the tools in use with a level: `classifiedTools`. */
-const classifiedOf = (rows: readonly ToolRow[]) =>
+const classifiedOf = <T extends Pick<ToolRow, "access" | "removedAt">>(rows: readonly T[]) =>
   rows.filter((t) => t.removedAt === null && ACCESS.includes(t.access as ToolAccess));
+
+/** The columns a run's listing uses. The description isn't one: it is most of a row, and the server's listing has it. */
+type ListedToolRow = Pick<ToolRow, "connectionId" | "name" | "label" | "access" | "sensitive" | "removedAt">;
 
 /**
  * What listing a run's tools reads of each of its connections' tools (`classifiedTools`, `knownToolNames`,
  * `undecidedTools`), for all of them in one read: removed tools too, by name like `toolRows`.
  */
 export async function connectionToolRows(db: Database, connectionIds: string[]) {
-  const byConnection = new Map<string, ToolRow[]>(connectionIds.map((id) => [id, []]));
+  const byConnection = new Map<string, ListedToolRow[]>(connectionIds.map((id) => [id, []]));
   const rows =
     connectionIds.length === 0
       ? []
       : await db
-          .select()
+          .select({
+            connectionId: customTools.connectionId,
+            name: customTools.name,
+            label: customTools.label,
+            access: customTools.access,
+            sensitive: customTools.sensitive,
+            removedAt: customTools.removedAt,
+          })
           .from(customTools)
           .where(inArray(customTools.connectionId, connectionIds))
           .orderBy(asc(customTools.name));

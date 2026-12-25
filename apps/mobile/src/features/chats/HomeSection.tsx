@@ -175,14 +175,39 @@ export function CollapsibleSection({
   );
 }
 
+/**
+ * The hairline where one half of a list ends (the pinned, the groups, the agents and people), 8 above and 8 below:
+ * drawn, never said (ui-polish rule 77).
+ */
+export function HalfLine() {
+  const c = useColors();
+  return (
+    <View
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={[styles.half, { backgroundColor: c.line }]}
+    />
+  );
+}
+
 /** "Ver todos os agentes" under a section's first rows, aligned with the text column (`.more`). */
-export function SeeAllRow({ label, onPress }: { label: string; onPress: () => void }) {
+export function SeeAllRow({
+  label,
+  onPress,
+  inset = LIST_INSET,
+}: {
+  label: string;
+  onPress: () => void;
+  /** Where the words of the rows over it start (`CONVO_INSET` under conversations). */
+  inset?: number;
+}) {
   const c = useColors();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={({ pressed }) => [styles.more, pressed && { backgroundColor: c.sunken }]}
+      style={({ pressed }) => [styles.more, { paddingLeft: inset }, pressed && { backgroundColor: c.sunken }]}
     >
       <Text variant="small" tone="muted" style={styles.medium}>
         {label}
@@ -204,7 +229,8 @@ const styles = StyleSheet.create({
   },
   // The redesign's label (`.sec`): 22 from the side like every label, 14 above and 4 below.
   panelHead: { paddingTop: 14, paddingHorizontal: 22, paddingBottom: 4 },
-  partHead: { paddingTop: 12, paddingBottom: 12 },
+  // 44 with its 20-point line: a finger's target, and a list of closed parts still reads as one.
+  partHead: { paddingTop: 14, paddingBottom: 10 },
   partContent: {
     flex: 1,
     flexDirection: "row",
@@ -227,8 +253,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     paddingVertical: 12,
-    paddingLeft: LIST_INSET,
     paddingRight: 16,
   },
   medium: { fontWeight: "500" },
+  half: { height: Math.min(1, StyleSheet.hairlineWidth * 2), marginVertical: 8, marginHorizontal: SCREEN_X },
 });

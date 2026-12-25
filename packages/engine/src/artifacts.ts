@@ -310,6 +310,8 @@ function detail(artifact: ArtifactView, shownVersion: number, content: ArtifactC
 
 export interface ArtifactVersionView {
   version: number;
+  /** A file may change type between versions. The viewer can find comparable pictures without opening every file. */
+  file?: Pick<FileContent, "contentType" | "size" | "width" | "height">;
   author: ArtifactAuthor;
   note: string | null;
   createdAt: string;
@@ -2737,6 +2739,22 @@ async function audioForModel(
   }
 }
 
+/**
+ * What a card's state needs of its artifact at `version` (default: latest): refused as `getArtifact` refuses, with
+ * nothing read from the storage, which may be a bucket far away.
+ */
+export async function artifactRef(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  orgId: string,
+  artifactId: string,
+  version?: number,
+): Promise<{ kind: ArtifactRow["kind"]; channelId: string | null; version: number }> {
+  const a = await readable(deps, actor, orgId, artifactId);
+  const v = await versionRow(deps.db, a, version);
+  return { kind: a.kind, channelId: a.channelId, version: v.version };
+}
+
 /** One artifact at `version` (default: latest), with content. */
 export async function getArtifact(
   deps: ArtifactDeps,
@@ -2815,6 +2833,13 @@ export async function listArtifactVersions(
     author: { type: v.authorType as ArtifactAuthor["type"], id: v.authorId },
     note: v.note,
     createdAt: v.createdAt.toISOString(),
+    ...(a.kind === "file" && {
+      file: {
+        contentType: fileContentType(v.fileName ?? "file", v.contentType),
+        size: v.size,
+        ...(v.width && v.height ? { width: v.width, height: v.height } : {}),
+      },
+    }),
   }));
 }
 
@@ -3092,26 +3117,6 @@ export async function listArtifactsPage(
     nextCursor: hasMore ? String(filters.offset + filters.limit) : null,
     ...(counts !== undefined ? { counts } : {}),
   };
-}
-
-/** The zone names Postgres knows (`pg_timezone_names`), read once per process. */
-let zoneNames: Promise<Set<string>> | null = null;
-
-/**
- * Whether `tz` is a time zone name Postgres knows: every IANA name and its legacy aliases (`EST5EDT`, `GMT`, `Japan`),
- * never an offset like `+05:30`, which Postgres would read the POSIX way, inverted. Read from `pg_timezone_names`
- * once and kept.
- */
-export async function knownTimeZone(db: Database, tz: string): Promise<boolean> {
-  if (!tz || tz.length > 64) return false;
-  zoneNames ??= db
-    .execute(sql`select name from pg_timezone_names`)
-    .then((r) => new Set(rowsOf<{ name: string }>(r).map((x) => x.name)))
-    .catch((error) => {
-      zoneNames = null;
-      throw error;
-    });
-  return (await zoneNames).has(tz);
 }
 
 /** How many days "Entregas da semana" counts: today and the six before. */

@@ -311,6 +311,14 @@
       "taskManagerPersonal": "Co teraz robią twoi agenci i zatrzymywanie tego, co trzeba",
       "homePersonal": "Twój dzień: co na ciebie czeka i co robią twoi agenci"
     },
+    "customMode": {
+      "title": "Tryb dostosowywania",
+      "notice": "Włączasz tryb dostosowywania. Wybierz Zapisz, aby zachować układ tego obszaru roboczego na swoim koncie na wszystkich urządzeniach.",
+      "hint": "Przeciągnij paski, aby zmienić stronę, a ikony, aby zmienić kolejność.",
+      "avatars": "Rozmiar awatarów",
+      "reset": "Przywróć domyślny układ",
+      "failed": "Nie udało się zapisać. Spróbuj ponownie."
+    },
     "customizeSidebar": "Dostosuj pasek boczny",
     "launcher": {
       "title": "Narzędzia",
@@ -720,6 +728,12 @@
     "uploading": "przesyłanie…",
     "uploadFailed": "nie został przesłany",
     "removeFile": "Usuń {{name}}",
+    "fileOrder": {
+      "select": "Wybierz {{name}}, załącznik {{position}} z {{total}}",
+      "position": "{{position}} z {{total}}",
+      "left": "Przesuń w lewo",
+      "right": "Przesuń w prawo"
+    },
     "tooManyFiles": "Do {{max}} plików na wiadomość.",
     "reminder": "Przypomnienie",
     "reactions": "Reakcje",
@@ -4427,7 +4441,14 @@
       "jumpLabel": "Przejdź do wiadomości od {{name}}",
       "threadIn": "wątek na #{{channel}}"
     },
-    "dm": "Wiadomość bezpośrednia z: {{name}}"
+    "dm": "Wiadomość bezpośrednia z: {{name}}",
+    "context": {
+      "show": "Pokaż kontekst",
+      "hide": "Ukryj kontekst",
+      "empty": "To jedyna wiadomość w tej rozmowie.",
+      "unavailable": "Kontekst tej wiadomości jest niedostępny.",
+      "failed": "Nie udało się wczytać kontekstu."
+    }
   },
   "safety": {
     "report": "Zgłoś",
@@ -4897,7 +4918,9 @@
       "nextWeek": "W przyszłym tygodniu",
       "toastHour": "Przypomnę ci za godzinę",
       "toastTomorrow": "Przypomnę ci jutro o 9",
-      "toastNextWeek": "Przypomnę ci w przyszłym tygodniu"
+      "toastNextWeek": "Przypomnę ci w przyszłym tygodniu",
+      "schedule": "Ustaw przypomnienie",
+      "scheduled": "Przypomnienie ustawione na {{when}}."
     },
     "toast": {
       "done": "Oznaczono jako załatwione",
@@ -6538,7 +6561,11 @@
     "htmlNote": "Strona działa w izolacji, bez dostępu do twojego konta.",
     "htmlFailed": "Strona nie otworzyła się w tej przeglądarce. Pobierz ją, żeby otworzyć gdzie indziej.",
     "htmlError": "Na stronie wystąpił błąd: {{message}}",
-    "markdownSource": "Tekst w Markdown"
+    "markdownSource": "Tekst w Markdown",
+    "compareImages": "Porównaj",
+    "imageVersion": "Wersja {{version}}",
+    "compareWith": "Porównaj z",
+    "selectedVersion": "Wybrana wersja"
   },
   "outage": {
     "region": "Komputery offline",
@@ -9394,6 +9421,7 @@
     "viewLabel": "Widok zespołu",
     "view": {
       "now": "Teraz",
+      "office": "Biuro",
       "list": "Lista",
       "chart": "Schemat organizacyjny",
       "map": "Mapa",
@@ -11760,6 +11788,11 @@
       "slidePublish": "Przesuń, aby opublikować",
       "slideAll": "Przesuń, aby zatwierdzić wszystko",
       "edited": "Edytowane przez Ciebie, jeszcze niezatwierdzone",
+      "compare": "Porównaj zmiany",
+      "final": "Zobacz ostateczny tekst",
+      "original": "Oryginał",
+      "yours": "Twój tekst",
+      "empty": "Puste",
       "position": "{{n}} z {{total}}",
       "previous": "Poprzednia",
       "next": "Następna",
@@ -12442,6 +12475,46 @@
     "revokeTitle": "Zabrać {{app}} agentowi {{name}}?",
     "revokeText": "{{name}} od teraz nie używa {{app}}. Możesz to przywrócić w każdej chwili.",
     "revoke": "Zabierz"
+  },
+  "teamOffice": {
+    "search": "Szukaj agenta lub zadania",
+    "layout": "Widok",
+    "grid": "Siatka",
+    "list": "Lista kompaktowa",
+    "running": "W trakcie",
+    "waiting": "Oczekiwanie",
+    "free": "Wolni",
+    "other": "Inne",
+    "offline": "Niedostępny",
+    "private": "Prywatne",
+    "noResults": "Nie znaleziono agentów",
+    "clear": "Wyczyść filtry",
+    "activity": "Aktywność z ostatnich 30 minut",
+    "calls_one": "{{count}} działanie",
+    "calls_few": "{{count}} działania",
+    "calls_many": "{{count}} działań",
+    "calls_other": "{{count}} działania",
+    "last": "Ostatnie zadanie",
+    "idle": "Brak bieżącego zadania",
+    "since": "Od {{time}}",
+    "eta": "Pozostało ok. {{time}}",
+    "soon": "Została mniej niż 1 min",
+    "unknown": "Brak prognozy",
+    "overdue": "Przekroczono przewidywany czas",
+    "plan": "{{done}} z {{total}} kroków",
+    "screen": "Pokaż ekran",
+    "execution": "Wykonanie",
+    "review": "Sprawdź prośbę",
+    "previous": "Poprzedni agent",
+    "next": "Następny agent",
+    "profile": "Zobacz profil",
+    "task": "Wybrane zadanie",
+    "more_one": "+{{count}} zadanie",
+    "more_few": "+{{count}} zadania",
+    "more_many": "+{{count}} zadań",
+    "more_other": "+{{count}} zadania",
+    "stale": "Aktualizacje wstrzymane",
+    "active": "Aktywny"
   },
   "teamNow": {
     "title": "Twój zespół teraz",
@@ -16103,6 +16176,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Pokaż czas lokalny",
+    "hideLocalTime": "Ukryj czas lokalny",
+    "localTime": "Twój czas ({{zone}})",
     "sleeps": {
       "title": "Rutyny zatrzymują się, gdy ten komputer śpi",
       "text": "Serwer, który jest zawsze włączony, pozwala agentom pracować dniem i nocą.",
@@ -17313,6 +17389,13 @@
       "endDate": "Data zakończenia",
       "endTime": "Koniec",
       "timeInvalid": "Koniec musi być po początku.",
+      "timeGap": "Ta godzina nie występuje w tym dniu. Sprawdź strefę czasową.",
+      "busy": "Masz zajęty czas do {{time}}.",
+      "useSlot": "Wybierz od {{start}} do {{end}}",
+      "restore": "Wróć do {{time}}",
+      "free": "Ten termin jest wolny w Twoim kalendarzu.",
+      "checking": "Sprawdzanie kalendarza…",
+      "checkFailed": "Nie udało się sprawdzić kalendarza.",
       "repeat": "Powtarzanie",
       "participants": "Uczestnicy",
       "participantsSearch": "Szukaj osób i agentów",
@@ -18609,6 +18692,14 @@
     "selected_other": "Zaznaczono {{count}}",
     "clearSelection": "Wyczyść zaznaczenie",
     "copyLinks": "Kopiuj linki",
+    "restrictedLinks_one": "{{count}} link z ograniczonym dostępem",
+    "restrictedLinks_few": "{{count}} linki z ograniczonym dostępem",
+    "restrictedLinks_many": "{{count}} linków z ograniczonym dostępem",
+    "restrictedLinks_other": "{{count}} linku z ograniczonym dostępem",
+    "keepAccess": "Kopiowanie linków nie zmienia obecnych uprawnień.",
+    "reviewAccess": "Sprawdź dostęp",
+    "specificAccess": "Udostępniono wybranym osobom",
+    "linksFailed": "Nie udało się skopiować linków. Spróbuj ponownie.",
     "linksCopied_one": "Skopiowano {{count}} link.",
     "linksCopied_few": "Skopiowano {{count}} linki.",
     "linksCopied_many": "Skopiowano {{count}} linków.",
@@ -25518,7 +25609,12 @@
         "done": "Zrobione dzisiaj"
       },
       "none": "{{name}} nie ma teraz zadań."
-    }
+    },
+    "groupBy": "Grupuj zadania",
+    "byAgent": "Według agenta",
+    "byConversation": "Według rozmowy",
+    "directWith": "Czat z {{name}}",
+    "conversation": "Rozmowa"
   },
   "agentPicker": {
     "search": "Szukaj agentów",
@@ -25575,8 +25671,7 @@
     "undo": "Cofnij",
     "fileRef": "Plik {{title}}",
     "fileRefNone": "Plik bez dostępu",
-    "also": "{{text}}. Udostępniono też: {{who}}.",
-    "someOnlyHere": "Niektóre z tych linków otworzą tylko osoby, które już widzą plik."
+    "also": "{{text}}. Udostępniono też: {{who}}."
   },
   "linkErrors": {
     "signIn": {
@@ -29137,6 +29232,9 @@
       "see": "Zobacz"
     },
     "popover": {
+      "direct": "Rozmowy poboczne",
+      "replyAside": "Odpowiedz w wątku",
+      "directEmpty": "Aby omówić temat osobno, otwórz menu wiadomości i wybierz „Odpowiedz w wątku”.",
       "title": "Wątki",
       "button_one": "Wątki: {{count}} na tym kanale",
       "button_few": "Wątki: {{count}} na tym kanale",
@@ -29666,7 +29764,11 @@
     "wait": {
       "thinking": "Myśli…",
       "held": "Czeka na zatwierdzenie…",
-      "said": "„{{text}}”"
+      "said": "„{{text}}”",
+      "elapsed": "Pracuje od {{time}}",
+      "opaque": "Ten model nie pokazuje kroków. Nadal pracuje.",
+      "show": "Pokaż szczegóły",
+      "hide": "Ukryj szczegóły"
     },
     "retry": {
       "next": "Dostawca niedostępny · ponowna próba za {{seconds}} s (próba {{attempt}})",
@@ -30879,6 +30981,32 @@
     "useBackup": "Użyj {{account}} jako zapasowego",
     "backupSet": "{{account}} jest teraz kontem zapasowym. Agenci działają dalej na nim.",
     "dismiss": "Ukryj to powiadomienie"
+  },
+  "dmGuide": {
+    "title": "Krótki przewodnik",
+    "skip": "Pomiń przewodnik",
+    "next": "Dalej",
+    "done": "Gotowe",
+    "ask": {
+      "title": "Zacznij od prośby",
+      "text": "Opisz cel i format. Spróbuj „Przygotuj plan premiery z terminami i osobami odpowiedzialnymi”."
+    },
+    "attach": {
+      "title": "Dodaj materiały",
+      "text": "Przyciskiem + obok pola wiadomości dołączysz plik lub obraz."
+    },
+    "reply": {
+      "title": "Odpowiedz tutaj",
+      "text": "Wybierz Odpowiedz przy wiadomości, aby ją zacytować i kontynuować rozmowę tutaj."
+    },
+    "threads": {
+      "title": "Wróć do wątku",
+      "text": "W menu wiadomości wybierz „Odpowiedz w wątku”. Aby wrócić do wątku, otwórz „Rozmowy poboczne” u góry."
+    },
+    "find": {
+      "title": "Znajdź swój zespół",
+      "text": "Wyszukaj nazwę na liście rozmów. Przycisk ? u góry ponownie otwiera przewodnik."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · odpowiada: {{owner}}",

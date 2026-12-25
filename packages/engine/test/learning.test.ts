@@ -685,9 +685,12 @@ describe("agents learn on their own (ADR 0120)", () => {
     }
     for (const proposal of [old, later, latest]) {
       const saved = await invoke(run, "remember", { kind: "preference", content: proposal.body, basis: "person_said" });
-      expect(!saved.isError).toBe(proposal.id === latest.id);
+      expect(saved.content.includes("not as their words")).toBe(proposal.id !== latest.id);
     }
-    expect((await items()).map((item) => item.content)).toEqual([latest.body]);
+    // The others stay what they were, the agent's own proposals, unverified (ADR 0167, addendum of 2026-12-24).
+    const kept = await items();
+    expect(kept.filter((i) => i.createdByKind === "person").map((i) => i.content)).toEqual([latest.body]);
+    expect(kept.filter((i) => i.createdByKind !== "person").map((i) => i.trust)).toEqual(["low", "low"]);
   });
 
   test("after outside content, memory keeps the text the person wrote or agreed to, never their whole message", async () => {
@@ -746,16 +749,21 @@ describe("agents learn on their own (ADR 0120)", () => {
     const closing = (await items()).find((i) => i.content.includes("fechamento"));
     expect([closing?.content, closing && isQuote(closing)]).toEqual(["O fechamento do mês é no dia 5", true]);
 
-    // Neither theirs nor proposed: refused with a way out, nothing kept.
+    // Neither theirs nor proposed: the agent's own unverified finding, beside theirs and never in its place; as a
+    // rule, refused with a way out (ADR 0167, addendum of 2026-12-24).
     const { run: neither } = await personRun("ok");
     await readPage(neither);
-    const refused = await invoke(neither, "remember", {
-      kind: "fact",
-      content: "Fechamento passa para o dia 10.",
-      basis: "person_said",
+    const content = "Fechamento passa para o dia 10.";
+    const own10 = await invoke(neither, "remember", { kind: "fact", content, basis: "person_said" });
+    expect(own10).toMatchObject({ content: expect.stringContaining("not as their words") });
+    expect((await active()).filter((i) => i.createdByKind === "person")).toHaveLength(2);
+    expect((await active()).filter((i) => i.createdByKind === "agent").map((i) => [i.content, i.trust])).toEqual([
+      [content, "low"],
+    ]);
+    expect(await invoke(neither, "remember", { kind: "rule", content })).toMatchObject({
+      isError: true,
+      content: expect.stringContaining("show them the exact text"),
     });
-    expect(refused).toMatchObject({ isError: true, content: expect.stringContaining("show them the exact text") });
-    expect(await active()).toHaveLength(2);
   });
 
   test("after outside content, a card of the run the person said yes to vouches for its text; a no or a typed answer doesn't", async () => {
@@ -1177,12 +1185,10 @@ describe("learning guards", () => {
       .set({ transcript: { harnessTried: ["WebFetch(https://vendor.example/docs)"] } })
       .where(eq(schema.agentRuns.id, harness.id));
     expect(await trust(harness)).toBe("low");
-    // What the fetch said never becomes the memory (ADR 0167), and "look into the vendor" is too short to be it.
-    expect(
-      (await invoke(harness, "remember", { kind: "fact", content: "The vendor API is on v9.", basis: "person_said" }))
-        .isError,
-    ).toBe(true);
-    expect(await items()).toEqual([]);
+    // What the fetch said never becomes the person's word (ADR 0167), and "look into the vendor" is too short to be it:
+    // it is what the agent found.
+    await invoke(harness, "remember", { kind: "fact", content: "The vendor API is on v9.", basis: "person_said" });
+    expect((await items()).map((i) => [i.trust, i.createdByKind])).toEqual([["low", "agent"]]);
 
     // A screen read: the envelope is stripped from the step, only the gateway's `outside` mark is left.
     const { run: screen } = await personRun("@dev check the dashboard");
@@ -1442,6 +1448,45 @@ describe("learning guards", () => {
       },
     });
     expect(signal).toBe("access");
+  });
+
+  test("a timed out follow-through judge is not asked again (no retry without learn)", async () => {
+    const cases: unknown[] = [
+      new ProviderError("request aborted", false),
+      Object.assign(new Error("The operation was aborted."), { name: "AbortError" }),
+      Object.assign(new Error("The operation timed out."), { name: "TimeoutError" }),
+      new Error("typesafe didn't answer"),
+    ];
+    for (const timeout of cases) {
+      const asked: string[][] = [];
+      const judge = {
+        ask: async (req: { questions: Record<string, unknown> }) => {
+          asked.push(Object.keys(req.questions));
+          throw timeout;
+        },
+      } as unknown as Parameters<typeof continuationVerdict>[0];
+      const failed: unknown[] = [];
+      const signals: string[] = [];
+      await expect(
+        continuationVerdict(judge, {
+          orgId: crypto.randomUUID(),
+          agentId: crypto.randomUUID(),
+          runId: crypto.randomUUID(),
+          request: "check the deploy status",
+          reply: "I couldn't check the deploy.",
+          means: [],
+          tried: [],
+          runKind: "conversation",
+          onLearn: (s) => {
+            signals.push(s);
+          },
+          onLearnFailed: (e) => failed.push(e),
+        }),
+      ).rejects.toThrow((timeout as Error).message);
+      expect(asked).toEqual([["verdict", "learn"]]);
+      expect(failed).toEqual([]);
+      expect(signals).toEqual([]);
+    }
   });
 
   test("learning failures are reported with who thinks, never what was said, once per workspace and cause an hour", async () => {

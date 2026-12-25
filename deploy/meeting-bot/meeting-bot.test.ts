@@ -19,7 +19,10 @@ import {
   CdpClient,
   FORBIDDEN_CHROME_FLAGS,
   isAllowedNavigationUrl,
+  isBrowserErrorUrl,
+  isTransientGoogleAuthUrl,
   launchMeetingBrowser,
+  safeHostOf,
 } from "./chrome";
 import { createGoogleMeetDriver } from "./drivers/google-meet";
 import { teamsPreJoinClicks, teamsPreJoinTogglesScript } from "./drivers/microsoft-teams";
@@ -96,6 +99,15 @@ describe("meeting-bot invariants (doug-0126)", () => {
     expect(isAllowedNavigationUrl("google_meet", "file:///etc/passwd")).toBe(false);
     expect(isAllowedNavigationUrl("microsoft_teams", "data:text/html,hi")).toBe(false);
     expect(isAllowedNavigationUrl("google_meet", "chrome://settings")).toBe(false);
+    expect(isTransientGoogleAuthUrl("https://consent.google.com/m")).toBe(true);
+    expect(isTransientGoogleAuthUrl("https://accounts.youtube.com/accounts/SetSID")).toBe(true);
+    expect(isTransientGoogleAuthUrl("https://evil.example.com/")).toBe(false);
+    expect(isBrowserErrorUrl("chrome-error://chromewebdata/")).toBe(true);
+    expect(isBrowserErrorUrl("https://meet.google.com/abc-defg-hij")).toBe(false);
+    // Diagnostic host label never leaks meeting codes or passcodes.
+    expect(safeHostOf("https://meet.google.com/abc-defg-hij")).toBe("meet.google.com");
+    expect(safeHostOf("https://teams.live.com/meet/9392232431496?p=TopSecret")).toBe("teams.live.com");
+    expect(safeHostOf("chrome-error://chromewebdata/")).toBe("chrome-error");
   });
 
   test("notes stop matches exact line ignoring case/spaces/@ and ignores bot own notice", () => {

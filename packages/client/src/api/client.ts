@@ -561,6 +561,7 @@ import type {
   SetupStep,
   SidebarItem,
   SidebarItems,
+  SidebarLayout,
   SidebarPlace,
   SidebarSection,
   SidebarView,
@@ -1203,6 +1204,8 @@ export interface ApiClient {
     boot?(orgId: string, parts?: string[]): Promise<WorkspaceBoot>;
     /** How my sidebar shows the agents, and what I pinned, here. */
     sidebarView(orgId: string): Promise<SidebarView>;
+    /** Merges only the layout, keeping the current pins and categories. */
+    patchSidebarLayout(orgId: string, layout: SidebarLayout): Promise<SidebarView>;
     /** Replaces my sidebar view here; answers with what the server kept. */
     setSidebarView(orgId: string, view: SidebarView): Promise<SidebarView>;
     /** My profile photo: a square image (JSON only: base64), already cropped. */
@@ -2362,8 +2365,8 @@ export interface ApiClient {
     revert(orgId: string, memoryId: string): Promise<void>;
   };
   proposals: {
-    /** The newest 200, pending ones first; with `ids`, only those (a chat card's rows). */
-    list(orgId: string, filter?: { ids?: string[] }): Promise<Proposal[]>;
+    /** The newest 200, pending ones first; with `ids`, only those (a chat card's rows); `status`, only the open ones. */
+    list(orgId: string, filter?: { ids?: string[]; status?: "pending" }): Promise<Proposal[]>;
     accept(orgId: string, proposalId: string, finalText?: string): Promise<Proposal>;
     refuse(orgId: string, proposalId: string): Promise<Proposal>;
     /** "Pedir a um admin" (ADR 0137): the person who asked sends a row they can't decide to whoever may, once. */

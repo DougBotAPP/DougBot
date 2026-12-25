@@ -254,6 +254,23 @@ export const handedBackPartly = (pending: string) =>
   `Part of what you handed off in that turn is back (each reply is above). Still out, waiting on a person or a computer: ${pending}. Still working: ${pending}. Tell the people here once what came of the parts that are back, and who still has the rest: what comes of it reaches you here by itself. ${CONSULT_REPORT_RULES}`;
 
 /**
+ * What such a notice adds when the block isn't the person's to lift (`unblock.ts`,
+ * docs/adr/doug-0235-loose-ends-read-in-code.md): `refs.unblock`, the teammates who can; `refs.unblockYours`, the
+ * colleagues who wait on the agent itself.
+ */
+export function liftRules(refs: Record<string, string> = {}) {
+  const { unblock, unblockYours } = refs;
+  return [
+    unblock
+      ? ` This block isn't the person's to pass on: ${unblock} can lift it. Tell ${unblock} now with \`tell_agent\` what is needed, for what this person asked, and who waits on it; then say here in one line who has it. What comes of it reaches you here by itself, and whoever waited goes on from there.`
+      : "",
+    unblockYours
+      ? ` What ${unblockYours} waits on is yours to do, not the person's: do it now, tell ${unblockYours} to go on, and say so here in one line.`
+      : "",
+  ].join("");
+}
+
+/**
  * How the right hand's turn woken by news of a task it handed over tells the person it was for (`right-hand-follow.ts`):
  * once, short, and nothing when they know.
  */
@@ -273,6 +290,17 @@ export const INSTINCT_CHECK_IN_GUIDANCE =
  */
 export const PORTAL_WATCH_GUIDANCE =
   "Only you see this: nobody here wrote it or asked you anything. Settle it out of their sight: do it now with your tools, with no line before or while you work. When it is handled, or already moving with whoever has it, pass: nothing is posted. Write here only when it needs this person (a decision, something only they can do, or a post you couldn't get moving): one line in their language with what you need from them, naming the post, since they can't see this list.";
+
+/** How the run a return woke ends (`follow_up`). */
+const FOLLOW_UP_GUIDANCE =
+  "Do what you came back for now with your tools, then tell the people here what you found, briefly. Not ready: say so in a line, and set another follow_up only if it makes sense. Nothing left to do or tell: pass.";
+
+/**
+ * The same when it came to look for somebody's answer (docs/adr/doug-0235-loose-ends-read-in-code.md): no news is no
+ * message. The server sends it again a few hours on while it says it still waits, up to `ANSWER_LOOKS_MAX`.
+ */
+const ANSWER_LOOK_GUIDANCE =
+  "Only you see this. No answer yet and nothing changed for the people here: ask that person again if you can and it is due, set another follow_up if it still matters, and pass. Write here only with news: the answer, or that it is late for what depends on it and what you suggest.";
 
 /**
  * A notice as the agent it is for reads it in its conversation (null when the message isn't one); `personal`: a
@@ -309,7 +337,7 @@ export function noticeText(
                   ? handedBackPartly(n.refs.pending)
                   : HANDED_BACK_GUIDANCE
                 : CONSULT_REPORT_RULES
-            }`
+            }${liftRules(n.refs)}`
           : current && n.refs?.kind !== "note" && !n.refs?.batch
             ? `\n${CONSULT_REPORT_RULES}`
             : "";
@@ -373,9 +401,7 @@ export function noticeText(
       const at = n.refs?.at ?? "";
       if (n.refs?.wake)
         return `[Your follow-up for ${at} is due: you set it earlier in this conversation to come back now]: ${n.text}${
-          current
-            ? "\nDo what you came back for now with your tools, then tell the people here what you found, briefly. Not ready: say so in a line, and set another follow_up only if it makes sense. Nothing left to do or tell: pass."
-            : ""
+          current ? `\n${n.refs.waits === "answer" ? ANSWER_LOOK_GUIDANCE : FOLLOW_UP_GUIDANCE}` : ""
         }`;
       const state = n.refs?.state === "canceled" ? "canceled" : n.refs?.state === "done" ? "came" : "still to come";
       return `[You set a follow-up for ${at} (${state})]: ${n.text}`;

@@ -41,6 +41,36 @@ export const CHANGE_BODY_MAX = 90;
 /** Newest first. A new entry goes on top. */
 export const CHANGELOG: readonly ChangeEntry[] = [
   {
+    id: "2026-12-24-agents-keep-their-word",
+    date: "2026-12-24",
+    kind: "better",
+    icon: "clock",
+    pt: {
+      title: "O agente cumpre o que promete",
+      body: "Se disser que avisa às 18h ou quando alguém responder, ele volta sozinho para contar.",
+      example: "Me avisa quando a Ana responder.",
+    },
+    en: {
+      title: "Agents keep their word",
+      body: "If one says it will report at 6 pm or once someone replies, it comes back on its own.",
+      example: "Tell me when Ana replies.",
+    },
+  },
+  {
+    id: "2026-12-24-password-card-waits",
+    date: "2026-12-24",
+    kind: "better",
+    icon: "key",
+    pt: {
+      title: "O cartão de senha espera você",
+      body: "Quando um agente pede uma senha, o cartão fica aberto por até um dia, não 15 minutos.",
+    },
+    en: {
+      title: "The password card waits for you",
+      body: "When an agent asks for a password, its card stays open for up to a day, not 15 minutes.",
+    },
+  },
+  {
     id: "2026-12-20-new-sounds",
     date: "2026-12-20",
     kind: "new",

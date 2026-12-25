@@ -27,6 +27,7 @@ import { replyExcerpt } from "./messages";
 import { requireActiveMembership, requirePermission } from "./organizations";
 import { pendingIds } from "./recovery";
 import { canceledBySql, personStopOf, replyThreadOf, shownStatusSql } from "./runs";
+import { secretHoldsRunIn } from "./secret-hold";
 import { channelReaderSql } from "./task-access";
 import { canViewCost } from "./usage";
 import { mayContinuePause } from "./usage-pause";
@@ -133,6 +134,8 @@ export interface ManagedTask {
   routine: { id: string; name: string } | null;
   /** Long work (ADR 0121): its plan's progress. */
   plan: { done: number; total: number } | null;
+  /** Expected finish of the long work, when the agent supplied one. */
+  estimateAt?: string | null;
   /** Who asked: a person's name, or null (another agent, a routine, an event). */
   requester: { userId: string; name: string } | null;
   /** Another agent asked it, in their private conversation. */
@@ -287,6 +290,7 @@ type Row = TaskListRow & {
   requester_name: string | null;
   asker_agent_id: string | null;
   question: string | null;
+  estimate_at: string | Date | null;
   work_plan: { state: string }[] | string | null;
   steps: number | string | null;
   stopper_name: string | null;
@@ -354,7 +358,7 @@ const CARD_OF_RUN = sql`(case when r.status in ('waiting_approval', 'waiting_inp
       union all select q.message_id, q.created_at from agent_questions q
         where q.org_id = r.org_id and q.run_id = r.id and q.status = 'open'
       union all select s.message_id, s.created_at from secret_requests s
-        where s.org_id = r.org_id and s.run_id = r.id and s.status = 'pending'
+        where s.org_id = r.org_id and s.run_id = r.id and ${sql.raw(secretHoldsRunIn("s"))}
     ) x where x.message_id is not null order by x.created_at limit 1) end)`;
 
 /**
@@ -386,7 +390,7 @@ function visibleRunsSql(userId: string, orgId: string, which: TaskList, central 
         a.owner_user_id, a.machine_id, mc.name as machine_name,
         trig.author_user_id as requester_id, ru.name as requester_name, trig.author_agent_id as asker_agent_id,
         ${which.active ? sql`consult.question` : sql`null`} as question,
-        w.plan as work_plan,
+        w.plan as work_plan, w.estimate_at,
         ${which.active ? sql`(select count(*) from ${agentRunSteps} s where s.run_id = r.id and s.kind = 'tool_call')` : sql`0`} as steps,
         su.name as stopper_name,
         ${
@@ -763,6 +767,7 @@ export async function taskManager(
     background: truthy(r.background),
     routine: routineOf(r),
     plan: planOf(r.work_plan),
+    ...(r.estimate_at ? { estimateAt: iso(r.estimate_at) } : {}),
     requester: r.requester_id ? { userId: r.requester_id, name: r.requester_name ?? "" } : null,
     delegation: delegations.get(r.id) ?? null,
     subject: delegations.get(r.id)?.from ? consultSubject(r.question) || null : null,

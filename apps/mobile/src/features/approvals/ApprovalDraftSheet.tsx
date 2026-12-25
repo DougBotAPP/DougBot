@@ -4,7 +4,9 @@ import {
   type DraftEntry,
   type DraftProblem,
   draftAddresses,
+  draftComparison,
   draftEdits,
+  draftEmail,
   draftProblems,
   editableOf,
   isDraftAddress,
@@ -12,13 +14,13 @@ import {
 } from "@dougbot/client/lib/approval-draft";
 import { approvalLetter, approvalLetterTo } from "@dougbot/client/lib/approval-words";
 import type { TFunction } from "i18next";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Button, Chip, IconButton, Locked, Sheet, Text, useFieldText, useTheme } from "@/ui";
 import { useColors, useOrgId } from "../shared/hooks";
 import { TextArea } from "../shared/TextArea";
-import { EmailFiles } from "./parts";
+import { ApprovalEmailLetter, EmailFiles } from "./parts";
 
 /** What approving an edited message does: save a draft, post it, or send it. */
 function editedKind(approval: Pick<Approval, "tool" | "email">): "save" | "publish" | "send" {
@@ -75,6 +77,48 @@ function problemText(t: TFunction, problem: DraftProblem | undefined, entry: Dra
   }
 }
 
+function DraftChanges({ fields }: Pick<ReturnType<typeof draftComparison>, "fields">) {
+  const { t } = useTranslation();
+  const c = useColors();
+  return (
+    <View style={styles.form}>
+      {fields.map(({ field, sides }) => (
+        <View key={field} style={styles.wrap}>
+          <Text variant="small" tone="ink" style={styles.bold}>
+            {t(`approval.draft.${field}`)}
+          </Text>
+          {sides.map(({ side, parts }) => (
+            <View key={side}>
+              <Text variant="footnote" tone="muted">
+                {t(side === "before" ? "approval.draft.original" : "approval.draft.yours")}
+              </Text>
+              <Text variant="small" tone="ink2">
+                {parts.length
+                  ? parts.map(({ text, marked }, i) =>
+                      marked ? (
+                        <Text
+                          // biome-ignore lint/suspicious/noArrayIndexKey: ordered passages of a read-only text
+                          key={i}
+                          variant="small"
+                          tone={side === "before" ? "muted" : "ink"}
+                          style={side === "before" ? styles.removed : [styles.bold, { backgroundColor: c.chosen }]}
+                        >
+                          {text}
+                        </Text>
+                      ) : (
+                        text
+                      ),
+                    )
+                  : t("approval.draft.empty")}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /**
  * Editable preview + native solid bottom sheet for outbound approvals on mobile.
  * Keeping edits in the shared `approvalDrafts` store ensures Approve / SlideButton automatically submits them.
@@ -95,9 +139,12 @@ export function ApprovalDraftPreview({
   const deciding = useApprovalsDeciding(orgId, [approval.id]);
   const singleLineStyle = useFieldText("body");
   const [open, setOpen] = useState(false);
+  const [compared, setCompared] = useState<string | null>(null);
+  const comparing = compared === approval.id;
 
   const editable = editableOf(approval);
   const entry = useApprovalDraft(approval.id);
+  const comparison = useMemo(() => (entry && !open ? draftComparison(entry) : null), [entry, open]);
   if (!editable) return <>{read}</>;
 
   const edits = entry ? draftEdits(entry.editable, entry.values) : undefined;
@@ -107,8 +154,10 @@ export function ApprovalDraftPreview({
   const subjectError = problems.subject ? problemText(t, problems.subject, entry as DraftEntry) : undefined;
   const bccError = problems.bcc ? problemText(t, problems.bcc, entry as DraftEntry) : undefined;
   const to = recipientsLine(t, approval);
+  const email = approval.email && entry && draftEmail(approval.email, entry);
 
   const openEditor = () => {
+    setCompared(null);
     approvalDrafts.open(approval.id, editable);
     setOpen(true);
   };
@@ -122,20 +171,43 @@ export function ApprovalDraftPreview({
           <View style={styles.editedHead}>
             <Chip icon="pen" label={t("approval.draft.edited")} tone="wait" />
           </View>
-          {entry.values.subject ? (
-            <Text variant="subhead" tone="ink" style={styles.bold} numberOfLines={2}>
-              {entry.values.subject}
-            </Text>
-          ) : null}
-          {approval.email ? <EmailFiles email={{ ...approval.email, body: entry.values.body }} /> : null}
-          <Text variant="small" tone="ink2" numberOfLines={4}>
-            {entry.values.body}
-          </Text>
+          {to && (!email || comparing) && !approval.post ? <Text variant="footnote">{to}</Text> : null}
+          {comparing && comparison ? (
+            <>
+              {email ? <EmailFiles email={email} /> : null}
+              <DraftChanges fields={comparison.fields} />
+            </>
+          ) : email ? (
+            <ApprovalEmailLetter email={email} flat />
+          ) : (
+            <>
+              {entry.values.subject ? (
+                <Text variant="subhead" tone="ink" style={styles.bold}>
+                  {entry.values.subject}
+                </Text>
+              ) : null}
+              <Text variant="small" tone="ink2">
+                {entry.values.body}
+              </Text>
+            </>
+          )}
         </View>
       ) : (
         read
       )}
 
+      {comparison && comparison.count > 0 ? (
+        <View style={styles.actionsRow}>
+          <Button
+            variant="secondary"
+            size="sm"
+            label={t(comparing ? "approval.draft.final" : "approval.draft.compare")}
+            disabled={disabled || deciding}
+            onPress={() => setCompared(comparing ? null : approval.id)}
+          />
+          <Text variant="footnote">{t("agentActions.changes", { count: comparison.count })}</Text>
+        </View>
+      ) : null}
       <View style={styles.actionsRow}>
         <Button
           variant="secondary"
@@ -174,7 +246,7 @@ export function ApprovalDraftPreview({
                   {to}
                 </Text>
               ) : null}
-              {approval.email ? <EmailFiles email={{ ...approval.email, body: entry.values.body }} /> : null}
+              {email ? <EmailFiles email={email} /> : null}
 
               {editable.from && editable.from.options.length > 0 ? (
                 <View style={styles.fieldGroup}>
@@ -308,7 +380,10 @@ export function ApprovalDraftPreview({
                     wide
                     label={t("mobile.common.done")}
                     disabled={deciding || blocked}
-                    onPress={() => setOpen(false)}
+                    onPress={() => {
+                      approvalDrafts.save(approval.id);
+                      setOpen(false);
+                    }}
                   />
                 </View>
               </View>
@@ -325,6 +400,7 @@ const styles = StyleSheet.create({
   editedCard: { gap: 4, padding: 10, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
   editedHead: { flexDirection: "row", alignItems: "center" },
   bold: { fontWeight: "600" },
+  removed: { textDecorationLine: "line-through" },
   actionsRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   sheetHead: { height: 44, alignItems: "center", justifyContent: "center", marginTop: -8, marginBottom: 8 },
   sheetTitle: { fontWeight: "600" },

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { MachineRequest } from "@dougbot/adapters/machine-protocol";
 import { type SecretTarget, sealSecret, secretAad } from "@dougbot/adapters/secret-box";
@@ -84,6 +84,53 @@ test("an env secret reaches the agent's commands, never their output; other agen
   expect(statSync(path.dirname(store)).mode & 0o777).toBe(0o700);
   expect(existsSync(path.join(home, "secrets", "01a142cb", "keys", "req-0001-aaaa"))).toBe(false);
   expect(await errorCode(() => sent.deliver())).toBe("not_found");
+});
+
+test("the key of a request nobody answered yet is kept past the day its card stays open, then dropped", async () => {
+  const { call, give, home } = setup();
+  const keys = path.join(home, "secrets", "01a142cb", "keys");
+  const aged = (requestId: string, hours: number) => {
+    const at = new Date(Date.now() - hours * 3600_000);
+    utimesSync(path.join(keys, requestId), at, at);
+  };
+  const kept = (await call({ agent: dev, op: "secret", action: "keypair", requestId: "req-0100-said" })) as {
+    keepsMs?: number;
+  };
+  // The server keeps the card open for no longer than this.
+  expect(kept.keepsMs).toBe(25 * 3600_000);
+
+  const answered = await give(dev, "req-0101-late", "DOUGBOT_DEMO_TOKEN", { kind: "env" });
+  const forgotten = await give(dev, "req-0102-gone", "DOUGBOT_OTHER_TOKEN", { kind: "env" });
+  aged("req-0101-late", 23);
+  aged("req-0102-gone", 26);
+  // Another request is what makes the computer look at its keys.
+  await call({ agent: dev, op: "secret", action: "keypair", requestId: "req-0103-next" });
+  expect(existsSync(path.join(keys, "req-0101-late"))).toBe(true);
+  expect(existsSync(path.join(keys, "req-0102-gone"))).toBe(false);
+  await answered.commit();
+  const used = (await call({ agent: dev, ...exec(`test "$DOUGBOT_DEMO_TOKEN" = "${VALUE}" && echo matches`) })) as {
+    stdout: string;
+  };
+  expect(used.stdout.trim()).toBe("matches");
+  expect(await errorCode(() => forgotten.deliver())).toBe("not_found");
+});
+
+test("a value given and not yet confirmed by the server keeps its key for a week", async () => {
+  const { call, give, home } = setup();
+  const folder = (name: string) => path.join(home, "secrets", "01a142cb", name);
+  const sent = await give(dev, "req-0110-sent", "DOUGBOT_DEMO_TOKEN", { kind: "env" });
+  await sent.deliver();
+  const aged = (hours: number) => {
+    const at = new Date(Date.now() - hours * 3600_000);
+    for (const name of ["keys", "staged"]) utimesSync(path.join(folder(name), "req-0110-sent"), at, at);
+  };
+  aged(6 * 24);
+  await call({ agent: dev, op: "secret", action: "keypair", requestId: "req-0111-next" });
+  expect(existsSync(path.join(folder("staged"), "req-0110-sent"))).toBe(true);
+  aged(8 * 24);
+  await call({ agent: dev, op: "secret", action: "keypair", requestId: "req-0112-next" });
+  expect(existsSync(path.join(folder("staged"), "req-0110-sent"))).toBe(false);
+  expect(existsSync(path.join(folder("keys"), "req-0110-sent"))).toBe(false);
 });
 
 test("a file a command wrote the value into is read back redacted; other files come back as they are", async () => {

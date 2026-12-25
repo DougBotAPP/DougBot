@@ -10,6 +10,7 @@ import { hiddenInPageRef } from "./page-ref";
 import { ACTIVE_RUN_STATUSES, releaseInbox, stoppedToSend } from "./run-inbox";
 import type { AgentRun } from "./runs";
 import { type SteerSender, steerFramedAsUser, steerNoteFor } from "./steer-framing";
+import { liftersIn } from "./unblock";
 
 const { agentRuns, messages, users, agents } = schema;
 
@@ -130,6 +131,8 @@ export interface SteeredText {
   hidden?: string[];
   /** Save with the transcript only when the agent actually reads the message. */
   consultationIds?: string[];
+  /** The teammates who can lift the block this answer brings (`liftersIn`), kept the same way. */
+  unblock?: string[];
 }
 
 /**
@@ -193,6 +196,7 @@ export async function renderSteered(
     const attached =
       attachedLine(m) + (isHeadsUp(m.meta) ? "\n[Heads-up only. No reply is expected for this note.]" : "");
     const consultationIds = realReplyIds(m.meta);
+    const unblock = liftersIn(m.meta);
     const hidden = m.authorType === "person" ? hiddenInPageRef(m.meta) : hiddenInReport(m.meta);
     const passedOnSuffix = passedOn ? `\n${PASSED_ON_NOTE}` : "";
     // A background task that ended while it worked: the notice with its result.
@@ -214,6 +218,7 @@ export async function renderSteered(
       waitsForRunningTools,
       ...(hidden.length > 0 ? { hidden } : {}),
       ...(consultationIds.length ? { consultationIds } : {}),
+      ...(unblock.length ? { unblock } : {}),
     };
   });
 }

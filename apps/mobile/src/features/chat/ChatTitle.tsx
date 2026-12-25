@@ -1,8 +1,9 @@
 import { memo, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
 import { haptics, Icon, Text, useTheme } from "@/ui";
 import { glassInk } from "@/ui/glass-look";
+import { usePane } from "@/ui/pane";
 import { chatTitleWidth, chatTitleWidthLeft, TITLE_LEAD } from "./title-room";
 
 /** The gap between the face and the words. */
@@ -49,7 +50,7 @@ export const ChatTitle = memo(function ChatTitle({
 }) {
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const maxW = Platform.OS === "ios" ? chatTitleWidth(width, buttons) : chatTitleWidthLeft(width, buttons);
   const showChevron = chevron && maxW >= 120;
   return (

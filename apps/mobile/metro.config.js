@@ -65,6 +65,8 @@ const HARNESS_WEB = {
   "react-native-webrtc": "harness/web/webrtc.ts",
   "react-native-incall-manager": "harness/web/incall-manager.ts",
   "react-native-safe-area-context": "harness/web/safe-area.tsx",
+  // An iPad or, with `?device=duo`, an iPhone Duo.
+  "@/ui/device": "harness/web/device.ts",
 };
 
 config.resolver.resolveRequest = (context, moduleName, platform) => {

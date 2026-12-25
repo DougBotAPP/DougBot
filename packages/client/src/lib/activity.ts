@@ -217,6 +217,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   whatsapp_conversations: "readingWhatsApp",
   whatsapp_read: "readingWhatsApp",
   whatsapp_search: "readingWhatsApp",
+  whatsapp_ad_leads: "readingWhatsApp",
   whatsapp_open_file: "readingWhatsApp",
   whatsapp_suggest: "readingWhatsApp",
   whatsapp_group_info: "readingWhatsApp",

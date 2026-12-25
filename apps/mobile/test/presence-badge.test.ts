@@ -89,7 +89,7 @@ describe("the presence badge on the phone (ADR 0084)", () => {
 
   test("the dot's center sits on the tile's own corner, outside the face; top right for a face that fills its foot", () => {
     expect(badgePlace(12, 0, "bottom")).toEqual({ right: -6, bottom: -6 });
-    expect(badgePlace(12, 4, "bottom")).toEqual({ right: -2, bottom: -6 });
+    expect(badgePlace(12, 4, "bottom")).toEqual({ right: -2, bottom: -2 });
     expect(badgePlace(12, 0, "top")).toEqual({ right: -6, top: -6 });
   });
 });

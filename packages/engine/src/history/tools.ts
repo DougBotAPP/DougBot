@@ -467,7 +467,7 @@ async function runHistoryRead(
       if (input.messageId !== undefined) {
         return {
           content:
-            "This conversation has no such message. Use a messageId from an earlier answer of this conversation.",
+            "This conversation has no such message. Use a messageId from an earlier answer of this conversation; one from another conversation opens with read_conversation and that id as `message`.",
           isError: true,
         };
       }

@@ -308,6 +308,14 @@
       "taskManagerPersonal": "Lo que hacen tus agentes ahora, y detener lo que necesites",
       "homePersonal": "Tu día: lo que te espera y lo que hacen tus agentes"
     },
+    "customMode": {
+      "title": "Modo personalizado",
+      "notice": "Vas a entrar en el modo personalizado. Al pulsar Guardar, el diseño de este espacio se guardará en tu cuenta en todos tus dispositivos.",
+      "hint": "Arrastra las barras para cambiar de lado y los iconos para reordenarlos.",
+      "avatars": "Tamaño de los avatares",
+      "reset": "Restablecer interfaz",
+      "failed": "No se pudo guardar. Inténtalo de nuevo."
+    },
     "customizeSidebar": "Personalizar la barra lateral",
     "launcher": {
       "title": "Herramientas",
@@ -698,6 +706,12 @@
     "uploading": "subiendo…",
     "uploadFailed": "no se subió",
     "removeFile": "Quitar {{name}}",
+    "fileOrder": {
+      "select": "Seleccionar {{name}}, archivo adjunto {{position}} de {{total}}",
+      "position": "{{position}} de {{total}}",
+      "left": "Mover a la izquierda",
+      "right": "Mover a la derecha"
+    },
     "tooManyFiles": "Hasta {{max}} archivos por mensaje.",
     "reminder": "Recordatorio",
     "reactions": "Reacciones",
@@ -4213,7 +4227,14 @@
       "jumpLabel": "Ir al mensaje de {{name}}",
       "threadIn": "hilo en #{{channel}}"
     },
-    "dm": "MD con {{name}}"
+    "dm": "MD con {{name}}",
+    "context": {
+      "show": "Ver contexto",
+      "hide": "Ocultar contexto",
+      "empty": "Es el único mensaje de la conversación.",
+      "unavailable": "El contexto de este mensaje no está disponible.",
+      "failed": "No se pudo cargar el contexto."
+    }
   },
   "safety": {
     "report": "Reportar",
@@ -4660,7 +4681,9 @@
       "nextWeek": "La próxima semana",
       "toastHour": "Te lo recuerdo en 1 hora",
       "toastTomorrow": "Te lo recuerdo mañana a las 9",
-      "toastNextWeek": "Te lo recuerdo la próxima semana"
+      "toastNextWeek": "Te lo recuerdo la próxima semana",
+      "schedule": "Programar recordatorio",
+      "scheduled": "Te lo recordaré el {{when}}."
     },
     "toast": {
       "done": "Marcada como hecha",
@@ -6289,7 +6312,11 @@
     "htmlNote": "La página se ejecuta aislada, sin acceso a tu cuenta.",
     "htmlFailed": "La página no se abrió en este navegador. Descárgala para abrirla en otro lugar.",
     "htmlError": "La página tuvo un error: {{message}}",
-    "markdownSource": "Texto Markdown"
+    "markdownSource": "Texto Markdown",
+    "compareImages": "Comparar",
+    "imageVersion": "Versión {{version}}",
+    "compareWith": "Comparar con",
+    "selectedVersion": "Versión seleccionada"
   },
   "outage": {
     "region": "Computadoras desconectadas",
@@ -9061,6 +9088,7 @@
     "viewLabel": "Vista del equipo",
     "view": {
       "now": "Ahora",
+      "office": "Oficina",
       "list": "Lista",
       "chart": "Organigrama",
       "map": "Mapa",
@@ -10868,8 +10896,8 @@
     "endedPersonLeft": "{{person}} salió del workspace antes de responder.",
     "endedClosed": "Esta solicitud se cerró antes de que alguien respondiera. Vuelve a pedírselo a {{agent}} si aún lo necesitas.",
     "seeNewer": "Ver la solicitud más reciente",
-    "computerAway": "La computadora de {{agent}} no responde ahora. Esta solicitud sigue abierta hasta las {{time}}. Inténtalo de nuevo en un momento.",
-    "computerPaused": "Su dueño pausó la computadora de {{agent}}. Esta solicitud sigue abierta hasta las {{time}}.",
+    "computerAway": "La computadora de {{agent}} no responde ahora. Esta solicitud sigue abierta hasta {{time}}. Inténtalo de nuevo en un momento.",
+    "computerPaused": "Su dueño pausó la computadora de {{agent}}. Esta solicitud sigue abierta hasta {{time}}.",
     "insecureContext": "Esta página no está abierta por https, así que el navegador no cifra la clave. Ábrela en https:// (o localhost).",
     "failed": "No se pudo entregar. ¿La computadora del agente está encendida?",
     "changed": "Esta solicitud cambió mientras respondías. No se envió nada. Envíala de nuevo.",
@@ -11356,6 +11384,11 @@
       "slidePublish": "Desliza para publicar",
       "slideAll": "Desliza para aprobar todo",
       "edited": "Editado por ti, aún sin aprobar",
+      "compare": "Comparar cambios",
+      "final": "Ver texto final",
+      "original": "Original",
+      "yours": "Tu texto",
+      "empty": "En blanco",
       "position": "{{n}} de {{total}}",
       "previous": "Anterior",
       "next": "Siguiente",
@@ -12024,6 +12057,42 @@
     "revokeTitle": "¿Quitar {{app}} a {{name}}?",
     "revokeText": "{{name}} deja de usar {{app}} ahora. Puedes devolvérselo cuando quieras.",
     "revoke": "Quitar"
+  },
+  "teamOffice": {
+    "search": "Buscar agente o tarea",
+    "layout": "Vista",
+    "grid": "Cuadrícula",
+    "list": "Lista compacta",
+    "running": "En ejecución",
+    "waiting": "En espera",
+    "free": "Libres",
+    "other": "Otros",
+    "offline": "No disponible",
+    "private": "Privado",
+    "noResults": "No se encontraron agentes",
+    "clear": "Borrar filtros",
+    "activity": "Actividad en los últimos 30 minutos",
+    "calls_one": "{{count}} acción",
+    "calls_other": "{{count}} acciones",
+    "last": "Última tarea",
+    "idle": "Sin tarea en curso",
+    "since": "Hace {{time}}",
+    "eta": "Quedan ≈ {{time}}",
+    "soon": "Queda menos de 1 min",
+    "unknown": "Sin estimación",
+    "overdue": "Se superó la previsión",
+    "plan": "{{done}} de {{total}} pasos",
+    "screen": "Ver pantalla",
+    "execution": "Ejecución",
+    "review": "Revisar solicitud",
+    "previous": "Agente anterior",
+    "next": "Siguiente agente",
+    "profile": "Ver perfil",
+    "task": "Tarea seleccionada",
+    "more_one": "+{{count}} tarea",
+    "more_other": "+{{count}} tareas",
+    "stale": "Actualizaciones interrumpidas",
+    "active": "En actividad"
   },
   "teamNow": {
     "title": "Tu equipo ahora",
@@ -15564,6 +15633,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Ver hora local",
+    "hideLocalTime": "Ocultar hora local",
+    "localTime": "Tu hora ({{zone}})",
     "sleeps": {
       "title": "Las rutinas se detienen cuando esta computadora duerme",
       "text": "Un servidor siempre encendido mantiene a tus agentes trabajando día y noche.",
@@ -16754,6 +16826,13 @@
       "endDate": "Fecha de fin",
       "endTime": "Fin",
       "timeInvalid": "El fin debe ser posterior al inicio.",
+      "timeGap": "Esta hora no existe en esa fecha. Revisa la zona horaria.",
+      "busy": "Tienes un compromiso hasta las {{time}}.",
+      "useSlot": "Usar de {{start}} a {{end}}",
+      "restore": "Volver a las {{time}}",
+      "free": "Este horario está libre en tu agenda.",
+      "checking": "Consultando tu agenda…",
+      "checkFailed": "No se pudo consultar tu agenda.",
       "repeat": "Se repite",
       "participants": "Participantes",
       "participantsSearch": "Buscar personas y agentes",
@@ -18002,6 +18081,12 @@
     "selected_other": "{{count}} seleccionados",
     "clearSelection": "Borrar selección",
     "copyLinks": "Copiar enlaces",
+    "restrictedLinks_one": "{{count}} enlace con acceso restringido",
+    "restrictedLinks_other": "{{count}} enlaces con acceso restringido",
+    "keepAccess": "Copiar los enlaces mantiene los permisos actuales.",
+    "reviewAccess": "Revisar acceso",
+    "specificAccess": "Compartido con algunas personas",
+    "linksFailed": "No se pudieron copiar los enlaces. Inténtalo de nuevo.",
     "linksCopied_one": "Enlace copiado.",
     "linksCopied_many": "{{count}} enlaces copiados.",
     "linksCopied_other": "{{count}} enlaces copiados.",
@@ -24767,7 +24852,12 @@
         "done": "Hechas hoy"
       },
       "none": "{{name}} está libre ahora."
-    }
+    },
+    "groupBy": "Agrupar tareas",
+    "byAgent": "Por agente",
+    "byConversation": "Por conversación",
+    "directWith": "Chat con {{name}}",
+    "conversation": "Conversación"
   },
   "agentPicker": {
     "search": "Buscar agentes",
@@ -24824,8 +24914,7 @@
     "undo": "Deshacer",
     "fileRef": "Archivo {{title}}",
     "fileRefNone": "Archivo sin acceso",
-    "also": "{{text}}. También compartido con {{who}}.",
-    "someOnlyHere": "Algunos de estos enlaces solo se abren para quien ya ve el archivo."
+    "also": "{{text}}. También compartido con {{who}}."
   },
   "linkErrors": {
     "signIn": {
@@ -28329,6 +28418,9 @@
       "see": "Ver"
     },
     "popover": {
+      "direct": "Conversaciones paralelas",
+      "replyAside": "Responder en un hilo",
+      "directEmpty": "Para separar un tema, abre el menú del mensaje y elige «Responder en un hilo».",
       "title": "Hilos",
       "button_one": "Hilos: {{count}} en este grupo",
       "button_many": "Hilos: {{count}} en este grupo",
@@ -28845,7 +28937,11 @@
     "wait": {
       "thinking": "Pensando…",
       "held": "Esperando aprobación…",
-      "said": "«{{text}}»"
+      "said": "«{{text}}»",
+      "elapsed": "Trabajando desde hace {{time}}",
+      "opaque": "Este modelo no muestra el paso a paso. Sigue trabajando.",
+      "show": "Ver detalles",
+      "hide": "Ocultar detalles"
     },
     "retry": {
       "next": "Proveedor no disponible · reintentando en {{seconds}} s (intento {{attempt}})",
@@ -30031,6 +30127,32 @@
     "useBackup": "Usar {{account}} como respaldo",
     "backupSet": "{{account}} es el respaldo ahora. Los agentes siguen con ella.",
     "dismiss": "Ocultar este aviso"
+  },
+  "dmGuide": {
+    "title": "Guía rápida",
+    "skip": "Omitir guía",
+    "next": "Siguiente",
+    "done": "Listo",
+    "ask": {
+      "title": "Empieza con una petición",
+      "text": "Indica qué necesitas y en qué formato. Prueba con «Prepara un plan de lanzamiento con fechas y responsables»."
+    },
+    "attach": {
+      "title": "Comparte referencias",
+      "text": "Usa el + junto al campo de mensaje para adjuntar un archivo o una imagen."
+    },
+    "reply": {
+      "title": "Responde aquí",
+      "text": "Elige Responder en un mensaje para citarlo y seguir en este chat."
+    },
+    "threads": {
+      "title": "Retoma un hilo",
+      "text": "Elige «Responder en un hilo» en el menú del mensaje. Para volver al hilo, abre Conversaciones paralelas en la parte superior."
+    },
+    "find": {
+      "title": "Encuentra a tu equipo",
+      "text": "Busca por nombre en la lista de conversaciones. Para volver a ver esta guía, usa el signo ? de arriba."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · de {{owner}}",

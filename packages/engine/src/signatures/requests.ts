@@ -18,7 +18,7 @@ import { pngImage } from "../office/pdf-images";
 import { requireActiveMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { personBehindCall, personLocale } from "../requester";
-import { deliverNoticeToRun, resumeRunWithResult } from "../run-resume";
+import { askedOfRun, deliverNoticeToRun, resumeRunWithResult } from "../run-resume";
 import { bodyCode } from "../run-tools";
 import { replyThreadOf } from "../runs";
 import { hopOf } from "../setup-tools";
@@ -425,20 +425,6 @@ async function claim(db: Executor, id: string, from: SignatureState, to: Signatu
   return row ?? null;
 }
 
-/** What the agent was asked, read from its run's trigger: what it goes on with. */
-async function askedFor(db: Executor, row: SignatureRequestRow) {
-  const [run] = await db
-    .select({ triggerMessageId: agentRuns.triggerMessageId })
-    .from(agentRuns)
-    .where(and(eq(agentRuns.orgId, row.orgId), eq(agentRuns.id, row.runId)));
-  if (!run?.triggerMessageId) return "";
-  const [m] = await db
-    .select({ body: messages.body })
-    .from(messages)
-    .where(and(eq(messages.orgId, row.orgId), eq(messages.id, run.triggerMessageId)));
-  return m?.body ? cutText(m.body, 600) : "";
-}
-
 /**
  * The agent hears how it ended: the run still waiting on it resumes with `now`; a run that stopped waiting (a person
  * wrote meanwhile) or ended gets `later` as a notice in its conversation. A canceled run stays stopped. True when the
@@ -652,7 +638,7 @@ export async function signRequest(
       kind: row.fileKind,
     },
   });
-  const task = await askedFor(deps.db, row);
+  const task = await askedOfRun(deps.db, row.orgId, row.runId);
   const what = `The person signed "${row.fileTitle}". The signed PDF is file ${signed.id} ("${signed.title}"), saved in this conversation`;
   const resumed = await tellAgent(
     deps,

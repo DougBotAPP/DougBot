@@ -471,6 +471,9 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "paused_until" timestamp with time zone`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "error_text" text`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "mentions" text[]`,
+  // The ad a contact wrote from (docs/adr/doug-0236-whatsapp-ad-origin.md).
+  `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "ad_origin" jsonb`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_ad_origin" ON "whatsapp_messages" ("account_id", "at" DESC) WHERE "ad_origin" IS NOT NULL`,
   // Agent suggest mode & per-chat reply suggestion (docs/adr/doug-0141-whatsapp-suggest-mode.md).
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agent_mode" text NOT NULL DEFAULT 'auto'`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "suggestion" jsonb`,

@@ -1,5 +1,5 @@
 import type { SidebarFolder, SidebarPins } from "@dougbot/client";
-import { type ConversationKey, chatList } from "@dougbot/client/lib/lab-list";
+import { type ConversationKey, chatList, groupsFirst } from "@dougbot/client/lib/lab-list";
 import { pinnedOrder, placeAmong } from "@dougbot/client/lib/sidebar-view";
 import type { ConversationRow } from "./logic";
 
@@ -23,6 +23,22 @@ export interface LabRow {
   name: string;
   at: string | null;
   row: ConversationRow;
+}
+
+/**
+ * A stretch of the list in its halves (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-24): what the person pinned,
+ * the groups, then the agents and the people together. A hairline stands between two of them; one with no rows is left
+ * out. `mixed` keeps the pinned and the rest alone, by their last message ("Não agrupar", "Fixadas", Não lidas).
+ */
+export function labHalves(
+  list: { pinned: readonly LabRow[]; rest: readonly LabRow[] },
+  mixed: boolean,
+): { rows: LabRow[]; pinned: boolean }[] {
+  const { groups, direct } = groupsFirst(list.rest);
+  const rest = mixed ? [[...list.rest]] : [groups, direct];
+  return [{ rows: [...list.pinned], pinned: true }, ...rest.map((rows) => ({ rows, pinned: false }))].filter(
+    (half) => half.rows.length > 0,
+  );
 }
 
 /** The keys the person pinned, in the three kinds of `SidebarView.pins`. */

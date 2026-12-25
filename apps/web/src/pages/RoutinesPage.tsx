@@ -46,7 +46,6 @@ import { formatBytes } from "@dougbot/client/lib/files";
 import {
   capitalize,
   clockAt,
-  clockHour,
   daysBetween,
   formatShortDate,
   formatTime,
@@ -61,6 +60,7 @@ import {
 } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
+import { runClocks, runLabel, upcomingRuns } from "@dougbot/client/lib/recurrence";
 import { blankLeft, ownWords, type RoutineTemplateOption, templateRule } from "@dougbot/client/lib/routine-templates";
 import {
   busyOnComputer,
@@ -196,7 +196,7 @@ import { copyText, type MenuEntry } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
 import { botWhoOf, lookOf } from "@/lib/look";
 import { useOpenParam } from "@/lib/open-param";
-import { defaultRule, fromApiRule, recurrenceLabels, ruleSentence, toApiRule, upcomingLabels } from "@/lib/recurrence";
+import { defaultRule, fromApiRule, recurrenceLabels, ruleSentence, toApiRule } from "@/lib/recurrence";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import "./issues.css";
@@ -1901,7 +1901,12 @@ function RoutineDetails({
     org.id,
     r.active && r.trigger.type === "schedule" && r.trigger.rule ? r.trigger.rule : null,
   );
-  const nexts = described.data?.ok ? described.data.nextRuns.slice(0, 4) : r.nextRunAt ? [r.nextRunAt] : [];
+  const nexts =
+    !described.isPlaceholderData && described.data?.ok
+      ? described.data.nextRuns.slice(0, 4)
+      : r.nextRunAt
+        ? [r.nextRunAt]
+        : [];
   const fix = fixFor(r, itsAgent);
   // "Trocar computador": the outage its run waits on, for whoever manages its agent, where people connect their own
   // computers (a Cloud workspace has one).
@@ -2041,14 +2046,7 @@ function RoutineDetails({
               ) : r.trigger.type === "event" ? (
                 <p className="small muted">{t("routines.panel.eventEvery")}</p>
               ) : (
-                nexts.length > 0 &&
-                !done && (
-                  <div className="routine-details__nexts">
-                    {nexts.map((iso) => (
-                      <span key={iso}>{nextLabel(i18n.language, iso, routineZone(r.trigger))}</span>
-                    ))}
-                  </div>
-                )
+                nexts.length > 0 && !done && <UpcomingRuns runs={nexts} zone={routineZone(r.trigger)} />
               )}
               {busy && (
                 <p className="routine-note small ac-iconline">
@@ -3248,7 +3246,10 @@ function RoutineDialog({
   }, [parsedRule]);
   const apiRule = kind === "schedule" && !once ? toApiRule(rule) : null;
   const described = useRuleDescribe(org.id, open ? apiRule : null);
-  const info = described.data?.ok ? described.data : null;
+  const upcoming = upcomingRuns(
+    rule,
+    !described.isPlaceholderData && described.data?.ok ? described.data.nextRuns : undefined,
+  );
   // The picker opens on demand ("Ajustar"); the sentence and next runs always show.
   const [pickerOpen, setPickerOpen] = useState(false);
   const defaultAgentId = editing ? (routine?.agentId ?? "") : (agents[0]?.id ?? "");
@@ -3268,9 +3269,6 @@ function RoutineDialog({
     aiMode,
     draftBrain,
   ]);
-  const upcoming = info?.nextRuns.length
-    ? info.nextRuns.slice(0, 3).map((iso) => runLabel(i18n.language, iso, rule.timezone))
-    : upcomingLabels(i18n.language, rule);
   const onceRepeats = oneOff && parsedOnce.data?.ok === true && !parsedOnce.data.once;
   const phraseFailed =
     phraseTyped &&
@@ -3624,28 +3622,16 @@ function RoutineDialog({
                         {t("routines.form.adjust")}
                       </Button>
                     </div>
-                    {!pickerOpen && upcoming.length > 0 && (
-                      <div className="ac-recur__upcoming">
-                        <span className="ac-recur__label">{t("routines.form.next")}</span>
-                        <ol>
-                          {upcoming.map((label) => (
-                            <li key={label} className="tabular">
-                              {label}
-                            </li>
-                          ))}
-                        </ol>
-                      </div>
-                    )}
                     {pickerOpen && (
                       <RecurrencePicker
                         value={rule}
                         onChange={pickRule}
                         labels={recurrenceLabels(t, i18n.language, rule)}
                         locale={i18n.language}
-                        upcoming={upcoming}
                         hideTimezone
                       />
                     )}
+                    {upcoming.length > 0 && <UpcomingRuns runs={upcoming} zone={zone} form />}
                   </div>
                 )}
                 {kind === "schedule" && (
@@ -4017,17 +4003,62 @@ function onceRule(at: string, timezone: string): RecurrenceRule {
   };
 }
 
-/** A next run ("seg, 20 out · 09:00") in the rule's zone. */
-function runLabel(locale: string, iso: string, timeZone: string) {
-  const d = new Date(iso);
-  const date = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone })
-    .format(d)
-    .replace(/\./g, "")
-    .replace(/ de /g, " ");
-  const time = new Intl.DateTimeFormat(locale, {
-    hour: clockHour(locale),
-    minute: "2-digit",
-    timeZone,
-  }).format(d);
-  return `${date} · ${time}`;
+/** The same preview in details and in the editor, including while adjusting the rule. */
+function UpcomingRuns({ runs, zone, form }: { runs: string[]; zone?: string; form?: boolean }) {
+  const { t, i18n } = useTranslation();
+  const { me } = useOrg();
+  const actors = useActors();
+  const myZone = actors.dir.memberById.get(me.user.id)?.timezone || browserTimezone() || "UTC";
+  const [local, setLocal] = useState(true);
+  const clocks = runClocks(i18n.language, runs, zone, myZone);
+  return (
+    <div className={form ? "ac-recur__upcoming" : undefined}>
+      {form && <span className="ac-recur__label">{t("routines.form.next")}</span>}
+      {clocks && local ? (
+        <table className="routine-clocks small" aria-label={t("routines.panel.nexts")}>
+          <thead>
+            <tr>
+              <th scope="col" colSpan={2}>
+                {clocks.zone}
+              </th>
+              <th scope="col">{t("routines.localTime", { zone: clocks.localZone })}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {clocks.rows.map(({ iso, day, time, localTime, localDay }) => (
+              <tr key={iso}>
+                <td>{day}</td>
+                <td>
+                  <time dateTime={iso}>{time}</time>
+                </td>
+                <td>
+                  {localDay && <span>{localDay} </span>}
+                  <time dateTime={iso}>{localTime}</time>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : form && zone ? (
+        <ol>
+          {runs.map((iso) => (
+            <li key={iso} className="tabular">
+              {runLabel(i18n.language, iso, zone)}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="routine-details__nexts">
+          {runs.map((iso) => (
+            <span key={iso}>{nextLabel(i18n.language, iso, zone)}</span>
+          ))}
+        </div>
+      )}
+      {clocks && (
+        <Button size="sm" className="routine-clock-toggle" icon="globe" onClick={() => setLocal(!local)}>
+          {t(local ? "routines.hideLocalTime" : "routines.showLocalTime")}
+        </Button>
+      )}
+    </div>
+  );
 }

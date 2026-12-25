@@ -1,7 +1,13 @@
-import { type BrowserHandle, isAllowedNavigationUrl } from "../chrome";
+import {
+  type BrowserHandle,
+  isAllowedNavigationUrl,
+  isBrowserErrorUrl,
+  isTransientGoogleAuthUrl,
+  safeHostOf,
+} from "../chrome";
 import { isStopCommand } from "../gate";
 import { mediaControls } from "./media";
-import type { DriverFailureCode, MeetingPlatformDriver } from "./types";
+import type { DriverFailureCode, DriverFailureDetail, MeetingPlatformDriver } from "./types";
 
 /**
  * Google Meet guest web driver (docs/adr/doug-0126-meeting-bot.md, addendum 2026-12-15).
@@ -29,6 +35,8 @@ export interface MeetTimings {
   pollMs: number;
   /** How long Google's sign-in page may show: with an account, Meet passes through it and comes back. */
   signInMs: number;
+  /** Grace period for a transient redirect outside `meet.google.com` before failing with `platform_changed`. */
+  elsewhereMs?: number;
   /** How long the call's own screen must hold before the bot believes it was admitted. */
   settleMs: number;
   /**
@@ -53,6 +61,7 @@ export const MEET_TIMINGS: MeetTimings = {
   prejoinMs: 60_000,
   pollMs: 1000,
   signInMs: 15_000,
+  elsewhereMs: 5_000,
   settleMs: 1500,
   refusalRetryDelaysMs: [2000, 3000, 4000, 6000, 8000, 12_000, 20_000],
   throttledRetryDelaysMs: [30_000, 90_000, 180_000],
@@ -72,8 +81,11 @@ export type MeetScreen =
   | "refused_by_meet"
   | "no_answer"
   | "ended"
+  | "call_error"
   | "captcha"
   | "signin"
+  | "google_bounce"
+  | "network_error"
   | "elsewhere";
 
 /** The helpers every page script shares. Labels in English (what the bot asks for), Portuguese, Spanish and French. */
@@ -137,18 +149,28 @@ const PAGE = String.raw`
     return null;
   };
   const dialogs = () => [...document.querySelectorAll("[role=dialog], [role=alertdialog]")].filter(vis);
-  /** Closes what stands over the page. True when it answered a "Join now", which sends the bot on its way. */
+  /** Closes what stands over the page. True when it answered a join-consent dialog, which sends the bot on its way. */
   const closeNotices = () => {
     let entered = false;
-    const ok = /^(got it|ok|okay|dismiss|continue|entendi|dispensar|continuar|entendido|descartar|cerrar|j'ai compris|compris|ignorer|continuer|close|fechar|fermer)$/i;
+    const ok = /^(got it|ok|okay|dismiss|continue|continue without microphone and camera|continue without microphone|continue without camera|continue without audio or video|entendi|dispensar|continuar|continuar sem microfone e c[âa]mera|continuar sem microfone|continuar sem c[âa]mera|entendido|descartar|cerrar|continuar sin micr[oó]fono ni c[aá]mara|j'ai compris|compris|ignorer|continuer|continuer sans micro ni cam[eé]ra|close|fechar|fermer)$/i;
+    const consentEnter = /^(join now|participar agora|entrar agora|unirse ahora|participer maintenant)$/i;
+    const consentContext = /taking notes|gemini|will be shared with|being recorded|est[aá] sendo gravad|anota[çc][õo]es|se est[aá] grabando|en cours d'enregistrement/i;
     for (const d of dialogs()) {
       if (chatBox() && d.contains(chatBox())) continue;
       if (d.querySelector("[role=menu], [role=menuitem]") || /\b(present now|choose what to share|your entire screen|a window|a tab|compartilhar a tela|escolher o que compartilhar|tela inteira|uma janela|uma guia)\b/i.test(label(d) + " " + d.innerText)) continue;
-      // "Someone is taking notes" and "shared with <notetaker>" ask every newcomer to press Join now.
-      const enter = /taking notes|gemini|will be shared with/i.test(clean(d.innerText)) && buttons(d).find((x) => /^join now$/i.test(words(x)));
+      // "Someone is taking notes", "shared with <notetaker>" and recording notices ask newcomers to confirm joining.
+      const enter = consentContext.test(clean(d.innerText)) && buttons(d).find((x) => consentEnter.test(words(x)));
       if (enter) { enter.click(); entered = true; continue; }
       const b = buttons(d).find((x) => ok.test(words(x)) || ok.test(label(x)));
       if (b) b.click();
+    }
+    // Some Meet overlays ("Continue without microphone and camera") render outside role=dialog.
+    const noDevice = buttons().find((x) => /^(continue without (microphone and camera|microphone|camera|audio or video)|continuar sem (microfone e c[âa]mera|microfone|c[âa]mera)|continuar sin micr[oó]fono ni c[aá]mara|continuer sans micro ni cam[eé]ra)$/i.test(words(x)));
+    if (noDevice) noDevice.click();
+    // Google's cookie consent interstitial (consent.google.com) before redirecting back to Meet.
+    if (/^consent\.google\.com$/i.test(location.hostname)) {
+      const consent = buttons().find((x) => /^(reject all|accept all|i agree|rejeitar tudo|aceitar tudo|concordo|rechazar todo|aceptar todo|tout refuser|tout accepter)$/i.test(words(x)));
+      if (consent) consent.click();
     }
     return entered;
   };
@@ -160,7 +182,7 @@ const PAGE = String.raw`
     }
   };
   const nameBox = () => [...document.querySelectorAll("input")].find((i) => vis(i) && !i.disabled && /^(text|)$/i.test(i.getAttribute("type") || ""));
-  const JOIN = /(ask to join|join now|join here too|join anyway|pedir para participar|participar agora|participar aqui tamb[ée]m|participar mesmo assim|solicitar unirse|pedir unirse|unirse ahora|demander à participer|participer maintenant|participer à la réunion)$/i;
+  const JOIN = /(ask to join|join now|join anyway|switch here|join here too|pedir para participar|participar agora|participar mesmo assim|mudar para c[áa]|participar aqui tamb[eé]m|entrar aqui|solicitar unirse|pedir unirse|unirse ahora|cambiar aqu[ií]|unirse aqu[ií] tambi[eé]n|demander à participer|participer maintenant|participer à la réunion|basculer ici|rejoindre ici aussi)$/i;
   const isJoin = (b) => JOIN.test(words(b));
   const joinButton = () =>
     dialogs().flatMap((d) => buttons(d)).find(isJoin) ||
@@ -175,6 +197,8 @@ const PAGE = String.raw`
     noAnswer: /no one responded to your request|ninguém respondeu|nadie (ha respondido|respondió)|personne n'a répondu/i,
     refused: /you can't join this (video )?(call|meeting)|you aren't allowed to join|(você )?não pode participar d[ea]st[ea] (video)?chamada|no puedes unirte a esta (video)?llamada|vous ne pouvez pas (participer à|rejoindre) cet(te)? (appel|visioconférence|réunion)/i,
     ended: /you('ve| have)? (left the (meeting|call)|been removed)|(the|this) (call|meeting) (has )?ended|você (saiu da|foi removid[ao] da)|a (chamada|reunião) (foi encerrada|terminou)|(saliste|has salido|te han (quitado|eliminado)) de la|vous avez (quitté|été (exclu|retiré))/i,
+    signin: /sign in to join|you need to sign in|you must be signed in|sign in with a google account|fazer login para participar|faça login para participar|precisa fazer login|inicia sesi[oó]n para unirte|connectez-vous pour participer/i,
+    callError: /check your meeting code|invalid video call name|meeting code you entered doesn't work|couldn't start the video call|because of an error|verifique o c[oó]digo da reuni[aã]o|c[oó]digo da reuni[aã]o.*n[aã]o funciona|n[aã]o foi poss[ií]vel iniciar a videochamada|por causa de um erro|comprueba el c[oó]digo de la reuni[oó]n|v[eé]rifiez le code de la r[eé]union/i,
     human: /verify (that )?you('re| are) (a )?human|confirme que você não é um robô|não sou um robô|no soy un robot|je ne suis pas un robot/i,
   };
   const screen = () => {
@@ -195,6 +219,8 @@ const PAGE = String.raw`
     if (SAYS.refused.test(text)) return "refused_by_meet";
     if (SAYS.waiting.test(text)) return "waiting";
     if (SAYS.ended.test(text)) return "ended";
+    if (SAYS.callError.test(text)) return "call_error";
+    if (SAYS.signin.test(text)) return "signin";
     return "loading";
   };
 `;
@@ -210,14 +236,22 @@ async function ask<T>(browser: BrowserHandle, body: string): Promise<T | null> {
   }
 }
 
-async function screenOf(browser: BrowserHandle): Promise<MeetScreen> {
+async function screenStateOf(browser: BrowserHandle): Promise<{ screen: MeetScreen; host?: string }> {
   const at = await ask<{ href: string; screen: MeetScreen }>(
     browser,
     "return { href: location.href, screen: screen() };",
   );
-  if (!at) return "loading";
-  if (at.screen === "signin") return "signin";
-  return isAllowedNavigationUrl("google_meet", at.href) || at.href === "" ? at.screen : "elsewhere";
+  if (!at) return { screen: "loading" };
+  const host = safeHostOf(at.href);
+  if (isBrowserErrorUrl(at.href)) return { screen: "network_error", host };
+  if (at.screen === "signin") return { screen: "signin", host };
+  if (isAllowedNavigationUrl("google_meet", at.href) || at.href === "") return { screen: at.screen, host };
+  if (isTransientGoogleAuthUrl(at.href)) return { screen: "google_bounce", host };
+  return { screen: "elsewhere", host };
+}
+
+async function screenOf(browser: BrowserHandle): Promise<MeetScreen> {
+  return (await screenStateOf(browser)).screen;
 }
 
 /** The meeting's address asking for the page in English, so a server abroad reads the same words. */
@@ -233,10 +267,17 @@ export function inEnglish(meetingUrl: string): string {
 
 type AskOutcome =
   | { ok: true }
-  | { ok: false; reason: DriverFailureCode; refusedByMeet?: "asked" | "before_asking"; noAnswer?: boolean };
+  | {
+      ok: false;
+      reason: DriverFailureCode;
+      refusedByMeet?: "asked" | "before_asking";
+      noAnswer?: boolean;
+      detail?: DriverFailureDetail;
+    };
 
 export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): MeetingPlatformDriver {
   const t: MeetTimings = { ...MEET_TIMINGS, ...partial };
+  const elsewhereMs = partial.elsewhereMs ?? Math.min(MEET_TIMINGS.elsewhereMs ?? 5_000, t.signInMs);
 
   /** The form filled and sent, whenever it is ready. Ends with the bot asked to come in, or already inside. */
   async function askToJoin(
@@ -247,23 +288,55 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
     const until = Date.now() + t.prejoinMs;
     let asked = false;
     let signInSince: number | null = null;
+    let elsewhereSince: number | null = null;
+    let netErrSince: number | null = null;
+    let last: { screen: MeetScreen; host?: string } = { screen: "loading" };
     while (Date.now() < until) {
       if (isCancelled()) return { ok: false, reason: "denied" };
-      const now = await screenOf(browser);
-      if (now !== "signin") signInSince = null;
-      if (now === "elsewhere") return { ok: false, reason: "platform_changed" };
-      if (now === "signin") {
-        signInSince ??= Date.now();
-        if (Date.now() - signInSince >= t.signInMs) return { ok: false, reason: "signin_required" };
+      const st = await screenStateOf(browser);
+      last = st;
+      const now = st.screen;
+      if (now !== "signin" && now !== "google_bounce") signInSince = null;
+      if (now !== "elsewhere") elsewhereSince = null;
+      if (now !== "network_error") netErrSince = null;
+      if (now === "elsewhere") {
+        elsewhereSince ??= Date.now();
+        if (Date.now() - elsewhereSince >= elsewhereMs) {
+          return { ok: false, reason: "platform_changed", detail: { stage: "prejoin", screen: now, host: st.host } };
+        }
         await Bun.sleep(t.pollMs);
         continue;
       }
-      if (now === "captcha") return { ok: false, reason: "captcha" };
+      if (now === "network_error") {
+        netErrSince ??= Date.now();
+        if (Date.now() - netErrSince >= elsewhereMs) {
+          return { ok: false, reason: "network", detail: { stage: "prejoin", screen: now, host: st.host } };
+        }
+        await Bun.sleep(t.pollMs);
+        continue;
+      }
+      if (now === "call_error") {
+        return { ok: false, reason: "network", detail: { stage: "prejoin", screen: now, host: st.host } };
+      }
+      if (now === "signin" || now === "google_bounce") {
+        if (now === "google_bounce") await ask(browser, "return closeNotices();");
+        signInSince ??= Date.now();
+        if (Date.now() - signInSince >= t.signInMs) {
+          return { ok: false, reason: "signin_required", detail: { stage: "prejoin", screen: now, host: st.host } };
+        }
+        await Bun.sleep(t.pollMs);
+        continue;
+      }
+      if (now === "captcha") return { ok: false, reason: "captcha", detail: { stage: "prejoin", screen: now } };
       if (now === "refused_by_person") return { ok: false, reason: "denied" };
       if (now === "refused_by_meet")
         return { ok: false, reason: "bot_blocked", refusedByMeet: asked ? "asked" : "before_asking" };
       if (now === "no_answer") return { ok: false, reason: "lobby_timeout", noAnswer: true };
       if (now === "waiting" || now === "in_call") return { ok: true };
+      if (now === "loading") {
+        // A pre-join modal ("Continue without microphone and camera", welcome/consent dialog) can block the form while loading.
+        if (await ask<boolean>(browser, "return closeNotices();")) asked = true;
+      }
       if (now === "prejoin") {
         const pressed = await ask<boolean>(
           browser,
@@ -299,7 +372,11 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
       }
       await Bun.sleep(t.pollMs);
     }
-    return { ok: false, reason: asked ? "lobby_timeout" : "platform_changed" };
+    return {
+      ok: false,
+      reason: asked ? "lobby_timeout" : "platform_changed",
+      detail: { stage: "prejoin", screen: last.screen, host: last.host },
+    };
   }
 
   /** The waiting room, for as long as it takes, until the call's own screen holds. */
@@ -311,10 +388,15 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
     let inSince: number | null = null;
     let lostSince: number | null = null;
     let signInSince: number | null = null;
+    let elsewhereSince: number | null = null;
+    let netErrSince: number | null = null;
     while (Date.now() < deadline) {
       if (isCancelled()) return { ok: false, reason: "denied" };
-      const now = await screenOf(browser);
-      if (now !== "signin") signInSince = null;
+      const st = await screenStateOf(browser);
+      const now = st.screen;
+      if (now !== "signin" && now !== "google_bounce") signInSince = null;
+      if (now !== "elsewhere") elsewhereSince = null;
+      if (now !== "network_error") netErrSince = null;
       if (now === "in_call") {
         inSince ??= Date.now();
         if (Date.now() - inSince >= t.settleMs) {
@@ -325,14 +407,35 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
         continue;
       }
       inSince = null;
-      if (now === "elsewhere") return { ok: false, reason: "platform_changed" };
-      if (now === "signin") {
-        signInSince ??= Date.now();
-        if (Date.now() - signInSince >= t.signInMs) return { ok: false, reason: "signin_required" };
+      if (now === "elsewhere") {
+        elsewhereSince ??= Date.now();
+        if (Date.now() - elsewhereSince >= elsewhereMs) {
+          return { ok: false, reason: "platform_changed", detail: { stage: "lobby", screen: now, host: st.host } };
+        }
         await Bun.sleep(t.pollMs);
         continue;
       }
-      if (now === "captcha") return { ok: false, reason: "captcha" };
+      if (now === "network_error") {
+        netErrSince ??= Date.now();
+        if (Date.now() - netErrSince >= elsewhereMs) {
+          return { ok: false, reason: "network", detail: { stage: "lobby", screen: now, host: st.host } };
+        }
+        await Bun.sleep(t.pollMs);
+        continue;
+      }
+      if (now === "call_error") {
+        return { ok: false, reason: "network", detail: { stage: "lobby", screen: now, host: st.host } };
+      }
+      if (now === "signin" || now === "google_bounce") {
+        if (now === "google_bounce") await ask(browser, "return closeNotices();");
+        signInSince ??= Date.now();
+        if (Date.now() - signInSince >= t.signInMs) {
+          return { ok: false, reason: "signin_required", detail: { stage: "lobby", screen: now, host: st.host } };
+        }
+        await Bun.sleep(t.pollMs);
+        continue;
+      }
+      if (now === "captcha") return { ok: false, reason: "captcha", detail: { stage: "lobby", screen: now } };
       if (now === "refused_by_person") return { ok: false, reason: "denied" };
       if (now === "refused_by_meet") return { ok: false, reason: "bot_blocked", refusedByMeet: "asked" };
       if (now === "no_answer") return { ok: false, reason: "lobby_timeout", noAnswer: true };
@@ -342,7 +445,9 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
       if (now === "waiting") lostSince = null;
       else {
         lostSince ??= Date.now();
-        if (Date.now() - lostSince >= t.prejoinMs) return { ok: false, reason: "platform_changed" };
+        if (Date.now() - lostSince >= t.prejoinMs) {
+          return { ok: false, reason: "platform_changed", detail: { stage: "lobby", screen: now, host: st.host } };
+        }
       }
       await Bun.sleep(t.pollMs);
     }
@@ -375,7 +480,9 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
         if (got.noAnswer && Date.now() + t.prejoinMs < deadline) continue;
         // Google's own refusal, which no person gave or saw: the bot knocks again, while it may still wait.
         const wait = got.refusedByMeet ? delays[got.refusedByMeet].shift() : undefined;
-        if (wait === undefined || Date.now() + wait >= deadline) return { ok: false, reason: got.reason };
+        if (wait === undefined || Date.now() + wait >= deadline) {
+          return { ok: false, reason: got.reason, ...(got.detail ? { detail: got.detail } : {}) };
+        }
         const until = Date.now() + wait;
         while (Date.now() < until) {
           if (isCancelled()) return { ok: false, reason: "denied" };

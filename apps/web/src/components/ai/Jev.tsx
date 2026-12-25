@@ -654,11 +654,11 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
           </div>
         ) : onTrial && view.trial ? (
           <>
-            <div className="ac-list__row jev__key">
+            <div className="ac-list__row jev__key ac-actline">
               <span className="list-col">
                 <span className="ai-accounts__name">{t("jev.courtesy.keyName")}</span>
                 <span className="small muted">
-                  <span className="jev__fact">{t("jev.courtesy.account", { email: view.trial.email })}</span>
+                  <span className="jev__account">{t("jev.courtesy.account", { email: view.trial.email })}</span>
                   {" · "}
                   <span className="jev__fact">
                     {courtesyDaysLeft(view.trial.endsAt) <= 1
@@ -669,7 +669,7 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
                 {trialNote}
                 <SettingNote icon="info">{t("jev.courtesy.note")}</SettingNote>
               </span>
-              <span className="ac-acts ac-captail">
+              <span className="ac-acts">
                 {ghost(t("jev.courtesy.setOwn"), () => open("set"), { ref: opener })}
                 {ghost(t("jev.courtesy.stop"), () => stopTrial.mutate(), {
                   danger: true,
@@ -681,7 +681,7 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
           </>
         ) : (
           <>
-            <div className="ac-list__row jev__key">
+            <div className="ac-list__row jev__key ac-actline">
               <span className="list-col">
                 <span className="ai-accounts__name">
                   {go ? "OpenCode Go" : t(openRouter ? "jev.openRouter.keyName" : "jev.keyName")}
@@ -703,7 +703,7 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
                 )}
                 {wallet?.paidBy === "own" && <OwnKeyNote />}
               </span>
-              {actions && <span className="ac-acts ac-captail">{actions}</span>}
+              {actions && <span className="ac-acts">{actions}</span>}
             </div>
             {steps === "replace" && <div className="ac-list__row jev__body">{chooser(true)}</div>}
           </>

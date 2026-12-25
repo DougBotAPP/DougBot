@@ -48,6 +48,7 @@ import type { Judge } from "../judge";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
 import { requestMadePassword, requestVaultKey, vaultUpdateText } from "../machine-provider";
 import { MachineOfflineError, MachinePausedError } from "../machines";
+import { isMeetingCallUrl, MEETING_BROWSER_REFUSED, meetingBrowserRefusal } from "../meetings-web-guard";
 import { fileLinkLine } from "../message-links";
 import { missionOfRun } from "../mission-context";
 import {
@@ -128,6 +129,7 @@ import {
   requirePageRead,
   waitIfPersonInControl,
 } from "./handoff";
+import { lastPageHere, saysNoSuchPart, saysNotOpen } from "./last-page";
 import {
   agentBrowserProfiles,
   type BrowserProfileView,
@@ -340,6 +342,8 @@ export interface BrowserToolDeps {
   artifacts?: ArtifactDeps;
   /** Called best-effort when an agent acts in its own browser (`browser_do`/`browser_open`), e.g. to auto-share its desktop in a call. */
   onUseBrowser?: (ctx: ToolContext) => void | Promise<void>;
+  /** Whether the external meeting bot is configured on this server (tunes the meeting-browser refusal wording). */
+  meetingBot?: boolean;
 }
 
 /** One report per computer and kind of Chrome failure this often, at most: an agent may try again and again. */
@@ -850,6 +854,21 @@ export function createBrowserToolSource(
     delivered.forget(ctx.runId, key);
   };
 
+  /** Refusal whenever an agent's browser opens, lands on, or acts inside a live external video meeting. */
+  const meetingRefusal = (ctx: ToolContext, url?: string): ToolOutput => ({
+    content: meetingBrowserRefusal(ctx, { botAvailable: deps.meetingBot, url }),
+    isError: true,
+    data: { code: MEETING_BROWSER_REFUSED },
+  });
+
+  const leaveMeetingPage = async (ctx: ToolContext, link: BrowserLink, key: string) => {
+    await link.act({ command: "back", args: [], timeoutSeconds: COMMAND_SECONDS }).catch(() => {});
+    forgetPage(ctx, key);
+  };
+
+  const leavesPage = (step: ScreenStep | undefined) =>
+    step?.do === "back" || (step?.do === "open" && Boolean(step.url) && !isMeetingCallUrl(step.url ?? ""));
+
   /** Bia's card says she waits for Ada's profile, and stops saying it once she has it (or gave up). */
   const announceWait = (
     ctx: ToolContext,
@@ -1239,9 +1258,33 @@ export function createBrowserToolSource(
     const r = await linked.link.act(cmd);
     if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
     const url = urlOf(r.data);
+    if (url && isMeetingCallUrl(url) && cmd.command !== "tab" && cmd.command !== "close") {
+      await leaveMeetingPage(ctx, linked.link, await seenKey(ctx, linked.remoteMachineId ?? undefined));
+      return meetingRefusal(ctx, url);
+    }
     return {
       content: `${done(r.data)}${emulatedLine(linked.emulated())}${tabsLine(linked.tabs())}`,
       data: { ...(url ? { url } : {}), ...profileData(linked.profile), ...(extra?.(r.data) ?? {}) },
+    };
+  }
+
+  /**
+   * A browser that closed since this agent last used it here, on the page it had (`lastPageHere`): what the read says
+   * of it, or why the page didn't open; null when there is none to go back to.
+   */
+  async function reopenLast(
+    ctx: ToolContext,
+    linked: Extract<Awaited<ReturnType<typeof linkFor>>, { ok: true }>,
+  ): Promise<{ ok: boolean; text: string } | null> {
+    const url = await lastPageHere(ctx, linked.profile?.id ?? null, now()).catch(() => null);
+    if (!url) return null;
+    if (deps.onUseBrowser) void Promise.resolve(deps.onUseBrowser(ctx)).catch(() => {});
+    const opened = await browserSurface({ link: linked.link }).perform({ kind: "open", url }, { settle: true });
+    return {
+      ok: opened.ok,
+      text: opened.ok
+        ? `Your browser had closed, so ${url}, the last page you had open here, was opened again: what was typed there and not sent is gone.`
+        : `The last page you had open here, ${url}, didn't open again. ${opened.error}`,
     };
   }
 
@@ -1352,6 +1395,7 @@ export function createBrowserToolSource(
     options: { trail?: boolean; made?: boolean; computer?: string; onReport?: (report: PlanReport) => void } = {},
   ): Promise<ToolOutput> {
     for (const s of steps) {
+      if (s.do === "open" && s.url && isMeetingCallUrl(s.url)) return meetingRefusal(ctx, s.url);
       const refused = s.do === "open" && s.url ? await outboundRefusal(ctx, s.url) : null;
       if (refused) return refused;
     }
@@ -1397,33 +1441,54 @@ export function createBrowserToolSource(
       sites.set(name, held.site);
     }
     const key = await seenKey(ctx, linked.remoteMachineId ?? undefined);
+    const knownPage = seen.within(key, KNOWN_LOOK_MS);
+    if (knownPage?.url && isMeetingCallUrl(knownPage.url) && !leavesPage(steps[0])) {
+      await leaveMeetingPage(ctx, linked.link, key);
+      return meetingRefusal(ctx, knownPage.url);
+    }
     // Pages the plan looked at that hid instructions for agents (ADR 0117, addendum).
     const screened = createLookScreen();
     let paused: ToolOutput | null = null;
+    let landedMeetingUrl: string | null = null;
     // A take over that begins and ends within one step leaves no open handoff to see: it is checked too.
     const started = new Date();
     let handedBack = false;
+    const rawSurface = browserSurface({
+      link: linked.link,
+      secretSite: (name) => sites.get(name) ?? null,
+      vaultLogin: (login, field, url) => vaultLogin(ctx, linked.status, linked.profile, login, field, url),
+      onLook: (o) => {
+        seen.remember(key, o);
+        screened.look(o);
+        if (o.url && isMeetingCallUrl(o.url)) landedMeetingUrl = o.url;
+      },
+    });
+    const surface: typeof rawSurface = {
+      ...rawSurface,
+      perform(action, opts) {
+        if (landedMeetingUrl && action.kind !== "back" && action.kind !== "open") {
+          return Promise.resolve({
+            ok: false as const,
+            error: "live video meetings cannot be used in the agent browser",
+          });
+        }
+        return rawSurface.perform(action, opts);
+      },
+    };
     const report = await runPlan(
       {
         judge,
         orgId: ctx.orgId,
         agentId: ctx.agentId,
         runId: ctx.runId,
-        surface: browserSurface({
-          link: linked.link,
-          secretSite: (name) => sites.get(name) ?? null,
-          vaultLogin: (login, field, url) => vaultLogin(ctx, linked.status, linked.profile, login, field, url),
-          onLook: (o) => {
-            seen.remember(key, o);
-            screened.look(o);
-          },
-        }),
+        surface,
         cache: targets,
         scope: key,
         signal: ctx.signal,
         contact: (id) => contactForPlan(deps.vault, ctx, id),
         // A person taking the browser stops the plan at the next step; the run waits on them.
         hold: async () => {
+          if (landedMeetingUrl) return "live video meetings cannot be used in the agent browser";
           const wait = await waitIfPersonInControl(ctx.db, ctx, deps.pubsub);
           if (wait) {
             paused = wait;
@@ -1436,13 +1501,19 @@ export function createBrowserToolSource(
           return null;
         },
         last: seen.within(key, FRESH_LOOK_MS),
-        before: seen.within(key, KNOWN_LOOK_MS),
+        before: knownPage,
         vision: deps.vision?.(ctx.orgId) === true && linked.status.protocol >= BROWSER_FAST_PROTOCOL,
         now,
       },
       steps,
     );
     options.onReport?.(report);
+    const meetingUrl =
+      landedMeetingUrl ?? (report.after?.url && isMeetingCallUrl(report.after.url) ? report.after.url : null);
+    if (meetingUrl && !leavesPage(steps[0])) {
+      await leaveMeetingPage(ctx, linked.link, key);
+      return meetingRefusal(ctx, meetingUrl);
+    }
     // Somewhere else, or a person had the page: the next browser_read gives the whole page again.
     if (
       handedBack ||
@@ -1834,6 +1905,7 @@ export function createBrowserToolSource(
           if (url && !/^https?:\/\//i.test(url)) {
             return Promise.resolve({ content: "Give a full web address starting with https://.", isError: true });
           }
+          if (url && isMeetingCallUrl(url)) return meetingRefusal(ctx, url);
           const refused = url ? await outboundRefusal(ctx, url) : null;
           if (refused) return refused;
           args = ["new", ...(url ? [url] : [])];
@@ -1883,22 +1955,58 @@ export function createBrowserToolSource(
       },
       async (input, ctx) => {
         const question = str(input.find).trim();
-        const whole = input.interactive_only !== true && !str(input.selector);
         // The whole tree: the compact one (`-c`) can drop a page's text. Only the controls: compact is fine.
-        const args = input.interactive_only === true ? ["-i", "-c"] : [];
-        if (str(input.selector)) args.push("-s", str(input.selector));
+        const controls = input.interactive_only === true;
+        let selector = str(input.selector);
         const linked = await linkFor(ctx, { computer: str(input.computer).trim() || undefined });
         if (!linked.ok) return { content: linked.text, isError: true };
-        const r = await linked.link.act({ command: "snapshot", args, timeoutSeconds: COMMAND_SECONDS });
+        const look = () =>
+          linked.link.act({
+            command: "snapshot",
+            args: [...(controls ? ["-i", "-c"] : []), ...(selector ? ["-s", selector] : [])],
+            timeoutSeconds: COMMAND_SECONDS,
+          });
+        let r = await look();
+        // A read that would come back with nothing is answered in the same call (`last-page.ts`), and says so.
+        const notes: string[] = [];
+        let recovered: "reopened" | "selector" | null = null;
+        if (!r.ok && saysNotOpen(r.text)) {
+          const back = linked.remoteMachineId ? null : await reopenLast(ctx, linked);
+          if (back?.ok === false) return { content: neutralizeUntrusted(`${r.text}\n${back.text}`), isError: true };
+          if (back) {
+            notes.push(back.text);
+            recovered = "reopened";
+            r = await look();
+          }
+        }
+        if (!r.ok && selector && saysNoSuchPart(r.text)) {
+          notes.push(
+            `Nothing on this page matches the selector "${selector}", so ${controls ? "every control on it was" : "the whole page was"} read instead.`,
+          );
+          recovered ??= "selector";
+          selector = "";
+          r = await look();
+        }
         if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
+        const whole = !controls && !selector;
         const url = urlOf(r.data);
-        const page = whole ? observationOf(r.data) : null;
         const key = await seenKey(ctx, linked.remoteMachineId ?? undefined);
+        if (url && isMeetingCallUrl(url)) {
+          await leaveMeetingPage(ctx, linked.link, key);
+          return meetingRefusal(ctx, url);
+        }
+        const page = whole ? observationOf(r.data) : null;
         if (page) seen.remember(key, page);
         const sized = emulatedLine(linked.emulated()).slice(1);
-        const head = `${url ? `Page: ${neutralizeUntrusted(url)}\n` : ""}${sized ? `${sized}\n` : ""}`;
+        const said = notes.length > 0 ? `${neutralizeUntrusted(notes.join("\n"))}\n` : "";
+        const head = `${said}${url ? `Page: ${neutralizeUntrusted(url)}\n` : ""}${sized ? `${sized}\n` : ""}`;
         const read = screenPageText(url, dataText(r.data).trim());
         const hidden = hiddenData([read.report]);
+        const from = {
+          ...(url ? { url } : {}),
+          ...profileData(linked.profile),
+          ...(recovered ? { recovered } : {}),
+        };
         if (question && page && deps.judge) {
           const found = await findInPage({
             judge,
@@ -1915,13 +2023,13 @@ export function createBrowserToolSource(
             const partly = found.answered === "partly" ? " (it may only partly answer it)" : "";
             return {
               content: `${head}Where the page answers "${question}"${partly}${part}:\n${wrapPage(screenPageText(url, found.text).text)}`,
-              data: { ...(url ? { url } : {}), ...profileData(linked.profile), ...hidden },
+              data: { ...from, ...hidden },
             };
           }
           if (found) {
             return {
               content: `${head}Nothing on the page answers "${question}"${part}. Read the whole page (no \`find\`) to look yourself, or go where it would be.`,
-              data: { ...(url ? { url } : {}), ...profileData(linked.profile), ...hidden },
+              data: { ...from, ...hidden },
             };
           }
         }
@@ -1942,8 +2050,7 @@ export function createBrowserToolSource(
           return {
             content: `${head}${delta.lead}\n${wrapPage(changed.text)}`,
             data: {
-              ...(url ? { url } : {}),
-              ...profileData(linked.profile),
+              ...from,
               ...hiddenData([read.report, changed.report]),
               readDelta: {
                 added: delta.delta.added.length,
@@ -1956,7 +2063,7 @@ export function createBrowserToolSource(
         }
         return {
           content: `${head}${wrapPage(read.text || "(the page is empty)")}`,
-          data: { ...(url ? { url } : {}), ...profileData(linked.profile), ...hidden },
+          data: { ...from, ...hidden },
         };
       },
       { seesThePage: true },
@@ -2239,6 +2346,10 @@ export function createBrowserToolSource(
           const baseName = chosen.split("/").pop() ?? "screenshot.png";
           const fileName = baseName.replace(/\.png$/i, ".jpg");
           const url = shot.url;
+          if (url && isMeetingCallUrl(url)) {
+            await leaveMeetingPage(ctx, linked.link, await seenKey(ctx, linked.remoteMachineId ?? undefined));
+            return meetingRefusal(ctx, url);
+          }
           const captured: ToolOutput = {
             content: `Captured shared browser screen${url ? ` (${url})` : ""}.${emulatedLine(linked.emulated())}`,
             data: { ...(url ? { url } : {}), sharedProfile: true },
@@ -2310,6 +2421,10 @@ export function createBrowserToolSource(
         });
         if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
         const url = urlOf(r.data);
+        if (url && isMeetingCallUrl(url)) {
+          await leaveMeetingPage(ctx, linked.link, await seenKey(ctx, linked.remoteMachineId ?? undefined));
+          return meetingRefusal(ctx, url);
+        }
         const preview = await linked.link.capture({ forAgent: true }).catch(() => null);
         const images = previewImageOf(preview);
         const saved: ToolOutput = {
@@ -2349,7 +2464,7 @@ export function createBrowserToolSource(
    * serves one; null otherwise.
    */
   async function readPage(ctx: ToolContext, url: string) {
-    if (!hub) return null;
+    if (!hub || isMeetingCallUrl(url)) return null;
     const open = baseDefinitions.find((d) => d.name === "browser_open");
     const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
     if (!open || !isAllowed(toolAccess(granted, open))) return null;

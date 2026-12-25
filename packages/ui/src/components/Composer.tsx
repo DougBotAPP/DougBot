@@ -154,10 +154,14 @@ export interface ComposerWorking {
   stopLabel: string;
   onStop: () => void;
   /**
-   * The conversation's pane has the stop (the redesign's "Parar", docs/adr/doug-0055-redesign-vidro.md): the send
-   * button never turns into stop, so the box keeps its voice button while the agent works.
+   * The conversation's pane has the stop (the redesign's "Parar", docs/adr/doug-0055-redesign-vidro.md): kept for
+   * compatibility; the composer's dedicated stop stays visible either way (doug-0226).
    */
   stopInPane?: boolean;
+  /** The server hasn't confirmed the stop yet: "Parando…" until it does (doug-0226). */
+  stopping?: boolean;
+  /** The waiting label ("Parando…"). */
+  stoppingLabel?: string;
 }
 
 /**
@@ -364,6 +368,103 @@ export interface ComposerProps {
  */
 const thumbnailSrc = (url: string | undefined) => (url?.startsWith("blob:") ? encodeURI(url) : undefined);
 
+/** A single row even in a narrow pane. Selection follows the file through moves and upload updates. */
+export function ComposerFiles({
+  files,
+  labels,
+  onMove,
+  disabled,
+}: {
+  files: (Omit<ComponentProps<typeof ComposerFile>, "picker"> & { key: string })[];
+  labels: {
+    select: (name: string, position: number) => string;
+    position: (position: number) => string;
+    left: string;
+    right: string;
+  };
+  onMove: (key: string, by: -1 | 1) => void;
+  disabled?: boolean;
+}) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const index = Math.max(
+    0,
+    files.findIndex((file) => file.key === picked),
+  );
+  const active = files[index];
+  const selected = useRef<HTMLButtonElement>(null);
+  const afterMove = useRef<"focus" | "scroll" | null>(null);
+  useLayoutEffect(() => {
+    if (!afterMove.current) return;
+    if (afterMove.current === "focus") selected.current?.focus({ preventScroll: true });
+    selected.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    afterMove.current = null;
+  });
+  if (!active) return null;
+  if (files.length === 1) {
+    const { key, ...file } = active;
+    return <ComposerFile key={key} {...file} />;
+  }
+  const move = (at: number, by: -1 | 1, keyboard: boolean) => {
+    const file = files[at];
+    if (!file || !files[at + by] || disabled) return;
+    afterMove.current = keyboard ? "focus" : "scroll";
+    setPicked(file.key);
+    onMove(file.key, by);
+  };
+  return (
+    <>
+      <div className="ac-composer__strip">
+        {files.map(({ key, ...file }, i) => (
+          <ComposerFile
+            key={key}
+            {...file}
+            picker={(thumbnail) => (
+              <button
+                type="button"
+                className="ac-composer__file-pick"
+                ref={i === index ? selected : undefined}
+                aria-pressed={i === index}
+                aria-label={labels.select(file.name, i + 1)}
+                disabled={disabled}
+                onClick={() => setPicked(key)}
+                onKeyDown={(e) => {
+                  if (e.altKey || e.ctrlKey || e.metaKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  move(i, e.key === "ArrowLeft" ? -1 : 1, true);
+                }}
+              >
+                {thumbnail}
+                <span>{i + 1}</span>
+              </button>
+            )}
+          />
+        ))}
+      </div>
+      <div className="ac-composer__file-order">
+        <output aria-atomic="true">
+          <bdi>{active.name}</bdi>
+          <span>{labels.position(index + 1)}</span>
+        </output>
+        <Button
+          size="sm"
+          icon="chevronLeft"
+          aria-label={labels.left}
+          disabled={disabled || index === 0}
+          onClick={(e) => move(index, -1, e.detail === 0 && index === 1)}
+        />
+        <Button
+          size="sm"
+          icon="chevronRight"
+          aria-label={labels.right}
+          disabled={disabled || index === files.length - 1}
+          onClick={(e) => move(index, 1, e.detail === 0 && index === files.length - 2)}
+        />
+      </div>
+    </>
+  );
+}
+
 /**
  * A file in the composer, as a tile beside the others: an image shows its
  * thumbnail (`preview`, a local object URL); the rest show the type, name and
@@ -380,6 +481,7 @@ export function ComposerFile({
   retryLabel,
   onRemove,
   onRetry,
+  picker,
 }: {
   name: string;
   icon?: IconName;
@@ -396,6 +498,8 @@ export function ComposerFile({
   retryLabel?: string;
   onRemove: () => void;
   onRetry?: () => void;
+  /** The selection button in a row of several, beside the separate retry and remove buttons. */
+  picker?: (thumbnail?: ReactNode) => ReactNode;
 }) {
   const remove = (
     <button type="button" className="ac-composer__file-remove" aria-label={removeLabel} onClick={onRemove}>
@@ -416,6 +520,7 @@ export function ComposerFile({
     ) : null;
   const src = thumbnailSrc(preview);
   if (src) {
+    const thumbnail = <img src={src} alt="" />;
     return (
       <span
         className="ac-composer__file ac-composer__file--image"
@@ -423,8 +528,8 @@ export function ComposerFile({
         aria-busy={status === "uploading" || undefined}
         title={name}
       >
-        <img src={src} alt="" />
-        <span className="ac-visually-hidden">{name}</span>
+        {picker ? picker(thumbnail) : thumbnail}
+        {!picker && <span className="ac-visually-hidden">{name}</span>}
         {status !== "done" &&
           (status === "failed" && onRetry ? (
             <button
@@ -465,6 +570,7 @@ export function ComposerFile({
           </span>
         )}
       </span>
+      {picker?.()}
       {retry}
       {remove}
     </span>
@@ -1017,8 +1123,9 @@ export function Composer({
   const typed = Boolean(value.trim());
   const hasDraft = typed || canSendEmpty || Boolean(audio);
   const ready = hasDraft && !disabled && !sendBlocked && !recording;
-  // An agent at work and nothing to send: the send button is the stop button.
-  const stopMode = Boolean(working) && !working?.stopInPane && !disabled && !hasDraft && !recording;
+  // An agent at work has its own dedicated stop control, whatever the box holds or shows (doug-0226: also with a
+  // draft, a recording, an attached audio or the DM pane open). It never replaces the send button.
+  const canStopHere = Boolean(working);
   const [pressed, setPressed] = useState(false);
   // Each send pops the button where it is with a soft lime glow (docs/adr/doug-0060-animations.md): the count's parity
   // names the animation, so a send right after another plays it again.
@@ -1032,7 +1139,7 @@ export function Composer({
     pressTimer.current = setTimeout(() => setPressed(false), 160);
   };
   const stop = () => {
-    if (!working) return;
+    if (!working || working.stopping) return;
     press();
     working.onStop();
   };
@@ -1396,17 +1503,27 @@ export function Composer({
     />
   );
 
-  const sendTitle = stopMode
-    ? working?.stopLabel
-    : audio && voice
-      ? voice.labels.send
-      : sendText
-        ? `${sendText} ↵`
-        : undefined;
+  const sendTitle = audio && voice ? voice.labels.send : sendText ? `${sendText} ↵` : undefined;
 
   // What its buttons show, said on the box itself: the sheets read these attributes instead of a `:has()` over the
   // buttons, which the engine checks again on every change inside the box.
-  const sendable = ready || stopMode;
+  const sendable = ready;
+  const stopLabel = working?.stopping ? (working.stoppingLabel ?? working.stopLabel) : working?.stopLabel;
+  const stopButton =
+    canStopHere && working && stopLabel ? (
+      <button
+        type="button"
+        className="ac-composer__stop"
+        aria-label={stopLabel}
+        title={stopLabel}
+        onClick={stop}
+        data-mode="stop"
+        data-stopping={working.stopping || undefined}
+        disabled={Boolean(working.stopping)}
+      >
+        <PixelStop size={16} animated={!working.stopping} dim={Boolean(working.stopping)} />
+      </button>
+    ) : null;
   const micShown = showRecordButton || showDictation;
   return (
     // biome-ignore lint/complexity/noUselessFragments: the popover and its conditional content return as one tree.
@@ -1466,6 +1583,7 @@ export function Composer({
             }
           >
             {voice && recording && take(voice)}
+            {recording && stopButton && <div className="ac-composer__stop-row">{stopButton}</div>}
             {!recording && header && <div className="ac-composer__header">{header}</div>}
             {!recording && pills && <div className="ac-composer__pills">{pills}</div>}
             {!recording && (attachments || (voice && audio)) && (
@@ -1641,33 +1759,27 @@ export function Composer({
                     {...rec.micProps}
                   />
                 )}
+                {!recording && stopButton}
                 {/* The compact primary square (32px): dim until there is something to send. */}
                 {working !== undefined ? (
-                  // An agent may work here: one button whose glyph morphs between send and stop.
                   <Button
                     variant="primary"
                     size="sm"
                     className="ac-composer__send ac-btn--icon"
                     data-ready={sendable ? "" : undefined}
-                    data-mode={stopMode ? "stop" : "send"}
+                    data-mode="send"
                     data-press={pressed || undefined}
                     data-sent={sent ? (sent % 2 ? "a" : "b") : undefined}
-                    aria-label={audio && voice ? voice.labels.send : stopMode ? working?.stopLabel : sendLabel}
+                    aria-label={audio && voice ? voice.labels.send : sendLabel}
                     title={sendTitle}
                     onClick={() => {
-                      if (stopMode) stop();
-                      else {
-                        press();
-                        send();
-                      }
+                      press();
+                      send();
                     }}
                     disabled={!sendable}
                   >
                     <span className="ac-composer__glyph ac-composer__glyph--send" aria-hidden="true">
                       <Icon name="send" />
-                    </span>
-                    <span className="ac-composer__glyph ac-composer__glyph--stop" aria-hidden="true">
-                      <PixelStop size={13} animated={stopMode} />
                     </span>
                   </Button>
                 ) : (

@@ -25,7 +25,7 @@ import {
   type SearchFilter,
   searchResults,
 } from "./logic";
-import { RESULT_LEAD } from "./SearchFilters";
+import { MessageResults, RESULT_LEAD } from "./MessageResults";
 
 const ACTION_ICON = { newConversation: "compose", newTask: "target", newAgent: "agent" } as const;
 
@@ -162,30 +162,11 @@ export function SearchResults({ q, filter = "all" }: { q: string; filter?: Searc
         ) : null}
         {r.messages.length > 0 ? (
           <Group title={t("mobile.find.messages")} count={r.messages.length}>
-            <ActionList
-              items={r.messages.map((h) => {
-                const where = channelName(h.channelIds[0]);
-                // Who said it leads the line; where and when follow on one meta line.
-                return {
-                  key: h.sourceId,
-                  leading: h.author ? (
-                    <Face who={h.author} size={RESULT_LEAD} live={false} />
-                  ) : (
-                    <Tile icon="chat" size={RESULT_LEAD} />
-                  ),
-                  label: previewOf(searchHitText(t, h) || h.title),
-                  marks: terms,
-                  hint: [
-                    h.author?.name,
-                    where ? t("mobile.chats.waitIn", { where: `#${where}` }) : null,
-                    when.short(h.createdAt),
-                  ]
-                    .filter(Boolean)
-                    .join(" · "),
-                  // The conversation opens at the message itself (a reply in its thread), not at its end.
-                  onPress: () => router.push(hitHref(h)),
-                };
-              })}
+            <MessageResults
+              hits={r.messages}
+              terms={terms}
+              channelName={channelName}
+              onPick={(hit) => router.push(hitHref(hit))}
             />
           </Group>
         ) : null}

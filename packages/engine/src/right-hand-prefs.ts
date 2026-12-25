@@ -152,12 +152,11 @@ export const lodiPrefsSql = {
 };
 
 /**
- * For a statement that turns stored time zones into local time: `with ${knownZonesSql} …`, then `zoneSql(zone,
- * fallback)` is the zone when Postgres knows it and the fallback otherwise. A zone is checked against the server's
- * own list when it is saved, which may be newer than the database's: unguarded, one such row would fail the whole
- * statement, for every workspace.
+ * For a statement that turns stored time zones into local time: `with ${await knownZones(db)} …`
+ * (`time-zone-names.ts`), then `zoneSql(zone, fallback)` is the zone when Postgres knows it and the fallback
+ * otherwise. A zone is checked against the server's own list when it is saved, which may be newer than the
+ * database's: unguarded, one such row would fail the whole statement, for every workspace.
  */
-export const knownZonesSql = sql`zones as materialized (select lower(name) as name from pg_timezone_names)`;
 export const zoneSql = (zone: SQL, fallback: SQL) =>
   sql`(case when lower(${zone}) in (select name from zones) then ${zone} else ${fallback} end)`;
 

@@ -908,7 +908,7 @@ describe("deferred registration, run policy, and read_conversation head+tail pag
     expect(blockedRes.result.isError).toBe(true);
   });
 
-  test("read_conversation applies head+tail truncation with messageId and offset hint on long messages", async () => {
+  test("read_conversation cuts a long message to its head and tail, with the call that reads the rest of it", async () => {
     f = await setup({ contextTools: true });
     const longBody = `COMECO_LONGO_${"🔥".repeat(900)}_FINAL_LONGO`;
     const m = await insertMessage(f.db, {
@@ -929,6 +929,10 @@ describe("deferred registration, run policy, and read_conversation head+tail pag
     expect(res.isError).toBeUndefined();
     expect(res.content).toContain("COMECO_LONGO_");
     expect(res.content).toContain("_FINAL_LONGO");
-    expect(res.content).toContain(`use history_read with messageId "${m.id}" and offset `);
+    const offset = Number(
+      res.content.match(new RegExp(`read_conversation with message "${m.id}" and offset (\\d+)`))?.[1],
+    );
+    const rest = await readConv.execute({ message: m.id, offset }, ctx);
+    expect(rest.content).toContain(longBody.slice(offset));
   });
 });

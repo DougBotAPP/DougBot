@@ -9,6 +9,9 @@ import { LoadSkiaWeb } from "@shopify/react-native-skia/lib/module/web";
 // Resolved to expo-router's own file: the alias skips what is imported from harness/.
 import { renderRootComponent as render } from "expo-router/build/renderRootComponent";
 import { HARNESS_INSETS } from "./web/safe-area";
+// Sets `global.SkiaViewApi` as it is evaluated. With `inlineRequires` nothing in the app asks for it before a picture
+// registers its view, and a conversation broke there.
+import "@shopify/react-native-skia/lib/module/specs/NativeSkiaModule.web";
 
 const SIGNAL =
   '<svg viewBox="0 0 24 24" width="17" height="17"><path d="M2 18h3v3H2zM8 14h3v7H8zM14 10h3v11h-3zM20 6h3v15h-3z" fill="currentColor"/></svg>';

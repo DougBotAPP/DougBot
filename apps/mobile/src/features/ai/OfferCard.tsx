@@ -2,6 +2,7 @@ import {
   CardVia,
   type Message,
   useAgents,
+  useAiStatus,
   useAllInvitations,
   useCalendarProposal,
   useCatalog,
@@ -14,6 +15,7 @@ import {
 } from "@dougbot/client";
 import {
   actionCardOf,
+  connectAiDone,
   connectAppDone,
   connectAppState,
   installSkillDone,
@@ -42,13 +44,15 @@ import { openWebPath } from "../links/open-web";
 import { openedFromCard } from "../settings/install-from-card";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { PersonLimitNote } from "../usage/people";
+import { connectAiRequest } from "./logic";
+import { openConnectAi } from "./NoAiCard";
 import { OfferApprovals } from "./OfferApprovals";
 import { OfferPeople } from "./OfferPeople";
 import { OfferShell } from "./OfferShell";
 import { SignDocument } from "./SignDocument";
 
 /**
- * The web's cards to connect an app or an MCP server (`offer_connect_app`) and to invite people (`offer_invites`) in
+ * The web's cards to connect an AI (`offer_connect_ai`), an app or an MCP server (`offer_connect_app`) and to invite people (`offer_invites`) in
  * place of their text, as waiting pills: the tinted action opens the app's own screen, filled in (Conectores at the
  * service or at connecting by address with the address typed in; Convidar pessoas with the addresses), the agent's why
  * and the address under the pill. Done from live data, a decided request's pill.
@@ -58,6 +62,7 @@ import { SignDocument } from "./SignDocument";
 export function OfferCard({ message: m }: { message: Message }) {
   const card = actionCardOf(m.meta);
   if (m.author.type !== "agent" || !card) return null;
+  if (card.kind === "connect_ai") return <ConnectAi card={card} />;
   if (card.kind === "connect_app") return <ConnectApp card={card} />;
   if (card.kind === "sign_document") return <SignDocument message={m} card={card} />;
   if (card.kind === "invite_people") return <Invite card={card} />;
@@ -77,6 +82,46 @@ export function OfferCard({ message: m }: { message: Message }) {
 }
 
 type Card = NonNullable<ReturnType<typeof actionCardOf>>;
+
+/**
+ * "Conectar uma IA para …" (ADR 0061): opens the app's own Connect screens at the card's step, for the agents it names.
+ * Done once they think (a plan's card: with that plan), with one more way in, as on the web: a key can still fail in a
+ * way the server hasn't seen.
+ */
+function ConnectAi({ card }: { card: Extract<Card, { kind: "connect_ai" }> }) {
+  const { t } = useTranslation();
+  const { orgId } = useOrg();
+  const dir = useDirectory();
+  const status = useAiStatus(orgId);
+  const agents = joinNames(
+    card.agentIds.map((id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent")),
+    t,
+  );
+  const title = agents
+    ? t("actionCard.connect_ai.title", { context: card.what, agents })
+    : t(`connectAi.title.${card.what ?? "any"}`);
+  const open = () => openConnectAi(connectAiRequest(card));
+  if (connectAiDone(card, status.data, dir.agentById))
+    return (
+      <AskDone
+        done
+        words={`${t("actionCard.connected")}: ${title}`}
+        actions={<EventPillAction key="again" label={t("actionCard.connectAnother")} onPress={open} />}
+      />
+    );
+  // The screens say what each person may connect: Connect is everyone's.
+  return (
+    <OfferShell
+      icon="plug"
+      title={title}
+      why={card.why}
+      done={null}
+      action={t("actionCard.connect")}
+      onAction={open}
+      blocked=""
+    />
+  );
+}
 
 function ConnectApp({ card }: { card: Extract<Card, { kind: "connect_app" }> }) {
   const { t } = useTranslation();

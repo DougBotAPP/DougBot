@@ -302,6 +302,14 @@
       "taskManagerPersonal": "Apa yang dikerjakan agenmu sekarang, dan hentikan yang perlu",
       "homePersonal": "Harimu: apa yang menunggumu dan apa yang sedang dikerjakan agenmu"
     },
+    "customMode": {
+      "title": "Mode kustom",
+      "notice": "Anda akan masuk ke mode kustom. Pilih Simpan untuk menyimpan tata letak ruang kerja ini di akun Anda pada semua perangkat.",
+      "hint": "Seret bilah untuk berpindah sisi dan ikon untuk mengubah urutan.",
+      "avatars": "Ukuran avatar",
+      "reset": "Atur ulang antarmuka",
+      "failed": "Gagal menyimpan. Coba lagi."
+    },
     "customizeSidebar": "Sesuaikan sidebar",
     "launcher": {
       "title": "Alat",
@@ -657,6 +665,12 @@
     "uploading": "mengunggah…",
     "uploadFailed": "tidak terunggah",
     "removeFile": "Hapus {{name}}",
+    "fileOrder": {
+      "select": "Pilih {{name}}, lampiran {{position}} dari {{total}}",
+      "position": "{{position}} dari {{total}}",
+      "left": "Pindahkan ke kiri",
+      "right": "Pindahkan ke kanan"
+    },
     "tooManyFiles": "Maksimal {{max}} file per pesan.",
     "reminder": "Pengingat",
     "reactions": "Reaksi",
@@ -3894,7 +3908,14 @@
       "jumpLabel": "Buka pesan dari {{name}}",
       "threadIn": "utas di #{{channel}}"
     },
-    "dm": "DM dengan {{name}}"
+    "dm": "DM dengan {{name}}",
+    "context": {
+      "show": "Lihat konteks",
+      "hide": "Sembunyikan konteks",
+      "empty": "Ini satu-satunya pesan dalam percakapan ini.",
+      "unavailable": "Konteks pesan ini tidak tersedia.",
+      "failed": "Konteks gagal dimuat."
+    }
   },
   "safety": {
     "report": "Laporkan",
@@ -4298,7 +4319,9 @@
       "nextWeek": "Minggu depan",
       "toastHour": "Aku akan mengingatkanmu dalam 1 jam",
       "toastTomorrow": "Aku akan mengingatkanmu besok pukul 9",
-      "toastNextWeek": "Aku akan mengingatkanmu minggu depan"
+      "toastNextWeek": "Aku akan mengingatkanmu minggu depan",
+      "schedule": "Atur pengingat",
+      "scheduled": "Pengingat diatur untuk {{when}}."
     },
     "toast": {
       "done": "Ditandai selesai",
@@ -5828,7 +5851,11 @@
     "htmlNote": "Halaman ini berjalan terisolasi, tanpa akses ke akunmu.",
     "htmlFailed": "Halaman tidak terbuka di browser ini. Unduh untuk membukanya di tempat lain.",
     "htmlError": "Halaman mengalami error: {{message}}",
-    "markdownSource": "Teks Markdown"
+    "markdownSource": "Teks Markdown",
+    "compareImages": "Bandingkan",
+    "imageVersion": "Versi {{version}}",
+    "compareWith": "Bandingkan dengan",
+    "selectedVersion": "Versi terpilih"
   },
   "outage": {
     "region": "Komputer offline",
@@ -8435,6 +8462,7 @@
     "viewLabel": "Tampilan tim",
     "view": {
       "now": "Sekarang",
+      "office": "Kantor",
       "list": "Daftar",
       "chart": "Bagan organisasi",
       "map": "Peta",
@@ -10633,6 +10661,11 @@
       "slidePublish": "Geser untuk memposting",
       "slideAll": "Geser untuk menyetujui semua",
       "edited": "Diedit oleh Anda, belum disetujui",
+      "compare": "Bandingkan suntingan",
+      "final": "Lihat teks akhir",
+      "original": "Teks asli",
+      "yours": "Teks Anda",
+      "empty": "Kosong",
       "position": "{{n}} dari {{total}}",
       "previous": "Sebelumnya",
       "next": "Berikutnya",
@@ -11284,6 +11317,40 @@
     "revokeTitle": "Cabut {{app}} dari {{name}}?",
     "revokeText": "{{name}} berhenti memakai {{app}} sekarang. Kamu bisa memberikannya lagi kapan saja.",
     "revoke": "Cabut"
+  },
+  "teamOffice": {
+    "search": "Cari agen atau tugas",
+    "layout": "Tampilan",
+    "grid": "Kisi",
+    "list": "Daftar ringkas",
+    "running": "Berjalan",
+    "waiting": "Menunggu",
+    "free": "Senggang",
+    "other": "Lainnya",
+    "offline": "Tidak tersedia",
+    "private": "Pribadi",
+    "noResults": "Agen tidak ditemukan",
+    "clear": "Hapus filter",
+    "activity": "Aktivitas 30 menit terakhir",
+    "calls_other": "{{count}} tindakan",
+    "last": "Tugas terakhir",
+    "idle": "Tidak ada tugas berjalan",
+    "since": "Selama {{time}}",
+    "eta": "Tersisa sekitar {{time}}",
+    "soon": "Tersisa kurang dari 1 menit",
+    "unknown": "Tanpa perkiraan",
+    "overdue": "Melewati perkiraan",
+    "plan": "{{done}} dari {{total}} langkah",
+    "screen": "Lihat layar",
+    "execution": "Eksekusi",
+    "review": "Tinjau permintaan",
+    "previous": "Agen sebelumnya",
+    "next": "Agen berikutnya",
+    "profile": "Lihat profil",
+    "task": "Tugas terpilih",
+    "more_other": "+{{count}} tugas",
+    "stale": "Pembaruan terhenti",
+    "active": "Aktif"
   },
   "teamNow": {
     "title": "Timmu sekarang",
@@ -14641,6 +14708,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Tampilkan waktu lokal",
+    "hideLocalTime": "Sembunyikan waktu lokal",
+    "localTime": "Waktu Anda ({{zone}})",
     "sleeps": {
       "title": "Rutinitas berhenti saat komputer ini tidur",
       "text": "Server yang selalu menyala membuat agenmu bekerja siang dan malam.",
@@ -15785,6 +15855,13 @@
       "endDate": "Tanggal selesai",
       "endTime": "Selesai",
       "timeInvalid": "Waktu selesai harus setelah waktu mulai.",
+      "timeGap": "Waktu ini tidak ada pada tanggal tersebut. Periksa zona waktu.",
+      "busy": "Anda memiliki jadwal hingga {{time}}.",
+      "useSlot": "Gunakan {{start}} hingga {{end}}",
+      "restore": "Kembali ke {{time}}",
+      "free": "Waktu ini kosong di kalender Anda.",
+      "checking": "Memeriksa kalender Anda…",
+      "checkFailed": "Kalender Anda tidak dapat diperiksa.",
       "repeat": "Berulang",
       "participants": "Peserta",
       "participantsSearch": "Cari orang dan agen",
@@ -16974,6 +17051,11 @@
     "selected_other": "{{count}} dipilih",
     "clearSelection": "Hapus pilihan",
     "copyLinks": "Salin tautan",
+    "restrictedLinks_other": "{{count}} tautan dengan akses terbatas",
+    "keepAccess": "Menyalin tautan tidak mengubah izin saat ini.",
+    "reviewAccess": "Tinjau akses",
+    "specificAccess": "Dibagikan kepada orang tertentu",
+    "linksFailed": "Tautan tidak dapat disalin. Coba lagi.",
     "linksCopied_other": "{{count}} tautan disalin.",
     "moveToTrash": "Pindahkan ke sampah",
     "details": "Detail {{title}}",
@@ -23562,7 +23644,12 @@
         "done": "Selesai hari ini"
       },
       "none": "{{name}} sedang luang."
-    }
+    },
+    "groupBy": "Kelompokkan tugas",
+    "byAgent": "Per agen",
+    "byConversation": "Per percakapan",
+    "directWith": "Obrolan dengan {{name}}",
+    "conversation": "Percakapan"
   },
   "agentPicker": {
     "search": "Cari agen",
@@ -23619,8 +23706,7 @@
     "undo": "Urungkan",
     "fileRef": "File {{title}}",
     "fileRefNone": "File tanpa akses",
-    "also": "{{text}}. Juga dibagikan dengan {{who}}.",
-    "someOnlyHere": "Beberapa tautan ini hanya bisa dibuka oleh orang yang sudah bisa melihat file-nya."
+    "also": "{{text}}. Juga dibagikan dengan {{who}}."
   },
   "linkErrors": {
     "signIn": {
@@ -27013,6 +27099,9 @@
       "see": "Lihat"
     },
     "popover": {
+      "direct": "Percakapan terpisah",
+      "replyAside": "Balas di utas",
+      "directEmpty": "Untuk membahas topik secara terpisah, buka menu pesan dan pilih “Balas di utas”.",
       "title": "Utas",
       "button_other": "Utas: {{count}} di kanal ini",
       "many": "{{count}}+",
@@ -27499,7 +27588,11 @@
     "wait": {
       "thinking": "Berpikir…",
       "held": "Menunggu persetujuan…",
-      "said": "“{{text}}”"
+      "said": "“{{text}}”",
+      "elapsed": "Bekerja selama {{time}}",
+      "opaque": "Model ini tidak menampilkan langkah demi langkah. Masih bekerja.",
+      "show": "Tampilkan detail",
+      "hide": "Sembunyikan detail"
     },
     "retry": {
       "next": "Penyedia tidak tersedia · mencoba lagi dalam {{seconds}} dtk (percobaan {{attempt}})",
@@ -28664,6 +28757,32 @@
     "useBackup": "Pakai {{account}} sebagai cadangan",
     "backupSet": "{{account}} sekarang jadi cadangan. Agen lanjut dengan akun itu.",
     "dismiss": "Sembunyikan pemberitahuan ini"
+  },
+  "dmGuide": {
+    "title": "Panduan singkat",
+    "skip": "Lewati panduan",
+    "next": "Berikutnya",
+    "done": "Selesai",
+    "ask": {
+      "title": "Mulai dengan permintaan",
+      "text": "Jelaskan kebutuhan dan formatnya. Coba “Buat rencana peluncuran dengan tenggat dan penanggung jawab”."
+    },
+    "attach": {
+      "title": "Bagikan referensi",
+      "text": "Gunakan + di samping kotak pesan untuk melampirkan berkas atau gambar."
+    },
+    "reply": {
+      "title": "Balas di sini",
+      "text": "Pilih Balas pada pesan untuk mengutipnya dan melanjutkan percakapan di sini."
+    },
+    "threads": {
+      "title": "Lanjutkan utas",
+      "text": "Pilih “Balas di utas” di menu pesan. Untuk kembali ke utas, buka Percakapan terpisah di bagian atas."
+    },
+    "find": {
+      "title": "Temukan tim Anda",
+      "text": "Cari nama di daftar percakapan. Gunakan tombol ? di atas untuk melihat panduan ini lagi."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · milik {{owner}}",

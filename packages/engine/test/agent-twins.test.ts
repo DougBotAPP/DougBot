@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   agentTwinView,
   autoLinkTwins,
@@ -22,6 +23,7 @@ import {
   saveSkill,
   setAgentSkills,
   setSeparateOperation,
+  syncAllTwins,
   syncTwins,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -29,7 +31,7 @@ import { addMember, type Fixture, setup } from "./fixtures";
 let f: Fixture;
 afterEach(() => f?.close());
 
-const { agents, contextItems, skills } = schema;
+const { agentScopes, agentSkills, agentTwins, agents, contextItems, organizations, skills } = schema;
 
 const connectorsOf = (fx: Fixture): ConnectorDeps => ({
   db: fx.db,
@@ -469,6 +471,149 @@ describe("one agent in several workspaces (ADR doug-0013)", () => {
     // Joined again by hand.
     const joined = await joinTwin(twinDeps(f), f.owner.id, second.id, other.id, f.agent.id);
     expect(joined.copies.map((c) => c.agentId)).toEqual([f.agent.id]);
+  });
+});
+
+describe("the workers' tick over groups with nothing new", () => {
+  /** Rosa in two workspaces, synced; with a memory, a skill and a tool, so every part of the fingerprint has a row. */
+  async function syncedPair() {
+    f = await setup();
+    const skill = await saveSkill(skillDeps(f), f.owner.id, f.org.id, {
+      name: "captions",
+      description: "How to write captions",
+      body: "Short.",
+      metadata: {},
+      source: "manual",
+    });
+    await setAgentSkills(f.db, f.owner.id, f.org.id, f.agent.id, [{ skillId: skill.id, enabled: true }]);
+    const { organization: second } = await createOrganization(f.db, f.owner.id, { name: "Second" });
+    const copyId = (await carryOver(carryOf(f), f.owner.id, second.id, { agentIds: [f.agent.id] })).agents[0]?.id;
+    const twinId = (await agentOf(f, f.agent.id)).twinId;
+    if (!copyId || !twinId) throw new Error("not brought");
+    const lesson = await insertContextItem(f.db, {
+      orgId: f.org.id,
+      kind: "lesson",
+      scopeType: "agent",
+      scopeId: f.agent.id,
+      agentId: f.agent.id,
+      content: "Clients approve copy before design starts.",
+      createdByKind: "person",
+      createdById: f.owner.id,
+    });
+    await syncAllTwins(twinDeps(f));
+    return { secondId: second.id, copyId, twinId, skillId: skill.id, lessonId: lesson.id };
+  }
+  const tick = () => syncAllTwins(twinDeps(f));
+  const twinRow = async (id: string) => {
+    const [twin] = await f.db.select().from(agentTwins).where(eq(agentTwins.id, id));
+    if (!twin) throw new Error("no group");
+    return twin;
+  };
+
+  test("nothing is written, and the base (what the agents hold) isn't read", async () => {
+    const { twinId } = await syncedPair();
+    const before = await twinRow(twinId);
+    let synced = -1;
+    const statements = await statementsDuring(async () => {
+      synced = await tick();
+    });
+    expect(synced).toBe(0);
+    expect(statements.filter((s) => /^\s*(update|insert|delete)\b/i.test(s))).toEqual([]);
+    // One read of the groups, one fingerprint for the only group.
+    expect(statements).toHaveLength(2);
+    expect(statements[0]).not.toMatch(/"base"\s*(,|from)/i);
+    expect(await twinRow(twinId)).toEqual(before);
+  });
+
+  test("a change in any part of the fingerprint still syncs, once", async () => {
+    const { copyId, skillId, lessonId } = await syncedPair();
+    const mine = eq(agents.id, f.agent.id);
+    const set = (patch: Partial<typeof agents.$inferInsert>) => () =>
+      f.db
+        .update(agents)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(mine);
+    const mediaReplies = !(await agentOf(f, f.agent.id)).mediaReplies;
+    const changes: Record<string, () => Promise<unknown>> = {
+      name: set({ name: "Rosa Two" }),
+      role: set({ role: "Another role" }),
+      instructions: set({ instructions: "Answer in one line." }),
+      appearance: set({ appearance: { color: "blue", eyes: "dots", accessory: "none" } }),
+      voice: set({ voice: "cedar" }),
+      "notes for calls": set({ liveCallNotes: "Speak slowly." }),
+      "media replies": set({ mediaReplies }),
+      "a new memory": () =>
+        insertContextItem(f.db, {
+          orgId: f.org.id,
+          kind: "lesson",
+          scopeType: "agent",
+          scopeId: f.agent.id,
+          agentId: f.agent.id,
+          content: "Deliver the master in 4K.",
+          createdByKind: "person",
+          createdById: f.owner.id,
+        }),
+      "a memory put away": () =>
+        f.db
+          .update(contextItems)
+          .set({ status: "archived", updatedAt: new Date(Date.now() + 5000) })
+          .where(eq(contextItems.id, lessonId)),
+      "a skill's version": () =>
+        f.db.update(skills).set({ body: "Shorter.", version: 2, updatedAt: new Date() }).where(eq(skills.id, skillId)),
+      "a skill turned off": () =>
+        f.db.update(agentSkills).set({ enabled: false }).where(eq(agentSkills.agentId, f.agent.id)),
+      "a tool taken": () =>
+        f.db.delete(agentScopes).where(and(eq(agentScopes.agentId, f.agent.id), eq(agentScopes.scope, "wiki:read"))),
+      "a tool given": () => grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "wiki:read" }]),
+    };
+    for (const [what, change] of Object.entries(changes)) {
+      await change();
+      expect([what, await tick(), await tick()]).toEqual([what, 1, 0]);
+    }
+    expect((await agentOf(f, copyId)).name).toBe("Rosa Two");
+    expect((await agentOf(f, copyId)).instructions).toContain("Answer in one line.");
+  });
+
+  test("a group asked to sync (no fingerprint, or no profile in its base) syncs with nothing changed", async () => {
+    const { twinId } = await syncedPair();
+    await f.db.update(agentTwins).set({ fingerprint: null }).where(eq(agentTwins.id, twinId));
+    expect([await tick(), await tick()]).toEqual([1, 0]);
+    const { profile: _, ...rest } = (await twinRow(twinId)).base;
+    await f.db.update(agentTwins).set({ base: rest }).where(eq(agentTwins.id, twinId));
+    expect([await tick(), await tick()]).toEqual([1, 0]);
+    expect((await twinRow(twinId)).fingerprint).not.toBeNull();
+  });
+
+  test("a group another worker holds is left alone, and syncs once it is let go", async () => {
+    const { twinId, copyId } = await syncedPair();
+    const until = new Date(Date.now() + 60_000);
+    await f.db.update(agentTwins).set({ syncingUntil: until }).where(eq(agentTwins.id, twinId));
+    await f.db.update(agents).set({ role: "Changed", updatedAt: new Date() }).where(eq(agents.id, f.agent.id));
+    expect(await tick()).toBe(0);
+    expect((await twinRow(twinId)).syncingUntil).toEqual(until);
+    expect((await agentOf(f, copyId)).role).not.toBe("Changed");
+    await f.db.update(agentTwins).set({ syncingUntil: null }).where(eq(agentTwins.id, twinId));
+    expect(await tick()).toBe(1);
+    expect((await agentOf(f, copyId)).role).toBe("Changed");
+  });
+
+  test("a group with one copy at work (the other archived, deleted or in a closed workspace) isn't looked into", async () => {
+    const { copyId, secondId, twinId } = await syncedPair();
+    await f.db.update(agentTwins).set({ fingerprint: null }).where(eq(agentTwins.id, twinId));
+    const alone = async () => {
+      const statements = await statementsDuring(async () => expect(await tick()).toBe(0));
+      expect(statements).toHaveLength(1);
+    };
+    const copy = eq(agents.id, copyId);
+    await f.db.update(agents).set({ archivedAt: new Date() }).where(copy);
+    await alone();
+    await f.db.update(agents).set({ archivedAt: null, deletedAt: new Date() }).where(copy);
+    await alone();
+    await f.db.update(agents).set({ deletedAt: null }).where(copy);
+    await f.db.update(organizations).set({ standing: "suspended" }).where(eq(organizations.id, secondId));
+    await alone();
+    await f.db.update(organizations).set({ standing: "active" }).where(eq(organizations.id, secondId));
+    expect(await tick()).toBe(1);
   });
 });
 

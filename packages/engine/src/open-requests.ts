@@ -153,14 +153,22 @@ export function openRequestNudge(rows: OpenRequest[]): string {
   ].join("\n");
 }
 
-/** A wait that is help the agent withdrew: no result comes back for it. */
-export async function isWithdrawnHandoff(db: Executor, orgId: string, waitId: string) {
+/** A wait that is help or a secret the agent withdrew: no result comes back for it. */
+export async function isWithdrawnRequest(db: Executor, orgId: string, waitId: string) {
   if (!UUID.test(waitId)) return false;
   const [row] = await db
     .select({ id: browserHandoffs.id })
     .from(browserHandoffs)
     .where(
       and(eq(browserHandoffs.orgId, orgId), eq(browserHandoffs.id, waitId), eq(browserHandoffs.status, "withdrawn")),
+    )
+    .union(
+      db
+        .select({ id: secretRequests.id })
+        .from(secretRequests)
+        .where(
+          and(eq(secretRequests.orgId, orgId), eq(secretRequests.id, waitId), eq(secretRequests.status, "canceled")),
+        ),
     );
   return Boolean(row);
 }

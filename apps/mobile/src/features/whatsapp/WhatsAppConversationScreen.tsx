@@ -115,7 +115,15 @@ import {
   rowsOf,
 } from "./media-rules";
 import { useWhatsAppTake } from "./recorder";
-import { cancelUpload, retryUpload, startUpload, subscribeUploads, type UploadSend, uploadsIn } from "./uploads";
+import {
+  cancelUpload,
+  orderedUploads,
+  retryUpload,
+  startUpload,
+  subscribeUploads,
+  type UploadSend,
+  uploadsIn,
+} from "./uploads";
 import { VoiceNote } from "./VoiceNote";
 import { useWhatsAppWords, type WhatsAppWords } from "./words";
 
@@ -255,6 +263,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const queue = (files: OutgoingFile[], caption = "", asDocument = false, voice = false) => {
     const reply = replyTo?.id ?? null;
     setReplyTo(null);
+    const send = files.length > 1 ? orderedUploads(sendFileNow) : sendFileNow;
     files.forEach((file, i) => {
       if (outgoingNote(file) === "too_large") {
         toast({ title: w.errors.tooLarge, icon: "x" });
@@ -271,7 +280,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
           asDocument,
           voice,
         },
-        sendFileNow,
+        send,
         { onSent: afterSent, onFailed: failed },
       );
     });

@@ -7,6 +7,24 @@
     "shell.moreWhat.calendarPersonal": {
       "value": "Your day: tasks and appointments"
     },
+    "shell.customMode.title": {
+      "value": "Custom mode"
+    },
+    "shell.customMode.notice": {
+      "value": "You’re about to enter custom mode. Select Save to keep your layout in your account for this workspace across devices."
+    },
+    "shell.customMode.hint": {
+      "value": "Drag the bars to change sides and the icons to reorder them."
+    },
+    "shell.customMode.avatars": {
+      "value": "Avatar size"
+    },
+    "shell.customMode.reset": {
+      "value": "Reset interface"
+    },
+    "shell.customMode.failed": {
+      "value": "Couldn’t save your layout. Try again."
+    },
     "shell.sidebarSetup.look": {
       "value": "Look"
     },
@@ -52,6 +70,18 @@
     "channel.passage.removeShort": {
       "value": "Remove quote"
     },
+    "channel.fileOrder.select": {
+      "value": "Select {{name}}, attachment {{position}} of {{total}}"
+    },
+    "channel.fileOrder.position": {
+      "value": "{{position}} of {{total}}"
+    },
+    "channel.fileOrder.left": {
+      "value": "Move left"
+    },
+    "channel.fileOrder.right": {
+      "value": "Move right"
+    },
     "lab.whatsapp.all": {
       "value": "See all WhatsApp conversations"
     },
@@ -66,6 +96,27 @@
     },
     "issues.now.stalledText": {
       "value": "Continue picks up where the agent stopped. Clear only takes it off this list, and the task stays on the board."
+    },
+    "calendar.form.timeGap": {
+      "value": "This time doesn’t exist on this date. Check the time zone."
+    },
+    "calendar.form.busy": {
+      "value": "You have a commitment until {{time}}."
+    },
+    "calendar.form.useSlot": {
+      "value": "Use {{start}} to {{end}}"
+    },
+    "calendar.form.restore": {
+      "value": "Back to {{time}}"
+    },
+    "calendar.form.free": {
+      "value": "This time is free on your calendar."
+    },
+    "calendar.form.checking": {
+      "value": "Checking your calendar…"
+    },
+    "calendar.form.checkFailed": {
+      "value": "Couldn’t check your calendar."
     },
     "calendar.views.agenda": {
       "value": "List"
@@ -141,6 +192,15 @@
     },
     "members.dialog.where.everyone": {
       "value": "Everyone joins"
+    },
+    "routines.showLocalTime": {
+      "value": "Show local time"
+    },
+    "routines.hideLocalTime": {
+      "value": "Hide local time"
+    },
+    "routines.localTime": {
+      "value": "Your time ({{zone}})"
     },
     "routines.event.issue.created": {
       "value": "Task created in DougBot"
@@ -1139,7 +1199,55 @@
       "value": "backup download copy data"
     },
     "connectAi.chat.told": null,
-    "agentPage.work.brain.accountWho": null
+    "agentPage.work.brain.accountWho": null,
+    "notifications.snoozeMenu.schedule": {
+      "value": "Set reminder"
+    },
+    "notifications.snoozeMenu.scheduled": {
+      "value": "Reminder set for {{when}}."
+    },
+    "taskManager.groupBy": {
+      "value": "Group tasks"
+    },
+    "taskManager.byAgent": {
+      "value": "By agent"
+    },
+    "taskManager.byConversation": {
+      "value": "By conversation"
+    },
+    "taskManager.directWith": {
+      "value": "Chat with {{name}}"
+    },
+    "taskManager.conversation": {
+      "value": "Conversation"
+    },
+    "searchPage.context.show": {
+      "value": "Show context"
+    },
+    "searchPage.context.hide": {
+      "value": "Hide context"
+    },
+    "searchPage.context.empty": {
+      "value": "This is the only message in the conversation."
+    },
+    "searchPage.context.unavailable": {
+      "value": "Context is unavailable for this message."
+    },
+    "searchPage.context.failed": {
+      "value": "Couldn’t load the context."
+    },
+    "artifacts.compareImages": {
+      "value": "Compare"
+    },
+    "artifacts.imageVersion": {
+      "value": "Version {{version}}"
+    },
+    "artifacts.compareWith": {
+      "value": "Compare with"
+    },
+    "artifacts.selectedVersion": {
+      "value": "Selected version"
+    }
   },
   "approval.deckAlways.button": {
     "value": "Always approve in this presentation"

@@ -347,6 +347,15 @@ export const enBoot = {
       /** In a personal workspace's More (ADR 0159), where Início lives. */
       homePersonal: "Your day: what waits for you and what your agents are doing",
     },
+    customMode: {
+      title: "Custom mode",
+      notice:
+        "You’re about to enter custom mode. Select Save to keep your layout in your account for this workspace across devices.",
+      hint: "Drag the bars to change sides and the icons to reorder them.",
+      avatars: "Avatar size",
+      reset: "Reset interface",
+      failed: "Couldn’t save your layout. Try again.",
+    },
     customizeSidebar: "Customize sidebar",
     /** The grid of every tool, beside Go to… (DougBot's sidebar): its groups and the things it creates. */
     launcher: {
@@ -728,6 +737,12 @@ export const enBoot = {
     uploading: "uploading…",
     uploadFailed: "was not uploaded",
     removeFile: "Remove {{name}}",
+    fileOrder: {
+      select: "Select {{name}}, attachment {{position}} of {{total}}",
+      position: "{{position}} of {{total}}",
+      left: "Move left",
+      right: "Move right",
+    },
     tooManyFiles: "Up to {{max}} files per message.",
     reminder: "Reminder",
     reactions: "Reactions",

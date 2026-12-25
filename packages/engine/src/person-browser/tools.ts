@@ -8,6 +8,13 @@ import { interactivePerson } from "../desktop/personal-control";
 import { createLookScreen, hiddenData, hiddenResult, screenPageText } from "../hidden-instructions";
 import type { Judge } from "../judge";
 import { mediaRefType } from "../media-generation";
+import {
+  asksForMeetingInBrowser,
+  isMeetingCallUrl,
+  MEETING_BROWSER_REFUSED,
+  meetingBrowserRefusal,
+  meetingCallUrlsInText,
+} from "../meetings-web-guard";
 import { personBehindCall } from "../requester";
 import {
   createLookMemory,
@@ -63,6 +70,8 @@ export interface PersonBrowserDeps {
   navigator?: Navigator | null;
   /** The server's speech engines, in order: `person_browser_listen` is offered while one hears for the workspace. */
   speech?: () => SpeechEngine[];
+  /** Whether the external meeting bot is configured on this server (tunes the meeting-browser refusal wording). */
+  meetingBot?: boolean;
 }
 
 /** Recordings heard in one call, at most, and how much of each one's words the agent reads. */
@@ -234,29 +243,61 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
     };
   }
 
+  const meetingRefusal = (ctx: ToolContext, url?: string): ToolOutput => ({
+    content: meetingBrowserRefusal(ctx, { botAvailable: deps.meetingBot, url, personBrowser: true }),
+    isError: true,
+    data: { code: MEETING_BROWSER_REFUSED },
+  });
+
+  const leavesPage = (step: ScreenStep | undefined) =>
+    step?.do === "back" || (step?.do === "open" && Boolean(step.url) && !isMeetingCallUrl(step.url ?? ""));
+
   async function plan(ctx: ToolContext, steps: ScreenStep[]): Promise<ToolOutput> {
+    for (const s of steps) {
+      if (s.do === "open" && s.url && isMeetingCallUrl(s.url)) return meetingRefusal(ctx, s.url);
+    }
     const linked = await linkFor(ctx);
     if (!linked.ok) return { content: linked.text, isError: true };
+    const knownPage = seen.within(linked.key, KNOWN_LOOK_MS);
+    if (knownPage?.url && isMeetingCallUrl(knownPage.url) && !leavesPage(steps[0])) {
+      return meetingRefusal(ctx, knownPage.url);
+    }
     // Pages the plan looked at that hid instructions for agents (ADR 0117, addendum).
     const screened = createLookScreen();
+    let landedMeetingUrl: string | null = null;
+    const rawSurface = personTabSurface({
+      link: linked.link,
+      onLook: (o) => {
+        seen.remember(linked.key, o);
+        screened.look(o);
+        if (o.url && isMeetingCallUrl(o.url)) landedMeetingUrl = o.url;
+      },
+    });
+    const surface: typeof rawSurface = {
+      ...rawSurface,
+      perform(action, opts) {
+        if (landedMeetingUrl && action.kind !== "back" && action.kind !== "open") {
+          return Promise.resolve({
+            ok: false as const,
+            error: "live video meetings cannot be acted on in the person's browser",
+          });
+        }
+        return rawSurface.perform(action, opts);
+      },
+    };
     const report = await runPlan(
       {
         judge,
         orgId: ctx.orgId,
         agentId: ctx.agentId,
         runId: ctx.runId,
-        surface: personTabSurface({
-          link: linked.link,
-          onLook: (o) => {
-            seen.remember(linked.key, o);
-            screened.look(o);
-          },
-        }),
+        surface,
         cache: targets,
         scope: `person:${linked.key}`,
         signal: ctx.signal,
+        hold: async () => (landedMeetingUrl ? "live video meetings cannot be acted on in the person's browser" : null),
         last: seen.within(linked.key, FRESH_LOOK_MS),
-        before: seen.within(linked.key, KNOWN_LOOK_MS),
+        before: knownPage,
         vision: deps.vision?.(ctx.orgId) === true,
         // A dialog in the person's own browser may be theirs ("Leave this page?"): never closed on a guess.
         dismiss: false,
@@ -265,6 +306,9 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       },
       steps,
     );
+    const meetingUrl =
+      landedMeetingUrl ?? (report.after?.url && isMeetingCallUrl(report.after.url) ? report.after.url : null);
+    if (meetingUrl && !leavesPage(steps[0])) return meetingRefusal(ctx, meetingUrl);
     // Somewhere else: the next read gives the whole page again.
     if (report.steps.some((s) => s.status === "done" && (s.step.do === "open" || s.step.do === "back")))
       delivered.forget(ctx.runId, linked.key);
@@ -323,6 +367,9 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       if (task.length > TASK_MAX) return { content: `The task has at most ${TASK_MAX} characters.`, isError: true };
       const url = typeof input.url === "string" && input.url.trim() ? input.url.trim() : null;
       if (url && !/^https?:\/\//i.test(url)) return { content: "`url` is an http or https address.", isError: true };
+      if (url && isMeetingCallUrl(url)) return meetingRefusal(ctx, url);
+      const taskMeetingUrls = meetingCallUrlsInText(task);
+      if (taskMeetingUrls.length > 0) return meetingRefusal(ctx, taskMeetingUrls[0]);
       const contact = typeof input.contact === "string" && input.contact.trim() ? input.contact.trim() : null;
       const linked = await linkFor(ctx);
       if (!linked.ok) return { content: linked.text, isError: true };
@@ -418,7 +465,10 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
           } catch {
             return { content: `Not a web address: ${String(item.url).slice(0, 200)}`, isError: true };
           }
+          if (isMeetingCallUrl(url)) return meetingRefusal(ctx, url);
         }
+        const taskMeetingUrls = meetingCallUrlsInText(task);
+        if (taskMeetingUrls.length > 0) return meetingRefusal(ctx, taskMeetingUrls[0]);
         const handle = typeof item.agent === "string" ? item.agent.trim().replace(/^@/, "") : "";
         let agent = { id: ctx.agentId, name: self?.name ?? "Agent" };
         if (handle) {
@@ -705,6 +755,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       execute: async (input, ctx) => {
         const message = typeof input.message === "string" ? input.message.trim().slice(0, 300) : "";
         if (!message) return { content: "Say in `message` what they should do.", isError: true };
+        if (asksForMeetingInBrowser(message)) return meetingRefusal(ctx, meetingCallUrlsInText(message)[0]);
         const linked = await linkFor(ctx);
         if (!linked.ok) return { content: linked.text, isError: true };
         let reply: Extract<TabReply, { ok: true }>;

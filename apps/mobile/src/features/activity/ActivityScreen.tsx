@@ -13,7 +13,7 @@ import {
   useNotificationBulkPending,
   useNotificationCount,
   useNotifications,
-  useProposals,
+  useOpenProposals,
   useRoutines,
 } from "@dougbot/client";
 import { approvalOriginWords } from "@dougbot/client/lib/approval-origin";
@@ -85,7 +85,7 @@ import { SmallSearchField, type TabScreenProps } from "../shell/TabScreen";
 import { UsageLimitActions } from "../usage/people";
 import { DecisionDetailSheet } from "./DecisionDetailSheet";
 import { DecisionRow } from "./DecisionRow";
-import { decisionCount, decisionSearch, noticeThumbPath, portalThumbPath } from "./decisions";
+import { decisionCount, noticeThumbPath, portalThumbPath } from "./decisions";
 import {
   type ActivityFilter,
   activitySections,
@@ -106,8 +106,10 @@ import {
   type WaitingCardKind,
   waitingCardOf,
 } from "./logic";
+import { NoticeSnooze } from "./NoticeSnooze";
 import { useNoticeTitle } from "./noticeTitle";
 import { QuickDecisions } from "./QuickDecisions";
+import { useDecisionSearch } from "./useDecisionSearch";
 
 interface ActivityScreenProps {
   /** The review tab owns the header and scroll view. Keep the same inbox, sheets and actions in either place. */
@@ -170,8 +172,9 @@ function ActivityPage({ renderTab }: ActivityScreenProps) {
   const [query, setQuery] = useState("");
   // While words are typed only what they find shows: the page's other rows wait for "Cancelar".
   const asIs = !query.trim();
-  const ideas = useProposals(orgId).data;
-  const said = useMemo(() => decisionSearch(query, ideas), [query, ideas]);
+  const inHistory = view === "history" || view === "done";
+  const ideas = useOpenProposals(orgId).data;
+  const said = useDecisionSearch(orgId, query, inHistory);
   const openIdeas = useMemo(() => (ideas ?? []).filter((p) => isOpen(p) && p.canDecide), [ideas]);
   const showsIdeasSection = asIs && view !== "done" && !lab && chip === "all" && openIdeas.length > 0;
   const listed = new Set(openIdeas.map((p) => p.id));
@@ -204,7 +207,6 @@ function ActivityPage({ renderTab }: ActivityScreenProps) {
         : t("mobile.vidro.places.chip.all")
       : t(`mobile.vidro.places.chip.${c}`);
   const deciding = view !== "done" && !lab;
-  const inHistory = view === "history" || view === "done";
   const failed = list.isError && !list.data;
   const refreshControl = (
     <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />
@@ -535,6 +537,7 @@ function DecisionView({ item: n }: { item: AppNotification }) {
       badge={action && !decidable && need === "spend" ? "" : needLabel}
       action={action}
       onPress={openDetails}
+      onLongPress={() => sheet.open(<NoticeSnooze item={n} />)}
       accessibilityLabel={[name, needLabel, title].filter(Boolean).join(", ")}
     >
       {card.kind === "limit" ? (
@@ -710,7 +713,7 @@ function TeamIdeas() {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
-  const proposals = useProposals(orgId);
+  const proposals = useOpenProposals(orgId);
   const decide = useDecideProposals(orgId);
   const toast = useToast();
   const open = (proposals.data ?? []).filter((p) => isOpen(p) && p.canDecide);
@@ -952,6 +955,8 @@ const ActivityRow = memo(function ActivityRow({
   };
   // In "Feitas" the same swipe moves it back to the inbox. Marked done, a toast offers the way back for a moment.
   const isDone = Boolean(n.doneAt);
+  const sheet = useSheet();
+  const snooze = busy || isDone ? undefined : () => sheet.open(<NoticeSnooze item={n} />);
   const done = () => {
     if (busy) return;
     act.mutate({ type: "done", item: n, done: !isDone });
@@ -1012,13 +1017,19 @@ const ActivityRow = memo(function ActivityRow({
         <View style={{ backgroundColor: c.bg }}>
           <ListRow
             onPress={open}
+            onLongPress={snooze}
             accessibilityRole="button"
             accessibilityLabel={a11y}
             accessibilityActions={[
               { name: "read", label: unread ? t("mobile.activity.markRead") : t("mobile.activity.markUnread") },
               { name: "done", label: doneLabel },
+              ...(snooze ? [{ name: "snooze", label: t("notifications.snooze") }] : []),
             ]}
-            onAccessibilityAction={(e) => (e.nativeEvent.actionName === "read" ? toggleRead() : done())}
+            onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+              if (actionName === "read") toggleRead();
+              else if (actionName === "done") done();
+              else if (actionName === "snooze") snooze?.();
+            }}
             dot={unread}
             unread={unread}
             leading={leading}

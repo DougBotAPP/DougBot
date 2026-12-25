@@ -37,6 +37,13 @@ export interface DriverRoomSnapshot {
   chat: DriverChatObservation;
 }
 
+/** Safe operational failure metadata for logs only (enums and sanitized hostname; never URLs, codes, or speech). */
+export interface DriverFailureDetail {
+  stage?: string;
+  screen?: string;
+  host?: string;
+}
+
 export interface MeetingPlatformDriver {
   setMicrophone(browser: BrowserHandle, enabled: boolean): Promise<boolean>;
   startPresentation(browser: BrowserHandle, shareId: string): Promise<boolean>;
@@ -48,7 +55,7 @@ export interface MeetingPlatformDriver {
     input: DriverJoinInput,
     onState: (state: "joining" | "in_lobby" | "gating") => void,
     isCancelled: () => boolean,
-  ): Promise<{ ok: true } | { ok: false; reason: DriverFailureCode }>;
+  ): Promise<{ ok: true } | { ok: false; reason: DriverFailureCode; detail?: DriverFailureDetail }>;
   postAndConfirmNotice(
     browser: BrowserHandle,
     notice: string,

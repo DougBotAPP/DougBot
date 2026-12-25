@@ -1259,6 +1259,10 @@ export const enRest = {
     history: "Versions",
     viewing: "Viewing v{{version}}. The latest is v{{latest}}.",
     backToLatest: "See the latest",
+    compareImages: "Compare",
+    imageVersion: "Version {{version}}",
+    compareWith: "Compare with",
+    selectedVersion: "Selected version",
     versionBy: "v{{version}} · {{name}} · {{when}}",
     latest: "Current",
     noNote: "No note",
@@ -1346,6 +1350,13 @@ export const enRest = {
       jump: "Jump",
       jumpLabel: "Jump to {{name}}'s message",
       threadIn: "thread in #{{channel}}",
+    },
+    context: {
+      show: "Show context",
+      hide: "Hide context",
+      empty: "This is the only message in the conversation.",
+      unavailable: "Context is unavailable for this message.",
+      failed: "Couldn’t load the context.",
     },
     dm: "DM with {{name}}",
   },
@@ -4408,6 +4419,7 @@ export const enRest = {
     viewLabel: "Team view",
     view: {
       now: "Now",
+      office: "Office",
       list: "List",
       chart: "Org chart",
       map: "Map",
@@ -6370,6 +6382,11 @@ export const enRest = {
       slidePublish: "Slide to post",
       slideAll: "Slide to approve all",
       edited: "Edited by you, not approved yet",
+      compare: "Compare edits",
+      final: "View final text",
+      original: "Original text",
+      yours: "Your text",
+      empty: "Blank",
       position: "{{n}} of {{total}}",
       previous: "Previous",
       next: "Next",
@@ -7145,6 +7162,8 @@ export const enRest = {
       send: "Send",
     },
     snoozeMenu: {
+      schedule: "Set reminder",
+      scheduled: "Reminder set for {{when}}.",
       heading: "Remind me again",
       hour: "In 1 hour",
       tomorrow: "Tomorrow at 9",
@@ -7398,6 +7417,42 @@ export const enRest = {
     revokeText: "{{name}} stops using {{app}} now. You can give it back anytime.",
     revoke: "Take away",
   },
+  teamOffice: {
+    search: "Search agents or tasks",
+    layout: "Layout",
+    grid: "Grid",
+    list: "Compact list",
+    running: "Running",
+    waiting: "Waiting",
+    free: "Idle",
+    other: "Other",
+    offline: "Unavailable",
+    private: "Private",
+    noResults: "No matching agents",
+    clear: "Clear filters",
+    activity: "Activity in the last 30 minutes",
+    calls_one: "{{count}} action",
+    calls_other: "{{count}} actions",
+    last: "Last task",
+    idle: "No current task",
+    since: "For {{time}}",
+    eta: "≈ {{time}} left",
+    soon: "Less than 1 min left",
+    unknown: "No estimate",
+    overdue: "Past estimate",
+    plan: "{{done}} of {{total}} steps",
+    screen: "View screen",
+    execution: "Execution",
+    review: "Review request",
+    previous: "Previous agent",
+    next: "Next agent",
+    profile: "View profile",
+    task: "Selected task",
+    more_one: "+{{count}} task",
+    more_other: "+{{count}} tasks",
+    stale: "Updates interrupted",
+    active: "Active",
+  } as LooseWords,
   /** "Your team now" (docs/adr/doug-0017-agents-lean.md): the team's front, the right hand coordinating. */
   teamNow: {
     title: "Your team now",
@@ -10830,6 +10885,9 @@ export const enRest = {
     },
   },
   routines: {
+    showLocalTime: "Show local time",
+    hideLocalTime: "Hide local time",
+    localTime: "Your time ({{zone}})",
     /** Where the server runs inside a person's computer (`Instance.personalComputer`, docs/adr/doug-0154-start-here.md). */
     sleeps: {
       title: "Routines stop when this computer sleeps",
@@ -12618,6 +12676,13 @@ export const enRest = {
       endDate: "End date",
       endTime: "End",
       timeInvalid: "The end must be after the start.",
+      timeGap: "This time doesn’t exist on this date. Check the time zone.",
+      busy: "You have a commitment until {{time}}.",
+      useSlot: "Use {{start}} to {{end}}",
+      restore: "Back to {{time}}",
+      free: "This time is free on your calendar.",
+      checking: "Checking your calendar…",
+      checkFailed: "Couldn’t check your calendar.",
       repeat: "Repeats",
       participants: "Participants",
       participantsSearch: "Search people and agents",
@@ -14785,6 +14850,12 @@ export const enRest = {
     selected_other: "{{count}} selected",
     clearSelection: "Clear selection",
     copyLinks: "Copy links",
+    restrictedLinks_one: "{{count}} link with restricted access",
+    restrictedLinks_other: "{{count}} links with restricted access",
+    keepAccess: "Copying the links keeps the current permissions.",
+    reviewAccess: "Review access",
+    specificAccess: "Shared with specific people",
+    linksFailed: "Couldn’t copy the links. Try again.",
     linksCopied_one: "Link copied.",
     linksCopied_other: "{{count}} links copied.",
     moveToTrash: "Move to trash",
@@ -21772,6 +21843,11 @@ export const enRest = {
     },
   },
   taskManager: {
+    groupBy: "Group tasks",
+    byAgent: "By agent",
+    byConversation: "By conversation",
+    directWith: "Chat with {{name}}",
+    conversation: "Conversation",
     title: "Agent activity",
     /** Under the title when no agent is working or waiting on you. */
     subtitle: "What the agents are doing now and what ended today.",
@@ -22281,8 +22357,6 @@ export const enRest = {
     fileRefNone: "File without access",
     /** Who sees the file (`text`, no full stop) and who Compartilhar added. */
     also: "{{text}}. Also shared with {{who}}.",
-    /** Copiar links of several files, some only their conversation opens: the toast, with Compartilhar. */
-    someOnlyHere: "Some of these links open only for who already sees the file.",
   },
   /**
    * A link a person opens in a browser that the server refuses (ADR 0157): each cause's title and words, the button
@@ -26420,6 +26494,9 @@ export const enRest = {
     },
     popover: {
       title: "Threads",
+      direct: "Side conversations",
+      replyAside: "Reply in a thread",
+      directEmpty: "To keep a topic separate, open a message’s menu and choose “Reply in a thread”.",
       button_one: "Threads: {{count}} in this group",
       button_other: "Threads: {{count}} in this group",
       many: "{{count}}+",
@@ -26961,6 +27038,13 @@ export const enRest = {
       held: "Waiting for approval…",
       /** The agent's own words for its step (what it wrote before the call), quoted. */
       said: "“{{text}}”",
+      /** How long the live run has been working (the expandable reasoning panel). */
+      elapsed: "Working for {{time}}",
+      /** Shown in the live panel when the model streams no reasoning text (opaque reasoning). */
+      opaque: "This model doesn't show its step by step. It's still working.",
+      /** Toggle labels for the live reasoning panel. */
+      show: "Show details",
+      hide: "Hide details",
     },
     /** The provider failed the turn for now and the brain asks again: the attempt and the wait. */
     retry: {
@@ -28243,6 +28327,32 @@ export const enRest = {
     backupSet: "{{account}} is the backup now. The agents go on with it.",
     dismiss: "Hide this notice",
   },
+  dmGuide: {
+    title: "Quick guide",
+    skip: "Skip guide",
+    next: "Next",
+    done: "Done",
+    ask: {
+      title: "Start with a request",
+      text: "Describe what you need and how you want it delivered. Try “Create a launch plan with deadlines and owners”.",
+    },
+    attach: {
+      title: "Share your references",
+      text: "Use the + beside the message box to attach a file or image to your request.",
+    },
+    reply: {
+      title: "Reply right here",
+      text: "Choose Reply on a message to quote it and keep talking in this chat.",
+    },
+    threads: {
+      title: "Resume a side conversation",
+      text: "Choose “Reply in a thread” from the message menu to keep a topic separate. To return to it, open Side conversations at the top.",
+    },
+    find: {
+      title: "Find your team",
+      text: "Open the chat list and search for an agent, person or group by name. Use the ? at the top to see this guide again.",
+    },
+  } as unknown as LooseWords,
   dm: {
     subtitle: "{{role}} · owned by {{owner}}",
     subtitleNoOwner: "{{role}} · no owner",

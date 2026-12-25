@@ -41,6 +41,7 @@ import { Count, type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion
 import { AndroidBlurTargetProvider, useRegisterActiveTabBlurTarget } from "@/ui/android/BlurContext";
 import { androidLiveBlurEnabled } from "@/ui/android/glass-android";
 import { DougLogo } from "@/ui/DougLogo";
+import { DUO } from "@/ui/device";
 import { Glass, liquidHere } from "@/ui/Glass";
 import { androidGlassBarTint, barTint, focusRim, glassInk, glassLook } from "@/ui/glass-look";
 import { ICON_BUTTON_SIZE, IconButton } from "@/ui/IconButton";
@@ -50,6 +51,7 @@ import { useEntranceStyle, useWakeStyle } from "@/ui/motion/light";
 import { PullDoug, useDougRefresh } from "@/ui/motion/PullDoug";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
+import { useForm, usePanePart } from "@/ui/pane";
 import { PAGE_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
 import { useSettledFocus } from "@/ui/settled-focus";
@@ -59,9 +61,10 @@ import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { OrgAvatar } from "../shared/OrgAvatar";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { useMyFace } from "../shared/tabHeader";
-import { HeaderStatusPill } from "./HeaderStatusPill";
+import { HeaderStatusPill, useReconnectRoom } from "./HeaderStatusPill";
 import { HeaderUsageRing } from "./HeaderUsageRing";
 import { NOTICES_ROUTE, PLACES, searchTabShown, tabRootEnd } from "./places";
+import { useTabChrome } from "./tab-chrome";
 import { useNoticesButton } from "./useTabPlaces";
 
 export { TOP_BOTTOM, TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
@@ -79,17 +82,20 @@ export { TOP_BOTTOM, TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
 export function TabTop({
   y,
   paused = false,
+  room,
 }: {
   y?: SharedValue<number>;
   /** The tab isn't on show: the reconnect pill's timer and spinner stop. */
   paused?: boolean;
+  /** How far down the reconnect banner asks the page under this bar to go (`useReconnectRoom`). Without it, no banner. */
+  room?: SharedValue<number>;
 }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const safe = useSafeAreaInsets();
   const reducedTransparency = useReducedTransparency();
   const ink = glassInk(scheme);
-  const me = useMyFace();
+  const { bare, top: end } = useTabChrome();
   const org = useOrg().org;
   const orgName = org?.name ?? "";
   const glass = useAnimatedStyle(() => ({ opacity: y ? interpolate(y.value, [0, 14], [0, 1], "clamp") : 0 }));
@@ -99,7 +105,9 @@ export function TabTop({
       <View
         style={[
           styles.top,
-          { paddingTop: safe.top + TOP_GAP, paddingBottom: TOP_BOTTOM, height: tabHeaderHeight(safe.top) },
+          bare
+            ? { height: safe.top }
+            : { paddingTop: safe.top + TOP_GAP, paddingBottom: TOP_BOTTOM, height: tabHeaderHeight(safe.top) },
         ]}
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glass]}>
@@ -112,69 +120,57 @@ export function TabTop({
           />
           <View style={[styles.hair, { backgroundColor: ink.hair }]} />
         </Animated.View>
-        <View style={styles.row}>
-          {/* The workspace open now and the way to the others (the redesign's switcher, `.wsb`). */}
-          <PressScale
-            onPress={() => router.push("/workspaces-sheet")}
-            accessibilityRole="button"
-            accessibilityLabel={t("mobile.vidro.workspaces.switch", { name: orgName })}
-            hitSlop={6}
-            style={styles.switcherPress}
-          >
-            <View style={styles.switcher}>
-              {/* Coming back to the app, the workspace's mark wakes: a small scale up to its size, once. */}
-              <Animated.View style={wake}>
-                {org?.logo ? <OrgAvatar logo={org.logo} size={LOGO} /> : <DougLogo size={LOGO} />}
-              </Animated.View>
-              {/* On a narrow phone (an SE with the larger display zoom, 320 wide) beside the round buttons, the name gives
-                  up a little size before it gives up words. */}
-              <RNText
-                accessibilityRole="header"
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.72}
-                maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                style={[styles.brand, { color: ink.ink }]}
-              >
-                {orgName || "DougBot"}
-              </RNText>
-              <Icon name="chev" size={14} color={ink.ink2} />
-            </View>
-          </PressScale>
-          <View style={styles.right}>
-            <SectionErrorBoundary component="HeaderUsageRing" silent>
-              <HeaderUsageRing />
-            </SectionErrorBoundary>
-            <SectionErrorBoundary component="NoticesButton" silent>
-              <NoticesButton />
-            </SectionErrorBoundary>
-            {/* "New" left the top bar for the tab bar's "+" (its Create panel, docs/adr/doug-0060-animations.md). */}
+        {bare ? null : (
+          <View style={styles.row}>
+            {/* The workspace open now and the way to the others (the redesign's switcher, `.wsb`). */}
             <PressScale
-              onPress={() => router.push("/settings-sheet")}
+              onPress={() => router.push("/workspaces-sheet")}
               accessibilityRole="button"
-              accessibilityLabel={t("mobile.vidro.settings")}
-              hitSlop={4}
-              style={styles.round}
+              accessibilityLabel={t("mobile.vidro.workspaces.switch", { name: orgName })}
+              hitSlop={6}
+              style={styles.switcherPress}
             >
-              {me.photo ? (
-                <PersonAvatar name={me.name} size={ROUND} radius={ROUND / 2} photo={me.photo} />
-              ) : (
-                // The person's initials on the same glass as the search beside it.
-                <Glass liquid intensity={40} style={styles.roundFace}>
-                  <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.initials, { color: ink.ink }]}>
-                    {initialsOf(me.name)}
-                  </RNText>
-                </Glass>
-              )}
+              <View style={styles.switcher}>
+                {/* Coming back to the app, the workspace's mark wakes: a small scale up to its size, once. */}
+                <Animated.View style={wake}>
+                  {org?.logo ? <OrgAvatar logo={org.logo} size={LOGO} /> : <DougLogo size={LOGO} />}
+                </Animated.View>
+                {/* On a narrow phone (an SE with the larger display zoom, 320 wide) beside the round buttons, the name gives
+                  up a little size before it gives up words. */}
+                <RNText
+                  accessibilityRole="header"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
+                  maxFontSizeMultiplier={CHROME_MAX_SCALE}
+                  style={[styles.brand, { color: ink.ink }]}
+                >
+                  {orgName || "DougBot"}
+                </RNText>
+                <Icon name="chev" size={14} color={ink.ink2} />
+              </View>
             </PressScale>
+            <View style={styles.right}>
+              <SectionErrorBoundary component="HeaderUsageRing" silent>
+                <HeaderUsageRing />
+              </SectionErrorBoundary>
+              <SectionErrorBoundary component="NoticesButton" silent>
+                <NoticesButton />
+              </SectionErrorBoundary>
+              {/* "New" left the top bar for the tab bar's "+" (its Create panel, docs/adr/doug-0060-animations.md). */}
+              <FaceButton />
+            </View>
           </View>
+        )}
+      </View>
+      {/* No room, no banner: it never stands over a page that can't go down for it. */}
+      {room ? (
+        <View pointerEvents="none" style={[styles.statusBannerSlot, { top: end }]}>
+          <SectionErrorBoundary component="HeaderStatusPill" silent>
+            <HeaderStatusPill paused={paused} room={room} />
+          </SectionErrorBoundary>
         </View>
-      </View>
-      <View pointerEvents="none" style={[styles.statusBannerSlot, { top: tabHeaderHeight(safe.top) }]}>
-        <SectionErrorBoundary component="HeaderStatusPill" silent>
-          <HeaderStatusPill paused={paused} />
-        </SectionErrorBoundary>
-      </View>
+      ) : null}
     </>
   );
 }
@@ -184,7 +180,7 @@ export function TabTop({
  * button beside the face, the bell in the lab's shape (Decisões' check with Modo Dev), the count of what waits on its
  * corner as the tab bar's badge was, in the same red. It opens the page pushed, with its way back (`NOTICES_ROUTE`).
  */
-function NoticesButton() {
+export function NoticesButton() {
   const notices = useNoticesButton();
   return (
     <View>
@@ -200,6 +196,33 @@ function NoticesButton() {
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** The person's face at the top (rule 4), which opens the settings sheet. */
+export function FaceButton() {
+  const { t } = useTranslation();
+  const { scheme } = useTheme();
+  const me = useMyFace();
+  return (
+    <PressScale
+      onPress={() => router.push("/settings-sheet")}
+      accessibilityRole="button"
+      accessibilityLabel={t("mobile.vidro.settings")}
+      hitSlop={4}
+      style={styles.round}
+    >
+      {me.photo ? (
+        <PersonAvatar name={me.name} size={ROUND} radius={ROUND / 2} photo={me.photo} />
+      ) : (
+        // The person's initials on the same glass as the search beside it.
+        <Glass liquid intensity={40} style={styles.roundFace}>
+          <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.initials, { color: glassInk(scheme).ink }]}>
+            {initialsOf(me.name)}
+          </RNText>
+        </Glass>
+      )}
+    </PressScale>
   );
 }
 
@@ -608,6 +631,8 @@ export interface TabScreenProps {
   children?: ReactNode;
   refreshControl?: ReactElement<RefreshControlProps>;
   onScrollBeginDrag?: () => void;
+  /** The page's own width on a big screen, in the middle of the room it has (`WideHome`). */
+  centred?: number;
   /** The list scrolls sideways inside (the widgets): no paging by the parent. */
   scrollEnabled?: boolean;
   /** Kept from the old tab roots' props (`useTabHeader`, `LargeTitleScreen`), with nothing to draw here. */
@@ -635,11 +660,14 @@ export function TabScreen({
   onScrollBeginDrag,
   scrollEnabled = true,
   large = false,
+  centred,
 }: TabScreenProps) {
-  const safe = useSafeAreaInsets();
+  const chrome = useTabChrome();
   const focused = useSettledFocus();
   const foot = useContext(TabFoot);
   const { y, onScroll } = useTabScroll();
+  // The page goes down with the reconnect banner, which covers nothing of it.
+  const reconnect = useReconnectRoom();
   // Pull to refresh with the Doug (docs/adr/doug-0060-animations.md): he rises in the gap under the top bar.
   const pull = useDougRefresh(refreshControl);
   // A press on the tab already on show takes its list back to the top, as the system's bar did.
@@ -652,10 +680,15 @@ export function TabScreen({
   // A large page (Conversas) searches from the tab bar's round button on iOS 26 (`noSearch`), else from a field under
   // its title (`SearchUnderTitle`): never from the top bar, which keeps the bell, the face and the name's room.
   const underSearch = large && search && !noSearch ? search : null;
-  const headerH = tabHeaderHeight(safe.top);
+  const headerH = chrome.top;
+  const form = useForm();
+  // The column stands on the shell's own stage, which runs on behind the rail.
+  const part = usePanePart();
   const hasSearchTab = searchTabShown(liquidHere, PLACES.length);
   const simple = useSimpleMode();
-  const underBarGlow = simple ? null : tabBarUnderGlowLayout(Platform.OS, Platform.Version, hasSearchTab);
+  // Only under the bar of a phone that stands upright: an iPhone Duo's goes to its side, or lies across less of the foot.
+  const underBarGlow =
+    simple || DUO || form !== "phone" ? null : tabBarUnderGlowLayout(Platform.OS, Platform.Version, hasSearchTab);
   const headIn = useEntranceStyle(0, focused);
   const bodyIn = useEntranceStyle(1, focused);
   // Android 12+: the content goes inside a `BlurTargetView` and the top bar and the foot beside it, reading it, so
@@ -666,10 +699,11 @@ export function TabScreen({
   const scene = (
     <>
       {gpuBlur ? <LendBlur target={blurTargetRef} /> : null}
-      <Stage />
+      {part === "column" ? null : <Stage />}
       <LivePause paused={!focused}>
         <Animated.ScrollView
           ref={list}
+          style={reconnect.style}
           onScroll={onScroll}
           onScrollBeginDrag={() => {
             onScrollBeginDrag?.();
@@ -683,7 +717,8 @@ export function TabScreen({
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             paddingTop: headerH,
-            paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0),
+            paddingBottom: chrome.end + (foot?.height ?? 0),
+            ...(centred ? { width: centred, alignSelf: "center" as const } : null),
           }}
         >
           {/* The app opening and a workspace switch bring the page in, its title first, then its content (light
@@ -730,9 +765,9 @@ export function TabScreen({
       ) : null}
     </>
   );
-  const chrome = (
+  const bars = (
     <>
-      <TabTop y={y} paused={!focused} />
+      <TabTop y={y} paused={!focused} room={reconnect.room} />
       {foot?.node}
     </>
   );
@@ -742,13 +777,13 @@ export function TabScreen({
         <BlurTargetView ref={blurTargetRef} style={styles.screen}>
           <AndroidBlurTargetProvider value={null}>{scene}</AndroidBlurTargetProvider>
         </BlurTargetView>
-        <AndroidBlurTargetProvider value={blurTargetRef}>{chrome}</AndroidBlurTargetProvider>
+        <AndroidBlurTargetProvider value={blurTargetRef}>{bars}</AndroidBlurTargetProvider>
       </View>
     );
   return (
     <View style={styles.screen}>
       {scene}
-      {chrome}
+      {bars}
     </View>
   );
 }

@@ -1,7 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
 import { createFakeZimMedia, PERSON_APPS_PROTOCOL } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
-import { createPersonAppsToolSource, DESKTOP_SCOPE, grantScopes, openHouseRelay, SANDBOX_SCOPE } from "@dougbot/engine";
+import {
+  createCredential,
+  createPersonAppsToolSource,
+  DESKTOP_SCOPE,
+  grantScopes,
+  HOUSE_RELAY_PATH,
+  openHouseRelay,
+  SANDBOX_SCOPE,
+} from "@dougbot/engine";
 import { fakeHub } from "../../../packages/engine/test/desktop-fixtures";
 import { pairMachine } from "../../../packages/engine/test/machine-fixtures";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
@@ -341,4 +349,55 @@ test("a long meeting through the app: long speech is taken whole, and the notes 
   const text = ((await file.json()) as { content: { text?: string } }).content.text ?? "";
   for (const mark of ["COMEÇO", "MEIO", "FIM"]) expect(text).toContain(mark);
   expect(text.length).toBeGreaterThan(speech("MEIO").length * 3 - 200);
+});
+
+test("a call on Gemini Live reaches the relay on a server with no house voice", async () => {
+  t = await createTestServer({ env: { WALLET_RELAY_URL: "off" } });
+  expect(t.engine.liveVoice.house).toBeNull();
+  const ana = browser(t);
+  await signUp(ana, "ana@selfhost.test");
+  const { orgId, agentId } = await seedOrg(ana);
+  const me = (await (await ana("/api/app/me")).json()) as { user: { id: string } };
+  const api = (path: string, init?: Parameters<typeof ana>[1]) => ana(`/api/app/organizations/${orgId}${path}`, init);
+  await createCredential(
+    t.db,
+    t.adapters.keyWrapper,
+    me.user.id,
+    orgId,
+    { provider: "gemini", label: "Gemini", apiKey: "AIza-selfhost-gemini-key" },
+    { verify: async () => ({ state: "unchecked" }) },
+  );
+  expect((await api("/live-voice/engine", { method: "PUT", json: { engine: "gemini" } })).status).toBe(200);
+  const { channelId } = (await (await api("/dms", { json: { agentId } })).json()) as { channelId: string };
+  const started = await api("/live-voice/sessions", {
+    json: { kind: "agent", transports: ["relay", "webrtc"], agentId, channelId, language: "pt-BR" },
+  });
+  expect(started.status).toBe(200);
+  const session = (await started.json()) as {
+    id: string;
+    transport: string;
+    engine: string;
+    path: string;
+    ticket: string;
+  };
+  expect(session).toMatchObject({ transport: "relay", engine: "gemini", path: HOUSE_RELAY_PATH });
+
+  let upgraded: unknown = null;
+  let fellThrough = false;
+  await t.realtime.fetch(
+    new Request(`http://127.0.0.1:4310${session.path}?ticket=${encodeURIComponent(session.ticket)}&early=1`),
+    {
+      upgrade(_req: Request, options?: { data?: unknown }) {
+        upgraded = options?.data;
+        return true;
+      },
+    } as never,
+    () => {
+      fellThrough = true;
+      return new Response("not found", { status: 404 });
+    },
+  );
+  expect(fellThrough).toBe(false);
+  expect(upgraded).toMatchObject({ kind: "live.relay", ticket: session.ticket, early: true });
+  await api(`/live-voice/sessions/${session.id}/end`, { json: {} });
 });

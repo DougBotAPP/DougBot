@@ -183,6 +183,7 @@ export {
   type ComposerCommands,
   type ComposerDictation,
   ComposerFile,
+  ComposerFiles,
   type ComposerFormatLabels,
   type ComposerMentions,
   type ComposerPlusHold,

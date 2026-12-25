@@ -34,6 +34,14 @@ describe("which test files CI runs", () => {
     for (const name of names) expect(jobs[name]?.services?.postgres?.image).toBe(compose.services.postgres.image);
   });
 
+  test("a public repository's jobs never wait for, or run a stranger's code on, a runner of our own", () => {
+    const runners = readCi()
+      .split("\n")
+      .filter((line) => /vars\.CI_RUNNER/.test(line));
+    expect(runners.length).toBeGreaterThan(0);
+    for (const line of runners) expect(line).toMatch(/\{\{ github\.event\.repository\.private && .*\|\| 'ubuntu-/);
+  });
+
   test("the required check, CI result, waits for every job that runs tests", () => {
     const needs = [ciJobs(readCi()).done?.needs ?? []].flat();
     for (const { job } of runs) expect(needs).toContain(job);

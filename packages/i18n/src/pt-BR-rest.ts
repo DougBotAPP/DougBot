@@ -1302,6 +1302,10 @@ export const ptBRRest = {
     history: "Versões",
     viewing: "Vendo a v{{version}}. A mais recente é a v{{latest}}.",
     backToLatest: "Ver a mais recente",
+    compareImages: "Comparar",
+    imageVersion: "Versão {{version}}",
+    compareWith: "Comparar com",
+    selectedVersion: "Versão selecionada",
     versionBy: "v{{version}} · {{name}} · {{when}}",
     latest: "Atual",
     noNote: "Sem nota",
@@ -1388,6 +1392,13 @@ export const ptBRRest = {
       jump: "Ir para",
       jumpLabel: "Ir para a mensagem de {{name}}",
       threadIn: "thread em #{{channel}}",
+    },
+    context: {
+      show: "Ver contexto",
+      hide: "Ocultar contexto",
+      empty: "Esta é a única mensagem da conversa.",
+      unavailable: "O contexto desta mensagem não está disponível.",
+      failed: "Não foi possível carregar o contexto.",
     },
     dm: "DM com {{name}}",
   },
@@ -4325,6 +4336,7 @@ export const ptBRRest = {
     viewLabel: "Visão da equipe",
     view: {
       now: "Agora",
+      office: "Escritório",
       list: "Lista",
       chart: "Organograma",
       map: "Mapa",
@@ -6237,6 +6249,11 @@ export const ptBRRest = {
       slidePublish: "Deslize para publicar",
       slideAll: "Deslize para aprovar tudo",
       edited: "Editado por você, ainda não aprovado",
+      compare: "Comparar edições",
+      final: "Ver texto final",
+      original: "Original",
+      yours: "Seu texto",
+      empty: "Em branco",
       position: "{{n}} de {{total}}",
       previous: "Anterior",
       next: "Próximo",
@@ -7025,6 +7042,8 @@ export const ptBRRest = {
       send: "Enviar",
     },
     snoozeMenu: {
+      schedule: "Agendar lembrete",
+      scheduled: "Lembrete agendado para {{when}}.",
       heading: "Lembrar de novo",
       hour: "Em 1 hora",
       tomorrow: "Amanhã às 9h",
@@ -7283,6 +7302,42 @@ export const ptBRRest = {
     revokeText: "{{name}} deixa de usar {{app}} agora. Você pode devolver quando quiser.",
     revoke: "Tirar",
   },
+  teamOffice: {
+    search: "Buscar agente ou tarefa",
+    layout: "Visualização",
+    grid: "Mosaico",
+    list: "Lista compacta",
+    running: "Em execução",
+    waiting: "Em espera",
+    free: "Livres",
+    other: "Outros",
+    offline: "Indisponível",
+    private: "Privado",
+    noResults: "Nenhum agente encontrado",
+    clear: "Limpar filtros",
+    activity: "Atividade nos últimos 30 minutos",
+    calls_one: "{{count}} ação",
+    calls_other: "{{count}} ações",
+    last: "Última tarefa",
+    idle: "Sem tarefa em andamento",
+    since: "Há {{time}}",
+    eta: "Restam ≈ {{time}}",
+    soon: "Menos de 1 min restante",
+    unknown: "Sem previsão",
+    overdue: "Passou da previsão",
+    plan: "{{done}} de {{total}} etapas",
+    screen: "Ver tela",
+    execution: "Execução",
+    review: "Revisar pedido",
+    previous: "Agente anterior",
+    next: "Próximo agente",
+    profile: "Ver perfil",
+    task: "Tarefa em foco",
+    more_one: "+{{count}} tarefa",
+    more_other: "+{{count}} tarefas",
+    stale: "Atualização interrompida",
+    active: "Em atividade",
+  } as LooseWords,
   /** "Seu time agora" (docs/adr/doug-0017-agents-lean.md): the team's front, the right hand coordinating. */
   teamNow: {
     title: "Seu time agora",
@@ -10794,6 +10849,9 @@ export const ptBRRest = {
     },
   },
   routines: {
+    showLocalTime: "Ver hora local",
+    hideLocalTime: "Ocultar hora local",
+    localTime: "Seu fuso ({{zone}})",
     sleeps: {
       title: "Suas rotinas param quando este computador dorme",
       text: "Um servidor que não desliga mantém seus agentes trabalhando a qualquer hora.",
@@ -12602,6 +12660,13 @@ export const ptBRRest = {
       endDate: "Data de fim",
       endTime: "Fim",
       timeInvalid: "O fim precisa ser depois do início.",
+      timeGap: "Esse horário não existe nesse dia. Confira o fuso horário.",
+      busy: "Você tem um compromisso até {{time}}.",
+      useSlot: "Usar das {{start}} às {{end}}",
+      restore: "Voltar para {{time}}",
+      free: "Horário disponível na sua agenda.",
+      checking: "Conferindo sua agenda…",
+      checkFailed: "Não foi possível conferir sua agenda.",
       repeat: "Repetição",
       participants: "Participantes",
       participantsSearch: "Buscar pessoas e agentes",
@@ -14758,6 +14823,12 @@ export const ptBRRest = {
     selected_other: "{{count}} selecionados",
     clearSelection: "Limpar seleção",
     copyLinks: "Copiar links",
+    restrictedLinks_one: "{{count}} link com acesso restrito",
+    restrictedLinks_other: "{{count}} links com acesso restrito",
+    keepAccess: "Copiar os links mantém as permissões atuais.",
+    reviewAccess: "Revisar acesso",
+    specificAccess: "Compartilhado com algumas pessoas",
+    linksFailed: "Não deu para copiar os links. Tente de novo.",
     linksCopied_one: "Link copiado.",
     linksCopied_other: "{{count}} links copiados.",
     moveToTrash: "Mover para a lixeira",
@@ -21681,6 +21752,11 @@ export const ptBRRest = {
     },
   },
   taskManager: {
+    groupBy: "Agrupar trabalhos",
+    byAgent: "Por agente",
+    byConversation: "Por conversa",
+    directWith: "Conversa com {{name}}",
+    conversation: "Conversa",
     title: "Atividade dos agentes",
     /** Under the title when no agent is working or waiting on you. */
     subtitle: "O que os agentes fazem agora e o que terminou hoje.",
@@ -22176,8 +22252,6 @@ export const ptBRRest = {
     fileRefNone: "Arquivo sem acesso",
     /** Quem vê o arquivo (`text`, sem ponto final) e quem o Compartilhar acrescentou. */
     also: "{{text}}. Também compartilhado com {{who}}.",
-    /** Copiar links de vários arquivos, alguns abertos só na própria conversa: o aviso, com Compartilhar. */
-    someOnlyHere: "Alguns desses links só abrem para quem já vê o arquivo.",
   },
   /**
    * Um link aberto no navegador que o servidor recusa (ADR 0157): o título e o texto de cada causa, o botão que leva
@@ -26172,6 +26246,9 @@ export const ptBRRest = {
     },
     popover: {
       title: "Threads",
+      direct: "Conversas paralelas",
+      replyAside: "Responder em paralelo",
+      directEmpty: "Para separar um assunto, abra o menu de uma mensagem e escolha “Responder em paralelo”.",
       button_one: "Threads: {{count}} neste grupo",
       button_other: "Threads: {{count}} neste grupo",
       many: "{{count}}+",
@@ -26699,6 +26776,13 @@ export const ptBRRest = {
       held: "Esperando autorização…",
       /** The agent's own words for its step (what it wrote before the call), quoted. */
       said: "“{{text}}”",
+      /** How long the live run has been working (the expandable reasoning panel). */
+      elapsed: "Trabalhando há {{time}}",
+      /** Shown in the live panel when the model streams no reasoning text (opaque reasoning). */
+      opaque: "Este modelo não mostra o passo a passo. Ainda está trabalhando.",
+      /** Toggle labels for the live reasoning panel. */
+      show: "Ver detalhes",
+      hide: "Ocultar detalhes",
     },
     /** The provider failed the turn for now and the brain asks again: the attempt and the wait. */
     retry: {
@@ -27963,6 +28047,32 @@ export const ptBRRest = {
     useBackup: "Usar {{account}} como backup",
     backupSet: "{{account}} agora é o backup. Os agentes seguem com ela.",
     dismiss: "Fechar este aviso",
+  },
+  dmGuide: {
+    title: "Guia rápido",
+    skip: "Pular guia",
+    next: "Avançar",
+    done: "Concluir",
+    ask: {
+      title: "Comece com um pedido",
+      text: "Diga o que precisa e o formato da entrega. Experimente “Monte um plano de lançamento com prazos e responsáveis”.",
+    },
+    attach: {
+      title: "Mostre suas referências",
+      text: "Use o + ao lado do campo de mensagem para anexar um arquivo ou uma imagem ao pedido.",
+    },
+    reply: {
+      title: "Responda aqui mesmo",
+      text: "Na mensagem, escolha Responder para citar o trecho original e continuar nesta conversa.",
+    },
+    threads: {
+      title: "Retome uma conversa paralela",
+      text: "Use “Responder em paralelo” no menu da mensagem para separar um assunto. Para voltar a ele, abra Conversas paralelas no topo.",
+    },
+    find: {
+      title: "Encontre seu time",
+      text: "Abra a lista de conversas e procure pelo nome do agente, da pessoa ou do grupo. Para rever este guia, use o ? no topo.",
+    },
   },
   dm: {
     subtitle: "{{role}} · de {{owner}}",

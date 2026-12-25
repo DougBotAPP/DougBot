@@ -29,7 +29,7 @@ import {
   vec,
 } from "@shopify/react-native-skia";
 import { cloneElement, type ReactElement, useEffect, useMemo, useRef, useState } from "react";
-import { PixelRatio, Platform, type RefreshControlProps, StyleSheet, useWindowDimensions } from "react-native";
+import { PixelRatio, Platform, type RefreshControlProps, StyleSheet } from "react-native";
 import {
   Easing,
   type SharedValue,
@@ -40,6 +40,7 @@ import {
   withTiming,
 } from "react-native-reanimated";
 import { haptics } from "../haptics";
+import { usePane } from "../pane";
 import { useReducedMotion, useTheme } from "../theme";
 import { DougEyes, useDougEyes } from "./DougFace";
 import { eyeInk, headArt } from "./doug-art";
@@ -186,7 +187,7 @@ export function PullDoug(props: PullDougProps) {
 
 function PullDougCanvas({ y, top, refreshing, done, image, dark }: PullDougProps & { image: SkImage; dark: boolean }) {
   const reduced = useReducedMotion();
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const on = useSharedValue(refreshing);
   const finished = useSharedValue(done);
   const clock = useSharedValue(0);

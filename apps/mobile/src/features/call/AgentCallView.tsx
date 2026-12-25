@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
 import { haptics, Icon, type IconName, Text, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
+import { usePane } from "@/ui/pane";
 import { Stage } from "@/ui/Stage";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { pillSurface, surfaceStyle } from "@/ui/surfaces";
@@ -146,7 +147,7 @@ export function AgentCallView({
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width } = usePane();
   const state = voiceState({
     connecting,
     failed: Boolean(failed),

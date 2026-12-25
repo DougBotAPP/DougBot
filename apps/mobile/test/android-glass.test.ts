@@ -121,16 +121,16 @@ describe("wiring", () => {
     );
     const target = tab.indexOf("<BlurTargetView ref={blurTargetRef}");
     const close = tab.indexOf("</BlurTargetView>");
-    const lend = tab.indexOf("<AndroidBlurTargetProvider value={blurTargetRef}>{chrome}");
+    const lend = tab.indexOf("<AndroidBlurTargetProvider value={blurTargetRef}>{bars}");
     expect(target).toBeGreaterThan(-1);
     expect(tab.slice(target, close)).toContain("<AndroidBlurTargetProvider value={null}>{scene}");
     expect(lend).toBeGreaterThan(close);
     // The scene holds the list; the chrome holds the top bar and the foot.
-    const scene = tab.slice(tab.indexOf("const scene = ("), tab.indexOf("const chrome = ("));
+    const scene = tab.slice(tab.indexOf("const scene = ("), tab.indexOf("const bars = ("));
     expect(scene).toContain("<Animated.ScrollView");
     expect(scene).not.toContain("<TabTop");
-    const chrome = tab.slice(tab.indexOf("const chrome = ("), tab.indexOf("if (gpuBlur)"));
-    expect(chrome).toContain("<TabTop y={y} paused={!focused} />");
+    const chrome = tab.slice(tab.indexOf("const bars = ("), tab.indexOf("if (gpuBlur)"));
+    expect(chrome).toContain("<TabTop y={y} paused={!focused} room={reconnect.room} />");
     expect(chrome).toContain("{foot?.node}");
     expect(tab).toContain('solid={Platform.OS === "ios" ? reducedTransparency : false}');
     expect(tab).toContain("export function useTabScroll()");

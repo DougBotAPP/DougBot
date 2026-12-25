@@ -925,6 +925,7 @@ export function buildEngine(o: EngineOptions) {
     errors: o.errors,
     vault,
     artifacts,
+    meetingBot: Boolean(meetings.bridge),
     onUseBrowser: (ctx) => {
       if (!liveVoiceRef) return;
       return maybeAutoShareCallScreen(liveVoiceRef, {
@@ -945,6 +946,7 @@ export function buildEngine(o: EngineOptions) {
     serverBrowser: o.serverBrowser ?? null,
     seatLink: (ctx) => browserTools.seatLink(ctx),
     vault,
+    meetingBot: Boolean(meetings.bridge),
     // Mercury first where the server has Inception's key, then OpenRouter's list (doug-0062, addendum 2026-12-09); on
     // DougBot's wallet relay, Mercury first too, where the relay runs it (doug-0135, addendum 2026-12-11): a call with
     // no way to Mercury goes on to the next model.
@@ -1014,6 +1016,7 @@ export function buildEngine(o: EngineOptions) {
         machines: { hub: machineHub },
         vault,
         whatsappPage: Boolean(adapters.whatsapp),
+        meetingBot: Boolean(meetings.bridge),
       }),
       // The agent takes back a request for a person it no longer needs (listed while it has one open).
       createWithdrawRequestToolSource({ pubsub: adapters.pubsub }),
@@ -1375,6 +1378,7 @@ export function buildEngine(o: EngineOptions) {
         vision,
         vault,
         navigator: webTask.navigator,
+        meetingBot: Boolean(meetings.bridge),
         // Attached below, with the engines that hear an audio file.
         speech: () => artifacts.speech?.() ?? [],
       }),
@@ -1398,6 +1402,7 @@ export function buildEngine(o: EngineOptions) {
     pubsub: adapters.pubsub,
     // WhatsApp Web in an agent's browser gives way to the workspace's WhatsApp page (docs/adr/doug-0001).
     whatsappPage: Boolean(adapters.whatsapp),
+    meetingBot: Boolean(meetings.bridge),
     // One of our own tools broke: where the server takes feedback, the agent may offer a report (ADR 0160 §12).
     ...(feedbackDestination(config) ? { faultHint: APP_FAULT_HINT } : {}),
   });

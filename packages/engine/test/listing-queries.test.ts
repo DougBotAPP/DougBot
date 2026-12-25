@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { countQueries } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -87,6 +88,19 @@ test("the connectors' listing reads its tools in the same statements for one con
   const six = await countQueries(() => source.tools(ctxOf()));
   expect(six.result).toHaveLength(one.result.length * 6);
   expect(six.queries).toBe(one.queries);
+});
+
+test("the connectors' listing reads only what it uses of each stored tool, never the description", async () => {
+  f = await setup();
+  const source = createConnectorToolSource(deps());
+  await connectServers(0, 2);
+  await source.tools(ctxOf());
+  const reads = (await statementsDuring(() => source.tools(ctxOf()))).filter((q) => q.includes('from "custom_tools"'));
+  expect(reads).toHaveLength(1);
+  const columns = [...(reads[0]?.split(" from ")[0] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1]);
+  // The descriptions are most of a row's bytes, and what the model reads of a tool comes from the server's own listing.
+  // `removed_at` is a column here, not a filter: a removed tool the server lists again comes back in.
+  expect(columns).toEqual(["connection_id", "name", "label", "access", "sensitive", "removed_at"]);
 });
 
 test("within one listing, what every source asks of the run is read once", async () => {

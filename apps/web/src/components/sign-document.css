@@ -45,6 +45,9 @@
   margin: var(--space-2) 0 0;
   color: var(--danger);
 }
+.ac-dialog__body > .sign-card__error {
+  margin: 0;
+}
 .sign-options {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

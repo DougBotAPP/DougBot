@@ -79,8 +79,8 @@ const me = () =>
 /**
  * The person's sidebar view (pins and their own categories, `SidebarView`), kept in memory so a category made on a
  * screen is there when the screen reads it back (`GET`/`PUT …/me/sidebar/view`). `HARNESS_FOLDERS=1` starts it with
- * two categories of the sample workspace (the clients' groups, and two of the team's agents). Unset and never saved:
- * the empty view of the defaults.
+ * two pins and two categories of the sample workspace (one with groups, agents and a person, and one with a group
+ * alone). Unset and never saved: the empty view of the defaults.
  */
 const SIDEBAR_VIEW = /^\/api\/app\/organizations\/[^/]+\/me\/sidebar\/view$/;
 let sidebarView: Record<string, unknown> | null =
@@ -88,11 +88,12 @@ let sidebarView: Record<string, unknown> | null =
     ? {
         agentSort: "recent",
         showAllAgents: false,
-        pins: null,
+        pins: { agents: ["a-sony", "a-rosa"], people: [], channels: [] },
         hiddenAgents: [],
         folders: [
-          { id: "f-clientes", name: "Clientes", items: [`c:${AURORA}`, `c:${VENTO}`, `c:${IPE}`] },
-          { id: "f-criacao", name: "Criação", items: ["a:a-sony", "a:a-rosa"] },
+          // One of each: the groups come first, whatever the order here.
+          { id: "f-dev", name: "DEV", items: ["a:a-kiara", "p:u-leo", `c:${AURORA}`, "a:a-junin", `c:${VENTO}`] },
+          { id: "f-clientes", name: "Clientes", items: [`c:${IPE}`] },
         ],
       }
     : null;

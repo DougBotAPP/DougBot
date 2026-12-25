@@ -21,7 +21,7 @@ import {
   viewerStart,
 } from "../../src/features/whatsapp/media-rules";
 import { fileShape, runSender } from "../../src/features/whatsapp/rules";
-import { cancelUpload, retryUpload, startUpload, uploadsIn } from "../../src/features/whatsapp/uploads";
+import { cancelUpload, orderedUploads, retryUpload, startUpload, uploadsIn } from "../../src/features/whatsapp/uploads";
 
 /** The phone's WhatsApp media and gestures (docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21). */
 
@@ -271,6 +271,31 @@ describe("files on their way", () => {
     await Bun.sleep(0);
     expect(uploadsIn("acc", "chat")).toHaveLength(0);
     expect(sentAs).toEqual([{ chatId: "chat", kind: "document", why: "too_large" }]);
+  });
+
+  test("a selection sends in preview order, skipping a file canceled while the first is still uploading", async () => {
+    const started: string[] = [];
+    let finish!: () => void;
+    const first = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const send = orderedUploads(async ({ file }) => {
+      started.push(file.name);
+      if (started.length === 1) await first;
+      return { chatId: "chat", kind: "document" };
+    });
+    const add = (name: string) => startUpload({ ...item, file: { ...file, name } }, send);
+    add("video.mov");
+    const second = add("skip.jpg");
+    add("photo.jpg");
+    await Bun.sleep(0);
+    expect(started).toEqual(["video.mov"]);
+    expect(uploadsIn("acc", "chat").map((u) => u.file.name)).toEqual(["video.mov", "skip.jpg", "photo.jpg"]);
+    cancelUpload(second);
+    finish();
+    await Bun.sleep(0);
+    expect(started).toEqual(["video.mov", "photo.jpg"]);
+    expect(uploadsIn("acc", "chat")).toHaveLength(0);
   });
 
   test("the × stops it: the request is aborted and nothing stays", async () => {

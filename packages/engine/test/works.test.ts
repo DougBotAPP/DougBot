@@ -1,6 +1,7 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { channelTopic } from "@dougbot/adapters";
 import { and, eq, schema, sql } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import { type ModelRequest, systemText } from "@dougbot/providers";
 import {
   type AgentProposalCard,
@@ -836,6 +837,10 @@ test("the agent's estimate: when it should be done, sent to the apps, and set ag
   const t0 = new Date();
   const again = await postWorkUpdate(deps(), run.id, { text: "Metade feita.", estimateMin: 2 }, t0);
   expect(again.ok && again.work.estimateAt?.getTime()).toBe(t0.getTime() + 2 * 60_000);
+  const view = await taskManager(f.db, f.owner.id, f.org.id);
+  expect(view.tasks.find((t) => t.runId === run.id)?.estimateAt).toBe(
+    new Date(t0.getTime() + 2 * 60_000).toISOString(),
+  );
   // Without one, an update keeps it as it was; a work that didn't say has none.
   const other = await working("@dev outra coisa");
   expect((await moved(other)).work.estimateAt).toBeNull();
@@ -905,6 +910,62 @@ test("waiting on an answer, the view says what it asked, in one line and only wh
   expect((await workView(f.db, f.org.id, work.id))?.question?.text).toBe("E a outra?");
   await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
   expect((await workView(f.db, f.org.id, work.id))?.question).toBeNull();
+});
+
+test("a view reads the transcript only of a run that waits on input, and says the same of every other", async () => {
+  f = await setup();
+  const run = await working("@dev roda a migração");
+  const { work } = await moved(run);
+  // What a wait leaves behind once its run went on: it says nothing about the run's state now.
+  const left = {
+    waitingForBrain: { code: "usage_pause", until: "2026-11-02T14:00:00.000Z" },
+    workRecovery: { attempts: 1 },
+  };
+  const view = async (set: Partial<typeof schema.agentRuns.$inferInsert>) => {
+    await f.db.update(schema.agentRuns).set(set).where(eq(schema.agentRuns.id, run.id));
+    return workView(f.db, f.org.id, work.id);
+  };
+  for (const [status, reads] of [
+    ["running", { status: "live", state: "working" }],
+    ["waiting_approval", { status: "live", state: "waiting_approval" }],
+    ["done", { status: "done", state: null }],
+  ] as const) {
+    const seen = await view({ status, transcript: left });
+    expect(seen).toMatchObject({ ...reads, pausedUntil: null });
+    expect(seen).not.toHaveProperty("retrying");
+  }
+
+  // Waiting on input it is read: the pause and its time, the drop it recovers from, and with no code, the question.
+  expect(await view({ status: "waiting_input" })).toMatchObject({
+    state: "paused",
+    pausedUntil: "2026-11-02T14:00:00.000Z",
+  });
+  expect(await view({ transcript: { waitingForBrain: { code: "machine_dropped" } } })).toMatchObject({
+    state: "waiting_computer",
+    retrying: true,
+  });
+  await f.db.insert(schema.agentQuestions).values({
+    orgId: f.org.id,
+    runId: run.id,
+    agentId: run.agentId,
+    channelId: f.general.id,
+    toolUseId: "tu-1",
+    text: "Qual janela?",
+    expiresAt: new Date(Date.now() + 3600_000),
+  });
+  expect(await view({ transcript: { workRecovery: { attempts: 1 } } })).toMatchObject({
+    state: "waiting_input",
+    question: { text: "Qual janela?" },
+  });
+
+  // Each of the three reads sits under the CASE: outside it, PostgreSQL unpacks every run's transcript.
+  const reads = (await statementsDuring(() => workView(f.db, f.org.id, work.id))).filter((s) =>
+    s.includes('"transcript"'),
+  );
+  expect(reads).toHaveLength(1);
+  const guarded = /case when "status" = 'waiting_input' then .*? end/g;
+  expect(reads[0]?.match(guarded)).toHaveLength(3);
+  expect(reads[0]?.replace(guarded, "")).not.toContain('"transcript"');
 });
 
 test("cards: none for a quick run nor a short auto work; card: true makes one; a named issue is reused untouched", async () => {

@@ -153,6 +153,8 @@ export const PEOPLE = [
 // ── Conversations ────────────────────────────────────────────────────────────
 
 export const DM_DOUG = id(101);
+const DM_LEO = id(191);
+const DM_KIARA = id(192);
 export const AURORA = id(201);
 export const VENTO = id(202);
 export const IPE = id(203);
@@ -211,6 +213,32 @@ export const DMS = [
     lastReadAt: at(9, 24),
     everRead: true,
   },
+  // Conversations with a person and an agent under the groups of a category (`HARNESS_FOLDERS=1`, see server.ts).
+  ...(process.env.HARNESS_FOLDERS === "1"
+    ? [
+        {
+          channelId: DM_LEO,
+          with: { type: "person", id: "u-leo", name: "Leo Martins", handle: "leo" },
+          lastMessage: { id: "m-leo-1", body: "Subi os arquivos.", createdAt: at(9, 2), authorType: "person" },
+          unread: 1,
+          lastReadAt: at(8, 0),
+          everRead: true,
+        },
+        {
+          channelId: DM_KIARA,
+          with: { type: "agent", id: "a-kiara", name: "Kiara", handle: "kiara" },
+          lastMessage: {
+            id: "m-kiara-1",
+            body: "Cobrança do mês enviada para os três clientes.",
+            createdAt: at(8, 40),
+            authorType: "agent",
+          },
+          unread: 0,
+          lastReadAt: at(8, 41),
+          everRead: true,
+        },
+      ]
+    : []),
 ];
 
 const MEMBERS: Record<string, { type: "person" | "agent"; id: string }[]> = {
@@ -608,6 +636,75 @@ export const FIXTURES: Fixture[] = [
   get(`/agents/${ID}`, (m: RegExpMatchArray) => AGENTS.find((a) => a.id === m[1]) ?? {}),
   get("/members", { members: PEOPLE }),
   // Equipe and Seu time agora: the agents and people as the team's page reads them.
+  get("/agents/(a-doug|a-sony|a-rosa)/desktop", { available: false, running: false, reason: "unavailable" }),
+  get("/task-manager", {
+    tasks: [
+      {
+        runId: "report",
+        agentId: "a-doug",
+        label: "Relatório semanal da Café Aurora",
+        status: "running",
+        channelId: AURORA,
+        channelKind: "channel",
+        channelName: "cafe-aurora",
+        createdAt: ago(9),
+        startedAt: ago(8),
+        estimateAt: ahead(6),
+        steps: 2,
+        plan: { done: 3, total: 5 },
+        now: { tool: "browser_do", detail: "Comparando as vendas da semana", at: ago(1) },
+      },
+      {
+        runId: "edit",
+        agentId: "a-sony",
+        label: "Editar o vídeo da Vento Sul",
+        status: "running",
+        channelId: VENTO,
+        channelKind: "channel",
+        channelName: "vento-sul",
+        createdAt: ago(5),
+        startedAt: ago(5),
+        steps: 0,
+        now: { tool: "shell", detail: "Exportando o corte final", at: ago(1) },
+      },
+      {
+        runId: "cover",
+        agentId: "a-rosa",
+        label: "Aprovar a capa do carrossel",
+        status: "waiting_approval",
+        channelId: AURORA,
+        channelKind: "channel",
+        channelName: "cafe-aurora",
+        createdAt: ago(19),
+        startedAt: ago(18),
+        steps: 0,
+        work: { state: "you", since: ago(3), card: null },
+      },
+    ],
+    ended: [],
+    activity: {
+      "a-doug": [0, 1, 1, 2, 4, 0, 1, 2, 0, 0, 3, 5, 4, 2, 1, 0, 0, 1, 3, 0, 2, 5, 9, 7, 5, 2, 4, 6, 4, 8],
+      "a-sony": [2, 1, 0, 0, 0, 0, 1, 2, 3, 5, 6, 8, 7, 5, 3, 6, 1, 2, 1, 2, 0, 0, 2, 1, 3, 4, 6, 8, 10, 7],
+    },
+  }),
+  get("/task-manager/report/steps", {
+    run: { createdAt: ago(9), finishedAt: null },
+    steps: [
+      {
+        seq: 1,
+        kind: "tool_call",
+        data: { name: "browser_do", toolUseId: "u1", detail: "Painel de vendas" },
+        createdAt: ago(7),
+      },
+      { seq: 2, kind: "tool_result", data: { toolUseId: "u1", content: "Abriu a página." }, createdAt: ago(6) },
+      {
+        seq: 3,
+        kind: "tool_call",
+        data: { name: "browser_do", toolUseId: "u2", detail: "Comparando as vendas da semana" },
+        createdAt: ago(1),
+      },
+    ],
+  }),
   get("/team", {
     agents: AGENTS.map((a) => ({
       id: a.id,

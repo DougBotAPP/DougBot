@@ -308,6 +308,14 @@
       "taskManagerPersonal": "Cosa fanno ora i tuoi agenti, e fermare ciò che serve",
       "homePersonal": "La tua giornata: cosa ti aspetta e cosa fanno i tuoi agenti"
     },
+    "customMode": {
+      "title": "Modalità personalizzata",
+      "notice": "Stai per entrare in modalità personalizzata. Premi Salva per salvare nel tuo account la disposizione di questo spazio su tutti i dispositivi.",
+      "hint": "Trascina le barre per cambiare lato e le icone per riordinarle.",
+      "avatars": "Dimensione degli avatar",
+      "reset": "Ripristina interfaccia",
+      "failed": "Salvataggio non riuscito. Riprova."
+    },
     "customizeSidebar": "Personalizza la barra laterale",
     "launcher": {
       "title": "Strumenti",
@@ -698,6 +706,12 @@
     "uploading": "caricamento…",
     "uploadFailed": "non è stato caricato",
     "removeFile": "Rimuovi {{name}}",
+    "fileOrder": {
+      "select": "Seleziona {{name}}, allegato {{position}} di {{total}}",
+      "position": "{{position}} di {{total}}",
+      "left": "Sposta a sinistra",
+      "right": "Sposta a destra"
+    },
     "tooManyFiles": "Fino a {{max}} file per messaggio.",
     "reminder": "Promemoria",
     "reactions": "Reazioni",
@@ -4235,7 +4249,14 @@
       "jumpLabel": "Vai al messaggio di {{name}}",
       "threadIn": "thread in #{{channel}}"
     },
-    "dm": "Messaggio diretto con {{name}}"
+    "dm": "Messaggio diretto con {{name}}",
+    "context": {
+      "show": "Mostra contesto",
+      "hide": "Nascondi contesto",
+      "empty": "È l’unico messaggio della conversazione.",
+      "unavailable": "Il contesto di questo messaggio non è disponibile.",
+      "failed": "Impossibile caricare il contesto."
+    }
   },
   "safety": {
     "report": "Segnala",
@@ -4685,7 +4706,9 @@
       "nextWeek": "La settimana prossima",
       "toastHour": "Te lo ricordo tra 1 ora",
       "toastTomorrow": "Te lo ricordo domani alle 9",
-      "toastNextWeek": "Te lo ricordo la settimana prossima"
+      "toastNextWeek": "Te lo ricordo la settimana prossima",
+      "schedule": "Imposta promemoria",
+      "scheduled": "Promemoria impostato per {{when}}."
     },
     "toast": {
       "done": "Segnata come fatta",
@@ -6310,7 +6333,11 @@
     "htmlNote": "La pagina gira isolata, senza accesso al tuo account.",
     "htmlFailed": "La pagina non si è aperta in questo browser. Scaricala per aprirla altrove.",
     "htmlError": "La pagina ha avuto un errore: {{message}}",
-    "markdownSource": "Testo Markdown"
+    "markdownSource": "Testo Markdown",
+    "compareImages": "Confronta",
+    "imageVersion": "Versione {{version}}",
+    "compareWith": "Confronta con",
+    "selectedVersion": "Versione selezionata"
   },
   "outage": {
     "region": "Computer offline",
@@ -9083,6 +9110,7 @@
     "viewLabel": "Vista del team",
     "view": {
       "now": "Adesso",
+      "office": "Ufficio",
       "list": "Elenco",
       "chart": "Organigramma",
       "map": "Mappa",
@@ -10889,8 +10917,8 @@
     "endedPersonLeft": "{{person}} ha lasciato il workspace prima di rispondere.",
     "endedClosed": "Questa richiesta si è chiusa prima di una risposta. Chiedi di nuovo a {{agent}} se ti serve ancora.",
     "seeNewer": "Vedi la richiesta più recente",
-    "computerAway": "Il computer di {{agent}} non risponde in questo momento. Questa richiesta resta aperta fino alle {{time}}. Riprova tra un attimo.",
-    "computerPaused": "Il computer di {{agent}} è in pausa per scelta del proprietario. Questa richiesta resta aperta fino alle {{time}}.",
+    "computerAway": "Il computer di {{agent}} non risponde in questo momento. Questa richiesta resta aperta fino a {{time}}. Riprova tra un attimo.",
+    "computerPaused": "Il computer di {{agent}} è in pausa per scelta del proprietario. Questa richiesta resta aperta fino a {{time}}.",
     "insecureContext": "Questa pagina non è aperta in https, quindi il browser non blocca la chiave. Aprila su https:// (o localhost).",
     "failed": "Non è stato possibile consegnarlo. Il computer dell'agente è acceso?",
     "changed": "Questa richiesta è cambiata mentre rispondevi. Non è stato inviato nulla. Inviala di nuovo.",
@@ -11376,6 +11404,11 @@
       "slidePublish": "Scorri per pubblicare",
       "slideAll": "Scorri per approvare tutto",
       "edited": "Modificato da te, non ancora approvato",
+      "compare": "Confronta modifiche",
+      "final": "Vedi testo finale",
+      "original": "Originale",
+      "yours": "Il tuo testo",
+      "empty": "Vuoto",
       "position": "{{n}} di {{total}}",
       "previous": "Precedente",
       "next": "Successivo",
@@ -12048,6 +12081,42 @@
     "revokeTitle": "Togliere {{app}} a {{name}}?",
     "revokeText": "{{name}} smette di usare {{app}} ora. Puoi ridarglielo quando vuoi.",
     "revoke": "Togli"
+  },
+  "teamOffice": {
+    "search": "Cerca agente o attività",
+    "layout": "Vista",
+    "grid": "Griglia",
+    "list": "Elenco compatto",
+    "running": "In esecuzione",
+    "waiting": "In attesa",
+    "free": "Liberi",
+    "other": "Altri",
+    "offline": "Non disponibile",
+    "private": "Privato",
+    "noResults": "Nessun agente trovato",
+    "clear": "Cancella filtri",
+    "activity": "Attività negli ultimi 30 minuti",
+    "calls_one": "{{count}} azione",
+    "calls_other": "{{count}} azioni",
+    "last": "Ultimo incarico",
+    "idle": "Nessun incarico in corso",
+    "since": "Da {{time}}",
+    "eta": "Restano circa {{time}}",
+    "soon": "Meno di 1 min alla fine",
+    "unknown": "Nessuna stima",
+    "overdue": "Stima superata",
+    "plan": "{{done}} passaggi su {{total}}",
+    "screen": "Vedi schermo",
+    "execution": "Esecuzione",
+    "review": "Esamina richiesta",
+    "previous": "Agente precedente",
+    "next": "Agente successivo",
+    "profile": "Vedi profilo",
+    "task": "Incarico selezionato",
+    "more_one": "+{{count}} incarico",
+    "more_other": "+{{count}} incarichi",
+    "stale": "Aggiornamenti interrotti",
+    "active": "In attività"
   },
   "teamNow": {
     "title": "Il tuo team adesso",
@@ -15630,6 +15699,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Mostra ora locale",
+    "hideLocalTime": "Nascondi ora locale",
+    "localTime": "Il tuo orario ({{zone}})",
     "sleeps": {
       "title": "Le routine si fermano quando questo computer va in stop",
       "text": "Un server sempre acceso fa lavorare i tuoi agenti giorno e notte.",
@@ -16817,6 +16889,13 @@
       "endDate": "Data di fine",
       "endTime": "Fine",
       "timeInvalid": "La fine deve essere dopo l'inizio.",
+      "timeGap": "Quest’ora non esiste in questa data. Controlla il fuso orario.",
+      "busy": "Hai un impegno fino alle {{time}}.",
+      "useSlot": "Usa dalle {{start}} alle {{end}}",
+      "restore": "Torna alle {{time}}",
+      "free": "Questo orario è libero nella tua agenda.",
+      "checking": "Controllo della tua agenda…",
+      "checkFailed": "Impossibile controllare la tua agenda.",
       "repeat": "Si ripete",
       "participants": "Partecipanti",
       "participantsSearch": "Cerca persone e agenti",
@@ -18073,6 +18152,12 @@
     "selected_other": "{{count}} selezionati",
     "clearSelection": "Annulla selezione",
     "copyLinks": "Copia link",
+    "restrictedLinks_one": "{{count}} link con accesso limitato",
+    "restrictedLinks_other": "{{count}} link con accesso limitato",
+    "keepAccess": "Copiare i link non modifica le autorizzazioni attuali.",
+    "reviewAccess": "Verifica accesso",
+    "specificAccess": "Condiviso con alcune persone",
+    "linksFailed": "Impossibile copiare i link. Riprova.",
     "linksCopied_one": "Link copiato.",
     "linksCopied_many": "{{count}} link copiati.",
     "linksCopied_other": "{{count}} link copiati.",
@@ -24889,7 +24974,12 @@
         "done": "Concluse oggi"
       },
       "none": "{{name}} ora è disponibile."
-    }
+    },
+    "groupBy": "Raggruppa attività",
+    "byAgent": "Per agente",
+    "byConversation": "Per conversazione",
+    "directWith": "Chat con {{name}}",
+    "conversation": "Conversazione"
   },
   "agentPicker": {
     "search": "Cerca agenti",
@@ -24946,8 +25036,7 @@
     "undo": "Annulla",
     "fileRef": "File {{title}}",
     "fileRefNone": "File senza accesso",
-    "also": "{{text}}. Condiviso anche con {{who}}.",
-    "someOnlyHere": "Alcuni di questi link si aprono solo per chi vede già il file."
+    "also": "{{text}}. Condiviso anche con {{who}}."
   },
   "linkErrors": {
     "signIn": {
@@ -28452,6 +28541,9 @@
       "see": "Vedi"
     },
     "popover": {
+      "direct": "Conversazioni parallele",
+      "replyAside": "Rispondi in un thread",
+      "directEmpty": "Per trattare un argomento a parte, apri il menu del messaggio e scegli “Rispondi in un thread”.",
       "title": "Thread",
       "button_one": "Thread: {{count}} in questo canale",
       "button_many": "Thread: {{count}} in questo canale",
@@ -28966,7 +29058,11 @@
     "wait": {
       "thinking": "Sta pensando…",
       "held": "In attesa di approvazione…",
-      "said": "«{{text}}»"
+      "said": "«{{text}}»",
+      "elapsed": "Sta lavorando da {{time}}",
+      "opaque": "Questo modello non mostra i passaggi. Sta ancora lavorando.",
+      "show": "Mostra dettagli",
+      "hide": "Nascondi dettagli"
     },
     "retry": {
       "next": "Provider non disponibile · nuovo tentativo tra {{seconds}} s (tentativo {{attempt}})",
@@ -30164,6 +30260,32 @@
     "useBackup": "Usa {{account}} come riserva",
     "backupSet": "{{account}} ora è la riserva. Gli agenti continuano con questo account.",
     "dismiss": "Nascondi questo avviso"
+  },
+  "dmGuide": {
+    "title": "Guida rapida",
+    "skip": "Salta la guida",
+    "next": "Avanti",
+    "done": "Fine",
+    "ask": {
+      "title": "Inizia con una richiesta",
+      "text": "Indica cosa ti serve e in che formato. Prova “Crea un piano di lancio con scadenze e responsabili”."
+    },
+    "attach": {
+      "title": "Condividi i riferimenti",
+      "text": "Usa il + accanto al campo del messaggio per allegare un file o un’immagine."
+    },
+    "reply": {
+      "title": "Rispondi qui",
+      "text": "Scegli Rispondi su un messaggio per citarlo e continuare in questa chat."
+    },
+    "threads": {
+      "title": "Riprendi un thread",
+      "text": "Scegli “Rispondi in un thread” nel menu del messaggio. Per ritrovare il thread, apri Conversazioni parallele in alto."
+    },
+    "find": {
+      "title": "Trova il tuo team",
+      "text": "Cerca per nome nell’elenco delle chat. Per rivedere la guida, usa il pulsante ? in alto."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · di {{owner}}",
