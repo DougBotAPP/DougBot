@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { PIXEL_ART } from "../brand/doug";
 import { cx } from "../cx";
-import { drawSprite, redrawSkies, type SkyOptions, startSky } from "../sky/engine";
+import { drawSprite, expNeg, redrawSkies, type SkyOptions, startSky } from "../sky/engine";
 import { glowTones, pixelOf, spriteTone } from "../sky/tones";
 import type { AgentColor } from "./AgentLook";
 
@@ -65,7 +65,7 @@ export function glowOptions(color: AgentColor, surface = "--bg", bare = false): 
       const dy = (v - 0.58) * 1.4;
       // Zero at the edges, so the glow meets the surface without a seam.
       const edge = Math.min(1, u * 5, (1 - u) * 5, v * 5, (1 - v) * 5);
-      return edge * Math.exp(-(dx * dx + dy * dy) / 0.18) * (0.9 + 0.06 * Math.sin(t * 0.8));
+      return edge * expNeg((dx * dx + dy * dy) / 0.18) * (0.9 + 0.06 * Math.sin(t * 0.8));
     },
     after: bare
       ? undefined

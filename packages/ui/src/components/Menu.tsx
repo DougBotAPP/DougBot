@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
 import { Icon, type IconName } from "../icons/Icon";
+import { useMessageOpen } from "./message-open";
 
 /** Dropdown menu (Radix DropdownMenu: arrow keys, typeahead, Esc, focus return). */
 export function Menu({
@@ -30,8 +31,16 @@ export function Menu({
   /** Opened and closed by the caller (with `onOpenChange`); left out, the menu keeps its own state. */
   open?: boolean;
 }) {
+  const [innerOpen, setInnerOpen] = useState(false);
+  useMessageOpen(open ?? innerOpen);
   return (
-    <DropdownMenu.Root onOpenChange={onOpenChange} {...(open === undefined ? {} : { open })}>
+    <DropdownMenu.Root
+      onOpenChange={(next) => {
+        setInnerOpen(next);
+        onOpenChange?.(next);
+      }}
+      {...(open === undefined ? {} : { open })}
+    >
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content

@@ -4,6 +4,7 @@ import { cx } from "../cx";
 import { focusHeld } from "../device";
 import { EDGE_ROOM, pullToFit } from "../floating";
 import type { HoverCard } from "../hooks/useHoverCard";
+import { useMessageOpen } from "./message-open";
 
 /** Contents that opened without taking the focus: closing gives none back. */
 const keptFocus = new WeakSet<EventTarget>();
@@ -54,6 +55,8 @@ export function Popover({
 }) {
   // How far it moves over its trigger to fit the window (`pullToFit`): only ever for a card the room on its side cuts.
   const [pull, setPull] = useState(0);
+  const [innerOpen, setInnerOpen] = useState(false);
+  useMessageOpen(open ?? (hover ? hover.open !== false : innerOpen));
   const pulled = useRef({ now: 0, base: 0 });
   const watch = useRef<ResizeObserver | null>(null);
   // The hover card's ref rides on this stable one: a ref that changed each render would rerun `fit` and reset the pull.
@@ -108,6 +111,7 @@ export function Popover({
     <RPopover.Root
       open={open ?? (hover && hover.open !== false)}
       onOpenChange={(o) => {
+        setInnerOpen(o);
         hover?.onOpenChange(o);
         onOpenChange?.(o);
       }}

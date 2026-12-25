@@ -92,10 +92,20 @@ export function useMessageReactions(
 }
 
 /** "Reagir" on the hover bar: the picker; picking an emoji I already gave takes it back. */
-export function ReactButton({ onPick }: { onPick: (emoji: string) => void }) {
+export function ReactButton({
+  onPick,
+  onOpenChange,
+}: {
+  onPick: (emoji: string) => void;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const { t } = useTranslation();
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(false);
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    onOpenChange?.(next);
+  };
   const trigger = (
     <Button
       variant="ghost"
@@ -106,7 +116,7 @@ export function ReactButton({ onPick }: { onPick: (emoji: string) => void }) {
       onClick={() => {
         if (!loaded) {
           setLoaded(true);
-          setOpen(true);
+          changeOpen(true);
         }
       }}
     />
@@ -114,7 +124,7 @@ export function ReactButton({ onPick }: { onPick: (emoji: string) => void }) {
   if (!loaded) return trigger;
   return (
     <Suspense fallback={trigger}>
-      <LazyReactionsPopover open={open} onOpenChange={setOpen} onPick={onPick} align="end" trigger={trigger} />
+      <LazyReactionsPopover open={open} onOpenChange={changeOpen} onPick={onPick} align="end" trigger={trigger} />
     </Suspense>
   );
 }

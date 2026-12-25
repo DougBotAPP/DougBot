@@ -44,13 +44,20 @@ export const messageLink = (
 ) => `${origin}${messagePath(orgId, m)}`;
 
 /** "…" on any message: the same list as its right click (`useMessageMenu`'s `more`). */
-export function MessageMoreMenu({ entries }: { entries: MenuEntry[] }) {
+export function MessageMoreMenu({
+  entries,
+  onOpenChange,
+}: {
+  entries: MenuEntry[];
+  onOpenChange?: (open: boolean) => void;
+}) {
   const { t } = useTranslation();
   if (!entries.length) return null;
   return (
     <Menu
       align="end"
       label={t("channel.more")}
+      onOpenChange={onOpenChange}
       trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label={t("channel.more")} />}
     >
       <MenuEntries entries={entries} />
@@ -88,11 +95,18 @@ export function PersonMessageActions({
 }) {
   const { t } = useTranslation();
   const reactions = useMessageReactions(message.id, message.reactions);
+  const [reactOpen, setReactOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   return (
-    <div className="ac-msg__actions" role="toolbar" aria-label={t("channel.actions", { name: authorName })}>
-      <ReactButton onPick={(emoji) => reactions.toggle(reactionOf(emoji))} />
+    <div
+      className="ac-msg__actions"
+      role="toolbar"
+      aria-label={t("channel.actions", { name: authorName })}
+      data-open={reactOpen || moreOpen ? "true" : undefined}
+    >
+      <ReactButton onPick={(emoji) => reactions.toggle(reactionOf(emoji))} onOpenChange={setReactOpen} />
       <ReplyButton message={message} />
-      <MessageMoreMenu entries={more} />
+      <MessageMoreMenu entries={more} onOpenChange={setMoreOpen} />
     </div>
   );
 }

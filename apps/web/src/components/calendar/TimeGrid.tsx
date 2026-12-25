@@ -24,6 +24,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -49,6 +50,17 @@ interface Gesture {
   dMin: number;
   dDay: number;
   moved: boolean;
+  /** Direct DOM target for zero-rerender move/resize feedback. */
+  el?: HTMLElement;
+  baseTop?: number;
+  baseHeight?: number;
+  cols?: number;
+}
+
+interface CreateGhost {
+  dayIndex: number;
+  top: number;
+  height: number;
 }
 
 /**
@@ -91,18 +103,31 @@ export function TimeGrid({
 }) {
   const { t, i18n } = useTranslation();
   const scroller = useRef<HTMLDivElement>(null);
-  const [gesture, setGesture] = useState<Gesture | null>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [createGhost, setCreateGhost] = useState<CreateGhost | null>(null);
   const gestureRef = useRef<Gesture | null>(null);
-  gestureRef.current = gesture;
+  const stopDragRef = useRef<(() => void) | null>(null);
+  const latestRef = useRef({ days, onCreate, onMove, openKey });
+  latestRef.current = { days, onCreate, onMove, openKey };
   const suppressClick = useRef(false);
+  const dowFormat = useMemo(() => new Intl.DateTimeFormat(i18n.language, { weekday: "short" }), [i18n.language]);
   // Routines that run often get their own band under the all-day bars.
-  const bars = layoutBars(
-    items.filter((it) => !it.runs),
-    days,
+  const bars = useMemo(
+    () =>
+      layoutBars(
+        items.filter((it) => !it.runs),
+        days,
+      ),
+    [items, days],
   );
-  const bands = layoutBars(
-    items.filter((it) => it.runs),
-    days,
+  const bands = useMemo(
+    () =>
+      layoutBars(
+        items.filter((it) => it.runs),
+        days,
+      ),
+    [items, days],
   );
   const lanes = Math.max(0, ...bars.map((b) => b.lane + 1));
   const bandLanes = Math.max(0, ...bands.map((b) => b.lane + 1));
@@ -134,6 +159,7 @@ export function TimeGrid({
     return () => watch.disconnect();
   }, []);
   const measuredFor = useRef<{ items: typeof items; days: string; width: number } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure only when items, days, column width, loading, or settled heights change — never during drag frames
   useLayoutEffect(() => {
     const was = measuredFor.current;
     const same = was !== null && was.items === items && was.days === daysKey && was.width === width;
@@ -146,68 +172,159 @@ export function TimeGrid({
     const moved =
       drawn.size !== heights.size || [...drawn].some(([key, h]) => Math.abs((heights.get(key) ?? 0) - h) > 0.5);
     if (moved) setHeights(drawn);
-  });
+  }, [items, daysKey, width, heights, loading]);
 
+  const dayLayouts = useMemo(() => {
+    const nonRunItems = items.filter((it) => !isRunMark(it));
+    return days.map((d) => {
+      const stacks = runStacks(items, d, heights);
+      return layoutDay(nonRunItems, d, stacks, heights);
+    });
+  }, [items, days, heights]);
+
+  // Snapshot column rects once on pointerdown (and on scroll/resize while dragging) to avoid per-pointermove elementFromPoint layout flushes.
+  const colRectsRef = useRef<{ index: number; left: number; right: number; top: number; bottom: number }[] | null>(
+    null,
+  );
+  const snapshotCols = () => {
+    const out: { index: number; left: number; right: number; top: number; bottom: number }[] = [];
+    for (const el of scroller.current?.querySelectorAll<HTMLElement>("[data-col-index]") ?? []) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        out.push({ index: Number(el.dataset.colIndex), left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+      }
+    }
+    colRectsRef.current = out.length > 0 ? out : null;
+  };
   const colAt = (clientX: number, clientY: number) => {
+    const rects = colRectsRef.current;
+    if (rects) {
+      for (const r of rects) {
+        if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) return r.index;
+      }
+      return null;
+    }
     const hit = typeof document.elementFromPoint === "function" ? document.elementFromPoint(clientX, clientY) : null;
     const col = hit?.closest<HTMLElement>("[data-col-index]");
     return col ? Number(col.dataset.colIndex) : null;
   };
 
-  // Pointer moves and the release, wherever the pointer goes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: listen while a gesture lasts; the latest state is in a ref
-  useEffect(() => {
-    if (!gesture) return;
+  // Clean up any active window gesture listeners if TimeGrid unmounts mid-drag.
+  useEffect(() => () => stopDragRef.current?.(), []);
+
+  const ghostMetrics = (day: Date, colY0: number, colY1: number, moved: boolean) => {
+    const range = dragRange(day, colY0, moved ? colY1 : colY0);
+    return {
+      top: (minutesOfDay(range.start) / 60) * HOUR_PX,
+      height:
+        ((range.end.getTime() - range.start.getTime()) / 3_600_000) * HOUR_PX ||
+        (yToMinutes(HOUR_PX / 2) / 60) * HOUR_PX,
+    };
+  };
+
+  const beginGesture = (g: Gesture) => {
+    stopDragRef.current?.();
+    gestureRef.current = g;
+    if (latestRef.current.openKey !== null) setDragging(true);
+    const refreshCols = () => {
+      if (gestureRef.current?.kind === "move") snapshotCols();
+    };
     const move = (e: PointerEvent) => {
-      const g = gestureRef.current;
-      if (!g) return;
-      const dx = e.clientX - g.x0;
-      const dy = e.clientY - g.y0;
-      const moved = g.moved || Math.abs(dx) > DRAG_SLOP || Math.abs(dy) > DRAG_SLOP;
-      if (g.kind === "create") {
-        setGesture({ ...g, colY1: g.colY0 + dy, moved });
+      const cur = gestureRef.current;
+      if (!cur) return;
+      const dx = e.clientX - cur.x0;
+      const dy = e.clientY - cur.y0;
+      const moved = cur.moved || Math.abs(dx) > DRAG_SLOP || Math.abs(dy) > DRAG_SLOP;
+      if (cur.kind === "create") {
+        const nextColY1 = cur.colY0 + dy;
+        const snappedChanged = moved !== cur.moved || yToMinutes(nextColY1) !== yToMinutes(cur.colY1);
+        cur.colY1 = nextColY1;
+        cur.moved = moved;
+        if (!snappedChanged) return;
+        const day = latestRef.current.days[cur.dayIndex];
+        const ghostEl = ghostRef.current;
+        if (day && ghostEl) {
+          const m = ghostMetrics(day, cur.colY0, cur.colY1, cur.moved);
+          ghostEl.style.top = `${m.top}px`;
+          ghostEl.style.height = `${m.height}px`;
+        }
         return;
       }
       const dMin = Math.round(((dy / HOUR_PX) * 60) / SNAP_MIN) * SNAP_MIN;
-      const over = g.kind === "move" ? colAt(e.clientX, e.clientY) : null;
-      setGesture({ ...g, dMin, dDay: over === null ? g.dDay : over - g.dayIndex, moved });
+      const over = cur.kind === "move" ? colAt(e.clientX, e.clientY) : null;
+      const dDay = over === null ? cur.dDay : over - cur.dayIndex;
+      if (dMin === cur.dMin && dDay === cur.dDay && moved === cur.moved) return;
+      cur.dMin = dMin;
+      cur.dDay = dDay;
+      cur.moved = moved;
+      if (cur.moved && cur.el) {
+        if (cur.kind === "move") {
+          cur.el.style.top = `${(((cur.baseTop ?? 0) + dMin) / 60) * HOUR_PX + 1}px`;
+          cur.el.style.transform = dDay ? `translateX(calc(${dDay * 100}% * ${cur.cols ?? 1}))` : "";
+        } else {
+          const height = Math.max(SNAP_MIN, (cur.baseHeight ?? SNAP_MIN) + dMin);
+          cur.el.style.minHeight = `${Math.max(20, (height / 60) * HOUR_PX - 2)}px`;
+        }
+      }
+    };
+    const scrollerEl = scroller.current;
+    const detach = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("resize", refreshCols);
+      scrollerEl?.removeEventListener("scroll", refreshCols);
+      stopDragRef.current = null;
     };
     const up = () => {
-      const g = gestureRef.current;
-      setGesture(null);
-      if (!g) return;
-      const day = days[g.dayIndex];
+      detach();
+      const cur = gestureRef.current;
+      gestureRef.current = null;
+      colRectsRef.current = null;
+      if (cur?.el && cur.moved) {
+        cur.el.style.top = `${((cur.baseTop ?? 0) / 60) * HOUR_PX + 1}px`;
+        cur.el.style.minHeight = `${Math.max(20, (Math.max(SNAP_MIN, cur.baseHeight ?? SNAP_MIN) / 60) * HOUR_PX - 2)}px`;
+        cur.el.style.transform = "";
+      }
+      setDragging(false);
+      setCreateGhost(null);
+      if (!cur) return;
+      const { days: curDays, onCreate: createCb, onMove: moveCb } = latestRef.current;
+      const day = curDays[cur.dayIndex];
       if (!day) return;
-      if (g.kind === "create") {
-        onCreate(dragRange(day, g.colY0, g.moved ? g.colY1 : g.colY0));
+      if (cur.kind === "create") {
+        createCb(dragRange(day, cur.colY0, cur.moved ? cur.colY1 : cur.colY0));
         return;
       }
-      if (!g.moved || !g.item) return;
+      if (!cur.moved || !cur.item) return;
       suppressClick.current = true;
-      const it = g.item;
-      if (g.kind === "move") {
-        const start = addMinutes(shiftDays(it.start, g.dDay), g.dMin);
-        onMove(it, { start, end: new Date(start.getTime() + (it.end.getTime() - it.start.getTime())) });
+      const it = cur.item;
+      if (cur.kind === "move") {
+        const start = addMinutes(shiftDays(it.start, cur.dDay), cur.dMin);
+        moveCb(it, { start, end: new Date(start.getTime() + (it.end.getTime() - it.start.getTime())) });
       } else {
-        const end = addMinutes(it.end, g.dMin);
-        onMove(it, { start: it.start, end: end > it.start ? end : addMinutes(it.start, SNAP_MIN) });
+        const end = addMinutes(it.end, cur.dMin);
+        moveCb(it, { start: it.start, end: end > it.start ? end : addMinutes(it.start, SNAP_MIN) });
       }
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
-    return () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    };
-  }, [gesture !== null]);
+    window.addEventListener("resize", refreshCols, { passive: true });
+    scrollerEl?.addEventListener("scroll", refreshCols, { passive: true });
+    stopDragRef.current = detach;
+  };
 
   const startCreate = (e: ReactPointerEvent<HTMLDivElement>, dayIndex: number) => {
     if (e.button !== 0 || e.target !== e.currentTarget) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const y = e.clientY - rect.top;
-    setGesture({
+    const day = days[dayIndex];
+    if (day) {
+      const m = ghostMetrics(day, y, y, false);
+      setCreateGhost({ dayIndex, top: m.top, height: m.height });
+    }
+    beginGesture({
       kind: "create",
       dayIndex,
       x0: e.clientX,
@@ -219,10 +336,20 @@ export function TimeGrid({
       moved: false,
     });
   };
-  const startMove = (e: ReactPointerEvent<HTMLElement>, item: CalItem, dayIndex: number, kind: "move" | "resize") => {
+  const startMove = (
+    e: ReactPointerEvent<HTMLElement>,
+    item: CalItem,
+    dayIndex: number,
+    kind: "move" | "resize",
+    baseTop: number,
+    baseHeight: number,
+    colSpan: number,
+  ) => {
     if (e.button !== 0 || item.kind !== "event") return;
     e.stopPropagation();
-    setGesture({
+    const el = kind === "move" ? e.currentTarget : (e.currentTarget.closest<HTMLElement>(".cal-chip") ?? undefined);
+    if (kind === "move") snapshotCols();
+    beginGesture({
       kind,
       dayIndex,
       x0: e.clientX,
@@ -233,6 +360,10 @@ export function TimeGrid({
       dMin: 0,
       dDay: 0,
       moved: false,
+      el,
+      baseTop,
+      baseHeight,
+      cols: colSpan,
     });
   };
 
@@ -266,9 +397,7 @@ export function TimeGrid({
                 aria-pressed={sameDay(d, focusDay)}
                 onClick={() => onFocusDay(d)}
               >
-                <span className="cal-week__dow">
-                  {new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d).replace(/\.$/, "")}
-                </span>
+                <span className="cal-week__dow">{dowFormat.format(d).replace(/\.$/, "")}</span>
                 <span className="cal-week__num tabular">{d.getDate()}</span>
               </button>
             </div>
@@ -334,20 +463,11 @@ export function TimeGrid({
           </div>
           {days.map((d, i) => {
             // A stack of runs is one item beside the meetings it meets: a meeting at the same time sits beside it.
-            const stacks = runStacks(items, d, heights);
-            const placed = layoutDay(
-              items.filter((it) => !isRunMark(it)),
-              d,
-              stacks,
-              heights,
-            );
+            const placed = dayLayouts[i] ?? [];
             const isToday = sameDay(d, today);
-            const ghost =
-              gesture?.kind === "create" && gesture.dayIndex === i
-                ? dragRange(d, gesture.colY0, gesture.moved ? gesture.colY1 : gesture.colY0)
-                : null;
+            const ghost = createGhost?.dayIndex === i ? createGhost : null;
             const opens = (key: string) => ({
-              open: openKey === key && !gesture,
+              open: openKey === key && !dragging,
               onOpenChange: (o: boolean) => onOpenKey(o ? key : null),
             });
             const run = (it: CalItem) => (
@@ -399,9 +519,7 @@ export function TimeGrid({
                         {run(it)}
                       </div>
                     );
-                  const g = gesture && gesture.item?.key === it.key && gesture.moved ? gesture : null;
-                  const top = p.top + (g?.kind === "move" ? g.dMin : 0);
-                  const height = Math.max(SNAP_MIN, p.height + (g?.kind === "resize" ? g.dMin : 0));
+                  const height = Math.max(SNAP_MIN, p.height);
                   return (
                     <EventChip
                       key={it.key}
@@ -410,15 +528,12 @@ export function TimeGrid({
                       now={now}
                       style={{
                         ...at,
-                        top: (top / 60) * HOUR_PX + 1,
+                        top: (p.top / 60) * HOUR_PX + 1,
                         // Its slot at the least: a title that needs more room makes it taller, never cut.
                         minHeight: Math.max(20, (height / 60) * HOUR_PX - 2),
-                        ...(g?.kind === "move" && g.dDay
-                          ? { transform: `translateX(calc(${g.dDay * 100}% * ${p.cols}))` }
-                          : {}),
                       }}
                       measure={it.key}
-                      open={openKey === it.key && !gesture}
+                      open={openKey === it.key && !dragging}
                       onOpenChange={(o) => {
                         if (suppressClick.current) {
                           suppressClick.current = false;
@@ -427,13 +542,13 @@ export function TimeGrid({
                         onOpenKey(o ? it.key : null);
                       }}
                       details={details(it)}
-                      onPointerDown={(e) => startMove(e, it, i, "move")}
+                      onPointerDown={(e) => startMove(e, it, i, "move", p.top, p.height, p.cols)}
                       resizeHandle={
                         it.kind === "event" ? (
                           <span
                             className="cal-chip__resize"
                             aria-hidden="true"
-                            onPointerDown={(e) => startMove(e, it, i, "resize")}
+                            onPointerDown={(e) => startMove(e, it, i, "resize", p.top, p.height, p.cols)}
                           />
                         ) : null
                       }
@@ -442,12 +557,11 @@ export function TimeGrid({
                 })}
                 {ghost && (
                   <div
+                    ref={ghostRef}
                     className="cal-week__ghost"
                     style={{
-                      top: (minutesOfDay(ghost.start) / 60) * HOUR_PX,
-                      height:
-                        ((ghost.end.getTime() - ghost.start.getTime()) / 3_600_000) * HOUR_PX ||
-                        (yToMinutes(HOUR_PX / 2) / 60) * HOUR_PX,
+                      top: ghost.top,
+                      height: ghost.height,
                     }}
                     aria-hidden="true"
                   />

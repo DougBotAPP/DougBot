@@ -135,14 +135,31 @@ interface Press {
   slot: HTMLElement;
 }
 
+interface GridLayoutCache {
+  spot: DOMRect | null;
+  cells: { id: string; rect: DOMRect }[];
+  last: DOMRect | null;
+  bottom: number;
+}
+
+interface ScrollerBounds {
+  top: number;
+  bottom: number;
+}
+
 interface Gesture extends CardGesture {
   base: string[];
+  others: string[];
   lean: number;
   /** The cell the pointer was last over when the well moved, and where the pointer was then. */
   over: string | null;
   atX: number;
   atY: number;
   scroller: HTMLElement | null;
+  scrollerBounds: ScrollerBounds | null;
+  layout: GridLayoutCache | null;
+  lastTransform: string;
+  unwatch: () => void;
 }
 
 /** Everything that happens outside React's renders: the press, the copy, the page's listeners, the motion. */
@@ -181,6 +198,50 @@ function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, M
   };
   const refocus = (id: string) => () => gripOf(id)?.focus({ preventScroll: true });
 
+  const measureScroller = (page: HTMLElement | null): ScrollerBounds | null => {
+    if (!page) return null;
+    const whole = page === document.scrollingElement;
+    if (whole) return { top: 0, bottom: window.innerHeight };
+    const r = page.getBoundingClientRect();
+    const low = r.bottom > 0 ? r.bottom : window.innerHeight;
+    return { top: Math.max(0, r.top), bottom: Math.min(window.innerHeight, low) };
+  };
+
+  const buildLayoutFromRects = (
+    el: HTMLElement,
+    others: readonly string[],
+    rectById?: ReadonlyMap<string, DOMRect>,
+    spotRect?: DOMRect | null,
+  ): GridLayoutCache => {
+    const spot =
+      spotRect !== undefined
+        ? spotRect
+        : (() => {
+            const s = el.querySelector<HTMLElement>("[data-spot]");
+            return s ? restRect(s) : null;
+          })();
+    const cells: { id: string; rect: DOMRect }[] = [];
+    let last: DOMRect | null = null;
+    let bottom = Number.NEGATIVE_INFINITY;
+    const lastId = others.at(-1);
+    if (rectById) {
+      for (const [id, r] of rectById) {
+        cells.push({ id, rect: r });
+        if (r.bottom > bottom) bottom = r.bottom;
+        if (id === lastId) last = r;
+      }
+    } else {
+      for (const s of slots()) {
+        const id = s.dataset.slot ?? "";
+        const r = restRect(s);
+        cells.push({ id, rect: r });
+        if (r.bottom > bottom) bottom = r.bottom;
+        if (id === lastId) last = r;
+      }
+    }
+    return { spot, cells, last, bottom };
+  };
+
   function start(p: Press, x: number, y: number) {
     const base = current();
     const fromIndex = base.indexOf(p.id);
@@ -188,9 +249,22 @@ function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, M
     if (!card || !p.slot.isConnected || fromIndex < 0) return;
     const { gesture, rect } = lift(card, "widget", x, y);
     const most = CARD_LEAN * Math.min(1, LEAN_WIDTH / Math.max(1, rect.width));
+    const scroller = scrollerOf(ctx.root.current);
+    const onScroll = () => {
+      if (input.gesture) input.gesture.layout = null;
+    };
+    const onResize = () => {
+      if (input.gesture) {
+        input.gesture.layout = null;
+        input.gesture.scrollerBounds = null;
+      }
+    };
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
     const g: Gesture = {
       id: p.id,
       base,
+      others: base.filter((id) => id !== p.id),
       fromIndex,
       ...gesture,
       lean: most,
@@ -198,7 +272,14 @@ function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, M
       over: p.id,
       atX: x,
       atY: y,
-      scroller: scrollerOf(ctx.root.current),
+      scroller,
+      scrollerBounds: measureScroller(scroller),
+      layout: null,
+      lastTransform: "",
+      unwatch: () => {
+        window.removeEventListener("scroll", onScroll, true);
+        window.removeEventListener("resize", onResize);
+      },
     };
     input.lift(g);
     const radius = getComputedStyle(card).borderRadius;
@@ -224,29 +305,34 @@ function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, M
     const f = g.lean / CARD_LEAN;
     const tilt = g.still ? 0 : Math.max(-g.lean, Math.min(g.lean, (g.vx * 0.6 - 1.2) * f));
     const scale = 1 + 0.035 * f;
-    g.ghost.style.transform = `translate(${g.x - g.ox}px, ${g.y - g.oy}px) rotate(${tilt}deg) scale(${scale})`;
+    const next = `translate(${g.x - g.ox}px, ${g.y - g.oy}px) rotate(${tilt.toFixed(2)}deg) scale(${scale})`;
+    if (next !== g.lastTransform) {
+      g.lastTransform = next;
+      g.ghost.style.transform = next;
+    }
   }
 
   function tick() {
     const g = input.gesture;
     if (!g) return;
-    lean();
     // Near the top or the bottom the page scrolls under the card, faster the closer it gets.
+    // Check edge scroll BEFORE mutating ghost transform to prevent read-after-write reflows.
     const page = g.scroller;
     if (page) {
-      const whole = page === document.scrollingElement;
-      const r = page.getBoundingClientRect();
-      const top = whole ? 0 : Math.max(0, r.top);
-      const low = r.bottom > 0 ? r.bottom : window.innerHeight;
-      const bottom = whole ? window.innerHeight : Math.min(window.innerHeight, low);
-      const was = page.scrollTop;
-      const speed = (gap: number) => Math.max(2, Math.round(SCROLL_STEP * (1 - Math.max(0, gap) / EDGE)));
-      if (bottom - top > EDGE * 3) {
-        if (g.y > bottom - EDGE) page.scrollTop += speed(bottom - g.y);
-        else if (g.y < top + EDGE) page.scrollTop -= speed(g.y - top);
+      if (!g.scrollerBounds) g.scrollerBounds = measureScroller(page);
+      const bounds = g.scrollerBounds;
+      if (bounds && bounds.bottom - bounds.top > EDGE * 3) {
+        const was = page.scrollTop;
+        const speed = (gap: number) => Math.max(2, Math.round(SCROLL_STEP * (1 - Math.max(0, gap) / EDGE)));
+        if (g.y > bounds.bottom - EDGE) page.scrollTop += speed(bounds.bottom - g.y);
+        else if (g.y < bounds.top + EDGE) page.scrollTop -= speed(g.y - bounds.top);
+        if (page.scrollTop !== was) {
+          g.layout = null;
+          place();
+        }
       }
-      if (page.scrollTop !== was) place();
     }
+    lean();
     g.raf = frame(tick);
   }
 
@@ -258,31 +344,27 @@ function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, M
     const g = input.gesture;
     const el = ctx.root.current;
     if (!g || !el) return;
-    const spot = el.querySelector<HTMLElement>("[data-spot]");
-    if (spot && inside(restRect(spot), g.x, g.y)) {
+    if (!g.layout) g.layout = buildLayoutFromRects(el, g.others);
+    const layout = g.layout;
+    if (layout.spot && inside(layout.spot, g.x, g.y)) {
       g.over = null;
       return;
     }
-    const others = g.base.filter((id) => id !== g.id);
-    const cells = slots();
-    const under = cells.find((s) => inside(restRect(s), g.x, g.y));
+    const under = layout.cells.find((c) => inside(c.rect, g.x, g.y));
     let index: number;
     let over: string | null = null;
     if (under) {
-      over = under.dataset.slot ?? null;
+      over = under.id || null;
       if (!over || over === g.over) return;
-      const j = others.indexOf(over);
+      const j = g.others.indexOf(over);
       if (j < 0) return;
       index = j >= g.index ? j + 1 : j;
     } else {
-      const lastId = others.at(-1);
-      const last = lastId ? slotOf(lastId) : null;
-      if (!last) return;
-      const r = restRect(last);
-      const bottom = Math.max(r.bottom, ...cells.map((s) => restRect(s).bottom));
-      const past = g.y >= bottom || (g.y >= r.top && g.y < r.bottom && g.x >= r.right);
+      const r = layout.last;
+      if (!r) return;
+      const past = g.y >= layout.bottom || (g.y >= r.top && g.y < r.bottom && g.x >= r.right);
       if (!past) return;
-      index = others.length;
+      index = g.others.length;
     }
     if (index === g.index) {
       g.over = over;
@@ -295,10 +377,12 @@ function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, M
     g.atX = g.x;
     g.atY = g.y;
     remember();
+    g.layout = null;
     ctx.setMove((m) => (m?.kind === "drag" && m.id === g.id ? { ...m, index } : m));
   }
 
   function end(g: Gesture, cancel: boolean) {
+    g.unwatch();
     if (cancel || g.index === g.fromIndex) return home(g);
     const spot = ctx.root.current?.querySelector<HTMLElement>("[data-spot]")?.getBoundingClientRect();
     fly(g.ghost, spot, "widget", 220, () => commit(g, spot));
@@ -429,6 +513,7 @@ function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, M
       if (!e.repeat) dropPick(m);
     },
     detach: () => {
+      input.gesture?.unwatch();
       const m = ctx.move();
       if (m && m.kind !== "held") ctx.setMove(null);
     },
@@ -483,12 +568,30 @@ function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, M
       shown = key;
       const before = flip;
       if (before && (before.key !== key || Date.now() - before.at > FLIP_WAIT_MS)) flip = null;
+      const g = input.gesture;
+      const rootEl = ctx.root.current;
       if (before && before.key !== key && !reduced()) {
-        for (const el of slots()) {
-          const b = before.rects.get(el.dataset.slot ?? "");
-          if (!b) continue;
-          slides.get(el)?.cancel();
+        const visibleSlots = slots();
+        // Pass 1: cancel active slides so every slot sits at its exact rest position.
+        for (const el of visibleSlots) {
+          const s = slides.get(el);
+          if (s && s.playState === "running") s.cancel();
+        }
+        // Pass 2: batch all layout reads in one pass (and populate drag cache directly with zero getComputedStyle!).
+        const afterRects = new Map<string, DOMRect>();
+        const measured: { el: HTMLElement; b: DOMRect; a: DOMRect }[] = [];
+        for (const el of visibleSlots) {
+          const id = el.dataset.slot ?? "";
           const a = el.getBoundingClientRect();
+          afterRects.set(id, a);
+          const b = before.rects.get(id);
+          if (b) measured.push({ el, b, a });
+        }
+        const spotEl = rootEl?.querySelector<HTMLElement>("[data-spot]") ?? null;
+        const spotRect = spotEl ? spotEl.getBoundingClientRect() : null;
+        if (g && rootEl) g.layout = buildLayoutFromRects(rootEl, g.others, afterRects, spotRect);
+        // Pass 3: start all FLIP animations after all reads finish.
+        for (const { el, b, a } of measured) {
           const dx = b.left - a.left;
           const dy = b.top - a.top;
           const sx = a.width ? b.width / a.width : 1;
@@ -503,13 +606,15 @@ function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, M
           if (slide) slides.set(el, slide);
         }
         animate(
-          ctx.root.current?.querySelector("[data-spot]"),
+          spotEl,
           [
             { opacity: 0, transform: "scale(.94)" },
             { opacity: 1, transform: "none" },
           ],
           { duration: 180, easing: "ease-out" },
         );
+      } else if (g) {
+        g.layout = null;
       }
       const then = after;
       after = null;
@@ -560,7 +665,8 @@ export function useGridDrag<T extends GridItem>(options: GridDragOptions<T>) {
       e.kind === "spot" ? `spot:${e.w}${e.h}` : `${e.item.id}:${e.item.w}${e.item.h}${e.state === "hidden" ? "-" : ""}`,
     )
     .join(",");
-  useLayoutEffect(() => engine.settle(move, key));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-settle when move, layout key, or items change (e.g. clearing a held drop)
+  useLayoutEffect(() => engine.settle(move, key), [engine, move, key, items]);
 
   const moving = move?.kind === "drag" || move?.kind === "pick" ? move : null;
   return {

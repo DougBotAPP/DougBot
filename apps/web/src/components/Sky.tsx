@@ -11,6 +11,7 @@ import {
   cx,
   drawSprite,
   EYE,
+  expNeg,
   formingField,
   HEADER_AREA,
   headerField,
@@ -228,12 +229,26 @@ export function facePool(
   clear: Clear | undefined,
   at = 0.1,
 ): () => [number, number] {
+  let cached: [number, number] | null = null;
+  let lastW = -1;
+  let lastH = -1;
   return () => {
+    const hostEl = host.current;
+    if (!hostEl) return [at, 0.83];
+    const w = hostEl.clientWidth;
+    const h = hostEl.clientHeight;
+    if (cached && w === lastW && h === lastH) return cached;
+    lastW = w;
+    lastH = h;
     const face = clear?.()[0];
-    const box = host.current?.getBoundingClientRect();
-    if (!face || !box?.width || !box.height) return [at, 0.83];
+    const box = hostEl.getBoundingClientRect();
+    if (!face || !box.width || !box.height) {
+      cached = [at, 0.83];
+      return cached;
+    }
     const f = face.getBoundingClientRect();
-    return [(f.left + f.width / 2 - box.left) / box.width, (f.top + f.height / 4 - box.top) / box.height];
+    cached = [(f.left + f.width / 2 - box.left) / box.width, (f.top + f.height / 4 - box.top) / box.height];
+    return cached;
   };
 }
 
@@ -404,7 +419,7 @@ export function ActivitySky({ color }: { color: AgentColor }) {
           base: (u, _v, tt) => {
             const c = ((tt * 0.32) % 1.6) - 0.3;
             const d = u - c;
-            return 0.08 + 0.5 * Math.exp(-(d * d) / 0.035);
+            return 0.08 + 0.5 * expNeg((d * d) / 0.035);
           },
         }}
       />
@@ -517,7 +532,7 @@ export function AgentTrail({ color }: { color: AgentColor }) {
           base: (u, _v, tt) => {
             const p = ((tt * 0.42) % 1.6) - 0.3;
             const d = u - (1 - p);
-            return Math.min(0.6, 0.3 * u * u * u + 0.26 * Math.exp(-(d * d) / 0.018) * (0.4 + 0.6 * u));
+            return Math.min(0.6, 0.3 * u * u * u + 0.26 * expNeg((d * d) / 0.018) * (0.4 + 0.6 * u));
           },
         }}
       />
@@ -538,7 +553,7 @@ export function AgentGlow({ color }: { color: AgentColor }) {
           base: (u, v, tt) => {
             const dx = (u - 0.5) * 2;
             const dy = (v - 0.5) * 2;
-            return 0.9 * Math.exp(-(dx * dx + dy * dy) / (0.42 + 0.12 * S(tt * 3)));
+            return 0.9 * expNeg((dx * dx + dy * dy) / (0.42 + 0.12 * S(tt * 3)));
           },
         }}
       />
@@ -599,6 +614,7 @@ export function WorkspaceSky({ part, rail = false }: { part: "bar" | "side"; rai
   const hour = skyHourOf(window.location.host);
   const ink = useRef({ bright: 0, dim: 0 });
   useEffect(() => {
+    if (!PIXEL_ART) return;
     const el = box.current;
     if (!el) return;
     const measure = () => {
@@ -635,8 +651,13 @@ export function WorkspaceSky({ part, rail = false }: { part: "bar" | "side"; rai
       // The clock, not this sky's own time: the other part draws the same clouds and stars.
       const now = performance.now() / 1000;
       const draw = hour === "day" ? cloudAt : starAt;
-      for (let y = 0; y < h; y++)
-        for (let x = 0; x < w; x++) {
+      // Only scan the active header band (HEADER_AREA) rather than every pixel of the canvas.
+      const xStart = Math.max(0, Math.floor(w * HEADER_AREA.x0));
+      const xEnd = Math.min(w, Math.ceil(w * HEADER_AREA.x1));
+      const yStart = Math.max(0, Math.floor(rows * HEADER_AREA.y0) - offset);
+      const yEnd = Math.min(h, Math.ceil(rows * HEADER_AREA.y1) + 5 - offset);
+      for (let y = yStart; y < yEnd; y++)
+        for (let x = xStart; x < xEnd; x++) {
           const k = draw(x, y + offset, w, rows, now, HEADER_AREA);
           if (k) buf[y * w + x] = k === 2 ? ink.current.bright : ink.current.dim;
         }
@@ -778,7 +799,7 @@ export function AgentPreviewSky({ color, clear }: { color: AgentColor; clear?: C
         base: (u, v, tt) => {
           const dx = (u - 0.5) * 1.6;
           const dy = (v - 0.78) * 1.4;
-          return 0.86 - 0.28 * u - 0.5 * v + 0.42 * Math.exp(-(dx * dx + dy * dy) / 0.12) + 0.06 * S(u * 5 + tt * 0.4);
+          return 0.86 - 0.28 * u - 0.5 * v + 0.42 * expNeg((dx * dx + dy * dy) / 0.12) + 0.06 * S(u * 5 + tt * 0.4);
         },
       }}
     />
@@ -849,7 +870,7 @@ export function WikiSky({ variant }: { variant: "strip" | "glow" }) {
                 base: (u, v, tt) => {
                   const c = ((tt * 0.22) % 1.6) - 0.3;
                   const d = u - c;
-                  return 0.08 + 0.45 * Math.exp(-(d * d) / 0.05) + 0.3 * (1 - v);
+                  return 0.08 + 0.45 * expNeg((d * d) / 0.05) + 0.3 * (1 - v);
                 },
               }
             : {
@@ -860,7 +881,7 @@ export function WikiSky({ variant }: { variant: "strip" | "glow" }) {
                 base: (u, v, tt) => {
                   const dx = (u - 0.5) * 2.2;
                   const dy = (v - 0.6) * 1.3;
-                  return 0.75 * Math.exp(-(dx * dx + dy * dy) / 0.22) + 0.05 * S(tt * 0.8 + u * 3);
+                  return 0.75 * expNeg((dx * dx + dy * dy) / 0.22) + 0.05 * S(tt * 0.8 + u * 3);
                 },
               }
         }

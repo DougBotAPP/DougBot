@@ -609,6 +609,7 @@ export { pixelBurst, sparkTones } from "./sky/burst";
 export { ditherCells, ditherSvg, ditherTones, ditherUrl } from "./sky/dither";
 export {
   drawSprite,
+  expNeg,
   holdSkies,
   prefersReducedMotion,
   redrawSkies,

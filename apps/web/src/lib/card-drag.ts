@@ -270,8 +270,9 @@ export function dragInput<P, G extends CardGesture, Pick>(actions: DragActions<P
         if (gesture) {
           gesture.x = e.clientX;
           gesture.y = e.clientY;
-          actions.lean();
+          // Read/hit-test before mutating ghost transform to avoid forced read-after-write layout.
           actions.place();
+          actions.lean();
           return;
         }
         const p = press;

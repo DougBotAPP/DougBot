@@ -95,7 +95,6 @@ test("the built stylesheet keeps the hover bar placed by its middle, 4px lower a
     ".ac-msg:hover .ac-msg__actions",
     "html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions",
     '.ac-msg__actions[data-open="true"]',
-    '.ac-msg__actions:has([aria-expanded="true"])',
   ])
     expect(offsetY(transform(shown))).toEqual({ px: 0, pct: -50 });
   expect(declarations(css, ".ac-msg__actions").filter(([p]) => p === "translate")).toEqual([]);

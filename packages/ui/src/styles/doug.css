@@ -3809,7 +3809,7 @@ html[data-client-accent] [data-theme] {
   margin-block: calc((var(--msg-line) - var(--control-h-sm)) / 2);
 }
 @media (max-width: 480px) {
-  [data-theme] .ac-msg__error-row:has(> .ac-msg__error-acts) {
+  [data-theme] .ac-msg__error-row[data-has-acts] {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--space-1);
   }

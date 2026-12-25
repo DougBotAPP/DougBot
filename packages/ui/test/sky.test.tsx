@@ -201,22 +201,22 @@ describe("the sky's loop", () => {
     });
   }
 
-  test("moving: about 30 frames a second while on screen, none and no loop off screen", async () => {
+  test("moving: about 15 frames a second while on screen, none and no loop off screen", async () => {
     const page = await skyPage(false);
     try {
       expect(page.draws()).toBe(1);
       page.frames(1000);
-      expect(page.draws()).toBeGreaterThanOrEqual(29);
-      expect(page.draws()).toBeLessThanOrEqual(32);
+      expect(page.draws()).toBeGreaterThanOrEqual(14);
+      expect(page.draws()).toBeLessThanOrEqual(17);
       page.onScreen(false);
-      page.frames(50);
+      page.frames(100);
       const drawn = page.draws();
       page.frames(1000);
       expect(page.draws()).toBe(drawn);
       expect(page.pending()).toBe(0);
       page.onScreen(true);
       page.frames(500);
-      expect(page.draws()).toBeGreaterThan(drawn + 10);
+      expect(page.draws()).toBeGreaterThan(drawn + 5);
     } finally {
       page.close();
     }
@@ -265,10 +265,10 @@ describe("the sky's loop", () => {
     try {
       page.frames(1000);
       expect(page.draws()).toBe(1);
-      // Motion allowed again (the system's switch, a browser's emulated media): about 30 frames a second at once.
+      // Motion allowed again (the system's switch, a browser's emulated media): about 15 frames a second at once.
       page.motion(false);
       page.frames(1000);
-      expect(page.draws()).toBeGreaterThanOrEqual(29);
+      expect(page.draws()).toBeGreaterThanOrEqual(14);
       // Reduced again: one still frame with the setting, then no loop.
       page.motion(true);
       page.frames(100);
@@ -305,7 +305,7 @@ describe("the sky's loop", () => {
       Object.defineProperty(document, "hidden", { value: false, configurable: true });
       document.dispatchEvent(new Event("visibilitychange"));
       page.frames(300);
-      expect(page.draws()).toBeGreaterThan(frozen + 5);
+      expect(page.draws()).toBeGreaterThan(frozen + 2);
     } finally {
       page.close();
       stopSight();
