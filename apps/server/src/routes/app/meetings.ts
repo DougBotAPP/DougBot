@@ -207,6 +207,7 @@ const SettingsSchema = z.object({
   voicePaidBy: z.enum(["own", "wallet", "none"]),
   hasBotAccount: z.boolean(),
   interactiveAvailable: z.boolean(),
+  interactiveUnavailableReason: z.enum(["local_only", "no_v2_worker", "no_voice"]).nullable().optional(),
   canConfigure: z.boolean(),
 });
 
@@ -890,6 +891,14 @@ export function meetingRoutes(deps: AppDeps) {
           directCharges && wallet
             ? {
                 ready: (orgId, svc) => wallet.ready(orgId, svc),
+                hold: async ({ id, orgId, costNanoUsd, ttlMs }) =>
+                  directCharges.hold({
+                    id,
+                    wallet: orgId,
+                    credits: Math.max(1, Math.ceil(await directCharges.creditsFor(costNanoUsd))),
+                    ttlMs,
+                  }),
+                release: (id) => directCharges.release(id),
                 charge: ({ orgId, costNanoUsd, key }) =>
                   directCharges.charge({ wallet: orgId, service: "gpt-live", costNanoUsd, key }),
               }
@@ -903,13 +912,23 @@ export function meetingRoutes(deps: AppDeps) {
               }
             : null,
         sharedOpenAiKey: deps.extras?.speech?.openaiKey,
+        log: deps.log,
       }),
       voiceOut:
         baseVoice && deps.config.ELEVENLABS_API_KEY && directCharges && wallet
           ? createMeteredMeetingVoiceOut(baseVoice, {
               ready: (orgId) => wallet.ready(orgId, "tts"),
+              hold: async ({ id, orgId, costNanoUsd, ttlMs }) =>
+                directCharges.hold({
+                  id,
+                  wallet: orgId,
+                  credits: Math.max(1, Math.ceil(await directCharges.creditsFor(costNanoUsd))),
+                  ttlMs,
+                }),
+              release: (id) => directCharges.release(id),
               charge: ({ orgId, costNanoUsd, key }) =>
                 directCharges.charge({ wallet: orgId, service: "tts", costNanoUsd, key }),
+              log: deps.log,
             })
           : baseVoice,
       stitchWaitMs: 1300,

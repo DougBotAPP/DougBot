@@ -14,7 +14,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp } from "./render";
 
-// Live interactive meeting assistant UI (docs/adr/doug-0235-meeting-live-assistant.md):
+// Live interactive meeting assistant UI (docs/adr/doug-0238-meeting-live-assistant.md):
 // Settings voice picker + Own API key vs Doug Wallet notice, Join dialog interactive + guest hint,
 // and Live card Silence / Stop screen / assistant transcript rendering.
 
@@ -97,10 +97,21 @@ test("Settings › Voice shows voice selector, Doug Wallet vs own API key hint, 
     speechMode: "local_only",
     interactive: false,
     interactiveAvailable: false,
+    interactiveUnavailableReason: "local_only",
     voiceEngine: "none",
     voicePaidBy: "none",
   });
   expect(await screen.findByText(/Voz ao vivo desativada em “Somente local”/)).toBeTruthy();
+
+  cleanup();
+  await openVoiceSettings({
+    interactive: false,
+    interactiveAvailable: false,
+    interactiveUnavailableReason: "no_v2_worker",
+    voiceEngine: "gpt-live",
+    voicePaidBy: "wallet",
+  });
+  expect(screen.queryByText(/Adicione sua chave de API da OpenAI/)).toBeNull();
 });
 
 test("Join dialog swaps relay notice for guest hint when interactive mode is on and submits interactive flag", async () => {

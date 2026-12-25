@@ -69,6 +69,7 @@ export class MediaController {
   private participantSpeaking = false;
   private lastParticipantVoiceAtMs: number | null = null;
   private activeSpeaker: string | null = null;
+  private lastSpeech: { id: string; state: MeetingMediaState; reason?: MeetingMediaReason } | null = null;
 
   constructor(
     private readonly bootId: string,
@@ -195,6 +196,7 @@ export class MediaController {
         this.micEnabled = false;
       } else await this.driver.stopPresentation(this.browser, item.id).catch(() => {});
       if (this.items[item.channel] === item) delete this.items[item.channel];
+      if (speech) this.lastSpeech = { id: item.id, state, ...(reason ? { reason } : {}) };
       this.event(item, state, reason);
     })();
     return item.closing;
@@ -364,6 +366,7 @@ export class MediaController {
         participantSpeaking: this.participantSpeaking,
         lastParticipantSpeechMs: silenceMs,
         activeSpeaker: this.activeSpeaker,
+        lastSpeech: this.lastSpeech,
       } satisfies MeetingMediaStatus);
     }
     const match = /^(speech|screen)\/([\w-]{1,128})(?:\/(pcm|frame)\/(\d{1,15}))?$/.exec(path);

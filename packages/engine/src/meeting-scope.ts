@@ -8,7 +8,7 @@ import { channelReaderSql, fileSeenSql, taskSeenSql } from "./task-access";
 const { artifacts, channels, dashboards, issues, meetingSessions, organizationMembers } = schema;
 
 /**
- * What an external call may hear or see of the workspace (docs/adr/doug-0235-meeting-live-assistant.md): only what the
+ * What an external call may hear or see of the workspace (docs/adr/doug-0238-meeting-live-assistant.md): only what the
  * person who sent the bot sees AND everyone who reads the session's conversation sees. The right hand itself reads
  * every conversation of its workspace, so without this a voice in the call would reach someone's DM.
  */

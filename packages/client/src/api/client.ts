@@ -705,13 +705,14 @@ export interface MeetingSettingsInfo {
    * through it, so its audio crosses dougbot.app.
    */
   relay: { on: boolean; next: boolean } | null;
-  /** Whether the bot answers aloud when called by name and may share a screen (doug-0235). */
+  /** Whether the bot answers aloud when called by name and may share a screen (doug-0238). */
   interactive?: boolean;
   voice?: string | null;
   voiceEngine?: "local" | "gpt-live" | "elevenlabs" | "none";
   voicePaidBy?: "own" | "wallet" | "none";
   hasBotAccount?: boolean;
   interactiveAvailable?: boolean;
+  interactiveUnavailableReason?: "local_only" | "no_v2_worker" | "no_voice" | null;
   canConfigure: boolean;
 }
 
@@ -3632,7 +3633,7 @@ export interface ApiClient {
     ): Promise<{ segment: MeetingSegmentItem | null }>;
     get(orgId: string, sessionId: string, limit?: number): Promise<MeetingSessionItem>;
     leave(orgId: string, sessionId: string): Promise<MeetingSessionItem>;
-    /** Live interactive assistant controls (docs/adr/doug-0235-meeting-live-assistant.md). Optional so older fakes type-check. */
+    /** Live interactive assistant controls (docs/adr/doug-0238-meeting-live-assistant.md). Optional so older fakes type-check. */
     speak?(orgId: string, sessionId: string, input: { text: string }): Promise<{ ok: true; utteranceId: string }>;
     silence?(orgId: string, sessionId: string): Promise<MeetingSessionItem>;
     share?(

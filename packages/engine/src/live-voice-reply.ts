@@ -212,7 +212,7 @@ function firstSentences(text: string, max: number): { said: string; cut: boolean
 }
 
 /**
- * An agent's answer as it is said aloud in an external call (docs/adr/doug-0235-meeting-live-assistant.md): these words
+ * An agent's answer as it is said aloud in an external call (docs/adr/doug-0238-meeting-live-assistant.md): these words
  * go straight to a voice engine, with no model in between, so they are the sentence itself and never a cue. Short, with
  * nothing that only a screen shows; what was written, attached or left to approve is said to be in the team's
  * conversation. Null when there is nothing to say.

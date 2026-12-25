@@ -213,7 +213,7 @@ export async function authorizeStream(deps: StreamPolicyDeps, input: StreamInput
 
 /**
  * Why `userId` may not watch this desktop now, or null: a watching stream's own check, for a picture of it shown
- * somewhere else (an external call, docs/adr/doug-0235-meeting-live-assistant.md). Someone else in control hides it.
+ * somewhere else (an external call, docs/adr/doug-0238-meeting-live-assistant.md). Someone else in control hides it.
  */
 export async function desktopWatchRefusal(
   db: Database,

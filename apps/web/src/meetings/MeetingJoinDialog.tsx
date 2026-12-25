@@ -21,11 +21,12 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
   const [error, setError] = useState<string | null>(null);
 
   // Whose bot goes: where it is DougBot's own, the audio crosses its site, and whoever sends it is told before.
-  const settings = useQuery({
+  const statusQuery = useQuery({
     queryKey: ["meetings", org.id, "status"],
     enabled: Boolean(api.meetings),
     queryFn: () => api.meetings!.status(org.id),
-  }).data;
+  });
+  const settings = statusQuery.data;
   const interactiveOn = interactive ?? Boolean(settings?.interactive && settings?.interactiveAvailable);
 
   useEffect(() => {
@@ -52,7 +53,9 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
   const viaDougBot = Boolean(settings?.relay?.next) && !interactiveOn && isGoogleMeet;
   const interactiveGuest = interactiveOn && settings?.hasBotAccount === false && isGoogleMeet;
 
-  const ready = /^https:\/\/(meet\.google\.com|teams\.live\.com|teams\.microsoft\.com)\//i.test(url.trim());
+  const ready =
+    !statusQuery.isPending &&
+    /^https:\/\/(meet\.google\.com|teams\.live\.com|teams\.microsoft\.com)\//i.test(url.trim());
 
   return (
     <Dialog

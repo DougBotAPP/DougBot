@@ -211,9 +211,11 @@ export function MeetingSettingsCard() {
             <div>
               <b>{t("meetings.settings.interactive")}</b>
               <small style={{ display: "block", opacity: 0.72 }}>
-                {settings.speechMode === "local_only"
+                {settings.interactiveUnavailableReason === "local_only" || settings.speechMode === "local_only"
                   ? t("meetings.settings.voiceLocalOnly")
-                  : t("meetings.settings.voiceMissing")}
+                  : settings.interactiveUnavailableReason === "no_v2_worker"
+                    ? t("meetings.settings.workerOffline")
+                    : t("meetings.settings.voiceMissing")}
               </small>
             </div>
           </div>

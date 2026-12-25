@@ -133,6 +133,8 @@ export interface WalletRelayRequest {
   body?: Uint8Array | string;
   contentType?: string;
   timeoutMs?: number;
+  /** Optional caller abort signal (combined with timeoutMs; caller aborts never mark the relay away). */
+  signal?: AbortSignal;
   /**
    * Dials even while the relay is remembered as away, for a caller that paces its own tries (the house craft's
    * unlock). A wait the relay itself asked for (`retry-after`) still holds.
@@ -354,7 +356,10 @@ export function createWalletRelayClient(o: {
   });
 
   async function request(path: string, init: WalletRelayRequest = {}): Promise<Response> {
+    if (init.signal?.aborted) throw init.signal.reason ?? new DOMException("Aborted", "AbortError");
     const who = await current(init.evenIfAway);
+    const timeoutSignal = AbortSignal.timeout(init.timeoutMs ?? 60_000);
+    const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
     let res: Response;
     try {
       res = await http(`${base}/${path.replace(/^\/+/, "")}`, {
@@ -366,9 +371,10 @@ export function createWalletRelayClient(o: {
           ...init.headers,
         },
         ...(init.body !== undefined ? { body: init.body } : {}),
-        signal: AbortSignal.timeout(init.timeoutMs ?? 60_000),
+        signal,
       });
     } catch (error) {
+      if (init.signal?.aborted) throw error;
       throw away(String(error));
     }
     saw(res);

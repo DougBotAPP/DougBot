@@ -810,7 +810,14 @@ describe("microsoftTeamsDriver (real Chrome scripted Teams fixtures)", () => {
     expect(before.chat.chatReadable).toBe(true);
     expect(before.chat.stopRequested).toBe(false);
 
-    // Another participant posts "@Notes STOP" -> stopRequested becomes true
+    // Another participant posts the advertised code-qualified command "notes stop [code-stop1]" -> stopRequested becomes true
+    await browser.eval(`window.__injectChatMessage("Participant", "notes stop [code-stop1]")`);
+    const afterCode = await driver.observeRoom(browser, "code-stop1", Date.now());
+    expect(afterCode.inCall).toBe(true);
+    expect(afterCode.chat.chatReadable).toBe(true);
+    expect(afterCode.chat.stopRequested).toBe(true);
+
+    // Bare "@Notes STOP" also remains accepted
     await browser.eval(`window.__injectChatMessage("Participant", "  @Notes   STOP  ")`);
     const after = await driver.observeRoom(browser, "code-stop1", Date.now());
     expect(after.inCall).toBe(true);

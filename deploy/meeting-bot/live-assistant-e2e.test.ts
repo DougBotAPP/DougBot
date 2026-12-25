@@ -16,7 +16,7 @@ import { meetPage } from "./fixtures/meet-page";
 import { startMeetingBotServer } from "./server";
 
 /**
- * Full-stack integrated E2E validation of Doug Meeting Live Assistant (docs/adr/doug-0235-meeting-live-assistant.md):
+ * Full-stack integrated E2E validation of Doug Meeting Live Assistant (docs/adr/doug-0238-meeting-live-assistant.md):
  * Real HTTP server + PGlite + Engine + Tool Gateway + Outbox Workers + `createHttpMeetingBridge`
  * + real `meeting-egress` proxy + real `meeting-bot` worker + real headless Chrome/Xvfb + two live `RTCPeerConnection` peers.
  */

@@ -65,12 +65,13 @@ import {
   type ToolSource,
   updateGuardrailPolicies,
   updateMeetingSettings,
+  utteranceStopped,
 } from "../src";
 import { addApprovalRules } from "../src/approval-rules";
 import { mayJoin } from "../src/dispatch";
 import { addMember, type Fixture, setup } from "./fixtures";
 
-/** The right hand as someone in an external call (docs/adr/doug-0235-meeting-live-assistant.md). */
+/** The right hand as someone in an external call (docs/adr/doug-0238-meeting-live-assistant.md). */
 
 let f: Fixture;
 let calls: MeetingDeps | null = null;
@@ -1928,6 +1929,274 @@ describe("human turn-taking, barge-in, GPT-Live 1.2 streaming & conversation int
       source: "vm_desktop",
     });
     expect(macRefused.ok).toBe(false);
+    await silenceAll(w, id);
+  }, 20_000);
+
+  test("review regressions (Opus H1/H2/H4/H5/H6/M1 + Astra H2/H4/H5/H6/M4/M5/M6/M8)", async () => {
+    // 1. Opus H1: talking over the holding phrase ("Podem ir falando aí!") must NOT cancel the running lookup turn!
+    const w = await world({ answer: () => ({ chunks: ["O faturamento de dezembro fechou em R$ 482 mil."] }) });
+    await updateMeetingSettings(w.deps, f.owner.id, f.org.id, { speechMode: "chain" });
+    const id = await join(w);
+    const holdingTurnId = crypto.randomUUID();
+    await f.db.insert(schema.meetingTurns).values({
+      id: holdingTurnId,
+      orgId: f.org.id,
+      sessionId: id,
+      triggerSeq: 700,
+      kind: "lookup",
+      request: "qual o faturamento de dezembro?",
+      status: "running",
+    });
+    const holdingUttId = crypto.randomUUID();
+    await f.db.insert(schema.meetingUtterances).values({
+      id: holdingUttId,
+      orgId: f.org.id,
+      sessionId: id,
+      turnId: holdingTurnId,
+      kind: "holding",
+      text: "Pera aí, vou buscar, podem ir falando aí!",
+      status: "speaking",
+      startedAt: new Date(),
+    });
+    await onMeetingBargeIn(w.deps, await row(id), holdingUttId);
+    await utteranceStopped(w.deps, id, holdingUttId, "cancelled", "barge_in");
+    const [afterHoldingBarge] = await f.db
+      .select({ status: schema.meetingTurns.status })
+      .from(schema.meetingTurns)
+      .where(eq(schema.meetingTurns.id, holdingTurnId));
+    expect(afterHoldingBarge?.status).toBe("running");
+
+    // 2. Opus H2 + Astra H5 + Opus H5: Cloud atomic hold, mid-stream failure still bills received bytes & releases hold,
+    //    and a throwing startSpeech closes the peeked iterator in finally (zero socket leak!).
+    const holds: string[] = [];
+    const released: string[] = [];
+    const billed: Array<{ key: string; costNanoUsd: number }> = [];
+    let iterReturned = 0;
+    const midFailVoice: GptLiveVoice = {
+      id: "gpt-live",
+      model: "gpt-live-1.2",
+      speakStream() {
+        let step = 0;
+        return {
+          [Symbol.asyncIterator]() {
+            return {
+              async next() {
+                step++;
+                if (step === 1) return { done: false, value: new Uint8Array(24_000 * 2) };
+                if (step === 2) return { done: false, value: new Uint8Array(24_000 * 2) };
+                throw new Error("mid-stream disconnect");
+              },
+              async return() {
+                iterReturned++;
+                return { done: true, value: undefined };
+              },
+            };
+          },
+        };
+      },
+      async speakPcm() {
+        return { pcm: new Uint8Array(0), model: "gpt-live-1.2", voice: "tempo", durationMs: 0 };
+      },
+      closeSession() {},
+      closeAll() {},
+    };
+    w.deps.synthesizeSpeech = undefined;
+    w.deps.gptLiveVoiceFor = createMeetingGptLiveResolver({
+      db: f.db,
+      keyWrappers: [f.keyWrapper],
+      houseApiKey: "sk-cloud-hold",
+      wallet: {
+        ready: async () => "ready",
+        hold: async ({ id: hid }) => {
+          holds.push(hid);
+          return "held";
+        },
+        release: async (hid) => {
+          released.push(hid);
+        },
+        charge: async ({ key, costNanoUsd }) => {
+          billed.push({ key, costNanoUsd });
+        },
+      },
+      createVoice: () => midFailVoice,
+    });
+    const midFail = await speakInMeeting(w.deps, await row(id), { text: "Testando falha no meio.", kind: "answer" });
+    expect(midFail.ok).toBe(false);
+    expect(holds).toHaveLength(1);
+    expect(released).toEqual(holds);
+    expect(billed).toHaveLength(1);
+    expect(billed[0]!.costNanoUsd).toBeGreaterThan(0);
+    expect(iterReturned).toBeGreaterThanOrEqual(1);
+
+    // Throwing startSpeech after peeking first chunk MUST still return the iterator and release the hold!
+    const origStartSpeech = w.bridge.media!.startSpeech.bind(w.bridge.media);
+    w.bridge.media!.startSpeech = async () => {
+      throw new Error("mic busy");
+    };
+    const beforeRet = iterReturned;
+    const micErr = await speakInMeeting(w.deps, await row(id), { text: "Mic vai falhar.", kind: "answer" });
+    expect(micErr.ok).toBe(false);
+    expect(iterReturned).toBeGreaterThan(beforeRet);
+    expect(released).toEqual(holds);
+    w.bridge.media!.startSpeech = origStartSpeech;
+
+    // 3. Astra H2 + Opus H4: undecryptable BYOK key refuses instead of silently billing wallet; working BYOK failing
+    //    before audio NEVER falls back to wallet-metered ElevenLabs!
+    const { organization: brokenOrg } = await createOrganization(f.db, f.owner.id, { name: "Broken BYOK Org" });
+    await f.db.insert(schema.liveVoiceKeys).values({
+      orgId: brokenOrg.id,
+      ciphertext: "corrupted-not-valid",
+      wrappedDataKey: "corrupted-wdk",
+      kekId: "missing-kek",
+      keyHint: "0000",
+      updatedBy: f.owner.id,
+    });
+    const billedBeforeBroken = billed.length;
+    expect(await w.deps.gptLiveVoiceFor.paidByFor(brokenOrg.id)).toBe("none");
+    expect(await w.deps.gptLiveVoiceFor.forOrg(brokenOrg.id)).toBeNull();
+    expect(billed.length).toBe(billedBeforeBroken);
+
+    // Working BYOK failing before first audio must NOT fall back to ElevenLabs / Doug Wallet.
+    const { organization: byokFailOrg } = await createOrganization(f.db, f.owner.id, { name: "BYOK Fail Org" });
+    const sealedByok = await sealSecret(f.keyWrapper, "sk-byok-quota-exceeded", `live-voice-key|${byokFailOrg.id}`);
+    await f.db.insert(schema.liveVoiceKeys).values({
+      orgId: byokFailOrg.id,
+      ...sealedByok,
+      keyHint: "ceed",
+      updatedBy: f.owner.id,
+    });
+    const baseEleven = createFakeVoiceOut();
+    const elevenCharges: string[] = [];
+    const meteredEleven = createMeteredMeetingVoiceOut(baseEleven, {
+      ready: async () => "ready",
+      charge: async ({ key }) => {
+        elevenCharges.push(key);
+      },
+    });
+    // Astra M6: direct Cloud metered ElevenLabs refuses non-recommended custom voice IDs!
+    await expect(meteredEleven.speak({ voice: "customPrivateVoice1234", text: "Oi", orgId: f.org.id })).rejects.toThrow(
+      /recommended/i,
+    );
+
+    w.deps.voiceOut = meteredEleven;
+    w.deps.gptLiveVoiceFor = createMeetingGptLiveResolver({
+      db: f.db,
+      keyWrappers: [f.keyWrapper],
+      houseApiKey: "sk-cloud-hold",
+      wallet: {
+        ready: async () => "ready",
+        charge: async ({ key, costNanoUsd }) => {
+          billed.push({ key, costNanoUsd });
+        },
+      },
+      createVoice: () => ({
+        id: "gpt-live",
+        model: "gpt-live-1.2",
+        speakStream() {
+          return {
+            [Symbol.asyncIterator]() {
+              return {
+                async next() {
+                  throw new Error("insufficient_quota");
+                },
+              };
+            },
+          };
+        },
+        async speakPcm() {
+          throw new Error("insufficient_quota");
+        },
+        closeSession() {},
+        closeAll() {},
+      }),
+    });
+    const byokFailRes = await speakInMeeting(
+      w.deps,
+      { ...(await row(id)), orgId: byokFailOrg.id },
+      { text: "Minha chave estourou cota.", kind: "answer" },
+    );
+    expect(byokFailRes.ok).toBe(false);
+    expect(baseEleven.spoken).toHaveLength(0);
+    expect(elevenCharges).toHaveLength(0);
+
+    // 4. Astra M5: drainPlayback honors authoritative worker `lastSpeech: failed/device_lost` instead of marking spoken!
+    w.deps.synthesizeSpeech = async () => ({ pcm: new Uint8Array(24_000) });
+    const origStatus = w.bridge.media!.mediaStatus.bind(w.bridge.media);
+    w.bridge.media!.mediaStatus = async (wu, sid) => {
+      const s = await origStatus(wu, sid);
+      return {
+        ...s,
+        activeSpeechId: null,
+        lastSpeech: s.lastSpeech ? { ...s.lastSpeech, state: "failed", reason: "device_lost" } : null,
+      };
+    };
+    const lostSpeak = await speakInMeeting(w.deps, await row(id), { text: "Cortado pelo host.", kind: "answer" });
+    expect(lostSpeak.ok).toBe(false);
+    w.bridge.media!.mediaStatus = origStatus;
+
+    // 5. Opus H6: a cancelled screen-share turn must never go live!
+    const cancelledTurnId = crypto.randomUUID();
+    await f.db.insert(schema.meetingTurns).values({
+      id: cancelledTurnId,
+      orgId: f.org.id,
+      sessionId: id,
+      triggerSeq: 701,
+      kind: "share_screen",
+      request: "mostra arte A",
+      status: "cancelled",
+      finishedAt: new Date(),
+    });
+    const artBytes = await drawn("cancelled-art.png", [
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=red:s=320x180:d=1",
+      "-frames:v",
+      "1",
+    ]);
+    const artA = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Arte A Cancelada",
+      name: "a.png",
+      contentType: "image/png",
+      channelId: f.general.id,
+      bytes: artBytes,
+    } as never);
+    const supersededShare = await startMeetingScreenShare(w.deps, {
+      session: await row(id),
+      source: "artifact",
+      artifactId: artA.id,
+      turnId: cancelledTurnId,
+    });
+    expect(supersededShare).toMatchObject({ ok: false, reason: "superseded" });
+    expect((await row(id)).screenShare).toBeNull();
+
+    // 6. Astra M8: `local_only` with ONLY a cloud STT engine (no local engine) refuses admission cleanly!
+    const { organization: localOrg } = await createOrganization(f.db, f.owner.id, { name: "Local Only Org" });
+    const cloudOnlyDeps = {
+      ...w.deps,
+      speech: {
+        chain: () => [
+          {
+            id: "groq",
+            model: "whisper-large-v3-turbo",
+            nanoUsdPerHour: 40_000_000,
+            async transcribe() {
+              return { text: "" };
+            },
+          },
+        ],
+      },
+    } as unknown as MeetingDeps;
+    await updateMeetingSettings(cloudOnlyDeps, f.owner.id, localOrg.id, { speechMode: "local_only" });
+    await expect(
+      startMeetingSession(cloudOnlyDeps, {
+        orgId: localOrg.id,
+        userId: f.owner.id,
+        meetingUrl: "https://meet.google.com/loc-only-err",
+        source: "ui",
+      }),
+    ).rejects.toThrow(/local/i);
+
     await silenceAll(w, id);
   }, 20_000);
 });

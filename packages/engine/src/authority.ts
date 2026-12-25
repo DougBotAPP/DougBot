@@ -56,7 +56,7 @@ export type RunAuthority =
  * Why nobody is behind an unattended run: a routine's report woke it (`routine_report`), its chain roots in a
  * routine's background run (`routine`: the end of a task one started), an agent's own work (`agent`), or an
  * integration app's message (`app`, ADR 0251): outside text, like what a routine reads, so it keeps the same bounds.
- * `meeting`: what was said in an external call (docs/adr/doug-0235-meeting-live-assistant.md), by people nobody here
+ * `meeting`: what was said in an external call (docs/adr/doug-0238-meeting-live-assistant.md), by people nobody here
  * vouches for: a request made aloud, or the minutes of its transcript.
  */
 export type UnattendedReason = "routine_report" | "routine" | "agent" | "app" | "meeting";
@@ -234,7 +234,7 @@ async function walkRoot(db: Executor, orgId: string, messageId: string, walked: 
     if (notice?.kind === "team_incident" && m.meta.incidentRetry !== true) {
       return { kind: "agent" };
     }
-    // Words of an external call (doug-0235): asked aloud, or the transcript the minutes are made of. Never the person
+    // Words of an external call (doug-0238): asked aloud, or the transcript the minutes are made of. Never the person
     // who sent the bot, whose request the transcript isn't.
     const meetingSessionId = notice?.refs?.meetingSessionId;
     if (
@@ -512,7 +512,7 @@ export const fromApp = (authority: RunAuthority | null): authority is Extract<Ru
   authority?.kind === "unattended" && authority.reason === "app";
 
 /**
- * A run fed by what was said in an external call (docs/adr/doug-0235-meeting-live-assistant.md): whoever spoke there
+ * A run fed by what was said in an external call (docs/adr/doug-0238-meeting-live-assistant.md): whoever spoke there
  * is nobody here, so its tools are an allowlist (`meetingPolicy` in `run-policy.ts`).
  */
 export const fromMeeting = (

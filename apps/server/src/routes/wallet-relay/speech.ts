@@ -72,6 +72,7 @@ const TERM_MAX_CHARS = 49;
 export const WALLET_SPEECH_LIMITS = {
   transcribe: { limit: 60, windowMs: 60_000 },
   speak: { limit: 30, windowMs: 60_000 },
+  gptLive: { limit: 30, windowMs: 60_000 },
   preview: { limit: 60, windowMs: 60_000 },
 } as const;
 /**
@@ -160,7 +161,9 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
   );
 
   const limited = async (c: Context<WalletRelayEnv>, what: keyof typeof WALLET_SPEECH_LIMITS) => {
-    const key = `wallet-relay:speech:${what}:${c.get("installation").id}`;
+    // Isolate GPT-Live meeting limits per (installation, workspace) so one busy call or 429 never blocks ElevenLabs or another org.
+    const scope = what === "gptLive" ? `${c.get("installation").id}:${c.get("wallet")}` : c.get("installation").id;
+    const key = `wallet-relay:speech:${what}:${scope}`;
     const allowed = await deps.rateLimiter.consume(key, WALLET_SPEECH_LIMITS[what]);
     if (allowed.allowed) return null;
     c.header("retry-after", String(Math.max(1, Math.ceil((allowed.resetAt.getTime() - Date.now()) / 1000))));
@@ -372,7 +375,7 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
     }
   });
 
-  // Real-time GPT-Live 1.2 speech for self-hosted workspaces paying through Doug Wallet (doug-0235).
+  // Real-time GPT-Live 1.2 speech for self-hosted workspaces paying through Doug Wallet (doug-0238).
   app.post("/speech/gpt-live", async (c) => {
     const gptLive = slot?.gptLiveVoice ?? null;
     if (!gptLive) return relayError(c, 404, "service_off", "This relay has no GPT-Live speech");
@@ -399,12 +402,13 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
     if (!voice) return relayError(c, 400, "unknown_voice", "Not a GPT-Live voice of this relay");
     const rawKey = typeof body?.sessionKey === "string" ? body.sessionKey.trim().slice(0, 64) : "";
     const sessionKey = rawKey ? `${c.get("installation").id}:${rawKey}` : undefined;
-    const tooMany = await limited(c, "speak");
+    const tooMany = await limited(c, "gptLive");
     if (tooMany) return tooMany;
 
     const wallet = c.get("wallet");
-    // Hold worst-case duration (~10 chars/sec, capped at 45 s) before opening OpenAI so concurrent calls can't overspend.
-    const maxSec = Math.min(45, Math.max(5, Math.ceil(text.length / 10)));
+    // Hold worst-case duration (enforced ceiling on streamed PCM) before opening OpenAI so concurrent calls can't overspend.
+    const maxSec = Math.min(45, Math.max(8, Math.ceil(text.length / 8)));
+    const maxBytes = maxSec * GPT_LIVE_SAMPLE_RATE * 2;
     const holdCost = maxSec * LIVE_VOICE_NANO_USD_PER_SECOND;
     const holdId = crypto.randomUUID();
     const held = await deps.charges.hold({
@@ -424,6 +428,7 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
     const abort = new AbortController();
     const onReqAbort = () => abort.abort();
     c.req.raw.signal.addEventListener("abort", onReqAbort, { once: true });
+    const startedAt = Date.now();
     const iter = gptLive
       .speakStream({ sessionKey, voice, text, language, signal: abort.signal })
       [Symbol.asyncIterator]();
@@ -448,53 +453,90 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
       return relayError(c, 503, "gpt_live_unavailable", "GPT-Live voice returned no audio", { retryable: true });
     }
 
-    const firstChunk = first;
+    const firstChunk = first.byteLength > maxBytes ? first.subarray(0, maxBytes) : first;
+    let sentFirst = false;
     let totalBytes = 0;
-    let settled = false;
-    const settle = async () => {
-      if (settled) return;
-      settled = true;
-      c.req.raw.signal.removeEventListener("abort", onReqAbort);
-      try {
-        if (totalBytes > 0) {
-          const sec = Math.max(1, Math.ceil(totalBytes / (GPT_LIVE_SAMPLE_RATE * 2)));
-          await deps.charges.charge({
-            wallet,
-            service: "gpt-live",
-            costNanoUsd: sec * LIVE_VOICE_NANO_USD_PER_SECOND,
-            key: `gpt-live-speak:${crypto.randomUUID()}`,
-          });
+    let settlePromise: Promise<void> | null = null;
+    const settle = () => {
+      if (settlePromise) return settlePromise;
+      settlePromise = (async () => {
+        c.req.raw.signal.removeEventListener("abort", onReqAbort);
+        try {
+          if (totalBytes > 0) {
+            const audioSec = Math.ceil(totalBytes / (GPT_LIVE_SAMPLE_RATE * 2));
+            const openSec = Math.ceil((Date.now() - startedAt) / 1000);
+            const billedSec = Math.min(maxSec, Math.max(1, audioSec, openSec));
+            await deps.charges.charge({
+              wallet,
+              service: "gpt-live",
+              costNanoUsd: billedSec * LIVE_VOICE_NANO_USD_PER_SECOND,
+              key: `gpt-live-speak:${holdId}`,
+            });
+          }
+        } finally {
+          await deps.charges.release(holdId).catch(() => {});
         }
-      } finally {
-        await deps.charges.release(holdId).catch(() => {});
-      }
+      })();
+      return settlePromise;
+    };
+    const cleanup = async () => {
+      await iter.return?.().catch(() => {});
+      await settle();
     };
 
+    // Demand-driven pull() enforces backpressure and the reserved maxBytes hold cap.
     const bodyStream = new ReadableStream<Uint8Array>({
-      async start(controller) {
+      async pull(controller) {
         try {
-          totalBytes += firstChunk.byteLength;
-          controller.enqueue(firstChunk);
-          for (;;) {
-            const next = await iter.next();
-            if (next.done) break;
-            if (next.value.byteLength > 0) {
-              totalBytes += next.value.byteLength;
-              controller.enqueue(next.value);
+          if (!sentFirst) {
+            sentFirst = true;
+            totalBytes += firstChunk.byteLength;
+            controller.enqueue(firstChunk);
+            if (totalBytes >= maxBytes) {
+              abort.abort();
+              await cleanup();
+              controller.close();
             }
+            return;
           }
-          controller.close();
+          for (;;) {
+            if (abort.signal.aborted) {
+              await cleanup();
+              controller.close();
+              return;
+            }
+            const next = await iter.next();
+            if (next.done) {
+              await cleanup();
+              controller.close();
+              return;
+            }
+            if (next.value.byteLength === 0) continue;
+            const remaining = maxBytes - totalBytes;
+            if (remaining <= 0) {
+              abort.abort();
+              await cleanup();
+              controller.close();
+              return;
+            }
+            const piece = next.value.byteLength > remaining ? next.value.subarray(0, remaining) : next.value;
+            totalBytes += piece.byteLength;
+            controller.enqueue(piece);
+            if (totalBytes >= maxBytes) {
+              abort.abort();
+              await cleanup();
+              controller.close();
+            }
+            return;
+          }
         } catch (err) {
+          await cleanup();
           controller.error(err);
-        } finally {
-          await iter.return?.().catch(() => {});
-          await settle();
         }
       },
       async cancel() {
         abort.abort();
-        await iter.return?.().catch(() => {});
-        await settle();
+        await cleanup();
       },
     });
     return new Response(bodyStream, {

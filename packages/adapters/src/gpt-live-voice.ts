@@ -15,8 +15,8 @@ const FRAME_BYTES = (GPT_LIVE_SAMPLE_RATE / 10) * 2;
 const SILENCE_FRAME_B64 = Buffer.alloc(FRAME_BYTES).toString("base64");
 /** RMS threshold separating active speech from GPT-Live's continuous full-duplex silence floor. */
 const SPEECH_RMS_THRESHOLD = 120;
-/** Consecutive silent 100 ms output frames after speech before the utterance is considered complete. */
-const END_SILENCE_FRAMES = 7;
+/** Consecutive silent 100 ms output frames after speech before the silence fallback completes an utterance (1.6 s). */
+const END_SILENCE_FRAMES = 16;
 /** Close idle pooled WebSockets so OpenAI standby billing never lingers after a quiet spell. */
 const IDLE_CLOSE_MS = 45_000;
 /** Maximum time to wait for session.started or first speech frame before failing over. */
@@ -74,6 +74,8 @@ export interface GptLiveVoice {
   warmSession?(input: { sessionKey: string; voice?: string; language?: "pt" | "en" }): void;
   /** Closes any pooled WebSocket for `sessionKey` (called on meeting leave/silence/barge-in). */
   closeSession(sessionKey: string): void;
+  /** True while at least one utterance is actively streaming on this voice pool (for idle-first LRU eviction). */
+  hasActive?(): boolean;
   closeAll(): void;
 }
 
@@ -128,10 +130,12 @@ function turnPromptFor(text: string, language?: "pt" | "en"): string {
 
 interface PooledConnection {
   key: string;
+  sessionKey?: string;
   voice: string;
   language: "pt" | "en";
   ws: GptLiveSocketLike;
   ready: Promise<void>;
+  openedAt: number;
   busy: boolean;
   closed: boolean;
   idleTimer: ReturnType<typeof setTimeout> | null;
@@ -146,6 +150,7 @@ export function createGptLiveVoice(
     url?: string;
     createSocket?: GptLiveSocketFactory;
     idleCloseMs?: number;
+    onClosed?: (info: { sessionKey?: string; openMs: number }) => void;
   } = {},
 ): GptLiveVoice {
   const model = options.model ?? GPT_LIVE_DEFAULT_MODEL;
@@ -153,15 +158,24 @@ export function createGptLiveVoice(
   const makeSocket = options.createSocket ?? defaultSocketFactory;
   const idleCloseMs = options.idleCloseMs ?? IDLE_CLOSE_MS;
   const pool = new Map<string, PooledConnection>();
+  /** Tracks every open connection (even replaced/orphaned ones) so closeSession/closeAll never leak a paid socket. */
+  const allConns = new Set<PooledConnection>();
 
-  function destroy(conn: PooledConnection) {
+  function markClosed(conn: PooledConnection) {
     if (conn.closed) return;
     conn.closed = true;
+    allConns.delete(conn);
     if (conn.idleTimer) {
       clearTimeout(conn.idleTimer);
       conn.idleTimer = null;
     }
     if (pool.get(conn.key) === conn) pool.delete(conn.key);
+    options.onClosed?.({ sessionKey: conn.sessionKey, openMs: Math.max(0, Date.now() - conn.openedAt) });
+  }
+
+  function destroy(conn: PooledConnection) {
+    if (conn.closed) return;
+    markClosed(conn);
     try {
       if (conn.ws.readyState === 1) conn.ws.send(JSON.stringify({ type: "session.close" }));
     } catch {}
@@ -173,11 +187,20 @@ export function createGptLiveVoice(
   function armIdle(conn: PooledConnection) {
     if (conn.idleTimer) clearTimeout(conn.idleTimer);
     if (conn.closed || conn.busy) return;
+    if (idleCloseMs <= 0) {
+      destroy(conn);
+      return;
+    }
     conn.idleTimer = setTimeout(() => destroy(conn), idleCloseMs);
     conn.idleTimer.unref?.();
   }
 
-  function openConnection(poolKey: string, voice: string, language: "pt" | "en"): PooledConnection {
+  function openConnection(
+    poolKey: string,
+    voice: string,
+    language: "pt" | "en",
+    sessionKey?: string,
+  ): PooledConnection {
     const ws = makeSocket(url, { Authorization: `Bearer ${apiKey}` });
     let resolveReady!: () => void;
     let rejectReady!: (err: Error) => void;
@@ -190,16 +213,19 @@ export function createGptLiveVoice(
 
     const conn: PooledConnection = {
       key: poolKey,
+      sessionKey,
       voice,
       language,
       ws,
       ready,
+      openedAt: Date.now(),
       busy: false,
       closed: false,
       idleTimer: null,
       onMessage: null,
       onClose: null,
     };
+    allConns.add(conn);
 
     let started = false;
     const startTimer = setTimeout(() => {
@@ -271,12 +297,7 @@ export function createGptLiveVoice(
     ws.addEventListener("close", () => {
       clearTimeout(startTimer);
       if (!started) rejectReady(new Error("GPT-Live WebSocket closed before session.started"));
-      conn.closed = true;
-      if (conn.idleTimer) {
-        clearTimeout(conn.idleTimer);
-        conn.idleTimer = null;
-      }
-      if (pool.get(conn.key) === conn) pool.delete(conn.key);
+      markClosed(conn);
       conn.onClose?.("closed");
     });
 
@@ -286,15 +307,23 @@ export function createGptLiveVoice(
   async function acquire(sessionKey: string | undefined, voice: string, language: "pt" | "en") {
     const key = sessionKey ? `${sessionKey}|${voice}|${language}` : `ephemeral|${Math.random()}`;
     const existing = sessionKey ? pool.get(key) : undefined;
-    if (existing && !existing.closed && !existing.busy && existing.ws.readyState === 1) {
+    // Reuse both open AND still-connecting warm sockets so a quick line after warmSession never opens a 2nd paid socket.
+    if (existing && !existing.closed && !existing.busy && existing.ws.readyState <= 1) {
       if (existing.idleTimer) {
         clearTimeout(existing.idleTimer);
         existing.idleTimer = null;
       }
       existing.busy = true;
-      return { conn: existing, pooled: true };
+      try {
+        await existing.ready;
+        if (!existing.closed && existing.ws.readyState === 1) {
+          return { conn: existing, pooled: true };
+        }
+      } catch {}
+      existing.busy = false;
+      destroy(existing);
     }
-    const conn = openConnection(key, voice, language);
+    const conn = openConnection(key, voice, language, sessionKey);
     conn.busy = true;
     if (sessionKey) pool.set(key, conn);
     try {
@@ -314,10 +343,17 @@ export function createGptLiveVoice(
   ): AsyncGenerator<Uint8Array> {
     if (input.signal?.aborted) return;
     const { conn, pooled } = await acquire(input.sessionKey, voice, language);
+    // Abort arrived during handshake: never send the prompt or leak a busy connection.
+    if (input.signal?.aborted) {
+      conn.busy = false;
+      destroy(conn);
+      return;
+    }
 
     const queue: Array<Uint8Array | null> = [];
     let wake: (() => void) | null = null;
     let finished = false;
+    let completedNormally = false;
     let streamError: Error | null = null;
     let aborted = false;
     let spokenStarted = false;
@@ -329,9 +365,10 @@ export function createGptLiveVoice(
       wake = null;
       fn?.();
     };
-    const end = (err?: Error) => {
+    const end = (err?: Error, normal = false) => {
       if (finished) return;
       finished = true;
+      if (normal && !err && !aborted) completedNormally = true;
       if (err) streamError = err;
       push(null);
     };
@@ -371,7 +408,7 @@ export function createGptLiveVoice(
         return;
       }
       if (type === "session.speech.ended" || type === "session.output.done") {
-        if (spokenStarted) end();
+        if (spokenStarted) end(undefined, true);
         return;
       }
       if (type === "session.output_audio.delta" && typeof parsed.delta === "string") {
@@ -386,9 +423,9 @@ export function createGptLiveVoice(
           push(bytes);
         } else if (spokenStarted) {
           silentFrames += 1;
-          // Emit a brief natural tail (200 ms) so word endings aren't clipped, then complete cleanly.
+          // Emit a brief natural tail (200 ms) so word endings aren't clipped, then complete cleanly after sustained silence.
           if (silentFrames <= 2) push(bytes);
-          if (silentFrames >= END_SILENCE_FRAMES) end();
+          if (silentFrames >= END_SILENCE_FRAMES) end(undefined, true);
         }
       }
     };
@@ -432,8 +469,9 @@ export function createGptLiveVoice(
       conn.onMessage = null;
       conn.onClose = null;
       conn.busy = false;
-      // On abort, error, or ephemeral session, close the socket so leftover model audio never leaks into the next turn.
-      if (!pooled || aborted || streamError || !spokenStarted) destroy(conn);
+      // Reuse only connections that reached a verified normal provider completion; early return, maxTimer cutoff,
+      // abort, or error destroy the socket so stale frames never contaminate the next turn.
+      if (!pooled || !completedNormally || aborted || streamError || !spokenStarted) destroy(conn);
       else armIdle(conn);
     }
   }
@@ -481,7 +519,7 @@ export function createGptLiveVoice(
       const key = `${input.sessionKey}|${voice}|${language}`;
       const existing = pool.get(key);
       if (existing && !existing.closed && existing.ws.readyState <= 1) return;
-      const conn = openConnection(key, voice, language);
+      const conn = openConnection(key, voice, language, input.sessionKey);
       pool.set(key, conn);
       void conn.ready.then(
         () => {
@@ -490,13 +528,19 @@ export function createGptLiveVoice(
         () => destroy(conn),
       );
     },
+    hasActive() {
+      for (const conn of allConns) {
+        if (conn.busy) return true;
+      }
+      return false;
+    },
     closeSession(sessionKey) {
-      for (const [k, conn] of pool) {
-        if (k.startsWith(`${sessionKey}|`)) destroy(conn);
+      for (const conn of [...allConns]) {
+        if (conn.sessionKey === sessionKey || conn.key.startsWith(`${sessionKey}|`)) destroy(conn);
       }
     },
     closeAll() {
-      for (const conn of [...pool.values()]) destroy(conn);
+      for (const conn of [...allConns]) destroy(conn);
     },
   };
 }

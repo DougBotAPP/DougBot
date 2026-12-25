@@ -72,6 +72,8 @@ export interface MeetingMediaStatus {
   lastParticipantSpeechMs?: number | null;
   /** Currently active remote speaker name from DOM observation, if known. */
   activeSpeaker?: string | null;
+  /** Terminal outcome of the most recently finished speech utterance on this worker (authoritative for drainPlayback). */
+  lastSpeech?: { id: string; state: MeetingMediaState; reason?: MeetingMediaReason } | null;
 }
 
 export const MEETING_PLATFORMS = ["google_meet", "microsoft_teams"] as const;
@@ -861,6 +863,7 @@ export function createFakeMeetingBridge(
   const screenShares: FakeScreenShareRecord[] = [];
   const epochs = new Map<string, string>();
   const activeSpeechBySession = new Map<string, string | null>();
+  const lastSpeechBySession = new Map<string, { id: string; state: MeetingMediaState; reason?: MeetingMediaReason }>();
   const activeScreenBySession = new Map<string, string | null>();
   const participantFloorBySession = new Map<
     string,
@@ -922,6 +925,7 @@ export function createFakeMeetingBridge(
       }
       if (opts.final) {
         if (activeSpeechBySession.get(sessionId) === turnId) activeSpeechBySession.set(sessionId, null);
+        lastSpeechBySession.set(sessionId, { id: turnId, state: "ended" });
         bridge.pushEvent(sessionId, {
           kind: "media_state",
           epoch: opts.epoch,
@@ -940,6 +944,7 @@ export function createFakeMeetingBridge(
       if (rec && !rec.stopped) {
         rec.stopped = true;
         if (activeSpeechBySession.get(sessionId) === turnId) activeSpeechBySession.set(sessionId, null);
+        lastSpeechBySession.set(sessionId, { id: turnId, state: "cancelled" });
         bridge.pushEvent(sessionId, {
           kind: "media_state",
           epoch: opts.epoch,
@@ -1062,6 +1067,7 @@ export function createFakeMeetingBridge(
               activeSpeaker: floor.speaker,
             }
           : { participantSpeaking: false, lastParticipantSpeechMs: null, activeSpeaker: null }),
+        lastSpeech: lastSpeechBySession.get(sessionId) ?? null,
       };
     },
   };
@@ -1108,6 +1114,7 @@ export function createFakeMeetingBridge(
       const rec = speechTurns.find((t) => t.sessionId === sessionId && t.turnId === turnId);
       if (rec) rec.stopped = true;
       activeSpeechBySession.set(sessionId, null);
+      lastSpeechBySession.set(sessionId, { id: turnId, state: "cancelled", reason: "barge_in" });
       participantFloorBySession.set(sessionId, { speaking: true, silenceMs: 0, speaker: null });
       bridge.pushEvent(sessionId, {
         kind: "media_state",

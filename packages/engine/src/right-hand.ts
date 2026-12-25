@@ -350,7 +350,7 @@ export const RIGHT_HAND_TURN = { mode: "chat" } as const;
 
 /**
  * Whether a computer turn is locked to DougBot's tools (`RIGHT_HAND_TURN`): the right hand's, and one of a run an
- * integration app's message or an external call's words started (ADR 0252, doug-0235), where the CLI's own shell and
+ * integration app's message or an external call's words started (ADR 0252, doug-0238), where the CLI's own shell and
  * files would read the computer, unasked, for someone outside.
  */
 export async function locksTurn(

@@ -400,14 +400,92 @@ describe.skipIf(!Bun.which("google-chrome") || !Bun.which("Xvfb"))("Google Meet 
     expect(await state()).toMatchObject({ sent: [input.transparencyNotice] });
   });
 
-  test("notes stop in a chat line stops the meeting, the notice itself does not", async () => {
+  test("notes stop in a chat line (bare or code-qualified) stops the meeting, the notice itself does not", async () => {
     await admitted();
     await postedOnce();
     await browser.eval('meet.message("please notes stop now")');
     expect((await observe()).chat.stopRequested).toBe(false);
-    await browser.eval('meet.message("notes stop")');
+    await browser.eval(`meet.message("notes stop [${input.sessionCode}]")`);
     expect((await observe()).chat.stopRequested).toBe(true);
   });
+
+  test("own presentation tile is excluded from participant count and speaker roster", async () => {
+    await admitted();
+    await postedOnce();
+    await browser.eval(`(() => {
+      for (const el of document.querySelectorAll("[data-participant-id]")) {
+        if (!el.querySelector("button[aria-label='Backgrounds and effects']")) el.remove();
+      }
+      meet.people.textContent = "1";
+      for (const [id, text] of [
+        ["pres-en", "You are presenting"],
+        ["pres-pt", "Você está apresentando"],
+        ["pres-comma", "You, presenting"],
+      ]) {
+        const pres = document.createElement("div");
+        pres.setAttribute("data-participant-id", id);
+        pres.innerHTML = '<span class="notranslate">' + text + '</span>';
+        document.body.appendChild(pres);
+      }
+    })()`);
+    const snap = await observe();
+    expect(snap.participants).toBeNull();
+    expect(snap.totalCount).toBe(1);
+  });
+
+  test("localized ES/FR microphone and presentation controls work without data-is-muted", async () => {
+    await admitted();
+    // Spanish mic without data-is-muted attribute
+    await browser.eval(`(() => {
+      const m = document.querySelector('[data-is-muted]');
+      if (m) {
+        m.removeAttribute('data-is-muted');
+        m.setAttribute('aria-label', 'Activar micrófono');
+        m.onclick = () => {
+          const on = m.getAttribute('aria-label') === 'Activar micrófono';
+          m.setAttribute('aria-label', on ? 'Desactivar micrófono' : 'Activar micrófono');
+        };
+      }
+    })()`);
+    expect((await driver.observeMedia(browser)).micEnabled).toBe(false);
+    expect(await driver.setMicrophone(browser, true)).toBe(true);
+    expect((await driver.observeMedia(browser)).micEnabled).toBe(true);
+    expect(await driver.setMicrophone(browser, false)).toBe(true);
+    expect((await driver.observeMedia(browser)).micEnabled).toBe(false);
+    // French presentation button + picker + stop
+    await browser.eval(`(() => {
+      const s = [...document.querySelectorAll('button')].find(b => /present now|share/i.test(b.getAttribute('aria-label') || b.innerText));
+      if (s) {
+        s.setAttribute('aria-label', 'Présenter maintenant');
+        s.textContent = 'Présenter maintenant';
+        s.onclick = () => {
+          const pick = document.createElement('button');
+          pick.setAttribute('role', 'menuitem');
+          pick.textContent = 'Tout votre écran';
+          pick.onclick = async () => {
+            pick.remove();
+            await navigator.mediaDevices.getDisplayMedia({ video: true });
+            s.style.display = 'none';
+            const stop = document.createElement('button');
+            stop.id = 'fr-stop';
+            stop.textContent = 'Arrêter de présenter';
+            stop.onclick = () => {
+              stop.remove();
+              s.style.display = '';
+              window.__dougMedia.stopScreen('fr-share');
+            };
+            document.body.appendChild(stop);
+          };
+          document.body.appendChild(pick);
+        };
+      }
+    })()`);
+    expect(await browser.eval('window.__dougMedia.armScreen("fr-share")')).toBe(true);
+    expect(await driver.startPresentation(browser, "fr-share")).toBe(true);
+    expect((await driver.observeMedia(browser)).presenting).toBe(true);
+    expect(await driver.stopPresentation(browser, "fr-share")).toBe(true);
+    expect((await driver.observeMedia(browser)).presenting).toBe(false);
+  }, 10_000);
 
   test("a participant's display name is not a stop command", async () => {
     await admitted();

@@ -4,6 +4,7 @@ import {
   type EgressUpstream,
   type GptLiveVoice,
   isGptLiveVoiceId,
+  isRecommendedVoice,
   isRelayedMeeting,
   isVoiceOutId,
   MEETING_MEDIA_VERSION,
@@ -201,7 +202,7 @@ export interface MeetingDeps {
    * the Model Gateway; absent or answering null, they are written by code from the transcript.
    */
   completeSummary?: (orgId: string, system: string, prompt: string) => Promise<string | null>;
-  /** The voice the assistant answers with in an interactive call (docs/adr/doug-0235-meeting-live-assistant.md). */
+  /** The voice the assistant answers with in an interactive call (docs/adr/doug-0238-meeting-live-assistant.md). */
   voiceOut?: VoiceOut | null;
   /** Full-duplex GPT-Live 1.2 voice streamer (single-instance injection for tests/custom setups). */
   gptLiveVoice?: GptLiveVoice | null;
@@ -394,7 +395,7 @@ export function dedupeOverlap(previousText: string, nextText: string): string {
 /** Formats the transparency notice posted in the call chat (no `@`, so Teams mention picker never opens). */
 export function formatTransparencyNotice(displayName: string, sessionCode: string, interactive = false): string {
   if (interactive) {
-    // What it does beyond writing down is said before it does any of it (docs/adr/doug-0235-meeting-live-assistant.md).
+    // What it does beyond writing down is said before it does any of it (docs/adr/doug-0238-meeting-live-assistant.md).
     return `${displayName} entrou para transcrever esta reunião. Quando alguém chama "Doug", ele responde em voz alta e pode compartilhar a tela dele. Para encerrar e remover o bot a qualquer momento, envie: notes stop [${sessionCode}]`;
   }
   return `${displayName} entrou para transcrever esta reunião. Para encerrar e remover o bot a qualquer momento, envie: notes stop [${sessionCode}]`;
@@ -425,7 +426,7 @@ export interface MeetingSettingsView {
     /** Whether the next Google Meet call goes through it, as things stand. */
     next: boolean;
   } | null;
-  /** Whether the next call's bot answers aloud when called and may show a screen (doug-0235); each start may choose. */
+  /** Whether the next call's bot answers aloud when called and may show a screen (doug-0238); each start may choose. */
   interactive: boolean;
   /** The voice it answers with; null: the server's usual one. */
   voice: string | null;
@@ -433,17 +434,19 @@ export interface MeetingSettingsView {
   voiceEngine: MeetingVoiceEngineKind;
   /** Who pays for the active meeting voice: workspace's own key (`own`), Doug Wallet (`wallet`), or `none`. */
   voicePaidBy: MeetingVoicePaidBy;
-  /** Whether an installation-owned worker currently has a signed-in Google account. */
+  /** Whether an eligible worker currently has a signed-in Google account. */
   hasBotAccount: boolean;
   /** Whether it could answer aloud, as things stand: a voice engine its audio rule allows, and a bot of this server's. */
   interactiveAvailable: boolean;
+  /** Specific reason interactive mode is unavailable (`local_only`, `no_v2_worker`, `no_voice`), or null when ready. */
+  interactiveUnavailableReason?: "local_only" | "no_v2_worker" | "no_voice" | null;
   canConfigure: boolean;
 }
 
 export interface MeetingSegmentView {
   id: string;
   seq: number;
-  /** `assistant`: what the bot itself said aloud (doug-0235). */
+  /** `assistant`: what the bot itself said aloud (doug-0238). */
   kind: "speech" | "assistant" | "gap" | "system";
   speakerName: string;
   speakerConfidence: MeetingSpeakerConfidence;
@@ -479,7 +482,7 @@ export interface MeetingSessionView {
   /** The minutes' template and the structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2). */
   templateId: MeetingSummaryTemplateId;
   summaryJson: MeetingStructuredSummary | null;
-  /** The assistant in the call (docs/adr/doug-0235-meeting-live-assistant.md): off, the bot only listens. */
+  /** The assistant in the call (docs/adr/doug-0238-meeting-live-assistant.md): off, the bot only listens. */
   interactive: boolean;
   assistantState: MeetingAssistantState;
   /** Until when a question needs no "Doug" in it. */
@@ -492,11 +495,11 @@ export interface MeetingSessionView {
 function defaultSpeechModeFor(chain: SpeechEngine[]): {
   mode: MeetingSpeechMode;
   localFirst: boolean;
-  available: boolean;
+  eligible: SpeechEngine[];
 } {
   const eligible = chain.filter((e) => !ASYNC_POLLING_STT_PROVIDERS.has(e.id));
   const localFirst = eligible[0]?.id === "local";
-  return { mode: localFirst ? "local_only" : "chain", localFirst, available: eligible.length > 0 };
+  return { mode: localFirst ? "local_only" : "chain", localFirst, eligible };
 }
 
 function normalizePlatforms(raw: unknown): MeetingPlatformToggles {
@@ -580,12 +583,15 @@ export async function readOrgMeetingSettings(deps: MeetingDeps, orgId: string) {
   const speechInfo = defaultSpeechModeFor(await speechEnginesFor(deps.speech?.chain() ?? [], orgId));
   const speechMode: MeetingSpeechMode =
     row?.meetingSpeech === "local_only" || row?.meetingSpeech === "chain" ? row.meetingSpeech : speechInfo.mode;
+  // Compute readiness from the mode-filtered engine list so `local_only` without a local engine refuses admission cleanly.
+  const effectiveEngines =
+    speechMode === "local_only" ? speechInfo.eligible.filter((e) => e.id === "local") : speechInfo.eligible;
   const fixedIpReady = Boolean(deps.fixedIpAvailable && row?.fixedIp && row.fixedIpStatus === "on");
   const egressMode: MeetingEgressMode = row?.meetingEgressMode === "fixed_ip" && fixedIpReady ? "fixed_ip" : "direct";
   return {
     speechMode,
     defaultSpeechMode: speechInfo.mode,
-    speechAvailable: speechInfo.available,
+    speechAvailable: effectiveEngines.length > 0,
     localSpeechFirst: speechInfo.localFirst,
     egressMode,
     fixedIpAvailable: fixedIpReady,
@@ -629,6 +635,16 @@ export async function meetingSettingsView(
   const offered = deps.bridge?.relay ? await deps.bridge.relay.offered().catch(() => false) : false;
   const allowed = offered && relayAllowed({ ...cfg, relayOn });
   const voice = await meetingVoiceInfo(deps, orgId, cfg.speechMode);
+  const v2Workers = workers.filter((w) => w.media?.microphone && w.media?.screen);
+  const hasV2Worker = Boolean(deps.bridge?.media) && v2Workers.length > 0;
+  const interactiveAvailable = hasV2Worker && voice.engine !== "none";
+  const interactiveUnavailableReason = interactiveAvailable
+    ? null
+    : cfg.speechMode === "local_only"
+      ? ("local_only" as const)
+      : !hasV2Worker
+        ? ("no_v2_worker" as const)
+        : ("no_voice" as const);
   return {
     available: deps.bridge?.relay?.alone ? allowed : Boolean(deps.bridge),
     // DougBot's bot counts as one more: whether another server has it now is only known by asking for it.
@@ -637,10 +653,10 @@ export async function meetingSettingsView(
     ...cfg,
     voiceEngine: voice.engine,
     voicePaidBy: voice.paidBy,
-    hasBotAccount: workers.some((w) => w.account),
+    hasBotAccount: v2Workers.length > 0 ? v2Workers.some((w) => w.account && !w.busy) : workers.some((w) => w.account),
     relay: offered ? { on: relayOn, next: allowed && !workers.some((w) => w.account && !w.busy) } : null,
-    interactiveAvailable:
-      Boolean(deps.bridge?.media) && workers.some((w) => w.media?.microphone) && voice.engine !== "none",
+    interactiveAvailable,
+    interactiveUnavailableReason,
     canConfigure: can(membership, "configure"),
   };
 }
@@ -682,6 +698,15 @@ export async function updateMeetingSettings(
   const nextInteractive = patch.interactive ?? current.interactive;
   if (patch.voice && !isGptLiveVoiceId(patch.voice) && !isVoiceOutId(patch.voice)) {
     throw new ValidationError("That voice doesn't exist.", "meeting.voice_unknown");
+  }
+  if (patch.voice && !isGptLiveVoiceId(patch.voice) && isVoiceOutId(patch.voice)) {
+    const voiceInfo = await meetingVoiceInfo(deps, orgId, nextSpeech);
+    if (voiceInfo.paidBy === "wallet" && !isRecommendedVoice(patch.voice)) {
+      throw new ValidationError(
+        "Only recommended public voices can be used with Doug Wallet.",
+        "meeting.voice_unknown",
+      );
+    }
   }
   const nextVoice = patch.voice === undefined ? current.voice : patch.voice || null;
 
@@ -869,7 +894,20 @@ export async function startMeetingSession(
     throw new ValidationError("External meeting bot is not configured on this server.", "meeting.unavailable");
   }
   if (!cfg.speechAvailable) {
-    throw new ValidationError("Configure a speech-to-text engine in Settings › Voice first.", "meeting.no_speech");
+    throw new ValidationError(
+      cfg.speechMode === "local_only"
+        ? "Local-only transcription is selected, but no local speech-to-text engine is configured. Enable a local engine or switch to cloud transcription in Settings › Voice."
+        : "Configure a speech-to-text engine in Settings › Voice first.",
+      "meeting.no_speech",
+    );
+  }
+
+  const explicitlyInteractive = input.interactive === true;
+  if (explicitlyInteractive && deps.bridge.relay?.alone) {
+    throw new ValidationError(
+      "Interactive mode requires this server's own meeting-bot worker and never routes audio through dougbot.app.",
+      "meeting.interactive_unavailable",
+    );
   }
 
   const { agentId, channelId } = await meetingPlace(deps.db, input);
@@ -954,6 +992,8 @@ export async function startMeetingSession(
   markOrgResource(input.orgId, "meetings");
 
   const { bridge } = deps;
+  // Never silently route an explicitly interactive join (or its listen-only downgrade) through dougbot.app's shared relay.
+  const allowRelay = explicitlyInteractive || wanted ? false : relay;
   const send = (interactive: boolean) =>
     bridge.startSession(
       {
@@ -981,7 +1021,7 @@ export async function startMeetingSession(
           ? { interactive: { version: MEETING_MEDIA_VERSION, microphone: true, screen: true, screenAudio: true } }
           : {}),
       },
-      { orgId: input.orgId, relay },
+      { orgId: input.orgId, relay: allowRelay },
     );
   let started: Awaited<ReturnType<MeetingBridge["startSession"]>>;
   let speaks = wanted;
@@ -2122,6 +2162,96 @@ export async function pollDueMeetingSessions(
   return handled.filter((one) => one.status === "fulfilled" && one.value).length;
 }
 
+/**
+ * Independent per-session polling coordinator (doug-0238): each active session runs on its own task so one quiet 8 s
+ * long-poll never delays another active call's wake-word detection or cancellation reconciliation.
+ */
+export function createMeetingSessionPoller(
+  deps: MeetingDeps,
+  leaseOwner: string,
+  options: { waitSec?: number; maxConcurrent?: number; isPaused?: () => boolean } = {},
+) {
+  const maxConcurrent = options.maxConcurrent ?? 10;
+  const waitSec = options.waitSec ?? 8;
+  const inFlight = new Map<string, Promise<void>>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let stopped = false;
+
+  const startSessionLoop = (sessionId: string) => {
+    if (stopped || inFlight.has(sessionId) || inFlight.size >= maxConcurrent) return;
+    const task = (async () => {
+      try {
+        while (!stopped && !options.isPaused?.()) {
+          const worked = await pollOneMeetingSession(deps, sessionId, leaseOwner, waitSec).catch((error) => {
+            deps.log?.warn("meeting session pull failed", { sessionId, error: String(error) });
+            return false;
+          });
+          if (stopped || options.isPaused?.()) break;
+          // Stop looping locally once the session is terminal or leased elsewhere (`worked === false`).
+          if (!worked) break;
+          await Bun.sleep(100);
+        }
+      } finally {
+        inFlight.delete(sessionId);
+      }
+    })();
+    inFlight.set(sessionId, task);
+  };
+
+  const scan = async () => {
+    if (stopped || options.isPaused?.()) return;
+    const slots = maxConcurrent - inFlight.size;
+    if (slots <= 0) return;
+    const now = deps.now?.() ?? new Date();
+    const due = await deps.db
+      .select({ id: schema.meetingSessions.id })
+      .from(schema.meetingSessions)
+      .where(
+        and(
+          notInArray(schema.meetingSessions.status, ACTIVE_EXCLUDED_STATES),
+          deps.bridge ? undefined : eq(schema.meetingSessions.platform, CAPTURE_PLATFORM),
+          or(
+            isNull(schema.meetingSessions.leaseExpiresAt),
+            lte(schema.meetingSessions.leaseExpiresAt, now),
+            eq(schema.meetingSessions.leaseOwner, leaseOwner),
+          ),
+        ),
+      )
+      .limit(maxConcurrent);
+    for (const row of due) {
+      if (inFlight.size >= maxConcurrent) break;
+      startSessionLoop(row.id);
+    }
+  };
+
+  const schedule = (delayMs: number) => {
+    if (stopped) return;
+    timer = setTimeout(() => {
+      timer = null;
+      if (stopped) return;
+      void scan()
+        .catch((error) => deps.log?.warn("meeting poller scan failed", { error: String(error) }))
+        .finally(() => schedule(inFlight.size > 0 ? 500 : 1_500));
+    }, delayMs);
+    timer.unref?.();
+  };
+
+  return {
+    start(initialDelayMs = 1_500) {
+      if (!stopped && !timer) schedule(initialDelayMs);
+    },
+    async stopAndDrain(timeoutMs = 5_000) {
+      stopped = true;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (inFlight.size === 0) return;
+      await Promise.race([Promise.allSettled([...inFlight.values()]), Bun.sleep(timeoutMs)]);
+    },
+  };
+}
+
 // ─── Context Line & Agent Tools (Control Inside the Doug) ────────────────────
 
 async function hasMeetings(db: Database, orgId: string): Promise<boolean> {
@@ -2516,9 +2646,6 @@ function meetingShareScreenTool(deps: MeetingDeps): ToolDefinition {
       if (!shared.ok) return { content: `Not shown in the call: ${shared.message}`, isError: true };
       const sayText = input.say ? speakable(str(input.say), { code: " ", link: " " }).slice(0, 600) : "";
       if (sayText) {
-        if (turn) {
-          await ctx.db.update(schema.meetingTurns).set({ spoken: true }).where(eq(schema.meetingTurns.id, turn.id));
-        }
         const liveSession = (await readMeetingSession(deps, session.orgId, session.id)) ?? session;
         const said = await speakInMeeting(deps, liveSession, {
           text: sayText,
@@ -2526,6 +2653,11 @@ function meetingShareScreenTool(deps: MeetingDeps): ToolDefinition {
           turnId: turn?.id ?? null,
           screenShareId: shared.shareId,
         });
+        // Only mark the turn as spoken when audio was actually delivered, barged-in, or superseded;
+        // never claim narration succeeded when voice synthesis/worker failed.
+        if (turn && (said.ok || said.reason === "barge_in" || said.reason === "superseded")) {
+          await ctx.db.update(schema.meetingTurns).set({ spoken: true }).where(eq(schema.meetingTurns.id, turn.id));
+        }
         if (!said.ok) {
           if (said.reason === "barge_in") {
             return {
@@ -2539,6 +2671,10 @@ function meetingShareScreenTool(deps: MeetingDeps): ToolDefinition {
               data: { meetingSessionId: session.id, shareId: shared.shareId },
             };
           }
+          return {
+            content: `On screen in the call now: ${JSON.stringify(shared.label)}, but I could not narrate it aloud (${said.reason}).`,
+            data: { meetingSessionId: session.id, shareId: shared.shareId, speechFailed: said.reason },
+          };
         }
         return {
           content: `On screen in the call now: ${JSON.stringify(shared.label)}, and narrated aloud.${turn ? " Your written reply stays in the conversation and is not said again." : ""}`,
@@ -2695,7 +2831,7 @@ function meetingStatusTool(deps: MeetingDeps): ToolDefinition {
 
 /**
  * Exposes meeting bot controls to agents when a person is behind the run: joining needs a `MeetingBridge`. A run an
- * external call started (`meeting`, doug-0235) gets the ones about that call alone: a question asked there may be read,
+ * external call started (`meeting`, doug-0238) gets the ones about that call alone: a question asked there may be read,
  * answered and shown; its minutes, written after it ended, only read.
  */
 export function createMeetingToolSource(deps: MeetingDeps | null): ToolSource {

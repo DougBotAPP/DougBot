@@ -275,7 +275,7 @@ export const isRoutineSend = (tool: Pick<ToolDefinition, "name" | "connectionId"
 const PUBLIC_READS = new Set(["web_search", "web_fetch", "image_search", "people_search"]);
 
 /**
- * What a run fed by an external call's words does without asking (docs/adr/doug-0235-meeting-live-assistant.md): look
+ * What a run fed by an external call's words does without asking (docs/adr/doug-0238-meeting-live-assistant.md): look
  * at the operation, each narrowed to what the person who sent the bot and everyone in the session's conversation see
  * (`meeting-scope.ts`), and the public web's search. Never `web_fetch`: the address itself could carry data out.
  */
@@ -757,7 +757,7 @@ export function toolPolicy(
 }
 
 /**
- * A run fed by what was said in an external call (docs/adr/doug-0235-meeting-live-assistant.md): an allowlist, since
+ * A run fed by what was said in an external call (docs/adr/doug-0238-meeting-live-assistant.md): an allowlist, since
  * whoever spoke there is nobody here and hears the answer. `live`: someone in the call is waiting, and then anything
  * else asks a person of the team on a card that nothing lifts (`meetingAsks` in the gateway); the minutes of a call
  * that ended only read.

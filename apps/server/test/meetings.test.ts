@@ -526,7 +526,7 @@ describe("meeting bot routes (ADR doug-0126)", () => {
     expect((await browser(t)(`${base}/insights`)).status).toBe(401);
   });
 
-  test("interactive assistant routes (doug-0235): settings, wake greeting, speak, silence, screen share, and private isolation", async () => {
+  test("interactive assistant routes (doug-0238): settings, wake greeting, speak, silence, screen share, and private isolation", async () => {
     const bridge = createFakeMeetingBridge();
     const fakeSpeechFetch = (async () =>
       new Response(JSON.stringify({ text: "Oi Doug, tudo bem?" }), {

@@ -461,6 +461,9 @@ function installMedia() {
         current.canvas.width = width;
         current.canvas.height = height;
       }
+      // Blank previous content immediately so a sensitive frame never lingers while the replacement loads.
+      current.draw.fillStyle = "#101216";
+      current.draw.fillRect(0, 0, current.canvas.width, current.canvas.height);
       return true;
     },
     async pushScreenFrame(id: string, base64: string) {
@@ -471,7 +474,7 @@ function installMedia() {
       const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
       try {
         checkTracks();
-        if (current !== share) return false;
+        if (current !== share || current.id !== id) return false;
         const cw = current.canvas.width;
         const ch = current.canvas.height;
         current.draw.fillStyle = "#101216";

@@ -3,7 +3,7 @@ import type { WidgetSpec } from "@dougbot/ui/widgets/spec";
 import { FRAME } from "./meeting-media";
 
 /**
- * What the assistant shows in a call when there is no picture to show (docs/adr/doug-0235-meeting-live-assistant.md):
+ * What the assistant shows in a call when there is no picture to show (docs/adr/doug-0238-meeting-live-assistant.md):
  * a dashboard and a written file, drawn as one 1280×720 SVG. No browser and no network, so it works on every server
  * and nothing in a file can load or run anything.
  */

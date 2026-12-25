@@ -13,7 +13,7 @@ const { meetingSessions, meetingTurns, meetingUtterances } = schema;
 
 /**
  * What the assistant's voice (`meeting-speech.ts`) and screen (`meeting-screen.ts`) share about a live session
- * (docs/adr/doug-0235-meeting-live-assistant.md): whether it may use them, the credentials every media call carries,
+ * (docs/adr/doug-0238-meeting-live-assistant.md): whether it may use them, the credentials every media call carries,
  * and the one word the apps show of what it is doing.
  */
 export type MeetingSessionRow = typeof meetingSessions.$inferSelect;

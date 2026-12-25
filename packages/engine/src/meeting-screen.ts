@@ -36,10 +36,10 @@ import { cancelStaleSpeechForTurn } from "./meeting-speech";
 import type { MeetingDeps } from "./meetings";
 import { soleReader } from "./right-hand";
 
-const { meetingSessions } = schema;
+const { meetingSessions, meetingTurns } = schema;
 
 /**
- * What the assistant presents in an external call (docs/adr/doug-0235-meeting-live-assistant.md): its computer's
+ * What the assistant presents in an external call (docs/adr/doug-0238-meeting-live-assistant.md): its computer's
  * screen or browser, a Drive file or a dashboard, turned here into pictures of 1280×720 and pushed to the worker. The
  * worker's browser never opens a file or a page of the workspace, and nobody's own computer is ever shown.
  */
@@ -244,13 +244,19 @@ async function computerSource(
     audio: false,
     first,
     allowedMs: RECHECK_MS,
-    allowed: async () =>
-      (await desktopWatchRefusal(deps.db, {
-        userId: viewerId,
-        orgId: session.orgId,
-        agentId: session.agentId,
-        shared,
-      })) === null,
+    allowed: async () => {
+      if (!shared && !own && (await soleReader(deps.db, session.channelId, session.agentId)) !== viewerId) {
+        return false;
+      }
+      return (
+        (await desktopWatchRefusal(deps.db, {
+          userId: viewerId,
+          orgId: session.orgId,
+          agentId: session.agentId,
+          shared,
+        })) === null
+      );
+    },
     async run(stage) {
       let last = first;
       let sent = Date.now();
@@ -530,8 +536,16 @@ interface Pump {
 const pumps = new Map<string, Pump>();
 /** One start at a time per session: the next stops what the last put up. */
 const starting = new Map<string, Promise<unknown>>();
-/** What stops the ones still being drawn: "stop sharing" said before the picture is up counts too. */
-const preparing = new Map<string, Set<AbortController>>();
+/** What stops the ones still being drawn: "stop sharing" or a newer screen turn aborts them before they go live. */
+const preparing = new Map<string, Set<{ turnId: string | null; stop: AbortController }>>();
+
+/** Aborts in-flight screen share preparations for `sessionId` (optionally sparing `keepTurnId`). */
+export function abortSessionScreenPreparations(sessionId: string, keepTurnId?: string | null): void {
+  for (const entry of preparing.get(sessionId) ?? []) {
+    if (keepTurnId && entry.turnId === keepTurnId) continue;
+    entry.stop.abort();
+  }
+}
 
 /** Takes the share off the session, once; null when another took it off or put another up. */
 async function clearShare(
@@ -704,8 +718,9 @@ export async function startMeetingScreenShare(deps: MeetingDeps, input: ShareScr
   const { id } = input.session;
   const before = starting.get(id) ?? Promise.resolve();
   const stop = new AbortController();
+  const entry = { turnId: input.turnId ?? null, stop };
   const waiting = preparing.get(id) ?? new Set();
-  preparing.set(id, waiting.add(stop));
+  preparing.set(id, waiting.add(entry));
   const mine = before.then(() => share(deps, input, stop));
   const kept = mine.catch(() => {});
   starting.set(id, kept);
@@ -718,7 +733,7 @@ export async function startMeetingScreenShare(deps: MeetingDeps, input: ShareScr
     deps.log?.warn("meeting screen share not started", { sessionId: id, error: String(error) });
     return { ok: false, reason: "failed", message: REFUSAL_WORDS.failed };
   } finally {
-    waiting.delete(stop);
+    waiting.delete(entry);
     if (waiting.size === 0) preparing.delete(id);
     if (starting.get(id) === kept) starting.delete(id);
   }
@@ -749,14 +764,25 @@ async function share(deps: MeetingDeps, input: ShareScreenInput, stop: AbortCont
 
   const shareId = randomUUID();
   let put = false;
+  let prevShare: NonNullable<MeetingSessionRow["screenShare"]> | null = null;
+  let replacedLocal = false;
   try {
     const label = input.label?.trim()
       ? (await shownText(deps, session, input.label.replace(/\s+/g, " ").trim())).slice(0, 120)
       : prepared.label.slice(0, 120);
+    // Re-check owning turn right before replacing/going live so a superseded or cancelled turn never puts up its view.
+    if (input.turnId) {
+      const [turn] = await deps.db
+        .select({ status: meetingTurns.status })
+        .from(meetingTurns)
+        .where(eq(meetingTurns.id, input.turnId));
+      if (turn && turn.status !== "running") {
+        throw new ShareRefusal("superseded", REFUSAL_WORDS.superseded);
+      }
+    }
     session = await readMeetingSession(deps, session.orgId, session.id);
-    const prevShare = session?.screenShare ?? null;
+    prevShare = session?.screenShare ?? null;
     // Hot-swap in-place when already presenting: stop only the local frame pump so Google Meet/Teams never flickers.
-    let replacedLocal = false;
     if (prevShare) {
       const running = pumps.get(session!.id);
       if (running) {
@@ -771,6 +797,15 @@ async function share(deps: MeetingDeps, input: ShareScreenInput, stop: AbortCont
         ? mediaRefusal(deps.bridge, session, "screen")
         : "not_live";
     if (!session || late) throw new ShareRefusal(late ?? "not_live", REFUSAL_WORDS[late ?? "not_live"]);
+    if (input.turnId) {
+      const [turn] = await deps.db
+        .select({ status: meetingTurns.status })
+        .from(meetingTurns)
+        .where(eq(meetingTurns.id, input.turnId));
+      if (turn && turn.status !== "running") {
+        throw new ShareRefusal("superseded", REFUSAL_WORDS.superseded);
+      }
+    }
     const screenShare = {
       shareId,
       source,
@@ -860,6 +895,10 @@ async function share(deps: MeetingDeps, input: ShareScreenInput, stop: AbortCont
     stop.abort();
     await prepared.close?.().catch(() => {});
     if (put && session) await endShare(deps, session, shareId, "failed");
+    else if (replacedLocal && prevShare && session) {
+      // Previous local pump was stopped for hot-swap, then the replacement failed: tear down prevShare on the worker now.
+      await endShare(deps, session, prevShare.shareId, "failed").catch(() => {});
+    }
     if (!cancelled) {
       if (error instanceof ShareRefusal || error instanceof MeetingMediaError) throw error;
       deps.log?.warn("meeting screen share failed", {
@@ -878,7 +917,7 @@ export async function stopMeetingScreenShare(
   asked: MeetingSessionRow,
   reason = "asked",
 ): Promise<boolean> {
-  for (const stop of preparing.get(asked.id) ?? []) stop.abort();
+  abortSessionScreenPreparations(asked.id);
   return takeDown(deps, asked, reason);
 }
 

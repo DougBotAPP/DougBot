@@ -2399,7 +2399,7 @@ export interface MeetingSessionItem {
   /** The minutes' template and structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2). */
   templateId?: MeetingSummaryTemplateId;
   summaryJson?: MeetingStructuredSummary | null;
-  /** Live interactive assistant controls and state (docs/adr/doug-0235-meeting-live-assistant.md). */
+  /** Live interactive assistant controls and state (docs/adr/doug-0238-meeting-live-assistant.md). */
   interactive?: boolean;
   assistantState?: MeetingAssistantState;
   followUpUntil?: string | null;
@@ -2472,7 +2472,7 @@ export type ChannelEvent =
     }
   /** A Doug phone call progressed, transcribed a line, was taken over, or ended. */
   | { type: "phone.call"; channelId: string; call: PhoneCall }
-  /** External meeting bot session state, assistant state, screen share or participants changed (doug-0126/doug-0235). */
+  /** External meeting bot session state, assistant state, screen share or participants changed (doug-0126/doug-0238). */
   | { type: "meeting.updated"; channelId: string; threadId: string | null; session: MeetingSessionItem }
   /** A new transcribed segment, assistant utterance or gap arrived from an external meeting session. */
   | {

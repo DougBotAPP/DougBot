@@ -78,6 +78,11 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
   const segments = session?.recentSegments ?? [];
   const participants = session?.participants ?? [];
 
+  const hasExtraControls =
+    active &&
+    !recorded &&
+    Boolean((session?.interactive && api.meetings?.silence) || (session?.screenShare && api.meetings?.stopShare));
+
   return (
     <div className="vd-callcard vd-card" data-status={active ? "calling" : status === "failed" ? "failed" : "ended"}>
       <div className="vd-callcard__head">
@@ -92,24 +97,30 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
             {` · ${recorded ? platformLabel : card.meeting.urlLabel}`}
           </small>
         </div>
-        {active && (
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {!recorded && session?.interactive && api.meetings?.silence && (
-              <Button size="sm" variant="ghost" loading={silence.isPending} onClick={() => silence.mutate()}>
-                {t("meetings.card.silence")}
-              </Button>
-            )}
-            {!recorded && session?.screenShare && api.meetings?.stopShare && (
-              <Button size="sm" variant="ghost" loading={stopShare.isPending} onClick={() => stopShare.mutate()}>
-                {t("meetings.card.stopShare")}
-              </Button>
-            )}
-            <Button size="sm" variant="danger" loading={leave.isPending} onClick={() => leave.mutate()}>
-              {t(recorded ? "meetings.capture.stop" : "meetings.card.leave")}
-            </Button>
-          </div>
+        {active && !hasExtraControls && (
+          <Button size="sm" variant="danger" loading={leave.isPending} onClick={() => leave.mutate()}>
+            {t(recorded ? "meetings.capture.stop" : "meetings.card.leave")}
+          </Button>
         )}
       </div>
+
+      {hasExtraControls && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+          {!recorded && session?.interactive && api.meetings?.silence && (
+            <Button size="sm" variant="ghost" loading={silence.isPending} onClick={() => silence.mutate()}>
+              {t("meetings.card.silence")}
+            </Button>
+          )}
+          {!recorded && session?.screenShare && api.meetings?.stopShare && (
+            <Button size="sm" variant="ghost" loading={stopShare.isPending} onClick={() => stopShare.mutate()}>
+              {t("meetings.card.stopShare")}
+            </Button>
+          )}
+          <Button size="sm" variant="danger" loading={leave.isPending} onClick={() => leave.mutate()}>
+            {t(recorded ? "meetings.capture.stop" : "meetings.card.leave")}
+          </Button>
+        </div>
+      )}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
         {!recorded && (

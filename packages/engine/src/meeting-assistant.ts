@@ -14,7 +14,7 @@ import {
   readMeetingSession,
   refreshMeetingLive,
 } from "./meeting-live";
-import { stopMeetingScreenShare } from "./meeting-screen";
+import { abortSessionScreenPreparations, stopMeetingScreenShare } from "./meeting-screen";
 import {
   abortMeetingSpeechLane,
   cancelStaleSpeechForTurn,
@@ -31,7 +31,7 @@ import { untrustedBlock } from "./untrusted";
 const { meetingSegments, meetingSessions, meetingTurns, meetingUtterances } = schema;
 
 /**
- * The right hand as someone in an external call (docs/adr/doug-0235-meeting-live-assistant.md): called by its name in
+ * The right hand as someone in an external call (docs/adr/doug-0238-meeting-live-assistant.md): called by its name in
  * what was transcribed, it answers a greeting at once and, for anything it has to look up or show, says it is on it and
  * hands the question to a run of its own in the session's conversation. The transcription never waits on any of it.
  *
@@ -501,14 +501,14 @@ export async function onMeetingBargeIn(
 ): Promise<void> {
   abortMeetingSpeechLane(deps, session.id);
   const [row] = await deps.db
-    .select({ text: meetingUtterances.text, turnId: meetingUtterances.turnId })
+    .select({ text: meetingUtterances.text, turnId: meetingUtterances.turnId, kind: meetingUtterances.kind })
     .from(meetingUtterances)
     .where(eq(meetingUtterances.id, utteranceId));
   const text = interruptedText || row?.text || "";
   if (text) recentBargeIn.set(session.id, { text, at: nowOf(deps).getTime() });
-  // Yield cleanly: cancel the interrupted turn (if still running) and drop any queued lines from it,
-  // while keeping any active screen share intact and opening the follow-up window for the interruption.
-  if (row?.turnId) {
+  // Yield cleanly: cancel the interrupted turn (if still running) ONLY when an actual answer/tool line was interrupted.
+  // Never cancel the lookup turn when participants talk over the holding phrase ("Podem ir falando aí!")!
+  if (row?.turnId && row.kind !== "holding") {
     await deps.db
       .update(meetingTurns)
       .set({ status: "cancelled", spoken: true, finishedAt: new Date() })
@@ -567,7 +567,7 @@ export function onMeetingSegment(deps: MeetingDeps, session: MeetingSessionRow, 
   // is waiting and the same speaker continues, coalesce them into one complete turn before firing!
   // While the speaker is still actively talking on the worker, extend the hold (up to STITCH_MAX_HOLD_MS) so
   // multi-second continuations never flush prematurely mid-sentence.
-  const stitchMs = deps.stitchWaitMs ?? (deps.bridge?.name === "http-meeting-bridge" ? 1300 : 0);
+  const stitchMs = deps.stitchWaitMs ?? (deps.bridge?.name.startsWith("http-meeting-bridge") ? 1300 : 0);
   const held = pendingStitch.get(session.id);
   let stitchStartedAt = Date.now();
   if (held) {
@@ -757,8 +757,9 @@ async function hear(deps: MeetingDeps, asked: MeetingSessionRow, segment: Segmen
   if (kind === "share_screen" && mediaRefusal(deps.bridge, session, "screen")) {
     return over("cancelled", "notice", lines.noScreen);
   }
-  // Supersede older in-flight screen turns when the participant asks to switch views so stale speech/turns never lag behind.
+  // Supersede older in-flight screen turns AND abort their pending preparations immediately so stale views never flash up.
   if (kind === "share_screen") {
+    abortSessionScreenPreparations(session.id, id);
     await deps.db
       .update(meetingTurns)
       .set({ status: "cancelled", spoken: true, finishedAt: new Date() })

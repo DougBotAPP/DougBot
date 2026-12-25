@@ -14,11 +14,17 @@ export const REPOST_COOLDOWN_MS = 60_000;
 export const UNREADABLE_LIST_REPOST_MS = 5 * 60_000;
 export const CHAT_LOST_TIMEOUT_MS = 30_000;
 
-/** Exact match for `notes stop`, ignoring case, surrounding whitespace, and optional leading `@`. */
+/**
+ * Exact match for `notes stop`, `notes stop <sessionCode>`, or `notes stop [<sessionCode>]`,
+ * ignoring case, surrounding whitespace, and optional leading `@`. Rejects the bot's own
+ * multi-word transparency notice (which mentions `notes stop` inside a longer sentence).
+ */
 export function isStopCommand(rawText: string, sessionCode: string): boolean {
-  if (rawText.includes(sessionCode)) return false;
   const normalized = rawText.trim().toLowerCase().replace(/^@+/, "").replace(/\s+/g, " ");
-  return normalized === "notes stop";
+  if (normalized === "notes stop") return true;
+  const code = sessionCode.trim().toLowerCase();
+  if (!code) return false;
+  return normalized === `notes stop ${code}` || normalized === `notes stop [${code}]`;
 }
 
 /**

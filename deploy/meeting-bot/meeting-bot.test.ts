@@ -110,10 +110,13 @@ describe("meeting-bot invariants (doug-0126)", () => {
     expect(safeHostOf("chrome-error://chromewebdata/")).toBe("chrome-error");
   });
 
-  test("notes stop matches exact line ignoring case/spaces/@ and ignores bot own notice", () => {
+  test("notes stop matches exact line (bare or with session code) ignoring case/spaces/@ and ignores bot own notice", () => {
     const code = "a1b2c3";
     expect(isStopCommand("notes stop", code)).toBe(true);
     expect(isStopCommand("  @Notes   STOP  ", code)).toBe(true);
+    expect(isStopCommand(`notes stop [${code}]`, code)).toBe(true);
+    expect(isStopCommand(`NOTES STOP ${code}`, code)).toBe(true);
+    expect(isStopCommand("notes stop [other9]", code)).toBe(false);
     expect(isStopCommand("please notes stop now", code)).toBe(false);
     expect(isStopCommand(`DougBot Notes: envie notes stop [${code}]`, code)).toBe(false);
   });
@@ -584,12 +587,26 @@ test.skipIf(!Bun.which("google-chrome") || !Bun.which("Xvfb"))(
       });
     }
     expect((await status()).screenFramesReceived).toBe(scenes.length);
+    // Hot-swap blanks the previous frame immediately and rejects stale writes for the old shareId (M9).
+    await v2.startScreen(...ids, "deck-2", { ...auth, replace: true });
+    await until(async () => {
+      const frame = await page.eval<{ width: number; height: number; pixels: number[][] } | null>("decoded()");
+      return Boolean(frame && frame.pixels.every((rgb) => rgb.every((v) => v < 40)));
+    });
+    const staleJpeg = Buffer.from(
+      await page.callOnPage<string>(renderFrame.toString(), ["Old", ["#ffffff", "#ffffff"], 99]),
+      "base64",
+    );
+    await expect(v2.pushScreenFrame(...ids, "deck", 99, staleJpeg, { ...auth, ptsMs: 9900 })).rejects.toMatchObject({
+      code: "stale",
+    });
     await page.eval("closePeers()");
-    await v2.stopScreen(...ids, "deck", auth);
+    await v2.stopScreen(...ids, "deck-2", auth);
     expect(await page.eval("tracks()")).toEqual(["ended", "ended"]);
     await v2.startSpeech(...ids, "final", auth);
     await v2.pushSpeechPcm(...ids, "final", 0, pcm, { ...auth, final: true });
     await until(async () => !(await status()).activeSpeechId);
+    expect((await status()).lastSpeech).toEqual({ id: "final", state: "ended" });
     await v2.startSpeech(...ids, "organizer", auth);
     await v2.startScreen(...ids, "takeover", auth);
     await page.eval("meet.organizerMute();meet.takeover()");
@@ -597,6 +614,7 @@ test.skipIf(!Bun.which("google-chrome") || !Bun.which("Xvfb"))(
       const { activeScreenId, activeSpeechId } = await status();
       return !activeScreenId && !activeSpeechId;
     });
+    expect((await status()).lastSpeech).toEqual({ id: "organizer", state: "failed", reason: "device_lost" });
     expect((await feed()).events).toContainEqual(
       expect.objectContaining({ kind: "media_state", id: "takeover", state: "failed", reason: "taken_over" }),
     );

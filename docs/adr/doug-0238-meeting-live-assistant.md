@@ -1,4 +1,4 @@
-# doug-0235: Live interactive meeting assistant (voice replies, operational lookups & screen sharing)
+# doug-0238: Live interactive meeting assistant (voice replies, operational lookups & screen sharing)
 
 Status: accepted (2026-12-24) · This instance's own · Extends doug-0126 (meeting bot) and doug-0127 (meetings hub)
 

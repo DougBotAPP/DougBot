@@ -649,7 +649,7 @@ export const organizationSettings = pgTable("organization_settings", {
    * - `meetingDisplayName`: bot display name without parentheses (default `DougBot Notes`).
    * - `meetingLogoCamera`: whether to expose the static 1 FPS DougBot logo virtual camera frame.
    * - `meetingInteractive`, `meetingVoice`: whether the Doug answers aloud in new calls when called by name
-   *   (docs/adr/doug-0235-meeting-live-assistant.md), and with which voice (null: the default one).
+   *   (docs/adr/doug-0238-meeting-live-assistant.md), and with which voice (null: the default one).
    * - `meetingRelay`: whether a Google Meet call may go through DougBot's own bot, where this server's has no account.
    */
   meetingSpeech: text().$type<"local_only" | "chain">(),

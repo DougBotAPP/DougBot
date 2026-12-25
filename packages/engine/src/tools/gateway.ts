@@ -2485,7 +2485,7 @@ export function createToolGateway(deps: {
           : null;
       // A tool that previews what it changes asks with its card, unless "Aprovar sempre" on that very target or an
       // agent that never asks lets it in: neither lifts the workspace's own holds.
-      // What someone said in an external call (docs/adr/doug-0235-meeting-live-assistant.md) reaches a write, a send,
+      // What someone said in an external call (docs/adr/doug-0238-meeting-live-assistant.md) reaches a write, a send,
       // code or a private read only through a card: no level, rule or "Aprovar sempre" stands for that person.
       const meetingAsks =
         fromMeeting(authority) && decision.action === "approve"

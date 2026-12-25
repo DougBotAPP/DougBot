@@ -8,7 +8,7 @@ import { rasterPicture } from "./live/svg";
 import { enableSvgRasterizer } from "./live/svg-raster";
 
 /**
- * Sound and pictures in the only two shapes a meeting's worker takes (docs/adr/doug-0235-meeting-live-assistant.md):
+ * Sound and pictures in the only two shapes a meeting's worker takes (docs/adr/doug-0238-meeting-live-assistant.md):
  * 24 kHz mono PCM and JPEGs of at most 1280×720 and 256 KiB. Made by this server's ffmpeg, so the worker's browser
  * never opens a file of the workspace.
  */

@@ -598,7 +598,7 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
         const panel = chatPanel();
         const said = panel ? [...panel.querySelectorAll("[data-message-id], [jsname='dTKtvb']")].filter(vis) : [];
         const lines = (said.length > 0 ? said.map((m) => m.innerText || "").join("\\n") : chatText()).split("\\n").map((l) => l.trim());
-        const stopLines = lines.filter((l) => l.length < 40 && /notes\\s+stop/i.test(l));
+        const stopLines = lines.filter((l) => l.length < 64 && /notes\\s+stop/i.test(l));
         // Each tile writes its name twice (the label and its tooltip) and holds icons drawn as words.
         const nameOf = (el) => {
           const named = [...el.querySelectorAll("span.notranslate, [data-self-name]")].find((x) => !x.closest("i") && clean(x.textContent));
@@ -607,7 +607,7 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
         // The bot's own tile (camera or its own presentation tile) is not among the people it lists.
         const isSelf = (el) =>
           Boolean(el.querySelector("button[aria-label='Backgrounds and effects']")) ||
-          /visual_effects|\byou are presenting\b|\bvocê está apresentando\b|\bshow my screen anyway\b|((you,s*presenting|você,s*apresentando|tú,s*presentando|vous,s*présentation))/i.test(el.textContent || "");
+          /visual_effects|\\byou are presenting\\b|\\bvocê está apresentando\\b|\\bestás presentando\\b|\\bvous présentez\\b|\\bshow my screen anyway\\b|(?:you,\\s*presenting|você,\\s*apresentando|tú,\\s*presentando|vous,\\s*présentation)/i.test(el.textContent || "");
         const others = new Map();
         let self = false;
         let activeSpeaker = "";

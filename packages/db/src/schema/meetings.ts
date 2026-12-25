@@ -19,7 +19,7 @@ import { organizations } from "./tenancy";
  * External meeting bot sessions, segments, and usage ledger (docs/adr/doug-0126-meeting-bot.md).
  * Created by `EXTRA_COLUMNS` (`packages/db/src/client.ts`), not by numbered migrations.
  * - `meeting_sessions` and `meeting_segments`: `RESET_ERASES` (workspace content).
- * - `meeting_turns` and `meeting_utterances` (docs/adr/doug-0235-meeting-live-assistant.md): `RESET_ERASES`.
+ * - `meeting_turns` and `meeting_utterances` (docs/adr/doug-0238-meeting-live-assistant.md): `RESET_ERASES`.
  * - `meeting_usage`: `RESET_KEEPS` (quotas and STT cost ledger survive workspace resets).
  * - `meeting_calendar_rules` and `meeting_scheduled_events` (docs/adr/doug-0127-meetings-hub.md): `RESET_ERASES`.
  */
@@ -29,7 +29,7 @@ export interface MeetingParticipantRow {
   name: string;
 }
 
-/** What the meeting's assistant is doing now (docs/adr/doug-0235-meeting-live-assistant.md). */
+/** What the meeting's assistant is doing now (docs/adr/doug-0238-meeting-live-assistant.md). */
 export type MeetingAssistantStateRow = "idle" | "listening" | "thinking" | "speaking" | "sharing";
 
 /** What the worker's browser can do beyond listening, as it said when the session started. */
@@ -103,7 +103,7 @@ export const meetingSessions = pgTable(
     templateId: text().notNull().default("executive"),
     /** Structured summary of the finished call (phase 2 of doug-0127); null until one is written. */
     summaryJson: jsonb().$type<Record<string, unknown>>(),
-    /** Whether the Doug answers aloud when called by name and may share a screen (doug-0235). */
+    /** Whether the Doug answers aloud when called by name and may share a screen (doug-0238). */
     interactive: boolean().notNull().default(false),
     assistantState: text().$type<MeetingAssistantStateRow>().notNull().default("idle"),
     /** Until when a question needs no name in it: the assistant spoke moments ago. */
@@ -157,7 +157,7 @@ export const meetingUsage = pgTable(
     durationSeconds: integer().notNull().default(0),
     audioSeconds: integer().notNull().default(0),
     speechCostNanoUsd: bigint({ mode: "number" }).notNull().default(0),
-    /** What the assistant said aloud (doug-0235), apart from the transcription's cost. */
+    /** What the assistant said aloud (doug-0238), apart from the transcription's cost. */
     ttsChars: integer().notNull().default(0),
     ttsCostNanoUsd: bigint({ mode: "number" }).notNull().default(0),
     startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -167,7 +167,7 @@ export const meetingUsage = pgTable(
 );
 
 /**
- * Each time the assistant was called in a call (docs/adr/doug-0235-meeting-live-assistant.md). One per segment that
+ * Each time the assistant was called in a call (docs/adr/doug-0238-meeting-live-assistant.md). One per segment that
  * called it, so a segment read twice (a poll repeated after a restart) starts nothing twice. An open one (`running`) is
  * taken up again by the poll loop: its answer comes from the run of `noticeMessageId`.
  */

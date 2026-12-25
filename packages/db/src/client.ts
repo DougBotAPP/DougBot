@@ -2545,7 +2545,7 @@ export const EXTRA_COLUMNS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "meeting_scheduled_events_key_uidx" ON "meeting_scheduled_events" ("org_id", "owner_user_id", "provider", "external_event_id")`,
   `CREATE INDEX IF NOT EXISTS "meeting_scheduled_events_owner_start_idx" ON "meeting_scheduled_events" ("org_id", "owner_user_id", "start_at")`,
   `CREATE INDEX IF NOT EXISTS "meeting_scheduled_events_start_idx" ON "meeting_scheduled_events" ("start_at")`,
-  // The Doug speaking and sharing a screen in a call (docs/adr/doug-0235-meeting-live-assistant.md, `schema/meetings.ts`).
+  // The Doug speaking and sharing a screen in a call (docs/adr/doug-0238-meeting-live-assistant.md, `schema/meetings.ts`).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_interactive" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_voice" text`,
   `ALTER TABLE "meeting_sessions" ADD COLUMN IF NOT EXISTS "interactive" boolean NOT NULL DEFAULT false`,

@@ -729,7 +729,7 @@ export async function mayJoin(
     return author.userId ? sharesWorkings(tx, message.orgId, runId, author.userId) : true;
   }
   const root = await messageRoot(tx, message.orgId, message.id);
-  // An external call's words always start a run of their own (docs/adr/doug-0235-meeting-live-assistant.md): in a
+  // An external call's words always start a run of their own (docs/adr/doug-0238-meeting-live-assistant.md): in a
   // person's run they would act as that person.
   if (root.kind === "meeting") return false;
   const behind = await runAuthorityById(tx, message.orgId, runId);

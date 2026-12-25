@@ -183,7 +183,35 @@ async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: Wo
     }
 
     const joinedAtMs = Date.now();
+    const hardDeadlineMs = joinedAtMs + req.maxDurationSec * 1000;
     const seconds = () => Math.round((Date.now() - joinedAtMs) / 1000);
+    const shouldAbortAdmission = () => run.cancelled || serverGone() || Date.now() >= hardDeadlineMs;
+    const confirmPostNoticeGate = async (): Promise<"ok" | "cancelled" | "failed"> => {
+      if (run.cancelled) return "cancelled";
+      if (serverGone()) {
+        await leave();
+        fail("bridge_lost", seconds());
+        return "failed";
+      }
+      if (Date.now() >= hardDeadlineMs) {
+        await leave();
+        fail("limit", seconds());
+        return "failed";
+      }
+      const confirmed = await driver.observeRoom(browser, req.sessionCode, joinedAtMs).catch(() => null);
+      if (run.cancelled) return "cancelled";
+      if (confirmed?.chat.stopRequested) {
+        run.buffer.push({ kind: "stop_requested" });
+        run.cancelled = true;
+        return "cancelled";
+      }
+      if (!permitsOutput(confirmed)) {
+        await leave();
+        fail("chat_lost", seconds());
+        return "failed";
+      }
+      return "ok";
+    };
     const tracker = new ParticipantTracker();
     // Who is here before the notice reads it; whoever comes after it gets one of their own.
     const first = await driver.observeRoom(browser, req.sessionCode, joinedAtMs).catch(() => null);
@@ -197,18 +225,9 @@ async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: Wo
     }
 
     // Told to leave while it said who it was: it goes without having listened.
-    if (req.interactive && !run.cancelled) {
-      const confirmed = await driver.observeRoom(browser, req.sessionCode, joinedAtMs);
-      if (confirmed.chat.stopRequested) {
-        run.buffer.push({ kind: "stop_requested" });
-        run.cancelled = true;
-      } else if (!permitsOutput(confirmed)) {
-        await leave();
-        fail("chat_lost", 0);
-        return;
-      }
-    }
-    if (run.cancelled) {
+    const postGate = req.interactive ? await confirmPostNoticeGate() : run.cancelled ? "cancelled" : "ok";
+    if (postGate === "failed") return;
+    if (postGate === "cancelled" || run.cancelled) {
       await leave();
       over(0);
       return;
@@ -282,7 +301,6 @@ async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: Wo
     type PendingNotice = { trigger: "late_join" | "periodic_fallback"; result?: Notice };
     let pendingNotice: PendingNotice | undefined;
     let pausedSinceMs: number | null = null;
-    const hardDeadlineMs = Date.now() + req.maxDurationSec * 1000;
 
     while (!run.cancelled) {
       const now = Date.now();
@@ -464,13 +482,18 @@ async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: Wo
         logStep(run, "tab_reload", { pss: Math.round(pss) });
         // A fresh page is outside the call: the bot goes in and says who it is all over again.
         await leave();
-        const back = await driver.joinAndWaitLobby(
-          browser,
-          joinInput,
-          () => {},
-          () => run.cancelled,
-        );
+        const back = await driver.joinAndWaitLobby(browser, joinInput, () => {}, shouldAbortAdmission);
         if (run.cancelled) break;
+        if (serverGone()) {
+          await leave();
+          fail("bridge_lost", seconds());
+          return;
+        }
+        if (Date.now() >= hardDeadlineMs) {
+          await leave();
+          fail("limit", seconds());
+          return;
+        }
         const regate = back.ok
           ? await driver.postAndConfirmNotice(browser, req.transparencyNotice, req.sessionCode)
           : back;
@@ -479,7 +502,9 @@ async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: Wo
           fail(regate.reason, seconds());
           return;
         }
-        if (run.cancelled) break;
+        const postRegate = await confirmPostNoticeGate();
+        if (postRegate === "failed") return;
+        if (postRegate === "cancelled" || run.cancelled) break;
         if (run.media) await run.media.enable(true);
         lastNoticeMs = Date.now();
         run.buffer.push({
