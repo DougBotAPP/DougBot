@@ -8,10 +8,8 @@ import {
   type DocRun,
   deleteBlocks,
   documentBody,
-  documentSource,
   insertBlocks,
   readBlock,
-  readDocument,
   replaceBlocks,
 } from "@dougbot/live/document";
 import { Image } from "expo-image";
@@ -68,6 +66,7 @@ import {
   toggledList,
   toggledQuote,
 } from "./logic";
+import { IncrementalDocReader } from "./reader";
 import {
   appendRuns,
   applyDiff,
@@ -161,10 +160,13 @@ function LiveDocument({
   const doc = room.doc;
   const readOnly = live.mode !== "edit";
   const version = useLiveDocVersion(room, nextFrame);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again after every change (`version`).
-  const blocks = useMemo(() => readDocument(doc), [doc, version]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again after every change (`version`).
-  const source = useMemo(() => documentSource(doc), [doc, version]);
+  const reader = useMemo(() => new IncrementalDocReader(doc), [doc]);
+  useEffect(() => {
+    reader.attach();
+    return () => reader.detach();
+  }, [reader]);
+  // `version` is passed to `reader.read` so the React Compiler keeps it as a memo dependency.
+  const { blocks, source } = useMemo(() => reader.read(version), [reader, version]);
   const numbers = useMemo(() => listNumbers(blocks), [blocks]);
 
   // ── Editing a block, character by character ────────────────────────────────────────────────────────────────────

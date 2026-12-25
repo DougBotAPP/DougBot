@@ -12,7 +12,7 @@ import {
   useMembers,
 } from "@dougbot/client";
 import { computerEdition } from "@dougbot/client/lib/computer";
-import { formerById } from "@dougbot/client/lib/directory";
+import { agentsByAnyHandle, formerById } from "@dougbot/client/lib/directory";
 import { errorText } from "@dougbot/client/lib/errors";
 import { clockHour } from "@dougbot/client/lib/format";
 import { namesComputers } from "@dougbot/client/lib/machines";
@@ -57,6 +57,8 @@ export function useMyHandle(): string | null {
 export interface Directory {
   agents: Agent[];
   agentById: Map<string, Agent>;
+  /** Agents by lower-cased @handle (current and previous handles). */
+  agentByHandle: Map<string, Agent>;
   /** The team's agent, or one no longer in it (archived or deleted): what it left still names it. */
   anyAgent: (id: string) => Agent | undefined;
   memberById: Map<string, Member>;
@@ -86,6 +88,7 @@ function buildDirectory([, agents, former, members, agentsLoading, membersLoadin
     return name === a.name ? a : { ...a, name };
   });
   const agentById = new Map(shown.map((a) => [a.id, a]));
+  const agentByHandle = agentsByAnyHandle(shown);
   const gone = formerById(former);
   const anyAgent = (id: string) => agentById.get(id) ?? gone.get(id);
   const memberById = new Map((members ?? []).map((m) => [m.userId, m]));
@@ -93,6 +96,7 @@ function buildDirectory([, agents, former, members, agentsLoading, membersLoadin
   return {
     agents: shown.filter((a) => a.listed !== false),
     agentById,
+    agentByHandle,
     anyAgent,
     memberById,
     memberByHandle,

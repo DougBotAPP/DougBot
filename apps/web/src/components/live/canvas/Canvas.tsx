@@ -27,7 +27,7 @@ import {
   setParent,
   shapeBounds,
   snapLines,
-  strokePath,
+  strokeChunkPath,
   union,
   updateShape,
 } from "@dougbot/live/canvas";
@@ -38,6 +38,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
+  memo,
   type PointerEvent,
   useCallback,
   useEffect,
@@ -91,7 +92,7 @@ import {
 import { CanvasContext, type CanvasEnv } from "./context";
 import { CropOverlay } from "./crop";
 import {
-  arrowLine,
+  arrowLineBetween,
   boundsOf,
   boxFrom,
   cropFrom,
@@ -179,6 +180,9 @@ const IMAGE_MAX_SIDE = 640;
 const PASTE_STEP = 24;
 /** With more shapes than this, only those near the screen are drawn. */
 const CULL_FROM = 300;
+/** Points per immutable SVG `<path>` chunk while drawing freehand: only the active tail re-formats per pointer move. */
+const INK_CHUNK = 64;
+const SVG_NS = "http://www.w3.org/2000/svg";
 /** A plane not laid out yet (a test, a hidden tab) works as if it were this size. */
 const FALLBACK_STAGE: Size = { w: 1200, h: 800 };
 
@@ -204,7 +208,7 @@ type Gesture =
   | { kind: "rotate"; id: string; center: Point }
   | { kind: "box"; tool: "note" | "text" | "shape" | "frame"; startWorld: Point; startScreen: Point }
   | { kind: "arrow"; from: ArrowEnd; fromShape: string | null; startWorld: Point; startScreen: Point }
-  | { kind: "pen"; points: number[]; last: Point; style: PenStyle }
+  | { kind: "pen"; points: number[]; frozen: number; last: Point; style: PenStyle }
   | { kind: "end"; arrow: string; end: "from" | "to" }
   | { kind: "pinch"; startDist: number; startMid: Point; cam: Camera };
 
@@ -325,6 +329,7 @@ function CanvasEditor({
   const [details, setDetails] = useState<string | null>(null);
   /** The pen stroke being drawn: its path is written straight into the drawing, not through a render per point. */
   const [inking, setInking] = useState<PenStyle | null>(null);
+  const inkSvg = useRef<SVGSVGElement>(null);
   const inkPath = useRef<SVGPathElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
   const replacing = useRef<string | null>(null);
@@ -1223,7 +1228,7 @@ function CanvasEditor({
             return;
           }
         } else if (sel.length > 1) {
-          const ids = topLevelOf(sel, now.list).filter((id) => now.byId.get(id)?.type !== "arrow");
+          const ids = topLevelOf(sel, now.list, now.byId).filter((id) => now.byId.get(id)?.type !== "arrow");
           const bounds = boundsOf(ids, now.byId);
           if (bounds) {
             const boxes = new Map(
@@ -1245,7 +1250,7 @@ function CanvasEditor({
       return;
     }
     if (tool === "draw") {
-      gesture.current = { kind: "pen", points: [world.x, world.y], last: screen, style: pen };
+      gesture.current = { kind: "pen", points: [world.x, world.y], frozen: 0, last: screen, style: pen };
       setInking(pen);
       return;
     }
@@ -1322,7 +1327,7 @@ function CanvasEditor({
           onPointerMove(e);
           return;
         }
-        let ids = topLevelOf(sel.includes(g.hit.id) ? sel : [g.hit.id], now.list).filter(
+        let ids = topLevelOf(sel.includes(g.hit.id) ? sel : [g.hit.id], now.list, now.byId).filter(
           (id) => !now.byId.get(id)?.locked,
         );
         if (!ids.length) {
@@ -1420,7 +1425,19 @@ function CanvasEditor({
         if (distance(screen, g.last) < PEN_STEP) return;
         g.last = screen;
         if (g.points.length < 20_000) g.points.push(world.x, world.y);
-        inkPath.current?.setAttribute("d", strokePath(g.points));
+        const svg = inkSvg.current;
+        const tail = inkPath.current;
+        if (svg && tail) {
+          const n = g.points.length >> 1;
+          while (n - g.frozen > INK_CHUNK) {
+            const end = g.frozen + INK_CHUNK;
+            const chunk = document.createElementNS(SVG_NS, "path");
+            chunk.setAttribute("d", strokeChunkPath(g.points, g.frozen, end, false));
+            svg.insertBefore(chunk, tail);
+            g.frozen = end;
+          }
+          tail.setAttribute("d", strokeChunkPath(g.points, g.frozen, n, true));
+        }
         return;
       }
       case "box": {
@@ -1731,10 +1748,12 @@ function CanvasEditor({
       }
       if (key === "a") {
         e.preventDefault();
+        const now = store.now();
         setSelected(
           topLevelOf(
             visibleNow().map((s) => s.id),
-            store.now().list,
+            now.list,
+            now.byId,
           ),
         );
         return;
@@ -1804,7 +1823,8 @@ function CanvasEditor({
       const step = (e.shiftKey ? 10 : 1) * NUDGE;
       const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
       const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
-      const ids = topLevelOf(sel, store.now().list).filter((id) => !store.now().byId.get(id)?.locked);
+      const now = store.now();
+      const ids = topLevelOf(sel, now.list, now.byId).filter((id) => !now.byId.get(id)?.locked);
       safely(() => moveShapes(doc, ids, dx, dy, LOCAL));
       return;
     }
@@ -2132,14 +2152,16 @@ function CanvasEditor({
         item("text", t("live.canvas.actions.addText"), () => createAt("text", world), { icon: "textTool" });
         entries.push({ kind: "separator" });
       }
-      item("all", t("live.canvas.actions.selectAll"), () =>
+      item("all", t("live.canvas.actions.selectAll"), () => {
+        const now = store.now();
         setSelected(
           topLevelOf(
             visibleNow().map((s) => s.id),
-            store.now().list,
+            now.list,
+            now.byId,
           ),
-        ),
-      );
+        );
+      });
       item("fit", t("live.canvas.zoom.fitAll"), fitAll, { disabled: !list.length });
       if (!readOnly) {
         entries.push({ kind: "separator" }, { kind: "header", label: t("live.canvas.background.label") });
@@ -2246,7 +2268,8 @@ function CanvasEditor({
                   <ArrowOf
                     key={s.id}
                     arrow={s}
-                    byId={byId}
+                    fromShape={s.from && "shape" in s.from ? byId.get(s.from.shape) : undefined}
+                    toShape={s.to && "shape" in s.to ? byId.get(s.to.shape) : undefined}
                     editingLabel={naming?.kind === "label" && naming.id === s.id}
                   />
                 ) : (
@@ -2270,6 +2293,7 @@ function CanvasEditor({
               ))}
               {inking && (
                 <svg
+                  ref={inkSvg}
                   className="cnv-draw cnv-draw--ink"
                   data-tool={inking.tool}
                   style={strokeStyle(inking.color, PEN_WIDTHS[inking.tool][inking.size])}
@@ -2464,18 +2488,21 @@ function CanvasEditor({
   );
 }
 
-/** An arrow with its line worked out from its ends now (a bound end follows its shape). */
-function ArrowOf({
+/** An arrow with its line worked out from its ends now (memoized on stable endpoint refs so unrelated edits skip it). */
+const ArrowOf = memo(function ArrowOf({
   arrow,
-  byId,
+  fromShape,
+  toShape,
   editingLabel,
 }: {
   arrow: ShapeView;
-  byId: ReadonlyMap<string, ShapeView>;
+  fromShape: ShapeView | undefined;
+  toShape: ShapeView | undefined;
   editingLabel: boolean;
 }) {
-  const line = arrowLine(arrow, byId);
-  if (!line || arrow.hidden) return null;
+  if (arrow.hidden) return null;
+  const line = arrowLineBetween(arrow, fromShape, toShape);
+  if (!line) return null;
   return (
     <ArrowShape
       id={arrow.id}
@@ -2486,4 +2513,4 @@ function ArrowOf({
       look={arrow}
     />
   );
-}
+});
