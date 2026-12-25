@@ -18219,6 +18219,7 @@ export const enRest = {
       /** `action_card.update_app`: a card this app shows without saying all it changes. */
       updateApp: "This app is too old to apply this card. Update it, or make the change in Settings.",
       /** `action_card.nobody_new`: an invite card whose addresses all belong to members or hold an invitation. */
+      browserAccess: "Couldn’t change browser access. Check the agent’s tools and permissions in its access settings.",
       nobodyNew:
         "Everyone on this card is already here or already invited. Dismiss it, or resend an invitation in Members and invitations.",
     },

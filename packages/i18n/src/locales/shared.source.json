@@ -49378,6 +49378,9 @@
   "errors.rightHand.updateApp": {
     "value": "This app is too old to apply this card. Update it, or make the change in Settings."
   },
+  "errors.rightHand.browserAccess": {
+    "value": "Couldn’t change browser access. Check the agent’s tools and permissions in its access settings."
+  },
   "errors.rightHand.nobodyNew": {
     "value": "Everyone on this card is already here or already invited. Dismiss it, or resend an invitation in Members and invitations."
   },

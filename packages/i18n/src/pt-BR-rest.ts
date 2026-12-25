@@ -18159,6 +18159,8 @@ export const ptBRRest = {
       permanent:
         "O braço direito faz parte do workspace e fica fora dos canais. Uma @menção o chama em qualquer um deles.",
       updateApp: "Este app é antigo demais para aplicar este card. Atualize o app ou faça a mudança nas Configurações.",
+      browserAccess:
+        "Não foi possível alterar o acesso ao navegador. Confira as permissões em Ferramentas e acesso do agente.",
       nobodyNew:
         "Todo mundo deste card já está aqui ou já foi convidado. Descarte o card ou reenvie um convite em Membros e convites.",
     },
