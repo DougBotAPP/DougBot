@@ -194,7 +194,7 @@ export function meetingSummaryOf(raw: unknown): MeetingStructuredSummary | null 
   };
 }
 
-/** Who spoke how much: speech only (system lines and capture gaps left out), shares in whole percent. */
+/** Who spoke how much: people's speech only (system lines, capture gaps and the bot's own answers left out), in percent. */
 export function meetingTalkShare(segments: readonly Pick<SegmentRow, "kind" | "speakerName" | "startMs" | "endMs">[]) {
   const by = new Map<string, { segmentCount: number; durationMs: number }>();
   for (const seg of segments) {
@@ -325,8 +325,12 @@ const MAX_TRANSCRIPT_CHARS = 60_000;
 
 function transcriptLines(segments: readonly SegmentRow[]): string {
   return segments
-    .filter((s) => s.kind === "speech" && s.text.trim())
-    .map((s) => `[#${s.seq}] ${sanitizeMeetingParticipantName(s.speakerName) || "Sem nome"}: ${s.text}`)
+    .filter((s) => (s.kind === "speech" || s.kind === "assistant") && s.text.trim())
+    .map((s) => {
+      // What the bot answered aloud explains what was said next; it takes no part in who spoke, decided or promised.
+      const who = `${sanitizeMeetingParticipantName(s.speakerName) || "Sem nome"}${s.kind === "assistant" ? " (assistant, not a participant)" : ""}`;
+      return `[#${s.seq}] ${who}: ${s.text}`;
+    })
     .join("\n");
 }
 
@@ -390,7 +394,7 @@ function modelSummary(
   if (!json) return null;
   const overview = clean(json.overview, 1200);
   if (!overview) return null;
-  const seqs = new Set(segments.map((s) => s.seq));
+  const seqs = new Set(segments.filter((s) => s.kind !== "assistant").map((s) => s.seq));
   const seqOf = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && seqs.has(v) ? v : null);
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
   const labels = TEMPLATE_HIGHLIGHTS[templateId].map((h) => h.label);

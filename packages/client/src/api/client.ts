@@ -8,7 +8,6 @@ import type {
   MeetingHistoryHit,
   MeetingInsightRange,
   MeetingPlatformId,
-  MeetingStructuredSummary,
   MeetingSummaryTemplateId,
   MeetingsInsights,
 } from "@dougbot/ui/meeting-insights";
@@ -396,6 +395,13 @@ import type {
   McpEventSubscription,
   McpEventSubscriptionInput,
   Me,
+  MeetingAssistantState,
+  MeetingMediaCapabilitiesInfo,
+  MeetingParticipantItem,
+  MeetingScreenShareInfo,
+  MeetingScreenSource,
+  MeetingSegmentItem,
+  MeetingSessionItem,
   Member,
   Memory,
   MemoryInclusion,
@@ -649,56 +655,20 @@ export interface OpenedWorkspace {
   me?: Me;
 }
 
-export interface MeetingParticipantItem {
-  id: string | null;
-  name: string;
-}
-
-export interface MeetingSegmentItem {
-  id: string;
-  seq: number;
-  kind: "speech" | "gap" | "system";
-  speakerName: string;
-  speakerConfidence: "high" | "medium" | "low";
-  text: string;
-  startMs: number;
-  endMs: number;
-  sttProvider: string | null;
-  createdAt: string;
-}
+export type {
+  MeetingAssistantState,
+  MeetingMediaCapabilitiesInfo,
+  MeetingParticipantItem,
+  MeetingScreenShareInfo,
+  MeetingScreenSource,
+  MeetingSegmentItem,
+  MeetingSessionItem,
+};
 
 /** A recording's beat, with a piece of sound when there is one (base64 of a 16-bit mono WAV at 16 kHz). */
 export interface MeetingCaptureInput {
   elapsedMs: number;
   piece?: { seq: number; from: "me" | "meeting"; startMs: number; audio: string };
-}
-
-export interface MeetingSessionItem {
-  id: string;
-  orgId: string;
-  channelId: string;
-  threadId: string | null;
-  cardMessageId: string | null;
-  transcriptArtifactId: string | null;
-  platform: MeetingPlatformId;
-  urlLabel: string;
-  title: string;
-  displayName: string;
-  egressMode: "direct" | "fixed_ip";
-  speechMode: "local_only" | "chain";
-  status: string;
-  failureReason: string | null;
-  transparencyPostedAt: string | null;
-  lastTransparencyAt: string | null;
-  participants: MeetingParticipantItem[];
-  durationSeconds: number;
-  startedAt: string | null;
-  endedAt: string | null;
-  createdAt: string;
-  /** The minutes' template and structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2). */
-  templateId?: MeetingSummaryTemplateId;
-  summaryJson?: MeetingStructuredSummary | null;
-  recentSegments?: MeetingSegmentItem[];
 }
 
 /** The minutes' templates (docs/adr/doug-0127-meetings-hub.md, phase 2). */
@@ -734,7 +704,15 @@ export interface MeetingSettingsInfo {
    * DougBot's own bot for this server's Google Meet calls; null where it isn't offered. `next`: the next one goes
    * through it, so its audio crosses dougbot.app.
    */
-  relay: { on: boolean; next: boolean } | null;
+  relay: { on: boolean; next: boolean; interactiveNext?: boolean } | null;
+  /** Whether the bot answers aloud when called by name and may share a screen (doug-0238). */
+  interactive?: boolean;
+  voice?: string | null;
+  voiceEngine?: "local" | "gpt-live" | "elevenlabs" | "none";
+  voicePaidBy?: "own" | "wallet" | "none";
+  hasBotAccount?: boolean;
+  interactiveAvailable?: boolean;
+  interactiveUnavailableReason?: "local_only" | "no_v2_worker" | "no_voice" | null;
   canConfigure: boolean;
 }
 
@@ -745,6 +723,8 @@ export interface MeetingSettingsPatch {
   displayName?: string;
   useLogoCamera?: boolean;
   relay?: boolean;
+  interactive?: boolean;
+  voice?: string | null;
 }
 
 export interface MeetingJoinInput {
@@ -752,6 +732,7 @@ export interface MeetingJoinInput {
   title?: string;
   channelId?: string;
   threadId?: string;
+  interactive?: boolean;
 }
 
 /** The Meetings hub (docs/adr/doug-0127-meetings-hub.md). */
@@ -3652,6 +3633,21 @@ export interface ApiClient {
     ): Promise<{ segment: MeetingSegmentItem | null }>;
     get(orgId: string, sessionId: string, limit?: number): Promise<MeetingSessionItem>;
     leave(orgId: string, sessionId: string): Promise<MeetingSessionItem>;
+    /** Live interactive assistant controls (docs/adr/doug-0238-meeting-live-assistant.md). Optional so older fakes type-check. */
+    speak?(orgId: string, sessionId: string, input: { text: string }): Promise<{ ok: true; utteranceId: string }>;
+    silence?(orgId: string, sessionId: string): Promise<MeetingSessionItem>;
+    share?(
+      orgId: string,
+      sessionId: string,
+      input: {
+        source: MeetingScreenSource;
+        artifactId?: string;
+        dashboardId?: string;
+        label?: string;
+        includeAudio?: boolean;
+      },
+    ): Promise<{ ok: true; shareId: string; label: string; session: MeetingSessionItem }>;
+    stopShare?(orgId: string, sessionId: string): Promise<{ stopped: boolean; session: MeetingSessionItem }>;
     /** The Meetings hub (docs/adr/doug-0127-meetings-hub.md). Optional so older fakes type-check. */
     upcoming?(orgId: string, options?: { days?: number }): Promise<UpcomingMeetingsList>;
     syncUpcoming?(orgId: string, options?: { days?: number }): Promise<UpcomingMeetingsList>;

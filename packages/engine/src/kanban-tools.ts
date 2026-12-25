@@ -26,6 +26,7 @@ import {
   updateCard,
   updateList,
 } from "./kanban";
+import { boardsInMeeting, MEETING_SCOPE_REFUSAL, meetingScopeOf } from "./meeting-scope";
 import { projectManagementOn } from "./project-management";
 import { stepOutcomeOf } from "./step-outcome";
 import type { ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
@@ -59,8 +60,21 @@ async function actorFor(ctx: {
   runId?: string;
 }): Promise<KanbanActor> {
   const onBehalfOfUserId = ctx.runId ? await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null) : null;
-  return { type: "agent", agentId: ctx.agentId, onBehalfOfUserId };
+  // An external call's words: what its sponsor sees, narrowed again by who else hears it (`boardsHeard`).
+  const sponsor = onBehalfOfUserId ? null : (await meetingScopeOf(ctx))?.sponsorId;
+  return { type: "agent", agentId: ctx.agentId, onBehalfOfUserId: onBehalfOfUserId ?? sponsor ?? null };
 }
+
+/** Of `ids`, the boards a run an external call's words started may tell of; null for any other run. */
+async function boardsHeard(ctx: { db: KanbanDeps["db"]; orgId: string; runId?: string }, ids: string[]) {
+  const call = await meetingScopeOf(ctx);
+  return call ? boardsInMeeting(ctx.db, ctx.orgId, call, ids) : null;
+}
+
+const heldFromCall = async (ctx: { db: KanbanDeps["db"]; orgId: string; runId?: string }, boardId: string) => {
+  const heard = await boardsHeard(ctx, [boardId]);
+  return heard && !heard.has(boardId) ? { content: MEETING_SCOPE_REFUSAL, isError: true } : null;
+};
 
 function parseFieldInputs(rawFields: unknown): BoardFieldInput[] | undefined {
   if (!Array.isArray(rawFields)) return undefined;
@@ -216,7 +230,12 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
     execute: (_input, ctx) =>
       guard(async () => {
         const actor = await actorFor(ctx);
-        const boards = await listBoards(ctx.db, actor, ctx.orgId);
+        const found = await listBoards(ctx.db, actor, ctx.orgId);
+        const heard = await boardsHeard(
+          ctx,
+          found.map((b) => b.id),
+        );
+        const boards = heard ? found.filter((b) => heard.has(b.id)) : found;
         if (!boards.length) return { content: "No boards yet." };
         return {
           content: boards
@@ -239,9 +258,10 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
     },
     describe: () => ({ title: "Read a board" }),
     execute: (input, ctx) =>
-      guard(async () => ({
-        content: boardText(await getBoard(ctx.db, await actorFor(ctx), ctx.orgId, str(input.board_id))),
-      })),
+      guard(async () => {
+        const board = await getBoard(ctx.db, await actorFor(ctx), ctx.orgId, str(input.board_id));
+        return (await heldFromCall(ctx, board.id)) ?? { content: boardText(board) };
+      }),
   };
 
   const getBoardCard: ToolDefinition = {
@@ -272,6 +292,8 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
           }
           throw error;
         }
+        const held = await heldFromCall(ctx, card.boardId);
+        if (held) return held;
         const [board, activity] = await Promise.all([
           getBoard(ctx.db, actor, ctx.orgId, card.boardId, { includeArchived: Boolean(card.archivedAt) }),
           listCardActivity(ctx.db, actor, ctx.orgId, card.id, { limit: 25 }),
@@ -371,6 +393,8 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
         const actor = await actorFor(ctx);
         const boardId = str(input.board_id);
         const board = await getBoard(ctx.db, actor, ctx.orgId, boardId);
+        const held = await heldFromCall(ctx, board.id);
+        if (held) return held;
         const res = await searchBoardCards(ctx.db, actor, ctx.orgId, boardId, {
           ...(typeof input.q === "string" && { q: input.q }),
           ...(typeof input.list_id === "string" && { listId: input.list_id }),
