@@ -10,13 +10,15 @@ import { and, type Database, eq, gt, lte, schema, sql } from "@dougbot/db";
 import { UsageCapExceededError } from "./errors";
 import {
   anyLimits,
-  assertUsageCapAllowed,
   blockingCap,
   evaluateUsageCaps,
+  formatUsageCapMessage,
   orgUsageCaps,
   orgUsageCapTotals,
+  recordCapMarks,
   type UsageCapLog,
   type UsageCapState,
+  type UsageCapsConfig,
 } from "./usage-caps";
 
 const { usageCapHolds } = schema;
@@ -55,9 +57,7 @@ export async function holdUsageCap(
   orgId: string,
   request: UsageCapHoldRequest,
 ): Promise<UsageCapHold | null> {
-  const { agentId, personWaiting, enforce, now, log, signal } = request;
-  const check = () => assertUsageCapAllowed(db, orgId, { agentId, personWaiting, now: now(), log });
-  if (enforce) await check();
+  const { agentId, personWaiting, enforce, log, signal } = request;
   const config = await orgUsageCaps(db, orgId);
   if (!anyLimits(config.workspace) && !(agentId && anyLimits(config.agents[agentId]))) return null;
   if (personWaiting && config.stops !== "everything") return null;
@@ -77,8 +77,28 @@ export async function holdUsageCap(
       };
     }
     if (taken.reached) {
-      // Reached by the calls it waited for.
-      if (enforce) await check();
+      if (enforce) {
+        // Emit threshold/reached marks outside the advisory lock transaction without re-reading totals.
+        await recordCapMarks(db, orgId, taken.states, taken.config.stops, {
+          now: taken.at,
+          log,
+          alertPercents: taken.config.alertPercents,
+        }).catch(() => {});
+        if (!(personWaiting && taken.config.stops !== "everything")) {
+          const c = taken.blocked;
+          throw new UsageCapExceededError(
+            c.id,
+            c.scope,
+            c.agentId,
+            c.period,
+            c.unit,
+            c.used,
+            c.limit,
+            c.resetsAt,
+            formatUsageCapMessage(c),
+          );
+        }
+      }
       return null;
     }
     // The run was stopped: its call goes on to fail as any canceled one.
@@ -102,12 +122,13 @@ export async function holdUsageCap(
   }
 }
 
+type TakeOutcome =
+  | { id: string }
+  | { reached: true; blocked: UsageCapState; states: UsageCapState[]; config: UsageCapsConfig; at: Date }
+  | { reached: false; full: UsageCapState };
+
 /** One try, alone in the workspace: the hold, or the cap in its way (`full`: only by what others hold). */
-function take(
-  db: Database,
-  orgId: string,
-  { agentId, estimate, now }: UsageCapHoldRequest,
-): Promise<{ id: string } | { reached: true } | { reached: false; full: UsageCapState }> {
+function take(db: Database, orgId: string, { agentId, estimate, now }: UsageCapHoldRequest): Promise<TakeOutcome> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`usage-cap:${orgId}`}))`);
     const at = now();
@@ -123,13 +144,10 @@ function take(
       .from(usageCapHolds)
       .where(and(eq(usageCapHolds.orgId, orgId), gt(usageCapHolds.expiresAt, at)))
       .groupBy(usageCapHolds.agentId);
-    const states = evaluateUsageCaps(
-      await orgUsageCaps(tx, orgId),
-      await orgUsageCapTotals(tx, orgId, at),
-      at,
-      agentId,
-    );
-    if (blockingCap(states)) return { reached: true };
+    const config = await orgUsageCaps(tx, orgId);
+    const states = evaluateUsageCaps(config, await orgUsageCapTotals(tx, orgId, at), at, agentId);
+    const blocked = blockingCap(states);
+    if (blocked) return { reached: true, blocked, states, config, at };
     const full = states.find((state) => {
       // Sum integer billing units before converting to dollars. 0.1 + 0.7 would admit another call at 0.8.
       const usd = state.unit === "usd";

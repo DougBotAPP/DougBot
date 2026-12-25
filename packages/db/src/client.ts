@@ -3632,6 +3632,11 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // Scalar room-ask columns and partial covering indexes for `roomGate` and `typicalTurns` (ADR 0032).
+  `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "room_ask_machine_id" uuid`,
+  `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "room_ask_at" bigint`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_room_ask_running_idx" ON "agent_runs" ("org_id", "room_ask_machine_id", "room_ask_at") WHERE "status" = 'running' AND "room_ask_machine_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_typical_turns_idx" ON "agent_runs" ("org_id", "finished_at", "agent_id", "room_ask_at") WHERE "status" = 'done' AND "brain" IS NOT NULL AND "brain" <> 'model' AND "room_ask_at" IS NOT NULL`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

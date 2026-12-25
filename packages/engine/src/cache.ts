@@ -354,15 +354,24 @@ export function invalidateRecentMessageByChannel(channelId: string, messageId?: 
   if (messageId) caches.recentMessages.delete(`${orgId}:${messageId}`);
 }
 
+const extraCleaners: { clear: () => void; deleteOrg: (orgId: string) => void }[] = [];
+
+/** Registers a secondary cache so `invalidateOrg` and `clearCaches` keep it consistent without circular imports. */
+export function registerCacheCleaner(cleaner: { clear: () => void; deleteOrg: (orgId: string) => void }): void {
+  extraCleaners.push(cleaner);
+}
+
 /** Forgets everything about an org (used after broad changes and in tests). */
 export function invalidateOrg(orgId: string) {
   for (const c of Object.values(caches)) c.deletePrefix(`${orgId}:`);
+  for (const cleaner of extraCleaners) cleaner.deleteOrg(orgId);
 }
 
 export function clearCaches() {
   channelLatestOrg.clear();
   startedRunMessages.clear();
   for (const c of Object.values(caches)) c.clear();
+  for (const cleaner of extraCleaners) cleaner.clear();
 }
 
 export type CacheOp = "delete" | "deletePrefix" | "clear";

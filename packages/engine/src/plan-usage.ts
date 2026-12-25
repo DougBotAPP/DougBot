@@ -18,7 +18,14 @@ import { requirePermission } from "./organizations";
 import { ownSignInAccount } from "./own-sign-in";
 import { accountServes, ownSignInServes } from "./plan-access";
 import { type PromptCacheStats, promptCacheBy, promptCacheOf } from "./prompt-cache-usage";
-import { agentBudgetsThisMonth, budgetPercent, canViewCost, monthStartUtc } from "./usage";
+import {
+  agentBudgetsThisMonth,
+  agentSpendThisMonth,
+  budgetPercent,
+  canViewCost,
+  monthStartUtc,
+  orgDefaultAgentBudget,
+} from "./usage";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
 
 const { usageRecords, agents, agentRuns, agentConsultations, machines, machineAccounts, users } = schema;
@@ -276,6 +283,7 @@ interface Context {
       accountId: string | null;
       ownerId: string | null;
       archived: boolean;
+      monthlyBudgetNanoUsd: number | null;
       audience: Pick<
         typeof agents.$inferSelect,
         "audienceMode" | "audienceUserIds" | "audienceRoleIds" | "ownerUserId"
@@ -311,6 +319,7 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
         accountId: agents.brainAccountId,
         ownerId: agents.ownerUserId,
         archivedAt: agents.archivedAt,
+        monthlyBudgetNanoUsd: agents.monthlyBudgetNanoUsd,
         audience: {
           audienceMode: agents.audienceMode,
           audienceUserIds: agents.audienceUserIds,
@@ -356,6 +365,7 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
           accountId: a.accountId,
           ownerId: a.ownerId,
           archived: a.archivedAt !== null,
+          monthlyBudgetNanoUsd: a.monthlyBudgetNanoUsd,
           audience: a.audience,
         },
       ]),
@@ -931,11 +941,12 @@ export async function agentUsageFor(
   thinks?: { brain: string; machineId: string | null; accountId: string | null; ownerId: string | null },
 ): Promise<{ view: AgentPlanUsageView; brain: string; api: ApiAgentUsage | null }> {
   const since = monthStartUtc(now);
-  const [loaded, money, read, budgets] = await Promise.all([
+  const [loaded, money, read, spentNanoUsd, fallbackBudget] = await Promise.all([
     loadContext(db, orgId),
     viewer ? canViewCost(db, viewer, orgId) : false,
     readUsage(db, orgId, since, { agentId }),
-    agentBudgetsThisMonth(db, orgId, now),
+    agentSpendThisMonth(db, orgId, agentId, now),
+    orgDefaultAgentBudget(db, orgId),
   ]);
   const own = loaded.agents.get(agentId);
   if (!own) throw new NotFoundError("Agent not found");
@@ -950,7 +961,13 @@ export async function agentUsageFor(
   const groups = new Map<string, UsageRow[]>();
   for (const r of rows) groups.set(r.key, [...(groups.get(r.key) ?? []), r]);
   if (curKey && !groups.has(curKey)) groups.set(curKey, []);
-  const budget = budgets.get(agentId);
+  const budget = own.archived
+    ? undefined
+    : {
+        spentNanoUsd,
+        budgetNanoUsd: own.monthlyBudgetNanoUsd ?? fallbackBudget,
+        isDefault: own.monthlyBudgetNanoUsd === null,
+      };
   let equivalent: number | null = null;
   const sources: AgentUsageSource[] = [...groups].map(([key, list]) => {
     const tokens = list.reduce((s, r) => s + tokensOf(r), 0);

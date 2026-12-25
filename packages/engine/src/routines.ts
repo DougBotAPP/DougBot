@@ -158,6 +158,7 @@ export { startRoutineRun } from "./routine-room";
 const {
   routines,
   routineRuns,
+  outbox,
   agentRuns,
   agents,
   approvals,
@@ -2696,45 +2697,83 @@ export async function fireDueRoutines(deps: RoutineDeps, now = new Date()) {
       .orderBy(firesAt)
       .limit(100)
       .for("update", { skipLocked: true });
-    let fired = 0;
-    for (const r of due) {
-      const lock = rowsOf<{ ok: boolean }>(
-        await tx.execute(sql`select pg_try_advisory_xact_lock(hashtextextended(${`routine:${r.id}`}, 0)) as ok`),
-      );
-      if (lock[0]?.ok === false) continue;
+    if (due.length === 0) return 0;
+
+    // Acquire every routine advisory lock in one query in sorted UUID order to prevent lock-order inversions.
+    const sortedIds = due.map((r) => r.id).sort();
+    const lockRows = rowsOf<{ id: string; ok: boolean }>(
+      await tx.execute(sql`select id, pg_try_advisory_xact_lock(hashtextextended('routine:' || id::text, 0)) as ok
+        from unnest(${`{${sortedIds.join(",")}}`}::uuid[]) as t(id)
+        order by id`),
+    );
+    const lockedIds = new Set(lockRows.filter((l) => l.ok !== false).map((l) => l.id));
+    const claimed = due.filter((r) => lockedIds.has(r.id));
+    if (claimed.length === 0) return 0;
+
+    const routineUpdates: { id: string; next_run_at: string | null }[] = [];
+    const missedValues: (typeof routineRuns.$inferInsert)[] = [];
+    const missedMeta = new Map<string, { hasAt: boolean; once: boolean; order: number }>();
+    const runValues: (typeof routineRuns.$inferInsert)[] = [];
+
+    for (const [order, r] of claimed.entries()) {
       const slot = r.nextRunAt as Date;
       const next = r.triggerType === "schedule" ? nextRoutineTime(r, now) : null;
-      await tx.update(routines).set({ nextRunAt: next, updatedAt: now }).where(eq(routines.id, r.id));
+      routineUpdates.push({ id: r.id, next_run_at: next ? next.toISOString() : null });
       const late = tooLate(slot, now);
       const at = late ? latestSlotInTime(r, now) : slot;
       if (late) {
-        const [gone] = await tx
-          .insert(routineRuns)
-          .values({
-            orgId: r.orgId,
-            routineId: r.id,
-            at: slot,
-            trigger: "schedule",
-            status: "missed",
-            code: "stale",
-            finishedAt: now,
-          })
-          .onConflictDoNothing()
-          .returning();
-        // With a newer slot about to run, nothing follows the old one's end.
-        if (gone && !at) missed.push({ run: gone, once: r.triggerType === "once" });
+        missedValues.push({
+          orgId: r.orgId,
+          routineId: r.id,
+          at: slot,
+          trigger: "schedule",
+          status: "missed",
+          code: "stale",
+          finishedAt: now,
+        });
+        missedMeta.set(r.id, { hasAt: Boolean(at), once: r.triggerType === "once", order });
       }
-      if (!at) continue;
-      const [run] = await tx
-        .insert(routineRuns)
-        .values({ orgId: r.orgId, routineId: r.id, at, trigger: "schedule" })
-        .onConflictDoNothing()
-        .returning();
-      if (!run) continue;
-      await enqueueRoutineJob(tx, run);
-      fired++;
+      if (at) {
+        runValues.push({ orgId: r.orgId, routineId: r.id, at, trigger: "schedule" });
+      }
     }
-    return fired;
+
+    await tx.execute(sql`update ${routines} r
+      set next_run_at = v.next_run_at, updated_at = ${now.toISOString()}::timestamptz
+      from jsonb_to_recordset(${JSON.stringify(routineUpdates)}::jsonb) as v(id uuid, next_run_at timestamptz)
+      where r.id = v.id`);
+
+    if (missedValues.length > 0) {
+      const insertedMissed = await tx.insert(routineRuns).values(missedValues).onConflictDoNothing().returning();
+      const orderedMissed: { run: RunRow; once: boolean; order: number }[] = [];
+      for (const gone of insertedMissed) {
+        const meta = missedMeta.get(gone.routineId);
+        // With a newer slot about to run, nothing follows the old one's end.
+        if (meta && !meta.hasAt) orderedMissed.push({ run: gone, once: meta.once, order: meta.order });
+      }
+      orderedMissed.sort((a, b) => a.order - b.order);
+      for (const item of orderedMissed) missed.push({ run: item.run, once: item.once });
+    }
+
+    if (runValues.length === 0) return 0;
+    const insertedRuns = await tx.insert(routineRuns).values(runValues).onConflictDoNothing().returning();
+    if (insertedRuns.length === 0) return 0;
+
+    const enqueueAt = new Date();
+    await tx
+      .insert(outbox)
+      .values(
+        insertedRuns.map((run) => ({
+          orgId: run.orgId,
+          kind: "routine.run",
+          payload: { routineRunId: run.id },
+          dedupeKey: `routine.run:${run.id}`,
+          nextAttemptAt: enqueueAt,
+          maxAttempts: 3,
+        })),
+      )
+      .onConflictDoNothing();
+    return insertedRuns.length;
   });
   for (const { run, once } of missed) {
     await afterRoutineRunEnded(deps, {

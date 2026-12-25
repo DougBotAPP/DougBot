@@ -170,6 +170,13 @@ export const agentRuns = pgTable(
      */
     waitingMachineId: uuid(),
     /**
+     * Scalar mirror of `transcript.roomAsk` written by `roomGate` (`computer-queue.ts`, ADR 0032) so room pacing and
+     * turn-duration medians avoid detoasting/rewriting `transcript`. Null on model runs and pre-existing rows (readers
+     * fall back to `transcript->'roomAsk'`). Made by `EXTRA_COLUMNS`.
+     */
+    roomAskMachineId: uuid(),
+    roomAskAt: bigint({ mode: "number" }),
+    /**
      * The computer brain's session this run thinks in (Claude Code/Codex):
      * kept for the whole run (a pause resumes it), carried to the next run in
      * the conversation while it is recent and small, else a fresh one
@@ -224,6 +231,16 @@ export const agentRuns = pgTable(
       .on(t.updatedAt)
       .where(
         sql`${t.status} in ('done', 'failed', 'canceled') and (cardinality(${t.pendingMessageIds}) + cardinality(${t.afterMessageIds})) > 0`,
+      ),
+    // Running computer turns by machine and ask time for `roomGate` pacing and `computerQueue` (`EXTRA_COLUMNS`).
+    index("agent_runs_room_ask_running_idx")
+      .on(t.orgId, t.roomAskMachineId, t.roomAskAt)
+      .where(sql`${t.status} = 'running' and ${t.roomAskMachineId} is not null`),
+    // Finished computer turns for `typicalTurns` median without detoasting `transcript` (`EXTRA_COLUMNS`).
+    index("agent_runs_typical_turns_idx")
+      .on(t.orgId, t.finishedAt, t.agentId, t.roomAskAt)
+      .where(
+        sql`${t.status} = 'done' and ${t.brain} is not null and ${t.brain} <> 'model' and ${t.roomAskAt} is not null`,
       ),
   ],
 );
