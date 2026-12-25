@@ -1250,20 +1250,30 @@ export async function classifiedTools(db: Database, connectionId: string) {
 }
 
 /** Of a connection's rows (`connectionToolRows`), the tools in use with a level: `classifiedTools`. */
-const classifiedOf = (rows: readonly ToolRow[]) =>
+const classifiedOf = <T extends Pick<ToolRow, "access" | "removedAt">>(rows: readonly T[]) =>
   rows.filter((t) => t.removedAt === null && ACCESS.includes(t.access as ToolAccess));
+
+/** The columns a run's listing uses. The description isn't one: it is most of a row, and the server's listing has it. */
+type ListedToolRow = Pick<ToolRow, "connectionId" | "name" | "label" | "access" | "sensitive" | "removedAt">;
 
 /**
  * What listing a run's tools reads of each of its connections' tools (`classifiedTools`, `knownToolNames`,
  * `undecidedTools`), for all of them in one read: removed tools too, by name like `toolRows`.
  */
 export async function connectionToolRows(db: Database, connectionIds: string[]) {
-  const byConnection = new Map<string, ToolRow[]>(connectionIds.map((id) => [id, []]));
+  const byConnection = new Map<string, ListedToolRow[]>(connectionIds.map((id) => [id, []]));
   const rows =
     connectionIds.length === 0
       ? []
       : await db
-          .select()
+          .select({
+            connectionId: customTools.connectionId,
+            name: customTools.name,
+            label: customTools.label,
+            access: customTools.access,
+            sensitive: customTools.sensitive,
+            removedAt: customTools.removedAt,
+          })
           .from(customTools)
           .where(inArray(customTools.connectionId, connectionIds))
           .orderBy(asc(customTools.name));

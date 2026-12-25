@@ -345,6 +345,12 @@ export interface SidebarView {
    * the kinds' order (agents, people, groups), which is the whole order while this is empty.
    */
   pinOrder: string[];
+  /**
+   * The person's categories and the team's sectors on Todas in the person's own order
+   * (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-25): `lab:folder:<category id>` or `group:<sector id>`. One
+   * with no place here stands after the others; empty, the categories come before the sectors.
+   */
+  partOrder: string[];
   /** The rail with its pages' names and counts, or the icons alone (docs/adr/doug-0227-sidebar-choices.md). */
   railLook: RailLook;
   railSide: RailSide;
@@ -430,6 +436,19 @@ function pinOrderOf(raw: unknown, pins: SidebarPins | null): string[] {
   return [...new Set(raw.filter((x): x is string => typeof x === "string" && FOLDER_ITEM.test(x) && pinned(x)))];
 }
 
+/** At most this many categories and sectors in the person's order. */
+export const SIDEBAR_PART_LIMIT = 200;
+const PART_ID = /^(?:lab:folder|group):[\w-]{1,64}$/;
+
+/** The parts' own order: each id once, only of a category or a sector. */
+const partOrderOf = (raw: unknown): string[] =>
+  Array.isArray(raw)
+    ? [...new Set(raw.filter((x): x is string => typeof x === "string" && PART_ID.test(x)))].slice(
+        0,
+        SIDEBAR_PART_LIMIT,
+      )
+    : [];
+
 /** Only what the apps know, each pin list once per id and at most `SIDEBAR_PIN_LIMIT`: a row is never trusted as is. */
 export function sidebarViewOf(raw: unknown): SidebarView {
   const v = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
@@ -453,6 +472,7 @@ export function sidebarViewOf(raw: unknown): SidebarView {
     folders: foldersOf(v.folders),
     rail: railOf(v.rail),
     pinOrder: pinOrderOf(v.pinOrder, pins),
+    partOrder: partOrderOf(v.partOrder),
     railLook: RAIL_LOOKS.find((look) => look === v.railLook) ?? "icons",
     railSide: RAIL_SIDES.find((side) => side === v.railSide) ?? "right",
     whatsapp: v.whatsapp === true,
@@ -487,6 +507,7 @@ export async function setMySidebarView(
     folders?: SidebarFolder[];
     rail?: string[] | null;
     pinOrder?: string[];
+    partOrder?: string[];
     railLook?: RailLook;
     railSide?: RailSide;
     whatsapp?: boolean;
@@ -498,6 +519,7 @@ export async function setMySidebarView(
     view.folders &&
     view.rail !== undefined &&
     view.pinOrder &&
+    view.partOrder &&
     view.railLook &&
     view.railSide &&
     view.whatsapp !== undefined
@@ -509,6 +531,7 @@ export async function setMySidebarView(
     folders: view.folders ?? saved?.folders,
     rail: view.rail === undefined ? saved?.rail : view.rail,
     pinOrder: view.pinOrder ?? saved?.pinOrder,
+    partOrder: view.partOrder ?? saved?.partOrder,
     railLook: view.railLook ?? saved?.railLook,
     railSide: view.railSide ?? saved?.railSide,
     whatsapp: view.whatsapp ?? saved?.whatsapp,

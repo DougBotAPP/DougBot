@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { and, asc, eq, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, schema, sql } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   actingFor,
   aiIncidentsOf,
@@ -14,6 +15,7 @@ import {
   cancelMailboxApprovals,
   chainBackfill,
   createLocalKeyWrapper,
+  createOrganization,
   fileTwinLoopIncidents,
   recordAudit,
   runAutomatically,
@@ -194,6 +196,70 @@ describe("checkpoints", () => {
     });
     const after = await verifyAuditChain(f.db, f.org.id, {}, { publicKey: key.publicKey });
     expect(after.ok).toBe(false);
+  });
+
+  test("each workspace's own head is signed once, read without sorting the whole log", async () => {
+    f = await setup();
+    const { organization: other } = await createOrganization(f.db, f.owner.id, { name: "Beta" });
+    const { organization: silent } = await createOrganization(f.db, f.owner.id, { name: "Gamma" });
+    await f.db.transaction(async (tx) => {
+      await allowAuditPurge(tx, "test");
+      await tx.delete(schema.auditLog).where(eq(schema.auditLog.orgId, silent.id));
+    });
+    for (let i = 0; i < 3; i++) await change(f, "test.change", { i });
+    await change({ ...f, org: other }, "test.change");
+    // A row an older process writes after the stragglers were chained: still without a place when the heads are read.
+    const straggler = () =>
+      f.db.insert(schema.auditLog).values({
+        orgId: f.org.id,
+        actorType: "person",
+        actorId: f.owner.id,
+        action: "test.unchained",
+        targetType: "organization",
+        targetId: f.org.id,
+      });
+    let written = false;
+    const db = new Proxy(f.db, {
+      get(target, key) {
+        const value = Reflect.get(target, key, target);
+        if (typeof value !== "function") return value;
+        if (key !== "execute") return value.bind(target);
+        return async (query: Parameters<Database["execute"]>[0]) => {
+          if (!written) await straggler();
+          written = true;
+          return target.execute(query);
+        };
+      },
+    });
+    let signed = 0;
+    const statements = await statementsDuring(async () => {
+      signed = await signCheckpoints(db, { keys });
+    });
+    const unchained = await f.db.select().from(schema.auditLog).where(sql`${schema.auditLog.seq} is null`);
+    expect(unchained.map((r) => r.action)).toEqual(["test.unchained"]);
+
+    // The heads as the whole log says them: the statement this one replaced, on the same rows.
+    const heads = await f.db
+      .selectDistinctOn([schema.auditLog.orgId], {
+        orgId: schema.auditLog.orgId,
+        seq: schema.auditLog.seq,
+        hash: schema.auditLog.hash,
+      })
+      .from(schema.auditLog)
+      .where(sql`${schema.auditLog.seq} is not null`)
+      .orderBy(schema.auditLog.orgId, sql`${schema.auditLog.seq} desc`);
+    const { orgId, seq, hash } = schema.auditCheckpoints;
+    const checkpoints = await f.db.select({ orgId, seq, hash }).from(schema.auditCheckpoints).orderBy(orgId);
+    expect(checkpoints).toEqual(heads as typeof checkpoints);
+    expect(signed).toBe(heads.length);
+    const places = new Map(checkpoints.map((c) => [c.orgId, c.seq]));
+    expect(places.has(silent.id)).toBe(false);
+    expect(places.get(f.org.id)).toBeGreaterThan(places.get(other.id) ?? Number.POSITIVE_INFINITY);
+    expect(await signCheckpoints(f.db, { keys })).toBe(0);
+
+    const reads = statements.filter((s) => s.includes("audit_checkpoints c"));
+    expect(reads.length).toBe(1);
+    expect(reads[0]).not.toContain("distinct on");
   });
 
   test("the key is made once", async () => {

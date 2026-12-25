@@ -1255,6 +1255,44 @@ html[data-shape="lab"] .lab-side__item[data-moving] {
   background: var(--accent);
   pointer-events: none;
 }
+/* A category or a sector moved among the others by its title (part-drag.ts, addendum 2026-12-25): the whole part
+   follows the pointer, lifted as a held row is, the others glide to make room, and a quiet plate stands where it would
+   land (`--order-top`, `--order-h`). Let go, it glides there; then the page has it there, and nothing moves. */
+.lab-side__scroll[data-ordering="moving"] {
+  position: relative;
+}
+.lab-side__scroll[data-ordering="moving"]::before {
+  content: "";
+  position: absolute;
+  inset-inline: var(--side-gutter, 0px);
+  top: var(--order-top, 0px);
+  height: var(--order-h, 0px);
+  border-radius: var(--side-plate-r);
+  background: var(--lab-hover);
+  pointer-events: none;
+}
+.lab-side__scroll[data-ordering="moving"] > .lab-side__part[data-order]:not([data-carried]) {
+  position: relative;
+  transition: transform 180ms var(--out);
+}
+.lab-side__part[data-carried] {
+  position: relative;
+  z-index: 3;
+  border-radius: var(--side-plate-r);
+  background-color: var(--lab-pane);
+  background-image: var(--lab-lens-hover-bg);
+  box-shadow: var(--lab-lens-hover-shadow), var(--side-lift-shadow);
+}
+.lab-side__part[data-carried] > .lab-side__part-toggle {
+  background-color: transparent;
+}
+.lab-side__part[data-carried="landing"] {
+  transition: transform 180ms var(--out);
+}
+/* The rows the page moved with their part never fade in again. */
+.lab-side__scroll[data-ordering="landed"] > .lab-side__part[data-open] > .lab-side__part-body > .lab-side__item {
+  transition: none;
+}
 /* Reduced motion: nothing of it glides (side-drag.ts lands a face at once too). Each rule above by its own name, so
    none outweighs this. */
 @media (prefers-reduced-motion: reduce) {
@@ -1266,7 +1304,9 @@ html[data-shape="lab"] .lab-side__item[data-moving] {
   .lab-side__pins[data-drag][data-slot]::before,
   html[data-shape="lab"] .lab-side__item[data-lifted],
   .lab-side__item[data-lifted] .lab-side__face,
-  .lab-side__item .lab-side__row-text {
+  .lab-side__item .lab-side__row-text,
+  .lab-side__scroll[data-ordering="moving"] > .lab-side__part[data-order]:not([data-carried]),
+  .lab-side__part[data-carried="landing"] {
     transition: none;
   }
 }

@@ -17,7 +17,14 @@ import {
 } from "@dougbot/client";
 import { WORK_TICK_MS } from "@dougbot/client/lib/agent-work";
 import { canTalk } from "@dougbot/client/lib/audience";
-import { FOLDER_LIMIT, type ListGrouping, sectorFolders, sectorOfTab, sectorTab } from "@dougbot/client/lib/lab-list";
+import {
+  FOLDER_LIMIT,
+  inPartOrder,
+  type ListGrouping,
+  sectorFolders,
+  sectorOfTab,
+  sectorTab,
+} from "@dougbot/client/lib/lab-list";
 import { waitingComputerByAgent } from "@dougbot/client/lib/machine-outages";
 import { groupsAreClients } from "@dougbot/client/lib/portal";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
@@ -153,11 +160,13 @@ import { shouldShowPinnedDoug } from "./pinned-doug";
 import { usePins } from "./pins";
 import { type ChatsRowEnv, ChatsRowEnvContext } from "./row-env";
 import {
+  folderPart,
   groupingOf,
   openSectorOf,
   partOpen,
   partSummary,
   partsOpenByDefault,
+  sectorPart,
   sectorsShown,
   setAllParts,
   type TodasPart,
@@ -537,7 +546,12 @@ function Home() {
     },
   };
   const parts =
-    labList && onTodas ? todasParts(labList.pinned, labList.rest, grouping, labMenus.folders, sectors) : null;
+    labList && onTodas
+      ? todasParts(labList.pinned, labList.rest, grouping, labMenus.folders, sectors, labMenus.partOrder)
+      : null;
+  labMenus.shownOrder.current = (parts ?? []).flatMap((p) =>
+    p.kind === "folder" || p.kind === "sector" ? [p.id] : [],
+  );
   const unreadSplit = labList && onTodas && !parts ? splitUnreadLab(labList.pinned, labList.rest) : null;
   const partState = useCollapsedSections<string>(STORED.sectorParts, null);
   const agentsShown = new Set(labSource.flatMap((r) => (r.kind === "dm" && r.with.type === "agent" ? [r.with.id] : [])))
@@ -586,7 +600,7 @@ function Home() {
         menuDots={false}
         menu={{
           label: t("lab.folders.options", { name: title }),
-          onPress: () => labMenus.partsMenu(title, setAllOpen, sector?.id, arrange),
+          onPress: () => labMenus.partsMenu(title, setAllOpen, sector?.id, arrange, id),
         }}
         summary={
           said.length > 0
@@ -618,13 +632,18 @@ function Home() {
         items={[
           { key: ALL_TAB, label: t("lab.all") },
           { key: UNREAD_TAB, label: t("lab.unread"), ...(unreadCount > 0 ? { count: unreadCount } : {}) },
-          // The team's sectors, each with its mark, then the person's own categories.
-          ...sectors.map((g) => ({
-            key: sectorTab(g.id),
-            label: g.name,
-            mark: <SectorMark group={g} size={FILTER_MARK} />,
-          })),
-          ...labMenus.folders.map((f) => ({ key: f.id, label: f.name })),
+          // The team's sectors, each with its mark, then the person's own categories, or in the person's own order.
+          ...inPartOrder(
+            [
+              ...sectors.map((g) => ({
+                part: sectorPart(g.id) as string,
+                item: { key: sectorTab(g.id), label: g.name, mark: <SectorMark group={g} size={FILTER_MARK} /> },
+              })),
+              ...labMenus.folders.map((f) => ({ part: folderPart(f.id), item: { key: f.id, label: f.name } })),
+            ],
+            (x) => x.part,
+            labMenus.partOrder,
+          ).map((x) => x.item),
         ]}
         value={chosenTab}
         onChange={pickTab}
@@ -643,7 +662,7 @@ function Home() {
             }
             const sector = openSectorOf(k, sectors);
             if (sector) {
-              labMenus.partsMenu(sector.name, setAllOpen, sector.id);
+              labMenus.partsMenu(sector.name, setAllOpen, sector.id, undefined, sectorPart(sector.id));
               return;
             }
             const folder = labMenus.folders.find((f) => f.id === k);
