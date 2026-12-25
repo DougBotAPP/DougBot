@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import * as Y from "yjs";
-import { appendChanges, liveDocMeta, readSince, updateInserts, writeCompacted } from "../src/live/store";
+import { appendChanges, docOf, liveDocMeta, readSince, updateInserts, writeCompacted } from "../src/live/store";
 import { type Fixture, setup } from "./fixtures";
 import { makeLiveFile } from "./live-fixtures";
 
@@ -125,5 +125,76 @@ describe("where a live document is kept", () => {
     expect(updateInserts(change("b", "2"))).toBe(true);
     expect(updateInserts(new Uint8Array([255, 255, 255]))).toBe(true);
     doc.destroy();
+  });
+
+  test("docOf matches sequential Y.applyUpdate across empty, single, state+changes, empty updates, and 500 collaborative edits", () => {
+    const refDocOf = (state: Uint8Array, changes: readonly { update: Uint8Array }[], origin?: unknown) => {
+      const d = new Y.Doc();
+      if (state.byteLength > 0) Y.applyUpdate(d, state, origin);
+      for (const c of changes) if (c.update.byteLength > 0) Y.applyUpdate(d, c.update, origin);
+      return d;
+    };
+    const assertEquivalent = (state: Uint8Array, changes: readonly { update: Uint8Array }[], origin?: unknown) => {
+      const got = docOf(state, changes, origin);
+      const want = refDocOf(state, changes, origin);
+      try {
+        expect(Y.encodeStateVector(got)).toEqual(Y.encodeStateVector(want));
+        expect(Y.encodeStateAsUpdate(got)).toEqual(Y.encodeStateAsUpdate(want));
+        expect(got.getMap("cells").toJSON()).toEqual(want.getMap("cells").toJSON());
+        expect(got.getText("body").toString()).toBe(want.getText("body").toString());
+        expect(got.getXmlFragment("content").toString()).toBe(want.getXmlFragment("content").toString());
+      } finally {
+        got.destroy();
+        want.destroy();
+      }
+    };
+
+    // 0 changes, empty state
+    assertEquivalent(new Uint8Array(0), [], "store");
+    // State only
+    const base = new Y.Doc();
+    base.getMap("cells").set("A1", { v: 1 });
+    base.getText("body").insert(0, "hello ");
+    const frag = base.getXmlFragment("content");
+    const el = new Y.XmlElement("p");
+    el.insert(0, [new Y.XmlText("root")]);
+    frag.insert(0, [el]);
+    const baseState = Y.encodeStateAsUpdate(base);
+    assertEquivalent(baseState, [], "store");
+    // 1 change only
+    assertEquivalent(new Uint8Array(0), [{ update: change("k", "v") }], "store");
+    // Mixed empty 0-byte updates alongside real updates
+    assertEquivalent(baseState, [{ update: new Uint8Array(0) }, { update: change("k", "v") }], "store");
+
+    // 500 concurrent multi-client edits + deletions across Map, Text, and XmlFragment
+    const clients = Array.from({ length: 4 }, () => {
+      const d = new Y.Doc();
+      Y.applyUpdate(d, baseState);
+      return d;
+    });
+    const updates: { update: Uint8Array }[] = [];
+    for (let i = 0; i < 500; i++) {
+      const c = clients[i % clients.length] as Y.Doc;
+      const sv = Y.encodeStateVector(c);
+      c.transact(() => {
+        c.getMap("cells").set(`r${i % 30}:c${i % 5}`, { v: i, odd: i % 2 === 1 });
+        if (i % 11 === 0) c.getMap("cells").delete(`r${(i - 1) % 30}:c0`);
+        const t = c.getText("body");
+        t.insert(t.length, `w${i} `);
+        if (i % 9 === 0 && t.length > 8) t.delete(0, 2);
+        const xml = c.getXmlFragment("content");
+        if (i % 25 === 0) {
+          const p = new Y.XmlElement("p");
+          p.insert(0, [new Y.XmlText(`para-${i}`)]);
+          xml.insert(xml.length, [p]);
+        }
+      });
+      const u = Y.encodeStateAsUpdate(c, sv);
+      updates.push({ update: u });
+      if (i % 15 === 0) for (const o of clients) if (o !== c) Y.applyUpdate(o, u);
+    }
+    assertEquivalent(baseState, updates, { kind: "store" });
+    for (const c of clients) c.destroy();
+    base.destroy();
   });
 });

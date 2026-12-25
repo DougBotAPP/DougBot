@@ -126,17 +126,21 @@ function charWidth(ch: string, font: FontKey): number {
     return (f.advance(gid) * 1000) / f.unitsPerEm;
   }
   if (font === "F3") return 600; // Courier
-  const base = ch.normalize("NFD").charAt(0);
-  const code = base.charCodeAt(0);
   const table = font === "F2" ? HELVETICA_BOLD : HELVETICA;
+  const raw = ch.charCodeAt(0);
+  if (raw < 128) return raw >= 32 && raw <= 126 ? (table[raw - 32] ?? 556) : 556;
+  const code = ch.normalize("NFD").charCodeAt(0);
   if (code >= 32 && code <= 126) return table[code - 32] ?? 556;
   if (ch === "—") return 1000;
-  if (ch === "–" || ch === "•") return font === "F2" ? 556 : 556;
+  if (ch === "–" || ch === "•") return 556;
   return 556;
 }
 
-export const textWidth = (text: string, font: FontKey, size: number) =>
-  ([...text].reduce((w, ch) => w + charWidth(ch, font), 0) * size) / 1000;
+export function textWidth(text: string, font: FontKey, size: number): number {
+  let w = 0;
+  for (const ch of text) w += charWidth(ch, font);
+  return (w * size) / 1000;
+}
 
 /** A backslash escape of Markdown (`\_`, `\*`): the character itself, never a mark. */
 const ESCAPED = /\\([!-/:-@[-`{-~])/g;
@@ -202,15 +206,43 @@ function wrap(runs: Run[], size: number, width: number): Run[][] {
       used = 0;
     }
     // Never on an empty remainder: in a width below 0 not even that fits, and the loop would never end.
-    while (text && wWidth > width) {
-      let cut = text.length;
-      while (cut > 1 && textWidth(text.slice(0, cut), w.font, size) > width - used) cut--;
-      push(text.slice(0, cut), w.font);
-      lines.push(line);
-      line = [];
-      used = 0;
-      text = text.slice(cut);
-      wWidth = textWidth(text, w.font, size);
+    // Single pass over code points so overflowing tokens wrap in O(L) without splitting surrogate pairs.
+    if (text && wWidth > width) {
+      const cw: number[] = [];
+      const offsets: number[] = [];
+      let pos = 0;
+      for (const ch of text) {
+        offsets.push(pos);
+        cw.push(charWidth(ch, w.font));
+        pos += ch.length;
+      }
+      offsets.push(pos);
+      const count = cw.length;
+      let idx = 0;
+      while (idx < count) {
+        const limit = width - used;
+        let acc = cw[idx] as number;
+        let end = idx + 1;
+        while (end < count && ((acc + (cw[end] as number)) * size) / 1000 <= limit) {
+          acc += cw[end] as number;
+          end++;
+        }
+        const chunkWidth = (acc * size) / 1000;
+        if (end === count && chunkWidth <= width) {
+          text = text.slice(offsets[idx]);
+          wWidth = chunkWidth;
+          break;
+        }
+        push(text.slice(offsets[idx], offsets[end]), w.font);
+        lines.push(line);
+        line = [];
+        used = 0;
+        idx = end;
+        if (idx === count) {
+          text = "";
+          wWidth = 0;
+        }
+      }
     }
     push(text, w.font);
     used += wWidth;

@@ -1,4 +1,4 @@
-import { type Database, eq, like, schema } from "@dougbot/db";
+import { type Database, eq, like, schema, sql } from "@dougbot/db";
 import { type BlobStore, badBlobRange, readableRange } from "./blob";
 
 const { blobs } = schema;
@@ -58,15 +58,58 @@ export function createPostgresBlobStore(db: Database): BlobStore {
     },
     async getRange(key, start, end) {
       if (!readableRange(start, end)) throw badBlobRange(start, end);
-      // The bytes are one base64 column, so the part is cut after it is read: no less memory than `get`, and the same
-      // answer as the slice a caller would make. A store that can read a part as it streams has one of its own.
-      const [row] = await db.select().from(blobs).where(eq(blobs.key, key));
+      // Every 3 raw bytes map to 4 base64 ASCII chars (1-based in SQL). Clamp offsets below Postgres's 1 GiB text
+      // ceiling so huge caller ranges never overflow 32-bit SQL `substring` arguments.
+      const MAX_RAW_OFFSET = 805_306_368;
+      const pastLimit = start >= MAX_RAW_OFFSET;
+      const sqlStart = pastLimit ? MAX_RAW_OFFSET : start;
+      const blockStart = pastLimit ? 0 : Math.floor(start / 3);
+      const charStart = pastLimit ? 1 : blockStart * 4 + 1;
+      const clampedEnd = Math.min(end, MAX_RAW_OFFSET - 1);
+      const charLen = pastLimit ? 0 : (Math.ceil((clampedEnd + 1) / 3) - blockStart) * 4;
+      // On a UTF-8 Postgres DB, `substring(text from N for L)` walks N characters byte-by-byte from byte 1; for deep
+      // offsets, slicing via `convert_to(..., 'SQL_ASCII')` does O(1) byte indexing on pure-ASCII base64 while still
+      // sending only `charLen` bytes over the wire. The `CASE` skips touching TOAST for out-of-bounds/empty reads.
+      const sliceExpr =
+        charStart <= 262_144
+          ? sql<string>`substring(${blobs.content} from ${charStart}::int for ${charLen}::int)`
+          : sql<string>`convert_from(substring(convert_to(${blobs.content}, 'SQL_ASCII') from ${charStart}::int for ${charLen}::int), 'SQL_ASCII')`;
+      const [row] = await db
+        .select({
+          contentType: blobs.contentType,
+          size: blobs.size,
+          contentLen: sql<number>`octet_length(${blobs.content})`,
+          slice: sql<string>`CASE WHEN ${blobs.size} > ${sqlStart}::int AND octet_length(${blobs.content}) = ((${blobs.size}::bigint + 2) / 3) * 4 THEN ${sliceExpr} ELSE '' END`,
+        })
+        .from(blobs)
+        .where(eq(blobs.key, key));
       if (!row) return null;
-      const whole = Buffer.from(row.content, "base64");
+      const expectedLen = row.size >= 0 ? Math.ceil(row.size / 3) * 4 : -1;
+      const fullFallback = async () => {
+        const [full] = await db
+          .select({ content: blobs.content, contentType: blobs.contentType })
+          .from(blobs)
+          .where(eq(blobs.key, key));
+        if (!full) return null;
+        const whole = Buffer.from(full.content, "base64");
+        return {
+          body: new Uint8Array(whole.subarray(start, end + 1)),
+          contentType: full.contentType,
+          total: whole.length,
+        };
+      };
+      if (Number(row.contentLen) !== expectedLen) return fullFallback();
+      if (row.size === 0 || start >= row.size) {
+        return { body: new Uint8Array(0), contentType: row.contentType, total: row.size };
+      }
+      const decoded = Buffer.from(row.slice, "base64");
+      const offset = start % 3;
+      const want = Math.min(end, row.size - 1) - start + 1;
+      if (decoded.length < offset + want) return fullFallback();
       return {
-        body: new Uint8Array(whole.subarray(start, end + 1)),
+        body: new Uint8Array(decoded.subarray(offset, offset + want)),
         contentType: row.contentType,
-        total: whole.length,
+        total: row.size,
       };
     },
     async delete(key) {

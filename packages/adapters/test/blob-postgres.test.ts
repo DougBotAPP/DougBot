@@ -76,3 +76,101 @@ test("the part a range asks for, and the same refusal of one before the first by
   await expect(store.getRange?.(`orgs/${org.id}/reel.mp4`, -1, 4)).rejects.toThrow(RangeError);
   await expect(store.getRange?.(`orgs/${org.id}/reel.mp4`, 5, 2)).rejects.toThrow(RangeError);
 });
+
+test("getRange matches full-decode slicing across all base64 alignments, padding blocks, EOF, empty, deep offsets, and fallback", async () => {
+  const [org] = await db.insert(schema.organizations).values({ name: "Acme" }).returning();
+  if (!org) throw new Error("no org");
+  const store = createPostgresBlobStore(db);
+
+  // Missing key returns null.
+  expect(await store.getRange?.(`orgs/${org.id}/missing.bin`, 0, 10)).toBeNull();
+
+  // 0-byte blob returns empty slice with total 0.
+  const emptyKey = `orgs/${org.id}/empty.bin`;
+  await store.put(emptyKey, new Uint8Array(0), { contentType: "application/octet-stream" });
+  expect(await store.getRange?.(emptyKey, 0, 0)).toEqual({
+    body: new Uint8Array(0),
+    contentType: "application/octet-stream",
+    total: 0,
+  });
+
+  // Every size mod 3 (0, 1 with == padding, 2 with = padding) and every start/end combination.
+  for (const len of [1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 37]) {
+    const data = new Uint8Array(len);
+    for (let i = 0; i < len; i++) data[i] = (i * 53 + 11) & 255;
+    const key = `orgs/${org.id}/len-${len}.bin`;
+    await store.put(key, data, { contentType: "application/octet-stream" });
+
+    // Every single-byte range (exercises start % 3 === 0, 1, 2 and trailing padded blocks).
+    for (let i = 0; i < len; i++) {
+      expect(await store.getRange?.(key, i, i)).toEqual({
+        body: data.slice(i, i + 1),
+        contentType: "application/octet-stream",
+        total: len,
+      });
+    }
+    // Cross-boundary multi-byte ranges, full range, past-EOF end, and out-of-bounds start.
+    const ranges: [number, number][] = [
+      [0, len - 1],
+      [0, len + 10],
+      [Math.max(0, len - 3), len + 5],
+      [len, len + 5],
+      [0, Number.MAX_SAFE_INTEGER],
+      [Number.MAX_SAFE_INTEGER - 1, Number.MAX_SAFE_INTEGER],
+    ];
+    for (let s = 0; s < Math.min(len, 6); s++) {
+      for (let e = s; e < Math.min(len, s + 7); e++) ranges.push([s, e]);
+    }
+    for (const [s, e] of ranges) {
+      const got = await store.getRange?.(key, s, e);
+      expect(got).toEqual({
+        body: new Uint8Array(data.subarray(s, e + 1)),
+        contentType: "application/octet-stream",
+        total: len,
+      });
+    }
+  }
+
+  // Deep offset (> 262,144 base64 chars = > 196,608 raw bytes) exercises both prefix substring and SQL_ASCII bytea slice.
+  const deepLen = 300_002; // len % 3 === 2 (ends with '=' padding)
+  const deep = new Uint8Array(deepLen);
+  for (let i = 0; i < deepLen; i++) deep[i] = (i * 131 + (i >> 7)) & 255;
+  const deepKey = `orgs/${org.id}/deep.bin`;
+  await store.put(deepKey, deep, { contentType: "video/mp4" });
+  const deepRanges: [number, number][] = [
+    [0, 100],
+    [196_605, 196_620], // straddles the 262,144-char threshold
+    [196_609, 196_700], // right above threshold, offset % 3 === 1
+    [250_000, 250_512], // offset % 3 === 1
+    [250_001, 250_513], // offset % 3 === 2
+    [250_002, 250_514], // offset % 3 === 0
+    [deepLen - 3, deepLen - 1],
+    [deepLen - 1, deepLen - 1],
+    [deepLen - 2, deepLen + 100],
+    [deepLen, deepLen + 10],
+  ];
+  for (const [s, e] of deepRanges) {
+    expect(await store.getRange?.(deepKey, s, e)).toEqual({
+      body: new Uint8Array(deep.subarray(s, e + 1)),
+      contentType: "video/mp4",
+      total: deepLen,
+    });
+  }
+
+  // Graceful fallback if a row's base64 contains newlines or mismatched stored `size`.
+  const wrappedData = bytes("abcdefghijklmnopqrstuvwxyz0123456789");
+  const rawB64 = Buffer.from(wrappedData).toString("base64");
+  const wrappedKey = `orgs/${org.id}/wrapped.bin`;
+  await db.insert(schema.blobs).values({
+    key: wrappedKey,
+    orgId: org.id,
+    contentType: "text/plain",
+    size: wrappedData.byteLength,
+    content: `${rawB64.slice(0, 12)}\n${rawB64.slice(12)}`,
+  });
+  expect(await store.getRange?.(wrappedKey, 5, 19)).toEqual({
+    body: new Uint8Array(wrappedData.subarray(5, 20)),
+    contentType: "text/plain",
+    total: wrappedData.byteLength,
+  });
+});

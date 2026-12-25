@@ -468,6 +468,43 @@ describe("Gemini adapter (Interactions API, scripted transport)", () => {
     const { provider } = gemini(sse([created(), ...said(0, "Cut"), completed("incomplete")]));
     expect((await provider.stream(request(), quiet)).stopReason).toBe("max_tokens");
   });
+
+  test("streamed thought_summary deltas preserve order, initial summary entries, and run in linear time across 2,000 deltas", async () => {
+    const count = 2_000;
+    const initial = { type: "text", text: "init " };
+    const deltas = Array.from({ length: count }, (_, i) => ({ type: "text", text: `d${i} ` }));
+    const { provider } = gemini(
+      sse([
+        created(),
+        start(0, { type: "thought", summary: [initial] }),
+        ...deltas.map((content) => delta(0, { type: "thought_summary", content })),
+        delta(0, { type: "thought_signature", signature: "sig-many" }),
+        stop(0),
+        ...said(1, "Answer."),
+        completed("completed"),
+      ]),
+    );
+    const reasoning: string[] = [];
+    const t0 = performance.now();
+    const result = await provider.stream(request(), {
+      ...quiet,
+      onReasoning: (chunk) => reasoning.push(chunk),
+    });
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(reasoning).toHaveLength(count);
+    expect(reasoning[0]).toBe("d0 ");
+    expect(reasoning[count - 1]).toBe(`d${count - 1} `);
+    expect(result.text).toBe("Answer.");
+    expect(result.content[0]).toEqual({
+      type: "opaque",
+      provider: "gemini",
+      data: {
+        type: "thought",
+        signature: "sig-many",
+        summary: [initial, ...deltas],
+      },
+    });
+  });
 });
 
 describe("server-sent events over fetch", () => {
