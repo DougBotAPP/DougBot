@@ -4141,6 +4141,9 @@ html[data-theme="light"]
     gap: 0;
     padding: 0;
   }
+  [data-theme] .channel__header .channel__acts:has(> .dm-threads) {
+    gap: var(--space-2);
+  }
   [data-theme] .channel__header .dm-who {
     padding-right: 8px;
   }

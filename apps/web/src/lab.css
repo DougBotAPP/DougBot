@@ -3308,10 +3308,10 @@ body[data-layout-drop="right"] .shell::after {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: var(--control-h-sm);
   font-variant-numeric: tabular-nums;
 }
 .layout-editor__width input {
+  height: var(--control-h-sm);
   cursor: pointer;
   accent-color: var(--ink);
   margin: 0;

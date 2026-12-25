@@ -13,7 +13,7 @@
   line-height: 1.5;
 }
 .dm-guide__copy {
-  flex: 1 1 320px;
+  flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
 }

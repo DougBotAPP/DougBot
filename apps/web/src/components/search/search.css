@@ -134,6 +134,10 @@
   align-items: center;
   gap: 12px;
 }
+.search-menu__filter > .ac-menu__leading {
+  align-self: flex-start;
+  translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+}
 .search-menu__icon {
   flex: none;
   display: grid;
