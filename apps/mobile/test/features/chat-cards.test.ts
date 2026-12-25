@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Message } from "@dougbot/client";
+import { hidesBody } from "../../src/features/chat/logic";
 
 /** A file of the app, as text: where a reply's parts go lives in components the tests can't render. */
 const source = (path: string) => readFileSync(join(import.meta.dir, "../../src/features/chat", path), "utf8");
@@ -56,9 +58,20 @@ describe("a reply's tools sit last", () => {
       "<HandoffCard",
       "<QuestionCard",
       "<SecretCard",
-      "{missionDecision}",
+      "{missionAsks}",
     ])
       expect([card, last.includes(card)]).toEqual([card, true]);
+  });
+
+  test("a mission's asks: each is drawn, for a person's message too, and its card stands for its words", () => {
+    const row = source("MessageRow.tsx");
+    for (const card of ["<DecisionCard", "<CommandCard", "<DeliveryCard", "<SuggestionCard"])
+      expect([card, row.includes(card)]).toEqual([card, true]);
+    expect(row.split("{missionAsks}")).toHaveLength(3);
+    const words = (meta: Message["meta"]) => hidesBody({ body: "x", meta } as Message);
+    expect(words({ missionCommand: { id: "c1", missionId: "m1", command: "ls" } })).toBe(true);
+    expect(words({ missionDelivery: { id: "d1", missionId: "m1" } })).toBe(true);
+    expect(words({ missionSuggestion: { status: "pending", missionId: "m1" } })).toBe(false);
   });
 
   test("live: none drawn, nor any of its words: the reply brings them whole", () => {

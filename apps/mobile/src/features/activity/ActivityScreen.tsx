@@ -106,6 +106,7 @@ import {
   type WaitingCardKind,
   waitingCardOf,
 } from "./logic";
+import { NoticeSnooze } from "./NoticeSnooze";
 import { useNoticeTitle } from "./noticeTitle";
 import { QuickDecisions } from "./QuickDecisions";
 
@@ -535,6 +536,7 @@ function DecisionView({ item: n }: { item: AppNotification }) {
       badge={action && !decidable && need === "spend" ? "" : needLabel}
       action={action}
       onPress={openDetails}
+      onLongPress={() => sheet.open(<NoticeSnooze item={n} />)}
       accessibilityLabel={[name, needLabel, title].filter(Boolean).join(", ")}
     >
       {card.kind === "limit" ? (
@@ -952,6 +954,8 @@ const ActivityRow = memo(function ActivityRow({
   };
   // In "Feitas" the same swipe moves it back to the inbox. Marked done, a toast offers the way back for a moment.
   const isDone = Boolean(n.doneAt);
+  const sheet = useSheet();
+  const snooze = busy || isDone ? undefined : () => sheet.open(<NoticeSnooze item={n} />);
   const done = () => {
     if (busy) return;
     act.mutate({ type: "done", item: n, done: !isDone });
@@ -1012,13 +1016,19 @@ const ActivityRow = memo(function ActivityRow({
         <View style={{ backgroundColor: c.bg }}>
           <ListRow
             onPress={open}
+            onLongPress={snooze}
             accessibilityRole="button"
             accessibilityLabel={a11y}
             accessibilityActions={[
               { name: "read", label: unread ? t("mobile.activity.markRead") : t("mobile.activity.markUnread") },
               { name: "done", label: doneLabel },
+              ...(snooze ? [{ name: "snooze", label: t("notifications.snooze") }] : []),
             ]}
-            onAccessibilityAction={(e) => (e.nativeEvent.actionName === "read" ? toggleRead() : done())}
+            onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+              if (actionName === "read") toggleRead();
+              else if (actionName === "done") done();
+              else if (actionName === "snooze") snooze?.();
+            }}
             dot={unread}
             unread={unread}
             leading={leading}

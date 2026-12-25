@@ -364,6 +364,103 @@ export interface ComposerProps {
  */
 const thumbnailSrc = (url: string | undefined) => (url?.startsWith("blob:") ? encodeURI(url) : undefined);
 
+/** A single row even in a narrow pane. Selection follows the file through moves and upload updates. */
+export function ComposerFiles({
+  files,
+  labels,
+  onMove,
+  disabled,
+}: {
+  files: (Omit<ComponentProps<typeof ComposerFile>, "picker"> & { key: string })[];
+  labels: {
+    select: (name: string, position: number) => string;
+    position: (position: number) => string;
+    left: string;
+    right: string;
+  };
+  onMove: (key: string, by: -1 | 1) => void;
+  disabled?: boolean;
+}) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const index = Math.max(
+    0,
+    files.findIndex((file) => file.key === picked),
+  );
+  const active = files[index];
+  const selected = useRef<HTMLButtonElement>(null);
+  const afterMove = useRef<"focus" | "scroll" | null>(null);
+  useLayoutEffect(() => {
+    if (!afterMove.current) return;
+    if (afterMove.current === "focus") selected.current?.focus({ preventScroll: true });
+    selected.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    afterMove.current = null;
+  });
+  if (!active) return null;
+  if (files.length === 1) {
+    const { key, ...file } = active;
+    return <ComposerFile key={key} {...file} />;
+  }
+  const move = (at: number, by: -1 | 1, keyboard: boolean) => {
+    const file = files[at];
+    if (!file || !files[at + by] || disabled) return;
+    afterMove.current = keyboard ? "focus" : "scroll";
+    setPicked(file.key);
+    onMove(file.key, by);
+  };
+  return (
+    <>
+      <div className="ac-composer__strip">
+        {files.map(({ key, ...file }, i) => (
+          <ComposerFile
+            key={key}
+            {...file}
+            picker={(thumbnail) => (
+              <button
+                type="button"
+                className="ac-composer__file-pick"
+                ref={i === index ? selected : undefined}
+                aria-pressed={i === index}
+                aria-label={labels.select(file.name, i + 1)}
+                disabled={disabled}
+                onClick={() => setPicked(key)}
+                onKeyDown={(e) => {
+                  if (e.altKey || e.ctrlKey || e.metaKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  move(i, e.key === "ArrowLeft" ? -1 : 1, true);
+                }}
+              >
+                {thumbnail}
+                <span>{i + 1}</span>
+              </button>
+            )}
+          />
+        ))}
+      </div>
+      <div className="ac-composer__file-order">
+        <output aria-atomic="true">
+          <bdi>{active.name}</bdi>
+          <span>{labels.position(index + 1)}</span>
+        </output>
+        <Button
+          size="sm"
+          icon="chevronLeft"
+          aria-label={labels.left}
+          disabled={disabled || index === 0}
+          onClick={(e) => move(index, -1, e.detail === 0 && index === 1)}
+        />
+        <Button
+          size="sm"
+          icon="chevronRight"
+          aria-label={labels.right}
+          disabled={disabled || index === files.length - 1}
+          onClick={(e) => move(index, 1, e.detail === 0 && index === files.length - 2)}
+        />
+      </div>
+    </>
+  );
+}
+
 /**
  * A file in the composer, as a tile beside the others: an image shows its
  * thumbnail (`preview`, a local object URL); the rest show the type, name and
@@ -380,6 +477,7 @@ export function ComposerFile({
   retryLabel,
   onRemove,
   onRetry,
+  picker,
 }: {
   name: string;
   icon?: IconName;
@@ -396,6 +494,8 @@ export function ComposerFile({
   retryLabel?: string;
   onRemove: () => void;
   onRetry?: () => void;
+  /** The selection button in a row of several, beside the separate retry and remove buttons. */
+  picker?: (thumbnail?: ReactNode) => ReactNode;
 }) {
   const remove = (
     <button type="button" className="ac-composer__file-remove" aria-label={removeLabel} onClick={onRemove}>
@@ -416,6 +516,7 @@ export function ComposerFile({
     ) : null;
   const src = thumbnailSrc(preview);
   if (src) {
+    const thumbnail = <img src={src} alt="" />;
     return (
       <span
         className="ac-composer__file ac-composer__file--image"
@@ -423,8 +524,8 @@ export function ComposerFile({
         aria-busy={status === "uploading" || undefined}
         title={name}
       >
-        <img src={src} alt="" />
-        <span className="ac-visually-hidden">{name}</span>
+        {picker ? picker(thumbnail) : thumbnail}
+        {!picker && <span className="ac-visually-hidden">{name}</span>}
         {status !== "done" &&
           (status === "failed" && onRetry ? (
             <button
@@ -465,6 +566,7 @@ export function ComposerFile({
           </span>
         )}
       </span>
+      {picker?.()}
       {retry}
       {remove}
     </span>

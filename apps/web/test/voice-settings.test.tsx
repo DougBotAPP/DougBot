@@ -22,6 +22,28 @@ const card = () => screen().getByRole("region", { name: "Mensagens de voz" });
 const field = () => within(card()).getByLabelText("Chave da Groq") as HTMLInputElement;
 const test_ = () => within(card()).getByRole("button", { name: "Testar" });
 
+test("the house voice's monthly limit can be saved and shows the updated credit allowance", async () => {
+  const api = createFakeApi(seedState());
+  api.liveVoice.get = async () => ({
+    state: "ok",
+    engine: "house",
+    house: { perMinute: 20, balance: 1000, monthlyCredits: null, spentThisMonth: 0 },
+    editable: true,
+    hint: null,
+    callNotes: "",
+  });
+  await renderApp(`/org/${ORG_ID}/settings/voice`, { api });
+  await settle(6);
+  const voice = within(screen().getByRole("region", { name: "Voz ao vivo" }));
+  const limit = voice.getByLabelText("Limite por mês, em créditos");
+  const save = voice.getByRole("button", { name: "Salvar" });
+  expect(save.hasAttribute("disabled")).toBe(true);
+  await act(async () => fireEvent.change(limit, { target: { value: "500" } }));
+  await act(async () => fireEvent.click(save));
+  await settle(6);
+  expect(voice.getByText("Usado este mês: 0 de 500 créditos.")).toBeTruthy();
+});
+
 describe("voice messages in Configurações (ADR 0100)", () => {
   test("nobody but the server's owner picks a provider, and no cost shows", async () => {
     await go({ media: { voiceAvailable: true } });

@@ -57,6 +57,8 @@ export const openConnectAi = (
     intent?: string;
     provider?: string;
     agentId?: string;
+    /** Several agents a card names, by comma: each gets the AI. */
+    agentIds?: string;
     plan?: string;
     email?: string;
     addAccount?: string;

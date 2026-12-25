@@ -71,6 +71,10 @@ const userId = z.string().regex(/^[\w-]{1,100}$/);
 /** Search filters (ADR 0123): any of them searches messages only. */
 const SearchFilterQuery = {
   in: ids("Comma-separated channel or DM ids (`in:`). Ones you can't read are ignored.", z.uuid()),
+  around: z.uuid().optional().openapi({
+    description:
+      "With a single `in`, return this message with its previous and next in the same timeline or thread, ignoring search terms and sort.",
+  }),
   fromUsers: ids("Comma-separated user ids: written by any of them or of `fromAgents` (`from:`).", userId),
   fromAgents: ids("Comma-separated agent ids (`from:`).", z.uuid()),
   mentionsUsers: ids("Comma-separated user ids: mentions any of them or of `mentionsAgents` (`mentions:`).", userId),
@@ -105,6 +109,7 @@ function searchFilters(q: FilterQuery) {
   };
   return {
     channelIds: q.in?.length ? q.in : undefined,
+    around: q.around,
     messages: Object.keys(messages).length ? messages : undefined,
     after: q.after ? new Date(q.after) : undefined,
     before: q.before ? new Date(q.before) : undefined,

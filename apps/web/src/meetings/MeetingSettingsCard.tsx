@@ -88,20 +88,23 @@ export function MeetingSettingsCard() {
         }
       />
       <List>
-        <div
-          className="ac-list__row"
-          style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
-        >
+        <div className="ac-list__row">
           <div>
-            <b>{t("meetings.settings.displayName")}</b>
-            <small style={{ display: "block", opacity: 0.72 }}>{t("meetings.settings.displayNameHint")}</small>
+            <label htmlFor={`${id}-name`}>
+              <b>{t("meetings.settings.displayName")}</b>
+            </label>
+            <small id={`${id}-name-hint`} style={{ display: "block", opacity: 0.72 }}>
+              {t("meetings.settings.displayNameHint")}
+            </small>
           </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div className="row" style={{ flex: "1 1 16rem" }}>
             <Input
+              id={`${id}-name`}
+              aria-describedby={`${id}-name-hint`}
               value={nameDraft}
               disabled={!settings.canConfigure}
               onChange={(e) => setNameDraft(e.target.value)}
-              style={{ width: 180 }}
+              style={{ flex: "1 1 8rem", minWidth: 0, height: "var(--control-h-sm)" }}
             />
             {settings.canConfigure && nameDraft.trim() !== settings.displayName && (
               <Button size="sm" loading={update.isPending} onClick={() => update.mutate({ displayName: nameDraft })}>

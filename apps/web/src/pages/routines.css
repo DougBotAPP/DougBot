@@ -1581,3 +1581,31 @@ html:not([data-pointer]) .routine-replay:has(:focus-visible) {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.routine-clocks {
+  width: 100%;
+  border-spacing: 0;
+  color: var(--ink2);
+  text-align: start;
+}
+.routine-clocks :is(th, td) {
+  text-align: start;
+  padding: var(--space-1) var(--space-2) 0 0;
+  vertical-align: baseline;
+}
+.routine-clocks th {
+  overflow-wrap: anywhere;
+}
+.routine-clocks :is(th, td):last-child {
+  text-align: end;
+  padding-inline-end: 0;
+}
+.routine-clocks time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  font-weight: 600;
+}
+.routine-clock-toggle {
+  margin-block-start: var(--space-2);
+}

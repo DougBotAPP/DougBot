@@ -3792,6 +3792,16 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   color: var(--vd-ink-3);
   white-space: nowrap;
 }
+/* The role and time wrap together under a long name, starting at its edge. */
+.ac-msg__bubble-head > .ac-msg__author:has(> .vd-who) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+}
+.ac-msg__bubble-head > .ac-msg__author > .vd-who {
+  margin-left: 0;
+}
 [data-theme] .ac-msg--agent:has(.vd-who) :is(.ac-msg__stamp > .ac-msg__time, .ac-msg__head > .ac-msg__time) {
   display: none;
 }
@@ -4416,7 +4426,9 @@ html[data-theme="light"]
     height: 44px;
     margin: calc((var(--name-face, 32px) - 44px) / 2);
   }
-  [data-theme] .ac-msg__author > .profile-trigger--name {
+  /* When the role wraps below the name, its ::after below gives the name its full target
+     without negative margins pulling the lines over each other. */
+  [data-theme] .ac-msg__author:not(:has(> .vd-who)) > .profile-trigger--name {
     position: relative;
     z-index: 1;
     display: inline-flex;

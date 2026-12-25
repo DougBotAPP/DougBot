@@ -19,18 +19,17 @@ import { TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { useState } from "react";
 import * as Y from "yjs";
+import { DrivePreview } from "@/components/drive/DrivePreview";
 import { DocumentEditor, docSchema, docViewOf, tableAt } from "@/components/live/document";
-import { DocCover } from "@/components/live/document/DocCover";
 import { pastedText } from "@/components/live/document/input";
 import type { LiveReveal, LiveSelection } from "@/components/live/editor";
-import { LiveCover } from "@/components/live/LiveCover";
 import { LiveMeta } from "@/components/live/LiveHeader";
 import { FileAgentContext } from "@/components/live/talk";
 import { useLiveRoomWeb } from "@/components/live/useLiveRoomWeb";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { ATLAS_ID, createFakeApi, fakeLiveOf, ORG_ID, seedState } from "./fake-api";
-import { renderPage, screen, settle } from "./render";
+import { onScreen, renderPage, screen, settle } from "./render";
 
 /**
  * Documents on the web (ADR 0200): the editor bound to the document's body (typing, Enter and the ids of blocks, the
@@ -565,12 +564,40 @@ describe("covers and the meta line", () => {
     chars: 60,
   };
 
-  test("a document's cover is its first page drawn small", async () => {
+  async function renderCovers(markdown?: string) {
     const api = createFakeApi(seedState());
-    await renderPage(<LiveCover content={{ kind: "document", markdown: "", preview }} fileId="f-doc" size="md" />, {
-      api,
-      org: true,
+    const file = await api.artifacts.create(ORG_ID, {
+      title: "Campanha de verão",
+      content: { kind: "document", markdown: "", preview },
     });
+    const older = markdown
+      ? await api.artifacts.create(ORG_ID, { title: "Plano", content: { kind: "document", markdown } })
+      : null;
+    const restore = onScreen(".drive-pv");
+    try {
+      await renderPage(
+        <>
+          <div className="drive-grid">
+            <article className="drive-card">
+              <DrivePreview artifact={older ?? file} />
+            </article>
+          </div>
+          {older && (
+            <span className="drive-row__name">
+              <DrivePreview artifact={file} size="sm" />
+            </span>
+          )}
+        </>,
+        { api, org: true },
+      );
+      await waitFor(() => expect(document.querySelectorAll(".lf-cover--doc")).toHaveLength(older ? 2 : 1));
+    } finally {
+      restore();
+    }
+  }
+
+  test("a document's cover is its first page drawn small", async () => {
+    await renderCovers();
     const cover = document.querySelector(".lf-cover--doc") as HTMLElement;
     expect(cover.querySelector(".lf-doc-mini__h")?.textContent).toBe("Campanha de verão");
     expect(cover.querySelector(".lf-doc-mini__p[data-list='bullet']")?.textContent).toBe("Banner principal");
@@ -578,14 +605,7 @@ describe("covers and the meta line", () => {
   });
 
   test("without a preview it reads the Markdown; the list's thumbnail draws lines only", async () => {
-    const api = createFakeApi(seedState());
-    await renderPage(
-      <>
-        <DocCover markdown={"# Plano\n\nUm texto."} fileId="f-doc" />
-        <DocCover preview={preview} fileId="f-doc" tiny />
-      </>,
-      { api, org: true },
-    );
+    await renderCovers("# Plano\n\nUm texto.");
     expect(document.querySelector(".lf-doc-mini__h")?.textContent).toBe("Plano");
     expect(document.querySelector(".lf-doc-mini--tiny")?.textContent).toBe("");
   });

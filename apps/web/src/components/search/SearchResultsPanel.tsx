@@ -32,6 +32,7 @@ import { useOrg } from "@/components/org-context";
 import { useEscClose } from "@/hooks/useEscClose";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { groupHits, hitLink, useHeaderSearch } from "@/hooks/useWorkspaceSearch";
+import { SearchHitContext } from "./SearchHitContext";
 import "./search.css";
 
 /**
@@ -117,44 +118,56 @@ export function SearchResultsPanel({
     const name = author?.name || hit.title;
     // A hit with no words (a file alone) keeps its name and time, never an empty bubble.
     const text = searchHitText(t, hit);
+    const message = (
+      <Message
+        agent={author?.type === "agent"}
+        avatar={author ? <ActorAvatar actor={author} name={author.name} /> : undefined}
+        author={<b>{name}</b>}
+        time={<time dateTime={hit.createdAt}>{clockAt(i18n.language, hit.createdAt)}</time>}
+      >
+        {text.trim() && (
+          <MessageText>
+            {markTerms(text, terms).map((s, i) =>
+              s.mark ? (
+                // biome-ignore lint/suspicious/noArrayIndexKey: segments of one fixed text
+                <mark key={i} className="search-hit__mark">
+                  {s.text}
+                </mark>
+              ) : (
+                s.text
+              ),
+            )}
+          </MessageText>
+        )}
+      </Message>
+    );
+    const go = ws.placeOf(hit.channelIds[0]) && (hit.messageId || hit.channelIds[0] !== channelId) && (
+      <Button
+        size="sm"
+        className="search-result__jump"
+        aria-label={t("searchPage.panel.jumpLabel", { name })}
+        disabled={Boolean(jumping)}
+        loading={Boolean(jumping) && jumping === hit.messageId}
+        onClick={(e) => {
+          jumpedFrom.current = e.currentTarget;
+          ws.remember();
+          jump(hit);
+        }}
+      >
+        {t("searchPage.panel.jump")}
+      </Button>
+    );
     return (
       <div key={`${hit.kind}-${hit.sourceId}`} className="search-result">
-        <Message
-          agent={author?.type === "agent"}
-          avatar={author ? <ActorAvatar actor={author} name={author.name} /> : undefined}
-          author={<b>{name}</b>}
-          time={<time dateTime={hit.createdAt}>{clockAt(i18n.language, hit.createdAt)}</time>}
-        >
-          {text.trim() && (
-            <MessageText>
-              {markTerms(text, terms).map((s, i) =>
-                s.mark ? (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: segments of one fixed text
-                  <mark key={i} className="search-hit__mark">
-                    {s.text}
-                  </mark>
-                ) : (
-                  s.text
-                ),
-              )}
-            </MessageText>
-          )}
-        </Message>
-        {ws.placeOf(hit.channelIds[0]) && (hit.messageId || hit.channelIds[0] !== channelId) && (
-          <Button
-            size="sm"
-            className="search-result__jump"
-            aria-label={t("searchPage.panel.jumpLabel", { name })}
-            disabled={Boolean(jumping)}
-            loading={Boolean(jumping) && jumping === hit.messageId}
-            onClick={(e) => {
-              jumpedFrom.current = e.currentTarget;
-              ws.remember();
-              jump(hit);
-            }}
-          >
-            {t("searchPage.panel.jump")}
-          </Button>
+        {hit.kind === "message" && hit.messageId && go ? (
+          <SearchHitContext orgId={org.id} hit={hit} jump={go}>
+            {message}
+          </SearchHitContext>
+        ) : (
+          <>
+            {message}
+            {go}
+          </>
         )}
       </div>
     );

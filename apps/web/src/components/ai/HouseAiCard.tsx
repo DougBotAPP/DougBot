@@ -8,6 +8,7 @@ import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { CreditsLink } from "@/components/wallet/wallet-links";
 import { useToast } from "@/lib/toast";
+import "@/live-voice/live-voice-settings.css";
 
 /**
  * Configurações › Uso: the house AI (docs/adr/doug-0047-house-ai.md), the last stand-in of the Doug and the WhatsApp

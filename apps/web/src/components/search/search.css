@@ -107,6 +107,10 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+/* Marks are inline parts of one sentence, not separate rows of the MediaRow column. */
+.search-hit .ac-mediarow__body {
+  display: block;
+}
 .search-hit:not(.ac-mediarow) {
   display: flex;
   align-items: flex-start;
@@ -278,7 +282,7 @@ html:not([data-pointer]) .search-box__x:focus-visible {
   font-weight: 500;
   color: var(--faint);
 }
-/* "Ir para" has its own column: however long the words, they stop before it. */
+/* Hits without context keep their jump beside the words. */
 .search-result {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -289,9 +293,9 @@ html:not([data-pointer]) .search-box__x:focus-visible {
   padding: 4px 0;
 }
 .search-result .ac-msg {
-  --msg-inline: 12px;
+  --msg-inline: var(--space-3);
 }
-.search-result__jump.ac-btn {
+.search-result > .search-result__jump.ac-btn {
   margin: 4px 8px 4px 0;
   opacity: 0;
 }
@@ -303,7 +307,7 @@ html:not([data-pointer]) .search-box__x:focus-visible {
 }
 /* Touch has no hover: "Ir para" always shows. */
 @media (hover: none) {
-  .search-result__jump.ac-btn {
+  .search-result > .search-result__jump.ac-btn {
     opacity: 1;
   }
 }
@@ -312,9 +316,43 @@ html:not([data-pointer]) .search-box__x:focus-visible {
   .search-result {
     grid-template-columns: minmax(0, 1fr);
   }
-  .search-result__jump.ac-btn {
+  .search-result > .search-result__jump.ac-btn {
     justify-self: start;
     margin: 0 12px 8px calc(12px + 36px + var(--space-3));
+  }
+}
+/* The same inline conversation on the results page and in the docked panel. */
+.search-context {
+  grid-column: 1 / -1;
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.search-context__link {
+  display: flex;
+  color: inherit;
+  text-decoration: none;
+}
+.search-context__link:hover {
+  background: var(--plate-soft);
+}
+.search-context__actions {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
+.search-result > .search-context {
+  padding-block: var(--space-2);
+}
+.search-result .search-context__line,
+.search-result .search-context__actions {
+  padding-inline: var(--space-3);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .search-context__line {
+    animation: ac-fade-in var(--dur-base) var(--out);
   }
 }
 .search-hit__mark {

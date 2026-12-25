@@ -116,7 +116,7 @@ export function ActionList({ items }: { items: ActionItem[] }) {
 }
 
 /** One action, on a GroupedRow's numbers: 14 pt sides, the 32 pt leading column, 12 apart, 50 tall at least. */
-function ActionRow({ item: it, leading }: { item: ActionItem; leading: ReactNode }) {
+export function ActionRow({ item: it, leading }: { item: ActionItem; leading: ReactNode }) {
   const c = useColors();
   const fontScale = useFontScale();
   const line = textLineOf("body", fontScale);

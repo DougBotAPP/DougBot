@@ -27,6 +27,7 @@ export interface DecisionRowProps {
   /** The decision at the row's end (a kit Button, `size="sm"`). */
   action?: ReactNode;
   onPress?: () => void;
+  onLongPress?: () => void;
   accessibilityLabel?: string;
   /** What must stay in sight under the row (a limit's choices). */
   children?: ReactNode;
@@ -47,6 +48,7 @@ export const DecisionRow = memo(function DecisionRow({
   badge,
   action,
   onPress,
+  onLongPress,
   accessibilityLabel,
   children,
   footNote,
@@ -58,6 +60,7 @@ export const DecisionRow = memo(function DecisionRow({
       <View style={styles.row}>
         <Pressable
           onPress={onPress}
+          onLongPress={onLongPress}
           disabled={!onPress}
           accessibilityRole={onPress ? "button" : undefined}
           accessibilityLabel={accessibilityLabel ?? title}

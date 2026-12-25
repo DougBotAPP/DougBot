@@ -698,6 +698,12 @@
     "uploading": "caricamento…",
     "uploadFailed": "non è stato caricato",
     "removeFile": "Rimuovi {{name}}",
+    "fileOrder": {
+      "select": "Seleziona {{name}}, allegato {{position}} di {{total}}",
+      "position": "{{position}} di {{total}}",
+      "left": "Sposta a sinistra",
+      "right": "Sposta a destra"
+    },
     "tooManyFiles": "Fino a {{max}} file per messaggio.",
     "reminder": "Promemoria",
     "reactions": "Reazioni",
@@ -4235,7 +4241,14 @@
       "jumpLabel": "Vai al messaggio di {{name}}",
       "threadIn": "thread in #{{channel}}"
     },
-    "dm": "Messaggio diretto con {{name}}"
+    "dm": "Messaggio diretto con {{name}}",
+    "context": {
+      "show": "Mostra contesto",
+      "hide": "Nascondi contesto",
+      "empty": "È l’unico messaggio della conversazione.",
+      "unavailable": "Il contesto di questo messaggio non è disponibile.",
+      "failed": "Impossibile caricare il contesto."
+    }
   },
   "safety": {
     "report": "Segnala",
@@ -4685,7 +4698,9 @@
       "nextWeek": "La settimana prossima",
       "toastHour": "Te lo ricordo tra 1 ora",
       "toastTomorrow": "Te lo ricordo domani alle 9",
-      "toastNextWeek": "Te lo ricordo la settimana prossima"
+      "toastNextWeek": "Te lo ricordo la settimana prossima",
+      "schedule": "Imposta promemoria",
+      "scheduled": "Promemoria impostato per {{when}}."
     },
     "toast": {
       "done": "Segnata come fatta",
@@ -6310,7 +6325,11 @@
     "htmlNote": "La pagina gira isolata, senza accesso al tuo account.",
     "htmlFailed": "La pagina non si è aperta in questo browser. Scaricala per aprirla altrove.",
     "htmlError": "La pagina ha avuto un errore: {{message}}",
-    "markdownSource": "Testo Markdown"
+    "markdownSource": "Testo Markdown",
+    "compareImages": "Confronta",
+    "imageVersion": "Versione {{version}}",
+    "compareWith": "Confronta con",
+    "selectedVersion": "Versione selezionata"
   },
   "outage": {
     "region": "Computer offline",
@@ -11376,6 +11395,11 @@
       "slidePublish": "Scorri per pubblicare",
       "slideAll": "Scorri per approvare tutto",
       "edited": "Modificato da te, non ancora approvato",
+      "compare": "Confronta modifiche",
+      "final": "Vedi testo finale",
+      "original": "Originale",
+      "yours": "Il tuo testo",
+      "empty": "Vuoto",
       "position": "{{n}} di {{total}}",
       "previous": "Precedente",
       "next": "Successivo",
@@ -15630,6 +15654,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Mostra ora locale",
+    "hideLocalTime": "Nascondi ora locale",
+    "localTime": "Il tuo orario ({{zone}})",
     "sleeps": {
       "title": "Le routine si fermano quando questo computer va in stop",
       "text": "Un server sempre acceso fa lavorare i tuoi agenti giorno e notte.",
@@ -16817,6 +16844,13 @@
       "endDate": "Data di fine",
       "endTime": "Fine",
       "timeInvalid": "La fine deve essere dopo l'inizio.",
+      "timeGap": "Quest’ora non esiste in questa data. Controlla il fuso orario.",
+      "busy": "Hai un impegno fino alle {{time}}.",
+      "useSlot": "Usa dalle {{start}} alle {{end}}",
+      "restore": "Torna alle {{time}}",
+      "free": "Questo orario è libero nella tua agenda.",
+      "checking": "Controllo della tua agenda…",
+      "checkFailed": "Impossibile controllare la tua agenda.",
       "repeat": "Si ripete",
       "participants": "Partecipanti",
       "participantsSearch": "Cerca persone e agenti",
@@ -18073,6 +18107,12 @@
     "selected_other": "{{count}} selezionati",
     "clearSelection": "Annulla selezione",
     "copyLinks": "Copia link",
+    "restrictedLinks_one": "{{count}} link con accesso limitato",
+    "restrictedLinks_other": "{{count}} link con accesso limitato",
+    "keepAccess": "Copiare i link non modifica le autorizzazioni attuali.",
+    "reviewAccess": "Verifica accesso",
+    "specificAccess": "Condiviso con alcune persone",
+    "linksFailed": "Impossibile copiare i link. Riprova.",
     "linksCopied_one": "Link copiato.",
     "linksCopied_many": "{{count}} link copiati.",
     "linksCopied_other": "{{count}} link copiati.",
@@ -24889,7 +24929,12 @@
         "done": "Concluse oggi"
       },
       "none": "{{name}} ora è disponibile."
-    }
+    },
+    "groupBy": "Raggruppa attività",
+    "byAgent": "Per agente",
+    "byConversation": "Per conversazione",
+    "directWith": "Chat con {{name}}",
+    "conversation": "Conversazione"
   },
   "agentPicker": {
     "search": "Cerca agenti",
@@ -24946,8 +24991,7 @@
     "undo": "Annulla",
     "fileRef": "File {{title}}",
     "fileRefNone": "File senza accesso",
-    "also": "{{text}}. Condiviso anche con {{who}}.",
-    "someOnlyHere": "Alcuni di questi link si aprono solo per chi vede già il file."
+    "also": "{{text}}. Condiviso anche con {{who}}."
   },
   "linkErrors": {
     "signIn": {

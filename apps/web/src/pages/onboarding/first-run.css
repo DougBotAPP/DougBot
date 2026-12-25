@@ -410,6 +410,9 @@ html:not([data-pointer]) .frun__pick:focus-visible {
 .frun__chips {
   flex-wrap: wrap;
 }
+.frun__chips .tp-chip {
+  --tp-chip-h: var(--control-h-md);
+}
 
 /* The chip tapped pops. */
 .frun__chips .tp-chip[aria-pressed="true"] {

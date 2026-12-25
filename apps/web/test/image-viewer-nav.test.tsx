@@ -393,3 +393,64 @@ describe("the picture's local crop", () => {
     expect(viewer.querySelector(".picture-crop")).toBeNull();
   });
 });
+
+describe("comparing picture versions in Drive", () => {
+  test("opens at one version, compares at one scale, then opens and downloads the earlier version", async () => {
+    const api = createFakeApi(seedState());
+    const file = await api.artifacts.upload(ORG_ID, png("capa.png", 1));
+    await api.artifacts.uploadVersion(ORG_ID, file.id, png("capa.png", 2));
+    await api.artifacts.uploadVersion(ORG_ID, file.id, png("capa.png", 3));
+    await renderApp(`/org/${ORG_ID}/drive?artifact=${file.id}`, { api });
+    await settle(10);
+    const mode = (name: string) => within(dialog()).getByRole("radio", { name });
+    expect(mode("Versão 3").getAttribute("aria-checked")).toBe("true");
+    expect(dialog().querySelector(".izoom__img")).toBeTruthy();
+    await click(mode("Comparar"));
+    const pair = dialog().querySelector(".lightbox__pair") as HTMLElement;
+    expect(within(pair).getByRole("combobox", { name: "Comparar com" })).toBeTruthy();
+    const images = within(pair).getAllByRole("img") as HTMLImageElement[];
+    expect(images.map((i) => i.alt)).toEqual(["capa.png, Versão 2", "capa.png, Versão 3"]);
+    expect(images.map((i) => i.getAttribute("src"))).toEqual(
+      [2, 3].map((version) => api.artifacts.pictureUrl(ORG_ID, file.id, { version, size: "view" })),
+    );
+    for (const [i, image] of images.entries()) {
+      Object.defineProperty(image, "naturalWidth", { value: (i + 1) * 600 });
+      Object.defineProperty(image, "naturalHeight", { value: 800 });
+      await act(async () => fireEvent.load(image));
+    }
+    expect(images.map((i) => i.style.width)).toEqual(["50%", "100%"]);
+    expect(images.map((i) => i.style.height)).toEqual(["100%", "100%"]);
+    await click(within(dialog()).getByRole("button", { name: "Baixar" }));
+    expect(saved.at(-1)?.url).toEndWith("version=3");
+    const trigger = within(pair).getByRole("combobox", { name: "Comparar com" });
+    trigger.focus();
+    await press("Enter", trigger);
+    await press("ArrowDown");
+    await press("Enter");
+    expect(
+      within(pair)
+        .getAllByRole("img")
+        .map((image) => image.getAttribute("alt")),
+    ).toEqual(["capa.png, Versão 1", "capa.png, Versão 3"]);
+    await click(mode("Versão 1"));
+    await settle(6);
+    expect(dialog().querySelector(".lightbox__pair")).toBeNull();
+    expect(dialog().querySelector(".izoom__img")?.getAttribute("src")).toEndWith("version=1");
+    await click(within(dialog()).getByRole("button", { name: "Baixar" }));
+    expect(saved.at(-1)?.url).toEndWith("version=1");
+    await click(mode("Comparar"));
+    await click(mode("Versão 3"));
+    await settle(6);
+    expect(mode("Versão 3").getAttribute("aria-checked")).toBe("true");
+  });
+
+  test("an earlier PDF is never offered as a second picture", async () => {
+    const api = createFakeApi(seedState());
+    const file = await api.artifacts.upload(ORG_ID, new File(["%PDF"], "capa.pdf", { type: "application/pdf" }));
+    await api.artifacts.uploadVersion(ORG_ID, file.id, png("capa.png", 1));
+    await renderApp(`/org/${ORG_ID}/drive?artifact=${file.id}`, { api });
+    await settle(10);
+    expect(dialog().querySelector(".izoom__img")).toBeTruthy();
+    expect(within(dialog()).queryByRole("radio", { name: "Comparar" })).toBeNull();
+  });
+});

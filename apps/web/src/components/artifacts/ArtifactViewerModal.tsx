@@ -12,6 +12,7 @@ import { artifactText, KIND_ICON } from "@dougbot/client/lib/artifacts";
 import { errorText } from "@dougbot/client/lib/errors";
 import { fileIcon, formatBytes, isPreviewImage, previewKind } from "@dougbot/client/lib/files";
 import { keepWhole, relativeTime } from "@dougbot/client/lib/format";
+import { usePictureComparison } from "@dougbot/client/lib/picture-comparison";
 import {
   Alert,
   Button,
@@ -80,6 +81,7 @@ export function ArtifactViewer({
   const [editing, setEditing] = useState(false);
   const remover = useDeleteArtifact(onClose);
   const a = query.data;
+  const pictures = usePictureComparison(org.id, a, onVersion);
   const navigate = useNavigate();
   const search = useRouterState({ select: (s) => s.location.search }) as Record<string, unknown>;
   const searchArtifact = search.artifact;
@@ -179,7 +181,12 @@ export function ArtifactViewer({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
-      if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"], [role="slider"]'))
+      if (
+        e.target instanceof Element &&
+        e.target.closest(
+          'input, textarea, [contenteditable="true"], [role="slider"], [role="combobox"], [role="radiogroup"]',
+        )
+      )
         return;
       if (!viewerRef.current?.closest('[role="dialog"]')?.contains(e.target as Node)) return;
       e.preventDefault();
@@ -320,6 +327,7 @@ export function ArtifactViewer({
     return (
       <ImageLightbox
         artifact={a}
+        pictures={pictures}
         picture={video ? null : api.artifacts.pictureUrl(org.id, a.id, { version: a.shownVersion, size: "view" })}
         video={video}
         details={details}

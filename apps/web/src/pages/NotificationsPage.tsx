@@ -38,7 +38,7 @@ import {
 } from "@dougbot/client/lib/decisions";
 import { deviceNoticeOf } from "@dougbot/client/lib/devices";
 import { errorText, restrictionLine } from "@dougbot/client/lib/errors";
-import { daysBetween, formatShortDate, formatTime, namesText } from "@dougbot/client/lib/format";
+import { clockAt, daysBetween, formatShortDate, formatTime, namesText, toYmd } from "@dougbot/client/lib/format";
 import { agentGrammar, isFeminineName } from "@dougbot/client/lib/grammar";
 import { plainLine } from "@dougbot/client/lib/markdown";
 import { mediaKindOf, mediaWord, messageMediaOf, textOrMedia } from "@dougbot/client/lib/media";
@@ -69,13 +69,19 @@ import { usageLimitLine } from "@dougbot/client/lib/person-usage";
 import { routineNotificationWords } from "@dougbot/client/lib/routine-view";
 import { secretNoticeLine } from "@dougbot/client/lib/secret-requests";
 import { shownName } from "@dougbot/client/lib/shown-name";
+import { customSnooze, snoozeFields } from "@dougbot/client/lib/snooze";
 import { usageCapNoticeLine } from "@dougbot/client/lib/usage-caps";
 import {
   Button,
   Chip,
   cx,
+  DatePicker,
+  Dialog,
+  DialogBody,
+  DialogFooter,
   DougFace,
   EmptyState,
+  Field,
   GroupHeading,
   Icon,
   type IconName,
@@ -91,6 +97,8 @@ import {
   prefersReducedMotion,
   Segmented,
   Spinner,
+  TimeSelect,
+  useNow,
 } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -140,7 +148,7 @@ const LATE_MS = 20 * 60_000;
 /** The exit: slide out, then fold the space (approvals use the same timing). */
 const LEAVE_MS = 450;
 
-type SnoozeChoice = "hour" | "tomorrow" | "nextWeek";
+type SnoozeChoice = keyof ReturnType<typeof snoozeTimes> | "custom";
 
 /** "agora", "há 25 min", "há 2 h", "ontem 18:02", "sex 14:20", "12 out". */
 function whenText(t: TFunction, locale: string, iso: string, now = new Date()) {
@@ -410,7 +418,54 @@ function Composer({
   );
 }
 
-/** "Lembrar depois": in 1 hour, tomorrow at 9, next week (local time). */
+/** The date and time use the same local clock as the three shortcuts. */
+function SnoozeDialog({ onClose, onPick, busy }: { onClose: () => void; onPick: (date: Date) => void; busy: boolean }) {
+  const { t, i18n } = useTranslation();
+  const [values, setValues] = useState(() => snoozeFields(snoozeTimes().hour));
+  const now = useNow(30_000);
+  const valid = customSnooze(values.day, values.time, now);
+  return (
+    <Dialog
+      open
+      title={t("proactivity.custom")}
+      width={400}
+      closeLabel={t("common.close")}
+      onOpenChange={(open) => !open && onClose()}
+    >
+      <DialogBody>
+        <Field label={t("portal.form.date")}>
+          <DatePicker
+            value={values.day}
+            onChange={(day) => setValues((prev) => ({ ...prev, day }))}
+            min={toYmd(new Date(now))}
+            locale={i18n.language}
+            labels={{
+              previousMonth: t("common.previousMonth"),
+              nextMonth: t("common.nextMonth"),
+              choose: t("common.chooseDate"),
+            }}
+          />
+        </Field>
+        <Field label={t("portal.form.time")} error={valid ? undefined : t("proactivity.future")}>
+          <TimeSelect value={values.time} onChange={(time) => setValues((prev) => ({ ...prev, time }))} />
+        </Field>
+      </DialogBody>
+      <DialogFooter>
+        <Button onClick={onClose}>{t("common.cancel")}</Button>
+        <Button
+          disabled={busy || !valid}
+          onClick={() => {
+            const at = customSnooze(values.day, values.time);
+            if (at) onPick(at);
+          }}
+        >
+          {t("notifications.snoozeMenu.schedule")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
 function SnoozeMenu({ trigger, onPick }: { trigger: ReactNode; onPick: (choice: SnoozeChoice) => void }) {
   const { t, i18n } = useTranslation();
   const times = snoozeTimes();
@@ -430,6 +485,9 @@ function SnoozeMenu({ trigger, onPick }: { trigger: ReactNode; onPick: (choice: 
         onSelect={() => onPick("nextWeek")}
       >
         {t("notifications.snoozeMenu.nextWeek")}
+      </MenuItem>
+      <MenuItem icon="calendar" onSelect={() => onPick("custom")}>
+        {t("proactivity.custom")}
       </MenuItem>
     </Menu>
   );
@@ -1810,22 +1868,38 @@ export function NotificationsPage({
     );
   };
 
-  const snooze = (n: AppNotification, choice: SnoozeChoice) => {
+  const [reminder, setReminder] = useState<string | null>(null);
+  const snooze = (n: AppNotification, choice: SnoozeChoice | Date) => {
     if (bulk) return;
-    const until = snoozeTimes()[choice].toISOString();
-    leave(n, () => action.mutate({ type: "snooze", item: n, until }));
+    if (choice === "custom") {
+      setReminder(n.id);
+      return;
+    }
+    const until = (choice instanceof Date ? choice : snoozeTimes()[choice]).toISOString();
     const title =
-      choice === "hour"
-        ? t("notifications.snoozeMenu.toastHour")
-        : choice === "tomorrow"
-          ? t("notifications.snoozeMenu.toastTomorrow")
-          : t("notifications.snoozeMenu.toastNextWeek");
-    toast.show(
-      title,
-      "info",
-      { label: t("notifications.toast.undo"), run: () => action.mutate({ type: "snooze", item: n, until: null }) },
-      n.latest.title ?? latestText(t, n.latest) ?? n.latest.quote ?? "",
-    );
+      choice instanceof Date
+        ? t("notifications.snoozeMenu.scheduled", { when: clockAt(i18n.language, until) })
+        : choice === "hour"
+          ? t("notifications.snoozeMenu.toastHour")
+          : choice === "tomorrow"
+            ? t("notifications.snoozeMenu.toastTomorrow")
+            : t("notifications.snoozeMenu.toastNextWeek");
+    // Offer undo only once the reminder exists, even if the request outlives the exit animation.
+    leave(n, () => {
+      void action.mutateAsync({ type: "snooze", item: n, until }).then(
+        () =>
+          toast.show(
+            title,
+            "info",
+            {
+              label: t("notifications.toast.undo"),
+              run: () => action.mutate({ type: "snooze", item: n, until: null }),
+            },
+            n.latest.title ?? latestText(t, n.latest) ?? n.latest.quote ?? "",
+          ),
+        (error) => toast.show(errorText(t, error, i18n.language), "error"),
+      );
+    });
   };
 
   const connect = useConnectAi();
@@ -2129,6 +2203,17 @@ export function NotificationsPage({
     </Menu>
   );
 
+  const target = reminder && items.find((n) => n.id === reminder);
+  const reminderDialog = target && (
+    <SnoozeDialog
+      busy={bulk}
+      onClose={() => setReminder(null)}
+      onPick={(at) => {
+        setReminder(null);
+        snooze(target, at);
+      }}
+    />
+  );
   if (waitingOnly) {
     // Proposals have their own section (Ideias do time): their pointer row would say them twice.
     const decisions = waiting.filter((n) => n.kind !== "proposal_waiting");
@@ -2143,6 +2228,7 @@ export function NotificationsPage({
     const narrowed = kindFilter !== "all" || query.trim() !== "";
     return (
       <div className={embedded ? "nt dc dc--part" : "page page--list nt dc"}>
+        {reminderDialog}
         <DecisionsHead
           title={embedded ? undefined : title}
           filter={kindFilter}
@@ -2240,6 +2326,7 @@ export function NotificationsPage({
 
   return (
     <div className="page page--list nt">
+      {reminderDialog}
       <PageHeader
         title={title}
         // The counts the sidebar already has show at once, the list's own replace them, on the title's row.

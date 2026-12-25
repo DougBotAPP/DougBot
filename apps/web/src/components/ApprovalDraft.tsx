@@ -5,7 +5,9 @@ import {
   type DraftProblem,
   type DraftValues,
   draftAddresses,
+  draftComparison,
   draftEdits,
+  draftEmail,
   draftProblems,
   editableOf,
   isDraftAddress,
@@ -14,9 +16,10 @@ import {
 import { approvalLetter, approvalLetterTo, draftContext } from "@dougbot/client/lib/approval-words";
 import { Button, Field, FormStack, Icon, Input, Locked, Select, Textarea } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import { Fragment, type ReactNode, useRef, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EmailFiles } from "@/components/EmailFiles";
+import { EmailLetter } from "@/components/EmailLetter";
 import { useOrg } from "@/components/org-context";
 import { useOverflows } from "@/hooks/useOverflows";
 import { useReveal } from "@/hooks/useReveal";
@@ -49,7 +52,7 @@ export function ApprovalDraftBlock({
       {entry && !entry.saved ? (
         <DraftForm approval={approval} entry={entry} />
       ) : entry ? (
-        <SavedDraft approval={approval} entry={entry} shown={saved} />
+        <SavedDraft key={approval.id} approval={approval} entry={entry} shown={saved} />
       ) : (
         <>
           {read}
@@ -96,7 +99,7 @@ export function MailWords({ text }: { text: string }) {
   );
 }
 
-/** A saved edit: the message as it will go, said as the reader's own and not approved yet, with the way back in. */
+/** The comparison is local to this preview. It never replaces the words kept in the draft. */
 function SavedDraft({
   approval,
   entry,
@@ -109,29 +112,43 @@ function SavedDraft({
   const { t } = useTranslation();
   const { org } = useOrg();
   const deciding = useApprovalsDeciding(org.id, [approval.id]);
+  const [comparing, setComparing] = useState(false);
+  const { fields, count } = useMemo(() => draftComparison(entry), [entry]);
+  const email = approval.email && draftEmail(approval.email, entry);
   const to = recipients(t, approval);
-  const edited = (
-    <span className="rq-draft__edited ac-iconline">
-      <Icon name="edit" size={14} />
-      <span>{t("approval.draft.edited")}</span>
-    </span>
-  );
   return (
     <>
-      {shown ? (
-        <>
-          {edited}
-          {shown(entry.values)}
-        </>
-      ) : (
-        <div className="rq-mail">
-          {edited}
-          {entry.editable.subject && entry.values.subject && <b className="rq-mail__subject">{entry.values.subject}</b>}
-          {to && <span className="rq-mail__to">{to}</span>}
-          {approval.email && <EmailFiles email={{ ...approval.email, body: entry.values.body }} />}
-          <MailWords text={entry.values.body} />
-        </div>
-      )}
+      <div className="rq-draft__saved">
+        <span className="rq-draft__edited ac-iconline">
+          <Icon name="edit" size={14} />
+          <span>{t("approval.draft.edited")}</span>
+        </span>
+        {comparing ? (
+          <>
+            {to && !shown && <span className="rq-mail__to">{to}</span>}
+            {email && <EmailFiles email={email} />}
+            <DraftChanges fields={fields} />
+          </>
+        ) : shown ? (
+          shown(entry.values)
+        ) : email ? (
+          <EmailLetter email={email} />
+        ) : (
+          <>
+            {entry.editable.subject && entry.values.subject && (
+              <b className="rq-mail__subject">{entry.values.subject}</b>
+            )}
+            {to && <span className="rq-mail__to">{to}</span>}
+            <MailWords text={entry.values.body} />
+          </>
+        )}
+      </div>
+      <div className="rq-draft__tool">
+        <Button size="sm" disabled={deciding} aria-expanded={comparing} onClick={() => setComparing(!comparing)}>
+          {t(comparing ? "approval.draft.final" : "approval.draft.compare")}
+        </Button>
+        <span className="small muted">{t("agentActions.changes", { count })}</span>
+      </div>
       <div className="rq-draft__tool">
         <Button
           size="sm"
@@ -146,6 +163,37 @@ function SavedDraft({
         </Button>
       </div>
     </>
+  );
+}
+
+function DraftChanges({ fields }: Pick<ReturnType<typeof draftComparison>, "fields">) {
+  const { t } = useTranslation();
+  return (
+    <div className="rq-draft__changes">
+      {fields.map(({ field, sides }) => (
+        <div key={field}>
+          <strong>{t(`approval.draft.${field}`)}</strong>
+          <dl>
+            {sides.map(({ side, parts }) => {
+              const Mark = side === "before" ? "del" : "ins";
+              return (
+                <Fragment key={side}>
+                  <dt>{t(side === "before" ? "approval.draft.original" : "approval.draft.yours")}</dt>
+                  <dd>
+                    {parts.length
+                      ? parts.map(({ text, marked }, i) =>
+                          // biome-ignore lint/suspicious/noArrayIndexKey: ordered passages of a read-only text
+                          marked ? <Mark key={i}>{text}</Mark> : text,
+                        )
+                      : t("approval.draft.empty")}
+                  </dd>
+                </Fragment>
+              );
+            })}
+          </dl>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -221,7 +269,7 @@ function DraftForm({ approval, entry }: { approval: Approval; entry: DraftEntry 
               ))}
             </p>
           )}
-          {approval.email && <EmailFiles email={{ ...approval.email, body: values.body }} />}
+          {approval.email && <EmailFiles email={draftEmail(approval.email, entry)} />}
           {editable.from && (
             <Field label={t("approval.draft.from")}>
               <Select

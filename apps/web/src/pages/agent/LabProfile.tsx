@@ -222,31 +222,34 @@ export function LabProfile({
           : `#${agentChannels[0]?.name}, +${agentChannels.length - 1}`;
 
   const subtitle = agent.role ? `@${agent.handle} · ${agent.role}` : `@${agent.handle}`;
+  const showChat = !panel && opensDm(agent);
 
   return (
     <div className={panel ? "page page--full lab-prof lab-prof--panel" : "page page--full lab-prof"}>
-      <header className="lab-prof__head">
-        <AgentAvatar agentId={agent.id} size="lg" name={agent.name} />
-        <div className="lab-prof__who">
-          <div className="lab-prof__name-line">
-            <h1 className="lab-prof__name">{shownName(agent.name)}</h1>
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              icon="edit"
-              className="lab-prof__edit"
-              aria-label={t("agent.editIdentity")}
-              title={t("agent.editIdentity")}
-              onClick={() => onOpen("settings", rightHand ? undefined : "identity")}
-            />
-          </div>
+      <header className="lab-prof__head ac-mediarow">
+        <span className="ac-mediarow__face">
+          <AgentAvatar agentId={agent.id} size="lg" name={agent.name} />
+        </span>
+        <div className="lab-prof__name-line ac-mediarow__head">
+          <h1 className="lab-prof__name">{shownName(agent.name)}</h1>
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="edit"
+            className="lab-prof__edit"
+            aria-label={t("agent.editIdentity")}
+            title={t("agent.editIdentity")}
+            onClick={() => onOpen("settings", rightHand ? undefined : "identity")}
+          />
+        </div>
+        <div className="lab-prof__who ac-mediarow__body">
           <p className="lab-prof__role">{subtitle}</p>
           <NoAiChip agentId={agent.id} />
           {agent.marketplace && seesDetails(agent) && <MarketplaceOriginChip origin={agent.marketplace} />}
         </div>
-        <div className="lab-prof__acts">
-          {!panel && opensDm(agent) && (
+        <div className={`lab-prof__acts ac-mediarow__end${showChat ? " ac-mediarow__end--wrap" : ""}`}>
+          {showChat && (
             <Button asChild size="sm" variant="primary">
               <Link to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: agent.id }}>
                 <Icon name="message" size={14} />

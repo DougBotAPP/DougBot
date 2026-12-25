@@ -1302,6 +1302,7 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
   position: fixed;
   inset: 0;
   z-index: var(--z-dialog);
+  background: var(--vd-base, var(--glass-solid));
   display: flex;
   flex-direction: column;
   max-width: none;
