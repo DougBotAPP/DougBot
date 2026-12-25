@@ -17,6 +17,7 @@ import { useNavDrawer } from "@/components/nav-id";
 import { useOrg } from "@/components/org-context";
 import { useSidebarCollapsed } from "@/components/shell-events";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useCustomLayout } from "../lab/custom-layout";
 import { RAIL_KEYS, RailLabel } from "../lab/RailLabel";
 import { startDevDraft } from "./draft";
 import { useDevPlace } from "./place";
@@ -208,6 +209,7 @@ function Rail({
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
+  const custom = useCustomLayout();
   const nav = useRef<HTMLElement>(null);
   const move = (e: KeyboardEvent<HTMLUListElement>) => {
     const faces = [...e.currentTarget.querySelectorAll<HTMLElement>(".lab-side__rail-face")];
@@ -262,7 +264,7 @@ function Rail({
         })}
       </ul>
       {children}
-      <RailLabel rail={nav} side="right" />
+      <RailLabel rail={nav} side={custom?.layout.chatSide === "right" ? "left" : "right"} />
     </nav>
   );
 }

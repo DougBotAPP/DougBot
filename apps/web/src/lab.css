@@ -3126,3 +3126,182 @@ html[data-shape="lab"] .ac-dialog.table-viewer {
 .lab-sessions__tab[data-active] .lab-sessions__rename {
   font-weight: 600;
 }
+
+/* The pinned grid measures --side-face too. Keep the 68px collapsed column wide enough for its largest face. */
+.lab-side[data-avatars="small"] {
+  --side-face: 34px;
+  --side-row-face: 26px;
+  --side-one-face: 22px;
+  --side-doug-face: 36px;
+  --side-one-h: var(--control-h-sm);
+}
+.lab-side[data-avatars="large"] {
+  --side-face: 52px;
+  --side-row-face: 40px;
+  --side-one-face: 34px;
+  --side-doug-face: 52px;
+  --side-one-h: var(--control-h-lg);
+}
+.lab-side[data-avatars="small"] .lab-side__rail-face {
+  height: var(--control-h-md);
+}
+
+/* Custom mode occupies the work pane while the current conversation stays mounted. */
+.layout-editor {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  background: var(--lab-pane);
+  color: var(--ink);
+  border-radius: var(--lab-radius);
+  box-shadow: var(--lab-pane-shadow);
+  outline: none;
+  overflow: hidden;
+}
+.layout-editor ~ * {
+  visibility: hidden;
+}
+.layout-editor__body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.layout-editor__content {
+  max-width: 640px;
+  margin-inline: auto;
+  padding: var(--space-6);
+}
+.layout-editor h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: var(--control-h-sm);
+}
+.layout-editor p {
+  margin: var(--space-1) 0 var(--space-4);
+  color: var(--muted);
+}
+.layout-editor [role="alert"] {
+  color: var(--danger);
+  margin: 0 var(--space-4) var(--space-2);
+}
+.layout-editor .settings-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.layout-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.layout-editor__actions > :first-child {
+  margin-right: auto;
+}
+@container (max-width: 540px) {
+  .layout-editor__content {
+    padding: var(--space-4);
+  }
+  .layout-editor .sidebar-setup {
+    grid-template-columns: auto 1fr auto;
+    row-gap: var(--space-2);
+  }
+  .layout-editor .sidebar-setup__row > .ac-seg {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+}
+.layout-grip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  padding: 0;
+  border: none;
+  border-radius: var(--control-r-sm);
+  background: var(--lab-lime-bg);
+  color: var(--lab-lime-ink);
+  font: inherit;
+  font-weight: 600;
+}
+.layout-grip,
+.lab-rail [data-layout-icon]:enabled {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.lab-rail [data-layout-icon]:enabled {
+  background: var(--lab-hover);
+}
+.lab-rail [data-layout-icon][data-layout-lifted],
+.shell > nav[data-layout-lifted] {
+  position: relative;
+  z-index: 5;
+  background: var(--lab-raised);
+  box-shadow: var(--lab-pane-shadow);
+  border-radius: var(--radius-item);
+}
+body[data-layout-drop] .layout-grip,
+.lab-rail [data-layout-icon][data-layout-lifted] {
+  cursor: grabbing;
+}
+.shell:has(.layout-editor) > .side-resize::before {
+  opacity: 1;
+}
+body[data-layout-drop] .shell::after {
+  content: "";
+  position: absolute;
+  inset-block: var(--space-6);
+  width: var(--control-h-lg);
+  border-radius: var(--radius-item);
+  background: var(--lab-lime-bg);
+  opacity: 0.3;
+  pointer-events: none;
+  z-index: 4;
+}
+body[data-layout-drop="left"] .shell::after {
+  left: var(--space-1);
+}
+body[data-layout-drop="right"] .shell::after {
+  right: var(--space-1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lab-rail [data-sorting] [data-layout-icon]:not([data-layout-lifted]) {
+    transition: translate var(--dur-fast) var(--out);
+  }
+}
+
+.layout-editor__width {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-h-sm);
+  font-variant-numeric: tabular-nums;
+}
+.layout-editor__width input {
+  cursor: pointer;
+  accent-color: var(--ink);
+  margin: 0;
+}
+body[data-layout-drop]::after {
+  content: attr(data-layout-destination);
+  position: fixed;
+  pointer-events: none;
+  bottom: var(--space-6);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 6;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--control-r-sm);
+  color: var(--lab-lime-ink);
+  background: var(--lab-lime-bg);
+}
