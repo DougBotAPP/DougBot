@@ -217,7 +217,8 @@ export async function startOrJoinRun(
         triggerMessageId: agentRuns.triggerMessageId,
         waitingForComputer:
           onMain && message.hop >= 1 ? sql<boolean>`(${onMain} and ${waitingForComputer})` : sql<boolean>`false`,
-        inLine: sql<boolean>`coalesce(${agentRuns.transcript}->'waitingForBrain'->>'code' = 'busy', false)`,
+        inLine: sql<boolean>`case when ${agentRuns.status} = 'waiting_input'
+          then coalesce(${agentRuns.transcript}->'waitingForBrain'->>'code' = 'busy', false) else false end`,
       })
       .from(agentRuns)
       .where(

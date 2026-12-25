@@ -46,15 +46,15 @@ import { rightHandReaches } from "./right-hand";
 import { DEFAULT_CAP, UNDER_NEED_GATE } from "./router";
 import { RELEASE_REASONS } from "./run-inbox";
 import {
-  computerWaitSql,
+  computerWaitOf,
   KEPT_ON_HOLD,
   NO_AI,
-  outageParkedSql,
+  outageParkedOf,
   passedSql,
   type RunStatus,
   runErrorDetail,
   stopOf,
-  usageWaitSql,
+  usageWaitOf,
 } from "./runs";
 import { type BillingHold, isBillingHold, workRefusal } from "./standing";
 import { monthStartUtc, orgDefaultAgentBudget } from "./usage";
@@ -122,15 +122,11 @@ export const OPERATOR_RUN_SHOWN = [
   "canceled",
 ] as const;
 
-const shown = sql<(typeof OPERATOR_RUN_SHOWN)[number]>`(case when ${passedSql} then 'no_reply'
-  when ${computerWaitSql} = 'line' then 'waiting_line'
-  when ${computerWaitSql} is not null then 'waiting_computer'
-  when ${usageWaitSql} = 'budget' then 'waiting_budget'
-  when ${usageWaitSql} is not null then 'waiting_plan'
-  when ${outageParkedSql} then 'waiting_outage'
-  else ${agentRuns.status}::text end)`;
-
-const WAIT = sql`${agentRuns.transcript}->'waitingForBrain'`;
+type RunTranscriptMeta = {
+  wait: unknown;
+  outage: unknown;
+  accountId: string | null;
+};
 
 const runColumns = {
   id: agentRuns.id,
@@ -148,13 +144,17 @@ const runColumns = {
     where s.run_id = ${RUN_ID} and s.kind = 'model_call' order by s.seq desc limit 1)`,
   turns: agentRuns.turns,
   status: agentRuns.status,
-  shown,
-  waitCode: sql<string | null>`coalesce(${WAIT}->>'code', case when ${outageParkedSql} then 'provider_outage' end)`,
-  waitSource: sql<string | null>`${WAIT}->>'source'`,
-  waitResetsAt: sql<string | null>`${WAIT}->>'resetsAt'`,
-  accountId: sql<string | null>`${agentRuns.transcript}->'accountMove'->>'to'`,
-  // Which plan it waits on: only what `planOfWaitKey` reads out of it is returned.
-  waitPlan: sql<string | null>`${WAIT}->>'waitKey'`,
+  passed: passedSql,
+  // Read at most once per run from the TOASTed transcript: `accountMove` applies across statuses, while wait/outage
+  // markers are only extracted when `status = 'waiting_input'`.
+  transcriptMeta: sql<RunTranscriptMeta | null>`case
+    when ${agentRuns.transcript} is not null
+    then (select jsonb_build_object(
+      'wait', case when ${agentRuns.status} = 'waiting_input' then tr."waitingForBrain" end,
+      'outage', case when ${agentRuns.status} = 'waiting_input' and ${agentRuns.waitingMachineId} is null
+        then tr."outage" end,
+      'accountId', tr."accountMove"->>'to'
+    ) from jsonb_to_record(${agentRuns.transcript}) as tr("waitingForBrain" jsonb, "outage" jsonb, "accountMove" jsonb)) end`,
   waitingMachineId: agentRuns.waitingMachineId,
   error: agentRuns.error,
   createdAt: ms(agentRuns.createdAt),
@@ -196,15 +196,45 @@ function errorCodeOf(error: string | null, canceled: boolean) {
   return canceled && code === "run.failed" ? "run.canceled" : code;
 }
 
-function runOf({ error, model, waitCode, waitSource, waitResetsAt, waitPlan, ...run }: RunRow) {
-  const plan = planOfWaitKey(waitPlan);
+function runOf({ error, model, passed, transcriptMeta, ...run }: RunRow) {
+  const rawWait = run.status === "waiting_input" ? (transcriptMeta?.wait ?? null) : null;
+  const waitObj =
+    rawWait !== null && typeof rawWait === "object" && !Array.isArray(rawWait)
+      ? (rawWait as Record<string, unknown>)
+      : null;
+  const waitField = (key: string) => (waitObj?.[key] != null ? String(waitObj[key]) : null);
+  const tr =
+    run.status === "waiting_input" ? { waitingForBrain: rawWait, outage: transcriptMeta?.outage ?? null } : null;
+  const waitRun = { status: run.status, waitingMachineId: run.waitingMachineId, transcript: tr };
+  const brainCode = waitField("code");
+  const line = run.status === "waiting_input" && !run.waitingMachineId && brainCode === "work_queue";
+  const comp = line ? "line" : computerWaitOf(waitRun);
+  const usage = usageWaitOf(waitRun);
+  const parked = outageParkedOf(waitRun);
+  const shown: (typeof OPERATOR_RUN_SHOWN)[number] = passed
+    ? "no_reply"
+    : comp === "line"
+      ? "waiting_line"
+      : comp !== null
+        ? "waiting_computer"
+        : usage === "budget"
+          ? "waiting_budget"
+          : usage !== null
+            ? "waiting_plan"
+            : parked
+              ? "waiting_outage"
+              : run.status;
+  // Which plan it waits on: only what `planOfWaitKey` reads out of it is returned.
+  const plan = planOfWaitKey(waitField("waitKey"));
   const stop = run.status === "canceled" ? stopOf(error) : null;
   return {
     ...run,
+    shown,
+    accountId: transcriptMeta?.accountId ?? null,
     model: codeOf(model),
-    waitCode: codeOf(waitCode),
-    waitSource: codeOf(waitSource),
-    waitResetsAt: timeOf(waitResetsAt),
+    waitCode: codeOf(brainCode ?? (parked ? "provider_outage" : null)),
+    waitSource: codeOf(waitField("source")),
+    waitResetsAt: timeOf(waitField("resetsAt")),
     waitAccountId: plan?.accountId ?? null,
     waitAccountMachineId: plan?.machineId ?? null,
     canceled: stop && { ...stop, userId: wordOf(stop.userId), agentId: uuidOf(stop.agentId) },
