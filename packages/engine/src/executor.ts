@@ -77,7 +77,7 @@ import { asRunWork } from "./audit-chain";
 import {
   accountablePerson,
   fedByRoutine,
-  fromApp,
+  fromOutside,
   personOfMessage,
   rememberRunHeader,
   runAuthority,
@@ -2886,7 +2886,7 @@ async function executeRunInner(
         // Only a new run reads memory, and never one an app's message started (`appRun` below).
         if (said && !transcript && deps.context && !chatOnly && !voiceCandidate) {
           const memory = deps.context;
-          void (said.authorType === "person" ? Promise.resolve(false) : authority().then(fromApp, () => true)).then(
+          void (said.authorType === "person" ? Promise.resolve(false) : authority().then(fromOutside, () => true)).then(
             (app) => app || warmMemoryQuery(memory, run.orgId, said.body),
           );
         }
@@ -3632,7 +3632,7 @@ async function executeRunInner(
     const hasLoadSkill = tools.some((t) => t.name === "load_skill");
     // Someone outside reads what a run an app's message started replies (ADR 0252): nothing of memory or the wiki
     // comes in by itself, found by their words; each read of them asks a person. A person's message roots in them.
-    const appRun = trigger?.authorType !== "person" && fromApp(await authority().catch(() => null));
+    const appRun = trigger?.authorType !== "person" && fromOutside(await authority().catch(() => null));
     const brief = scriptBrief;
     const rondaText =
       brief && contextDeps && !appRun
@@ -4942,7 +4942,7 @@ async function executeRunInner(
       const own =
         // The right hand's turn is locked (`RIGHT_HAND_TURN`), and so is a run an app's message started (ADR 0252):
         // a nudge toward shell or files would get it killed.
-        plan.kind === "model" || isRightHand(agent) || fromApp(auth)
+        plan.kind === "model" || isRightHand(agent) || fromOutside(auth)
           ? []
           : // The web is ours on every brain (`web_search`, `web_fetch`, in `turnMeans`).
             ["your computer's own tools: shell and files"];
@@ -10547,7 +10547,7 @@ async function executeRunInner(
           (sentinelOnly || (!emptyExempt && executedCountInTurn > 0 && !text && !anythingPosted)),
         unreached,
         judged: owesAnswer && !capped ? judged : "",
-        outsider: triggerMessage?.authorType !== "person" && fromApp(await authority().catch(() => null)),
+        outsider: triggerMessage?.authorType !== "person" && fromOutside(await authority().catch(() => null)),
         mission: Boolean(plan.missionId),
         // A mission's card already asking a person brings it back too.
         wakesLater: async () =>

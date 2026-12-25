@@ -25657,9 +25657,15 @@ export const ptBRRest = {
       title: "Entrar em reunião externa",
       description:
         "O DougBot Notes entra visível e só escuta. Ele anuncia no chat da chamada, com <code>notes stop</code>, antes de transcrever, e entrega a ata e a transcrição completa no Drive ao final.",
+      descriptionInteractive:
+        "O DougBot entra visível, transcreve a chamada, responde por voz quando chamado pelo nome e pode compartilhar a tela. Ele anuncia isso no chat da chamada, com <code>notes stop</code>, antes de começar.",
       url: "Link da reunião (Google Meet ou Microsoft Teams)",
       name: "Título da reunião (opcional)",
       namePlaceholder: "Ex.: Sync de Produto",
+      interactive: "Assistente ao vivo (voz e tela)",
+      interactiveHint: "Responde quando chamado pelo nome, busca dados do workspace e compartilha a tela.",
+      interactiveGuestHint:
+        "O modo interativo usa o bot próprio da instalação (não o do dougbot.app). Sem conta Google conectada no worker, ele entra como convidado.",
       submit: "Entrar na reunião",
       /** Under the link, where DougBot's own bot answers for this server's. */
       viaDougBot:
@@ -25692,6 +25698,9 @@ export const ptBRRest = {
     },
     card: {
       leave: "Sair da reunião",
+      silence: "Silenciar",
+      stopShare: "Parar tela",
+      sharingScreen: "Compartilhando: {{label}}",
       admitHint:
         "O Meet pode mostrar só Negar para um bot. Quem está na sala abre o menu ⋮ ao lado dele e permite a entrada.",
       noticeConfirmed: "Aviso confirmado no chat",
@@ -25720,6 +25729,13 @@ export const ptBRRest = {
       interrupted: "Encerrada parcialmente",
       failed: "Não foi possível continuar",
     },
+    assistant: {
+      idle: "Assistente em espera",
+      listening: "Ouvindo pelo nome",
+      thinking: "Buscando dados…",
+      speaking: "Falando na chamada",
+      sharing: "Compartilhando tela",
+    },
     failure: {
       captcha: "A plataforma exibiu CAPTCHA, e o bot nunca contorna um.",
       bot_blocked:
@@ -25747,6 +25763,17 @@ export const ptBRRest = {
       displayNameHint: "Sem parênteses, para funcionar no Teams.",
       logo: "Logo oficial do DougBot na câmera (1 FPS)",
       logoHint: "Exibe o ícone oficial do DougBot no tile da chamada, mesmo entrando como convidado.",
+      interactive: "Assistente ao vivo por padrão (voz e tela)",
+      interactiveHint:
+        "Permite que o assistente responda por voz quando chamado pelo nome, busque dados do workspace e compartilhe a tela.",
+      voice: "Voz na chamada",
+      voiceAuto: "Automática (padrão)",
+      voicePaidOwn: "Usando sua própria chave de API.",
+      voicePaidWallet:
+        "Cobrado pela Carteira Doug. Para usar sua conta OpenAI sem gastar créditos, adicione sua chave de API em Configurações.",
+      voiceMissing:
+        "Adicione sua chave de API da OpenAI em Configurações ou créditos na Carteira Doug para habilitar voz nas chamadas.",
+      voiceLocalOnly: "Voz ao vivo desativada em “Somente local” para que nenhum áudio vá para provedores externos.",
       relay: "Bot do DougBot no Google Meet",
       relayHint:
         "Entra com a conta Google dele quando o seu bot não tem uma. O áudio passa pelo dougbot.app e não fica guardado lá.",
@@ -27150,6 +27177,8 @@ export const ptBRRest = {
         sendingWhatsApp: "Mandou uma mensagem no WhatsApp",
         joiningMeeting: "Entrou numa reunião",
         followingMeeting: "Acompanhou a reunião",
+        speakingInMeeting: "Falou na reunião",
+        sharingMeetingScreen: "Compartilhou tela na reunião",
         leavingMeeting: "Saiu da reunião",
         checkingMeetings: "Olhou as próximas reuniões",
         schedulingMeeting: "Marcou uma reunião",
@@ -27307,6 +27336,8 @@ export const ptBRRest = {
       sendingWhatsApp: "mandando uma mensagem no WhatsApp",
       joiningMeeting: "entrando numa reunião",
       followingMeeting: "acompanhando a reunião",
+      speakingInMeeting: "falando na reunião",
+      sharingMeetingScreen: "compartilhando tela na reunião",
       leavingMeeting: "saindo da reunião",
       checkingMeetings: "vendo as próximas reuniões",
       schedulingMeeting: "marcando uma reunião",

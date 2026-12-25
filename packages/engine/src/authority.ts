@@ -26,7 +26,8 @@ const { agentRuns, messages, routineRuns } = schema;
  *   person's run has (one a routine's report or work woke keeps within that routine's `brief`, and one an
  *   integration app woke within `fromApp`: see `run-policy.ts`); what needs a person's request (their channels,
  *   their reminders) is refused, and its approvals and pauses go to the agent's owner. A person writing into such
- *   a run (`steeredBy`) puts that person behind it from then on (except a run started by an integration app).
+ *   a run (`steeredBy`) puts that person behind it from then on (except a run started by an integration app or by the
+ *   words of an external call).
  *
  * Message metadata alone never proves a person: only authorship and server-set links (a message's run, a
  * notice's run, the run on a task's or a folder request's line) are followed, within the workspace.
@@ -38,15 +39,27 @@ export type RunAuthority =
   /**
    * `brief`: the routine whose report or work woke it (reasons `routine_report` and `routine`), whose bounds it keeps.
    * `appId`: the integration app whose message it answers (reason `app`).
+   * `meetingSessionId`: the external call whose words feed it (reason `meeting`); `meetingLive` when someone in the
+   * call asked for something and hears the answer, absent for the minutes written after it.
    */
-  | { kind: "unattended"; personId: null; reason: UnattendedReason; brief?: RoutineBrief | null; appId?: string };
+  | {
+      kind: "unattended";
+      personId: null;
+      reason: UnattendedReason;
+      brief?: RoutineBrief | null;
+      appId?: string;
+      meetingSessionId?: string;
+      meetingLive?: true;
+    };
 
 /**
  * Why nobody is behind an unattended run: a routine's report woke it (`routine_report`), its chain roots in a
  * routine's background run (`routine`: the end of a task one started), an agent's own work (`agent`), or an
  * integration app's message (`app`, ADR 0251): outside text, like what a routine reads, so it keeps the same bounds.
+ * `meeting`: what was said in an external call (docs/adr/doug-0238-meeting-live-assistant.md), by people nobody here
+ * vouches for: a request made aloud, or the minutes of its transcript.
  */
-export type UnattendedReason = "routine_report" | "routine" | "agent" | "app";
+export type UnattendedReason = "routine_report" | "routine" | "agent" | "app" | "meeting";
 
 /** What a message's chain roots in. */
 export type MessageRoot =
@@ -58,6 +71,8 @@ export type MessageRoot =
   | { kind: "routine_report"; backgroundRunId: string | null }
   /** An integration app's message (ADR 0251): nobody is behind it, whoever writes into the run later. */
   | { kind: "app"; appId: string }
+  /** What was said in an external call: nobody is behind it either, the person who sent the bot included. */
+  | { kind: "meeting"; sessionId: string; live?: true }
   | { kind: "agent" };
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -218,6 +233,18 @@ async function walkRoot(db: Executor, orgId: string, messageId: string, walked: 
     }
     if (notice?.kind === "team_incident" && m.meta.incidentRetry !== true) {
       return { kind: "agent" };
+    }
+    // Words of an external call (doug-0238): asked aloud, or the transcript the minutes are made of. Never the person
+    // who sent the bot, whose request the transcript isn't.
+    const meetingSessionId = notice?.refs?.meetingSessionId;
+    if (
+      notice?.kind === "meeting_request" ||
+      (notice?.kind === "wait_result" && typeof meetingSessionId === "string" && meetingSessionId)
+    ) {
+      const sessionId = typeof meetingSessionId === "string" ? meetingSessionId : "";
+      return notice.kind === "meeting_request"
+        ? { kind: "meeting", sessionId, live: true }
+        : { kind: "meeting", sessionId };
     }
     // What happened on GitHub (`git/github-events.ts`): the member whose linked account wrote it, or who asked the
     // agent to answer it; nobody for anyone else. What a person passed on to a work that ended (`followUpWork`): that
@@ -427,6 +454,16 @@ export async function runAuthority(db: Executor, run: AuthorityRun): Promise<Run
   if (root.kind === "person") return root;
   // A person writing into it never puts them behind what an app's outside text started (`steeredBy`).
   if (root.kind === "app") return { kind: "unattended", personId: null, reason: "app", appId: root.appId };
+  // Nor behind what an external call's words started.
+  if (root.kind === "meeting") {
+    return {
+      kind: "unattended",
+      personId: null,
+      reason: "meeting",
+      meetingSessionId: root.sessionId,
+      ...(root.live ? { meetingLive: true as const } : {}),
+    };
+  }
   const steeredBy = steeredByOf(run.transcript);
   if (steeredBy) return steeredAuthority(db, run, steeredBy, run.transcript);
   if (root.kind === "agent") return { kind: "unattended", personId: null, reason: "agent" };
@@ -461,7 +498,8 @@ export async function feedingBrief(
  * work woke. Such text may come from outside (inbound mail, a webhook, the web) through the routine, so the run
  * never sends a credential, its writes to connected apps and its mail sends always ask a person (ADR 0038, 0053 §3),
  * except the routine's own actions on its own run and on the runs its report or a teammate's answer woke (`onOwnJob`).
- * A run an integration app's message woke (reason `app`, ADR 0251) is fed the same way: by someone outside.
+ * A run an integration app's message woke (reason `app`, ADR 0251) is fed the same way: by someone outside. So is one
+ * an external call's words woke (reason `meeting`).
  */
 export const fedByRoutine = (authority: RunAuthority | null): boolean =>
   authority?.kind === "routine" || (authority?.kind === "unattended" && authority.reason !== "agent");
@@ -473,6 +511,20 @@ export const fedByRoutine = (authority: RunAuthority | null): boolean =>
 export const fromApp = (authority: RunAuthority | null): authority is Extract<RunAuthority, { kind: "unattended" }> =>
   authority?.kind === "unattended" && authority.reason === "app";
 
+/**
+ * A run fed by what was said in an external call (docs/adr/doug-0238-meeting-live-assistant.md): whoever spoke there
+ * is nobody here, so its tools are an allowlist (`meetingPolicy` in `run-policy.ts`).
+ */
+export const fromMeeting = (
+  authority: RunAuthority | null,
+): authority is Extract<RunAuthority, { kind: "unattended" }> & { reason: "meeting" } =>
+  authority?.kind === "unattended" && authority.reason === "meeting";
+
+/** Someone outside the workspace wrote or said what feeds the run, and reads or hears what it answers. */
+export const fromOutside = (
+  authority: RunAuthority | null,
+): authority is Extract<RunAuthority, { kind: "unattended" }> => fromApp(authority) || fromMeeting(authority);
+
 /** Who is behind a run, by its id (the tool context's `runId`); unattended when the run is gone. */
 export function runAuthorityById(db: Executor, orgId: string, runId: string): Promise<RunAuthority> {
   return onceInListing(`authority:${orgId}:${runId}`, () => readRunAuthorityById(db, orgId, runId));
@@ -483,7 +535,7 @@ async function readRunAuthorityById(db: Executor, orgId: string, runId: string):
   const run = await getRunHeaderCached(db, orgId, runId);
   if (!run) return { kind: "unattended", personId: null, reason: "agent" };
   const authority = await runAuthority(db, run);
-  if (authority.kind !== "unattended" || authority.reason === "app") return authority;
+  if (authority.kind !== "unattended" || fromOutside(authority)) return authority;
   // Any key read detoasts the whole transcript (a large jsonb): `steeredBy` only for a run no person is behind yet.
   const [steered] = await db
     .select({ transcript: transcriptKeys("steeredBy", "steeredRelayed") })

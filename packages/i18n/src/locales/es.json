@@ -27813,7 +27813,11 @@
       "name": "Título de la reunión (opcional)",
       "namePlaceholder": "Ej.: Sync de producto",
       "submit": "Entrar en la reunión",
-      "viaDougBot": "A esta llamada entra el bot del propio DougBot. El audio pasa por dougbot.app hasta llegar aquí y no se guarda allí."
+      "viaDougBot": "A esta llamada entra el bot del propio DougBot. El audio pasa por dougbot.app hasta llegar aquí y no se guarda allí.",
+      "descriptionInteractive": "DougBot entra de forma visible, transcribe la llamada, responde en voz alta cuando lo llaman por su nombre y puede compartir su pantalla. Lo avisa en el chat de la llamada, con <code>notes stop</code>, antes de empezar.",
+      "interactive": "Asistente en vivo (voz y pantalla)",
+      "interactiveHint": "Responde cuando lo llaman por su nombre, busca datos del espacio de trabajo y comparte su pantalla.",
+      "interactiveGuestHint": "El modo interactivo usa el bot propio de este servidor (no el de dougbot.app). Sin una cuenta de Google conectada en el worker, entra como invitado."
     },
     "capture": {
       "action": "Grabar reunión",
@@ -27852,7 +27856,10 @@
       "showTranscript": "Ver la transcripción (fragmentos: {{n}})",
       "gap": "Laguna",
       "participant": "Participante",
-      "reason": "Motivo: {{reason}}"
+      "reason": "Motivo: {{reason}}",
+      "silence": "Silenciar",
+      "stopShare": "Dejar de compartir",
+      "sharingScreen": "Compartiendo: {{label}}"
     },
     "status": {
       "requested": "Preparando la entrada…",
@@ -27909,7 +27916,15 @@
       "platformState": "{{name}}: {{state}}",
       "active": "Reuniones activas ({{n}})",
       "leave": "Salir",
-      "transcript": "Transcripción →"
+      "transcript": "Transcripción →",
+      "interactive": "Asistente en vivo por defecto (voz y pantalla)",
+      "interactiveHint": "Permite que el asistente responda en voz alta cuando lo llamen por su nombre, busque datos del espacio de trabajo y comparta su pantalla.",
+      "voice": "Voz en la llamada",
+      "voiceAuto": "Automática (predeterminada)",
+      "voicePaidOwn": "Usando tu propia clave de API.",
+      "voicePaidWallet": "Cobrado por Doug Wallet. Para usar tu cuenta de OpenAI sin gastar créditos, agrega tu clave de API en Configuración.",
+      "voiceMissing": "Agrega tu clave de API de OpenAI en Configuración o créditos en Doug Wallet para activar la voz en llamadas.",
+      "voiceLocalOnly": "La voz en vivo está desactivada en “Solo local” para que ningún audio salga de este servidor."
     },
     "hub": {
       "title": "Reuniones",
@@ -28098,6 +28113,13 @@
         "meetings_many": "{{count}} reuniones",
         "meetings_other": "{{count}} reuniones"
       }
+    },
+    "assistant": {
+      "idle": "Asistente en espera",
+      "listening": "Escuchando su nombre",
+      "thinking": "Buscando datos…",
+      "speaking": "Hablando en la llamada",
+      "sharing": "Compartiendo pantalla"
     }
   },
   "presence": {
@@ -29297,7 +29319,9 @@
         "thinking": "Pensó",
         "typing": "Escribió",
         "recordingVoice": "Grabó un audio",
-        "writing": "Escribió"
+        "writing": "Escribió",
+        "speakingInMeeting": "Habló en la reunión",
+        "sharingMeetingScreen": "Compartió pantalla en la reunión"
       }
     },
     "activity": {
@@ -29450,7 +29474,9 @@
       "updatingThread": "actualizando un hilo",
       "addingAgent": "agregando un agente a un grupo",
       "readingConversation": "leyendo la conversación",
-      "usingTool": "usando una herramienta"
+      "usingTool": "usando una herramienta",
+      "speakingInMeeting": "hablando en la reunión",
+      "sharingMeetingScreen": "compartiendo pantalla en la reunión"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Saluda a {{name}}",
