@@ -293,15 +293,64 @@ export function browserTimezone(): string | null {
   }
 }
 
+const MAX_ROUTINE_INTL_CACHE = 128;
+let routineDtfCtor = Intl.DateTimeFormat;
+const validTimeZones = new Map<string, boolean>();
+const zoneNameFormats = new Map<string, Intl.DateTimeFormat | null>();
+const onceFormats = new Map<string, Intl.DateTimeFormat | null>();
+
+function resetRoutineCachesIfMocked() {
+  if (Intl.DateTimeFormat !== routineDtfCtor) {
+    validTimeZones.clear();
+    zoneNameFormats.clear();
+    onceFormats.clear();
+    routineDtfCtor = Intl.DateTimeFormat;
+  }
+}
+
+function setRoutineBounded<V>(map: Map<string, V>, key: string, value: V) {
+  if (map.size >= MAX_ROUTINE_INTL_CACHE) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
+
+function localClock(date: Date) {
+  const clock = new Date(0);
+  clock.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+  clock.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+  return clock;
+}
+
+function getOnceFormat(key: string, locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat | null {
+  resetRoutineCachesIfMocked();
+  if (onceFormats.has(key)) return onceFormats.get(key) ?? null;
+  let fmt: Intl.DateTimeFormat | null;
+  try {
+    fmt = new Intl.DateTimeFormat(locale, options);
+  } catch {
+    fmt = null;
+  }
+  setRoutineBounded(onceFormats, key, fmt);
+  return fmt;
+}
+
 /** An IANA zone the browser knows ("America/Sao_Paulo"). */
 export function isTimeZone(zone: string) {
   if (!zone) return false;
+  resetRoutineCachesIfMocked();
+  const cached = validTimeZones.get(zone);
+  if (cached !== undefined) return cached;
+  let ok: boolean;
   try {
     new Intl.DateTimeFormat("en", { timeZone: zone });
-    return true;
+    ok = true;
   } catch {
-    return false;
+    ok = false;
   }
+  setRoutineBounded(validTimeZones, zone, ok);
+  return ok;
 }
 
 /**
@@ -318,52 +367,71 @@ export const timezoneName = (timeZone: string, locale?: string) =>
  * without zone names gives a city's zone), except for a zone that is only an offset ("Etc/GMT+3").
  */
 export function platformZoneName(timeZone: string, locale?: string): string | undefined {
+  resetRoutineCachesIfMocked();
+  const key = `${locale ?? ""}|${timeZone}`;
+  let fmt = zoneNameFormats.get(key);
+  if (fmt === undefined) {
+    try {
+      fmt = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "longGeneric" });
+    } catch {
+      fmt = null;
+    }
+    setRoutineBounded(zoneNameFormats, key, fmt);
+  }
+  if (!fmt) return undefined;
   try {
-    const name = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "longGeneric" })
-      .formatToParts(new Date())
-      .find((p) => p.type === "timeZoneName")?.value;
+    const name = fmt.formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value;
     return name && (timeZone.startsWith("Etc/") || !/^(GMT|UTC)/.test(name)) ? name : undefined;
   } catch {
     return undefined;
   }
 }
 
+const ONCE_WEEKDAY_OPTS: Intl.DateTimeFormatOptions = {
+  weekday: "short",
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+};
+
 /** A one-off's moment in its own zone: { weekday: "qui", date: "16/10", time: "09:00", zone: "horário de Brasília" }. */
 export function onceParts(locale: string, at: string, timeZone: string) {
-  let parts: Intl.DateTimeFormatPart[];
-  try {
-    parts = new Intl.DateTimeFormat(locale, {
-      weekday: "short",
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-      timeZone,
-    }).formatToParts(new Date(at));
-  } catch {
-    parts = new Intl.DateTimeFormat(locale, {
-      weekday: "short",
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(new Date(at));
-  }
+  const date = new Date(at);
+  const zonedPartsFmt = getOnceFormat(`p|${locale}|${timeZone}`, locale, { ...ONCE_WEEKDAY_OPTS, timeZone });
+  const parts = zonedPartsFmt
+    ? zonedPartsFmt.formatToParts(date)
+    : (
+        getOnceFormat(`p-local|${locale}`, locale, { ...ONCE_WEEKDAY_OPTS, timeZone: "UTC" }) as Intl.DateTimeFormat
+      ).formatToParts(localClock(date));
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
   // Day/month order and 12h/24h follow the locale.
-  const fmt = (opts: Intl.DateTimeFormatOptions) => {
-    try {
-      return new Intl.DateTimeFormat(locale, { ...opts, timeZone }).format(new Date(at));
-    } catch {
-      return new Intl.DateTimeFormat(locale, opts).format(new Date(at));
-    }
-  };
+  const dateFmt = getOnceFormat(`d|${locale}|${timeZone}`, locale, { day: "2-digit", month: "2-digit", timeZone });
+  const formattedDate = dateFmt
+    ? dateFmt.format(date)
+    : (
+        getOnceFormat(`d-local|${locale}`, locale, {
+          day: "2-digit",
+          month: "2-digit",
+          timeZone: "UTC",
+        }) as Intl.DateTimeFormat
+      ).format(localClock(date));
+  const hour = clockHour(locale);
+  const timeFmt = getOnceFormat(`t|${locale}|${hour}|${timeZone}`, locale, { hour, minute: "2-digit", timeZone });
+  const formattedTime = timeFmt
+    ? timeFmt.format(date)
+    : (
+        getOnceFormat(`t-local|${locale}|${hour}`, locale, {
+          hour,
+          minute: "2-digit",
+          timeZone: "UTC",
+        }) as Intl.DateTimeFormat
+      ).format(localClock(date));
   return {
     weekday: get("weekday").replace(/\.$/, ""),
-    date: fmt({ day: "2-digit", month: "2-digit" }),
-    time: fmt({ hour: clockHour(locale), minute: "2-digit" }),
+    date: formattedDate,
+    time: formattedTime,
     zone: timezoneName(timeZone, locale),
   };
 }

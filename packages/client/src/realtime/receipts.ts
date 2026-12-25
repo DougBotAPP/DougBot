@@ -155,99 +155,226 @@ const RANK: Record<ReceiptPhase, number> = {
   no_ai: 3,
 };
 
-function set(
-  state: ReceiptsState,
-  messageId: string,
+function setOnReceipt(
+  base: MessageReceipt | undefined,
   agentId: string,
   phase: ReceiptPhase,
   force = false,
   confirmed = true,
-): ReceiptsState {
-  const base = state[messageId];
+): MessageReceipt {
   const nextConfirmed = Boolean(base?.confirmed || confirmed);
-  const existing = base?.agents.find(([id]) => id === agentId);
-  if (existing && existing[1] === phase && Boolean(base?.confirmed) === nextConfirmed) return state;
-  // Never move back (a late "seen" doesn't undo "respondeu"), except a new run starting again.
-  if (existing && !force && RANK[phase] < RANK[existing[1]]) {
-    return nextConfirmed === base?.confirmed
-      ? state
-      : { ...state, [messageId]: { ...(base as MessageReceipt), confirmed: nextConfirmed } };
+  if (base) {
+    const agents = base.agents;
+    let idx = -1;
+    for (let i = 0; i < agents.length; i++) {
+      if (agents[i]?.[0] === agentId) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx !== -1) {
+      const existingPhase = agents[idx]?.[1] as ReceiptPhase;
+      if (existingPhase === phase && Boolean(base.confirmed) === nextConfirmed) return base;
+      // Never move back (a late "seen" doesn't undo "respondeu"), except a new run starting again.
+      if (!force && RANK[phase] < RANK[existingPhase]) {
+        return nextConfirmed === base.confirmed ? base : { ...base, confirmed: nextConfirmed };
+      }
+      const nextAgents = agents.slice();
+      nextAgents[idx] = [agentId, phase];
+      return { ...base, confirmed: nextConfirmed, agents: nextAgents };
+    }
+    return { ...base, confirmed: nextConfirmed, agents: [...agents, [agentId, phase]] };
   }
-  const current = base
-    ? { ...base, confirmed: nextConfirmed }
-    : { routed: false, agents: [], confirmed: nextConfirmed };
-  const agents = existing
-    ? current.agents.map(([id, p]) => [id, id === agentId ? phase : p] as [string, ReceiptPhase])
-    : [...current.agents, [agentId, phase] as [string, ReceiptPhase]];
-  return { ...state, [messageId]: { ...current, agents } };
+  return { routed: false, agents: [[agentId, phase]], confirmed: nextConfirmed };
+}
+
+/** Sets or clears the quota behind an agent's outage on one receipt (a park without one: the provider is down). */
+function withQuotaOnReceipt(
+  receipt: MessageReceipt | undefined,
+  agentId: string,
+  quota: QuotaWait | undefined,
+): MessageReceipt | undefined {
+  if (!receipt?.agents.some(([a]) => a === agentId)) return receipt;
+  const held = receipt.quota?.[agentId];
+  if (quota ? held && held.until === quota.until : !held) return receipt;
+  const { [agentId]: _before, ...rest } = receipt.quota ?? {};
+  return { ...receipt, quota: quota ? { ...rest, [agentId]: quota } : rest };
 }
 
 /** Sets or clears the quota behind an agent's outage on these messages (a park without one: the provider is down). */
 function withQuota(state: ReceiptsState, ids: string[], agentId: string, quota: QuotaWait | undefined): ReceiptsState {
-  let next = state;
+  let next: ReceiptsState | null = null;
   for (const id of ids) {
-    const receipt = next[id];
-    if (!receipt?.agents.some(([a]) => a === agentId)) continue;
-    const held = receipt.quota?.[agentId];
-    if (quota ? held && held.until === quota.until : !held) continue;
-    const { [agentId]: _before, ...rest } = receipt.quota ?? {};
-    next = { ...next, [id]: { ...receipt, quota: quota ? { ...rest, [agentId]: quota } : rest } };
+    const receipt = next ? next[id] : state[id];
+    const updated = withQuotaOnReceipt(receipt, agentId, quota);
+    if (updated === receipt || !updated) continue;
+    next ??= { ...state };
+    next[id] = updated;
   }
+  if (!next) return state;
+  carryRunIndex(state, next);
   return next;
 }
 
 /** Why an agent's run failed, kept beside its phase. */
-function withFailure(
-  state: ReceiptsState,
-  messageId: string,
+function withFailureOnReceipt(
+  receipt: MessageReceipt | undefined,
   agentId: string,
   failure: { errorCode?: string; errorParams?: Record<string, string> },
-): ReceiptsState {
-  const receipt = state[messageId];
-  if (!failure.errorCode || !receipt) return state;
+): MessageReceipt | undefined {
+  if (!failure.errorCode || !receipt) return receipt;
   const why = { code: failure.errorCode, ...(failure.errorParams ? { params: failure.errorParams } : {}) };
-  return { ...state, [messageId]: { ...receipt, failures: { ...receipt.failures, [agentId]: why } } };
+  return { ...receipt, failures: { ...receipt.failures, [agentId]: why } };
 }
 
 /**
- * Remembers that `runId` answers `messageId` (so its events land there, not on the thread's root), and that it is
+ * Remembers that `runId` answers a message (so its events land there, not on the thread's root), and that it is
  * the run `agentId`'s receipt there follows.
  */
-function linkRun(
-  state: ReceiptsState,
-  messageId: string,
+function linkRunOnReceipt(
+  base: MessageReceipt | undefined,
   runId: string | null | undefined,
   agentId?: string,
-): ReceiptsState {
-  if (!runId) return state;
-  const base = state[messageId] ?? { routed: false, agents: [] };
-  const runs = base.runs?.includes(runId) ? base.runs : [...(base.runs ?? []), runId];
-  const runOf = agentId && base.runOf?.[agentId] !== runId ? { ...base.runOf, [agentId]: runId } : base.runOf;
-  if (runs === base.runs && runOf === base.runOf) return state;
-  return { ...state, [messageId]: { ...base, runs, ...(runOf ? { runOf } : {}) } };
+): MessageReceipt | undefined {
+  if (!runId) return base;
+  const current = base ?? { routed: false, agents: [] };
+  const runs = current.runs?.includes(runId) ? current.runs : [...(current.runs ?? []), runId];
+  const runOf = agentId && current.runOf?.[agentId] !== runId ? { ...current.runOf, [agentId]: runId } : current.runOf;
+  if (base && runs === current.runs && runOf === current.runOf) return base;
+  return { ...current, runs, ...(runOf ? { runOf } : {}) };
 }
 
-const runIndexCache = new WeakMap<ReceiptsState, Map<string, string[]>>();
+interface RunIndexStore {
+  map: Map<string, string[]>;
+  gen: number;
+}
 
-function messageIdsForRun(state: ReceiptsState, runId: string): string[] {
-  let idx = runIndexCache.get(state);
-  if (!idx) {
-    idx = new Map();
-    for (const id in state) {
-      const runs = state[id]?.runs;
-      if (!runs) continue;
-      for (const r of runs) {
-        let list = idx.get(r);
-        if (!list) {
-          list = [];
-          idx.set(r, list);
-        }
-        list.push(id);
+interface RunIndexHandle {
+  store: RunIndexStore;
+  gen: number;
+}
+
+const runIndexCache = new WeakMap<ReceiptsState, RunIndexHandle>();
+
+function hasAnyKey(state: ReceiptsState): boolean {
+  for (const _ in state) return true;
+  return false;
+}
+
+function addRunMapping(map: Map<string, string[]>, runId: string, messageId: string) {
+  let list = map.get(runId);
+  if (!list) {
+    list = [messageId];
+    map.set(runId, list);
+    return;
+  }
+  if (!list.includes(messageId)) list.push(messageId);
+}
+
+function removeRunMapping(map: Map<string, string[]>, runId: string, messageId: string) {
+  const list = map.get(runId);
+  if (!list) return;
+  const idx = list.indexOf(messageId);
+  if (idx === -1) return;
+  if (list.length === 1) {
+    map.delete(runId);
+  } else {
+    list.splice(idx, 1);
+  }
+}
+
+function applyRunDiffToMap(
+  map: Map<string, string[]>,
+  messageId: string,
+  prevRuns: readonly string[] | undefined,
+  nextRuns: readonly string[] | undefined,
+) {
+  if (!prevRuns || prevRuns.length === 0) {
+    if (nextRuns) {
+      for (const r of nextRuns) addRunMapping(map, r, messageId);
+    }
+    return;
+  }
+  if (nextRuns && nextRuns.length > prevRuns.length) {
+    let prefixMatches = true;
+    for (let i = 0; i < prevRuns.length; i++) {
+      if (prevRuns[i] !== nextRuns[i]) {
+        prefixMatches = false;
+        break;
       }
     }
-    runIndexCache.set(state, idx);
+    if (prefixMatches) {
+      for (let i = prevRuns.length; i < nextRuns.length; i++) addRunMapping(map, nextRuns[i] as string, messageId);
+      return;
+    }
   }
-  return idx.get(runId) ?? [];
+  for (const r of prevRuns) {
+    if (!nextRuns?.includes(r)) removeRunMapping(map, r, messageId);
+  }
+  if (nextRuns) {
+    for (const r of nextRuns) {
+      if (!prevRuns.includes(r)) addRunMapping(map, r, messageId);
+    }
+  }
+}
+
+/** Shares the immutable run index across a `ReceiptsState` transition whose `runs` did not change. */
+function carryRunIndex(prev: ReceiptsState, next: ReceiptsState) {
+  const h = runIndexCache.get(prev);
+  if (h && h.store.gen === h.gen) runIndexCache.set(next, h);
+}
+
+/** Updates the run index incrementally for one receipt whose `runs` changed. */
+function carryRunIndexDiff(
+  prev: ReceiptsState,
+  next: ReceiptsState,
+  messageId: string,
+  prevRuns: readonly string[] | undefined,
+  nextRuns: readonly string[] | undefined,
+) {
+  const h = runIndexCache.get(prev);
+  if (h && h.store.gen === h.gen) {
+    applyRunDiffToMap(h.store.map, messageId, prevRuns, nextRuns);
+    h.store.gen++;
+    runIndexCache.set(next, { store: h.store, gen: h.store.gen });
+    return;
+  }
+  if (!hasAnyKey(prev)) {
+    const map = new Map<string, string[]>();
+    applyRunDiffToMap(map, messageId, prevRuns, nextRuns);
+    const store: RunIndexStore = { map, gen: 0 };
+    runIndexCache.set(next, { store, gen: 0 });
+  }
+}
+
+function putReceipt(state: ReceiptsState, messageId: string, nextReceipt: MessageReceipt | undefined): ReceiptsState {
+  const prevReceipt = state[messageId];
+  if (nextReceipt === prevReceipt || nextReceipt === undefined) return state;
+  const next: ReceiptsState = { ...state, [messageId]: nextReceipt };
+  if (nextReceipt.runs === prevReceipt?.runs) carryRunIndex(state, next);
+  else carryRunIndexDiff(state, next, messageId, prevReceipt?.runs, nextReceipt.runs);
+  return next;
+}
+
+function messageIdsForRun(state: ReceiptsState, runId: string): string[] {
+  const h = runIndexCache.get(state);
+  if (h && h.store.gen === h.gen) return h.store.map.get(runId) ?? [];
+  const map = new Map<string, string[]>();
+  for (const id in state) {
+    const runs = state[id]?.runs;
+    if (!runs) continue;
+    for (const r of runs) {
+      let list = map.get(r);
+      if (!list) {
+        list = [];
+        map.set(r, list);
+      }
+      list.push(id);
+    }
+  }
+  const store: RunIndexStore = { map, gen: 0 };
+  runIndexCache.set(state, { store, gen: 0 });
+  return map.get(runId) ?? [];
 }
 
 /** A run's event: on every message that run answers; an unknown run falls back to `threadId`. */
@@ -260,10 +387,167 @@ function setForRun(
   force = false,
 ): ReceiptsState {
   const targets = runId ? messageIdsForRun(state, runId) : [];
-  if (targets.length === 0) return threadId ? set(state, threadId, agentId, phase, force) : state;
-  let next = state;
-  for (const id of targets) next = set(next, id, agentId, phase, force);
+  if (targets.length === 0)
+    return threadId ? putReceipt(state, threadId, setOnReceipt(state[threadId], agentId, phase, force)) : state;
+  if (targets.length === 1) {
+    const id = targets[0] as string;
+    return putReceipt(state, id, setOnReceipt(state[id], agentId, phase, force));
+  }
+  let next: ReceiptsState | null = null;
+  for (const id of targets) {
+    const cur = next ? next[id] : state[id];
+    const updated = setOnReceipt(cur, agentId, phase, force);
+    if (updated === cur) continue;
+    next ??= { ...state };
+    next[id] = updated;
+  }
+  if (!next) return state;
+  carryRunIndex(state, next);
   return next;
+}
+
+function applyMentionsOnReceipt(
+  current: MessageReceipt | undefined,
+  mentioned: string[],
+  referenced: string[],
+  byAgent: boolean,
+): MessageReceipt | undefined {
+  if (!current || mentioned.length === 0) return current;
+  const addMentioned = !current.mentioned;
+  const addReferenced = referenced.length > 0 && !current.referenced;
+  const addByAgent = byAgent && !current.byAgent;
+  if (!addMentioned && !addReferenced && !addByAgent) return current;
+  return {
+    ...current,
+    ...(addMentioned ? { mentioned } : {}),
+    ...(addReferenced ? { referenced } : {}),
+    ...(addByAgent ? { byAgent: true as const } : {}),
+  };
+}
+
+/** Mutates a freshly-allocated local `agents` list in place during `buildReceiptForMessage`. */
+function setDraftAgent(agents: [agentId: string, phase: ReceiptPhase][], agentId: string, phase: ReceiptPhase) {
+  for (let i = 0; i < agents.length; i++) {
+    const entry = agents[i] as [string, ReceiptPhase];
+    if (entry[0] === agentId) {
+      if (RANK[phase] >= RANK[entry[1]]) entry[1] = phase;
+      return;
+    }
+  }
+  agents.push([agentId, phase]);
+}
+
+/** Pure single-message receipt builder: constructs or updates one `MessageReceipt` without touching `ReceiptsState`. */
+function buildReceiptForMessage(
+  existing: MessageReceipt | undefined,
+  message: Message,
+  fresh = false,
+): MessageReceipt | undefined {
+  const mentioned = message.mentionedAgentIds ?? [];
+  // An agent's message has one only for the agents it mentions: the judge decides whom it hands off to.
+  const byAgent = message.author?.type === "agent";
+  if (message.author?.type !== "person" && !(byAgent && mentioned.length > 0)) return existing;
+  const r = message.receipts;
+  const metaReferenced = message.meta?.referencedAgentIds;
+  const referenced = r?.referenced ?? (Array.isArray(metaReferenced) ? (metaReferenced as string[]) : []);
+  // The list seeds again each time it changes: a read already seeded changes nothing (events may be ahead of it).
+  if (existing && (!r || existing.server === r))
+    return applyMentionsOnReceipt(existing, mentioned, referenced, byAgent);
+  // Otherwise the read may be older than events heard since it was asked for: it only ends the run each agent's
+  // receipt follows (a run's end is final), never one a newer run replaced. That shows a run end that was missed.
+  if (r && existing?.confirmed && !fresh) {
+    let receipt: MessageReceipt = existing;
+    for (const h of r.handled) {
+      const phase = h.reason === NO_AI ? "no_ai" : phaseOf(h.status, h.outage, h.computer, h.passed, h.usage);
+      const follows = existing.runOf?.[h.agentId];
+      if (RANK[phase] < RANK.handled || (follows && h.runId && h.runId !== follows)) continue;
+      receipt = setOnReceipt(receipt, h.agentId, phase);
+      receipt = linkRunOnReceipt(receipt, h.runId, h.agentId) as MessageReceipt;
+      receipt = withFailureOnReceipt(receipt, h.agentId, h) as MessageReceipt;
+    }
+    return applyMentionsOnReceipt({ ...receipt, server: r }, mentioned, referenced, byAgent);
+  }
+  if (r) {
+    const agents: [agentId: string, phase: ReceiptPhase][] = [];
+    let confirmed: boolean | undefined;
+    let runs: string[] | undefined = existing?.runs;
+    let runsCopied = false;
+    let runOf: Record<string, string> | undefined;
+    let failures: Record<string, { code: string; params?: Record<string, string> }> | undefined;
+    let quota: Record<string, QuotaWait> | undefined;
+
+    for (const id of r.seenBy) {
+      confirmed = true;
+      setDraftAgent(agents, id, "seen");
+    }
+    for (const id of r.pickedBy) {
+      confirmed = true;
+      setDraftAgent(agents, id, "picked");
+    }
+    for (const h of r.handled) {
+      confirmed = true;
+      setDraftAgent(
+        agents,
+        h.agentId,
+        h.reason === NO_AI ? "no_ai" : phaseOf(h.status, h.outage, h.computer, h.passed, h.usage),
+      );
+      if (h.runId) {
+        if (!runs) {
+          runs = [h.runId];
+          runsCopied = true;
+        } else if (!runs.includes(h.runId)) {
+          if (!runsCopied) {
+            runs = runs.slice();
+            runsCopied = true;
+          }
+          runs.push(h.runId);
+        }
+        runOf ??= {};
+        runOf[h.agentId] = h.runId;
+      }
+      if (h.errorCode) {
+        failures ??= {};
+        failures[h.agentId] = { code: h.errorCode, ...(h.errorParams ? { params: h.errorParams } : {}) };
+      }
+      const held = quota?.[h.agentId];
+      if (h.quota) {
+        if (!held || held.until !== h.quota.until) {
+          quota ??= {};
+          quota[h.agentId] = h.quota;
+        }
+      } else if (held) {
+        delete quota?.[h.agentId];
+      }
+    }
+    // Receipts come from the router's decision: "nobody picked it" is final. A read with none (the router is
+    // still on it) keeps "Picking who answers", and a `message.routing` after it still counts.
+    const decided =
+      r.seenBy.length > 0 || r.handled.length > 0 || Boolean(r.noAi || r.platformCap || r.reason || r.decidedBy);
+    const built: MessageReceipt = {
+      routed: decided,
+      agents,
+      ...(confirmed !== undefined ? { confirmed } : {}),
+      ...(runs ? { runs } : {}),
+      ...(runOf ? { runOf } : {}),
+      ...(failures ? { failures } : {}),
+      ...(quota ? { quota } : {}),
+      ...(!decided && existing?.picking ? { picking: true as const } : {}),
+      blocked: r.blocked ?? [],
+      // The Connect step `message.routed` asked for stays while the server still says "no AI".
+      ...(r.noAi ? { noAi: existing?.noAi ?? {} } : {}),
+      ...(r.platformCap ? { platformCap: true as const } : {}),
+      ...(r.decidedBy ? { decidedBy: r.decidedBy } : {}),
+      ...(r.reason === MENTION_NEEDED ? { mentionNeeded: true as const } : {}),
+      server: r,
+    };
+    return applyMentionsOnReceipt(built, mentioned, referenced, byAgent);
+  }
+  if (mentioned.length === 0) return existing;
+  // A person's mention: the server resolved it, so that agent will answer (unless the message only references it). An
+  // agent's waits for the judge.
+  const agents: [agentId: string, phase: ReceiptPhase][] = [];
+  for (const id of mentioned) setDraftAgent(agents, id, byAgent || referenced.includes(id) ? "seen" : "picked");
+  return applyMentionsOnReceipt({ routed: false, agents, confirmed: false }, mentioned, referenced, byAgent);
 }
 
 /**
@@ -272,105 +556,65 @@ function setForRun(
  * read was asked for, so the read is the newest word on it.
  */
 export function seedReceipt(state: ReceiptsState, message: Message, fresh = false): ReceiptsState {
-  const mentioned = message.mentionedAgentIds ?? [];
-  // An agent's message has one only for the agents it mentions: the judge decides whom it hands off to.
-  const byAgent = message.author?.type === "agent";
-  if (message.author?.type !== "person" && !(byAgent && mentioned.length > 0)) return state;
   const existing = state[message.id];
-  const r = message.receipts;
-  const metaReferenced = message.meta?.referencedAgentIds;
-  const referenced = r?.referenced ?? (Array.isArray(metaReferenced) ? (metaReferenced as string[]) : []);
-  // The mentions stay on the receipt: "nobody will answer" needs the server to say they can't.
-  const withMentions = (s: ReceiptsState): ReceiptsState => {
-    const current = s[message.id];
-    if (!current || mentioned.length === 0) return s;
-    const next = {
-      ...current,
-      ...(current.mentioned ? {} : { mentioned }),
-      ...(referenced.length > 0 && !current.referenced ? { referenced } : {}),
-      ...(byAgent && !current.byAgent ? { byAgent: true as const } : {}),
-    };
-    return next.mentioned === current.mentioned &&
-      next.referenced === current.referenced &&
-      next.byAgent === current.byAgent
-      ? s
-      : { ...s, [message.id]: next };
-  };
-  // The list seeds again each time it changes: a read already seeded changes nothing (events may be ahead of it).
-  if (existing && (!r || existing.server === r)) return withMentions(state);
-  // Otherwise the read may be older than events heard since it was asked for: it only ends the run each agent's
-  // receipt follows (a run's end is final), never one a newer run replaced. That shows a run end that was missed.
-  if (r && existing?.confirmed && !fresh) {
-    let next = state;
-    for (const h of r.handled) {
-      const phase = h.reason === NO_AI ? "no_ai" : phaseOf(h.status, h.outage, h.computer, h.passed, h.usage);
-      const follows = existing.runOf?.[h.agentId];
-      if (RANK[phase] < RANK.handled || (follows && h.runId && h.runId !== follows)) continue;
-      next = linkRun(set(next, message.id, h.agentId, phase), message.id, h.runId, h.agentId);
-      next = withFailure(next, message.id, h.agentId, h);
-    }
-    return withMentions({ ...next, [message.id]: { ...(next[message.id] ?? existing), server: r } });
-  }
-  let next: ReceiptsState = existing
-    ? { ...state, [message.id]: { routed: false, agents: [], ...(existing.runs ? { runs: existing.runs } : {}) } }
-    : state;
-  if (r) {
-    for (const id of r.seenBy) next = set(next, message.id, id, "seen");
-    for (const id of r.pickedBy) next = set(next, message.id, id, "picked");
-    for (const h of r.handled) {
-      next = set(
-        next,
-        message.id,
-        h.agentId,
-        h.reason === NO_AI ? "no_ai" : phaseOf(h.status, h.outage, h.computer, h.passed, h.usage),
-      );
-      next = linkRun(next, message.id, h.runId, h.agentId);
-      next = withFailure(next, message.id, h.agentId, h);
-      next = withQuota(next, [message.id], h.agentId, h.quota);
-    }
-    // Receipts come from the router's decision: "nobody picked it" is final. A read with none (the router is
-    // still on it) keeps "Picking who answers", and a `message.routing` after it still counts.
-    const current = next[message.id] ?? { routed: false, agents: [] };
-    const decided =
-      r.seenBy.length > 0 || r.handled.length > 0 || Boolean(r.noAi || r.platformCap || r.reason || r.decidedBy);
-    return withMentions({
-      ...next,
-      [message.id]: {
-        ...current,
-        routed: decided,
-        ...(!decided && existing?.picking ? { picking: true as const } : {}),
-        blocked: r.blocked ?? [],
-        // The Connect step `message.routed` asked for stays while the server still says "no AI".
-        ...(r.noAi ? { noAi: existing?.noAi ?? {} } : {}),
-        ...(r.platformCap ? { platformCap: true as const } : {}),
-        ...(r.decidedBy ? { decidedBy: r.decidedBy } : {}),
-        ...(r.reason === MENTION_NEEDED ? { mentionNeeded: true as const } : {}),
-        server: r,
-      },
-    });
-  }
-  // A person's mention: the server resolved it, so that agent will answer (unless the message only references it). An
-  // agent's waits for the judge.
-  for (const id of mentioned)
-    next = set(next, message.id, id, byAgent || referenced.includes(id) ? "seen" : "picked", false, false);
-  return withMentions(next);
+  const built = buildReceiptForMessage(existing, message, fresh);
+  return built === existing ? state : putReceipt(state, message.id, built);
 }
 
 /**
  * A read of messages. `before`: the receipts when it was asked for; one that hasn't changed since takes the read as it
  * is (`seedReceipt`), so a run that moved while nobody listened reads as it is now.
  */
-export function seedReceipts(state: ReceiptsState, messages: readonly Message[], before?: ReceiptsState) {
-  let next = state;
-  for (const m of messages) next = seedReceipt(next, m, before !== undefined && next[m.id] === before[m.id]);
+export function seedReceipts(
+  state: ReceiptsState,
+  messages: readonly Message[],
+  before?: ReceiptsState,
+): ReceiptsState {
+  if (messages.length === 0) return state;
+  let next: ReceiptsState | null = null;
+  let runDiffs: Map<string, { prevRuns?: readonly string[]; nextRuns?: readonly string[] }> | null = null;
+  for (const m of messages) {
+    const cur = next ? next[m.id] : state[m.id];
+    const fresh = before !== undefined && cur === before[m.id];
+    const built = buildReceiptForMessage(cur, m, fresh);
+    if (built === cur || built === undefined) continue;
+    next ??= { ...state };
+    next[m.id] = built;
+    if (built.runs !== cur?.runs) {
+      runDiffs ??= new Map();
+      const entry = runDiffs.get(m.id);
+      if (entry) entry.nextRuns = built.runs;
+      else runDiffs.set(m.id, { prevRuns: state[m.id]?.runs, nextRuns: built.runs });
+    }
+  }
+  if (!next) return state;
+  if (!runDiffs) {
+    carryRunIndex(state, next);
+  } else {
+    const h = runIndexCache.get(state);
+    if (h && h.store.gen === h.gen) {
+      for (const [messageId, diff] of runDiffs) {
+        applyRunDiffToMap(h.store.map, messageId, diff.prevRuns, diff.nextRuns);
+      }
+      h.store.gen++;
+      runIndexCache.set(next, { store: h.store, gen: h.store.gen });
+    } else if (!hasAnyKey(state)) {
+      const map = new Map<string, string[]>();
+      for (const [messageId, diff] of runDiffs) {
+        applyRunDiffToMap(map, messageId, diff.prevRuns, diff.nextRuns);
+      }
+      const store: RunIndexStore = { map, gen: 0 };
+      runIndexCache.set(next, { store, gen: 0 });
+    }
+  }
   return next;
 }
 
 /** The client's guess right after an explicit @mention or an agent DM (not confirmed; times out). */
 export function guessReceipt(state: ReceiptsState, messageId: string, agentIds: string[]): ReceiptsState {
-  let next = state;
-  for (const id of agentIds) next = set(next, messageId, id, "picked", false, false);
-  return next;
+  let receipt = state[messageId];
+  for (const id of agentIds) receipt = setOnReceipt(receipt, id, "picked", false, false);
+  return putReceipt(state, messageId, receipt);
 }
 
 export function applyReceiptEvent(
@@ -396,24 +640,21 @@ function applyPhase(
     case "message.routing": {
       const current = state[event.messageId] ?? { routed: false, agents: [] };
       if (current.routed || current.picking) return state;
-      return { ...state, [event.messageId]: { ...current, picking: true } };
+      return putReceipt(state, event.messageId, { ...current, picking: true });
     }
     case "message.routed": {
       // The router's decision wins over any guess: agents not picked only "saw" it.
       const picked = new Set(event.pickedBy);
       const before = state[event.messageId];
-      let next: ReceiptsState = before
+      let receipt: MessageReceipt | undefined = before
         ? {
-            ...state,
-            [event.messageId]: {
-              ...before,
-              agents: before.agents.map(([id, p]) => [id, p === "picked" && !picked.has(id) ? "seen" : p]),
-            },
+            ...before,
+            agents: before.agents.map(([id, p]) => [id, p === "picked" && !picked.has(id) ? "seen" : p]),
           }
-        : state;
-      for (const id of event.seenBy) next = set(next, event.messageId, id, "seen");
-      for (const id of event.pickedBy) next = set(next, event.messageId, id, "picked");
-      for (const r of event.runs ?? []) next = linkRun(next, event.messageId, r.runId, r.agentId);
+        : undefined;
+      for (const id of event.seenBy) receipt = setOnReceipt(receipt, id, "seen");
+      for (const id of event.pickedBy) receipt = setOnReceipt(receipt, id, "picked");
+      for (const r of event.runs ?? []) receipt = linkRunOnReceipt(receipt, r.runId, r.agentId);
       const {
         noAi: _before,
         platformCap: _capped,
@@ -421,58 +662,53 @@ function applyPhase(
         decidedBy: _decidedBy,
         mentionNeeded: _mentionNeeded,
         ...current
-      } = next[event.messageId] ?? { routed: false, agents: [] };
+      } = receipt ?? { routed: false, agents: [] };
       // Mentioned agents that got nothing: said explicitly, or the whole decision was "nobody".
       const blocked = event.blocked ?? (event.strategy === "none" ? event.seenBy : current.blocked);
       const referenced = event.referenced ?? current.referenced;
-      return {
-        ...next,
-        [event.messageId]: {
-          ...current,
-          routed: true,
-          confirmed: true,
-          ...(blocked ? { blocked } : {}),
-          ...(referenced ? { referenced } : {}),
-          // Routed again once an AI is connected: the decision that replaces it says what happens now.
-          ...(event.reason === NO_AI ? { noAi: { intent: event.intent, provider: event.provider } } : {}),
-          ...(event.reason === PLATFORM_CAP ? { platformCap: true as const } : {}),
-          ...(event.decidedBy ? { decidedBy: event.decidedBy } : {}),
-          ...(event.reason === MENTION_NEEDED ? { mentionNeeded: true as const } : {}),
-        },
-      };
+      return putReceipt(state, event.messageId, {
+        ...current,
+        routed: true,
+        confirmed: true,
+        ...(blocked ? { blocked } : {}),
+        ...(referenced ? { referenced } : {}),
+        // Routed again once an AI is connected: the decision that replaces it says what happens now.
+        ...(event.reason === NO_AI ? { noAi: { intent: event.intent, provider: event.provider } } : {}),
+        ...(event.reason === PLATFORM_CAP ? { platformCap: true as const } : {}),
+        ...(event.decidedBy ? { decidedBy: event.decidedBy } : {}),
+        ...(event.reason === MENTION_NEEDED ? { mentionNeeded: true as const } : {}),
+      });
     }
-    case "message.claimed":
+    case "message.claimed": {
       // A run the receipt didn't follow yet (Tentar de novo starts a new one on the same message): it is the news.
-      return set(
-        linkRun(state, event.messageId, event.runId, event.agentId),
-        event.messageId,
+      const prev = state[event.messageId];
+      const force = prev?.runOf?.[event.agentId] !== event.runId;
+      const linked = linkRunOnReceipt(prev, event.runId, event.agentId);
+      return putReceipt(state, event.messageId, setOnReceipt(linked, event.agentId, "claimed", force));
+    }
+    case "message.handled": {
+      const prev = state[event.messageId];
+      const linked = linkRunOnReceipt(prev, event.runId, event.agentId);
+      const phased = setOnReceipt(
+        linked,
         event.agentId,
-        "claimed",
-        state[event.messageId]?.runOf?.[event.agentId] !== event.runId,
+        event.reason === NO_AI
+          ? "no_ai"
+          : event.status
+            ? phaseOf(event.status, event.outage, event.computer, event.passed, event.usage)
+            : "handled",
       );
-    case "message.handled":
-      return withFailure(
-        set(
-          linkRun(state, event.messageId, event.runId, event.agentId),
-          event.messageId,
-          event.agentId,
-          event.reason === NO_AI
-            ? "no_ai"
-            : event.status
-              ? phaseOf(event.status, event.outage, event.computer, event.passed, event.usage)
-              : "handled",
-        ),
-        event.messageId,
-        event.agentId,
-        event,
-      );
+      return putReceipt(state, event.messageId, withFailureOnReceipt(phased, event.agentId, event));
+    }
     case "agent.run.steered": {
       // Went into the agent's task in progress: that agent is on it (a "stop" ends it). A task other than the run the
       // receipt follows (Tentar de novo after a failure joins one) is the news, as `message.claimed`'s is.
-      const linked = linkRun(state, event.messageId, event.runId, event.agentId);
+      const prev = state[event.messageId];
+      const linked = linkRunOnReceipt(prev, event.runId, event.agentId);
       const phase = event.stop ? "handled" : (event.computer ?? event.usage ?? "claimed");
-      const moved = Boolean(event.agentId && state[event.messageId]?.runOf?.[event.agentId] !== event.runId);
-      return event.agentId ? set(linked, event.messageId, event.agentId, phase, moved) : linked;
+      const moved = Boolean(event.agentId && prev?.runOf?.[event.agentId] !== event.runId);
+      const nextReceipt = event.agentId ? setOnReceipt(linked, event.agentId, phase, moved) : linked;
+      return putReceipt(state, event.messageId, nextReceipt);
     }
     case "agent.run.released": {
       // Not for that agent after all (the triage): it saw it, and its run's news is no longer this message's.
@@ -480,15 +716,12 @@ function applyPhase(
       if (!base) return state;
       const runOf = base.runOf?.[event.agentId] === event.runId ? { ...base.runOf } : base.runOf;
       if (runOf && runOf !== base.runOf) delete runOf[event.agentId];
-      const unlinked = {
-        ...state,
-        [event.messageId]: {
-          ...base,
-          ...(base.runs ? { runs: base.runs.filter((r) => r !== event.runId) } : {}),
-          ...(runOf ? { runOf } : {}),
-        },
+      const unlinked: MessageReceipt = {
+        ...base,
+        ...(base.runs ? { runs: base.runs.filter((r) => r !== event.runId) } : {}),
+        ...(runOf ? { runOf } : {}),
       };
-      return set(unlinked, event.messageId, event.agentId, "seen", true);
+      return putReceipt(state, event.messageId, setOnReceipt(unlinked, event.agentId, "seen", true));
     }
     case "agent.run":
       return setForRun(
@@ -502,7 +735,7 @@ function applyPhase(
     case "agent.thinking":
       // Announced at post time = picked; a run thinking = answering.
       return event.runId === null
-        ? set(state, event.threadId, event.agentId, "picked")
+        ? putReceipt(state, event.threadId, setOnReceipt(state[event.threadId], event.agentId, "picked"))
         : setForRun(state, event.runId, event.threadId, event.agentId, "claimed", true);
     case "agent.typing":
       return setForRun(state, event.runId, event.threadId, event.agentId, "claimed", true);

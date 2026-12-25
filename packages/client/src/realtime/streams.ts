@@ -283,26 +283,77 @@ export interface AgentToolOutputEvent {
   text: string;
 }
 
+const outputLengthCache = new WeakMap<LiveOutput[], number>();
+
 /** Appends output, merging with the last chunk of the same stream and keeping the last OUTPUT_LIMIT chars. */
 export function appendOutput(list: LiveOutput[], chunk: LiveOutput, limit = OUTPUT_LIMIT): LiveOutput[] {
-  const last = list[list.length - 1];
-  const next =
-    last && last.stream === chunk.stream
-      ? [...list.slice(0, -1), { stream: last.stream, text: last.text + chunk.text }]
-      : [...list, chunk];
-  let total = next.reduce((n, o) => n + o.text.length, 0);
-  while (total > limit && next.length > 0) {
-    const first = next[0] as LiveOutput;
-    const over = total - limit;
-    if (first.text.length <= over) {
-      next.shift();
-      total -= first.text.length;
+  const len = list.length;
+  if (limit > 0 && chunk.text.length > limit) {
+    const out = [{ stream: chunk.stream, text: chunk.text.slice(chunk.text.length - limit) }];
+    outputLengthCache.set(out, limit);
+    return out;
+  }
+  const last = len > 0 ? list[len - 1] : undefined;
+  const merge = last !== undefined && last.stream === chunk.stream;
+  const mergedText = merge ? last.text + chunk.text : chunk.text;
+  const prefixEnd = merge ? len - 1 : len;
+
+  if (prefixEnd === 0) {
+    if (mergedText.length <= limit) {
+      const out = [{ stream: chunk.stream, text: mergedText }];
+      outputLengthCache.set(out, mergedText.length);
+      return out;
+    }
+    if (limit <= 0) return [];
+    const out = [{ stream: chunk.stream, text: mergedText.slice(mergedText.length - limit) }];
+    outputLengthCache.set(out, limit);
+    return out;
+  }
+
+  let prevTotal = outputLengthCache.get(list);
+  if (prevTotal === undefined) {
+    prevTotal = 0;
+    for (let i = 0; i < len; i++) prevTotal += (list[i] as LiveOutput).text.length;
+  }
+  const total = prevTotal + chunk.text.length;
+
+  if (total <= limit) {
+    const next = new Array<LiveOutput>(prefixEnd + 1);
+    for (let i = 0; i < prefixEnd; i++) next[i] = list[i] as LiveOutput;
+    next[prefixEnd] = merge ? { stream: last.stream, text: mergedText } : chunk;
+    outputLengthCache.set(next, total);
+    return next;
+  }
+
+  let over = total - limit;
+  let start = 0;
+  while (start < prefixEnd) {
+    const firstLen = (list[start] as LiveOutput).text.length;
+    if (firstLen <= over) {
+      over -= firstLen;
+      start++;
+      if (over === 0) break;
     } else {
-      next[0] = { stream: first.stream, text: first.text.slice(over) };
-      total = limit;
+      break;
     }
   }
-  return next;
+
+  if (start < prefixEnd) {
+    const kept = prefixEnd - start;
+    const next = new Array<LiveOutput>(kept + 1);
+    const first = list[start] as LiveOutput;
+    next[0] = over > 0 ? { stream: first.stream, text: first.text.slice(over) } : first;
+    for (let i = 1; i < kept; i++) next[i] = list[start + i] as LiveOutput;
+    next[kept] = merge ? { stream: last.stream, text: mergedText } : chunk;
+    outputLengthCache.set(next, limit);
+    return next;
+  }
+
+  if (mergedText.length <= over) return [];
+  const finalText = over > 0 ? mergedText.slice(over) : mergedText;
+  const out = [{ stream: chunk.stream, text: finalText }];
+  outputLengthCache.set(out, finalText.length);
+  return out;
 }
 
 /**
@@ -636,58 +687,96 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
       });
       if (!newCall && event.requestId && !event.toolUseId) {
         // A person's answer to a command that waited on them: the line that waited ends as they decided.
-        const waited = (w: LiveWork) => w.kind === "call" && w.held === true && w.requestId === event.requestId;
-        if (!work.some(waited)) return state;
-        work = work.map((w) => (w.kind === "call" && waited(w) ? end({ ...w, held: false }, event) : w));
-        return upsert(state, event, { work });
+        let found = false;
+        for (let i = 0; i < work.length; i++) {
+          const w = work[i];
+          if (w?.kind === "call" && w.held === true && w.requestId === event.requestId) {
+            found = true;
+            break;
+          }
+        }
+        if (!found) return state;
+        const nextWork = new Array<LiveWork>(work.length);
+        for (let i = 0; i < work.length; i++) {
+          const w = work[i] as LiveWork;
+          nextWork[i] =
+            w.kind === "call" && w.held === true && w.requestId === event.requestId
+              ? end({ ...w, held: false }, event)
+              : w;
+        }
+        return upsert(state, event, { work: nextWork }, now);
       }
+      let freshOutput: LiveOutput[] | undefined;
       if (newCall) {
         // A new call means the previous ones ended.
-        work = [
-          ...work.map((w) => (w.kind === "call" && w.running ? end(w) : w)),
-          {
-            kind: "call" as const,
-            since: Date.now(),
-            id: event.toolUseId ?? `call-${work.length}`,
-            tool: event.tool ?? "",
-            connector: event.connector ?? null,
-            ...(event.service ? { service: event.service } : {}),
-            ...(event.serviceIcon ? { serviceIcon: event.serviceIcon } : {}),
-            detail: event.detail ?? null,
-            code: event.code ?? null,
-            ...(event.command ? { command: event.command } : {}),
-            output: [],
-            running: true,
-          },
-        ];
+        freshOutput = [];
+        const len = work.length;
+        const nextWork = new Array<LiveWork>(len + 1);
+        for (let i = 0; i < len; i++) {
+          const w = work[i] as LiveWork;
+          nextWork[i] = w.kind === "call" && w.running ? end(w) : w;
+        }
+        nextWork[len] = {
+          kind: "call" as const,
+          since: Date.now(),
+          id: event.toolUseId ?? `call-${len}`,
+          tool: event.tool ?? "",
+          connector: event.connector ?? null,
+          ...(event.service ? { service: event.service } : {}),
+          ...(event.serviceIcon ? { serviceIcon: event.serviceIcon } : {}),
+          detail: event.detail ?? null,
+          code: event.code ?? null,
+          ...(event.command ? { command: event.command } : {}),
+          output: freshOutput,
+          running: true,
+        };
+        work = nextWork;
       } else {
         // The call ended: that one (by id), else the last running one.
-        const named = event.toolUseId && work.some((w) => w.kind === "call" && w.id === event.toolUseId);
-        let done = false;
-        work = [...work].reverse().map((w) => {
-          if (!done && w.kind === "call" && w.running && (!named || w.id === event.toolUseId)) {
-            done = true;
-            return end(w, event);
+        let targetIdx = -1;
+        let lastRunningIdx = -1;
+        let foundNamed = false;
+        const toolUseId = event.toolUseId;
+        for (let i = work.length - 1; i >= 0; i--) {
+          const w = work[i];
+          if (w?.kind !== "call") continue;
+          if (toolUseId && w.id === toolUseId) {
+            foundNamed = true;
+            if (w.running && targetIdx === -1) {
+              targetIdx = i;
+              break;
+            }
+          } else if (w.running && lastRunningIdx === -1) {
+            lastRunningIdx = i;
+            if (!toolUseId) break;
           }
-          return w;
-        });
-        work.reverse();
+        }
+        const idx = foundNamed ? targetIdx : lastRunningIdx;
+        if (idx !== -1) {
+          work = work.slice();
+          work[idx] = end(work[idx] as Extract<LiveWork, { kind: "call" }>, event);
+        }
       }
-      return upsert(state, event, {
-        // A call means the provider answered: a retry it was on is over.
-        retry: undefined,
-        // At a call or between calls, not writing: its next `agent.typing` says it writes.
-        status: "thinking",
-        work,
-        tool: event.tool,
-        connector: event.connector ?? null,
-        service: event.service ?? null,
-        serviceIcon: event.serviceIcon ?? null,
-        toolDetail: event.detail ?? null,
-        ...(newCall ? { code: event.code ?? null, output: [] } : {}),
-        // A new call is the step now: its own words, or none (the call's verb says it).
-        ...(newCall ? { step: event.said ? { said: event.said } : undefined } : {}),
-      });
+      return upsert(
+        state,
+        event,
+        {
+          // A call means the provider answered: a retry it was on is over.
+          retry: undefined,
+          // At a call or between calls, not writing: its next `agent.typing` says it writes.
+          status: "thinking",
+          work,
+          tool: event.tool,
+          connector: event.connector ?? null,
+          service: event.service ?? null,
+          serviceIcon: event.serviceIcon ?? null,
+          toolDetail: event.detail ?? null,
+          ...(newCall ? { code: event.code ?? null, output: freshOutput ?? [] } : {}),
+          // A new call is the step now: its own words, or none (the call's verb says it).
+          ...(newCall ? { step: event.said ? { said: event.said } : undefined } : {}),
+        },
+        now,
+      );
     }
     case "agent.plan": {
       if (state.finished[event.runId] || !state.runs[event.runId]) return state;
@@ -702,20 +791,36 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
       const current = state.runs[event.runId];
       if (!current) return state;
       const chunk = { stream: event.stream, text: event.text };
-      const output = appendOutput(current.output ?? [], chunk);
+      const prevRunOutput = current.output ?? [];
+      const output = appendOutput(prevRunOutput, chunk);
       // Into its call (by id, else the last running one).
-      const work = [...(current.work ?? [])];
+      const prevWork = current.work;
       let at = -1;
-      for (let i = work.length - 1; i >= 0; i--) {
-        const w = work[i];
-        if (w?.kind === "call" && (event.toolUseId ? w.id === event.toolUseId : w.running)) {
-          at = i;
-          break;
+      if (prevWork) {
+        for (let i = prevWork.length - 1; i >= 0; i--) {
+          const w = prevWork[i];
+          if (w?.kind === "call" && (event.toolUseId ? w.id === event.toolUseId : w.running)) {
+            at = i;
+            break;
+          }
         }
       }
-      const call = work[at];
-      if (call?.kind === "call") work[at] = { ...call, output: appendOutput(call.output, chunk) };
-      return { ...state, runs: { ...state.runs, [event.runId]: { ...current, output, work } } };
+      let work: LiveWork[];
+      if (prevWork && at !== -1) {
+        work = prevWork.slice();
+        const call = work[at] as Extract<LiveWork, { kind: "call" }>;
+        const callOutput =
+          call.output === prevRunOutput || (call.output.length === 0 && prevRunOutput.length === 0)
+            ? output
+            : appendOutput(call.output, chunk);
+        work[at] = { ...call, output: callOutput };
+      } else {
+        work = prevWork ? prevWork.slice() : [];
+      }
+      const nextRun: LiveRun = current.provisional
+        ? { ...current, output, work }
+        : { ...current, output, work, lastEventAt: now };
+      return { ...state, runs: { ...state.runs, [event.runId]: nextRun } };
     }
     case "message.created": {
       const m = event.message;
@@ -796,9 +901,25 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
     case "agent.reasoning": {
       if (state.finished[event.runId]) return state;
       const r = state.runs[event.runId];
-      const prev = event.reset ? "" : (r?.reasoning ?? "");
-      const combined = prev + event.text;
-      const reasoning = combined.length > MAX_LIVE_REASONING ? combined.slice(-MAX_LIVE_REASONING) : combined;
+      const text = event.text;
+      let reasoning: string;
+      if (text.length >= MAX_LIVE_REASONING) {
+        reasoning = text.slice(-MAX_LIVE_REASONING);
+      } else {
+        const prev = event.reset ? "" : (r?.reasoning ?? "");
+        const total = prev.length + text.length;
+        reasoning = total > MAX_LIVE_REASONING ? prev.slice(total - MAX_LIVE_REASONING) + text : prev + text;
+      }
+      if (r && !r.provisional) {
+        const nextRun: LiveRun = {
+          ...r,
+          status: r.status ?? "thinking",
+          retry: undefined,
+          reasoning,
+          lastEventAt: now,
+        };
+        return { ...state, runs: { ...state.runs, [event.runId]: nextRun } };
+      }
       return upsert(
         state,
         event,

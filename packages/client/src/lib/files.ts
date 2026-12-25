@@ -189,25 +189,43 @@ export function fileIcon(name: string, contentType = ""): FileIconName {
   return "file";
 }
 
+const BYTE_UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
+const MAX_BYTE_FORMATS = 128;
+let byteFormatCtor = Intl.NumberFormat;
+const byteFormats = new Map<string, Intl.NumberFormat>();
+
 /** "820 bytes", "1,2 MB" in the active locale (Intl units: no strings to translate). */
 export function formatBytes(locale: string, bytes: number) {
-  const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
+  if (Intl.NumberFormat !== byteFormatCtor) {
+    byteFormats.clear();
+    byteFormatCtor = Intl.NumberFormat;
+  }
   let value = Math.max(0, bytes);
   let i = 0;
-  while (value >= 1024 && i < units.length - 1) {
+  while (value >= 1024 && i < BYTE_UNITS.length - 1) {
     value /= 1024;
     i++;
   }
   const digits = i === 0 || value >= 10 ? 0 : 1;
   // Rounded here too: the phone's engine (Hermes on iOS) drops `maximumFractionDigits` for a unit and wrote 38,882 MB.
   const rounded = Math.round(value * 10 ** digits) / 10 ** digits;
-  return new Intl.NumberFormat(locale, {
-    style: "unit",
-    unit: units[i],
-    // English's short byte is "byte" whatever the count ("820 byte"): the long one is plural where it should be.
-    unitDisplay: i === 0 ? "long" : "short",
-    maximumFractionDigits: digits,
-  }).format(rounded);
+  const key = `${locale}|${i}|${digits}`;
+  let fmt = byteFormats.get(key);
+  if (!fmt) {
+    if (byteFormats.size >= MAX_BYTE_FORMATS) {
+      const oldest = byteFormats.keys().next().value;
+      if (oldest !== undefined) byteFormats.delete(oldest);
+    }
+    fmt = new Intl.NumberFormat(locale, {
+      style: "unit",
+      unit: BYTE_UNITS[i],
+      // English's short byte is "byte" whatever the count ("820 byte"): the long one is plural where it should be.
+      unitDisplay: i === 0 ? "long" : "short",
+      maximumFractionDigits: digits,
+    });
+    byteFormats.set(key, fmt);
+  }
+  return fmt.format(rounded);
 }
 
 /** Within the upload limit (checked before sending; the server checks again). Any type: only the size counts. */
