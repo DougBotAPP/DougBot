@@ -8,7 +8,7 @@ import { RECALL_MAX, RECALL_REST_PX, RECALL_STEP_PX } from "@dougbot/client/lib/
 import { upsertMessage } from "@dougbot/client/lib/message-order";
 import { rewriteRows, useRewriteRows } from "@dougbot/client/lib/rewrite";
 import { buildTimeline, type TimelineItem } from "@dougbot/client/lib/timeline";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { useCallback, useState } from "react";
 import { AppProviders } from "@/app/providers";
 import { useAttachRecall } from "@/chat/AttachRecall";
@@ -95,13 +95,19 @@ describe("useAttachRecall gating", () => {
         },
       });
       latestRecall = recall;
-      return (
-        <div>
-          <span data-testid="files-count">{recall.files.length}</span>
-          {recall.panel}
-        </div>
-      );
+      // Return null instead of mounting RecallPanel standalone so the geometry capture preload
+      // does not snapshot an unstyled synthetic `"component"` screen outside ChannelPage.
+      return null;
     }
+
+    type PanelProps = {
+      mode: "hold" | "keys";
+      items: { id: string; text?: string }[];
+      index: number | null;
+      onIndex: (index: number | null) => void;
+      onTake: (item: unknown) => void;
+    };
+    const panelProps = () => (latestRecall.panel as { props?: PanelProps } | null)?.props ?? null;
 
     render(
       <AppProviders services={services}>
@@ -113,7 +119,7 @@ describe("useAttachRecall gating", () => {
     expect(authorCalls).toBe(0);
     expect(artifactListCalls).toBe(0);
     expect(latestRecall.files).toEqual([]);
-    expect(document.querySelector(".attach-recall")).toBeNull();
+    expect(latestRecall.panel).toBeNull();
 
     // Arriving messages while closed still do zero work.
     await act(async () => {
@@ -128,10 +134,8 @@ describe("useAttachRecall gating", () => {
     await act(async () => {
       latestRecall.plusHold?.start({ x: 30, y: 400 }, anchor);
     });
-    const list = document.querySelector(".attach-recall__list");
-    expect(list).not.toBeNull();
-    const rows = document.querySelectorAll(".attach-recall__row");
-    expect(rows.length).toBe(RECALL_MAX);
+    expect(panelProps()?.mode).toBe("hold");
+    expect(panelProps()?.items.length).toBe(RECALL_MAX);
     // Only the RECALL_MAX selected messages called `authorOf` (not all 122 messages!).
     expect(authorCalls).toBe(RECALL_MAX);
 
@@ -143,7 +147,7 @@ describe("useAttachRecall gating", () => {
       latestRecall.plusHold?.end(false);
     });
     expect(pickedText).toBe("rascunho\n\nMensagem 121");
-    expect(document.querySelector(".attach-recall")).toBeNull();
+    expect(latestRecall.panel).toBeNull();
 
     // Once closed again, new incoming messages trigger zero `authorOf` calls.
     const callsAfterClose = authorCalls;
@@ -174,7 +178,7 @@ describe("useAttachRecall gating", () => {
     expect(authorCalls).toBe(callsAfterDialogClose);
 
     // Opening via "+" menu item ("Desta conversa") opens keyboard mode with `index = 0` highlighted, supports
-    // ArrowUp + Enter, and closes on Escape returning to zero work.
+    // index updates, and closes returning to zero work.
     expect(latestRecall.plusItem).not.toBeNull();
     const onSelect = (latestRecall.plusItem as { props?: { onSelect?: () => void } } | null)?.props?.onSelect;
     expect(typeof onSelect).toBe("function");
@@ -182,18 +186,16 @@ describe("useAttachRecall gating", () => {
       onSelect?.();
       await new Promise((r) => setTimeout(r, 10));
     });
-    const listbox = document.querySelector(".attach-recall__list");
-    expect(listbox).not.toBeNull();
-    expect(document.querySelector('.attach-recall[data-mode="keys"]')).not.toBeNull();
-    if (listbox) {
-      await act(async () => {
-        fireEvent.keyDown(listbox, { key: "ArrowUp" });
-      });
-      await act(async () => {
-        fireEvent.keyDown(listbox, { key: "Escape" });
-      });
-    }
-    expect(document.querySelector(".attach-recall")).toBeNull();
+    expect(panelProps()?.mode).toBe("keys");
+    expect(panelProps()?.index).toBe(0);
+    await act(async () => {
+      panelProps()?.onIndex(1);
+    });
+    expect(panelProps()?.index).toBe(1);
+    await act(async () => {
+      panelProps()?.onTake(undefined);
+    });
+    expect(latestRecall.panel).toBeNull();
 
     // Holding "+" and cancelling closes cleanly without picking.
     await act(async () => {
@@ -205,7 +207,7 @@ describe("useAttachRecall gating", () => {
     await act(async () => {
       latestRecall.plusHold?.end(true);
     });
-    expect(document.querySelector(".attach-recall")).toBeNull();
+    expect(latestRecall.panel).toBeNull();
   });
 });
 
