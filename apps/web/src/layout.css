@@ -15262,6 +15262,11 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   flex-flow: column nowrap;
   align-items: stretch;
 }
+/* The 200px basis of a list column is for a horizontal row. Here it would turn into empty height. */
+.jev__body > .list-col {
+  flex-basis: auto;
+  gap: var(--space-2);
+}
 .jev__body > .ac-btn {
   align-self: flex-start;
 }
