@@ -30,7 +30,7 @@ import { getMessage } from "./messages";
 import { can, type Membership, requireActiveMembership } from "./organizations";
 import { maySql } from "./permissions";
 import { enqueueIndex, type SearchDeps, searchVisible } from "./search";
-import { registerDocumentBuilder, registerReindexSource } from "./search-sources";
+import { registerBulkReindexSource, registerDocumentBuilder, registerReindexSource } from "./search-sources";
 import { type Audience, adminChannelSql, taskSeenSql } from "./task-access";
 import {
   pagesBySlug,
@@ -583,18 +583,18 @@ async function findAnyPage(db: Executor, orgId: string, ref: string, options: { 
 
 async function summaries(db: Executor, rows: PageRow[]): Promise<WikiPageSummary[]> {
   if (rows.length === 0) return [];
-  const latest = await db
-    .select({ pageId: wikiPageVersions.pageId, requestedBy: wikiPageVersions.requestedByUserId })
-    .from(wikiPageVersions)
-    .where(
-      and(
-        inArray(
-          wikiPageVersions.pageId,
-          rows.map((r) => r.id),
-        ),
-        sql`${wikiPageVersions.version} = (select p.version from wiki_pages p where p.id = ${wikiPageVersions.pageId})`,
-      ),
-    );
+  const agentPageIds = rows.filter((r) => r.updatedByType === "agent").map((r) => r.id);
+  const latest =
+    agentPageIds.length > 0
+      ? await db
+          .select({ pageId: wikiPageVersions.pageId, requestedBy: wikiPageVersions.requestedByUserId })
+          .from(wikiPages)
+          .innerJoin(
+            wikiPageVersions,
+            and(eq(wikiPageVersions.pageId, wikiPages.id), eq(wikiPageVersions.version, wikiPages.version)),
+          )
+          .where(inArray(wikiPages.id, agentPageIds))
+      : [];
   const behalf = new Map(latest.map((l) => [l.pageId, l.requestedBy]));
   return rows.map((r) => ({
     id: r.id,
@@ -2441,7 +2441,15 @@ export async function listWikiVersions(db: Database, actor: WikiActor, orgId: st
   await requireReader(db, actor, orgId);
   const page = await findPage(db, actor, orgId, ref);
   const rows = await db
-    .select()
+    .select({
+      version: wikiPageVersions.version,
+      createdAt: wikiPageVersions.createdAt,
+      authorType: wikiPageVersions.authorType,
+      authorId: wikiPageVersions.authorId,
+      requestedByUserId: wikiPageVersions.requestedByUserId,
+      note: wikiPageVersions.note,
+      title: wikiPageVersions.title,
+    })
     .from(wikiPageVersions)
     .where(eq(wikiPageVersions.pageId, page.id))
     .orderBy(desc(wikiPageVersions.version))
@@ -2928,22 +2936,29 @@ const WIKI_INDEX_CHARS = 200;
 
 // ── Search index ─────────────────────────────────────────────────────────────
 
+function wikiSearchDoc(
+  orgId: string,
+  p: Pick<PageRow, "id" | "folder" | "title" | "tags" | "body" | "createdAt" | "deletedAt">,
+) {
+  if (p.deletedAt) return null;
+  return {
+    orgId,
+    kind: "wiki" as const,
+    sourceId: p.id,
+    // The whole org reads the wiki.
+    channelIds: [] as string[],
+    title: `${p.folder ? `${p.folder}/` : ""}${p.title}`,
+    body: [p.tags.length ? `#${p.tags.join(" #")}` : "", p.body].filter(Boolean).join("\n").slice(0, 20_000),
+    createdAt: p.createdAt,
+  };
+}
+
 registerDocumentBuilder("wiki", async (db, orgId, id) => {
   const [p] = await db
     .select()
     .from(wikiPages)
     .where(and(eq(wikiPages.id, id), eq(wikiPages.orgId, orgId)));
-  if (!p || p.deletedAt) return null;
-  return {
-    orgId,
-    kind: "wiki",
-    sourceId: p.id,
-    // The whole org reads the wiki.
-    channelIds: [],
-    title: `${p.folder ? `${p.folder}/` : ""}${p.title}`,
-    body: [p.tags.length ? `#${p.tags.join(" #")}` : "", p.body].filter(Boolean).join("\n").slice(0, 20_000),
-    createdAt: p.createdAt,
-  };
+  return p ? wikiSearchDoc(orgId, p) : null;
 });
 
 registerReindexSource("wiki", async (db, orgId) =>
@@ -2954,3 +2969,22 @@ registerReindexSource("wiki", async (db, orgId) =>
       .where(and(eq(wikiPages.orgId, orgId), isNull(wikiPages.deletedAt)))
   ).map((r) => r.id),
 );
+
+registerBulkReindexSource("wiki", async (db, orgId) => {
+  const rows = await db
+    .select({
+      id: wikiPages.id,
+      folder: wikiPages.folder,
+      title: wikiPages.title,
+      tags: wikiPages.tags,
+      body: wikiPages.body,
+      createdAt: wikiPages.createdAt,
+      deletedAt: wikiPages.deletedAt,
+    })
+    .from(wikiPages)
+    .where(and(eq(wikiPages.orgId, orgId), isNull(wikiPages.deletedAt)));
+  return rows.flatMap((p) => {
+    const doc = wikiSearchDoc(orgId, p);
+    return doc ? [doc] : [];
+  });
+});

@@ -1031,19 +1031,19 @@ export function artifactRoutes(deps: AppDeps) {
       {
         version,
         size,
+        ifNoneMatch: c.req.header("if-none-match"),
       },
     );
-    const etag = `"${c.req.param("artifactId")}-v${picture.version}-${size}"`;
     const cacheControl = version ? "private, max-age=31536000, immutable" : "private, no-cache";
-    if (c.req.header("if-none-match") === etag) {
-      return new Response(null, { status: 304, headers: { etag, "cache-control": cacheControl } });
+    if (picture.notModified) {
+      return new Response(null, { status: 304, headers: { etag: picture.etag, "cache-control": cacheControl } });
     }
     return new Response(picture.body, {
       headers: {
         "content-type": picture.contentType,
         "x-content-type-options": "nosniff",
         "content-security-policy": "sandbox",
-        etag,
+        etag: picture.etag,
         "cache-control": cacheControl,
       },
     });

@@ -5,7 +5,7 @@ import { listChannels, requireChannelAccess } from "./channels";
 import { runInSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { dayClock, zonedParts } from "./cron";
 import { apiNano } from "./plan-usage";
-import { getThread } from "./threads";
+import { requireThread } from "./threads";
 import { agentModelUsage, canViewCost } from "./usage";
 
 const { usageRecords, agentRuns, organizationSettings, agents, channelMembers } = schema;
@@ -211,9 +211,9 @@ export async function conversationUsage(
   let channelId = input.channelId;
   let threadId = input.threadId ?? null;
   if (threadId) {
-    const thread = await getThread(db, actorId, orgId, threadId);
-    channelId = thread.channelId;
-    threadId = thread.id;
+    const { root, channel } = await requireThread(db, actorId, orgId, threadId);
+    channelId = channel.id;
+    threadId = root.id;
   } else {
     await requireChannelAccess(db, actorId, orgId, channelId);
   }

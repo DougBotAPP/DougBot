@@ -16,7 +16,7 @@ import {
 import type * as AppApi from "@dougbot/ui/app-api";
 import { caches } from "./cache";
 import { agentSearchChannels, enqueueIndex } from "./search";
-import { registerDocumentBuilder, registerReindexSource } from "./search-sources";
+import { registerBulkReindexSource, registerDocumentBuilder, registerReindexSource } from "./search-sources";
 import { maskCredentials } from "./tool-detail";
 import { opensPullRequest, toolKind } from "./tools/run-policy";
 import type { ToolDefinition } from "./tools/types";
@@ -531,24 +531,36 @@ export async function linkRunChecks(db: Executor, orgId: string, ids: string[], 
 
 // ── Search ────────────────────────────────────────────────────────────────
 
-registerDocumentBuilder("action", async (db, orgId, id) => {
-  const [a] = await db
-    .select()
-    .from(teamActions)
-    .where(and(eq(teamActions.orgId, orgId), eq(teamActions.id, id)));
+function actionSearchDoc(orgId: string, a: typeof teamActions.$inferSelect) {
   // No channel = nobody's to read (an empty list would mean the whole org).
-  if (!a?.channelId) return null;
+  if (!a.channelId) return null;
   return {
     orgId,
-    kind: "action",
+    kind: "action" as const,
     sourceId: a.id,
     channelIds: [a.channelId],
     title: a.tool,
     body: [a.summary, ...a.targets.map(shownTarget)].join("\n"),
     createdAt: a.createdAt,
   };
+}
+
+registerDocumentBuilder("action", async (db, orgId, id) => {
+  const [a] = await db
+    .select()
+    .from(teamActions)
+    .where(and(eq(teamActions.orgId, orgId), eq(teamActions.id, id)));
+  return a ? actionSearchDoc(orgId, a) : null;
 });
 
 registerReindexSource("action", async (db, orgId) =>
   (await db.select({ id: teamActions.id }).from(teamActions).where(eq(teamActions.orgId, orgId))).map((r) => r.id),
 );
+
+registerBulkReindexSource("action", async (db, orgId) => {
+  const rows = await db.select().from(teamActions).where(eq(teamActions.orgId, orgId));
+  return rows.flatMap((a) => {
+    const doc = actionSearchDoc(orgId, a);
+    return doc ? [doc] : [];
+  });
+});

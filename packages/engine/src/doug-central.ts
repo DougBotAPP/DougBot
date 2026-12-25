@@ -331,7 +331,10 @@ export async function workspaceDecisions(
 async function portalAdjusting(deps: Pick<DougCentralDeps, "db" | "portal">, orgId: string): Promise<PortalItem[]> {
   const portal = await portalOf(deps.db, deps.portal, orgId);
   if (!portal) return [];
-  const [items, naming] = await Promise.all([portal.items(), portalClientNaming(deps.db, orgId)]);
+  const [items, naming] = await Promise.all([
+    portal.items({ status: ["adjust_requested", "adjusting"] }),
+    portalClientNaming(deps.db, orgId),
+  ]);
   return items.filter((i) => portalColumnOf(i) === "adjusting" && !naming.hidden.has(i.client));
 }
 
