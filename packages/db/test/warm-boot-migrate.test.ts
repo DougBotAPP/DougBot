@@ -22,7 +22,7 @@ import {
   schema,
   sql,
 } from "../src";
-import { createTestDatabase } from "./pglite";
+import { createTestDatabase, statementsDuring } from "./pglite";
 
 setDefaultTimeout(60_000);
 
@@ -141,36 +141,46 @@ test("warm reopen takes the fast path (<= 5 SQL, 0 transactions) and preserves s
 });
 
 test("standalone migrateInSteps skips the stepped migrator loop on a migrated DB while keeping Postgres row repairs", async () => {
-  const { db, close } = await createTestDatabase();
+  const { db, close, pglite } = await createTestDatabase();
   try {
     // Wait for PGlite startup queries (type catalog introspection) before counting migration queries.
     await db.execute(sql`select 1`);
-    const obs = observePglite(db);
+    // On PGlite also verify transaction count via observePglite; use statementsDuring for query counting so this test
+    // runs identically on both PGlite and real PostgreSQL (TEST_DATABASE_URL).
+    const obs = pglite ? observePglite(db) : null;
     try {
       const loaded = loadMigrations(migrationsFolder);
-      const applied = await assertMigrationsMatch(db, migrationsFolder, loaded);
-      expect(obs.recorded.queries).toHaveLength(1);
+      let applied: Awaited<ReturnType<typeof assertMigrationsMatch>> = [];
+      const matchQueries = await statementsDuring(async () => {
+        applied = await assertMigrationsMatch(db, migrationsFolder, loaded);
+      });
+      expect(matchQueries).toHaveLength(1);
+      if (obs) expect(obs.recorded.queries).toHaveLength(1);
 
-      obs.reset();
-      await migrateInSteps(db, migrationsFolder, undefined, { applied, files: loaded.files });
+      obs?.reset();
+      const pgQueries = await statementsDuring(() =>
+        migrateInSteps(db, migrationsFolder, undefined, { applied, files: loaded.files }),
+      );
       // No fresh check, no stepped dialect.migrate calls, no empty transactions, no CREATE SCHEMA/TABLE.
-      expect(obs.recorded.transactions).toBe(0);
-      expect(obs.recorded.queries.some((q) => /create\s+(?:schema|table)|to_regclass/i.test(q))).toBe(false);
+      if (obs) expect(obs.recorded.transactions).toBe(0);
+      expect(pgQueries.some((q) => /create\s+(?:schema|table)|to_regclass/i.test(q))).toBe(false);
       // 1 SELECT on drizzle.__extra_schema + the row-repair statements (ADR doug-0203 rolling-upgrade safety).
-      expect(obs.recorded.queries[0]).toContain("drizzle.__extra_schema");
-      expect(obs.recorded.queries.length).toBeLessThan(15);
+      expect(pgQueries[0]).toContain("drizzle.__extra_schema");
+      expect(pgQueries.length).toBeLessThan(15);
 
       // With skipRepairsWhenCurrent (single-process built-in database), only the extra-schema hash check runs.
-      obs.reset();
-      await migrateInSteps(db, migrationsFolder, undefined, {
-        applied,
-        files: loaded.files,
-        skipRepairsWhenCurrent: true,
-      });
-      expect(obs.recorded.queries).toHaveLength(1);
-      expect(obs.recorded.transactions).toBe(0);
+      obs?.reset();
+      const pgliteQueries = await statementsDuring(() =>
+        migrateInSteps(db, migrationsFolder, undefined, {
+          applied,
+          files: loaded.files,
+          skipRepairsWhenCurrent: true,
+        }),
+      );
+      expect(pgliteQueries).toHaveLength(1);
+      if (obs) expect(obs.recorded.transactions).toBe(0);
     } finally {
-      obs.restore();
+      obs?.restore();
     }
   } finally {
     await close();
