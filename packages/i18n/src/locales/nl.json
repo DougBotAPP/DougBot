@@ -27312,7 +27312,11 @@
       "name": "Titel van de vergadering (optioneel)",
       "namePlaceholder": "Bijv. productoverleg",
       "submit": "Vergadering betreden",
-      "viaDougBot": "De eigen bot van DougBot neemt deel aan dit gesprek. Het geluid gaat via dougbot.app hierheen en wordt daar niet bewaard."
+      "viaDougBot": "De eigen bot van DougBot neemt deel aan dit gesprek. Het geluid gaat via dougbot.app hierheen en wordt daar niet bewaard.",
+      "descriptionInteractive": "DougBot neemt zichtbaar deel, transcribeert het gesprek, antwoordt hardop als het bij naam wordt geroepen en kan het scherm delen. Het meldt dit vooraf in de gesprekschat, met <code>notes stop</code>.",
+      "interactive": "Live-assistent (stem en scherm)",
+      "interactiveHint": "Antwoordt als het bij naam wordt geroepen, zoekt gegevens in de werkruimte op en deelt het scherm.",
+      "interactiveGuestHint": "De interactieve modus gebruikt de eigen bot van deze server (niet dougbot.app). Zonder ingelogd Google-account op de worker doet hij als gast mee."
     },
     "capture": {
       "action": "Vergadering opnemen",
@@ -27351,7 +27355,10 @@
       "showTranscript": "Transcript bekijken (fragmenten: {{n}})",
       "gap": "Hiaat",
       "participant": "Deelnemer",
-      "reason": "Reden: {{reason}}"
+      "reason": "Reden: {{reason}}",
+      "silence": "Dempen",
+      "stopShare": "Scherm stoppen",
+      "sharingScreen": "Deelt: {{label}}"
     },
     "status": {
       "requested": "Deelname voorbereiden…",
@@ -27408,7 +27415,15 @@
       "platformState": "{{name}}: {{state}}",
       "active": "Actieve vergaderingen ({{n}})",
       "leave": "Verlaten",
-      "transcript": "Transcriptie →"
+      "transcript": "Transcriptie →",
+      "interactive": "Live-assistent standaard aan (stem en scherm)",
+      "interactiveHint": "Laat de assistent hardop antwoorden als hij bij naam wordt geroepen, gegevens uit de werkruimte opzoeken en zijn scherm delen.",
+      "voice": "Stem in gesprek",
+      "voiceAuto": "Automatisch (standaard)",
+      "voicePaidOwn": "Gebruikt je eigen API-sleutel.",
+      "voicePaidWallet": "Gefactureerd via Doug Wallet. Voeg je eigen OpenAI-API-sleutel toe in Instellingen om zonder credits te werken.",
+      "voiceMissing": "Voeg je OpenAI-API-sleutel toe in Instellingen of zet tegoed in Doug Wallet om spraak in gesprekken in te schakelen.",
+      "voiceLocalOnly": "Live spraak is uitgeschakeld in de modus “Alleen lokaal” zodat geen audio deze server verlaat."
     },
     "hub": {
       "title": "Vergaderingen",
@@ -27593,6 +27608,13 @@
         "meetings_one": "{{count}} vergadering",
         "meetings_other": "{{count}} vergaderingen"
       }
+    },
+    "assistant": {
+      "idle": "Assistent wacht",
+      "listening": "Luistert naar zijn naam",
+      "thinking": "Gegevens opzoeken…",
+      "speaking": "Spreekt in gesprek",
+      "sharing": "Deelt scherm"
     }
   },
   "presence": {
@@ -28766,7 +28788,9 @@
         "thinking": "Nagedacht",
         "typing": "Geschreven",
         "recordingVoice": "Audio opgenomen",
-        "writing": "Geschreven"
+        "writing": "Geschreven",
+        "speakingInMeeting": "Gesproken in de vergadering",
+        "sharingMeetingScreen": "Scherm gedeeld in de vergadering"
       }
     },
     "activity": {
@@ -28919,7 +28943,9 @@
       "updatingThread": "een thread aan het bijwerken",
       "addingAgent": "een agent aan een kanaal aan het toevoegen",
       "readingConversation": "het gesprek aan het lezen",
-      "usingTool": "een tool aan het gebruiken"
+      "usingTool": "een tool aan het gebruiken",
+      "speakingInMeeting": "spreekt in de vergadering",
+      "sharingMeetingScreen": "deelt scherm in de vergadering"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Zeg hoi tegen {{name}}",

@@ -26584,7 +26584,11 @@
       "name": "会议标题（可选）",
       "namePlaceholder": "例如：产品同步会",
       "submit": "加入会议",
-      "viaDougBot": "加入这场通话的是 DougBot 自己的机器人。音频会经过 dougbot.app 传到这里，不会在那里保存。"
+      "viaDougBot": "加入这场通话的是 DougBot 自己的机器人。音频会经过 dougbot.app 传到这里，不会在那里保存。",
+      "descriptionInteractive": "DougBot 会以可见方式加入，转录通话，在被叫到名字时语音回答，并可共享屏幕。开始前会在通话聊天中发送带有 <code>notes stop</code> 的提示。",
+      "interactive": "实时助手（语音和屏幕）",
+      "interactiveHint": "被叫到名字时语音回答，查询工作区数据并共享屏幕。",
+      "interactiveGuestHint": "交互模式使用本服务器自带的机器人（而非 dougbot.app）。若 worker 未登录 Google 账号，将以访客身份加入。"
     },
     "capture": {
       "action": "录制会议",
@@ -26623,7 +26627,10 @@
       "showTranscript": "查看转写（片段：{{n}}）",
       "gap": "缺口",
       "participant": "参与者",
-      "reason": "原因：{{reason}}"
+      "reason": "原因：{{reason}}",
+      "silence": "静音",
+      "stopShare": "停止共享",
+      "sharingScreen": "正在共享：{{label}}"
     },
     "status": {
       "requested": "正在准备入会…",
@@ -26680,7 +26687,15 @@
       "platformState": "{{name}}：{{state}}",
       "active": "进行中的会议（{{n}}）",
       "leave": "离开",
-      "transcript": "转写稿 →"
+      "transcript": "转写稿 →",
+      "interactive": "默认启用实时助手（语音和屏幕）",
+      "interactiveHint": "允许助手在被叫到名字时语音回答、查询工作区数据并共享屏幕。",
+      "voice": "通话语音",
+      "voiceAuto": "自动（默认）",
+      "voicePaidOwn": "正在使用您自己的 API 密钥。",
+      "voicePaidWallet": "通过 Doug Wallet 计费。如需使用自己的 OpenAI 账号而不消耗额度，请在设置中添加您的 API 密钥。",
+      "voiceMissing": "请在设置中添加您的 OpenAI API 密钥，或在 Doug Wallet 中充值以开启通话语音。",
+      "voiceLocalOnly": "在“仅本地”模式下已关闭实时语音，以确保音频不会离开此服务器。"
     },
     "hub": {
       "title": "会议",
@@ -26861,6 +26876,13 @@
         "speakers": "按发言人统计的参与度",
         "meetings_other": "{{count}} 场会议"
       }
+    },
+    "assistant": {
+      "idle": "助手待命",
+      "listening": "等待呼唤",
+      "thinking": "正在查询数据…",
+      "speaking": "正在通话中发言",
+      "sharing": "正在共享屏幕"
     }
   },
   "presence": {
@@ -27996,7 +28018,9 @@
         "thinking": "思考了",
         "typing": "撰写了",
         "recordingVoice": "录制了语音",
-        "writing": "撰写了"
+        "writing": "撰写了",
+        "speakingInMeeting": "在会议中发言",
+        "sharingMeetingScreen": "在会议中共享了屏幕"
       }
     },
     "activity": {
@@ -28149,7 +28173,9 @@
       "updatingThread": "更新话题",
       "addingAgent": "把智能体添加到频道",
       "readingConversation": "阅读对话",
-      "usingTool": "使用工具"
+      "usingTool": "使用工具",
+      "speakingInMeeting": "正在会议中发言",
+      "sharingMeetingScreen": "正在会议中共享屏幕"
     },
     "tokens": "{{value}} 个 token",
     "sayHiAgent": "跟 {{name}} 打个招呼",

@@ -5,6 +5,11 @@ import type { AnswerCard } from "@dougbot/ui/answer/cards";
 import type * as AppApi from "@dougbot/ui/app-api";
 import type { BlockState } from "@dougbot/ui/blocks/contracts";
 import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
+import type {
+  MeetingPlatformId,
+  MeetingStructuredSummary,
+  MeetingSummaryTemplateId,
+} from "@dougbot/ui/meeting-insights";
 import type { PhoneCall, PhoneLineSource } from "../conversation/types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { DougCentralPrefsView } from "../lib/doug-central";
@@ -2329,6 +2334,80 @@ export interface StepOutcome {
   n?: number;
 }
 
+export interface MeetingParticipantItem {
+  id: string | null;
+  name: string;
+}
+
+export type MeetingAssistantState = "idle" | "listening" | "thinking" | "speaking" | "sharing";
+export type MeetingScreenSource = "vm_desktop" | "vm_browser" | "artifact" | "dashboard";
+
+export interface MeetingMediaCapabilitiesInfo {
+  version: 2;
+  microphone: boolean;
+  screen: boolean;
+  screenAudio: boolean;
+  maxWidth: number;
+  maxHeight: number;
+  maxFps: number;
+}
+
+export interface MeetingScreenShareInfo {
+  shareId: string;
+  source: MeetingScreenSource;
+  label: string;
+  artifactId?: string;
+  dashboardId?: string;
+  startedAt: string;
+}
+
+export interface MeetingSegmentItem {
+  id: string;
+  seq: number;
+  kind: "speech" | "assistant" | "gap" | "system";
+  speakerName: string;
+  speakerConfidence: "high" | "medium" | "low";
+  text: string;
+  startMs: number;
+  endMs: number;
+  sttProvider: string | null;
+  createdAt: string;
+}
+
+export interface MeetingSessionItem {
+  id: string;
+  orgId: string;
+  channelId: string;
+  threadId: string | null;
+  cardMessageId: string | null;
+  transcriptArtifactId: string | null;
+  platform: MeetingPlatformId;
+  urlLabel: string;
+  title: string;
+  displayName: string;
+  egressMode: "direct" | "fixed_ip";
+  speechMode: "local_only" | "chain";
+  status: string;
+  failureReason: string | null;
+  transparencyPostedAt: string | null;
+  lastTransparencyAt: string | null;
+  participants: MeetingParticipantItem[];
+  durationSeconds: number;
+  startedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+  /** The minutes' template and structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2). */
+  templateId?: MeetingSummaryTemplateId;
+  summaryJson?: MeetingStructuredSummary | null;
+  /** Live interactive assistant controls and state (docs/adr/doug-0238-meeting-live-assistant.md). */
+  interactive?: boolean;
+  assistantState?: MeetingAssistantState;
+  followUpUntil?: string | null;
+  mediaCapabilities?: MeetingMediaCapabilitiesInfo | null;
+  screenShare?: MeetingScreenShareInfo | null;
+  recentSegments?: MeetingSegmentItem[];
+}
+
 /** Real-time channel events (packages/engine/src/events.ts, docs/adr/0010-realtime.md). */
 export type ChannelEvent =
   /** `message` is left out when too big for the server's pub/sub (read it over HTTP); its thread and run still come. */
@@ -2393,6 +2472,16 @@ export type ChannelEvent =
     }
   /** A Doug phone call progressed, transcribed a line, was taken over, or ended. */
   | { type: "phone.call"; channelId: string; call: PhoneCall }
+  /** External meeting bot session state, assistant state, screen share or participants changed (doug-0126/doug-0238). */
+  | { type: "meeting.updated"; channelId: string; threadId: string | null; session: MeetingSessionItem }
+  /** A new transcribed segment, assistant utterance or gap arrived from an external meeting session. */
+  | {
+      type: "meeting.segment";
+      channelId: string;
+      threadId: string | null;
+      sessionId: string;
+      segment: MeetingSegmentItem;
+    }
   /** A person read this DM up to `lastReadAt` (DMs between people only: "Visto"). */
   | { type: "channel.read"; channelId: string; userId: string; lastReadAt: string }
   /**

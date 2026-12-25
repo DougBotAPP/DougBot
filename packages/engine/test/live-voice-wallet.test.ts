@@ -58,7 +58,7 @@ function openai() {
   const asked: { body: Record<string, unknown>; headers: Headers }[] = [];
   const hungUp: string[] = [];
   const fetch = (async (url: string | URL, init?: RequestInit) => {
-    if (String(url).endsWith("/models/gpt-live-1")) return Response.json({ id: "gpt-live-1" });
+    if (String(url).endsWith(`/models/${LIVE_VOICE_MODEL}`)) return Response.json({ id: LIVE_VOICE_MODEL });
     const hangup = /\/live\/sessions\/([^/]+)\/hangup$/.exec(String(url));
     if (hangup && init?.method === "POST") {
       hungUp.push(decodeURIComponent(hangup[1] ?? ""));
@@ -656,6 +656,7 @@ describe("GPT-Live at the relay", () => {
         model: LIVE_VOICE_MODEL,
         instructions: "Você é a Ana.",
         audio: { output: { voice: "marin" } },
+        speech_eagerness: "low",
         delegation: { type: "client" },
       },
       transport: { type: "webrtc", sdp: "v=0 offer" },
