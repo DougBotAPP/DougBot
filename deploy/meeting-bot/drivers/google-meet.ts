@@ -352,8 +352,8 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
             await new Promise((r) => setTimeout(r, 400));
           }
           const join = joinButton();
-          if (!join && otherWaysButton()) { otherWaysButton().click(); return false; }
           if (!join && guestButton()) { guestButton().click(); return false; }
+          if (!join && !box && otherWaysButton()) { otherWaysButton().click(); return false; }
           if (!join || join.disabled || join.getAttribute("aria-disabled") === "true") return false;
           join.click();
           return true;`,
