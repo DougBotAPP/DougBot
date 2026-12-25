@@ -65,7 +65,7 @@ import { personLocale } from "./requester";
 import { queueTaskCheck, queueTaskEnd, tellTaskEnd } from "./right-hand-follow";
 import { fireRoutineEvent } from "./routines";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
-import { agentSearchChannels, enqueueIndex, isRightHandAgent } from "./search";
+import { agentOwnChannels, agentSearchChannels, enqueueIndex, isRightHandAgent } from "./search";
 import { registerDocumentBuilder } from "./search-sources";
 import { AUDIENCE_MAX, type Audience, admitTaskAgents, fileConversationReaderSql, taskSeenSql } from "./task-access";
 import {
@@ -442,6 +442,102 @@ async function agentReaches(db: Database, actor: AgentActor, orgId: string, t: T
   return row?.yes === true || row?.yes === "t";
 }
 
+/** Batched counterpart of `agentReaches` for `listIssues`: evaluates agent reach over all candidate rows in O(1) SQL. */
+async function filterAgentVisibleIssues(
+  db: Database,
+  actor: AgentActor,
+  orgId: string,
+  rows: IssueRow[],
+  shared: ReadonlySet<string>,
+): Promise<{ visible: IssueRow[]; assignees?: Map<string, WorkActor[]> }> {
+  const needsCheck = rows.filter(
+    (r) =>
+      !shared.has(r.id) &&
+      (r.restricted || r.channelId !== null) &&
+      !(r.conversationChannelId && actor.channelId === r.conversationChannelId),
+  );
+  if (needsCheck.length === 0) return { visible: rows };
+
+  const [rightHand, ownChannels, assignees] = await Promise.all([
+    isRightHandAgent(db, orgId, actor.agentId),
+    agentOwnChannels(db, orgId, actor.agentId, actor.channelId),
+    assigneesOf(
+      db,
+      rows.map((r) => r.id),
+    ),
+  ]);
+  if (rightHand) return { visible: rows, assignees };
+
+  const searchChannels = new Set(ownChannels);
+  const assignedIds = new Set(
+    needsCheck
+      .filter((r) => (assignees.get(r.id) ?? []).some((a) => a.type === "agent" && a.id === actor.agentId))
+      .map((r) => r.id),
+  );
+
+  const unresolved = needsCheck.filter((r) => r.restricted || !r.channelId || !searchChannels.has(r.channelId));
+  const unresolvedChannelIds = [
+    ...new Set(unresolved.flatMap((r) => (!r.restricted && r.channelId ? [r.channelId] : []))),
+  ];
+  const needRestrictedDm = unresolved.some((r) => r.restricted && assignedIds.has(r.id));
+  const assignedChannelIds = [
+    ...new Set(unresolved.flatMap((r) => (!r.restricted && r.channelId && assignedIds.has(r.id) ? [r.channelId] : []))),
+  ];
+
+  const parts: SQL[] = [];
+  if (unresolvedChannelIds.length > 0) {
+    parts.push(sql`select distinct 'sibling' as kind, i.channel_id::text as val
+      from ${issues} i
+      join ${channelMembers} cm on cm.channel_id = i.channel_id and cm.agent_id = ${actor.agentId}::uuid
+      where i.conversation_channel_id = ${actor.channelId}::uuid
+        and i.channel_id = any(${`{${unresolvedChannelIds.join(",")}}`}::uuid[])`);
+  }
+  if (needRestrictedDm) {
+    parts.push(sql`select 'dm_user' as kind, dm_m.user_id as val
+      from ${channelMembers} dm_m
+      join ${channels} dm on dm.id = dm_m.channel_id and dm.kind = 'dm'
+      where dm_m.channel_id = ${actor.channelId}::uuid
+        and dm_m.org_id = ${orgId}::uuid
+        and dm_m.user_id is not null`);
+  }
+  if (assignedChannelIds.length > 0) {
+    parts.push(sql`select distinct 'dm_channel' as kind, cm2.channel_id::text as val
+      from ${channelMembers} dm_m
+      join ${channels} dm on dm.id = dm_m.channel_id and dm.kind = 'dm'
+      join ${channelMembers} cm2 on cm2.user_id = dm_m.user_id
+      where dm_m.channel_id = ${actor.channelId}::uuid
+        and dm_m.org_id = ${orgId}::uuid
+        and dm_m.user_id is not null
+        and cm2.channel_id = any(${`{${assignedChannelIds.join(",")}}`}::uuid[])`);
+  }
+
+  const siblingChannels = new Set<string>();
+  const dmUserIds = new Set<string>();
+  const dmSharedChannels = new Set<string>();
+  if (parts.length > 0) {
+    const extraRows = rowsOf<{ kind: string; val: string }>(await db.execute(sql.join(parts, sql` union all `)));
+    for (const r of extraRows) {
+      if (r.kind === "sibling") siblingChannels.add(r.val);
+      else if (r.kind === "dm_user") dmUserIds.add(r.val);
+      else if (r.kind === "dm_channel") dmSharedChannels.add(r.val);
+    }
+  }
+
+  const visible = rows.filter((r) => {
+    if (shared.has(r.id)) return true;
+    if (!r.restricted && !r.channelId) return true;
+    if (r.conversationChannelId && actor.channelId === r.conversationChannelId) return true;
+    if (r.restricted) {
+      return assignedIds.has(r.id) && dmUserIds.size > 0 && r.audienceUserIds.some((u) => dmUserIds.has(u));
+    }
+    const channelId = r.channelId as string;
+    if (searchChannels.has(channelId)) return true;
+    if (siblingChannels.has(channelId)) return true;
+    return assignedIds.has(r.id) && dmSharedChannels.has(channelId);
+  });
+  return { visible, assignees };
+}
+
 /** By id, an agent working for a person also reaches what that person reaches (ADR 0151). */
 export async function canSee(db: Database, actor: IssueActor, orgId: string, t: TaskRef) {
   if (actor.type === "person") return personSees(db, actor.userId, orgId, t);
@@ -648,15 +744,22 @@ export async function agentWorkOnIssues(
 }
 
 /** `reader`: who reads them, for what only they may get (`backgroundWorksOf`). */
-async function views(db: Database, rows: IssueRow[], reader?: string): Promise<IssueView[]> {
+async function views(
+  db: Database,
+  rows: IssueRow[],
+  reader?: string,
+  preloadedAssignees?: Map<string, WorkActor[]>,
+): Promise<IssueView[]> {
   if (rows.length === 0) return [];
   const ids = [...new Set(rows.flatMap((r) => r.artifactIds))];
   const orgId = rows[0]?.orgId;
   // Every read at once: only the agents' work waits, for the assignees.
-  const assigneesRead = assigneesOf(
-    db,
-    rows.map((r) => r.id),
-  );
+  const assigneesRead = preloadedAssignees
+    ? Promise.resolve(preloadedAssignees)
+    : assigneesOf(
+        db,
+        rows.map((r) => r.id),
+      );
   const [assignees, work, works, conversations, files, columns, tied, projects] = await Promise.all([
     assigneesRead,
     assigneesRead.then((a) => agentWorkOnIssues(db, rows, a)),
@@ -1261,9 +1364,8 @@ export async function listIssues(
         rows.map((r) => r.id),
       )
     : new Set<string>();
-  const visible: IssueRow[] = [];
-  for (const r of rows) if (shared.has(r.id) || (await agentReaches(db, actor, orgId, r))) visible.push(r);
-  return views(db, visible);
+  const { visible, assignees } = await filterAgentVisibleIssues(db, actor, orgId, rows, shared);
+  return views(db, visible, undefined, assignees);
 }
 
 /** Mirrors `GITHUB_LINK`, packages/client/src/lib/github-link.ts. */

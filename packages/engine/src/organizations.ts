@@ -809,8 +809,13 @@ export async function listMembers(db: Database, orgId: string) {
       .orderBy(asc(organizationMembers.createdAt));
   let rows = await query();
   if (rows.some((r) => !r.handle)) {
-    for (const r of rows) if (!r.handle) await assignHandle(db, orgId, r.userId);
-    rows = await query();
+    const missing = rows.filter((r) => !r.handle);
+    const filled = await assignMissingHandles(db, orgId, missing);
+    if (filled.size === missing.length) {
+      rows = rows.map((r) => (r.handle ? r : { ...r, handle: filled.get(r.userId) ?? r.handle }));
+    } else {
+      rows = await query();
+    }
   }
   return rows.map(({ ownTimezone, orgTimezone, handle, ...r }) => ({
     ...r,
@@ -819,6 +824,70 @@ export async function listMembers(db: Database, orgId: string) {
     handle: handle ?? "",
     timezone: ownTimezone ?? orgTimezone ?? "UTC",
   }));
+}
+
+const isUniqueViolation = (err: unknown): boolean => {
+  const e = err as { code?: unknown; cause?: { code?: unknown } } | null;
+  return e?.code === "23505" || e?.cause?.code === "23505";
+};
+
+/**
+ * Batch-assigns unique handles for members currently missing one in 2 SQL statements (1 read of all taken handles in
+ * the org + 1 multi-row `UPDATE ... FROM (VALUES ...)`, retrying safely on a concurrent unique-index race).
+ */
+async function assignMissingHandles(
+  db: Executor,
+  orgId: string,
+  missing: readonly { userId: string; name: string; email: string }[],
+): Promise<Map<string, string>> {
+  const filled = new Map<string, string>();
+  if (missing.length === 0) return filled;
+  let pending = [...missing];
+  for (let attempt = 0; attempt < 3 && pending.length > 0; attempt++) {
+    const taken = new Set(
+      rowsOf<{ handle: string }>(
+        await db.execute(sql`select handle from ${organizationMembers}
+            where org_id = ${orgId}::uuid and handle is not null
+          union select handle from ${agents} where org_id = ${orgId}::uuid and handle is not null
+          union select h from ${agents} cross join unnest(previous_handles) as u(h)
+            where org_id = ${orgId}::uuid`),
+      ).map((r) => r.handle),
+    );
+    const pairs: [string, string][] = [];
+    for (const r of pending) {
+      const base = handleBase(r.name, r.email);
+      let handle = base;
+      for (let n = 2; taken.has(handle); n++) handle = `${base}-${n}`;
+      taken.add(handle);
+      pairs.push([r.userId, handle]);
+    }
+    try {
+      for (let i = 0; i < pairs.length; i += 1000) {
+        const chunk = pairs.slice(i, i + 1000);
+        const values = sql.join(
+          chunk.map(([userId, handle]) => sql`(${userId}::text, ${handle}::text)`),
+          sql`, `,
+        );
+        const updated = rowsOf<{ user_id: string; handle: string }>(
+          await db.execute(sql`update ${organizationMembers} as om
+            set handle = v.handle
+            from (values ${values}) as v(user_id, handle)
+            where om.org_id = ${orgId}::uuid and om.user_id = v.user_id and (om.handle is null or om.handle = '')
+            returning om.user_id, om.handle`),
+        );
+        for (const row of updated) filled.set(row.user_id, row.handle);
+      }
+      return filled;
+    } catch (err) {
+      if (!isUniqueViolation(err)) throw err;
+      pending = pending.filter((r) => !filled.has(r.userId));
+    }
+  }
+  for (const r of pending) {
+    const h = await assignHandle(db, orgId, r.userId);
+    if (h) filled.set(r.userId, h);
+  }
+  return filled;
 }
 
 export const PERSON_HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,31}$/;

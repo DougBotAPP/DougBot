@@ -2773,6 +2773,159 @@ export async function getArtifact(
   return detail(view(a, editableKind(a.kind)), v.version, await contentOf(deps, a, v));
 }
 
+export interface PreparedCardArtifact {
+  ref: { id: string; version?: number };
+  row: ArtifactRow;
+  version: VersionRow;
+  loadDetail: () => Promise<ArtifactDetailView>;
+}
+
+/**
+ * Batched person-visibility + `artifact_versions` resolution for `messageCards`: checks active membership once,
+ * checks channel readability once per distinct channel, batch-loads requested versions, and memoizes blob stores per
+ * `storageConfigId` while preserving `getArtifact`'s exact visibility, view shape, and error isolation.
+ */
+export async function prepareReadableCardArtifacts(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  artifactRows: readonly ArtifactRow[],
+  refs: readonly { id: string; version?: number }[],
+): Promise<PreparedCardArtifact[] | null> {
+  let membership: Awaited<ReturnType<typeof requireActiveMembership>>;
+  try {
+    membership = await requireActiveMembership(deps.db, userId, orgId);
+  } catch (err) {
+    if (err instanceof NotFoundError || err instanceof ForbiddenError) return null;
+    throw err;
+  }
+
+  const byId = new Map<string, ArtifactRow>();
+  for (const row of artifactRows) {
+    if (row.deletedAt === null) byId.set(row.id, row);
+  }
+
+  const isAdmin = can(membership, "administrator");
+  const userRoles = new Set(membership.roleIds);
+  const channelReadable = new Map<string, Promise<boolean>>();
+  const readChannel = (channelId: string) => {
+    let pending = channelReadable.get(channelId);
+    if (!pending) {
+      pending = readsWhereItLives(deps.db, userId, orgId, channelId);
+      channelReadable.set(channelId, pending);
+    }
+    return pending;
+  };
+
+  const uniqueArtifactIds = [...new Set(refs.map((r) => r.id))].filter((id) => byId.has(id));
+  const readability = new Map<string, boolean>();
+  await Promise.all(
+    uniqueArtifactIds.map(async (id) => {
+      const a = byId.get(id) as ArtifactRow;
+      if (a.share === "everyone" || (a.share === "people" && a.shareUserIds.includes(userId))) {
+        readability.set(id, true);
+        return;
+      }
+      if (a.channelId ? await readChannel(a.channelId) : madeByPerson(a, userId)) {
+        readability.set(id, true);
+        return;
+      }
+      const roles = a.share === "people" ? a.shareRoleIds : [];
+      if ((a.share === "people" || !a.channelId) && (isAdmin || roles.some((r) => userRoles.has(r)))) {
+        readability.set(id, true);
+        return;
+      }
+      readability.set(id, await onTeamWork(deps.db, orgId, a.id, a.channelId));
+    }),
+  );
+
+  const candidates: { ref: { id: string; version?: number }; row: ArtifactRow; wanted: number }[] = [];
+  for (const ref of refs) {
+    const row = byId.get(ref.id);
+    if (!row || !readability.get(ref.id)) continue;
+    const wanted = ref.version ?? row.currentVersion;
+    if (!Number.isSafeInteger(wanted)) continue;
+    candidates.push({ ref, row, wanted });
+  }
+  if (candidates.length === 0) return [];
+
+  const versionMap = new Map<string, VersionRow>();
+  const missingPairs = new Map<string, [string, number]>();
+  const useCache = cachesEnabled();
+  for (const { row, wanted } of candidates) {
+    const key = `${row.id}:${wanted}`;
+    if (versionMap.has(key) || missingPairs.has(key)) continue;
+    if (useCache) {
+      const cached = caches.artifactVersions.get(`${row.orgId}:${row.id}:${wanted}`) as VersionRow | undefined;
+      if (cached) {
+        versionMap.set(key, cached);
+        continue;
+      }
+    }
+    missingPairs.set(key, [row.id, wanted]);
+  }
+
+  if (missingPairs.size > 0) {
+    const tupleList = sql.join(
+      [...missingPairs.values()].map(([id, ver]) => sql`(${id}::uuid, ${ver}::integer)`),
+      sql`, `,
+    );
+    const loaded = await deps.db
+      .select()
+      .from(artifactVersions)
+      .where(
+        and(
+          eq(artifactVersions.orgId, orgId),
+          sql`(${artifactVersions.artifactId}, ${artifactVersions.version}) in (${tupleList})`,
+        ),
+      );
+    for (const v of loaded) {
+      versionMap.set(`${v.artifactId}:${v.version}`, v);
+      if (useCache) caches.artifactVersions.set(`${v.orgId}:${v.artifactId}:${v.version}`, v);
+    }
+  }
+
+  const stores = new Map<string, ReturnType<BlobStoreResolver["forConfig"]>>();
+  const storeFor = (storageConfigId: string | null) => {
+    const key = storageConfigId ?? "";
+    let pending = stores.get(key);
+    if (!pending) {
+      pending = deps.blobs.forConfig(orgId, storageConfigId);
+      stores.set(key, pending);
+    }
+    return pending;
+  };
+  const readBlob = async (v: VersionRow) => {
+    const store = await storeFor(v.storageConfigId);
+    const object = await store.get(v.blobKey);
+    if (!object) throw new NotFoundError("The stored file is missing");
+    return object;
+  };
+
+  const out: PreparedCardArtifact[] = [];
+  for (const { ref, row, wanted } of candidates) {
+    const v = versionMap.get(`${row.id}:${wanted}`);
+    if (!v) continue;
+    out.push({
+      ref,
+      row,
+      version: v,
+      loadDetail: async () => {
+        let content: ArtifactContent;
+        if (row.kind === "file") {
+          content = fileContent(v, wantsFileText(v) ? (await readBlob(v)).body : null);
+        } else if (isLiveArtifactKind(row.kind)) {
+          content = snapshotContent(row.kind, (await readBlob(v)).body, v.contentType);
+        } else {
+          content = decode(row.kind, (await readBlob(v)).body);
+        }
+        return detail(view(row, editableKind(row.kind)), v.version, content);
+      },
+    });
+  }
+  return out;
+}
+
 /**
  * A live file's head as cards draw it: the preview its last compaction kept, or, before the first one, made from the
  * head itself (and kept). Null when it has no live document (its latest version stands in).
