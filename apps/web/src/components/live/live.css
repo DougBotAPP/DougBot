@@ -54,15 +54,15 @@
 }
 .lf-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
   min-height: 36px;
 }
-/* One line, as the Wiki's top: the Drive stays whole, the conversation's name ("Mensagem direta entre Ana, Bruno e
-   Atlas") ends in an ellipsis when the actions need the room (its whole name in its tooltip). A link's hover plate
-   reaches 4 past its words: 8 between them keeps the "/" clear of it. */
+/* Give the path its natural width before fitting the actions beside it. A docked conversation can leave the file
+   as little room as a phone. A link's hover plate reaches 4 past its words: 8 between them keeps the "/" clear. */
 .wiki-crumbs.lf-crumbs {
-  flex: 1;
+  flex: auto;
   min-width: 0;
   flex-wrap: nowrap;
   gap: var(--space-2);
@@ -72,7 +72,20 @@
 .lf-crumbs > * {
   flex: none;
 }
-/* A folder the file is filed in (docs/adr/doug-0048-live-files.md): its slash and name, shrinking like the others. */
+/* Wrap a folder path between steps, keeping each slash with its link. A deep tree scrolls after three rows so the
+   editor keeps its room. Leave the links' hover plates and focus rings inside the scroller. */
+.lf-crumbs:has(> .lf-crumbs__step) {
+  flex-wrap: wrap;
+  max-height: calc(66px + var(--space-8));
+  overflow-y: auto;
+  padding: var(--space-1);
+  margin: calc(-1 * var(--space-1));
+}
+@supports (top: 1lh) {
+  .lf-crumbs:has(> .lf-crumbs__step) {
+    max-height: calc(3lh + var(--space-8));
+  }
+}
 .lf-crumbs > .lf-crumbs__step {
   flex: 0 1 auto;
   display: inline-flex;
@@ -89,6 +102,8 @@
 .lf-top__acts {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: var(--space-2);
 }
@@ -98,14 +113,6 @@
   display: none;
 }
 @media (max-width: 640px) {
-  .lf-top {
-    flex-wrap: wrap;
-    row-gap: var(--space-2);
-  }
-  .lf-top__acts {
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
   .lf-top__status:not(.is-offline) {
     display: none;
   }

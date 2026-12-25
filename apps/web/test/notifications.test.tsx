@@ -467,6 +467,37 @@ describe("Notificações", () => {
     expect(document.body.textContent).not.toContain("I can't answer");
   });
 
+  test("the custom reminder keeps the shortcuts, accepts a typed local time and can be undone", async () => {
+    const { state } = await go();
+    const row = document.querySelector('[data-n="n-rx"]') as HTMLElement;
+    const later = within(row).getByRole("button", { name: "Lembrar depois" });
+    later.focus();
+    await act(async () => {
+      fireEvent.keyDown(later, { key: "Enter" });
+      fireEvent.keyUp(later, { key: "Enter" });
+    });
+    await settle(2);
+    const menu = within(screen().getByRole("menu"));
+    expect(menu.getAllByRole("menuitem")).toHaveLength(4);
+    await click(menu.getByRole("menuitem", { name: "Escolher data e hora" }));
+    await settle(3);
+    const dialog = within(screen().getByRole("dialog", { name: "Escolher data e hora" }));
+    const time = dialog.getByRole("combobox", { name: "Hora" });
+    const expected = new Date(Date.now() + 3600000);
+    expected.setMinutes(47, 0, 0);
+    await type(time, `${String(expected.getHours()).padStart(2, "0")}47`);
+    await key(time, "Enter");
+    await click(dialog.getByRole("button", { name: "Agendar lembrete" }));
+    await settle(4);
+    const calls = () => state.calls.filter((c) => c.method === "notifications.snooze").map((c) => c.args[2]);
+    expect(calls()).toEqual([expected.toISOString()]);
+    expect(document.querySelector('[data-n="n-rx"]')).toBeNull();
+    await click(screen().getByRole("button", { name: "Desfazer" }));
+    await settle(6);
+    expect(calls().at(-1)).toBeNull();
+    expect(document.querySelector('[data-n="n-rx"]')).not.toBeNull();
+  });
+
   test("Lembrar depois, then Desfazer brings it back (snooze with until null)", async () => {
     const { state } = await go();
     const row = document.querySelector('[data-n="n-rx"]') as HTMLElement;

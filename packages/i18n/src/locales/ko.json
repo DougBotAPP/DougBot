@@ -657,6 +657,12 @@
     "uploading": "업로드 중…",
     "uploadFailed": "업로드되지 않았어요",
     "removeFile": "{{name}} 삭제",
+    "fileOrder": {
+      "select": "{{name}} 선택, 첨부 파일 {{total}}개 중 {{position}}번째",
+      "position": "{{total}}개 중 {{position}}번째",
+      "left": "왼쪽으로 이동",
+      "right": "오른쪽으로 이동"
+    },
     "tooManyFiles": "메시지당 파일은 최대 {{max}}개예요.",
     "reminder": "리마인더",
     "reactions": "반응",
@@ -3869,7 +3875,14 @@
       "jumpLabel": "{{name}}님의 메시지로 이동",
       "threadIn": "#{{channel}}의 스레드"
     },
-    "dm": "{{name}}과(와)의 DM"
+    "dm": "{{name}}과(와)의 DM",
+    "context": {
+      "show": "앞뒤 메시지 보기",
+      "hide": "앞뒤 메시지 숨기기",
+      "empty": "이 대화에는 메시지가 하나뿐이에요.",
+      "unavailable": "이 메시지의 앞뒤 내용을 볼 수 없어요.",
+      "failed": "앞뒤 내용을 불러오지 못했어요."
+    }
   },
   "safety": {
     "report": "신고",
@@ -4270,7 +4283,9 @@
       "nextWeek": "다음 주",
       "toastHour": "1시간 뒤에 다시 알려 드릴게요",
       "toastTomorrow": "내일 9시에 다시 알려 드릴게요",
-      "toastNextWeek": "다음 주에 다시 알려 드릴게요"
+      "toastNextWeek": "다음 주에 다시 알려 드릴게요",
+      "schedule": "알림 설정",
+      "scheduled": "{{when}}에 알림을 설정했어요."
     },
     "toast": {
       "done": "완료로 표시했어요",
@@ -5752,7 +5767,11 @@
     "htmlNote": "이 페이지는 격리된 상태로 실행되며 내 계정에 접근할 수 없어요.",
     "htmlFailed": "이 브라우저에서 페이지가 열리지 않았어요. 다운로드해서 다른 곳에서 여세요.",
     "htmlError": "페이지에 오류가 발생했어요: {{message}}",
-    "markdownSource": "Markdown 텍스트"
+    "markdownSource": "Markdown 텍스트",
+    "compareImages": "비교",
+    "imageVersion": "버전 {{version}}",
+    "compareWith": "비교 대상",
+    "selectedVersion": "선택한 버전"
   },
   "outage": {
     "region": "오프라인 컴퓨터",
@@ -10552,6 +10571,11 @@
       "slidePublish": "밀어서 게시",
       "slideAll": "밀어서 모두 승인",
       "edited": "내가 편집함, 아직 승인 전",
+      "compare": "수정 내용 비교",
+      "final": "최종 텍스트 보기",
+      "original": "원본",
+      "yours": "수정한 텍스트",
+      "empty": "비어 있음",
       "position": "{{n}}/{{total}}",
       "previous": "이전",
       "next": "다음",
@@ -14538,6 +14562,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "현지 시간 보기",
+    "hideLocalTime": "현지 시간 숨기기",
+    "localTime": "내 시간 ({{zone}})",
     "sleeps": {
       "title": "이 컴퓨터가 잠자기 상태가 되면 루틴이 멈춰요",
       "text": "항상 켜져 있는 서버라면 에이전트가 밤낮으로 일해요.",
@@ -15682,6 +15709,13 @@
       "endDate": "종료 날짜",
       "endTime": "종료",
       "timeInvalid": "종료 시간은 시작 시간 이후여야 해요.",
+      "timeGap": "이 날짜에는 해당 시각이 없습니다. 시간대를 확인하세요.",
+      "busy": "{{time}}까지 일정이 있습니다.",
+      "useSlot": "{{start}}부터 {{end}}까지로 변경",
+      "restore": "{{time}}(으)로 되돌리기",
+      "free": "이 시간에는 일정이 없습니다.",
+      "checking": "일정 확인 중…",
+      "checkFailed": "일정을 확인하지 못했습니다.",
       "repeat": "반복",
       "participants": "참석자",
       "participantsSearch": "사람과 에이전트 검색",
@@ -16869,6 +16903,11 @@
     "selected_other": "{{count}}개 선택됨",
     "clearSelection": "선택 해제",
     "copyLinks": "링크 복사",
+    "restrictedLinks_other": "액세스가 제한된 링크 {{count}}개",
+    "keepAccess": "링크를 복사해도 기존 권한은 유지됩니다.",
+    "reviewAccess": "액세스 권한 확인",
+    "specificAccess": "특정 사용자와 공유됨",
+    "linksFailed": "링크를 복사하지 못했습니다. 다시 시도하세요.",
     "linksCopied_other": "링크 {{count}}개를 복사했어요.",
     "moveToTrash": "휴지통으로 이동",
     "details": "{{title}} 세부 정보",
@@ -23455,7 +23494,12 @@
         "done": "오늘 완료"
       },
       "none": "{{name}}은(는) 지금 하는 작업이 없어요."
-    }
+    },
+    "groupBy": "작업 그룹화",
+    "byAgent": "에이전트별",
+    "byConversation": "대화별",
+    "directWith": "{{name}} 님과의 대화",
+    "conversation": "대화"
   },
   "agentPicker": {
     "search": "에이전트 검색",
@@ -23512,8 +23556,7 @@
     "undo": "실행 취소",
     "fileRef": "파일 {{title}}",
     "fileRefNone": "접근할 수 없는 파일",
-    "also": "{{text}}. {{who}}와(과)도 공유했어요.",
-    "someOnlyHere": "이 링크 중 일부는 이미 파일을 볼 수 있는 사람만 열 수 있어요."
+    "also": "{{text}}. {{who}}와(과)도 공유했어요."
   },
   "linkErrors": {
     "signIn": {

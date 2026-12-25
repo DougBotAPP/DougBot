@@ -335,9 +335,11 @@ html:not([data-pointer]) .winbtns__btn:focus-visible {
     padding-right: 8px;
   }
   /* The Mac draws its own buttons over the left end at every width: only there their room stays. */
+  .titlebar:has(.winbtns),
   html:is([data-desktop="windows"], [data-desktop="linux"], [data-fullscreen]) .titlebar {
     --titlebar-lights: 8px;
   }
+  .titlebar:has(.winbtns),
   html[data-desktop="windows"] .titlebar {
     padding-right: 0;
   }

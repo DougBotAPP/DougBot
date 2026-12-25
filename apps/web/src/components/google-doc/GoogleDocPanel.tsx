@@ -447,8 +447,15 @@ function GoogleDocFile({
       )}
       {/* Our reading stands in for an editor that didn't open: the way back to it. */}
       {mode === "reading" && !confirming && (editorHere || editorUsed) && (
-        <Button size="sm" variant="ghost" icon="edit" onClick={() => setChosen("editor")}>
-          {tt("approval.googleDoc.editor.backToEditor")}
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="chevronLeft"
+          className="gdoc-head__changes"
+          aria-label={tt("approval.googleDoc.editor.backToEditor")}
+          onClick={() => setChosen("editor")}
+        >
+          <span className="gdoc-head__words">{tt("approval.googleDoc.editor.backToEditor")}</span>
         </Button>
       )}
       <Button
@@ -566,7 +573,7 @@ function GoogleDocFile({
       </div>
 
       {url && !confirming && (
-        <footer className="gdoc-foot">
+        <footer className="gdoc-foot ac-tailrow">
           <a className="gdoc-panel__google" href={url} target="_blank" rel="noreferrer">
             {tt(`approval.googleDoc.openIn.${kind}`)}
             <Icon name="external" size={14} />
@@ -574,7 +581,7 @@ function GoogleDocFile({
           {seal && (
             <div
               key={news}
-              className="gdoc-panel__state gdoc-seal"
+              className="gdoc-panel__state ac-actline gdoc-seal"
               data-state={state}
               data-passing={passing || undefined}
             >
@@ -602,7 +609,13 @@ function GoogleDocFile({
           )}
           {file && <FileRules key={file.documentId} channelId={channelId} file={{ id: file.documentId, kind }} />}
           {doc?.canUndo && doc.approvalId && (
-            <Button size="sm" variant="ghost" icon="undo" onClick={() => setConfirming(doc.approvalId)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="undo"
+              className="ac-tail"
+              onClick={() => setConfirming(doc.approvalId)}
+            >
               {tt("approval.googleDoc.undo")}
             </Button>
           )}
@@ -877,7 +890,7 @@ function DocumentText({
             {doc.account && <span>· {tt("approval.googleDoc.account", { account: doc.account })}</span>}
           </p>
         )}
-        <div className="gdoc-panel__state" data-state={doc.state}>
+        <div className="gdoc-panel__state ac-actline" data-state={doc.state}>
           <p role="status">{tt(`approval.googleDoc.state.${doc.state}`)}</p>
           {doc.marks > 0 && (
             <button type="button" className="gdoc-panel__to" onClick={toMark}>

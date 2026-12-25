@@ -79,8 +79,8 @@ describe("calendar items the Google Calendar way", () => {
     // A task nobody has: its kind's glyph there, hidden where its name has room.
     expect(last(declarations(narrow, ".cal-chip__glyph"), "display")).toBe("inline-block");
     expect(last(declarations(topLevel(css), ".cal-chip__glyph"), "display")).toBe("none");
-    // Every item is measured by its own column: a bar by its days, a month's row by its day.
-    for (const box of [".cal-chip--block", ".cal-week__runs", ".cal-chip--bar", ".cal-month__cell"])
+    // At 1280 with the side panel open, a 69px stack leaves only 57px inside a run. Measure the run itself too.
+    for (const box of [".cal-chip--block", ".cal-week__runs", ".cal-chip--run", ".cal-chip--bar", ".cal-month__cell"])
       expect(last(declarations(css, box), "container-type")).toBe("inline-size");
     // A bar across days of such a week too: by its lane, a day's width times the days (67.5px a day).
     expect(last(declarations(css, ".cal-week__barlane"), "container")).toBe("lane / inline-size");

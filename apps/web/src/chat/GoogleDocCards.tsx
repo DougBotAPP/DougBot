@@ -32,16 +32,18 @@ export function GoogleDocCards({ orgId, body }: { orgId: string; body: string })
     <div className="gdoc-cards">
       {shownHere.map((link) => (
         <div key={link.documentId} className="gdoc-card">
-          <span className="gdoc-card__icon" data-kind={link.kind} aria-hidden="true">
-            <Icon name={ICONS[link.kind]} size={18} />
-          </span>
-          <span className="gdoc-card__text">
-            <b>{t(`approval.googleDoc.kind.${link.kind}`)}</b>
-            <span>{t("approval.googleDoc.link.hint")}</span>
-          </span>
-          <Button size="sm" onClick={() => panel.open({ url: link.url })}>
-            {t("approval.googleDoc.link.open")}
-          </Button>
+          <div className="gdoc-card__head ac-actline">
+            <span className="ac-iconline">
+              <span className="gdoc-card__icon" data-kind={link.kind} aria-hidden="true">
+                <Icon name={ICONS[link.kind]} size={16} />
+              </span>
+              <b>{t(`approval.googleDoc.kind.${link.kind}`)}</b>
+            </span>
+            <Button size="sm" onClick={() => panel.open({ url: link.url })}>
+              {t("approval.googleDoc.link.open")}
+            </Button>
+          </div>
+          <span className="small muted">{t("approval.googleDoc.link.hint")}</span>
         </div>
       ))}
     </div>

@@ -35,6 +35,10 @@ const en = {
   notesOpen: (n: number) => (n === 1 ? "1 note" : `${n} notes`),
   by: (name: string) => `by ${name}`,
   notesTitle: "Notes",
+  previousComment: "Previous comment",
+  nextComment: "Next comment",
+  commentPlace: (index: number, count: number) =>
+    index ? `Comment ${index} of ${count}` : count === 1 ? "1 comment" : `${count} comments`,
   noNotes: "No notes on this version yet. Pause where something should change and write or say it.",
   placeholder: "What should change here?",
   whole: "Whole video",
@@ -536,6 +540,10 @@ const ptBR: ReviewWords = {
   notesOpen: (n) => (n === 1 ? "1 nota" : `${n} notas`),
   by: (name) => `por ${name}`,
   notesTitle: "Notas",
+  previousComment: "Comentário anterior",
+  nextComment: "Próximo comentário",
+  commentPlace: (index, count) =>
+    index ? `Comentário ${index} de ${count}` : count === 1 ? "1 comentário" : `${count} comentários`,
   noNotes: "Nenhuma nota nesta versão. Pause onde algo deve mudar e escreva ou fale.",
   placeholder: "O que muda aqui?",
   whole: "Vídeo todo",

@@ -15,11 +15,13 @@ import {
   type VideoTimelineTrack,
   type VideoTimelineTrackKind,
 } from "@dougbot/client";
+import { useCommentSteps } from "@dougbot/client/lib/review-comments";
 import { Button, Chip, Icon, Segmented, Textarea } from "@dougbot/ui";
 import { memo, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
+import { CommentSteps } from "./CommentSteps";
 import { CurvePreview } from "./CurvePreview";
 import { WaveformCanvas } from "./WaveformCanvas";
 import "./timeline-studio.css";
@@ -692,7 +694,6 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
   const toast = useToast();
   const [version, setVersion] = useState(review.version);
   const latest = review.version;
-  useEffect(() => setVersion(latest), [latest]);
   const shown = review.versions.find((v) => v.version === version) ?? review.versions.at(-1);
   const timelineQ = useVideoReviewTimeline(org.id, review.id, shown?.version ?? version, true);
   const addNote = useAddReviewNote(org.id, review.id);
@@ -723,10 +724,12 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
 
   const notes = useMemo(() => review.notes.filter((n) => n.version === version), [review.notes, version]);
   const kept = timelineQ.data ?? null;
-  const fallback = useMemo(() => fallbackProject(videoMs || DEFAULT_MS, w), [videoMs, w]);
+  // While the video loads, the timeline must already reach the last comment.
+  const lastMark = useMemo(() => notes.reduce((end, n) => Math.max(end, n.endMs ?? n.atMs ?? 0), 0), [notes]);
+  const fallback = useMemo(() => fallbackProject(videoMs || Math.max(DEFAULT_MS, lastMark), w), [videoMs, lastMark, w]);
   const project = kept ?? fallback;
   const fps = Math.min(120, Math.max(12, project.fps || DEFAULT_FPS));
-  const totalMs = Math.max(1000, project.durationMs, videoMs);
+  const totalMs = Math.max(1000, project.durationMs, videoMs || lastMark);
   const open = version === review.version && review.status === "in_review";
   const maker = review.agent ?? review.sender ?? null;
 
@@ -806,6 +809,27 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
     },
     [totalMs],
   );
+  const comments = useCommentSteps(
+    review.notes,
+    version,
+    nowMs,
+    (ms) => {
+      video.current?.pause();
+      setSelected(null);
+      setActiveNote(null);
+      seek(ms);
+    },
+    w,
+  );
+  const changeVersion = useCallback((v: number) => {
+    setVersion(v);
+    setNowMs(0);
+    setVideoMs(0);
+    setPlaying(false);
+    setActiveNote(null);
+    resumeAt.current = null;
+  }, []);
+  useEffect(() => changeVersion(latest), [changeVersion, latest]);
   const step = useCallback(
     (frames: number) => {
       const v = video.current;
@@ -937,7 +961,7 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
               value={String(version)}
               onValueChange={(v) => {
                 setSelected(null);
-                setVersion(Number(v));
+                if (Number(v) !== version) changeVersion(Number(v));
               }}
               options={review.versions.map((v) => ({ value: String(v.version), label: w.version(v.version) }))}
             />
@@ -1096,6 +1120,7 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
               />
             </div>
           </div>
+          {shown && <CommentSteps steps={comments} w={w} />}
           <p className="vr-muted vr-tl-keys">{t.keys}</p>
         </section>
 
@@ -1115,11 +1140,13 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
             <Summary
               project={project}
               notes={notes}
-              activeNote={activeNote}
+              activeNote={activeNote ?? comments.current?.id ?? null}
               onNote={(n) => {
-                video.current?.pause();
-                setActiveNote(n.id);
-                if (n.atMs !== null) seek(n.atMs);
+                if (n.atMs !== null) comments.go(n);
+                else {
+                  video.current?.pause();
+                  setActiveNote(n.id);
+                }
               }}
               open={open}
               canDecide={!!maker}
@@ -1141,7 +1168,7 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
               fps={fps}
               markers={project.markers ?? []}
               notes={notes}
-              activeNote={activeNote}
+              activeNote={activeNote ?? comments.current?.id ?? null}
               nowMs={nowMs}
               onSeek={(ms) => {
                 video.current?.pause();

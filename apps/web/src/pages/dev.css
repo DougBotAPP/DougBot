@@ -23,6 +23,9 @@
     box-shadow: var(--vd-shadow);
   }
 }
+.shell__pages:has(> .devpage > .dev-pull) {
+  container: dev-page / inline-size;
+}
 /* Its panels end where the list beside them ends: the room a page leaves under itself isn't for these. */
 [data-theme] .shell__pages > .shell__main.devpage {
   margin-bottom: 0;
@@ -143,6 +146,7 @@ html:not([data-pointer]) .dev-head__team:focus-visible {
 .dev-head__end {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   max-width: 100%;
@@ -189,22 +193,33 @@ html:not([data-pointer]) .dev-head__team:focus-visible {
   flex: 0 0 42%;
   border-right: 1px solid var(--vd-hair);
 }
+/* Give the mounted panes room while ResizeObserver switches to the narrower set of tabs. */
+@container dev-page (width < 1000px) {
+  .devpage[data-fit="wide"] .dev-body {
+    flex-direction: column;
+  }
+  .devpage[data-fit="wide"] .dev-body > .dev-talk {
+    border-right: 0;
+    border-bottom: 1px solid var(--vd-hair);
+  }
+}
+@container dev-page (width < 680px) {
+  .shell__main.devpage:has(> .dev-pull) {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .devpage:has(> .dev-pull) > :is(.dev-work, .dev-pull) {
+    flex: none;
+    width: auto;
+    height: 100%;
+  }
+}
 /* A column this narrow has no room to give away beside the words. */
 .devpage .dev-talk .ac-msg[data-look="bubbles"] .ac-msg__text {
   --bubble-w: 100%;
 }
 .devpage .dev-talk .ac-msg--own[data-look="bubbles"] > .ac-msg__body {
   --own-max: 100%;
-}
-/* The role goes under the name whole, from its edge, when the two don't fit on one line. */
-.dev-talk .ac-msg__bubble-head > .ac-msg__author {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--space-2);
-}
-.dev-talk .ac-msg__author > .vd-who {
-  margin-left: 0;
 }
 /* With no room past the bubble, its bar stands on the bubble's own first line, on a ground that covers it. */
 @media not ((hover: none) or (pointer: coarse)) {
@@ -345,14 +360,16 @@ html:not([data-pointer]) .dev-head__team:focus-visible {
 .dev-tabs {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--vd-hair);
 }
 .dev-tabs__list {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   gap: var(--space-1);
 }
@@ -361,7 +378,7 @@ html:not([data-pointer]) .dev-head__team:focus-visible {
   align-items: center;
   gap: var(--space-2);
   height: var(--control-h-sm);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: 10px;
   background: none;
@@ -380,9 +397,9 @@ html:not([data-pointer]) .dev-head__team:focus-visible {
   color: var(--ink);
 }
 .dev-tabs__side {
+  overflow-wrap: anywhere;
   color: var(--faint);
   font-size: 12px;
-  text-align: right;
 }
 html:not([data-pointer])
   :is(
@@ -700,8 +717,9 @@ button.dev-line__n:hover {
   color: var(--ink);
   font-weight: 550;
 }
-.dev-foot__end {
-  margin-left: auto;
+/* Keep the machine at the end of a shared line, at the start of a line of its own. */
+.dev-foot > :has(+ .dev-foot__end) {
+  margin-right: auto;
 }
 
 /* The pull request */
@@ -790,8 +808,8 @@ button.dev-line__n:hover {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 32px;
-  margin: 0;
+  min-height: var(--control-h-sm);
+  margin: 0 0 var(--space-2);
   color: var(--faint);
   font-size: 13px;
   font-weight: 500;
@@ -820,7 +838,6 @@ button.dev-line__n:hover {
 .dev-files > li {
   display: flex;
   align-items: center;
-  margin: 0 calc(-1 * var(--space-2));
 }
 .dev-files__row {
   display: flex;
@@ -999,7 +1016,6 @@ button.dev-line__n:hover {
   color: var(--danger);
 }
 .dev-pull__said.is-asked {
-  margin-bottom: var(--space-4);
   padding: 0;
   color: var(--attention);
   font-size: 14px;
@@ -1066,7 +1082,7 @@ button.dev-line__n:hover {
     padding-left: var(--space-3);
   }
   /* The tab bar's room goes inside what scrolls, never under the whole page: the panes glide under its glass. */
-  [data-theme] .shell:has(.vd-tabbar) .shell__main.devpage {
+  [data-theme] .shell:has(.vd-tabbar) .shell__pages > .shell__main.devpage {
     padding-bottom: 0;
   }
   [data-theme]
@@ -1123,7 +1139,7 @@ button.dev-line__n:hover {
     bottom: 64px;
   }
 }
-[data-theme] body:has(.dev-pull--inline) .ac-toasts {
+[data-theme] body:has(.devpage .dev-pull--inline) .ac-toasts {
   top: calc(env(safe-area-inset-top, 0px) + 72px);
   bottom: auto;
 }

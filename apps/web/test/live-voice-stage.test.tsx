@@ -534,6 +534,17 @@ describe("Web live voice screen sharing, Spotlight, side chat, live-file stage, 
       />,
       { api, org: true },
     );
+    const bar = document.querySelector(".lv-callbar");
+    const caption = "Esta é a apresentação inteira que vamos revisar na chamada de hoje.";
+    expect(bar?.querySelector(".ac-mediarow__body")?.textContent).toBe("Compartilhando tela");
+    await act(async () => fakeCall.patch({ caption: { who: "agent", text: caption } }));
+    expect(bar?.querySelector(".ac-mediarow__body")?.textContent).toBe(caption);
+    const controls = bar?.querySelector(".ac-mediarow__end");
+    expect(controls?.querySelectorAll("button")).toHaveLength(3);
+    const mic = controls?.querySelector("button[aria-pressed]") as HTMLButtonElement;
+    await act(async () => fireEvent.click(mic));
+    expect(fakeCall.getState().micOn).toBe(false);
+    expect(controls?.querySelector('button[aria-label="Desligar"]')).toBeTruthy();
     const expandBtn = document.querySelector('button[aria-label="Abrir a chamada"]') as HTMLButtonElement;
     expect(expandBtn).not.toBeNull();
     await act(async () => {

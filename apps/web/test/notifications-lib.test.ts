@@ -20,6 +20,7 @@ import {
   waitingCardOf,
   widgetNoticeOf,
 } from "@dougbot/client/lib/notifications";
+import { customSnooze, snoozeFields } from "@dougbot/client/lib/snooze";
 import { notification } from "./fakes/notifications";
 
 const NOW = new Date(2026, 9, 16, 15, 30); // Friday 15:30, local time
@@ -283,6 +284,16 @@ describe("pieces", () => {
   test("steps: done, the one it stopped at, the rest to do", () => {
     expect(stepCells({ done: 3, total: 5, failedAt: 4 })).toEqual(["done", "done", "done", "stopped", "todo"]);
     expect(stepCells({ done: 4, total: 4 })).toEqual(["done", "done", "done", "done"]);
+  });
+
+  test("a custom reminder takes local time, rejects rolled dates, the past and dates beyond the server limit", () => {
+    const now = NOW.getTime();
+    expect(customSnooze("2026-10-16", "15:30", now)).toBeNull();
+    expect(customSnooze("2026-10-16", "15:31", now)?.getTime()).toBe(now + 60000);
+    expect(customSnooze("2026-11-31", "15:31", now)).toBeNull();
+    expect(customSnooze("2026-10-16", "24:00", now)).toBeNull();
+    expect(customSnooze("2027-10-18", "12:00", now)).toBeNull();
+    expect(snoozeFields(new Date(2026, 0, 1, 1, 5))).toEqual({ day: "2026-01-01", time: "01:05" });
   });
 
   test("Lembrar depois: in 1 hour, tomorrow at 9, next Monday at 9 (local time)", () => {

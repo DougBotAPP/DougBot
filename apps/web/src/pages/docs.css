@@ -111,7 +111,8 @@
 .docs__item-sub {
   text-wrap: pretty;
 }
-.docs .legal__doc pre {
+.docs .legal__doc pre,
+.docs .legal__doc .ac-inlinecode {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

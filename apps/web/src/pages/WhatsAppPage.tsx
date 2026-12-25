@@ -54,7 +54,6 @@ import {
   Button,
   Chip,
   Composer,
-  ComposerFile,
   type ComposerMentions,
   type ComposerSuggestion,
   type ComposerVoice,
@@ -81,6 +80,7 @@ import {
 import { type DragEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { composerAttachments } from "@/components/ComposerAttachments";
 import { WhatsAppCrmPanel } from "@/components/kanban/WhatsAppCrmPanel";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -2095,33 +2095,24 @@ function Conversation({
                 </div>
               ) : undefined
             }
-            attachments={
-              files.length > 0
-                ? files.map((pending) =>
-                    pending.kind === "local" ? (
-                      <ComposerFile
-                        key={pending.key}
-                        name={pending.file.name}
-                        preview={pending.preview}
-                        detail={formatBytes(i18n.language, pending.file.size)}
-                        status={sending ? "uploading" : "done"}
-                        removeLabel={w.removeFile(pending.file.name)}
-                        onRemove={() => dropFile(pending.key)}
-                      />
-                    ) : (
-                      <ComposerFile
-                        key={pending.key}
-                        name={pending.name}
-                        icon={pending.icon}
-                        detail={pending.detail}
-                        status={sending ? "uploading" : "done"}
-                        removeLabel={w.removeFile(pending.name)}
-                        onRemove={() => dropFile(pending.key)}
-                      />
-                    ),
-                  )
-                : undefined
-            }
+            attachments={composerAttachments(
+              t,
+              files,
+              setFiles,
+              (pending) => {
+                const name = pending.kind === "local" ? pending.file.name : pending.name;
+                return {
+                  name,
+                  ...(pending.kind === "local"
+                    ? { preview: pending.preview, detail: formatBytes(i18n.language, pending.file.size) }
+                    : { icon: pending.icon, detail: pending.detail }),
+                  status: sending ? "uploading" : "done",
+                  removeLabel: w.removeFile(name),
+                  onRemove: () => dropFile(pending.key),
+                };
+              },
+              sending,
+            )}
           />
         </footer>
         {autopilot?.dialog}

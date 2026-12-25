@@ -305,6 +305,38 @@ test("with no timeline kept, the video and its sound stand in as V1 and A1, and 
   expect(main.querySelector(".vr-tl-row[data-kind='audio'] canvas.vr-wave")).toBeTruthy();
 });
 
+test("the monitor can jump beyond the temporary 15 s timeline before the movie loads", async () => {
+  const { main } = await go(
+    review({
+      notes: [
+        {
+          id: "final",
+          version: 1,
+          atMs: 24500,
+          endMs: null,
+          page: null,
+          kind: null,
+          x: null,
+          y: null,
+          body: "Fechar com a marca",
+          attachments: [],
+          voice: false,
+          author: null,
+          sent: false,
+          createdAt: "",
+        },
+      ],
+    }),
+    null,
+  );
+  const video = main.querySelector("video") as HTMLVideoElement;
+  const nav = within(main.querySelector(".vr-comments") as HTMLElement);
+  await act(async () => fireEvent.click(nav.getByRole("button", { name: "Próximo comentário" })));
+  expect(video.currentTime).toBe(24.5);
+  expect(nav.getByText("Comentário 1 de 1")).toBeTruthy();
+  expect(nav.getByText("Fechar com a marca")).toBeTruthy();
+});
+
 test("the detail page switches between Revisão and Timeline", async () => {
   const { main } = await go(review(), SONY_TIMELINE, "");
   const m = within(main);

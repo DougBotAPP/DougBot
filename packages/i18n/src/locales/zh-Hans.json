@@ -657,6 +657,12 @@
     "uploading": "上传中…",
     "uploadFailed": "未上传",
     "removeFile": "移除 {{name}}",
+    "fileOrder": {
+      "select": "选择 {{name}}，共 {{total}} 个附件中的第 {{position}} 个",
+      "position": "第 {{position}} 个，共 {{total}} 个",
+      "left": "向左移动",
+      "right": "向右移动"
+    },
     "tooManyFiles": "每条消息最多 {{max}} 个文件。",
     "reminder": "提醒",
     "reactions": "回应",
@@ -3880,7 +3886,14 @@
       "jumpLabel": "前往 {{name}} 的消息",
       "threadIn": "#{{channel}} 中的话题"
     },
-    "dm": "与 {{name}} 的私信"
+    "dm": "与 {{name}} 的私信",
+    "context": {
+      "show": "查看上下文",
+      "hide": "隐藏上下文",
+      "empty": "这段对话只有这一条消息。",
+      "unavailable": "无法查看此消息的上下文。",
+      "failed": "无法加载上下文。"
+    }
   },
   "safety": {
     "report": "举报",
@@ -4281,7 +4294,9 @@
       "nextWeek": "下周",
       "toastHour": "我会在 1 小时后提醒你",
       "toastTomorrow": "我会在明天 9 点提醒你",
-      "toastNextWeek": "我会在下周提醒你"
+      "toastNextWeek": "我会在下周提醒你",
+      "schedule": "设置提醒",
+      "scheduled": "已将提醒设为 {{when}}。"
     },
     "toast": {
       "done": "已标为已处理",
@@ -5807,7 +5822,11 @@
     "htmlNote": "页面在隔离环境中运行，无法访问你的账号。",
     "htmlFailed": "页面无法在这个浏览器中打开。下载后可在其他地方打开。",
     "htmlError": "页面出错：{{message}}",
-    "markdownSource": "Markdown 文本"
+    "markdownSource": "Markdown 文本",
+    "compareImages": "对比",
+    "imageVersion": "版本 {{version}}",
+    "compareWith": "对比版本",
+    "selectedVersion": "所选版本"
   },
   "outage": {
     "region": "离线的电脑",
@@ -10608,6 +10627,11 @@
       "slidePublish": "滑动发布",
       "slideAll": "滑动全部批准",
       "edited": "你已编辑，尚未批准",
+      "compare": "对比修改",
+      "final": "查看最终文本",
+      "original": "原文",
+      "yours": "你修改的文本",
+      "empty": "空白",
       "position": "{{n}} / {{total}}",
       "previous": "上一条",
       "next": "下一条",
@@ -14632,6 +14656,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "显示本地时间",
+    "hideLocalTime": "隐藏本地时间",
+    "localTime": "你的时间（{{zone}}）",
     "sleeps": {
       "title": "这台电脑睡眠时，例行任务会停止",
       "text": "一台一直开着的服务器让你的智能体昼夜工作。",
@@ -15773,6 +15800,13 @@
       "endDate": "结束日期",
       "endTime": "结束",
       "timeInvalid": "结束时间必须晚于开始时间。",
+      "timeGap": "这一天没有这个时刻，请检查时区。",
+      "busy": "你有日程安排到 {{time}}。",
+      "useSlot": "使用 {{start}} 至 {{end}}",
+      "restore": "恢复到 {{time}}",
+      "free": "此时段没有安排。",
+      "checking": "正在检查日程…",
+      "checkFailed": "无法检查日程。",
       "repeat": "重复",
       "participants": "参与者",
       "participantsSearch": "搜索成员和智能体",
@@ -16971,6 +17005,11 @@
     "selected_other": "已选择 {{count}} 项",
     "clearSelection": "清除选择",
     "copyLinks": "复制链接",
+    "restrictedLinks_other": "{{count}} 个链接的访问权限受限",
+    "keepAccess": "复制链接不会更改当前权限。",
+    "reviewAccess": "查看访问权限",
+    "specificAccess": "已与指定人员共享",
+    "linksFailed": "无法复制链接，请重试。",
     "linksCopied_other": "已复制 {{count}} 个链接。",
     "moveToTrash": "移到回收站",
     "details": "{{title}} 的详情",
@@ -23610,7 +23649,12 @@
         "done": "今天完成"
       },
       "none": "{{name}} 现在空闲。"
-    }
+    },
+    "groupBy": "任务分组",
+    "byAgent": "按智能体",
+    "byConversation": "按对话",
+    "directWith": "与 {{name}} 的聊天",
+    "conversation": "对话"
   },
   "agentPicker": {
     "search": "搜索智能体",
@@ -23667,8 +23711,7 @@
     "undo": "撤销",
     "fileRef": "文件 {{title}}",
     "fileRefNone": "无权访问的文件",
-    "also": "{{text}}。也已与 {{who}} 共享。",
-    "someOnlyHere": "其中一些链接只有已经能看到文件的人才能打开。"
+    "also": "{{text}}。也已与 {{who}} 共享。"
   },
   "linkErrors": {
     "signIn": {

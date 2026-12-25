@@ -510,6 +510,33 @@ export function returnCanceledText(
   return t("taskManager.ended.returnCanceledBy", { name: by.kind === "person" ? by.name : agentName });
 }
 
+/** Keep threads with their conversation. A handoff names its source only when the server shared it with this reader. */
+export function tasksByConversation(t: TFunction, tasks: readonly ManagedTask[], nameOf: (agentId: string) => string) {
+  const groups = new Map<string, { key: string; title: string; tasks: ManagedTask[] }>();
+  for (const task of [...tasks].sort((a, b) => taskSince(a) - taskSince(b))) {
+    const from = task.delegation?.from;
+    const place = from ?? task;
+    const key = task.background && task.routine ? `routine:${task.routine.id}` : place.channelId;
+    const group = groups.get(key);
+    if (group) {
+      group.tasks.push(task);
+      continue;
+    }
+    const title =
+      task.background || (task.betweenAgents && !from)
+        ? taskWhere(t, task)
+        : place.channelKind === "dm"
+          ? t("taskManager.directWith", {
+              name: nameOf(from && task.delegation ? task.delegation.agentId : task.agentId),
+            })
+          : place.channelKind === "channel" && place.channelName
+            ? `#${place.channelName}`
+            : from?.label || place.channelName || t("taskManager.conversation");
+    groups.set(key, { key, title, tasks: [task] });
+  }
+  return [...groups.values()];
+}
+
 export interface AgentTasks {
   agentId: string;
   tasks: ManagedTask[];

@@ -96,6 +96,7 @@ import { hasFired, isDoneOnce, isPaused, isReminder, isRunning, mailTrouble, rou
 import { FixButton, StateChip, UsagePausedNote } from "./parts";
 import { RunStrip } from "./RunPixels";
 import { nextLabel, routineZone } from "./rule";
+import { UpcomingRuns } from "./UpcomingRuns";
 import { WebhookCard } from "./WebhookCard";
 
 /** At most this many runs on the screen (the web's details show as many). */
@@ -194,7 +195,12 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
     orgId,
     r.active && r.trigger.type === "schedule" && r.trigger.rule ? r.trigger.rule : null,
   );
-  const nexts = described.data?.ok ? described.data.nextRuns.slice(0, 4) : r.nextRunAt ? [r.nextRunAt] : [];
+  const nexts =
+    !described.isPlaceholderData && described.data?.ok
+      ? described.data.nextRuns.slice(0, 4)
+      : r.nextRunAt
+        ? [r.nextRunAt]
+        : [];
   const fix = r.canManage ? pausedFix(r) : null;
   // "Trocar computador": the outage its run waits on, for whoever can move agents, where people connect their own
   // computers (a Cloud workspace has one).
@@ -402,15 +408,7 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
                   {t("routines.panel.eventEvery")}
                 </Text>
               ) : nexts.length > 0 && !done ? (
-                <View style={styles.nexts}>
-                  {nexts.map((iso) => (
-                    <View key={iso} style={[styles.next, { backgroundColor: c.sunken }]}>
-                      <Text variant="footnote" tone="ink2">
-                        {nextLabel(i18n.language, iso, routineZone(r.trigger))}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
+                <UpcomingRuns runs={nexts} zone={routineZone(r.trigger)} />
               ) : null}
               {next ? (
                 <Text variant="footnote" tone={running ? "ink2" : "muted"}>
@@ -984,8 +982,6 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingTop: 16, paddingHorizontal: 4 },
   block: { paddingHorizontal: 14, paddingVertical: 12, gap: 8 },
   strip: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 },
-  nexts: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  next: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
   note: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   runs: { paddingVertical: 6 },
   run: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 14, paddingVertical: 8 },

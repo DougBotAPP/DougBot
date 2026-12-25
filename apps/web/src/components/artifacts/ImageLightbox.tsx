@@ -2,6 +2,7 @@ import type { ArtifactDetail } from "@dougbot/client";
 import { useMediaOverview } from "@dougbot/client";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { keepWhole, relativeTime } from "@dougbot/client/lib/format";
+import type { PictureComparison } from "@dougbot/client/lib/picture-comparison";
 import { Button, cx, Dialog, DougFace, Input } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode, Ref, RefObject } from "react";
@@ -17,6 +18,7 @@ import { useToast } from "@/lib/toast";
 import { PROMPT_MAX } from "@/pages/media/edit-request";
 import { ModelMark } from "@/pages/media/ModelMark";
 import { useAuthorName, type ViewerItem } from "./ArtifactViewer";
+import { PictureModes, PicturePair } from "./PictureComparison";
 import { PictureCrop } from "./PictureCrop";
 import "./lightbox.css";
 
@@ -31,6 +33,7 @@ export type MediaMake = "vary" | "edit" | "video";
 export function ImageLightbox({
   artifact: a,
   picture,
+  pictures,
   video,
   content,
   preload,
@@ -54,6 +57,7 @@ export function ImageLightbox({
   artifact: ArtifactDetail;
   /** A light copy of the picture for its ground and the strip's tile; a clip has none. */
   picture: string | null;
+  pictures: PictureComparison | null;
   video: boolean;
   content: ReactNode;
   preload: ReactNode;
@@ -191,8 +195,9 @@ export function ImageLightbox({
               onClick={onClose}
             />
           </header>
+          {pictures && !crop && <PictureModes pictures={pictures} />}
           <div ref={viewerRef} className="lightbox__stage" data-moved={moved ?? undefined}>
-            {notes}
+            {!pictures?.comparing && notes}
             {prev && (
               <Button
                 ref={prevRef}
@@ -205,7 +210,7 @@ export function ImageLightbox({
               />
             )}
             <div key={reset} className="lightbox__canvas" inert={crop}>
-              {content}
+              {pictures?.comparing ? <PicturePair key={a.id} pictures={pictures} title={a.title} /> : content}
             </div>
             {crop && (
               <PictureCrop
@@ -239,8 +244,9 @@ export function ImageLightbox({
                     icon="image"
                     aria-label={t("mediaGen.image")}
                     title={t("mediaGen.image")}
-                    aria-pressed={!crop && !infoOpen}
+                    aria-pressed={!crop && !infoOpen && !pictures?.comparing}
                     onClick={() => {
+                      pictures?.select(String(a.shownVersion));
                       setCropSource(null);
                       setInfoOpen(false);
                       if (!crop && !infoOpen) setReset((n) => n + 1);
@@ -275,6 +281,7 @@ export function ImageLightbox({
                     title={t("live.canvas.image.crop")}
                     aria-pressed={crop}
                     onClick={() => {
+                      pictures?.select(String(a.shownVersion));
                       setInfoOpen(false);
                       setCropSource(crop ? null : picture);
                     }}
