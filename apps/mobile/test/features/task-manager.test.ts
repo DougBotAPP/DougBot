@@ -150,7 +150,7 @@ describe("one line a row", () => {
       screen.indexOf('t("mobile.taskManager.inProgress")'),
     );
     expect(screen).toContain('if (state === "ok" || state === "answer") needsYou.push(task);');
-    expect(screen).toContain("<NeedsYouCard task={task} now={now} meId={meId} />");
+    expect(screen).toContain("<NeedsYouCard task={task} meId={meId} />");
     // A task's line in its agent's card: its mark under the agent's face, its title, its time, a chevron to its screen;
     // never a stop button.
     expect(screen).toMatch(/<View style=\{styles\.lineMark\}>\s*<TaskMark state=\{state\} color=\{color\} \/>/);
@@ -161,9 +161,9 @@ describe("one line a row", () => {
   test("what holds the waiting work: its causes, each a row that opens its way out", () => {
     const screen = read("TaskManagerScreen.tsx");
     // A person's wait is its own card above: the causes left are a plan, a budget or a computer.
-    expect(screen).toContain('const causes = shownCauses(all).filter((cause) => cause.kind !== "person");');
+    expect(screen).toContain('shownCauses(all).filter((cause) => cause.kind !== "person")');
     // A computer in the causes is not listed again under Computadores.
-    expect(screen).toContain("const listed = computersBesides(computers, causes);");
+    expect(screen).toContain("computersBesides(computers, causes)");
     expect(screen).toContain("{listed.map((m, i) => (");
     // Today's count is asked by this screen alone: an agent's tasks, a task and a DM's header count what ended.
     expect(screen).toContain("useTasksToday({ doneToday: true })");

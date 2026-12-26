@@ -121,11 +121,9 @@ export function WikiScreen({ folder = "" }: { folder?: string }) {
   const [q, setQ] = useState("");
   const search = useDeferredValue(q.trim());
   const pages = useMemo(() => tree.data ?? [], [tree.data]);
+  const folderPages = useMemo(() => (folder ? pages.filter((p) => inFolder(p, folder)) : pages), [pages, folder]);
   const home = useMemo(() => wikiHome(pages, folder), [pages, folder]);
-  const found = useMemo(
-    () => searchWiki(folder ? pages.filter((p) => inFolder(p, folder)) : pages, search),
-    [pages, folder, search],
-  );
+  const found = useMemo(() => searchWiki(folderPages, search), [folderPages, search]);
   const map = useMemo(() => (graph.data ? pagesMap(graph.data) : null), [graph.data]);
   // The home's sky keeps the most linked pages (the whole graph is one tap away); it opens on the most linked of
   // all, the heart of the wiki, where its lines start drawing from.
@@ -164,17 +162,20 @@ export function WikiScreen({ folder = "" }: { folder?: string }) {
       />
     );
   };
-  const inThisFolder = folder ? pages.filter((p) => inFolder(p, folder)).length : 0;
+  const inThisFolder = folder ? folderPages.length : 0;
   // Each page once: a pinned page is under Fixadas only, a page read lately under Continuar lendo only.
-  const pinnedIds = new Set((home?.pinned ?? []).map((p) => p.id));
-  const reading = folder
-    ? []
-    : continueReading(
-        pages.filter((p) => !pinnedIds.has(p.id)),
-        recents[orgId] ?? [],
-      );
-  const readingIds = new Set(reading.map((p) => p.id));
-  const loose = (home?.pages ?? []).filter((p) => !pinnedIds.has(p.id) && !readingIds.has(p.id));
+  const { reading, loose } = useMemo(() => {
+    const pinnedIds = new Set((home?.pinned ?? []).map((p) => p.id));
+    const readingList = folder
+      ? []
+      : continueReading(
+          pages.filter((p) => !pinnedIds.has(p.id)),
+          recents[orgId] ?? [],
+        );
+    const readingIds = new Set(readingList.map((p) => p.id));
+    const looseList = (home?.pages ?? []).filter((p) => !pinnedIds.has(p.id) && !readingIds.has(p.id));
+    return { reading: readingList, loose: looseList };
+  }, [home, folder, pages, recents, orgId]);
   const choosable = search ? found : (home?.pages ?? []);
   // Only with links: a sky of lone dots says nothing.
   const hasMap = Boolean(sky && star && !folder && sky.links.length > 0);

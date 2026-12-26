@@ -338,9 +338,12 @@ export function channelTicked(role: OrgRole, channel: Pick<Channel, "visibility"
   return a.mode === "public" || (!isEveryone(role) && a.mode === "roles" && a.roleIds.includes(role.id));
 }
 
+const defaultCollator = new Intl.Collator(undefined);
+
 /** The names of some cargos, top first ("Suporte e Financeiro", "Suporte, Admin e mais 2"). */
 export function roleNames(t: TFunction, ids: readonly string[], roles: readonly OrgRole[]) {
-  const named = sortRoles(roles.filter((r) => ids.includes(r.id))).map((r) => r.name);
+  const idSet = new Set(ids);
+  const named = sortRoles(roles.filter((r) => idSet.has(r.id))).map((r) => r.name);
   return namesText(t, named, 2);
 }
 
@@ -452,17 +455,38 @@ export function channelGroups<C extends Pick<Channel, "id" | "name" | "categoryI
   query = "",
 ) {
   const known = new Set(categories.map((c) => c.id));
-  const hits = channels.filter((c) => channelMatches(c.name, query));
+  const byCategory = new Map<string | null, C[]>();
+  const q = query.trim();
+  for (let i = 0; i < channels.length; i++) {
+    const ch = channels[i] as C;
+    if (q && !channelMatches(ch.name, query)) continue;
+    const key = ch.categoryId && known.has(ch.categoryId) ? ch.categoryId : null;
+    let bucket = byCategory.get(key);
+    if (!bucket) {
+      bucket = [];
+      byCategory.set(key, bucket);
+    }
+    bucket.push(ch);
+  }
   const order = (a: C, b: C) =>
     (isGeneral(b) ? 1 : 0) - (isGeneral(a) ? 1 : 0) ||
     (a.position ?? 0) - (b.position ?? 0) ||
-    a.name.localeCompare(b.name);
-  const of = (id: string | null) =>
-    hits.filter((c) => (c.categoryId && known.has(c.categoryId) ? c.categoryId : null) === id).sort(order);
-  return [
-    { id: null, name: null, channels: of(null) },
-    ...categories.map((c) => ({ id: c.id, name: c.name, channels: of(c.id) })),
-  ].filter((g) => g.channels.length > 0);
+    defaultCollator.compare(a.name, b.name);
+  const out: { id: string | null; name: string | null; channels: C[] }[] = [];
+  const ungrouped = byCategory.get(null);
+  if (ungrouped && ungrouped.length > 0) {
+    ungrouped.sort(order);
+    out.push({ id: null, name: null, channels: ungrouped });
+  }
+  for (let i = 0; i < categories.length; i++) {
+    const c = categories[i] as { id: string; name: string };
+    const bucket = byCategory.get(c.id);
+    if (bucket && bucket.length > 0) {
+      bucket.sort(order);
+      out.push({ id: c.id, name: c.name, channels: bucket });
+    }
+  }
+  return out;
 }
 
 // ── A cargo's people, and the order ─────────────────────────────────────────

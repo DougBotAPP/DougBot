@@ -1429,13 +1429,26 @@ export function offersOptions(meta: Message["meta"] | null | undefined): boolean
  * covers) that no person has answered since. Only it shows "Usar a 1ª" and "Mudar algo": an older offer was answered.
  */
 export function openPickOf(messages: readonly Pick<Message, "id" | "author" | "meta" | "createdAt">[]): string | null {
-  const sorted = [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  for (let i = sorted.length - 1; i >= 0; i--) {
-    const m = sorted[i] as (typeof sorted)[number];
-    if (m.author.type === "person") return null;
-    if (m.author.type === "agent" && offersOptions(m.meta)) return m.id;
+  let bestAt = "";
+  let bestIdx = -1;
+  let bestId: string | null = null;
+  // Scan backwards so chronological timelines set `bestAt` immediately and skip `author`/`offersOptions` on older messages.
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i] as (typeof messages)[number];
+    const at = m.createdAt;
+    if (bestIdx !== -1 && (at < bestAt || (at === bestAt && i < bestIdx))) continue;
+    const type = m.author.type;
+    if (type === "person") {
+      bestAt = at;
+      bestIdx = i;
+      bestId = null;
+    } else if (type === "agent" && offersOptions(m.meta)) {
+      bestAt = at;
+      bestIdx = i;
+      bestId = m.id;
+    }
   }
-  return null;
+  return bestId;
 }
 
 /** The file an agent marked among its options (`meta.pick`, `suggest_file`); null: the apps take the first picture. */

@@ -8,7 +8,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./pt-BR": "./src/pt-BR.ts",
+    "./pt-BR-boot": "./src/pt-BR-boot.ts",
+    "./pt-BR-rest": "./src/pt-BR-rest.ts",
     "./en": "./src/en.ts",
+    "./en-boot": "./src/en-boot.ts",
+    "./en-rest": "./src/en-rest.ts",
     "./locale": "./src/locale.ts",
     "./everyone": "./src/everyone.ts",
     "./load": "./src/load.ts",

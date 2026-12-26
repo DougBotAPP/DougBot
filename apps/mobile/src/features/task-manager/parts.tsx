@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { Button, Icon, LineIcon, PixelOrbit, PixelStop, PixelStopped, Text, useReducedMotion, weights } from "@/ui";
 import { useFailed } from "../routines/hooks";
-import { useColors, useDirectory, useOrgId } from "../shared/hooks";
+import { useColors, useDirectory, useNow, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { isHeld, type RowState, taskStateWords } from "./logic";
 
@@ -79,8 +79,20 @@ export function StateLine({ task, state, now }: { task: ManagedTask; state: RowS
 }
 
 /** The lines over several tasks waiting on the same limit. */
-export function WaitLines({ tasks, now }: { tasks: ManagedTask[]; now: number }) {
-  return taskWaitGroups(tasks).map((group) => <WaitLine key={group.key} group={group} now={now} />);
+export function WaitLines({ tasks, now }: { tasks: ManagedTask[]; now?: number }) {
+  return taskWaitGroups(tasks).map((group) =>
+    now !== undefined ? (
+      <WaitLine key={group.key} group={group} now={now} />
+    ) : (
+      <LiveWaitLine key={group.key} group={group} />
+    ),
+  );
+}
+
+/** Minute-paced wrapper when no parent clock is passed (avoids ticking the whole TaskManager every second). */
+function LiveWaitLine({ group }: { group: TaskWaitGroup }) {
+  const now = useNow(60_000);
+  return <WaitLine group={group} now={now} />;
 }
 
 /**

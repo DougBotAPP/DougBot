@@ -63,7 +63,7 @@ export function onWatchSyncRequest(fn: () => void): () => void {
 export function clearWatchSession(): void {
   settings = DEFAULT_WATCH_SETTINGS;
   void writeValue(STORED.watch, null);
-  const payload = signedOutWatchPayload();
-  sendToWatch(JSON.stringify(payload), payloadFingerprint(payload));
+  const serialized = payloadFingerprint(signedOutWatchPayload());
+  sendToWatch(serialized, serialized);
   for (const fn of listeners) fn();
 }

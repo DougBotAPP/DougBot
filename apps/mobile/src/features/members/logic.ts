@@ -85,9 +85,22 @@ export function focusedFirst<R extends { id: string }>(requests: readonly R[], f
   return [...requests].sort((a, b) => (a.id === focus ? 0 : 1) - (b.id === focus ? 0 : 1));
 }
 
+const defaultCollator = new Intl.Collator(undefined);
+const baseCollators = new Map<string, Intl.Collator>();
+function baseCollator(locale?: string): Intl.Collator {
+  const key = locale ?? "";
+  let col = baseCollators.get(key);
+  if (!col) {
+    col = new Intl.Collator(locale, { sensitivity: "base" });
+    baseCollators.set(key, col);
+  }
+  return col;
+}
+
 /** The people of the workspace as Membros lists them: by name, in the person's language's order. */
 export function membersByName<M extends { name: string }>(members: readonly M[], locale?: string): M[] {
-  return [...members].sort((a, b) => a.name.localeCompare(b.name, locale, { sensitivity: "base" }));
+  const col = baseCollator(locale);
+  return [...members].sort((a, b) => col.compare(a.name, b.name));
 }
 
 /**
@@ -142,9 +155,27 @@ export function memberActions(
 
 /** The people who may invite here (ADR 0085): the owners, and whoever holds a role that gives it. */
 export function invitersOf(people: readonly Pick<Person, "name" | "role" | "roleIds">[], roles: readonly OrgRole[]) {
-  return people
-    .filter((p) => p.role === "owner" || rolesOf(p, roles).some((r) => grants(r.permissions).has("invite_people")))
-    .map((p) => p.name);
+  const inviterRoles = new Set<string>();
+  for (let i = 0; i < roles.length; i++) {
+    const r = roles[i] as OrgRole;
+    if (!isEveryone(r) && grants(r.permissions).has("invite_people")) inviterRoles.add(r.id);
+  }
+  const names: string[] = [];
+  for (let i = 0; i < people.length; i++) {
+    const p = people[i] as Pick<Person, "name" | "role" | "roleIds">;
+    if (p.role === "owner") {
+      names.push(p.name);
+      continue;
+    }
+    if (inviterRoles.size === 0 || !p.roleIds?.length) continue;
+    for (let j = 0; j < p.roleIds.length; j++) {
+      if (inviterRoles.has(p.roleIds[j] as string)) {
+        names.push(p.name);
+        break;
+      }
+    }
+  }
+  return names;
 }
 
 /** The invitations that still work, the newest first; past its date one no longer opens, whatever the list says. */
@@ -164,7 +195,8 @@ export function invitationRoles(
   roles: readonly OrgRole[],
 ) {
   if (invitation.role === "owner") return t("roles.owner");
-  const names = roles.filter((r) => (invitation.roleIds ?? []).includes(r.id)).map((r) => r.name);
+  const ids = invitation.roleIds?.length ? new Set(invitation.roleIds) : null;
+  const names = ids ? roles.filter((r) => ids.has(r.id)).map((r) => r.name) : [];
   return names.length > 0 ? names.join(", ") : t("roles.member");
 }
 
@@ -366,12 +398,22 @@ export function givesLine(
   },
   given: { roleIds?: readonly string[]; channelIds?: readonly string[]; agentIds?: readonly string[] },
 ): string[] {
-  const roles = sortRoles(known.roles.filter((r) => (given.roleIds ?? []).includes(r.id))).map((r) => r.name);
-  const channels = (given.channelIds ?? []).flatMap((id) => {
-    const c = known.channels.find((x) => x.id === id);
-    return c ? [`#${c.name}`] : [];
-  });
-  const agents = (given.agentIds ?? []).flatMap((id) => known.agents.find((a) => a.id === id)?.name ?? []);
+  const roleSet = given.roleIds?.length ? new Set(given.roleIds) : null;
+  const roles = roleSet ? sortRoles(known.roles.filter((r) => roleSet.has(r.id))).map((r) => r.name) : [];
+  const channelById = given.channelIds?.length ? new Map(known.channels.map((x) => [x.id, x.name])) : null;
+  const channels = channelById
+    ? (given.channelIds ?? []).flatMap((id) => {
+        const name = channelById.get(id);
+        return name !== undefined ? [`#${name}`] : [];
+      })
+    : [];
+  const agentById = given.agentIds?.length ? new Map(known.agents.map((a) => [a.id, a.name])) : null;
+  const agents = agentById
+    ? (given.agentIds ?? []).flatMap((id) => {
+        const name = agentById.get(id);
+        return name !== undefined ? [name] : [];
+      })
+    : [];
   return [
     roles.length ? namesText(t, roles, 2) : "",
     channels.length ? namesText(t, channels, 2) : "",
@@ -475,8 +517,8 @@ export function channelPicks(
       (c.name === "general" || c.visibility === "public" || c.isMember || viaCargo(c)) &&
       channelMatches(c.name, args.query ?? ""),
   );
-  const own = inviteStart(roles, draft.roleIds, NO_START, NO_START).channelIds;
-  const on = startOf(roles, draft).channelIds;
+  const ownSet = new Set(inviteStart(roles, draft.roleIds, NO_START, NO_START).channelIds);
+  const onSet = new Set(startOf(roles, draft).channelIds);
   const pick = (c: (typeof offered)[number]): ChannelPick => {
     const general = c.name === "general";
     const cargo = c.visibility === "private" && !c.isMember ? viaCargo(c) : undefined;
@@ -487,10 +529,10 @@ export function channelPicks(
         : c.visibility === "private"
           ? t("members.dialog.where.private")
           : undefined;
-    return { channel: c, on: general || on.includes(c.id), fixed: general, ...(sub ? { sub } : {}) };
+    return { channel: c, on: general || onSet.has(c.id), fixed: general, ...(sub ? { sub } : {}) };
   };
-  const mine = offered.filter((c) => own.includes(c.id));
-  const rest = offered.filter((c) => !own.includes(c.id));
+  const mine = offered.filter((c) => ownSet.has(c.id));
+  const rest = offered.filter((c) => !ownSet.has(c.id));
   return [
     ...(mine.length ? [{ title: fromCargosTitle(t, roles, draft.roleIds), picks: mine.map(pick) }] : []),
     ...channelGroups(rest, args.categories).map((g) => ({ title: g.name, picks: g.channels.map(pick) })),
@@ -505,7 +547,7 @@ export interface AgentPick {
 
 /** The agents an invitation offers: the team's, without the right hand (everyone has it) and those gone. */
 export const listedAgents = <A extends Pick<Agent, "builtin" | "former" | "name">>(agents: readonly A[]) =>
-  agents.filter((a) => a.builtin !== "right_hand" && !a.former).sort((a, b) => a.name.localeCompare(b.name));
+  agents.filter((a) => a.builtin !== "right_hand" && !a.former).sort((a, b) => defaultCollator.compare(a.name, b.name));
 
 /** Whether an agent's name or função has every word of a search (Agentes, as the web's cargo Agentes). */
 export const agentMatches = (a: Pick<Agent, "name" | "role">, query: string) =>
@@ -525,19 +567,24 @@ export function agentPicks(
   },
 ): { fromCargo: AgentPick[]; others: AgentPick[] } {
   const { roles, draft } = args;
-  const own = inviteStart(roles, draft.roleIds, NO_START, NO_START).agentIds;
-  const on = startOf(roles, draft).agentIds;
-  const picked = sortRoles(roles.filter((r) => draft.roleIds.includes(r.id)));
+  const ownSet = new Set(inviteStart(roles, draft.roleIds, NO_START, NO_START).agentIds);
+  const onSet = new Set(startOf(roles, draft).agentIds);
+  const roleIdSet = new Set(draft.roleIds);
+  const picked = sortRoles(roles.filter((r) => roleIdSet.has(r.id)));
+  const cargoByAgent = new Map<string, OrgRole>();
+  for (const r of picked) {
+    for (const id of r.agentIds ?? []) if (!cargoByAgent.has(id)) cargoByAgent.set(id, r);
+  }
   const pick = (a: Agent): AgentPick => {
-    const cargo = picked.find((r) => r.agentIds?.includes(a.id));
-    return { agent: a, sub: cargo ? t("invites.agent.byRole", { role: cargo.name }) : a.role, on: on.includes(a.id) };
+    const cargo = cargoByAgent.get(a.id);
+    return { agent: a, sub: cargo ? t("invites.agent.byRole", { role: cargo.name }) : a.role, on: onSet.has(a.id) };
   };
   const listed = args.agents
     .filter((a) => agentMatches(a, args.query ?? ""))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => defaultCollator.compare(a.name, b.name));
   return {
-    fromCargo: listed.filter((a) => own.includes(a.id)).map(pick),
-    others: listed.filter((a) => !own.includes(a.id)).map(pick),
+    fromCargo: listed.filter((a) => ownSet.has(a.id)).map(pick),
+    others: listed.filter((a) => !ownSet.has(a.id)).map(pick),
   };
 }
 

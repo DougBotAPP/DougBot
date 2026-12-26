@@ -17,6 +17,7 @@ import {
   faceKeyOf,
   parseWatchMessage,
   payloadFingerprint,
+  selectWatchAgents,
   signedOutWatchPayload,
   type WatchAgentInput,
   watchOpenOnPhoneHref,
@@ -38,7 +39,34 @@ const facesSent = new Map<string, string>();
  * and answers what the watch asks (a sync, a call handed to the phone).
  */
 export function WatchInbox() {
-  return watchBridge.available() ? <WatchSync /> : null;
+  return watchBridge.available() ? <WatchGate /> : null;
+}
+
+/**
+ * Keeps `<WatchSync />` unmounted on unpaired iPhones (avoiding boot queries and bridge chatter), waking immediately
+ * on `onReachability` or an explicit sync request once a watch is paired or the companion app is installed.
+ */
+function WatchGate() {
+  const [paired, setPaired] = useState(() => {
+    const s = watchBridge.status();
+    return s.paired || s.watchAppInstalled;
+  });
+
+  useEffect(() => {
+    if (paired) return;
+    const check = () => {
+      const s = watchBridge.status();
+      if (s.paired || s.watchAppInstalled) setPaired(true);
+    };
+    const reach = watchBridge.onReachability(check);
+    const offAsk = onWatchSyncRequest(check);
+    return () => {
+      reach?.remove();
+      offAsk();
+    };
+  }, [paired]);
+
+  return paired ? <WatchSync /> : null;
 }
 
 function WatchSync() {
@@ -86,38 +114,49 @@ function WatchSync() {
     [dir.agents, org],
   );
 
-  const payload = useMemo(
-    () =>
-      buildWatchPayload({
-        server: serverUrl(),
-        cookie,
-        org: org ? { id: orgId, name: org.name } : null,
-        me: me ? { id: me.id, name: me.name } : null,
-        brand: brandName(),
-        language: i18n.language,
-        agents,
-        dms: (dms ?? []).map((d) => ({
-          channelId: d.channelId,
-          with: d.with,
-          unread: d.unread,
-          preview: d.lastMessage
-            ? previewBody(t, d.lastMessage.body, d.lastMessage.meta ?? null, d.lastMessage.mediaKind)
-            : null,
-        })),
-        statuses: statuses ?? [],
-        settings,
-        liveVoice: { available: voice?.state === "ok", engine: voice?.engine ?? null },
-        voiceMessages: orgSettings ? orgSettings.voiceMessages && orgSettings.voiceAvailable : false,
-      }),
-    [cookie, org, orgId, me, t, i18n.language, agents, dms, statuses, settings, voice, orgSettings],
+  const topAgents = useMemo(
+    () => selectWatchAgents(agents, settings.defaultAgentId),
+    [agents, settings.defaultAgentId],
   );
+
+  const payload = useMemo(() => {
+    const topIds = new Set(topAgents.map((a) => a.id));
+    return buildWatchPayload({
+      server: serverUrl(),
+      cookie,
+      org: org ? { id: orgId, name: org.name } : null,
+      me: me ? { id: me.id, name: me.name } : null,
+      brand: brandName(),
+      language: i18n.language,
+      agents: topAgents,
+      dms: (dms ?? []).flatMap((d) =>
+        d.with.type === "agent" && topIds.has(d.with.id)
+          ? [
+              {
+                channelId: d.channelId,
+                with: d.with,
+                unread: d.unread,
+                preview: d.lastMessage
+                  ? previewBody(t, d.lastMessage.body, d.lastMessage.meta ?? null, d.lastMessage.mediaKind)
+                  : null,
+              },
+            ]
+          : [],
+      ),
+      statuses: statuses ?? [],
+      settings,
+      liveVoice: { available: voice?.state === "ok", engine: voice?.engine ?? null },
+      voiceMessages: orgSettings ? orgSettings.voiceMessages && orgSettings.voiceAvailable : false,
+    });
+  }, [cookie, org, orgId, me, t, i18n.language, topAgents, dms, statuses, settings, voice, orgSettings]);
 
   // The directory still loading would send an empty team: the watch keeps what it had until it's known.
   useEffect(() => {
     if (dir.loading || !cookie) return;
     const force = forced.current !== asked;
     forced.current = asked;
-    sendToWatch(JSON.stringify(payload), payloadFingerprint(payload), force);
+    const serialized = payloadFingerprint(payload);
+    sendToWatch(serialized, serialized, force);
   }, [payload, asked, dir.loading, cookie]);
 
   // Faces, a few at a time so the screen never stutters, and only to a watch that has the app.
@@ -178,8 +217,8 @@ export function useWatchSignedOut(signedOut: boolean) {
     if (!signedOut || !watchBridge.available()) return;
     clearWatchSession();
     const again = () => {
-      const payload = signedOutWatchPayload();
-      sendToWatch(JSON.stringify(payload), payloadFingerprint(payload), true);
+      const serialized = payloadFingerprint(signedOutWatchPayload());
+      sendToWatch(serialized, serialized, true);
     };
     const heard = watchBridge.onMessage((raw) => {
       if (parseWatchMessage(raw).type === "sync") again();

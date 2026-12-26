@@ -42,16 +42,34 @@ export function setTalkSettings(patch: Partial<TalkSettings>): void {
   changed();
 }
 
+function sameTalkAgent(a: TalkAgent | null, b: TalkAgent | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.place === b.place && a.orgId === b.orgId && a.id === b.id && a.name === b.name && a.workspace === b.workspace
+  );
+}
+
+function sameTalkAgents(a: readonly TalkAgent[], b: readonly TalkAgent[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (!sameTalkAgent(a[i] ?? null, b[i] ?? null)) return false;
+  }
+  return true;
+}
+
 /** A workspace's agents as they are now, and who answers there when none is chosen. */
 export function rememberTalkAgents(
   here: { place: string; orgId: string },
   list: TalkAgent[],
   lead: TalkAgent | null,
 ): void {
-  const known = talkAgentsFrom(JSON.stringify(talkAgents()), signedInServers());
+  const current = talkAgents();
+  const places = new Set(signedInServers());
+  const known = current.filter((a) => places.has(a.place));
   const next = withWorkspaceAgents(known, here, list);
-  if (JSON.stringify(next) === JSON.stringify(talkAgents()) && JSON.stringify(lead) === JSON.stringify(fallback))
-    return;
+  if (sameTalkAgents(next, current) && sameTalkAgent(lead, fallback)) return;
   agents = next;
   fallback = lead;
   writeValueSync(STORED.talkAgents, JSON.stringify(next));

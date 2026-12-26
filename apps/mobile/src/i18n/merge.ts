@@ -48,6 +48,22 @@ for (const code of Object.keys(LOADERS) as AppLocale[]) {
 type Strings = Record<string, unknown>;
 type Resources = Record<string, Record<string, Strings>>;
 
+const isPlainTree = (v: unknown): v is Strings => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Shallow-first merge for mobile string trees: mobile base keys and feature keys occupy disjoint top-level groups
+ * (`shared-i18n.test.ts`), so non-colliding groups copy by reference while any colliding key still merges deeply.
+ */
+function mergeMobileTrees(base: LocaleStrings, more: object): LocaleStrings {
+  const out: Strings = { ...base };
+  for (const k of Object.keys(more)) {
+    const v = (more as Strings)[k];
+    const prev = out[k];
+    out[k] = prev !== undefined && isPlainTree(prev) && isPlainTree(v) ? deepMerge(prev, v) : v;
+  }
+  return out as LocaleStrings;
+}
+
 /**
  * The shared resources (`@dougbot/i18n`, i18next shape: locale -> namespace -> strings) with the app's
  * own strings added under `mobile` in every namespace, so `t("mobile.auth.social.failed")` works with
@@ -64,7 +80,7 @@ export function withMobileKeys(
     const more = extra[code];
     // DougBot: the app's own strings leave under this instance's name too (`brandTree`), as the shared ones do.
     const base = loadMobileLocale(code);
-    const mobile = brandTree(fillPluralGaps(code, more ? deepMerge(base, more) : base));
+    const mobile = brandTree(fillPluralGaps(code, more ? mergeMobileTrees(base, more) : base));
     const merged: Record<string, Strings> = {};
     for (const [ns, strings] of Object.entries(namespaces)) merged[ns] = { ...(strings as Strings), mobile };
     out[locale] = merged;
