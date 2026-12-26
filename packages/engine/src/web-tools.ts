@@ -435,7 +435,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     scope: "",
     external: true,
     description:
-      "Search the public web: titles, links and snippets. Read a result with web_fetch (or your browser). When it finds nothing useful, change the words (shorter, other terms, another language) or the source before concluding.",
+      "Search the public web for titles, links and snippets. Open results with web_fetch or browser. Retry misses with other terms, languages or sources.",
     inputSchema: {
       type: "object",
       properties: {
@@ -508,7 +508,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       ? "Read a public web page or file by its address (GET only) as clean Markdown, with the native Firecrawl Local built into this server (0 credits): JavaScript pages and PDFs too. When it can't be read, try another source, a search, or your browser."
       : scrapes
         ? "Read a public web page or file by its address (GET only): its text. A page that blocks a plain read or needs JavaScript is read again in a browser for you. When it still can't be read, try another source, a search, or your browser."
-        : "Read a public web page or file by its address (GET only): its text. When a site blocks you or shows a captcha, try another source, a search, or your browser.";
+        : "GET text from a public URL. For blocks or captchas try search, another source or your browser.";
 
   const fetchTool: ToolDefinition = {
     name: WEB_FETCH_TOOL,
@@ -1228,7 +1228,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     scope: "",
     external: true,
     description:
-      "Find web pictures (photos, illustrations, logos): url, size, page, credit (`add_image` uses `url` + `credit`). Search in English; `look: true` shows thumbnails. Brand/editorial refs are fine for internal moodboards (cite source); prefer reusable licenses when publishing externally.",
+      "Search the web in English for photos, illustrations and logos. Set look for thumbnails. Results include size, page, url and credit for add_image. Cite internal references. Prefer reusable licenses for publication.",
     inputSchema: {
       type: "object",
       properties: {

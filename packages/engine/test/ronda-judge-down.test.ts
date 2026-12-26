@@ -55,7 +55,9 @@ test("Jev rate-limited (429), wired as the server wires it: judge down, never re
     (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).usable()),
     (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).there()),
   );
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("bom dia, pessoal!");
   const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   // Jev was asked and failed (its 429 turns the key off on the way out): judge down, nobody interrupted.
@@ -88,7 +90,9 @@ test("past the platform AI cap with no small model: Jev never asked is no judge,
   const jev = createFakeJudge(() => 0.9);
   // As in engine.ts: primaryOn is the key's usability, which knows nothing of the cap.
   f.context.judge = withJudgeFallback(platformCapJudge(f.db, jev), noSmallModel(), () => true);
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const a = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
   const b = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
@@ -108,7 +112,9 @@ test("an unreadable answer is kept in jev_judgments as bad_answer, not as a clea
     }),
     f.db,
   );
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   expect(slot.code).toBe("ronda_judge_down");
@@ -145,7 +151,9 @@ async function jevAnswering(status: number) {
 test("Jev paused after a rate limit: the next slot in the pause is judge down too, not no judge", async () => {
   f = await setup();
   const calls = await jevAnswering(429);
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const a = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
   const b = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
@@ -157,7 +165,9 @@ test("Jev paused after a rate limit: the next slot in the pause is judge down to
 test("a refused Jev key is no judge until someone fixes it: the slot that found out is quiet, the next one runs", async () => {
   f = await setup();
   await jevAnswering(401);
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const a = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
   expect(a.code).toBe("ronda_judge_down");

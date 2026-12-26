@@ -131,7 +131,7 @@ export function RoutineOfferGroup({ offer }: { offer: RoutineOffer }) {
     // What it is at once, its switch and rows waiting until who may run it is known.
     return (
       <GroupedList>
-        <GroupedRow icon="clock" label={name} sub={t("connectFlow.routine.preparing")} media toggle disabled />
+        <GroupedRow icon="clock" label={name} sub={t("connectFlow.routine.preparing")} media toggle={false} disabled />
         <GroupedRow label={t("connectFlow.routine.who")} menu disabled />
         <GroupedRow label={t("connectFlow.routine.when")} menu disabled />
       </GroupedList>
@@ -163,7 +163,7 @@ export function RoutineOfferGroup({ offer }: { offer: RoutineOffer }) {
       <GroupedRow
         icon="clock"
         label={name}
-        sub={t(`connectFlow.routine.${routine.template}`, { name: agent.name })}
+        sub={`${t(`connectFlow.routine.${routine.template}`, { name: agent.name })} ${t("connectFlow.routine.usesAi")}`}
         subLines={4}
         media
         toggle={offer.on}

@@ -1,4 +1,15 @@
-import { and, type Executor, eq, inArray, notInArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Executor,
+  eq,
+  getTableColumns,
+  inArray,
+  notInArray,
+  rowsOf,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause, withoutModelNames } from "@dougbot/providers";
 import { batchById } from "./batch-by-id";
 import { BRAIN_NAMES, type ComputerBrainKind, planName } from "./brains/types";
@@ -16,6 +27,14 @@ const { agentRuns, agentRunSteps } = schema;
 export type AgentRun = typeof agentRuns.$inferSelect;
 
 export type RunStatus = AgentRun["status"];
+
+/** Refresh every mutable column, including inboxes and moves, without sending
+ * the conversation back to the executor that already holds it. */
+const { transcript: _transcript, ...runStateColumns } = getTableColumns(agentRuns);
+
+export { runStateColumns };
+
+type RunState = Omit<AgentRun, "transcript">;
 
 /**
  * For a select over `agent_runs`: parked on a provider outage (`transcript.outage`), it resumes by itself. The marker
@@ -629,32 +648,50 @@ export class InvalidRunTransitionError extends Error {
   }
 }
 
+interface RunPatch {
+  error?: string | null;
+  replyMessageId?: string;
+  /** A plain object, or `storedTranscript` (keeps what the bridge left on the row). */
+  transcript?: Record<string, unknown> | SQL;
+  /** Waiting for this computer (ADR 0032 §5), or asking it from its line; cleared by any move that doesn't name it. */
+  waitingMachineId?: string | null;
+  /** A failure: the brain's code and the provider's cause (`run.finished`; not stored on the run). */
+  failure?: { code: string; cause?: string | null };
+  /** Skip releasing browser profile turns when the caller knows this run never invoked any tools. */
+  skipReleaseProfiles?: boolean;
+}
+
 /**
  * Compare-and-set transition: succeeds only if the run is still in `from`.
  * Returns the updated run, or null when another worker moved it first.
  */
+export function transitionRun(
+  db: Executor,
+  runId: string,
+  from: RunStatus,
+  to: RunStatus,
+  patch?: RunPatch,
+): Promise<AgentRun | null>;
+export function transitionRun(
+  db: Executor,
+  runId: string,
+  from: RunStatus,
+  to: RunStatus,
+  patch: RunPatch,
+  result: "state",
+): Promise<RunState | null>;
 export async function transitionRun(
   db: Executor,
   runId: string,
   from: RunStatus,
   to: RunStatus,
-  patch: {
-    error?: string | null;
-    replyMessageId?: string;
-    /** A plain object, or `storedTranscript` (keeps what the bridge left on the row). */
-    transcript?: Record<string, unknown> | SQL;
-    /** Waiting for this computer (ADR 0032 §5), or asking it from its line; cleared by any move that doesn't name it. */
-    waitingMachineId?: string | null;
-    /** A failure: the brain's code and the provider's cause (`run.finished`; not stored on the run). */
-    failure?: { code: string; cause?: string | null };
-    /** Skip releasing browser profile turns when the caller knows this run never invoked any tools. */
-    skipReleaseProfiles?: boolean;
-  } = {},
-): Promise<AgentRun | null> {
+  patch: RunPatch = {},
+  result: "full" | "state" = "full",
+): Promise<RunState | null> {
   if (!canTransition(from, to)) throw new InvalidRunTransitionError(from, to);
   const { failure, skipReleaseProfiles, ...set } = patch;
   const now = new Date();
-  const [row] = await db
+  const update = db
     .update(agentRuns)
     .set({
       status: to,
@@ -670,8 +707,8 @@ export async function transitionRun(
       waitingMachineId: null,
       ...set,
     })
-    .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, from)))
-    .returning();
+    .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, from)));
+  const [row] = result === "state" ? await update.returning(runStateColumns) : await update.returning();
   if (row && to === "waiting_input") {
     caches.orgResources.delete(`${row.orgId}:waitingInput`);
   }

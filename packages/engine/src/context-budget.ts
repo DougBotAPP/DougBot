@@ -113,6 +113,8 @@ export interface ToolResultCandidate {
   chars: number;
   /** A result already cut for expand keeps its displayed text when its images go. */
   keepChars?: number;
+  /** A full result and its short references leave the view together. */
+  repeats?: { id: string; chars: number }[];
   excerpt: string;
   position: number;
 }
@@ -145,6 +147,15 @@ export function removableToolResults(
       if (b.type === "tool_use") calls.set(b.id, { name: b.name, input: b.input });
       if (b.type !== "tool_result") continue;
       const id = b.toolUseId;
+      const source = repeatOf(b);
+      if (source) {
+        const first = byId.get(source.id);
+        if (first) {
+          first.repeats ??= [];
+          first.repeats.push({ id, chars: b.content.length });
+        }
+        continue;
+      }
       const keep = keepText.has(id);
       const chars = resultChars(b);
       if (
@@ -172,7 +183,10 @@ export function removableToolResults(
   return [...byId.values()].filter((c) => c !== null);
 }
 
-const savedChars = (c: ToolResultCandidate) => c.chars - (c.keepChars ?? removedPlaceholder(c.chars).length);
+const savedChars = (c: ToolResultCandidate) => {
+  const placeholder = removedPlaceholder(c.chars).length;
+  return c.chars - (c.keepChars ?? placeholder) + (c.repeats?.reduce((n, r) => n + r.chars - placeholder, 0) ?? 0);
+};
 
 /**
  * Which results to remove to save `needChars`: lowest probability first
@@ -191,6 +205,7 @@ export function pickRemovals(
   for (const c of order) {
     if (saved >= needChars) break;
     picked.push(c.toolUseId);
+    for (const repeat of c.repeats ?? []) picked.push(repeat.id);
     saved += savedChars(c);
   }
   return picked;
@@ -216,7 +231,9 @@ export function compactToolResults(
       content: m.content.map((b) => {
         if (b.type !== "tool_result" || !toolUseIds.has(b.toolUseId)) return b;
         const { images: _images, ...rest } = b;
-        return keepText.has(b.toolUseId) ? rest : { ...rest, content: removedPlaceholder(resultChars(b)) };
+        if (keepText.has(b.toolUseId)) return rest;
+        // The rebuilt view must use the length of the original result, even for a short reference.
+        return { ...rest, content: removedPlaceholder(repeatOf(b)?.chars ?? resultChars(b)) };
       }),
     };
   });
@@ -271,17 +288,25 @@ const reopensWhole = (id: string) => `expand ${id} reopens it whole]`;
  */
 const WORTH_CUTTING = 20_000;
 
-/** The tool results `view` (`cutOldToolSteps`) shows cut. */
-export const cutResultIds = (view: ModelMessage[]) =>
-  new Set(
-    view.flatMap((m) =>
-      typeof m.content === "string"
-        ? []
-        : m.content.flatMap((b) =>
-            b.type === "tool_result" && b.content.endsWith(reopensWhole(b.toolUseId)) ? [b.toolUseId] : [],
-          ),
-    ),
-  );
+// Only the view carries this metadata. It never goes to the provider, and a tool cannot forge it in its output.
+const REPEAT = Symbol("repeat");
+const repeatOf = (b: ContentBlock) => (b as { [REPEAT]?: { id: string; chars: number } })[REPEAT];
+
+/** Preserve every old cut and the full copy a result of the latest turn points to. */
+export function cutResultIds(view: ModelMessage[]) {
+  const protectedIds = new Set<string>();
+  const latest = lastIndexOf(view, hasToolResult);
+  for (const [i, m] of view.entries()) {
+    if (typeof m.content === "string") continue;
+    for (const b of m.content) {
+      if (b.type !== "tool_result" || !b.content.endsWith(reopensWhole(b.toolUseId))) continue;
+      const source = repeatOf(b);
+      if (!source) protectedIds.add(b.toolUseId);
+      else if (i === latest) protectedIds.add(source.id);
+    }
+  }
+  return protectedIds;
+}
 
 /** A result's length before a compaction took it, so what the cut decided then it still decides after. */
 const REMOVED_LENGTH = new RegExp(`^${REMOVED_PREFIX.replace("[", "\\[")} (\\d+) chars`);
@@ -291,6 +316,7 @@ const lengthBefore = (content: string) => Number(REMOVED_LENGTH.exec(content)?.[
  * The view of a run's messages a model reads when it can `expand` (`tools`): tool calls and results older than the
  * last `KEEP_TOOL_STEPS` steps read cut, each with the call's id `expand` reopens it whole by (`toolCallText`). Never
  * cut: errors, answers and skills (`keptWhole`), short ones, the text people and the agent wrote, images.
+ * An exact repeat can point back to an earlier full result even within the recent steps.
  *
  * The cut moves only when it pays (docs/adr/0043, addendum of 2026-12-23): changing an old message makes the provider
  * read everything after it again at full price, about ten times the cached one, so it waits until what it takes out is
@@ -309,69 +335,71 @@ export function cutOldToolSteps(
   const steps = messages.flatMap((m, i) =>
     m.role === "assistant" && typeof m.content !== "string" && m.content.some((b) => b.type === "tool_use") ? [i] : [],
   );
-  if (steps.length <= 2) return messages;
+  if (!steps.length) return messages;
 
-  // Each step's length whole and cut, and the characters of its large results.
-  const whole: number[] = [];
-  const short: number[] = [];
-  const large: number[] = [];
+  // Cumulative lengths let us replay each cut decision without summing the same long history every turn.
+  const whole = [0];
+  const savings = [0];
+  let cutSteps = 0;
+  let from = 0;
+  let largeChars = 0;
+  let longResults = 0;
   const names = new Map<string, string>();
+  const results = new Set<string>();
+  const ambiguous = new Set<string>();
   for (const [n, start] of steps.entries()) {
     let full = 0;
     let saved = 0;
-    let big = 0;
     for (const m of messages.slice(start, steps[n + 1] ?? messages.length)) {
       if (typeof m.content === "string") continue;
       for (const b of m.content) {
         if (b.type === "tool_use") {
+          if (names.has(b.id)) ambiguous.add(b.id);
           names.set(b.id, b.name);
           const input = JSON.stringify(b.input);
           full += input.length;
           if (!keptWhole(b.name) && input.length > LONG_OLD_INPUT)
             saved += input.length - JSON.stringify(cutStrings(b.input, b.id)).length;
         } else if (b.type === "tool_result") {
+          if (results.has(b.toolUseId)) ambiguous.add(b.toolUseId);
+          results.add(b.toolUseId);
           const length = lengthBefore(b.content);
           full += length;
           const name = names.get(b.toolUseId);
           if (b.isError) continue;
-          if (length >= 12_000) big += length;
-          if (name !== undefined && !keptWhole(name) && length > LONG_OLD_RESULT)
+          if (length >= 12_000) largeChars += length;
+          if (name !== undefined && !keptWhole(name) && length > LONG_OLD_RESULT) {
             saved += length - OLD_RESULT_HEAD - OLD_RESULT_TAIL;
+            if (b.content.length > LONG_OLD_RESULT && !b.images?.length && name !== EXPAND_TOOL) longResults++;
+          }
         } else if (m.role === "assistant" && b.type === "text") full += b.text.length;
       }
     }
-    whole.push(full);
-    short.push(full - saved);
-    large.push(big);
-  }
-  const sum = (sizes: number[], from: number, to: number) => {
-    let total = 0;
-    for (let i = from; i < to; i++) total += sizes[i] ?? 0;
-    return total;
-  };
-  let cutSteps = 0;
-  let largeChars = 0;
-  for (let n = 1; n <= steps.length; n++) {
-    largeChars += large[n - 1] ?? 0;
+    whole.push((whole[n] as number) + full);
+    savings.push((savings[n] as number) + saved);
     // Large payloads leave a smaller tail. Their sum never decreases as the transcript grows.
     const keep = largeChars >= 128_000 ? 2 : largeChars >= 48_000 ? 3 : KEEP_TOOL_STEPS;
-    const to = options.cold ? Math.floor(Math.max(0, n - keep) / COLD_STEP_ANCHOR) * COLD_STEP_ANCHOR : n - keep;
+    const old = n + 1 - keep;
+    const to = options.cold ? Math.floor(Math.max(0, old) / COLD_STEP_ANCHOR) * COLD_STEP_ANCHOR : old;
     // The first step that changes: what comes before it stays cached.
-    let from = cutSteps;
-    while (from < to && whole[from] === short[from]) from++;
+    while (from < to && savings[from] === savings[from + 1]) from++;
     if (from >= to) continue;
-    if (options.cold) {
+    const removed = (savings[to] as number) - (savings[from] as number);
+    const readAgain = (whole[n + 1] as number) - (whole[from] as number) - removed;
+    if (options.cold || removed >= Math.max(readAgain, WORTH_CUTTING)) {
       cutSteps = to;
-      continue;
+      from = to;
     }
-    const readAgain = sum(short, from, to) + sum(whole, to, n);
-    if (sum(whole, from, to) - sum(short, from, to) >= Math.max(readAgain, WORTH_CUTTING)) cutSteps = to;
   }
-  if (cutSteps === 0) return messages;
-  const end = steps[cutSteps] as number;
+  if (!cutSteps && longResults < 2) return messages;
+  const end = cutSteps ? (steps[cutSteps] as number) : 0;
   const calls = new Map<string, { name: string; cut: boolean }>();
-  return messages.map((m, i) => {
-    if (typeof m.content === "string" || (i >= end && m.role === "assistant")) return m;
+  // Only fold a repeat if the preceding result from this tool is still here in full. Keep the first copy
+  // stable as the transcript grows. A change, error or image starts over. Every call still ran.
+  const previous = new Map<string, { id: string; text: string }>();
+  let edited = false;
+  const view = messages.map((m, i) => {
+    if (typeof m.content === "string" || i < (steps[0] as number)) return m;
     let changed = false;
     const content = m.content.map((b) => {
       if (b.type === "tool_use") {
@@ -383,7 +411,24 @@ export function cutOldToolSteps(
       }
       if (b.type !== "tool_result") return b;
       const call = calls.get(b.toolUseId);
-      if (!call?.cut || b.isError || b.content.length <= LONG_OLD_RESULT) return b;
+      if (!call || keptWhole(call.name)) return b;
+      const last = previous.get(call.name);
+      previous.delete(call.name);
+      if (b.isError || b.content.length <= LONG_OLD_RESULT || ambiguous.has(b.toolUseId)) return b;
+      if (!call.cut) {
+        if (call.name === EXPAND_TOOL || b.images?.length || !/^[\w.:-]{1,128}$/.test(b.toolUseId)) return b;
+        if (!last || last.text !== b.content) {
+          previous.set(call.name, { id: b.toolUseId, text: b.content });
+          return b;
+        }
+        previous.set(call.name, last);
+        changed = true;
+        const reference = {
+          ...b,
+          content: `[Same text as result ${last.id} (previous ${call.name} result). ${reopensWhole(b.toolUseId)}`,
+        };
+        return Object.defineProperty(reference, REPEAT, { value: { id: last.id, chars: b.content.length } });
+      }
       changed = true;
       const cut = b.content.length - OLD_RESULT_HEAD - OLD_RESULT_TAIL;
       return {
@@ -392,8 +437,10 @@ export function cutOldToolSteps(
         content: `${cutText(b.content, OLD_RESULT_HEAD)}\n[…]\n${cutTextEnd(b.content, OLD_RESULT_TAIL)}\n[Cut: ${cut} of this ${call.name} result's ${b.content.length} characters, in the middle; ${reopensWhole(b.toolUseId)}`,
       };
     });
+    if (changed) edited = true;
     return changed ? { ...m, content } : m;
   });
+  return edited ? view : messages;
 }
 
 /**
@@ -592,7 +639,7 @@ export async function fitContextWindow(
       removed: ids.length,
       removedChars: candidates
         .filter((c) => removed.has(c.toolUseId))
-        .reduce((n, c) => n + c.chars - (c.keepChars ?? 0), 0),
+        .reduce((n, c) => n + c.chars - (c.keepChars ?? 0) + (c.repeats?.reduce((sum, r) => sum + r.chars, 0) ?? 0), 0),
       source,
       ...(finalScores ? { scores: Object.fromEntries(ids.map((id) => [id, finalScores[id] ?? 1])) } : {}),
       fits: afterTokens <= budgetTokens,

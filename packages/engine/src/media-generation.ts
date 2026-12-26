@@ -1115,6 +1115,21 @@ function videoInputsLine(m: MediaModel): string {
   return byQuality.map(([q, line]) => `at ${q} ${line}`).join("; ");
 }
 
+// The prompt field travels with the model's schema, including on plans and for agents without skills:read.
+// Direct the agent before approval. The approved prompt must reach the generator unchanged.
+function generationPrompt(kind: "image" | "video") {
+  const direction =
+    kind === "image"
+      ? "Compose one frame with subject, angle, depth and light on material. In ads, lead with the product and leave room for copy."
+      : "Fit action and camera to the duration. In ads, open on a detail, show use and hold on the product. Link shots by motion, shape or sound.";
+  return {
+    type: "string",
+    minLength: 1,
+    maxLength: 4000,
+    description: `Keep literal prompts and quoted words exact. ${direction} Expand short briefs in English. Respect brand, style, identity and edits.`,
+  };
+}
+
 function mediaTool(
   deps: MediaDeps,
   kind: "image" | "video",
@@ -1138,8 +1153,8 @@ function mediaTool(
     name,
     description:
       kind === "image"
-        ? `Generate an image with AI and save it to the Drive; it comes attached to your reply. Paid in credits from the workspace's media wallet, within your monthly allowance of ${limits.monthly}. Write the prompt in English, detailed (subject, setting, light, framing, style). To edit or keep a person or product the same, pass Drive pictures in \`reference_ids\`. Models:\n${modelLines(models, "image")}`
-        : `Generate a video with AI and save it to the Drive. It takes one to five minutes: the call returns at once and the video is posted in this conversation when it's ready (tell the person it's on its way). Paid in credits per second from the workspace's media wallet, within your monthly allowance of ${limits.monthly}${limits.askAbove !== null ? `; above ${limits.askAbove} credits a person approves it first, and always when a reference video is in it (its price comes from the service)` : ""}. Write the prompt in English, describing motion and camera. Files are Drive or attachment ids: \`opening_image_id\` starts the video from a picture and \`closing_image_id\` ends it on another (only with an opening one), \`reference_ids\` keep people or products consistent, \`video_reference_ids\` give motion, camera or a clip to edit, \`audio_reference_ids\` a voice, music or sound to follow. Pick a model that takes the files you have. Models:\n${modelLines(models, "video")}`,
+        ? `Generate an image with AI and save it to the Drive. It comes attached to your reply. Paid in credits from the workspace's media wallet, within your monthly allowance of ${limits.monthly}. To edit or keep a person or product the same, pass Drive pictures in \`reference_ids\` and name each one's role. Models:\n${modelLines(models, "image")}`
+        : `Generate a video with AI and save it to the Drive. It takes one to five minutes: the call returns at once and the video is posted in this conversation when it's ready (tell the person it's on its way). Paid in credits per second from the workspace's media wallet, within your monthly allowance of ${limits.monthly}${limits.askAbove !== null ? `; above ${limits.askAbove} credits a person approves it first, and always when a reference video is in it (its price comes from the service)` : ""}. Set aspect, seconds and audio to match the brief and model. Files are Drive or attachment ids: \`opening_image_id\` starts the video from a picture (describe motion from it) and \`closing_image_id\` ends it on another (only with an opening one), \`reference_ids\` keep people or products consistent, \`video_reference_ids\` give motion, camera or a clip to edit, \`audio_reference_ids\` a voice, music or sound to follow. Pick a model that takes the files you have. Models:\n${modelLines(models, "video")}`,
     scope: "",
     // A generation above the agent's threshold waits for a person's yes; under it, nobody is asked.
     sensitive: limits.askAbove !== null,
@@ -1151,7 +1166,7 @@ function mediaTool(
       type: "object",
       properties: {
         model: { type: "string", enum: ofKind.map((m) => m.id) },
-        prompt: { type: "string", minLength: 1, maxLength: 4000 },
+        prompt: generationPrompt(kind),
         quality: { type: "string", description: "One of the model's qualities; its default when left out." },
         aspect: {
           type: "string",
@@ -1393,13 +1408,13 @@ function planImageTool(deps: MediaDeps, kind: PlanImageKind): ToolDefinition {
   const name = PLAN_IMAGE_NAMES[kind];
   return {
     name: GENERATE_IMAGE_TOOL,
-    description: `Generate an image with AI and save it to the Drive; it comes attached to your reply. Drawn on the ${name} plan signed in on a connected computer, so it spends no credits, only the plan's own image limits. Write the prompt in English, detailed (subject, setting, light, framing, style). It takes no reference pictures here: describe what must look a certain way. It can take a minute or two.`,
+    description: `Generate an image with AI on the ${name} plan without reference pictures and save it to the Drive. It comes attached to your reply. Drawn on a connected computer, so it spends no credits, only the plan's own image limits. Describe what must look a certain way. It can take a minute or two.`,
     scope: "",
     sensitive: false,
     inputSchema: {
       type: "object",
       properties: {
-        prompt: { type: "string", minLength: 1, maxLength: 4000 },
+        prompt: generationPrompt("image"),
         aspect: {
           type: "string",
           description: "Aspect ratio such as 1:1, 16:9 or 9:16; the plan's default when left out.",

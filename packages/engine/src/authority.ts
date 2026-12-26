@@ -1,4 +1,5 @@
 import { and, type Executor, eq, gte, inArray, schema, sql } from "@dougbot/db";
+import { batchById } from "./batch-by-id";
 import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import { ownTyped } from "./message-origin";
 import { getMembership } from "./organizations";
@@ -162,8 +163,11 @@ export function getRunHeaderCached(db: Executor, orgId: string, runId: string): 
   ) as Promise<RunHeader | null>;
 }
 
-async function loadRunHeader(db: Executor, orgId: string, runId: string): Promise<RunHeader | null> {
-  const [run] = await db
+// A page in an agents' DM walks many chains in parallel. Fetch their missing links together
+// at each depth. Only the reads share a statement: every walk still checks every notice,
+// background run, return address and depth limit. batchById isolates transactions and orgs.
+const runHeaders = batchById(async (db, orgId, _key, ids: string[]) => {
+  const rows = await db
     .select({
       id: agentRuns.id,
       orgId: agentRuns.orgId,
@@ -174,9 +178,29 @@ async function loadRunHeader(db: Executor, orgId: string, runId: string): Promis
       background: agentRuns.background,
     })
     .from(agentRuns)
-    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
-  return run ?? null;
+    .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, [...new Set(ids)])));
+  return new Map(rows.map((row) => [row.id, row]));
+});
+
+async function loadRunHeader(db: Executor, orgId: string, runId: string): Promise<RunHeader | null> {
+  const rows = await runHeaders(db, orgId, "runs", runId);
+  return rows.get(runId.toLowerCase()) ?? null;
 }
+
+const messageLinks = batchById(async (db, orgId, _key, ids: string[]) => {
+  const rows = await db
+    .select({
+      id: messages.id,
+      authorType: messages.authorType,
+      authorUserId: messages.authorUserId,
+      agentRunId: messages.agentRunId,
+      meta: messages.meta,
+      origin: messages.origin,
+    })
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(ids)])));
+  return new Map(rows.map((row) => [row.id, row]));
+});
 
 const walking = new Map<string, Promise<MessageRoot | null>>();
 
@@ -199,20 +223,8 @@ async function walkRoot(db: Executor, orgId: string, messageId: string, walked: 
       cachesEnabled() && !("rollback" in db)
         ? (caches.recentMessages.get(`${orgId}:${id}`) as MessageLink | undefined)
         : undefined;
-    const m =
-      cachedMsg ??
-      (
-        (await db
-          .select({
-            authorType: messages.authorType,
-            authorUserId: messages.authorUserId,
-            agentRunId: messages.agentRunId,
-            meta: messages.meta,
-            origin: messages.origin,
-          })
-          .from(messages)
-          .where(and(eq(messages.orgId, orgId), eq(messages.id, id)))) as MessageLink[]
-      )[0];
+    const m: MessageLink | undefined =
+      cachedMsg ?? (await messageLinks(db, orgId, "messages", id)).get(id.toLowerCase());
     if (!m) return null;
     if (m.authorType === "app") {
       const appId = (m.meta.app as { id?: unknown } | undefined)?.id;
@@ -431,11 +443,28 @@ export type AuthorityRun = {
  * Only these keys of a run's transcript, in its place in a select: a transcript holds the whole conversation (tens of
  * KB), and the lookups that read a key or two would otherwise ship and parse all of it.
  */
-export const transcriptKeys = (...keys: string[]) =>
-  sql<Record<string, unknown> | null>`jsonb_build_object(${sql.join(
+export function transcriptKeys(...keys: string[]) {
+  const direct = sql<Record<string, unknown> | null>`jsonb_build_object(${sql.join(
     keys.map((k) => sql`${k}::text, ${agentRuns.transcript}->${k}::text`),
     sql`, `,
   )})`;
+  // Each -> can fetch and decompress the same TOAST value again. For a large
+  // transcript project several jsonb fields in one pass. Inline values are
+  // faster with ->. PostgreSQL identifiers must be distinct and fit in 63 bytes.
+  if (
+    keys.length < 2 ||
+    keys.some((k) => !/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(k)) ||
+    new Set(keys).size !== keys.length
+  )
+    return direct;
+  const fields = sql.join(
+    keys.map((k) => sql`${sql.identifier(k)} jsonb`),
+    sql`, `,
+  );
+  return sql<Record<string, unknown> | null>`case when pg_column_size(${agentRuns.transcript}) >= 2000
+    then (select to_jsonb(picked_fields) from jsonb_to_record(${agentRuns.transcript}) as picked_fields(${fields}))
+    else ${direct} end`;
+}
 
 /** The person who wrote into an unattended run while it worked (`Transcript.steeredBy`), if any. */
 export const steeredByOf = (transcript: Record<string, unknown> | null | undefined) =>
@@ -556,6 +585,12 @@ async function readRunAuthorityById(db: Executor, orgId: string, runId: string):
   if (!UUID.test(runId)) return { kind: "unattended", personId: null, reason: "agent" };
   const run = await getRunHeaderCached(db, orgId, runId);
   if (!run) return { kind: "unattended", personId: null, reason: "agent" };
+  return runAuthorityForHeader(db, run);
+}
+
+/** Same live steering check as runAuthorityById when a scoped read already obtained the run header. */
+export async function runAuthorityForHeader(db: Executor, run: RunHeader): Promise<RunAuthority> {
+  const { orgId, id: runId } = run;
   const authority = await runAuthority(db, run);
   if (authority.kind !== "unattended" || fromOutside(authority)) return authority;
   // Any key read detoasts the whole transcript (a large jsonb): `steeredBy` only for a run no person is behind yet.
