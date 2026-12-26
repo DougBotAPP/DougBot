@@ -42,7 +42,11 @@ const graph = {
 };
 const fileOf = (id: string) => firstScreenChunks(SRC).name(id, graph);
 
-test("each part of the first screen goes in the first file that needs it", () => {
+test("each part of the first screen goes in its acyclic layer", () => {
+  expect(fileOf("shared")).toBe("first-ui");
+  expect(fileOf("deep")).toBe("first-ui");
+  expect(fileOf("home-and-chat")).toBe("first-shared");
+  expect(fileOf("tasks-and-chat")).toBe("first-shared");
   expect(fileOf("shell-part")).toBe("shell");
   expect(fileOf(at("components/lab/LabShell.tsx"))).toBe("sidebar");
   expect(fileOf("sidebar-part")).toBe("sidebar");
@@ -50,54 +54,24 @@ test("each part of the first screen goes in the first file that needs it", () =>
   expect(fileOf("chat-part")).toBe("chat");
 });
 
-test("what a visitor's page or another page than a conversation imports, and what must stay a file of its own, is left where it was", () => {
-  for (const id of [
-    "shared",
-    "deep",
-    "home-and-chat",
-    "tasks-and-chat",
-    "only-settings",
-    "sidebar.css",
-    "\0rolldown/runtime.js",
-    split("org.$orgId"),
-  ])
+test("what is outside the first screen or must stay a file of its own is left where it was", () => {
+  for (const id of ["only-settings", "sidebar.css", "\0rolldown/runtime.js", split("org.$orgId")])
     expect(fileOf(id)).toBeNull();
 });
 
-test("only small shared helpers with no page dependencies are packed together", () => {
-  const cases: Record<string, string[]> = {
-    "public.ts": [],
-    "auth.ts": [],
-    "compact.tsx": ["/node_modules/react/jsx-runtime.js"],
-    "large.ts": [],
-    "page.ts": ["chat-part"],
-  };
-  const shared = Object.keys(cases);
-  const grouping = firstScreenChunks(SRC);
-  const sources = {
-    getModuleInfo(id: string) {
-      if (id === at("pages/ChannelPage.tsx") || id === at("pages/LabHome.tsx")) return { importedIds: shared };
-      if (id === split("login")) return { importedIds: ["auth.ts"] };
-      if (id === split("download")) return { importedIds: ["public.ts"] };
-      const deps = cases[id];
-      if (!deps) return graph.getModuleInfo(id);
-      return { importedIds: deps, code: id === "large.ts" ? "x".repeat(8192) : "export const active = true" };
-    },
-  };
-  expect(grouping.name("auth.ts", sources)).toBeNull();
-  expect(grouping.name("public.ts", sources)).toBe("app-helpers");
-  expect(grouping.name("compact.tsx", sources)).toBe("chat-helpers");
-  expect(grouping.name("large.ts", sources)).toBeNull();
-  expect(grouping.name("page.ts", sources)).toBeNull();
-});
-
 test("no file imports one that comes after it: two that import each other stop the page", () => {
-  const order = ["shell", "sidebar", "chat"];
+  const order = ["first-ui", "first-shared", "shell", "sidebar", "chat"];
   const place = (id: string) => order.indexOf(fileOf(id) ?? "");
   for (const [id, imports] of Object.entries(IMPORTS)) {
     if (id.includes("tsr-split=")) continue;
-    for (const dep of imports) expect(place(dep)).toBeLessThanOrEqual(place(id));
+    const from = place(id);
+    if (from < 0) continue;
+    for (const dep of imports) expect(place(dep)).toBeLessThanOrEqual(from);
   }
+  // Visitor and other-page entries only ever pull the shared layers, never shell/sidebar/chat.
+  for (const dep of IMPORTS[split("login")] ?? []) expect(["first-ui", null]).toContain(fileOf(dep));
+  for (const dep of IMPORTS[at("pages/LabHome.tsx")] ?? [])
+    expect(["first-ui", "first-shared", null]).toContain(fileOf(dep));
 });
 
 test("the files the first screen starts from exist", () => {

@@ -131,7 +131,12 @@ export function installSounds() {
   markActive();
   document.addEventListener("visibilitychange", markActive);
   window.addEventListener("focus", markActive);
-  const unlock = () => {
+  // Defer AudioContext construction off the synchronous first-keystroke/pointerdown frame while staying inside
+  // the browser's transient user-activation window so autoplay unlock semantics are preserved.
+  let unlockScheduled = false;
+  const doUnlock = () => {
+    unlockScheduled = false;
+    if (unlocked) return;
     const c = audio();
     if (!c) return;
     c.resume()
@@ -145,6 +150,11 @@ export function installSounds() {
         releaseLater(c);
       })
       .catch(() => {});
+  };
+  const unlock = () => {
+    if (unlocked || unlockScheduled) return;
+    unlockScheduled = true;
+    setTimeout(doUnlock, 0);
   };
   window.addEventListener("pointerdown", unlock, true);
   window.addEventListener("keydown", unlock, true);

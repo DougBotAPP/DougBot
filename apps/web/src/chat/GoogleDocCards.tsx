@@ -17,13 +17,52 @@ const ICONS: Record<GoogleFileKind, IconName> = { document: "file", spreadsheets
  * Nor for the file already open beside: every message that names it would offer it again. Closed, they offer it.
  */
 export function GoogleDocCards({ orgId, body }: { orgId: string; body: string }) {
-  const { t } = useTranslation();
   const links = useMemo(() => googleFileLinksIn(body), [body]);
   const panel = useGoogleDocPanel();
+  if (links.length === 0 || !panel) return null;
+  return <GoogleDocCardsWithPanel orgId={orgId} links={links} panel={panel} />;
+}
+
+function GoogleDocCardsWithPanel({
+  orgId,
+  links,
+  panel,
+}: {
+  orgId: string;
+  links: ReturnType<typeof googleFileLinksIn>;
+  panel: NonNullable<ReturnType<typeof useGoogleDocPanel>>;
+}) {
   const editor = useEditorHere();
   const documents = links.some((l) => l.kind === "document");
-  const reads = useGoogleDocsAvailable(orgId, documents && panel !== null && !editor).data === true;
-  if (!panel) return null;
+  if (!editor && documents) return <GoogleDocCardsWithRead orgId={orgId} links={links} panel={panel} />;
+  return <GoogleDocCardsView links={links} panel={panel} editor={editor} reads={false} />;
+}
+
+function GoogleDocCardsWithRead({
+  orgId,
+  links,
+  panel,
+}: {
+  orgId: string;
+  links: ReturnType<typeof googleFileLinksIn>;
+  panel: NonNullable<ReturnType<typeof useGoogleDocPanel>>;
+}) {
+  const reads = useGoogleDocsAvailable(orgId, true).data === true;
+  return <GoogleDocCardsView links={links} panel={panel} editor={false} reads={reads} />;
+}
+
+function GoogleDocCardsView({
+  links,
+  panel,
+  editor,
+  reads,
+}: {
+  links: ReturnType<typeof googleFileLinksIn>;
+  panel: NonNullable<ReturnType<typeof useGoogleDocPanel>>;
+  editor: boolean;
+  reads: boolean;
+}) {
+  const { t } = useTranslation();
   const shownHere = links.filter(
     (l) => (editor || (reads && l.kind === "document")) && !showsDoc(panel, { url: l.url }),
   );

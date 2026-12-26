@@ -21,7 +21,8 @@ const FILES = [
     ],
   },
 ] as const;
-/** The routes of who is signed in. Every other one is open to visitors, who download nothing of the conversation. */
+const SHARED_LAYERS = ["first-ui", "first-shared"] as const;
+const CHUNK_NAMES = [...SHARED_LAYERS, ...FILES.map((file) => file.name)] as const;
 const SIGNED_IN = /^(?:org\.\$orgId|central|local-app|owner|reportabug|dev\.)/;
 
 /** The routes that draw a conversation, a thread's and DEV's included: they need nearly all of it. */
@@ -34,17 +35,6 @@ const HOMES = ["pages/LabHome.tsx", "pages/HomePage.tsx"];
  * stylesheets (vite-split-css.ts), the bundler's helpers, and the languages, each a file of its own.
  */
 const APART = /^\0|tsr-split=|\.css(?:\?|$)|[\\/]packages[\\/]i18n[\\/]/;
-
-/** A small helper with no dependencies beyond React can be shared without bringing in a page's other imports. */
-function smallHelper(graph: Graph, id: string) {
-  if (!/\.tsx?$/.test(id)) return false;
-  const info = graph.getModuleInfo(id);
-  return (
-    info?.code != null &&
-    info.code.length <= 4096 &&
-    info.importedIds.every((dep) => /node_modules[\\/](?:react|react-i18next)[\\/]/.test(dep))
-  );
-}
 
 /** The module and everything it imports as it loads. */
 function closure(graph: Graph, roots: readonly string[]): Set<string> {
@@ -61,13 +51,16 @@ function closure(graph: Graph, roots: readonly string[]): Set<string> {
 }
 
 /**
- * What only signed-in pages import of the first screen, in three files instead of some 200
+ * What the first screen imports, coalesced into five acyclic layers instead of ~250 tiny shared shards
  * (docs/adr/doug-0223-quiet-at-rest.md): small shared files were found one import after another, and each one costs the
- * browser a request even from its own cache. Keep shared imports out of those three files. Tiny helpers can be
- * grouped separately, with the ones visitors also use in their own file so no visitor pulls in the conversation.
+ * browser a request even from its own cache.
  *
- * Each file imports only the ones before it, the first load and the visitors' part, never one that imports it back: two
- * files that import each other are read halfway and stop the page. That is why they come before the smaller groups.
+ * Layer order (each layer may only import earlier layers, initial/vendor chunks, or APART leaves — never a later layer):
+ *   1. `first-ui`     — `firstAll ∩ visitors` (+ closure inside `firstAll`), shared with visitor pages without pulling shell/chat.
+ *   2. `first-shared` — `firstAll ∩ otherPages` (+ closure inside `firstAll`), shared with non-conversation pages without pulling chat.
+ *   3. `shell`        — workspace shell modules (`org.$orgId`).
+ *   4. `sidebar`      — lab sidebar modules (`LabShell`).
+ *   5. `chat`         — conversation-only modules (`ChannelPage`, `DmPage`, and their routes).
  */
 export function firstScreenChunks(src: string) {
   // Read once: the bundler asks module by module, with the whole graph known from the first.
@@ -79,21 +72,38 @@ export function firstScreenChunks(src: string) {
         ...routes.filter(which).map((file) => `${join(src, "routes", file)}?tsr-split=component`),
         ...pages.map((page) => join(src, page)),
       ]);
-    // A login needs only a few of the shared helpers. Keep those independent so it skips the rest.
-    const auth = importedBy((file) => file === "login.tsx" || file === "signup.tsx");
     const visitors = importedBy((file) => !SIGNED_IN.test(file));
-    const otherPages = importedBy((file) => !CONVERSATION.test(file), HOMES);
+    const otherPages = importedBy((file) => file !== "org.$orgId.tsx" && !CONVERSATION.test(file), HOMES);
+    const firstAll = closure(
+      graph,
+      FILES.flatMap(({ starts }) => starts.map((start) => join(src, start))),
+    );
     const found = new Map<string, string>();
-    for (const { name, starts } of FILES)
-      for (const id of closure(
+    const assign = (ids: Iterable<string>, name: string) => {
+      for (const id of ids) if (!found.has(id) && firstAll.has(id) && !APART.test(id)) found.set(id, name);
+    };
+    assign(
+      closure(
         graph,
-        starts.map((start) => join(src, start)),
-      )) {
-        if (found.has(id) || APART.test(id)) continue;
-        if (!visitors.has(id) && (name !== "chat" || !otherPages.has(id))) found.set(id, name);
-        else if (name === "chat" && !auth.has(id) && smallHelper(graph, id))
-          found.set(id, visitors.has(id) ? "app-helpers" : "chat-helpers");
-      }
+        [...firstAll].filter((id) => visitors.has(id)),
+      ),
+      "first-ui",
+    );
+    assign(
+      closure(
+        graph,
+        [...firstAll].filter((id) => !found.has(id) && otherPages.has(id)),
+      ),
+      "first-shared",
+    );
+    for (const { name, starts } of FILES)
+      assign(
+        closure(
+          graph,
+          starts.map((start) => join(src, start)),
+        ),
+        name,
+      );
     return found;
   };
   return {
@@ -141,14 +151,7 @@ export function firstScreenOpens(): Plugin {
     generateBundle(_options, bundle) {
       const chunks = new Map<string, Chunk>();
       for (const out of Object.values(bundle)) if (out.type === "chunk") chunks.set(out.fileName, out);
-      const loop = importLoop(chunks, [
-        ...FILES.map((file) => file.name),
-        "faces",
-        "pixels",
-        "app-helpers",
-        "chat-helpers",
-        "live-avatar",
-      ]);
+      const loop = importLoop(chunks, [...CHUNK_NAMES, "faces", "pixels", "live-avatar"]);
       if (loop) this.error(`These files import each other, and the page would stop as it loads: ${loop.join(" → ")}`);
     },
   };

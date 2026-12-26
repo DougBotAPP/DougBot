@@ -26,7 +26,12 @@ test("sounds suspend AudioContext after release delay, resume to play cues, and 
   let resumes = 0;
   let starts = 0;
 
+  let created = 0;
+
   class FakeAudioContext {
+    constructor() {
+      created++;
+    }
     currentTime = 10;
     destination = {};
     get state() {
@@ -72,9 +77,12 @@ test("sounds suspend AudioContext after release delay, resume to play cues, and 
 
   const currentState = (): "suspended" | "running" => state;
 
-  // First gesture unlocks and schedules suspend after 1500 ms.
+  // First gesture defers AudioContext construction off the synchronous event frame, then unlocks and schedules suspend.
   window.dispatchEvent(new Event("pointerdown"));
+  expect(created).toBe(0);
+  expect(resumes).toBe(0);
   await new Promise((r) => setTimeout(r, 20));
+  expect(created).toBe(1);
   expect(resumes).toBe(1);
   expect(currentState()).toBe("running");
   // The style in use is read ahead, each sound once.

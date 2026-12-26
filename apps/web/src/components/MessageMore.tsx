@@ -1,4 +1,4 @@
-import { type Message, useMe, usePinMessage, useTaskFromMessage } from "@dougbot/client";
+import { type Message, usePinMessage, useTaskFromMessage } from "@dougbot/client";
 import { deliveryOf } from "@dougbot/client/lib/copy-craft";
 import { errorText } from "@dougbot/client/lib/errors";
 import { messagePath } from "@dougbot/client/lib/message-links";
@@ -111,7 +111,7 @@ export function useMessageMenu(
   options: { feedback?: boolean; agentName?: string; readOnly?: boolean; onSaveSkill?: () => void } = {},
 ) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const toast = useToast();
   const actions = useChannelActions();
   const live = useLiveVoiceActions();
@@ -121,7 +121,7 @@ export function useMessageMenu(
   const [correcting, setCorrecting] = useState(false);
   const [picking, setPicking] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const meId = useMe().data?.user.id ?? null;
+  const meId = me.user.id;
   const pin = usePinMessage(org.id);
   // "Criar tarefa" (ADR doug-0018): the message's thread becomes the task's conversation, nothing moves.
   const toTask = useTaskFromMessage(org.id);
