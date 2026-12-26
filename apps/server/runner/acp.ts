@@ -44,7 +44,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 export class AcpConnection {
   private nextId = 0;
   private readonly pending = new Map<number, Pending>();
-  private buffer = "";
+  private parts: string[] = [];
+  private bufferedLen = 0;
   private ended: Error | null = null;
   /** When the agent last sent anything (any message or line). */
   lastHeard = Date.now();
@@ -86,6 +87,8 @@ export class AcpConnection {
   close(reason: Error = new Error("The connection closed")) {
     if (this.ended) return;
     this.ended = reason;
+    this.parts = [];
+    this.bufferedLen = 0;
     for (const p of this.pending.values()) p.reject(reason);
     this.pending.clear();
   }
@@ -100,16 +103,30 @@ export class AcpConnection {
 
   private read(chunk: string) {
     this.lastHeard = Date.now();
-    this.buffer += chunk;
-    if (this.buffer.length > ACP_MAX_LINE && !this.buffer.includes("\n")) {
-      this.buffer = "";
-      this.close(new Error("The agent sent a message too large to read"));
-      return;
-    }
-    for (let at = this.buffer.indexOf("\n"); at >= 0; at = this.buffer.indexOf("\n")) {
-      const line = this.buffer.slice(0, at).trim();
-      this.buffer = this.buffer.slice(at + 1);
+    let start = 0;
+    for (let nl = chunk.indexOf("\n", start); nl >= 0; nl = chunk.indexOf("\n", start)) {
+      let raw: string;
+      if (this.parts.length > 0) {
+        if (nl > start) this.parts.push(chunk.slice(start, nl));
+        raw = this.parts.join("");
+        this.parts = [];
+        this.bufferedLen = 0;
+      } else {
+        raw = chunk.slice(start, nl);
+      }
+      start = nl + 1;
+      const line = raw.trim();
       if (line) this.receive(line);
+    }
+    if (start < chunk.length) {
+      const rest = start === 0 ? chunk : chunk.slice(start);
+      this.parts.push(rest);
+      this.bufferedLen += rest.length;
+      if (this.bufferedLen > ACP_MAX_LINE) {
+        this.parts = [];
+        this.bufferedLen = 0;
+        this.close(new Error("The agent sent a message too large to read"));
+      }
     }
   }
 

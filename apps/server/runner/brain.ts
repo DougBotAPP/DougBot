@@ -213,6 +213,8 @@ export const PREWARM_UNUSED_MS = 2 * 60_000;
  * (subscriptions, and `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` on keys), plus a margin.
  */
 export const SESSION_SYSTEM_KEEP_MS = 75 * 60_000;
+/** How often `sessionSystem` sweeps the sessions folder for expired files; each resume still checks its own file. */
+const SESSION_SYSTEM_PRUNE_MS = 5 * 60_000;
 /**
  * Next to a session's kept system text: the CLI compacted it since the conversation block was last sent. The parser's
  * flag dies with the process, and a resume of a kept text is not `opening`.
@@ -2557,6 +2559,8 @@ export class BrainManager {
    */
   private readonly launches = new Map<string, Launch>();
   private launchesRead = false;
+  private systemDirReady: string | null = null;
+  private lastSystemPrune = 0;
   private readonly log: (line: string) => void;
 
   constructor(private readonly opts: BrainManagerOptions) {
@@ -4233,30 +4237,67 @@ export class BrainManager {
    */
   private sessionSystem(file: string, resume: boolean, fresh: () => string): { text: string; kept: boolean } {
     const dir = path.dirname(file);
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (this.systemDirReady !== dir) {
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      this.systemDirReady = dir;
+      this.lastSystemPrune = 0;
+    }
     const now = Date.now();
     // A process warm for longer than that still uses its text: `drop` dates it from its close.
-    const live = new Set([...this.live.values()].map((l) => l.keptSystem));
-    for (const name of readdirSync(dir)) {
-      const f = path.join(dir, name);
-      if (live.has(f.replace(/\.compacted$/, ".txt"))) continue;
+    let live: Set<string> | undefined;
+    const isLive = (target: string) => {
+      if (this.live.size === 0) return false;
+      if (!live) {
+        live = new Set<string>();
+        for (const l of this.live.values()) live.add(l.keptSystem);
+      }
+      return live.has(target);
+    };
+    if (now - this.lastSystemPrune >= SESSION_SYSTEM_PRUNE_MS) {
+      this.lastSystemPrune = now;
       try {
-        if (now - statSync(f).mtimeMs > SESSION_SYSTEM_KEEP_MS) rmSync(f, { force: true });
+        for (const name of readdirSync(dir)) {
+          const f = path.join(dir, name);
+          if (isLive(f.replace(/\.compacted$/, ".txt"))) continue;
+          try {
+            if (now - statSync(f).mtimeMs > SESSION_SYSTEM_KEEP_MS) rmSync(f, { force: true });
+          } catch {
+            // gone meanwhile
+          }
+        }
       } catch {
-        // gone meanwhile
+        // sessions folder removed meanwhile; recreated on write below
+        this.systemDirReady = null;
       }
     }
     if (resume) {
       try {
-        const kept = readFileSync(file, "utf8");
-        utimesSync(file, now / 1000, now / 1000);
-        return { text: kept, kept: true };
+        if (!isLive(file) && now - statSync(file).mtimeMs > SESSION_SYSTEM_KEEP_MS) {
+          rmSync(file, { force: true });
+          const mark = compactedMark(file);
+          try {
+            if (now - statSync(mark).mtimeMs > SESSION_SYSTEM_KEEP_MS) rmSync(mark, { force: true });
+          } catch {
+            // no compacted mark
+          }
+        } else {
+          const kept = readFileSync(file, "utf8");
+          utimesSync(file, now / 1000, now / 1000);
+          return { text: kept, kept: true };
+        }
       } catch {
         // not kept (a new runner, or past the cache): this text becomes the session's
       }
     }
     const text = fresh();
-    writeFileSync(file, text, { mode: 0o600 });
+    try {
+      writeFileSync(file, text, { mode: 0o600 });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") throw err;
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      this.systemDirReady = dir;
+      writeFileSync(file, text, { mode: 0o600 });
+    }
     return { text, kept: false };
   }
 

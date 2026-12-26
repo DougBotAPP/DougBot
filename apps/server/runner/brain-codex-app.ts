@@ -1959,18 +1959,21 @@ export class CodexAppServers implements CodexAppRunner {
   /** Low memory (doug-0095 §2, §4): closes idle app-servers whose background terminals have been quiet for `quietMs`. */
   async releaseQuietHeld(quietMs = WORK_HOLD_LOW_MEM_QUIET_MS): Promise<number> {
     const candidates = [...this.live.values()].filter(
-      (l) => !l.busy && !l.dropped && !l.client.exited && !this.opts.hasHandoff?.(l.agentId),
+      (l) => !l.busy && !l.dropped && !l.client.exited && !this.opts.hasHandoff?.(l.agentId) && Boolean(l.threadId),
     );
-    const toClose: AppLive[] = [];
-    for (const l of candidates) {
-      if (!l.threadId) continue;
-      const terminals = await l.client.listBackgroundTerminals(l.threadId);
-      const now = this.now();
-      this.syncTerminalsHold(l, terminals, now);
-      if (terminals.length === 0 || l.workHold.isHeld(now, quietMs)) continue;
-      if (l.busy || l.dropped || this.opts.hasHandoff?.(l.agentId)) continue;
-      toClose.push(l);
-    }
+    const checked = await Promise.all(
+      candidates.map(async (l) => {
+        const terminals = await l.client.listBackgroundTerminals(l.threadId as string);
+        const now = this.now();
+        this.syncTerminalsHold(l, terminals, now);
+        if (terminals.length === 0 || l.workHold.isHeld(now, quietMs)) return null;
+        if (l.busy || l.dropped || this.opts.hasHandoff?.(l.agentId)) return null;
+        return l;
+      }),
+    );
+    const toClose = checked.filter(
+      (l): l is AppLive => l !== null && !l.busy && !l.dropped && !this.opts.hasHandoff?.(l.agentId),
+    );
     if (toClose.length === 0) return 0;
     await Promise.all(toClose.map((l) => this.closeAndWaitExit(l, "holding quiet background work")));
     return toClose.length;
@@ -1980,12 +1983,16 @@ export class CodexAppServers implements CodexAppRunner {
   async releaseAllIdle(opts?: { includeCoding?: boolean }): Promise<number> {
     const includeCoding = opts?.includeCoding !== false;
     const candidates = this.lruCandidates().filter((l) => includeCoding || l.tier !== "coding");
-    const toClose: AppLive[] = [];
-    for (const l of candidates) {
-      const held = await this.holdsWork(l);
-      if (held || l.busy || l.dropped || this.opts.hasHandoff?.(l.agentId)) continue;
-      toClose.push(l);
-    }
+    const checked = await Promise.all(
+      candidates.map(async (l) => {
+        const held = await this.holdsWork(l);
+        if (held || l.busy || l.dropped || this.opts.hasHandoff?.(l.agentId)) return null;
+        return l;
+      }),
+    );
+    const toClose = checked.filter(
+      (l): l is AppLive => l !== null && !l.busy && !l.dropped && !this.opts.hasHandoff?.(l.agentId),
+    );
     if (toClose.length === 0) return 0;
     await Promise.all(toClose.map((l) => this.closeAndWaitExit(l, "to free memory")));
     return toClose.length;
