@@ -1327,9 +1327,18 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
     };
     const deadline = Date.now() + timing.progressiveMs;
     const hasHumanViewer = () => h.sessions.size > 0 || board.remoteOf(h.fileId).some((p) => p.kind === "person");
+    let headlessFlushed = false;
     const step = opts.progressive
       ? async () => {
-          if (Date.now() >= deadline || !hasHumanViewer()) return;
+          if (Date.now() >= deadline) return;
+          if (!hasHumanViewer()) {
+            // Keep progressive edits distinguishable (`seq > 1`) with zero sleep and at most one
+            // intermediate write instead of N separate transactions when nobody is watching.
+            if (headlessFlushed) return;
+            headlessFlushed = true;
+            await storeCaptured();
+            return;
+          }
           await storeCaptured();
           const wait = Math.min(timing.stepMs, deadline - Date.now());
           if (wait > 0) await Bun.sleep(wait);

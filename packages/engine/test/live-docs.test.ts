@@ -346,7 +346,7 @@ describe("edits", () => {
     expect(seen).toContain(1);
   });
 
-  test("a progressive edit with no human viewer coalesces all steps into one stored update without sleeping", async () => {
+  test("a progressive edit with no human viewer skips sleeping and caps headless writes to two", async () => {
     const file = await makeLiveFile(f);
     const a = process("a", { timing: { progressiveMs: 3000, stepMs: 120 } });
     const started = performance.now();
@@ -365,8 +365,8 @@ describe("edits", () => {
     );
     const elapsed = performance.now() - started;
     expect(result).toBe("coalesced");
-    expect(seq).toBe(1);
-    expect(await stored(file.id)).toHaveLength(1);
+    expect(seq).toBe(2);
+    expect(await stored(file.id)).toHaveLength(2);
     expect(elapsed).toBeLessThan(1500);
     const { doc } = await a.read(f.org.id, file.id);
     expect(cellValue(doc, 0, 0)).toBe(0);
