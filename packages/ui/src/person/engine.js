@@ -952,6 +952,14 @@ function portraitBitmap(r, code) {
  * than asked and whoever shows it scales it down. False where there is no 2D
  * context.
  */
+function canDrawImage(ctx) {
+  if (!ctx || typeof ctx !== "object") return false;
+  if (typeof CanvasRenderingContext2D === "function" && ctx instanceof CanvasRenderingContext2D) return true;
+  if (typeof OffscreenCanvasRenderingContext2D === "function" && ctx instanceof OffscreenCanvasRenderingContext2D)
+    return true;
+  return Object.prototype.hasOwnProperty.call(ctx, "drawImage") && typeof ctx.drawImage === "function";
+}
+
 export function renderPerson(canvas, recipe, { crop = "full", px = 256 } = {}) {
   const r = cleanRecipe(recipe);
   const ctx = canvas.getContext?.("2d");
@@ -960,7 +968,7 @@ export function renderPerson(canvas, recipe, { crop = "full", px = 256 } = {}) {
   const cell = Math.max(1, Math.ceil(px / n));
   canvas.width = cell * n;
   canvas.height = cell * n;
-  if (typeof ctx.drawImage === "function") {
+  if (canDrawImage(ctx)) {
     const bmp = portraitBitmap(r, encodeCleanRecipe(r));
     if (bmp) {
       ctx.imageSmoothingEnabled = false;

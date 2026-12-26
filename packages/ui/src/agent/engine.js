@@ -641,6 +641,18 @@ function staticBodyBitmap(color, deep, n) {
  * `withEyes` (default true) and `after(ctx, s, frame)`, called in the body's
  * own space (0..s) to draw on it (accessories).
  */
+/**
+ * Proxy-safe check for browser 2D contexts that support drawImage without reading
+ * `ctx.drawImage` on strict Ctx2D subset proxies (e.g. Skia / media.test.tsx).
+ */
+function canDrawImage(ctx) {
+  if (!ctx || typeof ctx !== "object") return false;
+  if (typeof CanvasRenderingContext2D === "function" && ctx instanceof CanvasRenderingContext2D) return true;
+  if (typeof OffscreenCanvasRenderingContext2D === "function" && ctx instanceof OffscreenCanvasRenderingContext2D)
+    return true;
+  return Object.prototype.hasOwnProperty.call(ctx, "drawImage") && typeof ctx.drawImage === "function";
+}
+
 export function drawAgent(ctx, x, y, s, opts = {}) {
   const n = opts.cells ?? ditherCells(s);
   const tones = bodyTones(opts.color, opts.deep);
@@ -686,7 +698,7 @@ export function drawAgent(ctx, x, y, s, opts = {}) {
     ctx.clip();
   }
   let blitted = false;
-  if (typeof ctx.drawImage === "function") {
+  if (canDrawImage(ctx)) {
     if (progress >= 1 && tx === 0 && ty === 0) {
       const bmp = staticBodyBitmap(opts.color, opts.deep, n);
       if (bmp) {
@@ -987,7 +999,7 @@ export function drawAccessory(ctx, s, name, frame, t = 0, active = false) {
   const hx = (frame?.head?.[0] ?? 0) * s;
   const hy = (frame?.head?.[1] ?? 0) * s;
   const lit = Boolean(active && Math.floor(t * 3) % 2);
-  if (typeof ctx.drawImage === "function") {
+  if (canDrawImage(ctx)) {
     const bmp = accessoryBitmap(name, a, name === "antenna" && lit);
     if (bmp) {
       ctx.save();
