@@ -319,10 +319,11 @@ function ComputerPage({ machineId }: { machineId: string }) {
   const [removing, setRemoving] = useState<DeviceTarget | null>(null);
   const [connect, setConnect] = useState<ConnectStart | null>(null);
   const navigate = useNavigate();
+  const d = devices.data?.devices.find((x) => x.id === machineId);
+  const connectedOwner = useOwner(d?.ownerUserId ?? null);
   if (devices.isLoading) return <LoadingList count={2} trailing />;
   if (devices.isError && !devices.data)
     return <ErrorState error={devices.error} onRetry={() => void devices.refetch()} />;
-  const d = devices.data?.devices.find((x) => x.id === machineId);
   if (!d) return <NotFound />;
   if (d.machineKind === "managed") return <MachinePage machineId={machineId} />;
   const machine = machines.data?.find((m) => m.id === machineId);
@@ -528,7 +529,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
               icon="members"
               label={t("devices.belongs")}
               hint={t("devices.belongsHint")}
-              status={<ConnectedBy userId={d.ownerUserId} />}
+              status={connectedOwner ? t("devices.connectedBy", { name: connectedOwner.name }) : undefined}
               control={
                 <Switch
                   id="dv-pc-belongs-switch"
@@ -604,12 +605,6 @@ function ReadOnlyNote({ userId }: { userId: string | null }) {
       {owner ? t("machines.page.readOnly", { name: owner.name }) : t("machines.page.readOnlyNobody")}
     </p>
   );
-}
-
-function ConnectedBy({ userId }: { userId: string | null }) {
-  const { t } = useTranslation();
-  const owner = useOwner(userId);
-  return owner ? t("devices.connectedBy", { name: owner.name }) : null;
 }
 
 /**

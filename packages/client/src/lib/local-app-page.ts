@@ -260,9 +260,27 @@ const BRIDGE_JS = `(() => {
 
   // The app's own failures, so whoever made it can have them fixed: short, few, and with what looks private taken out.
   let told = 0;
-  const clean = (text, limit) => String(text || "")
-    .slice(0, limit * 2)
-    .replace(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/g, "[email]")
+  const scrubEmails = (s) => {
+    if (!s.includes("@")) return s;
+    return s.replace(/\\S+/g, (tok) => {
+      if (!tok.includes("@")) return tok;
+      const parts = tok.split("@");
+      let out = "";
+      for (let i = 0; i < parts.length; i++) {
+        const a = parts[i], b = parts[i + 1];
+        const dot = b ? b.indexOf(".", 1) : -1;
+        if (a && b && dot > 0 && dot < b.length - 1) {
+          out += "[email]";
+          i++;
+        } else {
+          out += a;
+        }
+        if (i < parts.length - 1) out += "@";
+      }
+      return out;
+    });
+  };
+  const clean = (text, limit) => scrubEmails(String(text || "").slice(0, limit * 2))
     .replace(/(?:https?|blob|data):[^\\s)]+/g, "[url]")
     .replace(/[A-Za-z0-9_-]{32,}/g, "[value]")
     .slice(0, limit);

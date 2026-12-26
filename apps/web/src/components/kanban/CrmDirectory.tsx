@@ -30,11 +30,12 @@ import {
   Textarea,
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useWindowRange } from "@/hooks/useWindowRange";
 import { useToast } from "@/lib/toast";
 import { KanbanCsvDialog } from "./KanbanCsvDialog";
 import { downloadCsv } from "./parts";
@@ -58,6 +59,8 @@ function ContactsPanel() {
   const companiesQuery = useCrmCompanies(org.id, { limit: 200 });
   const contacts = contactsQuery.data?.contacts ?? [];
   const companies = companiesQuery.data?.companies ?? [];
+  const win = useWindowRange<HTMLTableSectionElement>({ count: contacts.length, rowHeight: 48, threshold: 60 });
+  const visibleContacts = win.windowed ? contacts.slice(win.start, win.end) : contacts;
 
   const exportCsv = async () => {
     try {
@@ -120,37 +123,20 @@ function ContactsPanel() {
                 <th />
               </tr>
             </thead>
-            <tbody>
-              {contacts.map((ct) => (
-                <tr key={ct.id}>
-                  <td>
-                    <button type="button" className="kb-table__open" onClick={() => setDetailId(ct.id)}>
-                      {ct.name}
-                    </button>
-                  </td>
-                  <td>{ct.companyName ?? <span className="muted">—</span>}</td>
-                  <td>{ct.email ?? <span className="muted">—</span>}</td>
-                  <td>{ct.phone ?? <span className="muted">—</span>}</td>
-                  <td>{ct.source ?? <span className="muted">—</span>}</td>
-                  <td>
-                    <div className="kb-table__labels">
-                      {ct.tags.map((tg) => (
-                        <Chip key={tg}>{tg}</Chip>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="crm-dir__row-actions">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      iconOnly
-                      icon="edit"
-                      aria-label={t("crm.edit")}
-                      onClick={() => setEditing(ct)}
-                    />
-                  </td>
+            <tbody ref={win.ref}>
+              {win.topPad > 0 && (
+                <tr style={{ height: win.topPad }}>
+                  <td colSpan={7} style={{ padding: 0, border: 0 }} />
                 </tr>
+              )}
+              {visibleContacts.map((ct) => (
+                <ContactRow key={ct.id} contact={ct} onOpen={setDetailId} onEdit={setEditing} />
               ))}
+              {win.bottomPad > 0 && (
+                <tr style={{ height: win.bottomPad }}>
+                  <td colSpan={7} style={{ padding: 0, border: 0 }} />
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -178,6 +164,69 @@ function ContactsPanel() {
     </div>
   );
 }
+
+const ContactRow = memo(function ContactRow({
+  contact: ct,
+  onOpen,
+  onEdit,
+}: {
+  contact: CrmContact;
+  onOpen: (id: string) => void;
+  onEdit: (ct: CrmContact) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <tr>
+      <td>
+        <button type="button" className="kb-table__open" onClick={() => onOpen(ct.id)}>
+          {ct.name}
+        </button>
+      </td>
+      <td>{ct.companyName ?? <span className="muted">—</span>}</td>
+      <td>{ct.email ?? <span className="muted">—</span>}</td>
+      <td>{ct.phone ?? <span className="muted">—</span>}</td>
+      <td>{ct.source ?? <span className="muted">—</span>}</td>
+      <td>
+        <div className="kb-table__labels">
+          {ct.tags.map((tg) => (
+            <Chip key={tg}>{tg}</Chip>
+          ))}
+        </div>
+      </td>
+      <td className="crm-dir__row-actions">
+        <Button size="sm" variant="ghost" iconOnly icon="edit" aria-label={t("crm.edit")} onClick={() => onEdit(ct)} />
+      </td>
+    </tr>
+  );
+});
+
+const CompanyRow = memo(function CompanyRow({
+  company: co,
+  onOpen,
+  onEdit,
+}: {
+  company: CrmCompany;
+  onOpen: (id: string) => void;
+  onEdit: (co: CrmCompany) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <tr>
+      <td>
+        <button type="button" className="kb-table__open" onClick={() => onOpen(co.id)}>
+          {co.name}
+        </button>
+      </td>
+      <td>{co.domain ?? <span className="muted">—</span>}</td>
+      <td>{co.segment ?? <span className="muted">—</span>}</td>
+      <td>{t("crm.contactsCount", { count: co.contactCount })}</td>
+      <td>{t("crm.cardsCount", { count: co.cardCount })}</td>
+      <td className="crm-dir__row-actions">
+        <Button size="sm" variant="ghost" iconOnly icon="edit" aria-label={t("crm.edit")} onClick={() => onEdit(co)} />
+      </td>
+    </tr>
+  );
+});
 
 function ContactFormDialog({
   contact,
@@ -480,6 +529,8 @@ function CompaniesPanel() {
 
   const query = useCrmCompanies(org.id, { ...(q.trim() && { q: q.trim() }), limit: 100 });
   const companies = query.data?.companies ?? [];
+  const win = useWindowRange<HTMLTableSectionElement>({ count: companies.length, rowHeight: 48, threshold: 60 });
+  const visibleCompanies = win.windowed ? companies.slice(win.start, win.end) : companies;
 
   return (
     <div className="crm-dir">
@@ -524,30 +575,20 @@ function CompaniesPanel() {
                 <th />
               </tr>
             </thead>
-            <tbody>
-              {companies.map((co) => (
-                <tr key={co.id}>
-                  <td>
-                    <button type="button" className="kb-table__open" onClick={() => setDetailId(co.id)}>
-                      {co.name}
-                    </button>
-                  </td>
-                  <td>{co.domain ?? <span className="muted">—</span>}</td>
-                  <td>{co.segment ?? <span className="muted">—</span>}</td>
-                  <td>{t("crm.contactsCount", { count: co.contactCount })}</td>
-                  <td>{t("crm.cardsCount", { count: co.cardCount })}</td>
-                  <td className="crm-dir__row-actions">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      iconOnly
-                      icon="edit"
-                      aria-label={t("crm.edit")}
-                      onClick={() => setEditing(co)}
-                    />
-                  </td>
+            <tbody ref={win.ref}>
+              {win.topPad > 0 && (
+                <tr style={{ height: win.topPad }}>
+                  <td colSpan={6} style={{ padding: 0, border: 0 }} />
                 </tr>
+              )}
+              {visibleCompanies.map((co) => (
+                <CompanyRow key={co.id} company={co} onOpen={setDetailId} onEdit={setEditing} />
               ))}
+              {win.bottomPad > 0 && (
+                <tr style={{ height: win.bottomPad }}>
+                  <td colSpan={6} style={{ padding: 0, border: 0 }} />
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

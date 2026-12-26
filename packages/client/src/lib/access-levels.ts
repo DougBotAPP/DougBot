@@ -127,7 +127,11 @@ function builtinResources(builtins: AccessScope[], all: boolean): AccessResource
   for (const s of builtins) {
     const area = builtinArea(s.scope);
     // A scope with no tools has no level to show; its grant is still saved back (`inputFromAccess` reads the tree).
-    if (area && s.tools.length > 0) by.set(area, [...(by.get(area) ?? []), s]);
+    if (area && s.tools.length > 0) {
+      const list = by.get(area);
+      if (list) list.push(s);
+      else by.set(area, [s]);
+    }
   }
   const order = (a: string) => (AREA_ORDER.includes(a) ? AREA_ORDER.indexOf(a) : AREA_ORDER.length);
   return [...by.entries()]

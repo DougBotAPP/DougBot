@@ -420,17 +420,37 @@ export const TYPE_ICON = { carousel: "layers", reel: "video", story: "clock", im
 export const ago = (w: Words, at: string, now: number) =>
   w.ago(Math.max(0, Math.round((now - Date.parse(at)) / 60_000)));
 
-export const hourOf = (locale: Locale, at: string) =>
-  new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(at));
+const PORTAL_DT_CACHE = new Map<string, Intl.DateTimeFormat>();
 
-export const shortWhen = (locale: Locale, at: string) =>
-  `${new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(at)).replace(".", "")} · ${hourOf(locale, at)}`;
+function portalDt(kind: "h" | "s" | "l" | "d", locale: string): Intl.DateTimeFormat {
+  const key = `${kind}|${locale}`;
+  let fmt = PORTAL_DT_CACHE.get(key);
+  if (!fmt) {
+    if (PORTAL_DT_CACHE.size >= 32) PORTAL_DT_CACHE.clear();
+    fmt =
+      kind === "h"
+        ? new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" })
+        : kind === "s"
+          ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" })
+          : kind === "l"
+            ? new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" })
+            : new Intl.DateTimeFormat("en-CA");
+    PORTAL_DT_CACHE.set(key, fmt);
+  }
+  return fmt;
+}
 
-export const longDay = (locale: Locale, at: string) =>
-  new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(new Date(at));
+export const hourOf = (locale: Locale, at: string) => portalDt("h", locale).format(new Date(at));
+
+export const shortWhen = (locale: Locale, at: string) => {
+  const d = new Date(at);
+  return `${portalDt("s", locale).format(d).replace(".", "")} · ${portalDt("h", locale).format(d)}`;
+};
+
+export const longDay = (locale: Locale, at: string) => portalDt("l", locale).format(new Date(at));
 
 /** `YYYY-MM-DD` of a moment, in the client's own time zone (the browser's, as every date on the page). */
-export const dayKey = (at: string | number) => new Intl.DateTimeFormat("en-CA").format(new Date(at));
+export const dayKey = (at: string | number) => portalDt("d", "en-CA").format(new Date(at));
 
 export const clock = (seconds: number) => {
   const s = Math.max(0, Math.floor(seconds));

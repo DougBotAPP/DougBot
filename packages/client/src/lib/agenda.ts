@@ -307,7 +307,11 @@ export interface TeamRow {
 /** The team's rows: whoever has something of the person's first (what waits on them on top), then who is free. */
 export function teamRows(team: AgendaTeamItem[], agentIds: string[]): TeamRow[] {
   const by = new Map<string, AgendaTeamItem[]>();
-  for (const item of team) by.set(item.agentId, [...(by.get(item.agentId) ?? []), item]);
+  for (const item of team) {
+    const list = by.get(item.agentId);
+    if (list) list.push(item);
+    else by.set(item.agentId, [item]);
+  }
   const busy = [...by].map(([agentId, items]) => ({ agentId, item: items[0] ?? null, more: items.length - 1 }));
   return [...busy, ...agentIds.filter((id) => !by.has(id)).map((agentId) => ({ agentId, item: null, more: 0 }))];
 }

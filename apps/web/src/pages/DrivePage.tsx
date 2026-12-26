@@ -49,10 +49,19 @@ import {
 } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type DragEvent, type MouseEvent, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type DragEvent,
+  type MouseEvent,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
-import { useArtifactDownload, useDeleteArtifact } from "@/components/artifacts/ArtifactActions";
+import { useArtifactDownload, useArtifactEntries, useDeleteArtifact } from "@/components/artifacts/ArtifactActions";
 import { useArtifactViewer, useAuthorName } from "@/components/artifacts/ArtifactViewer";
 import { UploadButton, useDriveUpload } from "@/components/artifacts/Upload";
 import { DriveCopyLinks } from "@/components/drive/DriveCopyLinks";
@@ -69,6 +78,7 @@ import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { SelectionBar } from "@/components/SelectionBar";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { useWindowRange } from "@/hooks/useWindowRange";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import "./drive.css";
@@ -117,6 +127,7 @@ export function DrivePage({
   const channels = useChannels(org.id);
   const toast = useToast();
   const downloads = useArtifactDownload();
+  const artifactEntries = useArtifactEntries();
   const searchRef = useRef<HTMLInputElement>(null);
   const phone = useMatchMedia(COMPACT_QUERY);
   const folderList = useDriveFolders(org.id);
@@ -252,20 +263,23 @@ export function DrivePage({
     };
   }, [openId, openVersion, viewer, qc, api, navigate, org.id]);
 
-  const conversationLabel = (a: Artifact) =>
-    a.audience.kind === "channel"
-      ? `#${a.audience.name}`
-      : a.audience.kind === "dm"
-        ? a.audience.between
-          ? t("drive.dmBetween", { names: joinNames(a.audience.between.map(authorName), t) })
-          : a.audience.with
-            ? t("drive.dmWith", { name: authorName(a.audience.with) })
-            : t("drive.dm")
-        : t("artifacts.noChannel");
+  const conversationLabel = useCallback(
+    (a: Artifact) =>
+      a.audience.kind === "channel"
+        ? `#${a.audience.name}`
+        : a.audience.kind === "dm"
+          ? a.audience.between
+            ? t("drive.dmBetween", { names: joinNames(a.audience.between.map(authorName), t) })
+            : a.audience.with
+              ? t("drive.dmWith", { name: authorName(a.audience.with) })
+              : t("drive.dm")
+          : t("artifacts.noChannel"),
+    [t, authorName],
+  );
 
   const rows = list.artifacts ?? [];
-  const sections = driveSections(rows, group);
-  const shown = sections.flatMap((s) => s.items);
+  const sections = useMemo(() => driveSections(rows, group), [rows, group]);
+  const shown = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   const counts = new Map(Object.entries(list.counts ?? {}) as [ArtifactKind, number][]);
   // All the files these filters find, beyond the pages loaded (an older server sends no counts).
   const total = list.counts
@@ -274,21 +288,40 @@ export function DrivePage({
 
   const filtered = Boolean(search) || kinds.length > 0 || channelIds.length > 0 || authors.length > 0 || who !== "all";
   // Found across folders: where each one is filed says more than its conversation.
-  const channelLabel = (a: Artifact) =>
-    filtered && a.folderId && a.folderId !== here ? folderPathOf(folders, a.folderId) : conversationLabel(a);
+  const channelLabel = useCallback(
+    (a: Artifact) =>
+      filtered && a.folderId && a.folderId !== here ? folderPathOf(folders, a.folderId) : conversationLabel(a),
+    [filtered, here, folders, conversationLabel],
+  );
   const subfolders = filtered ? [] : foldersIn(folders, here, i18n.language);
   const canFile = uploads;
-  const moveFiles = (ids: string[]) => folderActions.moveFiles(ids, here);
-  const dragStart = (a: Artifact, e: DragEvent) => {
-    const ids = selected.has(a.id) ? [...selected] : [a.id];
+  const folderActionsRef = useRef(folderActions);
+  folderActionsRef.current = folderActions;
+  const hereRef = useRef(here);
+  hereRef.current = here;
+  const moveFiles = useCallback((ids: string[]) => folderActionsRef.current.moveFiles(ids, hereRef.current), []);
+  const moveOne = useCallback((x: Artifact) => folderActionsRef.current.moveFiles([x.id], hereRef.current), []);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const dragStart = useCallback((a: Artifact, e: DragEvent) => {
+    const cur = selectedRef.current;
+    const ids = cur.has(a.id) ? [...cur] : [a.id];
     e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(ids));
     e.dataTransfer.effectAllowed = "move";
-  };
-  const keepDraft = (a: Artifact) =>
-    organize.keepDraft.mutate(a.id, {
-      onSuccess: () => toast.show(t("drive.kept", { title: a.title })),
-      onError: (e) => toast.show(errorText(t, e), "error"),
-    });
+  }, []);
+  const organizeRef = useRef(organize);
+  organizeRef.current = organize;
+  const keepDraft = useCallback(
+    (a: Artifact) =>
+      organizeRef.current.keepDraft.mutate(a.id, {
+        onSuccess: () => toast.show(t("drive.kept", { title: a.title })),
+        onError: (e) => toast.show(errorText(t, e), "error"),
+      }),
+    [toast, t],
+  );
+  const removerRef = useRef(remover);
+  removerRef.current = remover;
+  const askDelete = useCallback((x: Artifact) => removerRef.current.ask(x), []);
   const clearFilters = () => {
     setKindsState([]);
     setChannelIds([]);
@@ -301,7 +334,15 @@ export function DrivePage({
   const liveIds = shown.filter((a) => isLiveFileKind(a.kind)).map((a) => a.id);
   const selectAll = () => setSelected(new Set(shown.map((a) => a.id)));
 
-  const toggle = (a: Artifact) => {
+  // A spreadsheet, a presentation or a canvas opens on its own page (ADR 0196 §9).
+  const openViewer = useCallback(
+    (a: Artifact) => {
+      if (isLiveFileKind(a.kind)) openLivePage(navigate, org.id, a.id);
+      else viewer.open(a.id);
+    },
+    [navigate, org.id, viewer],
+  );
+  const toggle = useCallback((a: Artifact) => {
     anchor.current = a.id;
     setSelected((s) => {
       const next = new Set(s);
@@ -309,31 +350,31 @@ export function DrivePage({
       else next.add(a.id);
       return next;
     });
-  };
-  const pick = (a: Artifact, e: MouseEvent) => {
-    if (e.shiftKey) {
-      const range = rangeOf(
-        shown.map((x) => x.id),
-        anchor.current,
-        a.id,
-      );
+  }, []);
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const pick = useCallback(
+    (a: Artifact, e: MouseEvent) => {
+      if (e.shiftKey) {
+        const range = rangeOf(
+          shownRef.current.map((x) => x.id),
+          anchor.current,
+          a.id,
+        );
+        anchor.current = a.id;
+        setSelected((s) => new Set([...s, ...range]));
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || selectedRef.current.size > 0) {
+        toggle(a);
+        return;
+      }
       anchor.current = a.id;
-      setSelected((s) => new Set([...s, ...range]));
-      return;
-    }
-    if (e.metaKey || e.ctrlKey || selected.size > 0) {
-      toggle(a);
-      return;
-    }
-    anchor.current = a.id;
-    // Straight to the file: the viewer has its preview, who made it, where it is, its versions and its actions.
-    openViewer(a);
-  };
-  // A spreadsheet, a presentation or a canvas opens on its own page (ADR 0196 §9).
-  const openViewer = (a: Artifact) => {
-    if (isLiveFileKind(a.kind)) openLivePage(navigate, org.id, a.id);
-    else viewer.open(a.id);
-  };
+      // Straight to the file: the viewer has its preview, who made it, where it is, its versions and its actions.
+      openViewer(a);
+    },
+    [toggle, openViewer],
+  );
 
   // "/" searches, ⌘A selects what's shown, Esc clears the selection.
   const keys = useRef({ shown, selected, trashOpen, selectAll });
@@ -372,16 +413,32 @@ export function DrivePage({
     searchPlaceholder: t("filters.searchPlaceholder"),
     noResults: t("filters.noResults"),
   };
-  const itemProps = (a: Artifact): ItemProps => ({
-    artifact: a,
-    selected: selected.has(a.id),
-    channelName: channelLabel,
-    onPick: pick,
-    onToggle: toggle,
-    onOpen: openViewer,
-    onKeep: keepDraft,
-    ...(canFile ? { onMove: (x: Artifact) => moveFiles([x.id]), onDragStart: dragStart } : {}),
-  });
+  const sharedItemProps = useMemo(
+    () => ({
+      authorName,
+      entries: artifactEntries,
+      channelName: channelLabel,
+      onPick: pick,
+      onToggle: toggle,
+      onOpen: openViewer,
+      onDelete: askDelete,
+      onKeep: keepDraft,
+      ...(canFile ? { onMove: moveOne, onDragStart: dragStart } : {}),
+    }),
+    [
+      authorName,
+      artifactEntries,
+      channelLabel,
+      pick,
+      toggle,
+      openViewer,
+      askDelete,
+      keepDraft,
+      canFile,
+      moveOne,
+      dragStart,
+    ],
+  );
 
   const sectionTitle = (s: DriveSection) => {
     if (s.key === PRIVATE_SECTION) return t("drive.private");
@@ -505,6 +562,7 @@ export function DrivePage({
         {trashOpen && <DriveTrash />}
         {remover.dialog}
         {folderActions.dialog}
+        {artifactEntries.dialog}
 
         {!trashOpen && (
           <>
@@ -796,11 +854,7 @@ export function DrivePage({
                   {sections.map((s) => (
                     <section key={s.key || "all"} className="drive-group">
                       {sectionHead(s)}
-                      <div className="drive-grid">
-                        {s.items.map((a) => (
-                          <DriveCard key={a.id} {...itemProps(a)} onDelete={(x) => remover.ask(x)} />
-                        ))}
-                      </div>
+                      <DriveGridItems items={s.items} selected={selected} shared={sharedItemProps} />
                     </section>
                   ))}
                 </div>
@@ -825,11 +879,7 @@ export function DrivePage({
                   {sections.map((s) => (
                     <section key={s.key || "all"} className="drive-group">
                       {sectionHead(s)}
-                      <ul className="drive-list">
-                        {s.items.map((a) => (
-                          <DriveRow key={a.id} {...itemProps(a)} onDelete={(x) => remover.ask(x)} />
-                        ))}
-                      </ul>
+                      <DriveListItems items={s.items} selected={selected} shared={sharedItemProps} />
                     </section>
                   ))}
                 </div>
@@ -903,5 +953,56 @@ export function DrivePage({
         />
       )}
     </div>
+  );
+}
+
+type SharedDriveItemProps = Omit<ItemProps, "artifact" | "selected">;
+
+function DriveGridItems({
+  items,
+  selected,
+  shared,
+}: {
+  items: Artifact[];
+  selected: ReadonlySet<string>;
+  shared: SharedDriveItemProps;
+}) {
+  const win = useWindowRange<HTMLDivElement>({
+    count: items.length,
+    rowHeight: 240,
+    minColumnWidth: 212,
+    columnGap: 14,
+  });
+  const visible = win.windowed ? items.slice(win.start, win.end) : items;
+  return (
+    <div ref={win.ref} className="drive-grid">
+      {win.topPad > 0 && <div aria-hidden="true" style={{ gridColumn: "1 / -1", height: win.topPad }} />}
+      {visible.map((a) => (
+        <DriveCard key={a.id} artifact={a} selected={selected.has(a.id)} {...shared} />
+      ))}
+      {win.bottomPad > 0 && <div aria-hidden="true" style={{ gridColumn: "1 / -1", height: win.bottomPad }} />}
+    </div>
+  );
+}
+
+function DriveListItems({
+  items,
+  selected,
+  shared,
+}: {
+  items: Artifact[];
+  selected: ReadonlySet<string>;
+  shared: SharedDriveItemProps;
+}) {
+  const win = useWindowRange<HTMLUListElement>({ count: items.length, rowHeight: 56 });
+  const visible = win.windowed ? items.slice(win.start, win.end) : items;
+  return (
+    <ul ref={win.ref} className="drive-list">
+      {win.topPad > 0 && <li aria-hidden="true" style={{ height: win.topPad }} />}
+      {visible.map((a) => (
+        <DriveRow key={a.id} artifact={a} selected={selected.has(a.id)} {...shared} />
+      ))}
+      {win.bottomPad > 0 && <li aria-hidden="true" style={{ height: win.bottomPad }} />}
+    </ul>
   );
 }

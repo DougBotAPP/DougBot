@@ -248,41 +248,75 @@ export function isCardStale(
   return nowMs - entered > list.staleAfterHours * 3_600_000;
 }
 
+const INTL_CACHE_MAX = 64;
+const numberFmtCache = new Map<string, Intl.NumberFormat>();
+const dateTimeFmtCache = new Map<string, Intl.DateTimeFormat>();
+const fieldOptionMapCache = new WeakMap<readonly { id: string; label: string }[], Map<string, string>>();
+
+function cachedNumberFormat(key: string, locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  let fmt = numberFmtCache.get(key);
+  if (!fmt) {
+    if (numberFmtCache.size >= INTL_CACHE_MAX) numberFmtCache.clear();
+    fmt = new Intl.NumberFormat(locale, options);
+    numberFmtCache.set(key, fmt);
+  }
+  return fmt;
+}
+
+function cachedDateTimeFormat(locale: string): Intl.DateTimeFormat {
+  let fmt = dateTimeFmtCache.get(locale);
+  if (!fmt) {
+    if (dateTimeFmtCache.size >= INTL_CACHE_MAX) dateTimeFmtCache.clear();
+    fmt = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
+    dateTimeFmtCache.set(locale, fmt);
+  }
+  return fmt;
+}
+
+function optionLabelMap(options: readonly { id: string; label: string }[]): Map<string, string> {
+  let map = fieldOptionMapCache.get(options);
+  if (!map) {
+    map = new Map(options.map((o) => [o.id, o.label]));
+    fieldOptionMapCache.set(options, map);
+  }
+  return map;
+}
+
 export function formatFieldValue(field: KanbanFieldDef, value: unknown, locale = "pt-BR"): string {
   if (value === null || value === undefined || value === "") return "";
   switch (field.type) {
     case "currency": {
       if (typeof value !== "number" || !Number.isFinite(value)) return String(value);
+      const currency = field.currency || "BRL";
       try {
-        return new Intl.NumberFormat(locale, {
+        return cachedNumberFormat(`${locale}|c|${currency}`, locale, {
           style: "currency",
-          currency: field.currency || "BRL",
+          currency,
           maximumFractionDigits: 2,
         }).format(value);
       } catch {
-        return `${field.currency || "BRL"} ${value.toFixed(2)}`;
+        return `${currency} ${value.toFixed(2)}`;
       }
     }
     case "number": {
       if (typeof value !== "number" || !Number.isFinite(value)) return String(value);
-      return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
+      return cachedNumberFormat(`${locale}|n`, locale, { maximumFractionDigits: 2 }).format(value);
     }
     case "select": {
-      const opt = field.options?.find((o) => o.id === value);
-      return opt ? opt.label : String(value);
+      if (!field.options || field.options.length === 0) return String(value);
+      return optionLabelMap(field.options).get(String(value)) ?? String(value);
     }
     case "multi_select": {
       if (!Array.isArray(value)) return String(value);
-      const map = new Map(field.options?.map((o) => [o.id, o.label]) ?? []);
+      if (!field.options || field.options.length === 0) return value.map(String).join(", ");
+      const map = optionLabelMap(field.options);
       return value.map((v) => map.get(String(v)) ?? String(v)).join(", ");
     }
     case "checkbox":
       return value === true ? "✓" : "—";
     case "datetime": {
       const d = new Date(String(value));
-      return Number.isNaN(d.getTime())
-        ? String(value)
-        : d.toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
+      return Number.isNaN(d.getTime()) ? String(value) : cachedDateTimeFormat(locale).format(d);
     }
     case "date": {
       const s = String(value);

@@ -15500,67 +15500,54 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 }
 /* A direct PrefRow with a status line keeps the MediaRow at every width: icon, label and end on one line,
    status under them at the row's full width so the icon never owns a column beside three lines. */
-.settings-row--lead:has(> .settings-row__end > .ac-switch):has(
-  > .settings-row__text > .settings-row__status:not(:empty)
-),
-.settings-row--lead:not(.settings-row--open, :has(> .settings-row__end)):has(
-  > .settings-row__text > .settings-row__status:not(:empty)
-) {
+.settings-row--lead[data-has-switch][data-has-status],
+.settings-row--lead:not(.settings-row--open, [data-has-end])[data-has-status] {
   flex-wrap: wrap;
   row-gap: var(--space-2);
 }
-.settings-row--lead:has(> .settings-row__end > .ac-switch)
-  > .settings-row__text:has(> .settings-row__status:not(:empty)),
-.settings-row--lead:not(.settings-row--open, :has(> .settings-row__end))
-  > .settings-row__text:has(> .settings-row__status:not(:empty)) {
+.settings-row--lead[data-has-switch][data-has-status] > .settings-row__text,
+.settings-row--lead:not(.settings-row--open, [data-has-end])[data-has-status] > .settings-row__text {
   display: contents;
 }
-.settings-row--lead:has(> .settings-row__end > .ac-switch)
-  > .settings-row__text:has(> .settings-row__status:not(:empty))
+.settings-row--lead[data-has-switch][data-has-status]
+  > .settings-row__text
   > :first-child:where(.settings-row__label, .ac-hintline, .settings-tool),
-.settings-row--lead:not(.settings-row--open, :has(> .settings-row__end))
-  > .settings-row__text:has(> .settings-row__status:not(:empty))
+.settings-row--lead:not(.settings-row--open, [data-has-end])[data-has-status]
+  > .settings-row__text
   > :first-child:where(.settings-row__label, .ac-hintline, .settings-tool) {
   flex: 1 1 24ch;
   max-width: max-content;
   min-width: 0;
 }
-.settings-row--lead:has(> .settings-row__end > .ac-switch):has(
-    > .settings-row__text > .settings-row__status:not(:empty)
-  )
-  > .settings-row__end {
+.settings-row--lead[data-has-switch][data-has-status] > .settings-row__end {
   margin-left: auto;
 }
-.settings-row--lead:has(> .settings-row__end > .ac-switch) > .settings-row__text > .settings-row__status:not(:empty),
-.settings-row--lead:not(.settings-row--open, :has(> .settings-row__end))
+.settings-row--lead[data-has-switch][data-has-status] > .settings-row__text > .settings-row__status,
+.settings-row--lead:not(.settings-row--open, [data-has-end])[data-has-status]
   > .settings-row__text
-  > .settings-row__status:not(:empty) {
+  > .settings-row__status {
   flex-basis: 100%;
   order: 1;
 }
-.settings-row--lead.settings-row--open:has(> .settings-row__text > .settings-row__status:not(:empty)) {
+.settings-row--lead.settings-row--open[data-has-status] {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2) var(--space-3);
 }
-.settings-row--lead.settings-row--open:has(> .settings-row__value):has(
-  > .settings-row__text > .settings-row__status:not(:empty)
-) {
+.settings-row--lead.settings-row--open[data-has-value][data-has-status] {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
 }
-.settings-row--lead.settings-row--open > .settings-row__text:has(> .settings-row__status:not(:empty)) {
+.settings-row--lead.settings-row--open[data-has-status] > .settings-row__text {
   display: contents;
 }
-.settings-row--lead.settings-row--open > .settings-row__text > .settings-row__status:not(:empty) {
+.settings-row--lead.settings-row--open[data-has-status] > .settings-row__text > .settings-row__status {
   grid-column: 1 / -1;
 }
-.settings-row--lead.settings-row--open:has(> .settings-row__text > .settings-row__status:not(:empty))
-  > .settings-row__value {
+.settings-row--lead.settings-row--open[data-has-status] > .settings-row__value {
   grid-area: 1 / 3;
 }
-.settings-row--lead.settings-row--open:has(> .settings-row__text > .settings-row__status:not(:empty))
-  > .settings-row__chevron {
+.settings-row--lead.settings-row--open[data-has-status] > .settings-row__chevron {
   grid-area: 1 / -2;
 }
 /* Configurações › Aprovações (ADR 0139): a row whose box is the choice, centred on its label, on the label's first line
@@ -15758,7 +15745,7 @@ html:not([data-pointer]) .app-icons__agent:focus-visible {
   .settings-row--lead > .settings-row__end {
     margin-left: auto;
   }
-  .settings-row--lead > .settings-row__end:not(:has(> .ac-switch)) {
+  .settings-row--lead:not([data-has-switch]) > .settings-row__end {
     flex-basis: 100%;
     box-sizing: border-box;
     min-width: 0;
@@ -15774,12 +15761,12 @@ html:not([data-pointer]) .app-icons__agent:focus-visible {
   }
   /* The name over it keeps, above and below, the room one line has inside the icon's 28: the value stands as far
      under a name of two lines as under a name of one, which centres on the icon. */
-  .settings-row--toggle:has(> .settings-row__value) > .settings-row__text {
+  .settings-row--toggle[data-has-value] > .settings-row__text {
     /* Browsers without the lh unit: the page's 22px line. */
     padding-block: 3px;
   }
   @supports (top: 1lh) {
-    .settings-row--toggle:has(> .settings-row__value) > .settings-row__text {
+    .settings-row--toggle[data-has-value] > .settings-row__text {
       padding-block: calc((28px - 1lh) / 2);
     }
   }
@@ -15787,23 +15774,22 @@ html:not([data-pointer]) .app-icons__agent:focus-visible {
      line as above (the name keeps the 24 characters), the status under them at the row's full width, so the icon never
      owns a column beside three lines. A step (`--space-2`, a MediaRow's) parts it from the icon: closer, it reads as
      the icon's caption. */
-  .settings-row--lead:has(> .settings-row__end > .ac-switch) > .settings-row__text:has(> .settings-row__status),
-  .settings-row--lead:not(.settings-row--open, :has(> .settings-row__end))
-    > .settings-row__text:has(> .settings-row__status) {
+  .settings-row--lead[data-has-switch][data-has-status] > .settings-row__text,
+  .settings-row--lead:not(.settings-row--open, [data-has-end])[data-has-status] > .settings-row__text {
     display: contents;
   }
-  .settings-row--lead:has(> .settings-row__end > .ac-switch)
-    > .settings-row__text:has(> .settings-row__status)
+  .settings-row--lead[data-has-switch][data-has-status]
+    > .settings-row__text
     > :first-child:where(.settings-row__label, .ac-hintline, .settings-tool),
-  .settings-row--lead:not(.settings-row--open, :has(> .settings-row__end))
-    > .settings-row__text:has(> .settings-row__status)
+  .settings-row--lead:not(.settings-row--open, [data-has-end])[data-has-status]
+    > .settings-row__text
     > :first-child:where(.settings-row__label, .ac-hintline, .settings-tool) {
     flex: 1 1 24ch;
     max-width: max-content;
     min-width: 0;
   }
-  .settings-row--lead:has(> .settings-row__end > .ac-switch) > .settings-row__text > .settings-row__status,
-  .settings-row--lead:not(.settings-row--open, :has(> .settings-row__end))
+  .settings-row--lead[data-has-switch][data-has-status] > .settings-row__text > .settings-row__status,
+  .settings-row--lead:not(.settings-row--open, [data-has-end])[data-has-status]
     > .settings-row__text
     > .settings-row__status {
     flex-basis: 100%;
@@ -15811,27 +15797,25 @@ html:not([data-pointer]) .app-icons__agent:focus-visible {
   }
   /* A line that opens something, with a status: the icon, the name and the chevron (a value before it) on one line,
      the status under them at the row's width, so the icon never owns a column beside three lines. */
-  .settings-row--lead.settings-row--open:has(> .settings-row__text > .settings-row__status) {
+  .settings-row--lead.settings-row--open[data-has-status] {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-2) var(--space-3);
   }
-  .settings-row--lead.settings-row--open:has(> .settings-row__value):has(
-    > .settings-row__text > .settings-row__status
-  ) {
+  .settings-row--lead.settings-row--open[data-has-value][data-has-status] {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
   }
-  .settings-row--lead.settings-row--open > .settings-row__text:has(> .settings-row__status) {
+  .settings-row--lead.settings-row--open[data-has-status] > .settings-row__text {
     display: contents;
   }
-  .settings-row--lead.settings-row--open > .settings-row__text > .settings-row__status {
+  .settings-row--lead.settings-row--open[data-has-status] > .settings-row__text > .settings-row__status {
     grid-column: 1 / -1;
   }
-  .settings-row--lead.settings-row--open:has(> .settings-row__text > .settings-row__status) > .settings-row__value {
+  .settings-row--lead.settings-row--open[data-has-status] > .settings-row__value {
     grid-area: 1 / 3;
   }
-  .settings-row--lead.settings-row--open:has(> .settings-row__text > .settings-row__status) > .settings-row__chevron {
+  .settings-row--lead.settings-row--open[data-has-status] > .settings-row__chevron {
     grid-area: 1 / -2;
   }
 }
@@ -16032,10 +16016,10 @@ html:not([data-pointer]) .voice-tile:has(.voice-tile__radio:focus-visible) {
     height: 1lh;
   }
 }
-.rh-flat .settings-row--lead:has(> .settings-row__text > .settings-row__status:not(:empty)) > .settings-row__icon {
+.rh-flat .settings-row--lead[data-has-status] > .settings-row__icon {
   align-self: flex-start;
 }
-.rh-flat .settings-row--toggle:has(> .settings-row__value) > .settings-row__text {
+.rh-flat .settings-row--toggle[data-has-value] > .settings-row__text {
   padding-block: 0;
 }
 /* What a switch holds while it is on (the approvals' kinds, budget and guidance): under it, indented to its words. */
@@ -16113,7 +16097,7 @@ html:not([data-pointer]) .rh-set__face-edit:focus-visible {
   .agp-card .settings-row--open > .settings-row__text {
     flex: 1 1 160px;
   }
-  .agp-card .settings-row--lead > .settings-row__end:not(:has(> .ac-switch)) {
+  .agp-card .settings-row--lead:not([data-has-switch]) > .settings-row__end {
     flex-basis: 100%;
     box-sizing: border-box;
     min-width: 0;

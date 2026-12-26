@@ -1826,7 +1826,9 @@ function Notices({
       const key = dayKey(n.at);
       const label =
         key === dayKey(now) ? w.today : key === dayKey(now - DAY) ? w.yesterday : capitalize(longDay(locale, n.at));
-      out.set(label, [...(out.get(label) ?? []), n]);
+      const list = out.get(label);
+      if (list) list.push(n);
+      else out.set(label, [n]);
     }
     return [...out.entries()];
   }, [data.notices, only, now, locale, w]);

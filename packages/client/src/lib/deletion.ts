@@ -241,7 +241,11 @@ export function accountDeletionLines(
   };
   const byOrg = <T extends { orgId: string }>(items: T[]) => {
     const groups = new Map<string, T[]>();
-    for (const item of items) groups.set(item.orgId, [...(groups.get(item.orgId) ?? []), item]);
+    for (const item of items) {
+      const list = groups.get(item.orgId);
+      if (list) list.push(item);
+      else groups.set(item.orgId, [item]);
+    }
     return [...groups];
   };
   const date = formatShortDate(locale, deletionDueFrom(now));

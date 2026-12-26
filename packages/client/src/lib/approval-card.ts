@@ -105,35 +105,85 @@ function settledAt(a: Approval): string | null {
  */
 export function approvalLine(card: readonly Approval[]): Map<string, LinePlace> {
   const items = [...card].sort(byAsked);
-  const lined = (a: Approval) => Boolean(a.runId) && !a.runAt;
-  const toDo = (a: Approval) => a.status === "approved" && !a.executedAt && !a.result && lined(a);
-  const out = new Map<string, LinePlace>();
-  items.forEach((a, i) => {
-    let waitsOn: Approval | null = null;
-    let freeSince: string | null = null;
-    if (toDo(a)) {
-      const place = items.findIndex((x) => x.runId === a.runId && toDo(x));
-      // The first in the line it waits for: its own run's request still waiting, or another run's asked before it.
-      waitsOn =
-        items.find(
-          (b, j) =>
-            b.id !== a.id &&
-            lined(b) &&
-            (b.runId === a.runId
-              ? b.status === "pending"
-              : !isDocEdit(a) && j < place && (b.status === "pending" || (b.status === "approved" && !b.result))),
-        ) ?? null;
-      if (!waitsOn) {
-        const times = items
-          .filter((b, j) => b.id !== a.id && lined(b) && (j < place || b.runId === a.runId))
-          .map(settledAt)
-          .filter((x): x is string => x !== null);
-        freeSince = [a.decidedAt ?? a.createdAt, ...times].reduce((x, y) => (x > y ? x : y));
+  const n = items.length;
+  const firstToDoByRun = new Map<string, number>();
+  const firstPendingByRun = new Map<string, number>();
+  const maxSettledByRun = new Map<string, string>();
+  const prefixMaxSettled = new Array<string | null>(n + 1);
+  prefixMaxSettled[0] = null;
+
+  let firstUnsettledIdx = -1;
+  let firstUnsettledRun: string | null = null;
+  let secondUnsettledIdx = -1;
+
+  for (let i = 0; i < n; i++) {
+    const a = items[i] as Approval;
+    const isLined = Boolean(a.runId) && !a.runAt;
+    const prevMax = prefixMaxSettled[i] ?? null;
+    if (!isLined) {
+      prefixMaxSettled[i + 1] = prevMax;
+      continue;
+    }
+    const runId = a.runId as string;
+    const isPending = a.status === "pending";
+    const isUnsettled = isPending || (a.status === "approved" && !a.result);
+    if (isPending && !firstPendingByRun.has(runId)) firstPendingByRun.set(runId, i);
+    if (a.status === "approved" && !a.executedAt && !a.result && !firstToDoByRun.has(runId)) {
+      firstToDoByRun.set(runId, i);
+    }
+    if (isUnsettled) {
+      if (firstUnsettledIdx < 0) {
+        firstUnsettledIdx = i;
+        firstUnsettledRun = runId;
+      } else if (secondUnsettledIdx < 0 && runId !== firstUnsettledRun) {
+        secondUnsettledIdx = i;
       }
     }
-    const waitsOnAt = waitsOn ? items.indexOf(waitsOn) + 1 : null;
-    out.set(a.id, { position: i + 1, count: items.length, waitsOn, waitsOnAt, freeSince });
-  });
+    const s = settledAt(a);
+    if (s !== null) {
+      prefixMaxSettled[i + 1] = prevMax !== null && prevMax > s ? prevMax : s;
+      const runPrev = maxSettledByRun.get(runId);
+      if (runPrev === undefined || s > runPrev) maxSettledByRun.set(runId, s);
+    } else {
+      prefixMaxSettled[i + 1] = prevMax;
+    }
+  }
+
+  const out = new Map<string, LinePlace>();
+  for (let i = 0; i < n; i++) {
+    const a = items[i] as Approval;
+    let waitsOnIdx = -1;
+    let freeSince: string | null = null;
+    const isToDo = a.status === "approved" && !a.executedAt && !a.result && Boolean(a.runId) && !a.runAt;
+    if (isToDo) {
+      const runId = a.runId as string;
+      const place = firstToDoByRun.get(runId) ?? -1;
+      const ownPending = firstPendingByRun.get(runId) ?? -1;
+      let otherUnsettled = -1;
+      if (!isDocEdit(a) && place > 0 && firstUnsettledIdx >= 0 && firstUnsettledIdx < place) {
+        if (firstUnsettledRun !== runId) otherUnsettled = firstUnsettledIdx;
+        else if (secondUnsettledIdx >= 0 && secondUnsettledIdx < place) otherUnsettled = secondUnsettledIdx;
+      }
+      if (ownPending >= 0 && otherUnsettled >= 0) {
+        waitsOnIdx = ownPending < otherUnsettled ? ownPending : otherUnsettled;
+      } else if (ownPending >= 0) {
+        waitsOnIdx = ownPending;
+      } else if (otherUnsettled >= 0) {
+        waitsOnIdx = otherUnsettled;
+      }
+      if (waitsOnIdx < 0) {
+        let best = a.decidedAt ?? a.createdAt;
+        const prefixMax = place >= 0 ? (prefixMaxSettled[place] ?? null) : null;
+        if (prefixMax !== null && prefixMax > best) best = prefixMax;
+        const runMax = maxSettledByRun.get(runId);
+        if (runMax !== undefined && runMax > best) best = runMax;
+        freeSince = best;
+      }
+    }
+    const waitsOn = waitsOnIdx >= 0 ? (items[waitsOnIdx] as Approval) : null;
+    const waitsOnAt = waitsOnIdx >= 0 ? waitsOnIdx + 1 : null;
+    out.set(a.id, { position: i + 1, count: n, waitsOn, waitsOnAt, freeSince });
+  }
   return out;
 }
 

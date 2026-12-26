@@ -1,6 +1,6 @@
 import { type NoticeCategory, useNoticePrefs, useSetNoticePref } from "@dougbot/client";
 import { Button, Card, CardHeader, Chip, Icon, type IconName, InfoHint, Switch } from "@dougbot/ui";
-import { cloneElement, isValidElement, type ReactElement, type ReactNode, useState } from "react";
+import { cloneElement, Fragment, isValidElement, type ReactElement, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoadingLine } from "@/components/Loading";
 import { OpenOnPhoneDialog } from "@/components/OpenOnPhone";
@@ -118,6 +118,17 @@ export function NoticePrefsSection() {
   );
 }
 
+/** Whether `node` renders a direct `Switch` child (including inside a Fragment/array). */
+function hasSwitchChild(node: ReactNode): boolean {
+  if (!node) return false;
+  if (isValidElement(node)) {
+    if (node.type === Switch) return true;
+    if (node.type === Fragment) return hasSwitchChild((node.props as { children?: ReactNode }).children);
+  }
+  if (Array.isArray(node)) return node.some(hasSwitchChild);
+  return false;
+}
+
 /**
  * One line of the person's own settings: its icon (or their face), its name with an ⓘ for what it does (`hint`), then
  * its control, centred on each other. Under the name only what must stay in sight (`status`: why the control is off,
@@ -204,7 +215,12 @@ export function PrefRow({
   // icon a column beside three lines.
   if (actions)
     return (
-      <div className="settings-row settings-row--lead settings-row--acts ac-actline" data-setting={id}>
+      <div
+        className="settings-row settings-row--lead settings-row--acts ac-actline"
+        data-setting={id}
+        data-has-end=""
+        data-has-switch={hasSwitchChild(actions) ? "" : undefined}
+      >
         <span className="settings-row__lead">
           {face}
           {words}
@@ -230,6 +246,8 @@ export function PrefRow({
         type="button"
         className="settings-row ac-actrow settings-row--lead settings-row--open"
         data-setting={id}
+        data-has-status={status ? "" : undefined}
+        data-has-value={value ? "" : undefined}
         onClick={onOpen}
       >
         {body}
@@ -243,6 +261,10 @@ export function PrefRow({
           : "settings-row ac-actrow settings-row--lead"
       }
       data-setting={id}
+      data-has-status={status ? "" : undefined}
+      data-has-value={value ? "" : undefined}
+      data-has-switch={toggle ? "" : undefined}
+      data-has-end={end ? "" : undefined}
     >
       {body}
     </div>

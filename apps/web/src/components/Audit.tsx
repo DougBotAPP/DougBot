@@ -53,7 +53,7 @@ import {
   Toolbar,
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { fileSaver } from "@/components/artifacts/fileSaver";
@@ -64,6 +64,7 @@ import { SidePanel } from "@/components/SidePanel";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEscClose } from "@/hooks/useEscClose";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { useWindowRange } from "@/hooks/useWindowRange";
 import { useToast } from "@/lib/toast";
 import "@/components/threads/threads.css";
 import "./audit.css";
@@ -135,13 +136,16 @@ export function AuditSection({ agent }: { agent?: string }) {
   ];
 
   // The rows by day, as the list shows them: each day a group under its heading.
-  const days: [string, AuditRow[]][] = [];
-  for (const row of rows) {
-    const label = dayLabel(t, i18n.language, row.at);
-    const last = days.at(-1);
-    if (last?.[0] === label) last[1].push(row);
-    else days.push([label, [row]]);
-  }
+  const days = useMemo(() => {
+    const out: [string, AuditRow[]][] = [];
+    for (const row of rows) {
+      const label = dayLabel(t, i18n.language, row.at);
+      const last = out.at(-1);
+      if (last?.[0] === label) last[1].push(row);
+      else out.push([label, [row]]);
+    }
+    return out;
+  }, [rows, t, i18n.language]);
   return (
     <section className="audit" aria-label={t("settings.section.audit")}>
       <Toolbar
@@ -271,38 +275,7 @@ export function AuditSection({ agent }: { agent?: string }) {
           {days.map(([label, list]) => (
             <div key={label}>
               <GroupHeading level={3} title={label} />
-              <ul className="audit__list">
-                {list.map((row) => (
-                  <li key={row.id}>
-                    <button
-                      type="button"
-                      className="audit-row"
-                      aria-pressed={row.id === openId}
-                      onClick={() => setOpenId(row.id)}
-                    >
-                      <Face row={row} />
-                      <span className="audit-row__text">
-                        <span className="audit-row__title">
-                          <Sentence row={row} />
-                        </span>
-                        <span className="audit-row__sub">
-                          {[
-                            row.annotations.length ? t("audit.annotation.marker") : null,
-                            auditSubLine(t, row),
-                            auditSystemReason(t, row),
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                      </span>
-                      <OutcomeChip row={row} />
-                      <time className="audit-row__time" dateTime={row.at}>
-                        {formatTime(i18n.language, row.at)}
-                      </time>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <AuditDayList rows={list} openId={openId} locale={i18n.language} onOpen={setOpenId} />
             </div>
           ))}
         </div>
@@ -329,6 +302,69 @@ export function AuditSection({ agent }: { agent?: string }) {
 }
 
 // ── Pieces ─────────────────────────────────────────────────────────────────
+
+function AuditDayList({
+  rows,
+  openId,
+  locale,
+  onOpen,
+}: {
+  rows: AuditRow[];
+  openId: string | null;
+  locale: string;
+  onOpen: (id: string) => void;
+}) {
+  const win = useWindowRange<HTMLUListElement>({ count: rows.length, rowHeight: 56 });
+  const visible = win.windowed ? rows.slice(win.start, win.end) : rows;
+  return (
+    <ul ref={win.ref} className="audit__list">
+      {win.topPad > 0 && <li aria-hidden="true" style={{ height: win.topPad }} />}
+      {visible.map((row) => (
+        <AuditRowItem key={row.id} row={row} selected={row.id === openId} locale={locale} onOpen={onOpen} />
+      ))}
+      {win.bottomPad > 0 && <li aria-hidden="true" style={{ height: win.bottomPad }} />}
+    </ul>
+  );
+}
+
+const AuditRowItem = memo(function AuditRowItem({
+  row,
+  selected,
+  locale,
+  onOpen,
+}: {
+  row: AuditRow;
+  selected: boolean;
+  locale: string;
+  onOpen: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <li>
+      <button type="button" className="audit-row" aria-pressed={selected} onClick={() => onOpen(row.id)}>
+        <Face row={row} />
+        <span className="audit-row__text">
+          <span className="audit-row__title">
+            <Sentence row={row} />
+          </span>
+          <span className="audit-row__sub">
+            {[
+              row.annotations.length ? t("audit.annotation.marker") : null,
+              auditSubLine(t, row),
+              auditSystemReason(t, row),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </span>
+        <OutcomeChip row={row} />
+        <time className="audit-row__time" dateTime={row.at}>
+          {formatTime(locale, row.at)}
+        </time>
+      </button>
+    </li>
+  );
+});
 
 function Sentence({ row }: { row: AuditRow }) {
   const { t, i18n } = useTranslation();

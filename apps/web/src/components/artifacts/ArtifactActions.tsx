@@ -3,13 +3,14 @@ import { ApiError, isLiveFileKind, keys } from "@dougbot/client";
 import { deliveryFileName, uniqueNames } from "@dougbot/client/lib/delivery-kit";
 import { artifactPlace } from "@dougbot/client/lib/drive";
 import { errorText } from "@dougbot/client/lib/errors";
-import { Button, Dialog, DialogFooter, type IconName, Menu } from "@dougbot/ui";
+import { Button, Dialog, DialogFooter, type IconName } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { MenuEntries } from "@/components/DesktopMenus";
+import { LazyMenu } from "@/components/LazyMenu";
 import { goToTarget } from "@/components/NotificationOpen";
 import { useOrg } from "@/components/org-context";
 import type { MenuEntry } from "@/lib/context-menu";
@@ -223,80 +224,97 @@ export function useArtifactEntries() {
   const navigate = useNavigate();
   const downloads = useArtifactDownload();
   const share = useFileShare();
-  const placeEntry = (artifact: Artifact): MenuEntry[] => {
-    const place = artifactPlace(artifact);
-    if (!place) return [];
-    const dm = artifact.audience.kind === "dm";
-    return [
-      {
-        kind: "item",
-        id: "conversation",
-        label: t(dm ? "artifacts.openInDm" : "artifacts.openInChannel"),
-        icon: dm ? "message" : place.to.includes("threads") ? "thread" : "channel",
-        run: () => goToTarget(navigate, org.id, place),
-      },
-    ];
-  };
-  const build = (
-    artifact: Artifact,
-    { onOpen, onVersions, onDelete, download, onMove, onKeep, onScrollTest }: ArtifactMenuOptions,
-  ): MenuEntry[] => [
-    ...(onOpen
-      ? ([
-          { kind: "item", id: "open", label: t("artifacts.openFile"), icon: "external", run: () => onOpen() },
-        ] satisfies MenuEntry[])
-      : []),
-    ...(download
-      ? ([
-          {
-            kind: "item",
-            id: "download",
-            label: t("artifacts.download"),
-            icon: "download",
-            run: () => void downloads.save(artifact),
-          },
-        ] satisfies MenuEntry[])
-      : []),
-    ...(artifact.inDrive !== false
-      ? ([
-          { kind: "item", id: "share", label: t("share.button"), icon: "personAdd", run: () => share.open(artifact) },
-        ] satisfies MenuEntry[])
-      : []),
-    {
-      kind: "item",
-      id: "copy-link",
-      label: t("artifacts.copyLink"),
-      icon: "link",
-      run: () => share.copyLink(artifact),
+  const depsRef = useRef({ t, org, navigate, downloads, share });
+  depsRef.current = { t, org, navigate, downloads, share };
+  const build = useCallback(
+    (
+      artifact: Artifact,
+      { onOpen, onVersions, onDelete, download, onMove, onKeep, onScrollTest }: ArtifactMenuOptions,
+    ): MenuEntry[] => {
+      const { t: tr, org: curOrg, navigate: nav, downloads: dl, share: sh } = depsRef.current;
+      const place = artifactPlace(artifact);
+      const placeEntry: MenuEntry[] = place
+        ? [
+            {
+              kind: "item",
+              id: "conversation",
+              label: tr(artifact.audience.kind === "dm" ? "artifacts.openInDm" : "artifacts.openInChannel"),
+              icon: artifact.audience.kind === "dm" ? "message" : place.to.includes("threads") ? "thread" : "channel",
+              run: () => goToTarget(nav, curOrg.id, place),
+            },
+          ]
+        : [];
+      return [
+        ...(onOpen
+          ? ([
+              { kind: "item", id: "open", label: tr("artifacts.openFile"), icon: "external", run: () => onOpen() },
+            ] satisfies MenuEntry[])
+          : []),
+        ...(download
+          ? ([
+              {
+                kind: "item",
+                id: "download",
+                label: tr("artifacts.download"),
+                icon: "download",
+                run: () => void dl.save(artifact),
+              },
+            ] satisfies MenuEntry[])
+          : []),
+        ...(artifact.inDrive !== false
+          ? ([
+              { kind: "item", id: "share", label: tr("share.button"), icon: "personAdd", run: () => sh.open(artifact) },
+            ] satisfies MenuEntry[])
+          : []),
+        {
+          kind: "item",
+          id: "copy-link",
+          label: tr("artifacts.copyLink"),
+          icon: "link",
+          run: () => sh.copyLink(artifact),
+        },
+        ...placeEntry,
+        ...(onScrollTest
+          ? ([
+              { kind: "item", id: "scroll-test", label: tr("scrollTest.action"), icon: "chart", run: onScrollTest },
+            ] satisfies MenuEntry[])
+          : []),
+        ...(onMove
+          ? ([
+              { kind: "item", id: "move", label: tr("drive.folders.moveTo"), icon: "folder", run: onMove },
+            ] satisfies MenuEntry[])
+          : []),
+        ...(onKeep && artifact.expiresAt
+          ? ([
+              { kind: "item", id: "keep", label: tr("drive.keepDraft"), icon: "pin", run: onKeep },
+            ] satisfies MenuEntry[])
+          : []),
+        ...(onVersions
+          ? ([
+              { kind: "item", id: "versions", label: tr("artifacts.seeVersions"), icon: "waiting", run: onVersions },
+            ] satisfies MenuEntry[])
+          : []),
+        ...(artifact.canDelete
+          ? ([
+              { kind: "separator" },
+              {
+                kind: "item",
+                id: "delete",
+                label: tr("artifacts.delete"),
+                icon: "trash",
+                danger: true,
+                run: onDelete,
+              },
+            ] satisfies MenuEntry[])
+          : []),
+      ];
     },
-    ...placeEntry(artifact),
-    ...(onScrollTest
-      ? ([
-          { kind: "item", id: "scroll-test", label: t("scrollTest.action"), icon: "chart", run: onScrollTest },
-        ] satisfies MenuEntry[])
-      : []),
-    ...(onMove
-      ? ([
-          { kind: "item", id: "move", label: t("drive.folders.moveTo"), icon: "folder", run: onMove },
-        ] satisfies MenuEntry[])
-      : []),
-    ...(onKeep && artifact.expiresAt
-      ? ([{ kind: "item", id: "keep", label: t("drive.keepDraft"), icon: "pin", run: onKeep }] satisfies MenuEntry[])
-      : []),
-    ...(onVersions
-      ? ([
-          { kind: "item", id: "versions", label: t("artifacts.seeVersions"), icon: "waiting", run: onVersions },
-        ] satisfies MenuEntry[])
-      : []),
-    ...(artifact.canDelete
-      ? ([
-          { kind: "separator" },
-          { kind: "item", id: "delete", label: t("artifacts.delete"), icon: "trash", danger: true, run: onDelete },
-        ] satisfies MenuEntry[])
-      : []),
-  ];
-  return Object.assign(build, { dialog: share.dialog });
+    [],
+  );
+  return useMemo(() => Object.assign(build, { dialog: share.dialog }), [build, share.dialog]);
 }
+
+export type ArtifactEntriesBuilder = (artifact: Artifact, options: ArtifactMenuOptions) => MenuEntry[];
 
 export interface ArtifactMenuOptions {
   /** "Abrir" (Drive). */
@@ -313,42 +331,69 @@ export interface ArtifactMenuOptions {
   onScrollTest?: () => void;
 }
 
+function ArtifactMoreMenuButton({
+  artifact,
+  plain,
+  buildEntries,
+  options,
+}: {
+  artifact: Artifact;
+  plain?: boolean;
+  buildEntries: ArtifactEntriesBuilder;
+  options: ArtifactMenuOptions;
+}) {
+  const { t } = useTranslation();
+  const label = t("artifacts.more", { title: artifact.title });
+  return (
+    <LazyMenu
+      align="end"
+      label={label}
+      trigger={
+        plain ? (
+          <Button iconOnly icon="more" aria-label={label} title={t("artifacts.moreShort")} />
+        ) : (
+          <Button size="sm" variant="ghost" iconOnly icon="more" aria-label={label} title={t("artifacts.moreShort")} />
+        )
+      }
+    >
+      {() => <MenuEntries entries={buildEntries(artifact, options)} />}
+    </LazyMenu>
+  );
+}
+
+function ArtifactMoreMenuOwn({
+  artifact,
+  plain,
+  options,
+}: {
+  artifact: Artifact;
+  plain?: boolean;
+  options: ArtifactMenuOptions;
+}) {
+  const entries = useArtifactEntries();
+  return (
+    <>
+      <ArtifactMoreMenuButton artifact={artifact} plain={plain} buildEntries={entries} options={options} />
+      {entries.dialog}
+    </>
+  );
+}
+
 /** "…" on a file (viewer header, Drive rows, the details): its actions (`useArtifactEntries`). */
 export function ArtifactMoreMenu({
   artifact,
   plain,
+  entries,
   ...options
 }: {
   artifact: Artifact;
   /** A full-size bordered button, matching the plain buttons it sits beside (the details' actions). */
   plain?: boolean;
+  /** Shared builder hoisted by a list page so each row avoids mounting its own share dialog and query observers. */
+  entries?: ArtifactEntriesBuilder;
 } & ArtifactMenuOptions) {
-  const { t } = useTranslation();
-  const entries = useArtifactEntries();
-  const label = t("artifacts.more", { title: artifact.title });
-  return (
-    <>
-      <Menu
-        align="end"
-        label={label}
-        trigger={
-          plain ? (
-            <Button iconOnly icon="more" aria-label={label} title={t("artifacts.moreShort")} />
-          ) : (
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              icon="more"
-              aria-label={label}
-              title={t("artifacts.moreShort")}
-            />
-          )
-        }
-      >
-        <MenuEntries entries={entries(artifact, options)} />
-      </Menu>
-      {entries.dialog}
-    </>
-  );
+  if (entries) {
+    return <ArtifactMoreMenuButton artifact={artifact} plain={plain} buildEntries={entries} options={options} />;
+  }
+  return <ArtifactMoreMenuOwn artifact={artifact} plain={plain} options={options} />;
 }
