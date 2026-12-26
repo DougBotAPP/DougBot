@@ -25964,7 +25964,7 @@ export const ptBRRest = {
         reschedule: "Remarcar",
         cancel: "Cancelar reunião",
         cancelConfirm: "Cancelar “{{title}}”? Os convidados serão avisados.",
-      },
+      } as LooseWords,
       library: {
         filter: "Filtrar reuniões",
         clearSearch: "Limpar busca",
@@ -26047,7 +26047,7 @@ export const ptBRRest = {
         openSteps: "Próximos passos em aberto",
         dueLower: "prazo: {{when}}",
         pastDecisions: "Decisões anteriores",
-      },
+      } as LooseWords,
       insights: {
         days: "{{n}} dias",
         askTitle: "Pergunte às suas reuniões",

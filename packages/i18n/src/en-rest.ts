@@ -26209,7 +26209,7 @@ export const enRest = {
         reschedule: "Reschedule",
         cancel: "Cancel meeting",
         cancelConfirm: "Cancel “{{title}}”? The guests will be told.",
-      },
+      } as LooseWords,
       library: {
         filter: "Filter meetings",
         clearSearch: "Clear search",
@@ -26292,7 +26292,7 @@ export const enRest = {
         openSteps: "Open next steps",
         dueLower: "due {{when}}",
         pastDecisions: "Earlier decisions",
-      },
+      } as LooseWords,
       insights: {
         days: "{{n}} days",
         askTitle: "Ask your meetings",
