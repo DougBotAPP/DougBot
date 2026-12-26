@@ -17,17 +17,39 @@ export const STICK_TO_END_THRESHOLD = 0.15;
  * An older page prepended above, the first load (no previous rows) and a replaced list give none.
  */
 export function appendedKeys(prev: readonly string[], next: readonly string[]): string[] {
-  if (prev.length === 0) return [];
-  const before = new Set(prev);
-  let last = -1;
-  for (let i = next.length - 1; i >= 0; i--) {
-    if (before.has(next[i] as string)) {
-      last = i;
-      break;
+  const prevLen = prev.length;
+  const nextLen = next.length;
+  if (prevLen === 0 || nextLen === 0) return [];
+  const prevLast = prev[prevLen - 1] as string;
+  // Fast path: unchanged tail or older page prepended above (nothing arrived at the bottom).
+  if (next[nextLen - 1] === prevLast) return [];
+
+  // Fast path for +1 append or last-row swap (e.g. streaming card replaced by posted message):
+  // when next[nextLen - 2] is prev's last or second-to-last key, only next[nextLen - 1] needs membership check.
+  if (nextLen >= 2) {
+    const penult = next[nextLen - 2] as string;
+    if (penult === prevLast || (prevLen >= 2 && penult === prev[prevLen - 2])) {
+      const tail = next[nextLen - 1] as string;
+      return prev.indexOf(tail) === -1 ? [tail] : [];
     }
   }
-  if (last < 0) return [];
-  return next.slice(last + 1).filter((k) => !before.has(k));
+
+  // Fast path for +2 append (e.g. day divider + message arriving together): only 2 indexOf checks, no Set allocation.
+  if (nextLen >= 3 && next[nextLen - 3] === prevLast) {
+    const t1 = next[nextLen - 1] as string;
+    if (prev.indexOf(t1) !== -1) return [];
+    const t0 = next[nextLen - 2] as string;
+    return prev.indexOf(t0) === -1 ? [t0, t1] : [t1];
+  }
+
+  // General O(prevLen + nextLen) fallback for larger batch appends, reorders, or replaced lists.
+  const before = new Set(prev);
+  for (let i = nextLen - 1; i >= 0; i--) {
+    if (before.has(next[i] as string)) {
+      return i === nextLen - 1 ? [] : next.slice(i + 1);
+    }
+  }
+  return [];
 }
 
 export interface ScrollRow {

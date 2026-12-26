@@ -1,7 +1,7 @@
 import type { BrowserTrailKind } from "@dougbot/client";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
 import { Canvas, createPicture, PaintStyle, Picture, Skia, type SkPaint } from "@shopify/react-native-skia";
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo } from "react";
 import { View } from "react-native";
 import type { AppColors } from "@/ui/palette";
 import { useTheme } from "@/ui/theme";
@@ -62,6 +62,12 @@ export function CellCanvas({
         { width, height },
       ),
     [runs, width, height, cx, cy],
+  );
+  useEffect(
+    () => () => {
+      picture.dispose?.();
+    },
+    [picture],
   );
   return (
     <Canvas style={{ width, height }}>

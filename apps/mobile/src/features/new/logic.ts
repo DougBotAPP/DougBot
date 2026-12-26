@@ -1,7 +1,89 @@
 import type { Agent } from "@dougbot/client";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import type { ConversationRow } from "../chats/logic";
-import { matches } from "../search/logic";
+import { fold as searchFold } from "../search/logic";
+
+const nameCollator = new Intl.Collator();
+
+interface IndexedAgent {
+  agent: Agent;
+  joined: string;
+  fields: string[];
+}
+
+interface IndexedPerson<P> {
+  person: P;
+  folded: string;
+}
+
+const agentSearchCache = new WeakMap<
+  Agent,
+  { name: string; role: string | null | undefined; handle: string; joined: string; fields: string[] }
+>();
+const agentListCache = new WeakMap<
+  readonly Agent[],
+  { len: number; first: Agent | undefined; last: Agent | undefined; sorted: IndexedAgent[] }
+>();
+const personSearchCache = new WeakMap<object, { name: string; folded: string }>();
+const personListCache = new WeakMap<
+  readonly object[],
+  { len: number; first: unknown; last: unknown; sorted: IndexedPerson<{ userId: string; name: string }>[] }
+>();
+
+function agentSearchEntry(a: Agent): IndexedAgent {
+  const cached = agentSearchCache.get(a);
+  if (cached && cached.name === a.name && cached.role === a.role && cached.handle === a.handle) {
+    return { agent: a, joined: cached.joined, fields: cached.fields };
+  }
+  const fields: string[] = [];
+  if (a.name) fields.push(searchFold(a.name));
+  if (a.role) fields.push(searchFold(a.role));
+  if (a.handle) fields.push(searchFold(a.handle));
+  const joined = fields.join("\0");
+  agentSearchCache.set(a, { name: a.name, role: a.role, handle: a.handle, joined, fields });
+  return { agent: a, joined, fields };
+}
+
+function sortedTalkableAgents(agents: readonly Agent[]): IndexedAgent[] {
+  const len = agents.length;
+  const cached = agentListCache.get(agents);
+  if (cached && cached.len === len && cached.first === agents[0] && cached.last === agents[len - 1]) {
+    return cached.sorted;
+  }
+  const sorted: IndexedAgent[] = [];
+  for (let i = 0; i < len; i++) {
+    const a = agents[i] as Agent;
+    if (a.canTalk === false) continue;
+    sorted.push(agentSearchEntry(a));
+  }
+  sorted.sort((a, b) => nameCollator.compare(a.agent.name, b.agent.name));
+  agentListCache.set(agents, { len, first: agents[0], last: agents[len - 1], sorted });
+  return sorted;
+}
+
+function personFoldedName(p: { name: string }): string {
+  const cached = personSearchCache.get(p);
+  if (cached && cached.name === p.name) return cached.folded;
+  const folded = p.name ? searchFold(p.name) : "";
+  personSearchCache.set(p, { name: p.name, folded });
+  return folded;
+}
+
+function sortedPeopleArray<P extends { userId: string; name: string }>(people: readonly P[]): IndexedPerson<P>[] {
+  const len = people.length;
+  const cached = personListCache.get(people);
+  if (cached && cached.len === len && cached.first === people[0] && cached.last === people[len - 1]) {
+    return cached.sorted as IndexedPerson<P>[];
+  }
+  const sorted = new Array<IndexedPerson<P>>(len);
+  for (let i = 0; i < len; i++) {
+    const p = people[i] as P;
+    sorted[i] = { person: p, folded: personFoldedName(p) };
+  }
+  sorted.sort((a, b) => nameCollator.compare(a.person.name, b.person.name));
+  personListCache.set(people, { len, first: people[0], last: people[len - 1], sorted });
+  return sorted;
+}
 
 /**
  * The pure part of "New" (the "+" of the tabs): the agents in its row, who its search finds, what its "Create" list
@@ -13,21 +95,27 @@ import { matches } from "../search/logic";
  * the rest by name. Agents that don't talk to you are left out.
  */
 export function askTargets(agents: readonly Agent[], rows: readonly ConversationRow[]): Agent[] {
-  const talkable = agents.filter((a) => a.canTalk !== false);
   const lastAt = new Map<string, string>();
-  for (const r of rows) {
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i] as ConversationRow;
     if (r.kind !== "dm" || r.with.type !== "agent" || !r.at) continue;
     const prev = lastAt.get(r.with.id);
     if (!prev || r.at > prev) lastAt.set(r.with.id, r.at);
   }
-  return [...talkable].sort((a, b) => {
-    const ta = lastAt.get(a.id);
-    const tb = lastAt.get(b.id);
-    if (ta && tb) return tb.localeCompare(ta);
-    if (ta) return -1;
-    if (tb) return 1;
-    return a.name.localeCompare(b.name);
-  });
+  const indexed = sortedTalkableAgents(agents);
+  const talked: { agent: Agent; at: string }[] = [];
+  const rest: Agent[] = [];
+  for (let i = 0; i < indexed.length; i++) {
+    const a = (indexed[i] as IndexedAgent).agent;
+    const at = lastAt.get(a.id);
+    if (at) talked.push({ agent: a, at });
+    else rest.push(a);
+  }
+  talked.sort((a, b) => (b.at > a.at ? 1 : b.at < a.at ? -1 : 0));
+  const out = new Array<Agent>(talked.length + rest.length);
+  for (let i = 0; i < talked.length; i++) out[i] = (talked[i] as { agent: Agent }).agent;
+  for (let i = 0; i < rest.length; i++) out[talked.length + i] = rest[i] as Agent;
+  return out;
 }
 
 /**
@@ -40,14 +128,48 @@ export function chatMatches<P extends { userId: string; name: string }>(
   people: Iterable<P>,
   meId: string | null | undefined,
 ): { agents: Agent[]; people: P[] } {
-  return {
-    agents: agents
-      .filter((a) => a.canTalk !== false && matches(q, a.name, a.role, a.handle))
-      .sort((a, b) => a.name.localeCompare(b.name)),
-    people: [...people]
-      .filter((p) => p.userId !== meId && matches(q, p.name))
-      .sort((a, b) => a.name.localeCompare(b.name)),
-  };
+  const needle = searchFold(q);
+  const hasNull = needle.includes("\0");
+  const indexedAgents = sortedTalkableAgents(agents);
+  const matchedAgents: Agent[] = [];
+  for (let i = 0; i < indexedAgents.length; i++) {
+    const entry = indexedAgents[i] as IndexedAgent;
+    if (needle) {
+      if (hasNull) {
+        let hit = false;
+        for (let j = 0; j < entry.fields.length; j++) {
+          if ((entry.fields[j] as string).includes(needle)) {
+            hit = true;
+            break;
+          }
+        }
+        if (!hit) continue;
+      } else if (!entry.joined.includes(needle)) {
+        continue;
+      }
+    }
+    matchedAgents.push(entry.agent);
+  }
+
+  const matchedPeople: P[] = [];
+  if (Array.isArray(people)) {
+    const indexedPeople = sortedPeopleArray(people as readonly P[]);
+    for (let i = 0; i < indexedPeople.length; i++) {
+      const entry = indexedPeople[i] as IndexedPerson<P>;
+      if (entry.person.userId === meId) continue;
+      if (needle && !entry.folded.includes(needle)) continue;
+      matchedPeople.push(entry.person);
+    }
+  } else {
+    for (const p of people) {
+      if (p.userId === meId) continue;
+      if (needle && !personFoldedName(p).includes(needle)) continue;
+      matchedPeople.push(p);
+    }
+    matchedPeople.sort((a, b) => nameCollator.compare(a.name, b.name));
+  }
+
+  return { agents: matchedAgents, people: matchedPeople };
 }
 
 /**

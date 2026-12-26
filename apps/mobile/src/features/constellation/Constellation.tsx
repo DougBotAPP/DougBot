@@ -8,7 +8,7 @@ import {
   Skia,
   usePathValue,
 } from "@shopify/react-native-skia";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   type LayoutChangeEvent,
@@ -114,25 +114,33 @@ function appendCometSegments(
 /** One path of straight lines between stars (drawn as a stroke, smooth at any size). */
 function linesPath(links: StarLink[], at: Map<string, Point>) {
   const path = Skia.PathBuilder.Make();
-  for (const l of links) {
-    const a = at.get(l.from);
-    const b = at.get(l.to);
-    if (!a || !b) continue;
-    path.moveTo(a.x, a.y);
-    path.lineTo(b.x, b.y);
+  try {
+    for (const l of links) {
+      const a = at.get(l.from);
+      const b = at.get(l.to);
+      if (!a || !b) continue;
+      path.moveTo(a.x, a.y);
+      path.lineTo(b.x, b.y);
+    }
+    return path.build();
+  } finally {
+    path.dispose?.();
   }
-  return path.build();
 }
 
 /** One path of round dots, for the stars drawn in one color. */
 function dotsPath(stars: Star[], at: Map<string, Point>) {
   const path = Skia.PathBuilder.Make();
-  for (const s of stars) {
-    const p = at.get(s.id);
-    const r = nodeRadius(s);
-    if (p && r > 0) path.addCircle(p.x, p.y, r);
+  try {
+    for (const s of stars) {
+      const p = at.get(s.id);
+      const r = nodeRadius(s);
+      if (p && r > 0) path.addCircle(p.x, p.y, r);
+    }
+    return path.build();
+  } finally {
+    path.dispose?.();
   }
-  return path.build();
 }
 
 /** Packs undirected or directed links `[ax, ay, bx, by, ...]` as plain numbers for UI-thread comet rendering. */
@@ -149,7 +157,7 @@ function packLinks(links: StarLink[], at: Map<string, Point>, originId?: string)
 }
 
 /** One star's tap, an agent's face, and its name when it has one (kept whole inside a still window). */
-function StarSpot({
+const StarSpot = memo(function StarSpot({
   star,
   at,
   named,
@@ -197,7 +205,7 @@ function StarSpot({
       ) : null}
     </Pressable>
   );
-}
+});
 
 export interface ConstellationProps {
   map: StarMap;
@@ -302,12 +310,15 @@ export function Constellation({ map, selected, height, onSelect, explore = true,
     hotDrawn.value = withTiming(1, { duration: 260, easing: EASE_OUT });
   }, [selected, reduced, hotDrawn]);
 
-  const choose = onSelect
-    ? (id: string) => {
-        if (id !== selected) haptics.light();
-        onSelect(id);
-      }
-    : undefined;
+  const selectRef = useRef({ onSelect, selected });
+  selectRef.current = { onSelect, selected };
+  const handleSelect = useCallback((id: string) => {
+    const { onSelect: cb, selected: cur } = selectRef.current;
+    if (!cb) return;
+    if (id !== cur) haptics.light();
+    cb(id);
+  }, []);
+  const choose = onSelect ? handleSelect : undefined;
 
   const art = useMemo(() => {
     const touches = (l: StarLink) => l.from === selected || l.to === selected;
@@ -335,6 +346,16 @@ export function Constellation({ map, selected, height, onSelect, explore = true,
       burstCoords: packLinks(map.links.filter(touches).slice(0, 8), at, selected ?? undefined),
     };
   }, [map, at, selected, recent]);
+
+  useEffect(
+    () => () => {
+      art.dim.dispose?.();
+      art.hot.dispose?.();
+      art.quiet.dispose?.();
+      art.bright.dispose?.();
+    },
+    [art],
+  );
 
   useEffect(() => {
     const ring = art.ring;

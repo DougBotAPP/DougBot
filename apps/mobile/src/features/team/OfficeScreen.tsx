@@ -14,7 +14,7 @@ import {
   officeList,
 } from "@dougbot/client/lib/team-office";
 import { useIsFocused } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -43,6 +43,8 @@ import { taskHref } from "../task-manager/logic";
 import { OfficeMonitor } from "./OfficeMonitor";
 
 const visibility = { itemVisiblePercentThreshold: 5 };
+const EMPTY_ACTIVITY: Record<string, number[]> = {};
+const deskKey = (d: Desk) => d.agent.id;
 
 export function OfficeScreen() {
   const { t } = useTranslation();
@@ -62,15 +64,20 @@ export function OfficeScreen() {
   const [query, setQuery] = useState("");
   const [compact, setCompact] = useState(false);
   const [filter, setFilter] = useState<OfficeFilter>("all");
-  const [visible, setVisible] = useState(new Set<string>());
+  const [visible, setVisible] = useState(() => new Set<string>());
   const onViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: { item: Desk }[] }) => {
-    setVisible(new Set(viewableItems.map((v) => v.item.agent.id)));
+    setVisible((prev) => {
+      if (prev.size === viewableItems.length && viewableItems.every((v) => prev.has(v.item.agent.id))) {
+        return prev;
+      }
+      return new Set(viewableItems.map((v) => v.item.agent.id));
+    });
   }, []);
   const desks = useMemo(
     () => (team.data && tasks.data ? officeDesks(team.data.agents, tasks.data, statuses.data ?? [], ai.data) : []),
     [team.data, tasks.data, statuses.data, ai.data],
   );
-  const { shown, options } = officeList(t, desks, query, filter);
+  const { shown, options } = useMemo(() => officeList(t, desks, query, filter), [t, desks, query, filter]);
   const stale = [team, tasks, statuses].some((q) => q.isPaused || q.isError);
   const ready = team.data && tasks.data && statuses.data;
   return (
@@ -95,7 +102,7 @@ export function OfficeScreen() {
       ) : (
         <FlatList
           data={shown}
-          keyExtractor={(d) => d.agent.id}
+          keyExtractor={deskKey}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={visibility}
           contentInsetAdjustmentBehavior="automatic"
@@ -135,7 +142,7 @@ export function OfficeScreen() {
             <Station
               desk={item}
               now={now}
-              activity={tasks.data?.activity ?? {}}
+              activity={tasks.data?.activity ?? EMPTY_ACTIVITY}
               compact={compact}
               visible={active && !stale && visible.has(item.agent.id)}
             />
@@ -155,7 +162,7 @@ const marks = {
   offline: "pause",
 } as const;
 
-function Station({
+const Station = memo(function Station({
   desk,
   now,
   activity,
@@ -282,7 +289,7 @@ function Station({
       </View>
     </Card>
   );
-}
+});
 
 function Action({ task, now }: { task: ManagedTask; now: number }) {
   const { t, i18n } = useTranslation();

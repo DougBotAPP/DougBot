@@ -41,6 +41,7 @@ import { SmallSearchField } from "../shell/TabScreen";
 import { agentFilters, inAgent, justLearned, mostUsed, searchMemories } from "./logic";
 
 const openMemory = (id: string) => router.push(`/memory/${id}`);
+const EMPTY_MEMORIES: Memory[] = [];
 
 /**
  * Memória, pushed from Você: what the agents learned as a sky (each agent with its memories; pages live in the wiki's
@@ -54,14 +55,18 @@ export function MemoryScreen({ agent: initialAgent }: { agent?: string } = {}) {
   const memories = useOrgMemories(orgId);
   const openDm = useOpenDm();
   // Whoever answers this person: the right hand first (the server's `canTalk` holds the talk permission).
-  const listener = [rightHandOf(dir.agents), ...dir.agents].find((a) => a && canTalk(a));
+  const listener = useMemo(() => [rightHandOf(dir.agents), ...dir.agents].find((a) => a && canTalk(a)), [dir.agents]);
   const [q, setQ] = useState("");
   const [agent, setAgent] = useState(initialAgent || "all");
   const [picked, setPicked] = useState<string | null>(null);
   const search = useDeferredValue(q.trim());
-  const shown = useMemo(() => inAgent(memories.data ?? [], agent), [memories.data, agent]);
+  const allMemories = memories.data ?? EMPTY_MEMORIES;
+  const shown = useMemo(() => inAgent(allMemories, agent), [allMemories, agent]);
   const map = useMemo(() => memoryMap(shown, dir.agents), [shown, dir.agents]);
-  const selected = map.stars.find((s) => s.id === picked) ?? map.stars.find((s) => s.kind === "memory") ?? null;
+  const selected = useMemo(
+    () => map.stars.find((s) => s.id === picked) ?? map.stars.find((s) => s.kind === "memory") ?? null,
+    [map.stars, picked],
+  );
   // The sky and the search's results cross-fade as a search starts and ends, and fade in when they load.
   const reduced = useReducedMotion();
   const fade = reduced ? {} : { entering: FadeIn.duration(160), exiting: FadeOut.duration(120) };
@@ -77,11 +82,23 @@ export function MemoryScreen({ agent: initialAgent }: { agent?: string } = {}) {
       onPress={() => openMemory(m.id)}
     />
   );
-  const found = search ? searchMemories(shown, search) : [];
+  const found = useMemo(() => (search ? searchMemories(shown, search) : EMPTY_MEMORIES), [shown, search]);
+  const allLabel = t("mobile.memory.all");
+  const filters = useMemo(() => agentFilters(allMemories, dir.agents, allLabel), [allMemories, dir.agents, allLabel]);
+  const recent = useMemo(() => justLearned(shown), [shown]);
+  const popular = useMemo(() => mostUsed(shown), [shown]);
+  const countByAgent = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (let i = 0; i < shown.length; i++) {
+      const id = (shown[i] as Memory).agentId;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return counts;
+  }, [shown]);
   const subtitle = !selected
     ? ""
     : selected.kind === "agent"
-      ? t("mobile.memory.agentLine", { count: shown.filter((m) => m.agentId === selected.id).length })
+      ? t("mobile.memory.agentLine", { count: countByAgent.get(selected.id) ?? 0 })
       : t("mobile.memory.line", {
           name: dir.nameOf({ type: "agent", id: selected.agentId ?? null }),
           count: selected.weight,
@@ -105,7 +122,7 @@ export function MemoryScreen({ agent: initialAgent }: { agent?: string } = {}) {
           />
         </View>
       ) : null}
-      {memories.isSuccess && (memories.data ?? []).length === 0 ? (
+      {memories.isSuccess && allMemories.length === 0 ? (
         <FirstUse
           place="memory"
           size="panel"
@@ -120,9 +137,9 @@ export function MemoryScreen({ agent: initialAgent }: { agent?: string } = {}) {
           }
         />
       ) : null}
-      {(memories.data ?? []).length > 0 ? (
+      {allMemories.length > 0 ? (
         <Filters
-          items={agentFilters(memories.data ?? [], dir.agents, t("mobile.memory.all"))}
+          items={filters}
           value={agent}
           onChange={(k) => {
             setAgent(k);
@@ -159,11 +176,11 @@ export function MemoryScreen({ agent: initialAgent }: { agent?: string } = {}) {
             onOpen={() => (selected.kind === "agent" ? router.push(`/agent/${selected.id}`) : openMemory(selected.id))}
           />
           <SectionHeader title={t("mobile.memory.recent")} />
-          {justLearned(shown).map(row)}
+          {recent.map(row)}
           <SectionHeader title={t("mobile.memory.mostUsed")} />
-          {mostUsed(shown).map(row)}
+          {popular.map(row)}
         </Animated.View>
-      ) : (memories.data ?? []).length > 0 ? (
+      ) : allMemories.length > 0 ? (
         <EmptyState
           size="inline"
           title={t("mobile.empty.memory.noneForAgent")}
@@ -198,7 +215,7 @@ function MemoryDetail({ id }: { id: string }) {
   const sheet = useSheet();
   const originText = useMemoryOriginText();
   const memories = useOrgMemories(orgId);
-  const m = memories.data?.find((x) => x.id === id);
+  const m = useMemo(() => memories.data?.find((x) => x.id === id), [memories.data, id]);
   const agentId = m?.agentId ?? "";
   const action = useMemoryAction(orgId, agentId);
   const reduced = useReducedMotion();

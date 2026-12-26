@@ -196,8 +196,19 @@ export function pickSnapshotQueries(queries: Query[], chats = SNAPSHOT_CHATS): Q
 }
 
 /** A conversation's newest messages, without the ones still sending or that failed (they live in memory only). */
-export const trimMessages = (list: Message[], max = SNAPSHOT_MESSAGES): Message[] =>
-  list.filter((m) => !m.local).slice(-max);
+export function trimMessages(list: Message[], max = SNAPSHOT_MESSAGES): Message[] {
+  const limit = Number.isFinite(max) ? Math.trunc(max) : max;
+  if (!(limit > 0)) return list.filter((m) => !m.local).slice(-max);
+  const len = list.length;
+  if (len === 0) return [];
+  const out: Message[] = [];
+  for (let i = len - 1; i >= 0 && out.length < limit; i--) {
+    const m = list[i] as Message;
+    if (!m.local) out.push(m);
+  }
+  out.reverse();
+  return out;
+}
 
 function trimmed(q: DehydratedState["queries"][number]): DehydratedState["queries"][number] {
   if (chatPart(q.queryKey)?.part === "messages" && Array.isArray(q.state.data))

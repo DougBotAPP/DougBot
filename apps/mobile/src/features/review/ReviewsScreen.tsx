@@ -11,7 +11,7 @@ import {
   type VideoReviewSummary,
 } from "@dougbot/client";
 import { Image } from "expo-image";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import {
@@ -50,6 +50,8 @@ import { ReviewTabIcon } from "./ReviewTabIcon";
 import { openSendWork } from "./SendWorkScreen";
 import { filterRow, pickInRow, type RowState } from "./team-logic";
 
+const EMPTY_REVIEWS: VideoReviewSummary[] = [];
+
 export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
   return tab ? <ReviewTab /> : <FullList />;
 }
@@ -65,9 +67,9 @@ function ReviewTab() {
   const [history, setHistory] = useState(false);
   const [filter, setFilter] = useState<ReviewFeedFilter>("all");
   const [query, setQuery] = useState("");
-  const rows = reviews.data ?? [];
-  const feed = reviewFeed(rows, meId, filter, history, query);
-  const mine = reviewTabsByWho(rows, meId).find((tab) => tab.key === "mine")?.waiting ?? 0;
+  const rows = reviews.data ?? EMPTY_REVIEWS;
+  const feed = useMemo(() => reviewFeed(rows, meId, filter, history, query), [rows, meId, filter, history, query]);
+  const mine = useMemo(() => reviewTabsByWho(rows, meId).find((tab) => tab.key === "mine")?.waiting ?? 0, [rows, meId]);
   const tabs = (
     <ReviewTabs
       deciding={deciding}
@@ -229,8 +231,8 @@ function FullList() {
   const meId = useMeId() ?? "";
   const reviews = useVideoReviews(orgId);
   const pull = usePullRefresh(reviews.refetch);
-  const everything = reviews.data ?? [];
-  const tabs = reviewTabsByWho(everything, meId);
+  const everything = reviews.data ?? EMPTY_REVIEWS;
+  const tabs = useMemo(() => reviewTabsByWho(everything, meId), [everything, meId]);
   const [who, setWho] = useState<ReviewWho>("agents");
   // It opens on the tab with work waiting once the list is in, and then stays where the person puts it.
   const picked = useRef(false);
@@ -242,12 +244,20 @@ function FullList() {
   }, [reviews.isSuccess, meId]);
   const shownWho = tabs.some((x) => x.key === who) ? who : "agents";
   const [row, setRow] = useState<RowState>({ person: null, medium: "all", status: "open" });
-  const people = teamPeople(everything, meId);
+  const people = useMemo(() => teamPeople(everything, meId), [everything, meId]);
   const person = shownWho === "team" && people.some((p) => p.id === row.person) ? row.person : null;
-  const mixed = mixedIn(everything, shownWho, meId);
+  const mixed = useMemo(() => mixedIn(everything, shownWho, meId), [everything, shownWho, meId]);
   const medium = mixed ? row.medium : "all";
-  const list = filterReviews(everything, { who: shownWho, person, medium, status: row.status }, meId);
-  const open = filterReviews(everything, { who: shownWho, person, medium, status: "open" }, meId).length;
+  const { list, open } = useMemo(() => {
+    const filtered = filterReviews(everything, { who: shownWho, person, medium, status: row.status }, meId);
+    if (row.status === "open") return { list: filtered, open: filtered.length };
+    const openStatus = shownWho === "mine" ? "changes" : "in_review";
+    let openCount = 0;
+    for (let i = 0; i < filtered.length; i++) {
+      if (filtered[i]?.status === openStatus) openCount++;
+    }
+    return { list: filtered, open: openCount };
+  }, [everything, shownWho, person, medium, row.status, meId]);
   const filters = filterRow(
     { who: shownWho, people, mixed, open, person, medium, status: row.status },
     {
@@ -318,7 +328,7 @@ function FullList() {
   );
 }
 
-function ReviewRow({ review: r, mine }: { review: VideoReviewSummary; mine: boolean }) {
+const ReviewRow = memo(function ReviewRow({ review: r, mine }: { review: VideoReviewSummary; mine: boolean }) {
   const w = useReviewWords();
   const when = useWhen();
   const api = useApi();
@@ -387,7 +397,7 @@ function ReviewRow({ review: r, mine }: { review: VideoReviewSummary; mine: bool
       onPress={() => openReview(r.id)}
     />
   );
-}
+});
 
 const styles = StyleSheet.create({
   // The pills reach the screen's edges (they scroll sideways), past the list's side margin.
