@@ -21,6 +21,7 @@
     },
     "preview": {
       "extends": "base",
+      "channel": "preview",
       "distribution": "internal",
       "env": {
         "APP_VARIANT": "preview",
@@ -32,11 +33,16 @@
         }
       },
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "env": {
+          "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a,x86_64",
+          "GRADLE_OPTS": "-Dorg.gradle.jvmargs=-Xmx3g -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false -Dkotlin.compiler.execution.strategy=in-process"
+        }
       }
     },
     "apk": {
       "extends": "base",
+      "channel": "apk",
       "environment": "production",
       "autoIncrement": true,
       "env": {
@@ -53,6 +59,7 @@
     },
     "production": {
       "extends": "base",
+      "channel": "production",
       "environment": "production",
       "autoIncrement": true,
       "env": {

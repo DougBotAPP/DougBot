@@ -1,6 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, ne, or, schema, sql } from "@dougbot/db";
 import { effectiveBusyMessageModeInTx } from "./busy-mode";
+import { markOrgResource } from "./cache";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import type { Message, ReplyRef } from "./messages";
@@ -198,6 +199,7 @@ async function steeredInto(
         sql`${messages.createdAt} >= ${new Date(new Date(message.createdAt).getTime() - 1000).toISOString()}::timestamptz`,
       ),
     );
+  markOrgResource(message.orgId, "steeredMessages");
 }
 
 /**

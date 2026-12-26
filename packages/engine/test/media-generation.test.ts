@@ -4,6 +4,7 @@ import { ZimMediaError } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
   agentMonthSpent,
+  approvalView,
   catalogModeNames,
   createFileArtifact,
   createMediaGenerationToolSource,
@@ -23,11 +24,13 @@ import {
   modelInputs,
   modelModes,
   quoteCredits,
+  refreshPersonGeneration,
   startGeneration,
   type ToolContext,
   updateAgent,
 } from "../src";
 import { insertMessage } from "../src/messages";
+import { absorbToolData, type ToolSideEffects } from "../src/run-tools";
 import { toolKind } from "../src/tools/run-policy";
 import { type Fixture, setup } from "./fixtures";
 
@@ -359,6 +362,53 @@ describe("the agents' tools", () => {
     await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { mediaMonthlyCredits: 5000 });
   });
 
+  test("media tools quote costs in credits only", async () => {
+    const { zim } = fakeZim();
+    for (const name of [GENERATE_IMAGE_TOOL, GENERATE_VIDEO_TOOL]) {
+      const media = await tool(zim, name);
+      expect(media.description).toContain("Credits:");
+      expect(media.description).not.toMatch(/\$|USD|dollars?/i);
+    }
+  });
+
+  test("saved media approvals keep the credits and the creative brief without the dollar conversion", async () => {
+    const why = "Commercial, 12 s at 720p: 1,020 credits, about US$ 1.02. Match the product photo.";
+    const prompt = "Show a US$ 49 price tag.";
+    const [row] = await f.db
+      .insert(schema.approvals)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: crypto.randomUUID(),
+        toolUseId: crypto.randomUUID(),
+        tool: GENERATE_VIDEO_TOOL,
+        scope: "",
+        params: { prompt, why },
+        actionHash: "media",
+        title: "Gerar vídeo · 1.020 créditos",
+        why,
+        expiresAt: new Date(Date.now() + 60_000),
+      })
+      .returning();
+    if (!row) throw new Error("Missing approval");
+    const plain = "Commercial, 12 s at 720p: 1,020 credits. Match the product photo.";
+    expect(approvalView(row)).toMatchObject({
+      why: plain,
+      params: { prompt, why: plain },
+      titleParams: { why: plain },
+    });
+    expect(row.params.why).toBe(why);
+    const image = "Foto por 15 créditos (≈ US$ 0,02). Mostrar a etiqueta de US$ 49.";
+    expect(approvalView({ ...row, tool: GENERATE_IMAGE_TOOL, why: image }).why).toBe(
+      "Foto por 15 créditos. Mostrar a etiqueta de US$ 49.",
+    );
+    expect(approvalView({ ...row, why: "Video (1,020 credits, about $1.02)." }).why).toBe("Video (1,020 credits).");
+    expect(approvalView({ ...row, why: "1.020 créditos (1,02 USD)" }).why).toBe("1.020 créditos");
+    expect(approvalView({ ...row, tool: "purchase_check" }).why).toBe(why);
+    expect(approvalView({ ...row, connectionId: crypto.randomUUID() }).why).toBe(why);
+  });
+
   test("a cheap generation asks nobody; one above the threshold asks first", async () => {
     const { zim } = fakeZim();
     const video = await tool(zim, GENERATE_VIDEO_TOOL);
@@ -443,6 +493,58 @@ describe("the agents' tools", () => {
     expect(fact).toMatchObject({ id: row!.id, kind: "image", model: "gpt-image-2-5", prompt: "a blue kite" });
     expect(fact?.seconds).toBeNull();
     expect(await generationOfArtifact(f.db, f.org.id, crypto.randomUUID())).toBeNull();
+  });
+
+  test("resuming an approval posts the wait before the agent replies, and the same card receives the clip", async () => {
+    const fake = fakeZim();
+    const c = ctx({ approved: true, resumingApproval: true });
+    const video = await tool(fake.zim, GENERATE_VIDEO_TOOL, c);
+    const input = { model: "seedance-2.5", prompt: "a paper boat", quality: "480p", seconds: 4 };
+    const out = await video.execute(input, c);
+    expect(out.isError).not.toBe(true);
+    // The next agent reply must not attach another copy.
+    const reply: ToolSideEffects = {};
+    absorbToolData(reply, out.data);
+    expect(reply.generations).toBeUndefined();
+    const [row] = await f.db.select().from(schema.mediaGenerations).where(eq(schema.mediaGenerations.runId, c.runId));
+    if (!row) throw new Error("Missing generation");
+    const id = row.id;
+    expect(out.data?.generation).toMatchObject({ id });
+    const posts = () => f.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, f.agent.id));
+    const cards = async () => (await posts()).filter((m) => JSON.stringify(m.meta).includes(id));
+    expect(await cards()).toMatchObject([
+      {
+        body: "",
+        channelId: c.channelId,
+        agentRunId: null,
+        meta: { generations: [{ id, kind: "video", aspect: "16:9" }] },
+      },
+    ]);
+    const read = () => refreshPersonGeneration(deps(fake.zim), f.org.id, f.owner.id, id);
+    expect((await read()).status).toBe("running");
+    fake.finish(id);
+    const done = await read();
+    expect(done.status).toBe("succeeded");
+    const artifactId = done.artifactId;
+    if (!artifactId) throw new Error("Missing video");
+    await mediaPollHandler(deps(fake.zim))({ orgId: f.org.id, payload: { generationId: id } } as never, {} as never);
+    expect(await cards()).toHaveLength(1);
+    expect((await posts()).filter((m) => JSON.stringify(m.meta).includes(artifactId))).toHaveLength(0);
+  });
+
+  test("an approved image keeps the file on the tool record and only its original frame in chat", async () => {
+    const fake = fakeZim();
+    const c = ctx({ approved: true, resumingApproval: true });
+    const image = await tool(fake.zim, GENERATE_IMAGE_TOOL, c);
+    const out = await image.execute({ model: "gpt-image-2-5", prompt: "a river" }, c);
+    expect(out.data?.artifact).toMatchObject({ generation: { kind: "image" } });
+    const reply: ToolSideEffects = {};
+    absorbToolData(reply, out.data);
+    expect(reply.artifacts).toBeUndefined();
+    const [row] = await f.db.select().from(schema.mediaGenerations).where(eq(schema.mediaGenerations.runId, c.runId));
+    const posts = await f.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, f.agent.id));
+    if (!row) throw new Error("Missing image");
+    expect(posts.filter((m) => JSON.stringify(m.meta).includes(row.id))).toHaveLength(1);
   });
 
   test("a video returns at once and the job posts it in the conversation when it's ready", async () => {

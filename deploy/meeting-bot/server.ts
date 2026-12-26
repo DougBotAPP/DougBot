@@ -1,14 +1,23 @@
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { MeetingStartRequest } from "../../packages/adapters/src/meeting";
 import { ACCOUNT_FILE, holdsSignIn } from "./account";
 import { ensurePulseNullSink, SpeakerAudioCapturer } from "./audio";
-import { ensureDougBotLogoY4m } from "./avatar";
-import { SessionBuffer } from "./buffer";
+import { ensureDougBotLogoY4m, ensureSilentWav } from "./avatar";
+import { BufferBudget, SessionBuffer } from "./buffer";
 import { type BrowserHandle, launchMeetingBrowser } from "./chrome";
 import { googleMeetDriver } from "./drivers/google-meet";
 import { microsoftTeamsDriver } from "./drivers/microsoft-teams";
 import type { DriverFailureDetail, MeetingPlatformDriver } from "./drivers/types";
-import { CHAT_LOST_TIMEOUT_MS, nextLateJoinRepostAt, ParticipantTracker, UNREADABLE_LIST_REPOST_MS } from "./gate";
+import {
+  CHAT_LOST_TIMEOUT_MS,
+  nextLateJoinRepostAt,
+  ParticipantTracker,
+  permitsOutput,
+  UNREADABLE_LIST_REPOST_MS,
+} from "./gate";
+import { MEDIA, MediaController, mediaError } from "./media";
 
 /**
  * Single-session meeting-bot worker (docs/adr/doug-0126-meeting-bot.md).
@@ -36,7 +45,18 @@ const DRIVERS: Record<string, MeetingPlatformDriver> = {
 const GUEST_REFUSED_MS = 60 * 60_000;
 let guestRefusedAtMs = Number.NEGATIVE_INFINITY;
 
+/** Only supplied by the offline Chrome fixture. Never populated from the network. */
+interface WorkerFixture {
+  driver: MeetingPlatformDriver;
+  launch: typeof launchMeetingBrowser;
+  onCapturer?: (capturer: SpeakerAudioCapturer) => void;
+}
+const budget = new BufferBudget();
 interface ActiveRun {
+  epoch: string;
+  interactive: boolean;
+  media?: MediaController;
+  cleanup?: boolean;
   sessionId: string;
   state: string;
   buffer: SessionBuffer;
@@ -66,29 +86,13 @@ function logStep(run: ActiveRun, step: string, detail: Record<string, string | n
   console.log(JSON.stringify({ at: new Date().toISOString(), session: run.sessionId, seconds, step, ...detail }));
 }
 
-async function runSession(
-  run: ActiveRun,
-  req: {
-    platform: "google_meet" | "microsoft_teams";
-    meetingUrl: string;
-    displayName: string;
-    transparencyNotice: string;
-    sessionCode: string;
-    lobbyTimeoutSec: number;
-    maxDurationSec: number;
-    emptyRoomTimeoutSec: number;
-    proxyUser: string;
-    proxyPass: string;
-    useLogoCamera?: boolean;
-  },
-) {
-  const driver = DRIVERS[req.platform];
+async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: WorkerFixture) {
+  const driver = fixture?.driver ?? DRIVERS[req.platform];
   if (!driver) {
     run.state = "failed";
     run.buffer.push({ kind: "failed", reason: "platform_changed", durationSeconds: 0 });
     return;
   }
-
   const fail = (reason: string, durationSeconds: number, detail?: DriverFailureDetail) => {
     run.state = "failed";
     run.buffer.push({ kind: "failed", reason, durationSeconds });
@@ -101,30 +105,35 @@ async function runSession(
     logStep(run, "ended", { durationSeconds });
   };
 
-  const sinkMonitor = await ensurePulseNullSink("dougbot_meeting");
-  // Checked before anyone is asked to let it in: a bot that hears nothing has no business in the room.
-  if (!sinkMonitor) {
-    fail("media_unreachable", 0);
-    if (active === run) {
-      finishedBuffers.set(run.sessionId, { state: run.state, buffer: run.buffer, finishedAtMs: Date.now() });
-      active = null;
-    }
-    return;
-  }
-  const logoPath = req.useLogoCamera !== false ? await ensureDougBotLogoY4m(LOGO_Y4M_PATH).catch(() => null) : null;
-  const displayNum = 90 + Math.floor(Math.random() * 60);
-  const debugPort = 19200 + Math.floor(Math.random() * 500);
-
-  const setState = (state: string, reason?: string) => {
-    // A knock tried again is still the same "joining": the card has nothing new to say.
-    if (run.state === state && !reason && run.buffer.lastSeq > 0) return;
-    run.state = state;
-    run.buffer.push({ kind: "state_changed", state, ...(reason ? { reason } : {}) });
-    logStep(run, state, { reason });
-  };
-
   try {
-    run.browser = await launchMeetingBrowser({
+    const sinkMonitor = fixture ? "fixture" : await ensurePulseNullSink("dougbot_meeting");
+    // Checked before anyone is asked to let it in: a bot that hears nothing has no business in the room.
+    if (!sinkMonitor) {
+      fail("media_unreachable", 0);
+      return;
+    }
+    const logoPath = req.useLogoCamera !== false ? await ensureDougBotLogoY4m(LOGO_Y4M_PATH).catch(() => null) : null;
+    const pickDisplay = () => {
+      for (let attempt = 0; attempt < 50; attempt++) {
+        const candidate = 120 + Math.floor(Math.random() * 780);
+        if (!existsSync(`/tmp/.X${candidate}-lock`) && !existsSync(`/tmp/.X11-unix/X${candidate}`)) return candidate;
+      }
+      return 900 + Math.floor(Math.random() * 90);
+    };
+    const displayNum = pickDisplay();
+    const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+    const debugPort = probe.port ?? 19200 + Math.floor(Math.random() * 5000);
+    probe.stop(true);
+
+    const setState = (state: string, reason?: string) => {
+      // A knock tried again is still the same "joining": the card has nothing new to say.
+      if (run.state === state && !reason && run.buffer.lastSeq > 0) return;
+      run.state = state;
+      run.buffer.push({ kind: "state_changed", state, ...(reason ? { reason } : {}) });
+      logStep(run, state, { reason });
+    };
+
+    run.browser = await (fixture?.launch ?? launchMeetingBrowser)({
       proxyUrl: PROXY_URL,
       proxyUser: req.proxyUser,
       proxyPass: req.proxyPass,
@@ -132,10 +141,20 @@ async function runSession(
       debugPort,
       pulseSink: "dougbot_meeting",
       logoY4mPath: logoPath,
+      interactive: !!req.interactive,
+      silenceWavPath: ensureSilentWav(join(dirname(LOGO_Y4M_PATH), "silence.wav")),
       accountFile: req.platform === "google_meet" ? ACCOUNT_FILE : undefined,
     });
 
     const browser = run.browser;
+    const leave = async () => {
+      await run.media?.shutdown();
+      await driver.leaveCall(browser);
+    };
+    if (run.cancelled) {
+      over(0);
+      return;
+    }
     const meetGuest = req.platform === "google_meet" && !browser.signedIn;
     logStep(run, "browser", { account: Boolean(browser.signedIn) });
     const serverGone = () => Date.now() - run.lastPullMs > SERVER_ABSENT_LEAVE_MS;
@@ -159,14 +178,42 @@ async function runSession(
     if (meetGuest && !joined.ok && joined.reason === "bot_blocked") guestRefusedAtMs = Date.now();
     if (!joined.ok) {
       // Told to leave while it waited: nobody turned it down.
-      await driver.leaveCall(browser);
+      await leave();
       if (run.cancelled) over(0);
       else fail(serverGone() ? "bridge_lost" : joined.reason, 0, serverGone() ? undefined : joined.detail);
       return;
     }
 
     const joinedAtMs = Date.now();
+    const hardDeadlineMs = joinedAtMs + req.maxDurationSec * 1000;
     const seconds = () => Math.round((Date.now() - joinedAtMs) / 1000);
+    const shouldAbortAdmission = () => run.cancelled || serverGone() || Date.now() >= hardDeadlineMs;
+    const confirmPostNoticeGate = async (): Promise<"ok" | "cancelled" | "failed"> => {
+      if (run.cancelled) return "cancelled";
+      if (serverGone()) {
+        await leave();
+        fail("bridge_lost", seconds());
+        return "failed";
+      }
+      if (Date.now() >= hardDeadlineMs) {
+        await leave();
+        fail("limit", seconds());
+        return "failed";
+      }
+      const confirmed = await driver.observeRoom(browser, req.sessionCode, joinedAtMs).catch(() => null);
+      if (run.cancelled) return "cancelled";
+      if (confirmed?.chat.stopRequested) {
+        run.buffer.push({ kind: "stop_requested" });
+        run.cancelled = true;
+        return "cancelled";
+      }
+      if (!permitsOutput(confirmed)) {
+        await leave();
+        fail("chat_lost", seconds());
+        return "failed";
+      }
+      return "ok";
+    };
     const tracker = new ParticipantTracker();
     // Who is here before the notice reads it; whoever comes after it gets one of their own.
     const first = await driver.observeRoom(browser, req.sessionCode, joinedAtMs).catch(() => null);
@@ -174,42 +221,69 @@ async function runSession(
     // Transparency Gate (fail-closed): audio capture process does NOT exist before confirmation!
     const gate = await driver.postAndConfirmNotice(browser, req.transparencyNotice, req.sessionCode);
     if (!gate.ok) {
-      await driver.leaveCall(browser);
+      await leave();
       fail(gate.reason, 0);
       return;
     }
 
     // Told to leave while it said who it was: it goes without having listened.
-    if (run.cancelled) {
-      await driver.leaveCall(browser);
+    const postGate = req.interactive ? await confirmPostNoticeGate() : run.cancelled ? "cancelled" : "ok";
+    if (postGate === "failed") return;
+    if (postGate === "cancelled" || run.cancelled) {
+      await leave();
       over(0);
       return;
     }
 
     let lastNoticeMs = Date.now();
     run.buffer.push({ kind: "transparency_posted", code: req.sessionCode });
+    if (req.interactive) {
+      run.media = new MediaController(BOOT_ID, run.epoch, req.interactive, driver, run.buffer, browser, (speaking) => {
+        run.capturer?.setAssistantSpeaking(speaking);
+      });
+      await run.media.enable();
+      if (run.cancelled) {
+        await leave();
+        over(0);
+        return;
+      }
+    }
     setState("live");
     // Only now, with the notice in the chat, does anything listen.
-    run.capturer = new SpeakerAudioCapturer(sinkMonitor, {
-      onChunk: (chunk) => {
-        run.buffer.push(
-          {
-            kind: "audio_ready",
-            startMs: chunk.startMs,
-            endMs: chunk.endMs,
-            durationMs: chunk.durationMs,
-            contentType: chunk.contentType,
-            speakers: chunk.speakers,
-            confidence: chunk.confidence,
-          },
-          { bytes: chunk.bytes, contentType: chunk.contentType },
-        );
+    run.capturer = new SpeakerAudioCapturer(
+      sinkMonitor,
+      {
+        onChunk: (chunk) => {
+          run.buffer.push(
+            {
+              kind: "audio_ready",
+              startMs: chunk.startMs,
+              endMs: chunk.endMs,
+              durationMs: chunk.durationMs,
+              contentType: chunk.contentType,
+              speakers: chunk.speakers,
+              confidence: chunk.confidence,
+            },
+            { bytes: chunk.bytes, contentType: chunk.contentType },
+          );
+        },
+        onDriftGap: (startMs, endMs) => {
+          run.buffer.push({ kind: "gap_marked", reason: "clock_drift", startMs, endMs });
+        },
+        onParticipantSpeech: (speaking, speaker) => {
+          run.media?.setParticipantActivity(speaking, speaker || undefined);
+        },
+        onBargeIn: (speaker) => {
+          if (run.media?.speaking) {
+            logStep(run, "barge_in", { hasSpeaker: Boolean(speaker) });
+            void run.media.bargeIn().catch(() => {});
+          }
+        },
       },
-      onDriftGap: (startMs, endMs) => {
-        run.buffer.push({ kind: "gap_marked", reason: "clock_drift", startMs, endMs });
-      },
-    });
-    run.capturer.start();
+      { interactive: !!req.interactive },
+    );
+    if (!fixture) run.capturer.start();
+    else fixture.onCapturer?.(run.capturer);
 
     if (first?.participants) {
       run.buffer.push({
@@ -224,18 +298,21 @@ async function runSession(
     let chatLostSinceMs: number | null = null;
     let aloneSinceMs: number | null = null;
     let reloadedOnce = false;
+    let nextMemoryCheck = 0;
+    type Notice = Awaited<ReturnType<MeetingPlatformDriver["postAndConfirmNotice"]>>;
+    type PendingNotice = { trigger: "late_join" | "periodic_fallback"; result?: Notice };
+    let pendingNotice: PendingNotice | undefined;
     let pausedSinceMs: number | null = null;
-    const hardDeadlineMs = Date.now() + req.maxDurationSec * 1000;
 
     while (!run.cancelled) {
       const now = Date.now();
       if (now >= hardDeadlineMs) {
-        await driver.leaveCall(browser);
+        await leave();
         fail("limit", seconds());
         return;
       }
       if (serverGone()) {
-        await driver.leaveCall(browser);
+        await leave();
         fail("bridge_lost", seconds());
         return;
       }
@@ -246,6 +323,11 @@ async function runSession(
         observeErr = err instanceof Error ? err.name : "Error";
         return null;
       });
+      if (run.cancelled) break;
+      if (!permitsOutput(snap)) {
+        if (snap?.inCall) run.capturer?.setPaused(true);
+        await run.media?.shutdown();
+      }
       if (!snap) {
         // What was heard while the chat was in sight is kept; nothing more is, until it is in sight again.
         if (lostSinceMs === null) await run.capturer?.flushChunk().catch(() => {});
@@ -277,7 +359,7 @@ async function runSession(
       if (snap.chat.stopRequested) {
         run.buffer.push({ kind: "stop_requested" });
         run.capturer?.setPaused(true);
-        await driver.leaveCall(browser);
+        await leave();
         break;
       }
 
@@ -287,20 +369,36 @@ async function runSession(
         run.capturer?.setPaused(true);
         if (run.state !== "paused") setState("paused", "chat_lost");
         if (now - chatLostSinceMs >= CHAT_LOST_TIMEOUT_MS) {
-          await driver.leaveCall(browser);
+          await leave();
           fail("chat_lost", seconds());
           return;
         }
       } else {
         chatLostSinceMs = null;
         if (run.state === "paused" && pausedSinceMs === null) {
+          if (run.media && !run.media.open) await run.media.enable();
           run.capturer?.setPaused(false);
           setState("live");
         }
       }
 
+      if (run.media && !run.media.open && run.state === "live" && permitsOutput(snap)) {
+        try {
+          // Recover from transient observeRoom/inCall/observeMedia blips on the same document (a new epoch is active);
+          // only a genuinely replaced document throws "Meeting document changed" and fails closed.
+          await run.media.enable();
+        } catch (err) {
+          if (err instanceof Error && err.message === "Meeting document changed") {
+            await leave();
+            fail("platform_changed", seconds());
+            return;
+          }
+        }
+      }
+
       if (snap.activeSpeaker) {
         run.capturer?.observeSpeaker(snap.activeSpeaker);
+        run.media?.setParticipantActivity(run.capturer?.getSpeechActivity().speaking ?? false, snap.activeSpeaker);
       }
 
       // Track participants + late-joiner single window (`max(arrival + 10 s, lastNotice + 60 s)`)
@@ -319,9 +417,28 @@ async function runSession(
         pendingLateJoinAtMs !== null && now >= nextLateJoinRepostAt(pendingLateJoinAtMs, lastNoticeMs);
       const needsFallbackRepost = snap.participants === null && now - lastNoticeMs >= UNREADABLE_LIST_REPOST_MS;
 
-      if (needsLateRepost || needsFallbackRepost) {
-        const repost = await driver.postAndConfirmNotice(browser, req.transparencyNotice, req.sessionCode);
-        if (repost.ok) {
+      // A slow notice echo must not block removal, chat or stop checks.
+      if (!pendingNotice && snap.chat.chatReadable && (needsLateRepost || needsFallbackRepost)) {
+        const notice: PendingNotice = { trigger: needsLateRepost ? "late_join" : "periodic_fallback" };
+        pendingNotice = notice;
+        void driver
+          .postAndConfirmNotice(browser, req.transparencyNotice, req.sessionCode, {
+            keepMicOpen: run.media?.speaking,
+          })
+          .then(
+            (result) => {
+              notice.result = result;
+            },
+            () => {
+              notice.result = { ok: false, reason: "notice_unconfirmed" };
+            },
+          );
+      }
+      if (pendingNotice?.result) {
+        const { result: repost, trigger } = pendingNotice;
+        pendingNotice = undefined;
+        if (repost.ok && snap.chat.chatReadable) {
+          if (run.media && !run.media.open) await run.media.enable();
           lastNoticeMs = Date.now();
           pendingLateJoinAtMs = null;
           pausedSinceMs = null;
@@ -330,14 +447,15 @@ async function runSession(
           run.buffer.push({
             kind: "transparency_reposted",
             code: req.sessionCode,
-            trigger: needsLateRepost ? "late_join" : "periodic_fallback",
+            trigger,
           });
-        } else {
+        } else if (!repost.ok) {
+          await run.media?.shutdown();
           run.capturer?.setPaused(true);
           if (pausedSinceMs === null) pausedSinceMs = now;
           if (run.state !== "paused") setState("paused", repost.reason);
           if (now - pausedSinceMs >= 120_000) {
-            await driver.leaveCall(browser);
+            await leave();
             fail(repost.reason, seconds());
             return;
           }
@@ -348,7 +466,7 @@ async function runSession(
       if (snap.totalCount > 0 && snap.totalCount <= 1) {
         if (aloneSinceMs === null) aloneSinceMs = now;
         if (now - aloneSinceMs >= req.emptyRoomTimeoutSec * 1000) {
-          await driver.leaveCall(browser);
+          await leave();
           break;
         }
       } else {
@@ -356,29 +474,40 @@ async function runSession(
       }
 
       // Memory watchdog: reload tab once if PSS crosses threshold
-      const pss = await browser.pssMb();
-      if (pss >= MEMORY_RELOAD_MB && !reloadedOnce) {
+      const checkMemory = !reloadedOnce && !pendingNotice && now >= nextMemoryCheck;
+      if (checkMemory) nextMemoryCheck = now + 1000;
+      const pss = checkMemory ? await browser.pssMb() : 0;
+      if (checkMemory && pss >= MEMORY_RELOAD_MB && !run.cancelled) {
         reloadedOnce = true;
         const reloadStart = now - joinedAtMs;
         run.capturer?.setPaused(true);
         logStep(run, "tab_reload", { pss: Math.round(pss) });
         // A fresh page is outside the call: the bot goes in and says who it is all over again.
-        await driver.leaveCall(browser);
-        const back = await driver.joinAndWaitLobby(
-          browser,
-          joinInput,
-          () => {},
-          () => run.cancelled,
-        );
+        await leave();
+        const back = await driver.joinAndWaitLobby(browser, joinInput, () => {}, shouldAbortAdmission);
         if (run.cancelled) break;
+        if (serverGone()) {
+          await leave();
+          fail("bridge_lost", seconds());
+          return;
+        }
+        if (Date.now() >= hardDeadlineMs) {
+          await leave();
+          fail("limit", seconds());
+          return;
+        }
         const regate = back.ok
           ? await driver.postAndConfirmNotice(browser, req.transparencyNotice, req.sessionCode)
           : back;
         if (!regate.ok) {
-          await driver.leaveCall(browser);
+          await leave();
           fail(regate.reason, seconds());
           return;
         }
+        const postRegate = await confirmPostNoticeGate();
+        if (postRegate === "failed") return;
+        if (postRegate === "cancelled" || run.cancelled) break;
+        if (run.media) await run.media.enable(true);
         lastNoticeMs = Date.now();
         run.buffer.push({
           kind: "gap_marked",
@@ -389,13 +518,15 @@ async function runSession(
         run.capturer?.setPaused(false);
       }
 
-      await Bun.sleep(1000);
+      await Bun.sleep(run.media ? 200 : 1000);
     }
 
+    await run.media?.shutdown();
     await run.capturer?.stop();
-    await driver.leaveCall(browser);
+    await leave();
     over(seconds());
   } catch (error) {
+    await run.media?.shutdown();
     // The message only: a page's own error can carry its address.
     logStep(run, "error", {
       error: String(error)
@@ -404,24 +535,31 @@ async function runSession(
     });
     fail("network", Math.round((Date.now() - run.startedAtMs) / 1000));
   } finally {
+    await run.media?.shutdown();
     await run.capturer?.stop().catch(() => {});
     await run.browser?.close().catch(() => {});
     run.capturer = null;
     run.browser = null;
-    if (active?.sessionId === run.sessionId) {
-      finishedBuffers.set(run.sessionId, { state: run.state, buffer: run.buffer, finishedAtMs: Date.now() });
+    if (active === run) {
+      if (run.cleanup) run.buffer.clear();
+      else finishedBuffers.set(run.sessionId, { state: run.state, buffer: run.buffer, finishedAtMs: Date.now() });
       active = null;
     }
     pruneFinished();
   }
 }
 
-export function startMeetingBotServer(port = Number(process.env.PORT || 8092)) {
+let reservation: string | null = null;
+function startResult(run: ActiveRun) {
+  return { workerId: WORKER_ID, bootId: BOOT_ID, state: run.state, media: MEDIA, epoch: run.media?.epoch ?? run.epoch };
+}
+export function startMeetingBotServer(port = Number(process.env.PORT || 8092), fixture?: WorkerFixture) {
   return Bun.serve({
     hostname: process.env.HOST || "0.0.0.0",
     port,
     // Past the longest feed wait (25 s): Bun's own 10 s cuts a pull of a quiet call, which reads as a bot gone.
     idleTimeout: 60,
+    maxRequestBodySize: 256 * 1024,
     async fetch(req) {
       const url = new URL(req.url);
 
@@ -430,8 +568,9 @@ export function startMeetingBotServer(port = Number(process.env.PORT || 8092)) {
           protocolVersion: PROTOCOL_VERSION,
           workerId: WORKER_ID,
           bootId: BOOT_ID,
-          busy: active !== null,
-          activeSessionId: active?.sessionId ?? null,
+          media: MEDIA,
+          busy: active !== null || reservation !== null,
+          activeSessionId: active?.sessionId ?? reservation,
           platforms: ["google_meet", "microsoft_teams"],
           // Whether Meet will see an account or a guest: what decides who answers for a call (the server's own bot or
           // DougBot's), and what tells an operator that the sign-in is over.
@@ -439,24 +578,76 @@ export function startMeetingBotServer(port = Number(process.env.PORT || 8092)) {
         });
       }
 
-      const sessionMatch = /^\/v1\/sessions\/([^/]+)(?:\/(feed|ack|leave)|\/audio\/(\d+))?$/.exec(url.pathname);
+      const mediaPath = /^\/v2\/sessions\/([\w-]{1,128})\/(.+)$/.exec(url.pathname);
+      if (mediaPath) {
+        if (
+          active?.interactive &&
+          active.sessionId === mediaPath[1] &&
+          !active.cancelled &&
+          !active.media &&
+          req.method === "GET" &&
+          mediaPath[2] === "media"
+        ) {
+          return Response.json({
+            epoch: active.epoch,
+            capabilities: MEDIA,
+            micEnabled: false,
+            activeSpeechId: null,
+            activeScreenId: null,
+            speechQueuedMs: 0,
+            screenFramesReceived: 0,
+          });
+        }
+        if (
+          !active?.media ||
+          active.cancelled ||
+          active.sessionId !== mediaPath[1] ||
+          (req.method !== "GET" && active.state !== "live")
+        )
+          return mediaError(409);
+        return active.media.handle(req, url, mediaPath[2]!);
+      }
+      const sessionMatch = /^\/v1\/sessions\/([\w-]{1,128})(?:\/(feed|ack|leave)|\/audio\/(\d+))?$/.exec(url.pathname);
       if (!sessionMatch?.[1]) return Response.json({ error: "not_found" }, { status: 404 });
-      const sessionId = decodeURIComponent(sessionMatch[1]);
+      const sessionId = sessionMatch[1];
       const action = sessionMatch[2];
       const audioSeq = sessionMatch[3] ? Number(sessionMatch[3]) : null;
 
       if (!action && audioSeq === null && req.method === "PUT") {
-        if (active && active.sessionId !== sessionId) {
-          return Response.json({ error: "busy", activeSessionId: active.sessionId }, { status: 409 });
+        if (reservation || (active && active.sessionId !== sessionId)) {
+          return Response.json({ error: "busy", activeSessionId: active?.sessionId ?? reservation }, { status: 409 });
         }
         if (active && active.sessionId === sessionId) {
-          return Response.json({ workerId: WORKER_ID, bootId: BOOT_ID, state: active.state });
+          return Response.json(startResult(active));
         }
-        const body = (await req.json()) as Parameters<typeof runSession>[1];
+        reservation = sessionId;
+        let body: MeetingStartRequest;
+        try {
+          body = (await req.json()) as MeetingStartRequest;
+          if (
+            !body ||
+            !Object.hasOwn(DRIVERS, body.platform) ||
+            typeof body.meetingUrl !== "string" ||
+            (body.interactive !== undefined &&
+              (body.interactive?.version !== 2 ||
+                ![body.interactive.microphone, body.interactive.screen, body.interactive.screenAudio].every(
+                  (v) => typeof v === "boolean",
+                )))
+          )
+            return mediaError(400);
+        } catch {
+          return mediaError(400);
+        } finally {
+          reservation = null;
+        }
+        finishedBuffers.get(sessionId)?.buffer.clear();
+        finishedBuffers.delete(sessionId);
         const run: ActiveRun = {
           sessionId,
           state: "joining",
-          buffer: new SessionBuffer(),
+          buffer: new SessionBuffer(undefined, budget),
+          epoch: crypto.randomUUID(),
+          interactive: !!body.interactive,
           cancelled: false,
           lastPullMs: Date.now(),
           browser: null,
@@ -464,8 +655,8 @@ export function startMeetingBotServer(port = Number(process.env.PORT || 8092)) {
           startedAtMs: Date.now(),
         };
         active = run;
-        void runSession(run, body);
-        return Response.json({ workerId: WORKER_ID, bootId: BOOT_ID, state: run.state }, { status: 201 });
+        void runSession(run, body, fixture);
+        return Response.json(startResult(run), { status: 201 });
       }
 
       const target = active?.sessionId === sessionId ? active : finishedBuffers.get(sessionId);
@@ -500,12 +691,17 @@ export function startMeetingBotServer(port = Number(process.env.PORT || 8092)) {
         if (active?.sessionId === sessionId) {
           active.cancelled = true;
           active.state = "leaving";
+          await active.media?.shutdown();
         }
         return Response.json({ ok: true });
       }
 
       if (!action && audioSeq === null && req.method === "DELETE") {
-        if (active?.sessionId === sessionId) active.cancelled = true;
+        if (active?.sessionId === sessionId) {
+          active.cleanup = true;
+          active.cancelled = true;
+          await active.media?.shutdown();
+        }
         finishedBuffers.get(sessionId)?.buffer.clear();
         finishedBuffers.delete(sessionId);
         return Response.json({ ok: true });

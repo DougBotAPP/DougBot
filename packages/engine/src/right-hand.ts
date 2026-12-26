@@ -6,9 +6,9 @@ import { AUTO_MODEL, isAutoModel, isCustomModel } from "@dougbot/providers";
 import { policyViolation, readAgentBrainChain, usedPercentOf } from "./account-policy";
 import type { Agent } from "./agents";
 import { recordAudit } from "./audit";
-import { accountablePerson, fedByRoutine, fromApp, personOfMessage, runAuthorityById } from "./authority";
+import { accountablePerson, fedByRoutine, fromOutside, personOfMessage, runAuthorityById } from "./authority";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
-import { caches } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import { loadEndpointModels } from "./endpoints";
 import { ForbiddenError } from "./errors";
 import type { ModelGateway } from "./gateway";
@@ -180,6 +180,9 @@ export async function ensureRightHand(db: Executor, orgId: string): Promise<stri
 
 /** The workspace's right hand, where it opens after its onboarding: null once archived or deleted. */
 export function rightHandId(db: Executor, orgId: string): Promise<string | null> {
+  if (cachesEnabled() && !("rollback" in db)) {
+    return caches.agents.getOrLoad(`${orgId}:right-hand`, () => readRightHandId(db, orgId)) as Promise<string | null>;
+  }
   return onceInListing(`right-hand-id:${orgId}`, () => readRightHandId(db, orgId));
 }
 
@@ -350,15 +353,17 @@ export const RIGHT_HAND_TURN = { mode: "chat" } as const;
 
 /**
  * Whether a computer turn is locked to DougBot's tools (`RIGHT_HAND_TURN`): the right hand's, and one of a run an
- * integration app's message started (ADR 0252), where the CLI's own shell and files would read the computer, unasked,
- * for someone outside.
+ * integration app's message or an external call's words started (ADR 0252, doug-0238), where the CLI's own shell and
+ * files would read the computer, unasked, for someone outside.
  */
 export async function locksTurn(
   db: Executor,
   agent: Parameters<typeof isRightHand>[0],
   turn: { orgId: string; runId: string },
 ): Promise<boolean> {
-  return isRightHand(agent) || fromApp(await runAuthorityById(db, turn.orgId, turn.runId));
+  if (isRightHand(agent)) return true;
+  const authority = await runAuthorityById(db, turn.orgId, turn.runId);
+  return fromOutside(authority) || (authority.kind === "routine" && !!authority.brief?.review);
 }
 
 type ThinkingAgent = Pick<Agent, "orgId" | "brainAccountId" | "machineId"> &
@@ -387,12 +392,19 @@ export async function servingPlanFor(
 ) {
   if ((agent.brain ?? "model") === "model") {
     if (agent.credentialId) return null;
-    const [key] = await db
-      .select({ id: schema.providerCredentials.id })
-      .from(schema.providerCredentials)
-      .where(and(eq(schema.providerCredentials.orgId, agent.orgId), isNull(schema.providerCredentials.revokedAt)))
-      .limit(1);
-    if (key) return null;
+    const loadHasKey = async () => {
+      const [key] = await db
+        .select({ id: schema.providerCredentials.id })
+        .from(schema.providerCredentials)
+        .where(and(eq(schema.providerCredentials.orgId, agent.orgId), isNull(schema.providerCredentials.revokedAt)))
+        .limit(1);
+      return Boolean(key);
+    };
+    const hasKey =
+      cachesEnabled() && !("rollback" in db)
+        ? ((await caches.credentials.getOrLoad(`${agent.orgId}:default:@any`, loadHasKey)) as boolean)
+        : await loadHasKey();
+    if (hasKey) return null;
   } else if (agent.brainAccountId) {
     const [workspace] = await db
       .select({ serves: machineAccounts.serves, ownerId: machineAccounts.createdBy })

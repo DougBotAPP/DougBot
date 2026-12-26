@@ -1,4 +1,4 @@
-import type { ImportMarketplaceBotResult } from "@dougbot/client";
+import type { ImportMarketplaceBotResult, InstallMarketplaceOperationResult } from "@dougbot/client";
 import { useNavigate } from "@tanstack/react-router";
 import { useOrg } from "@/components/org-context";
 import { lookOf } from "@/lib/look";
@@ -24,4 +24,24 @@ export function useBotImported() {
       },
       renamedHandle ? w.renamed(agent.handle) : undefined,
     );
+}
+
+/** The card installs a sector immediately. Details also let someone name their own project. */
+export function useOperationInstalled() {
+  const { org } = useOrg();
+  const w = useMarketplaceWords();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const openLead = (agentId: string) =>
+    void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId } });
+  const installed = (res: InstallMarketplaceOperationResult) => {
+    const lead = res.agents.find((a) => a.lead) ?? res.agents[0];
+    toast.show(
+      w.operation.installed(res.project, res.agents.length),
+      "success",
+      lead ? { label: w.operation.openLead, run: () => openLead(lead.id) } : undefined,
+      res.pausedRoutines > 0 ? w.operation.pausedSome(res.pausedRoutines) : undefined,
+    );
+  };
+  return { installed, openLead };
 }

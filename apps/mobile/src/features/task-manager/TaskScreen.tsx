@@ -1,6 +1,7 @@
 import type { EndedTask, ManagedTask } from "@dougbot/client";
 import { formatTokenCount } from "@dougbot/client/lib/consult-group";
 import { endedState, endedText, linePlace, taskState, taskTitle } from "@dougbot/client/lib/task-manager";
+import { estimateText } from "@dougbot/client/lib/team-office";
 import { formatDuration } from "@dougbot/client/lib/work";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -76,6 +77,7 @@ function Live({ task }: { task: ManagedTask }) {
   const now = useNow(1000);
   const { stopping, stop } = useStopper();
   const state = rowState(task, stopping);
+  const eta = state === "working" ? estimateText(t, task, now) : null;
   const title = taskTitle(t, task);
   const inLine = state === "stopping" ? null : linePlace(task);
   const dir = useDirectory();
@@ -87,6 +89,7 @@ function Live({ task }: { task: ManagedTask }) {
       task={task}
       title={title}
       state={<StateLine task={task} state={state} now={now} />}
+      eta={eta}
       working={taskState(task) === "working"}
       request={taskSubline(t, task, meId, title, nameOf)}
       steps={{ calls: task.steps, live: taskState(task) === "working" }}
@@ -142,6 +145,7 @@ function Page({
   task,
   title,
   state,
+  eta,
   working,
   request,
   steps,
@@ -157,6 +161,7 @@ function Page({
   title: string;
   /** How it stands, under the agent's name. */
   state: ReactNode;
+  eta?: string | null;
   working: boolean;
   /** Where it is and who asked ("#produto · Ana pediu"), under the title. */
   request: string;
@@ -198,6 +203,11 @@ function Page({
               {agent?.name ?? t("channel.unknownAgent")}
             </Text>
             {state}
+            {eta && (
+              <Text variant="footnote" tone="muted">
+                {eta}
+              </Text>
+            )}
           </View>
         </View>
         <GroupedHeader>{t("mobile.taskManager.request")}</GroupedHeader>

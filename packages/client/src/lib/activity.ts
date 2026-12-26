@@ -146,6 +146,8 @@ export type ActivityKind =
   | "sendingWhatsApp"
   | "joiningMeeting"
   | "followingMeeting"
+  | "speakingInMeeting"
+  | "sharingMeetingScreen"
   | "leavingMeeting"
   | "checkingMeetings"
   | "schedulingMeeting"
@@ -482,6 +484,9 @@ const BUILTIN: Record<string, ActivityKind> = {
   meeting_join: "joiningMeeting",
   meeting_read_live: "followingMeeting",
   meeting_status: "followingMeeting",
+  meeting_speak: "speakingInMeeting",
+  meeting_share_screen: "sharingMeetingScreen",
+  meeting_stop_screen: "sharingMeetingScreen",
   meeting_leave: "leavingMeeting",
   // The Meetings hub's calendar and past meetings (ADR doug-0127).
   meeting_list_upcoming: "checkingMeetings",

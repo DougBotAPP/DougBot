@@ -9,6 +9,7 @@ import type {
   DirectMessage,
   IssueColumn,
   MachineTask,
+  MeetingSessionItem,
   Message,
   NotificationCount,
   SecretRequest,
@@ -1283,6 +1284,19 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       }
       if (event.type === "phone.call") {
         qc.setQueryData(callKeys.one(orgId, event.call.id), event.call);
+      }
+      if (event.type === "meeting.updated") {
+        qc.setQueryData<MeetingSessionItem>(["meeting", orgId, event.session.id], (prev) =>
+          prev?.recentSegments ? { ...event.session, recentSegments: prev.recentSegments } : event.session,
+        );
+      }
+      if (event.type === "meeting.segment") {
+        qc.setQueryData<MeetingSessionItem>(["meeting", orgId, event.sessionId], (prev) => {
+          if (!prev) return prev;
+          const list = prev.recentSegments ?? [];
+          if (list.some((s) => s.seq === event.segment.seq)) return prev;
+          return { ...prev, recentSegments: [...list, event.segment].slice(-40) };
+        });
       }
       // Act with undo: an agent message's receipts changed (made, undone, redone): replace the list.
       // A long work moved, updated or ended (ADR 0121): its anchor's line redraws; its card on the board too.

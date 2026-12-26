@@ -205,6 +205,7 @@ export async function loadAgentStatuses(
   orgId: string,
   now = new Date(),
   ids?: string[],
+  options?: { skipLastRunAt?: boolean },
 ): Promise<AgentStatusView[]> {
   if (ids?.length === 0) return [];
   const ofAgents = ids ? [inArray(agents.id, ids)] : [];
@@ -238,11 +239,13 @@ export async function loadAgentStatuses(
         // Its last finished run however long ago ("Parado desde…"): none means it never worked. Newest first along
         // the (org, agent, created) index, so this stops at the first one.
         // Written out: Drizzle drops a column's table in a one-table select, and `id` would read the run's.
-        lastRunAt: sql<Date | string | null>`(
-          select r.finished_at from agent_runs r
-          where r.org_id = agents.org_id and r.agent_id = agents.id and r.finished_at is not null
-          order by r.created_at desc limit 1
-        )`,
+        lastRunAt: options?.skipLastRunAt
+          ? sql<Date | string | null>`null`
+          : sql<Date | string | null>`(
+              select r.finished_at from agent_runs r
+              where r.org_id = agents.org_id and r.agent_id = agents.id and r.finished_at is not null
+              order by r.created_at desc limit 1
+            )`,
       })
       .from(agents)
       .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), ...ofAgents)),

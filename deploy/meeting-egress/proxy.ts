@@ -213,6 +213,55 @@ function parseTarget(method: string, rawTarget: string): { host: string; port: n
   }
 }
 
+// An allowlist of complete operations, including their query parameters. Tunnels are local.
+function bodyLimit(method: string, url: URL): number | null {
+  const { pathname, search } = url;
+  if (method === "GET" && pathname === "/health" && !search) return 0;
+  const v1 = /^\/v1\/sessions\/[\w-]{1,128}(?:\/(feed|ack|leave|audio\/\d+))?$/.exec(pathname);
+  if (v1) {
+    if (
+      v1[1] === "feed" &&
+      method === "GET" &&
+      [...url.searchParams].every(([k, v]) => /^(after|wait)$/.test(k) && /^\d+$/.test(v))
+    )
+      return 0;
+    if (search) return null;
+    if (method === "GET" && v1[1]?.startsWith("audio/")) return 0;
+    if ((!v1[1] && method === "PUT") || (method === "POST" && (v1[1] === "ack" || v1[1] === "leave"))) return 65536;
+    if (!v1[1] && method === "DELETE") return 0;
+    return null;
+  }
+  if (method === "GET" && !search && /^\/v2\/sessions\/[\w-]{1,128}\/media$/.test(pathname)) return 0;
+  const v2 = /^\/v2\/sessions\/[\w-]{1,128}\/(speech|screen)\/[\w-]{1,128}(?:\/(pcm|frame)\/\d{1,15})?$/.exec(pathname);
+  if (!v2) return null;
+  if (!v2[2]) return search ? null : method === "PUT" ? 2048 : method === "DELETE" ? 0 : null;
+  if (method !== "PUT") return null;
+  if (v2[1] === "speech") return v2[2] === "pcm" && /^(\?final=[01])?$/.test(search) ? 16384 : null;
+  return /^(\?ptsMs=\d{1,15})?$/.test(search) ? (v2[2] === "frame" ? 262144 : 16384) : null;
+}
+
+export async function readCappedBody(req: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (Number(req.headers.get("content-length")) > limit) return null;
+  const reader = req.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const bytes = new Uint8Array(limit);
+  let length = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return bytes.subarray(0, length);
+      if (length + value.byteLength > limit) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      bytes.set(value, length);
+      length += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export async function startMeetingEgress(options: MeetingEgressOptions) {
   const allowedPorts = options.allowedPorts ?? new Set([80, 443]);
   const botBase = options.meetingBotUrl.replace(/\/+$/, "");
@@ -379,11 +428,16 @@ export async function startMeetingEgress(options: MeetingEgressOptions) {
         return Response.json({ error: "unauthorized" }, { status: 401 });
       }
       const url = new URL(req.url);
-      const tunnelMatch = /^\/v1\/tunnels\/([^/]+)$/.exec(url.pathname);
+      const tunnelMatch = !url.search ? /^\/v1\/tunnels\/([\w-]{1,128})$/.exec(url.pathname) : null;
+      const limit = tunnelMatch ? (req.method === "PUT" ? 65536 : 0) : bodyLimit(req.method, url);
+      if (limit === null) return Response.json({ error: "not_found" }, { status: 404 });
+      const bytes = await readCappedBody(req, limit).catch(() => undefined);
+      if (bytes === null) return Response.json({ error: "oversized" }, { status: 413 });
+      if (!bytes) return Response.json({ error: "bad_request" }, { status: 400 });
       if (tunnelMatch?.[1]) {
         const sessionId = decodeURIComponent(tunnelMatch[1]);
         if (req.method === "PUT") {
-          const body = (await req.json().catch(() => null)) as {
+          const body = (await new Response(bytes).json().catch(() => null)) as {
             mode?: "direct" | "strict_upstream";
             proxyUser?: string;
             proxyPass?: string;
@@ -411,25 +465,32 @@ export async function startMeetingEgress(options: MeetingEgressOptions) {
         return Response.json({ error: "method_not_allowed" }, { status: 405 });
       }
 
-      // Forward `/health` and `/v1/sessions/*` to `meeting-bot` across `meeting-media`
-      if (url.pathname === "/health" || url.pathname.startsWith("/v1/sessions/")) {
-        try {
-          const upstreamRes = await fetch(`${botBase}${url.pathname}${url.search}`, {
-            method: req.method,
-            headers: req.headers.get("content-type") ? { "content-type": req.headers.get("content-type")! } : undefined,
-            body: req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer(),
-            signal: AbortSignal.timeout(35_000),
-          });
-          return new Response(upstreamRes.body, {
-            status: upstreamRes.status,
-            headers: { "content-type": upstreamRes.headers.get("content-type") ?? "application/json" },
-          });
-        } catch {
-          return Response.json({ error: "meeting_bot_unreachable" }, { status: 502 });
-        }
+      const headers = new Headers();
+      for (const name of ["content-type", "x-meeting-boot-id", "x-meeting-epoch"]) {
+        const value = req.headers.get(name);
+        if (value) headers.set(name, value);
       }
-
-      return Response.json({ error: "not_found" }, { status: 404 });
+      try {
+        const upstreamRes = await fetch(`${botBase}${url.pathname}${url.search}`, {
+          method: req.method,
+          headers,
+          body: bytes.length ? bytes : undefined,
+          redirect: "error",
+          signal: AbortSignal.timeout(
+            url.pathname.endsWith("/feed") && url.pathname.startsWith("/v1/")
+              ? 35_000
+              : url.pathname.endsWith("/leave") || req.method === "DELETE"
+                ? 15_000
+                : 5_000,
+          ),
+        });
+        return new Response(upstreamRes.body, {
+          status: upstreamRes.status,
+          headers: { "content-type": upstreamRes.headers.get("content-type") ?? "application/json" },
+        });
+      } catch {
+        return Response.json({ error: "meeting_bot_unreachable" }, { status: 502 });
+      }
     },
   });
 

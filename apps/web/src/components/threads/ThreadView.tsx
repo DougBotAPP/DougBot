@@ -151,18 +151,24 @@ export function ThreadHeader({
   thread,
   onClose,
   onBack,
+  backLabel,
   onSeeInChannel,
 }: {
   thread: ThreadInfo;
   onClose?: () => void;
   onBack?: (() => void) | undefined;
+  backLabel?: string;
   onSeeInChannel?: (messageId: string, channelId: string) => boolean;
 }) {
   const { t, i18n } = useTranslation();
   const actors = useActors();
   const { org } = useOrg();
   const toast = useToast();
-  const controls = useThreadControls();
+  const controls = useThreadControls({
+    onDone: (action) => {
+      if (action === "archive" && onBack) onBack();
+    },
+  });
   const flows = useThreadFlows();
   const navigate = useNavigate();
   const who = useWho(thread);
@@ -202,8 +208,8 @@ export function ThreadHeader({
           variant="ghost"
           iconOnly
           icon="chevronLeft"
-          aria-label={t("threads.view.backToResults")}
-          title={t("threads.view.backToResults")}
+          aria-label={backLabel ?? t("threads.view.backToResults")}
+          title={backLabel ?? t("threads.view.backToResults")}
           onClick={onBack}
         />
       )}
@@ -232,6 +238,18 @@ export function ThreadHeader({
       </div>
       {archived && <ThreadStatusChip thread={thread} />}
       <ThreadTaskButton thread={thread} />
+      {onClose && thread.canManage && !archived && (
+        <Button
+          size="sm"
+          variant="ghost"
+          iconOnly
+          icon="check"
+          aria-label={t("threads.settle.one", { title: threadTitle(thread) })}
+          title={t("threads.settle.action")}
+          disabled={controls.pending}
+          onClick={() => controls.request([thread], "archive")}
+        />
+      )}
       <Menu
         align="end"
         label={more}

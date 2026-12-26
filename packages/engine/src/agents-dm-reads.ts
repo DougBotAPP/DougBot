@@ -1,10 +1,11 @@
 import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
 import { feedingBrief, messageRoot, type RunAuthority, runAuthorityById } from "./authority";
+import { getChannelCached } from "./channel-cache";
 import { isAgentOnlyDm } from "./dms";
 import { routineCreatorOf } from "./requester";
 import { isRoutineRoomKey } from "./routine-brief";
 
-const { channels, messages } = schema;
+const { messages } = schema;
 
 /**
  * Whom a run in the agents' DM works for, as its reads there are keyed: the person behind it, else the creator of
@@ -21,7 +22,7 @@ export const readerOf = (authority: RunAuthority): string | null => {
 export async function readerOfMessage(db: Executor, orgId: string, messageId: string): Promise<string | null> {
   const root = await messageRoot(db, orgId, messageId);
   if (root.kind === "person") return root.personId;
-  if (root.kind === "agent" || root.kind === "app") return null;
+  if (root.kind === "agent" || root.kind === "app" || root.kind === "meeting") return null;
   const creator = (await feedingBrief(db, orgId, root))?.creatorUserId;
   return creator ? `routine:${creator}` : null;
 }
@@ -46,10 +47,7 @@ export async function agentsDmReads(
   channelId: string,
   readerOfCaller: () => Promise<string | null>,
 ) {
-  const [channel] = await db
-    .select({ kind: channels.kind, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.orgId, orgId), eq(channels.id, channelId)));
+  const channel = await getChannelCached(db, orgId, channelId);
   if (!channel || !isAgentOnlyDm(channel) || isRoutineRoomKey(channel.dmKey)) return null;
   const reader = await readerOfCaller().catch(() => null);
   const people = new Map<string, Promise<string | null>>();

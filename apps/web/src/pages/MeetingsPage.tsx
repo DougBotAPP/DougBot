@@ -1,13 +1,14 @@
 import { useApi } from "@dougbot/client";
 import { Button, Icon, PageHeader, Tabs } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { ACTIVE_STATES, type MeetingFocus, platformName, sessionStatusName } from "@/meetings/hub-format";
 import { InsightsTab } from "@/meetings/InsightsTab";
 import { LibraryTab } from "@/meetings/LibraryTab";
 import { MeetingCaptureDialog } from "@/meetings/MeetingCaptureDialog";
+import { LiveMeetingProgress } from "@/meetings/MeetingProgress";
 import { UpcomingTab } from "@/meetings/UpcomingTab";
 import { useCapture } from "@/meetings/useCapture";
 import "./meetings.css";
@@ -19,9 +20,11 @@ type HubTab = "upcoming" | "library" | "insights";
  * transcripts and minutes, and the questions and insights across them. A citation or a decision on Insights opens
  * Transcrições & Atas at its line. Project boards stay in Tarefas and Quadros, never here.
  */
-export function MeetingsPage({ tab, onTab }: { tab: HubTab; onTab: (tab: HubTab) => void }) {
+export function MeetingsPage({ tab, onTab, session }: { tab: HubTab; session?: string; onTab: (tab: HubTab) => void }) {
   const { t } = useTranslation();
-  const [focus, setFocus] = useState<MeetingFocus | null>(null);
+  const [focus, setFocus] = useState<MeetingFocus | null>(
+    session ? { sessionId: session, seq: null, excerpt: "", speakerName: null } : null,
+  );
   const [recording, setRecording] = useState(false);
   const capture = useCapture();
   const openAt = (next: MeetingFocus) => {
@@ -42,6 +45,7 @@ export function MeetingsPage({ tab, onTab }: { tab: HubTab; onTab: (tab: HubTab)
         }
       />
       <ActiveCallBanner />
+      {capture && <LiveMeetingProgress sessionId={capture.sessionId} />}
       <div className="tabs-bar">
         <Tabs
           value={tab}
@@ -98,29 +102,32 @@ function ActiveCallBanner() {
   return (
     <div className="mh-live" role="status">
       {active.map((s) => (
-        <div key={s.id} className="mh-live__row">
-          <span className="mh-live__dot" aria-hidden="true" />
-          <Icon name="sound" />
-          <span className="mh-live__title">
-            {s.title || s.urlLabel}
-            <span className="mh-muted">
-              {" "}
-              · {platformName(t, s.platform)} ·{" "}
-              {s.platform === "computer" && s.status === "leaving"
-                ? t("meetings.capture.saving")
-                : sessionStatusName(t, s.status)}
+        <Fragment key={s.id}>
+          <div className="mh-live__row">
+            <span className="mh-live__dot" aria-hidden="true" />
+            <Icon name="sound" />
+            <span className="mh-live__title">
+              {s.title || s.urlLabel}
+              <span className="mh-muted">
+                {" "}
+                · {platformName(t, s.platform)} ·{" "}
+                {s.platform === "computer" && s.status === "leaving"
+                  ? t("meetings.capture.saving")
+                  : sessionStatusName(t, s.status)}
+              </span>
             </span>
-          </span>
-          <Button
-            size="sm"
-            variant="danger"
-            disabled={s.status === "leaving" || left === s.id}
-            loading={leave.isPending && leave.variables === s.id}
-            onClick={() => leave.mutate(s.id)}
-          >
-            {t(s.platform === "computer" ? "meetings.capture.stop" : "meetings.card.leave")}
-          </Button>
-        </div>
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={s.status === "leaving" || left === s.id}
+              loading={leave.isPending && leave.variables === s.id}
+              onClick={() => leave.mutate(s.id)}
+            >
+              {t(s.platform === "computer" ? "meetings.capture.stop" : "meetings.card.leave")}
+            </Button>
+          </div>
+          <LiveMeetingProgress sessionId={s.id} />
+        </Fragment>
       ))}
     </div>
   );

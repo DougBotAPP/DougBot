@@ -13,6 +13,7 @@ import {
   todayYmd,
 } from "@dougbot/client/lib/connect-routines";
 import { capitalize } from "@dougbot/client/lib/format";
+import { useReviewChoice } from "@dougbot/client/lib/proactivity";
 import { browserTimezone } from "@dougbot/client/lib/routines";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Icon, Select, Skeleton, SkeletonGroup, Switch } from "@dougbot/ui";
@@ -32,6 +33,7 @@ import { useToast } from "@/lib/toast";
  * for a mailbox): the offer keeps those I make routines for. Null `routine`: this app brings none, or it was made.
  */
 export interface RoutineOffer {
+  reviewId: string;
   routine: ConnectRoutine | null;
   /**
    * The app brings one, but whether it was made already or who may run it isn't known yet (the routines or the agents
@@ -50,32 +52,40 @@ export interface RoutineOffer {
 }
 
 export function useRoutineOffer(
+  reviewId: string,
   app: string | null | undefined,
   agents: readonly Agent[] | undefined,
   /** The agents are still on their way (`agents` is then empty). */
   agentsPending = false,
+  mailbox?: string,
 ): RoutineOffer {
   const { t } = useTranslation();
   const { org } = useOrg();
   const routines = useRoutines(org.id);
-  const found = connectRoutineOf(app);
-  const loading = Boolean(found) && (routines.isPending || agentsPending);
+  const toast = useToast();
+  const { enabled, pending, on, setOn } = useReviewChoice(
+    org.id,
+    reviewId,
+    app === "mailbox" ? "mail" : "connectors",
+    () => toast.show(t("connectFlow.routine.saveFailed"), "error"),
+  );
+  const found = enabled ? connectRoutineOf(app) : null;
+  const loading = Boolean(found) && (pending || routines.isPending || agentsPending);
   // Shown while it loads; then only once the list says it isn't made (a routine is never offered twice). The list
   // failing to come leaves it out.
-  const routine = found && (loading || (routines.data && !connectRoutineMade(t, found, routines.data))) ? found : null;
+  const routine =
+    found && (loading || (routines.data && !connectRoutineMade(t, found, routines.data, reviewId, mailbox)))
+      ? found
+      : null;
   const mine = useMemo(() => connectRoutineAgents(agents ?? []), [agents]);
-  const [on, setOn] = useState(true);
   const [picked, setAgent] = useState<string | null>(null);
   const [rule, setRule] = useState(0);
   const agent = mine.find((a) => a.id === picked) ?? (routine ? suggestedAgent(mine) : null);
-  return { routine, loading, agents: mine, agent, on, rule, setOn, setAgent, setRule };
+  return { reviewId, routine, loading, agents: mine, agent, on, rule, setOn, setAgent, setRule };
 }
 
 /** The switch while the line loads: it shows on, and does nothing yet. */
 const waitsToLoad = () => {};
-
-/** Whether Done (or Continue) makes it: loaded, on, with an agent. */
-export const offerTaken = (o: RoutineOffer) => Boolean(o.routine && !o.loading && o.agent && o.on);
 
 function useZone() {
   const { me } = useOrg();
@@ -96,10 +106,12 @@ export function useStartRoutine() {
   const timezone = useZone();
   return (offer: RoutineOffer, mailbox?: string) => {
     const { routine, agent } = offer;
-    if (!routine || !agent || !offer.on || offer.loading) return;
+    if (!routine || offer.loading || !offer.on) return;
+    if (!agent) return;
     const rule = connectRoutineRules(routine)[offer.rule] ?? connectRoutineRules(routine)[0];
     if (!rule) return;
     const input = connectRoutineInput(t, routine, {
+      reviewId: offer.reviewId,
       agentId: agent.id,
       rule,
       timezone,
@@ -109,7 +121,7 @@ export function useStartRoutine() {
     void (async () => {
       try {
         const made = await api.routines.create(org.id, input);
-        await api.routines.runNow(org.id, made.id).catch(() => undefined);
+        if (!made.reviewId) await api.routines.runNow(org.id, made.id).catch(() => undefined);
         void qc.invalidateQueries({ queryKey: keys.routines(org.id) });
         toast.show(
           t("connectFlow.routine.created", { name: made.name }),

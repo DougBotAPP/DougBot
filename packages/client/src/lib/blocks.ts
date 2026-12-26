@@ -170,6 +170,4 @@ export function stateForPage(block: BlockState, pending: ReadonlySet<string> = n
   return { state, who: block.changes };
 }
 
-/** The newer of two states of one block: a reply and a socket event can cross. */
-export const newerBlockState = (old: BlockState | undefined, next: BlockState) =>
-  !old || next.rev >= old.rev ? next : old;
+export { newerBlockState } from "./block-state";

@@ -188,7 +188,11 @@ export function MarketplacePage({
         <div className="ac-groups">
           {operations.length > 0 && (
             <section aria-labelledby="mp-operations">
-              <GroupHeading id="mp-operations" title={w.tabs.operations} count={operations.length} />
+              <GroupHeading
+                id="mp-operations"
+                title={operations.some((op) => op.guide) ? w.operation.bySector : w.tabs.operations}
+                count={operations.length}
+              />
               <ul className="mp-grid" aria-labelledby="mp-operations">
                 {operations.map((op) => (
                   <li key={op.id}>

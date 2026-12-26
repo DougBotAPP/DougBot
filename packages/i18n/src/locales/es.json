@@ -1085,7 +1085,7 @@
       "title": "Esperando por ti",
       "subtitle": "Lo que merece tu atención ahora",
       "waiting": "Necesita tu respuesta",
-      "unread": "No leídas",
+      "unread": "Conversaciones sin leer",
       "review": "En revisión",
       "inReview": "En revisión",
       "working": "Agentes trabajando",
@@ -1096,8 +1096,8 @@
       "agentChat": "Conversación con un agente",
       "channel": "Grupo",
       "reason": {
-        "approval": "Pide tu aprobación",
-        "question": "Hizo una pregunta"
+        "approval": "Aprobación",
+        "question": "Pregunta"
       }
     },
     "rowOptions": "Opciones de {{name}}",
@@ -4154,6 +4154,16 @@
       "action": "Acciones del equipo"
     },
     "empty": "No se encontró nada para “{{q}}”.",
+    "recovery": {
+      "empty": "No hay resultados con estos filtros.",
+      "during": "No hay resultados para {{period}}.",
+      "show": "Ver {{results}} sin {{filter}}",
+      "date": "la fecha",
+      "kind": "el filtro de tipo",
+      "filter": "«{{filter}}»",
+      "removed": "Se quitó el filtro «{{filter}}».",
+      "undo": "Deshacer"
+    },
     "hint": "Busca en los grupos donde estás.",
     "inChannel": "en #{{channel}}",
     "count_one": "{{count}} resultado",
@@ -5087,6 +5097,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Abriendo la memoria…",
+    "unavailable": "Esta memoria no está disponible.",
+    "teamMemory": "Memoria del equipo",
+    "agentMemory": "Memoria de {{name}}",
+    "personal": "Preferencia personal",
+    "restricted": "Acceso limitado a la conversación original",
+    "copies": "Incluye las copias del agente",
+    "suggest": "Sugerir corrección",
+    "newText": "Texto sugerido",
+    "review": "Solicitar revisión",
+    "pending": "Corrección en revisión",
+    "approval": "El texto actual sigue vigente hasta que se apruebe la corrección.",
+    "replaced": "Esta versión ya no se usa.",
     "chat": "También en esta conversación",
     "document": "Encontrado en el documento",
     "web": "Encontrado en internet",
@@ -9088,6 +9111,7 @@
     "viewLabel": "Vista del equipo",
     "view": {
       "now": "Ahora",
+      "office": "Oficina",
       "list": "Lista",
       "chart": "Organigrama",
       "map": "Mapa",
@@ -9863,6 +9887,7 @@
     "sourcesHelp": "Elige qué áreas de la operación vigila este especialista. Si no marcas ninguna, vigila todo lo que puede ver.",
     "sourcesAll": "Todo lo que el agente puede ver",
     "sectors": {
+      "connectors": "Aplicaciones y bases de datos",
       "kanban": "Tableros",
       "tasks": "Tareas",
       "whatsapp": "WhatsApp",
@@ -12057,6 +12082,42 @@
     "revokeText": "{{name}} deja de usar {{app}} ahora. Puedes devolvérselo cuando quieras.",
     "revoke": "Quitar"
   },
+  "teamOffice": {
+    "search": "Buscar agente o tarea",
+    "layout": "Vista",
+    "grid": "Cuadrícula",
+    "list": "Lista compacta",
+    "running": "En ejecución",
+    "waiting": "En espera",
+    "free": "Libres",
+    "other": "Otros",
+    "offline": "No disponible",
+    "private": "Privado",
+    "noResults": "No se encontraron agentes",
+    "clear": "Borrar filtros",
+    "activity": "Actividad en los últimos 30 minutos",
+    "calls_one": "{{count}} acción",
+    "calls_other": "{{count}} acciones",
+    "last": "Última tarea",
+    "idle": "Sin tarea en curso",
+    "since": "Hace {{time}}",
+    "eta": "Quedan ≈ {{time}}",
+    "soon": "Queda menos de 1 min",
+    "unknown": "Sin estimación",
+    "overdue": "Se superó la previsión",
+    "plan": "{{done}} de {{total}} pasos",
+    "screen": "Ver pantalla",
+    "execution": "Ejecución",
+    "review": "Revisar solicitud",
+    "previous": "Agente anterior",
+    "next": "Siguiente agente",
+    "profile": "Ver perfil",
+    "task": "Tarea seleccionada",
+    "more_one": "+{{count}} tarea",
+    "more_other": "+{{count}} tareas",
+    "stale": "Actualizaciones interrumpidas",
+    "active": "En actividad"
+  },
   "teamNow": {
     "title": "Tu equipo ahora",
     "coordinates_one": "{{name}} coordina {{count}} agente",
@@ -13190,6 +13251,12 @@
     "proposes": "<b>{{agent}}</b> propone · {{target}}",
     "proposesMany": "<b>{{agent}}</b> propone · instrucciones de {{count}} agentes",
     "proposesManyChanges": "<b>{{agent}}</b> propone · cambios en {{count}} agentes",
+    "memoryTitle": "Corregir la memoria de {{name}}",
+    "memoryTeamTitle": "Corregir la memoria del equipo",
+    "memoryRequest": "Se sugirió una corrección desde la fuente de una respuesta del chat.",
+    "memoryRefuse": "Si la rechazas, el texto actual seguirá vigente.",
+    "memoryBy": "Sugerencia de {{name}}",
+    "memoryAuthor": "Miembro del equipo",
     "targetInstructions": "instrucciones de {{name}}",
     "targetInstructions_female": "instrucciones de {{name}}",
     "targetRole": "rol de {{name}}",
@@ -16000,6 +16067,11 @@
         "text": "Cuando llegue un correo, el agente prepara la respuesta.",
         "prompt": "Lee el correo que llegó y di de qué trata y qué tan urgente es. Escribe una respuesta sugerida, sin enviarla."
       },
+      "review": {
+        "name": "Resumen de la conexión",
+        "text": "Novedades, tareas pendientes y oportunidades en esta cuenta.",
+        "prompt": "Resume qué cambió en esta cuenta y qué requiere atención. Sugiere tareas o automatizaciones para que las apruebe."
+      },
       "inbox": {
         "name": "Correos que piden respuesta",
         "text": "Días laborables a las 9 y a las 14, lo que pide respuesta, con borrador.",
@@ -16811,6 +16883,37 @@
     }
   },
   "skills": {
+    "teach": {
+      "title": "Enseñar a Doug",
+      "intro": "Muestra la tarea una vez. Doug preparará una habilidad personal para que la revises.",
+      "privacy": "Oculta notificaciones, contraseñas y datos personales. Solo las imágenes que elijas irán a la IA del espacio de trabajo.",
+      "consent": "Autorizo la captura de imágenes sin audio en este dispositivo.",
+      "share": "Mostrar pantalla",
+      "choose": "Elegir capturas",
+      "files": "Elige hasta {{max}} capturas en el orden de la tarea.",
+      "waiting": "Esperando imágenes…",
+      "recording": "Capturando pantalla · {{count}} de {{max}}",
+      "limit": "Una imagen cada 2 segundos, hasta un minuto o {{max}} imágenes distintas.",
+      "stop": "Parar y revisar",
+      "discard": "Descartar",
+      "select": "Elige solo imágenes sin datos sensibles para la IA. DougBot no guarda las capturas.",
+      "frame": "Captura {{n}}",
+      "send": "Enviar a la IA ({{count}})",
+      "drafting": "Doug está organizando los pasos…",
+      "preview": "Revisa los pasos y cambia los ejemplos por campos como [mes]. Guardar no inicia la tarea.",
+      "enable": "Permitir que Doug la use cuando se lo pida",
+      "private": "Queda en tu biblioteca personal. Puedes activarla para los agentes que editas.",
+      "confirm": "Revisé las instrucciones y quité los datos sensibles.",
+      "save": "Guardar habilidad",
+      "failed": "No pude capturar la pantalla. Elige una ventana o prueba con capturas guardadas.",
+      "invalid": "Elige hasta {{max}} imágenes PNG, JPEG o WebP de hasta 16 MB cada una.",
+      "sensitive": "Encontré datos sensibles. Quita la imagen o el texto que los contiene e inténtalo de nuevo.",
+      "unclear": "No pude identificar los pasos. Elige imágenes que muestren los cambios e inténtalo de nuevo.",
+      "vision": "La IA debe admitir imágenes. Revisa su configuración e inténtalo de nuevo.",
+      "retry": "No pude preparar la habilidad. Revisa la conexión y la IA e inténtalo de nuevo.",
+      "slug": "Usa minúsculas sin acentos, números y guiones entre palabras.",
+      "safety": "Úsala solo si te lo pido. Pide mi aprobación antes de enviar, publicar, borrar o pagar."
+    },
     "installStep": {
       "fetching": "Descargando la habilidad…",
       "reading": "Leyendo los archivos…",
@@ -20402,7 +20505,8 @@
       "ok": "Listo"
     },
     "routine": {
-      "inbox": "{{name}} lee tus correos y te manda por MD lo que necesita respuesta, ya con borrador.",
+      "inbox": "{{name}} te envía por privado un resumen de tus correos con plazos y respuestas sugeridas.",
+      "review": "{{name}} te envía un resumen por privado y te propone tareas y automatizaciones para que las apruebes.",
       "dayPlan": "{{name}} mira tu calendario y te manda por MD las reuniones del día y qué preparar.",
       "failed": "{{name}} revisa rechazos, reembolsos y disputas y te avisa por MD.",
       "leads": "{{name}} ve quién llegó al CRM y te dice por MD por quién empezar.",
@@ -20421,6 +20525,7 @@
       "undo": "Deshacer",
       "undone": "Rutina deshecha",
       "notCreated": "No se pudo crear la rutina. Puedes crearla en Rutinas.",
+      "saveFailed": "No se pudo desactivar el seguimiento. Revisa tus rutinas.",
       "mailboxOnly": "Solo el buzón {{address}}."
     },
     "telegram": {
@@ -21147,6 +21252,7 @@
       "aiFailed": "La IA del número no respondió. Inténtalo de nuevo.",
       "metaUnsupported": "Un número con la API oficial de Meta no puede hacer esto.",
       "noPix": "Agrega primero una clave Pix en la configuración del número.",
+      "saleAmount": "Introduce un importe de venta válido mayor que cero.",
       "shortcutTaken": "Otra respuesta rápida ya usa este atajo.",
       "voiceUnavailable": "La voz no está disponible ahora. Inténtalo de nuevo en un momento.",
       "suggestionStale": "Esta sugerencia ya se envió o cambió."
@@ -21510,6 +21616,7 @@
     "rightHand": {
       "permanent": "La mano derecha forma parte del espacio de trabajo y queda fuera de los grupos. Una @mención la llama en cualquiera de ellos.",
       "updateApp": "Esta app es demasiado antigua para aplicar esta tarjeta. Actualízala o haz el cambio en Configuración.",
+      "browserAccess": "No se pudo cambiar el acceso al navegador. Revisa los permisos en Herramientas y acceso del agente.",
       "nobodyNew": "Todas las personas de esta tarjeta ya están aquí o ya tienen invitación. Descarta la tarjeta o reenvía una invitación en Miembros e invitaciones."
     },
     "agent": {
@@ -25526,6 +25633,27 @@
     }
   },
   "portalClients": {
+    "brand": {
+      "title": "Personalizar portal",
+      "name": "Nombre de la agencia",
+      "logo": "Elegir logotipo",
+      "remove": "Quitar logotipo",
+      "logoError": "Elige una imagen PNG, JPG o WebP de hasta 5 MB.",
+      "preview": "Aprobaciones",
+      "primary": "Color principal",
+      "accent": "Color de acento",
+      "hex": "Usa seis dígitos, como #174A45.",
+      "domain": "Dominio de los enlaces",
+      "defaultHost": "{{host}} (predeterminado)",
+      "setup": "¿Cómo uso mi dominio?",
+      "dns": "Crea un registro CNAME en el DNS para que el subdominio del portal apunte a {{host}}.",
+      "tls": "Pide al administrador que compruebe la titularidad, active el certificado TLS y dirija el portal a esta instalación.",
+      "allow": "El administrador añade el dominio a la configuración de abajo y reinicia el servidor. Luego elige el dominio aquí y guarda los cambios.",
+      "readError": "No se pudo cargar la configuración del portal.",
+      "writeError": "No se pudo guardar. Comprueba el dominio e inténtalo de nuevo.",
+      "saved": "Portal actualizado",
+      "copyReport": "Copiar enlace del portal con el informe"
+    },
     "title": "Clientes del portal",
     "lead": "Cada cliente aprueba tus publicaciones en un enlace propio, sin cuenta. A los contactos del cliente se les avisa por correo y WhatsApp cuando una publicación los espera.",
     "add": "Añadir cliente",
@@ -27776,7 +27904,11 @@
       "name": "Título de la reunión (opcional)",
       "namePlaceholder": "Ej.: Sync de producto",
       "submit": "Entrar en la reunión",
-      "viaDougBot": "A esta llamada entra el bot del propio DougBot. El audio pasa por dougbot.app hasta llegar aquí y no se guarda allí."
+      "viaDougBot": "A esta llamada entra el bot del propio DougBot. El audio pasa por dougbot.app hasta llegar aquí y no se guarda allí.",
+      "descriptionInteractive": "DougBot entra de forma visible, transcribe la llamada, responde en voz alta cuando lo llaman por su nombre y puede compartir su pantalla. Lo avisa en el chat de la llamada, con <code>notes stop</code>, antes de empezar.",
+      "interactive": "Asistente en vivo (voz y pantalla)",
+      "interactiveHint": "Responde cuando lo llaman por su nombre, busca datos del espacio de trabajo y comparte su pantalla.",
+      "interactiveGuestHint": "El modo interactivo usa el bot propio de este servidor (no el de dougbot.app). Sin una cuenta de Google conectada en el worker, entra como invitado."
     },
     "capture": {
       "action": "Grabar reunión",
@@ -27815,7 +27947,10 @@
       "showTranscript": "Ver la transcripción (fragmentos: {{n}})",
       "gap": "Laguna",
       "participant": "Participante",
-      "reason": "Motivo: {{reason}}"
+      "reason": "Motivo: {{reason}}",
+      "silence": "Silenciar",
+      "stopShare": "Dejar de compartir",
+      "sharingScreen": "Compartiendo: {{label}}"
     },
     "status": {
       "requested": "Preparando la entrada…",
@@ -27872,7 +28007,15 @@
       "platformState": "{{name}}: {{state}}",
       "active": "Reuniones activas ({{n}})",
       "leave": "Salir",
-      "transcript": "Transcripción →"
+      "transcript": "Transcripción →",
+      "interactive": "Asistente en vivo por defecto (voz y pantalla)",
+      "interactiveHint": "Permite que el asistente responda en voz alta cuando lo llamen por su nombre, busque datos del espacio de trabajo y comparta su pantalla.",
+      "voice": "Voz en la llamada",
+      "voiceAuto": "Automática (predeterminada)",
+      "voicePaidOwn": "Usando tu propia clave de API.",
+      "voicePaidWallet": "Cobrado por Doug Wallet. Para usar tu cuenta de OpenAI sin gastar créditos, agrega tu clave de API en Configuración.",
+      "voiceMissing": "Agrega tu clave de API de OpenAI en Configuración o créditos en Doug Wallet para activar la voz en llamadas.",
+      "voiceLocalOnly": "La voz en vivo está desactivada en “Solo local” para que ningún audio salga de este servidor."
     },
     "hub": {
       "title": "Reuniones",
@@ -27937,6 +28080,11 @@
         "rules": "Cuándo entra el Doug",
         "joinsIn": "El Doug entra en",
         "skipPrivate": "Omitir las privadas",
+        "tracking": "Seguimiento de acuerdos",
+        "trackingHint": "Doug crea tareas a partir de tus actas y recuerda una vez a los responsables lo que queda pendiente.",
+        "trackingOff": "Sin seguimiento",
+        "trackingDay": "Al cabo de un día",
+        "trackingDays": "Al cabo de {{n}} días",
         "skipOneOnOne": "Omitir las individuales",
         "noBridge": "El bot de reuniones aún no está activado aquí.",
         "emptyTitle": "No hay reuniones en los próximos 14 días",
@@ -28030,6 +28178,12 @@
         "earlier_many": "{{count}} reuniones anteriores",
         "earlier_other": "{{count}} reuniones anteriores",
         "updated": "Actualizado {{when}}",
+        "progress": "Acuerdos de las reuniones",
+        "counts": "{{open}} pendientes · {{done}} de {{total}} completadas",
+        "less": "Ver menos",
+        "all": "Ver todas las tareas",
+        "minutes": "Abrir acta",
+        "checkIn": "Seguimiento de la reunión",
         "openSteps": "Próximos pasos pendientes",
         "dueLower": "plazo: {{when}}",
         "pastDecisions": "Decisiones anteriores"
@@ -28061,6 +28215,13 @@
         "meetings_many": "{{count}} reuniones",
         "meetings_other": "{{count}} reuniones"
       }
+    },
+    "assistant": {
+      "idle": "Asistente en espera",
+      "listening": "Escuchando su nombre",
+      "thinking": "Buscando datos…",
+      "speaking": "Hablando en la llamada",
+      "sharing": "Compartiendo pantalla"
     }
   },
   "presence": {
@@ -28366,6 +28527,9 @@
       "see": "Ver"
     },
     "popover": {
+      "direct": "Conversaciones paralelas",
+      "replyAside": "Responder en un hilo",
+      "directEmpty": "Para separar un tema, abre el menú del mensaje y elige «Responder en un hilo».",
       "title": "Hilos",
       "button_one": "Hilos: {{count}} en este grupo",
       "button_many": "Hilos: {{count}} en este grupo",
@@ -28459,6 +28623,23 @@
       "blockedText_other": "{{names}} no están en #{{channel}}. El contexto solo va adonde todos los que leen el hilo ya podían leer.",
       "someone": "Alguien",
       "someAgent": "Un agente"
+    },
+    "settle": {
+      "button": "Limpiar",
+      "action": "Resolver",
+      "one": "Resolver {{title}}",
+      "stopOne": "Detener y resolver {{title}}",
+      "menuLabel": "Limpiar conversaciones",
+      "idle": "Resolver terminadas ({{count}})",
+      "idleHint": "Archiva las conversaciones sin actividad en curso",
+      "stuck": "Detener y resolver activas ({{count}})",
+      "stuckHint": "Detiene el trabajo bloqueado o en curso y archiva",
+      "all": "Resolver todas ({{count}})",
+      "allHint": "Archiva todas las conversaciones de aquí",
+      "select": "Seleccionar conversaciones",
+      "selectAll": "Seleccionar todas",
+      "confirm": "Resolver ({{count}})",
+      "restoreConfirm": "Desarchivar ({{count}})"
     }
   },
   "voice": {
@@ -28882,7 +29063,11 @@
     "wait": {
       "thinking": "Pensando…",
       "held": "Esperando aprobación…",
-      "said": "«{{text}}»"
+      "said": "«{{text}}»",
+      "elapsed": "Trabajando desde hace {{time}}",
+      "opaque": "Este modelo no muestra el paso a paso. Sigue trabajando.",
+      "show": "Ver detalles",
+      "hide": "Ocultar detalles"
     },
     "retry": {
       "next": "Proveedor no disponible · reintentando en {{seconds}} s (intento {{attempt}})",
@@ -29236,7 +29421,9 @@
         "thinking": "Pensó",
         "typing": "Escribió",
         "recordingVoice": "Grabó un audio",
-        "writing": "Escribió"
+        "writing": "Escribió",
+        "speakingInMeeting": "Habló en la reunión",
+        "sharingMeetingScreen": "Compartió pantalla en la reunión"
       }
     },
     "activity": {
@@ -29389,7 +29576,9 @@
       "updatingThread": "actualizando un hilo",
       "addingAgent": "agregando un agente a un grupo",
       "readingConversation": "leyendo la conversación",
-      "usingTool": "usando una herramienta"
+      "usingTool": "usando una herramienta",
+      "speakingInMeeting": "hablando en la reunión",
+      "sharingMeetingScreen": "compartiendo pantalla en la reunión"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Saluda a {{name}}",
@@ -30064,6 +30253,32 @@
     "useBackup": "Usar {{account}} como respaldo",
     "backupSet": "{{account}} es el respaldo ahora. Los agentes siguen con ella.",
     "dismiss": "Ocultar este aviso"
+  },
+  "dmGuide": {
+    "title": "Guía rápida",
+    "skip": "Omitir guía",
+    "next": "Siguiente",
+    "done": "Listo",
+    "ask": {
+      "title": "Empieza con una petición",
+      "text": "Indica qué necesitas y en qué formato. Prueba con «Prepara un plan de lanzamiento con fechas y responsables»."
+    },
+    "attach": {
+      "title": "Comparte referencias",
+      "text": "Usa el + junto al campo de mensaje para adjuntar un archivo o una imagen."
+    },
+    "reply": {
+      "title": "Responde aquí",
+      "text": "Elige Responder en un mensaje para citarlo y seguir en este chat."
+    },
+    "threads": {
+      "title": "Retoma un hilo",
+      "text": "Elige «Responder en un hilo» en el menú del mensaje. Para volver al hilo, abre Conversaciones paralelas en la parte superior."
+    },
+    "find": {
+      "title": "Encuentra a tu equipo",
+      "text": "Busca por nombre en la lista de conversaciones. Para volver a ver esta guía, usa el signo ? de arriba."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · de {{owner}}",

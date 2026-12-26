@@ -326,6 +326,9 @@ export function standingJudge(db: Database, judge: Judge): Judge {
     get name() {
       return judge.name;
     },
+    get calibrated() {
+      return judge.calibrated;
+    },
     nameFor: (orgId) => judge.nameFor?.(orgId) ?? judge.name,
     async ask(request) {
       await assertCanWork(db, request.orgId);
@@ -459,6 +462,7 @@ async function standingWritten(
 ) {
   caches.standing.delete(`${orgId}:`);
   caches.membership.deletePrefix(`${orgId}:`);
+  if (after.state !== "active") caches.orgResources.delete(`${orgId}:computerPreparing`);
   if (seen) {
     await publishOrgEvent(deps.pubsub, {
       type: "org.broadcast",
