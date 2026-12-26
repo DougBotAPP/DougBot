@@ -4609,6 +4609,54 @@ function useLatest<A extends unknown[], R>(fn: (...args: A) => R) {
   return useCallback((...args: A) => ref.current(...args), []);
 }
 
+const SEND_CHECK_DEBOUNCE_MS = 700;
+
+/**
+ * Isolated leaf for `useSendChecks`: receives draft updates via a debounced ref callback so keystrokes inside
+ * `Composer` never re-render `ChatComposer` or `useDictation`.
+ */
+const SendChecksBanner = memo(function SendChecksBanner({
+  orgId,
+  channelId,
+  links,
+  pushRef,
+  onDraft,
+}: {
+  orgId: string;
+  channelId: string;
+  links: boolean;
+  pushRef: { current: ((text: string, immediate?: boolean) => void) | null };
+  onDraft: (next: string) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    pushRef.current = (text: string, immediate = false) => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      if (immediate || !text) {
+        setDraft(text);
+        return;
+      }
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        setDraft(text);
+      }, SEND_CHECK_DEBOUNCE_MS);
+    };
+    return () => {
+      pushRef.current = null;
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [pushRef]);
+  const checks = useSendChecks({ orgId, channelId, draft, onDraft, links });
+  return <>{checks}</>;
+});
+
 /**
  * The conversation's field with its dictation. On its own so that it redraws for what it shows (the words, the
  * dictation's clock and wave) and never for the conversation above it: everything it is handed keeps its identity
@@ -4653,41 +4701,56 @@ const ChatComposer = memo(function ChatComposer({
     onSendText: (text) => composer.onSend(text, "join"),
   });
   // Before it leaves (`SendChecks.tsx`): a deadline against my own day, and the links as the others here open them.
-  const [typed, setTyped] = useState("");
   const [rewrite, setRewrite] = useState<{ text: string; at: number; replace: true } | null>(null);
-  const { onType, onSend } = composer;
-  const checks = useSendChecks({
-    orgId,
-    channelId,
-    draft: typed,
-    onDraft: (text) => {
-      setTyped(text);
-      setRewrite({ text, at: Date.now(), replace: true });
+  const pushDraftRef = useRef<((text: string, immediate?: boolean) => void) | null>(null);
+  const onTypeLatest = useLatest((text: string) => composer.onType?.(text));
+  const onSendLatest = useLatest((text: string, how: Parameters<typeof composer.onSend>[1]) =>
+    composer.onSend(text, how),
+  );
+  const applyRewrite = useCallback((text: string) => {
+    pushDraftRef.current?.(text, true);
+    setRewrite({ text, at: Date.now(), replace: true });
+  }, []);
+  const handleType = useCallback(
+    (text: string) => {
+      pushDraftRef.current?.(text);
+      onTypeLatest(text);
     },
-    links: !agentId,
-  });
-  const checked = {
-    onType: (text: string) => {
-      setTyped(text);
-      onType?.(text);
+    [onTypeLatest],
+  );
+  const handleSend = useCallback(
+    (text: string, how: Parameters<typeof composer.onSend>[1]) => {
+      pushDraftRef.current?.("", true);
+      onSendLatest(text, how);
     },
-    onSend: (text: string, how: Parameters<typeof onSend>[1]) => {
-      setTyped("");
-      onSend(text, how);
-    },
-    banner: checks ? (
+    [onSendLatest],
+  );
+  const banner = useMemo(
+    () => (
       <>
         {composer.banner}
-        {checks}
+        <SendChecksBanner
+          orgId={orgId}
+          channelId={channelId}
+          links={!agentId}
+          pushRef={pushDraftRef}
+          onDraft={applyRewrite}
+        />
       </>
-    ) : (
-      composer.banner
     ),
-    prefill: rewrite && (!composer.prefill || rewrite.at > composer.prefill.at) ? rewrite : composer.prefill,
-  };
+    [composer.banner, orgId, channelId, agentId, applyRewrite],
+  );
+  const prefill = rewrite && (!composer.prefill || rewrite.at > composer.prefill.at) ? rewrite : composer.prefill;
   return (
     <>
-      <Composer {...composer} {...checked} dictation={dictation} />
+      <Composer
+        {...composer}
+        onType={handleType}
+        onSend={handleSend}
+        banner={banner}
+        prefill={prefill}
+        dictation={dictation}
+      />
       {dictation?.review ?? null}
     </>
   );

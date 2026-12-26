@@ -263,31 +263,53 @@ export function useBoardDrag(o: BoardDragOptions) {
   const boardXjs = useRef(0);
   const boardContentWjs = useRef(0);
   const lists = useRef(new Map<number, ListEntry>());
+  const draggingRef = useRef(false);
+  const geoDirty = useRef(false);
+  const scrollDirty = useRef(false);
+
+  const syncScrolls = useCallback(() => {
+    let maxL = -1;
+    for (const L of lists.current.keys()) if (L > maxL) maxL = L;
+    const ys = new Array<number>(maxL + 1).fill(0);
+    for (const [L, e] of lists.current) ys[L] = e.scroll;
+    scrolls.value = ys;
+    scrollDirty.current = false;
+  }, [scrolls]);
 
   // The lists' layout goes to the UI thread in one write per frame at most, whatever number of cards reported.
+  // Scroll-only updates during an active drag skip rebuilding/cloning the full card geometry array.
   const flushing = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flushNow = useCallback(() => {
     flushing.current = null;
-    const out: (DragListGeo | null)[] = [];
-    const ys: number[] = [];
-    for (const [L, e] of lists.current) {
-      const cards: DragListGeo["cards"] = [];
-      let y = e.padTop;
-      for (const [id, c] of [...e.cards.entries()].sort((a, b) => a[1].k - b[1].k)) {
-        cards.push({ id, x: e.padX, y, h: c.h });
-        y += c.h + DRAG_GAP;
+    if (geoDirty.current) {
+      geoDirty.current = false;
+      scrollDirty.current = false;
+      const out: (DragListGeo | null)[] = [];
+      const ys: number[] = [];
+      for (const [L, e] of lists.current) {
+        const cards: DragListGeo["cards"] = [];
+        let y = e.padTop;
+        for (const [id, c] of [...e.cards.entries()].sort((a, b) => a[1].k - b[1].k)) {
+          cards.push({ id, x: e.padX, y, h: c.h });
+          y += c.h + DRAG_GAP;
+        }
+        out[L] = { top: e.top, left: e.left, height: e.height, padTop: e.padTop, cards };
+        ys[L] = e.scroll;
       }
-      out[L] = { top: e.top, left: e.left, height: e.height, padTop: e.padTop, cards };
-      ys[L] = e.scroll;
+      for (let i = 0; i < out.length; i++) {
+        if (out[i] === undefined) out[i] = null;
+        if (ys[i] === undefined) ys[i] = 0;
+      }
+      geo.value = out;
+      scrolls.value = ys;
+      geoTick.value += 1;
+      return;
     }
-    for (let i = 0; i < out.length; i++) {
-      if (out[i] === undefined) out[i] = null;
-      if (ys[i] === undefined) ys[i] = 0;
+    if (scrollDirty.current) {
+      syncScrolls();
+      scrollTick.value += 1;
     }
-    geo.value = out;
-    scrolls.value = ys;
-    geoTick.value += 1;
-  }, [geo, scrolls, geoTick]);
+  }, [geo, scrolls, geoTick, scrollTick, syncScrolls]);
   const flush = useCallback(() => {
     if (!flushing.current) flushing.current = setTimeout(flushNow, 16);
   }, [flushNow]);
@@ -377,9 +399,7 @@ export function useBoardDrag(o: BoardDragOptions) {
         if (Math.abs(nextY - entry.scroll) > 0.01) {
           entry.scroll = nextY;
           entry.ref.current?.scrollTo({ y: nextY, animated: false });
-          const ys = [...scrolls.value];
-          ys[eL] = nextY;
-          scrolls.value = ys;
+          syncScrolls();
           scrollTick.value += 1;
         }
         active = true;
@@ -392,7 +412,7 @@ export function useBoardDrag(o: BoardDragOptions) {
         edgeLastTsRef.current = 0;
       }
     },
-    [boardX, scrolls, scrollTick, engageAutoScroll],
+    [boardX, syncScrolls, scrollTick, engageAutoScroll],
   );
 
   const ensureEdgeRaf = useCallback(() => {
@@ -475,6 +495,7 @@ export function useBoardDrag(o: BoardDragOptions) {
   // ---- The JS side of a drag: what is drawn at the lift, what is saved at the drop.
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finish = useCallback(() => {
+    draggingRef.current = false;
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = null;
     stopEdges();
@@ -538,6 +559,14 @@ export function useBoardDrag(o: BoardDragOptions) {
   const onOverTrash = useCallback(() => haptics.medium(), []);
   const onLift = useCallback(
     (h: Held) => {
+      draggingRef.current = true;
+      if (geoDirty.current || scrollDirty.current) {
+        if (flushing.current) {
+          clearTimeout(flushing.current);
+          flushing.current = null;
+        }
+        flushNow();
+      }
       stopSettleScroll();
       autoScrollingRef.current = false;
       if (draggedTimer.current) {
@@ -548,7 +577,7 @@ export function useBoardDrag(o: BoardDragOptions) {
       haptics.medium();
       setHeld({ ...h, settling: false });
     },
-    [stopSettleScroll],
+    [flushNow, stopSettleScroll],
   );
   const onDrop = useCallback(
     (kind: number, id: string, sFromL: number, sFromI: number, sToL: number, sToI: number, flags: number) => {
@@ -997,13 +1026,25 @@ export function useBoardDrag(o: BoardDragOptions) {
           cards: new Map(),
           ...entry,
         });
+      geoDirty.current = true;
       flush();
+    },
+    [flush],
+  );
+  const scrollList = useCallback(
+    (L: number, y: number) => {
+      const e = lists.current.get(L);
+      if (!e || e.scroll === y) return;
+      e.scroll = y;
+      scrollDirty.current = true;
+      if (draggingRef.current) flush();
     },
     [flush],
   );
   const forgetList = useCallback(
     (L: number) => {
       lists.current.delete(L);
+      geoDirty.current = true;
       flush();
     },
     [flush],
@@ -1018,6 +1059,7 @@ export function useBoardDrag(o: BoardDragOptions) {
       if (!e) return;
       if (at) e.cards.set(id, at);
       else e.cards.delete(id);
+      geoDirty.current = true;
       flush();
     },
     [flush, registerList],
@@ -1052,6 +1094,7 @@ export function useBoardDrag(o: BoardDragOptions) {
       boardScrolled,
       boardSized,
       registerList,
+      scrollList,
       forgetList,
       placeCard,
       startDrag,
@@ -1086,6 +1129,7 @@ export function useBoardDrag(o: BoardDragOptions) {
       boardScrolled,
       boardSized,
       registerList,
+      scrollList,
       forgetList,
       placeCard,
       startDrag,
@@ -1125,6 +1169,7 @@ export function useDragListBox(
 } {
   const engine = use(Ctx);
   const register = engine?.registerList;
+  const scroll = engine?.scrollList;
   const forget = engine?.forgetList;
   const place = useRef({ height: 0, content: 0, scroll: 0 });
   const { top, left, padX, padTop } = at;
@@ -1144,10 +1189,13 @@ export function useDragListBox(
     return {
       onLayout: (e: LayoutChangeEvent) => report({ height: e.nativeEvent.layout.height }),
       onContentSizeChange: (_w: number, h: number) => report({ content: h }),
-      onScroll: (e: { nativeEvent: { contentOffset: { y: number } } }) =>
-        report({ scroll: e.nativeEvent.contentOffset.y }),
+      onScroll: (e: { nativeEvent: { contentOffset: { y: number } } }) => {
+        const y = e.nativeEvent.contentOffset.y;
+        place.current.scroll = y;
+        if (active) scroll?.(L, y);
+      },
     };
-  }, [active, register, L, ref]);
+  }, [active, register, scroll, L, ref]);
 }
 
 /** The board's own box, the one every position of a drag is measured from. */

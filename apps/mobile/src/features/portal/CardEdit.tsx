@@ -5,7 +5,7 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { portalWithResponsible } from "@dougbot/client/lib/portal";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -58,6 +58,24 @@ export function monthCells(year: number, month: number): (string | null)[] {
 
 const DAY_CELL = 40;
 
+const DATE_FMT_MAX = 32;
+const monthYearFmts = new Map<string, Intl.DateTimeFormat>();
+const weekdayNarrowFmts = new Map<string, Intl.DateTimeFormat>();
+const dayLongFmts = new Map<string, Intl.DateTimeFormat>();
+function cachedDateFmt(
+  cache: Map<string, Intl.DateTimeFormat>,
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  let fmt = cache.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, options);
+    if (cache.size >= DATE_FMT_MAX) cache.clear();
+    cache.set(locale, fmt);
+  }
+  return fmt;
+}
+
 /**
  * A day on a month, as the web's date picker: the month's name between ‹ and ›, the week's letters, the days (today
  * ringed, the chosen one filled); with `time`, the hour and the minute under it as steppers. "Salvar" keeps it, "Sem
@@ -88,14 +106,26 @@ export function DateSheet({
   const error = required && pick ? required.error(new Date(`${pick}T${clock}`)) : null;
   const start = pick ?? today;
   const [view, setView] = useState({ y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) - 1 });
-  const cells = monthCells(view.y, view.m);
-  const monthName = new Intl.DateTimeFormat(i18n.language, { month: "long", year: "numeric" }).format(
-    new Date(view.y, view.m, 1),
+  const lang = i18n.language;
+  const cells = useMemo(() => monthCells(view.y, view.m), [view.y, view.m]);
+  const monthName = useMemo(
+    () => cachedDateFmt(monthYearFmts, lang, { month: "long", year: "numeric" }).format(new Date(view.y, view.m, 1)),
+    [lang, view.y, view.m],
   );
   // Sunday first: 2023-01-01 was a Sunday.
-  const weekdays = Array.from({ length: 7 }, (_, i) =>
-    new Intl.DateTimeFormat(i18n.language, { weekday: "narrow" }).format(new Date(2023, 0, 1 + i)),
-  );
+  const weekdays = useMemo(() => {
+    const fmt = cachedDateFmt(weekdayNarrowFmts, lang, { weekday: "narrow" });
+    return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(2023, 0, 1 + i)).toUpperCase());
+  }, [lang]);
+  const dayLabels = useMemo(() => {
+    const fmt = cachedDateFmt(dayLongFmts, lang, { weekday: "long", day: "numeric", month: "long" });
+    const map = new Map<string, string>();
+    for (const d of cells) {
+      if (!d) continue;
+      map.set(d, fmt.format(new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)))));
+    }
+    return map;
+  }, [cells, lang]);
   const shift = (by: number) => {
     const d = new Date(view.y, view.m + by, 1);
     setView({ y: d.getFullYear(), m: d.getMonth() });
@@ -119,7 +149,7 @@ export function DateSheet({
           // biome-ignore lint/suspicious/noArrayIndexKey: the week's seven letters, in order
           <View key={i} style={styles.cell}>
             <Text variant="caption" tone="faint">
-              {d.toUpperCase()}
+              {d}
             </Text>
           </View>
         ))}
@@ -136,11 +166,7 @@ export function DateSheet({
                 onPress={() => setPick(d)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: chosen }}
-                accessibilityLabel={new Intl.DateTimeFormat(i18n.language, {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                }).format(new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))))}
+                accessibilityLabel={dayLabels.get(d)}
                 style={({ pressed }) => [
                   styles.day,
                   chosen ? { backgroundColor: c.green } : null,

@@ -12,7 +12,7 @@ import {
 } from "@dougbot/client";
 import { categoryName } from "@dougbot/client/lib/marketplace-words";
 import { missingDougAgents } from "@dougbot/client/lib/team-plan";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import {
@@ -65,7 +65,7 @@ function MarketplaceBody() {
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<MarketplaceTab>("all");
   const data = catalog.data;
-  const shown = marketplaceShown(data, tab, query);
+  const shown = useMemo(() => marketplaceShown(data, tab, query), [data, tab, query]);
   return (
     <PushedLargeTitle
       title={w.title}
@@ -155,13 +155,13 @@ function DougSection({ query, canAdd }: { query: string; canAdd: boolean }) {
   const away = useDougUnavailable(orgId, i18n.language);
   const apply = useApplyTeamTemplate(orgId);
   const [adding, setAdding] = useState<string | null>(null);
+  const missing = useMemo(() => dougFound(missingDougAgents(doug.data), query), [doug.data, query]);
   if (away.unavailable && !query.trim())
     return (
       <Group title={w.doug.title}>
         <DougUnavailable unavailable={away.unavailable} asking={away.asking} onRetry={away.retry} />
       </Group>
     );
-  const missing = dougFound(missingDougAgents(doug.data), query);
   if (missing.length === 0) return null;
   const add = (m: (typeof missing)[number]) => {
     setAdding(m.handle);
