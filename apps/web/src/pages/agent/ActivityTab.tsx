@@ -192,7 +192,12 @@ export function ActivityTab() {
   const channelById = useMemo(() => new Map((channels.data ?? []).map((c) => [c.id, c])), [channels.data]);
   // Newest first (the day groups rely on it); ISO timestamps sort identically to localeCompare.
   const list = useMemo(
-    () => [...(runs.data ?? [])].sort((a, b) => (b.createdAt > a.createdAt ? 1 : b.createdAt < a.createdAt ? -1 : 0)),
+    () =>
+      [...(runs.data ?? [])].sort((a, b) => {
+        if (b.createdAt > a.createdAt) return 1;
+        if (b.createdAt < a.createdAt) return -1;
+        return 0;
+      }),
     [runs.data],
   );
   const { failures, waiting, routineCount, routineIds } = useMemo(() => {

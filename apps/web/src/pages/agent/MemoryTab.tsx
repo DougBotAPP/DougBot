@@ -573,7 +573,11 @@ export function MemoryTab({ item }: { item?: string }) {
         if (m.learned) learnedAll.push(m);
       }
     }
-    learnedAll.sort((a, b) => (b.updatedAt > a.updatedAt ? 1 : b.updatedAt < a.updatedAt ? -1 : 0));
+    learnedAll.sort((a, b) => {
+      if (b.updatedAt > a.updatedAt) return 1;
+      if (b.updatedAt < a.updatedAt) return -1;
+      return 0;
+    });
     return {
       byTab: { known, lessons, archived },
       counts: {
