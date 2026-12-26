@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -51,19 +52,61 @@ export function BoardFrame({ className, children }: { className?: string; childr
     // `.portal-canvas[data-more-*]`). Sideways it is the board's own scroller; the foot, the page's.
     const canvas = el.parentElement;
     const page = el.closest<HTMLElement>(".shell__main");
-    const edges = () => {
-      const max = el.scrollWidth - el.clientWidth;
-      canvas?.toggleAttribute("data-more-start", el.scrollLeft > 1);
-      canvas?.toggleAttribute("data-more-end", el.scrollLeft < max - 1);
-      if (!canvas || !page) return;
-      const foot = canvas.getBoundingClientRect().bottom - page.getBoundingClientRect().bottom;
-      canvas.toggleAttribute("data-more-bottom", foot > 1);
+    let maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    let prevStart: boolean | null = null;
+    let prevEnd: boolean | null = null;
+    let prevBottom: boolean | null = null;
+    let edgeFrame = 0;
+    let dirtyX = false;
+    let dirtyY = false;
+
+    const flushEdges = (checkX: boolean, checkY: boolean) => {
+      // Read phase: read all layout metrics before mutating any attribute to prevent forced synchronous reflows.
+      const sl = checkX ? el.scrollLeft : 0;
+      const moreStart = checkX ? sl > 1 : prevStart;
+      const moreEnd = checkX ? sl < maxScroll - 1 : prevEnd;
+      const moreBottom =
+        checkY && canvas && page
+          ? canvas.getBoundingClientRect().bottom - page.getBoundingClientRect().bottom > 1
+          : prevBottom;
+      // Write phase: toggle attributes only when their state actually changes.
+      if (!canvas) return;
+      if (moreStart !== null && moreStart !== prevStart) {
+        prevStart = moreStart;
+        canvas.toggleAttribute("data-more-start", moreStart);
+      }
+      if (moreEnd !== null && moreEnd !== prevEnd) {
+        prevEnd = moreEnd;
+        canvas.toggleAttribute("data-more-end", moreEnd);
+      }
+      if (moreBottom !== null && moreBottom !== prevBottom) {
+        prevBottom = moreBottom;
+        canvas.toggleAttribute("data-more-bottom", moreBottom);
+      }
     };
-    el.addEventListener("scroll", edges, { passive: true });
-    page?.addEventListener("scroll", edges, { passive: true });
+
+    const scheduleEdges = (checkX: boolean, checkY: boolean) => {
+      if (checkX) dirtyX = true;
+      if (checkY) dirtyY = true;
+      if (edgeFrame) return;
+      edgeFrame = requestAnimationFrame(() => {
+        edgeFrame = 0;
+        const x = dirtyX;
+        const y = dirtyY;
+        dirtyX = false;
+        dirtyY = false;
+        flushEdges(x, y);
+      });
+    };
+    const onWrapScroll = () => scheduleEdges(true, false);
+    const onPageScroll = () => scheduleEdges(false, true);
+
+    el.addEventListener("scroll", onWrapScroll, { passive: true });
+    page?.addEventListener("scroll", onPageScroll, { passive: true });
     const measure = () => {
-      edges();
-      setWide(el.scrollWidth > el.clientWidth + 1);
+      maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+      flushEdges(true, true);
+      setWide(maxScroll > 1);
       const next = columnsOf(el).map((c) => c.getAttribute("aria-label") ?? "");
       setNames((was) => (was.join("\n") === next.join("\n") ? was : next));
     };
@@ -76,8 +119,9 @@ export function BoardFrame({ className, children }: { className?: string; childr
     const added = typeof MutationObserver === "function" ? new MutationObserver(measure) : null;
     if (board) added?.observe(board, { childList: true });
     return () => {
-      el.removeEventListener("scroll", edges);
-      page?.removeEventListener("scroll", edges);
+      if (edgeFrame) cancelAnimationFrame(edgeFrame);
+      el.removeEventListener("scroll", onWrapScroll);
+      page?.removeEventListener("scroll", onPageScroll);
       watch?.disconnect();
       added?.disconnect();
     };
@@ -112,30 +156,55 @@ function ColumnDots({ wrap, names }: { wrap: RefObject<HTMLDivElement | null>; n
     const el = wrap.current;
     if (!el) return;
     let frame = 0;
-    const read = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const left = el.getBoundingClientRect().left;
-        const cols = columnsOf(el);
-        let best = 0;
-        let gap = Number.POSITIVE_INFINITY;
-        cols.forEach((c, i) => {
-          const d = Math.abs(c.getBoundingClientRect().left - left);
-          if (d < gap) {
-            gap = d;
-            best = i;
-          }
-        });
-        // At the end of the board the last column is the one read, however far its left edge sits.
-        if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 2) best = cols.length - 1;
-        setAt(best);
-      });
+    let offsets: number[] = [];
+    let clientW = 0;
+    let scrollW = 0;
+    const cacheCols = () => {
+      const cols = columnsOf(el);
+      const elRect = el.getBoundingClientRect();
+      const sl = el.scrollLeft;
+      offsets = cols.map((c) =>
+        c.offsetParent === el ? c.offsetLeft : c.getBoundingClientRect().left - elRect.left + sl,
+      );
+      clientW = el.clientWidth;
+      scrollW = el.scrollWidth;
     };
-    read();
-    el.addEventListener("scroll", read, { passive: true });
+    const update = () => {
+      frame = 0;
+      if (offsets.length === 0) return;
+      const sl = el.scrollLeft;
+      let best = 0;
+      let gap = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < offsets.length; i++) {
+        const d = Math.abs((offsets[i] as number) - sl);
+        if (d < gap) {
+          gap = d;
+          best = i;
+        }
+      }
+      // At the end of the board the last column is the one read, however far its left edge sits.
+      if (scrollW > 0 && sl + clientW >= scrollW - 2) best = offsets.length - 1;
+      setAt((prev) => (prev === best ? prev : best));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const onResize = () => {
+      cacheCols();
+      update();
+    };
+    onResize();
+    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(onResize) : null;
+    watch?.observe(el);
+    const board = el.querySelector(".portal-board");
+    const mutated = typeof MutationObserver === "function" ? new MutationObserver(onResize) : null;
+    if (board) mutated?.observe(board, { childList: true });
+    el.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      cancelAnimationFrame(frame);
-      el.removeEventListener("scroll", read);
+      if (frame) cancelAnimationFrame(frame);
+      watch?.disconnect();
+      mutated?.disconnect();
+      el.removeEventListener("scroll", onScroll);
     };
   }, [wrap]);
   const go = (i: number) => {
@@ -237,7 +306,7 @@ export function CardSlots<T extends { id: string }>({
   hasMore = false,
 }: {
   group: string;
-  dnd: IssueDrag<T>;
+  dnd: Pick<IssueDrag<T>, "entries">;
   empty: string;
   render: (item: T, picked: boolean) => ReactNode;
   before?: ReactNode;
@@ -400,7 +469,9 @@ export function useListDrag({
   const [drop, setDrop] = useState<{ id: string; where: "before" | "after" } | null>(null);
   const [lifted, setLifted] = useState<string | null>(null);
   const latest = useRef({ ids, onOrder, onAway });
-  latest.current = { ids, onOrder, onAway };
+  useLayoutEffect(() => {
+    latest.current = { ids, onOrder, onAway };
+  });
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
 

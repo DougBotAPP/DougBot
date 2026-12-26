@@ -40,7 +40,7 @@ import {
   Toolbar,
   useDelayed,
 } from "@dougbot/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
@@ -130,52 +130,67 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
     return () => clearInterval(timer);
   }, []);
 
-  const days = viewDays(view, focus, businessOnly);
+  const days = useMemo(() => viewDays(view, focus, businessOnly), [view, focus, businessOnly]);
   const { from, to } = viewRange(view, focus);
   const range = useCalendar(org.id, from.toISOString(), to.toISOString());
   const soon = useCalendar(org.id, startOfDay(now).toISOString(), addDays(startOfDay(now), 14).toISOString());
   // The calendar can be read in another zone: items are shown at that zone's wall-clock time.
-  const [viewZone, setViewZone] = useState(() => browserTimezone() ?? "UTC");
-  const toView = (d: Date) => new Date(d.getTime() + (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000);
-  const fromView = (d: Date) => new Date(d.getTime() - (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000);
-  const shiftItems = (list: CalItem[]) =>
-    list.map((it) => (it.allDay ? it : { ...it, start: toView(it.start), end: toView(it.end) }));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: toView only depends on the zone
-  const all = useMemo(() => shiftItems(toItems(range.data)), [range.data, viewZone]);
+  const [localZone] = useState(() => browserTimezone());
+  const [viewZone, setViewZone] = useState(() => localZone ?? "UTC");
+  const isLocalZone = localZone !== null && viewZone === localZone;
+  const all = useMemo(
+    () => shiftItemsForZone(toItems(range.data), viewZone, isLocalZone),
+    [range.data, viewZone, isLocalZone],
+  );
   // A routine that runs often is one band, not a chip per run; its lane shows how the recent runs went.
   const routines = useRoutines(org.id);
   const routineById = useMemo(() => new Map((routines.data ?? []).map((r) => [r.id, r])), [routines.data]);
-  const sourced = collapseRoutines(
-    all.filter((it) => filters[it.source]),
-    days,
+  const sourced = useMemo(
+    () =>
+      collapseRoutines(
+        all.filter((it) => filters[it.source]),
+        days,
+      ),
+    [all, filters, days],
   );
   // An item of several (a task due) shows while one of them does.
-  const ownerShown = (it: CalItem) => !it.owner || itemOwners(it).some((o) => !hidden.has(actorKey(o)));
-  const items = sourced.filter(ownerShown).map((it) => {
-    const r = it.routineId ? routineById.get(it.routineId) : undefined;
-    if (!r) return it;
-    if (!it.runs) {
-      // A single run: how it went when it already ran (a run within 5 minutes of it), and the routine's last result.
-      const recent = runPixels(r.recentRuns);
-      const own = recent.find((x) => Math.abs(toView(new Date(x.at)).getTime() - it.start.getTime()) < 5 * 60_000);
-      const last = r.lastRun ? (runPixelStatus(r.lastRun.status) ?? undefined) : undefined;
-      return { ...it, result: own?.status, lastResult: recent[0]?.status ?? last };
-    }
-    const pastRuns = runPixels(r.recentRuns).map((x) => ({
-      at: toView(new Date(x.at)),
-      status: x.status,
-      weight: x.weight,
-    }));
-    return { ...it, pastRuns, running: r.state === "running" };
-  });
-  const counts = Object.fromEntries(
-    SOURCES.map(({ source }) => [source, all.filter((it) => it.source === source).length]),
-  );
+  const items = useMemo(() => {
+    const shown = (it: CalItem) => !it.owner || itemOwners(it).some((o) => !hidden.has(actorKey(o)));
+    return sourced.filter(shown).map((it) => {
+      const r = it.routineId ? routineById.get(it.routineId) : undefined;
+      if (!r) return it;
+      if (!it.runs) {
+        // A single run: how it went when it already ran (a run within 5 minutes of it), and the routine's last result.
+        const recent = runPixels(r.recentRuns);
+        const own = recent.find(
+          (x) =>
+            Math.abs(toViewDate(new Date(x.at), viewZone, isLocalZone).getTime() - it.start.getTime()) < 5 * 60_000,
+        );
+        const last = r.lastRun ? (runPixelStatus(r.lastRun.status) ?? undefined) : undefined;
+        return { ...it, result: own?.status, lastResult: recent[0]?.status ?? last };
+      }
+      const pastRuns = runPixels(r.recentRuns).map((x) => ({
+        at: toViewDate(new Date(x.at), viewZone, isLocalZone),
+        status: x.status,
+        weight: x.weight,
+      }));
+      return { ...it, pastRuns, running: r.state === "running" };
+    });
+  }, [sourced, hidden, routineById, viewZone, isLocalZone]);
+  const counts = useMemo(() => {
+    const out: Record<ItemSource, number> = { person: 0, agent: 0, routine: 0, reminder: 0, deadline: 0 };
+    for (const it of all) out[it.source]++;
+    return out;
+  }, [all]);
   const events = useMemo(() => eventsByKey(range.data), [range.data]);
-  const upcoming = upcomingItems(
-    shiftItems(toItems(soon.data)).filter((it) => filters[it.source] && ownerShown(it)),
-    now,
-  );
+  const upcoming = useMemo(() => {
+    const shown = (it: CalItem) => !it.owner || itemOwners(it).some((o) => !hidden.has(actorKey(o)));
+    return upcomingItems(
+      shiftItemsForZone(toItems(soon.data), viewZone, isLocalZone).filter((it) => filters[it.source] && shown(it)),
+      now,
+    );
+  }, [soon.data, viewZone, isLocalZone, filters, hidden, now]);
+  const nowView = useMemo(() => toViewDate(now, viewZone, isLocalZone), [now, viewZone, isLocalZone]);
   // Once the linked event has loaded, its details open; closing them drops the link.
   const shownLink = useRef<string | null>(null);
   useEffect(() => {
@@ -184,7 +199,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
     shownLink.current = linked;
     setFocus(startOfDay(item.start));
     setOpenKey(item.key);
-  });
+  }, [linked, items]);
   const onOpenKey = (key: string | null) => {
     setOpenKey(key);
     if (!key && linked) setLinked(null);
@@ -192,33 +207,42 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
   const placeholders = useDelayed(range.isLoading);
   const busy = useMemo(() => new Set(all.map((it) => toYmd(it.start))), [all]);
   const proposal = range.data?.proposals[0];
+  const posts = can(org, "post");
 
   const newAt = (day: Date) => {
     const start = addMinutes(startOfDay(day), 9 * 60);
     setDialog({ draft: { start, end: addMinutes(start, 30) }, event: null });
   };
   // Keyboard: ←/→ (↑/↓ by week), N, T.
+  const keyCtx = useRef({ posts, focus, today, view });
+  useLayoutEffect(() => {
+    keyCtx.current = { posts, focus, today, view };
+  }, [posts, focus, today, view]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!shortcutsFree(e)) return;
+      const { posts: canPost, focus: currentFocus, today: currentToday, view: currentView } = keyCtx.current;
       const k = e.key;
       if (k === "n" || k === "N") {
         e.preventDefault();
-        if (posts) newAt(focus);
+        if (canPost) {
+          const start = addMinutes(startOfDay(currentFocus), 9 * 60);
+          setDialog({ draft: { start, end: addMinutes(start, 30) }, event: null });
+        }
       } else if (k === "t" || k === "T") {
         e.preventDefault();
-        setFocus(startOfDay(today));
+        setFocus(startOfDay(currentToday));
       } else if (k === "ArrowLeft" || k === "ArrowRight") {
         e.preventDefault();
         setFocus((f) => addDays(f, k === "ArrowLeft" ? -1 : 1));
-      } else if ((k === "ArrowUp" || k === "ArrowDown") && view !== "day") {
+      } else if ((k === "ArrowUp" || k === "ArrowDown") && currentView !== "day") {
         e.preventDefault();
         setFocus((f) => addDays(f, k === "ArrowUp" ? -7 : 7));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
   const save = ({ input, patch }: EventSave) => {
     const editing = dialog?.event;
@@ -254,7 +278,10 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
   const move = (item: CalItem, r: { start: Date; end: Date }) => {
     const e = events.get(item.key);
     if (!e) return;
-    const patch = { start: fromView(r.start).toISOString(), end: fromView(r.end).toISOString() };
+    const patch = {
+      start: fromViewDate(r.start, viewZone, isLocalZone).toISOString(),
+      end: fromViewDate(r.end, viewZone, isLocalZone).toISOString(),
+    };
     const run = (scope?: SeriesScope) =>
       action.mutate(
         { type: "update", id: e.id, patch, ...(scope ? { series: seriesOf(e, scope) } : {}) },
@@ -316,8 +343,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
       onCancel={item.reminderId && item.canCancel ? () => cancelReminder(item.reminderId as string) : undefined}
     />
   );
-  const inGrid = items.filter((it) => days.some((d) => onDay(it, d)));
-  const posts = can(org, "post");
+  const inGrid = useMemo(() => items.filter((it) => days.some((d) => onDay(it, d))), [items, days]);
   const filtersOff = Object.values(filters).includes(false) || hidden.size > 0;
   const clearFilters = () => {
     setFilters(ALL_SOURCES);
@@ -445,7 +471,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
               days={days}
               items={items}
               today={today}
-              now={toView(now)}
+              now={nowView}
               loading={placeholders}
               focusDay={focus}
               openKey={openKey}
@@ -465,7 +491,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
               month={focus.getMonth()}
               items={items}
               today={today}
-              now={toView(now)}
+              now={nowView}
               focusDay={focus}
               openKey={openKey}
               onOpenKey={onOpenKey}
@@ -479,7 +505,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
               days={days}
               items={items}
               today={today}
-              now={toView(now)}
+              now={nowView}
               openKey={openKey}
               onOpenKey={onOpenKey}
               details={details}
@@ -571,6 +597,25 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
         }}
       />
     </div>
+  );
+}
+
+/** Shifts an instant to wall-clock time in `viewZone` (identity when already in the browser's zone). */
+function toViewDate(d: Date, viewZone: string, isLocalZone: boolean): Date {
+  if (isLocalZone) return d;
+  return new Date(d.getTime() + (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000);
+}
+
+/** Inverse of `toViewDate`, turning a wall-clock drag/move back into its real instant. */
+function fromViewDate(d: Date, viewZone: string, isLocalZone: boolean): Date {
+  if (isLocalZone) return d;
+  return new Date(d.getTime() - (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000);
+}
+
+function shiftItemsForZone(list: CalItem[], viewZone: string, isLocalZone: boolean): CalItem[] {
+  if (isLocalZone) return list;
+  return list.map((it) =>
+    it.allDay ? it : { ...it, start: toViewDate(it.start, viewZone, false), end: toViewDate(it.end, viewZone, false) },
   );
 }
 

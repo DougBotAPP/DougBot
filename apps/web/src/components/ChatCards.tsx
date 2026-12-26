@@ -56,7 +56,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -194,6 +194,12 @@ export function SettingChange({ p }: { p: Proposal }) {
   );
 }
 
+/** Computes line diff lazily only when the proposal's details are expanded. */
+function LazyProseDiff({ label, before, after }: { label: string; before: string; after: string }) {
+  const lines = useMemo(() => diffLines(before.split("\n"), after.split("\n")), [before, after]);
+  return <ProseDiff label={label} lines={lines} />;
+}
+
 export const isText = (p: Proposal) => p.target.type === "agent_instructions" || p.target.type === "org_context";
 /** What shows a diff: a text, or a skill's, which is taken as proposed (it has no Editar). */
 const hasDiff = (p: Proposal) => isText(p) || p.target.type === "skill";
@@ -225,9 +231,6 @@ export function InlineProposal({ proposalId }: { proposalId: string }) {
       "error",
     );
   const edited = draft !== null && draft !== p.after;
-  const diff = (
-    <ProseDiff label={t("proposals.changeLabel")} lines={diffLines(p.before.split("\n"), text.split("\n"))} />
-  );
 
   // A request card, the change behind "Ver a mudança" (a text is edited there before accepting). Decided, or
   // overtaken by a newer text, it is the same card: how it ended where its buttons were.
@@ -266,7 +269,7 @@ export function InlineProposal({ proposalId }: { proposalId: string }) {
                 <Textarea rows={6} value={text} onChange={(e) => setDraft(e.target.value)} />
               </Field>
             ) : (
-              diff
+              <LazyProseDiff label={t("proposals.changeLabel")} before={p.before} after={text} />
             )}
             <div className="ac-acts">
               {pending && p.canDecide && isText(p) && (
@@ -645,10 +648,10 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
         onSkip={() => skip.mutate()}
         onDismiss={() => skip.mutateAsync()}
         error={errorLine}
+        reopenRef={reopen}
         write={{
           open: writing,
           field,
-          reopen,
           onOpen: () => setWriting(true),
         }}
       />
@@ -712,7 +715,6 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
 type CalmWrite = {
   open: boolean;
   field: ReactNode;
-  reopen: RefObject<HTMLButtonElement | null>;
   onOpen: () => void;
 };
 
@@ -737,6 +739,7 @@ function CalmQuestion({
   onSkip,
   onDismiss,
   error,
+  reopenRef,
   write,
 }: {
   id: string;
@@ -753,6 +756,7 @@ function CalmQuestion({
   /** The dock's ×: the same skip, telling the dock when it fails. */
   onDismiss: AskDismiss;
   error: ReactNode;
+  reopenRef: RefObject<HTMLButtonElement | null>;
   write: CalmWrite;
 }) {
   const { t } = useTranslation();
@@ -831,7 +835,7 @@ function CalmQuestion({
           <div className="q-card__write">{write.field}</div>
         ) : (
           <button
-            ref={write.reopen}
+            ref={reopenRef}
             type="button"
             className="q-card__choice q-card__other"
             data-write=""
@@ -1024,6 +1028,11 @@ export function SecretCard({
         ) : undefined,
       };
   const host = hostOf(current.site);
+  const whereParts: string[] = [];
+  if (host) whereParts.push(host);
+  if (current.target.kind === "file" && current.target.path) whereParts.push(current.target.path);
+  if (current.username) whereParts.push(t("secret.accountShort", { username: current.username }));
+  const where = whereParts.length > 0 ? whereParts.join(" · ") : undefined;
   return (
     <>
       <RequestCard
@@ -1043,14 +1052,7 @@ export function SecretCard({
         heading={{
           mark: host ? <SiteIcon host={host} /> : undefined,
           title: label,
-          where:
-            [
-              host,
-              current.target.kind === "file" ? current.target.path : null,
-              current.username ? t("secret.accountShort", { username: current.username }) : null,
-            ]
-              .filter(Boolean)
-              .join(" · ") || undefined,
+          where,
         }}
         body={
           mine && pending ? (

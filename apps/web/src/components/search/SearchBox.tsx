@@ -19,6 +19,12 @@ import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import "./search.css";
 
+type OptionAction =
+  | { kind: "chip"; chip: SearchChip; rest: string }
+  | { kind: "op"; op: SearchOp }
+  | { kind: "more" }
+  | { kind: "recent"; text: string };
+
 interface Option {
   key: string;
   label: ReactNode;
@@ -26,7 +32,7 @@ interface Option {
   leading?: ReactNode;
   group?: string;
   className?: string;
-  pick: () => void;
+  action: OptionAction;
 }
 
 /** The ones the empty box offers first; the rest under "Mais filtros". */
@@ -166,7 +172,7 @@ export function SearchBox({
           leading: <ActorAvatar actor={a} name={a.name} size="sm" />,
           group: t(`searchPage.authorLabel.${a.type}`),
           className: "search-from__item",
-          pick: () => addChip({ op, actor: a }, withSpace(before)),
+          action: { kind: "chip", chip: { op, actor: a }, rest: withSpace(before) },
         });
       }
     } else if (op === "in") {
@@ -175,7 +181,7 @@ export function SearchBox({
           key: p.id,
           label: p.dm ? t("searchPage.dm", { name: p.name }) : `#${p.name}`,
           leading: <Icon name={p.dm ? "message" : "channel"} size={16} />,
-          pick: () => addChip({ op, place: p }, withSpace(before)),
+          action: { kind: "chip", chip: { op, place: p }, rest: withSpace(before) },
         });
       }
     } else if (op === "has") {
@@ -184,7 +190,7 @@ export function SearchBox({
           key: h,
           label: t(`searchPage.hasLabel.${h}`),
           description: `${words.ops.has}:${words.has[h]}`,
-          pick: () => addChip({ op, value: h }, withSpace(before)),
+          action: { kind: "chip", chip: { op, value: h }, rest: withSpace(before) },
         });
       }
     } else if (op === "author") {
@@ -193,7 +199,7 @@ export function SearchBox({
           key: a,
           label: t(`searchPage.authorLabel.${a}`),
           description: `${words.ops.author}:${words.author[a]}`,
-          pick: () => addChip({ op, value: a }, withSpace(before)),
+          action: { kind: "chip", chip: { op, value: a }, rest: withSpace(before) },
         });
       }
     } else if (op === "pinned") {
@@ -201,7 +207,7 @@ export function SearchBox({
         key: "pinned",
         label: t("searchPage.pinnedChip"),
         leading: <Icon name="pin" size={16} />,
-        pick: () => addChip({ op }, withSpace(before)),
+        action: { kind: "chip", chip: { op }, rest: withSpace(before) },
       });
     }
   } else if (!text.trim() && compact) {
@@ -224,7 +230,7 @@ export function SearchBox({
         ),
         group: main ? t("searchPage.panel.filters") : t("searchPage.moreFilters"),
         className: "search-menu__filter",
-        pick: () => insertOp(op),
+        action: { kind: "op", op },
       });
     }
     if (!more) {
@@ -239,10 +245,7 @@ export function SearchBox({
         ),
         group: t("searchPage.panel.filters"),
         className: "search-menu__filter",
-        pick: () => {
-          setMore(true);
-          input.current?.focus();
-        },
+        action: { kind: "more" },
       });
     }
     for (const r of recent) {
@@ -252,7 +255,7 @@ export function SearchBox({
         leading: <Icon name="search" size={16} />,
         group: t("searchPage.recent"),
         className: "search-menu__recent",
-        pick: () => onPickRecent(r),
+        action: { kind: "recent", text: r },
       });
     }
   } else if (!text.trim()) {
@@ -262,7 +265,7 @@ export function SearchBox({
         label: `${words.ops[op]}:`,
         description: t(`searchPage.option.${op}`),
         group: MAIN_OPS.includes(op) ? t("searchPage.options") : t("searchPage.moreFilters"),
-        pick: () => insertOp(op),
+        action: { kind: "op", op },
       });
     }
     for (const r of recent) {
@@ -271,10 +274,19 @@ export function SearchBox({
         label: r,
         leading: <Icon name="clock" size={16} />,
         group: t("searchPage.recent"),
-        pick: () => onPickRecent(r),
+        action: { kind: "recent", text: r },
       });
     }
   }
+  const pickOption = (option: Option) => {
+    const { action } = option;
+    if (action.kind === "chip") addChip(action.chip, action.rest);
+    else if (action.kind === "op") insertOp(action.op);
+    else if (action.kind === "more") {
+      setMore(true);
+      input.current?.focus();
+    } else onPickRecent(action.text);
+  };
   const shown = open && (options.length > 0 || typing !== null);
   const current = Math.min(typing ? Math.max(active, 0) : active, options.length - 1);
 
@@ -306,7 +318,7 @@ export function SearchBox({
     } else if (e.key === "Enter") {
       e.preventDefault();
       const option = shown && current >= 0 ? options[current] : undefined;
-      if (option) return option.pick();
+      if (option) return pickOption(option);
       const parsed = parseSearch(text, directory, words);
       if (parsed.chips.length) {
         onChipsChange(dedupe([...chips, ...parsed.chips]));
@@ -324,7 +336,6 @@ export function SearchBox({
     }
   };
 
-  let lastGroup: string | undefined;
   return (
     <search
       className={cx("search-box", compact && "search-box--compact", className)}
@@ -416,8 +427,7 @@ export function SearchBox({
             </p>
           )}
           {options.map((o, i) => {
-            const heading = o.group && o.group !== lastGroup;
-            lastGroup = o.group;
+            const heading = Boolean(o.group && o.group !== options[i - 1]?.group);
             return (
               <div key={o.key} role="presentation">
                 {heading && (
@@ -455,7 +465,7 @@ export function SearchBox({
                   data-active={i === current || undefined}
                   className={cx("ac-menu__item ac-suggest__item", o.className)}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={o.pick}
+                  onClick={() => pickOption(o)}
                   onKeyDown={() => {}}
                 >
                   {o.leading && (

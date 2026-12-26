@@ -368,6 +368,8 @@ function LineChart({
   const { ink, slices } = chartTones(color, dark);
   const path = useRef<SVGPathElement>(null);
   const area = useRef<HTMLCanvasElement>(null);
+  const plotLeft = useRef<{ width: number; left: number } | null>(null);
+  const cursorRef = useRef<{ spec: ChartSpec; index: number } | null>(null);
   const [length, setLength] = useState(0);
   const [tip, setTip] = useState<Tip>(null);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -393,18 +395,37 @@ function LineChart({
         className="chart-line__plot"
         ref={plot}
         style={{ height: h }}
+        onPointerEnter={
+          spark
+            ? undefined
+            : (e) => {
+                plotLeft.current = { width, left: e.currentTarget.getBoundingClientRect().left };
+              }
+        }
         onPointerMove={
           spark
             ? undefined
             : (e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                const x = e.clientX - r.left;
+                if (first.length === 0) return;
+                let cached = plotLeft.current;
+                if (!cached || cached.width !== width) {
+                  cached = { width, left: e.currentTarget.getBoundingClientRect().left };
+                  plotLeft.current = cached;
+                }
+                const x = e.clientX - cached.left;
                 let i = 0;
-                first.forEach((p, j) => {
-                  if (Math.abs(p[0] - x) < Math.abs((first[i]?.[0] ?? 0) - x)) i = j;
-                });
+                if (first.length > 1) {
+                  const inset = bleed ? 0 : 8;
+                  const span = width - 2 * inset;
+                  if (span > 0) {
+                    const step = span / (first.length - 1);
+                    i = Math.max(0, Math.min(first.length - 1, Math.round((x - inset) / step)));
+                  }
+                }
+                if (cursorRef.current?.spec === spec && cursorRef.current.index === i) return;
                 const p = first[i];
                 if (!p) return;
+                cursorRef.current = { spec, index: i };
                 setCursor(i);
                 setTip({
                   x: p[0],
@@ -416,8 +437,12 @@ function LineChart({
               }
         }
         onPointerLeave={() => {
-          setTip(null);
-          setCursor(null);
+          plotLeft.current = null;
+          if (cursorRef.current !== null) {
+            cursorRef.current = null;
+            setTip(null);
+            setCursor(null);
+          }
         }}
       >
         {PIXEL_ART && <canvas ref={area} className="chart-cells chart-line__area" data-shown={shown} />}
@@ -622,31 +647,31 @@ function GlassRing({ size, shares, slices }: { size: number; shares: number[]; s
   const c = size / 2;
   // The glass's light, as a routine's runs and a widget's bars have it: bright on top, deeper at the foot.
   const light = `cring${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const arcs: { i: number; from: number; length: number }[] = [];
   let at = 0;
+  for (let i = 0; i < shares.length; i++) {
+    const share = shares[i] ?? 0;
+    const from = at;
+    at += share;
+    if (share > 0) arcs.push({ i, from, length: Math.max(0.5, share * round - gap) });
+  }
   return (
     <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} className="chart-pie__glass" aria-hidden="true">
       <circle cx={c} cy={c} r={r} className="chart-pie__well" strokeWidth={width} fill="none" />
-      {shares.map((share, i) => {
-        const from = at;
-        at += share;
-        if (share <= 0) return null;
-        const length = Math.max(0.5, share * round - gap);
-        return (
-          <circle
-            // biome-ignore lint/suspicious/noArrayIndexKey: the slices, in order
-            key={i}
-            cx={c}
-            cy={c}
-            r={r}
-            fill="none"
-            stroke={slices[i % slices.length]}
-            strokeWidth={width}
-            strokeDasharray={`${shown ? length : 0} ${round}`}
-            transform={`rotate(${from * 360 - 90} ${c} ${c})`}
-            className="chart-pie__slice"
-          />
-        );
-      })}
+      {arcs.map((arc) => (
+        <circle
+          key={arc.i}
+          cx={c}
+          cy={c}
+          r={r}
+          fill="none"
+          stroke={slices[arc.i % slices.length]}
+          strokeWidth={width}
+          strokeDasharray={`${shown ? arc.length : 0} ${round}`}
+          transform={`rotate(${arc.from * 360 - 90} ${c} ${c})`}
+          className="chart-pie__slice"
+        />
+      ))}
       <defs>
         <linearGradient id={light} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#ffffff" stopOpacity={0.3} />

@@ -111,15 +111,33 @@ export function parseColor(text: string): [number, number, number, number] | nul
   return null;
 }
 
+const COLOR_CACHE_MAX = 2048;
+const TEXT_COLOR_CACHE_MAX = 4096;
+const WRAP_CACHE_MAX = 4096;
+
+const lumCache = new Map<string, number>();
+const fillCache = new Map<string, string>();
+const textColorCache = new Map<string, string>();
+const wrapCache = new Map<string, string[]>();
+
 /** WCAG relative luminance of a color (0 black, 1 white); 1 when unreadable. */
 export function luminance(color: string): number {
+  const cached = lumCache.get(color);
+  if (cached !== undefined) return cached;
   const c = parseColor(color);
-  if (!c) return 1;
+  if (!c) {
+    if (lumCache.size >= COLOR_CACHE_MAX) lumCache.clear();
+    lumCache.set(color, 1);
+    return 1;
+  }
   const lin = (v: number) => {
     const x = v / 255;
     return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
   };
-  return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const lum = 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  if (lumCache.size >= COLOR_CACHE_MAX) lumCache.clear();
+  lumCache.set(color, lum);
+  return lum;
 }
 
 /** `a` mixed with `b`: `share` of `a`. */
@@ -140,8 +158,18 @@ export function withAlpha(color: string, alpha: number): string {
 
 /** A cell's fill as drawn: as chosen in the light theme, softened toward the page in the dark one so it doesn't glare. */
 export function fillOf(bg: string, theme: GridTheme): string {
-  return theme.dark ? mix(bg, theme.cell, 0.55) : bg;
+  if (!theme.dark) return bg;
+  const key = `${bg}\u0000${theme.cell}`;
+  const cached = fillCache.get(key);
+  if (cached !== undefined) return cached;
+  const out = mix(bg, theme.cell, 0.55);
+  if (fillCache.size >= COLOR_CACHE_MAX) fillCache.clear();
+  fillCache.set(key, out);
+  return out;
 }
+
+const DARK_INK_LUM = luminance("#151514");
+const LIGHT_INK_LUM = luminance("#f4f4f1");
 
 /**
  * A cell's text color: the one it was given, unless it would vanish on what is behind it (black text on the dark
@@ -149,22 +177,37 @@ export function fillOf(bg: string, theme: GridTheme): string {
  */
 export function textColorOf(cell: DrawCell, theme: GridTheme): string {
   if (cell.kind === "error") return theme.danger;
-  const bg = cell.style?.bg ? fillOf(cell.style.bg, theme) : theme.cell;
+  const bgRaw = cell.style?.bg;
   const chosen = cell.color ?? cell.style?.fc;
+  if (!bgRaw && !chosen) return theme.ink;
+  const key = `${theme.dark ? "1" : "0"}\u0000${theme.cell}\u0000${theme.ink}\u0000${bgRaw ?? ""}\u0000${chosen ?? ""}`;
+  const cached = textColorCache.get(key);
+  if (cached !== undefined) return cached;
+  const bg = bgRaw ? fillOf(bgRaw, theme) : theme.cell;
   const back = luminance(bg);
+  let out: string;
   if (chosen) {
     const fore = luminance(chosen);
     const contrast = (Math.max(fore, back) + 0.05) / (Math.min(fore, back) + 0.05);
-    if (contrast >= 1.6) return chosen;
+    if (contrast >= 1.6) {
+      out = chosen;
+      if (textColorCache.size >= TEXT_COLOR_CACHE_MAX) textColorCache.clear();
+      textColorCache.set(key, out);
+      return out;
+    }
   }
-  if (!cell.style?.bg) return theme.ink;
-  // Automatic text on a fill: whichever of the dark and the light ink stands out more on it, so a light fill softened
-  // by the dark theme never carries light text.
-  const contrastOn = (ink: string) => {
-    const fore = luminance(ink);
-    return (Math.max(fore, back) + 0.05) / (Math.min(fore, back) + 0.05);
-  };
-  return contrastOn("#151514") >= contrastOn("#f4f4f1") ? "#151514" : "#f4f4f1";
+  if (!bgRaw) {
+    out = theme.ink;
+  } else {
+    // Automatic text on a fill: whichever of the dark and the light ink stands out more on it, so a light fill softened
+    // by the dark theme never carries light text.
+    const darkContrast = (Math.max(DARK_INK_LUM, back) + 0.05) / (Math.min(DARK_INK_LUM, back) + 0.05);
+    const lightContrast = (Math.max(LIGHT_INK_LUM, back) + 0.05) / (Math.min(LIGHT_INK_LUM, back) + 0.05);
+    out = darkContrast >= lightContrast ? "#151514" : "#f4f4f1";
+  }
+  if (textColorCache.size >= TEXT_COLOR_CACHE_MAX) textColorCache.clear();
+  textColorCache.set(key, out);
+  return out;
 }
 
 // ── Text ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -176,6 +219,10 @@ const metrics = new Map<string, { ascent: number; descent: number }>();
 export function forgetMeasures(): void {
   widths.clear();
   metrics.clear();
+  lumCache.clear();
+  fillCache.clear();
+  textColorCache.clear();
+  wrapCache.clear();
 }
 
 /** The canvas font for a cell's style. */
@@ -197,13 +244,19 @@ export function measure(ctx: Ctx, font: string, text: string): number {
   return w;
 }
 
-function fontMetrics(ctx: Ctx, font: string, px: number): { ascent: number; descent: number } {
+function fontMetrics(
+  ctx: Ctx,
+  font: string,
+  px: number,
+  state?: { font: string; fill: string },
+): { ascent: number; descent: number } {
   // Measured on the regular face of the size, whatever the weight or slant: every cell of a row then shares one
   // baseline, even while a bold face is still loading and a stand-in would measure differently.
   const regular = `400 ${px}px ${font.slice(font.indexOf("px ") + 3)}`;
   const known = metrics.get(regular);
   if (known) return known;
   ctx.font = regular;
+  if (state) state.font = regular;
   const m = ctx.measureText("Hg");
   const ascent = m.actualBoundingBoxAscent > 0 ? m.actualBoundingBoxAscent : px * 0.72;
   const descent = m.actualBoundingBoxDescent > 0 ? m.actualBoundingBoxDescent : px * 0.22;
@@ -214,6 +267,9 @@ function fontMetrics(ctx: Ctx, font: string, px: number): { ascent: number; desc
 
 /** Text broken into lines that fit `width` (at line breaks, then between words, a long word wherever it must). */
 export function wrapLines(ctx: Ctx, font: string, text: string, width: number): string[] {
+  const key = `${font}\u0000${width}\u0000${text}`;
+  const cached = wrapCache.get(key);
+  if (cached !== undefined) return cached;
   const out: string[] = [];
   for (const para of text.split("\n")) {
     const words = para.split(/(\s+)/);
@@ -236,6 +292,8 @@ export function wrapLines(ctx: Ctx, font: string, text: string, width: number): 
     }
     out.push(line);
   }
+  if (wrapCache.size >= WRAP_CACHE_MAX) wrapCache.clear();
+  wrapCache.set(key, out);
   return out;
 }
 
@@ -395,6 +453,7 @@ function drawCells(ctx: Ctx, frame: GridFrame, pane: Pane): void {
   const mergesDrawn = new Set<GridRange>();
 
   // Fills, and where each text goes.
+  let lastFill = "";
   for (let r = rA; r <= rB; r++) {
     const top = y(r);
     const height = rows.size(r);
@@ -405,7 +464,11 @@ function drawCells(ctx: Ctx, frame: GridFrame, pane: Pane): void {
         mergesDrawn.add(merge);
         const box = rangeBox(merge, rows, cols, view);
         const head = source.cell(merge.r1, merge.c1);
-        ctx.fillStyle = head?.style?.bg ? fillOf(head.style.bg, theme) : theme.cell;
+        const fill = head?.style?.bg ? fillOf(head.style.bg, theme) : theme.cell;
+        if (fill !== lastFill) {
+          ctx.fillStyle = fill;
+          lastFill = fill;
+        }
         ctx.fillRect(box.x, box.y, box.w, box.h);
         if (head?.text && !isEditing(frame, merge.r1, merge.c1)) {
           placed.push({
@@ -426,7 +489,11 @@ function drawCells(ctx: Ctx, frame: GridFrame, pane: Pane): void {
       const left = x(c);
       const width = cols.size(c);
       if (cell.style?.bg) {
-        ctx.fillStyle = fillOf(cell.style.bg, theme);
+        const fill = fillOf(cell.style.bg, theme);
+        if (fill !== lastFill) {
+          ctx.fillStyle = fill;
+          lastFill = fill;
+        }
         ctx.fillRect(left, top, width, height);
       }
     }
@@ -435,7 +502,11 @@ function drawCells(ctx: Ctx, frame: GridFrame, pane: Pane): void {
 
   drawGridlines(ctx, frame, pane, openAfter);
   drawBorders(ctx, frame, pane);
-  for (const p of placed) drawText(ctx, frame, p);
+  if (placed.length > 0) {
+    ctx.textBaseline = "alphabetic";
+    const textState = { font: "", fill: "" };
+    for (const p of placed) drawText(ctx, frame, p, textState);
+  }
 }
 
 function isEditing(frame: GridFrame, r: number, c: number): boolean {
@@ -521,22 +592,61 @@ function drawGridlines(ctx: Ctx, frame: GridFrame, pane: Pane, openAfter: Map<nu
   const { rows, cols, merges } = source;
   const [rA, rB] = pane.rows;
   const [cA, cB] = pane.cols;
+  const rowCount = rB - rA + 1;
+  const colCount = cB - cA + 1;
+  if (rowCount <= 0 || colCount <= 0) return;
   const px = 1 / dpr;
   ctx.fillStyle = theme.line;
-  for (let r = rA; r <= rB; r++) {
-    const top = screenY(rows, r, view);
-    const bottom = snap(top + rows.size(r), dpr) - px;
-    const open = openAfter.get(r);
-    for (let c = cA; c <= cB; c++) {
-      const left = screenX(cols, c, view);
-      const right = snap(left + cols.size(c), dpr) - px;
+
+  const colX = new Float64Array(colCount + 1);
+  for (let i = 0; i < colCount; i++) colX[i] = snap(screenX(cols, cA + i, view), dpr);
+  colX[colCount] = snap(screenX(cols, cB, view) + cols.size(cB), dpr);
+
+  const rowY = new Float64Array(rowCount + 1);
+  for (let i = 0; i < rowCount; i++) rowY[i] = snap(screenY(rows, rA + i, view), dpr);
+  rowY[rowCount] = snap(screenY(rows, rB, view) + rows.size(rB), dpr);
+
+  // Horizontal gridlines: merge contiguous columns per row into one fillRect per run, breaking cleanly around merges.
+  for (let ri = 0; ri < rowCount; ri++) {
+    const r = rA + ri;
+    const bottom = (rowY[ri + 1] as number) - px;
+    let runStart = -1;
+    for (let ci = 0; ci < colCount; ci++) {
+      const merge = merges.at(r, cA + ci);
+      if (!merge || merge.r2 === r) {
+        if (runStart < 0) runStart = ci;
+      } else if (runStart >= 0) {
+        const x0 = colX[runStart] as number;
+        ctx.fillRect(x0, bottom, (colX[ci] as number) - x0, px);
+        runStart = -1;
+      }
+    }
+    if (runStart >= 0) {
+      const x0 = colX[runStart] as number;
+      ctx.fillRect(x0, bottom, (colX[colCount] as number) - x0, px);
+    }
+  }
+
+  // Vertical gridlines: merge contiguous rows per column into one fillRect per run, breaking around merges and overflow.
+  for (let ci = 0; ci < colCount; ci++) {
+    const c = cA + ci;
+    const right = (colX[ci + 1] as number) - px;
+    let runStart = -1;
+    for (let ri = 0; ri < rowCount; ri++) {
+      const r = rA + ri;
+      const open = openAfter.get(r);
       const merge = merges.at(r, c);
-      // The line under the cell, unless a merge goes on below it.
-      if (!merge || merge.r2 === r) ctx.fillRect(snap(left, dpr), bottom, right - snap(left, dpr) + px, px);
-      // The line after it, unless text or a merge runs across it.
-      if (open?.has(c)) continue;
-      if (merge && merge.c2 !== c) continue;
-      ctx.fillRect(right, snap(top, dpr), px, bottom - snap(top, dpr) + px);
+      if (!open?.has(c) && (!merge || merge.c2 === c)) {
+        if (runStart < 0) runStart = ri;
+      } else if (runStart >= 0) {
+        const y0 = rowY[runStart] as number;
+        ctx.fillRect(right, y0, px, (rowY[ri] as number) - y0);
+        runStart = -1;
+      }
+    }
+    if (runStart >= 0) {
+      const y0 = rowY[runStart] as number;
+      ctx.fillRect(right, y0, px, (rowY[rowCount] as number) - y0);
     }
   }
 }
@@ -573,17 +683,23 @@ function drawBorders(ctx: Ctx, frame: GridFrame, pane: Pane): void {
   }
 }
 
-function drawText(ctx: Ctx, frame: GridFrame, p: Placed): void {
+function drawText(ctx: Ctx, frame: GridFrame, p: Placed, state: { font: string; fill: string }): void {
   const { theme } = frame;
   const { font, px } = fontOf(p.cell, theme.font);
-  const { ascent, descent } = fontMetrics(ctx, font, px);
+  const { ascent, descent } = fontMetrics(ctx, font, px, state);
   const align = alignOf(p.cell);
   const valign = p.cell.style?.va ?? "b";
-  ctx.font = font;
-  ctx.fillStyle = textColorOf(p.cell, theme);
-  ctx.textBaseline = "alphabetic";
   const lineH = Math.round(px * 1.25);
   const lines = p.cell.style?.w ? wrapLines(ctx, font, p.text, Math.max(8, p.w - 2 * CELL_PAD_X)) : [p.text];
+  const fill = textColorOf(p.cell, theme);
+  if (state.font !== font) {
+    ctx.font = font;
+    state.font = font;
+  }
+  if (state.fill !== fill) {
+    ctx.fillStyle = fill;
+    state.fill = fill;
+  }
   const blockH = (lines.length - 1) * lineH + ascent + descent;
   const firstBase =
     valign === "t"

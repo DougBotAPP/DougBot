@@ -106,34 +106,32 @@ const EMPTY_GROUPS_STORE: ConsultGroupsStore = {
 
 const ConsultGroupsContext = createContext<ConsultGroupsStore>(EMPTY_GROUPS_STORE);
 
+function createConsultGroupsStore(initial: ConsultGroups) {
+  let current = initial;
+  const listeners = new Set<() => void>();
+  const store: ConsultGroupsStore = {
+    get: () => current,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  return {
+    store,
+    set(next: ConsultGroups) {
+      if (current === next) return;
+      current = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
 export function ConsultGroupsProvider({ value, children }: { value: ConsultGroups; children: ReactNode }) {
-  const storeRef = useRef<{ current: ConsultGroups; store: ConsultGroupsStore; listeners: Set<() => void> } | null>(
-    null,
-  );
-  if (!storeRef.current) {
-    const listeners = new Set<() => void>();
-    const container: { current: ConsultGroups; store: ConsultGroupsStore; listeners: Set<() => void> } = {
-      current: value,
-      listeners,
-      store: {
-        get: () => container.current,
-        subscribe: (listener) => {
-          listeners.add(listener);
-          return () => listeners.delete(listener);
-        },
-      },
-    };
-    storeRef.current = container;
-  } else {
-    storeRef.current.current = value;
-  }
+  const [box] = useState(() => createConsultGroupsStore(value));
   useLayoutEffect(() => {
-    const entry = storeRef.current;
-    if (!entry) return;
-    entry.current = value;
-    for (const listener of entry.listeners) listener();
-  }, [value]);
-  return <ConsultGroupsContext.Provider value={storeRef.current.store}>{children}</ConsultGroupsContext.Provider>;
+    box.set(value);
+  }, [box, value]);
+  return <ConsultGroupsContext.Provider value={box.store}>{children}</ConsultGroupsContext.Provider>;
 }
 
 /** The question open in its dialog over the conversation, if any (a card or a line that opens it shows pressed). */

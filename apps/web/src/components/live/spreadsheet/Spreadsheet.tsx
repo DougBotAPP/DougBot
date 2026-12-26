@@ -242,12 +242,14 @@ export function Spreadsheet(props: LiveEditorProps) {
   /** The caret the inputs should take after a change made here (a reference or a function put in). */
   const caretTo = useRef<number | null>(null);
   const editingAt: CellPos | null = edit && edit.sheet === sheet ? editPos(edit, source) : null;
-  const lastEdit = useRef(0);
-  const [, setEditedTick] = useState(0);
+  const [recentlyEdited, setRecentlyEdited] = useState(false);
+  const editedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const markEdited = () => {
-    lastEdit.current = Date.now();
-    setEditedTick((n) => n + 1);
+    setRecentlyEdited(true);
+    clearTimeout(editedTimer.current);
+    editedTimer.current = setTimeout(() => setRecentlyEdited(false), EDITED_MS);
   };
+  useEffect(() => () => clearTimeout(editedTimer.current), []);
 
   const inspection = useMemo(() => {
     if (!edit?.text.startsWith("=") || !sheet) return null;
@@ -300,7 +302,6 @@ export function Spreadsheet(props: LiveEditorProps) {
       : [];
   const selKey = selIds.join(",");
   const typing = edit !== null;
-  const recentlyEdited = Date.now() - lastEdit.current < EDITED_MS;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `selKey` stands for the ids it is made of
   useEffect(() => {
     if (!sheet) return;
@@ -311,10 +312,6 @@ export function Spreadsheet(props: LiveEditorProps) {
         r1 && c1 && r2 && c2 ? { sheet: { sheet, r1, c1, r2, c2, ...(typing ? { editing: true } : {}) } } : undefined,
       mode: editable && (typing || recentlyEdited) ? "editing" : "viewing",
     });
-    if (!typing && recentlyEdited) {
-      const id = setTimeout(() => setEditedTick((n) => n + 1), EDITED_MS);
-      return () => clearTimeout(id);
-    }
   }, [room, sheet, selKey, typing, recentlyEdited, editable]);
   // Leaving the editor takes the selection away from the others' screens.
   useEffect(() => () => room.setLocal({ sel: undefined, at: undefined }), [room]);
@@ -443,7 +440,9 @@ export function Spreadsheet(props: LiveEditorProps) {
   };
 
   const startEditRef = useRef(startEdit);
-  startEditRef.current = startEdit;
+  useLayoutEffect(() => {
+    startEditRef.current = startEdit;
+  });
 
   const cancelEdit = () => {
     setEdit(null);
@@ -767,16 +766,18 @@ export function Spreadsheet(props: LiveEditorProps) {
         const cut = text.indexOf(IDLE_TEXT);
         if (cut >= 0) {
           text = text.replaceAll(IDLE_TEXT, "");
-          if (caret > cut) caret--;
+          if (caret > cut) caret = caret - 1;
         }
         if (text === "") return;
       }
       // Typing on a selected cell starts over with what was typed (the bar starts from what the cell holds).
-      startEdit(where, where === "cell", text);
+      const nextText = text;
+      const nextCaret = caret;
+      startEdit(where, where === "cell", nextText);
       if (where === "cell") {
         caretTo.current = null;
       }
-      setEdit((e) => (e ? { ...e, text, caret } : e));
+      setEdit((e) => (e ? { ...e, text: nextText, caret: nextCaret } : e));
       return;
     }
     setEdit({ ...edit, text, caret, where, point: null, problem: null });
@@ -836,6 +837,7 @@ export function Spreadsheet(props: LiveEditorProps) {
   const copyOut = (e: ClipboardEvent<HTMLTextAreaElement>, cut: boolean) => {
     if (edit || !sheet || !source || !engine) return;
     e.preventDefault();
+    const isCut = cut && editable;
     try {
       const copied = copyRange(doc, ids(range), engine, locale);
       writeClipboard(
@@ -849,7 +851,7 @@ export function Spreadsheet(props: LiveEditorProps) {
           cols: range.c2 - range.c1 + 1,
           cells: copied.cells,
           tsv: copied.tsv,
-          cut: cut && editable,
+          cut: isCut,
         },
         copied.html,
       );
@@ -913,59 +915,49 @@ export function Spreadsheet(props: LiveEditorProps) {
   /** The menu's Paste: the async clipboard, where the browser allows it; else the keys to use. */
   const pasteFromMenu = async (valuesOnly: boolean) => {
     const keys = `${modKey()}${isApple() ? "" : "+"}V`;
-    try {
-      const items = await navigator.clipboard.read();
-      const data = new Map<string, string>();
-      for (const item of items) {
-        for (const type of item.types) {
-          if (type === "text/plain" || type === "text/html") data.set(type, await (await item.getType(type)).text());
-        }
-      }
-      const fake = { getData: (type: string) => data.get(type) ?? "" } as unknown as DataTransfer;
+    const fake = await readAsyncClipboard();
+    if (fake) {
       pasteIn(readClipboard(fake), valuesOnly);
-    } catch {
-      const copy = lastCopied();
-      if (copy && copy.file === room.fileId) {
-        pasteIn(
-          { clip: { cells: copy.cells, source: { sheet: copy.sheet, r1: copy.r1, c1: copy.c1 } }, copied: copy },
-          valuesOnly,
-        );
-        return;
-      }
-      toast.show(t("live.sheet.pasteKeys", { keys }));
+      return;
     }
+    const copy = lastCopied();
+    if (copy && copy.file === room.fileId) {
+      pasteIn(
+        { clip: { cells: copy.cells, source: { sheet: copy.sheet, r1: copy.r1, c1: copy.c1 } }, copied: copy },
+        valuesOnly,
+      );
+      return;
+    }
+    toast.show(t("live.sheet.pasteKeys", { keys }));
   };
 
   const copyFromMenu = async (cut: boolean) => {
     if (!sheet || !engine) return;
-    try {
-      const copied = copyRange(doc, ids(range), engine, locale);
-      rememberCopy({
-        file: room.fileId,
-        sheet,
-        r1: range.r1,
-        c1: range.c1,
-        rows: range.r2 - range.r1 + 1,
-        cols: range.c2 - range.c1 + 1,
-        cells: copied.cells,
-        tsv: copied.tsv,
-        cut: cut && editable,
-      });
-      setCopyMark({ sheet, range });
-      const Item = (globalThis as { ClipboardItem?: typeof ClipboardItem }).ClipboardItem;
-      if (Item && navigator.clipboard?.write) {
-        await navigator.clipboard.write([
-          new Item({
-            "text/plain": new Blob([copied.tsv], { type: "text/plain" }),
-            "text/html": new Blob([copied.html], { type: "text/html" }),
-          }),
-        ]);
-      } else await navigator.clipboard?.writeText(copied.tsv);
-    } catch {
-      // The copy stays here for pasting in this file.
-    }
+    const isCut = cut && editable;
+    const copied = copyRange(doc, ids(range), engine, locale);
+    rememberCopy({
+      file: room.fileId,
+      sheet,
+      r1: range.r1,
+      c1: range.c1,
+      rows: range.r2 - range.r1 + 1,
+      cols: range.c2 - range.c1 + 1,
+      cells: copied.cells,
+      tsv: copied.tsv,
+      cut: isCut,
+    });
+    setCopyMark({ sheet, range });
+    await writeAsyncClipboard(copied.tsv, copied.html);
   };
 
+  const editRef = useRef(edit);
+  const undoRef = useRef(undo);
+  const redoRef = useRef(redo);
+  useLayoutEffect(() => {
+    editRef.current = edit;
+    undoRef.current = undo;
+    redoRef.current = redo;
+  });
   // The Mac app's Edit menu sends undo and redo to the focused field; the grid's field holds no text of its own.
   useEffect(() => {
     const el = cellInput.current;
@@ -980,12 +972,6 @@ export function Spreadsheet(props: LiveEditorProps) {
     el.addEventListener("beforeinput", onBefore);
     return () => el.removeEventListener("beforeinput", onBefore);
   }, []);
-  const editRef = useRef(edit);
-  editRef.current = edit;
-  const undoRef = useRef(undo);
-  undoRef.current = undo;
-  const redoRef = useRef(redo);
-  redoRef.current = redo;
 
   // ── Pointer ─────────────────────────────────────────────────────────────────────────────────────────────────────
   /**
@@ -1342,10 +1328,15 @@ export function Spreadsheet(props: LiveEditorProps) {
   const status = stats && stats.count > 0 ? <SelectionStatus stats={stats} locale={locale} /> : null;
 
   // ── Render ──────────────────────────────────────────────────────────────────────────────────────────────────────
-  const editorWidth = edit && editingAt ? editWidth(edit.text, grid.current, activeCell) : undefined;
+  const [editorWidth, setEditorWidth] = useState<number | undefined>(undefined);
+  const editText = edit && editingAt ? edit.text : null;
+  useLayoutEffect(() => {
+    const next = editText !== null ? editWidth(editText, grid.current, activeCell) : undefined;
+    setEditorWidth((prev) => (prev === next ? prev : next));
+  }, [editText, activeCell]);
   const barValue = edit ? edit.text : source ? source.input(sel.active.r, sel.active.c) : "";
   const cellText = edit?.where === "cell" || edit?.where === "bar" ? (edit?.text ?? "") : "";
-  const assistAnchor = edit ? (edit.where === "bar" ? barBox.current : cellBox.current) : null;
+  const assistAnchor = edit ? (edit.where === "bar" ? barBox : cellBox) : null;
   const cellFont = activeCell?.style;
   // What the cell holds goes with its name, so a screen reader says both as the selection moves.
   const cellName = rangeA1({ r1: sel.active.r, c1: sel.active.c, r2: sel.active.r, c2: sel.active.c });
@@ -1537,6 +1528,41 @@ export function Spreadsheet(props: LiveEditorProps) {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Reads plain/HTML clipboard items via the Async Clipboard API; returns null when unavailable or refused. */
+async function readAsyncClipboard(): Promise<DataTransfer | null> {
+  try {
+    const items = await navigator.clipboard.read();
+    const data = new Map<string, string>();
+    for (const item of items) {
+      for (const type of item.types) {
+        if (type === "text/plain" || type === "text/html") data.set(type, await (await item.getType(type)).text());
+      }
+    }
+    return { getData: (type: string) => data.get(type) ?? "" } as unknown as DataTransfer;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes TSV and HTML to the Async Clipboard API; ignores browser permission failures (copy stays local). */
+async function writeAsyncClipboard(tsv: string, html: string): Promise<void> {
+  try {
+    const Item = (globalThis as { ClipboardItem?: typeof ClipboardItem }).ClipboardItem;
+    if (Item && navigator.clipboard?.write) {
+      await navigator.clipboard.write([
+        new Item({
+          "text/plain": new Blob([tsv], { type: "text/plain" }),
+          "text/html": new Blob([html], { type: "text/html" }),
+        }),
+      ]);
+    } else {
+      await navigator.clipboard?.writeText(tsv);
+    }
+  } catch {
+    // The copy stays here for pasting in this file.
+  }
+}
 
 /** Where the cell being typed in is now (its row or column may have moved). */
 function editPos(edit: Edit, source: DocSource | null): CellPos | null {

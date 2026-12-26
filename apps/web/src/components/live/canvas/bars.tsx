@@ -111,9 +111,19 @@ export function BarSpot({
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
-    const w = ref.current?.offsetWidth ?? 0;
-    if (w !== width) setWidth(w);
-  });
+    const el = ref.current;
+    if (!el) return;
+    const initial = el.offsetWidth;
+    setWidth((prev) => (prev === initial ? prev : initial));
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      const next = Math.round(entry?.borderBoxSize?.[0]?.inlineSize ?? el.offsetWidth);
+      setWidth((prev) => (prev === next ? prev : next));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const half = width / 2;
   const x = Math.max(left + half, Math.min(anchor.x, stage.w - EDGE - half));
   let style: CSSProperties;
