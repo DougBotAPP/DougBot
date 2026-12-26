@@ -29,8 +29,10 @@ import {
   type ToolContext,
   updateAgent,
 } from "../src";
+import { searchTools } from "../src/cli-session/tool-catalog";
 import { insertMessage } from "../src/messages";
 import { absorbToolData, type ToolSideEffects } from "../src/run-tools";
+import { apiToolSchema, compactSchema } from "../src/tools/directory";
 import { toolKind } from "../src/tools/run-policy";
 import { type Fixture, setup } from "./fixtures";
 
@@ -371,6 +373,23 @@ describe("the agents' tools", () => {
     }
   });
 
+  test("the prompt carries direction through the API, compact discovery and the CLI's short listing", async () => {
+    const { zim } = fakeZim();
+    const tools = await createMediaGenerationToolSource(deps(zim)).tools(ctx());
+    for (const media of tools) {
+      const direction = media.name === GENERATE_VIDEO_TOOL ? "action and camera" : "light on material";
+      const prompt = { description: expect.stringContaining(direction) };
+      expect(apiToolSchema(media.inputSchema)).toMatchObject({ properties: { prompt } });
+      const compact = compactSchema(media.inputSchema);
+      expect(compact).toContain(direction);
+      expect(compact).toContain("literal prompts");
+      expect(searchTools(tools, { query: media.name })[0]).toMatchObject({
+        name: media.name,
+        inputSchema: { properties: { prompt: { ...prompt, maxLength: 4000 } } },
+      });
+    }
+  });
+
   test("saved media approvals keep the credits and the creative brief without the dollar conversion", async () => {
     const why = "Commercial, 12 s at 720p: 1,020 credits, about US$ 1.02. Match the product photo.";
     const prompt = "Show a US$ 49 price tag.";
@@ -440,6 +459,7 @@ describe("the agents' tools", () => {
     expect(file?.title).toBe("Imagem: a lighthouse at dusk");
     await image.execute({ model: "gpt-image-2-5", prompt: "a lighthouse at dusk" }, c);
     expect(fake.calls.length).toBe(1);
+    expect(fake.calls[0]?.request.prompt).toBe("a lighthouse at dusk");
     expect(fake.calls[0]!.key).toBe(`run:${c.runId}:${c.toolUseId}`);
     expect(fake.state.balance).toBe(10_000 - 15);
   });
@@ -551,7 +571,16 @@ describe("the agents' tools", () => {
     const fake = fakeZim();
     const c = ctx();
     const video = await tool(fake.zim, GENERATE_VIDEO_TOOL, c);
-    const out = await video.execute({ model: "seedance-2.5", prompt: "a paper boat", quality: "480p", seconds: 4 }, c);
+    const input = {
+      model: "seedance-2.5",
+      prompt: 'Locked shot of a paper boat marked "Vá".',
+      quality: "480p",
+      seconds: 4,
+      aspect: "9:16",
+      audio: false,
+    };
+    const out = await video.execute(input, c);
+    expect(fake.calls[0]?.request).toMatchObject(input);
     expect(out.content).toContain("takes its place there when it's ready");
     const [row] = await f.db.select().from(schema.mediaGenerations).where(eq(schema.mediaGenerations.runId, c.runId));
     // The reply holds its place (`meta.generations`), in the video's shape.
