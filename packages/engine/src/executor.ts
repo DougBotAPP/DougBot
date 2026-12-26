@@ -216,6 +216,7 @@ import {
   invalidateChannelLatest,
   markOrgResource,
   seedRunReadMemo,
+  toolAvailabilityVersion,
   withRunReadMemo,
 } from "./cache";
 import {
@@ -689,6 +690,7 @@ import {
   turnMeans,
 } from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, resultSize, type ToolGateway } from "./tools/gateway";
+import { createRunToolListCache, isCachePreservingToolCall, runToolListKey } from "./tools/run-list-cache";
 import { cliApprovalsLevel, toolKind } from "./tools/run-policy";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolListing, ToolOutput } from "./tools/types";
@@ -939,6 +941,10 @@ export interface EngineDeps {
   pickFirstOutputMs?: number;
   /** Tests: `TOOLS_MISSING_RETRY_MS`. */
   toolsMissingRetryMs?: number;
+  /** Safety TTL (ms) for the run-scoped `listRunTools` cache across consecutive read-only turns; 0 disables it. */
+  toolListCacheTtlMs?: number;
+  /** Clock for the run-scoped `listRunTools` cache (tests). */
+  toolListCacheNow?: () => number;
   /**
    * Tools on demand (ADR 0043): each run lists the core tools and the groups the
    * judge (`context.judge`) expects it to need; the rest go behind
@@ -2669,6 +2675,8 @@ async function executeRunInner(
     loadedGroups: (run.transcript as unknown as Transcript | null)?.toolGroups ?? null,
     ...(run.background ? { background: true } : {}),
   };
+  const toolListNow = deps.toolListCacheNow ?? Date.now;
+  const toolListCache = createRunToolListCache({ ttlMs: deps.toolListCacheTtlMs, now: toolListNow });
   /** Where it answers now: under `rootId` (its first message), or back in the main timeline (null). */
   const placeTurn = (rootId: string | null) => {
     run.threadRootId = rootId ?? run.triggerMessageId;
@@ -2709,6 +2717,7 @@ async function executeRunInner(
    * row, and its report goes home.
    */
   const adoptWork = async () => {
+    toolListCache.invalidate();
     const [row] = await db
       .select({
         workId: agentRuns.workId,
@@ -2874,6 +2883,8 @@ async function executeRunInner(
       ? voiceControl((topTrigger ?? (await getMessage(db, run.orgId, run.triggerMessageId)))?.meta)
       : undefined;
   if (control) ctx.personalControl = control;
+  const initialToolsListedAt = toolListNow();
+  const initialToolsAvailabilityVersion = toolAvailabilityVersion(run.orgId);
   const listGranted = async () => {
     if (!deps.tools) return { granted: [], nativeListing: false };
     if (control) {
@@ -7581,6 +7592,7 @@ async function executeRunInner(
       for (const id of ids) readIds.delete(id);
     },
     onRead: async (read) => {
+      toolListCache.invalidate();
       const t = transcript as Transcript;
       appendSteering(t, read);
       // Awaited, not queued behind slower writes: the brain's next tool call may come before the queue drains.
@@ -7764,6 +7776,25 @@ async function executeRunInner(
     // what changed since. Asked once, while the first turn thinks.
     const previousPrefix = () => previousRun().then((p) => (isPrefixHashes(p?.prefix) ? p.prefix : null));
     if (plan.kind === "model" && !transcript.prefix) void previousPrefix();
+    const toolListKey = () =>
+      runToolListKey({
+        ctx,
+        cliPure,
+        planKind: plan.kind,
+        planMissionId: plan.missionId ?? null,
+        planMachineId: plan.session?.machineId ?? agent.machineId ?? null,
+        planSessionId: plan.session?.id ?? null,
+        planAccountId: plan.account?.id ?? null,
+        planModel: plan.model ?? null,
+        workId: run.workId ?? null,
+        runBrain: run.brain ?? null,
+        runBrainSessionId: run.brainSessionId ?? null,
+        stageCount: transcript.stages?.length ?? 0,
+        pendingStage: transcript.pendingStage?.stage ?? null,
+        answerCatalog: transcript.answerCatalog === true,
+        readAnswer: transcript.readAnswer === true,
+        availabilityVersion: toolAvailabilityVersion(run.orgId),
+      });
     for (;;) {
       // A restart announced ahead (ADR doug-0005): between two turns is where the run stops, checkpointed, for the
       // next instance; `isCanceled` throws the handback.
@@ -7803,6 +7834,7 @@ async function executeRunInner(
         if (cap.blocked) return fail(usageCapRunError(cap.blocked));
       }
       const steered = await deliverSteering(firstTurn && run.turns === 0, plan.kind);
+      if (steered) toolListCache.invalidate();
       if (transcript.closingReply && (steered || plan.kind !== "model")) {
         delete transcript.closingReply;
         appendUserText(transcript, FINAL_REPLY_UNSAID);
@@ -7822,7 +7854,10 @@ async function executeRunInner(
       // account comes before its owner's paid extra usage too.
       const nextAccount =
         pause?.source === "plan" || intoExtra ? await moveToNextAccount(pause ? "line" : "extra", underTheLine) : null;
-      if (nextAccount?.plan) continue;
+      if (nextAccount?.plan) {
+        toolListCache.invalidate();
+        continue;
+      }
       // On another account at the line there: its own (tried already) takes it back into its owner's paid extra
       // usage. Otherwise the run is no longer moved and waits for the first reset of the two. A turn the plan cut there
       // after it worked waits there: only its session may finish it.
@@ -7839,7 +7874,10 @@ async function executeRunInner(
           (usage, id) =>
             id === moved.from && longWorkHasRoom(planReading(usage, plan.model ?? null, paysExtraUsage(agent))),
         );
-        if (back?.plan) continue;
+        if (back?.plan) {
+          toolListCache.invalidate();
+          continue;
+        }
         const machineId = plan.session?.machineId ?? agent.machineId;
         const own = machineId
           ? await storedPlanUsage(db, run.orgId, machineId, plan.kind, moved.from).catch(() => null)
@@ -7866,6 +7904,7 @@ async function executeRunInner(
       // Back from a pause with room again: its card says it picked up.
       const card = transcript.usagePause?.cardId;
       if (card) {
+        toolListCache.invalidate();
         delete transcript.usagePause?.cardId;
         await usageCardResumed({ db, pubsub: deps.pubsub }, run.orgId, card).catch(() => {});
       }
@@ -7918,8 +7957,38 @@ async function executeRunInner(
               : null);
       // Steering or a missing receipt can put the first turn back on the
       // model path. Give it the full current listing, as on later turns.
-      const listedTurnTools =
-        firstTurn && (!nativeListing || localCall || receipt) ? tools : await listRunTools(deps, ctx, cliPure);
+      let listedTurnTools: ToolDefinition[];
+      if (firstTurn && (!nativeListing || localCall || receipt)) {
+        listedTurnTools = tools;
+        // Seed the run-scoped cache from Turn 1 when it came from a complete, non-deferred, unfiltered gateway
+        // listing and no org tool-availability mutation raced during context/burst preparation.
+        if (
+          !nativeListing &&
+          !localCall &&
+          !receipt &&
+          !control &&
+          !listing?.deferred &&
+          !reviewActive &&
+          !steered &&
+          toolAvailabilityVersion(run.orgId) === initialToolsAvailabilityVersion
+        ) {
+          toolListCache.set(toolListKey(), tools, initialToolsListedAt);
+        }
+      } else {
+        const cacheKey = toolListKey();
+        const cached = toolListCache.get(cacheKey);
+        if (cached) {
+          listedTurnTools = cached;
+        } else {
+          const versionBefore = toolAvailabilityVersion(run.orgId);
+          const fetchedAt = toolListNow();
+          const fetched = await listRunToolsWithMeta(deps, ctx, cliPure);
+          listedTurnTools = fetched.tools;
+          if (!fetched.deferred && toolAvailabilityVersion(run.orgId) === versionBefore) {
+            toolListCache.set(cacheKey, fetched.tools, fetchedAt);
+          }
+        }
+      }
       unavailable = false;
       // API models never receive `finish_stage`, even if a computer-brain agent fell back to a model after listing.
       const turnTools = plan.kind === "model" ? listedTurnTools.filter((t) => !isFinishStage(t.name)) : listedTurnTools;
@@ -7999,6 +8068,7 @@ async function executeRunInner(
             ? await spillOver()
             : null;
         if (to) {
+          toolListCache.invalidate();
           plan = to.plan;
           askOn = to.machineId;
           transcript.spill = { from: roomMachine, to: to.machineId };
@@ -8010,6 +8080,7 @@ async function executeRunInner(
           later(() => addRunStep(db, run, "context", { spill: transcript.spill }));
         }
         if (behind) {
+          toolListCache.invalidate();
           const handled = await brainUnavailable({
             code: "busy",
             message: "Waiting in line for the computer.",
@@ -8047,6 +8118,7 @@ async function executeRunInner(
           const reads = await runScript(script, signal, async ({ name, input, key }) => {
             const use = { id: Bun.randomUUIDv7(), name, input };
             const outcome = await invokeWithChip({ ...toolScope, ctx: { ...ctx, routineRead: key } }, use);
+            if (!isCachePreservingToolCall(use, outcome, turnTools)) toolListCache.invalidate();
             await absorbToolOutcome(use, outcome);
             return outcome.type === "result" ? outcome.output : null;
           });
@@ -8088,6 +8160,7 @@ async function executeRunInner(
       const turnAbort = plan.kind === "model" ? registerTurnAbort(run.id, (id) => readIds.has(id)) : null;
       // A message to read now landed after the steering was taken above: read it first, no call spent.
       if (turnAbort?.signal.aborted) {
+        toolListCache.invalidate();
         unregisterTurnAbort(run.id, turnAbort);
         continue;
       }
@@ -8849,6 +8922,7 @@ async function executeRunInner(
           if (USAGE_WAIT_CODES.has(transcript.brainNotice ?? "")) delete transcript.brainNotice;
         }
         if (turnPlan.kind !== "model") {
+          toolListCache.invalidate();
           computerTurns++;
           const ranTurn = sessionTurn;
           later(() => ranTurn?.ended());
@@ -8907,6 +8981,7 @@ async function executeRunInner(
           if (plan.session) plan = { ...plan, session: { ...plan.session, resume: true } };
         }
       } catch (error) {
+        toolListCache.invalidate();
         await deltas.flush();
         await deferred;
         const failedTurn = sessionTurn;
@@ -9625,10 +9700,12 @@ async function executeRunInner(
         const callingAt = transcript.messages.length - 1;
         const scopeByName = new Map(turnTools.map((t) => [t.name, t.scope]));
         const blockedByResearch = new Set<string>();
+        let allCallsCachePreserving = true;
         const orderedUses = [...toolUses.filter((u) => isSayNow(u.name)), ...toolUses.filter((u) => !isSayNow(u.name))];
         const blockedInResearch = (use: (typeof orderedUses)[number]) =>
           turnPlan.kind === "model" && isBlockedInSynthesis(transcript.researchBudget, use, scopeByName);
         const handleToolOutcome = async (use: (typeof orderedUses)[number], outcome: InvokeResult) => {
+          if (!isCachePreservingToolCall(use, outcome, turnTools)) allCallsCachePreserving = false;
           if (
             (reviewed || navigation) &&
             localCall &&
@@ -9681,6 +9758,7 @@ async function executeRunInner(
           // Once in the reserved synthesis phase, further research/read calls are refused without executing so
           // remaining turns go to artifacts, memory/skill updates, and the final synthesis reply.
           if (blockedInResearch(use)) {
+            allCallsCachePreserving = false;
             blockedByResearch.add(use.id);
             calls.push({
               toolUseId: use.id,
@@ -9744,6 +9822,17 @@ async function executeRunInner(
           });
           await saveTranscript(db, transcript);
           return stopCanceled("");
+        }
+        if (
+          !allCallsCachePreserving ||
+          signal.aborted ||
+          shuttingDown() ||
+          waiting.length > 0 ||
+          asks.length > 0 ||
+          secretAsks.length > 0 ||
+          waits.length > 0
+        ) {
+          toolListCache.invalidate();
         }
         if (waiting.length === 0 && asks.length === 0 && secretAsks.length === 0 && waits.length === 0) {
           transcript.messages.push({
@@ -9944,7 +10033,8 @@ async function executeRunInner(
         return;
       }
 
-      // Final answer.
+      // Final answer (any continuation nudge, stage checkpoint, empty retry, overtaken or pending message re-lists fresh).
+      toolListCache.invalidate();
       if (result.stopReason === "refusal") return fail("model_refused");
       const truncated = result.stopReason === "max_tokens";
       closing = true;
@@ -11370,9 +11460,16 @@ async function thinkOnce(
   };
 }
 
-/** The tools the run may use now (Tool Gateway, scopes applied). */
-function listRunTools(deps: Pick<EngineDeps, "tools">, ctx: ToolContext, cli: boolean): Promise<ToolDefinition[]> {
-  return deps.tools ? deps.tools.list(ctx, cli || ctx.loadedGroups ? {} : undefined) : Promise.resolve([]);
+/** The tools the run may use now (Tool Gateway, scopes applied), with whether any cold source deferred. */
+async function listRunToolsWithMeta(
+  deps: Pick<EngineDeps, "tools">,
+  ctx: ToolContext,
+  cli: boolean,
+): Promise<{ tools: ToolDefinition[]; deferred: boolean }> {
+  if (!deps.tools) return { tools: [], deferred: false };
+  const listing: ToolListing | undefined = cli || ctx.loadedGroups ? {} : undefined;
+  const tools = await deps.tools.list(ctx, listing);
+  return { tools, deferred: listing?.deferred === true };
 }
 
 /** The run's last step number (0 without steps). */

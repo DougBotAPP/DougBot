@@ -95,6 +95,8 @@ export class TtlCache<V> {
 
   /** Told of each invalidation made in this process (`shareCacheInvalidations`). */
   onInvalidate?: (op: CacheOp, key: string) => void;
+  /** Told of every local or remote mutation to this cache (used for run-scoped tool-list version checks). */
+  onMutation?: (op: CacheOp, key: string) => void;
 
   delete(key: string) {
     this.apply("delete", key);
@@ -104,6 +106,7 @@ export class TtlCache<V> {
   /** Updates this process's cached entry in place and notifies other processes to invalidate `key`. */
   updateAndNotify(key: string, value: V) {
     this.set(key, value);
+    this.onMutation?.("delete", key);
     this.onInvalidate?.("delete", key);
   }
 
@@ -120,6 +123,7 @@ export class TtlCache<V> {
 
   /** An invalidation, here only: another process's, which it already told everyone. */
   apply(op: CacheOp, key: string) {
+    this.onMutation?.(op, key);
     if (op === "clear") {
       this.entries.clear();
       this.byPrefix.clear();
@@ -273,6 +277,80 @@ export const teamMemoryPresenceKey = (orgId: string) => `${orgId}:teamMemory`;
 
 /** `caches.contextPresence`'s key for whether a workspace holds any active how-to note (`injectedHowTos`). */
 export const howToPresenceKey = (orgId: string) => `${orgId}:howto`;
+
+/**
+ * Per-org monotonic counter bumped whenever a cache that backs `ToolSource.tools()` or `ToolGateway.list()` is
+ * mutated locally or invalidated from another replica via `shareCacheInvalidations`. Run-scoped tool-list caches
+ * include this counter in their key so concurrent admin changes (scopes, connectors, agents, settings, skills,
+ * browser profiles, devices) take effect on the very next turn.
+ */
+const MAX_TOOL_AVAILABILITY_ORGS = 10_000;
+let toolAvailabilityGlobal = 0;
+const toolAvailabilityByOrg = new Map<string, number>();
+
+/** `caches.orgResources` suffixes that can alter listed tool availability; step/message flags are excluded. */
+const TOOL_AVAILABILITY_ORG_RESOURCES = new Set([
+  "browserProfiles",
+  "skills",
+  "houseSkills",
+  "meetings",
+  "missions",
+  "agentWorks",
+  "approvals",
+  "secretRequests",
+  "waitingInput",
+  "agentStyle",
+  "machineAccounts",
+  "agentRepositories",
+  "vaultItems",
+]);
+
+function bumpToolAvailability(op: CacheOp, key: string, filterResource = false) {
+  if (op === "clear" || !key) {
+    toolAvailabilityGlobal++;
+    toolAvailabilityByOrg.clear();
+    return;
+  }
+  const colon = key.indexOf(":");
+  if (colon <= 0) {
+    toolAvailabilityGlobal++;
+    toolAvailabilityByOrg.clear();
+    return;
+  }
+  const orgId = key.slice(0, colon);
+  if (filterResource && op === "delete") {
+    const rest = key.slice(colon + 1);
+    const secondColon = rest.indexOf(":");
+    const resource = secondColon > 0 ? rest.slice(0, secondColon) : rest;
+    if (!TOOL_AVAILABILITY_ORG_RESOURCES.has(resource)) return;
+  }
+  if (toolAvailabilityByOrg.size >= MAX_TOOL_AVAILABILITY_ORGS && !toolAvailabilityByOrg.has(orgId)) {
+    toolAvailabilityGlobal++;
+    toolAvailabilityByOrg.clear();
+    return;
+  }
+  toolAvailabilityByOrg.set(orgId, (toolAvailabilityByOrg.get(orgId) ?? 0) + 1);
+}
+
+for (const c of [
+  caches.agents,
+  caches.orgs,
+  caches.channels,
+  caches.orgSettings,
+  caches.scopes,
+  caches.connections,
+  caches.membership,
+  caches.deviceRoster,
+  caches.portalInUse,
+]) {
+  c.onMutation = (op, key) => bumpToolAvailability(op, key, false);
+}
+caches.orgResources.onMutation = (op, key) => bumpToolAvailability(op, key, true);
+
+/** Current tool-availability cache version for `orgId`. */
+export function toolAvailabilityVersion(orgId: string): number {
+  return toolAvailabilityGlobal + (toolAvailabilityByOrg.get(orgId) ?? 0);
+}
 
 /**
  * Whether `orgId` has any row matching `probe` (for tables that are empty in most orgs).

@@ -51,7 +51,7 @@ export function listingMessage(db: Executor, orgId: string, id: string) {
   return onceInListing(`message:${orgId}:${id}`, async () => {
     if (cachesEnabled() && !("rollback" in db)) {
       const cached = caches.recentMessages.get(`${orgId}:${id}`) as
-        | { threadId: string | null; meta: Record<string, unknown> }
+        | { threadId: string | null; meta: (typeof schema.messages.$inferSelect)["meta"] }
         | undefined;
       if (cached) return { threadId: cached.threadId, meta: cached.meta };
     }
