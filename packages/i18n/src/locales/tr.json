@@ -9500,6 +9500,7 @@
     "sourcesHelp": "Bu uzmanın bu operasyonda hangi alanları izleyeceğini seçin. Hiçbiri işaretli değilse görebildiği her şeyi izler.",
     "sourcesAll": "Ajanın görebildiği her şey",
     "sectors": {
+      "connectors": "Uygulamalar ve veritabanları",
       "kanban": "Panolar",
       "tasks": "Görevler",
       "whatsapp": "WhatsApp",
@@ -15528,6 +15529,11 @@
         "text": "Bir e-posta gelince ajan yanıtı hazırlar.",
         "prompt": "Gelen e-postayı okuyun, konusunu ve ne kadar acil olduğunu söyleyin. Bir yanıt önerisi yazın, ama göndermeyin."
       },
+      "review": {
+        "name": "Bağlantı özeti",
+        "text": "Bu hesaptaki yenilikler, bekleyen işler ve fırsatlar.",
+        "prompt": "Bu hesapta nelerin değiştiğini ve nelere dikkat etmek gerektiğini özetle. Onayıma sunmak üzere görev veya otomasyon öner."
+      },
       "inbox": {
         "name": "Yanıt bekleyen e-postalar",
         "text": "Hafta içi saat 9 ve 14'te, yanıt bekleyenler, taslakla.",
@@ -19845,7 +19851,8 @@
       "ok": "Tamam"
     },
     "routine": {
-      "inbox": "{{name}} e-postalarınızı okur ve yanıt gerektirenleri taslağıyla birlikte size doğrudan mesajla gönderir.",
+      "inbox": "{{name}}, e-postalarınızın özetini son tarihler ve yanıt önerileriyle birlikte size özel mesajla gönderir.",
+      "review": "{{name}} size özel mesajla bir özet gönderir ve onayınıza görev ve otomasyon önerileri sunar.",
       "dayPlan": "{{name}} takviminize bakar ve günün toplantılarını ve neyin hazırlanacağını size doğrudan mesajla gönderir.",
       "failed": "{{name}} retleri, iadeleri ve itirazları kontrol eder ve size doğrudan mesajla yazar.",
       "leads": "{{name}} CRM'e kimlerin geldiğine bakar ve size doğrudan mesajla kimden başlayacağınızı söyler.",
@@ -19864,6 +19871,7 @@
       "undo": "Geri al",
       "undone": "Rutin geri alındı",
       "notCreated": "Rutin oluşturulamadı. Rutinler'den oluşturabilirsiniz.",
+      "saveFailed": "Takip kapatılamadı. Rutinlerinizi kontrol edin.",
       "mailboxOnly": "Yalnızca {{address}} posta kutusu."
     },
     "telegram": {

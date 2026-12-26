@@ -5270,6 +5270,7 @@ export const enRest = {
       "Choose which areas of this operation this specialist watches. When none are checked, it watches everything it can see.",
     sourcesAll: "Everything the agent can see",
     sectors: {
+      connectors: "Apps and databases",
       kanban: "Boards",
       tasks: "Tasks",
       whatsapp: "WhatsApp",
@@ -11313,6 +11314,12 @@ export const enRest = {
         prompt:
           "Read the email that arrived and say what it's about and how urgent it is. Draft a reply, but don't send it.",
       },
+      review: {
+        name: "Connection summary",
+        text: "Updates, pending work and opportunities in this account.",
+        prompt:
+          "Summarize what changed in this account and what needs attention. Suggest tasks or automations for my approval.",
+      },
       inbox: {
         name: "Emails that need a reply",
         text: "Weekdays at 9am and 2pm, what needs a reply, with a draft.",
@@ -17112,7 +17119,8 @@ export const enRest = {
     },
     /** The routine that comes on with the connection (ADR 0242): what it does, with the agent's name in it. */
     routine: {
-      inbox: "{{name}} reads your emails and sends you in a DM what needs a reply, with a draft.",
+      inbox: "{{name}} sends you a private email summary with deadlines and suggested replies.",
+      review: "{{name}} sends you a private summary and suggests tasks and automations for your approval.",
       dayPlan: "{{name}} looks at your calendar and sends you in a DM today's meetings and what to prepare.",
       failed: "{{name}} checks declines, refunds and disputes and sends you a DM.",
       leads: "{{name}} sees who came into the CRM and sends you in a DM who to start with.",
@@ -17135,6 +17143,7 @@ export const enRest = {
       undo: "Undo",
       undone: "Routine undone",
       notCreated: "Couldn't create the routine. You can create it in Routines.",
+      saveFailed: "Could not turn off follow-up. Check your routines.",
       /** Added to a mailbox routine's instructions: the mailbox it was made for. */
       mailboxOnly: "Only the mailbox {{address}}.",
     },

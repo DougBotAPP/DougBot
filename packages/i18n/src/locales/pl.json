@@ -10240,6 +10240,7 @@
     "sourcesHelp": "Wybierz, których obszarów pracy pilnuje ten specjalista. Jeśli żaden nie jest zaznaczony, pilnuje wszystkiego, co widzi.",
     "sourcesAll": "Wszystko, co agent widzi",
     "sectors": {
+      "connectors": "Aplikacje i bazy danych",
       "kanban": "Tablice",
       "tasks": "Zadania",
       "whatsapp": "WhatsApp",
@@ -16611,6 +16612,11 @@
         "text": "Gdy przyjdzie e-mail, agent przygotowuje odpowiedź.",
         "prompt": "Przeczytaj e-mail, który przyszedł, i powiedz, czego dotyczy i jak jest pilny. Napisz propozycję odpowiedzi, ale jej nie wysyłaj."
       },
+      "review": {
+        "name": "Podsumowanie połączenia",
+        "text": "Nowości, zaległe sprawy i możliwości na tym koncie.",
+        "prompt": "Podsumuj zmiany na tym koncie i wskaż, co wymaga uwagi. Zaproponuj zadania lub automatyzacje do mojej akceptacji."
+      },
       "inbox": {
         "name": "E-maile, które czekają na odpowiedź",
         "text": "W dni robocze o 9:00 i 14:00, to, co wymaga odpowiedzi, z wersją roboczą.",
@@ -21116,7 +21122,8 @@
       "ok": "Gotowe"
     },
     "routine": {
-      "inbox": "{{name}} czyta Twoje e-maile i wysyła Ci w wiadomości bezpośredniej to, co wymaga odpowiedzi, już z wersją roboczą.",
+      "inbox": "{{name}} wysyła Ci w prywatnej wiadomości podsumowanie e-maili z terminami i propozycjami odpowiedzi.",
+      "review": "{{name}} wysyła Ci podsumowanie w prywatnej wiadomości i proponuje zadania oraz automatyzacje do zatwierdzenia.",
       "dayPlan": "{{name}} sprawdza Twój kalendarz i wysyła Ci w wiadomości bezpośredniej dzisiejsze spotkania i to, co przygotować.",
       "failed": "{{name}} sprawdza odmowy, zwroty i spory i pisze do Ciebie w wiadomości bezpośredniej.",
       "leads": "{{name}} sprawdza, kto pojawił się w CRM, i pisze Ci w wiadomości bezpośredniej, od kogo zacząć.",
@@ -21135,6 +21142,7 @@
       "undo": "Cofnij",
       "undone": "Rutyna cofnięta",
       "notCreated": "Nie udało się utworzyć rutyny. Możesz ją utworzyć w Rutynach.",
+      "saveFailed": "Nie udało się wyłączyć monitorowania. Sprawdź swoje rutyny.",
       "mailboxOnly": "Tylko skrzynka {{address}}."
     },
     "telegram": {

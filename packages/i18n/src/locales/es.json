@@ -9887,6 +9887,7 @@
     "sourcesHelp": "Elige qué áreas de la operación vigila este especialista. Si no marcas ninguna, vigila todo lo que puede ver.",
     "sourcesAll": "Todo lo que el agente puede ver",
     "sectors": {
+      "connectors": "Aplicaciones y bases de datos",
       "kanban": "Tableros",
       "tasks": "Tareas",
       "whatsapp": "WhatsApp",
@@ -16066,6 +16067,11 @@
         "text": "Cuando llegue un correo, el agente prepara la respuesta.",
         "prompt": "Lee el correo que llegó y di de qué trata y qué tan urgente es. Escribe una respuesta sugerida, sin enviarla."
       },
+      "review": {
+        "name": "Resumen de la conexión",
+        "text": "Novedades, tareas pendientes y oportunidades en esta cuenta.",
+        "prompt": "Resume qué cambió en esta cuenta y qué requiere atención. Sugiere tareas o automatizaciones para que las apruebe."
+      },
       "inbox": {
         "name": "Correos que piden respuesta",
         "text": "Días laborables a las 9 y a las 14, lo que pide respuesta, con borrador.",
@@ -20468,7 +20474,8 @@
       "ok": "Listo"
     },
     "routine": {
-      "inbox": "{{name}} lee tus correos y te manda por MD lo que necesita respuesta, ya con borrador.",
+      "inbox": "{{name}} te envía por privado un resumen de tus correos con plazos y respuestas sugeridas.",
+      "review": "{{name}} te envía un resumen por privado y te propone tareas y automatizaciones para que las apruebes.",
       "dayPlan": "{{name}} mira tu calendario y te manda por MD las reuniones del día y qué preparar.",
       "failed": "{{name}} revisa rechazos, reembolsos y disputas y te avisa por MD.",
       "leads": "{{name}} ve quién llegó al CRM y te dice por MD por quién empezar.",
@@ -20487,6 +20494,7 @@
       "undo": "Deshacer",
       "undone": "Rutina deshecha",
       "notCreated": "No se pudo crear la rutina. Puedes crearla en Rutinas.",
+      "saveFailed": "No se pudo desactivar el seguimiento. Revisa tus rutinas.",
       "mailboxOnly": "Solo el buzón {{address}}."
     },
     "telegram": {

@@ -22902,6 +22902,9 @@
   "ronda.sourcesAll": {
     "value": "Everything the agent can see"
   },
+  "ronda.sectors.connectors": {
+    "value": "Apps and databases"
+  },
   "ronda.sectors.kanban": {
     "value": "Boards"
   },
@@ -36481,6 +36484,15 @@
   "routines.presets.newEmail.prompt": {
     "value": "Read the email that arrived and say what it's about and how urgent it is. Draft a reply, but don't send it."
   },
+  "routines.presets.review.name": {
+    "value": "Connection summary"
+  },
+  "routines.presets.review.text": {
+    "value": "Updates, pending work and opportunities in this account."
+  },
+  "routines.presets.review.prompt": {
+    "value": "Summarize what changed in this account and what needs attention. Suggest tasks or automations for my approval."
+  },
   "routines.presets.inbox.name": {
     "value": "Emails that need a reply"
   },
@@ -46903,7 +46915,10 @@
     "value": "Done"
   },
   "connectFlow.routine.inbox": {
-    "value": "{{name}} reads your emails and sends you in a DM what needs a reply, with a draft."
+    "value": "{{name}} sends you a private email summary with deadlines and suggested replies."
+  },
+  "connectFlow.routine.review": {
+    "value": "{{name}} sends you a private summary and suggests tasks and automations for your approval."
   },
   "connectFlow.routine.dayPlan": {
     "value": "{{name}} looks at your calendar and sends you in a DM today's meetings and what to prepare."
@@ -46958,6 +46973,9 @@
   },
   "connectFlow.routine.notCreated": {
     "value": "Couldn't create the routine. You can create it in Routines."
+  },
+  "connectFlow.routine.saveFailed": {
+    "value": "Could not turn off follow-up. Check your routines."
   },
   "connectFlow.routine.mailboxOnly": {
     "value": "Only the mailbox {{address}}."

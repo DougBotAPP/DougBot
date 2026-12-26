@@ -1,23 +1,21 @@
+import { CONNECTION_TEMPLATES } from "@dougbot/ui/proactivity";
 import type { TFunction } from "i18next";
-import type { Agent, ApiRule, Routine, RoutineInput } from "../api/types";
+import type { Agent, ApiRule, ConnectorDef, CustomServer, Routine, RoutineInput } from "../api/types";
+import { catalogToolClass } from "./access-levels";
 import { createsRoutinesFor } from "./audience";
 import {
-  ANALYTICS,
-  CRM,
   everyDay,
-  HELP_DESK,
-  PAYMENTS,
   ROUTINE_TEMPLATES,
   type RoutineTemplateItem,
-  TASKS,
   type TemplateRule,
   templateRule,
   weekdays,
   weekly,
 } from "./routine-templates";
+import { reviewToolsOf } from "./tool-review";
 
 /**
- * The routine an app brings when it is connected (ADR 0242): connecting ends with it already on, one per app, so a
+ * The routine an app brings when it is connected (ADR 0242): connecting ends with it already on, one per account, so a
  * person sees an agent work on what they just connected without setting anything up. Its words, instructions and
  * report are its template's in New routine (`ROUTINE_TEMPLATES`); it runs on a schedule (never on every email: a
  * mail event costs a provider call each), reports in its creator's DM with the agent, and only speaks with news.
@@ -25,10 +23,12 @@ import {
 type ScheduleTemplate = Extract<RoutineTemplateItem, { kind: "schedule" }>;
 
 /** The templates apps bring, each with its line in `connectFlow.routine`. */
-export type ConnectRoutineKey = Extract<
-  ScheduleTemplate["key"],
-  "inbox" | "dayPlan" | "failed" | "leads" | "tickets" | "late" | "traffic" | "openPrs" | "errors"
->;
+export type ConnectRoutineKey =
+  | "review"
+  | Extract<
+      ScheduleTemplate["key"],
+      "inbox" | "dayPlan" | "failed" | "leads" | "tickets" | "late" | "traffic" | "openPrs" | "errors"
+    >;
 
 export interface ConnectRoutine {
   template: ConnectRoutineKey;
@@ -39,26 +39,37 @@ export interface ConnectRoutine {
 }
 
 export const CONNECT_ROUTINES: readonly ConnectRoutine[] = [
-  { template: "inbox", apps: "mailbox" },
-  { template: "dayPlan", apps: ["google-calendar"] },
-  { template: "failed", apps: PAYMENTS },
-  { template: "leads", apps: CRM },
-  { template: "tickets", apps: HELP_DESK },
-  { template: "late", apps: TASKS },
-  // An analytics app: the week's numbers against the week before, every Monday.
-  { template: "traffic", apps: ANALYTICS },
-  // GitHub's and Sentry's events need a webhook connecting doesn't set up: a check on a schedule works at once.
-  { template: "openPrs", apps: ["github"] },
-  { template: "errors", apps: ["sentry"], rule: weekdays("09:00", "14:00") },
+  { template: "inbox", apps: "mailbox", rule: everyDay("08:00") },
+  ...Object.entries(CONNECTION_TEMPLATES).map(([key, apps]) => ({
+    template: key as keyof typeof CONNECTION_TEMPLATES,
+    apps,
+    ...(key === "errors" ? { rule: weekdays("09:00", "14:00") } : {}),
+  })),
 ];
 
-/** The routine an app brings (`mailbox` for a mailbox), or null for an app with none. */
-export function connectRoutineOf(app: string | null | undefined): ConnectRoutine | null {
-  if (!app) return null;
-  return CONNECT_ROUTINES.find((r) => (r.apps === "mailbox" ? app === "mailbox" : r.apps.includes(app))) ?? null;
+/** Only offer a review if the tools about to be enabled include a read. */
+export function reviewApp(t: TFunction, def: ConnectorDef | null, server: CustomServer | null) {
+  if (server)
+    return !server.toolsError && reviewToolsOf(t, server).some((tool) => tool.level === "read" && !tool.pending)
+      ? (def?.id ?? "custom")
+      : null;
+  if (def?.tools.length && !def.tools.some((tool) => catalogToolClass(tool) === "read")) return null;
+  return def?.id ?? null;
 }
 
-const templateOf = (r: ConnectRoutine): ScheduleTemplate => {
+/** Each readable connection gets a review, even without a dedicated template. */
+export function connectRoutineOf(app: string | null | undefined): ConnectRoutine | null {
+  if (!app) return null;
+  return (
+    CONNECT_ROUTINES.find((r) => (r.apps === "mailbox" ? app === "mailbox" : r.apps.includes(app))) ?? {
+      template: "review",
+      apps: [app],
+    }
+  );
+}
+
+const templateOf = (r: ConnectRoutine) => {
+  if (r.template === "review") return { rule: everyDay("08:00") };
   const found = ROUTINE_TEMPLATES.find((t) => t.key === r.template);
   if (found?.kind !== "schedule") throw new Error(`No schedule template "${r.template}"`);
   return found;
@@ -104,20 +115,27 @@ export function suggestedAgent<A extends Candidate>(agents: readonly A[]): A | n
 /** The routine's name, in the person's language: its template's. */
 export const connectRoutineName = (t: TFunction, r: ConnectRoutine) => t(`routines.presets.${r.template}.name`);
 
-/**
- * Whether it was made already (connecting again, a second account): one of the routines I see has its name. A
- * renamed one doesn't count, so connecting again offers it.
- */
-export function connectRoutineMade(t: TFunction, r: ConnectRoutine, routines: readonly Pick<Routine, "name">[]) {
+/** Legacy routines only had a name. New ones keep their identity after a rename. */
+export function connectRoutineMade(
+  t: TFunction,
+  r: ConnectRoutine,
+  routines: readonly (Pick<Routine, "name" | "reviewId"> & Partial<Pick<Routine, "prompt">>)[],
+  reviewId?: string,
+  mailbox?: string,
+) {
   const name = plain(connectRoutineName(t, r));
-  return routines.some((x) => plain(x.name) === name);
+  return routines.some((x) => {
+    if (x.reviewId && reviewId) return x.reviewId === reviewId;
+    if (mailbox && !x.prompt?.toLowerCase().includes(mailbox.toLowerCase())) return false;
+    return plain(x.name) === name;
+  });
 }
 
 /** What `POST …/routines` takes: its template's name, instructions and report, in my DM with the agent. */
 export function connectRoutineInput(
   t: TFunction,
   r: ConnectRoutine,
-  pick: { agentId: string; rule: TemplateRule; timezone: string; today: string; mailbox?: string },
+  pick: { agentId: string; rule: TemplateRule; timezone: string; today: string; reviewId?: string; mailbox?: string },
 ): RoutineInput {
   const template = templateOf(r);
   const instructions = t(`routines.presets.${r.template}.prompt`);
@@ -134,6 +152,7 @@ export function connectRoutineInput(
     ...("byMonthDay" in rule && rule.byMonthDay?.length ? { byMonthDay: [...rule.byMonthDay] } : {}),
   };
   return {
+    ...(pick.reviewId ? { reviewId: pick.reviewId } : {}),
     name: connectRoutineName(t, r),
     agentId: pick.agentId,
     prompt: pick.mailbox

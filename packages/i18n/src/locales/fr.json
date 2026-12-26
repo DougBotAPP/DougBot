@@ -9893,6 +9893,7 @@
     "sourcesHelp": "Choisissez les secteurs de cette opération que ce spécialiste surveille. Si aucun n'est coché, il surveille tout ce qu'il peut voir.",
     "sourcesAll": "Tout ce que l'agent peut voir",
     "sectors": {
+      "connectors": "Applications et bases de données",
       "kanban": "Tableaux",
       "tasks": "Tâches",
       "whatsapp": "WhatsApp",
@@ -16111,6 +16112,11 @@
         "text": "À l'arrivée d'un e-mail, l'agent prépare la réponse.",
         "prompt": "Lisez l'e-mail reçu et dites de quoi il s'agit et à quel point c'est urgent. Rédigez une proposition de réponse, sans l'envoyer."
       },
+      "review": {
+        "name": "Résumé de la connexion",
+        "text": "Nouveautés, tâches en attente et opportunités dans ce compte.",
+        "prompt": "Résume ce qui a changé dans ce compte et les points à surveiller. Propose-moi des tâches ou des automatisations à valider."
+      },
       "inbox": {
         "name": "E-mails qui attendent une réponse",
         "text": "Les jours ouvrés à 9 h et 14 h, ce qui attend une réponse, avec un brouillon.",
@@ -20521,7 +20527,8 @@
       "ok": "Terminé"
     },
     "routine": {
-      "inbox": "{{name}} lit vos e-mails et vous envoie en message direct ce qui demande une réponse, avec un brouillon.",
+      "inbox": "{{name}} vous envoie en privé un résumé de vos e-mails avec les échéances et des suggestions de réponses.",
+      "review": "{{name}} vous envoie un résumé en privé et vous propose des tâches et des automatisations à valider.",
       "dayPlan": "{{name}} regarde votre agenda et vous envoie en message direct les réunions du jour et ce qu'il faut préparer.",
       "failed": "{{name}} vérifie les refus, remboursements et litiges et vous écrit en message direct.",
       "leads": "{{name}} voit qui est arrivé dans le CRM et vous dit en message direct par qui commencer.",
@@ -20540,6 +20547,7 @@
       "undo": "Annuler",
       "undone": "Routine annulée",
       "notCreated": "Impossible de créer la routine. Vous pouvez la créer dans Routines.",
+      "saveFailed": "Impossible de désactiver le suivi. Vérifiez vos routines.",
       "mailboxOnly": "Seulement la boîte {{address}}."
     },
     "telegram": {
