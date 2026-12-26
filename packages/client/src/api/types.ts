@@ -3557,6 +3557,17 @@ export interface ProposalSettingLine {
   label?: { from?: string; to?: string };
 }
 
+export interface MemorySource {
+  text: string;
+  agent: string | null;
+  personal: boolean;
+  restricted: boolean;
+  copies: boolean;
+  current: boolean;
+  base: string | null;
+  pending: string | null;
+}
+
 export interface Proposal {
   id: string;
   /** The agent it changes; empty for the org context. */
@@ -3564,6 +3575,7 @@ export interface Proposal {
   /** The agent that proposed it (older servers leave it out: `agentId`). */
   proposedByAgentId?: string;
   target:
+    | { type: "memory"; agentId: string }
     | { type: "agent_instructions"; agentId: string }
     | { type: "org_context" }
     | { type: "agent_role"; agentId: string }

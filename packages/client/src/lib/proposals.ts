@@ -96,6 +96,14 @@ export function firstChange(lines: ChangedLine[] | undefined): ChangedLine | und
   return line && { ...line, text: line.text.replace(/^\s*[-*+]\s+/, "") };
 }
 
+/** A replacement must show the exact wording, including reordered or repeated lines. */
+export function memoryChange(p: Pick<Proposal, "before" | "after">): ChangedLine[] {
+  return [
+    { kind: "del", text: p.before },
+    { kind: "add", text: p.after },
+  ];
+}
+
 export type ProposalSection =
   | { kind: "text"; lines: ChangedLine[]; rows: Proposal[] }
   | { kind: "role" | "access" | "settings"; rows: Proposal[] };
@@ -114,7 +122,7 @@ export function proposalSections(rows: Proposal[]): ProposalSection[] {
     else if (p.target.type === "agent_access") access.push(p);
     else if (p.target.type === "agent_settings") settings.push(p);
     else {
-      const lines = changedLines(p);
+      const lines = p.target.type === "memory" ? memoryChange(p) : changedLines(p);
       const key = JSON.stringify(lines);
       const section = text.get(key) ?? { kind: "text", lines, rows: [] };
       section.rows.push(p);
@@ -193,6 +201,8 @@ export function proposalTarget(
     const { key, org } = contextWords(orgName, "proposals.targetContext");
     return t(key, { org });
   }
+  if (p.target.type === "memory")
+    return p.agentId ? t("origin.agentMemory", { name: agentName(p.agentId) }) : t("origin.teamMemory");
   const g = agentGrammar(agentName(p.target.agentId));
   if (p.target.type === "agent_role") return t("proposals.targetRole", g);
   if (p.target.type === "agent_access") return t("proposals.targetAccess", g);
@@ -286,6 +296,8 @@ export function proposalTitle(
     const { key, org } = contextWords(orgName, "proposals.titleContext");
     return tt(key, { org, defaultValue: p.title });
   }
+  if (p.target.type === "memory")
+    return p.agentId ? t("proposals.memoryTitle", { name: agentName(p.agentId) }) : t("proposals.memoryTeamTitle");
   return tt(TITLE_KEY[p.target.type], {
     ...agentGrammar(agentName(p.target.agentId)),
     skill: p.target.type === "skill" ? p.target.name : "",

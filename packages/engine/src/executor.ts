@@ -3830,7 +3830,7 @@ async function executeRunInner(
     await prof.time("judging", async () => judging);
     for (const entry of context.readMessages?.slice(-60).reverse() ?? [])
       evidence.push({ origin: { kind: "chat", id: entry.id }, text: entry.text });
-    evidence.push(...memoryEvidence(memory.text));
+    evidence.push(...memoryEvidence(memory.text, { retrieved: memory.itemIds }));
     const issueId = context.issueId;
     if (issueId) later(() => linkRunToIssue({ db, pubsub: deps.pubsub }, run, issueId));
     const system: ContextBlock[] = [...context.system];
