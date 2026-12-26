@@ -406,12 +406,21 @@ describe("I9: critical CSS and no black-out fades", () => {
   const css = [...filesUnder(SRC, ".css"), ...filesUnder(UI_SRC, ".css")].map((f) => readFileSync(f, "utf8"));
 
   test("PROVED over every class of the lab's DM, cards, stamps, faces and wallet in the stylesheets: critical", () => {
-    const families = ["lab-head", "dm-who", "vd-callcard", "ac-msg__stamp", "vd-voice", "lab-rail-wallet", "ac-bot"];
+    const families = [
+      "lab-head",
+      "dm-who",
+      "vd-callcard",
+      "ac-msg",
+      "ac-composer",
+      "vd-voice",
+      "lab-rail-wallet",
+      "ac-bot",
+    ];
     for (const f of families) expect(CRITICAL_FAMILIES).toContain(f);
     const classes = new Set<string>();
     for (const text of css)
       for (const m of text.matchAll(
-        /\.((?:lab-head|dm-who|vd-callcard|ac-msg__stamp|vd-voice|lab-rail-wallet|ac-bot)[A-Za-z0-9_-]*)/g,
+        /\.((?:lab-head|dm-who|vd-callcard|ac-msg|ac-composer|vd-voice|lab-rail-wallet|ac-bot)[A-Za-z0-9_-]*)/g,
       ))
         classes.add(m[1] as string);
     expect(classes.size).toBeGreaterThan(20);

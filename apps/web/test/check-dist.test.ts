@@ -59,6 +59,17 @@ describe("checkWebDist", () => {
     expect(checkWebDist(dir)).toEqual([]);
   });
 
+  test("counts transitive entry code once and excludes on-demand pages from the budget", () => {
+    const files = validDistFiles();
+    const large = "/*" + "x".repeat(500 * 1024) + "*/";
+    files["assets/main-1.js"] += 'import "./vendor-react-3.js";import("./route-chat.js");';
+    files["assets/vendor-react-3.js"] += large;
+    files["assets/route-chat.js"] += large;
+    expect(checkWebDist(makeDist(files))).toEqual([]);
+    files["assets/app-initial-2.js"] += large;
+    expect(checkWebDist(makeDist(files)).join(" ")).toContain("entry JavaScript exceeds");
+  });
+
   test("fails when index.html has no entry script or stylesheet", () => {
     const files = validDistFiles();
     files["index.html"] = '<!doctype html><html><head></head><body><div id="root"></div></body></html>';

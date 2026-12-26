@@ -17,6 +17,7 @@ import {
 import { modelInfo } from "@dougbot/providers";
 import { recordAgentActions } from "../agent-actions";
 import { steeredByOthers } from "../authority";
+import { caches, howToPresenceKey } from "../cache";
 import { callLine, type LearnSignal, quotedOf, type RunCall, runCalls } from "../continuation";
 import { inSessionSql, sessionWindowOfRun } from "../conversation-sessions";
 import { UsageCapExceededError } from "../errors";
@@ -318,8 +319,19 @@ const repeatedTask = (calls: RunCall[]) =>
 /** The `context` step's mark that this run's how-tos were counted (`afterTurnDone`). */
 const HOW_TOS_COUNTED = "howTosCounted";
 
+const orgHasHowTo = async (db: Database, orgId: string) =>
+  (await caches.contextPresence.getOrLoad(howToPresenceKey(orgId), async () => {
+    const [row] = await db
+      .select({ id: contextItems.id })
+      .from(contextItems)
+      .where(and(eq(contextItems.orgId, orgId), eq(contextItems.status, "active"), howToSql()))
+      .limit(1);
+    return Boolean(row);
+  })) as boolean;
+
 /** How-to notes this run's memory carried (the `context` step's `memoryItems`), and whether they were counted. */
 async function injectedHowTos(db: Database, run: EndedRun) {
+  if (!(await orgHasHowTo(db, run.orgId))) return { ids: [], counted: true };
   const steps = await db
     .select({ data: agentRunSteps.data })
     .from(agentRunSteps)

@@ -198,6 +198,10 @@ const MarketplacePermissions = z
 
 const MarketplaceOperationView = z
   .object({
+    guide: z
+      .object({ indicators: z.array(z.string()), examples: z.array(z.string()), checklist: z.array(z.string()) })
+      .optional(),
+    installedLeadId: z.uuid().optional(),
     id: z.string(),
     slug: z.string(),
     name: z.string(),

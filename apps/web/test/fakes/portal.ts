@@ -15,6 +15,7 @@ import type {
   PlanCard,
   PortalApprovalChannel,
   PortalBoardCard,
+  PortalBrandSettings,
   PortalCard,
   PortalCardEvent,
   PortalCardReview,
@@ -68,6 +69,7 @@ export interface FakePortal {
   /** The installation's own portal's clients (docs/adr/doug-0031), by id. */
   accounts: Record<string, PortalClientAccount>;
   /** The number the portal's notices go out as, and the connected ones to pick from (ADR doug-0031 §7). */
+  branding: PortalBrandSettings;
   noticeNumber: string | null;
   noticeNumbers: PortalNoticeNumber[];
   /** The name the team gave each client that has one, and the clients it hid (ADR 9001, addendum 2026-11-18). */
@@ -313,6 +315,11 @@ export function createFakePortal(
     clients: [],
     made: {},
     accounts: {},
+    branding: {
+      defaultHost: "work.example.com",
+      domains: [],
+      brand: { name: null, logo: null, primary: null, accent: null, domain: null },
+    },
     noticeNumber: null,
     noticeNumbers: [],
     cards: [],
@@ -967,6 +974,16 @@ export function createFakePortal(
           account.revoked = true;
           account.linkStale = false;
         }
+      },
+      brandSettings: async (orgId) => {
+        log("portal.brandSettings", orgId);
+        guard();
+        return clone(fake.branding);
+      },
+      saveBrand: async (orgId, brand) => {
+        log("portal.saveBrand", orgId, brand);
+        guard();
+        fake.branding.brand = clone(brand);
       },
       noticeSettings: async (orgId) => {
         log("portal.noticeSettings", orgId);

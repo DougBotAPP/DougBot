@@ -1046,6 +1046,60 @@ export async function holdUnmadeClaims(db: Executor, orgId: string, runId: strin
   return heldToTruth(body, unmade, replyLocale(body, await lineLocale(db, orgId, null, runId)));
 }
 
+export function possibleCheckRetry(body: string) {
+  return body.length <= 4096 && body.trimStart().startsWith("{");
+}
+
+/** Some models return a serialized retry as their final answer, including a
+ * claim of success in the approval reason. It is never a call. Only replace
+ * that echo when the gateway refused the sole attempt at this exact check. */
+export async function holdRefusedCheck(db: Executor, orgId: string, runId: string, command: string, body: string) {
+  if (!possibleCheckRetry(body)) return body;
+  try {
+    const echo = JSON.parse(body);
+    if (
+      Object.keys(echo).length !== 2 ||
+      echo.name !== "run_code" ||
+      echo.arguments?.language !== "bash" ||
+      echo.arguments.code !== command ||
+      typeof echo.arguments.why !== "string"
+    )
+      return body;
+  } catch {
+    return body;
+  }
+  const { agentRunSteps: steps } = schema;
+  const [attempt, result, another] = await db
+    .select({ kind: steps.kind, data: steps.data })
+    .from(steps)
+    .where(
+      and(
+        eq(steps.orgId, orgId),
+        eq(steps.runId, runId),
+        inArray(steps.kind, ["tool_call", "tool_result"]),
+        sql`${steps.data}->>'name' = 'run_code'`,
+      ),
+    )
+    .orderBy(steps.seq)
+    .limit(3);
+  const input = attempt?.data.input as { language?: unknown; code?: unknown } | undefined;
+  if (
+    another ||
+    attempt?.kind !== "tool_call" ||
+    attempt.data.builtIn !== true ||
+    input?.language !== "bash" ||
+    input.code !== command ||
+    result?.kind !== "tool_result" ||
+    !attempt.data.toolUseId ||
+    result.data.toolUseId !== attempt.data.toolUseId ||
+    result.data.isError !== true ||
+    (result.data.data as { code?: unknown } | undefined)?.code !== "tool.why_missing"
+  )
+    return body;
+  const locale = await lineLocale(db, orgId, null, runId);
+  return `\`${command}\` · ${serverText(locale, "approvals.status.notRun")}`;
+}
+
 /**
  * A card was decided. Once none of its run's cards waits, the server takes back its "not done yet" under the reply (a
  * reply that was only that line points at the card instead), and an earlier email's failure once the card sent it

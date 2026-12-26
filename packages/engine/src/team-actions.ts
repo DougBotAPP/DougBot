@@ -14,7 +14,7 @@ import {
   schema,
 } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
-import { caches } from "./cache";
+import { caches, markOrgResource } from "./cache";
 import { agentSearchChannels, enqueueIndex } from "./search";
 import { registerDocumentBuilder, registerReindexSource } from "./search-sources";
 import { maskCredentials } from "./tool-detail";
@@ -305,6 +305,7 @@ export async function recordTeamAction(db: Database, input: TeamActionInput): Pr
         .returning({ id: teamActions.id });
       if (row) await enqueueIndex(tx, { orgId: input.orgId, kind: "action", sourceId: row.id });
     });
+    markOrgResource(input.orgId, "teamActions");
   } catch {
     // The action already happened; a missing record only means one less notice later.
   }

@@ -31,7 +31,9 @@ const deps = () => ({ db: f.db, pubsub: f.pubsub });
 describe("Doug as proactive Project Manager across all actions", () => {
   test("hand_off delivers files and approving a proposal passes its displayed instruction to the agent", async () => {
     f = await setup();
-    const ronda = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+    const ronda = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+      scheduledAi: true,
+    });
     const routineId = ronda.routineId;
     if (!routineId) throw new Error("expected ronda routineId");
 
@@ -248,7 +250,9 @@ describe("Doug as proactive Project Manager across all actions", () => {
       status: "active",
     });
 
-    const ronda = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "hourly", "UTC");
+    const ronda = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "hourly", "UTC", undefined, {
+      scheduledAi: true,
+    });
     if (!ronda.routineId) throw new Error("expected ronda routineId");
     const [routine] = await f.db.select().from(schema.routines).where(eq(schema.routines.id, ronda.routineId));
     if (!routine) throw new Error("expected routine");
@@ -369,7 +373,9 @@ describe("Doug as proactive Project Manager across all actions", () => {
         return { chunks: ["OK"] };
       },
     });
-    const ronda = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+    const ronda = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+      scheduledAi: true,
+    });
     if (!ronda.routineId) throw new Error("expected ronda routineId");
     await fire(f, ronda.routineId, new Date(), "manual");
     await drainOutbox(f.db, f.handlers);

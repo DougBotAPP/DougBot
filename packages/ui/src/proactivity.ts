@@ -16,6 +16,7 @@ export const PROACTIVE_SOURCES = [
   "channels",
   "mail",
   "whatsapp",
+  "connectors",
   "kanban",
   "drive",
   "portal",
@@ -57,7 +58,7 @@ export const DEFAULT_PROACTIVITY: ProactivityPrefs = {
   learning: true,
 };
 
-export type ProactivityPatch = Partial<ProactivityPrefs> & { resetLearning?: boolean };
+export type ProactivityPatch = Partial<ProactivityPrefs> & { resetLearning?: boolean; declineReview?: string };
 
 export interface Initiative {
   id: string;
@@ -79,6 +80,7 @@ export interface InitiativeAction {
 }
 
 export interface ProactivityView {
+  declinedReviews?: string[];
   prefs: ProactivityPrefs;
   items: Initiative[];
   stats: {
@@ -90,3 +92,22 @@ export interface ProactivityView {
     costUsd: number;
   };
 }
+
+/** Connector ids (the catalog's): having any one of them is enough. */
+export const CRM = ["hubspot", "salesforce", "attio", "close"];
+export const HELP_DESK = ["zendesk", "intercom", "intercom-eu"];
+export const PAYMENTS = ["stripe", "mercadopago", "paypal", "square", "abacatepay", "paddle"];
+export const TASKS = ["linear", "atlassian", "asana", "clickup", "monday", "todoist"];
+export const ANALYTICS = ["posthog", "mixpanel", "amplitude", "himetrica"];
+
+/** The original connect offers had no account id. Recognize them during automatic enrollment too. */
+export const CONNECTION_TEMPLATES = {
+  dayPlan: ["google-calendar"],
+  failed: PAYMENTS,
+  leads: CRM,
+  tickets: HELP_DESK,
+  late: TASKS,
+  traffic: ANALYTICS,
+  openPrs: ["github"],
+  errors: ["sentry"],
+};

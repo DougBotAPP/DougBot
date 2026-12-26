@@ -59,6 +59,7 @@ import { cutText, pgSafeText } from "./format";
 import { checkGuardrailPause } from "./guardrails";
 import { speakable } from "./live-voice-reply";
 import type { MachineHub } from "./machine-hub";
+import { followMeetingActions } from "./meeting-actions";
 import {
   cancelShareTurns,
   onMeetingBargeIn,
@@ -1609,10 +1610,22 @@ async function finalizeMeetingSession(
 
   // Single atomic transaction: mark finalized + deliver wait_result notice so crashes never drop minutes.
   const { updatedRow, delivered } = await deps.db.transaction(async (tx) => {
+    // Opt in at the ending only. Keep the work durable even if the process stops before writing minutes.
+    const rules = schema.meetingCalendarRules;
+    const [tracking] =
+      shouldWriteMinutes && session.requestedByUserId
+        ? await tx
+            .select({ days: rules.followUpDays })
+            .from(rules)
+            .where(and(eq(rules.orgId, session.orgId), eq(rules.userId, session.requestedByUserId)))
+            .for("share")
+        : [];
+
     const [updated] = await tx
       .update(schema.meetingSessions)
       .set({
         status: finalState,
+        actionCheckAt: tracking?.days ? new Date(now.getTime() + 300_000) : null,
         failureReason,
         durationSeconds,
         endedAt: session.endedAt ?? now,
@@ -1673,6 +1686,13 @@ async function finalizeMeetingSession(
         updatedRow,
         isMeetingSummaryTemplate(updatedRow.templateId) ? updatedRow.templateId : "executive",
       );
+      if (updatedRow.actionCheckAt) {
+        summarized =
+          (await followMeetingActions(deps, session.orgId, session.id, true).catch(() => {
+            deps.log?.warn("meeting action tracking will retry", { sessionId: session.id });
+            return null;
+          })) ?? summarized;
+      }
     } catch (error) {
       deps.log?.warn("failed to write the meeting's structured minutes", {
         sessionId: session.id,

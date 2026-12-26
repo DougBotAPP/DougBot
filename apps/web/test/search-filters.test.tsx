@@ -29,6 +29,124 @@ const lastSearch = (state: ReturnType<typeof seedState>) =>
 const text = () => document.body.textContent ?? "";
 
 describe("search filters (ADR 0123)", () => {
+  test("an empty type tab can show all kinds for those words and undo returns to that tab", async () => {
+    const state = seedState();
+    const { router } = await renderApp(`/org/${ORG_ID}/search?q=achei&kind=action`, { api: createFakeApi(state) });
+    const offer = await screen().findByRole("button", { name: "Ver 1 resultado sem o filtro de tipo" });
+    expect(lastSearch(state)).toMatchObject({ q: "achei", kinds: ["action", "message", "context_item"], limit: 50 });
+    await act(async () => fireEvent.click(offer));
+    await settle(5);
+    expect(text()).toContain("Achei a causa");
+    expect(router.state.location.search).toEqual({ q: "achei" });
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Desfazer" })));
+    await settle(5);
+    expect(router.state.location.search).toEqual({ q: "achei", kind: "action" });
+    expect(text()).not.toContain("Achei a causa");
+  });
+
+  test("the empty page counts matches without the date, keeps the author and words, and restores the date", async () => {
+    const state = seedState();
+    const ada = state.messages.find((m) => m.author.id === ADA_ID);
+    if (!ada) throw new Error("Missing message");
+    state.messages.push(
+      { ...ada, id: "proposal-1", body: "Proposta comercial" },
+      { ...ada, id: "proposal-2", body: "Proposta de capa" },
+    );
+    const api = createFakeApi(state);
+    const query = api.search.query;
+    const read = spyOn(api.search, "query").mockImplementation(async (org, input) =>
+      input.filters?.before ? [] : query(org, input),
+    );
+    await renderApp(`/org/${ORG_ID}/search?sort=oldest`, { api });
+    await settle(6);
+    await typeIn("proposta de:ada durante:2026-12 ");
+    const button = (name: string | RegExp) => screen().getByRole("button", { name });
+    const offer = await screen().findByRole("button", { name: "Ver 2 resultados sem a data" });
+    expect(text()).toContain("Sem resultados em dezembro de 2026.");
+    expect(text()).not.toContain("Proposta comercial");
+    expect(read.mock.calls.at(-1)?.[1]).toEqual({
+      q: "proposta",
+      kinds: ["message"],
+      limit: 100,
+      filters: { fromAgents: [ADA_ID], sort: "oldest" },
+    });
+    expect(screen().getByText("Limpar busca")).toBeTruthy();
+    await act(async () => fireEvent.click(offer));
+    await settle(5);
+    expect(screen().queryByRole("button", { name: /Remover durante:/ })).toBeNull();
+    expect(button("Remover de: Ada")).toBeTruthy();
+    expect(box().value.trim()).toBe("proposta");
+    expect(text()).toContain("Proposta comercial");
+    expect(text()).toContain("Proposta de capa");
+    await act(async () => fireEvent.click(button("Desfazer")));
+    await settle(5);
+    expect(button(/Remover durante: dezembro de 2026/)).toBeTruthy();
+    expect(button("Remover de: Ada")).toBeTruthy();
+    expect(box().value.trim()).toBe("proposta");
+    expect(text()).not.toContain("Proposta comercial");
+    expect(screen().queryByRole("button", { name: "Desfazer" })).toBeNull();
+    await act(async () => fireEvent.click(screen().getByText("Limpar busca")));
+    await settle(5);
+    expect(box().value).toBe("");
+    expect(screen().queryByRole("button", { name: "Remover de: Ada" })).toBeNull();
+  });
+
+  test("editing while a suggestion is loading cancels it immediately, even before the next search starts", async () => {
+    const api = createFakeApi(seedState());
+    const query = api.search.query;
+    let finish = () => {};
+    const read = spyOn(api.search, "query").mockImplementation(async (org, input, signal) => {
+      if (signal)
+        await new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      return query(org, input);
+    });
+    await renderApp(`/org/${ORG_ID}/search`, { api });
+    await settle(6);
+    await typeIn("de:ada login ");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    const signal = read.mock.calls.at(-1)?.[2];
+    expect(signal?.aborted).toBe(false);
+    await act(async () => fireEvent.change(box(), { target: { value: "achei" } }));
+    expect(signal?.aborted).toBe(true);
+    await act(async () => finish());
+    await settle(4);
+    expect(screen().queryByRole("button", { name: /resultado sem/ })).toBeNull();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    await settle(4);
+    expect(text()).toContain("Achei a causa");
+    expect(read.mock.calls.filter(([, , s]) => s)).toHaveLength(1);
+  });
+
+  test("a failed recheck after accepting never reveals an old cached message and still allows Undo", async () => {
+    const api = createFakeApi(seedState());
+    const read = spyOn(api.search, "query");
+    const { services } = await renderApp(`/org/${ORG_ID}/search`, { api });
+    await settle(6);
+    await typeIn("de:ada login ");
+    const offer = await screen().findByRole("button", { name: "Ver 1 resultado sem “de: Ada”" });
+    const key = [...keys.search(ORG_ID, "login", "message"), { sort: "relevance" }];
+    services.queryClient.setQueryData(key, [
+      {
+        kind: "message",
+        sourceId: "old",
+        channelIds: [ENG_ID],
+        snippet: "Texto antigo",
+        title: "",
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    read.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => fireEvent.click(offer));
+    await settle(5);
+    expect(text()).not.toContain("Texto antigo");
+    expect(screen().getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Desfazer" })));
+    await settle(4);
+    expect(screen().getByRole("button", { name: "Remover de: Ada" })).toBeTruthy();
+  });
+
   test("typing de: opens the people and agents picker; a pick is a chip, results are by channel and open at the message", async () => {
     const state = seedState();
     const api = createFakeApi(state);

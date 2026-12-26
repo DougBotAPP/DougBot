@@ -35,6 +35,7 @@ test("a file sent as an embedded resource reaches the agent as its text; a binar
   const s = await session();
   const out = await s.callTool("get_file_contents", {});
   expect(out.isError).toBe(false);
+  expect(out.verbatim).toBe(true);
   expect(out.content).toBe("successfully downloaded text file (SHA: 34f0320)\n# Early access\n\nSign-up is open.");
   expect(out.files).toEqual([{ name: "logo.png", contentType: "image/png", base64: "iVBORw0KGgo=" }]);
   await s.close();
