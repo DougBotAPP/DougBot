@@ -1125,3 +1125,35 @@ test("APPS_HOST_PREFIX namespaces app hosts under APPS_DOMAIN and refuses unpref
   );
   expect(ssoBadReturn.status).toBe(400);
 });
+
+test("apps-site compresses HTML and JSON responses while keeping SSE streams uncompressed, and caches app-shell.html", async () => {
+  const { slug } = await publish({ visibility: "public" }, `<main>${"<p>hello hosted app</p>".repeat(120)}</main>`);
+  const dir = mkdtempSync(join(tmpdir(), "hosted-shell-cache-"));
+  try {
+    writeFileSync(
+      join(dir, "app-shell.html"),
+      `<!doctype html><html lang="en"><head><title>Shell</title></head><body>${"<div>shell</div>".repeat(120)}</body></html>`,
+    );
+    const cachedSite = createAppsSite({ db: t.db, config: t.config, adapters: t.adapters, webDir: dir });
+    const host = `${slug}.${DOMAIN}`;
+
+    const page = await cachedSite.fetch(
+      new Request(`https://${host}/`, { headers: { host, "accept-encoding": "zstd, gzip" } }),
+    );
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-encoding")).toBe("zstd");
+    const html = new TextDecoder().decode(Bun.zstdDecompressSync(new Uint8Array(await page.arrayBuffer())));
+    expect(html).toContain("<div>shell</div>");
+
+    // SSE change feed must remain uncompressed.
+    const sse = await cachedSite.fetch(
+      new Request(`https://${host}/_doug/db/changes`, { headers: { host, "accept-encoding": "zstd, gzip" } }),
+    );
+    expect(sse.status).toBe(200);
+    expect(sse.headers.get("content-type")).toStartWith("text/event-stream");
+    expect(sse.headers.get("content-encoding")).toBeNull();
+    await sse.body?.cancel();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

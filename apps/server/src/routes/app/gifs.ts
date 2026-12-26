@@ -3,6 +3,7 @@ import { GIF_CATEGORIES, GIF_CATEGORY_IDS, mediaSettings, requirePermission } fr
 import { z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
+import { matchesIfNoneMatch } from "../../http/static-assets";
 import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Chat"];
@@ -124,10 +125,16 @@ export function gifRoutes(deps: AppDeps) {
     if (!(await adapters.rateLimiter.consume(`gif-files:${user.id}`, GIF_FILES_PER_PERSON)).allowed) {
       return apiError(c, 429, "rate_limited", "Slow down");
     }
+    const etag = `"gif-${gifId}-${size}"`;
+    if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
+      return new Response(null, {
+        status: 304,
+        headers: { etag, "cache-control": "private, max-age=31536000, immutable" },
+      });
+    }
     const file = await on.gifs.media(gifId, size as GifSize, on.rating).catch(() => null);
     if (!file) return apiError(c, 404, "not_found", "GIF not found");
-    const bytes = file.body instanceof ArrayBuffer ? file.body : await new Response(file.body).arrayBuffer();
-    return imageFile({ body: new Uint8Array(bytes), contentType: file.contentType });
+    return imageFile({ body: file.body, contentType: file.contentType }, { etag });
   });
 
   return app;

@@ -163,22 +163,64 @@ export function githubAppRoutes(deps: AppDeps) {
   /** The holder for the server's owner, off DougBot; null for anyone else. */
   const ownerSettings = async (userId: string): Promise<GitHubAppSettings | null> =>
     settings && !isAgentesCloud(deps.config.PUBLIC_URL) && (await pinnedOwner(deps.db)) === userId ? settings : null;
-  const setupOf = async (holder: GitHubAppSettings) => {
-    const view = await holder.view();
+  const SETUP_INSPECT_TTL_MS = 60_000;
+  type SetupInspection = {
+    events: Awaited<ReturnType<typeof missingGitHubAppEvents>>;
+    logo: Awaited<ReturnType<typeof missingGitHubAppLogo>>;
+    slugChanged: boolean;
+  };
+  let setupCacheGen = 0;
+  let setupCache: { appId: string; expiresAt: number; value: SetupInspection } | null = null;
+  let setupInFlight: { appId: string; gen: number; promise: Promise<SetupInspection> } | null = null;
+  const invalidateSetupCache = () => {
+    setupCacheGen++;
+    setupCache = null;
+    setupInFlight = null;
+  };
+  const setupOf = async (holder: GitHubAppSettings, preloadedView?: Awaited<ReturnType<GitHubAppSettings["view"]>>) => {
+    let view = preloadedView ?? (await holder.view());
     const app = view.state === "ok" ? holder.current() : null;
     if (!app) return { ...view, canCreate: view.source === null };
-    const http = githubAccess(deps).http;
-    const registered = await appRegistration(app, http);
-    if (registered) await holder.followName(registered);
-    const [events, logo] = await Promise.all([
-      missingGitHubAppEvents(app, http, registered),
-      missingGitHubAppLogo(registered, http),
-    ]);
+    const appKey = app.appId;
+    const now = Date.now();
+    let inspected: SetupInspection;
+    if (setupCache && setupCache.appId === appKey && now < setupCache.expiresAt) {
+      inspected = setupCache.value;
+    } else if (setupInFlight && setupInFlight.appId === appKey && setupInFlight.gen === setupCacheGen) {
+      inspected = await setupInFlight.promise;
+    } else {
+      const gen = setupCacheGen;
+      const run = (async (): Promise<SetupInspection> => {
+        const http = githubAccess(deps).http;
+        const registered = await appRegistration(app, http);
+        let slugChanged = false;
+        if (registered) {
+          await holder.followName(registered);
+          slugChanged = Boolean(registered.slug && registered.slug !== view.slug);
+        }
+        const [events, logo] = await Promise.all([
+          missingGitHubAppEvents(app, http, registered),
+          missingGitHubAppLogo(registered, http),
+        ]);
+        const value: SetupInspection = { events, logo, slugChanged };
+        if (setupCacheGen === gen) {
+          setupCache = { appId: appKey, expiresAt: Date.now() + SETUP_INSPECT_TTL_MS, value };
+        }
+        return value;
+      })();
+      setupInFlight = { appId: appKey, gen, promise: run };
+      try {
+        inspected = await run;
+      } finally {
+        if (setupInFlight?.promise === run) setupInFlight = null;
+      }
+      if (inspected.slugChanged) view = await holder.view();
+    }
     return {
-      ...(await holder.view()),
+      ...view,
       canCreate: false,
-      ...(events ? { events } : {}),
-      ...(logo ? { logo } : {}),
+      ...(inspected.events ? { events: inspected.events } : {}),
+      ...(inspected.logo ? { logo: inspected.logo } : {}),
     };
   };
   /** Before anyone is sent to the app's page on GitHub: renamed there, the saved name leads nowhere. */
@@ -215,22 +257,24 @@ export function githubAppRoutes(deps: AppDeps) {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
       await requirePermission(deps.db, userId, orgId, "read");
-      await reconcileGitHubAppInstallations(install, orgId).catch((error: unknown) =>
-        deps.log?.warn("github app reconcile failed", { error }),
-      );
-      const rows = await listGitHubAppInstallations(deps.db, userId, orgId);
+      const notCloud = !isAgentesCloud(deps.config.PUBLIC_URL);
+      const [rows, holder, settingsView] = await Promise.all([
+        reconcileGitHubAppInstallations(install, orgId)
+          .catch((error: unknown) => deps.log?.warn("github app reconcile failed", { error }))
+          .then(() => listGitHubAppInstallations(deps.db, userId, orgId)),
+        ownerSettings(userId),
+        settings && notCloud ? settings.view() : Promise.resolve(null),
+      ]);
       // The bot's own name too (mentions, commits), where no owner's card reads it: at most every ten minutes.
-      if (Date.now() - followedAt > 600_000) {
+      if (!holder && Date.now() - followedAt > 600_000) {
         void followName().catch((error: unknown) => deps.log?.warn("github app name not read", { error }));
       }
-      const holder = await ownerSettings(userId);
-      const ownerCreates =
-        settings !== undefined && !isAgentesCloud(deps.config.PUBLIC_URL) && (await settings.view()).source === null;
+      const ownerCreates = settingsView !== null && settingsView.source === null;
       return c.json(
         {
           installable: githubAppInstallable(install.app),
           installations: rows.map(githubAppInstallationView),
-          setup: holder ? await setupOf(holder) : null,
+          setup: holder ? await setupOf(holder, settingsView ?? undefined) : null,
           ownerCreates,
         },
         200,
@@ -608,6 +652,7 @@ export function githubAppRoutes(deps: AppDeps) {
           q.code,
         );
         await checked.holder.save(made, checked.userId);
+        invalidateSetupCache();
         return back(checked.returnTo, checked.app, "github_app", "created");
       } catch (error) {
         deps.log?.warn("github app manifest failed", { error });
@@ -631,6 +676,7 @@ export function githubAppRoutes(deps: AppDeps) {
       const holder = await ownerSettings(user.id);
       if (!holder) throw new NotFoundError();
       await holder.remove(user.id);
+      invalidateSetupCache();
       return c.json(await setupOf(holder), 200);
     },
   );

@@ -131,6 +131,52 @@ describe("GIF search", () => {
     expect((await api("/gifs/fakeWild1/media")).status).toBe(404);
     expect(gifs.calls.media.map((c) => c.rating)).toEqual(["g", "g", "pg", "pg"]);
   });
+
+  test("GIF media streams directly, emits immutable ETag, and answers 304 without calling provider after permission check", async () => {
+    const baseGifs = createFakeGifs();
+    let mediaCalls = 0;
+    const streamingGifs = {
+      ...baseGifs,
+      async media(id: string, size: "preview" | "full" | "still", rating: "g" | "pg") {
+        mediaCalls++;
+        const raw = await baseGifs.media(id, size, rating);
+        if (!raw) return null;
+        const bytes = new Uint8Array(
+          raw.body instanceof ArrayBuffer ? raw.body : await new Response(raw.body).arrayBuffer(),
+        );
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(bytes.subarray(0, 6));
+            controller.enqueue(bytes.subarray(6));
+            controller.close();
+          },
+        });
+        return { body: stream, contentType: raw.contentType };
+      },
+    };
+    const { api, orgId } = await start({ gifs: streamingGifs, env: { ALLOW_SIGNUP: "true" } });
+    const first = await api("/gifs/fakeThanks1/media?size=preview");
+    expect(first.status).toBe(200);
+    expect(first.headers.get("etag")).toBe('"gif-fakeThanks1-preview"');
+    expect(new TextDecoder().decode((await first.arrayBuffer()).slice(0, 6))).toBe("GIF89a");
+    expect(mediaCalls).toBe(1);
+
+    // Revalidation with matching ETag returns 304 without hitting upstream media().
+    const cached = await api("/gifs/fakeThanks1/media?size=preview", {
+      headers: { "if-none-match": '"gif-fakeThanks1-preview"' },
+    });
+    expect(cached.status).toBe(304);
+    expect(cached.headers.get("etag")).toBe('"gif-fakeThanks1-preview"');
+    expect(mediaCalls).toBe(1);
+
+    // Non-member with matching ETag is still refused before 304.
+    const stranger = browser(t);
+    await signUp(stranger, "stranger@example.com");
+    const refused = await stranger(`/api/app/organizations/${orgId}/gifs/fakeThanks1/media?size=preview`, {
+      headers: { "if-none-match": '"gif-fakeThanks1-preview"' },
+    });
+    expect(refused.status).toBe(403);
+  });
 });
 
 describe("posting a GIF or a sticker", () => {

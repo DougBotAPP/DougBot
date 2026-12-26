@@ -97,6 +97,57 @@ const CHANNEL_READ_WRITE = /^channels\/([^/]+)\/read$/;
 const SIDEBAR_VIEW_WRITE = /^me\/sidebar\/view$/;
 /** Ephemeral presence ping (`POST …/typing`): mutates zero DB state and must never wipe the org's read cache. */
 const WHATSAPP_TYPING_WRITE = /^whatsapp\/accounts\/[^/]+\/chats\/[^/]+\/typing$/;
+/** Org broadcasts for features absent from `ORG_RULES`/`BOOT_PARTS`/`USER_RULES` (never invalidate cached reads). */
+const DISJOINT_ORG_EVENTS = new Set([
+  "routine.runs",
+  "routines.changed",
+  "calendar.changed",
+  "kanban.changed",
+  "crm.changed",
+  "vault.changed",
+  "memory.changed",
+  "local_apps.changed",
+  "devices.changed",
+  "machine.holds",
+  "machine.provisioning",
+  "computer.queue",
+]);
+const DISJOINT_ORG_PREFIXES = ["wiki.", "issue.", "dashboard."] as const;
+
+/** User-scoped events for features absent from `USER_RULES`/`ORG_RULES` (no-op). */
+const DISJOINT_USER_EVENTS = new Set(["agent.unavailable"]);
+const DISJOINT_USER_PREFIXES = [
+  "live.",
+  "calendar.",
+  "home_widget.",
+  "issue.",
+  "mission.",
+  "phone.",
+  "proposal.",
+  "voice.",
+] as const;
+
+/** User-scoped events that only affect lists/counters (`userListEpochs`), preserving channel messages & org metadata. */
+const LIST_ONLY_USER_EVENTS = new Set(["mention", "channel.muted", "channels.changed"]);
+const LIST_ONLY_USER_PREFIXES = ["notification.", "thread."] as const;
+
+/** Ephemeral channel progress/presence events that mutate no cached `/messages`, `/reads`, or org lists. */
+const EPHEMERAL_CHANNEL_EVENTS = new Set([
+  "agent.run.delivered",
+  "agent.run.read",
+  "agent.run.steered",
+  "agent.run.redispatched",
+  "agent.run.released",
+  "agent.run.wait_message",
+  "message.routing",
+  "live.presence",
+]);
+
+const hasPrefix = (value: string, prefixes: readonly string[]) => {
+  for (const prefix of prefixes) if (value.startsWith(prefix)) return true;
+  return false;
+};
+
 /** Never kept, whatever a rule above says: secrets, logins and the exports of a log. */
 const NEVER = /\/(?:vault|secrets?|credentials?)(?:\/|$)|\/audit\/export/;
 
@@ -354,28 +405,66 @@ export function createReadCache(options: ReadCacheOptions) {
     }
     if (topic.startsWith("org:")) {
       const orgId = topic.slice(4);
-      if (type === "agent.status" || type.startsWith("run.")) {
+      const payload =
+        type === "org.broadcast" && record.event && typeof record.event === "object"
+          ? (record.event as Record<string, unknown>)
+          : record;
+      const innerType = typeof payload.type === "string" ? payload.type : type;
+      if (/(?:^|[._])(?:delta|draft|typing|pointer|frame)$/.test(innerType)) return;
+      if (DISJOINT_ORG_EVENTS.has(innerType) || hasPrefix(innerType, DISJOINT_ORG_PREFIXES)) return;
+      if (innerType === "agent.status" || innerType.startsWith("run.")) {
         bump(orgListEpochs, orgId);
-        if (type.startsWith("run.")) bump(orgArtifactsEpochs, orgId);
-        if (typeof record.channelId === "string") bump(channelEpochs, `${orgId}:${record.channelId}`);
+        if (innerType.startsWith("run.")) bump(orgArtifactsEpochs, orgId);
+        if (typeof payload.channelId === "string") bump(channelEpochs, `${orgId}:${payload.channelId}`);
         return;
       }
+      if (innerType === "artifacts.changed") {
+        bump(orgArtifactsEpochs, orgId);
+        return;
+      }
+      if (innerType === "channels.changed" || innerType === "channels.layout") {
+        bump(orgListEpochs, orgId);
+        return;
+      }
+      if (innerType === "channel.permissions") {
+        if (typeof payload.channelId === "string") {
+          bump(orgListEpochs, orgId);
+          bump(orgArtifactsEpochs, orgId);
+          bump(channelEpochs, `${orgId}:${payload.channelId}`);
+          bump(channelReadEpochs, `${orgId}:${payload.channelId}`);
+          return;
+        }
+      }
+      // Strict fail-safe: agents.changed, org.*, membership.*, member.*, machine.outages/status, and any unknown event.
       invalidateOrg(orgId);
-      if (typeof record.userId === "string") {
-        invalidateUser(record.userId);
+      const affectedUserId =
+        typeof payload.userId === "string"
+          ? payload.userId
+          : typeof record.userId === "string"
+            ? record.userId
+            : undefined;
+      if (affectedUserId) {
+        invalidateUser(affectedUserId);
         // Membership changes (a removal, a block) end what the person's cached session lets them do.
-        if (type.startsWith("membership.") || type.startsWith("member."))
-          invalidateAuthSessionCache(auth, record.userId);
+        if (innerType.startsWith("membership.") || innerType.startsWith("member."))
+          invalidateAuthSessionCache(auth, affectedUserId);
       }
       return;
     }
     if (topic.startsWith("user:")) {
       // `user:<orgId>:<userId>`: every key of that person carries their epoch, so their reads in every workspace go.
       const [, , userId] = topic.split(":");
-      if (userId) invalidateUser(userId);
+      if (!userId) return;
+      if (DISJOINT_USER_EVENTS.has(type) || hasPrefix(type, DISJOINT_USER_PREFIXES)) return;
+      if (LIST_ONLY_USER_EVENTS.has(type) || hasPrefix(type, LIST_ONLY_USER_PREFIXES)) {
+        invalidateUserLists(userId);
+        return;
+      }
+      invalidateUser(userId);
       return;
     }
     if (topic.startsWith("channel:")) {
+      if (EPHEMERAL_CHANNEL_EVENTS.has(type)) return;
       if (
         type === "message.routed" &&
         record.strategy === "none" &&

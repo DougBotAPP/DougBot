@@ -50,6 +50,7 @@ import {
   touchLastSeen,
 } from "@dougbot/engine";
 import type { Auth, SessionUser } from "../auth";
+import { urlPathname } from "../http/pathname";
 import type { Logger } from "../logger";
 import { allowedOrigins, socketOriginAllowed } from "../routes/app/context";
 import type { WalletRelayVoiceSockets, WalletVoiceSocketData } from "../routes/wallet-relay/voice";
@@ -394,12 +395,16 @@ export async function currentSubscriptions(
   return new Set(rows.map((row) => row.id));
 }
 
+/** Compress JSON WebSocket text frames at or above this threshold; smaller frames and binary media go uncompressed. */
+const WS_COMPRESS_MIN_BYTES = 512;
+
 export function createRealtime(deps: RealtimeDeps) {
   const origins = allowedOrigins(deps.config);
   const sendText = (ws: BrowserSocket, text: string): void => {
     // 0: Bun dropped it, past its backpressure limit (a frozen tab that stopped reading). The app would never learn
     // what it missed; closed, it reconnects and reads it.
-    if (ws.send(text) === 0 && ws.readyState === 1) ws.close(1013, "too far behind");
+    if (ws.send(text, text.length >= WS_COMPRESS_MIN_BYTES) === 0 && ws.readyState === 1)
+      ws.close(1013, "too far behind");
   };
   const send = (ws: BrowserSocket, frame: unknown): void => sendText(ws, JSON.stringify(frame));
   /**
@@ -716,10 +721,10 @@ export function createRealtime(deps: RealtimeDeps) {
         socket.data.ticket,
         {
           text: (data) => {
-            if (socket.readyState === 1) socket.send(data);
+            if (socket.readyState === 1) socket.send(data, data.length >= WS_COMPRESS_MIN_BYTES);
           },
           binary: (pcm) => {
-            if (socket.readyState === 1) socket.sendBinary(pcm);
+            if (socket.readyState === 1) socket.sendBinary(pcm, false);
           },
           close: () => {
             if (socket.readyState === 1) socket.close(1000, "ended");
@@ -752,10 +757,10 @@ export function createRealtime(deps: RealtimeDeps) {
     open(socket: Bun.ServerWebSocket<PhoneRelaySocketData>) {
       const client: PhoneRelayClient = {
         text: (data) => {
-          if (socket.readyState === 1) socket.send(data);
+          if (socket.readyState === 1) socket.send(data, data.length >= WS_COMPRESS_MIN_BYTES);
         },
         binary: (pcm) => {
-          if (socket.readyState === 1) socket.sendBinary(pcm);
+          if (socket.readyState === 1) socket.sendBinary(pcm, false);
         },
         close: (code = 1000, reason = "ended") => {
           if (socket.readyState === 1) socket.close(code, reason);
@@ -848,14 +853,14 @@ export function createRealtime(deps: RealtimeDeps) {
       if (frames) {
         // Backed up (a client that acks what it never read): skipped, the newest goes next.
         if (frames.getBufferedAmount() > MAX_FRAME_BACKLOG) return false;
-        return frames.send(browserFrameBytes(picture)) !== 0;
+        return frames.send(browserFrameBytes(picture), false) !== 0;
       }
       // Backed up: not sent now; the pacer keeps it (newest wins) and tries again, so an idle page's last one shows.
       if (ws.getBufferedAmount() > MAX_FRAME_BACKLOG) return false;
       // This socket takes it as base64, never with the bytes; `ack`: answer it once drawn.
       const { bytes: _bytes, jpeg: _jpeg, data: _data, ...rest } = picture;
       const json = { ...rest, data: browserFrameBase64(picture), ...(paced ? { ack: true } : {}) };
-      return ws.send(JSON.stringify(json)) !== 0;
+      return ws.send(JSON.stringify(json), false) !== 0;
     };
     // Before the watch: it sends the status and the newest frame at once. Apps that answer no frames get what they
     // always got: the newest frame once a second while watching, the stream's own rate while this person drives it.
@@ -956,7 +961,7 @@ export function createRealtime(deps: RealtimeDeps) {
       server: Bun.Server<SocketData>,
       next: (req: Request) => Response | Promise<Response>,
     ): Response | Promise<Response | undefined> | undefined {
-      const path = new URL(req.url).pathname;
+      const path = urlPathname(req.url);
       if (path === realtime.path) return realtime.upgrade(req, server);
       if (path === BROWSER_FRAMES_PATH && deps.browserLive) return upgradeFrames(req, server);
       // The house voice and Gemini Live share this relay, and a server may have only one of them.
@@ -1007,6 +1012,8 @@ export function createRealtime(deps: RealtimeDeps) {
       // Runners send files inline (up to MAX_FRAME_BYTES); browser frames are still capped at 4096 by `parseClientFrame`.
       maxPayloadLength: MAX_FRAME_BYTES,
       idleTimeout: 120,
+      // Negotiate permessage-deflate (context_no_takeover in Bun); individual sends opt in only for text >= 512 B.
+      perMessageDeflate: true,
       async open(socket: Bun.ServerWebSocket<SocketData>) {
         if (isFrames(socket)) return frameSocket.open(socket);
         if (isRelay(socket)) return relaySocket.open(socket);

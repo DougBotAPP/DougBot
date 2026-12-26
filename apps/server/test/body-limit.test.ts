@@ -85,4 +85,19 @@ describe("a request body past its path's limit is refused before any route reads
     expect(PORTAL_SEND_PATH.test(`${org}/portal/send`)).toBe(true);
     expect(PORTAL_SEND_PATH.test(`${org}/portal/cards`)).toBe(false);
   });
+
+  test("GET and HEAD without body headers take the fast path, while requests with oversized bodies are still refused", async () => {
+    t = await createTestServer();
+    const okGet = await t.app.request("/api/health", { method: "GET" });
+    expect(okGet.status).toBe(200);
+    const okHead = await t.app.request("/api/health", { method: "HEAD" });
+    expect(okHead.status).toBe(200);
+    // A request carrying a body past the path's limit still hits the limiter and is rejected with 413.
+    const badPost = await t.app.request("/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { "content-type": JSON_TYPE, "content-length": String(256 * 1024 + 1), origin: ORIGIN },
+      body: "{}",
+    });
+    expect(badPost.status).toBe(413);
+  });
 });

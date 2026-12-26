@@ -795,3 +795,96 @@ test("an event goes to every socket on its channel, or in its workspace, as the 
   expect(texts[2]).toEqual(texts[0] as string[]);
   for (const c of sockets) c.ws.close();
 });
+
+test("realtime.websocket enables perMessageDeflate and selectively compresses text >= 512 B while keeping small text & binary raw", async () => {
+  const rt = createRealtime({
+    db: t.db,
+    auth: t.auth,
+    config: t.config,
+    ...t.adapters,
+    log: createLogger("error"),
+  });
+  expect((rt.websocket as { perMessageDeflate?: boolean }).perMessageDeflate).toBe(true);
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const c = connect(wsUrl(orgId), { origin: ORIGIN, cookie: owner.cookie() });
+  await c.opened;
+  c.send({ type: "subscribe", channelId });
+  await c.next((f) => f.type === "subscribed" && f.channelId === channelId);
+
+  const bigEvent = { type: "message.created", body: "Repeated message body for deflate check. ".repeat(40) };
+  await t.adapters.pubsub.publish(channelTopic(channelId), bigEvent);
+  const received = await c.next(
+    (f) => f.type === "event" && (f.event as { type?: string })?.type === "message.created",
+  );
+  expect((received.event as { body?: string }).body).toBe(bigEvent.body);
+
+  // Verify wire-level selective compression directly against Bun's perMessageDeflate flag:
+  const largeText = JSON.stringify({ type: "event", event: bigEvent });
+  const smallText = JSON.stringify({ type: "pong" });
+  const binaryBytes = new Uint8Array(2048).fill(0xab);
+  const probe = Bun.serve({
+    port: 0,
+    fetch(req, srv) {
+      return srv.upgrade(req) ? undefined : new Response("ok");
+    },
+    websocket: {
+      perMessageDeflate: true,
+      open(ws) {
+        ws.send(largeText, largeText.length >= 512);
+        ws.send(smallText, smallText.length >= 512);
+        ws.sendBinary(binaryBytes, false);
+      },
+      message() {},
+    },
+  });
+  let buf = Buffer.alloc(0);
+  const probePort = probe.port as number;
+  const sock = await Bun.connect({
+    hostname: "127.0.0.1",
+    port: probePort,
+    socket: {
+      open(s) {
+        s.write(
+          `GET / HTTP/1.1\r\nHost: 127.0.0.1:${probePort}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Extensions: permessage-deflate\r\n\r\n`,
+        );
+      },
+      data(_s, d) {
+        buf = Buffer.concat([buf, d]);
+      },
+    },
+  });
+  try {
+    await Bun.sleep(100);
+    const frames: { opcode: number; compressed: boolean; wireLen: number }[] = [];
+    let pos = buf.indexOf("\r\n\r\n") + 4;
+    while (pos < buf.length) {
+      const b0 = buf[pos] as number;
+      const b1 = buf[pos + 1] as number;
+      let len = b1 & 0x7f;
+      pos += 2;
+      if (len === 126) {
+        len = buf.readUInt16BE(pos);
+        pos += 2;
+      } else if (len === 127) {
+        len = Number(buf.readBigUInt64BE(pos));
+        pos += 8;
+      }
+      frames.push({ opcode: b0 & 0x0f, compressed: Boolean(b0 & 0x40), wireLen: len });
+      pos += len;
+    }
+    expect(frames).toHaveLength(3);
+    expect(frames[0]?.compressed).toBe(true);
+    expect(frames[0]?.wireLen).toBeLessThan(largeText.length / 4);
+    expect(frames[1]?.compressed).toBe(false);
+    expect(frames[1]?.wireLen).toBe(smallText.length);
+    expect(frames[2]?.opcode).toBe(2);
+    expect(frames[2]?.compressed).toBe(false);
+    expect(frames[2]?.wireLen).toBe(binaryBytes.byteLength);
+  } finally {
+    sock.end();
+    probe.stop(true);
+    c.ws.close();
+  }
+});

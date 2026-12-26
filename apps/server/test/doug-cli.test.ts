@@ -195,6 +195,33 @@ describe("installing it", () => {
     expect({ status: res.status, body: await res.text() }).toEqual({ status: 404, body: "Not found" });
   });
 
+  test("/install/doug.js serves precompressed sidecars with ETag and 304 support", async () => {
+    const dir = temp();
+    try {
+      mkdirSync(join(dir, "install"), { recursive: true });
+      const body = `#!/usr/bin/env node\n${"console.log('doug');\n".repeat(200)}`;
+      writeFileSync(join(dir, "install", "doug.js"), body);
+      writeFileSync(join(dir, "install", "doug.js.zst"), Bun.zstdCompressSync(Buffer.from(body)));
+      const app = new OpenAPIHono();
+      registerDougCli(app, { webDir: dir, publicUrl: "https://a.test" });
+
+      const first = await app.request("/install/doug.js", { headers: { "accept-encoding": "zstd, gzip" } });
+      expect(first.status).toBe(200);
+      expect(first.headers.get("content-encoding")).toBe("zstd");
+      expect(first.headers.get("cache-control")).toBe("no-cache");
+      const etag = first.headers.get("etag");
+      expect(etag).toBeTruthy();
+      expect(new TextDecoder().decode(Bun.zstdDecompressSync(new Uint8Array(await first.arrayBuffer())))).toBe(body);
+
+      const notMod = await app.request("/install/doug.js", {
+        headers: { "accept-encoding": "zstd, gzip", "if-none-match": etag ?? "" },
+      });
+      expect(notMod.status).toBe(304);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("a server's address never becomes a command", () => {
     const odd = "https://a.test/'; echo no; '";
     expect(dougInstallSh(odd)).toContain(`SERVER='https://a.test/'\\''; echo no; '\\'''`);

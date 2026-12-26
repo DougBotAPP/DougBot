@@ -70,6 +70,7 @@ import {
   type StreamedUpload,
   UploadTooLarge,
 } from "../../http/multipart-stream";
+import { matchesIfNoneMatch } from "../../http/static-assets";
 import {
   type AppDeps,
   body,
@@ -923,7 +924,7 @@ export function artifactRoutes(deps: AppDeps) {
     const userId = c.get("user").id;
     const orgId = c.req.param("orgId");
     const artifactId = c.req.param("artifactId");
-    const exported = version ? null : await liveExport(userId, orgId, artifactId, asked);
+    const range = c.req.header("range");
     // The copy's name the apps chose (docs/adr/doug-0195-delivery-kit.md): only the saved copy's, never the stored file's.
     const named = copyName(c.req.query("name"));
     const headers = (contentType: string, filename: string) => ({
@@ -935,41 +936,28 @@ export function artifactRoutes(deps: AppDeps) {
       "cache-control": "private, no-store, no-transform",
       "accept-ranges": "bytes",
     });
-    // An uploaded file's part (a video playing): only those bytes from the store, never the whole file each time.
-    const range = c.req.header("range");
-    const part =
-      exported || asked
-        ? null
-        : await artifactFileRange(
-            artifacts(),
-            userId,
-            orgId,
-            artifactId,
-            { version: version ? Number(version) : undefined },
-            range,
-          );
-    if (part && "bad" in part) {
-      return new Response(null, {
-        status: 416,
-        headers: { "accept-ranges": "bytes", "content-range": `bytes */${part.size}` },
-      });
-    }
-    if (part && "stream" in part) {
-      const shown = headers(part.contentType, part.filename);
-      if (!part.part) {
-        return new Response(part.stream, { headers: { ...shown, "content-length": String(part.size) } });
+    const partResponse = (part: NonNullable<Awaited<ReturnType<typeof artifactFileRange>>>) => {
+      if ("bad" in part) {
+        return new Response(null, {
+          status: 416,
+          headers: { "accept-ranges": "bytes", "content-range": `bytes */${part.size}` },
+        });
       }
-      const { start, end } = part.part;
-      return new Response(part.stream, {
-        status: 206,
-        headers: {
-          ...shown,
-          "content-length": String(end - start + 1),
-          "content-range": `bytes ${start}-${end}/${part.size}`,
-        },
-      });
-    }
-    if (part) {
+      if ("stream" in part) {
+        const shown = headers(part.contentType, part.filename);
+        if (!part.part) {
+          return new Response(part.stream, { headers: { ...shown, "content-length": String(part.size) } });
+        }
+        const { start, end } = part.part;
+        return new Response(part.stream, {
+          status: 206,
+          headers: {
+            ...shown,
+            "content-length": String(end - start + 1),
+            "content-range": `bytes ${start}-${end}/${part.size}`,
+          },
+        });
+      }
       return new Response(part.body as Uint8Array<ArrayBuffer>, {
         status: 206,
         headers: {
@@ -978,7 +966,33 @@ export function artifactRoutes(deps: AppDeps) {
           "content-range": `bytes ${part.part.start}-${part.part.start + part.body.length - 1}/${part.size}`,
         },
       });
+    };
+    // On Range requests without an explicit export format (video/audio playback), try `artifactFileRange` first so
+    // uploaded files don't hit `artifacts` twice (`liveExport` + `readable`) on every chunk.
+    if (!asked && range) {
+      const ranged = await artifactFileRange(
+        artifacts(),
+        userId,
+        orgId,
+        artifactId,
+        { version: version ? Number(version) : undefined },
+        range,
+      );
+      if (ranged) return partResponse(ranged);
     }
+    const exported = version ? null : await liveExport(userId, orgId, artifactId, asked);
+    const wholeStream =
+      exported || asked || range
+        ? null
+        : await artifactFileRange(
+            artifacts(),
+            userId,
+            orgId,
+            artifactId,
+            { version: version ? Number(version) : undefined },
+            undefined,
+          );
+    if (wholeStream) return partResponse(wholeStream);
     const file =
       exported ??
       (await artifactFile(artifacts(), userId, orgId, artifactId, {
@@ -986,7 +1000,7 @@ export function artifactRoutes(deps: AppDeps) {
         format: asked,
       }));
     // In parts when asked (a video starts at once and jumps without the whole file first).
-    return rangedResponse(file.body, c.req.header("range"), {
+    return rangedResponse(file.body, range, {
       "content-type": file.contentType,
       "content-disposition": attachmentDisposition(named ?? file.filename),
       "x-content-type-options": "nosniff",
@@ -1011,13 +1025,21 @@ export function artifactRoutes(deps: AppDeps) {
         c.req.param("orgId"),
         c.req.param("artifactId"),
         asked === "poster" ? "tile" : "thumb",
+        { ifNoneMatch: c.req.header("if-none-match") },
       );
       if (!thumb) return apiError(c, 404, "artifact.no_thumbnail", "This file has no picture to show");
+      if (thumb.notModified) {
+        return new Response(null, {
+          status: 304,
+          headers: { etag: thumb.etag, "cache-control": "private, max-age=300" },
+        });
+      }
       return new Response(thumb.body, {
         headers: {
           "content-type": thumb.contentType,
           "x-content-type-options": "nosniff",
           "content-security-policy": "sandbox",
+          etag: thumb.etag,
           "cache-control": "private, max-age=300",
         },
       });
@@ -1035,7 +1057,7 @@ export function artifactRoutes(deps: AppDeps) {
     );
     const etag = `"${c.req.param("artifactId")}-v${picture.version}-${size}"`;
     const cacheControl = version ? "private, max-age=31536000, immutable" : "private, no-cache";
-    if (c.req.header("if-none-match") === etag) {
+    if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
       return new Response(null, { status: 304, headers: { etag, "cache-control": cacheControl } });
     }
     return new Response(picture.body, {

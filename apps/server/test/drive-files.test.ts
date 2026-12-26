@@ -200,3 +200,31 @@ test("a conversation takes any type: a zip, an mp3, a file with no type, and pas
   const video = await send(new File([new Uint8Array(past)], "video.mov", { type: "video/quicktime" }));
   expect(video.content.size).toBe(past);
 });
+
+test("Range requests on uploaded files skip liveExport's duplicate artifacts query", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const base = `/api/app/organizations/${orgId}`;
+  const created = await upload(owner, `${base}/artifacts/files`, {
+    file: new File([PDF], "clip.pdf", { type: "application/pdf" }),
+    title: "Clip",
+  });
+  const { id } = (await created.json()) as { id: string };
+
+  const selectedCols: string[][] = [];
+  const origSelect = t.db.select.bind(t.db);
+  (t.db as unknown as { select: typeof t.db.select }).select = ((fields?: Record<string, unknown>) => {
+    selectedCols.push(fields ? Object.keys(fields) : ["*"]);
+    return origSelect(fields as never);
+  }) as typeof t.db.select;
+  try {
+    const part = await owner(`${base}/artifacts/${id}/file`, { headers: { range: "bytes=0-3" } });
+    expect(part.status).toBe(206);
+    expect(new Uint8Array(await part.arrayBuffer())).toEqual(PDF.subarray(0, 4));
+    // liveExport's `select({ kind: schema.artifacts.kind })` must not run on Range requests for uploaded files.
+    expect(selectedCols.some((cols) => cols.length === 1 && cols[0] === "kind")).toBe(false);
+  } finally {
+    t.db.select = origSelect;
+  }
+});

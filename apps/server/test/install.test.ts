@@ -301,6 +301,18 @@ describe("GET /install/setup.js", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toStartWith("text/javascript");
     expect(await res.text()).toBe("#!/usr/bin/env node\nconsole.log('setup');\n");
+    // Served via createPrecompressedStatic: emits ETag, answers 304 on If-None-Match, and serves precompressed sidecars.
+    const etag = res.headers.get("etag");
+    expect(etag).toBeTruthy();
+    const notMod = await server.request("/install/setup.js", { headers: { "if-none-match": etag ?? "" } });
+    expect(notMod.status).toBe(304);
+    const bigSetup = `#!/usr/bin/env node\n${"console.log('setup');\n".repeat(200)}`;
+    writeFileSync(join(web, "install", "setup.js"), bigSetup);
+    writeFileSync(join(web, "install", "setup.js.zst"), Bun.zstdCompressSync(Buffer.from(bigSetup)));
+    const zst = await server.request("/install/setup.js", { headers: { "accept-encoding": "zstd, gzip" } });
+    expect(zst.status).toBe(200);
+    expect(zst.headers.get("content-encoding")).toBe("zstd");
+    expect(new TextDecoder().decode(Bun.zstdDecompressSync(new Uint8Array(await zst.arrayBuffer())))).toBe(bigSetup);
   });
 });
 

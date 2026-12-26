@@ -318,3 +318,171 @@ test("POST .../whatsapp/.../typing does not invalidate cached org or user reads"
     expect(cacheOf(await owner(path))).toBe("HIT");
   }
 });
+
+test("org.broadcast unwraps inner event for narrow invalidation, disjoint allowlist, and fail-safe unknowns", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const org = `/api/app/organizations/${orgId}`;
+  const pubsub = t.adapters.pubsub;
+  const other = (await (await owner(`${org}/channels`, { json: { name: "other" } })).json()) as { id: string };
+
+  const warm = async (paths: string[]) => {
+    for (const p of paths) {
+      await owner(p);
+      expect(cacheOf(await owner(p))).toBe("HIT");
+    }
+  };
+  const allPaths = [
+    "/api/app/me",
+    `${org}/boot`,
+    `${org}/channels`,
+    `${org}/agents`,
+    `${org}/members`,
+    `${org}/artifacts`,
+    `${org}/channels/${channelId}/messages`,
+    `${org}/channels/${other.id}/messages`,
+  ];
+
+  // Disjoint org broadcasts never invalidate any cached org or user read.
+  await warm(allPaths);
+  for (const innerType of [
+    "routine.runs",
+    "routines.changed",
+    "calendar.changed",
+    "kanban.changed",
+    "crm.changed",
+    "vault.changed",
+    "memory.changed",
+    "local_apps.changed",
+    "wiki.updated",
+    "issue.created",
+    "devices.changed",
+    "machine.holds",
+    "machine.provisioning",
+    "computer.queue",
+    "dashboard.widget",
+  ]) {
+    await pubsub.publish(`org:${orgId}`, { type: "org.broadcast", orgId, event: { type: innerType, orgId } });
+  }
+  for (const p of allPaths) expect(cacheOf(await owner(p))).toBe("HIT");
+
+  // agent.status inside org.broadcast invalidates list reads only, preserving agents/members/artifacts/me/messages.
+  // Check /channels before /boot because /boot invokes /channels internally and re-warms it.
+  await pubsub.publish(`org:${orgId}`, {
+    type: "org.broadcast",
+    orgId,
+    event: { type: "agent.status", orgId, agentId: "a1" },
+  });
+  expect(cacheOf(await owner(`${org}/channels`))).toBe("MISS");
+  expect(cacheOf(await owner(`${org}/boot`))).toBe("MISS");
+  expect(cacheOf(await owner(`${org}/agents`))).toBe("HIT");
+  expect(cacheOf(await owner(`${org}/members`))).toBe("HIT");
+  expect(cacheOf(await owner(`${org}/artifacts`))).toBe("HIT");
+  expect(cacheOf(await owner("/api/app/me"))).toBe("HIT");
+  expect(cacheOf(await owner(`${org}/channels/${channelId}/messages`))).toBe("HIT");
+
+  // artifacts.changed inside org.broadcast invalidates only artifacts.
+  await warm(allPaths);
+  await pubsub.publish(`org:${orgId}`, { type: "org.broadcast", orgId, event: { type: "artifacts.changed" } });
+  expect(cacheOf(await owner(`${org}/artifacts`))).toBe("MISS");
+  expect(cacheOf(await owner(`${org}/agents`))).toBe("HIT");
+  expect(cacheOf(await owner(`${org}/channels`))).toBe("HIT");
+  expect(cacheOf(await owner(`${org}/channels/${channelId}/messages`))).toBe("HIT");
+
+  // channels.changed / channels.layout invalidate list reads only.
+  await warm(allPaths);
+  await pubsub.publish(`org:${orgId}`, { type: "org.broadcast", orgId, event: { type: "channels.layout" } });
+  expect(cacheOf(await owner(`${org}/channels`))).toBe("MISS");
+  expect(cacheOf(await owner(`${org}/boot`))).toBe("MISS");
+  expect(cacheOf(await owner(`${org}/agents`))).toBe("HIT");
+  expect(cacheOf(await owner(`${org}/artifacts`))).toBe("HIT");
+
+  // channel.permissions invalidates list, artifacts, and the target channel while sparing unrelated channels & agents.
+  await warm(allPaths);
+  await pubsub.publish(`org:${orgId}`, {
+    type: "org.broadcast",
+    orgId,
+    event: { type: "channel.permissions", channelId },
+  });
+  expect(cacheOf(await owner(`${org}/channels`))).toBe("MISS");
+  expect(cacheOf(await owner(`${org}/artifacts`))).toBe("MISS");
+  expect(cacheOf(await owner(`${org}/channels/${channelId}/messages`))).toBe("MISS");
+  expect(cacheOf(await owner(`${org}/channels/${other.id}/messages`))).toBe("HIT");
+  expect(cacheOf(await owner(`${org}/agents`))).toBe("HIT");
+
+  // Strict fail-safe: agents.changed, org.limits, and unknown org.broadcast events perform full org invalidation.
+  for (const innerType of ["agents.changed", "org.limits", "future.unknown.event"]) {
+    await warm(allPaths);
+    await pubsub.publish(`org:${orgId}`, { type: "org.broadcast", orgId, event: { type: innerType } });
+    expect(cacheOf(await owner(`${org}/agents`))).toBe("MISS");
+    expect(cacheOf(await owner(`${org}/members`))).toBe("MISS");
+    expect(cacheOf(await owner("/api/app/me"))).toBe("MISS");
+  }
+});
+
+test("user: and channel: events scope invalidation to affected caches while skipping ephemeral/disjoint events", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const org = `/api/app/organizations/${orgId}`;
+  const me = ((await (await owner("/api/app/me")).json()) as { user: { id: string } }).user.id;
+  const pubsub = t.adapters.pubsub;
+
+  const warm = async (paths: string[]) => {
+    for (const p of paths) {
+      await owner(p);
+      expect(cacheOf(await owner(p))).toBe("HIT");
+    }
+  };
+  const paths = ["/api/app/me", `${org}/channels`, `${org}/agents`, `${org}/channels/${channelId}/messages`];
+
+  // Disjoint user events are no-ops.
+  await warm(paths);
+  for (const type of [
+    "live.room",
+    "calendar.invited",
+    "home_widget.changed",
+    "issue.assigned",
+    "mission.updated",
+    "phone.caller_id",
+    "proposal.created",
+    "voice.ready",
+    "agent.unavailable",
+  ]) {
+    await pubsub.publish(`user:${orgId}:${me}`, { type });
+  }
+  for (const p of paths) expect(cacheOf(await owner(p))).toBe("HIT");
+
+  // List-only user events invalidate /me and list reads while preserving agents & channel messages.
+  for (const type of ["notification.created", "thread.updated", "mention", "channel.muted", "channels.changed"]) {
+    await warm(paths);
+    await pubsub.publish(`user:${orgId}:${me}`, { type });
+    expect(cacheOf(await owner("/api/app/me"))).toBe("MISS");
+    expect(cacheOf(await owner(`${org}/channels`))).toBe("MISS");
+    expect(cacheOf(await owner(`${org}/agents`))).toBe("HIT");
+    expect(cacheOf(await owner(`${org}/channels/${channelId}/messages`))).toBe("HIT");
+  }
+
+  // Unknown user events fall back to full invalidateUser.
+  await warm(paths);
+  await pubsub.publish(`user:${orgId}:${me}`, { type: "unknown.user.event" });
+  expect(cacheOf(await owner(`${org}/agents`))).toBe("MISS");
+  expect(cacheOf(await owner(`${org}/channels/${channelId}/messages`))).toBe("MISS");
+
+  // Ephemeral channel progress/presence events skip invalidation.
+  await warm(paths);
+  for (const type of [
+    "agent.run.delivered",
+    "agent.run.read",
+    "agent.run.steered",
+    "agent.run.redispatched",
+    "agent.run.released",
+    "agent.run.wait_message",
+    "message.routing",
+    "live.presence",
+  ]) {
+    await pubsub.publish(`channel:${channelId}`, { type, channelId });
+  }
+  for (const p of paths) expect(cacheOf(await owner(p))).toBe("HIT");
+});

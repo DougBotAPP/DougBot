@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { HOSTED_APP_FRAME_SANDBOX } from "@dougbot/client/lib/local-app-page";
 import { APP_SHELL_CONFIG_ID, type AppShellConfig } from "@dougbot/client/lib/local-app-shell";
+import { cachesEnabled } from "@dougbot/engine";
 
 /**
  * A published app's outer page (docs/adr/doug-0191-published-apps.md): ours, the only one with the app's session, and
@@ -80,12 +81,44 @@ function plainShell(page: ShellPage): string {
   return `<!doctype html><html lang="${escapeHtml(locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>${head(page)}<style>${CSS}</style></head>${body}</html>`;
 }
 
+const SHELL_STAT_TTL_MS = 5_000;
+const SHELL_CACHE_MAX = 64;
+
+interface ShellTemplateEntry {
+  stamp: string;
+  html: string | null;
+  checkedAt: number;
+}
+const shellTemplates = new Map<string, ShellTemplateEntry>();
+
+async function readShellTemplate(webDir: string): Promise<string | null> {
+  const now = Date.now();
+  const ttl = cachesEnabled() ? SHELL_STAT_TTL_MS : 0;
+  const cached = shellTemplates.get(webDir);
+  if (cached && ttl > 0 && now - cached.checkedAt < ttl) return cached.html;
+  const file = Bun.file(join(webDir, "app-shell.html"));
+  if (!(await file.exists())) {
+    if (shellTemplates.size >= SHELL_CACHE_MAX && !cached) shellTemplates.clear();
+    shellTemplates.set(webDir, { stamp: "", html: null, checkedAt: now });
+    return null;
+  }
+  const stamp = `${file.lastModified}:${file.size}`;
+  if (cached && cached.stamp === stamp && cached.html !== null) {
+    cached.checkedAt = now;
+    return cached.html;
+  }
+  const html = await file.text();
+  if (shellTemplates.size >= SHELL_CACHE_MAX && !cached) shellTemplates.clear();
+  shellTemplates.set(webDir, { stamp, html, checkedAt: now });
+  return html;
+}
+
 /** The built page with this visit's facts in it. */
 export async function shellHtml(webDir: string | undefined, page: ShellPage): Promise<string> {
-  const file = webDir ? Bun.file(join(webDir, "app-shell.html")) : null;
-  if (!file || !(await file.exists())) return plainShell(page);
+  const template = webDir ? await readShellTemplate(webDir) : null;
+  if (template === null) return plainShell(page);
   // Replaced by functions: a `$&` in a title is the title's.
-  return (await file.text())
+  return template
     .replace(/<html\b[^>]*>/i, () => `<html lang="${escapeHtml(page.config.locale)}">`)
     .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeHtml(page.title)}</title>${head(page)}`);
 }

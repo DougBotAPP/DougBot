@@ -4911,6 +4911,18 @@ export const thumbKindOf = (contentType: string): "picture" | "video" | null => 
   return base.startsWith("video/") ? "video" : null;
 };
 
+function matchesThumbnailEtag(header: string, etag: string): boolean {
+  const trimmed = header.trim();
+  if (trimmed === "*") return true;
+  const stripWeak = (tag: string) => (tag.startsWith("W/") ? tag.slice(2) : tag);
+  const target = stripWeak(etag);
+  for (const part of trimmed.split(",")) {
+    const candidate = part.trim();
+    if (candidate && (candidate === "*" || stripWeak(candidate) === target)) return true;
+  }
+  return false;
+}
+
 /**
  * A file's thumbnail for a list (a decision row's 52-point square, `picture.ts` `thumb`): a picture's light copy, or a
  * video's first frame (`ArtifactDeps.glance`, ffmpeg). `tile` is the same at a tile's size: the poster a video shows on
@@ -4922,19 +4934,47 @@ export async function artifactThumbnail(
   userId: string,
   orgId: string,
   artifactId: string,
+  size?: "thumb" | "tile",
+): Promise<{ body: Uint8Array; contentType: string; version: number; etag: string } | null>;
+export async function artifactThumbnail(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+  size: "thumb" | "tile",
+  options: { ifNoneMatch?: string },
+): Promise<
+  | { body: Uint8Array; contentType: string; version: number; etag: string; notModified?: false }
+  | { notModified: true; version: number; etag: string }
+  | null
+>;
+export async function artifactThumbnail(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  artifactId: string,
   size: "thumb" | "tile" = "thumb",
-): Promise<{ body: Uint8Array; contentType: string } | null> {
+  options?: { ifNoneMatch?: string },
+): Promise<
+  | { body: Uint8Array; contentType: string; version: number; etag: string; notModified?: false }
+  | { notModified: true; version: number; etag: string }
+  | null
+> {
   const a = await readable(deps, { type: "person", userId }, orgId, artifactId);
   if (a.kind !== "file") return null;
   const v = await versionRow(deps.db, a, undefined);
   const contentType = fileContentType(v.fileName ?? fileName(a, v.version, "bin"), v.contentType);
   const kind = thumbKindOf(contentType);
   if (!kind) return null;
+  const etag = `"${a.id}-v${v.version}-${size}"`;
+  if (options?.ifNoneMatch && matchesThumbnailEtag(options.ifNoneMatch, etag)) {
+    return { notModified: true, version: v.version, etag };
+  }
   const key = `${a.id}:${v.version}:${size}`;
   const hit = cachedPicture(key);
-  if (hit) return hit;
+  if (hit) return { ...hit, version: v.version, etag };
   const sidecar = pictureKey(v.blobKey, size);
-  return loadOrMakePicture(key, async () => {
+  const rendered = await loadOrMakePicture(key, async () => {
     const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
     const stored = await store.get(sidecar).catch(() => null);
     if (stored) return { body: stored.body, contentType: stored.contentType };
@@ -4955,6 +4995,7 @@ export async function artifactThumbnail(
     if (out) void store.put(sidecar, out.body, { contentType: out.contentType }).catch(() => undefined);
     return out;
   });
+  return rendered ? { ...rendered, version: v.version, etag } : null;
 }
 
 /**

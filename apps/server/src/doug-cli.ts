@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import {
   psQuote,
@@ -9,6 +8,7 @@ import {
   shQuote,
   withoutTrailingSlashes,
 } from "../runner/install-script";
+import { createPrecompressedStatic } from "./http/static-assets";
 
 /**
  * Installing the `doug` command (packages/cli, docs/adr/doug-0220-local-folder-and-cli.md) from this very server, of
@@ -214,12 +214,14 @@ try { Install-Doug } catch { Write-Host "doug: $($_.Exception.Message)" -Foregro
 
 /** `/install/doug.js` as this image built it, and the two installers. Never the web app's page when missing. */
 export function registerDougCli(app: OpenAPIHono, options: { webDir: string; publicUrl: string }): void {
-  const program = join(options.webDir, "install", "doug.js");
+  const dougStatic = createPrecompressedStatic({ root: options.webDir, path: "install/doug.js" });
   const text = (type: string) => ({ "content-type": `${type}; charset=utf-8`, "cache-control": "no-cache" });
   app.get("/install/doug.js", async (c) => {
-    const file = Bun.file(program);
-    if (!(await file.exists())) return c.text("Not found", 404);
-    return c.body(await file.text(), 200, text("text/javascript"));
+    const res = await dougStatic(c, async () => {});
+    if (!res) return c.text("Not found", 404);
+    res.headers.set("cache-control", "no-cache");
+    res.headers.set("content-type", "text/javascript; charset=utf-8");
+    return res;
   });
   app.get("/install/doug.sh", (c) => c.body(dougInstallSh(options.publicUrl), 200, text("text/x-shellscript")));
   app.get("/install/doug.ps1", (c) => c.body(dougInstallPs1(options.publicUrl), 200, text("text/plain")));

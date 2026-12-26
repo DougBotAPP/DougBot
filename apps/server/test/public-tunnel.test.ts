@@ -608,3 +608,88 @@ test("Cloudflare ingress is loopback-only, DNS proxied, retries idempotent and u
       .map(({ path }) => path.split("/").at(-1)),
   ).toEqual(["c".repeat(32), "connections", tunnelId]);
 });
+
+test("tunnelService.sweep uses bounded concurrency (<= 8) and cloudflareTunnels parallelizes hostname + alias DNS ops", async () => {
+  const past = new Date(Date.now() - 2 * 3600_000);
+  await db.insert(schema.tunnelRelayInstallations).values(
+    Array.from({ length: 16 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+      secretHash: sha256(`s-${i}`),
+      reservedAt: past,
+      tunnelId: `10000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+      checkedAt: past,
+      lastConnectedAt: past,
+    })),
+  );
+  let active = 0;
+  let peak = 0;
+  let checked = 0;
+  const provider: TunnelProvider = {
+    connect: async () => ({ id: tunnelId, token }),
+    remove: async () => {},
+    connected: async () => {
+      active++;
+      peak = Math.max(peak, active);
+      checked++;
+      await Bun.sleep(20);
+      active--;
+      return true;
+    },
+  };
+  const failed = await tunnelService(db, relayConfig, provider).sweep();
+  expect(failed).toBe(0);
+  expect(checked).toBe(16);
+  expect(peak).toBeGreaterThan(1);
+  expect(peak).toBeLessThanOrEqual(8);
+
+  // Cloudflare DNS lookups & deletes for [hostname, alias] run concurrently.
+  let dnsActive = 0;
+  let dnsPeak = 0;
+  let deleteActive = 0;
+  let deletePeak = 0;
+  const ref = {
+    installation: crypto.randomUUID(),
+    hostname: "d-par.teams.example",
+    alias: "acme-par.teams.example",
+    tunnelId,
+  };
+  const http = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const method = init?.method ?? "GET";
+    if (method === "GET" && url.pathname.endsWith("/dns_records")) {
+      dnsActive++;
+      dnsPeak = Math.max(dnsPeak, dnsActive);
+      await Bun.sleep(20);
+      dnsActive--;
+      const host = url.searchParams.get("name") ?? "";
+      return Response.json({
+        success: true,
+        result: [
+          {
+            id: host === ref.alias ? "d".repeat(32) : "c".repeat(32),
+            name: host,
+            type: "CNAME",
+            content: `${tunnelId}.cfargotunnel.com`,
+            proxied: true,
+          },
+        ],
+      });
+    }
+    if (method === "DELETE" && url.pathname.includes("/dns_records/")) {
+      deleteActive++;
+      deletePeak = Math.max(deletePeak, deleteActive);
+      await Bun.sleep(20);
+      deleteActive--;
+      return Response.json({ success: true, result: {} });
+    }
+    if (method === "GET" && url.pathname.endsWith("/token")) return Response.json({ success: true, result: token });
+    if (method === "GET")
+      return Response.json({ success: true, result: [{ id: tunnelId, name: `dougbot-${ref.installation}` }] });
+    return Response.json({ success: true, result: {} });
+  }) as typeof fetch;
+  const cf = cloudflareTunnels(relayConfig, http);
+  await cf.connect(ref, 4311);
+  expect(dnsPeak).toBe(2);
+  await cf.remove(ref);
+  expect(deletePeak).toBe(2);
+});
