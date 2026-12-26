@@ -772,7 +772,12 @@ export async function insertMessageWithRuns(
    * question and joins no run in progress; only the runs its caller starts read it.
    * `kind`: the conversation's kind, when the caller has read it (it never changes): see `kindIs`.
    */
-  options: { startRuns: boolean; deliver?: boolean; kind?: (typeof schema.channels.$inferSelect)["kind"] },
+  options: {
+    startRuns: boolean;
+    deliver?: boolean;
+    localReport?: boolean;
+    kind?: (typeof schema.channels.$inferSelect)["kind"];
+  },
 ): Promise<{
   message: Message;
   /** `replyInThread`: it answers under the message (ADR 0214). */
@@ -848,6 +853,9 @@ export async function insertMessageWithRuns(
   // conversation is mentioned, but in a DM (plain text there). Never an agent's: one mentioning everyone would wake
   // every agent here, and they would answer each other.
   const everyone = person && mentionsEveryone(withoutQuotes(body));
+  // Server-rendered private reports must not start downstream inference, including embeddings.
+  const localReport = options.localReport === true;
+  if (localReport && (speaker || threadId || options.startRuns)) throw new Error("Expected an agent report");
   const startRuns = options.startRuns && speaker && !mediaOnly;
   const deliver = speaker && options.deliver !== false && !mediaOnly;
   // A quote reply's quoted message (`replyRefFor` wrote it, never the client).
@@ -1335,7 +1343,7 @@ export async function insertMessageWithRuns(
           coalesce((select array_agg(user_id) from (select user_id from mentioned_people
             union select user_id from task_readers_named) mp), '{}'::text[]),
           -- Only this statement says a message mentions everyone.
-          (${JSON.stringify(input.meta ?? {})}::jsonb - 'mentionsEveryone' - 'everyoneAgentIds' - 'everyoneShape')
+          (${JSON.stringify(localReport ? { ...input.meta, localReport: true } : (input.meta ?? {}))}::jsonb - 'mentionsEveryone' - 'everyoneAgentIds' - 'everyoneShape')
             || coalesce((select jsonb_build_object('mentionsEveryone', true)
                 || jsonb_strip_nulls(jsonb_build_object('everyoneShape',
                   ${JSON.stringify(input.meta ?? {})}::jsonb -> 'everyoneShape')) from everyone), '{}'::jsonb)
@@ -1418,13 +1426,13 @@ export async function insertMessageWithRuns(
         union all
         select gen_random_uuid(), ${input.orgId}::uuid, 'search.index',
           jsonb_build_object('kind', 'message', 'sourceId', m.id), 'search.index:message:' || m.id, 8 from m
-          where not ${mediaOnly}::boolean
+          where not ${mediaOnly || localReport}::boolean
         union all
         select gen_random_uuid(), ${input.orgId}::uuid, 'message.posted', jsonb_build_object('messageId', m.id),
           'message.posted:' || m.id, 8 from m
           -- An agent's message without a mention goes to the router too: another agent may chime in (ADR 0034).
           -- A GIF or a sticker alone goes to nobody, an agent's silent one after its reply included (ADR 0091).
-          where not ${mediaOnly}::boolean and (m.author_type = 'person' or cardinality(m.mentioned_agent_ids) > 0
+          where not ${mediaOnly || localReport}::boolean and (m.author_type = 'person' or cardinality(m.mentioned_agent_ids) > 0
             or m.hop < ${AGENT_CHIME_IN_MAX_HOP})
         union all
         -- In-app notifications: people mentioned, a reply in a thread, a person's DM, an agent's answer to whoever
@@ -1442,7 +1450,7 @@ export async function insertMessageWithRuns(
           ${INTEGRATION_DELIVERY_ATTEMPTS}
         from m join ${schema.integrationAppChannels} iac on iac.channel_id = m.channel_id
         join ${schema.integrationApps} ia on ia.id = iac.app_id
-        where m.author_type = 'agent' and m.body <> '' and ia.webhook_url is not null and ia.token_hash is not null
+        where not ${localReport}::boolean and m.author_type = 'agent' and m.body <> '' and ia.webhook_url is not null and ia.token_hash is not null
           and m.meta -> 'notice' is null and coalesce(m.meta ->> 'confidential', '') <> 'true'
         on conflict do nothing
         returning id

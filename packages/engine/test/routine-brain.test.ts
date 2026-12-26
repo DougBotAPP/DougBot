@@ -216,6 +216,7 @@ describe("routine brain (doug-0085)", () => {
       "hourly",
       "America/Sao_Paulo",
       "claude-haiku-5-5",
+      { scheduledAi: true },
     );
     expect(rondaView.routineId).toBeTruthy();
     // Opening slot (first of the day on Right Hand): omits `model`/`brain` and records `claude_code`!

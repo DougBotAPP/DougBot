@@ -5239,8 +5239,7 @@ export const enRest = {
     title: "Keep an eye on its own",
     subtitle: "It looks at the operation on its own, with nobody asking, and calls you only when it's worth it.",
     schedule: "When it passes",
-    scheduleHelp:
-      "Each time it passes, it sees what changed since the last one: conversations, stuck or late tasks, failures and forgotten approvals. When nothing changed it costs nothing. When something did, it decides whether to act and tells you in your DM.",
+    scheduleHelp: "Checks cover conversations, deadlines, tasks and approvals. Highlights arrive in a private message.",
     off: "Off",
     daily: "Every day at 8:00",
     three_daily: "8:00, 13:00 and 18:00",
@@ -5250,12 +5249,13 @@ export const enRest = {
     reported: "brought news",
     silent: "looked and had nothing to say",
     running: "running now",
-    runNow: "Check now",
+    runNow: "Check now with AI",
     failed: "Couldn't change this",
-    model: "Who thinks when it checks",
+    model: "Check mode",
     modelHelp:
-      "Checking can work with a cheaper model than the agent's, on the workspace's key. Seeing what changed and deciding whether to act use neither: the one chosen here only comes in when there's something to work on.",
-    modelAgent: "The agent's own AI",
+      "Scheduled checks are free by default. Choosing AI or checking now can use your plan allowance or credits.",
+    local: "No AI · free",
+    modelAgent: "Agent AI · uses quota",
     level: "Proactivity level",
     levelHelp:
       "Sets how readily the agent acts and proposes next steps on its own when it finds changes. External actions and sends still ask for your approval.",
@@ -5271,6 +5271,9 @@ export const enRest = {
     sourcesAll: "Everything the agent can see",
     sectors: {
       connectors: "Apps and databases",
+      drive: "Drive",
+      approvals: "Approvals",
+      routines: "Routines",
       kanban: "Boards",
       tasks: "Tasks",
       whatsapp: "WhatsApp",
@@ -17164,6 +17167,7 @@ export const enRest = {
       noAgent: "Give an agent access above and it takes care of this for you.",
       /** Its line while the routines and the agents load. */
       preparing: "Getting the routine ready…",
+      usesAi: "Uses AI and may count toward your plan limit.",
       who: "Who does it",
       when: "When",
       /** Its switch, for a screen reader. */
