@@ -1031,7 +1031,7 @@
       "title": "等你处理",
       "subtitle": "现在值得关注的",
       "waiting": "需要你回复",
-      "unread": "未读",
+      "unread": "未读对话",
       "review": "审阅中",
       "inReview": "审阅中",
       "working": "正在工作的智能体",
@@ -1042,8 +1042,8 @@
       "agentChat": "与智能体的对话",
       "channel": "群组",
       "reason": {
-        "approval": "请求你的批准",
-        "question": "提了一个问题"
+        "approval": "审批",
+        "question": "问题"
       }
     },
     "rowOptions": "{{name}} 的选项",
@@ -3829,6 +3829,16 @@
       "action": "团队操作"
     },
     "empty": "没有找到“{{q}}”相关内容。",
+    "recovery": {
+      "empty": "没有符合这些筛选条件的结果。",
+      "during": "{{period}}没有搜索结果。",
+      "show": "移除{{filter}}，查看{{results}}",
+      "date": "日期限制",
+      "kind": "类型筛选条件",
+      "filter": "“{{filter}}”",
+      "removed": "已移除筛选条件“{{filter}}”。",
+      "undo": "撤销"
+    },
     "hint": "搜索你所在的频道。",
     "inChannel": "在 #{{channel}}",
     "count_other": "{{count}} 个结果",
@@ -4692,6 +4702,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "正在打开记忆…",
+    "unavailable": "这条记忆不可用。",
+    "teamMemory": "团队记忆",
+    "agentMemory": "{{name}} 的记忆",
+    "personal": "个人偏好",
+    "restricted": "仅限能查看原对话的人访问",
+    "copies": "也适用于智能体的副本",
+    "suggest": "建议更正",
+    "newText": "建议的内容",
+    "review": "请求审核",
+    "pending": "更正审核中",
+    "approval": "审核通过前，当前内容仍然有效。",
+    "replaced": "此版本已停用。",
     "chat": "也出现在此对话中",
     "document": "在文档中找到",
     "web": "在网上找到",
@@ -9173,6 +9196,7 @@
     "sourcesHelp": "选择这位专员需要关注哪些业务板块。如果都不勾选，它会关注自己能看到的所有内容。",
     "sourcesAll": "智能体能看到的所有内容",
     "sectors": {
+      "connectors": "应用和数据库",
       "kanban": "看板",
       "tasks": "任务",
       "whatsapp": "WhatsApp",
@@ -12428,6 +12452,12 @@
     "proposes": "<b>{{agent}}</b> 提议 · {{target}}",
     "proposesMany": "<b>{{agent}}</b> 提议 · {{count}} 个智能体的指令",
     "proposesManyChanges": "<b>{{agent}}</b> 提议 · 修改 {{count}} 个智能体",
+    "memoryTitle": "更正 {{name}} 的记忆",
+    "memoryTeamTitle": "更正团队记忆",
+    "memoryRequest": "这条更正建议来自聊天回复的来源详情。",
+    "memoryRefuse": "如果拒绝，当前内容仍然有效。",
+    "memoryBy": "由 {{name}} 提议",
+    "memoryAuthor": "团队成员",
     "targetInstructions": "{{name}} 的指令",
     "targetRole": "{{name}} 的角色",
     "targetSettings": "{{name}}的设置",
@@ -15089,6 +15119,11 @@
         "name": "准备邮件回复",
         "text": "收到邮件时，智能体准备回复。",
         "prompt": "阅读收到的邮件，说明内容和紧急程度。写一份回复建议，但不要发送。"
+      },
+      "review": {
+        "name": "连接摘要",
+        "text": "此账号中的最新动态、待办事项和机会。",
+        "prompt": "总结此账号中的变化和需要关注的事项。提出任务或自动化建议，供我审批。"
       },
       "inbox": {
         "name": "需要回复的邮件",
@@ -19329,7 +19364,8 @@
       "ok": "完成"
     },
     "routine": {
-      "inbox": "{{name}} 会阅读你的邮件，把需要回复的内容连同草稿私信给你。",
+      "inbox": "{{name}} 会通过私信发送邮件摘要，列出截止日期并提供回复建议。",
+      "review": "{{name}} 会通过私信发送摘要，并提出任务和自动化建议，供你审批。",
       "dayPlan": "{{name}} 会查看你的日历，把今天的会议和需要准备的事项私信给你。",
       "failed": "{{name}} 会检查拒付、退款和争议，并私信告诉你。",
       "leads": "{{name}} 会查看谁进入了 CRM，并私信告诉你先从谁开始。",
@@ -19348,6 +19384,7 @@
       "undo": "撤销",
       "undone": "已撤销例行工作",
       "notCreated": "无法创建例行工作。你可以在“例行工作”中创建。",
+      "saveFailed": "无法关闭后续跟进。请检查你的例行工作。",
       "mailboxOnly": "仅限邮箱 {{address}}。"
     },
     "telegram": {

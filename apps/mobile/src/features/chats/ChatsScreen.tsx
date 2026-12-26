@@ -807,7 +807,7 @@ function Home() {
       }
     >
       {query.trim() ? (
-        <SearchResults q={query.trim()} filter={kind} />
+        <SearchResults q={query.trim()} filter={kind} onFilter={setKind} />
       ) : (
         <>
           {/* Being deleted, its line comes first and alone: its work stopped, nothing else is news (ADR 0088 §7). */}
@@ -1227,7 +1227,7 @@ function Home() {
         </Animated.View>
         <Animated.View style={bodyIn}>
           {searching ? (
-            <SearchResults q={query.trim()} filter={kind} />
+            <SearchResults q={query.trim()} filter={kind} onFilter={setKind} />
           ) : (
             <>
               <AndroidAppUpdateNotice />

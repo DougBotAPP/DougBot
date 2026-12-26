@@ -1088,7 +1088,7 @@
       "title": "In attesa di te",
       "subtitle": "Cosa merita la tua attenzione adesso",
       "waiting": "Aspetta la tua risposta",
-      "unread": "Non lette",
+      "unread": "Conversazioni non lette",
       "review": "In revisione",
       "inReview": "In revisione",
       "working": "Agenti al lavoro",
@@ -1099,8 +1099,8 @@
       "agentChat": "Conversazione con un agente",
       "channel": "Gruppo",
       "reason": {
-        "approval": "Chiede la tua approvazione",
-        "question": "Ha fatto una domanda"
+        "approval": "Approvazione",
+        "question": "Domanda"
       }
     },
     "rowOptions": "Opzioni per {{name}}",
@@ -4176,6 +4176,16 @@
       "action": "Azioni del team"
     },
     "empty": "Nessun risultato per “{{q}}”.",
+    "recovery": {
+      "empty": "Nessun risultato con questi filtri.",
+      "during": "Nessun risultato per {{period}}.",
+      "show": "Mostra {{results}} senza {{filter}}",
+      "date": "la data",
+      "kind": "il filtro per tipo",
+      "filter": "«{{filter}}»",
+      "removed": "Filtro «{{filter}}» rimosso.",
+      "undo": "Annulla"
+    },
     "hint": "Cerca nei canali di cui fai parte.",
     "inChannel": "in #{{channel}}",
     "count_one": "{{count}} risultato",
@@ -5112,6 +5122,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Apertura della memoria…",
+    "unavailable": "Questa memoria non è disponibile.",
+    "teamMemory": "Memoria del team",
+    "agentMemory": "Memoria di {{name}}",
+    "personal": "Preferenza personale",
+    "restricted": "Accesso limitato alla conversazione originale",
+    "copies": "Include le copie dell’agente",
+    "suggest": "Suggerisci una correzione",
+    "newText": "Testo suggerito",
+    "review": "Richiedi revisione",
+    "pending": "Correzione in revisione",
+    "approval": "Il testo attuale resta valido fino all’approvazione.",
+    "replaced": "Questa versione non è più in uso.",
     "chat": "Anche in questa conversazione",
     "document": "Trovato nel documento",
     "web": "Trovato su Internet",
@@ -9886,6 +9909,7 @@
     "sourcesHelp": "Scegli quali aree di questa operazione controlla questo specialista. Se non ne selezioni nessuna, controlla tutto ciò che può vedere.",
     "sourcesAll": "Tutto ciò che l'agente può vedere",
     "sectors": {
+      "connectors": "App e database",
       "kanban": "Bacheche",
       "tasks": "Attività",
       "whatsapp": "WhatsApp",
@@ -13291,6 +13315,12 @@
     "proposes": "<b>{{agent}}</b> propone · {{target}}",
     "proposesMany": "<b>{{agent}}</b> propone · istruzioni di {{count}} agenti",
     "proposesManyChanges": "<b>{{agent}}</b> propone · modifiche a {{count}} agenti",
+    "memoryTitle": "Correggi la memoria di {{name}}",
+    "memoryTeamTitle": "Correggi la memoria del team",
+    "memoryRequest": "La correzione è stata suggerita dalla fonte di una risposta in chat.",
+    "memoryRefuse": "Se rifiuti, il testo attuale resta valido.",
+    "memoryBy": "Suggerimento di {{name}}",
+    "memoryAuthor": "Membro del team",
     "targetInstructions": "istruzioni di {{name}}",
     "targetRole": "ruolo di {{name}}",
     "targetSettings": "impostazioni di {{name}}",
@@ -16099,6 +16129,11 @@
         "name": "Preparare risposte alle email",
         "text": "Quando arriva un'email, l'agente prepara la risposta.",
         "prompt": "Leggi l'email arrivata e di' di cosa parla e quanto è urgente. Scrivi una proposta di risposta, senza inviarla."
+      },
+      "review": {
+        "name": "Riepilogo della connessione",
+        "text": "Novità, attività in sospeso e opportunità in questo account.",
+        "prompt": "Riassumi cosa è cambiato in questo account e cosa richiede attenzione. Proponimi attività o automazioni da approvare."
       },
       "inbox": {
         "name": "Email che chiedono una risposta",
@@ -20506,7 +20541,8 @@
       "ok": "Fatto"
     },
     "routine": {
-      "inbox": "{{name}} legge le tue email e ti manda in un messaggio diretto ciò che chiede una risposta, già con la bozza.",
+      "inbox": "{{name}} ti invia in privato un riepilogo delle tue email con scadenze e risposte suggerite.",
+      "review": "{{name}} ti invia un riepilogo in privato e ti propone attività e automazioni da approvare.",
       "dayPlan": "{{name}} guarda il tuo calendario e ti manda in un messaggio diretto le riunioni del giorno e cosa preparare.",
       "failed": "{{name}} controlla rifiuti, rimborsi e contestazioni e ti scrive in un messaggio diretto.",
       "leads": "{{name}} vede chi è entrato nel CRM e ti dice in un messaggio diretto da chi cominciare.",
@@ -20525,6 +20561,7 @@
       "undo": "Annulla",
       "undone": "Routine annullata",
       "notCreated": "Non è stato possibile creare la routine. Puoi crearla in Routine.",
+      "saveFailed": "Impossibile disattivare il monitoraggio. Controlla le tue routine.",
       "mailboxOnly": "Solo la casella {{address}}."
     },
     "telegram": {

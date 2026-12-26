@@ -40,9 +40,42 @@ describe("a bot at work bobs on its own box, on the compositor", () => {
     const motion = atRule(doug, "@media (prefers-reduced-motion: no-preference)");
     const own = declarations(motion, BOX);
     expect(own).toContainEqual(["transform-origin", "50% 85%"]);
-    expect(own.find(([p]) => p === "animation")?.[1]).toMatch(/^db-corpo 1\.6s .* infinite$/);
+    expect(own.find(([p]) => p === "animation")?.[1]).toMatch(/^db-corpo 1\.6s .* 1$/);
     // Only where motion is welcome: nothing at the top level moves it.
     expect(declarations(topLevel(doug), BOX)).toEqual([]);
+  });
+
+  test("the typing dots keep time while the other working indicators settle", () => {
+    const reply = read("apps/web/src/components/reply-card.css");
+    const styles = [
+      doug,
+      read("packages/ui/src/styles/vidro.css"),
+      read("packages/ui/src/styles/components.css"),
+      reply,
+    ];
+    const animations = styles.flatMap((css) =>
+      rules(css).flatMap(({ declarations }) =>
+        declarations.filter(([prop]) => prop === "animation").map(([, value]) => value),
+      ),
+    );
+    for (const name of [
+      "db-corpo",
+      "db-bolha",
+      "vd-step-beat",
+      "vd-now-pulse",
+      "ac-pixstop-breathe",
+      "calm-typing-hop",
+    ]) {
+      const accents = animations.filter((value) => value.startsWith(`${name} `));
+      expect(accents.length).toBeGreaterThan(0);
+      for (const accent of accents) expect(accent).toEndWith(" 1");
+    }
+    const motion = atRule(reply, "@media (prefers-reduced-motion: no-preference)");
+    const dots = ".calm-typing__dots span";
+    expect(declarations(motion, dots)).toContainEqual(["animation", "calm-typing-dot 1.2s ease-in-out infinite"]);
+    expect(declarations(motion, `${dots}:nth-child(2)`)).toContainEqual(["animation-delay", "-0.8s"]);
+    expect(declarations(motion, `${dots}:nth-child(3)`)).toContainEqual(["animation-delay", "-0.4s"]);
+    expect(declarations(topLevel(reply), dots).some(([p]) => p === "animation")).toBe(false);
   });
 
   test("less motion stills it, and the pauses off screen and away still reach the box", () => {
@@ -54,6 +87,14 @@ describe("a bot at work bobs on its own box, on the compositor", () => {
     expect(desktop).toContain('html[data-sight="away"] *,');
     expect(desktop).toContain('html[data-sight="hidden"] *,');
   });
+});
+
+test("only the empty composer keeps its caret steady while waiting for input", () => {
+  const css = read("packages/ui/src/styles/components.css");
+  const targets = rules(css).filter((rule) =>
+    rule.declarations.some(([name, value]) => name === "caret-animation" && value === "manual"),
+  );
+  expect(targets.flatMap((rule) => rule.selectors)).toEqual([".ac-composer textarea:placeholder-shown"]);
 });
 
 describe("the conversation follows its scroll at most once a frame", () => {

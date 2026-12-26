@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { type DevView, devViewOf } from "@/components/dev/place";
+import { type DevView, devViewOf } from "@/components/dev/view";
 import { DevPage } from "@/pages/DevPage";
 
 /**

@@ -678,6 +678,7 @@ export async function listContextItems(
   filter: {
     agentId?: string;
     kinds?: ContextKind[];
+    ids?: string[];
     includeArchived?: boolean;
     limit?: number;
     /** Who wrote them (`agent`, `job`, `person`): "What it learned" lists the agent's and the jobs' (ADR 0120). */
@@ -698,6 +699,7 @@ export async function listContextItems(
         // An agent's memory is part of how it works: only for who sees its details.
         or(isNull(contextItems.agentId), inArray(contextItems.agentId, [...seen.details])),
         preferencesSeenBy(membership, actorId),
+        filter.ids ? inArray(contextItems.id, filter.ids) : undefined,
         filter.createdBy?.length ? inArray(contextItems.createdByKind, filter.createdBy) : undefined,
         filter.agentId ? eq(contextItems.agentId, filter.agentId) : undefined,
         filter.kinds?.length ? inArray(contextItems.kind, filter.kinds) : undefined,

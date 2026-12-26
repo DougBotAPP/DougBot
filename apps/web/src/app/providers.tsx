@@ -1,5 +1,5 @@
 import type { ApiClient, SocketFactory } from "@dougbot/client";
-import { SelectSearchContext } from "@dougbot/ui";
+import { SelectSearchContext } from "@dougbot/ui/boot";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { i18n as I18n } from "i18next";
 import { lazy, type ReactNode, Suspense, useCallback } from "react";

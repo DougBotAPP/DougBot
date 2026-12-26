@@ -1026,7 +1026,7 @@
       "title": "あなたを待っています",
       "subtitle": "いま注目すべきこと",
       "waiting": "あなたの返事が必要",
-      "unread": "未読",
+      "unread": "未読の会話",
       "review": "レビュー中",
       "inReview": "レビュー中",
       "working": "作業中のエージェント",
@@ -1037,8 +1037,8 @@
       "agentChat": "エージェントとの会話",
       "channel": "グループ",
       "reason": {
-        "approval": "承認を求めています",
-        "question": "質問しました"
+        "approval": "承認",
+        "question": "質問"
       }
     },
     "rowOptions": "{{name}}のオプション",
@@ -3823,6 +3823,16 @@
       "action": "チームのアクション"
     },
     "empty": "「{{q}}」に一致するものは見つかりませんでした。",
+    "recovery": {
+      "empty": "このフィルターに一致する結果はありません。",
+      "during": "{{period}} の検索結果はありません。",
+      "show": "{{filter}}を外して{{results}}を表示",
+      "date": "日付の条件",
+      "kind": "種類のフィルター",
+      "filter": "「{{filter}}」",
+      "removed": "フィルター「{{filter}}」を外しました。",
+      "undo": "元に戻す"
+    },
     "hint": "参加しているチャンネルを検索します。",
     "inChannel": "#{{channel}}",
     "count_other": "{{count}}件の結果",
@@ -4686,6 +4696,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "メモリを開いています…",
+    "unavailable": "このメモリは利用できません。",
+    "teamMemory": "チームのメモリ",
+    "agentMemory": "{{name}} のメモリ",
+    "personal": "個人の設定",
+    "restricted": "元の会話を閲覧できる人のみアクセス可能",
+    "copies": "エージェントのコピーにも適用",
+    "suggest": "修正を提案",
+    "newText": "修正案",
+    "review": "レビューを依頼",
+    "pending": "修正案をレビュー中",
+    "approval": "承認されるまでは現在の内容が適用されます。",
+    "replaced": "このバージョンはすでに使用されていません。",
     "chat": "この会話にもあります",
     "document": "文書内で確認",
     "web": "ウェブで確認",
@@ -9119,6 +9142,7 @@
     "sourcesHelp": "このスペシャリストが見守る業務領域を選びます。何もチェックされていないときは、見られるすべてを見守ります。",
     "sourcesAll": "エージェントが見られるすべて",
     "sectors": {
+      "connectors": "アプリとデータベース",
       "kanban": "ボード",
       "tasks": "タスク",
       "whatsapp": "WhatsApp",
@@ -12340,6 +12364,12 @@
     "proposes": "<b>{{agent}}</b>からの提案 · {{target}}",
     "proposesMany": "<b>{{agent}}</b>からの提案 · {{count}}体のエージェントの指示",
     "proposesManyChanges": "<b>{{agent}}</b>からの提案 · {{count}}体のエージェントの変更",
+    "memoryTitle": "{{name}} のメモリを修正",
+    "memoryTeamTitle": "チームのメモリを修正",
+    "memoryRequest": "チャットの回答の参照元から修正が提案されました。",
+    "memoryRefuse": "却下すると、現在の内容が引き続き適用されます。",
+    "memoryBy": "{{name}} からの提案",
+    "memoryAuthor": "チームメンバー",
     "targetInstructions": "{{name}}の指示",
     "targetInstructions_female": "{{name}}の指示",
     "targetRole": "{{name}}のロール",
@@ -15003,6 +15033,11 @@
         "name": "メールの返信案を作る",
         "text": "メールが届くと、エージェントが返信案を作ります。",
         "prompt": "届いたメールを読み、内容と緊急度を教えてください。返信案を書きますが、送信はしないでください。"
+      },
+      "review": {
+        "name": "連携先の概要",
+        "text": "このアカウントの最新情報、未対応の作業、改善の機会をまとめます。",
+        "prompt": "このアカウントの変更点と注意が必要な点を要約してください。私が承認できるように、タスクや自動化の案を提案してください。"
       },
       "inbox": {
         "name": "返信が必要なメール",
@@ -19236,7 +19271,8 @@
       "ok": "完了"
     },
     "routine": {
-      "inbox": "{{name}}があなたのメールを読み、返信が必要なものを下書き付きでDMで送ります。",
+      "inbox": "{{name}}がメールの要約を期限や返信案とあわせてDMで送ります。",
+      "review": "{{name}}が要約をDMで送り、承認を求めるタスクや自動化の案を提示します。",
       "dayPlan": "{{name}}があなたのカレンダーを見て、今日の会議と準備することをDMで送ります。",
       "failed": "{{name}}が拒否、返金、異議申し立てを確認し、DMで知らせます。",
       "leads": "{{name}}がCRMに入った人を確認し、誰から始めるかをDMで伝えます。",
@@ -19255,6 +19291,7 @@
       "undo": "元に戻す",
       "undone": "ルーティンを取り消しました",
       "notCreated": "ルーティンを作成できませんでした。ルーティンから作成できます。",
+      "saveFailed": "フォローアップをオフにできませんでした。ルーティンを確認してください。",
       "mailboxOnly": "{{address}}のメールボックスのみ。"
     },
     "telegram": {

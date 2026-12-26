@@ -91,6 +91,8 @@ export const useSearch = (orgId: string, q: string, kinds: SearchKind[], filters
     queryKey: [...keys.search(orgId, text, kinds.join(",")), filters ?? null],
     queryFn: () => api.search.query(orgId, { q: text, kinds, limit: filters ? 100 : 50, filters }),
     enabled: text.length > 0 || filtered,
+    // Recheck access and the count after changing or restoring a filter, even on a phone with a warm cache.
+    ...(filters ? { staleTime: 0 } : {}),
     placeholderData: (previous) => previous,
   });
 };

@@ -19,6 +19,7 @@ import {
   type WhatsAppDeps,
 } from "./accounts";
 import { setWhatsAppChatAgent, type WhatsAppAgentDeps, whatsappAgentState } from "./agent";
+import { activeWhatsAppChat } from "./auto-reply";
 import { setWhatsAppContact } from "./contacts";
 import { deliverWhatsAppText, WHATSAPP_TEXT_MAX, whatsappJidOf } from "./conversations";
 import { fetchWhatsAppFile, sendWhatsAppArtifact, WHATSAPP_FILE_KINDS, whatsappFileName } from "./files";
@@ -94,9 +95,22 @@ function seesNumber(row: Pick<WhatsAppAccountRow, "agentId" | "people">, agentId
   return row.agentId === agentId || (person !== null && row.people.includes(person));
 }
 
-export async function whatsappNumbersFor(ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId">) {
+export async function whatsappNumbersFor(ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId" | "background">) {
   const rows = await ctx.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.orgId, ctx.orgId));
   if (rows.length === 0) return [];
+  const authority = ctx.background !== false && ctx.runId ? await runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null;
+  if (authority?.kind === "routine" && authority.brief?.review) {
+    const { review, creatorUserId } = authority.brief;
+    return rows.filter(
+      (row) =>
+        review.kind === "whatsapp" &&
+        row.id === review.id &&
+        row.status === "connected" &&
+        creatorUserId &&
+        row.people.includes(creatorUserId) &&
+        row.createdBy === creatorUserId,
+    );
+  }
   const viewer = await viewerOf(ctx);
   return rows.filter((row) => seesNumber(row, ctx.agentId, viewer));
 }
@@ -127,7 +141,7 @@ async function chatIn(ctx: ToolContext, numbers: WhatsAppAccountRow[], chatId: s
     .where(
       and(
         eq(schema.whatsappChats.id, chatId),
-        eq(schema.whatsappChats.ignored, false),
+        ctx.background ? activeWhatsAppChat : eq(schema.whatsappChats.ignored, false),
         inArray(
           schema.whatsappChats.accountId,
           numbers.map((n) => n.id),
@@ -318,7 +332,7 @@ function listTool(): ToolDefinition {
                 numbers.map((n) => n.id),
               ),
               isNotNull(chats.lastAt),
-              eq(chats.ignored, false),
+              ctx.background ? and(activeWhatsAppChat, ne(chats.lastKind, "deleted")) : eq(chats.ignored, false),
               who
                 ? or(
                     ilike(chats.name, `%${who.replace(/[%_\\]/g, "\\$&")}%`),
@@ -384,12 +398,14 @@ function readTool(): ToolDefinition {
             .where(
               and(
                 eq(messages.chatId, chat.id),
+                ctx.background && chat.restoredAt ? sql`${messages.at} > ${chat.restoredAt}` : undefined,
                 before && !Number.isNaN(before.getTime()) ? lt(messages.at, before) : undefined,
               ),
             )
             .orderBy(desc(messages.at), desc(messages.createdAt))
             .limit(int(input.limit, 40, READ_MAX))
         ).reverse();
+        if (ctx.background && !rows.length) return { content: "No messages available.", isError: true };
         const names = await writers(ctx, rows);
         const head = [
           `Number "${account.label}". Conversation with ${chat.name || "(no name)"}${phoneOf(chat.jid) ? ` ${phoneOf(chat.jid)}` : ""}${chat.group ? " (a group)" : ""}.`,
@@ -448,7 +464,8 @@ function searchTool(): ToolDefinition {
                 messages.accountId,
                 numbers.map((n) => n.id),
               ),
-              eq(chats.ignored, false),
+              ctx.background ? and(activeWhatsAppChat, ne(chats.lastKind, "deleted")) : eq(chats.ignored, false),
+              ctx.background ? sql`(${chats.restoredAt} is null or ${messages.at} > ${chats.restoredAt})` : undefined,
               ...words.map((w) => ilike(messages.body, `%${w.replace(/[%_\\]/g, "\\$&")}%`)),
             ),
           )
