@@ -8127,7 +8127,15 @@ async function executeRunInner(
           }),
           db
             .update(agentRuns)
-            .set({ transcript: storedTranscript(transcript), updatedAt: new Date(), ...worked(), ...setBrain })
+            .set({
+              transcript: storedTranscript(transcript),
+              updatedAt: new Date(),
+              ...worked(),
+              ...setBrain,
+              ...(isRightHand(agent) && transcript.roomAsk
+                ? { roomAskMachineId: transcript.roomAsk.machineId, roomAskAt: transcript.roomAsk.at }
+                : {}),
+            })
             .where(eq(agentRuns.id, run.id)),
         ]).then(() => {});
         if (admitted && !admitted.fromLine)

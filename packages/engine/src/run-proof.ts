@@ -264,6 +264,122 @@ async function deliveryProof(
   };
 }
 
+/**
+ * Batched variant of `runProof(db, run, null)` across multiple runs (used by `syncLiveActivities` to avoid N+1
+ * queries). Preserves exact per-run visibility rules (`artifacts` in Drive, same org, workspace-wide or same channel).
+ */
+export async function runProofsBatch(db: Executor, runs: readonly Delivery[]): Promise<Map<string, ProofItem[]>> {
+  const out = new Map<string, ProofItem[]>();
+  if (runs.length === 0) return out;
+  const unique = new Map<string, Delivery>();
+  for (const r of runs) unique.set(r.id, r);
+  const list = [...unique.values()];
+  const orgIds = [...new Set(list.map((r) => r.orgId))];
+  const runIds = list.map((r) => r.id);
+
+  const [steps, actions] = await Promise.all([
+    db
+      .select({
+        orgId: agentRunSteps.orgId,
+        runId: agentRunSteps.runId,
+        seq: agentRunSteps.seq,
+        data: agentRunSteps.data,
+      })
+      .from(agentRunSteps)
+      .where(
+        and(
+          inArray(agentRunSteps.orgId, orgIds),
+          inArray(agentRunSteps.runId, runIds),
+          eq(agentRunSteps.kind, "tool_result"),
+        ),
+      )
+      .orderBy(asc(agentRunSteps.runId), asc(agentRunSteps.seq)),
+    db
+      .select({
+        orgId: teamActions.orgId,
+        runId: teamActions.runId,
+        id: teamActions.id,
+        tool: teamActions.tool,
+        targets: teamActions.targets,
+      })
+      .from(teamActions)
+      .where(and(inArray(teamActions.orgId, orgIds), inArray(teamActions.runId, runIds)))
+      .orderBy(asc(teamActions.runId), asc(teamActions.id)),
+  ]);
+
+  const stepsByRun = new Map<string, ProofStep[]>();
+  for (const s of steps) {
+    const key = `${s.orgId}:${s.runId}`;
+    const d = s.data;
+    const entry: ProofStep = {
+      name: typeof d.name === "string" ? d.name : "",
+      isError: d.isError === true,
+      external: d.external === true,
+      content: d.content,
+      data: (d.data as Record<string, unknown> | undefined) ?? null,
+    };
+    const arr = stepsByRun.get(key);
+    if (arr) arr.push(entry);
+    else stepsByRun.set(key, [entry]);
+  }
+  const actionsByRun = new Map<string, ProofAction[]>();
+  for (const a of actions) {
+    const key = `${a.orgId}:${a.runId}`;
+    const arr = actionsByRun.get(key);
+    if (arr) arr.push(a);
+    else actionsByRun.set(key, [a]);
+  }
+
+  const isFile = (i: ProofItem) => i.kind === "file" || i.kind === "image";
+  const rawByRun = new Map<string, ProofItem[]>();
+  const fileIds = new Set<string>();
+  const fileOrgIds = new Set<string>();
+  for (const r of list) {
+    const key = `${r.orgId}:${r.id}`;
+    const items = proofOf(stepsByRun.get(key) ?? [], actionsByRun.get(key) ?? [], Number.POSITIVE_INFINITY);
+    rawByRun.set(r.id, items);
+    for (const item of items) {
+      if (isFile(item) && isUuid(item.ref)) {
+        fileIds.add(item.ref);
+        fileOrgIds.add(r.orgId);
+      }
+    }
+  }
+
+  const visibleArtifacts = new Map<string, string | null>();
+  if (fileIds.size > 0) {
+    const artRows = await db
+      .select({ id: artifacts.id, orgId: artifacts.orgId, channelId: artifacts.channelId })
+      .from(artifacts)
+      .where(
+        and(
+          inArray(artifacts.orgId, [...fileOrgIds]),
+          inArray(artifacts.id, [...fileIds]),
+          isNull(artifacts.deletedAt),
+          eq(artifacts.inDrive, true),
+        ),
+      );
+    for (const a of artRows) visibleArtifacts.set(`${a.orgId}:${a.id}`, a.channelId);
+  }
+
+  for (const r of list) {
+    const items = rawByRun.get(r.id) ?? [];
+    out.set(
+      r.id,
+      items
+        .filter((i) => {
+          if (!isFile(i)) return true;
+          const ref = i.ref ?? "";
+          if (!visibleArtifacts.has(`${r.orgId}:${ref}`)) return false;
+          const artChannelId = visibleArtifacts.get(`${r.orgId}:${ref}`);
+          return artChannelId === null || artChannelId === r.channelId;
+        })
+        .slice(0, PROOF_MAX),
+    );
+  }
+  return out;
+}
+
 /** The proof as the turn-end judge reads it: one short line per item. */
 export const proofLines = (items: ProofItem[]): string[] =>
   items.map((i) => (i.kind === "image" ? "screenshot shared in the chat" : `${i.kind}: ${i.label}`));

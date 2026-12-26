@@ -22,7 +22,7 @@ import { ForbiddenError, NotFoundError } from "./errors";
 import { getMembership } from "./organizations";
 import { pushLocale, pushStrings } from "./push-messages";
 import { runPlanFromStep } from "./run-plan";
-import { runProof } from "./run-proof";
+import { type ProofItem, runProof, runProofsBatch } from "./run-proof";
 import { outageParkedSql } from "./runs";
 
 const {
@@ -320,6 +320,77 @@ export interface LiveSummary {
   dismissInMs: number;
 }
 
+const formatProofDetail = (items: readonly ProofItem[]) => {
+  const named = items.slice(0, PROOF_SHOWN).map((i) => i.label);
+  const more = items.length - named.length;
+  return clip([...named, ...(more > 0 ? [`+${more}`] : [])].join(" · "), DETAIL_MAX);
+};
+
+function buildLiveSummary(input: {
+  runs: LiveRun[];
+  open: { run: LiveRun; phase: LivePhase }[];
+  front: { run: LiveRun; phase: LivePhase };
+  detail: string;
+  answers: string[];
+  questionId: string;
+  plan: ReturnType<typeof runPlanFromStep> | null;
+  locale: string;
+  since: Date;
+  now: Date;
+}): LiveSummary {
+  const { runs, open, front, detail, answers, questionId, plan, locale, since, now } = input;
+  const { run, phase } = front;
+  const s = pushStrings(pushLocale(locale));
+  const title = liveTitle({ issueTitle: run.issueTitle, body: run.body });
+  const after = (lead: string) => (title ? `${lead} · ${title}` : lead);
+
+  const ownWords =
+    run.statusSource === "self" && run.statusRunId === run.id && run.statusText?.trim()
+      ? clip(run.statusText, LINE_MAX)
+      : null;
+  const line =
+    phase === "work"
+      ? (ownWords ?? (title || s.liveWorking))
+      : phase === "queued"
+        ? after(s.liveQueued)
+        : phase === "wait"
+          ? after(s.liveWaitsOnYou)
+          : phase === "done"
+            ? title || s.liveDone
+            : phase === "failed"
+              ? after(s.liveFailed)
+              : after(s.liveStopped);
+
+  const faces = [...new Set([run.agentId, ...open.map((o) => o.run.agentId)])].slice(0, LIVE_FACES);
+  const look = run.appearance as Parameters<typeof botDoAgente>[0]["look"];
+  const state: LiveState = {
+    phase,
+    agentId: run.agentId,
+    agentName: clip(run.agentName, 32),
+    role: clip(run.role, ROLE_MAX),
+    color: corDoBot(
+      botDoAgente({ name: run.agentName, handle: run.handle, role: run.role, builtin: run.builtin, look }),
+    ).toLowerCase(),
+    line: clip(line, LINE_MAX),
+    detail,
+    ...liveSteps(plan, locale),
+    since: seconds(run.startedAt ?? run.createdAt),
+    open: open.length,
+    faces,
+    answers,
+    questionId,
+    channelId: run.channelId,
+    threadId: run.replyInThread ? run.threadRootId : "",
+    stale: s.liveStale,
+  };
+  const ended = open.length === 0;
+  // Over quickly, or stopped by the person: gone at once. Otherwise it stays an hour, with what was done.
+  const ran = (run.finishedAt ?? now).getTime() - since.getTime();
+  const dismissInMs =
+    !ended || phase === "stopped" || (runs.length === 1 && ran < LIVE_ACTIVITY_QUICK_MS) ? 0 : LIVE_ACTIVITY_LINGER_MS;
+  return { state, ended, dismissInMs };
+}
+
 /**
  * The person's work in a workspace since `since`, as their activity shows it now; null when there is none to show
  * (every run left out, or none at all).
@@ -360,8 +431,6 @@ export async function liveSummary(
   if (!front) return null;
   const { run, phase } = front;
   const s = pushStrings(pushLocale(input.locale));
-  const title = liveTitle({ issueTitle: run.issueTitle, body: run.body });
-  const after = (lead: string) => (title ? `${lead} · ${title}` : lead);
 
   let detail = "";
   let answers: string[] = [];
@@ -415,57 +484,22 @@ export async function liveSummary(
     }
   } else if (phase === "done") {
     const { items } = await runProof(db, { orgId: input.orgId, id: run.id, channelId: run.channelId });
-    const named = items.slice(0, PROOF_SHOWN).map((i) => i.label);
-    const more = items.length - named.length;
-    detail = clip([...named, ...(more > 0 ? [`+${more}`] : [])].join(" · "), DETAIL_MAX);
+    detail = formatProofDetail(items);
   }
 
-  const ownWords =
-    run.statusSource === "self" && run.statusRunId === run.id && run.statusText?.trim()
-      ? clip(run.statusText, LINE_MAX)
-      : null;
-  const line =
-    phase === "work"
-      ? (ownWords ?? (title || s.liveWorking))
-      : phase === "queued"
-        ? after(s.liveQueued)
-        : phase === "wait"
-          ? after(s.liveWaitsOnYou)
-          : phase === "done"
-            ? title || s.liveDone
-            : phase === "failed"
-              ? after(s.liveFailed)
-              : after(s.liveStopped);
-
   const plan = OPEN_PHASES.has(phase) ? ((await plansOf(db, input.orgId, [run.id])).get(run.id) ?? null) : null;
-  const faces = [...new Set([run.agentId, ...open.map((o) => o.run.agentId)])].slice(0, LIVE_FACES);
-  const look = run.appearance as Parameters<typeof botDoAgente>[0]["look"];
-  const state: LiveState = {
-    phase,
-    agentId: run.agentId,
-    agentName: clip(run.agentName, 32),
-    role: clip(run.role, ROLE_MAX),
-    color: corDoBot(
-      botDoAgente({ name: run.agentName, handle: run.handle, role: run.role, builtin: run.builtin, look }),
-    ).toLowerCase(),
-    line: clip(line, LINE_MAX),
+  return buildLiveSummary({
+    runs,
+    open,
+    front,
     detail,
-    ...liveSteps(plan, input.locale),
-    since: seconds(run.startedAt ?? run.createdAt),
-    open: open.length,
-    faces,
     answers,
     questionId,
-    channelId: run.channelId,
-    threadId: run.replyInThread ? run.threadRootId : "",
-    stale: s.liveStale,
-  };
-  const ended = open.length === 0;
-  // Over quickly, or stopped by the person: gone at once. Otherwise it stays an hour, with what was done.
-  const ran = (run.finishedAt ?? now).getTime() - input.since.getTime();
-  const dismissInMs =
-    !ended || phase === "stopped" || (runs.length === 1 && ran < LIVE_ACTIVITY_QUICK_MS) ? 0 : LIVE_ACTIVITY_LINGER_MS;
-  return { state, ended, dismissInMs };
+    plan,
+    locale: input.locale,
+    since: input.since,
+    now,
+  });
 }
 
 /** The run a person's message started, with what its activity shows first; null: no run (or not theirs). */
@@ -660,44 +694,441 @@ export function liveUrgent(before: Record<string, unknown> | null, next: LiveSta
   return before.phase !== "wait" || before.agentId !== next.agentId || before.questionId !== next.questionId;
 }
 
+/** In-process single-flight guard per DB handle so slow APNs ticks never stack on the 5 s worker timer. */
+const syncingDbs = new WeakSet<Database>();
+
+const toDate = (v: Date | string): Date => (v instanceof Date ? v : new Date(v));
+const toDateOrNull = (v: Date | string | null | undefined): Date | null => (v == null ? null : toDate(v));
+
+interface BatchedRunRow {
+  activity_id: string;
+  id: string;
+  agent_id: string;
+  status: string;
+  channel_id: string;
+  thread_root_id: string;
+  reply_in_thread: boolean;
+  reply_message_id: string | null;
+  waiting_machine_id: string | null;
+  created_at: Date | string;
+  started_at: Date | string | null;
+  finished_at: Date | string | null;
+  pending: LiveRun["pending"];
+  brain_wait: LiveRun["brainWait"];
+  outage: boolean;
+  body: string | null;
+  issue_title: string | null;
+  agent_name: string;
+  handle: string;
+  role: string;
+  builtin: string | null;
+  appearance: Record<string, unknown> | null;
+  status_text: string | null;
+  status_run_id: string | null;
+  status_source: string | null;
+}
+
+type ActivityRow = typeof liveActivities.$inferSelect;
+
 /**
- * One pass over the open activities: each person's work read once, an update sent where what it shows changed (at
- * most one per activity a tick), and its end once nothing is open. An activity Apple says is gone, or one past
- * Apple's eight hours, is ended. While the app says it shows one itself, nothing is sent but its end. Returns how many
- * pushes went.
+ * Phase 1: Batched read of all open activities' runs, consultations, questions, approvals, delivery proofs, and plans.
+ * Runs outside any DB transaction so APNs latency never holds a transaction or advisory lock.
+ */
+async function batchLiveSummaries(
+  db: Executor,
+  rows: readonly ActivityRow[],
+  now: Date,
+): Promise<Map<string, LiveSummary | null>> {
+  const summaries = new Map<string, LiveSummary | null>();
+  if (rows.length === 0) return summaries;
+
+  const lingerCutoffIso = new Date(now.getTime() - LIVE_ACTIVITY_LINGER_MS).toISOString();
+  const specs = rows.map((a) => ({
+    activity_id: a.id,
+    org_id: a.orgId,
+    user_id: a.userId,
+    since: (a.since ?? a.createdAt).toISOString(),
+  }));
+
+  const rawRuns = rowsOf<BatchedRunRow>(
+    await db.execute(sql`
+      select a.activity_id, r.*
+      from jsonb_to_recordset(${JSON.stringify(specs)}::jsonb)
+        as a(activity_id uuid, org_id uuid, user_id text, since timestamptz)
+      cross join lateral (
+        select
+          agent_runs.id,
+          agent_runs.agent_id,
+          agent_runs.status,
+          agent_runs.channel_id,
+          agent_runs.thread_root_id,
+          agent_runs.reply_in_thread,
+          agent_runs.reply_message_id,
+          agent_runs.waiting_machine_id,
+          agent_runs.created_at,
+          agent_runs.started_at,
+          agent_runs.finished_at,
+          agent_runs.transcript -> 'pending' as pending,
+          agent_runs.transcript -> 'waitingForBrain' as brain_wait,
+          ${outageParkedSql} as outage,
+          m.body,
+          i.title as issue_title,
+          ag.name as agent_name,
+          ag.handle,
+          ag.role,
+          ag.builtin,
+          ag.appearance,
+          ag.status_text,
+          ag.status_run_id,
+          ag.status_source
+        from ${agentRuns}
+        inner join ${messages} m
+          on m.org_id = agent_runs.org_id and m.id = agent_runs.trigger_message_id
+        inner join ${agents} ag
+          on ag.org_id = agent_runs.org_id and ag.id = agent_runs.agent_id
+        left join ${issues} i
+          on i.org_id = agent_runs.org_id and i.id = agent_runs.issue_id
+        where agent_runs.org_id = a.org_id
+          and agent_runs.background = false
+          and m.author_user_id = a.user_id
+          and agent_runs.created_at >= a.since
+          and (
+            agent_runs.status in ('queued', 'running', 'waiting_approval', 'waiting_input')
+            or agent_runs.finished_at >= ${lingerCutoffIso}::timestamptz
+          )
+        order by agent_runs.created_at desc
+        limit ${LIVE_RUNS}
+      ) r
+    `),
+  );
+
+  const runsByActivity = new Map<string, LiveRun[]>();
+  for (const r of rawRuns) {
+    const startedAt = toDateOrNull(r.started_at);
+    // Exact same post-LIMIT filter as `personRuns`.
+    if ((r.status === "canceled" && !startedAt) || (r.status === "done" && !r.reply_message_id)) continue;
+    const item: LiveRun = {
+      id: r.id,
+      agentId: r.agent_id,
+      status: r.status,
+      channelId: r.channel_id,
+      threadRootId: r.thread_root_id,
+      replyInThread: Boolean(r.reply_in_thread),
+      replyMessageId: r.reply_message_id,
+      waitingMachineId: r.waiting_machine_id,
+      createdAt: toDate(r.created_at),
+      startedAt,
+      finishedAt: toDateOrNull(r.finished_at),
+      pending: r.pending,
+      brainWait: r.brain_wait,
+      outage: Boolean(r.outage),
+      body: r.body,
+      issueTitle: r.issue_title,
+      agentName: r.agent_name,
+      handle: r.handle,
+      role: r.role,
+      builtin: r.builtin,
+      appearance: r.appearance,
+      statusText: r.status_text,
+      statusRunId: r.status_run_id,
+      statusSource: r.status_source,
+    };
+    const arr = runsByActivity.get(r.activity_id);
+    if (arr) arr.push(item);
+    else runsByActivity.set(r.activity_id, [item]);
+  }
+
+  // Batched consultations check across every waiting_input run in the batch.
+  const consultOrgIds = new Set<string>();
+  const consultRunIds = new Set<string>();
+  const consultWaitIds = new Set<string>();
+  for (const a of rows) {
+    for (const r of runsByActivity.get(a.id) ?? []) {
+      if (r.status !== "waiting_input") continue;
+      for (const c of openCalls(r)) {
+        if (!c.waitId) continue;
+        consultOrgIds.add(a.orgId);
+        consultRunIds.add(r.id);
+        consultWaitIds.add(c.waitId);
+      }
+    }
+  }
+  const colleagueByOrgRun = new Map<string, Set<string>>();
+  if (consultWaitIds.size > 0) {
+    const consultRows = await db
+      .select({
+        orgId: agentConsultations.orgId,
+        askerRunId: agentConsultations.askerRunId,
+        waitId: agentConsultations.waitId,
+      })
+      .from(agentConsultations)
+      .where(
+        and(
+          inArray(agentConsultations.orgId, [...consultOrgIds]),
+          inArray(agentConsultations.askerRunId, [...consultRunIds]),
+          inArray(agentConsultations.waitId, [...consultWaitIds]),
+        ),
+      );
+    for (const c of consultRows) {
+      const key = `${c.orgId}:${c.askerRunId}`;
+      const set = colleagueByOrgRun.get(key);
+      if (set) set.add(c.waitId);
+      else colleagueByOrgRun.set(key, new Set([c.waitId]));
+    }
+  }
+
+  interface PreparedActivity {
+    activity: ActivityRow;
+    runs: LiveRun[];
+    open: { run: LiveRun; phase: LivePhase }[];
+    front: { run: LiveRun; phase: LivePhase };
+    askedIds: string[];
+    approvalIds: string[];
+  }
+  const prepared: PreparedActivity[] = [];
+  const questionOrgIds = new Set<string>();
+  const questionIds = new Set<string>();
+  const approvalOrgIds = new Set<string>();
+  const approvalIds = new Set<string>();
+  const approvalRunIds = new Set<string>();
+  const doneFronts: { orgId: string; id: string; channelId: string }[] = [];
+  const planOrgIds = new Set<string>();
+  const planRunIds = new Set<string>();
+
+  for (const a of rows) {
+    const runs = runsByActivity.get(a.id) ?? [];
+    if (runs.length === 0) {
+      summaries.set(a.id, null);
+      continue;
+    }
+    const colleagueWaits = new Set<string>();
+    for (const r of runs) {
+      if (r.status !== "waiting_input") continue;
+      const waits = colleagueByOrgRun.get(`${a.orgId}:${r.id}`);
+      if (waits) for (const w of waits) colleagueWaits.add(w);
+    }
+    const phased = runs.map((run) => ({ run, phase: livePhaseOf(run, colleagueWaits) }));
+    const open = phased.filter((p) => OPEN_PHASES.has(p.phase));
+    const front =
+      open.length > 0
+        ? [...open].sort((x, y) => RANK[x.phase] - RANK[y.phase] || +y.run.createdAt - +x.run.createdAt)[0]
+        : [...phased].sort((x, y) => +(y.run.finishedAt ?? 0) - +(x.run.finishedAt ?? 0))[0];
+    if (!front) {
+      summaries.set(a.id, null);
+      continue;
+    }
+    const calls = front.phase === "wait" ? openCalls(front.run) : [];
+    const asked = calls.flatMap((c) => (c.questionId ? [c.questionId] : []));
+    const approval = calls.flatMap((c) => (c.approvalId ? [c.approvalId] : []));
+    if (front.phase === "wait") {
+      if (asked.length > 0) {
+        questionOrgIds.add(a.orgId);
+        for (const id of asked) questionIds.add(id);
+      }
+      if (approval.length > 0 || front.run.status === "waiting_approval") {
+        approvalOrgIds.add(a.orgId);
+        for (const id of approval) approvalIds.add(id);
+        if (approval.length === 0) approvalRunIds.add(front.run.id);
+      }
+    } else if (front.phase === "done") {
+      doneFronts.push({ orgId: a.orgId, id: front.run.id, channelId: front.run.channelId });
+    }
+    if (OPEN_PHASES.has(front.phase)) {
+      planOrgIds.add(a.orgId);
+      planRunIds.add(front.run.id);
+    }
+    prepared.push({ activity: a, runs, open, front, askedIds: asked, approvalIds: approval });
+  }
+
+  const approvalMatch =
+    approvalIds.size > 0 && approvalRunIds.size > 0
+      ? or(inArray(approvals.id, [...approvalIds]), inArray(approvals.runId, [...approvalRunIds]))
+      : approvalIds.size > 0
+        ? inArray(approvals.id, [...approvalIds])
+        : approvalRunIds.size > 0
+          ? inArray(approvals.runId, [...approvalRunIds])
+          : null;
+
+  const [questionRows, approvalRows, proofsByRun, planRows] = await Promise.all([
+    questionIds.size > 0
+      ? db
+          .select({
+            id: agentQuestions.id,
+            orgId: agentQuestions.orgId,
+            text: agentQuestions.text,
+            choices: agentQuestions.choices,
+            requestedForUserId: agentQuestions.requestedForUserId,
+          })
+          .from(agentQuestions)
+          .where(
+            and(
+              inArray(agentQuestions.orgId, [...questionOrgIds]),
+              inArray(agentQuestions.id, [...questionIds]),
+              eq(agentQuestions.status, "open"),
+            ),
+          )
+      : Promise.resolve([]),
+    approvalMatch
+      ? db
+          .select({
+            id: approvals.id,
+            orgId: approvals.orgId,
+            runId: approvals.runId,
+            tool: approvals.tool,
+            title: approvals.title,
+            why: approvals.why,
+            params: approvals.params,
+          })
+          .from(approvals)
+          .where(and(inArray(approvals.orgId, [...approvalOrgIds]), eq(approvals.status, "pending"), approvalMatch))
+      : Promise.resolve([]),
+    runProofsBatch(db, doneFronts),
+    planRunIds.size > 0
+      ? db
+          .selectDistinctOn([agentRunSteps.runId], {
+            orgId: agentRunSteps.orgId,
+            runId: agentRunSteps.runId,
+            data: agentRunSteps.data,
+          })
+          .from(agentRunSteps)
+          .where(
+            and(
+              inArray(agentRunSteps.orgId, [...planOrgIds]),
+              inArray(agentRunSteps.runId, [...planRunIds]),
+              eq(agentRunSteps.kind, "context"),
+              sql`${agentRunSteps.data} -> 'plan' is not null`,
+            ),
+          )
+          .orderBy(agentRunSteps.runId, desc(agentRunSteps.seq))
+      : Promise.resolve([]),
+  ]);
+
+  const questionByOrgId = new Map(questionRows.map((q) => [`${q.orgId}:${q.id}`, q]));
+  const approvalByOrgId = new Map(approvalRows.map((row) => [`${row.orgId}:${row.id}`, row]));
+  const approvalByOrgRun = new Map<string, (typeof approvalRows)[number]>();
+  for (const row of approvalRows) {
+    if (row.runId && !approvalByOrgRun.has(`${row.orgId}:${row.runId}`)) {
+      approvalByOrgRun.set(`${row.orgId}:${row.runId}`, row);
+    }
+  }
+  const planByOrgRun = new Map(planRows.map((r) => [`${r.orgId}:${r.runId}`, runPlanFromStep(r.data)]));
+
+  for (const item of prepared) {
+    const { activity: a, runs, open, front, askedIds, approvalIds: appIds } = item;
+    const { run, phase } = front;
+    const s = pushStrings(pushLocale(a.locale));
+    let detail = "";
+    let answers: string[] = [];
+    let questionId = "";
+    if (phase === "wait") {
+      let question: (typeof questionRows)[number] | undefined;
+      for (const qId of askedIds) {
+        const candidate = questionByOrgId.get(`${a.orgId}:${qId}`);
+        if (candidate && (candidate.requestedForUserId === null || candidate.requestedForUserId === a.userId)) {
+          question = candidate;
+          break;
+        }
+      }
+      if (question) {
+        detail = s.liveQuote(clip(question.text, DETAIL_MAX));
+        answers = liveAnswers(question.choices);
+        questionId = answers.length > 0 ? question.id : "";
+      } else if (appIds.length > 0 || run.status === "waiting_approval") {
+        let approvalRow: (typeof approvalRows)[number] | undefined;
+        if (appIds.length > 0) {
+          for (const appId of appIds) {
+            const candidate = approvalByOrgId.get(`${a.orgId}:${appId}`);
+            if (candidate) {
+              approvalRow = candidate;
+              break;
+            }
+          }
+        } else {
+          approvalRow = approvalByOrgRun.get(`${a.orgId}:${run.id}`);
+        }
+        if (approvalRow) {
+          const lang = a.locale.toLowerCase().startsWith("pt") ? "pt" : "en";
+          detail = clip(approvalActionTitle(approvalRow, lang), DETAIL_MAX);
+        }
+      }
+    } else if (phase === "done") {
+      detail = formatProofDetail(proofsByRun.get(run.id) ?? []);
+    }
+
+    const plan = OPEN_PHASES.has(phase) ? (planByOrgRun.get(`${a.orgId}:${run.id}`) ?? null) : null;
+    summaries.set(
+      a.id,
+      buildLiveSummary({
+        runs,
+        open,
+        front,
+        detail,
+        answers,
+        questionId,
+        plan,
+        locale: a.locale,
+        since: a.since ?? a.createdAt,
+        now,
+      }),
+    );
+  }
+  return summaries;
+}
+
+/**
+ * One pass over the open activities: each person's work read in batched queries (Phase 1), APNs pushes sent outside
+ * any DB transaction (Phase 2), and state/timestamp updates applied in a single guarded bulk UPDATE (Phase 3). An
+ * activity Apple says is gone, or one past Apple's eight hours, is ended. While the app says it shows one itself,
+ * nothing is sent but its end. Returns how many pushes went.
  */
 export async function syncLiveActivities(deps: LiveSyncDeps): Promise<number> {
   const { sender } = deps;
   if (!sender) return 0;
-  // One replica at a time: another one's pass would send the same change twice.
-  return deps.db.transaction(async (db) => {
-    const lock = rowsOf<{ ok: boolean }>(
-      await db.execute(sql`select pg_try_advisory_xact_lock(hashtextextended('live_activities.sync', 0)) as ok`),
-    );
-    if (lock[0]?.ok === false) return 0;
-    return syncPass(db, sender, deps.now?.() ?? new Date());
-  });
+  if (syncingDbs.has(deps.db)) return 0;
+  syncingDbs.add(deps.db);
+  try {
+    return await syncPass(deps.db, sender, deps.now?.() ?? new Date());
+  } finally {
+    syncingDbs.delete(deps.db);
+  }
 }
 
-async function syncPass(db: Executor, sender: LiveActivitySender, now: Date): Promise<number> {
+async function syncPass(db: Database, sender: LiveActivitySender, now: Date): Promise<number> {
+  // Phase 1: Single batched read pass (no DB transaction or advisory lock held across APNs HTTP calls).
   const rows = await db
     .select()
     .from(liveActivities)
     .where(isNull(liveActivities.endedAt))
     .orderBy(asc(liveActivities.createdAt))
     .limit(SYNC_BATCH);
-  const out: { id: string; message: LiveActivityMessage; state: Record<string, unknown>; end: boolean }[] = [];
-  const gone: string[] = [];
+  if (rows.length === 0) return 0;
+
+  const summaries = await batchLiveSummaries(db, rows, now);
+  const out: {
+    id: string;
+    message: LiveActivityMessage;
+    state: Record<string, unknown>;
+    end: boolean;
+    gone: boolean;
+    expectedSentAt: Date | null;
+  }[] = [];
+
   for (const a of rows) {
     const since = a.since ?? a.createdAt;
-    const summary = await liveSummary(db, { userId: a.userId, orgId: a.orgId, since, locale: a.locale, now });
+    const summary = summaries.get(a.id) ?? null;
     const apns = { ...(a.appId ? { topic: a.appId } : {}), ...(a.apnsSandbox ? { sandbox: true } : {}) };
     if (!summary) {
       // Nothing left to show (its work was released or left no trace): off the lock screen at once, with what it
       // showed last (the widget fills what it lacks).
-      gone.push(a.id);
       const state = a.state ?? {};
-      out.push({ id: a.id, message: { to: a.token, event: "end", state, apns, dismissAt: now }, state, end: true });
+      out.push({
+        id: a.id,
+        message: { to: a.token, event: "end", state, apns, dismissAt: now },
+        state,
+        end: true,
+        gone: true,
+        expectedSentAt: a.sentAt ?? null,
+      });
       continue;
     }
     const old = now.getTime() - since.getTime() >= LIVE_ACTIVITY_MAX_MS;
@@ -717,24 +1148,59 @@ async function syncPass(db: Executor, sender: LiveActivitySender, now: Date): Pr
         ? { dismissAt: new Date(now.getTime() + (old ? 0 : summary.dismissInMs)) }
         : { staleAt: new Date(now.getTime() + LIVE_ACTIVITY_STALE_MS) }),
     };
-    out.push({ id: a.id, message, state: { ...summary.state }, end });
+    out.push({ id: a.id, message, state: { ...summary.state }, end, gone: false, expectedSentAt: a.sentAt ?? null });
   }
-  if (gone.length > 0) await db.update(liveActivities).set({ endedAt: now }).where(inArray(liveActivities.id, gone));
   if (out.length === 0) return 0;
+
+  // Phase 2: Send all APNs pushes completely outside any database transaction.
   const results = await sender.send(out.map((o) => o.message));
+
+  // Phase 3: Single bulk UPDATE with optimistic concurrency guard for cross-replica safety.
   let sent = 0;
+  const updates: {
+    id: string;
+    state: Record<string, unknown> | null;
+    set_state: boolean;
+    set_sent_at: boolean;
+    set_ended: boolean;
+    expected_sent_at: string | null;
+  }[] = [];
   for (const [i, o] of out.entries()) {
     const r = results[i];
     if (r?.ok) {
       sent++;
-      await db
-        .update(liveActivities)
-        .set({ state: { ...o.state }, sentAt: now, ...(o.end ? { endedAt: now } : {}) })
-        .where(eq(liveActivities.id, o.id));
-    } else if (r?.unregistered || (r && r.retryable === false)) {
-      // Gone (dismissed, the app removed), or refused for good: tried no more.
-      await db.update(liveActivities).set({ endedAt: now }).where(eq(liveActivities.id, o.id));
+      updates.push({
+        id: o.id,
+        state: { ...o.state },
+        set_state: true,
+        set_sent_at: true,
+        set_ended: o.end,
+        expected_sent_at: o.expectedSentAt ? o.expectedSentAt.toISOString() : null,
+      });
+    } else if (r?.unregistered || (r && r.retryable === false) || o.gone) {
+      // Gone (dismissed, the app removed, nothing left to show), or refused for good: tried no more.
+      updates.push({
+        id: o.id,
+        state: null,
+        set_state: false,
+        set_sent_at: false,
+        set_ended: true,
+        expected_sent_at: o.expectedSentAt ? o.expectedSentAt.toISOString() : null,
+      });
     }
+  }
+  if (updates.length > 0) {
+    const nowIso = now.toISOString();
+    await db.execute(sql`update ${liveActivities} la
+      set
+        state = case when u.set_state then u.state else la.state end,
+        sent_at = case when u.set_sent_at then ${nowIso}::timestamptz else la.sent_at end,
+        ended_at = case when u.set_ended then ${nowIso}::timestamptz else la.ended_at end
+      from jsonb_to_recordset(${JSON.stringify(updates)}::jsonb)
+        as u(id uuid, state jsonb, set_state boolean, set_sent_at boolean, set_ended boolean, expected_sent_at timestamptz)
+      where la.id = u.id
+        and la.ended_at is null
+        and (u.set_ended or la.sent_at is not distinct from u.expected_sent_at)`);
   }
   return sent;
 }

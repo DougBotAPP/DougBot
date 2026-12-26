@@ -740,6 +740,7 @@ export * from "./usage";
 export * from "./usage-cap-holds";
 export * from "./usage-caps";
 export * from "./usage-pause";
+export { clearUsagePrefixCache } from "./usage-prefix-cache";
 export * from "./usage-queue";
 export * from "./usage-summary";
 export * from "./usage-tools";

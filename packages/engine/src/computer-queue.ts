@@ -1,5 +1,19 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, inArray, isNull, or, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  or,
+  rowsOf,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { managesAgentSql } from "./audience";
 import { TtlCache } from "./cache";
@@ -157,33 +171,56 @@ export async function roomGate(
       if (waiting?.ahead) return { retryAt: now + ROOM_BEHIND_RETRY_MS };
       let asked = 0;
       if (rank > 0) {
-        const askAt = sql`(${agentRuns.transcript}->'roomAsk'->>'at')::bigint`;
+        const cutoff = now - ROOM_ASK_SPACING_MS;
         const recent = await tx
-          .select({ at: sql<string>`${askAt}` })
+          .select({ at: agentRuns.roomAskAt })
           .from(agentRuns)
           .where(
             and(
               eq(agentRuns.orgId, run.orgId),
               eq(agentRuns.status, "running"),
               sql`${agentRuns.id} <> ${run.id}`,
-              sql`${agentRuns.transcript}->'roomAsk'->>'machineId' = ${machineId}`,
-              sql`${askAt} > ${now - ROOM_ASK_SPACING_MS}::bigint`,
+              eq(agentRuns.roomAskMachineId, machineId),
+              gt(agentRuns.roomAskAt, cutoff),
             ),
           )
-          .orderBy(sql`${askAt} desc`)
+          .orderBy(desc(agentRuns.roomAskAt))
           .limit(ROOM_ASK_BURST);
-        // The window frees when the oldest of the burst leaves it.
-        if (recent.length >= ROOM_ASK_BURST) {
-          return { retryAt: Number((recent[ROOM_ASK_BURST - 1] as { at: string }).at) + ROOM_ASK_SPACING_MS };
+        const ats = recent.map((r) => Number(r.at)).filter((n) => Number.isFinite(n));
+        if (ats.length === 0) {
+          // Pre-existing or test rows without `room_ask_machine_id`: `MATERIALIZED` filters inline columns first so
+          // rows with scalar columns or `brain = 'model'` never detoast `transcript`.
+          const legacy = rowsOf<{ at: string }>(
+            await tx.execute(sql`
+              with cand as materialized (
+                select transcript from ${agentRuns}
+                where org_id = ${run.orgId}::uuid
+                  and status = 'running'
+                  and id <> ${run.id}::uuid
+                  and room_ask_machine_id is null
+                  and (brain is null or brain <> 'model')
+                  and transcript is not null
+              )
+              select (transcript->'roomAsk'->>'at')::bigint as at
+              from cand
+              where transcript->'roomAsk'->>'machineId' = ${machineId}
+                and (transcript->'roomAsk'->>'at')::bigint > ${cutoff}::bigint
+              order by 1 desc
+              limit ${ROOM_ASK_BURST}`),
+          );
+          for (const r of legacy) {
+            const n = Number(r.at);
+            if (Number.isFinite(n)) ats.push(n);
+          }
         }
-        asked = recent.length + 1;
+        // The window frees when the oldest of the burst leaves it.
+        if (ats.length >= ROOM_ASK_BURST) {
+          return { retryAt: (ats[ROOM_ASK_BURST - 1] as number) + ROOM_ASK_SPACING_MS };
+        }
+        asked = ats.length + 1;
       }
-      await tx
-        .update(agentRuns)
-        .set({
-          transcript: sql`jsonb_set(coalesce(${agentRuns.transcript}, '{}'::jsonb), '{roomAsk}', ${JSON.stringify({ machineId, at: now })}::jsonb)`,
-        })
-        .where(eq(agentRuns.id, run.id));
+      // Write scalar columns only (eliminates rewriting TOASTed `transcript` under the exclusive room advisory lock).
+      await tx.update(agentRuns).set({ roomAskMachineId: machineId, roomAskAt: now }).where(eq(agentRuns.id, run.id));
       return { asked, anyWaiting: Boolean(waiting) };
     },
   );
@@ -199,10 +236,14 @@ export async function roomGate(
 }
 
 /** The computer whose line shows this run: the one it is working on, or the one it waits in line for. */
-export function lineMachineOf(run: { transcript: unknown; waitingMachineId: string | null }): string | null {
+export function lineMachineOf(run: {
+  transcript: unknown;
+  waitingMachineId: string | null;
+  roomAskMachineId?: string | null;
+}): string | null {
   const t = run.transcript as { roomAsk?: { machineId?: string }; waitingForBrain?: { code?: string } } | null;
   if (t?.waitingForBrain?.code === "busy" && run.waitingMachineId) return run.waitingMachineId;
-  return t?.roomAsk?.machineId ?? null;
+  return run.roomAskMachineId ?? t?.roomAsk?.machineId ?? null;
 }
 
 /** Tells every open app of the workspace that this computer's line changed, so whoever shows it reads it again. */
@@ -369,25 +410,49 @@ const typicalCache = new TtlCache<TypicalTurns>(10 * 60_000, 1000);
  */
 export async function typicalTurns(db: Database, orgId: string): Promise<TypicalTurns> {
   return typicalCache.getOrLoad(orgId, async () => {
-    const rows = rowsOf<{ agent_id: string | null; ms: string | number | null }>(
+    // Index-only fast path over scalar `room_ask_at` (`agent_runs_typical_turns_idx`, zero TOAST transcript reads).
+    let rows = rowsOf<{ agent_id: string | null; ms: string | number | null }>(
       await db.execute(sql`
         with recent as (
-          select agent_id, finished_at, transcript from agent_runs
+          select agent_id, finished_at, room_ask_at from agent_runs
           where org_id = ${orgId}::uuid and status = 'done' and brain is not null and brain <> 'model'
+            and room_ask_at is not null
             and finished_at > now() - interval '14 days'
           order by finished_at desc
           limit 300
         ), turns as (
           select agent_id,
-            extract(epoch from finished_at) * 1000 - (transcript->'roomAsk'->>'at')::bigint as ms,
+            extract(epoch from finished_at) * 1000 - room_ask_at as ms,
             row_number() over (partition by agent_id order by finished_at desc) as n
           from recent
-          where transcript ? 'roomAsk'
         )
         select agent_id, percentile_cont(0.5) within group (order by ms) as ms
         from turns where n <= ${TYPICAL_TURNS} and ms > 0
         group by rollup(agent_id)`),
     );
+    // Fallback for workspaces whose recent finished turns predate scalar `room_ask_at`.
+    // Note: `GROUP BY ROLLUP(agent_id)` always emits a `(null, null)` grand-total row on empty input.
+    if (!rows.some((r) => r.ms !== null)) {
+      rows = rowsOf<{ agent_id: string | null; ms: string | number | null }>(
+        await db.execute(sql`
+          with recent as (
+            select agent_id, finished_at, transcript from agent_runs
+            where org_id = ${orgId}::uuid and status = 'done' and brain is not null and brain <> 'model'
+              and finished_at > now() - interval '14 days'
+            order by finished_at desc
+            limit 300
+          ), turns as (
+            select agent_id,
+              extract(epoch from finished_at) * 1000 - (transcript->'roomAsk'->>'at')::bigint as ms,
+              row_number() over (partition by agent_id order by finished_at desc) as n
+            from recent
+            where transcript ? 'roomAsk'
+          )
+          select agent_id, percentile_cont(0.5) within group (order by ms) as ms
+          from turns where n <= ${TYPICAL_TURNS} and ms > 0
+          group by rollup(agent_id)`),
+      );
+    }
     const out: TypicalTurns = { byAgent: {}, org: null };
     for (const r of rows) {
       if (r.ms === null) continue;
@@ -467,7 +532,7 @@ export async function computerQueue(
       .innerJoin(agents, eq(agents.id, agentRuns.agentId))
       .leftJoin(channels, eq(channels.id, agentRuns.channelId))
       .leftJoin(messages, trigger);
-  const askAt = sql<string>`(${agentRuns.transcript}->'roomAsk'->>'at')::bigint`;
+  const askAt = sql<string>`coalesce(${agentRuns.roomAskAt}, (${agentRuns.transcript}->'roomAsk'->>'at')::bigint)`;
   const [workingRows, waitingRows, typical] = await Promise.all([
     lineRows({ askAt })
       .where(
@@ -475,7 +540,13 @@ export async function computerQueue(
           eq(agentRuns.orgId, orgId),
           eq(agentRuns.status, "running"),
           isNull(agentRuns.waitingMachineId),
-          sql`${agentRuns.transcript}->'roomAsk'->>'machineId' = ${machineId}`,
+          or(
+            eq(agentRuns.roomAskMachineId, machineId),
+            and(
+              isNull(agentRuns.roomAskMachineId),
+              sql`${agentRuns.transcript}->'roomAsk'->>'machineId' = ${machineId}`,
+            ),
+          ),
         ),
       )
       .orderBy(askAt),
