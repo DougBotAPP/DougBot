@@ -28,7 +28,9 @@ describe("a text's pieces", () => {
     const first = blocksOf(body);
     expect(blocksOf(body)).toBe(first);
     expect(first).toEqual(parseBlocks(body));
-    expect(src("features/chat/MessageText.tsx")).toContain("const blocks = useMemo(() => blocksOf(body), [body]);");
+    expect(src("features/chat/MessageText.tsx")).toContain(
+      "const blocks = useMemo(() => blocksOf(body, streaming ? { streaming: true } : undefined), [body, streaming]);",
+    );
   });
 
   test("bounded: past the cap the text read longest ago is parsed again", () => {
