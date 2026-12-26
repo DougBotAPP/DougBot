@@ -1,5 +1,5 @@
-import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
-import { editsAgent } from "../audience";
+import { and, type Database, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
+import { ACCESS_COLUMNS, editsAgent } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
@@ -12,7 +12,8 @@ import { isRightHand } from "../right-hand";
 import { enqueueIndex } from "../search";
 import { SKILL_LIMITS, SKILL_NAME, type SkillDeps, saveSkill, skillsOf, writeSkillVersion } from "../skills";
 import { openOrg } from "../standing";
-import { feedItemKey } from "./feed-keys";
+import { feedIdFromKey, feedItemKey } from "./feed-keys";
+import { followedListing } from "./listing-reach";
 import {
   evaluateBotOrigin,
   evaluateSkillOrigin,
@@ -20,8 +21,11 @@ import {
   type LatestSkillRelease,
   latestBotFromFeed,
   latestBotFromListing,
+  latestBuiltinBot,
+  latestBuiltinSkill,
   latestSkillFromFeed,
   latestSkillFromListing,
+  parseListingIdFromKey,
   resolveLatestBotForStamp,
   resolveLatestSkillForStamp,
 } from "./origin";
@@ -1004,32 +1008,242 @@ export async function syncOrgMarketplaceInstalls(
   const membership = await requirePermission(db, actorId, orgId, "read");
   const canManage = can(membership, "manage_agents");
 
-  const [agentRows, skillRows] = await Promise.all([
+  const [agentCandidates, skillCandidates] = await Promise.all([
     db
-      .select()
+      .select({
+        id: agents.id,
+        marketplaceSource: agents.marketplaceSource,
+        ...ACCESS_COLUMNS,
+      })
       .from(agents)
-      .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt), isNull(agents.archivedAt))),
+      .where(
+        and(
+          eq(agents.orgId, orgId),
+          isNull(agents.deletedAt),
+          isNull(agents.archivedAt),
+          isNotNull(agents.marketplaceSource),
+        ),
+      ),
     db
-      .select()
+      .select({
+        id: skills.id,
+        slug: skills.slug,
+        ownerUserId: skills.ownerUserId,
+        marketplaceSource: skills.marketplaceSource,
+      })
       .from(skills)
-      .where(and(eq(skills.orgId, orgId), isNull(skills.deletedAt))),
+      .where(
+        and(
+          eq(skills.orgId, orgId),
+          isNull(skills.deletedAt),
+          isNotNull(skills.marketplaceSource),
+          sql`${skills.marketplaceSource}->>'sourceKind' = 'skill'`,
+          canManage ? or(isNull(skills.ownerUserId), eq(skills.ownerUserId, actorId)) : eq(skills.ownerUserId, actorId),
+        ),
+      ),
   ]);
 
-  const syncedAgents: MarketplaceAgentSyncResult[] = [];
-  for (const agent of agentRows) {
+  const editableAgents = agentCandidates.filter(
+    (a): a is typeof a & { marketplaceSource: schema.AgentMarketplaceStamp } =>
+      Boolean(a.marketplaceSource) && editsAgent(a, actorId, membership),
+  );
+  const editableSkills = skillCandidates.filter(
+    (s): s is typeof s & { marketplaceSource: schema.SkillMarketplaceStamp } =>
+      s.marketplaceSource?.sourceKind === "skill" && (s.ownerUserId ? s.ownerUserId === actorId : canManage),
+  );
+  if (editableAgents.length === 0 && editableSkills.length === 0) return { agents: [], skills: [] };
+
+  const listingIdSet = new Set<string>();
+  const feedIdSet = new Set<string>();
+  for (const agent of editableAgents) {
     const stamp = agent.marketplaceSource;
-    if (!stamp || !editsAgent(agent, actorId, membership)) continue;
-    const latest = await resolveLatestBotForStamp(db, orgId, stamp);
+    if (stamp.source === "feed") {
+      const fid = feedIdFromKey(stamp.itemKey);
+      if (fid) feedIdSet.add(fid);
+    } else if (stamp.source !== "builtin") {
+      const lid = stamp.listingId ?? parseListingIdFromKey(stamp.itemKey);
+      if (lid) listingIdSet.add(lid);
+    }
+  }
+  for (const skill of editableSkills) {
+    const stamp = skill.marketplaceSource;
+    if (stamp.source === "feed") {
+      const fid = feedIdFromKey(stamp.itemKey);
+      if (fid) feedIdSet.add(fid);
+    } else if (stamp.source !== "builtin") {
+      const lid = stamp.listingId ?? parseListingIdFromKey(stamp.itemKey);
+      if (lid) listingIdSet.add(lid);
+    }
+  }
+
+  const listingIds = [...listingIdSet];
+  const feedIds = [...feedIdSet];
+  const [listingMetaRows, feedMetaRows] = await Promise.all([
+    listingIds.length > 0
+      ? db
+          .select({
+            id: marketplaceListings.id,
+            kind: marketplaceListings.kind,
+            version: marketplaceListings.version,
+            releaseHash: marketplaceListings.releaseHash,
+          })
+          .from(marketplaceListings)
+          .where(and(inArray(marketplaceListings.id, listingIds), followedListing(orgId)))
+      : Promise.resolve([]),
+    feedIds.length > 0
+      ? db
+          .select({
+            id: marketplaceFeedRemote.id,
+            kind: marketplaceFeedRemote.kind,
+            version: marketplaceFeedRemote.version,
+            releaseHash: marketplaceFeedRemote.releaseHash,
+          })
+          .from(marketplaceFeedRemote)
+          .where(inArray(marketplaceFeedRemote.id, feedIds))
+      : Promise.resolve([]),
+  ]);
+
+  const listingMetaById = new Map(listingMetaRows.map((l) => [l.id, l]));
+  const feedMetaByKey = new Map(feedMetaRows.map((r) => [feedItemKey(r.id), r]));
+
+  const staleAgents: { id: string; builtinLatest?: LatestBotRelease }[] = [];
+  const staleSkills: { id: string; builtinLatest?: LatestSkillRelease }[] = [];
+  const neededListingIds = new Set<string>();
+  const neededFeedIds = new Set<string>();
+
+  for (const agent of editableAgents) {
+    const stamp = agent.marketplaceSource;
+    if (stamp.source === "builtin") {
+      const latest = latestBuiltinBot(stamp.itemKey, stamp.locale);
+      if (latest && (latest.version !== stamp.version || latest.releaseHash !== stamp.releaseHash)) {
+        staleAgents.push({ id: agent.id, builtinLatest: latest });
+      }
+    } else if (stamp.source === "feed") {
+      const meta = feedMetaByKey.get(stamp.itemKey);
+      if (meta && meta.kind === "bot" && (meta.version !== stamp.version || meta.releaseHash !== stamp.releaseHash)) {
+        staleAgents.push({ id: agent.id });
+        neededFeedIds.add(meta.id);
+      }
+    } else {
+      const lid = stamp.listingId ?? parseListingIdFromKey(stamp.itemKey);
+      const meta = lid ? listingMetaById.get(lid) : undefined;
+      if (
+        meta &&
+        meta.kind === "bot" &&
+        (!meta.releaseHash || meta.version !== stamp.version || meta.releaseHash !== stamp.releaseHash)
+      ) {
+        staleAgents.push({ id: agent.id });
+        neededListingIds.add(meta.id);
+      }
+    }
+  }
+
+  for (const skill of editableSkills) {
+    const stamp = skill.marketplaceSource;
+    if (stamp.source === "builtin") {
+      const latest = latestBuiltinSkill(stamp.itemKey, stamp.locale);
+      if (latest && (latest.version !== stamp.version || latest.releaseHash !== stamp.releaseHash)) {
+        staleSkills.push({ id: skill.id, builtinLatest: latest });
+      }
+    } else if (stamp.source === "feed") {
+      const meta = feedMetaByKey.get(stamp.itemKey);
+      if (meta && meta.kind === "skill" && (meta.version !== stamp.version || meta.releaseHash !== stamp.releaseHash)) {
+        staleSkills.push({ id: skill.id });
+        neededFeedIds.add(meta.id);
+      }
+    } else {
+      const lid = stamp.listingId ?? parseListingIdFromKey(stamp.itemKey);
+      const meta = lid ? listingMetaById.get(lid) : undefined;
+      if (
+        meta &&
+        meta.kind === "skill" &&
+        (!meta.releaseHash || meta.version !== stamp.version || meta.releaseHash !== stamp.releaseHash)
+      ) {
+        staleSkills.push({ id: skill.id });
+        neededListingIds.add(meta.id);
+      }
+    }
+  }
+
+  if (staleAgents.length === 0 && staleSkills.length === 0) return { agents: [], skills: [] };
+
+  const staleAgentIds = staleAgents.map((a) => a.id);
+  const staleSkillIds = staleSkills.map((s) => s.id);
+  const fetchListingIds = [...neededListingIds];
+  const fetchFeedIds = [...neededFeedIds];
+
+  const [fullAgents, fullSkills, fullListings, fullFeeds] = await Promise.all([
+    staleAgentIds.length > 0
+      ? db
+          .select()
+          .from(agents)
+          .where(
+            and(
+              eq(agents.orgId, orgId),
+              inArray(agents.id, staleAgentIds),
+              isNull(agents.deletedAt),
+              isNull(agents.archivedAt),
+            ),
+          )
+      : Promise.resolve([]),
+    staleSkillIds.length > 0
+      ? db
+          .select()
+          .from(skills)
+          .where(and(eq(skills.orgId, orgId), inArray(skills.id, staleSkillIds), isNull(skills.deletedAt)))
+      : Promise.resolve([]),
+    fetchListingIds.length > 0
+      ? db
+          .select()
+          .from(marketplaceListings)
+          .where(and(inArray(marketplaceListings.id, fetchListingIds), followedListing(orgId)))
+      : Promise.resolve([]),
+    fetchFeedIds.length > 0
+      ? db.select().from(marketplaceFeedRemote).where(inArray(marketplaceFeedRemote.id, fetchFeedIds))
+      : Promise.resolve([]),
+  ]);
+
+  const agentsById = new Map(fullAgents.map((a) => [a.id, a]));
+  const skillsById = new Map(fullSkills.map((s) => [s.id, s]));
+  const listingsById = new Map(fullListings.map((l) => [l.id, l]));
+  const feedsByKey = new Map(fullFeeds.map((r) => [feedItemKey(r.id), r]));
+
+  const syncedAgents: MarketplaceAgentSyncResult[] = [];
+  for (const item of staleAgents) {
+    const agent = agentsById.get(item.id);
+    const stamp = agent?.marketplaceSource;
+    if (!agent || !stamp) continue;
+    let latest: LatestBotRelease | null = item.builtinLatest ?? null;
+    if (!latest) {
+      if (stamp.source === "feed") {
+        const row = feedsByKey.get(stamp.itemKey);
+        latest = row ? latestBotFromFeed(row) : null;
+      } else {
+        const lid = stamp.listingId ?? parseListingIdFromKey(stamp.itemKey);
+        const listing = lid ? listingsById.get(lid) : undefined;
+        latest = listing ? latestBotFromListing(listing) : null;
+      }
+    }
     if (!latest || (latest.version === stamp.version && latest.releaseHash === stamp.releaseHash)) continue;
     syncedAgents.push(await applyBotThreeWaySync({ deps, orgId, agent, latest, actorId, membership }));
   }
 
   const syncedSkills: MarketplaceSkillSyncResult[] = [];
-  for (const skillRow of skillRows) {
-    const stamp = skillRow.marketplaceSource;
-    if (stamp?.sourceKind !== "skill") continue;
-    if (skillRow.ownerUserId ? skillRow.ownerUserId !== actorId : !canManage) continue;
-    const latest = await resolveLatestSkillForStamp(db, orgId, stamp, skillRow.slug);
+  for (const item of staleSkills) {
+    const skillRow = skillsById.get(item.id);
+    const stamp = skillRow?.marketplaceSource;
+    if (!skillRow || stamp?.sourceKind !== "skill") continue;
+    let latest: LatestSkillRelease | null = item.builtinLatest ?? null;
+    if (!latest) {
+      if (stamp.source === "feed") {
+        const row = feedsByKey.get(stamp.itemKey);
+        latest = row ? latestSkillFromFeed(row) : null;
+      } else {
+        const lid = stamp.listingId ?? parseListingIdFromKey(stamp.itemKey);
+        const listing = lid ? listingsById.get(lid) : undefined;
+        latest = listing ? latestSkillFromListing(listing) : null;
+      }
+    }
     if (!latest || (latest.version === stamp.version && latest.releaseHash === stamp.releaseHash)) continue;
     const res = await applySkillThreeWaySync({ deps, orgId, skillRow, latest, actorId });
     syncedSkills.push({
@@ -1176,7 +1390,10 @@ export async function runMarketplaceListingSync(
           openOrg,
           isNull(agents.deletedAt),
           isNull(agents.archivedAt),
+          isNotNull(agents.marketplaceSource),
           sql`${agents.marketplaceSource}->>'listingId' = ${listingId}`,
+          sql`coalesce(${agents.marketplaceSource}->>'autoUpdate', 'true') <> 'false'`,
+          sql`(${agents.marketplaceSource}->>'version' is distinct from ${String(latest.version)} or ${agents.marketplaceSource}->>'releaseHash' is distinct from ${latest.releaseHash})`,
           listing.visibility === "public" || listing.shareId ? undefined : eq(agents.orgId, listing.orgId),
         ),
       );
@@ -1211,7 +1428,11 @@ export async function runMarketplaceListingSync(
         and(
           openOrg,
           isNull(skills.deletedAt),
+          isNotNull(skills.marketplaceSource),
           sql`${skills.marketplaceSource}->>'listingId' = ${listingId}`,
+          sql`${skills.marketplaceSource}->>'sourceKind' = 'skill'`,
+          sql`coalesce(${skills.marketplaceSource}->>'autoUpdate', 'true') <> 'false'`,
+          sql`(${skills.marketplaceSource}->>'version' is distinct from ${String(latest.version)} or ${skills.marketplaceSource}->>'releaseHash' is distinct from ${latest.releaseHash})`,
           listing.visibility === "public" || listing.shareId ? undefined : eq(skills.orgId, listing.orgId),
         ),
       );
@@ -1266,7 +1487,10 @@ export async function runMarketplaceFeedItemSync(
           openOrg,
           isNull(agents.deletedAt),
           isNull(agents.archivedAt),
+          isNotNull(agents.marketplaceSource),
           sql`${agents.marketplaceSource}->>'itemKey' = ${itemKey}`,
+          sql`coalesce(${agents.marketplaceSource}->>'autoUpdate', 'true') <> 'false'`,
+          sql`(${agents.marketplaceSource}->>'version' is distinct from ${String(latest.version)} or ${agents.marketplaceSource}->>'releaseHash' is distinct from ${latest.releaseHash})`,
         ),
       );
     for (const { agent } of candidates) {
@@ -1294,7 +1518,17 @@ export async function runMarketplaceFeedItemSync(
       .select({ skill: skills })
       .from(skills)
       .innerJoin(organizations, eq(organizations.id, skills.orgId))
-      .where(and(openOrg, isNull(skills.deletedAt), sql`${skills.marketplaceSource}->>'itemKey' = ${itemKey}`));
+      .where(
+        and(
+          openOrg,
+          isNull(skills.deletedAt),
+          isNotNull(skills.marketplaceSource),
+          sql`${skills.marketplaceSource}->>'itemKey' = ${itemKey}`,
+          sql`${skills.marketplaceSource}->>'sourceKind' = 'skill'`,
+          sql`coalesce(${skills.marketplaceSource}->>'autoUpdate', 'true') <> 'false'`,
+          sql`(${skills.marketplaceSource}->>'version' is distinct from ${String(latest.version)} or ${skills.marketplaceSource}->>'releaseHash' is distinct from ${latest.releaseHash})`,
+        ),
+      );
     for (const { skill } of candidates) {
       const stamp = skill.marketplaceSource;
       if (stamp?.sourceKind !== "skill" || stamp.autoUpdate === false) continue;

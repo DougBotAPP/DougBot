@@ -6,11 +6,13 @@ import {
   createFakeComposioClient,
 } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   addChannelMember,
   CONNECTOR_ALL,
   callTargets,
   composioToolkitUrl,
+  createAgent,
   createChannel,
   createComposioDocsToolSource,
   createToolGateway,
@@ -21,6 +23,7 @@ import {
   googleDocUndoPreview,
   googleDocView,
   grantScopes,
+  personDocsConnections,
   recordTeamAction,
   type ToolDefinition,
   undoGoogleDocEdit,
@@ -718,5 +721,130 @@ describe("The document beside the conversation (googleDocView)", () => {
     await expect(googleDocByLink(deps, who, link)).rejects.toMatchObject({ code: "google_doc.no_account" });
     expect(state.calls.length).toBe(calls);
     expect(await googleDocByLink(deps, { ...who, actorId: f.owner.id }, link)).toMatchObject({ state: "open" });
+  });
+
+  test("personDocsConnections projects lightweight agent columns and batches agent_scopes in one query", async () => {
+    f = await setup();
+    const conn1 = await connectDocs(f, "ca_1", "team1@acme.com", "google_docs_1");
+    await connectDocs(f, "ca_2", "team2@acme.com", "google_docs_2");
+    await f.db.delete(schema.agentScopes).where(eq(schema.agentScopes.orgId, f.org.id));
+    const member = await addMember(f.db, f.org.id, "member", "zeca");
+    for (let i = 0; i < 12; i++) {
+      const a = await createAgent(
+        f.db,
+        f.owner.id,
+        f.org.id,
+        { name: `Doc Agent ${i}`, handle: `docag${i}`, role: "Docs", instructions: "x".repeat(2000) },
+        { model: "claude-sonnet-5-5" },
+      );
+      if (i === 11) {
+        await grantScopes(f.db, f.org.id, a.id, [{ connectionId: conn1.id, scope: `custom:${conn1.id}:read` }]);
+      }
+    }
+
+    let found: Awaited<ReturnType<typeof personDocsConnections>> = [];
+    const stmts = await statementsDuring(async () => {
+      found = await personDocsConnections(f.db, member.id, f.org.id, {
+        composio: { client: composioDocsMock(["Doc"], ["ca_1"]).client },
+      });
+    });
+    expect(found.map((c) => c.id)).toEqual([conn1.id]);
+    const agentSelects = stmts.filter((q) => q.includes('from "agents"'));
+    expect(agentSelects).toHaveLength(1);
+    expect(agentSelects[0]).not.toContain('"instructions"');
+    const scopeSelects = stmts.filter((q) => q.includes('from "agent_scopes"'));
+    expect(scopeSelects).toHaveLength(1);
+  });
+
+  test("followedApproval batches visibility checks with approvalsSeen and preserves pending > recent approved priority", async () => {
+    f = await setup();
+    const { client } = composioDocsMock(["Proposta", "Valor: R$ 10 mil."], ["ca_1"]);
+    const conn = await connectDocs(f, "ca_1", "ana@acme.com", "google_docs");
+    const member = await addMember(f.db, f.org.id, "member", "zeca");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: member.id });
+    const twoHoursAgo = new Date(Date.now() - 2 * 3600_000);
+    const fiveMinAgo = new Date(Date.now() - 5 * 60_000);
+
+    // 8 old approved edits (> 1h ago), 1 recent approved edit (< 1h ago)
+    for (let i = 0; i < 8; i++) {
+      await f.db.insert(schema.approvals).values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: crypto.randomUUID(),
+        toolUseId: `tu_old_${i}`,
+        connectionId: conn.id,
+        tool: "google_docs_docs_edit",
+        scope: `custom:${conn.id}:write`,
+        actionHash: `old_${i}`,
+        title: `Old edit ${i}`,
+        params: { document: LINK, revision_id: "rev-1", operations: [] },
+        status: "approved",
+        expiresAt: new Date(Date.now() + 3600_000),
+        createdAt: new Date(Date.now() - (i + 1) * 60_000),
+        executedAt: twoHoursAgo,
+      });
+    }
+    const [recentApproved] = await f.db
+      .insert(schema.approvals)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: crypto.randomUUID(),
+        toolUseId: "tu_recent",
+        connectionId: conn.id,
+        tool: "google_docs_docs_edit",
+        scope: `custom:${conn.id}:write`,
+        actionHash: "recent",
+        title: "Recent edit",
+        params: { document: LINK, revision_id: "rev-1", operations: [] },
+        status: "approved",
+        expiresAt: new Date(Date.now() + 3600_000),
+        createdAt: new Date(Date.now() - 10 * 60_000),
+        executedAt: fiveMinAgo,
+      })
+      .returning();
+
+    const deps = { db: f.db, composio: { client } };
+    const who = { actorId: member.id, orgId: f.org.id };
+    const link = { documentId: DOC_ID, tabId: "t.0", channelId: f.general.id };
+
+    let view: GoogleDocView | undefined;
+    const stmts = await statementsDuring(async () => {
+      view = await googleDocByLink(deps, who, link);
+    });
+    expect(view?.approvalId).toBe(recentApproved?.id ?? null);
+    // Batched visibility check: 2 queries in followedApproval (candidate list + batched approvalsSeen) + 3 in viewOf (vs 13 serial).
+    const approvalSelects = stmts.filter((q) => q.includes('from "approvals"'));
+    expect(approvalSelects.length).toBeLessThanOrEqual(5);
+
+    // An older pending edit takes priority over the newer approved one.
+    const [pending] = await f.db
+      .insert(schema.approvals)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: crypto.randomUUID(),
+        toolUseId: "tu_pending",
+        connectionId: conn.id,
+        tool: "google_docs_docs_edit",
+        scope: `custom:${conn.id}:write`,
+        actionHash: "pending",
+        title: "Pending edit",
+        params: {
+          document: LINK,
+          revision_id: "rev-1",
+          operations: [{ type: "replace_text", find: "R$ 10 mil", replace: "R$ 15 mil" }],
+        },
+        status: "pending",
+        expiresAt: new Date(Date.now() + 3600_000),
+        createdAt: new Date(Date.now() - 30 * 60_000),
+      })
+      .returning();
+    const followedPending = await googleDocByLink(deps, who, link);
+    expect(followedPending.approvalId).toBe(pending?.id ?? null);
+    expect(followedPending.state).toBe("pending");
   });
 });
