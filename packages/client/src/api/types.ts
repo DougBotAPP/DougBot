@@ -5183,6 +5183,7 @@ export interface Issue {
   /** Where it came from: "a partir de uma mensagem no #produto". */
   source:
     | { type: "manual" }
+    | { type: "meeting"; sessionId: string }
     | { type: "message"; channelId: string; messageId: string }
     | { type: "agent"; agentId: string }
     | { type: "webhook"; provider: string }
@@ -5547,6 +5548,7 @@ export type RoutinePausedReason = AppApi.RoutinePausedReason;
 
 export interface Routine {
   reviewId?: string;
+  reviewAi?: boolean;
   id: string;
   name: string;
   agentId: string;
@@ -5667,6 +5669,7 @@ export interface RoutineRun {
 
 export interface RoutineInput {
   reviewId?: string;
+  reviewAi?: boolean;
   name?: string;
   agentId: string;
   prompt: string;
@@ -6666,6 +6669,7 @@ export interface RondaSources {
 
 /** An agent's ronda (`GET …/agents/{agentId}/ronda`, ADR 9004, ADR doug-0089). */
 export interface Ronda {
+  scheduledAi?: boolean;
   schedule: RondaSchedule;
   routineId: string | null;
   /** Who turned it on: it reports in their DM with the agent. */
@@ -11277,6 +11281,18 @@ export interface PortalClientsList {
   clients: Omit<PortalClientAccount, "link">[];
   /** Each client's live address, for who may manage the portal; a client the caller can't manage isn't here. */
   links: Record<string, string>;
+}
+
+export interface PortalBrandSettings {
+  defaultHost: string;
+  domains: string[];
+  brand: {
+    name: string | null;
+    logo: string | null;
+    primary: string | null;
+    accent: string | null;
+    domain: string | null;
+  };
 }
 
 /** One of the workspace's connected WhatsApp numbers the portal's notices may go out as (ADR doug-0031 §7). */

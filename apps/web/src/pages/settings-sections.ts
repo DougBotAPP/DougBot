@@ -96,11 +96,12 @@ export const SETTINGS_SECTIONS: {
   { id: "vault", icon: "lock", allowed: () => true },
   { id: "access", icon: "agent", allowed: (o) => can(o, "manage_agents") },
   // The workspace's clients and their links (docs/adr/doug-0031): where this server keeps its portal, not a bridge, for
-  // who may give agents work.
+  // who may give agents work. Configuring the agency alone also opens this section.
   {
     id: "portal",
     icon: "send",
-    allowed: (o, server) => portalEmbeddedHere(o, server?.approvalPortalEmbedded) && can(o, "assign_work"),
+    allowed: (o, server) =>
+      portalEmbeddedHere(o, server?.approvalPortalEmbedded) && (can(o, "assign_work") || can(o, "configure")),
   },
   // Every member sees the devices and can connect one (ADR 0025): computers and the phones they reach.
   { id: "devices", icon: "computer", allowed: (o) => can(o, "read") },

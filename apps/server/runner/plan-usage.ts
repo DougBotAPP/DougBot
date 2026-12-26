@@ -569,9 +569,7 @@ function antigravityUsageJson(text: string, source: PlanUsage["source"], now: nu
       }
     }
     const planWhere =
-      read.find((r) => /^gemini models?$/i.test(r.where))?.where ??
-      read.find((r) => r.isGeminiPlan)?.where ??
-      read[0]?.where;
+      read.find((r) => /^gemini models?$/i.test(r.where))?.where ?? read.find((r) => r.isGeminiPlan)?.where;
     const windows = read.map(
       ({ where, which, used, at }): PlanWindow => ({
         ...(where !== planWhere && where
@@ -649,7 +647,7 @@ export function antigravityUsage(text: string, source: PlanUsage["source"], now 
       resetFromWords(`${line} ${shown} ${agyLimit(after) || /%/.test(after) ? "" : after}`, now),
     );
   }
-  const plan = read.find((r) => /^gemini models?$/i.test(r.where))?.where ?? read[0]?.where;
+  const plan = read.find((r) => /^gemini models?$/i.test(r.where))?.where;
   const windows = read.map(
     ({ where, which, used, at }): PlanWindow => ({
       ...(where !== plan && where

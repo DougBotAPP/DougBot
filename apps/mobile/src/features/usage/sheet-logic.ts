@@ -1,7 +1,7 @@
 import type { AiLimit, MachineAccount, PlanAccountUsage } from "@dougbot/client";
 import { standInFor } from "@dougbot/client/lib/ai-panel";
 import { formatPercent } from "@dougbot/client/lib/format";
-import { type PlanLevel, planLevel, planState, planWindows } from "@dougbot/ui/plan-state";
+import { type PlanLevel, planLevel, planState, planSummaryWindows } from "@dougbot/ui/plan-state";
 import type { TFunction } from "i18next";
 
 /*
@@ -22,7 +22,7 @@ export function tightestAccount<A extends Pick<PlanAccountUsage, "signedOut" | "
   let best: { account: A; rank: number; used: number } | null = null;
   for (const account of accounts) {
     if (account.signedOut || !account.usage) continue;
-    const first = planWindows(account.usage, now)[0];
+    const first = planSummaryWindows(account.usage, now)[0];
     if (!first) continue;
     const used = Math.max(0, Math.min(100, first.used));
     const rank = LEVEL_RANK[planLevel(used, planState(account.usage, now).state === "limited")];

@@ -278,7 +278,9 @@ describe("zero-LLM ronda sensors, shared mailboxes and resilient window", () => 
 
   test("resilient window keeps overdue/stale items visible after a failed or quiet ronda", async () => {
     f = await setup();
-    const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+    const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+      scheduledAi: true,
+    });
     const yesterday = new Date(Date.now() - 24 * 3600_000).toISOString().slice(0, 10);
     await createIssue(deps(), { type: "person", userId: f.owner.id }, f.org.id, {
       title: "Tarefa crítica vencida",

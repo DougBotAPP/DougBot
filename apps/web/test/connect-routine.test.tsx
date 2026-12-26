@@ -56,12 +56,15 @@ async function connected(api: ApiClient, connector = "stripe") {
 const made = async (api: ApiClient) => (await api.routines.list(ORG_ID)).filter((r) => r.name === ROUTINE);
 
 describe("the routine an app brings, at the end of connecting it (ADR 0242)", () => {
-  test("on, with the first agent that may run it; Done makes it in my DM and starts it, and Undo takes it back", async () => {
+  test("off until explicitly selected, with the first agent that may run it; Done makes it in my DM and starts it, and Undo takes it back", async () => {
     const { api } = workspace();
     const dialog = await connected(api);
     expect(within(dialog).getByText(ROUTINE)).toBeTruthy();
     expect(dialog.textContent).toContain("Ada confere recusas, reembolsos e contestações e te manda no privado.");
     const on = within(dialog).getByRole("switch", { name: `Criar a rotina ${ROUTINE}` });
+    expect(on.getAttribute("aria-checked")).toBe("false");
+    expect(dialog.textContent).toContain("Usa IA");
+    await click(on);
     expect(on.getAttribute("aria-checked")).toBe("true");
     expect(within(dialog).getByRole("combobox", { name: "Quem faz" }).textContent).toContain("Ada");
     expect(within(dialog).getByRole("combobox", { name: "Quando" }).textContent).toContain("De segunda a sexta");
@@ -107,6 +110,7 @@ describe("the routine an app brings, at the end of connecting it (ADR 0242)", ()
     await act(async () => arrive());
     await settle(6);
     expect(within(dialog).queryByRole("status", { name: "Preparando a rotina…" })).toBeNull();
+    await click(within(dialog).getByRole("switch", { name: `Criar a rotina ${ROUTINE}` }));
     expect(within(dialog).getByRole("combobox", { name: "Quem faz" }).textContent).toContain("Ada");
     expect((within(dialog).getByRole("button", { name: "Pronto" }) as HTMLButtonElement).disabled).toBe(false);
   });
@@ -114,6 +118,7 @@ describe("the routine an app brings, at the end of connecting it (ADR 0242)", ()
   test("another agent and another time, picked on the spot", async () => {
     const { api } = workspace();
     const dialog = await connected(api);
+    await click(within(dialog).getByRole("switch", { name: `Criar a rotina ${ROUTINE}` }));
     await choose(within(dialog).getByRole("combobox", { name: "Quem faz" }), "Contas");
     expect(dialog.textContent).toContain("Contas confere recusas");
     await choose(within(dialog).getByRole("combobox", { name: "Quando" }), "Todos os dias, às 08:00");
@@ -141,6 +146,7 @@ describe("the routine an app brings, at the end of connecting it (ADR 0242)", ()
       act: async () => view,
     };
     const dialog = await connected(api);
+    await click(within(dialog).getByRole("switch", { name: `Criar a rotina ${ROUTINE}` }));
     await click(within(dialog).getByRole("switch", { name: `Criar a rotina ${ROUTINE}` }));
     await settle(6);
     expect(declined).toEqual(["conn-stripe"]);
@@ -171,6 +177,7 @@ describe("the routine an app brings, at the end of connecting it (ADR 0242)", ()
     let extraRuns = 0;
     api.routines.create = async (org, input) => {
       expect(input.reviewId).toBe("conn-notion");
+      expect(input.reviewAi).toBe(true);
       return { ...(await create(org, input)), reviewId: input.reviewId };
     };
     const runNow = api.routines.runNow;
@@ -179,7 +186,7 @@ describe("the routine an app brings, at the end of connecting it (ADR 0242)", ()
       return runNow(org, id);
     };
     const dialog = await connected(api, "notion");
-    expect(within(dialog).getByRole("switch", { name: "Criar a rotina Resumo da conexão" })).toBeTruthy();
+    await click(within(dialog).getByRole("switch", { name: "Criar a rotina Resumo da conexão" }));
     await click(within(dialog).getByRole("button", { name: "Pronto" }));
     await settle(6);
     expect(await api.routines.list(ORG_ID)).toHaveLength(before + 1);
@@ -231,6 +238,8 @@ describe("a mailbox's routine, where its readers are chosen", () => {
     await click(
       within(within(who).getByRole("radiogroup", { name: "Nível de Ada" })).getByRole("radio", { name: "Ler" }),
     );
+    expect(routineSwitch().getAttribute("aria-checked")).toBe("false");
+    await click(routineSwitch());
     expect(routineSwitch().getAttribute("aria-checked")).toBe("true");
     expect(who.textContent).toContain("Ada resume seus emails no privado, destaca prazos e sugere respostas.");
     // Only who reads it may run it.

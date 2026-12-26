@@ -119,13 +119,13 @@ export const connectRoutineName = (t: TFunction, r: ConnectRoutine) => t(`routin
 export function connectRoutineMade(
   t: TFunction,
   r: ConnectRoutine,
-  routines: readonly (Pick<Routine, "name" | "reviewId"> & Partial<Pick<Routine, "prompt">>)[],
+  routines: readonly (Pick<Routine, "name" | "reviewId" | "reviewAi"> & Partial<Pick<Routine, "prompt">>)[],
   reviewId?: string,
   mailbox?: string,
 ) {
   const name = plain(connectRoutineName(t, r));
   return routines.some((x) => {
-    if (x.reviewId && reviewId) return x.reviewId === reviewId;
+    if (x.reviewId && reviewId) return x.reviewId === reviewId && x.reviewAi !== false;
     if (mailbox && !x.prompt?.toLowerCase().includes(mailbox.toLowerCase())) return false;
     return plain(x.name) === name;
   });
@@ -152,7 +152,7 @@ export function connectRoutineInput(
     ...("byMonthDay" in rule && rule.byMonthDay?.length ? { byMonthDay: [...rule.byMonthDay] } : {}),
   };
   return {
-    ...(pick.reviewId ? { reviewId: pick.reviewId } : {}),
+    ...(pick.reviewId ? { reviewId: pick.reviewId, reviewAi: true } : {}),
     name: connectRoutineName(t, r),
     agentId: pick.agentId,
     prompt: pick.mailbox

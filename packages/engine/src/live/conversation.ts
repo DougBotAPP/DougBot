@@ -1,6 +1,6 @@
 import { and, type Database, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
 import { type ArtifactDeps, fileRefOf, isLiveArtifactKind, type LiveArtifactKind, liveFileAccess } from "../artifacts";
-import { caches, markOrgResource } from "../cache";
+import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "../cache";
 import { NotFoundError, ValidationError } from "../errors";
 import { quietNoticeSql } from "../notices";
 import { neutralizeUntrusted, untrustedBlock } from "../untrusted";
@@ -191,6 +191,19 @@ type FileRow = Pick<
 
 /** The live file whose conversation `channelId` is, or null for any other channel. */
 export async function fileOfConversation(db: Executor, orgId: string, channelId: string): Promise<FileRow | null> {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const ch = caches.channels.get(`${orgId}:${channelId}`) as { kind?: string } | null | undefined;
+    if (ch && ch.kind !== "file") return null;
+    const any = await hasOrgResource(orgId, "fileChannels", async () => {
+      const [row] = await db
+        .select({ id: channels.id })
+        .from(channels)
+        .where(and(eq(channels.orgId, orgId), eq(channels.kind, "file")))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!any) return null;
+  }
   const [row] = await db
     .select({
       id: artifacts.id,

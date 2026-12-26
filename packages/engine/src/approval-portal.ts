@@ -54,6 +54,7 @@ import { ValidationError } from "./errors";
 import { postKey } from "./file-reader";
 import { can, getMembership, type Membership } from "./organizations";
 import { collectPortalCardAttachments, findArchivedPortalCard, formatAttachmentLines } from "./portal-attachments";
+import { portalPublicUrl } from "./portal-brand";
 import { safeDeleteCard } from "./portal-card-backup";
 import { type CardBlock, cardBlockOf, describedByBlock, ownWords, shownArtifacts } from "./portal-card-block";
 import { parsePortalCardRef, sendAuthorizationForRun } from "./portal-card-links";
@@ -827,7 +828,7 @@ export interface PortalToolDeps {
    * The clients and their links, for a workspace whose portal this server keeps (`portalEmbeddedOf`): the tool that
    * adds one with its contacts and its link, docs/adr/doug-0031-embedded-approval-portal.md. Never on a bridge's portal.
    */
-  clients?: { publicUrl: string; secret: string };
+  clients?: { publicUrl: string; secret: string; domains?: string };
   /** Polling window for `settled()` (tests shorten this; production keeps 20 s / 1 s). */
   settle?: { waitMs?: number; pollMs?: number };
   /** Live events: the private line an agent writes once it put a client's change up (doug-0105 §3). */
@@ -2437,9 +2438,15 @@ function clientsTool(deps: PortalToolDeps): ToolDefinition {
         };
       }
       try {
+        const publicUrl = await portalPublicUrl(
+          ctx.db as Database,
+          ctx.orgId,
+          deps.clients.publicUrl,
+          deps.clients.domains,
+        );
         if (listing) {
           const clients = await listPortalClients(
-            { db: ctx.db as Database, publicUrl: deps.clients.publicUrl, secret: deps.clients.secret },
+            { db: ctx.db as Database, publicUrl, secret: deps.clients.secret },
             ctx.orgId,
           );
           if (!clients.length) return { content: "The portal has no clients yet." };
@@ -2468,7 +2475,7 @@ function clientsTool(deps: PortalToolDeps): ToolDefinition {
         }
         const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
         const saved = await upsertPortalClient(
-          { db: ctx.db as Database, publicUrl: deps.clients.publicUrl, secret: deps.clients.secret },
+          { db: ctx.db as Database, publicUrl, secret: deps.clients.secret },
           ctx.orgId,
           {
             client: str(input.client),

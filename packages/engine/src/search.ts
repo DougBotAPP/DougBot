@@ -65,7 +65,9 @@ export interface SearchDeps {
 registerDocumentBuilder("message", async (db, orgId, id) => {
   const m = await getMessage(db, orgId, id);
   // A notice only its agent reads, or one written for the agent that is never news, is nobody's to find.
-  if (!m || m.deletedAt || isQuietNotice(m.meta)) return null;
+  // Backfills and jobs already in the queue must also skip server-rendered notices and private
+  // routine instructions. A canceled automation must not pay to embed its own brief.
+  if (!m || m.deletedAt || isQuietNotice(m.meta) || m.meta.localReport === true || m.meta.routineBrief) return null;
   return { orgId, kind: "message", sourceId: m.id, channelIds: [m.channelId], body: m.body, createdAt: m.createdAt };
 });
 
