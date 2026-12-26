@@ -28,9 +28,9 @@ import { endOfCategory, requireCategoryInOrg } from "./channel-categories";
 import { demoteChannelAgentPolicies } from "./channel-policies";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishChannelsChanged, publishOrgEvent, publishUserEvent } from "./events";
-import { followsThreadSql, threadReadAtSql } from "./follows";
+import { followedThreadsSql } from "./follows";
 import { agentMachines } from "./machine-channels";
-import { landedAfterSql } from "./message-place";
+import { landedAfterSql, PLACE_KEPT_MS } from "./message-place";
 import {
   type PreviewMediaKind,
   type PreviewMeta,
@@ -375,28 +375,36 @@ export async function listChannels(db: Database, userId: string, orgId: string):
         )}]::uuid[])`
       : sql`false`;
   // Message `u` I haven't read in channel `c`: not mine, landed after my read (or my joining), a thread's reply only in
-  // one I follow or that mentions me, and haven't read there.
+  // one I follow or that mentions me, and haven't read there. Top-level, followed-thread replies, and unfollowed-thread
+  // mentions are disjoint branches so each hits its partial index without per-row correlated follow/read subplans.
   const u = { createdAt: sql`u.created_at`, id: sql`u.id` };
-  const unread = sql`cm.id is not null and u.org_id = ${orgId}::uuid and u.channel_id = c.id and u.deleted_at is null
-    and ${landedAfterSql(u, sql`coalesce(cr.last_read_at, cm.created_at)`)}
+  const chanReadAt = sql`coalesce(cr.last_read_at, cm.created_at)`;
+  const unreadCommon = sql`u.deleted_at is null
     and (u.author_user_id is null or u.author_user_id <> ${userId})
     and not ${quietNoticeSql(sql`u.meta`)}
-    and (u.thread_id is null or ((${userId} = any(u.mentioned_user_ids)
-        or ${followsThreadSql(orgId, userId, sql`u.thread_id`)})
-      and ${landedAfterSql(u, threadReadAtSql(userId, sql`u.thread_id`))}))
     -- Nor one more unread (ADR 0091): it is silent.
     and u.meta->>'mediaAfter' is null
     and not ${silentAutoWorkSql(sql`u.meta`)}`;
   const [rows, overridesByChannel] = await Promise.all([
     db
-      .execute(sql`select c.id, c.org_id, c.name, c.display_name, c.icon, c.topic, c.visibility, c.audience_role_ids,
+      .execute(sql`with followed as materialized (
+        select f.channel_id, f.root_id, coalesce(tr.last_read_at, '-infinity'::timestamptz) as thread_read_at
+        from (${followedThreadsSql(orgId, userId)}) f
+        join ${channelMembers} fcm on fcm.org_id = ${orgId}::uuid and fcm.channel_id = f.channel_id
+          and fcm.user_id = ${userId}
+        join ${channels} fc on fc.id = f.channel_id and fc.org_id = ${orgId}::uuid
+          and fc.archived_at is null and fc.kind = 'channel'
+        left join ${schema.threadReads} tr on tr.org_id = ${orgId}::uuid and tr.user_id = ${userId}
+          and tr.root_message_id = f.root_id
+      )
+      select c.id, c.org_id, c.name, c.display_name, c.icon, c.topic, c.visibility, c.audience_role_ids,
         c.lead_mode, c.lead_agent_id, c.isolated, c.browser_mode, c.browser_agent_id,
         c.created_by_user_id, c.created_at,
         c.category_id, c.position, c.reply_in_threads,
         (cm.id is not null) as is_member,
         (cm.id is null and c.visibility <> 'public' and not ${audienceMatchSql}) as seen_as_admin,
         coalesce(un.n, 0) as unread_count, coalesce(un.m, 0) as mention_count,
-        coalesce(cr.muted, false) as muted, coalesce(cr.last_read_at, cm.created_at) as last_read_at,
+        coalesce(cr.muted, false) as muted, ${chanReadAt} as last_read_at,
         lm.id as last_id, lm.body as last_body, lm.meta as last_meta, lm.created_at as last_at, lm.author_type as last_author_type,
         lm.author_user_id as last_user_id, lm.author_agent_id as last_agent_id,
         coalesce(lu.name, la.name, lm.meta -> 'app' ->> 'name') as last_author_name
@@ -419,11 +427,56 @@ export async function listChannels(db: Database, userId: string, orgId: string):
       left join ${schema.users} lu on lu.id = lm.author_user_id
       left join ${agents} la on la.id = lm.author_agent_id
       left join lateral (
+        select 1 as ok from ${schema.messages} any_u
+        where any_u.org_id = ${orgId}::uuid and any_u.channel_id = c.id and any_u.deleted_at is null
+          and any_u.created_at > ${chanReadAt} - ${PLACE_KEPT_MS / 1000}::int * interval '1 second'
+        limit 1
+      ) hr on cm.id is not null
+      left join lateral (
+        select 1 as ok from ${schema.messages} any_t
+        where hr.ok is not null and any_t.channel_id = c.id and any_t.thread_id is not null
+        limit 1
+      ) ht on true
+      left join lateral (
         select
-          (select count(*)::int from (select 1 from ${schema.messages} u where ${unread} limit ${MAX_CHANNEL_UNREAD}) x) as n,
+          case when hr.ok is not null then (select count(*)::int from (
+            (select 1 from ${schema.messages} u
+              where u.org_id = ${orgId}::uuid and u.channel_id = c.id and u.thread_id is null
+                and ${unreadCommon} and ${landedAfterSql(u, chanReadAt)}
+              limit ${MAX_CHANNEL_UNREAD})
+            union all
+            (select 1 from followed f
+              join ${schema.messages} u on u.org_id = ${orgId}::uuid and u.channel_id = f.channel_id
+                and u.thread_id = f.root_id and u.thread_id is not null
+              where ht.ok is not null and f.channel_id = c.id
+                and ${unreadCommon}
+                and ${landedAfterSql(u, sql`greatest(${chanReadAt}, f.thread_read_at)`)}
+              limit ${MAX_CHANNEL_UNREAD})
+            union all
+            (select 1 from ${schema.messages} u
+              left join ${schema.threadReads} tr on tr.org_id = ${orgId}::uuid and tr.user_id = ${userId}
+                and tr.root_message_id = u.thread_id
+              where ht.ok is not null and u.org_id = ${orgId}::uuid and u.channel_id = c.id and u.thread_id is not null
+                and cardinality(u.mentioned_user_ids) > 0 and ${userId} = any(u.mentioned_user_ids)
+                and ${unreadCommon}
+                and u.created_at > ${chanReadAt} - ${PLACE_KEPT_MS / 1000}::int * interval '1 second'
+                and ${landedAfterSql(u, sql`greatest(${chanReadAt}, coalesce(tr.last_read_at, '-infinity'::timestamptz))`)}
+                and not exists (select 1 from followed f where f.channel_id = c.id and f.root_id = u.thread_id)
+              limit ${MAX_CHANNEL_UNREAD})
+            limit ${MAX_CHANNEL_UNREAD}
+          ) x) else 0 end as n,
           -- Mentions apart, capped on their own: a busy channel's first 100 unread may not hold the one that names me.
-          (select count(*)::int from (select 1 from ${schema.messages} u
-            where ${unread} and ${userId} = any(u.mentioned_user_ids) limit ${MAX_CHANNEL_UNREAD}) y) as m
+          case when hr.ok is not null then (select count(*)::int from (
+            select 1 from ${schema.messages} u
+            left join ${schema.threadReads} tr on u.thread_id is not null
+              and tr.org_id = ${orgId}::uuid and tr.user_id = ${userId}
+              and tr.root_message_id = u.thread_id
+            where u.org_id = ${orgId}::uuid and u.channel_id = c.id
+              and cardinality(u.mentioned_user_ids) > 0 and ${userId} = any(u.mentioned_user_ids)
+              and ${unreadCommon} and ${landedAfterSql(u, chanReadAt)}
+              and (u.thread_id is null or ${landedAfterSql(u, sql`coalesce(tr.last_read_at, '-infinity'::timestamptz)`)})
+            limit ${MAX_CHANNEL_UNREAD}
+          ) y) else 0 end as m
       ) un on true
       where c.org_id = ${orgId}::uuid and c.archived_at is null and c.kind = 'channel'
         and (c.visibility = 'public' or cm.id is not null or ${audienceMatchSql} or ${isAdmin})
