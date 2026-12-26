@@ -49,7 +49,7 @@
     border-bottom: 1px solid var(--line);
   }
   /* Chat pages hide the bar: the notice keeps clear of the notch itself. */
-  .shell:has(.channel__header:not([data-kept-away] *)) .outages {
+  .shell[data-channel-header] .outages {
     padding-top: env(safe-area-inset-top, 0px);
   }
 
@@ -64,7 +64,7 @@
     border-bottom: 1px solid var(--line);
     background: var(--surface);
   }
-  .shell:has(.channel__header:not([data-kept-away] *)) .shell__bar {
+  .shell[data-channel-header] .shell__bar {
     display: none;
   }
   .shell__bar-org {

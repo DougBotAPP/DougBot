@@ -18,7 +18,7 @@
 /* Docked, the grid's second column holds its width (with the gap beside it) and the conversation never goes under what
    it needs to be used (`EDITOR.chat` in right-pane-width.ts), whatever the sidebar and the window become. */
 @media (min-width: 1280px) {
-  [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked.gdoc-panel) {
+  [data-theme] .shell__main--chat[data-right-pane="thread"][data-gdoc-docked] {
     grid-template-columns: minmax(360px, 1fr) minmax(0, calc(var(--right-pane-w, 46vw) + 12px));
   }
   [data-theme] .shell__main--chat > .channel__body > .thread-panel--docked.gdoc-panel {
@@ -32,9 +32,9 @@
     grid-column: 1 / -1;
     margin-left: 0;
   }
-  [data-theme] .shell__main--chat:has(> .channel__body > .gdoc-panel--expanded)::before,
-  .shell__main--chat:has(> .channel__body > .gdoc-panel--expanded) > .channel__header,
-  .channel__body:has(> .gdoc-panel--expanded) > .channel__col {
+  [data-theme] .shell__main--chat[data-gdoc-expanded]::before,
+  .shell__main--chat[data-gdoc-expanded] > .channel__header,
+  .shell__main--chat[data-gdoc-expanded] > .channel__body > .channel__col {
     visibility: hidden;
   }
   .gdoc-panel--expanded > .right-resize {
@@ -154,8 +154,8 @@
     display: none;
   }
   /* The document fills the window. Keep the covered conversation out of the tab order. */
-  .shell__main--chat:has(> .channel__body > .gdoc-panel:not([hidden])) > .channel__header,
-  .channel__body:has(> .gdoc-panel:not([hidden])) > .channel__col {
+  .shell__main--chat[data-gdoc-open] > .channel__header,
+  .shell__main--chat[data-gdoc-open] > .channel__body > .channel__col {
     visibility: hidden;
   }
 }

@@ -26,6 +26,7 @@ function observePage(page: HTMLElement, watch: typeof watchDoug, enter?: () => v
   page.style.setProperty("--lp-sheet", light ? "var(--lp-compact)" : "var(--lp-cast)");
   page.classList.toggle("lp-lite", !!light);
   page.classList.toggle("lp-motion", !!motion);
+  document.documentElement.toggleAttribute("data-lp-motion", !!motion);
   const show = (image: HTMLImageElement) => {
     if (!image.dataset.src) return;
     if (enter) enter();
@@ -50,6 +51,7 @@ function observePage(page: HTMLElement, watch: typeof watchDoug, enter?: () => v
     watch(hero, preference);
   }
   return () => {
+    document.documentElement.removeAttribute("data-lp-motion");
     if (observer) observer.disconnect();
     hero.onpointermove = hero.onpointerleave = null;
   };

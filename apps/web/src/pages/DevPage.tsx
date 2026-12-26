@@ -34,6 +34,7 @@ import { type MissionDialog, MissionDialogs, MissionMenu } from "@/components/mi
 import { NAV_ID, NavToggle, useNavDrawer } from "@/components/nav-id";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useAncestorFlag, useDomAttr } from "@/lib/dom-flag";
 import { useToast } from "@/lib/toast";
 import { DevBridgePanel, type DevBridgeUiState, initialDevBridgeUiState } from "../components/dev/DevBridgePanel";
 import { DevDiff } from "../components/dev/DevDiff";
@@ -97,8 +98,16 @@ export function DevPage() {
   const { mission, id, opens, pending, gone, error, refetch } = place;
   const drawer = useNavDrawer();
   const home = id === null && opens;
+  const hasDockedPull = Boolean(mission && fit && fit !== "narrow");
+  useAncestorFlag(ref, ".shell__pages", "data-dev-page", true);
+  useAncestorFlag(ref, ".shell__pages", "data-dev-pull", hasDockedPull);
   return (
-    <main ref={ref} className="shell__main devpage" data-fit={fit ?? undefined}>
+    <main
+      ref={ref}
+      className="shell__main devpage"
+      data-fit={fit ?? undefined}
+      data-dev-pull={hasDockedPull ? "" : undefined}
+    >
       {mission && fit ? (
         <DevWork key={mission.id} mission={mission} fit={fit} />
       ) : (
@@ -348,6 +357,11 @@ function DevWork({ mission: m, fit }: { mission: Mission; fit: Fit }) {
       onFile={openFile}
       onTell={tell}
     />
+  );
+  useDomAttr(
+    "body",
+    "data-dev-pull",
+    fit === "narrow" ? (pane === "pull" ? "inline" : null) : fit === "wide" || fit === "mid" ? "docked" : null,
   );
 
   return (

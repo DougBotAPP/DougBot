@@ -342,14 +342,14 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     expect(
       rules(desktop).some(
         (r) =>
-          r.selectors.some((s) => s.includes("dm-side") && s.endsWith(":before")) &&
+          r.selectors.some((s) => s.includes("data-right-pane=dm") && s.endsWith(":before")) &&
           r.declarations.some(([p, v]) => p === "backdrop-filter" && v === "none"),
       ),
     ).toBe(true);
     expect(
       rules(wide).some(
         (r) =>
-          r.selectors.some((s) => s.includes("thread-panel--docked") && s.endsWith(":before")) &&
+          r.selectors.some((s) => s.includes("data-right-pane=thread") && s.endsWith(":before")) &&
           r.declarations.some(([p, v]) => p === "backdrop-filter" && v === "none"),
       ),
     ).toBe(true);

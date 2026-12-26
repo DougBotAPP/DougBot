@@ -5,7 +5,7 @@ import { WidgetsPage } from "@/pages/widgets/WidgetsPage";
 export const Route = createFileRoute("/org/$orgId/widgets")({
   component: function WidgetsRoute() {
     return (
-      <Main>
+      <Main widgetsPage>
         <WidgetsPage />
       </Main>
     );

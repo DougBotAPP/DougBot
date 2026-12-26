@@ -13,7 +13,7 @@ const FIREFOX = "@supports not selector(::-webkit-scrollbar)";
 const POINTER = "@media (hover: hover) and (pointer: fine)";
 
 /** When a column hides its thumb: no pointer on it and no keyboard in it (a caret in a field moves through no list). */
-const QUIET = ":not(:hover,:has(:focus-visible:not(textarea,input,[contenteditable])))";
+const QUIET = ":not(:hover,[data-scroll-focus])";
 
 const read = (file: string) => Bun.file(path.join(ROOT, file)).text();
 /** Every stylesheet of the web app, the kit and the desktop app, as [path, text]. */

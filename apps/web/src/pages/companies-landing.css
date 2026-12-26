@@ -863,7 +863,7 @@ html:not([data-pointer]) .lp-lang:focus-within {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  html:has(.lp-motion) {
+  html[data-lp-motion] {
     scroll-behavior: smooth;
   }
   .lp-motion .lp-portrait .lp-face {

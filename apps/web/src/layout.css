@@ -163,8 +163,8 @@ p {
 }
 
 /* Workspace shell: locked to the viewport like an app, so scrolling never moves or bounces the whole window. */
-html:has(.shell),
-html:has(.shell) body {
+html[data-shell],
+html[data-shell] body {
   overflow: hidden;
   overscroll-behavior: none;
 }
@@ -867,7 +867,7 @@ html[data-sidebar-resizing] .shell > .sidebar {
   .cal-agenda,
   .cal-week__scroll,
   .onb
-):not(:hover, :has(:focus-visible:not(textarea, input, [contenteditable]))) {
+):not(:hover, [data-scroll-focus]) {
   --scroll-thumb: transparent;
 }
 /* The kit's 8px scrollbar sits at the sidebar's edge, in room kept whether the list scrolls or not, and the 4px of the
@@ -8456,7 +8456,7 @@ html:not([data-pointer]) .run-continue:focus-visible {
   z-index: var(--z-floating);
   box-shadow: var(--e3);
 }
-.shell:has(> .sidebar[data-float="true"]) {
+.shell[data-sidebar-float="true"] {
   padding-left: 68px;
 }
 .sidebar[data-rail="true"] .sidebar__org-text,

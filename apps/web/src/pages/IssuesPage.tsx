@@ -87,6 +87,7 @@ import { CardSky } from "@/components/Sky";
 import { TaskMentions, useTaskLive } from "@/components/TaskConversation";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { copyText } from "@/lib/context-menu";
+import { usePageSplitRef } from "@/lib/dom-flag";
 import { awayOf } from "@/lib/drop-away";
 import { entityMenu } from "@/lib/entity-menu";
 import {
@@ -219,6 +220,7 @@ export function IssuesPage() {
   const toggle = (n: number) => setOpenParam(openNumber === n ? null : n);
   // The saved view decides the layout: until it comes, the skeleton (not the default board, then the list).
   const viewLoading = viewQuery.isLoading;
+  const loadingSplitRef = usePageSplitRef();
   // "N" opens "Nova issue", "/" the search (not while typing or in a dialog; the details dialog closes itself on Esc).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -356,7 +358,7 @@ export function IssuesPage() {
           {(issues.isLoading || viewLoading || (!columns && columnsQuery.isLoading)) &&
             (view.layout === "board" ? (
               // In the board's own frame and sideways scroller, so it loads where it will stay.
-              <div className="issues-boardframe page-split">
+              <div ref={loadingSplitRef} className="issues-boardframe page-split">
                 <div className="issues-boardwrap">
                   <div className="issues-board">
                     {BOARD.map((status) => (
@@ -1566,9 +1568,10 @@ function IssueList({
       if (!same) onWidths(next);
     },
   };
+  const tableSplitRef = usePageSplitRef();
   /** The table: its column names, the hairline between two columns down its whole height, then the groups. */
   const frame = (body: ReactNode) => (
-    <div className="issue-tableframe page-split">
+    <div ref={tableSplitRef} className="issue-tableframe page-split">
       <div className="issue-tablewrap" data-scroll-restoration-id="issues-list">
         <div ref={table} className="ac-groups issue-table" style={tracks as CSSProperties}>
           <ListHead columns={shown} sort={sort} onSort={onSort} widths={widths} sizing={sizing} />

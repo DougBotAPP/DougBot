@@ -108,6 +108,7 @@ import { chatTitle, preview, showPhone, useWords, type WhatsAppWords } from "@/c
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePageVisible } from "@/hooks/useWindowActive";
 import { copyText } from "@/lib/context-menu";
+import { useAncestorFlag } from "@/lib/dom-flag";
 import { holdOnScreen } from "@/lib/island";
 import { useToast } from "@/lib/toast";
 import { voiceLabels } from "@/lib/voice-labels";
@@ -2374,6 +2375,8 @@ function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace
     : [];
   const waitingRows = plain ? [...shown.filter(waitsOnPerson), ...beyond] : [];
   const restRows = waitingRows.length > 0 ? shown.filter((chat) => !waitsOnPerson(chat)) : shown;
+  const waRef = useRef<HTMLDivElement>(null);
+  useAncestorFlag(waRef, ".shell", "data-wa-chat", Boolean(overview.data?.on && account && chatId));
 
   if (overview.isError && !overview.data) {
     return <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />;
@@ -2471,7 +2474,12 @@ function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace
   );
   const grouped = waitingRows.length > 0;
   return (
-    <div className="wa" data-open={chatId ? "chat" : "list"} data-dossier={showDossier ? "open" : undefined}>
+    <div
+      ref={waRef}
+      className="wa"
+      data-open={chatId ? "chat" : "list"}
+      data-dossier={showDossier ? "open" : undefined}
+    >
       <aside className="wa-side" aria-label={w.title}>
         <header className="wa-side__head">
           {/* The number is the column's title: its name says where the person is, and its menu holds the other
