@@ -290,43 +290,48 @@ const KIND: Record<ContextItem["kind"], z.infer<typeof Memory>["kind"]> = {
 };
 
 /** `items` must be visible to the viewer; `visible` (the channels they read) also bounds the old versions shown. */
-async function memoryViews(db: Database, items: ContextItem[], visible: readonly string[]) {
+async function memoryViews(db: Database, orgId: string, items: ContextItem[], visible: readonly string[]) {
   if (items.length === 0) return [];
   const channelIds = [...new Set(items.flatMap((i) => i.channelIds))];
-  const channels = channelIds.length
-    ? await db
-        .select({ id: schema.channels.id, name: schema.channels.name })
-        .from(schema.channels)
-        .where(inArray(schema.channels.id, channelIds))
-    : [];
-  const channelName = new Map(channels.map((c) => [c.id, c.name]));
-  const replaced = await db
-    .select({
-      supersededBy: schema.contextItems.supersededBy,
-      content: schema.contextItems.content,
-      channelIds: schema.contextItems.channelIds,
-    })
-    .from(schema.contextItems)
-    .where(
-      inArray(
-        schema.contextItems.supersededBy,
-        items.map((i) => i.id),
+  const people = [
+    ...new Set(items.flatMap((i) => (i.createdByKind === "person" && i.createdById ? [i.createdById] : []))),
+  ];
+  const [channels, replaced, userRows] = await Promise.all([
+    channelIds.length
+      ? db
+          .select({ id: schema.channels.id, name: schema.channels.name })
+          .from(schema.channels)
+          .where(and(eq(schema.channels.orgId, orgId), inArray(schema.channels.id, channelIds)))
+      : Promise.resolve([]),
+    db
+      .select({
+        supersededBy: schema.contextItems.supersededBy,
+        content: schema.contextItems.content,
+        channelIds: schema.contextItems.channelIds,
+      })
+      .from(schema.contextItems)
+      .where(
+        and(
+          eq(schema.contextItems.orgId, orgId),
+          inArray(
+            schema.contextItems.supersededBy,
+            items.map((i) => i.id),
+          ),
+        ),
       ),
-    );
+    people.length
+      ? db
+          .select({ id: schema.users.id, name: schema.users.name })
+          .from(schema.users)
+          .where(inArray(schema.users.id, people))
+      : Promise.resolve([]),
+  ]);
+  const channelName = new Map(channels.map((c) => [c.id, c.name]));
   // A version merged in from a channel the viewer can't read isn't quoted.
   const previous = new Map(
     replaced.filter((r) => itemVisibleIn(r, visible)).map((r) => [r.supersededBy, itemWords(r).text]),
   );
-  const people = items.flatMap((i) => (i.createdByKind === "person" && i.createdById ? [i.createdById] : []));
-  const names = new Map(
-    (people.length
-      ? await db
-          .select({ id: schema.users.id, name: schema.users.name })
-          .from(schema.users)
-          .where(inArray(schema.users.id, people))
-      : []
-    ).map((u) => [u.id, u.name]),
-  );
+  const names = new Map(userRows.map((u) => [u.id, u.name]));
   return items.map((i) => {
     const channel = i.channelIds[0] ? (channelName.get(i.channelIds[0]) ?? null) : null;
     const where = i.channelIds[0] ? ` in #${channel ?? "channel"}` : "";
@@ -624,7 +629,7 @@ export function memoryRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { items, visible } = await listOrgMemoryRows(db, c.get("user").id, orgId);
-      return c.json({ memories: await memoryViews(db, items, visible) }, 200);
+      return c.json({ memories: await memoryViews(db, orgId, items, visible) }, 200);
     },
   );
 
@@ -679,7 +684,7 @@ export function memoryRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { items, visible } = await listTeamMemories(db, c.get("user").id, orgId);
-      return c.json({ memories: await memoryViews(db, items, visible) }, 200);
+      return c.json({ memories: await memoryViews(db, orgId, items, visible) }, 200);
     },
   );
 
@@ -710,7 +715,7 @@ export function memoryRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, memoryId } = c.req.valid("param");
       const row = await makeTeamMemory(db, c.get("user").id, orgId, memoryId);
-      const [view] = await memoryViews(db, [row], await userVisibleChannels(db, orgId, c.get("user").id));
+      const [view] = await memoryViews(db, orgId, [row], await userVisibleChannels(db, orgId, c.get("user").id));
       return c.json(view, 200);
     },
   );
@@ -739,7 +744,7 @@ export function memoryRoutes(deps: AppDeps) {
         (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.getTime() - a.updatedAt.getTime(),
       );
       if (c.req.valid("query").about !== "me") {
-        const views = await memoryViews(db, current, visible);
+        const views = await memoryViews(db, orgId, current, visible);
         const rules = new Map(current.filter((i) => i.kind === "rule").map((i) => [i.id, i]));
         const removable = new Map(
           await Promise.all([...rules].map(async ([id, i]) => [id, await mayEditItem(db, viewerId, i)] as const)),
@@ -754,7 +759,7 @@ export function memoryRoutes(deps: AppDeps) {
         (i) =>
           ABOUT_KINDS.has(i.kind) && (mine.has(i.id) || (i.createdByKind === "person" && i.createdById === viewerId)),
       );
-      const views = await memoryViews(db, about, visible);
+      const views = await memoryViews(db, orgId, about, visible);
       return c.json({ memories: views.map((v) => ({ ...v, from: mine.get(v.id) ?? null })) }, 200);
     },
   );
@@ -798,7 +803,7 @@ export function memoryRoutes(deps: AppDeps) {
       });
       // The memory mark on the message it came from changes for everyone in the channel.
       await announceMessageMemories({ db, pubsub: deps.adapters.pubsub }, orgId, row).catch(() => {});
-      const [view] = await memoryViews(db, [row], await userVisibleChannels(db, orgId, c.get("user").id));
+      const [view] = await memoryViews(db, orgId, [row], await userVisibleChannels(db, orgId, c.get("user").id));
       return c.json(view, 200);
     },
   );
@@ -814,7 +819,7 @@ export function memoryRoutes(deps: AppDeps) {
       const { orgId, memoryId } = c.req.valid("param");
       const row = await revertMemoryChange(db, c.get("user").id, orgId, memoryId);
       await announceMessageMemories({ db, pubsub: deps.adapters.pubsub }, orgId, row).catch(() => {});
-      const [view] = await memoryViews(db, [row], await userVisibleChannels(db, orgId, c.get("user").id));
+      const [view] = await memoryViews(db, orgId, [row], await userVisibleChannels(db, orgId, c.get("user").id));
       return c.json(view, 200);
     },
   );

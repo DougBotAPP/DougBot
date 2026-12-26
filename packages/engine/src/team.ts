@@ -6,7 +6,7 @@ import {
   loadAgentStatuses,
   loadDelegatorAgentStats,
 } from "./agent-status";
-import { currentHandles } from "./agents";
+import { currentHandles, getAgentsCachedBatch, workspaceHomeId } from "./agents";
 import { type AiStatusDeps, agentAiStates } from "./ai-status";
 import type { AgentAppearance } from "./appearance";
 import {
@@ -20,12 +20,12 @@ import {
   workingsOpenTo,
 } from "./audience";
 import { inLine, mayCall } from "./autonomy-settings";
-import { agentBrowserStatus } from "./browser/status";
+import { machineBrowserStatus } from "./browser/status";
 import { BROWSER_SCOPE, DESKTOP_SCOPE } from "./browser/types";
 import { caches } from "./cache";
 import { capabilityKeys, summarizeScopes } from "./capabilities";
 import { channelAudienceSql } from "./channels";
-import { agentDesktopUseStatus } from "./desktop/status";
+import { machineDesktopUseStatus } from "./desktop/status";
 import { cutText, editDistance } from "./format";
 import { agentMachines, machineWords, type TeamMachine } from "./machine-channels";
 import type { MachineCaller, MachineStatus } from "./machine-hub";
@@ -33,8 +33,10 @@ import { parseMentionHandles } from "./messages";
 import { requirePermission } from "./organizations";
 import { maySql } from "./permissions";
 import { personBehindCall, routineCreatorOfCall } from "./requester";
+import { isRightHand } from "./right-hand";
 import { getSandboxSettings } from "./sandbox";
 import { SANDBOX_SCOPE } from "./sandbox-scope";
+import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 import { inWorkspaceWords, isPersonalWorkspace } from "./workspace-mode";
 
@@ -90,43 +92,64 @@ export async function rosterScopeNames(
   agentIds: string[],
 ) {
   if (agentIds.length === 0) return [];
-  // Every run's context reads this: one round trip, and one read per computer however many agents share it.
+  const uniqueIds = [...new Set(agentIds)];
+  if (!machines) {
+    const rows = await agentScopeNames(db, orgId, uniqueIds);
+    return rows.filter((r) => !COMPUTER_SCOPES.has(r.scope));
+  }
+  // Every run's context reads this: batch-load missing agent rows once, and read each computer once however many
+  // agents share it.
   const reads = new Map<string, Promise<MachineStatus | null>>();
-  const hub = machines
-    ? {
-        status: (id: string) => {
-          const read = reads.get(id) ?? machines.status(id);
-          reads.set(id, read);
-          return read;
-        },
-      }
-    : undefined;
-  const [rows, sandbox, statuses] = await Promise.all([
-    agentScopeNames(db, orgId, agentIds),
+  const hub = {
+    status: (id: string) => {
+      const read = reads.get(id) ?? machines.status(id);
+      reads.set(id, read);
+      return read;
+    },
+  };
+  const [rows, sandbox, agentMap] = await Promise.all([
+    agentScopeNames(db, orgId, uniqueIds),
     getSandboxSettings(db, orgId),
-    Promise.all(
-      agentIds.map(async (agentId) => {
+    getAgentsCachedBatch(db, orgId, uniqueIds),
+  ]);
+  const needsHome = [...agentMap.values()].some((a) => a !== null && a.machineId == null && isRightHand(a));
+  const homeId = needsHome ? await onceInListing(`tool-home:${orgId}`, () => workspaceHomeId(db, orgId)) : null;
+  const machineByAgent = new Map<string, string | null>();
+  const machineIds = new Set<string>();
+  for (const agentId of uniqueIds) {
+    const agent = agentMap.get(agentId) ?? null;
+    const machineId = agent ? (agent.machineId ?? (isRightHand(agent) ? homeId : null)) : null;
+    machineByAgent.set(agentId, machineId);
+    if (machineId) machineIds.add(machineId);
+  }
+  const machineStatuses = new Map(
+    await Promise.all(
+      [...machineIds].map(async (machineId) => {
         const [browser, desktop] = await Promise.all([
-          agentBrowserStatus(db, hub, orgId, agentId),
-          agentDesktopUseStatus(db, hub, orgId, agentId),
+          machineBrowserStatus(hub, orgId, machineId),
+          machineDesktopUseStatus(hub, orgId, machineId),
         ]);
-        return { agentId, browser, desktop };
+        return [machineId, { browser, desktop }] as const;
       }),
     ),
-  ]);
-  const served = new Map(
-    statuses.map(({ agentId, browser, desktop }) => {
-      // No computer, or a removed one, is what the browser's status checks first.
-      const computer = browser.available || !["no_machine", "machine_removed"].includes(browser.code);
-      const code = sandbox.enabled && computer && rows.some((r) => r.agentId === agentId && r.scope === SANDBOX_SCOPE);
-      const scopes = [
-        ...(code ? [SANDBOX_SCOPE] : []),
-        ...(browser.available ? [BROWSER_SCOPE] : []),
-        ...(code && desktop.available ? [DESKTOP_SCOPE] : []),
-      ];
-      return [agentId, new Set(scopes)] as const;
-    }),
   );
+  const hasSandbox = new Set(rows.filter((r) => r.scope === SANDBOX_SCOPE).map((r) => r.agentId));
+  const served = new Map<string, Set<string>>();
+  for (const agentId of uniqueIds) {
+    const machineId = machineByAgent.get(agentId);
+    const status = machineId ? machineStatuses.get(machineId) : undefined;
+    if (!status) continue;
+    const { browser, desktop } = status;
+    // No computer, or a removed one, is what the browser's status checks first.
+    const computer = browser.available || !["no_machine", "machine_removed"].includes(browser.code);
+    const code = sandbox.enabled && computer && hasSandbox.has(agentId);
+    const scopes = [
+      ...(code ? [SANDBOX_SCOPE] : []),
+      ...(browser.available ? [BROWSER_SCOPE] : []),
+      ...(code && desktop.available ? [DESKTOP_SCOPE] : []),
+    ];
+    served.set(agentId, new Set(scopes));
+  }
   return rows.filter((r) => !COMPUTER_SCOPES.has(r.scope) || served.get(r.agentId)?.has(r.scope));
 }
 
