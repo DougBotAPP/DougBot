@@ -1088,7 +1088,7 @@
       "title": "En attente de vous",
       "subtitle": "Ce qui mérite votre attention maintenant",
       "waiting": "Attend votre réponse",
-      "unread": "Non lues",
+      "unread": "Conversations non lues",
       "review": "En relecture",
       "inReview": "En relecture",
       "working": "Agents au travail",
@@ -1099,8 +1099,8 @@
       "agentChat": "Conversation avec un agent",
       "channel": "Groupe",
       "reason": {
-        "approval": "Demande votre accord",
-        "question": "A posé une question"
+        "approval": "Approbation",
+        "question": "Question posée"
       }
     },
     "rowOptions": "Options de {{name}}",
@@ -4158,6 +4158,16 @@
       "action": "Actions de l'équipe"
     },
     "empty": "Rien trouvé pour « {{q}} ».",
+    "recovery": {
+      "empty": "Aucun résultat avec ces filtres.",
+      "during": "Aucun résultat pour {{period}}.",
+      "show": "Afficher {{results}} sans {{filter}}",
+      "date": "la date",
+      "kind": "le filtre de type",
+      "filter": "« {{filter}} »",
+      "removed": "Filtre « {{filter}} » retiré.",
+      "undo": "Annuler"
+    },
     "hint": "Cherche dans les canaux dont vous faites partie.",
     "inChannel": "dans #{{channel}}",
     "count_one": "{{count}} résultat",
@@ -5091,6 +5101,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Ouverture de la mémoire…",
+    "unavailable": "Cette mémoire est indisponible.",
+    "teamMemory": "Mémoire de l’équipe",
+    "agentMemory": "Mémoire de {{name}}",
+    "personal": "Préférence personnelle",
+    "restricted": "Accès limité à la conversation d’origine",
+    "copies": "Inclut les copies de l’agent",
+    "suggest": "Proposer une correction",
+    "newText": "Texte proposé",
+    "review": "Demander une vérification",
+    "pending": "Correction en cours d’examen",
+    "approval": "Le texte actuel reste en vigueur jusqu’à l’approbation de la correction.",
+    "replaced": "Cette version n’est plus utilisée.",
     "chat": "Aussi dans cette conversation",
     "document": "Trouvé dans le document",
     "web": "Trouvé sur Internet",
@@ -13272,6 +13295,12 @@
     "proposes": "<b>{{agent}}</b> propose · {{target}}",
     "proposesMany": "<b>{{agent}}</b> propose · instructions de {{count}} agents",
     "proposesManyChanges": "<b>{{agent}}</b> propose · changements pour {{count}} agents",
+    "memoryTitle": "Corriger la mémoire de {{name}}",
+    "memoryTeamTitle": "Corriger la mémoire de l’équipe",
+    "memoryRequest": "Une correction a été proposée depuis la source d’une réponse dans le chat.",
+    "memoryRefuse": "En cas de refus, le texte actuel reste en vigueur.",
+    "memoryBy": "Suggestion de {{name}}",
+    "memoryAuthor": "Membre de l’équipe",
     "targetInstructions": "instructions de {{name}}",
     "targetInstructions_female": "instructions de {{name}}",
     "targetRole": "rôle de {{name}}",

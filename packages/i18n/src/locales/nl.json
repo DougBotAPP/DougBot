@@ -1060,7 +1060,7 @@
       "title": "Wacht op jou",
       "subtitle": "Wat nu je aandacht verdient",
       "waiting": "Wacht op je antwoord",
-      "unread": "Ongelezen",
+      "unread": "Ongelezen gesprekken",
       "review": "In review",
       "inReview": "In review",
       "working": "Agenten aan het werk",
@@ -1071,8 +1071,8 @@
       "agentChat": "Gesprek met een agent",
       "channel": "Groep",
       "reason": {
-        "approval": "Vraagt je goedkeuring",
-        "question": "Stelde een vraag"
+        "approval": "Goedkeuring",
+        "question": "Vraag"
       }
     },
     "rowOptions": "Opties voor {{name}}",
@@ -4026,6 +4026,16 @@
       "action": "Teamacties"
     },
     "empty": "Niets gevonden voor “{{q}}”.",
+    "recovery": {
+      "empty": "Geen resultaten met deze filters.",
+      "during": "Geen resultaten voor {{period}}.",
+      "show": "Bekijk {{results}} zonder {{filter}}",
+      "date": "de datum",
+      "kind": "het typefilter",
+      "filter": "‘{{filter}}’",
+      "removed": "Filter ‘{{filter}}’ verwijderd.",
+      "undo": "Ongedaan maken"
+    },
     "hint": "Zoekt in de kanalen waar je in zit.",
     "inChannel": "in #{{channel}}",
     "count_one": "{{count}} resultaat",
@@ -4927,6 +4937,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Geheugen openen…",
+    "unavailable": "Dit geheugen is niet beschikbaar.",
+    "teamMemory": "Teamgeheugen",
+    "agentMemory": "Geheugen van {{name}}",
+    "personal": "Persoonlijke voorkeur",
+    "restricted": "Alleen toegankelijk voor wie het oorspronkelijke gesprek kan lezen",
+    "copies": "Geldt ook voor kopieën van de agent",
+    "suggest": "Correctie voorstellen",
+    "newText": "Voorgestelde tekst",
+    "review": "Beoordeling aanvragen",
+    "pending": "Correctie in behandeling",
+    "approval": "De huidige tekst blijft gelden tot de correctie is goedgekeurd.",
+    "replaced": "Deze versie is niet meer in gebruik.",
     "chat": "Ook in dit gesprek",
     "document": "Gevonden in document",
     "web": "Online gevonden",
@@ -12898,6 +12921,12 @@
     "proposes": "<b>{{agent}}</b> stelt voor · {{target}}",
     "proposesMany": "<b>{{agent}}</b> stelt voor · instructies van {{count}} agents",
     "proposesManyChanges": "<b>{{agent}}</b> stelt voor · wijzigingen voor {{count}} agents",
+    "memoryTitle": "Geheugen van {{name}} corrigeren",
+    "memoryTeamTitle": "Teamgeheugen corrigeren",
+    "memoryRequest": "De correctie is voorgesteld via de bron van een chatantwoord.",
+    "memoryRefuse": "Als je het voorstel afwijst, blijft de huidige tekst gelden.",
+    "memoryBy": "Voorgesteld door {{name}}",
+    "memoryAuthor": "Teamlid",
     "targetInstructions": "instructies van {{name}}",
     "targetRole": "rol van {{name}}",
     "targetSettings": "instellingen van {{name}}",

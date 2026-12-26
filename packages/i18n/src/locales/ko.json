@@ -1026,7 +1026,7 @@
       "title": "회원님을 기다리는 일",
       "subtitle": "지금 살펴볼 것",
       "waiting": "회원님의 답이 필요해요",
-      "unread": "읽지 않음",
+      "unread": "읽지 않은 대화",
       "review": "검토 중",
       "inReview": "검토 중",
       "working": "일하는 에이전트",
@@ -1037,8 +1037,8 @@
       "agentChat": "에이전트와의 대화",
       "channel": "그룹",
       "reason": {
-        "approval": "승인을 요청합니다",
-        "question": "질문했습니다"
+        "approval": "승인",
+        "question": "질문"
       }
     },
     "rowOptions": "{{name}} 옵션",
@@ -3818,6 +3818,16 @@
       "action": "팀 작업"
     },
     "empty": "“{{q}}”에 대한 결과가 없어요.",
+    "recovery": {
+      "empty": "이 필터와 일치하는 결과가 없습니다.",
+      "during": "{{period}}에 해당하는 결과가 없습니다.",
+      "show": "{{filter}} 제외하고 {{results}} 보기",
+      "date": "날짜 조건",
+      "kind": "유형 필터",
+      "filter": "‘{{filter}}’",
+      "removed": "‘{{filter}}’ 필터를 제거했습니다.",
+      "undo": "실행 취소"
+    },
     "hint": "내가 참여한 채널에서 검색해요.",
     "inChannel": "#{{channel}}",
     "count_other": "결과 {{count}}개",
@@ -4681,6 +4691,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "메모리 여는 중…",
+    "unavailable": "이 메모리를 사용할 수 없습니다.",
+    "teamMemory": "팀 메모리",
+    "agentMemory": "{{name}}의 메모리",
+    "personal": "개인 기본 설정",
+    "restricted": "원래 대화를 볼 수 있는 사람만 접근 가능",
+    "copies": "에이전트의 복사본에도 적용",
+    "suggest": "수정 제안",
+    "newText": "제안한 내용",
+    "review": "검토 요청",
+    "pending": "수정안 검토 중",
+    "approval": "승인될 때까지 현재 내용이 유지됩니다.",
+    "replaced": "더 이상 사용하지 않는 버전입니다.",
     "chat": "이 대화에도 있음",
     "document": "문서에서 찾음",
     "web": "인터넷에서 찾음",
@@ -12335,6 +12358,12 @@
     "proposes": "<b>{{agent}}</b>의 제안 · {{target}}",
     "proposesMany": "<b>{{agent}}</b>의 제안 · 에이전트 {{count}}명의 지침",
     "proposesManyChanges": "<b>{{agent}}</b>의 제안 · 에이전트 {{count}}명 변경",
+    "memoryTitle": "{{name}}의 메모리 수정",
+    "memoryTeamTitle": "팀 메모리 수정",
+    "memoryRequest": "채팅 답변의 출처에서 수정을 제안했습니다.",
+    "memoryRefuse": "거절하면 현재 내용이 유지됩니다.",
+    "memoryBy": "{{name}}님의 제안",
+    "memoryAuthor": "팀원",
     "targetInstructions": "{{name}}의 지침",
     "targetInstructions_female": "{{name}}의 지침",
     "targetRole": "{{name}}의 역할",

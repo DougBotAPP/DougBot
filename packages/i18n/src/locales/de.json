@@ -1055,7 +1055,7 @@
       "title": "Wartet auf dich",
       "subtitle": "Was jetzt deine Aufmerksamkeit verdient",
       "waiting": "Braucht deine Antwort",
-      "unread": "Ungelesen",
+      "unread": "Ungelesene Unterhaltungen",
       "review": "In Prüfung",
       "inReview": "In Prüfung",
       "working": "Agenten bei der Arbeit",
@@ -1066,8 +1066,8 @@
       "agentChat": "Unterhaltung mit einem Agenten",
       "channel": "Gruppe",
       "reason": {
-        "approval": "Bittet um deine Freigabe",
-        "question": "Hat eine Frage gestellt"
+        "approval": "Freigabe",
+        "question": "Frage"
       }
     },
     "rowOptions": "Optionen für {{name}}",
@@ -4020,6 +4020,16 @@
       "action": "Team-Aktionen"
     },
     "empty": "Nichts gefunden zu „{{q}}“.",
+    "recovery": {
+      "empty": "Keine Ergebnisse mit diesen Filtern.",
+      "during": "Keine Ergebnisse für {{period}}.",
+      "show": "{{results}} ohne {{filter}} anzeigen",
+      "date": "Datumsfilter",
+      "kind": "Typfilter",
+      "filter": "„{{filter}}“",
+      "removed": "Filter „{{filter}}“ entfernt.",
+      "undo": "Rückgängig"
+    },
     "hint": "Durchsucht die Kanäle, in denen du bist.",
     "inChannel": "in #{{channel}}",
     "count_one": "{{count}} Ergebnis",
@@ -4921,6 +4931,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Gedächtnis wird geöffnet…",
+    "unavailable": "Dieser Eintrag ist nicht verfügbar.",
+    "teamMemory": "Teamgedächtnis",
+    "agentMemory": "Gedächtnis von {{name}}",
+    "personal": "Persönliche Präferenz",
+    "restricted": "Zugriff auf die ursprüngliche Unterhaltung beschränkt",
+    "copies": "Gilt auch für Kopien des Agenten",
+    "suggest": "Korrektur vorschlagen",
+    "newText": "Vorgeschlagener Text",
+    "review": "Prüfung anfordern",
+    "pending": "Korrektur wird geprüft",
+    "approval": "Bis zur Freigabe gilt der aktuelle Text.",
+    "replaced": "Diese Version wird nicht mehr verwendet.",
     "chat": "Auch in diesem Gespräch",
     "document": "Im Dokument gefunden",
     "web": "Im Internet gefunden",
@@ -12809,6 +12832,12 @@
     "proposes": "<b>{{agent}}</b> schlägt vor · {{target}}",
     "proposesMany": "<b>{{agent}}</b> schlägt vor · Anweisungen von {{count}} Agenten",
     "proposesManyChanges": "<b>{{agent}}</b> schlägt vor · Änderungen an {{count}} Agenten",
+    "memoryTitle": "Eintrag im Gedächtnis von {{name}} korrigieren",
+    "memoryTeamTitle": "Eintrag im Teamgedächtnis korrigieren",
+    "memoryRequest": "Die Korrektur wurde über die Quelle einer Chatantwort vorgeschlagen.",
+    "memoryRefuse": "Wenn du ablehnst, gilt weiterhin der aktuelle Text.",
+    "memoryBy": "Vorschlag von {{name}}",
+    "memoryAuthor": "Teammitglied",
     "targetInstructions": "Anweisungen von {{name}}",
     "targetInstructions_female": "Anweisungen von {{name}}",
     "targetRole": "Rolle von {{name}}",
