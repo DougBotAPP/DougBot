@@ -6,11 +6,26 @@ import type { WalletHistory, WalletServiceId, WalletServiceView, WalletView } fr
  * bonus, the price rule and the last top-up. No words here: each app says them with `wallet.*`.
  */
 
+const WALLET_NUM_FMT_CACHE = new Map<string, Intl.NumberFormat>();
+
+function walletNumFmt(key: string, language: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  let fmt = WALLET_NUM_FMT_CACHE.get(key);
+  if (!fmt) {
+    if (WALLET_NUM_FMT_CACHE.size >= 64) WALLET_NUM_FMT_CACHE.clear();
+    fmt = new Intl.NumberFormat(language, options);
+    WALLET_NUM_FMT_CACHE.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** Fixed IP subscriptions are quoted in hundredths of a real, before top-up bonuses. */
 export function fixedIpPrice(monthlyCredits: number | null | undefined, language: string) {
   if (!monthlyCredits || monthlyCredits < 0 || !Number.isSafeInteger(monthlyCredits)) return null;
   return {
-    amount: (monthlyCredits / 100).toLocaleString(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    amount: walletNumFmt(`fx|${language}`, language, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(monthlyCredits / 100),
     credits: monthlyCredits.toLocaleString(language),
   };
 }
@@ -193,7 +208,11 @@ export function compactCredits(credits: number, language: string): string {
   if (n < 1000) return new Intl.NumberFormat(language).format(n);
   // One decimal while the short number is a single digit ("1,2 mil", "3,4 mi"), none past it ("24 mil", "120 mi").
   const lead = n / 1000 ** Math.floor(Math.log10(n) / 3);
-  return new Intl.NumberFormat(language, { notation: "compact", maximumFractionDigits: lead < 10 ? 1 : 0 }).format(n);
+  const digits = lead < 10 ? 1 : 0;
+  return walletNumFmt(`c${digits}|${language}`, language, {
+    notation: "compact",
+    maximumFractionDigits: digits,
+  }).format(n);
 }
 
 /** A service id of the list (`WALLET_COUNT_UNIT` holds every one). */

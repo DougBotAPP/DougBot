@@ -173,7 +173,9 @@ export function BlockedCommands({
   const groups = new Map<string, number[]>();
   blocked.forEach((d, i) => {
     const key = blockedGroup(d);
-    groups.set(key, [...(groups.get(key) ?? []), i]);
+    const list = groups.get(key);
+    if (list) list.push(i);
+    else groups.set(key, [i]);
   });
   const release = () => {
     const commands = [...picked].sort((a, b) => a - b).flatMap((i) => (blocked[i] ? [blocked[i].command] : []));

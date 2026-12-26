@@ -31,7 +31,7 @@ import {
 } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { editedWords, useDraftButton } from "@/components/ApprovalDraft";
 import { ConnectorIcon } from "@/components/connector-icon";
@@ -66,27 +66,37 @@ export function useApprovalVias(list: readonly Pick<Approval, "connector">[]): (
   const { t } = useTranslation();
   const { org } = useOrg();
   const catalog = useCatalog();
-  const servers = useCustomServers(
-    org.id,
-    list.some((a) => a.connector?.startsWith("custom:")),
+  const hasCustom = useMemo(() => list.some((a) => a.connector?.startsWith("custom:")), [list]);
+  const servers = useCustomServers(org.id, hasCustom);
+  const connectors = catalog.data?.connectors;
+  const connectorById = useMemo(() => new Map((connectors ?? []).map((c) => [c.id, c])), [connectors]);
+  const customById = useMemo(() => {
+    const out = new Map<string, ReturnType<typeof fromServer>>();
+    if (!servers.data) return out;
+    const defs = connectors ?? [];
+    for (const s of servers.data) out.set(s.id, fromServer(s, defs));
+    return out;
+  }, [servers.data, connectors]);
+
+  return useCallback(
+    (approval: Approval): ApprovalVia => {
+      // An email goes through a mailbox, not a catalog connector ("email" has no entry): the box and its provider.
+      if (approval.email && fromMailbox(approval))
+        return { kind: "mail", name: approval.email.mailbox, account: approval.email.provider, def: null };
+      if (!approval.connector) return { kind: "own", name: t("approvals.panel.builtIn"), account: null, def: null };
+      // A server connected by address (`custom:{connectionId}`): its own name, and its preset's icon when it has one.
+      const customId = approval.connector.startsWith("custom:") ? approval.connector.slice("custom:".length) : null;
+      const custom = customId ? (customById.get(customId) ?? null) : null;
+      const def = custom ? custom.def : (connectorById.get(approval.connector) ?? null);
+      const name = custom
+        ? itemName(t, custom)
+        : customId
+          ? t("approvals.panel.orgConnector")
+          : connectorName(t, def ?? { id: approval.connector, label: approval.connector });
+      return { kind: "connector", name, account: approval.connectorAccount ?? null, def, image: custom?.image };
+    },
+    [t, customById, connectorById],
   );
-  return (approval) => {
-    // An email goes through a mailbox, not a catalog connector ("email" has no entry): the box and its provider.
-    if (approval.email && fromMailbox(approval))
-      return { kind: "mail", name: approval.email.mailbox, account: approval.email.provider, def: null };
-    if (!approval.connector) return { kind: "own", name: t("approvals.panel.builtIn"), account: null, def: null };
-    // A server connected by address (`custom:{connectionId}`): its own name, and its preset's icon when it has one.
-    const customId = approval.connector.startsWith("custom:") ? approval.connector.slice("custom:".length) : null;
-    const server = customId ? servers.data?.find((s) => s.id === customId) : undefined;
-    const custom = server ? fromServer(server, catalog.data?.connectors ?? []) : null;
-    const def = custom ? custom.def : (catalog.data?.connectors.find((c) => c.id === approval.connector) ?? null);
-    const name = custom
-      ? itemName(t, custom)
-      : customId
-        ? t("approvals.panel.orgConnector")
-        : connectorName(t, def ?? { id: approval.connector, label: approval.connector });
-    return { kind: "connector", name, account: approval.connectorAccount ?? null, def, image: custom?.image };
-  };
 }
 
 export function ViaGlyph({ via }: { via: ApprovalVia }) {

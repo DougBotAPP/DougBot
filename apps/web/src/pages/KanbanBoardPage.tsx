@@ -6,6 +6,8 @@ import {
   isCardStale,
   type KanbanBoard,
   type KanbanCard,
+  type KanbanFieldDef,
+  type KanbanLabel,
   type KanbanList,
   useApi,
   useCreateKanbanCard,
@@ -39,7 +41,7 @@ import {
   Select,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KanbanAccessDialog } from "@/components/kanban/KanbanAccessDialog";
 import { KanbanCalendar } from "@/components/kanban/KanbanCalendar";
@@ -59,6 +61,7 @@ import {
   useKanbanFailed,
   useKanbanPeople,
 } from "@/components/kanban/parts";
+import { LazyMenu } from "@/components/LazyMenu";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import {
@@ -165,13 +168,40 @@ export function KanbanBoardPage({ boardId }: { boardId: string }) {
     });
   }, [board, filters]);
 
+  const hasFilters =
+    filters.q !== "" ||
+    filters.listId !== "" ||
+    filters.label !== "" ||
+    filters.memberId !== "" ||
+    filters.staleOnly ||
+    filters.showArchived ||
+    filters.sortBy !== "position";
+
+  const filteredBoard = useMemo<KanbanBoard | undefined>(() => {
+    if (!board) return undefined;
+    if (!hasFilters) return board;
+    const cardsByList = new Map<string, KanbanCard[]>();
+    for (const c of filteredCards) {
+      const bucket = cardsByList.get(c.listId);
+      if (bucket) bucket.push(c);
+      else cardsByList.set(c.listId, [c]);
+    }
+    return {
+      ...board,
+      lists: board.lists.map((l) => ({
+        ...l,
+        cards: cardsByList.get(l.id) ?? [],
+      })),
+    };
+  }, [board, hasFilters, filteredCards]);
+
   if (query.isLoading)
     return (
       <div className="page page--list kanban">
         <LoadingCards count={3} />
       </div>
     );
-  if (!board)
+  if (!board || !filteredBoard)
     return (
       <div className="page page--list kanban">
         <BackCrumb />
@@ -184,24 +214,6 @@ export function KanbanBoardPage({ boardId }: { boardId: string }) {
     );
 
   const activeView = view === "table" ? "table" : view === "calendar" ? "calendar" : "board";
-  const hasFilters =
-    filters.q !== "" ||
-    filters.listId !== "" ||
-    filters.label !== "" ||
-    filters.memberId !== "" ||
-    filters.staleOnly ||
-    filters.showArchived ||
-    filters.sortBy !== "position";
-
-  const filteredBoard: KanbanBoard = hasFilters
-    ? {
-        ...board,
-        lists: board.lists.map((l) => ({
-          ...l,
-          cards: filteredCards.filter((c) => c.listId === l.id),
-        })),
-      }
-    : board;
 
   return (
     <div className="page page--list kanban kb-page">
@@ -538,16 +550,44 @@ function Board({
   const [moveCardsTo, setMoveCardsTo] = useState<string>("");
   const [movingCards, setMovingCards] = useState(false);
   const [deletingCard, setDeletingCard] = useState<KanbanCard | null>(null);
-  const lists = byPosition(board.lists).map((l) => ({ ...l, cards: byPosition(l.cards) }));
-  const fullLists = byPosition(fullBoard.lists).map((l) => ({ ...l, cards: byPosition(l.cards) }));
+  const lists = useMemo(
+    () => byPosition(board.lists).map((l) => ({ ...l, cards: byPosition(l.cards) })),
+    [board.lists],
+  );
+  const fullLists = useMemo(
+    () => byPosition(fullBoard.lists).map((l) => ({ ...l, cards: byPosition(l.cards) })),
+    [fullBoard.lists],
+  );
+  const labelById = useMemo(() => new Map(board.labels.map((l) => [l.id, l])), [board.labels]);
+  const shownCardFields = useMemo(() => (board.fields ?? []).filter((f) => f.showOnCard), [board.fields]);
+  const moveTargetsByList = useMemo(() => {
+    const out = new Map<string, readonly { id: string; name: string; count: number }[]>();
+    for (const l of lists) {
+      out.set(
+        l.id,
+        lists
+          .filter((other) => other.id !== l.id)
+          .map((other) => ({ id: other.id, name: other.name, count: other.cards.length })),
+      );
+    }
+    return out;
+  }, [lists]);
+  const copyLink = useCopyKanbanLink();
   const deletingFullList = deletingList ? (fullLists.find((l) => l.id === deletingList.id) ?? deletingList) : null;
   const otherLists = deletingFullList ? fullLists.filter((l) => l.id !== deletingFullList.id) : [];
   const deletingListBusy = movingCards || removeList.isPending;
   const nameOf = (id: string) => lists.find((l) => l.id === id)?.name ?? "";
   const primaryNumeric = (fullBoard.fields ?? []).find((f) => f.type === "currency" || f.type === "number");
 
-  const moveCard = (card: KanbanCard, listId: string, position: number) =>
-    updateCard.mutate({ cardId: card.id, listId, position }, { onError: failed });
+  const updateCardRef = useRef(updateCard);
+  updateCardRef.current = updateCard;
+  const failedRef = useRef(failed);
+  failedRef.current = failed;
+  const moveCard = useCallback(
+    (card: KanbanCard, listId: string, position: number) =>
+      updateCardRef.current.mutate({ cardId: card.id, listId, position }, { onError: failedRef.current }),
+    [],
+  );
   const onDrop = ({ id, from, to, index, fromIndex }: CardMove): DropResult => {
     const card = lists.flatMap((l) => l.cards).find((c) => c.id === id);
     if (!card || (from === to && index === fromIndex)) return { changed: false };
@@ -566,6 +606,10 @@ function Board({
       canceled: (c) => t("kanban.drag.canceled", { title: c.title }),
     },
   });
+  const dndRef = useRef(dnd);
+  dndRef.current = dnd;
+  const handleOpenCard = useCallback((id: string) => onOpen(id), [onOpen]);
+  const handleDeleteCard = useCallback((card: KanbanCard) => setDeletingCard(card), []);
 
   const ids = lists.map((l) => l.id);
   const moveList = (id: string, position: number) => updateList.mutate({ listId: id, position }, { onError: failed });
@@ -697,13 +741,16 @@ function Board({
                     card={card}
                     list={list}
                     board={board}
+                    labelById={labelById}
+                    shownFields={shownCardFields}
+                    moveTargets={moveTargetsByList.get(list.id)}
                     picked={picked}
-                    drag={{ ...dnd.card(card, list.id), help: helpId }}
-                    onOpen={() => onOpen(card.id)}
-                    onDelete={() => setDeletingCard(card)}
-                    moves={lists
-                      .filter((l) => l.id !== list.id)
-                      .map((l) => ({ id: l.id, name: l.name, go: () => moveCard(card, l.id, l.cards.length) }))}
+                    dndRef={dndRef}
+                    helpId={helpId}
+                    onCopyLink={copyLink}
+                    onOpenCard={handleOpenCard}
+                    onDeleteCard={handleDeleteCard}
+                    onMoveCard={moveCard}
                   />
                 )}
               />
@@ -929,46 +976,97 @@ function AddCard({ boardId, listId }: { boardId: string; listId: string }) {
   );
 }
 
+type MoveTarget = { id: string; name: string; count: number };
+
 /** A card on the board: chips (done, stale, archived, labels, due, showOnCard custom fields) and summary facts. */
-export function KanbanCardFace({
+export const KanbanCardFace = memo(function KanbanCardFace({
   card,
   list,
   board,
+  labelById,
+  shownFields: shownFieldDefs,
+  moveTargets,
   picked = false,
   drag,
+  dndRef,
+  helpId,
   moves = [],
+  onCopyLink,
   onOpen,
+  onOpenCard,
   onDelete,
+  onDeleteCard,
+  onMoveCard,
 }: {
   card: KanbanCard;
   list?: KanbanList;
   board: KanbanBoard;
+  labelById?: ReadonlyMap<string, KanbanLabel>;
+  shownFields?: readonly KanbanFieldDef[];
+  moveTargets?: readonly MoveTarget[];
   picked?: boolean;
   drag?: CardDrag;
+  dndRef?: RefObject<ReturnType<typeof useIssueDrag<KanbanCard>>>;
+  helpId?: string;
   moves?: { id: string; name: string; go: () => void }[];
-  onOpen: () => void;
-  onDelete: () => void;
+  onCopyLink?: (card: { id: string; boardId: string }) => void;
+  onOpen?: () => void;
+  onOpenCard?: (cardId: string) => void;
+  onDelete?: () => void;
+  onDeleteCard?: (card: KanbanCard) => void;
+  onMoveCard?: (card: KanbanCard, listId: string, position: number) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const copyLink = useCopyKanbanLink();
-  const labels = card.labels.flatMap((id) => board.labels.find((l) => l.id === id) ?? []);
+  const fallbackCopyLink = useCopyKanbanLink();
+  const copyLink = onCopyLink ?? fallbackCopyLink;
+  const openCard = useCallback(() => {
+    if (onOpenCard) onOpenCard(card.id);
+    else onOpen?.();
+  }, [card.id, onOpen, onOpenCard]);
+  const deleteCard = useCallback(() => {
+    if (onDeleteCard) onDeleteCard(card);
+    else onDelete?.();
+  }, [card, onDelete, onDeleteCard]);
+  const resolvedDrag = useMemo<CardDrag | undefined>(() => {
+    if (drag) return drag;
+    if (!dndRef || !list) return undefined;
+    return {
+      draggable: false as const,
+      help: helpId,
+      onDragStart: (e) => e.preventDefault(),
+      onPointerDown: (e) => dndRef.current.card(card, list.id).onPointerDown(e),
+      onKeyDown: (e) => dndRef.current.card(card, list.id).onKeyDown(e),
+    };
+  }, [drag, dndRef, list, card, helpId]);
+  const labels = useMemo(() => {
+    const out: KanbanLabel[] = [];
+    for (const id of card.labels) {
+      const label = labelById ? labelById.get(id) : board.labels.find((l) => l.id === id);
+      if (label) out.push(label);
+    }
+    return out;
+  }, [card.labels, labelById, board.labels]);
   const checks = checklistCount(card);
   const due = dueState(card.due, card.done);
   const dueDay = card.due ? dueWords(i18n.language, card.due) : null;
   const stale = list ? isCardStale(card, list) : false;
-  const shownFields = (board.fields ?? [])
-    .filter((f) => f.showOnCard)
-    .flatMap((f) => {
-      const formatted = formatFieldValue(f, card.values?.[f.id], i18n.language);
-      return formatted ? [{ id: f.id, name: f.name, text: formatted }] : [];
-    });
+  const fieldDefs = shownFieldDefs ?? (board.fields ?? []).filter((f) => f.showOnCard);
+  const shownFields = fieldDefs.flatMap((f) => {
+    const formatted = formatFieldValue(f, card.values?.[f.id], i18n.language);
+    return formatted ? [{ id: f.id, name: f.name, text: formatted }] : [];
+  });
+  const resolveMoves = () =>
+    moveTargets && onMoveCard
+      ? moveTargets.map((m) => ({ id: m.id, name: m.name, go: () => onMoveCard(card, m.id, m.count) }))
+      : moves;
 
   const rightClick = contextMenuHandler(() => {
+    const cardMoves = resolveMoves();
     const entries: MenuEntry[] = [
       { kind: "item", id: "link", label: t("kanban.card.copyLink"), icon: "link", run: () => copyLink(card) },
     ];
-    if (moves.length > 0) entries.push({ kind: "separator" });
-    for (const m of moves)
+    if (cardMoves.length > 0) entries.push({ kind: "separator" });
+    for (const m of cardMoves)
       entries.push({
         kind: "item",
         id: `move-${m.id}`,
@@ -978,7 +1076,7 @@ export function KanbanCardFace({
       });
     entries.push(
       { kind: "separator" },
-      { kind: "item", id: "delete", label: t("kanban.card.delete"), icon: "trash", danger: true, run: onDelete },
+      { kind: "item", id: "delete", label: t("kanban.card.delete"), icon: "trash", danger: true, run: deleteCard },
     );
     return entries;
   });
@@ -1019,6 +1117,7 @@ export function KanbanCardFace({
     if (card.done && !wasDone.current) setCheer(true);
     wasDone.current = card.done;
   }, [card.done]);
+  const actionsLabel = t("kanban.card.actions", { title: card.title });
   return (
     <CardFace
       id={card.id}
@@ -1026,37 +1125,36 @@ export function KanbanCardFace({
       className="kb-card"
       data-done={card.done ? "" : undefined}
       picked={picked}
-      drag={drag}
-      onOpen={onOpen}
+      drag={resolvedDrag}
+      onOpen={openCard}
       onContextMenu={rightClick}
       headEnd={
-        <Menu
+        <LazyMenu
           align="end"
-          label={t("kanban.card.actions", { title: card.title })}
-          trigger={
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              icon="more"
-              aria-label={t("kanban.card.actions", { title: card.title })}
-            />
-          }
+          label={actionsLabel}
+          trigger={<Button size="sm" variant="ghost" iconOnly icon="more" aria-label={actionsLabel} />}
         >
-          <MenuItem icon="link" onSelect={() => copyLink(card)}>
-            {t("kanban.card.copyLink")}
-          </MenuItem>
-          {moves.length > 0 && <MenuSeparator />}
-          {moves.map((m) => (
-            <MenuItem key={m.id} icon="move" onSelect={m.go}>
-              {t("kanban.card.moveTo", { list: m.name })}
-            </MenuItem>
-          ))}
-          <MenuSeparator />
-          <MenuItem icon="trash" danger onSelect={onDelete}>
-            {t("kanban.card.delete")}
-          </MenuItem>
-        </Menu>
+          {() => {
+            const cardMoves = resolveMoves();
+            return (
+              <>
+                <MenuItem icon="link" onSelect={() => copyLink(card)}>
+                  {t("kanban.card.copyLink")}
+                </MenuItem>
+                {cardMoves.length > 0 && <MenuSeparator />}
+                {cardMoves.map((m) => (
+                  <MenuItem key={m.id} icon="move" onSelect={m.go}>
+                    {t("kanban.card.moveTo", { list: m.name })}
+                  </MenuItem>
+                ))}
+                <MenuSeparator />
+                <MenuItem icon="trash" danger onSelect={deleteCard}>
+                  {t("kanban.card.delete")}
+                </MenuItem>
+              </>
+            );
+          }}
+        </LazyMenu>
       }
       chips={
         chips && (
@@ -1099,4 +1197,4 @@ export function KanbanCardFace({
       )}
     </CardFace>
   );
-}
+});

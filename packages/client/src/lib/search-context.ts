@@ -31,11 +31,11 @@ function line(t: TFunction, hit?: SearchHit) {
 }
 
 /** A read only while expanded. Opening again checks access before showing any cached words. */
-export function useSearchContext(t: TFunction, orgId: string, hit: SearchHit) {
+export function useSearchContext(t: TFunction, orgId: string, hit: SearchHit, initialExpanded = false) {
   const api = useApi();
   const channelId = hit.channelIds[0] ?? "";
   const messageId = hit.messageId ?? "";
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initialExpanded);
   const context = useQuery({
     queryKey: [...keys.org(orgId), "search-context", channelId, messageId, hit.threadId],
     queryFn: async () =>

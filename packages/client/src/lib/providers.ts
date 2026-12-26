@@ -257,7 +257,10 @@ export function modelChoices(models: Model[], credentials: readonly KeyLike[], p
         ? live.has(model.endpoint.credentialId)
         : withKey.has(model.provider) || (platform && model.provider === "anthropic"));
     if ((model.pick === false || model.endpoint) && !available) continue;
-    groups.set(group, [...(groups.get(group) ?? []), { model, available }]);
+    const list = groups.get(group);
+    const entry = { model, available };
+    if (list) list.push(entry);
+    else groups.set(group, [entry]);
   }
   return [...groups.entries()];
 }

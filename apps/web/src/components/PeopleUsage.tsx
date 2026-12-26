@@ -77,7 +77,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type CSSProperties, Fragment, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, Fragment, isValidElement, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { AskAgentButton } from "@/components/AskAgentButton";
@@ -935,7 +935,11 @@ function LimitsView({ switcher }: { switcher: ReactNode }) {
     set({ [field]: copy });
   };
   const row = (label: ReactNode, pick: ReactNode, lead?: ReactNode) => (
-    <div className={cx("settings-row ac-actrow", lead !== undefined && "settings-row--lead")}>
+    <div
+      className={cx("settings-row ac-actrow", lead !== undefined && "settings-row--lead")}
+      data-has-end=""
+      data-has-switch={isValidElement(pick) && pick.type === Switch ? "" : undefined}
+    >
       {lead !== undefined && (
         <span className="settings-row__icon" aria-hidden="true">
           {lead}

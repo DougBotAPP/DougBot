@@ -56,7 +56,9 @@ export function MemoryNotesPage({ open }: { open: MemoryOpen }) {
     const map = new Map<string, Memory[]>();
     for (const m of memories.data ?? []) {
       if (m.archived) continue;
-      map.set(m.agentId, [...(map.get(m.agentId) ?? []), m]);
+      const list = map.get(m.agentId);
+      if (list) list.push(m);
+      else map.set(m.agentId, [m]);
     }
     return map;
   }, [memories.data]);

@@ -637,7 +637,11 @@ export function modelPickerTiles(
 ): PickerTile[] {
   const runs = (k: MachineAccountKind) => view.options.some((o) => o.kind === k && (o.available || view.brain === k));
   const byChoice = new Map<PlanChoice, PickerAccount[]>();
-  const add = (choice: PlanChoice, a: PickerAccount) => byChoice.set(choice, [...(byChoice.get(choice) ?? []), a]);
+  const add = (choice: PlanChoice, a: PickerAccount) => {
+    const list = byChoice.get(choice);
+    if (list) list.push(a);
+    else byChoice.set(choice, [a]);
+  };
   for (const a of view.accounts) {
     const theirs = a.mine || a.ownerId === ownerUserId || a.id === view.account;
     if (!theirs || !runs(a.kind) || (a.status !== "active" && a.id !== view.account)) continue;

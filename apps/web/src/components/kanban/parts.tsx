@@ -3,6 +3,7 @@ import { listsAgent } from "@dougbot/client/lib/audience";
 import { errorCode, errorText } from "@dougbot/client/lib/errors";
 import { type AvatarProps, AvatarStack, Button, Chip, Dialog, DialogFooter } from "@dougbot/ui";
 import type { TFunction } from "i18next";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -39,11 +40,14 @@ export function useCopyKanbanLink() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
-  return (card: { id: string; boardId: string }) =>
-    void copyText(
-      `${window.location.origin}/org/${encodeURIComponent(org.id)}/kanban/${encodeURIComponent(card.boardId)}?card=${encodeURIComponent(card.id)}`,
-      () => toast.show(t("kanban.card.linkCopied")),
-    );
+  return useCallback(
+    (card: { id: string; boardId: string }) =>
+      void copyText(
+        `${window.location.origin}/org/${encodeURIComponent(org.id)}/kanban/${encodeURIComponent(card.boardId)}?card=${encodeURIComponent(card.id)}`,
+        () => toast.show(t("kanban.card.linkCopied")),
+      ),
+    [org.id, t, toast],
+  );
 }
 
 /** Browser download helper for UTF-8 CSV exports. */
@@ -121,15 +125,28 @@ export function KanbanFaces({ members, max = 3 }: { members: readonly KanbanAuth
   );
 }
 
+const DUE_FMT_CACHE = new Map<string, Intl.DateTimeFormat>();
+
+function dueFormatter(locale: string, withYear: boolean): Intl.DateTimeFormat {
+  const key = `${locale}|${withYear ? 1 : 0}`;
+  let fmt = DUE_FMT_CACHE.get(key);
+  if (!fmt) {
+    if (DUE_FMT_CACHE.size >= 64) DUE_FMT_CACHE.clear();
+    fmt = new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      ...(withYear && { year: "numeric" }),
+    });
+    DUE_FMT_CACHE.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** A due day (`YYYY-MM-DD`) as a short date in the person's language, read as that day wherever they are. */
 export function dueWords(locale: string, due: string, now = new Date()): string {
   const [y, m, d] = due.split("-").map(Number);
   const day = new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
-  return new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    ...(day.getFullYear() !== now.getFullYear() && { year: "numeric" }),
-  }).format(day);
+  return dueFormatter(locale, day.getFullYear() !== now.getFullYear()).format(day);
 }
 
 /** Two authors are the same one. */

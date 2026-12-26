@@ -8,6 +8,18 @@ import { dayLabel, EventChip } from "./EventChip";
 /** Rows shown per day before "+N mais". */
 const PER_DAY = 3;
 
+const WEEKDAY_FMT_CACHE = new Map<string, Intl.DateTimeFormat>();
+
+function weekdayFormatter(locale: string): Intl.DateTimeFormat {
+  let fmt = WEEKDAY_FMT_CACHE.get(locale);
+  if (!fmt) {
+    if (WEEKDAY_FMT_CACHE.size >= 32) WEEKDAY_FMT_CACHE.clear();
+    fmt = new Intl.DateTimeFormat(locale, { weekday: "short" });
+    WEEKDAY_FMT_CACHE.set(locale, fmt);
+  }
+  return fmt;
+}
+
 /**
  * Mês: 6 weeks; each day lists its first items as rows (all day first, then
  * by time: the owner's face, the time, the name) and "+N mais" opens the rest
@@ -55,7 +67,7 @@ export function MonthView({
       <div className="cal-month__head">
         {weekdays.map((d) => (
           <span key={toYmd(d)} className="small muted">
-            {new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d).replace(/\.$/, "")}
+            {weekdayFormatter(i18n.language).format(d).replace(/\.$/, "")}
           </span>
         ))}
       </div>

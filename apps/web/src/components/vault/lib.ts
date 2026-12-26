@@ -87,10 +87,27 @@ export function matchesQuery(item: VaultItem, query: string): boolean {
     .some((v) => fold(v).includes(q));
 }
 
+const COLLATOR_CACHE = new Map<string, Intl.Collator>();
+
+function collatorOf(locale: string): Intl.Collator {
+  let c = COLLATOR_CACHE.get(locale);
+  if (!c) {
+    if (COLLATOR_CACHE.size >= 32) COLLATOR_CACHE.clear();
+    c = new Intl.Collator(locale);
+    COLLATOR_CACHE.set(locale, c);
+  }
+  return c;
+}
+
 /** Items in the order a list shows them: the most recently used first, then by name. */
 export function sortItems(items: VaultItem[], locale: string): VaultItem[] {
-  const used = (i: VaultItem) => i.lastUsedAt ?? "";
-  return [...items].sort((a, b) => used(b).localeCompare(used(a)) || a.title.localeCompare(b.title, locale));
+  const collator = collatorOf(locale);
+  return [...items].sort((a, b) => {
+    const ua = a.lastUsedAt ?? "";
+    const ub = b.lastUsedAt ?? "";
+    if (ub !== ua) return ub < ua ? -1 : 1;
+    return collator.compare(a.title, b.title);
+  });
 }
 
 /** The largest CSV file an import takes (the server's 2 MB). */

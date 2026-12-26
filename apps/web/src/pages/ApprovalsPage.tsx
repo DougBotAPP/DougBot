@@ -1,4 +1,4 @@
-import type { Agent, Approval } from "@dougbot/client";
+import type { Agent, Approval, Member } from "@dougbot/client";
 import { sendHelpers, useApprovals, useApprovalsDeciding, useChannels, usePostMessage, useRun } from "@dougbot/client";
 import {
   approvalCards,
@@ -68,7 +68,17 @@ import {
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  memo,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
 import { ApprovalChanges } from "@/components/ApprovalChanges";
@@ -100,6 +110,7 @@ import { TaskStepsBlock, useCallLogo } from "@/components/ToolCalls";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useReveal } from "@/hooks/useReveal";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { useWindowRange } from "@/hooks/useWindowRange";
 import { TYPED_VALUES } from "@/i18n";
 import { inlineWords, Markdown } from "@/lib/markdown";
 import { useOpenParam } from "@/lib/open-param";
@@ -241,7 +252,7 @@ export function ApprovalsPage({
   onSearchChange?: (patch: Partial<ApprovalsSearchState>) => void;
 } = {}) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const approvals = useApprovals(org.id);
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id);
@@ -262,8 +273,11 @@ export function ApprovalsPage({
   const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(new Set());
   const all = useMemo(() => approvals.data ?? [], [approvals.data]);
   const lines = useMemo(() => approvalLines(all), [all]);
-  const phaseOf = (a: Approval) => approvalPhase(a, Date.now(), lines.get(a.id));
-  const channelName = (id: string) => channels.data?.find((c) => c.id === id)?.name ?? "";
+  const viaOf = useApprovalVias(all);
+  const channelById = useMemo(() => new Map((channels.data ?? []).map((c) => [c.id, c.name])), [channels.data]);
+  const now = Date.now();
+  const phaseOf = (a: Approval) => approvalPhase(a, now, lines.get(a.id));
+  const channelName = (id: string) => channelById.get(id) ?? "";
   const query = q.trim().toLowerCase();
   const look = useRightHandLook();
   const matches = (a: Approval) =>
@@ -317,9 +331,34 @@ export function ApprovalsPage({
     if (rect.top < 0 || rect.top > window.innerHeight * 0.7) pane.scrollIntoView?.({ block: "start" });
   }, [selectedId, openId]);
   const selectedCard = selected ? cardOf.get(selected.id) : undefined;
-  const select = (id: string) => {
-    if (id !== selectedId) setRefusing(null);
-    setOpenId(id);
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  const select = useCallback(
+    (id: string) => {
+      if (id !== selectedIdRef.current) setRefusing(null);
+      setOpenId(id);
+    },
+    [setOpenId],
+  );
+  const renderReqRow = (a: Approval) => {
+    const agent = dir.agentById.get(a.agentId);
+    const ownerName = dir.memberById.get(a.ownerUserId ?? agent?.ownerUserId ?? "")?.name;
+    const place = lines.get(a.id);
+    return (
+      <ReqRow
+        key={a.id}
+        approval={a}
+        selected={selectedId === a.id}
+        agent={agent}
+        ownerName={ownerName}
+        via={viaOf(a)}
+        place={place}
+        phase={approvalPhase(a, now, place)}
+        meUserId={me.user.id}
+        memberById={dir.memberById}
+        onOpen={select}
+      />
+    );
   };
   // Decided while open: the next request waiting on you, in the order shown, opens in its place.
   const decidedHere = useRef<{ id: string; status: Approval["status"] } | null>(null);
@@ -474,83 +513,91 @@ export function ApprovalsPage({
                 data-scroll-restoration-id="approvals-list"
                 aria-label={t("approvals.review.list")}
               >
-                {shownOpen.length > 0 &&
-                  shownCards.map((items) => {
-                    const always = approveAlwaysOn(items);
-                    const row = (a: Approval) => (
-                      <ReqRow key={a.id} approval={a} selected={selectedId === a.id} onOpen={() => select(a.id)} />
-                    );
-                    // Waiting requests of one kind in a row: one row that unfolds into them.
-                    // Keyed by `runKeys`: an unfolded run stays open while its requests are decided one by one.
-                    const runs = approvalRuns(items);
-                    const keys = runKeys(runs).map((key) => `${items[0]?.messageId ?? ""}:${key}`);
-                    const rows = runs.map((run, i) =>
-                      run.length > 1 && run[0] ? (
-                        <RunRow
-                          key={keys[i]}
-                          open={openRuns.has(keys[i] ?? "")}
-                          onToggle={() =>
-                            setOpenRuns((o) => {
-                              const next = new Set(o);
-                              if (!next.delete(keys[i] ?? "")) next.add(keys[i] ?? "");
-                              return next;
-                            })
-                          }
-                          run={run}
-                          items={items}
-                          always={always}
-                          agent={dir.agentById.get(run[0].agentId)}
-                        >
-                          {run.map(row)}
-                        </RunRow>
-                      ) : (
-                        run[0] && row(run[0])
-                      ),
-                    );
-                    const first = items[0];
-                    if (!first || runs.length < 2) return rows;
-                    // Requests sharing one card in the conversation: together, with "Aprovar tudo".
-                    const agent = dir.agentById.get(first.agentId);
-                    // Edits of one Google Doc come together whoever asked: the document heads them, each row its agent.
-                    const round = roundTitle(items, t as unknown as Words);
-                    const partial = approveAllPartial(
-                      t,
-                      items,
-                      approvalGroupWaitsFor(
+                {shownOpen.length > 0 && (
+                  <WindowedApprovalCards
+                    cards={shownCards}
+                    renderCard={(items) => {
+                      const always = approveAlwaysOn(items);
+                      // Waiting requests of one kind in a row: one row that unfolds into them.
+                      // Keyed by `runKeys`: an unfolded run stays open while its requests are decided one by one.
+                      const runs = approvalRuns(items);
+                      const keys = runKeys(runs).map((key) => `${items[0]?.messageId ?? ""}:${key}`);
+                      const rows = runs.map((run, i) =>
+                        run.length > 1 && run[0] ? (
+                          <RunRow
+                            key={keys[i]}
+                            open={openRuns.has(keys[i] ?? "")}
+                            onToggle={() =>
+                              setOpenRuns((o) => {
+                                const next = new Set(o);
+                                if (!next.delete(keys[i] ?? "")) next.add(keys[i] ?? "");
+                                return next;
+                              })
+                            }
+                            run={run}
+                            items={items}
+                            always={always}
+                            agent={dir.agentById.get(run[0].agentId)}
+                          >
+                            {run.map(renderReqRow)}
+                          </RunRow>
+                        ) : (
+                          run[0] && renderReqRow(run[0])
+                        ),
+                      );
+                      const first = items[0];
+                      if (!first || runs.length < 2) return rows;
+                      // Requests sharing one card in the conversation: together, with "Aprovar tudo".
+                      const agent = dir.agentById.get(first.agentId);
+                      // Edits of one Google Doc come together whoever asked: the document heads them, each row its agent.
+                      const round = roundTitle(items, t as unknown as Words);
+                      const partial = approveAllPartial(
+                        t,
                         items,
-                        dir.memberById.get(first.ownerUserId ?? agent?.ownerUserId ?? "")?.name,
-                      ),
-                    );
-                    return (
-                      <section key={first.messageId ?? first.id} className="ap-group" aria-label={round ?? agent?.name}>
-                        <div className="ap-group__head">
-                          <span className="ap-group__who">
-                            {round ? (
-                              <b>{round}</b>
-                            ) : (
-                              <Trans
-                                t={t}
-                                i18nKey="approvals.groupHead"
-                                count={items.length}
-                                values={{ name: agent?.name ?? t("channel.unknownAgent") }}
-                                components={{
-                                  b: (
-                                    <AgentWho agentId={first.agentId} name={agent?.name ?? t("channel.unknownAgent")} />
-                                  ),
-                                }}
-                                {...TYPED_VALUES}
-                              />
-                            )}
-                          </span>
-                          <span className="ap-group__acts">
-                            <ApproveAll items={items} />
-                          </span>
-                        </div>
-                        {partial && <p className="ap-group__note">{partial}</p>}
-                        {rows}
-                      </section>
-                    );
-                  })}
+                        approvalGroupWaitsFor(
+                          items,
+                          dir.memberById.get(first.ownerUserId ?? agent?.ownerUserId ?? "")?.name,
+                        ),
+                      );
+                      return (
+                        <section
+                          key={first.messageId ?? first.id}
+                          className="ap-group"
+                          aria-label={round ?? agent?.name}
+                        >
+                          <div className="ap-group__head">
+                            <span className="ap-group__who">
+                              {round ? (
+                                <b>{round}</b>
+                              ) : (
+                                <Trans
+                                  t={t}
+                                  i18nKey="approvals.groupHead"
+                                  count={items.length}
+                                  values={{ name: agent?.name ?? t("channel.unknownAgent") }}
+                                  components={{
+                                    b: (
+                                      <AgentWho
+                                        agentId={first.agentId}
+                                        name={agent?.name ?? t("channel.unknownAgent")}
+                                      />
+                                    ),
+                                  }}
+                                  {...TYPED_VALUES}
+                                />
+                              )}
+                            </span>
+                            <span className="ap-group__acts">
+                              <ApproveAll items={items} />
+                            </span>
+                          </div>
+                          {partial && <p className="ap-group__note">{partial}</p>}
+                          {rows}
+                        </section>
+                      );
+                    }}
+                  />
+                )}
                 {filter === "pending"
                   ? shownDecided.length > 0 && (
                       <section className="ap-list__section">
@@ -562,31 +609,13 @@ export function ApprovalsPage({
                             </button>
                           }
                         />
-                        <div className="ap-list__rows">
-                          {shownDecided.slice(0, 3).map((a) => (
-                            <ReqRow
-                              key={a.id}
-                              approval={a}
-                              selected={selectedId === a.id}
-                              onOpen={() => select(a.id)}
-                            />
-                          ))}
-                        </div>
+                        <div className="ap-list__rows">{shownDecided.slice(0, 3).map(renderReqRow)}</div>
                       </section>
                     )
                   : groups(shownDecided).map(([key, list]) => (
                       <section key={key} className="ap-list__section">
                         <GroupHeading title={t(`approvals.groups.${key}`)} count={list.length} />
-                        <div className="ap-list__rows">
-                          {list.map((a) => (
-                            <ReqRow
-                              key={a.id}
-                              approval={a}
-                              selected={selectedId === a.id}
-                              onOpen={() => select(a.id)}
-                            />
-                          ))}
-                        </div>
+                        <WindowedDecidedRows items={list} renderRow={renderReqRow} />
                       </section>
                     ))}
               </nav>
@@ -653,20 +682,65 @@ function groups(list: Approval[]): ["today" | "yesterday" | "earlier", Approval[
   return out.filter(([, l]) => l.length > 0);
 }
 
+function WindowedApprovalCards({
+  cards,
+  renderCard,
+}: {
+  cards: Approval[][];
+  renderCard: (items: Approval[]) => ReactNode;
+}) {
+  const win = useWindowRange<HTMLDivElement>({ count: cards.length, rowHeight: 72 });
+  if (!win.windowed) return <>{cards.map(renderCard)}</>;
+  return (
+    <div ref={win.ref}>
+      {win.topPad > 0 && <div aria-hidden="true" style={{ height: win.topPad }} />}
+      {cards.slice(win.start, win.end).map(renderCard)}
+      {win.bottomPad > 0 && <div aria-hidden="true" style={{ height: win.bottomPad }} />}
+    </div>
+  );
+}
+
+function WindowedDecidedRows({ items, renderRow }: { items: Approval[]; renderRow: (a: Approval) => ReactNode }) {
+  const win = useWindowRange<HTMLDivElement>({ count: items.length, rowHeight: 68 });
+  return (
+    <div ref={win.ref} className="ap-list__rows">
+      {win.topPad > 0 && <div aria-hidden="true" style={{ height: win.topPad }} />}
+      {(win.windowed ? items.slice(win.start, win.end) : items).map(renderRow)}
+      {win.bottomPad > 0 && <div aria-hidden="true" style={{ height: win.bottomPad }} />}
+    </div>
+  );
+}
+
 /**
  * Where a list row of a request goes: its agent, what it wants in one line, where and when it was asked, and who it
  * waits for when that isn't the viewer. Nothing counts down on it (ADR 0273).
  */
-function ReqRow({ approval: a, selected, onOpen }: { approval: Approval; selected: boolean; onOpen: () => void }) {
+const ReqRow = memo(function ReqRow({
+  approval: a,
+  selected,
+  agent,
+  ownerName,
+  via,
+  place,
+  phase: p,
+  meUserId,
+  memberById,
+  onOpen,
+}: {
+  approval: Approval;
+  selected: boolean;
+  agent: Agent | undefined;
+  ownerName: string | undefined;
+  via: ApprovalVia;
+  place: LinePlace | undefined;
+  phase: ApprovalPhase;
+  meUserId: string;
+  memberById: Map<string, Member>;
+  onOpen: (id: string) => void;
+}) {
   const { t, i18n } = useTranslation();
-  const { org, me } = useOrg();
-  const dir = useDirectory(org.id);
-  const agent = dir.agentById.get(a.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
-  const p = usePhase(a);
-  const place = useLinePlace(a);
-  const via = useApprovalVia(a);
-  const waits = approvalWaitsFor(a, dir.memberById.get(a.ownerUserId ?? agent?.ownerUserId ?? "")?.name);
+  const waits = approvalWaitsFor(a, ownerName);
   // A Google Doc's or presentation's edit: what it changes, so that "Aprovar tudo" is never pressed on rows that all read the same.
   const changes =
     isDocEdit(a) || isSlidesEdit(a)
@@ -684,7 +758,7 @@ function ReqRow({ approval: a, selected, onOpen }: { approval: Approval; selecte
         </span>
       )
     ) : (
-      <PhaseMark approval={a} />
+      <PhaseMark approval={a} phase={p} />
     );
   return (
     <button
@@ -692,7 +766,7 @@ function ReqRow({ approval: a, selected, onOpen }: { approval: Approval; selecte
       className={cx("ap-li ac-mediarow ac-mediarow--row", selected && "is-selected")}
       data-id={a.id}
       aria-current={selected || undefined}
-      onClick={onOpen}
+      onClick={() => onOpen(a.id)}
     >
       <span className="ac-mediarow__face">
         <AgentAvatar
@@ -730,13 +804,13 @@ function ReqRow({ approval: a, selected, onOpen }: { approval: Approval; selecte
             {place && place.count > 1 && `${t("approvals.position", { n: place.position, total: place.count })} · `}
             {live
               ? relativeTime(t, i18n.language, a.createdAt)
-              : decisionLabel(t, i18n.language, a, me.user.id, dir.memberById)}
+              : decisionLabel(t, i18n.language, a, meUserId, memberById)}
           </span>
         </span>
       </span>
     </button>
   );
-}
+});
 
 /**
  * Several waiting requests of one kind in a row from one agent, as one row: "3 pedidos de Ada para Executar sql",
@@ -1286,9 +1360,10 @@ function DecisionBar({
 }
 
 /** A decided request's state at the end of its list row: only its icon (the row's line already says who decided). */
-function PhaseMark({ approval }: { approval: Approval }) {
+function PhaseMark({ approval, phase }: { approval: Approval; phase?: ApprovalPhase }) {
   const { t } = useTranslation();
-  const p = usePhase(approval);
+  const fallback = usePhase(approval);
+  const p = phase ?? fallback;
   const [icon, key]: [IconName, (typeof PHASE_STATUS)[keyof typeof PHASE_STATUS]] =
     p === "queued"
       ? ["waiting", "queued"]

@@ -1,4 +1,4 @@
-import type { ThreadActor, ThreadInfo } from "@dougbot/client";
+import type { Actor, ThreadActor, ThreadInfo } from "@dougbot/client";
 import { useChannels, useThreadList } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { STATUS_ICON } from "@dougbot/client/lib/issues";
@@ -16,7 +16,6 @@ import {
   FilterToggle,
   GroupHeading,
   Icon,
-  Menu,
   MenuItem,
   MenuSeparator,
   PageHeader,
@@ -25,11 +24,12 @@ import {
   Toolbar,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
 import { useActorFilterOptions, useFilterCopy } from "@/components/filters";
+import { LazyMenu } from "@/components/LazyMenu";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { MissionStatusChip, missionSummaryStatusKey } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
@@ -37,6 +37,7 @@ import { SelectionBar } from "@/components/SelectionBar";
 import { SidePanel } from "@/components/SidePanel";
 import { ThreadStatusChip, useThreadControls } from "@/components/threads/ThreadBits";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { useWindowRange } from "@/hooks/useWindowRange";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { ThreadPage } from "./ThreadPage";
@@ -59,6 +60,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   const { org } = useOrg();
   const navigate = useNavigate();
   const channels = useChannels(org.id);
+  const actors = useActors();
   const copy = useFilterCopy();
   const agentOptions = useActorFilterOptions().filter((o) => o.value.startsWith("agent:"));
   const [tab, setTab] = useState<ThreadsTab>(initialTab ?? "all");
@@ -116,15 +118,30 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [openId]);
-  const go = (thread: ThreadInfo) =>
-    void navigate({ to: "/org/$orgId/threads/$threadId", params: { orgId: org.id, threadId: thread.id } });
-  const toggle = (id: string) =>
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const go = useCallback(
+    (thread: ThreadInfo) =>
+      void navigate({ to: "/org/$orgId/threads/$threadId", params: { orgId: org.id, threadId: thread.id } }),
+    [navigate, org.id],
+  );
+  const toggle = useCallback(
+    (id: string) =>
+      setPicked((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      }),
+    [],
+  );
+  const openIdRef = useRef(openId);
+  openIdRef.current = openId;
+  const toggleOpen = useCallback((id: string) => setOpenId(openIdRef.current === id ? null : id), [setOpenId]);
+  const controlsRef = useRef(controls);
+  controlsRef.current = controls;
+  const runRowAction = useCallback((thread: ThreadInfo, action: RowAction) => {
+    controlsRef.current.request([thread], action);
+  }, []);
+  const places = useMemo(() => byPlace(threads), [threads]);
   const channelOptions = (channels.data ?? [])
     .filter((c) => c.isMember)
     .map((c) => ({ value: c.id, label: `#${c.name}` }));
@@ -238,7 +255,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
         )}
         {threads.length > 0 && (
           <div className="ac-groups threads-groups" data-selecting={picked.size > 0 || undefined}>
-            {byPlace(threads).map((group) => {
+            {places.map((group) => {
               const shut = collapsed.has(group.key);
               const label = group.dm ? t("threads.dms") : `#${group.name}`;
               return (
@@ -255,20 +272,16 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                     count={group.threads.length}
                   />
                   {!shut && (
-                    <div className="list-card">
-                      {group.threads.map((thread) => (
-                        <ThreadRow
-                          key={thread.id}
-                          thread={thread}
-                          open={thread.id === openId}
-                          picked={picked.has(thread.id)}
-                          onOpen={() => setOpenId(openId === thread.id ? null : thread.id)}
-                          onGo={() => go(thread)}
-                          onPick={() => toggle(thread.id)}
-                          onAction={(action) => controls.request([thread], action)}
-                        />
-                      ))}
-                    </div>
+                    <ThreadGroupRows
+                      threads={group.threads}
+                      openId={openId}
+                      picked={picked}
+                      actorName={actors.name}
+                      onOpen={toggleOpen}
+                      onGo={go}
+                      onPick={toggle}
+                      onAction={runRowAction}
+                    />
                   )}
                 </section>
               );
@@ -336,10 +349,53 @@ function quickActions(thread: ThreadInfo): RowAction[] {
 }
 const ACTION_ICON = { close: "check", reopen: "refresh", archive: "archiveBox", unarchive: "unarchive" } as const;
 
-function ThreadRow({
+function ThreadGroupRows({
+  threads,
+  openId,
+  picked,
+  actorName,
+  onOpen,
+  onGo,
+  onPick,
+  onAction,
+}: {
+  threads: ThreadInfo[];
+  openId: string | null;
+  picked: ReadonlySet<string>;
+  actorName: (a: Actor) => string;
+  onOpen: (id: string) => void;
+  onGo: (thread: ThreadInfo) => void;
+  onPick: (id: string) => void;
+  onAction: (thread: ThreadInfo, action: RowAction) => void;
+}) {
+  const win = useWindowRange<HTMLDivElement>({ count: threads.length, rowHeight: 68 });
+  const visible = win.windowed ? threads.slice(win.start, win.end) : threads;
+  return (
+    <div ref={win.ref} className="list-card">
+      {win.topPad > 0 && <div aria-hidden="true" style={{ height: win.topPad }} />}
+      {visible.map((thread) => (
+        <ThreadRow
+          key={thread.id}
+          thread={thread}
+          open={thread.id === openId}
+          picked={picked.has(thread.id)}
+          actorName={actorName}
+          onOpen={onOpen}
+          onGo={onGo}
+          onPick={onPick}
+          onAction={onAction}
+        />
+      ))}
+      {win.bottomPad > 0 && <div aria-hidden="true" style={{ height: win.bottomPad }} />}
+    </div>
+  );
+}
+
+const ThreadRow = memo(function ThreadRow({
   thread,
   open,
   picked,
+  actorName,
   onOpen,
   onGo,
   onPick,
@@ -348,20 +404,21 @@ function ThreadRow({
   thread: ThreadInfo;
   open: boolean;
   picked: boolean;
-  onOpen: () => void;
-  onGo: () => void;
-  onPick: () => void;
-  onAction: (action: RowAction) => void;
+  actorName: (a: Actor) => string;
+  onOpen: (id: string) => void;
+  onGo: (thread: ThreadInfo) => void;
+  onPick: (id: string) => void;
+  onAction: (thread: ThreadInfo, action: RowAction) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const actors = useActors();
   const title = threadTitle(thread);
   const people = actorsOf(thread);
   const last = thread.lastMessage;
   const more = t("threads.more", { title });
-  const missionAgent = thread.mission ? actors.name({ type: "agent", id: thread.mission.agentId }) : "";
+  const missionAgent = thread.mission ? actorName({ type: "agent", id: thread.mission.agentId }) : "";
   const lead = leadOf(thread);
   const status = threadStatus(thread);
+  const actions = quickActions(thread);
   // The tag shows only what asks for something: open and quiet shows nothing.
   const tag =
     thread.mission && thread.state === "open" ? (
@@ -383,23 +440,23 @@ function ThreadRow({
       data-dim={thread.state !== "open" || undefined}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest("button, a, [role=checkbox], [role=menu]")) return;
-        onOpen();
+        onOpen(thread.id);
       }}
     >
       {/* Who carries the thread; the checkbox takes its place on hover or while selecting. */}
       <span className="thread-row__lead">
         <span className="thread-row__face" aria-hidden="true">
-          <ActorAvatar actor={lead} name={actors.name(lead)} size="sm" />
+          <ActorAvatar actor={lead} name={actorName(lead)} size="sm" />
         </span>
         <Checkbox
           className="thread-row__check"
           checked={picked}
-          onCheckedChange={onPick}
+          onCheckedChange={() => onPick(thread.id)}
           aria-label={t("threads.pick", { title })}
         />
       </span>
       <div className="thread-row__title">
-        <button type="button" className="thread-row__name" onClick={onOpen}>
+        <button type="button" className="thread-row__name" onClick={() => onOpen(thread.id)}>
           {title}
         </button>
         {thread.mission ? (
@@ -412,7 +469,7 @@ function ThreadRow({
           last && (
             <span className="thread-row__last">
               {t("threads.lastLine", {
-                name: actors.name(lastActor(last.author)),
+                name: actorName(lastActor(last.author)),
                 text: previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind),
               })}
             </span>
@@ -422,16 +479,16 @@ function ThreadRow({
       <div className="thread-row__end">
         <span className="thread-row__state">{tag}</span>
         <span className="thread-row__who">
-          <AvatarStack aria-label={people.map((p) => actors.name(p)).join(", ")}>
+          <AvatarStack aria-label={people.map((p) => actorName(p)).join(", ")}>
             {people.slice(0, 3).map((p) => (
-              <ActorAvatar key={`${p.type}:${p.id}`} actor={p} name={actors.name(p)} size="xs" />
+              <ActorAvatar key={`${p.type}:${p.id}`} actor={p} name={actorName(p)} size="xs" />
             ))}
           </AvatarStack>
           {people.length > 3 && <span className="thread-row__more">+{people.length - 3}</span>}
         </span>
         <span className="thread-row__ago">{relativeTime(t, i18n.language, thread.lastActivityAt)}</span>
         <span className="thread-row__actions">
-          {quickActions(thread).map((a) => (
+          {actions.map((a) => (
             <Button
               key={a}
               size="sm"
@@ -441,38 +498,42 @@ function ThreadRow({
               className="thread-row__quick"
               aria-label={t(`threads.actions.${a}`)}
               title={t(`threads.actions.${a}`)}
-              onClick={() => onAction(a)}
+              onClick={() => onAction(thread, a)}
             />
           ))}
-          <Menu
+          <LazyMenu
             align="end"
             label={more}
             trigger={<Button size="sm" variant="ghost" iconOnly icon="more" aria-label={more} />}
           >
-            <MenuItem icon="external" onSelect={onGo}>
-              {thread.state === "archived" ? t("threads.read") : t("threads.open")}
-            </MenuItem>
-            {quickActions(thread).length > 0 && <MenuSeparator />}
-            {quickActions(thread).map((a) => (
-              <MenuItem
-                key={a}
-                icon={ACTION_ICON[a]}
-                description={a === "close" ? t("threads.actions.closeHint") : undefined}
-                onSelect={() => onAction(a)}
-              >
-                {t(`threads.actions.${a}`)}
-              </MenuItem>
-            ))}
-            <MenuSeparator />
-            <MenuItem icon="check" onSelect={onPick}>
-              {picked ? t("threads.unpick") : t("threads.pickShort")}
-            </MenuItem>
-          </Menu>
+            {() => (
+              <>
+                <MenuItem icon="external" onSelect={() => onGo(thread)}>
+                  {thread.state === "archived" ? t("threads.read") : t("threads.open")}
+                </MenuItem>
+                {actions.length > 0 && <MenuSeparator />}
+                {actions.map((a) => (
+                  <MenuItem
+                    key={a}
+                    icon={ACTION_ICON[a]}
+                    description={a === "close" ? t("threads.actions.closeHint") : undefined}
+                    onSelect={() => onAction(thread, a)}
+                  >
+                    {t(`threads.actions.${a}`)}
+                  </MenuItem>
+                ))}
+                <MenuSeparator />
+                <MenuItem icon="check" onSelect={() => onPick(thread.id)}>
+                  {picked ? t("threads.unpick") : t("threads.pickShort")}
+                </MenuItem>
+              </>
+            )}
+          </LazyMenu>
         </span>
       </div>
     </article>
   );
-}
+});
 
 /** Who carries the thread: the mission's agent, else the agent who spoke last, else the last agent in it, else whoever started it. */
 function leadOf(thread: ThreadInfo): { type: "person" | "agent"; id: string } {

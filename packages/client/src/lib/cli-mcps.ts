@@ -63,7 +63,9 @@ export function groupClaudeMcps(servers: readonly CliMcpServerView[]): ClaudeMcp
   for (const s of servers) {
     if (s.source !== "plugin") continue;
     const key = s.plugin ?? s.name;
-    plugins.set(key, [...(plugins.get(key) ?? []), s]);
+    const list = plugins.get(key);
+    if (list) list.push(s);
+    else plugins.set(key, [s]);
   }
   return {
     claudeAi,

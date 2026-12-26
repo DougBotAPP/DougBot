@@ -72,12 +72,25 @@ export function calendarConflict(
   };
 }
 
+const SLOT_CLOCK_CACHE = new Map<string, Intl.DateTimeFormat>();
+
+function slotClockFmt(locale: string, zone: string, withDate: boolean): Intl.DateTimeFormat {
+  const key = `${locale}|${zone}|${withDate ? 1 : 0}`;
+  let fmt = SLOT_CLOCK_CACHE.get(key);
+  if (!fmt) {
+    if (SLOT_CLOCK_CACHE.size >= 64) SLOT_CLOCK_CACHE.clear();
+    fmt = new Intl.DateTimeFormat(locale, {
+      timeZone: zone,
+      hour: clockHour(locale),
+      minute: "2-digit",
+      ...(withDate ? { day: "numeric", month: "short" } : {}),
+    });
+    SLOT_CLOCK_CACHE.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** A slot on the form's clock. Include the date wherever the time alone would be ambiguous. */
 export function slotClock(locale: string, zone: string, at: Date, day: string) {
-  return new Intl.DateTimeFormat(locale, {
-    timeZone: zone,
-    hour: clockHour(locale),
-    minute: "2-digit",
-    ...(zoneWall(at, zone)?.day !== day ? { day: "numeric", month: "short" } : {}),
-  }).format(at);
+  return slotClockFmt(locale, zone, zoneWall(at, zone)?.day !== day).format(at);
 }

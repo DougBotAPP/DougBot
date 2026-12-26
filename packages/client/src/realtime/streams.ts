@@ -1054,8 +1054,9 @@ export function replyingUnder(
   const out = new Map<string, string[]>();
   for (const r of runs) {
     if (!topLevelIds.has(r.threadId) || lined.has(r.threadId) || !repliesUnder(r, r.threadId)) continue;
-    const ids = out.get(r.threadId) ?? [];
-    if (!ids.includes(r.agentId)) out.set(r.threadId, [...ids, r.agentId]);
+    const ids = out.get(r.threadId);
+    if (!ids) out.set(r.threadId, [r.agentId]);
+    else if (!ids.includes(r.agentId)) ids.push(r.agentId);
   }
   return out;
 }
