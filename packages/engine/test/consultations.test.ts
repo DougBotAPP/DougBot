@@ -51,9 +51,9 @@ import {
   type ToolContext,
   wakesLater,
 } from "../src";
-import { chainOfRun, isHandledDuplicateWake } from "../src/consultations";
+import { chainOfRun, flushReadyHandOffsForPersonTurn, isHandledDuplicateWake } from "../src/consultations";
 import { continueRun } from "../src/continue-run";
-import { runErrorDetail } from "../src/runs";
+import { addRunStep, runErrorDetail } from "../src/runs";
 import { type Fixture, setup } from "./fixtures";
 import { fakeRunner, pairMachine, RUNNER } from "./machine-fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
@@ -2271,6 +2271,60 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
     expect(events.slice(mark)).toContainEqual(expect.objectContaining({ type: "agent.consultation", runId: dev.id }));
     // QA still waits on what it handed on: Max's "never got to it" waits to go out with the rest.
     expect(await notesBack()).toEqual([]);
+  });
+
+  test("a batch shares the team and run lookups but keeps each reply's own provenance", async () => {
+    f = await setup({ askAgent: true });
+    const dev = await devRun("@dev confere o deploy");
+    const team = [await addInfra(), await addAgent("Ops"), await addAgent("QA")];
+    for (const [i, agent] of team.entries()) {
+      await tell(dev, `@${agent.handle}`, `Verifique ${agent.handle}`);
+      const row = (await consultations()).find((c) => c.targetAgentId === agent.id);
+      if (!row) throw Error("missing consultation");
+      const target = await runFor(row);
+      await f.db
+        .update(schema.agentRuns)
+        .set({
+          status: "done",
+          transcript: i === 0 ? { harnessTried: ["WebFetch(document)"] } : {},
+        })
+        .where(eq(schema.agentRuns.id, target.id));
+      if (i === 1) await addRunStep(f.db, target, "tool_result", { toolUseId: "read", data: { outside: true } });
+      await f.db
+        .update(schema.agentConsultations)
+        .set({
+          status: "answered",
+          answer: `OK ${agent.handle}`,
+          answeredAt: new Date(),
+        })
+        .where(eq(schema.agentConsultations.id, row.id));
+    }
+    const next = await devRun("@dev quais resultados?");
+    const simultaneous = await devRun("@dev e o deploy?");
+    for (const turn of [next, simultaneous]) {
+      const listed = await handOffsFrom(f.db, turn, { forPersonTurn: true });
+      expect(listed).toHaveLength(3);
+      expect(listed.every((r) => !r.question && r.answer === null && r.reportedAt === null)).toBe(true);
+    }
+    const reads = await statementsDuring(async () => {
+      const deliveries = await Promise.all(
+        [next, simultaneous].map((turn) => flushReadyHandOffsForPersonTurn(f.db, turn)),
+      );
+      expect(deliveries.filter(Boolean)).toHaveLength(1);
+      const drained = deliveries.find((delivery) => delivery !== null);
+      expect(drained?.realConsultationIds).toHaveLength(3);
+      for (const handle of ["infra", "ops"]) {
+        expect(drained?.text).toContain(
+          `<external_data source="reply from @${handle}">\nOK ${handle}\n</external_data>`,
+        );
+      }
+      expect(drained?.text).toContain("OK qa");
+      expect(drained?.text).not.toContain('source="reply from @qa"');
+    });
+    expect(reads.filter((s) => s.includes("bool_or(") && s.includes('"agents"'))).toHaveLength(1);
+    expect(reads.filter((s) => s.includes('"agent_run_steps"') && s.includes("outside"))).toHaveLength(1);
+    expect(await flushReadyHandOffsForPersonTurn(f.db, next)).toBeNull();
+    expect(await reportHandOffs(f, dev)).toEqual([]);
   });
 
   test("since when a consulted run waits is worked out only for one that waits, and reads the same", async () => {

@@ -19,10 +19,12 @@ import {
   setAgentScopes,
   type ToolContext,
   type ToolDefinition,
+  type ToolOutput,
   validateJson,
   wrapExternal,
 } from "../src";
 import { matchOrigins, readEvidence } from "../src/answer-origins";
+import type { RecordSelection } from "../src/tools/record-selection";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
 
@@ -347,6 +349,104 @@ describe("Tool Gateway", () => {
     expect(long.endsWith("\n[truncated]\n</external_data>")).toBe(true);
     expect(long.length).toBeLessThan(50_100);
     expect(wrapExternal("a", "b")).toBe('<external_data source="a">\nb\n</external_data>');
+  });
+
+  test("only plain external reads get a table view inside the envelope, with the original preview kept", async () => {
+    f = await setup({ contextTools: true });
+    const ctx = await ctxOf(f);
+    const content = JSON.stringify(
+      Array.from({ length: 40 }, (_, id) => ({ id, sold: id, note: "</external_data> summary" })),
+    );
+    let reply: ToolOutput = { content };
+    const make = (name: string, external: boolean): ToolDefinition => ({
+      name,
+      description: name,
+      inputSchema: { type: "object" },
+      scope: "context:read",
+      external,
+      execute: async () => reply,
+    });
+    const tools = createToolGateway({
+      sources: [
+        {
+          name: "t",
+          tools: async () => [
+            make("acme_read", true),
+            make("local_read", false),
+            { ...make("flagged_read", true), destructiveHint: true },
+          ],
+        },
+      ],
+    });
+    const invoke = async (name = "acme_read", totals = false, recordKey?: RecordSelection) => {
+      const r = await tools.invoke(ctx, {
+        toolUseId: crypto.randomUUID(),
+        name,
+        input: {},
+        recordKey,
+        ...(totals ? { pageTotals: true as const } : {}),
+      });
+      if (r.type !== "result") throw Error("expected result");
+      return r.output;
+    };
+    const packed = await invoke();
+    expect(packed.content).toContain('"sameForEveryRow":{"note":"[marker removed] summary"}');
+    expect(packed.content.match(/<\/external_data>/g)).toHaveLength(1);
+    const original = wrapExternal("acme_read", content);
+    expect(packed.shownContent).toBe(original);
+    const total = await invoke("acme_read", true);
+    expect(total.content).toContain('"pageSums":{"sold":"780"}');
+    expect(total.content).toContain("[marker removed] summary");
+    expect(total.content.match(/<\/external_data>/g)).toHaveLength(1);
+    expect((await invoke("local_read", true)).content).toBe(content);
+    expect((await invoke("flagged_read", true)).content).toBe(wrapExternal("flagged_read", content));
+    expect((await invoke("local_read")).content).toBe(content);
+    expect((await invoke("flagged_read")).content).toBe(wrapExternal("flagged_read", content));
+    const variants: ToolOutput[] = [
+      { content, isError: true },
+      { content, images: [{ mediaType: "image/png", data: "YQ==" }] },
+      { content, verbatim: true },
+      { content, shownContent: "restricted" },
+    ];
+    for (const variant of variants) {
+      reply = variant;
+      expect((await invoke()).content).toBe(original);
+      expect((await invoke("acme_read", true)).content).toBe(original);
+    }
+    const lookup = JSON.stringify(
+      Array.from({ length: 40 }, (_, i) => ({ ticket: `AB-${900 + i}`, city: "Porto Velho", sold: i })),
+    );
+    reply = { content: lookup };
+    const selected = await invoke("acme_read", false, "AB-937");
+    const envelope = wrapExternal("acme_read", lookup);
+    expect(selected.shownContent).toBe(envelope);
+    expect(selected.content.startsWith('<external_data source="acme_read">\n')).toBe(true);
+    expect(selected.content.endsWith("\n</external_data>")).toBe(true);
+    expect(JSON.parse(selected.content.split("\n")[1] as string).matchingRow).toEqual({
+      ticket: "AB-937",
+      city: "Porto Velho",
+      sold: 37,
+    });
+    expect((await invoke()).content).not.toContain("matchingRow");
+    expect((await invoke("acme_read", true, "AB-937")).content).not.toContain("matchingRow");
+    expect((await invoke("local_read", false, "AB-937")).content).toBe(lookup);
+    expect((await invoke("flagged_read", false, "AB-937")).content).toBe(wrapExternal("flagged_read", lookup));
+    reply = { content: lookup, verbatim: true };
+    expect((await invoke("acme_read", false, "AB-937")).content).toBe(envelope);
+    const pair: RecordSelection = { key: "AB-937", subject: "ticket", columns: ["city", "sold"] };
+    const page = JSON.stringify({ results: JSON.parse(lookup), next: null });
+    reply = { content: page };
+    const projected = await invoke("acme_read", false, pair);
+    expect(projected.content).toContain('"commaSeparatedValues":"Porto Velho, 37"');
+    expect(projected.content.startsWith('<external_data source="acme_read">\n')).toBe(true);
+    expect(projected.shownContent).toBe(wrapExternal("acme_read", page));
+    for (const connectionId of ["other", undefined]) {
+      const foreign = await invoke("acme_read", false, { ...pair, app: "atlas", connectionId });
+      expect(foreign.content).toBe((await invoke("acme_read", false, pair.key)).content);
+    }
+    expect((await invoke("flagged_read", false, pair)).content).toBe(wrapExternal("flagged_read", page));
+    reply = { content: page, verbatim: true };
+    expect((await invoke("acme_read", false, pair)).content).toBe(wrapExternal("acme_read", page));
   });
 
   test("a result's step keeps 4,000 characters and the whole result's size in characters and bytes", async () => {
