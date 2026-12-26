@@ -131,12 +131,20 @@ async function lookOf(db: Executor, orgId: string, patch: AgentGroupPatch) {
 
 /** `ids` in this order inside `groupId` (null: in no group). */
 async function placeAgents(tx: Executor, orgId: string, groupId: string | null, ids: string[]) {
-  for (const [i, id] of ids.entries()) {
+  const [first] = ids;
+  if (!first) return;
+  if (ids.length === 1) {
     await tx
       .update(agents)
-      .set({ groupId, groupPosition: i })
-      .where(and(eq(agents.id, id), eq(agents.orgId, orgId)));
+      .set({ groupId, groupPosition: 0 })
+      .where(and(eq(agents.id, first), eq(agents.orgId, orgId)));
+    return;
   }
+  const payload = ids.map((id, pos) => ({ id, pos }));
+  const groupExpr = groupId === null ? sql`null` : sql`${groupId}::uuid`;
+  await tx.execute(sql`update ${agents} as a set group_id = ${groupExpr}, group_position = v.pos
+    from jsonb_to_recordset(${JSON.stringify(payload)}::jsonb) as v(id uuid, pos int)
+    where a.id = v.id and a.org_id = ${orgId}::uuid`);
 }
 
 /**
@@ -236,8 +244,14 @@ export async function updateAgentGroup(
       group,
       index,
     );
-    for (const [i, g] of order.entries()) {
-      if (g.position !== i) await tx.update(agentGroups).set({ position: i }).where(eq(agentGroups.id, g.id));
+    const moves = order
+      .map((g, pos) => ({ id: g.id, pos, prev: g.position }))
+      .filter((m) => m.prev !== m.pos)
+      .map(({ id, pos }) => ({ id, pos }));
+    if (moves.length > 0) {
+      await tx.execute(sql`update ${agentGroups} as g set position = v.pos
+        from jsonb_to_recordset(${JSON.stringify(moves)}::jsonb) as v(id uuid, pos int)
+        where g.id = v.id and g.org_id = ${orgId}::uuid`);
     }
   });
   return announce(deps, userId, orgId);

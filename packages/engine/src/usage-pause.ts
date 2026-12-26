@@ -1389,7 +1389,29 @@ export async function wakeAgentsBrainWaits(
   agentIds: string[],
   options: { delayMs?: number } = {},
 ) {
-  for (const id of new Set(agentIds)) {
+  const unique = [...new Set(agentIds)];
+  const [first] = unique;
+  if (!first) return;
+  if (unique.length === 1) {
+    await wakeAgentUsageWaits(deps.db, orgId, first, { pubsub: deps.pubsub, ...options }).catch(() => null);
+    return;
+  }
+  const { agentRuns } = schema;
+  // Probe all agents in one query so batches with no waiting runs pay 1 SQL instead of N sequential selects.
+  const waiting = await deps.db
+    .selectDistinct({ agentId: agentRuns.agentId })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.orgId, orgId),
+        inArray(agentRuns.agentId, unique),
+        eq(agentRuns.status, "waiting_input"),
+        sql`${agentRuns.transcript} ? 'waitingForBrain'`,
+      ),
+    )
+    .catch(() => null);
+  const targets = waiting ? waiting.map((r) => r.agentId) : unique;
+  for (const id of targets) {
     await wakeAgentUsageWaits(deps.db, orgId, id, { pubsub: deps.pubsub, ...options }).catch(() => null);
   }
 }

@@ -1,14 +1,14 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, eq, isNotNull, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNotNull, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { isLabPathMode, type LabPathMode, labModelOf } from "@dougbot/providers/plans";
 import { type Agent, getAgent, requireAgentManager } from "../agents";
-import { recordAudit } from "../audit";
+import { recordAudit, recordAuditBatch } from "../audit";
 import { actingFor } from "../audit-chain";
 import { brainOptions } from "../brain-settings";
 import { caches } from "../cache";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { publishAgentsChanged } from "../events";
-import { getMachine, inStandby, machineOnline, publishMachineAgentsChanged } from "../machines";
+import { getMachine, inStandby, type MachineRow, machineOnline, publishMachineAgentsChanged } from "../machines";
 import { getMembership, requirePermission } from "../organizations";
 import { isRightHand } from "../right-hand";
 import { wakeAgentsBrainWaits } from "../usage-pause";
@@ -77,17 +77,12 @@ export type LabPlan =
   | { ok: true /** The OpenCode model it will run. */; model: string; label: string }
   | { ok: false; reason: LabRefusal /** The computer's own reason, for `opencode_unavailable`. */; detail?: string };
 
-/**
- * Whether the agent can run on the lab path now, and as which model: an agent on the API with a model measured there
- * (`labModelOf`), a computer that is online (or in standby, which wakes for a run) and runs OpenCode. `mode` off never.
- * `ignoreOptout`: a person's own switch, which lifts what an earlier "back to the API" said.
- */
-export async function labPlan(
-  db: Pick<Database, "select">,
+function labPlanWithMachine(
   agent: Agent,
   mode: LabPathMode,
+  machine: MachineRow | null,
   options: { ignoreOptout?: boolean } = {},
-): Promise<LabPlan> {
+): LabPlan {
   if (mode === "off") return { ok: false, reason: "off" };
   if (isRightHand(agent)) return { ok: false, reason: "right_hand" };
   if (agent.labFrom) return { ok: false, reason: "on_lab" };
@@ -95,9 +90,7 @@ export async function labPlan(
   const lab = labModelOf(agent.model);
   if (!lab) return { ok: false, reason: "no_model" };
   if (agent.labOptout && !options.ignoreOptout) return { ok: false, reason: "opted_out" };
-  if (!agent.machineId) return { ok: false, reason: "no_computer" };
-  const machine = await getMachine(db as Database, agent.orgId, agent.machineId);
-  if (!machine) return { ok: false, reason: "no_computer" };
+  if (!agent.machineId || !machine) return { ok: false, reason: "no_computer" };
   if (!machineOnline(machine) && !inStandby(machine)) return { ok: false, reason: "computer_offline" };
   const opencode = brainOptions(machine).find((o) => o.kind === "opencode");
   if (!opencode?.available) {
@@ -110,6 +103,32 @@ export async function labPlan(
     return { ok: false, reason: "opencode_unavailable", detail: "model_missing" };
   }
   return { ok: true, model: lab.free, label: lab.label };
+}
+
+/**
+ * Whether the agent can run on the lab path now, and as which model: an agent on the API with a model measured there
+ * (`labModelOf`), a computer that is online (or in standby, which wakes for a run) and runs OpenCode. `mode` off never.
+ * `ignoreOptout`: a person's own switch, which lifts what an earlier "back to the API" said.
+ */
+export async function labPlan(
+  db: Pick<Database, "select">,
+  agent: Agent,
+  mode: LabPathMode,
+  options: { ignoreOptout?: boolean } = {},
+): Promise<LabPlan> {
+  if (
+    mode === "off" ||
+    isRightHand(agent) ||
+    agent.labFrom ||
+    agent.brain !== "model" ||
+    !labModelOf(agent.model) ||
+    (agent.labOptout && !options.ignoreOptout) ||
+    !agent.machineId
+  ) {
+    return labPlanWithMachine(agent, mode, null, options);
+  }
+  const machine = await getMachine(db as Database, agent.orgId, agent.machineId);
+  return labPlanWithMachine(agent, mode, machine, options);
 }
 
 export type LabVia = "agent" | "workspace" | "apply";
@@ -275,10 +294,47 @@ export async function releaseDefaultMoves(
     .select()
     .from(agents)
     .where(and(eq(agents.orgId, orgId), isNotNull(agents.labFrom), sql`${agents.labFrom}->>'via' <> 'agent'`));
-  const back: string[] = [];
-  for (const agent of moved) {
-    if (await restore(deps.db, agent, actor, { optout: false, why: "mode" })) back.push(agent.id);
-  }
+  const candidates = moved.filter((a): a is Agent & { labFrom: NonNullable<Agent["labFrom"]> } => a.labFrom !== null);
+  if (candidates.length === 0) return [];
+
+  const now = new Date();
+  const payload = candidates.map((a) => ({
+    id: a.id,
+    brain: a.labFrom.brain,
+    brain_model: a.labFrom.brainModel,
+    brain_account_id: a.labFrom.brainAccountId,
+    cli_session: a.labFrom.cliSession,
+  }));
+  const back = await deps.db.transaction(async (tx) => {
+    const res = await tx.execute(sql`update ${agents} as a
+      set brain = v.brain,
+        brain_model = v.brain_model,
+        brain_account_id = v.brain_account_id,
+        brain_account_lent_by = null,
+        cli_session = v.cli_session,
+        lab_from = null,
+        lab_optout = false,
+        updated_at = ${now}
+      from jsonb_to_recordset(${JSON.stringify(payload)}::jsonb)
+        as v(id uuid, brain text, brain_model text, brain_account_id uuid, cli_session boolean)
+      where a.id = v.id and a.org_id = ${orgId}::uuid and a.lab_from is not null
+      returning a.id`);
+    const updatedIds = new Set(rowsOf<{ id: string }>(res).map((r) => r.id));
+    const restored = candidates.filter((a) => updatedIds.has(a.id));
+    if (restored.length === 0) return [];
+    await recordAuditBatch(
+      tx,
+      orgId,
+      restored.map((agent) => ({
+        actor,
+        action: "agent.lab_path_changed",
+        target: { type: "agent", id: agent.id },
+        details: { on: false, optout: false, from: agent.brainModel, why: "mode" },
+      })),
+    );
+    return restored.map((a) => a.id);
+  });
+  for (const id of back) forget(orgId, id);
   if (back.length > 0) {
     await wakeAgentsBrainWaits(deps, orgId, back);
     await publishAgentsChanged(deps.pubsub, orgId);
@@ -517,15 +573,38 @@ export async function applyLabPath(
 ): Promise<LabPathApplied> {
   const { db } = deps;
   await requirePermission(db, actorId, orgId, "manage_agents");
-  const mode = await labPathModeOf(db, orgId);
+  const [mode, rows] = await Promise.all([
+    labPathModeOf(db, orgId),
+    db
+      .select()
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt), isNull(schema.agents.deletedAt))),
+  ]);
   const out: LabPathApplied = { moved: [], skipped: [] };
-  const rows = await db
-    .select()
-    .from(schema.agents)
-    .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt), isNull(schema.agents.deletedAt)));
-  for (const agent of rows) {
-    if (agent.labFrom || !labModelOf(agent.model) || agent.brain !== "model") continue;
-    const plan = await labPlan(db, agent, mode);
+  const eligible = rows.filter((agent) => !agent.labFrom && labModelOf(agent.model) && agent.brain === "model");
+  if (eligible.length === 0) return out;
+
+  const machineIds =
+    mode === "off" ? [] : [...new Set(eligible.map((a) => a.machineId).filter((id): id is string => id !== null))];
+  const machineRows =
+    machineIds.length > 0
+      ? await db
+          .select()
+          .from(schema.machines)
+          .where(
+            and(
+              eq(schema.machines.orgId, orgId),
+              inArray(schema.machines.id, machineIds),
+              isNull(schema.machines.deletedAt),
+            ),
+          )
+      : [];
+  const machineById = new Map(machineRows.map((m) => [m.id, m]));
+
+  const toMove: { agent: Agent; plan: Extract<LabPlan, { ok: true }> }[] = [];
+  for (const agent of eligible) {
+    const machine = agent.machineId ? (machineById.get(agent.machineId) ?? null) : null;
+    const plan = labPlanWithMachine(agent, mode, machine);
     if (!plan.ok) {
       out.skipped.push({
         agentId: agent.id,
@@ -535,9 +614,66 @@ export async function applyLabPath(
       });
       continue;
     }
-    const moved = await convert(db, agent, plan, "apply", { type: "person", id: actorId });
-    if (moved) out.moved.push({ agentId: agent.id, name: agent.name, model: plan.model });
+    toMove.push({ agent, plan });
   }
+
+  if (toMove.length > 0) {
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const actor: Actor = { type: "person", id: actorId };
+    const { agents } = schema;
+    const payload = toMove.map(({ agent, plan }) => ({
+      id: agent.id,
+      brain_model: plan.model,
+      lab_from: {
+        brain: agent.brain,
+        brainModel: agent.brainModel,
+        brainAccountId: agent.brainAccountId,
+        cliSession: agent.cliSession,
+        via: "apply" as const,
+        at: nowIso,
+      },
+    }));
+    const movedItems = await db.transaction(async (tx) => {
+      const res = await tx.execute(sql`update ${agents} as a
+        set brain = 'opencode',
+          brain_model = v.brain_model,
+          brain_account_id = null,
+          brain_account_lent_by = null,
+          brain_account_pinned = false,
+          cli_session = true,
+          lab_from = v.lab_from,
+          lab_optout = false,
+          updated_at = ${now}
+        from jsonb_to_recordset(${JSON.stringify(payload)}::jsonb)
+          as v(id uuid, brain_model text, lab_from jsonb)
+        where a.id = v.id
+          and a.org_id = ${orgId}::uuid
+          and a.brain = 'model'
+          and a.lab_from is null
+          and a.archived_at is null
+        returning a.id`);
+      const updatedIds = new Set(rowsOf<{ id: string }>(res).map((r) => r.id));
+      const actual = toMove.filter(({ agent }) => updatedIds.has(agent.id));
+      if (actual.length === 0) return [];
+      await recordAuditBatch(
+        tx,
+        orgId,
+        actual.map(({ agent, plan }) => ({
+          actor,
+          action: "agent.lab_path_changed",
+          target: { type: "agent", id: agent.id },
+          details: { on: true, via: "apply", model: plan.model, from: agent.model },
+        })),
+      );
+      return actual;
+    });
+    for (const { agent, plan } of movedItems) {
+      forget(orgId, agent.id);
+      out.moved.push({ agentId: agent.id, name: agent.name, model: plan.model });
+    }
+  }
+
   if (out.moved.length > 0) {
     await wakeAgentsBrainWaits(
       deps,

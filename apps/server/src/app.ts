@@ -20,6 +20,7 @@ import { compressJson } from "./http/compress";
 import { errorPages } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
 import { publicLanding } from "./http/landing";
+import { registerCachedOpenApi31 } from "./http/openapi";
 import { createLocalizedPage } from "./http/page-lang";
 import { createReadCache } from "./http/read-cache";
 import type { RouteTimings } from "./http/route-timings";
@@ -631,7 +632,7 @@ export function createApp(options: AppOptions) {
     module.registerRoutes(api, options.moduleContext);
   }
 
-  api.doc31("/openapi.json", {
+  registerCachedOpenApi31(api, "/openapi.json", {
     openapi: "3.1.0",
     info: {
       title: "DougBot API",
