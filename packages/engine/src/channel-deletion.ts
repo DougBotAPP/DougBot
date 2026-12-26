@@ -4,12 +4,13 @@ import type { AgentDeletionDeps } from "./agent-deletion";
 import { ARTIFACT_TRASH_DAYS } from "./artifacts";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { transcriptKeys } from "./authority";
 import { caches } from "./cache";
 import { stopRun } from "./cancel";
 import { NotFoundError, ValidationError } from "./errors";
 import { publishChannelsChanged, publishListChanged, publishOrgEvent } from "./events";
 import { concludeMission, OPEN_MISSION_STATUSES } from "./missions";
-import { clearChannelNotifications } from "./notifications";
+import { clearAllChannelNotifications } from "./notifications";
 import { requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { deleteChannelRoutines } from "./routines";
@@ -120,7 +121,14 @@ export async function endChannelWork(deps: AgentDeletionDeps, actorId: string, o
   caches.artifacts.deletePrefix(`${orgId}:`);
   await deleteChannelRoutines(deps, actorId, orgId, channelId);
   const live = await db
-    .select()
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      status: agentRuns.status,
+      waitingMachineId: agentRuns.waitingMachineId,
+      transcript: transcriptKeys("roomAsk", "waitingForBrain"),
+    })
     .from(agentRuns)
     .where(
       and(
@@ -165,11 +173,7 @@ export async function purgeChannel(
     .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId)));
   if (!channel?.deletedAt) return;
   // Each person's inbox loses what pointed at it, live; approvals go with the rest below.
-  const told = await db
-    .selectDistinct({ userId: notifications.userId })
-    .from(notifications)
-    .where(and(eq(notifications.orgId, orgId), sql`${notifications.source}->>'channelId' = ${channelId}`));
-  for (const { userId } of told) await clearChannelNotifications(deps, orgId, userId, channelId);
+  await clearAllChannelNotifications(deps, orgId, channelId);
   const inChannel = sql`${channelId}::uuid = any(${searchDocuments.channelIds})`;
   // ponytail: one transaction for the whole channel; page by `created_at` if a channel ever holds millions of messages.
   await db.transaction(async (tx) => {

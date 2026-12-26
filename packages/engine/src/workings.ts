@@ -2,6 +2,7 @@ import { and, type Database, type Executor, eq, or, type SQL, schema, sql } from
 import { type Agent, getAgentCached } from "./agents";
 import { ACCESS_COLUMNS, workingsOpenTo } from "./audience";
 import { type AuthorityRun, runAuthority, runAuthorityById } from "./authority";
+import { selectOneMessagePruned } from "./message-partition-query";
 import { personBehindCall, routineCreatorOf, routineCreatorOfCall } from "./requester";
 import type { ToolContext } from "./tools/types";
 
@@ -20,7 +21,14 @@ export const WORKINGS_WITHHELD =
   "# Your instructions\nYour owner's instructions, rules and what you keep for them are private and aren't loaded for this person. Help with what your name and role say; for anything that needs your owner's setup, say it is your owner's to share and suggest asking them. Your owner may have set limits you can't see here: before anything that sends, publishes, pays, deletes or changes someone else's work, ask for approval.";
 
 /** Whether `run` may read the private workings of `agent`, its agent. */
-export async function workingsOpenInRun(db: Executor, run: AuthorityRun, agent: Agent): Promise<boolean> {
+export async function workingsOpenInRun(
+  db: Executor,
+  run: AuthorityRun,
+  agent: Pick<
+    Agent,
+    "ownerUserId" | "audienceMode" | "audienceUserIds" | "audienceRoleIds" | "editorUserIds" | "editorRoleIds"
+  >,
+): Promise<boolean> {
   if (!agent.ownerUserId || agent.audienceMode === "everyone") return true;
   const authority = await runAuthority(db, run);
   return workingsOpenTo(db, run.orgId, agent, authority.personId ?? routineCreatorOf(authority));
@@ -65,11 +73,13 @@ export async function sharesWorkings(db: Executor, orgId: string, runId: string,
   if (!run) return false;
   if (await workingsOpenTo(db, orgId, run, userId)) return true;
   // Only private workings require a lookup across the partitions to check the original requester.
-  const [asked] = await db
-    .select({ id: messages.id })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, run.triggerId), eq(messages.authorUserId, userId)))
-    .limit(1);
+  const asked = await selectOneMessagePruned(run.triggerId, (bound) =>
+    db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, run.triggerId), eq(messages.authorUserId, userId), bound))
+      .limit(1),
+  );
   return Boolean(asked);
 }
 

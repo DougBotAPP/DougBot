@@ -205,7 +205,19 @@ async function wakePermissionWaiter(
   const since = new Date(need.since);
   if (!need.agentId || Number.isNaN(since.getTime())) return;
   const [run] = await deps.db
-    .select()
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      replyInThread: agentRuns.replyInThread,
+      hop: agentRuns.hop,
+      trigger: agentRuns.trigger,
+      stretchId: agentRuns.stretchId,
+      background: agentRuns.background,
+    })
     .from(agentRuns)
     .where(
       and(eq(agentRuns.orgId, orgId), eq(agentRuns.agentId, need.agentId), sql`${agentRuns.createdAt} <= ${since}`),

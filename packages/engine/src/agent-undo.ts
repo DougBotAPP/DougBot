@@ -10,6 +10,7 @@ import { addChannelMember, archiveChannel, removeChannelMember, unarchiveChannel
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { getIssue, type IssueView, setCriterion, updateIssue, type WorkActor } from "./issues";
 import { announceMessageMemories } from "./message-memories";
+import { updateMessageByIdPruned } from "./message-partition-query";
 import { assertActiveMembership, can, getMembership } from "./organizations";
 import { hookMethodsOf, routineHookKeys } from "./routine-hooks";
 import { nextRoutineTime } from "./routines";
@@ -625,12 +626,15 @@ async function noteOnMessage(db: Database, a: Row, userId: string, direction: Di
   if (!a.messageId) return;
   const [user] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId));
   const note = `${user?.name ?? "Someone"} ${direction === "undo" ? "undid" : "redid"}: ${describeAction(actionView(a))}`;
-  await db
-    .update(messages)
-    .set({
-      meta: sql`jsonb_set(${messages.meta}, '{actionNotes}', coalesce(${messages.meta}->'actionNotes', '[]'::jsonb) || ${JSON.stringify([note])}::jsonb)`,
-    })
-    .where(and(eq(messages.orgId, a.orgId), eq(messages.id, a.messageId)));
+  await updateMessageByIdPruned(a.messageId, (bound) =>
+    db
+      .update(messages)
+      .set({
+        meta: sql`jsonb_set(${messages.meta}, '{actionNotes}', coalesce(${messages.meta}->'actionNotes', '[]'::jsonb) || ${JSON.stringify([note])}::jsonb)`,
+      })
+      .where(and(eq(messages.orgId, a.orgId), eq(messages.id, a.messageId as string), bound))
+      .returning({ id: messages.id }),
+  );
 }
 
 async function toggle(deps: AgentUndoDeps, userId: string, orgId: string, id: string, direction: Direction) {

@@ -169,48 +169,70 @@ export async function startRunWhatsAppTyping(
       if (!dmMeta || typeof dmMeta.accountId !== "string" || typeof dmMeta.chatId !== "string") return null;
       const now = deps.now?.() ?? new Date();
       // Confirm the person's latest top-level message in this DM still came from this WhatsApp chat (if they switched
-      // to writing in the app, replies stay in the app and WhatsApp must not show typing).
-      const { messages } = schema;
-      const [asked] = await deps.db
-        .select({ meta: messages.meta, userId: messages.authorUserId })
-        .from(messages)
-        .where(
-          and(
-            eq(messages.orgId, run.orgId),
-            eq(messages.channelId, run.channelId),
-            eq(messages.authorType, "person"),
-            sql`${messages.threadId} is null`,
-            gt(messages.createdAt, new Date(now.getTime() - MIRROR_WINDOW_MS)),
-          ),
-        )
-        .orderBy(desc(messages.createdAt))
-        .limit(1);
+      // to writing in the app, replies stay in the app and WhatsApp must not show typing), loading the WhatsApp
+      // account and chat in parallel with narrow projections.
+      const { messages, whatsappAccounts, whatsappChats } = schema;
+      const [[asked], [account], [chat]] = await Promise.all([
+        deps.db
+          .select({ meta: messages.meta, userId: messages.authorUserId })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.orgId, run.orgId),
+              eq(messages.channelId, run.channelId),
+              eq(messages.authorType, "person"),
+              sql`${messages.threadId} is null`,
+              gt(messages.createdAt, new Date(now.getTime() - MIRROR_WINDOW_MS)),
+            ),
+          )
+          .orderBy(desc(messages.createdAt))
+          .limit(1),
+        deps.db
+          .select({
+            id: whatsappAccounts.id,
+            orgId: whatsappAccounts.orgId,
+            status: whatsappAccounts.status,
+            provider: whatsappAccounts.provider,
+            teamDoug: whatsappAccounts.teamDoug,
+            agentId: whatsappAccounts.agentId,
+            tokenCiphertext: whatsappAccounts.tokenCiphertext,
+            wrappedDataKey: whatsappAccounts.wrappedDataKey,
+            kekId: whatsappAccounts.kekId,
+          })
+          .from(whatsappAccounts)
+          .where(eq(whatsappAccounts.id, dmMeta.accountId)),
+        deps.db
+          .select({
+            id: whatsappChats.id,
+            jid: whatsappChats.jid,
+            group: whatsappChats.group,
+            ignored: whatsappChats.ignored,
+            memberUserId: whatsappChats.memberUserId,
+          })
+          .from(whatsappChats)
+          .where(and(eq(whatsappChats.accountId, dmMeta.accountId), eq(whatsappChats.id, dmMeta.chatId))),
+      ]);
       const latestFrom = (
         asked?.meta as { whatsapp?: { accountId?: unknown; chatId?: unknown; relayed?: { ids?: unknown } } } | undefined
       )?.whatsapp;
       if (!asked?.userId || latestFrom?.accountId !== dmMeta.accountId || latestFrom?.chatId !== dmMeta.chatId) {
         return null;
       }
-      const [account] = await deps.db
-        .select()
-        .from(schema.whatsappAccounts)
-        .where(eq(schema.whatsappAccounts.id, dmMeta.accountId));
-      if (account?.status !== "connected" || !(await isAccountAvailableToOrg(deps.db, account, run.orgId))) {
-        return null;
-      }
+      if (account?.status !== "connected") return null;
+      if (!chat || chat.ignored || chat.memberUserId !== asked.userId) return null;
       const gateway = gatewayOrNull(deps, account);
       if (!gateway) return null;
-      const [chat] = await deps.db
-        .select()
-        .from(schema.whatsappChats)
-        .where(and(eq(schema.whatsappChats.accountId, account.id), eq(schema.whatsappChats.id, dmMeta.chatId)));
-      if (!chat || chat.ignored || chat.memberUserId !== asked.userId) return null;
-      const expectedAgentId =
-        run.orgId !== account.orgId
-          ? await rightHandId(deps.db, run.orgId)
-          : teamDougHere(account, chat)
-            ? await rightHandId(deps.db, account.orgId)
-            : account.agentId;
+      let expectedAgentId: string | null;
+      if (run.orgId !== account.orgId) {
+        const [available, rhId] = await Promise.all([
+          isAccountAvailableToOrg(deps.db, account, run.orgId),
+          rightHandId(deps.db, run.orgId),
+        ]);
+        if (!available) return null;
+        expectedAgentId = rhId;
+      } else {
+        expectedAgentId = teamDougHere(account, chat) ? await rightHandId(deps.db, account.orgId) : account.agentId;
+      }
       if (run.agentId !== expectedAgentId) return null;
       if (signal?.aborted) return null;
       const token = await accountToken(deps, account);
@@ -231,19 +253,43 @@ export async function startRunWhatsAppTyping(
       if (!turn) return null;
       const config = await groupConfigOfChannel(deps.db, run.orgId, run.channelId);
       if (!config || turn.configId !== config.id || turn.chatId !== config.chatId) return null;
-      const [chat] = await deps.db
-        .select()
-        .from(schema.whatsappChats)
-        .where(eq(schema.whatsappChats.id, config.chatId));
+      const { whatsappAccounts, whatsappChats } = schema;
+      const [[chat], freshConfig] = await Promise.all([
+        deps.db
+          .select({
+            id: whatsappChats.id,
+            accountId: whatsappChats.accountId,
+            jid: whatsappChats.jid,
+            group: whatsappChats.group,
+            ignored: whatsappChats.ignored,
+            agentOff: whatsappChats.agentOff,
+            needsPerson: whatsappChats.needsPerson,
+            personAt: whatsappChats.personAt,
+            pausedUntil: whatsappChats.pausedUntil,
+          })
+          .from(whatsappChats)
+          .where(eq(whatsappChats.id, config.chatId)),
+        groupConfigOf(deps.db, config.chatId),
+      ]);
       if (!chat?.group) return null;
       const [account] = await deps.db
-        .select()
-        .from(schema.whatsappAccounts)
-        .where(eq(schema.whatsappAccounts.id, chat.accountId));
+        .select({
+          id: whatsappAccounts.id,
+          orgId: whatsappAccounts.orgId,
+          status: whatsappAccounts.status,
+          provider: whatsappAccounts.provider,
+          agentId: whatsappAccounts.agentId,
+          agentQuietMinutes: whatsappAccounts.agentQuietMinutes,
+          tokenCiphertext: whatsappAccounts.tokenCiphertext,
+          wrappedDataKey: whatsappAccounts.wrappedDataKey,
+          kekId: whatsappAccounts.kekId,
+        })
+        .from(whatsappAccounts)
+        .where(eq(whatsappAccounts.id, chat.accountId));
       if (account?.status !== "connected") return null;
       const gateway = gatewayOrNull(deps, account);
       if (!gateway) return null;
-      const latestConfig = (await groupConfigOf(deps.db, chat.id)) ?? config;
+      const latestConfig = freshConfig ?? config;
       const now = deps.now?.() ?? new Date();
       if (
         latestConfig.autopilotMode !== "autopilot" ||

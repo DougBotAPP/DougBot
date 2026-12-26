@@ -315,7 +315,10 @@ const tokenAad = (orgId: string, id: string) => `whatsapp:${orgId}:${id}`;
 export const hookHash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
 /** The number's token at the gateway, opened for one call. */
-export function accountToken(deps: Pick<WhatsAppDeps, "keyWrappers">, row: WhatsAppAccountRow) {
+export function accountToken(
+  deps: Pick<WhatsAppDeps, "keyWrappers">,
+  row: Pick<WhatsAppAccountRow, "id" | "orgId" | "tokenCiphertext" | "wrappedDataKey" | "kekId">,
+) {
   return openSecret(
     deps.keyWrappers,
     { ciphertext: row.tokenCiphertext, wrappedDataKey: row.wrappedDataKey, kekId: row.kekId },

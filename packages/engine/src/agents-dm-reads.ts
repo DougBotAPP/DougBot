@@ -3,6 +3,7 @@ import { feedingBrief, messageRoot, type RunAuthority, runAuthorityById } from "
 import { batchById } from "./batch-by-id";
 import { getChannelCached } from "./channel-cache";
 import { isAgentOnlyDm } from "./dms";
+import { selectMessagesByIdsPruned } from "./message-partition-query";
 import { routineCreatorOf } from "./requester";
 import { isRoutineRoomKey } from "./routine-brief";
 
@@ -38,10 +39,12 @@ const SUMMARY_SOURCES_KEPT = 200;
 // Even a cached message root needs a fresh existence check. Share only the SQL for
 // simultaneous checks, never the caller's reader or a verdict about a set of sources.
 const existingMessages = batchById(async (db, orgId, _key, ids: string[]) => {
-  const rows = await db
-    .select({ id: messages.id })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(ids)])));
+  const rows = await selectMessagesByIdsPruned(ids, (batchIds, bound) =>
+    db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), inArray(messages.id, batchIds), bound)),
+  );
   const found = new Set<string>();
   const ambiguous = new Set<string>();
   for (const { id } of rows) {

@@ -10,7 +10,9 @@ import {
   runAuthorityById,
   transcriptKeys,
 } from "./authority";
+import { caches, cachesEnabled } from "./cache";
 import { ownTyped } from "./message-origin";
+import { selectOneMessagePruned } from "./message-partition-query";
 import type { Audience } from "./task-access";
 import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext } from "./tools/types";
@@ -97,23 +99,34 @@ async function readCallAuthority(
 export async function triggerPerson(
   ctx: Pick<ToolContext, "orgId" | "triggerMessageId"> & { db: Executor },
 ): Promise<{ id: string; body: string } | null> {
-  const [m] = await ctx.db
-    .select({
-      authorType: messages.authorType,
-      userId: messages.authorUserId,
-      meta: messages.meta,
-      origin: messages.origin,
-      body: messages.body,
-    })
-    .from(messages)
-    .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
+  const m = await selectOneMessagePruned(ctx.triggerMessageId, (bound) =>
+    ctx.db
+      .select({
+        authorType: messages.authorType,
+        userId: messages.authorUserId,
+        meta: messages.meta,
+        origin: messages.origin,
+        body: messages.body,
+      })
+      .from(messages)
+      .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId), bound))
+      .limit(1),
+  );
   return m && ownTyped(m) && m.userId ? { id: m.userId, body: m.body } : null;
 }
 
 /** The person's language for the lines written for them (a template's text, the weekly check's name). */
 export async function personLocale(db: Executor, userId: string | null, preferred?: string | null) {
-  const [row] = userId ? await db.select({ locale: users.locale }).from(users).where(eq(users.id, userId)) : [];
-  return appLocale([preferred, row?.locale], true) ?? "en";
+  const direct = appLocale([preferred], true);
+  if (direct) return direct;
+  if (!userId) return "en";
+  const load = async () => {
+    const [row] = await db.select({ locale: users.locale }).from(users).where(eq(users.id, userId));
+    return row?.locale ?? null;
+  };
+  const stored =
+    cachesEnabled() && !("rollback" in db) ? await caches.userLocales.getOrLoad(userId, load) : await load();
+  return appLocale([stored], true) ?? "en";
 }
 
 /**

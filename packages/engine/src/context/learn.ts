@@ -16,6 +16,7 @@ import {
 } from "@dougbot/db";
 import { modelInfo } from "@dougbot/providers";
 import { recordAgentActions } from "../agent-actions";
+import { ACCESS_COLUMNS } from "../audience";
 import { steeredByOthers } from "../authority";
 import { caches, howToPresenceKey } from "../cache";
 import { callLine, type LearnSignal, quotedOf, type RunCall, runCalls } from "../continuation";
@@ -26,6 +27,7 @@ import { agentBudgetState } from "../gateway";
 import { checkGuardrailPause } from "../guardrails";
 import { enqueueLearnedLine } from "../learned-words";
 import { ownTyped } from "../message-origin";
+import { selectOneMessagePruned } from "../message-partition-query";
 import { messagePosition } from "../message-place";
 import { enqueue } from "../outbox";
 import { runReadOutsideById } from "../outside";
@@ -209,15 +211,18 @@ export async function ownWords(
   if (!ctx.runId) return null;
   const { trust, person } = await learnTrust(ctx);
   if (trust !== "high" || !person) return null;
-  const [trigger] = await ctx.db
-    .select({
-      authorType: messages.authorType,
-      authorUserId: messages.authorUserId,
-      origin: messages.origin,
-      meta: messages.meta,
-    })
-    .from(messages)
-    .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
+  const trigger = await selectOneMessagePruned(ctx.triggerMessageId, (bound) =>
+    ctx.db
+      .select({
+        authorType: messages.authorType,
+        authorUserId: messages.authorUserId,
+        origin: messages.origin,
+        meta: messages.meta,
+      })
+      .from(messages)
+      .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId), bound))
+      .limit(1),
+  );
   if (!trigger || !ownTyped(trigger) || trigger.authorUserId !== person) return null;
   const calls = await runCalls(ctx.db, { id: ctx.runId, orgId: ctx.orgId });
   if (calls.some((c) => OTHERS_WORDS.has(c.name))) return null;
@@ -509,7 +514,18 @@ export async function learnRun(
   const out: LearnResult = { saved: [], rejected: [], skills: [] };
   const cfg = learnConfig(deps);
   const [run] = await db
-    .select()
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      replyInThread: agentRuns.replyInThread,
+      background: agentRuns.background,
+      status: agentRuns.status,
+      createdAt: agentRuns.createdAt,
+    })
     .from(agentRuns)
     .where(and(eq(agentRuns.orgId, input.orgId), eq(agentRuns.id, input.runId)));
   if (!run) return { ...out, skipped: "missing" };
@@ -532,7 +548,18 @@ export async function learnRun(
     )
     .limit(1);
   if (busy) return { ...out, skipped: "busy" };
-  const [agent] = await db.select().from(agents).where(eq(agents.id, run.agentId));
+  const [agent] = await db
+    .select({
+      id: agents.id,
+      handle: agents.handle,
+      role: agents.role,
+      builtin: agents.builtin,
+      archivedAt: agents.archivedAt,
+      monthlyBudgetNanoUsd: agents.monthlyBudgetNanoUsd,
+      ...ACCESS_COLUMNS,
+    })
+    .from(agents)
+    .where(eq(agents.id, run.agentId));
   if (!agent || agent.archivedAt) return { ...out, skipped: "missing" };
   // Nothing is learned from its runs for the team (ADR 0137): it keeps only what it saves for the person it answers.
   if (isRightHand(agent)) return { ...out, skipped: "right_hand" };
@@ -889,7 +916,13 @@ type ConversationMessage = typeof messages.$inferSelect;
  * The turn's conversation, oldest first: its thread (or the channel's top level for a flat one), up to the run's
  * last message, the trigger and up to `LEARN_MESSAGES` before it. Names: a person's name, an agent's @handle.
  */
-async function conversationOf(db: Database, run: typeof agentRuns.$inferSelect) {
+async function conversationOf(
+  db: Database,
+  run: Pick<
+    typeof agentRuns.$inferSelect,
+    "id" | "orgId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "createdAt"
+  >,
+) {
   // Keep the database key whole. A Date truncates the last source's microseconds and can drop m1 itself.
   const [until] = await db
     .select({ id: messages.id, at: sql<string>`${messages.createdAt}::text` })

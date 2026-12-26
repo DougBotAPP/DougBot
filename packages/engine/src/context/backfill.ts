@@ -1,7 +1,8 @@
 import { and, type Database, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { caches, rulesPresenceKey } from "../cache";
 import { isAgentOnlyDm } from "../dms";
-import { ownTypedSql } from "../message-origin";
+import { ownTyped } from "../message-origin";
+import { selectMessagesByIdsPruned } from "../message-partition-query";
 import { unaskedDestination } from "../outside";
 import { enqueueIndex } from "../search";
 import { howToChannels, howToSql, isVerified } from "./items";
@@ -49,12 +50,23 @@ export async function backfillMemoryTrust(db: Database): Promise<TrustBackfill> 
   const refOf = (item: (typeof items)[number]) =>
     item.evidence.filter((e) => e.type === "human" && /^[0-9a-f-]{36}$/i.test(e.ref)).map((e) => e.ref);
   const refs = [...new Set(items.flatMap(refOf))];
-  const said = refs.length
-    ? await db
-        .select({ id: messages.id, orgId: messages.orgId, userId: messages.authorUserId, body: messages.body })
+  const said = (
+    await selectMessagesByIdsPruned(refs, (batchIds, bound) =>
+      db
+        .select({
+          id: messages.id,
+          orgId: messages.orgId,
+          userId: messages.authorUserId,
+          body: messages.body,
+          authorType: messages.authorType,
+          origin: messages.origin,
+          meta: messages.meta,
+          deletedAt: messages.deletedAt,
+        })
         .from(messages)
-        .where(and(inArray(messages.id, refs), ownTypedSql(), isNull(messages.deletedAt)))
-    : [];
+        .where(and(inArray(messages.id, batchIds), bound)),
+    )
+  ).filter((m) => ownTyped(m) && m.deletedAt === null);
   const byId = new Map(said.map((m) => [m.id, m]));
   const refused = new Set(
     rowsOf<{ id: string }>(

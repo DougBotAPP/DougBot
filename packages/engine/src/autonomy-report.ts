@@ -216,6 +216,7 @@ export function autonomySql(range: AutonomyRange) {
       from agent_runs r
       join orgs o on o.id = r.org_id
       left join messages rm on rm.org_id = r.org_id and rm.id = r.reply_message_id
+        and rm.created_at >= ${start}::timestamptz - interval '1 hour'
       left join routing_decisions rd on rd.message_id = r.reply_message_id
       cross join lateral (
         select coalesce(bool_or(s.kind = 'message'), false) as posted,

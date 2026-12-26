@@ -17,6 +17,7 @@ import { canTalkTo, speakerOf } from "../audience";
 import { accountablePerson, runAuthorityById } from "../authority";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { dashboardsInMeeting, meetingScopeOf } from "../meeting-scope";
+import { selectOneMessagePruned } from "../message-partition-query";
 import { getMembership } from "../organizations";
 import { routineBriefOf } from "../routine-brief";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
@@ -196,10 +197,13 @@ const mayShare = (board: DashboardRow, person: Person, agentId: string) =>
 /** The brief of a background run's trigger, when the run is a routine's (`meta.routineBrief`). */
 async function briefOf(ctx: ToolContext) {
   if (!ctx.background) return null;
-  const [m] = await ctx.db
-    .select({ meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
+  const m = await selectOneMessagePruned(ctx.triggerMessageId, (bound) =>
+    ctx.db
+      .select({ meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId), bound))
+      .limit(1),
+  );
   return routineBriefOf(m?.meta);
 }
 

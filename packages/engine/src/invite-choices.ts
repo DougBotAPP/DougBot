@@ -149,7 +149,13 @@ export async function joinChannels(tx: Executor, orgId: string, userId: string, 
 async function namedAgents(db: Executor, orgId: string, ids: readonly string[]) {
   if (ids.length === 0) return [];
   return db
-    .select()
+    .select({
+      id: agents.id,
+      name: agents.name,
+      builtin: agents.builtin,
+      archivedAt: agents.archivedAt,
+      ownerUserId: agents.ownerUserId,
+    })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), inArray(agents.id, unique(ids))));
 }

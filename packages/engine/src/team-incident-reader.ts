@@ -1,4 +1,5 @@
 import { and, type Executor, eq, schema } from "@dougbot/db";
+import { selectOneMessagePruned } from "./message-partition-query";
 import type { ToolContext } from "./tools/types";
 
 const { agents, channelMembers, channels, messages, organizationMembers } = schema;
@@ -34,10 +35,13 @@ export async function incidentReader(
     .where(and(eq(agents.orgId, ctx.orgId), eq(agents.id, ctx.agentId)));
   if (rh?.builtin !== "right_hand") return null;
 
-  const [trigger] = await ctx.db
-    .select({ meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
+  const trigger = await selectOneMessagePruned(ctx.triggerMessageId, (bound) =>
+    ctx.db
+      .select({ meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId), bound))
+      .limit(1),
+  );
   const notice = trigger?.meta?.notice as { kind?: unknown; refs?: Record<string, unknown> } | undefined;
   if (notice?.kind !== "team_incident") return null;
   const accountable = notice.refs?.accountableUserId;

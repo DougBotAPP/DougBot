@@ -5,6 +5,7 @@ import { requireChannelAccess } from "../channels";
 import { NotFoundError, ValidationError } from "../errors";
 import { publishChannelEvent } from "../events";
 import type { Judge } from "../judge";
+import { selectOneMessagePruned } from "../message-partition-query";
 import { getMessage, groupReactions } from "../messages";
 import { notifyReaction } from "../notification-producers";
 import { enqueue } from "../outbox";
@@ -255,10 +256,13 @@ export async function applyReactionFeedback(
   db: Database,
   input: { orgId: string; messageId: string; reaction: string },
 ) {
-  const [m] = await db
-    .select({ runId: messages.agentRunId })
-    .from(messages)
-    .where(and(eq(messages.orgId, input.orgId), eq(messages.id, input.messageId)));
+  const m = await selectOneMessagePruned(input.messageId, (bound) =>
+    db
+      .select({ runId: messages.agentRunId })
+      .from(messages)
+      .where(and(eq(messages.orgId, input.orgId), eq(messages.id, input.messageId), bound))
+      .limit(1),
+  );
   if (!m?.runId) return 0;
   const used = await db
     .select({ itemId: contextUsage.itemId })

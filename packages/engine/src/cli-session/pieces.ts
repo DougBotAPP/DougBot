@@ -1,5 +1,6 @@
-import { and, type Executor, eq, isNotNull, or, rowsOf, schema, sql } from "@dougbot/db";
-import { cachesEnabled, hasOrgResource } from "../cache";
+import { and, type Executor, eq, isNotNull, or, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import { caches, cachesEnabled, hasOrgResource } from "../cache";
+import { messagePartitionBounds, messagesCreatedAtIn } from "../message-partition";
 import { routineBriefOf } from "../routine-brief";
 
 /**
@@ -93,17 +94,32 @@ export async function pieceOf(db: Executor, run: RunPiece, conversation: string,
         .where(and(eq(artifacts.orgId, run.orgId), eq(artifacts.conversationChannelId, run.channelId)))
         .limit(1)
     : sql`null`;
-  const info = trigger
-    ? db
-        .select({ meta: messages.meta })
-        .from(messages)
-        .where(and(eq(messages.orgId, run.orgId), eq(messages.id, trigger)))
-        .limit(1)
-    : sql`null`;
+  const cachedTrigger =
+    trigger && cachesEnabled() && !("rollback" in db)
+      ? (caches.recentMessages.get(`${run.orgId}:${trigger}`) as { meta?: TriggerMeta } | undefined)
+      : undefined;
+  if (cachedTrigger) {
+    const explicit = explicitPiece(run, cachedTrigger.meta);
+    if (explicit) return explicit;
+    if (!hasIssues && !hasFileChannels) return { kind: "conversation", id: conversation };
+  }
+  const selectTriggerMeta = (bound: SQL | undefined) =>
+    db
+      .select({ meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, run.orgId), eq(messages.id, trigger as string), bound))
+      .limit(1);
+  const triggerBounds = trigger && !cachedTrigger ? messagePartitionBounds([trigger]) : null;
+  const info =
+    trigger && !cachedTrigger
+      ? triggerBounds
+        ? selectTriggerMeta(messagesCreatedAtIn(triggerBounds)).unionAll(selectTriggerMeta(undefined)).limit(1)
+        : selectTriggerMeta(undefined)
+      : sql`null`;
   const [row] = rowsOf<{ meta: TriggerMeta; task: string | null; file: string | null }>(
     await db.execute(sql`select (${info}) as meta, (${task}) as task, (${file}) as file`),
   );
-  if (trigger) {
+  if (trigger && !cachedTrigger) {
     const explicit = explicitPiece(run, row?.meta);
     if (explicit) return explicit;
   }

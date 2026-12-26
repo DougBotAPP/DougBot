@@ -11,6 +11,7 @@ import { publishChannelEvent, publishMessageCreated } from "../events";
 import { cutText } from "../format";
 import type { LiveDocs } from "../live/docs";
 import { documentPdf } from "../live/document-export";
+import { updateMessageByIdPruned } from "../message-partition-query";
 import { insertMessage, messageView } from "../messages";
 import type { Notice } from "../notices";
 import { notificationSnippet, notify, resolveNotifications } from "../notifications";
@@ -389,19 +390,22 @@ async function updateCard(
   patch: Partial<SignatureRequestCard>,
 ) {
   if (!row.messageId) return;
-  const [updated] = await deps.db
-    .update(messages)
-    .set({
-      meta: sql`jsonb_set(${messages.meta}, '{actionCard,params,request}', coalesce(${messages.meta}->'actionCard'->'params'->'request', '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)`,
-    })
-    .where(
-      and(
-        eq(messages.orgId, row.orgId),
-        eq(messages.id, row.messageId),
-        sql`${messages.meta}->'actionCard'->>'kind' = 'sign_document'`,
-      ),
-    )
-    .returning({ meta: messages.meta, threadId: messages.threadId });
+  const [updated] = await updateMessageByIdPruned(row.messageId, (bound) =>
+    deps.db
+      .update(messages)
+      .set({
+        meta: sql`jsonb_set(${messages.meta}, '{actionCard,params,request}', coalesce(${messages.meta}->'actionCard'->'params'->'request', '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)`,
+      })
+      .where(
+        and(
+          eq(messages.orgId, row.orgId),
+          eq(messages.id, row.messageId as string),
+          sql`${messages.meta}->'actionCard'->>'kind' = 'sign_document'`,
+          bound,
+        ),
+      )
+      .returning({ meta: messages.meta, threadId: messages.threadId }),
+  );
   const card = updated?.meta?.actionCard as Record<string, unknown> | undefined;
   if (!card) return;
   await publishChannelEvent(deps.pubsub, {
@@ -446,7 +450,20 @@ async function tellAgent(
   });
   if (resumed) return true;
   const [run] = await deps.db
-    .select()
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      replyInThread: agentRuns.replyInThread,
+      hop: agentRuns.hop,
+      trigger: agentRuns.trigger,
+      stretchId: agentRuns.stretchId,
+      background: agentRuns.background,
+      status: agentRuns.status,
+    })
     .from(agentRuns)
     .where(and(eq(agentRuns.orgId, row.orgId), eq(agentRuns.id, row.runId)));
   if (!run || run.status === "canceled") return false;

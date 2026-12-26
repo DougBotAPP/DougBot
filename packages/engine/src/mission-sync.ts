@@ -4,6 +4,7 @@ import { getAgentCached } from "./agents";
 import { cutText } from "./format";
 import { formatDuration, getTask, isAgentTask, type MachineTaskRow, taskEndNotice, taskSeconds } from "./machine-tasks";
 import { getMachineById } from "./machines";
+import { selectOneMessagePruned } from "./message-partition-query";
 import {
   ensureMissionWorktree,
   localProject,
@@ -168,10 +169,13 @@ async function serverFiles(deps: MissionDeps, mission: MissionRow) {
       .from(missionParticipants)
       .innerJoin(users, eq(users.id, missionParticipants.userId))
       .where(eq(missionParticipants.missionId, mission.id)),
-    db
-      .select({ body: messages.body })
-      .from(messages)
-      .where(and(eq(messages.id, mission.threadRootId), eq(messages.orgId, mission.orgId))),
+    selectOneMessagePruned(mission.threadRootId, (bound) =>
+      db
+        .select({ body: messages.body })
+        .from(messages)
+        .where(and(eq(messages.id, mission.threadRootId), eq(messages.orgId, mission.orgId), bound))
+        .limit(1),
+    ),
     db
       .select({ title: schema.threads.title })
       .from(schema.threads)
@@ -188,7 +192,7 @@ async function serverFiles(deps: MissionDeps, mission: MissionRow) {
     ...reviews.map((r) => `Review: ${r.title}`),
     ...items.filter((i) => i.status === "waiting_you").map((i) => `Item: ${i.title}`),
   ];
-  const origin = [thread[0]?.title, root[0]?.body]
+  const origin = [thread[0]?.title, root?.body]
     .filter((x): x is string => Boolean(x))
     .filter((x, i, all) => all.indexOf(x) === i)
     .join("\n\n")

@@ -5,6 +5,7 @@ import { runPerson } from "./authority";
 import { requireChannelAccess } from "./channels";
 import { ValidationError } from "./errors";
 import { cutText } from "./format";
+import { selectOneMessagePruned } from "./message-partition-query";
 import { routineSeer } from "./routines";
 import { TEAM_ACTION_WINDOW_MS } from "./team-actions";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
@@ -97,17 +98,20 @@ async function readableSent(deps: ArtifactDeps, reader: ImpactReader, actionId: 
 }
 
 async function readableMessage(deps: ArtifactDeps, reader: ImpactReader, messageId: string) {
-  const [row] = await deps.db
-    .select({ id: schema.messages.id, channelId: schema.messages.channelId })
-    .from(schema.messages)
-    .where(
-      and(
-        eq(schema.messages.orgId, reader.orgId),
-        eq(schema.messages.id, messageId),
-        isNull(schema.messages.deletedAt),
-      ),
-    )
-    .limit(1);
+  const row = await selectOneMessagePruned(messageId, (bound) =>
+    deps.db
+      .select({ id: schema.messages.id, channelId: schema.messages.channelId })
+      .from(schema.messages)
+      .where(
+        and(
+          eq(schema.messages.orgId, reader.orgId),
+          eq(schema.messages.id, messageId),
+          isNull(schema.messages.deletedAt),
+          bound,
+        ),
+      )
+      .limit(1),
+  );
   return row && (await seesChannel(deps, reader, row.channelId)) ? row : null;
 }
 

@@ -771,7 +771,11 @@ export function createSkillToolSource(
           const name = str(input.name).trim();
           const all = name === "all";
           const rows = await ctx.db
-            .select()
+            .select({
+              id: schema.skills.id,
+              name: schema.skills.name,
+              version: schema.skills.version,
+            })
             .from(schema.skills)
             .where(
               and(

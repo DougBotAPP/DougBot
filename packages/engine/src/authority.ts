@@ -2,6 +2,7 @@ import { and, type Executor, eq, gte, inArray, schema, sql } from "@dougbot/db";
 import { batchById } from "./batch-by-id";
 import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import { ownTyped } from "./message-origin";
+import { selectMessagesByIdsPruned, selectOneMessagePruned } from "./message-partition-query";
 import { getMembership } from "./organizations";
 import { type RoutineBrief, routineBriefOf } from "./routine-brief";
 import { onceInListing } from "./tools/listing-memo";
@@ -188,17 +189,19 @@ async function loadRunHeader(db: Executor, orgId: string, runId: string): Promis
 }
 
 const messageLinks = batchById(async (db, orgId, _key, ids: string[]) => {
-  const rows = await db
-    .select({
-      id: messages.id,
-      authorType: messages.authorType,
-      authorUserId: messages.authorUserId,
-      agentRunId: messages.agentRunId,
-      meta: messages.meta,
-      origin: messages.origin,
-    })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(ids)])));
+  const rows = await selectMessagesByIdsPruned(ids, (batchIds, bound) =>
+    db
+      .select({
+        id: messages.id,
+        authorType: messages.authorType,
+        authorUserId: messages.authorUserId,
+        agentRunId: messages.agentRunId,
+        meta: messages.meta,
+        origin: messages.origin,
+      })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), inArray(messages.id, batchIds), bound)),
+  );
   return new Map(rows.map((row) => [row.id, row]));
 });
 
@@ -318,15 +321,31 @@ export async function runChain(
     seen.add(run.agentId);
     runIds.push(id);
     if (run.background) return { agentIds: [...seen], runIds, rootMessageId: null };
-    const [m] = await db
-      .select({
-        authorType: messages.authorType,
-        authorAgentId: messages.authorAgentId,
-        agentRunId: messages.agentRunId,
-        meta: messages.meta,
-      })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, run.triggerMessageId)));
+    const cachedMsg =
+      cachesEnabled() && !("rollback" in db)
+        ? (caches.recentMessages.get(`${orgId}:${run.triggerMessageId}`) as
+            | {
+                authorType: string;
+                authorAgentId: string | null;
+                agentRunId: string | null;
+                meta: Record<string, unknown>;
+              }
+            | undefined)
+        : undefined;
+    const m =
+      cachedMsg ??
+      (await selectOneMessagePruned(run.triggerMessageId, (bound) =>
+        db
+          .select({
+            authorType: messages.authorType,
+            authorAgentId: messages.authorAgentId,
+            agentRunId: messages.agentRunId,
+            meta: messages.meta,
+          })
+          .from(messages)
+          .where(and(eq(messages.orgId, orgId), eq(messages.id, run.triggerMessageId), bound))
+          .limit(1),
+      ));
     if (!m) return null;
     if (m.authorType === "person") return { agentIds: [...seen], runIds, rootMessageId: run.triggerMessageId };
     if (m.authorAgentId) seen.add(m.authorAgentId);
@@ -358,18 +377,14 @@ export async function steeredByOthers(db: Executor, orgId: string, forUserId: st
   if (runs.length === 0) return false;
   const since = new Date(Math.min(...runs.map((r) => r.createdAt.getTime())));
   // Where they were asked too: a run sent on elsewhere (`moveRun`) keeps what reached it there.
-  const asked = await db
-    .select({ channelId: messages.channelId })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, orgId),
-        inArray(
-          messages.id,
-          runs.map((r) => r.triggerId),
-        ),
-      ),
-    );
+  const asked = await selectMessagesByIdsPruned(
+    runs.map((r) => r.triggerId),
+    (batchIds, bound) =>
+      db
+        .select({ id: messages.id, channelId: messages.channelId })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), inArray(messages.id, batchIds), bound)),
+  );
   const channels = [...new Set([...runs, ...asked].map((r) => r.channelId))];
   return steeredInChannels(db, orgId, forUserId, runIds, channels, since);
 }
@@ -495,10 +510,21 @@ async function steeredAuthority(
 /** Who is behind a run (see `RunAuthority`). */
 export async function runAuthority(db: Executor, run: AuthorityRun): Promise<RunAuthority> {
   if (run.background) {
-    const [trigger] = await db
-      .select({ meta: messages.meta })
-      .from(messages)
-      .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
+    const cachedTrigger =
+      cachesEnabled() && !("rollback" in db)
+        ? (caches.recentMessages.get(`${run.orgId}:${run.triggerMessageId}`) as
+            | { meta: Record<string, unknown> }
+            | undefined)
+        : undefined;
+    const trigger =
+      cachedTrigger ??
+      (await selectOneMessagePruned(run.triggerMessageId, (bound) =>
+        db
+          .select({ meta: messages.meta })
+          .from(messages)
+          .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId), bound))
+          .limit(1),
+      ));
     return { kind: "routine", personId: null, brief: routineBriefOf(trigger?.meta) };
   }
   const root = await messageRoot(db, run.orgId, run.triggerMessageId);
@@ -529,18 +555,41 @@ export async function feedingBrief(
 ): Promise<RoutineBrief | null> {
   if (root.kind === "routine") {
     if (!root.briefMessageId) return null;
-    const [m] = await db
-      .select({ meta: messages.meta })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, root.briefMessageId)));
+    const cached =
+      cachesEnabled() && !("rollback" in db)
+        ? (caches.recentMessages.get(`${orgId}:${root.briefMessageId}`) as
+            | { meta: Record<string, unknown> }
+            | undefined)
+        : undefined;
+    const m =
+      cached ??
+      (await selectOneMessagePruned(root.briefMessageId, (bound) =>
+        db
+          .select({ meta: messages.meta })
+          .from(messages)
+          .where(and(eq(messages.orgId, orgId), eq(messages.id, root.briefMessageId as string), bound))
+          .limit(1),
+      ));
     return routineBriefOf(m?.meta);
   }
   if (!root.backgroundRunId || !UUID.test(root.backgroundRunId)) return null;
-  const [row] = await db
-    .select({ meta: messages.meta })
-    .from(agentRuns)
-    .innerJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
-    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, root.backgroundRunId), eq(agentRuns.background, true)));
+  const bgRun = await getRunHeaderCached(db, orgId, root.backgroundRunId);
+  if (!bgRun?.background) return null;
+  const cachedTrigger =
+    cachesEnabled() && !("rollback" in db)
+      ? (caches.recentMessages.get(`${orgId}:${bgRun.triggerMessageId}`) as
+          | { meta: Record<string, unknown> }
+          | undefined)
+      : undefined;
+  const row =
+    cachedTrigger ??
+    (await selectOneMessagePruned(bgRun.triggerMessageId, (bound) =>
+      db
+        .select({ meta: messages.meta })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), eq(messages.id, bgRun.triggerMessageId), bound))
+        .limit(1),
+    ));
   return routineBriefOf(row?.meta);
 }
 

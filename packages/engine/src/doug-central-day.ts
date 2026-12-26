@@ -25,7 +25,10 @@ const mine = (m: Membership, userId: string) =>
     can(m, "administrator") ? undefined : taskSeenSql("issues", sql`${userId}::text`, { notAdmin: true }),
   );
 
-async function openTasks(db: Database, m: Membership, userId: string) {
+async function openTasksBatch(db: Database, memberships: Membership[], userId: string, admin: boolean) {
+  if (memberships.length === 0) return new Map<string, ReturnType<typeof toTaskView>[]>();
+  const orgIds = memberships.map((m) => m.orgId);
+  const byOrgMeta = new Map(memberships.map((m) => [m.orgId, !workRefusal(m.standing) && can(m, "post")]));
   // listIssues caps the board at 500. Read just these fields for the person's whole queue, regardless of due date.
   const rows = await db
     .select({
@@ -38,20 +41,50 @@ async function openTasks(db: Database, m: Membership, userId: string) {
       dueDate: issues.dueDate,
     })
     .from(issues)
-    .innerJoin(issueAssignees, queueJoin)
-    .where(mine(m, userId))
+    .innerJoin(issueAssignees, and(queueJoin, eq(issueAssignees.orgId, issues.orgId)))
+    .where(
+      and(
+        inArray(issues.orgId, orgIds),
+        inArray(issueAssignees.orgId, orgIds),
+        eq(issueAssignees.assigneeType, "person"),
+        eq(issueAssignees.assigneeId, userId),
+        inArray(issues.status, [...QUEUE_STATUSES]),
+        admin ? undefined : taskSeenSql("issues", sql`${userId}::text`, { notAdmin: true }),
+      ),
+    )
     .orderBy(...queueOrder());
-  const canComplete = !workRefusal(m.standing) && can(m, "post");
-  return rows.map((row) => ({ ...row, status: row.status as (typeof QUEUE_STATUSES)[number], canComplete }));
+  const grouped = new Map<string, ReturnType<typeof toTaskView>[]>();
+  for (const row of rows) {
+    const item = toTaskView(row, byOrgMeta.get(row.orgId) ?? false);
+    const list = grouped.get(row.orgId);
+    if (list) list.push(item);
+    else grouped.set(row.orgId, [item]);
+  }
+  return grouped;
 }
 
-async function personalEvents(db: Database, orgId: string, userId: string, from: Date, to: Date) {
+const toTaskView = (
+  row: {
+    orgId: string;
+    id: string;
+    number: number;
+    title: string;
+    status: string;
+    priority: typeof issues.$inferSelect.priority;
+    dueDate: string | null;
+  },
+  canComplete: boolean,
+) => ({ ...row, status: row.status as (typeof QUEUE_STATUSES)[number], canComplete });
+
+async function personalEventRowsBatch(db: Database, orgIds: string[], userId: string, from: Date, to: Date) {
+  if (orgIds.length === 0) return new Map<string, PersonalEventRow[]>();
   // Calendar readers also see their channels' events. Here only the creator and invited people have a slot.
   const e = calendarEvents;
   const a = calendarAttendees;
   const previousDay = new Date(from.getTime() - DAY_MS);
   const rows = await db
     .select({
+      orgId: e.orgId,
       id: e.id,
       title: e.title,
       startAt: e.startAt,
@@ -66,10 +99,10 @@ async function personalEvents(db: Database, orgId: string, userId: string, from:
       response: a.status,
     })
     .from(e)
-    .leftJoin(a, and(eq(a.orgId, orgId), eq(a.eventId, e.id), eq(a.attendeeType, "person"), eq(a.attendeeId, userId)))
+    .leftJoin(a, and(eq(a.orgId, e.orgId), eq(a.eventId, e.id), eq(a.attendeeType, "person"), eq(a.attendeeId, userId)))
     .where(
       and(
-        eq(e.orgId, orgId),
+        inArray(e.orgId, orgIds),
         isNull(e.deletedAt),
         or(isNotNull(a.id), and(eq(e.createdByType, "person"), eq(e.createdById, userId))),
         or(
@@ -84,6 +117,33 @@ async function personalEvents(db: Database, orgId: string, userId: string, from:
         ),
       ),
     );
+  const grouped = new Map<string, PersonalEventRow[]>();
+  for (const row of rows) {
+    const list = grouped.get(row.orgId);
+    if (list) list.push(row);
+    else grouped.set(row.orgId, [row]);
+  }
+  return grouped;
+}
+
+type PersonalEventRow = {
+  orgId: string;
+  id: string;
+  title: string;
+  startAt: Date;
+  endAt: Date;
+  allDay: boolean;
+  timezone: string;
+  recurrence: typeof calendarEvents.$inferSelect.recurrence;
+  rule: typeof calendarEvents.$inferSelect.rule;
+  exdates: typeof calendarEvents.$inferSelect.exdates;
+  overrideOf: string | null;
+  originalStart: Date | null;
+  response: typeof calendarAttendees.$inferSelect.status | null;
+};
+
+function expandPersonalEvents(orgId: string, rows: PersonalEventRow[], from: Date, to: Date) {
+  const previousDay = new Date(from.getTime() - DAY_MS);
   const replaced = new Set(
     rows.filter((r) => r.overrideOf && r.originalStart).map((r) => `${r.overrideOf}|${r.originalStart?.toISOString()}`),
   );
@@ -117,25 +177,48 @@ export async function getDougCentralDay(deps: DougCentralDeps, userId: string, f
     throw new ValidationError("Expected a day with to after from");
   }
   const memberships = await dougCentralMemberships(deps, userId);
-  const results = await Promise.all(
-    memberships
-      .filter((m) => !readRefusal(m.standing) && can(m, "read"))
-      .map(async (m) => {
-        try {
-          const [tasks, events] = await withinTime(
-            Promise.all([openTasks(deps.db, m, userId), personalEvents(deps.db, m.orgId, userId, from, to)]),
-            deps.timeoutMs ?? DOUG_CENTRAL_TIMEOUT_MS,
-          );
-          return { tasks, events, unavailable: [] };
-        } catch {
-          return { tasks: [], events: [], unavailable: [m.orgId] };
-        }
-      }),
-  );
+  const readable = memberships.filter((m) => !readRefusal(m.standing) && can(m, "read"));
+  if (readable.length === 0) return { tasks: [], events: [], unavailable: [] };
+  const adminOrgs = readable.filter((m) => can(m, "administrator"));
+  const memberOrgs = readable.filter((m) => !can(m, "administrator"));
+  let adminTasks: Map<string, ReturnType<typeof toTaskView>[]>;
+  let memberTasks: Map<string, ReturnType<typeof toTaskView>[]>;
+  let eventRowsByOrg: Map<string, PersonalEventRow[]>;
+  try {
+    [adminTasks, memberTasks, eventRowsByOrg] = await withinTime(
+      Promise.all([
+        openTasksBatch(deps.db, adminOrgs, userId, true),
+        openTasksBatch(deps.db, memberOrgs, userId, false),
+        personalEventRowsBatch(
+          deps.db,
+          readable.map((m) => m.orgId),
+          userId,
+          from,
+          to,
+        ),
+      ]),
+      deps.timeoutMs ?? DOUG_CENTRAL_TIMEOUT_MS,
+    );
+  } catch {
+    return { tasks: [], events: [], unavailable: readable.map((m) => m.orgId) };
+  }
+  const tasks: ReturnType<typeof toTaskView>[] = [];
+  const events: ReturnType<typeof expandPersonalEvents> = [];
+  const unavailable: string[] = [];
+  for (const m of readable) {
+    try {
+      const orgEvents = expandPersonalEvents(m.orgId, eventRowsByOrg.get(m.orgId) ?? [], from, to);
+      const orgTasks = (can(m, "administrator") ? adminTasks : memberTasks).get(m.orgId) ?? [];
+      tasks.push(...orgTasks);
+      events.push(...orgEvents);
+    } catch {
+      unavailable.push(m.orgId);
+    }
+  }
   return {
-    tasks: results.flatMap((r) => r.tasks),
-    events: results.flatMap((r) => r.events).sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)),
-    unavailable: results.flatMap((r) => r.unavailable),
+    tasks,
+    events: events.sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)),
+    unavailable,
   };
 }
 

@@ -115,7 +115,19 @@ export function createUsageToolSource(deps: { pubsub?: PubSub } = {}): ToolSourc
       const person = await personBehindCall(ctx);
       // What thinks for it in this run: the right hand thinks with the person's own AI when they chose one (§11).
       const [row] = await ctx.db
-        .select()
+        .select({
+          orgId: schema.agents.orgId,
+          builtin: schema.agents.builtin,
+          ownerUserId: schema.agents.ownerUserId,
+          brain: schema.agents.brain,
+          brainModel: schema.agents.brainModel,
+          brainEffort: schema.agents.brainEffort,
+          brainAccountId: schema.agents.brainAccountId,
+          brainAccountLentBy: schema.agents.brainAccountLentBy,
+          machineId: schema.agents.machineId,
+          planForOthers: schema.agents.planForOthers,
+          credentialId: schema.agents.credentialId,
+        })
         .from(schema.agents)
         .where(and(eq(schema.agents.orgId, ctx.orgId), eq(schema.agents.id, ctx.agentId)));
       const thinker = row ? await thinkingAgent(ctx.db, row, person) : null;

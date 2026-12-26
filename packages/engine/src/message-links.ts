@@ -1,9 +1,10 @@
-import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, schema } from "@dougbot/db";
 import { filePath, type MessagePlace, messagePath, parseMessageLink } from "@dougbot/tokens/message-links";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { UUID } from "./authority";
 import { channelCard } from "./channels";
 import { NotFoundError } from "./errors";
+import { selectMessagesByIdsPruned } from "./message-partition-query";
 import { requirePermission } from "./organizations";
 
 const { messages, channels, channelMembers, users, agents } = schema;
@@ -97,26 +98,31 @@ export interface DescribedMessage {
 /** Messages by id (deleted ones left out) with who wrote them, where, and their links: one query. */
 export async function describeMessages(db: Executor, orgId: string, ids: string[]): Promise<DescribedMessage[]> {
   if (ids.length === 0) return [];
-  const rows = await db
-    .select({
-      id: messages.id,
-      channelId: messages.channelId,
-      threadId: messages.threadId,
-      createdAt: messages.createdAt,
-      body: messages.body,
-      meta: messages.meta,
-      channelKind: channels.kind,
-      channelName: channels.name,
-      visibility: channels.visibility,
-      userName: users.name,
-      agentName: agents.name,
-      agentHandle: agents.handle,
-    })
-    .from(messages)
-    .innerJoin(channels, eq(channels.id, messages.channelId))
-    .leftJoin(users, eq(users.id, messages.authorUserId))
-    .leftJoin(agents, eq(agents.id, messages.authorAgentId))
-    .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(ids)]), isNull(messages.deletedAt)));
+  const rows = (
+    await selectMessagesByIdsPruned(ids, (batchIds, bound) =>
+      db
+        .select({
+          id: messages.id,
+          channelId: messages.channelId,
+          threadId: messages.threadId,
+          createdAt: messages.createdAt,
+          deletedAt: messages.deletedAt,
+          body: messages.body,
+          meta: messages.meta,
+          channelKind: channels.kind,
+          channelName: channels.name,
+          visibility: channels.visibility,
+          userName: users.name,
+          agentName: agents.name,
+          agentHandle: agents.handle,
+        })
+        .from(messages)
+        .innerJoin(channels, eq(channels.id, messages.channelId))
+        .leftJoin(users, eq(users.id, messages.authorUserId))
+        .leftJoin(agents, eq(agents.id, messages.authorAgentId))
+        .where(and(eq(messages.orgId, orgId), inArray(messages.id, batchIds), bound)),
+    )
+  ).filter((r) => r.deletedAt === null);
   return rows.map((r) => ({
     id: r.id,
     channelId: r.channelId,

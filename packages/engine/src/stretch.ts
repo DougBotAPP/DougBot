@@ -4,8 +4,9 @@ import { getAgentCached } from "./agents";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { messageRoot } from "./authority";
+import { getRunHeaderCached, messageRoot } from "./authority";
 import { routineBriefOfRun } from "./background";
+import { caches, cachesEnabled } from "./cache";
 import {
   eligibleChannelAgents,
   mayWakeConsultation,
@@ -16,6 +17,8 @@ import {
 import { isAgentOnlyDm } from "./dms";
 import { ForbiddenError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
+import { messagesCreatedAtIn } from "./message-partition";
+import { messageTimestampBounds, selectOneMessagePruned, updateMessageByIdPruned } from "./message-partition-query";
 import { getMessage, insertMessage, type Message, messageView } from "./messages";
 import { recordOperatorEvent } from "./operator-events";
 import { can, type Membership } from "./organizations";
@@ -204,7 +207,7 @@ export async function holdOf(
   const [writer] =
     channel && isAgentOnlyDm(channel) && message.agentRunId
       ? await tx
-          .select()
+          .select(TOOL_RUN_COLUMNS)
           .from(agentRuns)
           .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.id, message.agentRunId)))
       : [];
@@ -219,6 +222,19 @@ export async function holdOf(
     hop: at.hop,
   };
 }
+
+const TOOL_RUN_COLUMNS = {
+  id: agentRuns.id,
+  orgId: agentRuns.orgId,
+  agentId: agentRuns.agentId,
+  channelId: agentRuns.channelId,
+  threadRootId: agentRuns.threadRootId,
+  triggerMessageId: agentRuns.triggerMessageId,
+  replyInThread: agentRuns.replyInThread,
+  hop: agentRuns.hop,
+  stretchId: agentRuns.stretchId,
+  background: agentRuns.background,
+};
 
 type ToolRun = Pick<
   AgentRun,
@@ -278,7 +294,7 @@ async function peopleRun(db: Executor, run: ToolRun): Promise<ToolRun> {
     const trigger = await getMessage(db, at.orgId, at.triggerMessageId);
     const note = (trigger?.meta.agentNote as { runId?: unknown } | undefined)?.runId;
     const [asker] = await db
-      .select()
+      .select(TOOL_RUN_COLUMNS)
       .from(agentRuns)
       .where(
         typeof note === "string"
@@ -365,11 +381,20 @@ async function accountableFor(db: Database, orgId: string, messageId: string, st
   if (root.kind !== "routine_report" || !root.backgroundRunId) {
     return routineBriefOf((await getMessage(db, orgId, stretchId))?.meta)?.creatorUserId ?? null;
   }
-  const [row] = await db
-    .select({ meta: messages.meta })
-    .from(agentRuns)
-    .innerJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
-    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, root.backgroundRunId)));
+  const bgRun = await getRunHeaderCached(db, orgId, root.backgroundRunId);
+  if (!bgRun) return null;
+  const cachedTrigger = cachesEnabled()
+    ? (caches.recentMessages.get(`${orgId}:${bgRun.triggerMessageId}`) as { meta: Record<string, unknown> } | undefined)
+    : undefined;
+  const row =
+    cachedTrigger ??
+    (await selectOneMessagePruned(bgRun.triggerMessageId, (bound) =>
+      db
+        .select({ meta: messages.meta })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), eq(messages.id, bgRun.triggerMessageId), bound))
+        .limit(1),
+    ));
   return routineBriefOf(row?.meta)?.creatorUserId ?? null;
 }
 
@@ -456,7 +481,13 @@ export async function postStretchCard(deps: { db: Database; pubsub?: PubSub }, o
       const [row] = await tx
         .update(messages)
         .set({ body: text.body, meta: { ...open.meta, ...meta } })
-        .where(and(eq(messages.orgId, orgId), eq(messages.id, open.id)))
+        .where(
+          and(
+            eq(messages.orgId, orgId),
+            eq(messages.id, open.id),
+            messagesCreatedAtIn(messageTimestampBounds(open.createdAt)),
+          ),
+        )
         .returning();
       return row ?? null;
     }
@@ -527,8 +558,9 @@ export async function continueStretch(
   const done = await db.transaction(async (tx) => {
     await lockCard(tx, card.stretchId);
     // What it holds now: a wake-up held after the caller read the card may have joined it since.
-    const now = stretchCardOf((await getMessage(tx, message.orgId, message.id))?.meta);
-    if (now?.state !== "paused") return null;
+    const fresh = await getMessage(tx, message.orgId, message.id);
+    const now = stretchCardOf(fresh?.meta);
+    if (!fresh || now?.state !== "paused") return null;
     const next: StretchCard = {
       ...now,
       state: "continued",
@@ -542,6 +574,7 @@ export async function continueStretch(
         and(
           eq(messages.orgId, message.orgId),
           eq(messages.id, message.id),
+          messagesCreatedAtIn(messageTimestampBounds(fresh.createdAt)),
           sql`${messages.meta}->'actionCard'->>'state' = 'paused'`,
         ),
       )
@@ -574,10 +607,16 @@ export async function continueStretch(
         await rerootRun(tx, { id: out.joined }, stretchId);
         // Should that run end before reading it, the run it is handed on to counts in the new stretch, not in the
         // spent one.
-        await tx
-          .update(messages)
-          .set({ stretchId })
-          .where(and(eq(messages.orgId, trigger.orgId), eq(messages.id, trigger.id)));
+        await updateMessageByIdPruned(
+          trigger.id,
+          (bound) =>
+            tx
+              .update(messages)
+              .set({ stretchId })
+              .where(and(eq(messages.orgId, trigger.orgId), eq(messages.id, trigger.id), bound))
+              .returning({ id: messages.id }),
+          trigger.createdAt,
+        );
       } else runs.push(out.created);
       started.push({ agentId: h.agentId, runId: "created" in out ? out.created.id : out.joined });
     }

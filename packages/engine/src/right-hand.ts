@@ -20,6 +20,7 @@ import {
   isFreeComputerBrain,
 } from "./guardrails";
 import type { MachineStatus } from "./machine-hub";
+import { selectOneMessagePruned } from "./message-partition-query";
 import type { NoAiCardReason } from "./no-ai";
 import { personBehindCall } from "./requester";
 import { routineRoomKey } from "./routine-brief";
@@ -766,10 +767,21 @@ async function thinksFor(db: Executor, run: Pick<AgentRun, "orgId" | "id" | "tri
     const fromMsg = run.triggerMessageId ? await personOfMessage(db, run.orgId, run.triggerMessageId) : null;
     if (fromMsg) return fromMsg;
     if (run.triggerMessageId) {
-      const [m] = await db
-        .select({ meta: messages.meta })
-        .from(messages)
-        .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
+      const cached =
+        cachesEnabled() && !("rollback" in db)
+          ? (caches.recentMessages.get(`${run.orgId}:${run.triggerMessageId}`) as
+              | { meta: Record<string, unknown> }
+              | undefined)
+          : undefined;
+      const m =
+        cached ??
+        (await selectOneMessagePruned(run.triggerMessageId, (bound) =>
+          db
+            .select({ meta: messages.meta })
+            .from(messages)
+            .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId), bound))
+            .limit(1),
+        ));
       const notice = m?.meta?.notice as { kind?: unknown; refs?: Record<string, unknown> } | undefined;
       const accountable = notice?.kind === "team_incident" ? notice.refs?.accountableUserId : undefined;
       if (typeof accountable === "string" && accountable.trim()) {

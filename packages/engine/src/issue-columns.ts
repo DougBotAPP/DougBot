@@ -170,22 +170,29 @@ export async function deleteIssueColumn(
             : eq(issues.columnId, column.id),
         ),
       );
-    for (const m of moving) {
+    if (moving.length > 0) {
+      const now = new Date();
       await tx
         .update(issues)
-        .set({ columnId: target.id, status: target.stage, updatedAt: new Date() })
-        .where(eq(issues.id, m.id));
-      if (m.status !== target.stage) {
-        await tx.insert(issueActivity).values({
-          orgId,
-          issueId: m.id,
-          kind: "event",
-          authorType: "person",
-          authorId: userId,
-          text: `moved to ${target.name ?? target.stage} (its column was deleted)`,
-          event: "status_changed",
-          data: { from: m.status, to: target.stage },
-        });
+        .set({ columnId: target.id, status: target.stage, updatedAt: now })
+        .where(
+          and(eq(issues.orgId, orgId), sql`${issues.id} = any(${`{${moving.map((m) => m.id).join(",")}}`}::uuid[])`),
+        );
+      const changed = moving.filter((m) => m.status !== target.stage);
+      const text = `moved to ${target.name ?? target.stage} (its column was deleted)`;
+      for (let i = 0; i < changed.length; i += 500) {
+        await tx.insert(issueActivity).values(
+          changed.slice(i, i + 500).map((m) => ({
+            orgId,
+            issueId: m.id,
+            kind: "event" as const,
+            authorType: "person" as const,
+            authorId: userId,
+            text,
+            event: "status_changed" as const,
+            data: { from: m.status, to: target.stage },
+          })),
+        );
       }
     }
     await tx.delete(issueColumns).where(eq(issueColumns.id, column.id));

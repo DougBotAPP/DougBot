@@ -3,6 +3,8 @@ import { getChannelCached } from "./context";
 import { type ContextDeps, isTrustedMessage, resolveSummaryModel } from "./context/summaries";
 import { publishChannelEvent } from "./events";
 import { mediaOf } from "./media";
+import { messagesCreatedAtSql } from "./message-partition";
+import { messageTimestampBounds, selectOneMessagePruned, updateMessageByIdPruned } from "./message-partition-query";
 import { messagePosition, messagePositionOf } from "./message-place";
 import { replyExcerpt } from "./messages";
 import { neutralizeUntrusted } from "./untrusted";
@@ -178,10 +180,13 @@ export async function nameConversation(
   deps: ContextDeps,
   input: { orgId: string; rootId: string; agentId: string; runId: string },
 ) {
-  const [root] = await deps.db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.orgId, input.orgId), eq(messages.id, input.rootId), isNull(messages.deletedAt)));
+  const root = await selectOneMessagePruned(input.rootId, (bound) =>
+    deps.db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.orgId, input.orgId), eq(messages.id, input.rootId), isNull(messages.deletedAt), bound))
+      .limit(1),
+  );
   if (!root) return null;
   const { text } = await conversationLines(deps.db, input.orgId, root, true);
   const about = { agentId: input.agentId, runId: input.runId };
@@ -194,10 +199,13 @@ export async function assessThread(
 ): Promise<{ title: string | null; resolved: boolean } | null> {
   const { db } = deps;
   const { orgId, threadRootId } = input;
-  const [root] = await db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, threadRootId), isNull(messages.deletedAt)));
+  const root = await selectOneMessagePruned(threadRootId, (bound) =>
+    db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, threadRootId), isNull(messages.deletedAt), bound))
+      .limit(1),
+  );
   if (!root || root.threadId) return null;
   const channel = await getChannelCached(db, orgId, root.channelId);
   // A task's conversation is titled by its task (ADR 0145), a live file's by its file (ADR 0199).
@@ -226,7 +234,7 @@ export async function assessThread(
     .insert(threads)
     .values({ orgId, channelId: root.channelId, rootMessageId: root.id })
     .onConflictDoNothing({ target: [threads.orgId, threads.rootMessageId] });
-  const lastAt = sql`(select x.created_at from ${messages} x where x.id = ${last.id}::uuid and x.org_id = ${orgId}::uuid)`;
+  const lastAt = sql`(select x.created_at from ${messages} x where x.id = ${last.id}::uuid and x.org_id = ${orgId}::uuid ${messagesCreatedAtSql("x", messageTimestampBounds(last.createdAt))})`;
   const updated = await db
     .update(threads)
     .set({
@@ -245,12 +253,18 @@ export async function assessThread(
   if (!saved) return null;
   // A range thread's root shows its title in the channel: kept in step.
   if (title && saved.titleAuto && saved.title === title && root.meta.threadStart) {
-    await db
-      .update(messages)
-      .set({
-        meta: sql`jsonb_set(${messages.meta}, '{threadStart,title}', ${JSON.stringify(title)}::jsonb)`,
-      })
-      .where(and(eq(messages.id, root.id), eq(messages.orgId, orgId)));
+    await updateMessageByIdPruned(
+      root.id,
+      (bound) =>
+        db
+          .update(messages)
+          .set({
+            meta: sql`jsonb_set(${messages.meta}, '{threadStart,title}', ${JSON.stringify(title)}::jsonb)`,
+          })
+          .where(and(eq(messages.id, root.id), eq(messages.orgId, orgId), bound))
+          .returning({ id: messages.id }),
+      root.createdAt,
+    );
   }
   const changed = (title && saved.title === title && title !== row?.title) || resolved !== !!row?.resolvedSuggestedAt;
   if (changed) {

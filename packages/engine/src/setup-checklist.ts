@@ -1,5 +1,5 @@
 import { and, type Database, eq, isNotNull, isNull, schema, sql } from "@dougbot/db";
-import { managesAgent } from "./audience";
+import { managesAgent, REACH_COLUMNS } from "./audience";
 import { caches } from "./cache";
 import { NotFoundError } from "./errors";
 import { can, requirePermission } from "./organizations";
@@ -137,7 +137,7 @@ export async function confirmSetupStep(db: Database, actorId: string, orgId: str
 
 async function setupAgent(db: Database, orgId: string, agentId: string) {
   const [agent] = await db
-    .select()
+    .select({ builtin: agents.builtin, ...REACH_COLUMNS })
     .from(agents)
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
   return agent;

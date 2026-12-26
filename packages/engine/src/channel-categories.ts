@@ -79,12 +79,14 @@ async function channelsIn(db: Executor, orgId: string, categoryId: string | null
 
 /** Writes `ids` into `categoryId` at positions 0..n (moving any of them there from elsewhere). */
 async function writeOrder(db: Executor, orgId: string, categoryId: string | null, ids: string[]) {
-  for (const [position, id] of ids.entries()) {
-    await db
-      .update(channels)
-      .set({ categoryId, position })
-      .where(and(eq(channels.orgId, orgId), eq(channels.id, id)));
-  }
+  if (ids.length === 0) return;
+  const positions = ids.map((_, i) => i);
+  await db.execute(
+    sql`update ${channels} c
+      set category_id = ${categoryId}::uuid, position = v.pos
+      from unnest(${`{${ids.join(",")}}`}::uuid[], ${`{${positions.join(",")}}`}::int[]) as v(id, pos)
+      where c.org_id = ${orgId}::uuid and c.id = v.id`,
+  );
 }
 
 /**
@@ -238,11 +240,14 @@ export async function placeChannelCategory(
       .filter((id) => id !== categoryId);
     const at = input.beforeCategoryId ? ordered.indexOf(input.beforeCategoryId) : -1;
     ordered.splice(at >= 0 ? at : ordered.length, 0, categoryId);
-    for (const [position, id] of ordered.entries()) {
-      await tx
-        .update(channelCategories)
-        .set({ position })
-        .where(and(eq(channelCategories.orgId, orgId), eq(channelCategories.id, id)));
+    if (ordered.length > 0) {
+      const positions = ordered.map((_, i) => i);
+      await tx.execute(
+        sql`update ${channelCategories} cc
+          set position = v.pos
+          from unnest(${`{${ordered.join(",")}}`}::uuid[], ${`{${positions.join(",")}}`}::int[]) as v(id, pos)
+          where cc.org_id = ${orgId}::uuid and cc.id = v.id`,
+      );
     }
   });
   await layoutChanged(orgId, options);
