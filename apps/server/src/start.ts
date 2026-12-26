@@ -61,15 +61,7 @@ import {
   loadConfig,
   redactConfig,
 } from "@dougbot/config";
-import {
-  asc,
-  createDatabase,
-  type Database,
-  type DatabaseHandle,
-  ensureMessagePartitions,
-  MigrationMismatchError,
-  schema,
-} from "@dougbot/db";
+import { asc, createDatabase, type Database, type DatabaseHandle, schema } from "@dougbot/db";
 import {
   APP_JOB_KINDS,
   activeRunCount,
@@ -121,7 +113,6 @@ import {
   moveIssueComments,
   noticeLendingComputers,
   portalOf,
-  protectHouseMaterial,
   publicHttpsFetch,
   queueEmbeddingBackfill,
   resolveHostDns,
@@ -143,7 +134,6 @@ import {
   shareCacheInvalidations,
   surfaceRoomFiles,
   sweepMeetingActions,
-  syncHouseAgentSkills,
   vapidKeys,
   vapidSubject,
   walletRecoveryKey,
@@ -184,6 +174,7 @@ import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { modelFeedSourceOf } from "./model-feed";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
 import { isLoopbackUrl, peopleUrl } from "./people-url";
+import { EXIT_OTHER_BUILD, prepareDatabase } from "./prepare-db";
 import { preparePublicTunnel } from "./public-tunnel";
 import { apnsKeyGaps, createServerPushSenders, liveActivitySender } from "./push-senders";
 import { createLiveSockets } from "./realtime/live";
@@ -507,7 +498,7 @@ async function boot(
     }
   }
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: config.DATABASE_POOL_MAX });
-  await prepareDatabase(database, log, config.RUN_MIGRATIONS_ON_BOOT);
+  await prepareDatabase(database, log, config.RUN_MIGRATIONS_ON_BOOT, { syncHouseMaterial: true });
   // Best effort: a replica that boots before the migrations ran (RUN_MIGRATIONS_ON_BOOT=false) still starts.
   await retireHostTokens(database.db, config.HOST_COMPUTER_TOKEN).then(
     (retired) =>
@@ -1433,43 +1424,7 @@ async function boot(
   return { server, config };
 }
 
-/**
- * The exit code of a database another build (agentes.chat, a fork) migrated: no version of this one will ever open it,
- * so the desktop app stops trying and asks what to do with it (`OTHER_BUILD` in its `local-server.ts`).
- */
-export const EXIT_OTHER_BUILD = 6;
-
-/**
- * The database steps of boot, shared with `main.ts migrate`: pending
- * migrations (unless `migrate` is false), then the upcoming `messages`
- * partitions. Exits 1 when the database's migrations don't match this build,
- * `EXIT_OTHER_BUILD` when another build migrated it.
- */
-export async function prepareDatabase(database: DatabaseHandle, log: Logger, migrate = true) {
-  if (migrate) {
-    log.info("applying database migrations");
-    try {
-      await database.migrate();
-    } catch (error) {
-      if (error instanceof MigrationMismatchError) {
-        // Never re-run or skip a changed migration against a real database.
-        log.error("refusing to migrate: the database's migrations don't match this build", {
-          reason: error.message,
-          error,
-        });
-        await log.flush(EXIT_FLUSH_MS);
-        process.exit(error.kind === "other_build" ? EXIT_OTHER_BUILD : 1);
-      }
-      throw error;
-    }
-  }
-  await ensureMessagePartitions(database.db);
-  // The Doug team's material out of rows made before it was kept by reference (docs/adr/doug-0063-protected-house-material.md).
-  const protectedNow = await protectHouseMaterial(database.db);
-  if (protectedNow.agents + protectedNow.skills > 0) log.info("house material kept by reference", protectedNow);
-  const synced = await syncHouseAgentSkills(database.db);
-  if (synced.created + synced.linked + synced.descriptions > 0) log.info("house agent skills synced", synced);
-}
+export { EXIT_OTHER_BUILD, prepareDatabase };
 
 /**
  * The audit trail's chain over rows written before it, then the correction of the 2026-11-17 twin loop, each once
