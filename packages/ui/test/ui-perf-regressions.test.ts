@@ -462,7 +462,7 @@ describe("Item 9: Singleton theme observer, Toolbar RO skip & CardMore O(N) leaf
             search: React.createElement(SearchField, { "aria-label": "Search", placeholder: "Search" }),
             actions: React.createElement(Button, { size: "sm" }, "New"),
           },
-          React.createElement(FilterToggle, { pressed: false, onPressedChange: () => {} }, "Filters"),
+          el(FilterToggle, { pressed: false, onPressedChange: () => {} }, "Filters"),
         ),
       );
       const bar = container.querySelector(".ac-toolbar") as HTMLElement;
