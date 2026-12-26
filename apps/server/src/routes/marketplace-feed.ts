@@ -9,7 +9,6 @@ import {
   receiveFeedSubmission,
   reportFeedItem,
   SHARE_ID_PATTERN,
-  type SignedMarketplaceFeed,
   signFeed,
   signFeedLink,
   TooManyError,
@@ -19,6 +18,7 @@ import {
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { requestLimitIp } from "../http/client-ip";
+import { type PreencodedJson, preencodeJson, servePreencodedJson } from "../http/compress";
 import { apiError } from "../http/errors";
 import type { Logger } from "../logger";
 
@@ -63,7 +63,7 @@ export interface MarketplaceFeedRouteDeps {
 export function marketplaceFeedRoutes(deps: MarketplaceFeedRouteDeps) {
   const app = new Hono();
   const { db, rateLimiter, trustedProxies, log } = deps;
-  let cached: { at: number; feed: SignedMarketplaceFeed } | null = null;
+  let cached: { at: number; encoded: PreencodedJson } | null = null;
 
   app.use("*", async (c, next) => {
     await next();
@@ -88,10 +88,10 @@ export function marketplaceFeedRoutes(deps: MarketplaceFeedRouteDeps) {
     if (!deps.signingKey) return apiError(c, 503, "feed_unsigned", "This server has no key to sign the feed with");
     const now = Date.now();
     if (!cached || now - cached.at > FEED_CACHE_MS) {
-      cached = { at: now, feed: signFeed(await buildFeedBody(db, new Date(now)), deps.signingKey) };
+      const feed = signFeed(await buildFeedBody(db, new Date(now)), deps.signingKey);
+      cached = { at: now, encoded: preencodeJson(feed) };
     }
-    c.header("cache-control", "public, max-age=60");
-    return c.json(cached.feed, 200);
+    return servePreencodedJson(c, cached.encoded, "public, max-age=60");
   });
 
   const readJson = async (c: Context): Promise<Record<string, unknown> | null> => {

@@ -1,9 +1,10 @@
-import { jidPhone } from "@dougbot/adapters";
-import { and, type Database, eq, lte, rowsOf, schema, sql } from "@dougbot/db";
+import { holdEvents, jidPhone } from "@dougbot/adapters";
+import { and, type Database, eq, inArray, lte, rowsOf, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
-import { type NotificationDeps, notify, resolveNotifications } from "../notifications";
+import { type NotificationDeps, resolveNotifications } from "../notifications";
+import { insertNotificationsBatch } from "../notify-batch";
 import { publishWhatsAppChanged, requireWhatsAppUse } from "./accounts";
 
 const { whatsappChats: chats, whatsappAccounts: accounts } = schema;
@@ -168,44 +169,52 @@ export async function saveWhatsAppDeal(
  * Lock and acknowledge in the same transaction so a failed insert can be retried on the next tick. */
 export async function remindWhatsAppDeals(deps: NotificationDeps, now = new Date()) {
   const due = and(lte(chats.dealDueAt, now), eligible, sql`cardinality(${accounts.people}) > 0`);
-  const pending = await deps.db
-    .select({ id: chats.id })
-    .from(chats)
-    .innerJoin(accounts, accountJoin)
-    .where(due)
-    .orderBy(chats.dealDueAt)
-    .limit(200);
-  let count = 0;
-  for (const { id } of pending) {
-    count += await deps.db.transaction(async (tx) => {
-      const [row] = await tx
-        .select({
-          orgId: chats.orgId,
-          accountId: chats.accountId,
-          deal: chats.deal,
-          people: accounts.people,
-        })
-        .from(chats)
-        .innerJoin(accounts, accountJoin)
-        .where(and(eq(chats.id, id), due))
-        .for("update", { of: chats, skipLocked: true });
-      if (!row?.deal?.followUpAt) return 0;
-      const notices = await notify(
-        { ...deps, db: tx },
-        {
+  const events = holdEvents(deps.pubsub);
+  const count = await deps.db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: chats.id,
+        orgId: chats.orgId,
+        accountId: chats.accountId,
+        deal: chats.deal,
+        people: accounts.people,
+      })
+      .from(chats)
+      .innerJoin(accounts, accountJoin)
+      .where(due)
+      .orderBy(chats.dealDueAt)
+      .limit(200)
+      .for("update", { of: chats, skipLocked: true });
+    const active = rows.filter((row): row is typeof row & { deal: schema.WhatsAppDeal & { followUpAt: string } } =>
+      Boolean(row.deal?.followUpAt),
+    );
+    if (active.length === 0) return 0;
+    const notices = await insertNotificationsBatch(
+      { ...deps, db: tx, pubsub: events.pubsub },
+      active.flatMap((row) =>
+        row.people.map((userId) => ({
           orgId: row.orgId,
-          userIds: row.people,
-          kind: "whatsapp_needs_person",
+          userId,
+          kind: "whatsapp_needs_person" as const,
           silent: true,
           waiting: true,
-          groupKey: reminderPrefix(id) + row.deal.version,
-          source: { accountId: row.accountId, chatId: id },
+          groupKey: reminderPrefix(row.id) + row.deal.version,
+          source: { accountId: row.accountId, chatId: row.id },
           latest: { reason: "follow_up", dueAt: row.deal.followUpAt },
-        },
+        })),
+      ),
+    );
+    await tx
+      .update(chats)
+      .set({ dealDueAt: null })
+      .where(
+        inArray(
+          chats.id,
+          active.map((r) => r.id),
+        ),
       );
-      await tx.update(chats).set({ dealDueAt: null }).where(eq(chats.id, id));
-      return notices.length;
-    });
-  }
+    return notices.length;
+  });
+  await events.flush();
   return count;
 }

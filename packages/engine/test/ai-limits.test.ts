@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   aiLimitAlertsFor,
   type Brain,
@@ -10,6 +11,7 @@ import {
   clearPlanLimits,
   createJobHandlers,
   drainOutbox,
+  enableAccountStandIns,
   type MachineStatus,
   noteAiLimit,
   notePlanLimit,
@@ -254,4 +256,243 @@ test("a limit with no known reset ends on its own: waiting on it again isn't see
   // Half an hour after the refusal the plan is asked again.
   expect(planLimitOf(machineId, "claude_code", a, null, refused + 31 * 60_000)).toBeNull();
   expect(await aiLimitAlertsFor(f, f.owner.id, f.org.id, refused + 31 * 60_000)).toHaveLength(0);
+});
+
+test("aiLimitAlertsFor batches expired/removing/live episodes in O(1) SQL with full stand-in and system-mode parity", async () => {
+  f = await setup();
+  const deps = { db: f.db, pubsub: f.pubsub, publicUrl: "https://agentes.chat" };
+  const { machineId } = await pairMachine(deps, f.owner.id, f.org.id, { name: "Box", ...RUNNER, exec: true });
+  const { machineId: sysMachine } = await pairMachine(deps, f.owner.id, f.org.id, {
+    name: "SysBox",
+    ...RUNNER,
+    exec: true,
+  });
+  await f.db
+    .update(schema.machines)
+    .set({ executors: { mode: "system" } })
+    .where(eq(schema.machines.id, sysMachine));
+
+  const now = Date.now();
+  const ids = Array.from({ length: 10 }, () => crypto.randomUUID());
+  const [exp1, exp2, rem1, live1, live2, live3, backupFree, sysAcc, sysBackup, sameKindBackup] = ids as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  await f.db.insert(schema.machineAccounts).values([
+    {
+      id: exp1,
+      orgId: f.org.id,
+      machineId,
+      kind: "claude_code",
+      label: "Exp 1",
+      createdBy: f.owner.id,
+      createdAt: new Date(1000),
+    },
+    {
+      id: exp2,
+      orgId: f.org.id,
+      machineId,
+      kind: "claude_code",
+      label: "Exp 2",
+      createdBy: f.owner.id,
+      createdAt: new Date(1100),
+    },
+    {
+      id: rem1,
+      orgId: f.org.id,
+      machineId,
+      kind: "claude_code",
+      label: "Rem 1",
+      status: "removing",
+      createdBy: f.owner.id,
+      createdAt: new Date(1200),
+    },
+    {
+      id: live1,
+      orgId: f.org.id,
+      machineId,
+      kind: "claude_code",
+      label: "Live 1",
+      createdBy: f.owner.id,
+      createdAt: new Date(1300),
+    },
+    {
+      id: live2,
+      orgId: f.org.id,
+      machineId,
+      kind: "codex",
+      label: "Live 2",
+      createdBy: f.owner.id,
+      createdAt: new Date(1400),
+    },
+    {
+      id: live3,
+      orgId: f.org.id,
+      machineId,
+      kind: "cursor",
+      label: "Live 3",
+      createdBy: f.owner.id,
+      createdAt: new Date(1500),
+    },
+    {
+      id: backupFree,
+      orgId: f.org.id,
+      machineId,
+      kind: "codex",
+      label: "Backup Free",
+      createdBy: f.owner.id,
+      createdAt: new Date(1600),
+    },
+    {
+      id: sysAcc,
+      orgId: f.org.id,
+      machineId: sysMachine,
+      kind: "claude_code",
+      label: "Sys Acc",
+      createdBy: f.owner.id,
+      createdAt: new Date(1700),
+    },
+    {
+      id: sysBackup,
+      orgId: f.org.id,
+      machineId: sysMachine,
+      kind: "claude_code",
+      label: "Sys Backup",
+      createdBy: f.owner.id,
+      createdAt: new Date(1800),
+    },
+    {
+      id: sameKindBackup,
+      orgId: f.org.id,
+      machineId,
+      kind: "claude_code",
+      label: "Same Kind",
+      createdBy: f.owner.id,
+      createdAt: new Date(1900),
+    },
+  ]);
+
+  const epIds = Array.from({ length: 7 }, () => crypto.randomUUID());
+  const [epExp1, epExp2, epRem, epLive1, epLive2, epLive3, epSys] = epIds as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  await f.db.insert(schema.aiLimitAlerts).values([
+    {
+      id: epExp1,
+      orgId: f.org.id,
+      accountId: exp1,
+      machineId,
+      kind: "claude_code",
+      agentIds: [f.agent.id],
+      startedAt: new Date(now - 5000),
+      seenAt: new Date(now - 4000),
+      until: new Date(now - 1000),
+    },
+    {
+      id: epExp2,
+      orgId: f.org.id,
+      accountId: exp2,
+      machineId,
+      kind: "claude_code",
+      agentIds: [f.agent.id],
+      startedAt: new Date(now - 4500),
+      seenAt: new Date(now - 4000),
+      until: new Date(now - 500),
+    },
+    {
+      id: epRem,
+      orgId: f.org.id,
+      accountId: rem1,
+      machineId,
+      kind: "claude_code",
+      agentIds: [f.agent.id],
+      startedAt: new Date(now - 4000),
+      seenAt: new Date(now - 1000),
+      until: new Date(now + 60_000),
+    },
+    {
+      id: epLive1,
+      orgId: f.org.id,
+      accountId: live1,
+      machineId,
+      kind: "claude_code",
+      agentIds: [f.agent.id],
+      startedAt: new Date(now - 3000),
+      seenAt: new Date(now - 1000),
+      until: new Date(now + 60_000),
+    },
+    {
+      id: epLive2,
+      orgId: f.org.id,
+      accountId: live2,
+      machineId,
+      kind: "codex",
+      agentIds: [f.agent.id],
+      startedAt: new Date(now - 2000),
+      seenAt: new Date(now - 1000),
+      until: new Date(now + 60_000),
+    },
+    {
+      id: epLive3,
+      orgId: f.org.id,
+      accountId: live3,
+      machineId,
+      kind: "cursor",
+      agentIds: [f.agent.id],
+      startedAt: new Date(now - 1500),
+      seenAt: new Date(now - 1000),
+      until: new Date(now + 60_000),
+    },
+    {
+      id: epSys,
+      orgId: f.org.id,
+      accountId: sysAcc,
+      machineId: sysMachine,
+      kind: "claude_code",
+      agentIds: [f.agent.id],
+      startedAt: new Date(now - 1000),
+      seenAt: new Date(now - 500),
+      until: new Date(now + 60_000),
+    },
+  ]);
+
+  let alerts: Awaited<ReturnType<typeof aiLimitAlertsFor>> = [];
+  const stmts = await statementsDuring(async () => {
+    alerts = await aiLimitAlertsFor(f, f.owner.id, f.org.id, now);
+  });
+  expect(stmts.length).toBeLessThanOrEqual(8);
+  expect(alerts.map((a) => a.accountId)).toEqual([live1, live2, live3, sysAcc]);
+  // System-mode machine offers no backup; normal machine offers oldest eligible backup (`exp1` since it's active & not limited).
+  expect(alerts.find((a) => a.accountId === sysAcc)?.backup).toBeNull();
+  expect(alerts.find((a) => a.accountId === live1)?.backup?.accountId).toBe(exp1);
+
+  // Expired and removing episodes were all closed in one batch.
+  const rows = await f.db.select().from(schema.aiLimitAlerts);
+  for (const id of [epExp1, epExp2, epRem]) {
+    expect(rows.find((r) => r.id === id)?.endedAt).not.toBeNull();
+  }
+
+  // With `enableAccountStandIns(true)`, same-kind active accounts cover `live1` (claude_code) and `live2` (codex),
+  // while `live3` (cursor) and `sysAcc` (system-mode non-shared) remain uncovered.
+  enableAccountStandIns(true);
+  try {
+    const afterStandIn = await aiLimitAlertsFor(f, f.owner.id, f.org.id, now);
+    expect(afterStandIn.map((a) => a.accountId)).toEqual([live3, sysAcc]);
+  } finally {
+    enableAccountStandIns(false);
+  }
 });
