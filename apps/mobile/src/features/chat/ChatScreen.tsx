@@ -4741,16 +4741,10 @@ const ChatComposer = memo(function ChatComposer({
     [composer.banner, orgId, channelId, agentId, applyRewrite],
   );
   const prefill = rewrite && (!composer.prefill || rewrite.at > composer.prefill.at) ? rewrite : composer.prefill;
+  const checked = { onType: handleType, onSend: handleSend, banner, prefill };
   return (
     <>
-      <Composer
-        {...composer}
-        onType={handleType}
-        onSend={handleSend}
-        banner={banner}
-        prefill={prefill}
-        dictation={dictation}
-      />
+      <Composer {...composer} {...checked} dictation={dictation} />
       {dictation?.review ?? null}
     </>
   );
