@@ -15,8 +15,6 @@
 import { randomUUID } from "node:crypto";
 import type { ConnectionOptions } from "node:tls";
 import { ImapFlow, type SearchObject } from "imapflow";
-import nodemailer from "nodemailer";
-import MailComposer from "nodemailer/lib/mail-composer";
 import type Mail from "nodemailer/lib/mailer";
 import {
   classifyTestError,
@@ -260,31 +258,62 @@ export async function connectImapFlow(config: ImapConnectConfig): Promise<ImapSe
   };
 }
 
+let cachedNodemailer: typeof import("nodemailer").default | undefined;
+let cachedMailComposer: typeof import("nodemailer/lib/mail-composer").default | undefined;
+
+async function loadNodemailer() {
+  cachedNodemailer ??= (await import("nodemailer")).default;
+  return cachedNodemailer;
+}
+
+async function loadMailComposer() {
+  cachedMailComposer ??= (await import("nodemailer/lib/mail-composer")).default;
+  return cachedMailComposer;
+}
+
 /** Real SMTP over nodemailer: 465 implicit TLS, otherwise STARTTLS required. */
 export function createNodemailerSmtp(config: SmtpConfig): SmtpClient {
   const implicit = config.port === 465;
-  const transport = nodemailer.createTransport({
-    host: config.host,
-    port: config.port,
-    secure: implicit,
-    requireTLS: !implicit,
-    auth: { user: config.username, pass: config.password },
-    tls: tlsOptions(config.host),
-    connectionTimeout: config.timeoutMs,
-    greetingTimeout: config.timeoutMs,
-    socketTimeout: Math.max(config.timeoutMs * 4, 60_000),
-    logger: false,
-    debug: false,
-  });
+  let transport: Mail | null = null;
+  let closed = false;
+  let creating: Promise<Mail> | null = null;
+  const getTransport = async (): Promise<Mail> => {
+    if (transport) return transport;
+    creating ??= loadNodemailer()
+      .then((nodemailer) => {
+        const created = nodemailer.createTransport({
+          host: config.host,
+          port: config.port,
+          secure: implicit,
+          requireTLS: !implicit,
+          auth: { user: config.username, pass: config.password },
+          tls: tlsOptions(config.host),
+          connectionTimeout: config.timeoutMs,
+          greetingTimeout: config.timeoutMs,
+          socketTimeout: Math.max(config.timeoutMs * 4, 60_000),
+          logger: false,
+          debug: false,
+        });
+        if (closed) created.close();
+        else transport = created;
+        return created;
+      })
+      .finally(() => {
+        creating = null;
+      });
+    return creating;
+  };
   return {
     async send(envelope, raw) {
-      await transport.sendMail({ envelope, raw: Buffer.from(raw) });
+      await (await getTransport()).sendMail({ envelope, raw: Buffer.from(raw) });
     },
     async verify() {
-      await transport.verify();
+      await (await getTransport()).verify();
     },
     close() {
-      transport.close();
+      closed = true;
+      transport?.close();
+      transport = null;
     },
   };
 }
@@ -496,6 +525,7 @@ export function createImapMailConnector(options: ImapAdapterOptions = {}): MailC
           }
           if (attachments.length) options.attachments = attachments;
         }
+        const MailComposer = await loadMailComposer();
         const node = new MailComposer(options).compile();
         node.keepBcc = keepBcc;
         const raw: Buffer = await node.build();

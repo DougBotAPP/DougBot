@@ -36,19 +36,28 @@ export function withoutTokens(value: unknown): unknown {
  */
 const STACK_FRAME = /\bat (?:async |new )?(?:[^\s()]+ \([^)]*\)|\/\S+|file:\/\/\S+|node:\S+)|\bNode\.js v[\d.]+/g;
 /** A line that names what went wrong (`Error: …`, `TypeError: …`, `ENOSPC: …`, `error: …`). */
-const ERROR_LINE = /(?:\w*Error|\bE[A-Z]{3,}|\berror)\b:/;
+const ERROR_LINE = /\b(?:\w*Error|E[A-Z]{3,}|error)\b:/;
 
 /**
  * The line of a command-line tool's output that says what went wrong: its last line naming an error, else its last
  * line, without the stack frames and the Node.js version a crash ends with. Empty when it said nothing else.
  */
 export function errorLineOf(output: string): string {
-  const lines = output
-    .replace(STACK_FRAME, "")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
-  return lines.filter((l) => ERROR_LINE.test(l)).at(-1) ?? lines.at(-1) ?? "";
+  let end = output.length;
+  let fallback = "";
+  while (end > 0) {
+    const nl = output.lastIndexOf("\n", end - 1);
+    const rawLine = output.slice(nl + 1, end);
+    end = nl;
+    const cleaned =
+      rawLine.includes("at ") || rawLine.includes("Node.js v")
+        ? rawLine.replace(STACK_FRAME, "").trim()
+        : rawLine.trim();
+    if (!cleaned) continue;
+    if (!fallback) fallback = cleaned;
+    if (ERROR_LINE.test(cleaned)) return cleaned;
+  }
+  return fallback;
 }
 
 /** Whether a program's words say its disk is full, or its user's disk quota is (`ENOSPC: no space left on device`). */

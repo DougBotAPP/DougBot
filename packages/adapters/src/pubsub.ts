@@ -317,7 +317,18 @@ export async function createPostgresPubSub(
   // Publishing doesn't wait for the database: events queue in order and go out together in one statement per tick (a
   // remote database costs one round trip per batch, not per event), one statement at a time, each within
   // `notifyTimeoutMs`. Delivery stays best effort, but a break is never silent.
-  const queue: string[] = [];
+  let queue: (string | undefined)[] = [];
+  let head = 0;
+  const queuedCount = () => queue.length - head;
+  const compactQueue = () => {
+    if (head === queue.length) {
+      queue.length = 0;
+      head = 0;
+    } else if (head >= 1024 && head * 2 >= queue.length) {
+      queue = queue.slice(head);
+      head = 0;
+    }
+  };
   let scheduled = false;
   let pumping: Promise<void> | null = null;
   /** Events that never went out: the next statement carries the mark that has every replica's subscribers read again. */
@@ -328,8 +339,14 @@ export async function createPostgresPubSub(
     else for (const payload of batch) await notifier.notify(PG_CHANNEL, payload);
   };
   const pump = async () => {
-    while (queue.length > 0 || pendingBeat !== null) {
-      const batch = queue.splice(0, MAX_BATCH);
+    while (queuedCount() > 0 || pendingBeat !== null) {
+      const take = Math.min(MAX_BATCH, queuedCount());
+      const batch = take > 0 ? (queue.slice(head, head + take) as string[]) : [];
+      if (take > 0) {
+        queue.fill(undefined, head, head + take);
+        head += take;
+        compactQueue();
+      }
       const beat = pendingBeat;
       pendingBeat = null;
       if (beat !== null) batch.push(JSON.stringify({ t: HEARTBEAT_TOPIC, e: { type: "heartbeat", replica, n: beat } }));
@@ -359,7 +376,7 @@ export async function createPostgresPubSub(
     if (pumping) return; // the statement on its way takes what was queued meanwhile next
     pumping = pump().finally(() => {
       pumping = null;
-      if (queue.length > 0 || pendingBeat !== null) flush();
+      if (queuedCount() > 0 || pendingBeat !== null) flush();
     });
   };
   const kick = () => {
@@ -417,8 +434,11 @@ export async function createPostgresPubSub(
       const bytes = Buffer.byteLength(payload);
       if (bytes > MAX_NOTIFY_BYTES) throw new PayloadTooLargeError(bytes);
       queue.push(payload);
-      if (queue.length > MAX_QUEUED) {
-        const dropped = queue.splice(0, queue.length - MAX_QUEUED).length;
+      const dropped = queuedCount() - MAX_QUEUED;
+      if (dropped > 0) {
+        queue.fill(undefined, head, head + dropped);
+        head += dropped;
+        compactQueue();
         missed = true;
         broke("queue_full", { dropped });
       }

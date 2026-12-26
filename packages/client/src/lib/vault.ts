@@ -57,23 +57,49 @@ function problemOf(name: string, value: string): EnvProblem | null {
   if (!VAULT_KEY_NAME.test(name)) return "name";
   if (isReservedKeyName(name)) return "reserved";
   // The server trims a key's value: one that is only spaces is none.
-  if (!value.trim()) return "empty";
-  if (utf8.encode(value.trim()).byteLength > MAX_SECRET_BYTES) return "tooLarge";
+  const trimmed = value.trim();
+  if (!trimmed) return "empty";
+  if (utf8.encode(trimmed).byteLength > MAX_SECRET_BYTES) return "tooLarge";
   return null;
 }
 
 const ESCAPES: Record<string, string> = { n: "\n", r: "\r", t: "\t", '"': '"', "\\": "\\" };
+const ENV_LINE = /^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*=/;
+
+/** Linear-time equivalent of `s.replace(/[ \t]+#.*$/, "").trim()` on a single line. */
+function stripInlineComment(s: string): string {
+  if (!s.includes("#")) return s.trim();
+  const minAfter = Math.max(s.lastIndexOf("\u2028"), s.lastIndexOf("\u2029"));
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 32 || c === 9) {
+      let j = i + 1;
+      while (j < s.length && (s.charCodeAt(j) === 32 || s.charCodeAt(j) === 9)) j++;
+      if (j < s.length && s.charCodeAt(j) === 35 && j > minAfter) return s.slice(0, i).trim();
+      i = j - 1;
+    }
+  }
+  return s.trim();
+}
 
 /** `NAME=value` lines, as dotenv reads them. */
 function envPairs(src: string): [string, string][] {
   const pairs: [string, string][] = [];
-  const line = /^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*=/;
+  let lastDouble = src.lastIndexOf('"');
+  while (lastDouble >= 0) {
+    let bs = 0;
+    while (lastDouble - 1 - bs >= 0 && src.charCodeAt(lastDouble - 1 - bs) === 92) bs++;
+    if ((bs & 1) === 0) break;
+    lastDouble = src.lastIndexOf('"', lastDouble - 1);
+  }
+  const lastSingle = src.lastIndexOf("'");
+  const lastBacktick = src.lastIndexOf("`");
   let at = 0;
   while (at < src.length) {
     const end = src.indexOf("\n", at);
     const stop = end < 0 ? src.length : end;
     const text = src.slice(at, stop);
-    const head = line.exec(text);
+    const head = ENV_LINE.exec(text);
     if (!head) {
       // Blank, a comment, or nothing this reads.
       at = stop + 1;
@@ -81,23 +107,46 @@ function envPairs(src: string): [string, string][] {
     }
     const name = head[1] as string;
     const afterEquals = at + head[0].length;
-    const start = afterEquals + (/^[ \t]*/.exec(src.slice(afterEquals, stop)) as RegExpExecArray)[0].length;
-    const quote = src[start];
-    if (quote === '"' || quote === "'" || quote === "`") {
-      // A quoted value runs to its closing quote, across lines. Only double quotes take escapes.
+    let start = afterEquals;
+    while (start < stop && (src.charCodeAt(start) === 32 || src.charCodeAt(start) === 9)) start++;
+    const quote = start < stop ? src[start] : undefined;
+    if (quote === "'" || quote === "`") {
+      // A quoted value runs to its closing quote, across lines. Single quotes and backticks take no escapes.
+      const lastQ = quote === "'" ? lastSingle : lastBacktick;
+      if (lastQ > start) {
+        const close = src.indexOf(quote, start + 1);
+        if (close >= 0) {
+          pairs.push([name, src.slice(start + 1, close)]);
+          const rest = src.indexOf("\n", close);
+          at = rest < 0 ? src.length : rest + 1;
+          continue;
+        }
+      }
+    } else if (quote === '"' && lastDouble > start) {
+      // Double-quoted values support escapes (`\n`, `\r`, `\t`, `\"`, `\\`) and may span lines.
       let i = start + 1;
+      let segStart = i;
       let value = "";
       let closed = false;
-      for (; i < src.length; i++) {
-        const c = src[i] as string;
-        if (c === "\\" && quote === '"' && i + 1 < src.length) {
+      while (i <= lastDouble) {
+        const c = src.charCodeAt(i);
+        if (c === 92 && i + 1 < src.length) {
+          if (i > segStart) value += src.slice(segStart, i);
           const next = src[i + 1] as string;
           value += ESCAPES[next] ?? `\\${next}`;
-          i++;
-        } else if (c === quote) {
+          i += 2;
+          segStart = i;
+          continue;
+        }
+        if (c === 34) {
+          if (i > segStart) value += src.slice(segStart, i);
           closed = true;
           break;
-        } else value += c;
+        }
+        const nextQ = src.indexOf('"', i);
+        if (nextQ < 0) break;
+        const nextB = src.indexOf("\\", i);
+        i = nextB >= 0 && nextB < nextQ ? nextB : nextQ;
       }
       if (closed) {
         pairs.push([name, value]);
@@ -109,13 +158,7 @@ function envPairs(src: string): [string, string][] {
     }
     // A plain value ends at the line's end, or at a comment after a space: `NAME= # note` has no value, while a
     // `#` inside a value (a password's) stays.
-    pairs.push([
-      name,
-      src
-        .slice(afterEquals, stop)
-        .replace(/[ \t]+#.*$/, "")
-        .trim(),
-    ]);
+    pairs.push([name, stripInlineComment(src.slice(afterEquals, stop))]);
     at = stop + 1;
   }
   return pairs;

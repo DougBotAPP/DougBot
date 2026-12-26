@@ -1,5 +1,11 @@
-import nodemailer from "nodemailer";
 import type Mail from "nodemailer/lib/mailer";
+
+let cachedNodemailer: typeof import("nodemailer").default | undefined;
+
+async function loadNodemailer() {
+  cachedNodemailer ??= (await import("nodemailer")).default;
+  return cachedNodemailer;
+}
 
 /**
  * Transactional email. Core sends only through an outbox job (`email.send`),
@@ -189,24 +195,37 @@ export function createSmtpEmailSender(options: {
   /** Tests: replaces the SMTP connection (nodemailer's `jsonTransport`, or a stub). */
   transport?: Pick<Mail, "sendMail">;
 }): EmailSender {
-  const transport: Pick<Mail, "sendMail"> =
-    options.transport ??
-    // Timeouts well under the outbox lease (10 min): a hung server must not get the job claimed and sent twice.
-    nodemailer.createTransport({
-      url: options.url,
-      // Without it, smtp:// goes on in plaintext when the server doesn't offer STARTTLS, an offer an
-      // on-path attacker can strip. A `?requireTLS=false` in the URL overrides it (nodemailer's precedence).
-      requireTLS: true,
-      connectionTimeout: 30_000,
-      greetingTimeout: 30_000,
-      socketTimeout: 60_000,
-    });
+  let transport: Pick<Mail, "sendMail"> | undefined = options.transport;
+  let creating: Promise<Pick<Mail, "sendMail">> | undefined;
+  const getTransport = async (): Promise<Pick<Mail, "sendMail">> => {
+    if (transport) return transport;
+    creating ??= loadNodemailer()
+      .then((nodemailer) => {
+        // Timeouts well under the outbox lease (10 min): a hung server must not get the job claimed and sent twice.
+        const created = nodemailer.createTransport({
+          url: options.url,
+          // Without it, smtp:// goes on in plaintext when the server doesn't offer STARTTLS, an offer an
+          // on-path attacker can strip. A `?requireTLS=false` in the URL overrides it (nodemailer's precedence).
+          requireTLS: true,
+          connectionTimeout: 30_000,
+          greetingTimeout: 30_000,
+          socketTimeout: 60_000,
+        });
+        transport = created;
+        return created;
+      })
+      .finally(() => {
+        creating = undefined;
+      });
+    return creating;
+  };
   return {
     id: "smtp",
     delivers: true,
     async send(message) {
       try {
-        const info = await transport.sendMail({
+        const client = await getTransport();
+        const info = await client.sendMail({
           from: message.from ?? options.from,
           to: message.to,
           ...(message.cc?.length ? { cc: message.cc } : {}),

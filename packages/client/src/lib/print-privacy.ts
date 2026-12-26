@@ -28,30 +28,94 @@ export function clipArea(area: Area): Area | null {
   return clipped.left < clipped.right && clipped.top < clipped.bottom ? clipped : null;
 }
 
+const HEADER_RE = /^(?:\p{Lu}[\p{L}'-]+(?:\s+(?:da|de|dos|do|das))?\s+){1,3}\p{Lu}[\p{L}'-]+$/u;
+const ADDRESS_RE =
+  /\b(?:rua|avenida|alameda|travessa|rodovia|estrada|street|road|cep|endereço|address)\b|\b(?:av|r|trav)\.\s+/i;
+const NUMBER_RE =
+  /(?:#\s*\d{3,}|\b(?:pedido|order)\b.{0,16}\d{3,}|\b(?:cpf|cnpj|pix|rg|iban|conta|agência|senha|password)\b\s*[:#\d-]|(?:R\$|US\$|€)\s*\d)/i;
+const NAME_PREFIX_RE = /^(?:nome|cliente|name)\s*:/i;
+
+function isWsCode(c: number): boolean {
+  if (c <= 32) return c === 32 || (c >= 9 && c <= 13);
+  return (
+    c === 0xa0 ||
+    c === 0x1680 ||
+    c === 0xfeff ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
+function isEmailLocalChar(c: number): boolean {
+  return (
+    (c >= 48 && c <= 57) ||
+    (c >= 65 && c <= 90) ||
+    (c >= 97 && c <= 122) ||
+    c === 95 ||
+    c === 46 ||
+    c === 43 ||
+    c === 45
+  );
+}
+
+function isEmailHostChar(c: number): boolean {
+  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 46 || c === 45;
+}
+
+function isPhoneSep(c: number): boolean {
+  return c === 40 || c === 41 || c === 46 || c === 47 || c === 45 || isWsCode(c);
+}
+
+/** Linear-time match for an email address or an 8+ digit phone number without regex backtracking. */
+function looksLikeContact(text: string): boolean {
+  const n = text.length;
+  for (let at = text.indexOf("@"); at >= 0; at = text.indexOf("@", at + 1)) {
+    let l = at - 1;
+    while (l >= 0 && isWsCode(text.charCodeAt(l))) l--;
+    if (l < 0 || !isEmailLocalChar(text.charCodeAt(l))) continue;
+    let r = at + 1;
+    while (r < n && isWsCode(text.charCodeAt(r))) r++;
+    if (r < n && isEmailHostChar(text.charCodeAt(r))) return true;
+  }
+  let digits = 0;
+  for (let i = 0; i < n; i++) {
+    const c = text.charCodeAt(i);
+    if (c >= 48 && c <= 57) {
+      digits++;
+      if (digits >= 8) return true;
+    } else if (digits > 0 && !isPhoneSep(c)) {
+      digits = 0;
+    }
+  }
+  return false;
+}
+
 export function printMasks(lines: PrintLine[], aspect: number): PrintMask[] {
   const masks: PrintMask[] = [];
   for (const line of lines) {
+    if (masks.length >= 32) break;
     const text = line.text.trim();
     const rect = clipArea(line);
-    if (!rect || !text || masks.length >= 32) continue;
+    if (!rect || !text) continue;
     const height = rect.bottom - rect.top;
-    const header =
-      rect.top < 0.19 && /^(?:\p{Lu}[\p{L}'-]+(?:\s+(?:da|de|dos|do|das))?\s+){1,3}\p{Lu}[\p{L}'-]+$/u.test(text);
+    let headerChecked = false;
+    let header = false;
+    const isHeader = () => {
+      if (!headerChecked) {
+        headerChecked = true;
+        header = rect.top < 0.19 && HEADER_RE.test(text);
+      }
+      return header;
+    };
     let kind: PrintMask["kind"];
-    if (
-      /\b(?:rua|avenida|alameda|travessa|rodovia|estrada|street|road|cep|endereço|address)\b|\b(?:av|r|trav)\.\s+/i.test(
-        text,
-      )
-    )
-      kind = "address";
-    else if (/[\w.+-]+\s*@\s*[\w.-]+|\+?\d(?:[\s()./-]*\d){7,}/.test(text)) kind = "contact";
-    else if (
-      /(?:#\s*\d{3,}|\b(?:pedido|order)\b.{0,16}\d{3,}|\b(?:cpf|cnpj|pix|rg|iban|conta|agência|senha|password)\b\s*[:#\d-]|(?:R\$|US\$|€)\s*\d)/i.test(
-        text,
-      )
-    )
-      kind = "number";
-    else if (header || /^(?:nome|cliente|name)\s*:/i.test(text)) kind = "name";
+    if (ADDRESS_RE.test(text)) kind = "address";
+    else if (looksLikeContact(text)) kind = "contact";
+    else if (NUMBER_RE.test(text)) kind = "number";
+    else if (isHeader() || NAME_PREFIX_RE.test(text)) kind = "name";
     else continue;
     const pad = height * 0.24;
     const padded = clipArea({
@@ -62,7 +126,7 @@ export function printMasks(lines: PrintLine[], aspect: number): PrintMask[] {
     });
     if (!padded) continue;
     masks.push({ ...padded, kind });
-    if ((header || kind === "contact") && rect.top < 0.19 && rect.left > 0.07 && rect.left < 0.55) {
+    if (rect.top < 0.19 && rect.left > 0.07 && rect.left < 0.55 && (kind === "contact" || isHeader())) {
       const size = Math.max(height * 3.4, aspect * 0.12);
       const center = rect.top + height * 0.8;
       const avatar = clipArea({

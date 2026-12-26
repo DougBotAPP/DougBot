@@ -73,45 +73,144 @@ export function sendSignal(timeoutMs: number): { signal: AbortSignal; done: () =
  * `?platform=ios&dev=true`) is dropped so every build's frames match the one map. This parser goes ahead of the SDK's
  * `nodeStackLineParser` (priority 90), whose own pattern reads the `address at …` prefix as the file's name.
  */
+function isWsCode(c: number): boolean {
+  if (c <= 32) return c === 32 || (c >= 9 && c <= 13);
+  return (
+    c === 0xa0 ||
+    c === 0x1680 ||
+    c === 0xfeff ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
+function hasLineBreak(s: string, start: number, end: number): boolean {
+  for (let i = start; i < end; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 10 || c === 13 || c === 0x2028 || c === 0x2029) return true;
+  }
+  return false;
+}
+
+function stripQueryHash(file: string): string {
+  const q = file.indexOf("?");
+  const h = file.indexOf("#");
+  if (q < 0) return h < 0 ? file : file.slice(0, h);
+  if (h < 0) return file.slice(0, q);
+  return file.slice(0, q < h ? q : h);
+}
+
+function parseLineCol(
+  s: string,
+  endInit: number,
+  allowParen: boolean,
+): { headEnd: number; lineno: number; colno: number } | null {
+  let end = endInit;
+  while (end > 0 && isWsCode(s.charCodeAt(end - 1))) end--;
+  if (allowParen && end > 0 && s.charCodeAt(end - 1) === 41) end--;
+  const colEnd = end;
+  let colno = 0;
+  let mult = 1;
+  while (end > 0) {
+    const d = s.charCodeAt(end - 1) - 48;
+    if (d < 0 || d > 9) break;
+    colno += d * mult;
+    mult *= 10;
+    end--;
+  }
+  if (end === colEnd || end === 0 || s.charCodeAt(end - 1) !== 58) return null;
+  if (colEnd - end > 15) colno = Number(s.slice(end, colEnd));
+  end--;
+  const lineEnd = end;
+  let lineno = 0;
+  mult = 1;
+  while (end > 0) {
+    const d = s.charCodeAt(end - 1) - 48;
+    if (d < 0 || d > 9) break;
+    lineno += d * mult;
+    mult *= 10;
+    end--;
+  }
+  if (end === lineEnd || end === 0 || s.charCodeAt(end - 1) !== 58) return null;
+  if (lineEnd - end > 15) lineno = Number(s.slice(end, lineEnd));
+  return { headEnd: end - 1, lineno, colno };
+}
+
 export const hermesStackFrame = (line: string): StackFrame | undefined => {
-  const rest = /^\s*at\s+(.*)$/.exec(line)?.[1];
-  if (rest !== undefined) {
-    const at = splitFrame(rest);
-    if (at) return at;
+  const n = line.length;
+  let i = 0;
+  while (i < n && isWsCode(line.charCodeAt(i))) i++;
+  if (i + 2 < n && line.charCodeAt(i) === 97 && line.charCodeAt(i + 1) === 116 && isWsCode(line.charCodeAt(i + 2))) {
+    let j = i + 3;
+    while (j < n && isWsCode(line.charCodeAt(j))) j++;
+    if (!hasLineBreak(line, j, n)) {
+      const at = splitFrame(line, j, n);
+      if (at) return at;
+    }
   }
   // `name@file:line:col`, as Hermes and SpiderMonkey write it.
-  const flat = /^\s*(.*?)@(.+?):(\d+):(\d+)\s*$/.exec(line);
-  return flat ? frameOf(flat[1], flat[2] ?? line, flat[3], flat[4]) : undefined;
+  const pos = parseLineCol(line, n, false);
+  if (!pos || hasLineBreak(line, i, pos.headEnd)) return undefined;
+  const at = line.indexOf("@", i);
+  if (at < 0 || at + 1 >= pos.headEnd) return undefined;
+  return frameOf(line.slice(i, at), line.slice(at + 1, pos.headEnd), pos.lineno, pos.colno);
 };
 
 /**
  * The part after `at `: `name (file:line:col)`, `name (address at file:line:col)`, `(address at file:line:col)` (no
  * name) or a bare `file:line:col`. The address prefix is cut first, so the file's own name never swallows it.
  */
-function splitFrame(rest: string): StackFrame | undefined {
-  const position = /:(\d+):(\d+)\)?\s*$/.exec(rest);
-  if (!position) return undefined;
-  const head = rest.slice(0, position.index);
+function splitFrame(line: string, start: number, end: number): StackFrame | undefined {
+  const pos = parseLineCol(line, end, true);
+  if (!pos || pos.headEnd < start) return undefined;
   // `name (…`, or none: the parenthesis says whether there is a name.
-  const named = /^(.*?)\s*\((.*)$/.exec(head);
-  const fn = named ? named[1] : undefined;
-  const file = (named?.[2] ?? head).replace(/^address at\s+/, "");
-  if (!file) return undefined;
-  return frameOf(fn, file, position[1] ?? "0", position[2] ?? "0");
+  const paren = line.indexOf("(", start);
+  let fn: string | undefined;
+  let fileStart: number;
+  if (paren >= 0 && paren < pos.headEnd) {
+    let fnEnd = paren;
+    while (fnEnd > start && isWsCode(line.charCodeAt(fnEnd - 1))) fnEnd--;
+    fn = line.slice(start, fnEnd);
+    fileStart = paren + 1;
+  } else {
+    fileStart = start;
+  }
+  if (
+    line.startsWith("address at", fileStart) &&
+    fileStart + 10 < pos.headEnd &&
+    isWsCode(line.charCodeAt(fileStart + 10))
+  ) {
+    fileStart += 11;
+    while (fileStart < pos.headEnd && isWsCode(line.charCodeAt(fileStart))) fileStart++;
+  }
+  if (fileStart >= pos.headEnd) return undefined;
+  return frameOf(fn, line.slice(fileStart, pos.headEnd), pos.lineno, pos.colno);
 }
 
 /** The parser as the SDK takes one, with a priority under its own. */
 export const hermesStackLineParser: StackLineParser = [10, hermesStackFrame];
 
-function frameOf(fn: string | undefined, file: string, line: string | undefined, col: string | undefined): StackFrame {
-  const filename = file.replace(/[?#].*$/, "");
-  const lineno = line === undefined ? undefined : Number(line);
-  const colno = col === undefined ? undefined : Number(col);
+function frameOf(fn: string | undefined, file: string, lineno: number, colno: number): StackFrame {
+  const filename = stripQueryHash(file);
+  let fnName: string | undefined;
+  if (fn) {
+    if (fn.length > 2 && fn.charCodeAt(0) === 97 && fn.charCodeAt(1) === 116 && isWsCode(fn.charCodeAt(2))) {
+      let k = 3;
+      while (k < fn.length && isWsCode(fn.charCodeAt(k))) k++;
+      fnName = fn.slice(k);
+    } else {
+      fnName = fn;
+    }
+  }
   return {
     filename,
-    ...(fn ? { function: fn.replace(/^at\s+/, "") } : {}),
-    ...(lineno !== undefined && Number.isFinite(lineno) ? { lineno } : {}),
-    ...(colno !== undefined && Number.isFinite(colno) ? { colno } : {}),
+    ...(fnName !== undefined ? { function: fnName } : {}),
+    ...(Number.isFinite(lineno) ? { lineno } : {}),
+    ...(Number.isFinite(colno) ? { colno } : {}),
   };
 }
 

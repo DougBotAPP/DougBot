@@ -103,16 +103,98 @@ const NOT_NAMES = new Set([
 const NAME_WORD = new RegExp(`[${UPPER}][${LOWER}${UPPER}'’-]*`, "gu");
 const CONNECTORS = new Set(["da", "de", "do", "dos", "das", "e"]);
 
+const WORD_TOKEN_RE = new RegExp(`[${LOWER}${UPPER}\\d]+`, "gu");
+const LEADING_WORD_RE = new RegExp(`^[${LOWER}${UPPER}\\d]+`, "u");
+const LATIN1_ASCII_RE = /^[A-Za-zÀ-ÖØ-öø-ÿ0-9 \t'".,;:!?()[\]{}/\\\-_@#$%^&*+=~`|<>’‘“”–—]+$/;
+const SPECIAL_CASEFOLD_RE = /[\u017f\u0178\u212a]/;
+const NAME_SPAN_RE = new RegExp(`^[${UPPER}${LOWER}][${UPPER}${LOWER}'’\\- ]*$`, "u");
+const TIME_SPAN_RE = /^(?:[01]?\d|2[0-3])(?:[:h][0-5]\d)?$/;
+const GAP_STOP_RE = /[.!?,;\n]/;
+
+function isWordCode(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    (code >= 0xc0 && code <= 0xd6) ||
+    (code >= 0xd8 && code <= 0xf6) ||
+    (code >= 0xf8 && code <= 0xff)
+  );
+}
+
+function isWsCode(c: number): boolean {
+  if (c <= 32) return c === 32 || (c >= 9 && c <= 13);
+  return (
+    c === 0xa0 ||
+    c === 0x1680 ||
+    c === 0xfeff ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
 function namesIn(text: string, known: readonly string[]): VoiceFact[] {
   const found: VoiceFact[] = [];
   // Names the workspace has (its people, agents and channels): anywhere, any case.
-  for (const name of known) {
-    const clean = name.trim();
-    if (clean.length < 2 || clean.length > FACT_MAX_CHARS) continue;
-    const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const re = new RegExp(`(?<![${LOWER}${UPPER}\\d])${escaped}(?![${LOWER}${UPPER}\\d])`, "giu");
-    for (const m of text.matchAll(re))
-      found.push({ kind: "name", start: m.index, end: m.index + m[0].length, text: m[0] });
+  if (known.length > 0 && text.length > 0) {
+    const lowerText = text.toLowerCase();
+    const canIndex = lowerText.length === text.length && !SPECIAL_CASEFOLD_RE.test(text);
+    const wordPositions = new Map<string, number[]>();
+    if (canIndex) {
+      WORD_TOKEN_RE.lastIndex = 0;
+      let m = WORD_TOKEN_RE.exec(text);
+      while (m !== null) {
+        const w = m[0].toLowerCase();
+        let list = wordPositions.get(w);
+        if (!list) {
+          list = [];
+          wordPositions.set(w, list);
+        }
+        list.push(m.index);
+        m = WORD_TOKEN_RE.exec(text);
+      }
+    }
+    const seenKnown = new Set<string>();
+    for (let k = 0; k < known.length; k++) {
+      const clean = (known[k] as string).trim();
+      if (clean.length < 2 || clean.length > FACT_MAX_CHARS) continue;
+      const cleanLower = clean.toLowerCase();
+      if (seenKnown.has(cleanLower)) continue;
+      seenKnown.add(cleanLower);
+      const lead = canIndex && LATIN1_ASCII_RE.test(clean) ? LEADING_WORD_RE.exec(clean)?.[0] : undefined;
+      if (lead) {
+        const positions = wordPositions.get(lead.toLowerCase());
+        if (!positions) continue;
+        const len = clean.length;
+        if (lead.length === len) {
+          for (let p = 0; p < positions.length; p++) {
+            const idx = positions[p] as number;
+            found.push({ kind: "name", start: idx, end: idx + len, text: text.slice(idx, idx + len) });
+          }
+        } else {
+          let lastEnd = -1;
+          for (let p = 0; p < positions.length; p++) {
+            const idx = positions[p] as number;
+            if (idx < lastEnd) continue;
+            const end = idx + len;
+            if (end > text.length) break;
+            if (lowerText.startsWith(cleanLower, idx) && (end === text.length || !isWordCode(text.charCodeAt(end)))) {
+              found.push({ kind: "name", start: idx, end, text: text.slice(idx, end) });
+              lastEnd = end;
+            }
+          }
+        }
+      } else {
+        const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const re = new RegExp(`(?<![${LOWER}${UPPER}\\d])${escaped}(?![${LOWER}${UPPER}\\d])`, "giu");
+        for (const m of text.matchAll(re))
+          found.push({ kind: "name", start: m.index, end: m.index + m[0].length, text: m[0] });
+      }
+    }
   }
   // A capitalized word inside a sentence, and the capitalized words joined to it ("Ana Paula da Silva").
   const words = [...text.matchAll(NAME_WORD)];
@@ -120,30 +202,34 @@ function namesIn(text: string, known: readonly string[]): VoiceFact[] {
   while (i < words.length) {
     const first = words[i];
     if (!first) break;
-    const before = text.slice(0, first.index).trimEnd();
-    const opensSentence = before === "" || /[.!?:\n]$/.test(before);
-    const joinsLetter = first.index > 0 && new RegExp(`[${LOWER}${UPPER}\\d]`, "u").test(text[first.index - 1] ?? "");
+    const fIdx = first.index;
+    let prev = fIdx - 1;
+    while (prev >= 0 && isWsCode(text.charCodeAt(prev))) prev--;
+    let opensSentence = prev < 0;
+    if (!opensSentence) {
+      const ch = text.charCodeAt(prev);
+      opensSentence = ch === 46 || ch === 33 || ch === 63 || ch === 58 || ch === 10;
+    }
+    const joinsLetter = fIdx > 0 && isWordCode(text.charCodeAt(fIdx - 1));
     if (opensSentence || joinsLetter || NOT_NAMES.has(first[0].toLowerCase())) {
       i++;
       continue;
     }
-    let end = first.index + first[0].length;
+    let end = fIdx + first[0].length;
     let j = i + 1;
     while (j < words.length) {
       const next = words[j];
       if (!next) break;
+      if (next.index - end > 6) break;
       const gap = text.slice(end, next.index);
-      const linked =
-        /^\s+$/.test(gap) ||
-        gap
-          .trim()
-          .split(/\s+/)
-          .every((w) => CONNECTORS.has(w.toLowerCase()));
-      if (!linked || gap.length > 6 || /[.!?,;\n]/.test(gap)) break;
+      if (GAP_STOP_RE.test(gap)) break;
+      const trimmedGap = gap.trim();
+      const linked = trimmedGap.length === 0 || trimmedGap.split(/\s+/).every((w) => CONNECTORS.has(w.toLowerCase()));
+      if (!linked) break;
       end = next.index + next[0].length;
       j++;
     }
-    found.push({ kind: "name", start: first.index, end, text: text.slice(first.index, end) });
+    found.push({ kind: "name", start: fIdx, end, text: text.slice(fIdx, end) });
     i = j;
   }
   return found;
@@ -163,24 +249,32 @@ export function voiceFacts(text: string, options: { names?: readonly string[] } 
       candidates.push({ kind, start, end: start + part.length, text: part });
     }
   }
-  candidates.push(...namesIn(text, options.names ?? []));
+  const names = namesIn(text, options.names ?? []);
+  for (let i = 0; i < names.length; i++) candidates.push(names[i] as VoiceFact);
   const taken: VoiceFact[] = [];
-  for (const fact of candidates) {
+  for (let c = 0; c < candidates.length; c++) {
+    const fact = candidates[c] as VoiceFact;
     if (fact.text.length > FACT_MAX_CHARS || !fact.text.trim()) continue;
-    if (taken.some((t) => fact.start < t.end && t.start < fact.end)) continue;
-    taken.push(fact);
+    let lo = 0;
+    let hi = taken.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if ((taken[mid] as VoiceFact).end <= fact.start) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo < taken.length && (taken[lo] as VoiceFact).start < fact.end) continue;
+    taken.splice(lo, 0, fact);
   }
-  return taken.sort((a, b) => a.start - b.start);
+  return taken;
 }
 
 /** Whether a span reads as a fact of its kind: the server takes a correction only on one. */
 export function isVoiceFact(kind: VoiceFactKind, text: string): boolean {
   const span = text.trim();
-  if (!span || span.length > FACT_MAX_CHARS || /\n/.test(span)) return false;
-  if (kind === "name")
-    return new RegExp(`^[${UPPER}${LOWER}][${UPPER}${LOWER}'’\\- ]*$`, "u").test(span) && span.split(/\s+/).length <= 5;
+  if (!span || span.length > FACT_MAX_CHARS || span.includes("\n")) return false;
+  if (kind === "name") return NAME_SPAN_RE.test(span) && span.split(/\s+/).length <= 5;
   // "às 15": the hour alone is the time that was found.
-  if (kind === "time" && /^(?:[01]?\d|2[0-3])(?:[:h][0-5]\d)?$/.test(span)) return true;
+  if (kind === "time" && TIME_SPAN_RE.test(span)) return true;
   // One fact, the whole span; a number read as a quantity may be the price or time it was meant as.
   const [fact, ...more] = voiceFacts(span);
   if (!fact || more.length > 0 || fact.start !== 0 || fact.end !== span.length) return false;
