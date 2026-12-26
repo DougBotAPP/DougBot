@@ -141,6 +141,26 @@ export default defineConfig({
               priority: 15,
             },
             {
+              // Otherwise the bundler places BotPortrait's shared helpers in BotVivo and eagerly pulls in WebGL.
+              name: "live-avatar",
+              includeDependenciesRecursively: false,
+              test: /packages[\\/]ui[\\/]src[\\/](?:components[\\/]BotVivo\.tsx|brand[\\/](?:bot-kit\.ts|dougbot-avatares\.js))$/,
+              priority: 16,
+            },
+            // Group the static faces and pixel animations separately so neither forces sign-in to load them.
+            {
+              name: "faces",
+              includeDependenciesRecursively: false,
+              test: /packages[\\/]ui[\\/]src[\\/](?:components[\\/](?:avatar-motion|BotPortrait|BotFace|bot-budget|canvas-kit)|brand[\\/](?:bot-budget|bot-still|bot-figures\.gen|dougbot-avatar|dougbot-time)|hooks[\\/](?:useFaceWidth|useDocumentFundo))\.(?:[jt]sx?)$/,
+              priority: 13,
+            },
+            {
+              name: "pixels",
+              includeDependenciesRecursively: false,
+              test: /packages[\\/]ui[\\/]src[\\/](?:components[\\/](?:Spinner|PixelSpinner|PixelSky)|sky[\\/](?:engine|math|dither))\.(?:[jt]sx?)$/,
+              priority: 13,
+            },
+            {
               name: "vendor-radix",
               test: /node_modules[\\/](?:@radix-ui[\\/](?!react-slot|react-compose-refs)|@floating-ui)[\\/]/,
               priority: 12,
