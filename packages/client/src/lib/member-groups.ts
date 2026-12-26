@@ -27,15 +27,33 @@ export interface MemberGroup<P, A> {
 /** The color of a person's name in a conversation: the mark of their highest role; an owner's is the owners' mark. */
 export function memberRoleColor(person: Pick<GroupPerson, "role" | "roleIds">, roles: OrgRole[]) {
   if (person.role === "owner") return "violet";
-  const top = roles
-    .filter((r) => r.kind !== "everyone" && person.roleIds?.includes(r.id))
-    .sort((a, b) => a.position - b.position)[0];
+  const ids = person.roleIds;
+  if (!ids || ids.length === 0) return undefined;
+  let top: OrgRole | undefined;
+  const idCount = ids.length;
+  const onlyId = idCount === 1 ? ids[0] : undefined;
+  for (let i = 0; i < roles.length; i++) {
+    const r = roles[i];
+    if (!r || r.kind === "everyone") continue;
+    if (top !== undefined && r.position >= top.position) continue;
+    if (onlyId !== undefined) {
+      if (r.id === onlyId) top = r;
+    } else {
+      for (let j = 0; j < idCount; j++) {
+        if (ids[j] === r.id) {
+          top = r;
+          break;
+        }
+      }
+    }
+  }
   return top?.color;
 }
 
 /** A person here now: online, away or busy. Offline, hidden and out of office read as offline. */
 export const isConnected = (p: MemberPresence | undefined) => p === "online" || p === "away" || p === "busy";
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+const compareName = new Intl.Collator().compare;
+const byName = (a: { name: string }, b: { name: string }) => compareName(a.name, b.name);
 
 /**
  * A channel's members as the members column lists them: the owners online, each hoisted role (top first) with the
@@ -60,19 +78,47 @@ export function memberGroups<P extends GroupPerson, A extends GroupAgent>({
   agentOff?: (agentId: string) => boolean;
 }): MemberGroup<P, A>[] {
   const hoisted = roles.filter((r) => r.hoist && r.kind !== "everyone").sort((a, b) => a.position - b.position);
+  const hoistedRank = new Map<string, number>();
+  const byRole = new Map<string, P[]>();
+  for (let i = 0; i < hoisted.length; i++) {
+    const r = hoisted[i];
+    if (!r) continue;
+    hoistedRank.set(r.id, i);
+    byRole.set(r.id, []);
+  }
   const owner: P[] = [];
-  const byRole = new Map<string, P[]>(hoisted.map((r) => [r.id, []]));
   const online: P[] = [];
   const offline: P[] = [];
   for (const p of [...people].sort(byName)) {
     if (!isConnected(presenceOf(p.userId))) offline.push(p);
     else if (p.role === "owner") owner.push(p);
     else {
-      const top = hoisted.find((r) => p.roleIds?.includes(r.id));
-      (top ? (byRole.get(top.id) as P[]) : online).push(p);
+      let bestIdx = hoisted.length;
+      let bestId: string | undefined;
+      const ids = p.roleIds;
+      if (ids) {
+        for (let i = 0; i < ids.length; i++) {
+          const id = ids[i];
+          if (!id) continue;
+          const rank = hoistedRank.get(id);
+          if (rank !== undefined && rank < bestIdx) {
+            bestIdx = rank;
+            bestId = id;
+          }
+        }
+      }
+      (bestId !== undefined ? (byRole.get(bestId) as P[]) : online).push(p);
     }
   }
-  const sortedAgents = [...agents].sort(
+  const activeAgents: A[] = [];
+  const offAgents: A[] = [];
+  for (let i = 0; i < agents.length; i++) {
+    const a = agents[i];
+    if (!a) continue;
+    if (agentOff(a.id)) offAgents.push(a);
+    else activeAgents.push(a);
+  }
+  activeAgents.sort(
     (a, b) =>
       Number(isRightHand(b)) - Number(isRightHand(a)) || Number(busy(b.id)) - Number(busy(a.id)) || byName(a, b),
   );
@@ -82,13 +128,11 @@ export function memberGroups<P extends GroupPerson, A extends GroupAgent>({
   const groups: MemberGroup<P, A>[] = [
     { key: "owner", rows: person(owner) },
     ...hoisted.map((r) => ({ key: `role:${r.id}`, role: r, rows: person(byRole.get(r.id) ?? []) })),
-    { key: "agents", rows: agent(sortedAgents.filter((a) => !agentOff(a.id))) },
+    { key: "agents", rows: agent(activeAgents) },
     { key: "online", rows: person(online) },
     {
       key: "offline",
-      rows: [...person(offline), ...agent(agents.filter((a) => agentOff(a.id)))].sort((a, b) =>
-        byName(named(a), named(b)),
-      ),
+      rows: [...person(offline), ...agent(offAgents)].sort((a, b) => byName(named(a), named(b))),
     },
   ];
   return groups.filter((g) => g.rows.length > 0);

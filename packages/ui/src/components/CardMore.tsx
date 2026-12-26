@@ -10,10 +10,22 @@ export interface CardCut {
   hidden: number;
 }
 
-/** The rows of a card's content: list items and table rows, without the ones that hold other rows. */
+/**
+ * The rows of a card's content: list items and table rows, without the ones that hold other rows.
+ * `querySelectorAll` returns elements in pre-order document order, so an element contains another
+ * matched row if and only if it contains the very next element in the list — O(N) with zero inner queries.
+ */
 function rowsOf(body: HTMLElement): HTMLElement[] {
-  const all = [...body.querySelectorAll<HTMLElement>("li, tbody > tr")];
-  return all.filter((el) => !el.querySelector("li, tbody > tr"));
+  const all = body.querySelectorAll<HTMLElement>("li, tbody > tr");
+  const out: HTMLElement[] = [];
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i];
+    if (!el) continue;
+    const next = all[i + 1];
+    if (next && el.contains(next)) continue;
+    out.push(el);
+  }
+  return out;
 }
 
 /**
@@ -30,8 +42,14 @@ export function useCardCut(body: RefObject<HTMLElement | null>, enabled = true):
     }
     const measure = () => {
       const cut = el.scrollHeight > el.clientHeight + 1;
-      const bottom = el.getBoundingClientRect().bottom - FADE_READ;
-      const hidden = cut ? rowsOf(el).filter((r) => r.getBoundingClientRect().bottom > bottom).length : 0;
+      let hidden = 0;
+      if (cut) {
+        const bottom = el.getBoundingClientRect().bottom - FADE_READ;
+        const list = rowsOf(el);
+        for (let i = 0; i < list.length; i++) {
+          if ((list[i] as HTMLElement).getBoundingClientRect().bottom > bottom) hidden++;
+        }
+      }
       setState((s) => (s.cut === cut && s.hidden === hidden ? s : { cut, hidden }));
     };
     measure();
@@ -45,14 +63,22 @@ export function useCardCut(body: RefObject<HTMLElement | null>, enabled = true):
           measure();
         });
     };
+    const observed = new WeakSet<Element>();
     const size = new ResizeObserver(later);
-    size.observe(el);
-    for (const child of el.children) size.observe(child);
+    const observeEl = (node: Element) => {
+      if (observed.has(node)) return;
+      observed.add(node);
+      size.observe(node);
+    };
+    observeEl(el);
+    for (const child of el.children) observeEl(child);
+    // Direct child changes attach ResizeObserver to new list/table roots; row additions inside a list/table
+    // change its height and wake `size` without a costly `subtree: true` MutationObserver on every card.
     const rows = new MutationObserver(() => {
-      for (const child of el.children) size.observe(child);
+      for (const child of el.children) observeEl(child);
       later();
     });
-    rows.observe(el, { childList: true, subtree: true });
+    rows.observe(el, { childList: true });
     return () => {
       if (frame) cancelAnimationFrame(frame);
       size.disconnect();

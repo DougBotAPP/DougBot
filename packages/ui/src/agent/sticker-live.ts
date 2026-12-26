@@ -17,6 +17,7 @@ export interface LiveSticker {
 
 const stickers = new Set<LiveSticker>();
 const visible = new Set<HTMLCanvasElement>();
+const finished = new WeakSet<LiveSticker>();
 let raf = 0;
 let last = 0;
 let observer: IntersectionObserver | null = null;
@@ -29,9 +30,12 @@ const sightPaused = () => {
 };
 
 let motionQuery: MediaQueryList | null | undefined;
+let motionMediaFn: typeof matchMedia | undefined;
 const reduced = () => {
-  if (motionQuery === undefined) {
-    motionQuery = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  const fn = typeof matchMedia === "function" ? matchMedia : undefined;
+  if (motionQuery === undefined || fn !== motionMediaFn) {
+    motionMediaFn = fn;
+    motionQuery = fn ? fn("(prefers-reduced-motion: reduce)") : null;
     // Motion allowed again: the loop starts; asked to stop: every sticker stands at its still frame.
     motionQuery?.addEventListener?.("change", () => {
       if (!motionQuery?.matches) start();
@@ -49,10 +53,18 @@ export function liveStickerCount() {
   return stickers.size;
 }
 
+/** Whether a one-shot sticker has reached its final frame (`end`) at time `t`. */
+function isOneShotDone(spec: ReturnType<LiveSticker["spec"]>, t: number): boolean {
+  return spec.end !== undefined && t + spec.seed >= spec.end;
+}
+
 /** Draws one sticker now, at `t` seconds (its seed added), sizing its canvas to the screen's pixels. */
 export function drawLiveSticker(sticker: LiveSticker, t: number) {
   const { canvas } = sticker;
-  const { look, mood, size, seed, end } = sticker.spec();
+  const spec = sticker.spec();
+  const { look, mood, size, seed, end } = spec;
+  if (isOneShotDone(spec, t)) finished.add(sticker);
+  else finished.delete(sticker);
   let ctx: CanvasRenderingContext2D | null = null;
   try {
     ctx = canvas.getContext("2d");
@@ -71,15 +83,39 @@ export function drawLiveSticker(sticker: LiveSticker, t: number) {
   drawSticker(ctx, look, mood, reduced() ? STICKER_STILL_T : at, side);
 }
 
+function hasActiveVisible(t: number): boolean {
+  for (const s of stickers) {
+    if (!visible.has(s.canvas)) continue;
+    if (!finished.has(s) || !isOneShotDone(s.spec(), t)) return true;
+  }
+  return false;
+}
+
 function tick(time: number) {
   raf = 0;
-  if (visible.size === 0 || sightPaused()) return;
+  if (visible.size === 0 || sightPaused() || reduced()) return;
+  const t = time / 1000;
+  let anyActive = false;
   if (time - last >= FRAME_MS) {
     last = time;
-    const t = time / 1000;
-    for (const s of stickers) if (visible.has(s.canvas)) drawLiveSticker(s, t);
+    for (const s of stickers) {
+      if (!visible.has(s.canvas)) continue;
+      const spec = s.spec();
+      const done = isOneShotDone(spec, t);
+      if (done) {
+        if (!finished.has(s)) drawLiveSticker(s, t);
+        continue;
+      }
+      finished.delete(s);
+      anyActive = true;
+      drawLiveSticker(s, t);
+    }
+  } else {
+    anyActive = hasActiveVisible(t);
   }
-  if (stickers.size && visible.size && !reduced() && !sightPaused()) raf = requestAnimationFrame(tick);
+  if (anyActive && stickers.size && visible.size && !reduced() && !sightPaused()) {
+    raf = requestAnimationFrame(tick);
+  }
 }
 
 function stopLoop() {
@@ -96,6 +132,7 @@ function start() {
     visible.size &&
     !reduced() &&
     !sightPaused() &&
+    hasActiveVisible(stickerNow()) &&
     typeof requestAnimationFrame === "function"
   )
     raf = requestAnimationFrame(tick);
@@ -132,6 +169,7 @@ export function addLiveSticker(sticker: LiveSticker): () => void {
   start();
   return () => {
     stickers.delete(sticker);
+    finished.delete(sticker);
     observer?.unobserve(sticker.canvas);
     visible.delete(sticker.canvas);
     if (stickers.size === 0 || visible.size === 0) stopLoop();

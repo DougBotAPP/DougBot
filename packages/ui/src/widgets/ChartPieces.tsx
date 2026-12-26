@@ -126,6 +126,7 @@ export function DitherLine({
     if (!bleed) return flat;
     return flat.map(([, y], i): [number, number] => [(i * width) / Math.max(1, values.length - 1), y]);
   }, [values, width, height, bleed]);
+  const lineD = useMemo(() => smoothPath(points), [points]);
   const ink = PIXEL_ART ? chartInk(tone, dark) : widgetTones(color, dark).stroke;
   // The wash's gradient, named for `url(#…)`: letters and digits only.
   const wash = `dline${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -152,12 +153,12 @@ export function DitherLine({
               </defs>
               <path
                 className="ac-dline__wash"
-                d={`${smoothPath(points)} L${last[0]},${height} L${first[0]},${height} Z`}
+                d={`${lineD} L${last[0]},${height} L${first[0]},${height} Z`}
                 fill={`url(#${wash})`}
               />
             </>
           )}
-          <path d={smoothPath(points)} fill="none" stroke={ink} strokeWidth={2} strokeLinecap="round" />
+          <path d={lineD} fill="none" stroke={ink} strokeWidth={2} strokeLinecap="round" />
           {dot && last && !PIXEL_ART && (
             // Kept whole inside the box: edge to edge, the last point sits on the right edge.
             <circle

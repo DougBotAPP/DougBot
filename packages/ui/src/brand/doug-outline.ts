@@ -80,37 +80,120 @@ export function dougOutline(): Outline {
 
 const wrap = (v: number) => ((v % 1) + 1) % 1;
 
-/** The point at `t` (0–1, wrapping) along the contour. */
-export function outlinePoint(t: number, outline = dougOutline()): OutlinePoint {
+/** First index `i` in `0..len-1` where `at[i + 1] >= v`, found via binary search. */
+function segmentAt(at: readonly number[], len: number, v: number): number {
+  let lo = 0;
+  let hi = len - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((at[mid + 1] ?? 1) < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** First index `i` in `0..at.length` where `at[i] > v`, found via binary search. */
+function upperBound(at: readonly number[], v: number): number {
+  let lo = 0;
+  let hi = at.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((at[mid] ?? 1) <= v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function pointCoords(t: number, outline: Outline): [number, number] {
   const { points, at } = outline;
+  const len = points.length;
   const v = wrap(t);
-  let i = 0;
-  while (i < points.length - 1 && (at[i + 1] ?? 1) < v) i++;
+  const i = segmentAt(at, len, v);
   const a = points[i] as OutlinePoint;
-  const b = points[(i + 1) % points.length] as OutlinePoint;
+  const b = points[(i + 1) % len] as OutlinePoint;
   const from = at[i] ?? 0;
   const span = (at[i + 1] ?? 1) - from;
   const k = span > 0 ? (v - from) / span : 0;
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
 }
 
-/** The stretch of the contour from `from` to `to` (in turns, `to` ahead of `from`, wrapping past the start). */
-export function outlineSlice(from: number, to: number, outline = dougOutline()): OutlinePoint[] {
+/** The point at `t` (0–1, wrapping) along the contour. */
+export function outlinePoint(t: number, outline = dougOutline()): OutlinePoint {
+  return pointCoords(t, outline);
+}
+
+/**
+ * Allocation-free traversal of the contour stretch from `from` to `to` (in turns, wrapping past the start).
+ * Calls `visit(x, y, first)` for the start point, each passed corner in order, and the end point.
+ */
+export function traceOutlineSlice(
+  from: number,
+  to: number,
+  visit: (x: number, y: number, first: boolean) => void,
+  outline = dougOutline(),
+): void {
   const { points, at } = outline;
-  const out: OutlinePoint[] = [outlinePoint(from, outline)];
+  const len = points.length;
   const start = wrap(from);
   const span = Math.min(1, Math.max(0, to - from));
-  const first = Math.max(
-    0,
-    at.findIndex((v) => v > start),
-  );
-  for (let k = 0; k < points.length; k++) {
+
+  // Start point
+  const si = segmentAt(at, len, start);
+  const sa = points[si] as OutlinePoint;
+  const sb = points[(si + 1) % len] as OutlinePoint;
+  const sFrom = at[si] ?? 0;
+  const sSpan = (at[si + 1] ?? 1) - sFrom;
+  const sk = sSpan > 0 ? (start - sFrom) / sSpan : 0;
+  visit(sa[0] + (sb[0] - sa[0]) * sk, sa[1] + (sb[1] - sa[1]) * sk, true);
+
+  // Interior corners in strictly non-decreasing `ahead` order, breaking as soon as we pass `span`.
+  const ub = upperBound(at, start);
+  const first = ub < len ? ub : 0;
+  for (let k = 0; k < len; k++) {
+    const i = (first + k) % len;
+    const raw = (at[i] ?? 0) - start;
+    const ahead = raw < 0 ? raw + 1 : raw;
+    if (ahead <= 0) continue;
+    if (ahead >= span) break;
+    const pt = points[i] as OutlinePoint;
+    visit(pt[0], pt[1], false);
+  }
+
+  // End point
+  const end = wrap(from + span);
+  const ei = segmentAt(at, len, end);
+  const ea = points[ei] as OutlinePoint;
+  const eb = points[(ei + 1) % len] as OutlinePoint;
+  const eFrom = at[ei] ?? 0;
+  const eSpan = (at[ei + 1] ?? 1) - eFrom;
+  const ek = eSpan > 0 ? (end - eFrom) / eSpan : 0;
+  visit(ea[0] + (eb[0] - ea[0]) * ek, ea[1] + (eb[1] - ea[1]) * ek, false);
+}
+
+/** The stretch of the contour from `from` to `to` (in turns, `to` ahead of `from`, wrapping past the start). */
+export function outlineSlice(
+  from: number,
+  to: number,
+  outline = dougOutline(),
+  out: OutlinePoint[] = [],
+): OutlinePoint[] {
+  const { points, at } = outline;
+  const len = points.length;
+  out.length = 0;
+  out.push(pointCoords(from, outline));
+  const start = wrap(from);
+  const span = Math.min(1, Math.max(0, to - from));
+  const ub = upperBound(at, start);
+  const first = ub < len ? ub : 0;
+  for (let k = 0; k < len; k++) {
     // Every corner the stretch passes, in the order it passes them.
-    const i = (first + k) % points.length;
-    const ahead = wrap((at[i] ?? 0) - start);
-    if (ahead <= 0 || ahead >= span) continue;
+    const i = (first + k) % len;
+    const raw = (at[i] ?? 0) - start;
+    const ahead = raw < 0 ? raw + 1 : raw;
+    if (ahead <= 0) continue;
+    if (ahead >= span) break;
     out.push(points[i] as OutlinePoint);
   }
-  out.push(outlinePoint(from + span, outline));
+  out.push(pointCoords(from + span, outline));
   return out;
 }

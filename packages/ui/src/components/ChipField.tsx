@@ -157,8 +157,8 @@ export function ChipField({
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the query changes
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
-    if (shown) document.getElementById(optionId(active))?.scrollIntoView?.({ block: "nearest" });
-  });
+    if (shown) document.getElementById(`${listId}-o${active}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [shown, active, listId]);
   useEffect(() => {
     if (off) setOpen(false);
   }, [off]);

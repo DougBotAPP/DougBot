@@ -15,17 +15,34 @@ import type { OpenTarget } from "./notifications";
 /** The Drive's arrangement. */
 export { DRIVE_GROUPS, DRIVE_SORTS, type DriveGroup, type DriveSort, type DriveView, type DriveWho, isDriveView };
 
-const newest = (a: Artifact, b: Artifact) => b.updatedAt.localeCompare(a.updatedAt);
+const COLLATOR_CACHE_MAX = 32;
+const titleCollators = new Map<string, Intl.Collator>();
+function titleCollatorFor(locale: string): Intl.Collator {
+  let collator = titleCollators.get(locale);
+  if (collator) return collator;
+  if (titleCollators.size >= COLLATOR_CACHE_MAX) {
+    const oldest = titleCollators.keys().next().value;
+    if (oldest !== undefined) titleCollators.delete(oldest);
+  }
+  collator = new Intl.Collator(locale, { sensitivity: "base" });
+  titleCollators.set(locale, collator);
+  return collator;
+}
+
+const KIND_ORDER = new Map<ArtifactKind, number>(ARTIFACT_KINDS.map((k, i) => [k, i]));
+const kindOrder = (k: ArtifactKind) => KIND_ORDER.get(k) ?? -1;
+
+const newest = (a: Artifact, b: Artifact) => (b.updatedAt < a.updatedAt ? -1 : b.updatedAt > a.updatedAt ? 1 : 0);
 
 export function sortArtifacts(list: Artifact[], sort: DriveSort, locale: string): Artifact[] {
-  const kindOrder = (k: ArtifactKind) => ARTIFACT_KINDS.indexOf(k);
-  return [...list].sort(
-    sort === "name"
-      ? (a, b) => a.title.localeCompare(b.title, locale, { sensitivity: "base" }) || newest(a, b)
-      : sort === "kind"
-        ? (a, b) => kindOrder(a.kind) - kindOrder(b.kind) || newest(a, b)
-        : newest,
-  );
+  if (sort === "name") {
+    const collator = titleCollatorFor(locale);
+    return [...list].sort((a, b) => collator.compare(a.title, b.title) || newest(a, b));
+  }
+  if (sort === "kind") {
+    return [...list].sort((a, b) => kindOrder(a.kind) - kindOrder(b.kind) || newest(a, b));
+  }
+  return [...list].sort(newest);
 }
 
 /** "today", "week" (the last 7 days) or "earlier", by the last update. */

@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useRef } from "react";
 import { bodyTones } from "../agent/engine.js";
-import { DOUG_OUTLINE_BOX, dougOutline, type OutlinePoint, outlineSlice } from "../brand/doug-outline";
+import { DOUG_OUTLINE_BOX, dougOutline, type OutlinePoint, traceOutlineSlice } from "../brand/doug-outline";
 import { cx } from "../cx";
 import { BEAT_MS } from "../motion/beat";
 import { onSight, sight } from "../sight";
@@ -34,8 +34,24 @@ const INK_ALPHA = [1, 0.62, 0.38, 0.2] as const;
 /** Where the light's head is at `ms`, in laps (0–1). */
 export const outlinePhase = (ms: number) => (ms % OUTLINE_LAP_MS) / OUTLINE_LAP_MS;
 
-const reduced = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches === true;
+let motionQuery: MediaQueryList | null | undefined;
+let motionMediaFn: typeof matchMedia | undefined;
+const reduced = () => {
+  const fn = typeof matchMedia === "function" ? matchMedia : undefined;
+  if (motionQuery === undefined || fn !== motionMediaFn) {
+    motionMediaFn = fn;
+    motionQuery = fn ? fn("(prefers-reduced-motion: reduce)") : null;
+    motionQuery?.addEventListener?.("change", () => {
+      if (motionQuery?.matches) {
+        stopClock();
+        for (const d of draws) d(null);
+      } else {
+        wakeClock();
+      }
+    });
+  }
+  return motionQuery?.matches === true;
+};
 const sightPaused = () => {
   const s = sight();
   return s === "away" || s === "hidden";
@@ -159,7 +175,8 @@ function createPainter(canvas: HTMLCanvasElement, color: AgentColor | undefined)
   const dx = (w - box.w * scale) / 2 - box.x * scale;
   const dy = (w - box.h * scale) / 2 - box.y * scale;
   const place: Place = ([x, y]) => [x * scale + dx, y * scale + dy];
-  const outlinePoints = dougOutline().points;
+  const outline = dougOutline();
+  const outlinePoints = outline.points;
   let outlinePath: Path2D | null = null;
   if (typeof Path2D === "function") {
     const p = new Path2D();
@@ -171,6 +188,12 @@ function createPainter(canvas: HTMLCanvasElement, color: AgentColor | undefined)
     p.closePath();
     outlinePath = p;
   }
+  const tracePoint = (px: number, py: number, first: boolean) => {
+    const x = px * scale + dx;
+    const y = py * scale + dy;
+    if (first) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  };
 
   let ink = "";
   let onDark = false;
@@ -212,7 +235,9 @@ function createPainter(canvas: HTMLCanvasElement, color: AgentColor | undefined)
       for (let i = OUTLINE_TRAIL.length - 1; i >= 0; i--) {
         shade(i);
         ctx.lineCap = i === 0 ? "round" : "butt";
-        line(ctx, outlineSlice(phase - (OUTLINE_TRAIL[i] ?? 0), phase - (OUTLINE_TRAIL[i - 1] ?? 0)), place);
+        ctx.beginPath();
+        traceOutlineSlice(phase - (OUTLINE_TRAIL[i] ?? 0), phase - (OUTLINE_TRAIL[i - 1] ?? 0), tracePoint, outline);
+        ctx.stroke();
       }
     }
     ctx.globalAlpha = 1;

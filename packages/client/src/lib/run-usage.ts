@@ -81,6 +81,8 @@ const keyOf = (run: RunUsage, group: RunUsageGroup) => {
   return `run:${run.runId}`;
 };
 
+const cmpAscii = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 /**
  * The runs as the table's lines, newest first for runs; tasks and agents by their total, the largest first, runs
  * without a task last as one line.
@@ -106,19 +108,28 @@ export function groupRuns(runs: RunUsage[], group: RunUsageGroup): RunUsageLine[
     if (run.handoff) line.handoffCount += 1;
     if (run.createdAt > line.latest.createdAt) line.latest = run;
     if (!line.agentIds.includes(run.agentId)) line.agentIds.push(run.agentId);
-    line.totals = addRun(line.totals, run);
+    const t = line.totals;
+    const u = run.usage;
+    t.runs += 1;
+    t.input += u.inputTokens;
+    t.output += u.outputTokens;
+    t.cacheRead += u.cacheReadTokens;
+    t.cacheWrite += u.cacheWriteTokens;
+    t.total += u.tokens;
+    t.costUsd = t.costUsd === null || u.costUsd === null ? null : t.costUsd + u.costUsd;
+    t.estimated = t.estimated || u.estimated;
   }
   const list = [...lines.values()];
   for (const line of list) {
     if (line.runs.length > 1) {
-      line.runs.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.runId.localeCompare(b.runId));
+      line.runs.sort((a, b) => cmpAscii(a.createdAt, b.createdAt) || cmpAscii(a.runId, b.runId));
     }
   }
-  if (group === "run") return list.sort((a, b) => b.latest.createdAt.localeCompare(a.latest.createdAt));
+  if (group === "run") return list.sort((a, b) => cmpAscii(b.latest.createdAt, a.latest.createdAt));
   return list.sort((a, b) => {
     if (a.key === "task:none") return 1;
     if (b.key === "task:none") return -1;
-    return b.totals.total - a.totals.total || a.key.localeCompare(b.key);
+    return b.totals.total - a.totals.total || cmpAscii(a.key, b.key);
   });
 }
 

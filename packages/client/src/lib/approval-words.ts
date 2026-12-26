@@ -49,10 +49,41 @@ function connectionPrefix(approval: Pick<Approval, "title"> & Partial<Pick<Appro
   return approval.connector && !approval.connector.startsWith("custom") ? approval.connector : named;
 }
 
+const PREFIX_REGEX_CACHE_MAX = 64;
+const prefixRegexCache = new Map<string, RegExp>();
+function prefixRegexFor(prefix: string): RegExp {
+  let re = prefixRegexCache.get(prefix);
+  if (re) return re;
+  if (prefixRegexCache.size >= PREFIX_REGEX_CACHE_MAX) {
+    const oldest = prefixRegexCache.keys().next().value;
+    if (oldest !== undefined) prefixRegexCache.delete(oldest);
+  }
+  re = new RegExp(`^(?:${prefix}(?:_\\d+)?_)+`, "i");
+  prefixRegexCache.set(prefix, re);
+  return re;
+}
+
+const NUMBER_FORMAT_CACHE_MAX = 32;
+const numberFormatCache = new Map<string, { grouped: Intl.NumberFormat; plain: Intl.NumberFormat }>();
+function numberFormatsFor(locale: string) {
+  let pair = numberFormatCache.get(locale);
+  if (pair) return pair;
+  if (numberFormatCache.size >= NUMBER_FORMAT_CACHE_MAX) {
+    const oldest = numberFormatCache.keys().next().value;
+    if (oldest !== undefined) numberFormatCache.delete(oldest);
+  }
+  pair = {
+    grouped: new Intl.NumberFormat(locale, { maximumFractionDigits: 4, useGrouping: true }),
+    plain: new Intl.NumberFormat(locale, { maximumFractionDigits: 4, useGrouping: false }),
+  };
+  numberFormatCache.set(locale, pair);
+  return pair;
+}
+
 /** The tool's own name, without what its connection adds: `slack_2_SLACK_SEND_MESSAGE` → `SEND_MESSAGE`. */
 function ownToolName(approval: Pick<Approval, "tool" | "title"> & Partial<Pick<Approval, "connector">>) {
   const prefix = connectionPrefix(approval);
-  return prefix ? approval.tool.replace(new RegExp(`^(?:${prefix}(?:_\\d+)?_)+`, "i"), "") : approval.tool;
+  return prefix ? approval.tool.replace(prefixRegexFor(prefix), "") : approval.tool;
 }
 
 const say = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
@@ -426,9 +457,9 @@ export function approvalValues(
   } = {},
 ): [string, string][] {
   // Grouped from five digits by hand: Hermes reads `useGrouping` as a boolean, so "min2" would group a year.
-  const formatNumber = locale
-    ? (v: number) =>
-        new Intl.NumberFormat(locale, { maximumFractionDigits: 4, useGrouping: Math.abs(v) >= 10000 }).format(v)
+  const formats = locale ? numberFormatsFor(locale) : null;
+  const formatNumber = formats
+    ? (v: number) => (Math.abs(v) >= 10000 ? formats.grouped : formats.plain).format(v)
     : null;
   // An email is said by its sentence and its letter; its fields aren't values.
   if (approval.email) return [];
