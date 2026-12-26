@@ -97,6 +97,48 @@ export function columnOfIssue(i: Pick<Issue, "columnId" | "status">, columns: Is
 /** Inside a column: the board's order (lowest rank first), then the newest number. */
 const byBoard = (a: Issue, b: Issue) => a.boardRank - b.boardRank || b.number - a.number;
 
+function groupColumnsByStage(columns: IssueColumn[]): Map<IssueStatus, IssueColumn[]> {
+  const byStage = new Map<IssueStatus, IssueColumn[]>();
+  for (const c of columns) {
+    let bucket = byStage.get(c.stage);
+    if (!bucket) {
+      bucket = [];
+      byStage.set(c.stage, bucket);
+    }
+    bucket.push(c);
+  }
+  return byStage;
+}
+
+function buildStageGroups(
+  stage: IssueStatus,
+  items: Issue[],
+  cols: IssueColumn[],
+  cmp: (a: Issue, b: Issue) => number,
+): IssueColumnGroup<Issue>[] {
+  const colIds = new Set<string>();
+  for (const c of cols) colIds.add(c.id);
+  const defaultColId = cols[0]?.id ?? null;
+  const byColumn = new Map<string | null, Issue[]>();
+  for (const i of items) {
+    const id = i.columnId && colIds.has(i.columnId) ? i.columnId : defaultColId;
+    let bucket = byColumn.get(id);
+    if (!bucket) {
+      bucket = [];
+      byColumn.set(id, bucket);
+    }
+    bucket.push(i);
+  }
+  const groups: IssueColumnGroup<Issue>[] = [];
+  const loose = byColumn.get(null);
+  if (loose) groups.push({ key: `${stage}:none`, column: null, items: loose.sort(cmp) });
+  for (const c of cols) {
+    const inColumn = byColumn.get(c.id);
+    if (inColumn) groups.push({ key: c.id, column: c, items: inColumn.sort(cmp) });
+  }
+  return groups;
+}
+
 /**
  * The list's sections, one per stage (Em andamento, Em revisão, A fazer; Feitas and Canceladas under the
  * "Concluídas" filter), and inside each stage its columns in board order, each in the board's order.
@@ -108,25 +150,28 @@ export function issueSections(
   meId: string | null,
   columns: IssueColumn[] = [],
 ): IssueSection<Issue>[] {
-  const shown = list.filter((i) => passesFilter(i, filter, meId));
+  const byStage = new Map<IssueStatus, Issue[]>();
+  for (const i of list) {
+    if (!passesFilter(i, filter, meId)) continue;
+    let bucket = byStage.get(i.status);
+    if (!bucket) {
+      bucket = [];
+      byStage.set(i.status, bucket);
+    }
+    bucket.push(i);
+  }
+  const colsByStage = groupColumnsByStage(columns);
   const out: IssueSection<Issue>[] = [];
   for (const stage of filter === "done" ? CLOSED_STAGES : OPEN_STAGES) {
-    const items = shown.filter((i) => i.status === stage);
-    if (items.length === 0) continue;
-    const cols = stageColumns(columns, stage);
-    const byColumn = new Map<string | null, Issue[]>();
-    for (const i of items) {
-      const id = columnOfIssue(i, cols)?.id ?? null;
-      byColumn.set(id, [...(byColumn.get(id) ?? []), i]);
-    }
-    const groups: IssueColumnGroup<Issue>[] = [];
-    const loose = byColumn.get(null);
-    if (loose) groups.push({ key: `${stage}:none`, column: null, items: loose.sort(byBoard) });
-    for (const c of cols) {
-      const inColumn = byColumn.get(c.id);
-      if (inColumn) groups.push({ key: c.id, column: c, items: inColumn.sort(byBoard) });
-    }
-    out.push({ key: stage, count: items.length, showColumns: stageCustomized(cols), groups });
+    const items = byStage.get(stage);
+    if (!items || items.length === 0) continue;
+    const cols = colsByStage.get(stage) ?? [];
+    out.push({
+      key: stage,
+      count: items.length,
+      showColumns: stageCustomized(cols),
+      groups: buildStageGroups(stage, items, cols, byBoard),
+    });
   }
   return out;
 }
@@ -176,24 +221,38 @@ export interface BoardColumn {
   groups: IssueColumnGroup<Issue>[];
 }
 
+const byBoardUrgency = (a: Issue, b: Issue) => urgency(a) - urgency(b) || byBoard(a, b);
+
 /**
  * The board: each stage with its tasks, canceled ones in "Feito"; a stage with nothing stays as an empty column. A
  * customized A fazer shows each of its columns, empty ones too, since each takes a new task from its "+".
  */
 export function issueBoard(list: Issue[], columns: IssueColumn[] = []): BoardColumn[] {
-  const sections = [...issueSections(list, "open", null, columns), ...issueSections(list, "done", null, columns)];
-  const todo = stageColumns(columns, "todo");
+  const byStage = new Map<IssueStatus, Issue[]>();
+  for (const i of list) {
+    let bucket = byStage.get(i.status);
+    if (!bucket) {
+      bucket = [];
+      byStage.set(i.status, bucket);
+    }
+    bucket.push(i);
+  }
+  const colsByStage = groupColumnsByStage(columns);
+  const todo = colsByStage.get("todo") ?? [];
   return BOARD_STAGES.map((stage) => {
-    const here = sections.filter((s) => s.key === stage || (stage === "done" && s.key === "canceled"));
-    const count = here.reduce((n, s) => n + s.count, 0);
-    const groups = here.flatMap((s) =>
-      s.groups.map((g) => ({
-        ...g,
-        items: [...g.items].sort((x, y) => urgency(x) - urgency(y)),
-      })),
-    );
-    if (stage !== "todo" || !stageCustomized(todo))
-      return { stage, count, showColumns: here.some((s) => s.showColumns), groups };
+    const stageKeys = stage === "done" ? CLOSED_STAGES : [stage];
+    let count = 0;
+    let showColumns = false;
+    const groups: IssueColumnGroup<Issue>[] = [];
+    for (const st of stageKeys) {
+      const items = byStage.get(st);
+      if (!items || items.length === 0) continue;
+      const cols = colsByStage.get(st) ?? [];
+      count += items.length;
+      if (stageCustomized(cols)) showColumns = true;
+      for (const g of buildStageGroups(st, items, cols, byBoardUrgency)) groups.push(g);
+    }
+    if (stage !== "todo" || !stageCustomized(todo)) return { stage, count, showColumns, groups };
     const byColumn = new Map(groups.map((g) => [g.column?.id ?? null, g]));
     return {
       stage,

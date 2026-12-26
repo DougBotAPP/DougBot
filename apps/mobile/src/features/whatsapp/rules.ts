@@ -168,13 +168,15 @@ const keeps: Record<ChatFilter, (chat: WhatsAppChat) => boolean> = {
   ignored: (chat) => Boolean(chat.ignored),
 };
 
-/** Whether a conversation's words hold every word searched for (its name, number or last line), any case or accent. */
-function matches(chat: WhatsAppChat, query: string, w: WhatsAppWords): boolean {
-  const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  const words = fold(query).split(/\s+/).filter(Boolean);
-  if (words.length === 0) return true;
-  const hay = fold(`${chatTitle(chat, w)} ${chat.phone ?? ""} ${chat.lastText}`);
-  return words.every((word) => hay.includes(word));
+const foldText = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Whether a conversation's words hold every folded search word (its name, number or last line). */
+function matchesWords(chat: WhatsAppChat, words: readonly string[], w: WhatsAppWords): boolean {
+  const hay = foldText(`${chatTitle(chat, w)} ${chat.phone ?? ""} ${chat.lastText}`);
+  for (let i = 0; i < words.length; i++) {
+    if (!hay.includes(words[i] as string)) return false;
+  }
+  return true;
 }
 
 /** The conversations a filter and a search leave, in the order they came. */
@@ -184,9 +186,13 @@ export function filterChats(
   query: string,
   w: WhatsAppWords,
 ): WhatsAppChat[] {
-  return chats.filter(
-    (chat) => (filter === "ignored" || !chat.ignored) && keeps[filter](chat) && matches(chat, query, w),
-  );
+  const words = query ? foldText(query).split(/\s+/).filter(Boolean) : [];
+  const keep = keeps[filter];
+  const includeIgnored = filter === "ignored";
+  if (words.length === 0) {
+    return chats.filter((chat) => (includeIgnored || !chat.ignored) && keep(chat));
+  }
+  return chats.filter((chat) => (includeIgnored || !chat.ignored) && keep(chat) && matchesWords(chat, words, w));
 }
 
 /** How many conversations have a pending reply suggestion. */

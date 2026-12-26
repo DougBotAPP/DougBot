@@ -37,6 +37,7 @@ import {
   portalWallIn,
   zoneToday,
 } from "@dougbot/client/lib/portal";
+import { dateTimeFormat } from "@/lib/intl-cache";
 import type { IconName } from "@/ui/Icon";
 import type { Scheme } from "@/ui/palette";
 import type { PortalWords } from "./words";
@@ -123,12 +124,34 @@ export function columnDrop(
   return column === from ? "home" : "drop";
 }
 
+const planIndexes = new WeakMap<PortalPlan, { byId: Map<string, PlanCard>; byItem: Map<string, PlanCard> }>();
+
+function planIndexOf(plan: PortalPlan) {
+  let idx = planIndexes.get(plan);
+  if (idx) return idx;
+  const byId = new Map<string, PlanCard>();
+  const byItem = new Map<string, PlanCard>();
+  for (const list of plan.lists) {
+    for (const c of list.cards) {
+      if (!byId.has(c.id)) byId.set(c.id, c);
+      if (c.item != null && !byItem.has(c.item)) byItem.set(c.item, c);
+    }
+  }
+  for (const c of plan.unlisted) {
+    if (!byId.has(c.id)) byId.set(c.id, c);
+    if (c.item != null && !byItem.has(c.item)) byItem.set(c.item, c);
+  }
+  idx = { byId, byItem };
+  planIndexes.set(plan, idx);
+  return idx;
+}
+
 /**
  * A team card of the board as the schedule's card face draws it: preserves its manual workflow stage (or board
  * column), post date, portal link, and workflow metadata.
  */
 export function boardCardOf(card: PortalBoardCard, plan: PortalPlan | undefined): PlanCard {
-  const known = allPlanCards(plan).find((c) => c.id === card.id);
+  const known = plan ? planIndexOf(plan).byId.get(card.id) : undefined;
   return {
     ...card,
     stage: card.stage ?? card.state,
@@ -172,7 +195,7 @@ export const allPlanCards = (plan: Pick<PortalPlan, "lists" | "unlisted"> | unde
 
 /** The card a post at the portal came from: it carries the files, the comments and the task. */
 export const cardOfItem = (plan: PortalPlan | undefined, itemId: string): PlanCard | null =>
-  allPlanCards(plan).find((c) => c.item === itemId) ?? null;
+  (plan ? planIndexOf(plan).byItem.get(itemId) : undefined) ?? null;
 
 /** One list of a section: its name and cards (`id` null: the cards in no list, which belong to the schedule). */
 export interface PlanGroup {
@@ -510,10 +533,20 @@ export function listSpan(cards: readonly { postOn: string | null }[]): { from: s
 /** The date a card carried to another week takes: the web's and the phone's one rule (`@dougbot/client/lib/portal-week`). */
 export { weekMoveOf } from "@dougbot/client/lib/portal-week";
 
+function parseYmdDate(date: string): [number, number, number] {
+  if (date.length >= 10 && date.charCodeAt(4) === 45 && date.charCodeAt(7) === 45) {
+    return [Number(date.slice(0, 4)), Number(date.slice(5, 7)), Number(date.slice(8, 10))];
+  }
+  const [y = 0, m = 1, d = 1] = date.slice(0, 10).split("-").map(Number);
+  return [y, m, d];
+}
+
 /** A day (`YYYY-MM-DD`, or with its time) as the card's badge says it: "3 dez", "3 Dec", with no dot or year. */
 export function shortDay(locale: string, date: string): string {
-  const [y = 0, m = 1, d = 1] = date.slice(0, 10).split("-").map(Number);
-  const month = new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(y, m - 1, d)).replace(/\.$/, "");
+  const [y, m, d] = parseYmdDate(date);
+  const month = dateTimeFormat(locale, { month: "short" })
+    .format(new Date(y, m - 1, d))
+    .replace(/\.$/, "");
   return locale.startsWith("en") ? `${month} ${d}` : `${d} ${month}`;
 }
 
@@ -524,11 +557,14 @@ export function shortDay(locale: string, date: string): string {
  */
 export function boxDay(locale: string, date: string): string {
   if (!/^\d{4}-\d{2}-\d{2}/.test(date)) return date.trim();
-  const [y = 0, m = 1, d = 1] = date.slice(0, 10).split("-").map(Number);
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" })
-    .format(new Date(y, m - 1, d))
-    .replace(/\.$/, "");
-  const day = `${weekday} ${shortDay(locale, date)}`;
+  const y = Number(date.slice(0, 4));
+  const m = Number(date.slice(5, 7));
+  const d = Number(date.slice(8, 10));
+  const at = new Date(y, m - 1, d);
+  const weekday = dateTimeFormat(locale, { weekday: "short" }).format(at).replace(/\.$/, "");
+  const month = dateTimeFormat(locale, { month: "short" }).format(at).replace(/\.$/, "");
+  const short = locale.startsWith("en") ? `${month} ${d}` : `${d} ${month}`;
+  const day = `${weekday} ${short}`;
   const time = /T(\d{2}):(\d{2})/.exec(date);
   if (!time) return day;
   const hour = Number(time[1]);

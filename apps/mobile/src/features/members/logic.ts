@@ -35,6 +35,7 @@ import { everyoneOf, grants, isEveryone, rolesOf, sortRoles } from "@dougbot/cli
 import { addressesIn } from "@dougbot/client/lib/text";
 import { matchesWords } from "@dougbot/ui/search";
 import type { TFunction } from "i18next";
+import { collator } from "@/lib/intl-cache";
 import { channelGroups, channelMatches } from "../roles/logic";
 import type { InviteDraft } from "./draft";
 
@@ -87,7 +88,8 @@ export function focusedFirst<R extends { id: string }>(requests: readonly R[], f
 
 /** The people of the workspace as Membros lists them: by name, in the person's language's order. */
 export function membersByName<M extends { name: string }>(members: readonly M[], locale?: string): M[] {
-  return [...members].sort((a, b) => a.name.localeCompare(b.name, locale, { sensitivity: "base" }));
+  const cmp = collator(locale, { sensitivity: "base" });
+  return [...members].sort((a, b) => cmp.compare(a.name, b.name));
 }
 
 /**
@@ -142,9 +144,17 @@ export function memberActions(
 
 /** The people who may invite here (ADR 0085): the owners, and whoever holds a role that gives it. */
 export function invitersOf(people: readonly Pick<Person, "name" | "role" | "roleIds">[], roles: readonly OrgRole[]) {
-  return people
-    .filter((p) => p.role === "owner" || rolesOf(p, roles).some((r) => grants(r.permissions).has("invite_people")))
-    .map((p) => p.name);
+  const inviteRoleIds = new Set<string>();
+  for (const r of roles) {
+    if (!isEveryone(r) && grants(r.permissions).has("invite_people")) inviteRoleIds.add(r.id);
+  }
+  const out: string[] = [];
+  for (const p of people) {
+    if (p.role === "owner" || (inviteRoleIds.size > 0 && p.roleIds?.some((id) => inviteRoleIds.has(id)))) {
+      out.push(p.name);
+    }
+  }
+  return out;
 }
 
 /** The invitations that still work, the newest first; past its date one no longer opens, whatever the list says. */

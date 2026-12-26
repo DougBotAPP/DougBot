@@ -143,7 +143,10 @@ export function DriveScreen({
     () => (filtered ? [] : orderFiles(foldersIn(allFolders, here), order, i18n.language)),
     [filtered, allFolders, here, order, i18n.language],
   );
-  const suggested = here || filtered ? [] : suggestedFiles(whole.artifacts ?? []);
+  const suggested = useMemo(
+    () => (here || filtered ? [] : suggestedFiles(whole.artifacts ?? [])),
+    [here, filtered, whole.artifacts],
+  );
 
   const ago = (iso: string) => relativeTime(t, i18n.language, iso, new Date(now));
   const fileLine = (a: Artifact) =>

@@ -106,6 +106,10 @@ function Writer({
   const leaving = useRef(false);
   const input = useRef<TextInputInstance>(null);
   const pages = useMemo(() => tree.data ?? [], [tree.data]);
+  const conflictDiff = useMemo(
+    () => (conflict && page ? diffLines(conflict.body.split("\n"), body.split("\n")) : null),
+    [conflict, page, body],
+  );
   const dirty = page ? body !== page.body : body.trim() !== "";
   const token = mode === "write" && sel.start === sel.end ? wikiQuery(body, sel.start) : null;
   const suggestions = token ? suggestPages(pages, token.query, 3) : [];
@@ -245,7 +249,7 @@ function Writer({
           <Text variant="footnote" tone="faint" style={styles.gapTop}>
             {t("mobile.wiki.conflictDiff")}
           </Text>
-          <DiffView lines={diffLines(conflict.body.split("\n"), body.split("\n"))} />
+          <DiffView lines={conflictDiff ?? []} />
           <View style={styles.acts}>
             <Button
               variant="primary"

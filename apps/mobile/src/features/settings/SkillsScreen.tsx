@@ -59,7 +59,7 @@ import { diffLines } from "@dougbot/ui/diff";
 import { useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -498,16 +498,19 @@ export function SkillScreen({ id }: { id: string }) {
 /** A line diff of two texts, as the web's: what it is for (when it changed) over its SKILL.md. */
 function TextDiff({ before, after }: { before: SkillText; after: SkillText }) {
   const { t } = useTranslation();
-  if (before.description === after.description && before.body === after.body)
-    return <GroupedFooter>{t("skills.diff.same")}</GroupedFooter>;
+  const descLines = useMemo(
+    () => (before.description !== after.description ? diffLines([before.description], [after.description]) : null),
+    [before.description, after.description],
+  );
+  const bodyLines = useMemo(
+    () => (before.body !== after.body ? diffLines(before.body.split("\n"), after.body.split("\n")) : null),
+    [before.body, after.body],
+  );
+  if (!descLines && !bodyLines) return <GroupedFooter>{t("skills.diff.same")}</GroupedFooter>;
   return (
     <View style={styles.diff}>
-      {before.description !== after.description ? (
-        <DiffView prose lines={diffLines([before.description], [after.description])} />
-      ) : null}
-      {before.body !== after.body ? (
-        <DiffView lines={diffLines(before.body.split("\n"), after.body.split("\n"))} />
-      ) : null}
+      {descLines ? <DiffView prose lines={descLines} /> : null}
+      {bodyLines ? <DiffView lines={bodyLines} /> : null}
     </View>
   );
 }
@@ -517,6 +520,13 @@ function PendingDiff({ skill: s }: { skill: SkillDetail }) {
   const { t } = useTranslation();
   const views = skillPendingViews(s);
   const [tab, setTab] = useState<string>(views[0]?.id ?? "link");
+  const fileDiffs = useMemo(
+    () =>
+      s.pending?.files.map((f) =>
+        f.large || f.after === null ? null : diffLines(f.before?.split("\n") ?? [], f.after.split("\n")),
+      ) ?? [],
+    [s.pending?.files],
+  );
   if (!s.pending) return <GroupedFooter>{t("skills.diff.unavailable")}</GroupedFooter>;
   const view = views.find((v) => v.id === tab) ?? views[0];
   return (
@@ -534,20 +544,23 @@ function PendingDiff({ skill: s }: { skill: SkillDetail }) {
       {s.pending.files.length > 0 ? (
         <>
           <GroupedHeader>{t("skills.diff.files")}</GroupedHeader>
-          {s.pending.files.map((f) => (
-            <View key={f.path} style={styles.diff}>
-              <Text variant="caption" tone="muted">
-                {`${f.path} · ${t(f.before === null && !f.large ? "skills.diff.newFile" : "skills.diff.changedFile")}`}
-              </Text>
-              {f.large || f.after === null ? (
-                <Text variant="caption" tone="faint">
-                  {t("skills.diff.large")}
+          {s.pending.files.map((f, idx) => {
+            const lines = fileDiffs[idx];
+            return (
+              <View key={f.path} style={styles.diff}>
+                <Text variant="caption" tone="muted">
+                  {`${f.path} · ${t(f.before === null && !f.large ? "skills.diff.newFile" : "skills.diff.changedFile")}`}
                 </Text>
-              ) : (
-                <DiffView lines={diffLines(f.before?.split("\n") ?? [], f.after.split("\n"))} />
-              )}
-            </View>
-          ))}
+                {lines === null || lines === undefined ? (
+                  <Text variant="caption" tone="faint">
+                    {t("skills.diff.large")}
+                  </Text>
+                ) : (
+                  <DiffView lines={lines} />
+                )}
+              </View>
+            );
+          })}
         </>
       ) : null}
     </>
@@ -699,6 +712,10 @@ function ChangeRow({ change: c, agent }: { change: SkillAgentChange; agent: stri
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const line = t("skills.agentChange", { agent, when: relativeTime(t, i18n.language, c.at) });
+  const diff = useMemo(
+    () => (open ? diffLines(c.before.split("\n"), c.after.split("\n")) : null),
+    [open, c.before, c.after],
+  );
   return (
     <>
       <GroupedRow
@@ -709,9 +726,9 @@ function ChangeRow({ change: c, agent }: { change: SkillAgentChange; agent: stri
         value={t(open ? "skills.history.hide" : "skills.history.show")}
         onPress={() => setOpen(!open)}
       />
-      {open ? (
+      {diff ? (
         <View style={styles.page}>
-          <DiffView lines={diffLines(c.before.split("\n"), c.after.split("\n"))} />
+          <DiffView lines={diff} />
         </View>
       ) : null}
     </>
