@@ -38,6 +38,40 @@ describe("one beat for every endless loop (doug-0223)", () => {
     expect((animation.startTime as number) % BEAT_MS).toBe(0);
   });
 
+  test("the period and the stagger of loops stay on the grid across turns", () => {
+    for (const delay of [160, 320, -160]) {
+      const { animation, now } = loop({ duration: 1150, delay });
+      expect(keepToBeat(animation)).toBe(true);
+      expect(now.duration).toBe(1200);
+      expect(now.delay).toBe(Math.round(delay / BEAT_MS) * BEAT_MS);
+      expect(now.easing).toBe("steps(12)");
+    }
+  });
+
+  test("one low-frequency step per typing dot keeps the three lights in sequence", () => {
+    for (const delay of [0, -800, -400]) {
+      const { animation, now } = loop({ duration: 1200, delay }, { animationName: "calm-typing-dot", startTime: 1480 });
+      expect(keepToBeat(animation)).toBe(true);
+      expect(now).toMatchObject({ duration: 1200, delay, easing: "steps(3)", iterations: Number.POSITIVE_INFINITY });
+      expect(animation.startTime).toBe(1200);
+    }
+  });
+
+  test("the initial work accents stop after one turn at the same low rate", () => {
+    for (const animationName of [
+      "db-corpo",
+      "db-bolha",
+      "vd-step-beat",
+      "vd-now-pulse",
+      "ac-pixstop-breathe",
+      "calm-typing-hop",
+    ]) {
+      const { animation, now } = loop({ iterations: 1 }, { animationName });
+      expect(keepToBeat(animation)).toBe(true);
+      expect(now).toMatchObject({ iterations: 1, easing: "steps(16)" });
+    }
+  });
+
   test("two loops that began apart step at the same instants", () => {
     const starts = [1001, 1099, 5250].map((startTime) => {
       const { animation } = loop({}, { startTime });
@@ -91,10 +125,10 @@ describe("one beat for every endless loop (doug-0223)", () => {
 });
 
 describe("a robot at rest draws nothing (doug-0223)", () => {
-  test("its breath plays once, and for good only under the pointer", () => {
+  test("its breath only plays once when hovered", () => {
     const css = readFileSync(new URL("../src/styles/doug.css", import.meta.url), "utf8");
-    expect(css).toMatch(/animation: db-respira [^;]* 1;/);
+    expect(css.match(/animation: db-respira/g)).toHaveLength(1);
     expect(css).not.toMatch(/animation: db-respira [^;]*infinite/);
-    expect(css).toMatch(/\[data-estado="ok"\]:hover > \.ac-bot[^{]*\{\s*animation-iteration-count: infinite;/);
+    expect(css).toMatch(/\[data-estado="ok"\]:hover > \.ac-bot[^{]*\{[^}]*animation: db-respira [^;]* 1;/);
   });
 });
