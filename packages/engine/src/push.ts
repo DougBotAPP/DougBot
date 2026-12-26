@@ -138,6 +138,8 @@ export function pushWorthy(
   return !(row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime());
 }
 
+const pushDeviceCacheKey = (userId: string) => `user:pushDevices:${userId}`;
+
 /**
  * A row the person wants on their devices now (their choices, read by the caller when it has them) enqueues
  * `push.send` once per `dedupeKey`, when they have a phone or a browser registered: `notify` for a group's first
@@ -151,20 +153,21 @@ export async function enqueuePush(
   dedupeKey = `push.send:${row.id}`,
 ): Promise<boolean> {
   if (!pushWorthy(row, now, prefs ?? (await readNoticePrefs(db, row.orgId, row.userId)))) return false;
-  const hasDevice = cachesEnabled()
-    ? ((await caches.orgResources.getOrLoad(`user:pushDevices:${row.userId}`, async () => {
-        const [d] = await db
-          .select({ id: pushDevices.id })
-          .from(pushDevices)
-          .where(eq(pushDevices.userId, row.userId))
-          .limit(1);
-        return Boolean(d);
-      })) as boolean)
-    : Boolean(
-        (
-          await db.select({ id: pushDevices.id }).from(pushDevices).where(eq(pushDevices.userId, row.userId)).limit(1)
-        )[0],
-      );
+  const hasDevice =
+    cachesEnabled() && !("rollback" in db)
+      ? ((await caches.orgResources.getOrLoad(pushDeviceCacheKey(row.userId), async () => {
+          const [d] = await db
+            .select({ id: pushDevices.id })
+            .from(pushDevices)
+            .where(eq(pushDevices.userId, row.userId))
+            .limit(1);
+          return Boolean(d);
+        })) as boolean)
+      : Boolean(
+          (
+            await db.select({ id: pushDevices.id }).from(pushDevices).where(eq(pushDevices.userId, row.userId)).limit(1)
+          )[0],
+        );
   if (!hasDevice) return false;
   await enqueue(db, {
     orgId: row.orgId,
@@ -174,6 +177,79 @@ export async function enqueuePush(
     maxAttempts: 4,
   });
   return true;
+}
+
+/** A row `notify` would push, with the person's choices and the key its job is enqueued once under. */
+export interface PushAsk {
+  row: NotificationRow;
+  prefs: NoticePrefs;
+  dedupeKey?: string;
+}
+
+/** Rows one statement of `enqueuePushes` sends at most, keeping parameter counts well below Postgres's limit. */
+const PUSH_BATCH = 1000;
+
+/**
+ * `enqueuePush` for many rows in at most two statements per batch, whatever their number: who of them has a device
+ * (the cache first, the rest in one read) and one insert of their jobs. The same rows get the same jobs under the same
+ * keys.
+ */
+export async function enqueuePushes(db: Database, asks: PushAsk[], now = new Date()): Promise<number> {
+  const worthy = asks.filter((a) => pushWorthy(a.row, now, a.prefs));
+  if (worthy.length === 0) return 0;
+  const users = [...new Set(worthy.map((a) => a.row.userId))];
+  const loadUsers = async (missingUsers: string[]) => {
+    const found = new Set<string>();
+    for (let i = 0; i < missingUsers.length; i += PUSH_BATCH) {
+      const part = missingUsers.slice(i, i + PUSH_BATCH);
+      const devices = await db
+        .selectDistinct({ userId: pushDevices.userId })
+        .from(pushDevices)
+        .where(inArray(pushDevices.userId, part));
+      for (const d of devices) found.add(d.userId);
+    }
+    return found;
+  };
+  let hasDevice: Map<string, boolean>;
+  if (cachesEnabled() && !("rollback" in db)) {
+    const keys = users.map(pushDeviceCacheKey);
+    const keyToUser = new Map(users.map((u, i) => [keys[i] as string, u]));
+    // Single-flight batch load: any concurrent register/unregister (local or cross-replica) invalidates the key out of
+    // `loading` before `selectDistinct` finishes, so a stale `false` is never cached.
+    const loaded = await caches.orgResources.getOrLoadMany(keys, async (missingKeys) => {
+      const found = await loadUsers(missingKeys.map((k) => keyToUser.get(k) as string));
+      const out = new Map<string, unknown>();
+      for (const k of missingKeys) out.set(k, found.has(keyToUser.get(k) as string));
+      return out;
+    });
+    hasDevice = new Map(users.map((u, i) => [u, Boolean(loaded.get(keys[i] as string))]));
+  } else {
+    const found = await loadUsers(users);
+    hasDevice = new Map(users.map((u) => [u, found.has(u)]));
+  }
+  const jobs = worthy.filter((a) => hasDevice.get(a.row.userId));
+  if (jobs.length === 0) return 0;
+  const at = new Date();
+  let added = 0;
+  for (let i = 0; i < jobs.length; i += PUSH_BATCH) {
+    const part = jobs.slice(i, i + PUSH_BATCH);
+    const rows = await db
+      .insert(schema.outbox)
+      .values(
+        part.map((a) => ({
+          orgId: a.row.orgId,
+          kind: "push.send",
+          payload: { notificationId: a.row.id },
+          dedupeKey: a.dedupeKey ?? `push.send:${a.row.id}`,
+          nextAttemptAt: at,
+          maxAttempts: 4,
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ id: schema.outbox.id });
+    added += rows.length;
+  }
+  return added;
 }
 
 // ── Devices ───────────────────────────────────────────────────────────────────
@@ -270,7 +346,7 @@ export async function registerPushDevice(
     .orderBy(asc(pushDevices.lastSeenAt));
   const extra = devices.slice(0, Math.max(0, devices.length - MAX_PUSH_DEVICES)).map((d) => d.id);
   if (extra.length > 0) await db.delete(pushDevices).where(inArray(pushDevices.id, extra));
-  caches.orgResources.delete(`user:pushDevices:${userId}`);
+  caches.orgResources.delete(pushDeviceCacheKey(userId));
   return true;
 }
 
@@ -280,7 +356,7 @@ export async function unregisterPushDevice(db: Database, userId: string, token: 
     .delete(pushDevices)
     .where(and(eq(pushDevices.userId, userId), eq(pushDevices.token, token)))
     .returning({ id: pushDevices.id });
-  if (rows.length > 0) caches.orgResources.delete(`user:pushDevices:${userId}`);
+  if (rows.length > 0) caches.orgResources.delete(pushDeviceCacheKey(userId));
   return rows.length > 0;
 }
 

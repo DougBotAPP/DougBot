@@ -5,6 +5,7 @@ import {
   desc,
   type Executor,
   eq,
+  getTableColumns,
   gt,
   gte,
   inArray,
@@ -24,12 +25,12 @@ import { plainLine } from "@dougbot/ui/markdown";
 import { decidableBySql } from "./approvals";
 import { blockersOf } from "./block-checks";
 import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
-import { NotFoundError, ValidationError } from "./errors";
+import { isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
 import { noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
-import { enqueuePush } from "./push";
+import { enqueuePush, enqueuePushes, type PushAsk } from "./push";
 import type { RoutineAlertCard, RoutineAlertReply } from "./routine-alerts";
 import type { ApprovalOrigin } from "./tools/run-policy";
 
@@ -723,7 +724,7 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
   if (wanted.length === 0) return [];
   // People of this organization only (an agent's id never matches a member).
   let members: { userId: string; prefs: unknown }[];
-  if (cachesEnabled() && wanted.length === 1) {
+  if (cachesEnabled() && !("rollback" in deps.db) && wanted.length === 1) {
     const uid = wanted[0] as string;
     const cached = (await caches.orgResources.getOrLoad(`${input.orgId}:noticePrefs:${uid}`, async () => {
       const [row] = await deps.db
@@ -739,17 +740,48 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
       .from(organizationMembers)
       .where(and(eq(organizationMembers.orgId, input.orgId), inArray(organizationMembers.userId, wanted)));
   }
+  // Every recipient's row in a few statements, whatever their number (`upsertMany`); then their events, their badges
+  // and their devices, each as one statement for all of them. In parts of `NOTIFY_BATCH`, so no statement outgrows
+  // Postgres's limit of parameters.
   const out: NotificationView[] = [];
+  for (let i = 0; i < members.length; i += NOTIFY_BATCH)
+    out.push(...(await notifyPart(deps, input, members.slice(i, i + NOTIFY_BATCH))));
+  return out;
+}
+
+/** People one round of `notify` writes for at most: about 11 parameters each in its insert. */
+const NOTIFY_BATCH = 1000;
+
+async function notifyPart(
+  deps: NotificationDeps,
+  input: NotifyInput,
+  members: { userId: string; prefs: unknown }[],
+): Promise<NotificationView[]> {
+  const now = nowOf(deps);
+  const rows = await upsertMany(
+    deps,
+    input,
+    members.map((m) => m.userId),
+    now,
+  );
+  const out: NotificationView[] = [];
+  const told: string[] = [];
+  const pushes: PushAsk[] = [];
+  let markedWaiting = false;
   for (const member of members) {
     const { userId } = member;
-    const row = await upsertOne(deps, input, userId);
+    const row = rows.get(userId);
     if (!row) continue;
-    if (row.waiting) markOrgResource(input.orgId, "waitingNotifications");
+    if (row.waiting && !markedWaiting) {
+      markedWaiting = true;
+      markOrgResource(input.orgId, "waitingNotifications");
+    }
     const view = notificationView(row);
     out.push(view);
+    told.push(userId);
     // Whether it reaches their devices as a notification (ADR 0071 §8): the desktop app's banner reads `alert`.
     const prefs = noticePrefsOf(member.prefs);
-    const snoozed = row.snoozedUntil && row.snoozedUntil.getTime() > nowOf(deps).getTime();
+    const snoozed = row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime();
     // Three messages in a row are one ring; a conversation left unread rings again as it goes on.
     const rang = row.kind === "whatsapp_message" ? String(row.latest.rangAt) : null;
     const rings = !input.silent && (rang === null || rang === row.updatedAt.toISOString());
@@ -759,45 +791,204 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
         notification: view,
         alert: rings && noticeOn(prefs, row.kind, row.waiting),
       });
-    await publishCounts(deps, input.orgId, userId);
     // Their phone and browsers too (ADR 0035, 0071), through the outbox; never undoes the notification. A group pushes
     // once while unread: only the event that opened its row. A routine's alert comes back only with new words
     // (`notifyRoutineAlerts`) and its banner rings again then, so its phone does too (doug-0165, addendum 2026-12-11).
     if (input.silent) continue;
     if (rang !== null) {
-      if (rings) await enqueuePush(deps.db, row, nowOf(deps), prefs, `push.send:${row.id}:${rang}`).catch(() => false);
-    } else if (row.count === 1) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
+      if (rings) pushes.push({ row, prefs, dedupeKey: `push.send:${row.id}:${rang}` });
+    } else if (row.count === 1) pushes.push({ row, prefs });
     else if (row.kind === "routine_alert")
-      await enqueuePush(deps.db, row, nowOf(deps), prefs, `push.send:${row.id}:${row.updatedAt.getTime()}`).catch(
-        () => false,
-      );
+      pushes.push({ row, prefs, dedupeKey: `push.send:${row.id}:${row.updatedAt.getTime()}` });
   }
+  await publishCountsOf(deps, input.orgId, told);
+  if (pushes.length) await enqueuePushes(deps.db, pushes, now).catch(() => 0);
   return out;
 }
 
-async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: string): Promise<Row | null> {
-  const { db } = deps;
-  const now = nowOf(deps);
+/** What one event stores, the same for every recipient. */
+function writeParts(input: NotifyInput, now: Date) {
   const source = compact(input.source) as Record<string, unknown>;
   const latest = compact(input.latest ?? {}) as Record<string, unknown>;
   const whatsapp = input.kind === "whatsapp_message";
   if (whatsapp) latest.rangAt = rangAt(null, now);
+  return { source, latest, whatsapp };
+}
+type WriteParts = ReturnType<typeof writeParts>;
+
+/** A recipient's new row. */
+const freshRow = (input: NotifyInput, parts: WriteParts, userId: string, now: Date) => ({
+  orgId: input.orgId,
+  userId,
+  kind: input.kind,
+  waiting: input.waiting ?? false,
+  groupKey: input.groupKey,
+  actors: mergeActors(input.actor, []),
+  count: 1,
+  source: parts.source,
+  latest: parts.latest,
+  createdAt: now,
+  updatedAt: now,
+});
+
+/** Which row of its group a merging event joins, besides the org, the group and the person: the first by `MERGE_ORDER`. */
+function mergesInto(input: NotifyInput, now: Date): SQL | undefined {
+  return and(
+    isNull(notifications.doneAt),
+    input.kind === "approval" || input.kind === "proposal_waiting" || input.kind === "routine_alert"
+      ? undefined
+      : input.kind === "reaction"
+        ? or(isNull(notifications.readAt), gt(notifications.updatedAt, new Date(now.getTime() - REACTION_MERGE_MS)))
+        : isNull(notifications.readAt),
+  );
+}
+const MERGE_ORDER = [sql`${notifications.readAt} is not null`, desc(notifications.updatedAt)];
+
+/** What a merging event writes into the row it joins. */
+function merged(input: NotifyInput, parts: WriteParts, open: Row, now: Date) {
+  return {
+    actors: mergeActors(input.actor, open.actors),
+    latest: parts.whatsapp
+      ? { ...parts.latest, rangAt: rangAt(open.latest, now) }
+      : Object.keys(parts.latest).length
+        ? mergeLatest(parts.latest, open.latest)
+        : open.latest,
+    // A routine's alert opens the message of the run that found it: new words never keep the last run's message.
+    source: input.kind === "routine_alert" ? parts.source : { ...open.source, ...parts.source },
+  };
+}
+
+/** Another job raced on the same group's row (a concurrent unread row, or a deadlock between two batches). */
+function isMergeContention(error: unknown): boolean {
+  if (isUniqueViolation(error)) return true;
+  let e: unknown = error;
+  for (let i = 0; i < 4 && e; i++) {
+    if ((e as { code?: unknown }).code === "40P01") return true;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+/**
+ * `upsertOne` for every recipient at once: one read of the rows they already have, one update of the rows that merge
+ * and one insert of the new ones, however many people a thread has. The same optimistic rules hold: a row another job
+ * merged into since the read, or one that appeared before the insert, is read again, in a few rounds for everyone still
+ * waiting and then through `upsertOne`, so two jobs on one thread still end in one row per person holding both events.
+ */
+async function upsertMany(
+  deps: NotificationDeps,
+  input: NotifyInput,
+  userIds: string[],
+  now = nowOf(deps),
+): Promise<Map<string, Row>> {
+  const out = new Map<string, Row>();
+  if (userIds.length === 0) return out;
+  const { db } = deps;
+  const parts = writeParts(input, now);
+  const ofGroup = (users: string[]) =>
+    and(
+      eq(notifications.orgId, input.orgId),
+      eq(notifications.groupKey, input.groupKey),
+      inArray(notifications.userId, users),
+    );
+  const insert = (users: string[]) =>
+    users.length === 0
+      ? Promise.resolve([] as Row[])
+      : db
+          .insert(notifications)
+          // In one order for every job, as the update's rows below: two jobs on one group wait for each other, never
+          // deadlock.
+          .values([...users].sort().map((u) => freshRow(input, parts, u, now)))
+          .onConflictDoNothing()
+          .returning();
+
+  if (!MERGING.has(input.kind)) {
+    // One row per event: the same key again (a retried job) changes nothing, nor does a row that lost a race.
+    const seen = new Set(
+      (await db.selectDistinct({ userId: notifications.userId }).from(notifications).where(ofGroup(userIds))).map(
+        (r) => r.userId,
+      ),
+    );
+    for (const row of await insert(userIds.filter((u) => !seen.has(u)))) out.set(row.userId, row);
+    return out;
+  }
+
+  // A row another job merged into since the read, or one that appeared before the insert, is read again: a few rounds
+  // for everyone still waiting, then one at a time.
+  let pending = userIds;
+  for (let round = 0; round < 3 && pending.length > 0; round++) {
+    const open = await db
+      .selectDistinctOn([notifications.userId])
+      .from(notifications)
+      .where(and(ofGroup(pending), mergesInto(input, now)))
+      .orderBy(notifications.userId, ...MERGE_ORDER);
+    const has = new Set(open.map((r) => r.userId));
+    if (open.length > 0) {
+      const values = sql.join(
+        [...open]
+          .sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
+          .map((o) => {
+            const m = merged(input, parts, o, now);
+            return sql`(${o.id}::uuid, ${o.updatedAt.toISOString()}::timestamptz, ${o.count}::int, ${JSON.stringify(m.actors)}::jsonb,
+            ${JSON.stringify(m.latest)}::jsonb, ${JSON.stringify(m.source)}::jsonb)`;
+          }),
+        sql`, `,
+      );
+      try {
+        // Optimistic, as `upsertOne`: a row merges only if nobody merged into it since the read (including within the
+        // same millisecond, caught by `count`).
+        const rows = await db
+          .update(notifications)
+          .set({
+            actors: sql`m.m_actors`,
+            count: sql`${notifications.count} + 1`,
+            latest: sql`m.m_latest`,
+            source: sql`m.m_source`,
+            readAt: null,
+            updatedAt: now,
+          })
+          .from(sql`(values ${values}) as m(m_id, m_seen, m_count, m_actors, m_latest, m_source)`)
+          .where(
+            and(
+              eq(notifications.id, sql`m.m_id`),
+              isNull(notifications.doneAt),
+              eq(notifications.updatedAt, sql`m.m_seen`),
+              eq(notifications.count, sql`m.m_count`),
+            ),
+          )
+          .returning(getTableColumns(notifications));
+        for (const row of rows) out.set(row.userId, row);
+      } catch (error) {
+        // A concurrent unread row of one of these groups appeared, or two batches deadlocked: retry the remaining rows.
+        if (!isMergeContention(error)) throw error;
+      }
+    }
+    try {
+      for (const row of await insert(pending.filter((u) => !has.has(u)))) out.set(row.userId, row);
+    } catch (error) {
+      if (!isMergeContention(error)) throw error;
+    }
+    pending = pending.filter((u) => !out.has(u));
+  }
+  for (const u of pending) {
+    const row = await upsertOne(deps, input, u, now);
+    if (row) out.set(u, row);
+  }
+  return out;
+}
+
+async function upsertOne(
+  deps: NotificationDeps,
+  input: NotifyInput,
+  userId: string,
+  now = nowOf(deps),
+): Promise<Row | null> {
+  const { db } = deps;
+  const parts = writeParts(input, now);
   const fresh = () =>
     db
       .insert(notifications)
-      .values({
-        orgId: input.orgId,
-        userId,
-        kind: input.kind,
-        waiting: input.waiting ?? false,
-        groupKey: input.groupKey,
-        actors: mergeActors(input.actor, []),
-        count: 1,
-        source,
-        latest,
-        createdAt: now,
-        updatedAt: now,
-      })
+      .values(freshRow(input, parts, userId, now))
       .onConflictDoNothing()
       .returning();
   const sameGroup = and(
@@ -814,26 +1005,12 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
     return row ?? null;
   }
 
-  const reaction = input.kind === "reaction";
   for (let attempt = 0; attempt < 4; attempt++) {
     const [open] = await db
       .select()
       .from(notifications)
-      .where(
-        and(
-          sameGroup,
-          isNull(notifications.doneAt),
-          input.kind === "approval" || input.kind === "proposal_waiting" || input.kind === "routine_alert"
-            ? undefined
-            : reaction
-              ? or(
-                  isNull(notifications.readAt),
-                  gt(notifications.updatedAt, new Date(now.getTime() - REACTION_MERGE_MS)),
-                )
-              : isNull(notifications.readAt),
-        ),
-      )
-      .orderBy(sql`${notifications.readAt} is not null`, desc(notifications.updatedAt))
+      .where(and(sameGroup, mergesInto(input, now)))
+      .orderBy(...MERGE_ORDER)
       .limit(1);
     if (open) {
       try {
@@ -841,23 +1018,24 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
         const [row] = await db
           .update(notifications)
           .set({
-            actors: mergeActors(input.actor, open.actors),
+            ...merged(input, parts, open, now),
             count: sql`${notifications.count} + 1`,
-            latest: whatsapp
-              ? { ...latest, rangAt: rangAt(open.latest, now) }
-              : Object.keys(latest).length
-                ? mergeLatest(latest, open.latest)
-                : open.latest,
-            // A routine's alert opens the message of the run that found it: new words never keep the last run's message.
-            source: input.kind === "routine_alert" ? source : { ...open.source, ...source },
             readAt: null,
             updatedAt: now,
           })
-          .where(and(eq(notifications.id, open.id), eq(notifications.updatedAt, open.updatedAt)))
+          .where(
+            and(
+              eq(notifications.id, open.id),
+              isNull(notifications.doneAt),
+              eq(notifications.updatedAt, open.updatedAt),
+              eq(notifications.count, open.count),
+            ),
+          )
           .returning();
         if (row) return row;
-      } catch {
+      } catch (error) {
         // A concurrent unread row of the same group appeared: read again.
+        if (!isMergeContention(error)) throw error;
       }
       continue;
     }
@@ -886,8 +1064,12 @@ export async function resolveNotifications(
     through?: Date;
   },
 ): Promise<number> {
-  if (!match.groupKey && !match.groupKeyPrefix && !match.ids?.length && !match.place) return 0;
+  const groupKeys = match.groupKey ? [match.groupKey].flat() : null;
+  if (!groupKeys?.length && !match.groupKeyPrefix && !match.ids?.length && !match.place) return 0;
+  if (groupKeys && groupKeys.length === 0) return 0;
+  if (match.ids && match.ids.length === 0) return 0;
   if (match.userIds && match.userIds.length === 0) return 0;
+  if (match.place?.threadIds && match.place.threadIds.length === 0) return 0;
   const rows = await deps.db
     .update(notifications)
     .set({ doneAt: nowOf(deps) })
@@ -895,7 +1077,7 @@ export async function resolveNotifications(
       and(
         eq(notifications.orgId, orgId),
         isNull(notifications.doneAt),
-        match.groupKey ? inArray(notifications.groupKey, [match.groupKey].flat()) : undefined,
+        groupKeys ? inArray(notifications.groupKey, groupKeys) : undefined,
         match.groupKeyPrefix ? like(notifications.groupKey, `${escapeLike(match.groupKeyPrefix)}%`) : undefined,
         match.ids ? inArray(notifications.id, match.ids) : undefined,
         match.userIds ? inArray(notifications.userId, match.userIds) : undefined,
@@ -912,7 +1094,7 @@ export async function resolveNotifications(
     users.add(r.userId);
     await publishUserEvent(deps.pubsub, orgId, r.userId, { type: "notification.removed", id: r.id });
   }
-  for (const userId of users) await publishCounts(deps, orgId, userId);
+  await publishCountsOf(deps, orgId, [...users]);
   return rows.length;
 }
 
@@ -1282,7 +1464,7 @@ export async function clearIssueNotifications(deps: NotificationDeps, orgId: str
     .returning({ id: notifications.id, userId: notifications.userId });
   for (const r of rows)
     await publishUserEvent(deps.pubsub, orgId, r.userId, { type: "notification.removed", id: r.id });
-  for (const userId of new Set(rows.map((r) => r.userId))) await publishCounts(deps, orgId, userId);
+  await publishCountsOf(deps, orgId, [...new Set(rows.map((r) => r.userId))]);
 }
 
 /**
@@ -1462,7 +1644,7 @@ async function unreadAgain(db: Database, row: Row): Promise<Row> {
  * An approval stays only while the person may still decide it (`decidableBySql`, the rule `decideApproval` applies).
  * Checked on read, so a role or a key taken away by any path takes the row with it.
  */
-function stillDecides(orgId: string, userId: string): SQL {
+function stillDecides(orgId: string, userId: string | SQL): SQL {
   return or(
     ne(notifications.kind, "approval"),
     sql`exists (select 1 from ${schema.approvals} where ${schema.approvals.orgId} = ${orgId}
@@ -1491,13 +1673,18 @@ async function orgHasApprovals(db: Executor, orgId: string): Promise<boolean> {
 
 /** Not done, not snoozed into the future, and still the person's to see. */
 function visible(orgId: string, userId: string, now: Date, withApprovals = true): SQL {
+  return visibleTo(orgId, eq(notifications.userId, userId), userId, now, withApprovals);
+}
+
+/** `visible` for the people `who` picks; `person` names each row's person in the approval check. */
+function visibleTo(orgId: string, who: SQL, person: string | SQL, now: Date, withApprovals: boolean): SQL {
   return and(
     listed,
     eq(notifications.orgId, orgId),
-    eq(notifications.userId, userId),
+    who,
     isNull(notifications.doneAt),
     or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, now)),
-    withApprovals ? stillDecides(orgId, userId) : undefined,
+    withApprovals ? stillDecides(orgId, person) : undefined,
   ) as SQL;
 }
 
@@ -1688,6 +1875,43 @@ export async function notificationCountsByOrg(
     const c = byOrg.get(m.orgId);
     return { orgId: m.orgId, unread: c?.unread ?? 0, waiting: c?.waiting ?? 0 };
   });
+}
+
+/**
+ * `publishCounts` for several people with one count, grouped by person: the badges `notify` and bulk resolves
+ * changed. The same visible set and the same numbers as `countsOf`, each person's row checked against their own
+ * approvals.
+ */
+async function publishCountsOf(deps: NotificationDeps, orgId: string, userIds: string[]) {
+  if (!deps.pubsub || userIds.length === 0) return;
+  const unique = [...new Set(userIds)];
+  if (unique.length === 1) return publishCounts(deps, orgId, unique[0] as string);
+  const now = nowOf(deps);
+  const withApprovals = await orgHasApprovals(deps.db, orgId).catch(() => null);
+  if (withApprovals === null) return;
+  for (let i = 0; i < unique.length; i += NOTIFY_BATCH) {
+    const part = unique.slice(i, i + NOTIFY_BATCH);
+    const rows = await deps.db
+      .select({
+        userId: notifications.userId,
+        waiting: sql<number>`(count(*) filter (where ${notifications.waiting}))::int`,
+        unread: sql<number>`(count(*) filter (where ${notifications.readAt} is null))::int`,
+      })
+      .from(notifications)
+      .where(visibleTo(orgId, inArray(notifications.userId, part), sql`${notifications.userId}`, now, withApprovals))
+      .groupBy(notifications.userId)
+      .catch(() => null);
+    if (!rows) return;
+    const byUser = new Map(rows.map((r) => [r.userId, r]));
+    for (const userId of part) {
+      const c = byUser.get(userId);
+      await publishUserEvent(deps.pubsub, orgId, userId, {
+        type: "notification.counts",
+        unread: Number(c?.unread ?? 0),
+        waiting: Number(c?.waiting ?? 0),
+      });
+    }
+  }
 }
 
 async function publishCounts(deps: NotificationDeps, orgId: string, userId: string) {

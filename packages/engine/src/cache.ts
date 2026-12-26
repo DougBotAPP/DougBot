@@ -173,6 +173,91 @@ export class TtlCache<V> {
       if (this.loading.get(key) === mine) this.loading.delete(key);
     }
   }
+
+  /**
+   * Batch counterpart to `getOrLoad`: returns cached entries, shares loads already in flight, and fetches the remaining
+   * misses in one `load(missing)` call. A key invalidated (here or from another process) or overwritten while `load`
+   * runs is retired from `this.loading`, so its result is returned to this caller without being cached.
+   */
+  async getOrLoadMany(
+    keys: readonly string[],
+    load: (missing: string[]) => Promise<Map<string, V>>,
+    keep?: (value: V) => boolean,
+  ): Promise<Map<string, V>> {
+    const unique = [...new Set(keys)];
+    if (unique.length === 0) return new Map();
+    if (!enabled) return load(unique);
+
+    const out = new Map<string, V>();
+    const waiting: [string, Promise<V>][] = [];
+    const missing: string[] = [];
+    for (const key of unique) {
+      const hit = this.entry(key);
+      if (hit) {
+        out.set(key, hit.value);
+        continue;
+      }
+      const running = this.loading.get(key);
+      if (running) {
+        waiting.push([key, running]);
+        continue;
+      }
+      missing.push(key);
+    }
+
+    const loadMissing = async () => {
+      if (missing.length === 0) return;
+      const resolvers = new Map<
+        string,
+        { promise: Promise<V>; resolve: (value: V | PromiseLike<V>) => void; reject: (reason?: unknown) => void }
+      >();
+      for (const key of missing) {
+        const r = Promise.withResolvers<V>();
+        // Prevent unhandled-rejection noise when `load` fails and no concurrent waiter observed this key's promise.
+        r.promise.catch(() => {});
+        resolvers.set(key, r);
+        this.loading.set(key, r.promise);
+      }
+      try {
+        const loaded = await load(missing);
+        for (const [key, r] of resolvers) {
+          if (!loaded.has(key)) {
+            if (this.loading.get(key) === r.promise) this.loading.delete(key);
+            r.reject(new Error(`Cache batch load omitted key: ${key}`));
+            continue;
+          }
+          const value = loaded.get(key) as V;
+          if (enabled && (keep?.(value) ?? true) && this.loading.get(key) === r.promise) this.set(key, value);
+          else if (this.loading.get(key) === r.promise) this.loading.delete(key);
+          out.set(key, value);
+          r.resolve(value);
+        }
+      } catch (error) {
+        for (const [key, r] of resolvers) {
+          if (this.loading.get(key) === r.promise) this.loading.delete(key);
+          r.reject(error);
+        }
+        throw error;
+      }
+    };
+
+    const awaitWaiting = async () => {
+      if (waiting.length === 0) return;
+      const settled = await Promise.all(waiting.map(async ([key, promise]) => [key, await promise] as const));
+      const reload: string[] = [];
+      for (const [key, value] of settled) {
+        if (keep && !keep(value)) reload.push(key);
+        else out.set(key, value);
+      }
+      if (reload.length > 0) {
+        const fresh = await load(reload);
+        for (const key of reload) if (fresh.has(key)) out.set(key, fresh.get(key) as V);
+      }
+    };
+
+    await Promise.all([loadMissing(), awaitWaiting()]);
+    return out;
+  }
 }
 
 const TTL_MS = 30_000;
