@@ -1060,7 +1060,7 @@
       "title": "Wacht op jou",
       "subtitle": "Wat nu je aandacht verdient",
       "waiting": "Wacht op je antwoord",
-      "unread": "Ongelezen",
+      "unread": "Ongelezen gesprekken",
       "review": "In review",
       "inReview": "In review",
       "working": "Agenten aan het werk",
@@ -1071,8 +1071,8 @@
       "agentChat": "Gesprek met een agent",
       "channel": "Groep",
       "reason": {
-        "approval": "Vraagt je goedkeuring",
-        "question": "Stelde een vraag"
+        "approval": "Goedkeuring",
+        "question": "Vraag"
       }
     },
     "rowOptions": "Opties voor {{name}}",
@@ -4026,6 +4026,16 @@
       "action": "Teamacties"
     },
     "empty": "Niets gevonden voor “{{q}}”.",
+    "recovery": {
+      "empty": "Geen resultaten met deze filters.",
+      "during": "Geen resultaten voor {{period}}.",
+      "show": "Bekijk {{results}} zonder {{filter}}",
+      "date": "de datum",
+      "kind": "het typefilter",
+      "filter": "‘{{filter}}’",
+      "removed": "Filter ‘{{filter}}’ verwijderd.",
+      "undo": "Ongedaan maken"
+    },
     "hint": "Zoekt in de kanalen waar je in zit.",
     "inChannel": "in #{{channel}}",
     "count_one": "{{count}} resultaat",
@@ -4927,6 +4937,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Geheugen openen…",
+    "unavailable": "Dit geheugen is niet beschikbaar.",
+    "teamMemory": "Teamgeheugen",
+    "agentMemory": "Geheugen van {{name}}",
+    "personal": "Persoonlijke voorkeur",
+    "restricted": "Alleen toegankelijk voor wie het oorspronkelijke gesprek kan lezen",
+    "copies": "Geldt ook voor kopieën van de agent",
+    "suggest": "Correctie voorstellen",
+    "newText": "Voorgestelde tekst",
+    "review": "Beoordeling aanvragen",
+    "pending": "Correctie in behandeling",
+    "approval": "De huidige tekst blijft gelden tot de correctie is goedgekeurd.",
+    "replaced": "Deze versie is niet meer in gebruik.",
     "chat": "Ook in dit gesprek",
     "document": "Gevonden in document",
     "web": "Online gevonden",
@@ -9556,6 +9579,7 @@
     "sourcesHelp": "Kies welke gebieden van het werk deze specialist in de gaten houdt. Als er niets is aangevinkt, kijkt hij naar alles wat hij kan zien.",
     "sourcesAll": "Alles wat de agent kan zien",
     "sectors": {
+      "connectors": "Apps en databases",
       "kanban": "Borden",
       "tasks": "Taken",
       "whatsapp": "WhatsApp",
@@ -12898,6 +12922,12 @@
     "proposes": "<b>{{agent}}</b> stelt voor · {{target}}",
     "proposesMany": "<b>{{agent}}</b> stelt voor · instructies van {{count}} agents",
     "proposesManyChanges": "<b>{{agent}}</b> stelt voor · wijzigingen voor {{count}} agents",
+    "memoryTitle": "Geheugen van {{name}} corrigeren",
+    "memoryTeamTitle": "Teamgeheugen corrigeren",
+    "memoryRequest": "De correctie is voorgesteld via de bron van een chatantwoord.",
+    "memoryRefuse": "Als je het voorstel afwijst, blijft de huidige tekst gelden.",
+    "memoryBy": "Voorgesteld door {{name}}",
+    "memoryAuthor": "Teamlid",
     "targetInstructions": "instructies van {{name}}",
     "targetRole": "rol van {{name}}",
     "targetSettings": "instellingen van {{name}}",
@@ -15641,6 +15671,11 @@
         "text": "Als er een e-mail binnenkomt, maakt de agent een antwoord klaar.",
         "prompt": "Lees de binnengekomen e-mail en zeg waar die over gaat en hoe dringend die is. Schrijf een voorstel voor een antwoord, zonder het te versturen."
       },
+      "review": {
+        "name": "Overzicht van de koppeling",
+        "text": "Nieuws, openstaande taken en kansen in dit account.",
+        "prompt": "Vat samen wat er in dit account is veranderd en wat aandacht vraagt. Stel taken of automatiseringen voor die ik kan goedkeuren."
+      },
       "inbox": {
         "name": "E-mails die een antwoord nodig hebben",
         "text": "Werkdagen om 9:00 en 14:00, wat een antwoord nodig heeft, met concept.",
@@ -16434,6 +16469,37 @@
     }
   },
   "skills": {
+    "teach": {
+      "title": "Doug iets leren",
+      "intro": "Laat de taak één keer zien. Doug maakt een persoonlijke vaardigheid die je kunt controleren.",
+      "privacy": "Verberg meldingen, wachtwoorden en persoonlijke gegevens. Alleen gekozen beelden gaan naar de AI van je werkruimte.",
+      "consent": "Ik geef toestemming om op dit apparaat beelden zonder geluid vast te leggen.",
+      "share": "Scherm delen",
+      "choose": "Screenshots kiezen",
+      "files": "Kies maximaal {{max}} screenshots in de volgorde van de stappen.",
+      "waiting": "Wachten op beelden…",
+      "recording": "Schermopname · {{count}} van {{max}}",
+      "limit": "Elke 2 seconden een beeld, tot een minuut of {{max}} verschillende beelden.",
+      "stop": "Stop en controleer",
+      "discard": "Verwijderen",
+      "select": "Kies voor de AI alleen beelden zonder gevoelige gegevens. DougBot bewaart de screenshots niet.",
+      "frame": "Beeld {{n}}",
+      "send": "Naar AI ({{count}})",
+      "drafting": "Doug ordent de stappen…",
+      "preview": "Controleer de stappen en vervang voorbeelden door velden zoals [maand]. Opslaan start de taak niet.",
+      "enable": "Doug mag dit op mijn verzoek gebruiken",
+      "private": "De vaardigheid blijft in je persoonlijke bibliotheek. Je kunt deze aanzetten voor agenten die je bewerkt.",
+      "confirm": "Ik heb de instructies gecontroleerd en gevoelige gegevens verwijderd.",
+      "save": "Vaardigheid opslaan",
+      "failed": "Opname mislukt. Kies een venster of opgeslagen screenshots.",
+      "invalid": "Kies maximaal {{max}} PNG-, JPEG- of WebP-afbeeldingen van elk maximaal 16 MB.",
+      "sensitive": "Gevoelige gegevens gevonden. Verwijder het beeld of de tekst met die gegevens en probeer opnieuw.",
+      "unclear": "Stappen niet herkend. Kies beelden die de wijzigingen tonen en probeer opnieuw.",
+      "vision": "De AI moet beelden kunnen lezen. Controleer de instellingen en probeer opnieuw.",
+      "retry": "Aanmaken mislukt. Controleer de verbinding en de AI en probeer opnieuw.",
+      "slug": "Gebruik kleine letters zonder accenten, cijfers en koppeltekens tussen woorden.",
+      "safety": "Gebruik dit alleen op mijn verzoek. Vraag mijn toestemming voordat je iets verstuurt, publiceert, verwijdert of betaalt."
+    },
     "installStep": {
       "fetching": "De skill downloaden…",
       "reading": "De bestanden lezen…",
@@ -19969,7 +20035,8 @@
       "ok": "Klaar"
     },
     "routine": {
-      "inbox": "{{name}} leest je e-mails en stuurt je in een DM wat een antwoord nodig heeft, al met een concept.",
+      "inbox": "{{name}} stuurt je een privébericht met een samenvatting van je e-mails, deadlines en voorgestelde antwoorden.",
+      "review": "{{name}} stuurt je een samenvatting in een privébericht en legt je taken en automatiseringen ter goedkeuring voor.",
       "dayPlan": "{{name}} kijkt in je agenda en stuurt je in een DM de afspraken van vandaag en wat je moet voorbereiden.",
       "failed": "{{name}} controleert weigeringen, terugbetalingen en geschillen en stuurt je een DM.",
       "leads": "{{name}} ziet wie er in het CRM is binnengekomen en zegt je in een DM met wie je begint.",
@@ -19988,6 +20055,7 @@
       "undo": "Ongedaan maken",
       "undone": "Routine ongedaan gemaakt",
       "notCreated": "De routine kon niet worden gemaakt. Je kunt hem maken bij Routines.",
+      "saveFailed": "Het volgen kon niet worden uitgeschakeld. Controleer je routines.",
       "mailboxOnly": "Alleen de mailbox {{address}}."
     },
     "telegram": {
@@ -21066,6 +21134,7 @@
     "rightHand": {
       "permanent": "De rechterhand hoort bij de werkruimte en blijft buiten de kanalen. Een @vermelding bereikt hem in elk kanaal.",
       "updateApp": "Deze app is te oud om deze kaart toe te passen. Werk de app bij of maak de wijziging in Instellingen.",
+      "browserAccess": "De toegang tot de browser kon niet worden gewijzigd. Controleer de machtigingen in de toegangsinstellingen van de agent.",
       "nobodyNew": "Iedereen op deze kaart is er al of is al uitgenodigd. Negeer de kaart of stuur een uitnodiging opnieuw in Leden en uitnodigingen."
     },
     "agent": {
@@ -25088,6 +25157,27 @@
     }
   },
   "portalClients": {
+    "brand": {
+      "title": "Portaal aanpassen",
+      "name": "Naam van het bureau",
+      "logo": "Logo kiezen",
+      "remove": "Logo verwijderen",
+      "logoError": "Kies een PNG-, JPG- of WebP-afbeelding van maximaal 5 MB.",
+      "preview": "Goedkeuringen",
+      "primary": "Hoofdkleur",
+      "accent": "Accentkleur",
+      "hex": "Gebruik zes tekens, zoals #174A45.",
+      "domain": "Domein voor links",
+      "defaultHost": "{{host}} (standaard)",
+      "setup": "Hoe gebruik ik mijn eigen domein?",
+      "dns": "Maak in DNS een CNAME-record voor het subdomein van het portaal dat naar {{host}} verwijst.",
+      "tls": "Vraag de beheerder om het eigendom te verifiëren, het TLS-certificaat te activeren en het portaal naar deze installatie te leiden.",
+      "allow": "De beheerder voegt het domein toe aan de onderstaande instelling en start de server opnieuw. Kies daarna hier het domein en sla het op.",
+      "readError": "De portaalinstellingen konden niet worden geladen.",
+      "writeError": "Opslaan mislukt. Controleer het domein en probeer het opnieuw.",
+      "saved": "Portaal bijgewerkt",
+      "copyReport": "Portaallink met rapport kopiëren"
+    },
     "title": "Portaalcliënten",
     "lead": "Elke klant keurt je berichten goed via een eigen link, zonder account. De contacten van de klant krijgen bericht via e-mail en WhatsApp als er een bericht op hen wacht.",
     "add": "Klant toevoegen",
@@ -27312,7 +27402,11 @@
       "name": "Titel van de vergadering (optioneel)",
       "namePlaceholder": "Bijv. productoverleg",
       "submit": "Vergadering betreden",
-      "viaDougBot": "De eigen bot van DougBot neemt deel aan dit gesprek. Het geluid gaat via dougbot.app hierheen en wordt daar niet bewaard."
+      "viaDougBot": "De eigen bot van DougBot neemt deel aan dit gesprek. Het geluid gaat via dougbot.app hierheen en wordt daar niet bewaard.",
+      "descriptionInteractive": "DougBot neemt zichtbaar deel, transcribeert het gesprek, antwoordt hardop als het bij naam wordt geroepen en kan het scherm delen. Het meldt dit vooraf in de gesprekschat, met <code>notes stop</code>.",
+      "interactive": "Live-assistent (stem en scherm)",
+      "interactiveHint": "Antwoordt als het bij naam wordt geroepen, zoekt gegevens in de werkruimte op en deelt het scherm.",
+      "interactiveGuestHint": "De interactieve modus gebruikt de eigen bot van deze server (niet dougbot.app). Zonder ingelogd Google-account op de worker doet hij als gast mee."
     },
     "capture": {
       "action": "Vergadering opnemen",
@@ -27351,7 +27445,10 @@
       "showTranscript": "Transcript bekijken (fragmenten: {{n}})",
       "gap": "Hiaat",
       "participant": "Deelnemer",
-      "reason": "Reden: {{reason}}"
+      "reason": "Reden: {{reason}}",
+      "silence": "Dempen",
+      "stopShare": "Scherm stoppen",
+      "sharingScreen": "Deelt: {{label}}"
     },
     "status": {
       "requested": "Deelname voorbereiden…",
@@ -27408,7 +27505,15 @@
       "platformState": "{{name}}: {{state}}",
       "active": "Actieve vergaderingen ({{n}})",
       "leave": "Verlaten",
-      "transcript": "Transcriptie →"
+      "transcript": "Transcriptie →",
+      "interactive": "Live-assistent standaard aan (stem en scherm)",
+      "interactiveHint": "Laat de assistent hardop antwoorden als hij bij naam wordt geroepen, gegevens uit de werkruimte opzoeken en zijn scherm delen.",
+      "voice": "Stem in gesprek",
+      "voiceAuto": "Automatisch (standaard)",
+      "voicePaidOwn": "Gebruikt je eigen API-sleutel.",
+      "voicePaidWallet": "Gefactureerd via Doug Wallet. Voeg je eigen OpenAI-API-sleutel toe in Instellingen om zonder credits te werken.",
+      "voiceMissing": "Voeg je OpenAI-API-sleutel toe in Instellingen of zet tegoed in Doug Wallet om spraak in gesprekken in te schakelen.",
+      "voiceLocalOnly": "Live spraak is uitgeschakeld in de modus “Alleen lokaal” zodat geen audio deze server verlaat."
     },
     "hub": {
       "title": "Vergaderingen",
@@ -27473,6 +27578,11 @@
         "rules": "Wanneer de Doug deelneemt",
         "joinsIn": "De Doug neemt deel aan",
         "skipPrivate": "Privé overslaan",
+        "tracking": "Afspraken opvolgen",
+        "trackingHint": "Doug maakt taken van je notulen en herinnert de verantwoordelijken één keer aan openstaande taken.",
+        "trackingOff": "Geen opvolging",
+        "trackingDay": "Na één dag",
+        "trackingDays": "Na {{n}} dagen",
         "skipOneOnOne": "Een-op-eens overslaan",
         "noBridge": "De vergaderbot staat hier nog niet aan.",
         "emptyTitle": "Geen vergaderingen in de komende 14 dagen",
@@ -27563,6 +27673,12 @@
         "earlier_one": "{{count}} eerdere vergadering",
         "earlier_other": "{{count}} eerdere vergaderingen",
         "updated": "Bijgewerkt {{when}}",
+        "progress": "Afspraken uit vergaderingen",
+        "counts": "{{open}} open · {{done}} van {{total}} afgerond",
+        "less": "Minder tonen",
+        "all": "Alle taken bekijken",
+        "minutes": "Notulen openen",
+        "checkIn": "Opvolging van de vergadering",
         "openSteps": "Open volgende stappen",
         "dueLower": "deadline {{when}}",
         "pastDecisions": "Eerdere besluiten"
@@ -27593,6 +27709,13 @@
         "meetings_one": "{{count}} vergadering",
         "meetings_other": "{{count}} vergaderingen"
       }
+    },
+    "assistant": {
+      "idle": "Assistent wacht",
+      "listening": "Luistert naar zijn naam",
+      "thinking": "Gegevens opzoeken…",
+      "speaking": "Spreekt in gesprek",
+      "sharing": "Deelt scherm"
     }
   },
   "presence": {
@@ -27966,6 +28089,23 @@
       "blockedText_other": "{{names}} zitten niet in #{{channel}}. Context gaat alleen naar plekken waar iedereen die de thread leest, het al kon lezen.",
       "someone": "Iemand",
       "someAgent": "Een agent"
+    },
+    "settle": {
+      "button": "Opruimen",
+      "action": "Afhandelen",
+      "one": "{{title}} afhandelen",
+      "stopOne": "{{title}} stoppen en afhandelen",
+      "menuLabel": "Gesprekken opruimen",
+      "idle": "Afgeronde afhandelen ({{count}})",
+      "idleHint": "Archiveert gesprekken zonder actief werk",
+      "stuck": "Actieve stoppen en afhandelen ({{count}})",
+      "stuckHint": "Stopt vastgelopen of actief werk en archiveert",
+      "all": "Alles afhandelen ({{count}})",
+      "allHint": "Archiveert alle gesprekken hier",
+      "select": "Gesprekken selecteren",
+      "selectAll": "Alles selecteren",
+      "confirm": "Afhandelen ({{count}})",
+      "restoreConfirm": "Uit archief halen ({{count}})"
     }
   },
   "voice": {
@@ -28749,7 +28889,9 @@
         "thinking": "Nagedacht",
         "typing": "Geschreven",
         "recordingVoice": "Audio opgenomen",
-        "writing": "Geschreven"
+        "writing": "Geschreven",
+        "speakingInMeeting": "Gesproken in de vergadering",
+        "sharingMeetingScreen": "Scherm gedeeld in de vergadering"
       }
     },
     "activity": {
@@ -28902,7 +29044,9 @@
       "updatingThread": "een thread aan het bijwerken",
       "addingAgent": "een agent aan een kanaal aan het toevoegen",
       "readingConversation": "het gesprek aan het lezen",
-      "usingTool": "een tool aan het gebruiken"
+      "usingTool": "een tool aan het gebruiken",
+      "speakingInMeeting": "spreekt in de vergadering",
+      "sharingMeetingScreen": "deelt scherm in de vergadering"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Zeg hoi tegen {{name}}",

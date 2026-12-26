@@ -18,7 +18,7 @@ WORKDIR /app
 COPY . .
 
 # Pre-generate static 1 FPS virtual camera frame with the official DougBot logo
-RUN mkdir -p /app/assets && bun -e 'import { ensureDougBotLogoY4m } from "./avatar.ts"; const p = await ensureDougBotLogoY4m("/app/assets/dougbot-notes-logo.y4m"); if (!p) process.exit(1);'
+RUN mkdir -p /app/assets && bun -e 'import { ensureDougBotLogoY4m, ensureSilentWav } from "./avatar.ts"; ensureSilentWav("/app/assets/silence.wav"); const p = await ensureDougBotLogoY4m("/app/assets/dougbot-notes-logo.y4m"); if (!p) process.exit(1);'
 
 # The bot's own Google sign-in, when it has one: a volume here keeps it (account.ts, sign-in.ts).
 RUN mkdir -p /account && chown bun:bun /account && chmod 700 /account

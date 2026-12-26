@@ -647,6 +647,17 @@ export async function listMarketplaceCatalog(
   const botById = new Map(curated.bots.map((b) => [b.id, b]));
   const operations: MarketplaceOperationView[] = curated.operations.map((op) => ({
     id: op.id,
+    ...(op.guide
+      ? {
+          guide: op.guide,
+          installedLeadId: visibleAgentsForOrigin.find(
+            (a) =>
+              a.marketplaceSource?.installedByUserId === actorId &&
+              a.marketplaceSource.operation?.itemId === op.id &&
+              a.marketplaceSource.operation.project === op.name,
+          )?.id,
+        }
+      : {}),
     slug: op.slug,
     name: op.name,
     summary: op.summary,
@@ -689,6 +700,7 @@ export async function listMarketplaceCatalog(
 }
 
 interface ResolvedBot {
+  reviewFirst?: boolean;
   itemId: string;
   listingId: string | null;
   source: "builtin" | "listing" | "feed";
@@ -722,6 +734,7 @@ async function resolveMarketplaceBot(
     if (!bot) throw new NotFoundError("Marketplace bot not found");
     return {
       itemId: bot.id,
+      reviewFirst: catalog.operations.some((op) => op.guide && op.members.some((m) => m.botId === bot.id)),
       listingId: null,
       source: "builtin",
       sourceName: bot.name,
@@ -949,7 +962,7 @@ export async function importMarketplaceBot(
       model: NEW_AGENT_DEFAULTS.model,
     },
     NEW_AGENT_DEFAULTS,
-    { via: "marketplace", pubsub: deps.pubsub },
+    { via: "marketplace", pubsub: deps.pubsub, reviewFirst: bot.reviewFirst },
   );
 
   const skillDeps: SkillDeps = { db, blobs: deps.blobs, pubsub: deps.pubsub };

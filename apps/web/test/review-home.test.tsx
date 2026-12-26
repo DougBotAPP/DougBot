@@ -127,7 +127,7 @@ test("the queue shows both covers and actions, keeping the player and pins for t
     expect(dialog.getByRole("button", { name: "Comentário 1 em 0:11" })).toBeTruthy();
     expect(dialog.getByRole("button", { name: "Comentário 2 em 0:31" })).toBeTruthy();
     expect(dialog.getByText("Logo maior no começo")).toBeTruthy();
-    expect(dialog.getByText("Você · resolvido pelo Sony ✓")).toBeTruthy();
+    expect(dialog.getByText("Você · V2")).toBeTruthy();
     expect(dialog.getByText("Cliente · pelo portal")).toBeTruthy();
   } finally {
     restore();
@@ -207,7 +207,7 @@ test("a review's own address still opens the full page", async () => {
   expect(within(main).getByRole("button", { name: "Pedir mudanças" })).toBeTruthy();
 });
 
-test("the preview steps through this version alone, keeping resolved pins in the history", async () => {
+test("the preview steps through this version alone, keeping earlier pins in the history", async () => {
   const { main } = await go();
   const dialog = await openVideo(main);
   const video = screen().getByRole("dialog").querySelector("video") as HTMLVideoElement;
@@ -219,4 +219,18 @@ test("the preview steps through this version alone, keeping resolved pins in the
   expect(video.currentTime).toBe(11);
   await click(dialog.getByRole("button", { name: "Próximo comentário" }));
   expect(video.currentTime).toBe(31);
+});
+
+test("the queue opens a comparison over the preview and returns to the same decision", async () => {
+  const { main, calls } = await go();
+  const preview = await openVideo(main);
+  await click(preview.getByRole("button", { name: "Comparar versões" }));
+  const pair = screen().getByRole("dialog", { name: "Comparar versões" });
+  expect([...pair.querySelectorAll("video")].map((v) => v.getAttribute("src"))).toEqual([
+    `/video/${VIDEO}/2`,
+    `/video/${VIDEO}/3`,
+  ]);
+  await click(within(pair).getByRole("button", { name: "Fechar" }));
+  expect(screen().getByRole("dialog", { name: "Vista Mar" })).toBeTruthy();
+  expect(calls).toEqual([]);
 });

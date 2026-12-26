@@ -1,6 +1,6 @@
-import { agentPlanUsage, orgPlanUsage } from "@dougbot/engine";
+import { agentPlanUsage, orgPlanUsage, returnRatesSchema, setReturnRates, workResults } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 import { AccountKind, PlanUsage, PlanWindow } from "./schemas";
 
 const tags = ["Usage"];
@@ -174,6 +174,60 @@ export function planUsageRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
+
+  const path = "/organizations/{orgId}/usage/results";
+  const rates = z.strictObject(returnRatesSchema.shape).openapi("ReturnRates");
+  const results = z
+    .object({
+      month: z.string(),
+      rates: rates.nullable(),
+      agents: z.array(
+        z.object({
+          id: z.uuid().nullable(),
+          name: z.string().nullable(),
+          tasks: z.number(),
+          autonomous: z.number(),
+          usd: z.number(),
+        }),
+      ),
+      continuity: z.object({
+        resumed: z.number(),
+        attention: z.number(),
+        events: z.array(
+          z.object({
+            runId: z.uuid(),
+            agent: z.string(),
+            at: z.string(),
+            state: z.enum(["resumed", "failed", "approval", "waiting", "running"]),
+            model: z.string().nullable(),
+            channelId: z.uuid().nullable(),
+            messageId: z.uuid(),
+            durationSeconds: z.number().nullable(),
+            task: z.object({ number: z.number(), title: z.string() }).nullable(),
+          }),
+        ),
+      }),
+    })
+    .openapi("WorkResults");
+  endpoints.get(
+    path,
+    {
+      summary: "Current UTC month, tasks by agent, recorded spend and recoveries in conversations the reader can open",
+      request: { params: OrgParams },
+      responses: { 200: json(results), ...errors },
+    },
+    async (c) => c.json(await workResults(db, c.get("user").id, c.req.valid("param").orgId), 200),
+  );
+  endpoints.put(
+    path,
+    {
+      summary: "Set the assumptions used for ROI, with both configure and view_usage",
+      request: { params: OrgParams, body: body(rates) },
+      responses: { 200: json(rates), ...errors },
+    },
+    async (c) =>
+      c.json(await setReturnRates(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 200),
+  );
 
   endpoints.get(
     "/organizations/{orgId}/usage/plans",

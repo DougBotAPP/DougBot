@@ -1,5 +1,5 @@
 import { notifyManager, type QueryClient } from "@tanstack/react-query";
-import { newerBlockState } from "../lib/blocks";
+import { newerBlockState } from "../lib/block-state";
 import { keys } from "./keys";
 import type { BlockState, MessageCards } from "./types";
 

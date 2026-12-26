@@ -7,13 +7,21 @@ import { type ArtifactActor, storedFileOfArtifact } from "./artifacts";
 import { editsAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { runAuthorityById } from "./authority";
 import { mapInBatches } from "./batches";
 import { markOrgResource } from "./cache";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
 import { holdsPersonRules } from "./context/skill-rules";
 import { SKILL_FILES } from "./doug-team/files.gen";
 import { dougSkillHere } from "./doug-team/texts";
-import { type ErrorParams, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
+import {
+  ConflictError,
+  type ErrorParams,
+  ForbiddenError,
+  NotFoundError,
+  TooManyError,
+  ValidationError,
+} from "./errors";
 import { publishAgentsChanged } from "./events";
 import { formatBytes } from "./format";
 import { connectionToken } from "./git/branches";
@@ -640,6 +648,8 @@ export async function saveSkill(
     owner?: string | null;
     /** Auto-enable a newly created personal skill on the owner's active agents (default true). */
     autoEnablePersonal?: boolean;
+    /** A reviewed demonstration must never replace or revive another skill. */
+    createOnly?: boolean;
     /** When restoring a soft-deleted skill, disable any prior `agent_skills` rows first. */
     resetDeletedAssignments?: boolean;
   },
@@ -648,13 +658,16 @@ export async function saveSkill(
   if (owner && owner !== actorId) throw new ForbiddenError("Only its person changes a personal skill");
   await requirePermission(deps.db, actorId, orgId, owner ? "read" : "manage_agents");
   validateSkill(input);
-  const files = await planFiles(deps, orgId, input.files ?? []);
+  // A text-only save can run inside an assignment transaction without a storage lookup on a second connection.
+  const files = input.files?.length ? await planFiles(deps, orgId, input.files) : null;
   const [existing] = await deps.db
     .select()
     .from(skills)
     .where(and(eq(skills.orgId, orgId), eq(skills.slug, input.name), skillsOf(owner)));
   let row: SkillRow;
+  const taken = () => new ConflictError("Skill name already in use", "skill.name_taken", { name: input.name });
   if (existing) {
+    if (input.createOnly) throw taken();
     // Same name: a new version of that skill. A deleted one comes back with its agents' assignments, except from a link
     // (a pick of one too): it may hold anything under that name, so it comes back on for none of its old agents.
     const [updated] = await deps.db
@@ -706,8 +719,9 @@ export async function saveSkill(
         createdByUserId: actorId,
         ownerUserId: owner,
       })
+      .onConflictDoNothing()
       .returning();
-    if (!created) throw new Error("skill insert returned nothing");
+    if (!created) throw taken();
     markOrgResource(orgId, "skills");
     row = created;
     if (owner && input.autoEnablePersonal !== false) {
@@ -729,7 +743,7 @@ export async function saveSkill(
           .onConflictDoNothing();
     }
   }
-  await storeFiles(deps, row, row.version, files);
+  if (files) await storeFiles(deps, row, row.version, files);
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(actorId),
@@ -2199,11 +2213,14 @@ export async function setAgentSkills(
  * when a personal skill is among them. No run (`runId` absent): the team's alone. A run for someone the agent's
  * workings were kept from gets none the agent wrote itself (docs/adr/doug-0201-agents-answer-the-whole-team.md §3).
  */
-async function usableInRun<T extends { name: string; ownerUserId: string | null; ownerAgentId: string | null }>(
-  db: Database,
-  run: { orgId: string; agentId: string; runId?: string | null },
-  all: T[],
-): Promise<T[]> {
+async function usableInRun<
+  T extends {
+    name: string;
+    ownerUserId: string | null;
+    ownerAgentId: string | null;
+    metadata: Record<string, unknown>;
+  },
+>(db: Database, run: { orgId: string; agentId: string; runId?: string | null }, all: T[]): Promise<T[]> {
   // What the agent wrote from its owner's work, their rules for a task included, is one of its private workings.
   const wrote = (r: T) => r.ownerAgentId === run.agentId;
   const rows = run.runId && all.some(wrote) && !(await workingsOpenFor(db, run)) ? all.filter((r) => !wrote(r)) : all;
@@ -2211,7 +2228,18 @@ async function usableInRun<T extends { name: string; ownerUserId: string | null;
   const person = run.runId
     ? (await vaultPersonOfRun(db, { orgId: run.orgId, agentId: run.agentId, runId: run.runId })).personId
     : null;
-  const usable = rows.filter((r) => !r.ownerUserId || r.ownerUserId === person);
+  // A routine's creator can be its Vault person. Demonstrations require an actual request (doug-0244).
+  const authority =
+    run.runId && person && rows.some((r) => r.metadata.taught === true)
+      ? await runAuthorityById(db, run.orgId, run.runId)
+      : null;
+  const usable = rows.filter(
+    (r) =>
+      (!r.ownerUserId || r.ownerUserId === person) &&
+      (!r.ownerUserId ||
+        r.metadata.taught !== true ||
+        (authority?.kind === "person" && !authority.relayed && authority.personId === r.ownerUserId)),
+  );
   const personal = new Set(usable.filter((r) => r.ownerUserId).map((r) => r.name));
   return usable.filter((r) => r.ownerUserId || !personal.has(r.name));
 }

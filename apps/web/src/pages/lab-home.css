@@ -451,6 +451,36 @@ html:not([data-pointer]) .lab-mural__row:focus-visible {
   flex: none;
 }
 
+.lab-mural__waiting .lab-mural__title {
+  flex-wrap: wrap;
+}
+
+.lab-mural__ask.ac-actline {
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--row-py) var(--space-3);
+}
+.lab-mural__ask > .ac-mediarow {
+  row-gap: var(--space-1);
+}
+.lab-mural__ask .lab-mural__row-detail {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+.lab-mural__unread.ac-foldrow {
+  border-radius: var(--radius-md);
+  background: var(--lab-control, var(--raised));
+}
+.lab-mural__unread .ac-foldrow__head {
+  --mediarow-face: var(--space-6);
+  column-gap: var(--space-2);
+  padding-inline: var(--space-3);
+}
+.lab-mural__unread .ac-foldrow__more {
+  padding-inline: 0;
+}
+
 /* What a routine found (doug-0165): its row, then Feito and Amanhã under its text, from the text's start (the lead,
    24 or 28, plus the row's 12 and its 10 gap). */
 .lab-mural__alert-acts {
@@ -555,14 +585,6 @@ html:not([data-pointer]) .lab-mural__row:focus-visible {
   color: var(--ink);
   font-size: 12px;
   font-weight: 600;
-}
-
-.lab-mural__dot--unread {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-full);
-  background: var(--info);
 }
 
 .lab-mural__pills {

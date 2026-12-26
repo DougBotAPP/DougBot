@@ -8,12 +8,12 @@
  * Until the picture is ready (and where the kit can't draw at all) the face is `BotFace`, the same figure in SVG.
  */
 import { useLayoutEffect, useRef, useState } from "react";
-import { opcoesDoBot } from "../brand/bot-kit";
 import type { DougBotEstado, DougBotOpcoes } from "../brand/dougbot-avatar.js";
 import type { EstadoDoKit, FundoDoKit, MaterialDoKit } from "../brand/dougbot-avatares.js";
 import { cx } from "../cx";
 import { useDocumentFundo } from "../hooks/useDocumentFundo";
 import { useFaceWidth } from "../hooks/useFaceWidth";
+import { watchPortrait } from "./avatar-motion";
 import { BotFace } from "./BotFace";
 
 /** The kit's picture of one face: its pixels and where the canvas stood in the face's box. */
@@ -25,12 +25,14 @@ export interface Portrait {
   height: number;
 }
 
-type Kit = typeof import("../brand/dougbot-avatares.js");
+type Kit = typeof import("../brand/bot-kit");
 
 const MAX_PORTRAITS = 300;
 const LRU_EVICT_COUNT = 32;
-const portraits = new Map<string, Portrait | "failed">();
-const waiting = new Map<string, Set<() => void>>();
+type Result = Portrait | "failed";
+type Listener = (result: Result) => void;
+const portraits = new Map<string, Result>();
+const waiting = new Map<string, Set<Listener>>();
 const queue: { key: string; run: () => "async" | Portrait | null }[] = [];
 let kitLoading: Promise<Kit | null> | null = null;
 let frame = 0;
@@ -38,7 +40,8 @@ let frame = 0;
 const FRAME_BUDGET_MS = 8;
 
 function loadKit(): Promise<Kit | null> {
-  kitLoading ??= import("../brand/dougbot-avatares.js").then(
+  // The options helper imports the 3D engine too. Keep both behind the same request.
+  kitLoading ??= import("../brand/bot-kit").then(
     (m) => m,
     () => null,
   );
@@ -104,7 +107,7 @@ function drawPortrait(
   if (typeof document === "undefined" || !document.body) return null;
   const host = ensureStage(o.px);
   const avatar = k.montarAvatar(host, {
-    ...opcoesDoBot(bot),
+    ...k.opcoesDoBot(bot),
     estado: o.estado,
     material: o.material,
     fundo: o.fundo,
@@ -130,8 +133,8 @@ function drawPortrait(
       const epoch = drawEpoch;
       encodingAsync = true;
       sharedScratch.toBlob((blob) => {
-        encodingAsync = false;
         if (epoch !== drawEpoch) return;
+        encodingAsync = false;
         if (blob) {
           settle(key, { src: URL.createObjectURL(blob), left, top, width, height });
         } else {
@@ -165,7 +168,7 @@ function settle(key: string, result: Portrait | "failed"): void {
   portraits.set(key, result);
   const told = waiting.get(key);
   waiting.delete(key);
-  if (told) for (const fn of told) fn();
+  if (told) for (const fn of told) fn(result);
 }
 
 function drain(): void {
@@ -188,29 +191,29 @@ function drain(): void {
 }
 
 /**
- * The portrait for `key` when it is ready, else null; `onReady` hears once it is (or that it failed, still null). The
- * drawing waits for the kit's file and then for a frame, a few faces per frame.
+ * Deliver the cached result immediately or draw it once for all subscribers when the kit and a frame are ready.
  */
 function portraitFor(
   key: string,
   bot: DougBotOpcoes,
   o: { estado: EstadoDoKit; px: number; fundo: FundoDoKit; material: MaterialDoKit },
-  onReady: () => void,
-): { portrait: Portrait | null; stop: () => void } {
+  onReady: Listener,
+): () => void {
   const have = portraits.get(key);
   if (have) {
     // Keep recently read entries warm in the LRU map.
     portraits.delete(key);
     portraits.set(key, have);
-    return { portrait: have === "failed" ? null : have, stop: () => {} };
+    onReady(have);
+    return () => {};
   }
   const first = !waiting.has(key);
-  const told = waiting.get(key) ?? new Set<() => void>();
+  const told = waiting.get(key) ?? new Set<Listener>();
   waiting.set(key, told);
   told.add(onReady);
   if (first && typeof requestAnimationFrame !== "undefined") {
     void loadKit().then((k) => {
-      if (!waiting.has(key)) return;
+      if (waiting.get(key) !== told) return;
       if (!k) {
         settle(key, "failed");
         return;
@@ -219,17 +222,14 @@ function portraitFor(
       if (!frame && !encodingAsync) frame = requestAnimationFrame(drain);
     });
   }
-  return {
-    portrait: null,
-    stop: () => {
-      told.delete(onReady);
-      if (told.size === 0) {
-        waiting.delete(key);
-        for (let i = queue.length - 1; i >= 0; i -= 1) {
-          if (queue[i]?.key === key) queue.splice(i, 1);
-        }
+  return () => {
+    told.delete(onReady);
+    if (told.size === 0 && waiting.get(key) === told) {
+      waiting.delete(key);
+      for (let i = queue.length - 1; i >= 0; i -= 1) {
+        if (queue[i]?.key === key) queue.splice(i, 1);
       }
-    },
+    }
   };
 }
 
@@ -255,19 +255,21 @@ export function BotPortrait({
   const box = useRef<HTMLSpanElement>(null);
   const measured = useFaceWidth(box);
   const px = measured ?? guess;
-  const [, redraw] = useState(0);
+  // Keep the result in state. The compiler can reuse a map lookup when the key stays the same.
+  const [drawn, setDrawn] = useState<{ key: string; result: Result }>();
   const material: MaterialDoKit = bot.materialDoKit ?? "vidro";
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   const key = portraitKey(bot, { estado, px, fundo, material, dpr });
-  const have = portraits.get(key);
+  const have = drawn?.key === key ? drawn.result : portraits.get(key);
   const ready = have && have !== "failed" ? have : null;
   // A ready picture scales with the box. Only request a new drawing once its actual size is known.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key is everything that is drawn
   useLayoutEffect(() => {
-    if (!measured || portraits.has(key)) return;
-    const asked = portraitFor(key, bot, { estado, px, fundo, material }, () => redraw((n) => n + 1));
-    return asked.stop;
-  }, [key, measured]);
+    if (!measured || have || !box.current) return;
+    return watchPortrait(box.current, () =>
+      portraitFor(key, bot, { estado, px, fundo, material }, (result) => setDrawn({ key, result })),
+    );
+  }, [key, measured, have]);
   // In shares of the box it was drawn for: a box that changes size later scales its picture, never spills it.
   const share = (n: number) => `${(n / px) * 100}%`;
   return (

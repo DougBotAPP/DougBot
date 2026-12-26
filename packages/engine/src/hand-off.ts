@@ -2,8 +2,9 @@ import { createMemoryBlobStore, type PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, gte, inArray, isNull, ne, schema, sql } from "@dougbot/db";
 import { parseBlockSpec } from "@dougbot/ui/blocks/spec";
 import { type ArtifactDeps, createConversationArtifact, filesOfRun } from "./artifacts";
-import { fromApp, runAuthority } from "./authority";
+import { fromOutside, runAuthority } from "./authority";
 import { routineBriefOfRun } from "./background";
+import { reviewOwner } from "./connection-review";
 import { sameSentence } from "./context/items";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { houseAwayMark } from "./doug-team/protected";
@@ -585,6 +586,7 @@ export async function routineDeliveryBlock(tx: Executor, brief: RoutineBrief): P
       triggerType: routines.triggerType,
       pausedReason: routines.pausedReason,
       creator: routines.createdByUserId,
+      agentId: routines.agentId,
     })
     .from(routines)
     .where(eq(routines.id, brief.routineId));
@@ -595,6 +597,12 @@ export async function routineDeliveryBlock(tx: Executor, brief: RoutineBrief): P
   if (!routine.active && !finished && brief.trigger !== "manual" && routine.triggerType !== "once") return "paused";
   // Its creator now (an admin or the agent's owner may have taken it over since it fired).
   if (!routine.creator) return "creator_no_access";
+  if (brief.review) {
+    if (!routine.active || routine.creator !== brief.creatorUserId) return "creator_no_access";
+    const reader = await reviewOwner(tx, routine.orgId, routine.creator, brief.review.id, routine.agentId);
+    if (!reader || reader.review.disabledTopics.some((t) => !brief.review?.disabledTopics?.includes(t)))
+      return "creator_no_access";
+  }
   if (!(await personCanPost(tx, routine.orgId, routine.creator, brief.deliverTo.channelId))) return "creator_no_access";
   return null;
 }
@@ -1114,12 +1122,12 @@ async function runEvidence(deps: ResourcefulDeps, ctx: ToolContext, run: RunRow)
     ?.list(ctx)
     .catch(() => []);
   const names = new Set((listed ?? []).map((x) => x.name));
-  // The right hand's turn (and an app-started run's, ADR 0252) is locked (`RIGHT_HAND_TURN`): a nudge toward shell
+  // The right hand's turn (and one started by someone outside, ADR 0252) is locked (`RIGHT_HAND_TURN`): a nudge toward shell
   // or files would get it killed.
   const own =
     ctx.bridge &&
     !(await isRightHandId(ctx.db, ctx.orgId, ctx.agentId)) &&
-    !fromApp(await runAuthority(ctx.db, run).catch(() => null))
+    !fromOutside(await runAuthority(ctx.db, run).catch(() => null))
       ? ["your computer's own tools: shell and files"]
       : [];
   const teammates = reachesTeammates(names) ? await teammateMeans(ctx).catch(() => []) : [];
@@ -1519,6 +1527,29 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           content: "A GIF goes only with a message posted as-is: hand off without `gif`, or without `wake_me`.",
           isError: true,
         };
+      }
+      const review = (await routineBriefOfRun(ctx.db, ctx))?.review;
+      if (review) {
+        if (input.wake_me || gifAsked || artifactIds.length || alerts?.length || input.checks || !text)
+          return { isError: true, content: "Use a private message and optional proposals only." };
+        const [proof] = await ctx.db
+          .select({ id: schema.agentRunSteps.runId })
+          .from(schema.agentRunSteps)
+          .where(
+            and(
+              eq(schema.agentRunSteps.orgId, ctx.orgId),
+              eq(schema.agentRunSteps.runId, ctx.runId),
+              eq(schema.agentRunSteps.kind, "tool_result"),
+              sql`${schema.agentRunSteps.data}->>'reviewRead'=${review.id}`,
+            ),
+          )
+          .limit(1);
+        if (!proof)
+          return {
+            isError: true,
+            content:
+              "Read the assigned source successfully before reporting. On WhatsApp, open a conversation with whatsapp_read. If unavailable, finish quietly.",
+          };
       }
       const held = (text || alerts) && (await holdUntried(deps, ctx, text || alertsDetail(alerts)));
       if (held) return { content: held, data: { held: true } };

@@ -1,3 +1,4 @@
+import type { MarketplaceOperationGuide } from "@dougbot/tokens/marketplace";
 import type { BotSeed, LocalizedText, SkillSeed } from "./catalog";
 import type { MarketplaceCategory } from "./types";
 
@@ -30,6 +31,7 @@ export interface OperationMemberSeed {
 }
 
 export interface OperationSeed {
+  guide?: MarketplaceOperationGuide<LocalizedText>;
   slug: string;
   name: LocalizedText;
   summary: LocalizedText;

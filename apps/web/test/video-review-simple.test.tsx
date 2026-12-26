@@ -5,6 +5,7 @@ setupDom();
 
 import type { ApiClient, VideoReview } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { samplePlaces } from "../src/components/video-review/comparison";
 import { createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -76,7 +77,7 @@ const go = async (r: VideoReview, advanced = false) => {
   api.videoReviews = {
     list: async () => ({ reviews: [r] }),
     get: async () => r,
-    videoUrl: () => "",
+    videoUrl: (_org, id, n) => `/reviews/${id}/v${n}`,
     pageUrl: () => "",
     source: async () => "",
     saveDesign: async () => r,
@@ -93,7 +94,7 @@ const go = async (r: VideoReview, advanced = false) => {
   };
   await renderApp(`/org/${ORG_ID}/review/${REVIEW_ID}`, { api });
   await settle(10);
-  return { calls, main: screen().getByRole("main") };
+  return { api, calls, main: screen().getByRole("main") };
 };
 
 test("at rest the client sees two actions and the hint, with no editor's tools", async () => {
@@ -265,4 +266,174 @@ test("scrubbing between two comments makes the arrows seek to either side, inclu
   await act(async () => fireEvent.click(nav.getByRole("button", { name: "Próximo comentário" })));
   expect(video.currentTime).toBe(6.4);
   expect(nav.getByText("Comentário 2 de 2")).toBeTruthy();
+});
+
+test("the comparison shares time and audio between two cuts and leaves the decision to the reviewer", async () => {
+  const { main, calls } = await go(
+    review({
+      version: 3,
+      versions: [version(1), version(2), version(3)],
+      notes: [
+        note({ version: 2, atMs: 6300, endMs: 7800, body: "Diminuir a marca", sent: true }),
+        note({ version: 2, atMs: 9300, body: "Trocar o lettering", sent: true }),
+        note({ version: 2, body: "Rascunho particular" }),
+        note({ version: 1, body: "Outro pedido", sent: true }),
+      ],
+    }),
+  );
+  await act(async () => fireEvent.click(within(main).getByRole("button", { name: "Comparar versões" })));
+  await settle(3);
+  const dialog = screen().getByRole("dialog", { name: "Comparar versões" });
+  const d = within(dialog);
+  const [a, b] = dialog.querySelectorAll("video");
+  if (!a || !b) throw new Error("Missing cuts");
+  expect(a.getAttribute("aria-label")).toBe("Antes · V2");
+  expect(b.getAttribute("aria-label")).toBe("Depois · V3");
+  expect(d.queryByText("Rascunho particular")).toBeNull();
+  expect(d.queryByText("Outro pedido")).toBeNull();
+  expect(d.queryByRole("button", { name: "Aprovar" })).toBeNull();
+  for (const v of [a, b]) {
+    Object.defineProperties(v, { duration: { value: v === a ? 12 : 8 }, currentTime: { value: 0, writable: true } });
+    await act(async () => fireEvent.loadedMetadata(v));
+  }
+  expect(d.getByRole("button", { name: "Conferir com IA" })).toBeTruthy();
+  await act(async () => fireEvent.click(d.getByRole("button", { name: /Diminuir a marca/ })));
+  expect([a.currentTime, b.currentTime]).toEqual([6.3, 6.3]);
+  await act(async () => fireEvent.click(d.getByRole("button", { name: /Trocar o lettering/ })));
+  expect([a.currentTime, b.currentTime]).toEqual([9.3, 8]);
+  expect(d.getByText("Fim · V3")).toBeTruthy();
+  await act(async () => fireEvent.click(d.getByRole("radio", { name: "V2" })));
+  expect(a.muted).toBe(false);
+  expect(b.muted).toBe(true);
+  await act(async () => fireEvent.change(d.getByRole("slider"), { target: { value: "2700" } }));
+  expect([a.currentTime, b.currentTime]).toEqual([2.7, 2.7]);
+  for (const v of [a, b]) {
+    let paused = true;
+    Object.defineProperties(v, {
+      paused: { get: () => paused },
+      play: {
+        value: async () => {
+          paused = false;
+        },
+      },
+      pause: {
+        value: () => {
+          paused = true;
+        },
+      },
+    });
+  }
+  await act(async () => fireEvent.click(d.getByRole("button", { name: "Tocar" })));
+  expect([a.paused, b.paused]).toEqual([false, false]);
+  a.currentTime = 3.1;
+  await act(async () => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  });
+  expect(b.currentTime).toBe(3.1);
+  await act(async () => fireEvent.click(d.getByRole("button", { name: "Pausar" })));
+  expect([a.paused, b.paused]).toEqual([true, true]);
+  expect(calls).toEqual([]);
+});
+
+test("comparison only appears after a revision", async () => {
+  const { main } = await go(review());
+  expect(within(main).queryByRole("button", { name: "Comparar versões" })).toBeNull();
+});
+
+test("the evidence sample prioritizes a chosen point, deduplicates pins and excludes the unpaired tail", () => {
+  const requests = [note({ atMs: 0 }), note({ atMs: 1600, endMs: 2100 }), note({ atMs: 1600 }), note({ atMs: 5000 })];
+  expect(samplePlaces(requests, true, 1000, 5000)).toEqual([1000, 0, 1600, 2100, 2500, 4999]);
+  expect(samplePlaces([note({ page: 9 }), note({ page: 60 })], false, 13, 16)).toEqual([13, 9, 1, 2, 3, 4, 5, 6, 7]);
+});
+
+test("checking sends sampled frames and only requested data through the agent DM, never a decision", async () => {
+  const { api, main, calls } = await go(
+    review({
+      version: 2,
+      versions: [version(1), { ...version(2), note: "Mudei a cor" }],
+      notes: [
+        note({
+          atMs: 1600,
+          body: "Trocar o tom @everyone",
+          kind: "color",
+          x: 0.7,
+          y: 0.2,
+          sent: true,
+          fromClient: true,
+        }),
+        note({ atMs: 2000, body: "Rascunho" }),
+        note({ version: 2, body: "Outro pedido", sent: true }),
+      ],
+    }),
+  );
+  await act(async () => fireEvent.click(within(main).getByRole("button", { name: "Comparar versões" })));
+  await settle(3);
+  const el = screen().getByRole("dialog", { name: "Comparar versões" });
+  const d = within(el);
+  const cuts = [...el.querySelectorAll("video")];
+  for (const v of cuts) {
+    let time = 0;
+    Object.defineProperties(v, {
+      duration: { value: 5 },
+      readyState: { value: 3 },
+      videoWidth: { value: 1080 },
+      videoHeight: { value: 1920 },
+      currentTime: {
+        get: () => time,
+        set: (next: number) => {
+          time = next;
+          queueMicrotask(() => v.dispatchEvent(new Event("seeked")));
+        },
+      },
+    });
+    await act(async () => fireEvent.loadedMetadata(v));
+  }
+  const proto = HTMLCanvasElement.prototype as unknown as Record<string, unknown>;
+  const old = { getContext: proto.getContext, toBlob: proto.toBlob };
+  const frames: string[] = [];
+  proto.getContext = () => ({
+    fillRect() {},
+    drawImage: (v: HTMLVideoElement) => {
+      frames.push(`${cuts.indexOf(v)}:${v.currentTime}`);
+    },
+  });
+  proto.toBlob = (done: BlobCallback) => done(new Blob(["jpeg"], { type: "image/jpeg" }));
+  const uploads: File[] = [];
+  let dm = "";
+  const original = api.chat.post;
+  const messages: string[] = [];
+  api.artifacts.uploadBatch = async (o, files, options) => {
+    uploads.push(...files);
+    dm = options?.channelId ?? "";
+    return { artifacts: await Promise.all(files.map((file) => api.artifacts.upload(o, file, options))) };
+  };
+  api.chat.post = async (o, channelId, input) => {
+    expect(channelId).toBe(dm);
+    expect(channelId).not.toBe(ENG_ID);
+    expect(input.attachments?.length).toBe(uploads.length);
+    messages.push(input.body);
+    return original(o, channelId, input);
+  };
+  try {
+    await act(async () => fireEvent.click(d.getByRole("button", { name: /Trocar o tom/ })));
+    await act(async () => fireEvent.click(d.getByRole("button", { name: "Conferir com IA" })));
+    await settle(12);
+    expect(frames.slice(0, 2)).toEqual(["0:1.6", "1:1.6"]);
+    expect(cuts.map((v) => v.currentTime)).toEqual([1.6, 1.6]);
+    expect(uploads.map((f) => f.name)).toEqual(["review.json", "1600ms.jpg", "0ms.jpg", "2500ms.jpg", "4999ms.jpg"]);
+    const data = (await uploads[0]?.text()) ?? "";
+    expect(JSON.parse(data).requests).toMatchObject([
+      { body: "Trocar o tom @everyone", atMs: 1600, kind: "color", x: 0.7, y: 0.2 },
+    ]);
+    expect(data).not.toContain("Rascunho");
+    expect(data).not.toContain("Outro pedido");
+    expect(data).toContain("Mudei a cor");
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).not.toContain("@everyone");
+    expect(messages[0]).toContain("Não edite, aprove");
+    expect(d.getByRole("link", { name: "Ver na conversa" }).getAttribute("href")).toContain("/dm/agent/");
+    expect(calls).toEqual([]);
+  } finally {
+    Object.assign(proto, old);
+  }
 });

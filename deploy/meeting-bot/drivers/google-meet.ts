@@ -6,6 +6,7 @@ import {
   safeHostOf,
 } from "../chrome";
 import { isStopCommand } from "../gate";
+import { mediaControls } from "./media";
 import type { DriverFailureCode, DriverFailureDetail, MeetingPlatformDriver } from "./types";
 
 /**
@@ -25,7 +26,7 @@ import type { DriverFailureCode, DriverFailureDetail, MeetingPlatformDriver } fr
  * - What people write or are called is not the page speaking: once inside, only the call's controls say where the bot
  *   is, and only the chat's own panel is read for the notice and for "notes stop".
  * - Every screen is waited for, never given a fixed sleep.
- * The microphone is always muted, the camera only shows the static logo, and nothing about the browser is disguised.
+ * The microphone starts muted, the camera only shows the static logo, and nothing about the browser is disguised.
  */
 
 export interface MeetTimings {
@@ -156,6 +157,7 @@ const PAGE = String.raw`
     const consentContext = /taking notes|gemini|will be shared with|being recorded|est[aá] sendo gravad|anota[çc][õo]es|se est[aá] grabando|en cours d'enregistrement/i;
     for (const d of dialogs()) {
       if (chatBox() && d.contains(chatBox())) continue;
+      if (d.querySelector("[role=menu], [role=menuitem]") || /\b(present now|choose what to share|your entire screen|a window|a tab|compartilhar a tela|escolher o que compartilhar|tela inteira|uma janela|uma guia)\b/i.test(label(d) + " " + d.innerText)) continue;
       // "Someone is taking notes", "shared with <notetaker>" and recording notices ask newcomers to confirm joining.
       const enter = consentContext.test(clean(d.innerText)) && buttons(d).find((x) => consentEnter.test(words(x)));
       if (enter) { enter.click(); entered = true; continue; }
@@ -182,7 +184,11 @@ const PAGE = String.raw`
   const nameBox = () => [...document.querySelectorAll("input")].find((i) => vis(i) && !i.disabled && /^(text|)$/i.test(i.getAttribute("type") || ""));
   const JOIN = /(ask to join|join now|join anyway|switch here|join here too|pedir para participar|participar agora|participar mesmo assim|mudar para c[áa]|participar aqui tamb[eé]m|entrar aqui|solicitar unirse|pedir unirse|unirse ahora|cambiar aqu[ií]|unirse aqu[ií] tambi[eé]n|demander à participer|participer maintenant|participer à la réunion|basculer ici|rejoindre ici aussi)$/i;
   const isJoin = (b) => JOIN.test(words(b));
-  const joinButton = () => dialogs().flatMap((d) => buttons(d)).find(isJoin) || buttons().find(isJoin);
+  const joinButton = () =>
+    dialogs().flatMap((d) => buttons(d)).find(isJoin) ||
+    buttons().find(isJoin) ||
+    [...document.querySelectorAll("[role=menuitem]")].filter(vis).find(isJoin);
+  const otherWaysButton = () => buttons().find((b) => /^(other ways to join|outras formas de participar)$/i.test(words(b)));
   const GUEST = /(continue (as a|as) ?guest|continuar como convidado|continuar como invitado|continuer en tant qu'invité)$/i;
   const guestButton = () => buttons().find((b) => GUEST.test(words(b)));
   const SAYS = {
@@ -207,7 +213,7 @@ const PAGE = String.raw`
       return "waiting";
     }
     if (challenge || SAYS.human.test(text)) return "captcha";
-    if (joinButton() || guestButton()) return "prejoin";
+    if (joinButton() || guestButton() || otherWaysButton()) return "prejoin";
     if (SAYS.person.test(text)) return "refused_by_person";
     if (SAYS.noAnswer.test(text)) return "no_answer";
     if (SAYS.refused.test(text)) return "refused_by_meet";
@@ -252,6 +258,10 @@ async function screenOf(browser: BrowserHandle): Promise<MeetScreen> {
 export function inEnglish(meetingUrl: string): string {
   const url = new URL(meetingUrl);
   url.searchParams.set("hl", "en");
+  const authUser = process.env.MEETING_GOOGLE_AUTHUSER;
+  if (authUser && /^\d+$/.test(authUser) && !url.searchParams.has("authuser")) {
+    url.searchParams.set("authuser", authUser);
+  }
   return url.href;
 }
 
@@ -343,6 +353,7 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
           }
           const join = joinButton();
           if (!join && guestButton()) { guestButton().click(); return false; }
+          if (!join && !box && otherWaysButton()) { otherWaysButton().click(); return false; }
           if (!join || join.disabled || join.getAttribute("aria-disabled") === "true") return false;
           join.click();
           return true;`,
@@ -445,6 +456,7 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
 
   return {
     platform: "google_meet",
+    ...mediaControls(false),
 
     async joinAndWaitLobby(browser, input, onState, isCancelled) {
       const deadline = Date.now() + input.lobbyTimeoutSec * 1000;
@@ -479,7 +491,7 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
       }
     },
 
-    async postAndConfirmNotice(browser, notice) {
+    async postAndConfirmNotice(browser, notice, _sessionCode, opts) {
       // 1. The chat, open and ready to write in.
       const openBy = Date.now() + t.chatMs;
       let box: "ready" | "closed" | "disabled" | null = null;
@@ -488,7 +500,7 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
           browser,
           `
           closeNotices();
-          mute(true);
+          if (!${Boolean(opts?.keepMicOpen)} && !window.__dougMedia?.getState().speechId) mute(true);
           const box = chatBox();
           return !box ? "closed" : box.disabled || box.readOnly ? "disabled" : "ready";`,
         );
@@ -586,14 +598,16 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
         const panel = chatPanel();
         const said = panel ? [...panel.querySelectorAll("[data-message-id], [jsname='dTKtvb']")].filter(vis) : [];
         const lines = (said.length > 0 ? said.map((m) => m.innerText || "").join("\\n") : chatText()).split("\\n").map((l) => l.trim());
-        const stopLines = lines.filter((l) => l.length < 40 && /notes\\s+stop/i.test(l));
+        const stopLines = lines.filter((l) => l.length < 64 && /notes\\s+stop/i.test(l));
         // Each tile writes its name twice (the label and its tooltip) and holds icons drawn as words.
         const nameOf = (el) => {
           const named = [...el.querySelectorAll("span.notranslate, [data-self-name]")].find((x) => !x.closest("i") && clean(x.textContent));
           return clean(named ? named.textContent : "").slice(0, 80);
         };
-        // The bot's own tile is the one with the camera's effects, and is not among the people it lists.
-        const isSelf = (el) => Boolean(el.querySelector("button[aria-label='Backgrounds and effects']")) || /visual_effects/.test(el.textContent || "");
+        // The bot's own tile (camera or its own presentation tile) is not among the people it lists.
+        const isSelf = (el) =>
+          Boolean(el.querySelector("button[aria-label='Backgrounds and effects']")) ||
+          /visual_effects|\\byou are presenting\\b|\\bvocê está apresentando\\b|\\bestás presentando\\b|\\bvous présentez\\b|\\bshow my screen anyway\\b|(?:you,\\s*presenting|você,\\s*apresentando|tú,\\s*presentando|vous,\\s*présentation)/i.test(el.textContent || "");
         const others = new Map();
         let self = false;
         let activeSpeaker = "";
@@ -604,9 +618,11 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
           others.set(el.getAttribute("data-participant-id"), name);
           if (!activeSpeaker && (el.getAttribute("data-is-speaking") === "true" || el.querySelector(SPEAKING))) activeSpeaker = name;
         }
-        // The People button's number counts everyone, the bot too, even those without a tile on the screen.
+        // The People button's number counts everyone, the bot too — and in Meet, its own presentation adds +1.
         const people = buttons().find((b) => /^(people|pessoas|personas|participants)/i.test(clean(b.textContent)) || /^(people|pessoas|personas|participants)/i.test(label(b)));
-        const badge = Number((clean(people ? people.textContent + " " + label(people) : "").match(/\\d+/) || [0])[0]);
+        const rawBadge = Number((clean(people ? people.textContent + " " + label(people) : "").match(/\\d+/) || [0])[0]);
+        const presentingSelf = Boolean(window.__dougMedia?.getState?.().presenting);
+        const badge = presentingSelf && rawBadge > 1 ? rawBadge - 1 : rawBadge;
         const total = Math.max(badge, others.size + (self || others.size > 0 ? 1 : 0));
         return { screen: at, chatReadable: Boolean(box) && !box.disabled, stopLines, activeSpeaker, participants: [...others].map(([id, name]) => ({ id, name })), total };`),
       );

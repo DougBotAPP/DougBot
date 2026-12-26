@@ -3,6 +3,8 @@ import { join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliDecompressSync, gunzipSync, zstdDecompressSync } from "node:zlib";
 
+// All pages pay for the static imports of main, even sign-in. Count bytes the browser must parse.
+const ENTRY_JS_LIMIT = 850 * 1024;
 const ROOT_MARKER_RE = /getElementById\(\s*["'`]root["'`]\s*\)|\bcreateRoot\b/;
 const SCREEN_FORBIDDEN_CODE_RE = /\b(?:createRoot|RouterProvider)\b|getElementById\(\s*["'`]root["'`]\s*\)/;
 const APP_STYLESHEET_RE = /\/assets\/(?:app-critical-|app-deferred-|main-[^/]+\.css)/;
@@ -208,6 +210,11 @@ export function checkWebDist(distDir: string): string[] {
 
     if (combinedCode.length > 0) {
       const merged = combinedCode.join("\n");
+      if (page.app && Buffer.byteLength(merged) > ENTRY_JS_LIMIT) {
+        problems.push(
+          `${page.html} entry JavaScript exceeds ${ENTRY_JS_LIMIT} bytes. Check for eager imports of workspace features.`,
+        );
+      }
       if (page.app && !ROOT_MARKER_RE.test(merged)) {
         problems.push(`${page.html}'s entry script graph does not mount #root.`);
       }

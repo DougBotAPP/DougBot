@@ -101,6 +101,7 @@ import { placeTimes } from "@/components/whatsapp/bubble-times";
 import { useComposerExtras } from "@/components/whatsapp/ComposerExtras";
 import { ContactDossierPanel } from "@/components/whatsapp/ContactDossierPanel";
 import { fillQuickReply, quickReplyFor } from "@/components/whatsapp/composer-rules";
+import { useFunnelWords } from "@/components/whatsapp/funnel-words";
 import { useGroupAutopilot } from "@/components/whatsapp/GroupAutopilotPanel";
 import {
   bubbleSegments,
@@ -112,6 +113,7 @@ import {
 } from "@/components/whatsapp/mentions";
 import { SuggestionCard } from "@/components/whatsapp/SuggestionCard";
 import { ConnectDialog, NewChatDialog, NumberDialog } from "@/components/whatsapp/WhatsAppDialogs";
+import { WhatsAppFunnel } from "@/components/whatsapp/WhatsAppFunnel";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import { WhatsAppVoice } from "@/components/whatsapp/WhatsAppVoice";
 import { useWhatsAppError } from "@/components/whatsapp/whatsapp-errors";
@@ -2257,7 +2259,7 @@ const Conversation = memo(function Conversation({
             chatId={chatId}
             fallbackName={chat.name}
             fallbackPhone={chat.phone}
-            fallbackJid={chatId}
+            dealAccountId={account.mine && !account.shared && !chat.ignored && !chat.member ? account.id : undefined}
             onClose={onToggleCrm}
           />
         </>
@@ -2357,14 +2359,19 @@ function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace
   const [chatFilter, setChatFilter] = useState<WhatsAppChatFilter>("all");
   const [dialog, setDialog] = useState<"settings" | "newChat" | "qr" | "autoReply" | null>(null);
   const [dossierOpen, setDossierOpen] = useState<boolean>(readDossierPref);
-  const [crmOpen, setCrmOpen] = useState(false);
+  const funnel = useFunnelWords();
+  const [funnelOpen, setFunnelOpen] = useState(false);
+  const [crmChatId, setCrmChatId] = useState<string>();
+  const crmOpen = Boolean(chatId && crmChatId === chatId);
   const composerRef = useRef<WhatsAppComposerHandle | null>(null);
   const onPickRef = useRef(onPick);
   const crmOpenRef = useRef(crmOpen);
+  const chatIdRef = useRef(chatId);
   useLayoutEffect(() => {
     onPickRef.current = onPick;
     crmOpenRef.current = crmOpen;
-  }, [onPick, crmOpen]);
+    chatIdRef.current = chatId;
+  }, [onPick, crmOpen, chatId]);
   const [dossierMedia, setDossierMedia] = useState<{ id: string; items: WhatsAppMessage[] } | null>(null);
 
   useEffect(() => {
@@ -2378,7 +2385,7 @@ function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace
     if (prevChatIdRef.current === chatId) return;
     prevChatIdRef.current = chatId;
     setDossierMedia(null);
-    setCrmOpen(false);
+    setCrmChatId((current) => (current === chatId ? current : undefined));
     if (typeof window !== "undefined" && window.innerWidth <= 760) {
       setDossierOpen(false);
     }
@@ -2401,7 +2408,7 @@ function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace
 
   const toggleDossier = useCallback(() => {
     if (crmOpenRef.current) {
-      setCrmOpen(false);
+      setCrmChatId(undefined);
       setDossierOpen(true);
       try {
         localStorage.setItem(DOSSIER_STORAGE_KEY, "1");
@@ -2423,7 +2430,7 @@ function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace
   }, []);
 
   const toggleCrm = useCallback(() => {
-    setCrmOpen((prev) => !prev);
+    setCrmChatId((prev) => (chatIdRef.current && prev === chatIdRef.current ? undefined : chatIdRef.current));
   }, []);
 
   const currentAccountId = account?.id;
@@ -2670,7 +2677,32 @@ function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace
               <span className="wa-side__number">{numberName}</span>
             )}
           </h1>
+          {account.mine && !account.shared && (
+            <Button
+              icon="chart"
+              size="sm"
+              iconOnly
+              variant="ghost"
+              aria-label={funnel.title}
+              title={funnel.title}
+              onClick={() => setFunnelOpen(true)}
+            />
+          )}
         </header>
+        {funnelOpen && account.mine && !account.shared && (
+          <WhatsAppFunnel
+            key={account.id}
+            orgId={org.id}
+            accountId={account.id}
+            label={account.label}
+            onClose={() => setFunnelOpen(false)}
+            onOpen={(chat) => {
+              setFunnelOpen(false);
+              setCrmChatId(chat);
+              onPick({ account: account.id, chat });
+            }}
+          />
+        )}
         {account.shared && <SharedNumberBar orgId={org.id} account={account} manage={manage} />}
         <div className="wa-side__tools">
           <SearchInput
