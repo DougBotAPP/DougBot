@@ -44,6 +44,9 @@ const COMMANDS: ReadonlySet<string> = new Set([
   "get",
 ]);
 
+/** Pure read commands safe to coalesce into one `agent-browser batch` invocation (no navigation, no side effects). */
+const BATCHABLE_READS: ReadonlySet<string> = new Set(["get", "is"]);
+
 /** The flags those commands come with (a wait's load and timeout, a script in base64): no global one. */
 const FLAGS_OF: Readonly<Record<string, readonly string[]>> = { wait: ["--load", "--timeout"], eval: ["-b"] };
 
@@ -63,7 +66,7 @@ export interface ServerBrowserOptions {
   /** The Chrome it starts (`findChromeExecutable`); else `AGENT_BROWSER_EXECUTABLE_PATH`, else its own search. */
   chrome?: string | null;
   /** Tests: runs one `agent-browser` call. */
-  spawn?: (args: string[], env: Record<string, string>, timeoutMs: number) => Promise<Answer>;
+  spawn?: (args: string[], env: Record<string, string>, timeoutMs: number, stdin?: string) => Promise<Answer>;
 }
 
 /**
@@ -170,10 +173,18 @@ export function parseAnswer(stdout: string, stderr: string, exitCode: number | n
   for (const candidate of [text, text.split("\n").at(-1) ?? ""]) {
     if (!candidate) continue;
     try {
-      const v = JSON.parse(candidate) as { success?: unknown; data?: unknown; error?: unknown };
-      if (typeof v.success === "boolean") {
-        return { success: v.success, data: v.data ?? null, ...(typeof v.error === "string" ? { error: v.error } : {}) };
+      const v = JSON.parse(candidate) as unknown;
+      if (typeof v === "object" && v !== null && !Array.isArray(v)) {
+        const rec = v as { success?: unknown; data?: unknown; error?: unknown };
+        if (typeof rec.success === "boolean") {
+          return {
+            success: rec.success,
+            data: rec.data ?? null,
+            ...(typeof rec.error === "string" ? { error: rec.error } : {}),
+          };
+        }
       }
+      if (Array.isArray(v)) return { success: exitCode === 0, data: v };
     } catch {
       // not JSON
     }
@@ -203,12 +214,12 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
 
   const spawn =
     options.spawn ??
-    (async (args: string[], e: Record<string, string>, timeoutMs: number): Promise<Answer> => {
+    (async (args: string[], e: Record<string, string>, timeoutMs: number, stdin?: string): Promise<Answer> => {
       const p = Bun.spawn([options.bin, ...args], {
         env: e,
         stdout: "pipe",
         stderr: "pipe",
-        stdin: "ignore",
+        stdin: stdin !== undefined ? new TextEncoder().encode(stdin) : "ignore",
         windowsHide: true,
       });
       const timer = setTimeout(() => p.kill(), timeoutMs);
@@ -259,12 +270,18 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
     }
   }
 
-  async function run(session: string, command: string, args: string[], seconds: number): Promise<Answer> {
+  async function run(
+    session: string,
+    command: string,
+    args: string[],
+    seconds: number,
+    stdin?: string,
+  ): Promise<Answer> {
     mkdirSync(path.join(dir, "profiles", session), { recursive: true, mode: 0o700 });
     mkdirSync(path.join(dir, "downloads", session), { recursive: true, mode: 0o700 });
     await touch(session);
     const timeoutMs = Math.min(COMMAND_MAX_SECONDS, Math.max(1, seconds)) * 1000 + 5000;
-    return spawn([...flags(session), command, ...args], env, timeoutMs);
+    return spawn([...flags(session), command, ...args], env, timeoutMs, stdin);
   }
 
   function refusal(c: BrowserBatchCommand): string | null {
@@ -370,7 +387,79 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
         act: (c) => act(session, c),
         async batch(commands) {
           const out: BrowserReply[] = [];
-          for (const c of commands) {
+          for (let i = 0; i < commands.length; ) {
+            const c = commands[i] as BrowserBatchCommand;
+            if (BATCHABLE_READS.has(c.command) && refusal(c) === null) {
+              const tolerate = c.tolerate === true;
+              let end = i + 1;
+              while (end < commands.length) {
+                const next = commands[end] as BrowserBatchCommand;
+                if (
+                  !BATCHABLE_READS.has(next.command) ||
+                  (next.tolerate === true) !== tolerate ||
+                  refusal(next) !== null
+                ) {
+                  break;
+                }
+                end++;
+              }
+              if (end - i >= 2) {
+                const group = commands.slice(i, end);
+                i = end;
+                const seconds = group.reduce((s, item) => s + Math.max(1, item.timeoutSeconds), 0);
+                const batchArgs = [...(!tolerate ? ["--bail"] : []), "--json", "--omit-command"];
+                const r = await run(
+                  session,
+                  "batch",
+                  batchArgs,
+                  seconds,
+                  JSON.stringify(group.map((item) => [item.command, ...item.args])),
+                );
+                if (Array.isArray(r.data)) {
+                  let stopped = false;
+                  for (let k = 0; k < group.length; k++) {
+                    const entry = r.data[k] as { success?: unknown; result?: unknown; error?: unknown } | undefined;
+                    const reply: BrowserReply =
+                      entry && typeof entry === "object" && entry.success === true
+                        ? { ok: true, data: entry.result ?? null }
+                        : failure(
+                            entry && typeof entry === "object" && typeof entry.error === "string" && entry.error
+                              ? entry.error
+                              : r.error || "the command failed",
+                          );
+                    out.push(reply);
+                    if (!reply.ok && !tolerate) {
+                      stopped = true;
+                      break;
+                    }
+                  }
+                  if (stopped) break;
+                  continue;
+                }
+                if (!r.success) {
+                  const reply = failure(r.error || "the command failed");
+                  if (!tolerate) {
+                    out.push(reply);
+                    break;
+                  }
+                  for (let k = 0; k < group.length; k++) out.push({ ...reply });
+                  continue;
+                }
+                // Fallback for test stubs that return a non-array success object for `batch`.
+                let stopped = false;
+                for (const item of group) {
+                  const reply = await act(session, item);
+                  out.push(reply);
+                  if (!reply.ok && !tolerate) {
+                    stopped = true;
+                    break;
+                  }
+                }
+                if (stopped) break;
+                continue;
+              }
+            }
+            i++;
             const r = await act(session, c);
             out.push(r);
             if (!r.ok && !c.tolerate) break;

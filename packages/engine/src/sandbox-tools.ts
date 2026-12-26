@@ -1496,6 +1496,33 @@ export function createSandboxToolSource(
           const started = Date.now();
           const mark = (path: string, c: ComputerHandle) =>
             c.provider.writeFile(c.id, path, new TextEncoder().encode(skill.name));
+          const runBounded = async <T>(
+            items: readonly T[],
+            concurrency: number,
+            fn: (item: T) => Promise<void>,
+          ): Promise<void> => {
+            if (items.length === 0) return;
+            let next = 0;
+            let failed = false;
+            const workers = Math.min(concurrency, items.length);
+            await Promise.all(
+              Array.from({ length: workers }, async () => {
+                for (;;) {
+                  if (failed) return;
+                  const i = next++;
+                  if (i >= items.length) return;
+                  try {
+                    await fn(items[i] as T);
+                  } catch (err) {
+                    failed = true;
+                    throw err;
+                  }
+                }
+              }),
+            );
+          };
+          const SKILL_UPLOAD_CONCURRENCY = 16;
+          const LARGE_PULL_CONCURRENCY = 4;
           const result = await run(
             ctx,
             async (computer) => {
@@ -1503,14 +1530,19 @@ export function createSandboxToolSource(
                 const houseCopied = await computer.provider.readFile(computer.id, houseMark);
                 const toWrite = houseCopied ? (Object.hasOwn(houseFiles, targetPath) ? [targetPath] : []) : housePaths;
                 const oversized: string[] = [];
+                const inlineWrites: { path: string; data: Uint8Array }[] = [];
+                const encoder = new TextEncoder();
                 for (const p of toWrite) {
-                  const data = new TextEncoder().encode(houseFiles[p] ?? "");
+                  const data = encoder.encode(houseFiles[p] ?? "");
                   if (data.byteLength > MAX_INLINE_FILE_BYTES) {
                     oversized.push(p);
                     continue;
                   }
-                  await computer.provider.writeFile(computer.id, `${base}/${p}`, data);
+                  inlineWrites.push({ path: `${base}/${p}`, data });
                 }
+                await runBounded(inlineWrites, SKILL_UPLOAD_CONCURRENCY, (item) =>
+                  computer.provider.writeFile(computer.id, item.path, item.data),
+                );
                 if (oversized.length > 0) {
                   leftNotes.push(
                     `Not copied to ${base}/: ${oversized.join(", ")} (exceeds ${formatBytes(MAX_INLINE_FILE_BYTES)} inline limit).`,
@@ -1521,9 +1553,10 @@ export function createSandboxToolSource(
               if (listed.length > 0) {
                 const copied = await computer.provider.readFile(computer.id, copiedMark);
                 const wanted = copied ? scripts : undefined;
-                for (const f of await skillFolderFiles(skillDeps(ctx), skill, wanted, MAX_INLINE_FILE_BYTES)) {
-                  await computer.provider.writeFile(computer.id, `${base}/${f.path}`, f.data);
-                }
+                const folderFiles = await skillFolderFiles(skillDeps(ctx), skill, wanted, MAX_INLINE_FILE_BYTES);
+                await runBounded(folderFiles, SKILL_UPLOAD_CONCURRENCY, (f) =>
+                  computer.provider.writeFile(computer.id, `${base}/${f.path}`, f.data),
+                );
                 if (!copied) await mark(copiedMark, computer);
                 const large = await skillFilesOver(ctx.db, skill, MAX_INLINE_FILE_BYTES);
                 const refusal = large.length > 0 ? await computer.provider.pullRefusal(computer.id) : null;
@@ -1532,11 +1565,10 @@ export function createSandboxToolSource(
                 } else if (large.length > 0) {
                   const pull = { ...skillDeps(ctx), publicUrl: deps.publicUrl };
                   const whole = await computer.provider.readFile(computer.id, largeMark);
-                  for (const f of large) {
-                    if (!whole || scripts.includes(f.path)) {
-                      await copyToComputer(pull, ctx, computer, `${base}/${f.path}`, f);
-                    }
-                  }
+                  const toPull = large.filter((f) => !whole || scripts.includes(f.path));
+                  await runBounded(toPull, LARGE_PULL_CONCURRENCY, (f) =>
+                    copyToComputer(pull, ctx, computer, `${base}/${f.path}`, f),
+                  );
                   if (!whole) await mark(largeMark, computer);
                 }
               }

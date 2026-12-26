@@ -550,6 +550,48 @@ describe("Drive and skills", () => {
       setDougTeamTexts(TEST_DOUG_TEAM_TEXTS);
     }
   });
+
+  test("run_skill_script uploads many skill files with bounded concurrency before writing the completion mark", async () => {
+    f = await setup({ machines: true, skillTools: true, reply: () => ({ chunks: ["ok"] }) });
+    let inFlight = 0;
+    let peakInFlight = 0;
+    let writesBeforeMark = 0;
+    let markSawInFlight = -1;
+    let runnerFiles: Map<string, Uint8Array> | null = null;
+    const { runner } = await connectedComputer(f, {
+      onWrite: async (req) => {
+        if (req.path.endsWith("/.copied-v1")) {
+          markSawInFlight = inFlight;
+          writesBeforeMark = runnerFiles?.size ?? 0;
+          return;
+        }
+        inFlight++;
+        if (inFlight > peakInFlight) peakInFlight = inFlight;
+        await Bun.sleep(15);
+        inFlight--;
+      },
+    });
+    runnerFiles = runner.files;
+    const files: Record<string, string> = {
+      "SKILL.md": "---\nname: batchskill\ndescription: Many files.\n---\nRun scripts/go.py.",
+      "scripts/go.py": "print('ok')",
+    };
+    for (let i = 0; i < 40; i++) files[`data/item-${String(i).padStart(2, "0")}.txt`] = `payload-${i}`;
+    const zip = await zipOf(files);
+    const skill = await importSkillZip({ db: f.db, blobs: f.artifactDeps.blobs }, f.owner.id, f.org.id, zip);
+    await setAgentSkills(f.db, f.owner.id, f.org.id, f.agent.id, [{ skillId: skill.id, enabled: true }]);
+    const ctx = await runCtx();
+
+    runner.files.clear();
+    const out = await call(ctx, "run_skill_script", { skill: "batchskill", path: "scripts/go.py" });
+    expect(out).toMatchObject({ isError: false });
+    expect(peakInFlight).toBeGreaterThan(1);
+    expect(peakInFlight).toBeLessThanOrEqual(16);
+    // Completion mark ran only after every file upload finished.
+    expect(markSawInFlight).toBe(0);
+    expect(writesBeforeMark).toBe(41);
+    expect(runner.files.has(".skills/batchskill/.copied-v1")).toBe(true);
+  });
 });
 
 describe("skill files on the computer", () => {

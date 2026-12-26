@@ -1,5 +1,7 @@
+import type { Stats } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import * as zlib from "node:zlib";
 import { deflateRawSync } from "node:zlib";
 import { inBrowserProfile } from "@dougbot/adapters/command-policy";
 import { RunnerError } from "./errors";
@@ -9,21 +11,56 @@ import { isInside } from "./paths";
 export const ZIP_MAX_ENTRIES = 65_535;
 export const ZIP_MAX_BYTES = 0xffff_ffff;
 
-const CRC_TABLE = (() => {
+/** Already-compressed formats where raw deflate rarely shrinks the payload; storing directly avoids wasted CPU. */
+const ALREADY_COMPRESSED_EXTS = new Set([
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".webp",
+  ".gif",
+  ".mp4",
+  ".mov",
+  ".webm",
+  ".mp3",
+  ".m4a",
+  ".ogg",
+  ".opus",
+  ".zip",
+  ".gz",
+  ".zst",
+  ".br",
+  ".woff2",
+  ".pdf",
+]);
+
+function isAlreadyCompressed(name: string): boolean {
+  const dot = name.lastIndexOf(".");
+  if (dot < 0 || name.indexOf("/", dot) >= 0) return false;
+  return ALREADY_COMPRESSED_EXTS.has(name.slice(dot).toLowerCase());
+}
+
+const nativeCrc32 = (zlib as { crc32?: (data: Uint8Array, value?: number) => number }).crc32;
+let crcTable: Uint32Array | null = null;
+
+function fallbackCrcTable(): Uint32Array {
+  if (crcTable) return crcTable;
   const table = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
     table[n] = c >>> 0;
   }
+  crcTable = table;
   return table;
-})();
+}
 
 /** CRC-32 (IEEE, as zip uses it). Pass the previous value to continue a running checksum. */
 export function crc32(data: Uint8Array, previous = 0): number {
+  if (typeof nativeCrc32 === "function") return nativeCrc32(data, previous) >>> 0;
+  const table = fallbackCrcTable();
   let crc = ~previous >>> 0;
   for (let i = 0; i < data.length; i++) {
-    crc = (CRC_TABLE[(crc ^ (data[i] as number)) & 0xff] as number) ^ (crc >>> 8);
+    crc = (table[(crc ^ (data[i] as number)) & 0xff] as number) ^ (crc >>> 8);
   }
   return ~crc >>> 0;
 }
@@ -63,6 +100,7 @@ export class ZipWriter {
   private readonly chunks: Uint8Array[] = [];
   private readonly central: CentralEntry[] = [];
   private offset = 0;
+  private centralBytes = 0;
   private readonly encoder = new TextEncoder();
 
   constructor(private readonly maxBytes: number = ZIP_MAX_BYTES) {}
@@ -92,7 +130,7 @@ export class ZipWriter {
     const crc = crc32(data);
     let method = 0;
     let body = data;
-    if (data.byteLength > 0) {
+    if (data.byteLength > 0 && !isAlreadyCompressed(name)) {
       const deflated = deflateRawSync(data);
       if (deflated.byteLength < data.byteLength) {
         method = 8;
@@ -114,9 +152,9 @@ export class ZipWriter {
     v.setUint16(26, nameBytes.length, true);
     v.setUint16(28, 0, true);
     header.set(nameBytes, 30);
+    const entryCentral = 46 + nameBytes.length;
     // Room for this entry, its central record (46 + name) and the end record (22).
-    const projected =
-      this.offset + header.byteLength + body.byteLength + this.centralSize() + 46 + nameBytes.length + 22;
+    const projected = this.offset + header.byteLength + body.byteLength + this.centralBytes + entryCentral + 22;
     if (projected > this.maxBytes) throw tooLarge(`The zip is larger than the limit (${this.maxBytes} bytes)`);
     if (projected > ZIP_MAX_BYTES) throw tooLarge("The zip would pass 4 GB");
     this.central.push({
@@ -130,14 +168,9 @@ export class ZipWriter {
       offset: this.offset,
       isDir,
     });
+    this.centralBytes += entryCentral;
     this.chunks.push(header, body);
     this.offset += header.byteLength + body.byteLength;
-  }
-
-  private centralSize() {
-    let n = 0;
-    for (const e of this.central) n += 46 + e.name.length;
-    return n;
   }
 
   /** The finished archive. */
@@ -167,7 +200,7 @@ export class ZipWriter {
       rec.set(e.name, 46);
       parts.push(rec);
     }
-    const cdSize = this.centralSize();
+    const cdSize = this.centralBytes;
     const end = new Uint8Array(22);
     const v = new DataView(end.buffer);
     v.setUint32(0, 0x06054b50, true);
@@ -190,6 +223,24 @@ export class ZipWriter {
   }
 }
 
+const ZIP_PREFETCH_CONCURRENCY = 16;
+const ZIP_PREFETCH_MAX_BYTES = 32 * 1024 * 1024;
+
+type WalkEntry =
+  | { kind: "dir"; name: string; mtime: Date }
+  | { kind: "file"; name: string; abs: string; mtime: Date; size: number };
+
+type PrefetchedEntry =
+  | { kind: "dir"; name: string; mtime: Date }
+  | { kind: "over_max_read" }
+  | {
+      kind: "file";
+      name: string;
+      mtime: Date;
+      size: number;
+      data: Promise<{ ok: true; bytes: Uint8Array } | { ok: false; error: unknown }>;
+    };
+
 /**
  * Zips a folder (its contents under `<prefix>/`). Symlinks are skipped, and so
  * is an agent browser's profile (its logins never leave the computer), and
@@ -211,31 +262,107 @@ export async function zipFolder(
   const maxRead = Math.min(opts.maxReadBytes ?? Math.max(opts.maxBytes * 20, 64 * 1024 * 1024), ZIP_MAX_BYTES - 1);
   let read = 0;
   const prefix = opts.prefix.replace(/\/+$/, "");
-  const walk = async (abs: string, rel: string) => {
+
+  async function* walkEntries(abs: string, rel: string): AsyncGenerator<WalkEntry> {
     const items = await readdir(abs, { withFileTypes: true });
     items.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    const eligible: { isDir: boolean; childAbs: string; childRel: string; name: string }[] = [];
     for (const item of items) {
       if (item.isSymbolicLink()) continue;
       const childAbs = path.join(abs, item.name);
       if (opts.skip?.(childAbs)) continue;
       if (opts.workspaceReal && !isInside(opts.workspaceReal, childAbs)) continue;
+      const isDir = item.isDirectory();
+      const isFile = !isDir && item.isFile();
+      if (!isDir && !isFile) continue;
+      if (isDir && inBrowserProfile(childAbs)) continue;
       const childRel = rel ? `${rel}/${item.name}` : item.name;
       const name = prefix ? `${prefix}/${childRel}` : childRel;
-      if (item.isDirectory()) {
-        if (inBrowserProfile(childAbs)) continue;
-        const st = await stat(childAbs);
-        zip.addDirectory(name, st.mtime);
-        await walk(childAbs, childRel);
-      } else if (item.isFile()) {
-        const st = await stat(childAbs);
-        read += st.size;
-        if (read > maxRead) throw tooLarge("The folder is too large to zip");
-        zip.addFile(name, await readFile(childAbs), st.mtime);
+      eligible.push({ isDir, childAbs, childRel, name });
+    }
+    for (let i = 0; i < eligible.length; i += ZIP_PREFETCH_CONCURRENCY) {
+      const batch = eligible.slice(i, i + ZIP_PREFETCH_CONCURRENCY);
+      const stats = await Promise.all(batch.map((e) => stat(e.childAbs)));
+      for (let k = 0; k < batch.length; k++) {
+        const entry = batch[k] as (typeof batch)[number];
+        const st = stats[k] as Stats;
+        if (entry.isDir) {
+          yield { kind: "dir", name: entry.name, mtime: st.mtime };
+          yield* walkEntries(entry.childAbs, entry.childRel);
+        } else {
+          yield { kind: "file", name: entry.name, abs: entry.childAbs, mtime: st.mtime, size: st.size };
+        }
       }
-      // Sockets, FIFOs and devices are skipped.
+    }
+  }
+
+  if (prefix) zip.addDirectory(prefix, (await stat(dir)).mtime);
+
+  const iter = walkEntries(dir, "");
+  const queue: (PrefetchedEntry | undefined)[] = [];
+  let head = 0;
+  let inFlightFiles = 0;
+  let inFlightBytes = 0;
+  let done = false;
+
+  const fill = async () => {
+    while (
+      !done &&
+      inFlightFiles < ZIP_PREFETCH_CONCURRENCY &&
+      queue.length - head < ZIP_PREFETCH_CONCURRENCY * 2 &&
+      (inFlightFiles === 0 || inFlightBytes < ZIP_PREFETCH_MAX_BYTES)
+    ) {
+      const next = await iter.next();
+      if (next.done) {
+        done = true;
+        break;
+      }
+      const entry = next.value;
+      if (entry.kind === "dir") {
+        queue.push(entry);
+        continue;
+      }
+      read += entry.size;
+      if (read > maxRead) {
+        queue.push({ kind: "over_max_read" });
+        done = true;
+        break;
+      }
+      inFlightFiles++;
+      inFlightBytes += entry.size;
+      const data = readFile(entry.abs).then(
+        (bytes) => ({ ok: true as const, bytes }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
+      queue.push({ kind: "file", name: entry.name, mtime: entry.mtime, size: entry.size, data });
     }
   };
-  if (prefix) zip.addDirectory(prefix, (await stat(dir)).mtime);
-  await walk(dir, "");
+
+  try {
+    await fill();
+    while (head < queue.length) {
+      const item = queue[head] as PrefetchedEntry;
+      queue[head] = undefined;
+      head++;
+      if (head >= 64 && head * 2 >= queue.length) {
+        queue.splice(0, head);
+        head = 0;
+      }
+      if (item.kind === "dir") {
+        zip.addDirectory(item.name, item.mtime);
+      } else if (item.kind === "over_max_read") {
+        throw tooLarge("The folder is too large to zip");
+      } else {
+        const res = await item.data;
+        inFlightFiles--;
+        inFlightBytes -= item.size;
+        if (!res.ok) throw res.error;
+        zip.addFile(item.name, res.bytes, item.mtime);
+      }
+      if (!done) await fill();
+    }
+  } finally {
+    await iter.return?.(undefined).catch(() => undefined);
+  }
   return zip.finish();
 }

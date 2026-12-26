@@ -10,6 +10,7 @@ import {
   appleLookOf,
   buildArgs,
   certificatesOf,
+  createMjpegParser,
   downloadPinned,
   HelperGone,
   HelperSlow,
@@ -634,4 +635,30 @@ test("a simulator's helper: one build for every simulator, no signing, started o
   m.helper.stop(SIM);
   await m.helper.run("simulator", "D54B1757-01C6-48BB-87F2-E6109AECE89A", m.xcrun);
   expect(m.calls().filter((c) => c[2] === "build-for-testing")).toHaveLength(1);
+});
+
+test("createMjpegParser matches reference parser across every delimiter seam and chunk size", () => {
+  const frames = [
+    Buffer.from("ffd8ffc0001108000a00140301ffd9", "hex"),
+    Buffer.alloc(0),
+    Buffer.from("ab".repeat(32_000), "hex"),
+    Buffer.from("ffd8deadbeefffe0ffd9", "hex"),
+  ];
+  const stream = Buffer.concat([
+    Buffer.from("HTTP/1.0 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=--B\r\n\r\n"),
+    ...frames.flatMap((f, i) => [
+      ...(i === 2 ? [Buffer.from("--B\r\nX-No-Length: 1\r\n\r\n")] : []),
+      Buffer.from(`--B\r\nContent-type: image/jpeg\r\nContent-Length: ${f.length}\r\n\r\n`),
+      f,
+      Buffer.from("\r\n\r\n"),
+    ]),
+  ]);
+
+  for (const step of [1, 2, 3, 7, 137, 4096, stream.length]) {
+    const got: Buffer[] = [];
+    const parse = createMjpegParser((jpg) => got.push(jpg));
+    for (let i = 0; i < stream.length; i += step) parse(stream.subarray(i, Math.min(stream.length, i + step)));
+    expect(got.length).toBe(frames.length);
+    for (let k = 0; k < frames.length; k++) expect(got[k]?.equals(frames[k] as Buffer)).toBe(true);
+  }
 });

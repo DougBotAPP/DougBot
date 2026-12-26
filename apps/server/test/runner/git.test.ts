@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { MachineReplies, MachineRequest } from "@dougbot/adapters/machine-protocol";
-import { credentialHelper } from "../../runner/git";
+import { credentialHelper, gitSync, localConfigMatches, parseScopedConfig } from "../../runner/git";
 import {
   describeRequest,
   type HandlerContext,
@@ -282,3 +282,94 @@ test("the credential helper prints our token for `get` only", () => {
   expect(run("get")).toBe(`username=agentes\npassword=${TOKEN}\n`);
   expect(run("store")).toBe("");
 });
+
+test("parseScopedConfig and localConfigMatches detect exact match and every config mismatch", () => {
+  const helper = "!f() { echo ok; }; f";
+  const listing = [
+    ["global", "user.name\nGlobal User"],
+    ["local", "remote.origin.url\nhttp://proxy.test/api/git/o/c/acme/app.git"],
+    ["local", "credential.helper\n"],
+    ["local", `credential.helper\n${helper}`],
+    ["local", "credential.usehttppath\nfalse"],
+    ["local", "user.name\nDev (agentes)"],
+    ["local", "user.email\ndev@agents.agentes.chat"],
+    ["local", "push.autosetupremote\ntrue"],
+  ]
+    .map(([scope, entry]) => `${scope}\0${entry}\0`)
+    .join("");
+  const { namesOnly, local } = parseScopedConfig(listing);
+  expect(namesOnly).toContain("local\0credential.usehttppath\0");
+  expect(namesOnly).not.toContain("global\0");
+  const input = {
+    remote: { url: "http://proxy.test/api/git/o/c/acme/app.git", helper },
+    author: AUTHOR,
+  };
+  expect(localConfigMatches(local, input)).toBe(true);
+  // Any single difference (pushUrl added, author changed, helper order flipped, valueless key) disables the skip.
+  expect(localConfigMatches(local, { ...input, remote: { ...input.remote, pushUrl: "http://proxy.test/p" } })).toBe(
+    false,
+  );
+  expect(localConfigMatches(local, { ...input, author: { ...AUTHOR, name: "Other" } })).toBe(false);
+  const flipped = new Map(local);
+  flipped.set("credential.helper", [helper, ""]);
+  expect(localConfigMatches(flipped, input)).toBe(false);
+  const valueless = new Map(local);
+  valueless.set("user.name", [null]);
+  expect(localConfigMatches(valueless, input)).toBe(false);
+});
+
+test.skipIf(process.platform === "win32")(
+  "git.sync skips redundant git config --local writes when local config already matches, and rewrites when changed",
+  async () => {
+    const { ws, home } = setup();
+    const folder = await agentWorkspace(ws, AGENT);
+    const logFile = path.join(home, "git-invocations.log");
+    const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    const wrapper = path.join(home, "wrap-git");
+    writeFileSync(wrapper, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${logFile}'\nexec '${realGit}' "$@"\n`);
+    chmodSync(wrapper, 0o755);
+    const gitCtx = {
+      folder,
+      gitDir: path.join(home, "git"),
+      agent: AGENT,
+      signal: new AbortController().signal,
+      gitCommand: wrapper,
+    };
+    const req = {
+      op: "git.sync" as const,
+      agent: AGENT,
+      proxy: { base: BASE, token: TOKEN },
+      author: AUTHOR,
+      repos: [{ repo: "acme/app", dir: "repos/acme/app", clone: true }],
+      timeoutSeconds: 60,
+    };
+
+    // First sync clones and configures.
+    expect((await gitSync(gitCtx, req)).repos[0]?.status).toBe("cloned");
+    writeFileSync(logFile, "");
+
+    // Second sync with identical config: zero `config --local` write spawns!
+    const repeat = await gitSync(gitCtx, {
+      ...req,
+      repos: [{ repo: "acme/app", dir: "repos/acme/app", clone: false }],
+    });
+    expect(repeat.repos[0]?.status).toBe("updated");
+    const repeatLines = readFileSync(logFile, "utf8").trim().split("\n").filter(Boolean);
+    expect(repeatLines.filter((l) => l.includes("config --local"))).toHaveLength(0);
+
+    // Third sync with changed author: falls back to full `configure()` and updates local config.
+    writeFileSync(logFile, "");
+    const nextAuthor = { name: "Updated Dev", email: "updated@agents.agentes.chat" };
+    const changed = await gitSync(gitCtx, {
+      ...req,
+      author: nextAuthor,
+      repos: [{ repo: "acme/app", dir: "repos/acme/app", clone: false }],
+    });
+    expect(changed.repos[0]?.status).toBe("updated");
+    const changedLines = readFileSync(logFile, "utf8").trim().split("\n").filter(Boolean);
+    expect(changedLines.filter((l) => l.includes("config --local")).length).toBeGreaterThanOrEqual(8);
+    const checkout = path.join(folder, "repos", "acme", "app");
+    expect(git(checkout, "config", "--local", "user.name")).toBe(nextAuthor.name);
+    expect(git(checkout, "config", "--local", "user.email")).toBe(nextAuthor.email);
+  },
+);

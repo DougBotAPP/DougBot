@@ -470,7 +470,15 @@ function installMedia() {
       checkTracks();
       const current = share;
       if (!current?.stream || current.id !== id) return false;
-      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const ctor = Uint8Array as Uint8ArrayConstructor & { fromBase64?: (s: string) => Uint8Array<ArrayBuffer> };
+      let bytes: Uint8Array<ArrayBuffer>;
+      if (ctor.fromBase64) {
+        bytes = ctor.fromBase64(base64);
+      } else {
+        const text = atob(base64);
+        bytes = new Uint8Array(text.length);
+        for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+      }
       const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
       try {
         checkTracks();
