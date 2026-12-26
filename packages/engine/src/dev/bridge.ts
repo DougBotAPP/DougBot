@@ -53,6 +53,7 @@ export const isLiveBridgeSession = (s: Pick<DevBridgeSession, "state">) =>
   s.state === "working" || s.state === "waiting";
 
 const EXTERNAL_CACHE_TTL_MS = 10_000;
+const MAX_EXTERNAL_CACHE_ENTRIES = 1_000;
 const externalLiveCache = new Map<string, { at: number; sessions: DevBridgeSession[] }>();
 const missionWriteQueues = new Map<string, Promise<unknown>>();
 
@@ -76,12 +77,29 @@ async function withMissionQueue<T>(missionId: string, fn: () => Promise<T>): Pro
 /** Passive cache read for `devBusy` on read-only endpoints (`getDevChanges`). Writes NEVER read this cache. */
 export function cachedLiveExternalSession(missionId: string): DevBridgeSession | null {
   const entry = externalLiveCache.get(missionId);
-  if (!entry || Date.now() - entry.at > EXTERNAL_CACHE_TTL_MS) return null;
+  if (!entry) return null;
+  if (Date.now() - entry.at > EXTERNAL_CACHE_TTL_MS) {
+    externalLiveCache.delete(missionId);
+    return null;
+  }
   return entry.sessions.find(isLiveBridgeSession) ?? null;
 }
 
 function noteExternalSessions(missionId: string, sessions: DevBridgeSession[]) {
-  externalLiveCache.set(missionId, { at: Date.now(), sessions });
+  const now = Date.now();
+  if (externalLiveCache.has(missionId)) {
+    externalLiveCache.delete(missionId);
+  } else if (externalLiveCache.size >= MAX_EXTERNAL_CACHE_ENTRIES) {
+    for (const [k, v] of externalLiveCache) {
+      if (now - v.at > EXTERNAL_CACHE_TTL_MS) externalLiveCache.delete(k);
+    }
+    while (externalLiveCache.size >= MAX_EXTERNAL_CACHE_ENTRIES) {
+      const oldest = externalLiveCache.keys().next().value;
+      if (oldest === undefined) break;
+      externalLiveCache.delete(oldest);
+    }
+  }
+  externalLiveCache.set(missionId, { at: now, sessions });
 }
 
 export function clearExternalSessionsCache(missionId?: string) {

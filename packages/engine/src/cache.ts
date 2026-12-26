@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { listenResumedTopic, type PubSub } from "@dougbot/adapters";
+import { type Executor, eq, schema } from "@dougbot/db";
 
 /**
  * Per-process caches for data read on every run but rarely changed (agent
@@ -280,6 +281,30 @@ export function hasOrgResource(orgId: string, resource: string, probe: () => Pro
 /** Clears an org-resource presence flag so the next check sees newly inserted rows. */
 export function markOrgResource(orgId: string, resource: string): void {
   caches.orgResources.delete(`${orgId}:${resource}`);
+}
+
+export type OrgSettingsRow = typeof schema.organizationSettings.$inferSelect;
+
+/**
+ * Full `organization_settings` row per workspace (`${orgId}:settings`), shared across single-column settings readers
+ * so a cold or post-TTL run fetches the row once instead of issuing separate per-column queries.
+ * Bypasses cache inside transactions (`"rollback" in db`) and whenever `cachesEnabled()` is false.
+ */
+export function getOrgSettingsCached(db: Executor, orgId: string): Promise<OrgSettingsRow | null> {
+  const load = async (): Promise<OrgSettingsRow | null> => {
+    const [row] = await db
+      .select()
+      .from(schema.organizationSettings)
+      .where(eq(schema.organizationSettings.orgId, orgId));
+    return row ?? null;
+  };
+  if (!enabled || "rollback" in db) return load();
+  return caches.orgSettings.getOrLoad(`${orgId}:settings`, load) as Promise<OrgSettingsRow | null>;
+}
+
+/** Evicts every cached `organization_settings` entry for `orgId` (`${orgId}:settings`, `${orgId}:dougTeam`, etc.). */
+export function invalidateOrgSettings(orgId: string): void {
+  caches.orgSettings.deletePrefix(`${orgId}:`);
 }
 
 /**

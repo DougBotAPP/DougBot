@@ -3,7 +3,7 @@ import { type AiStatusDeps, agentAiState } from "./ai-status";
 import { canTalkTo, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
+import { caches, getOrgSettingsCached, invalidateOrgSettings } from "./cache";
 import { channelPoliciesOf, type OrgChannelLeadMode } from "./channel-policies";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { MULTI_MACHINE_LEAD_LINE } from "./machine-channels";
@@ -37,15 +37,10 @@ export const channelLeadModeCacheKey = (orgId: string) => `${orgId}:channel-lead
 
 /** Workspace-level channel lead mode (`organization_settings.channel_lead_mode`), cached per org and defaulting to `'off'`. */
 export async function channelLeadModeOf(db: Database, orgId: string): Promise<OrgChannelLeadMode> {
-  return caches.orgs.getOrLoad(channelLeadModeCacheKey(orgId), async () => {
-    const [row] = await db
-      .select({ channelLeadMode: organizationSettings.channelLeadMode })
-      .from(organizationSettings)
-      .where(eq(organizationSettings.orgId, orgId));
-    const mode = row?.channelLeadMode;
-    if (mode === "explicit" || mode === "doug_default") return mode;
-    return "off";
-  }) as Promise<OrgChannelLeadMode>;
+  const row = await getOrgSettingsCached(db, orgId);
+  const mode = row?.channelLeadMode;
+  if (mode === "explicit" || mode === "doug_default") return mode;
+  return "off";
 }
 
 export interface ChannelLeadModeView {
@@ -92,6 +87,7 @@ export async function setChannelLeadMode(
       set: { channelLeadMode: mode, updatedAt: new Date() },
     });
   caches.orgs.delete(channelLeadModeCacheKey(orgId));
+  invalidateOrgSettings(orgId);
   if (before !== mode) {
     await recordAudit(db, {
       orgId,

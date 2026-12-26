@@ -28,7 +28,7 @@ import { ACCESS_COLUMNS, listsAgentTo, managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { type AuthorityRun, runAuthority } from "./authority";
 import { autonomySettings } from "./autonomy-settings";
-import { caches } from "./cache";
+import { getOrgSettingsCached, invalidateOrgSettings } from "./cache";
 import { stopRun } from "./cancel";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { type DlpFinding, scanDlpText } from "./guardrails-dlp";
@@ -426,13 +426,10 @@ const validationError = (error: z.ZodError) =>
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
-const cacheKey = (orgId: string) => `${orgId}:guardrails`;
-
-/** The workspace's guardrails, cached per process (`caches.orgs`) and dropped by every write here. */
+/** The workspace's guardrails, cached via the unified `organization_settings` row cache and dropped on every write. */
 export async function getGuardrailsConfig(db: Executor, orgId: string): Promise<WorkspaceGuardrailsConfig> {
-  return (await caches.orgs.getOrLoad(cacheKey(orgId), () =>
-    freshGuardrailsConfig(db, orgId),
-  )) as WorkspaceGuardrailsConfig;
+  const row = await getOrgSettingsCached(db, orgId);
+  return normalizeGuardrails(row?.guardrails);
 }
 
 /** A decision may have waited on a different worker from the one that changed the policy. */
@@ -610,7 +607,7 @@ async function writeGuardrails(
       .where(eq(organizationSettings.orgId, orgId));
     return { before, after };
   });
-  caches.orgs.delete(cacheKey(orgId));
+  invalidateOrgSettings(orgId);
   return done;
 }
 

@@ -1,6 +1,7 @@
 import { and, desc, type Executor, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { invalidateOrgSettings } from "./cache";
 import { ValidationError } from "./errors";
 import { requirePermission } from "./organizations";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
@@ -51,6 +52,7 @@ export async function setPurchaseLimit(db: Executor, actorId: string, orgId: str
     target: { type: "organization", id: orgId },
     details: { purchaseLimitCents: cents },
   });
+  invalidateOrgSettings(orgId);
   return cents;
 }
 

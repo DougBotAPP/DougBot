@@ -911,7 +911,7 @@ export async function resolveNotifications(
     users.add(r.userId);
     await publishUserEvent(deps.pubsub, orgId, r.userId, { type: "notification.removed", id: r.id });
   }
-  for (const userId of users) await publishCounts(deps, orgId, userId);
+  await publishCountsBatch(deps, orgId, users);
   return rows.length;
 }
 
@@ -1281,7 +1281,7 @@ export async function clearIssueNotifications(deps: NotificationDeps, orgId: str
     .returning({ id: notifications.id, userId: notifications.userId });
   for (const r of rows)
     await publishUserEvent(deps.pubsub, orgId, r.userId, { type: "notification.removed", id: r.id });
-  for (const userId of new Set(rows.map((r) => r.userId))) await publishCounts(deps, orgId, userId);
+  await publishCountsBatch(deps, orgId, new Set(rows.map((r) => r.userId)));
 }
 
 /**
@@ -1422,9 +1422,14 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
     .set({ snoozedUntil: null, updatedAt: now, latest: sql`${notifications.latest} - 'still'` })
     .where(and(lte(notifications.snoozedUntil, now), isNull(notifications.doneAt)))
     .returning();
-  const users = new Map<string, string>();
+  const usersByOrg = new Map<string, Set<string>>();
   for (const woke of rows) {
-    users.set(`${woke.orgId}:${woke.userId}`, woke.orgId);
+    let set = usersByOrg.get(woke.orgId);
+    if (!set) {
+      set = new Set<string>();
+      usersByOrg.set(woke.orgId, set);
+    }
+    set.add(woke.userId);
     if (woke.kind === "approval") {
       const [still] = await deps.db
         .select({ id: notifications.id })
@@ -1441,7 +1446,7 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
     });
     await enqueuePush(deps.db, r, now, prefs, `push.send:${r.id}:woke:${now.getTime()}`).catch(() => false);
   }
-  for (const [key, orgId] of users) await publishCounts(deps, orgId, key.slice(orgId.length + 1));
+  for (const [orgId, userIds] of usersByOrg) await publishCountsBatch(deps, orgId, userIds);
   return rows.length;
 }
 
@@ -1461,7 +1466,7 @@ async function unreadAgain(db: Database, row: Row): Promise<Row> {
  * An approval stays only while the person may still decide it (`decidableBySql`, the rule `decideApproval` applies).
  * Checked on read, so a role or a key taken away by any path takes the row with it.
  */
-function stillDecides(orgId: string, userId: string): SQL {
+function stillDecides(orgId: string, userId: string | SQL): SQL {
   return or(
     ne(notifications.kind, "approval"),
     sql`exists (select 1 from ${schema.approvals} where ${schema.approvals.orgId} = ${orgId}
@@ -1698,6 +1703,51 @@ async function publishCounts(deps: NotificationDeps, orgId: string, userId: stri
       unread: c.unread,
       waiting: c.waiting,
     });
+}
+
+/** Publishes badge counts for multiple users in one workspace with a single grouped query. */
+async function publishCountsBatch(deps: NotificationDeps, orgId: string, userIds: Iterable<string>) {
+  if (!deps.pubsub) return;
+  const ids = [...new Set(userIds)];
+  if (ids.length === 0) return;
+  if (ids.length === 1) {
+    const only = ids[0];
+    if (only) return publishCounts(deps, orgId, only);
+    return;
+  }
+  const now = nowOf(deps);
+  const withApprovals = await orgHasApprovals(deps.db, orgId).catch(() => true);
+  const rows = await deps.db
+    .select({
+      userId: notifications.userId,
+      waiting: sql<number>`(count(*) filter (where ${notifications.waiting}))::int`,
+      unread: sql<number>`(count(*) filter (where ${notifications.readAt} is null))::int`,
+    })
+    .from(notifications)
+    .where(
+      and(
+        listed,
+        eq(notifications.orgId, orgId),
+        inArray(notifications.userId, ids),
+        isNull(notifications.doneAt),
+        or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, now)),
+        withApprovals ? stillDecides(orgId, sql`${notifications.userId}`) : undefined,
+      ),
+    )
+    .groupBy(notifications.userId)
+    .catch(() => null);
+  if (!rows) return;
+  const byUser = new Map(
+    rows.map((r) => [r.userId, { unread: Number(r.unread ?? 0), waiting: Number(r.waiting ?? 0) }]),
+  );
+  for (const userId of ids) {
+    const c = byUser.get(userId);
+    await publishUserEvent(deps.pubsub, orgId, userId, {
+      type: "notification.counts",
+      unread: c?.unread ?? 0,
+      waiting: c?.waiting ?? 0,
+    });
+  }
 }
 
 // ── The person's actions ──────────────────────────────────────────────────────

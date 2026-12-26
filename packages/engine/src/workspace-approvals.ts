@@ -3,7 +3,7 @@ import { and, count, type Database, type Executor, eq, isNull, ne, schema, sql }
 import { cleanNeverAskReason, requireNeverAskReason } from "./ai-governance/never-ask";
 import { recordAudit } from "./audit";
 import { actingFor, withAuditOperation } from "./audit-chain";
-import { caches } from "./cache";
+import { caches, getOrgSettingsCached, invalidateOrgSettings } from "./cache";
 import { ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
 import { requirePermission } from "./organizations";
@@ -13,11 +13,8 @@ const { agents, organizationSettings } = schema;
 
 /** The level every agent without its own choice follows (ADR 0173, addendum 2026-11-15). */
 export async function workspaceApprovalsLevel(db: Executor, orgId: string): Promise<ApprovalsLevel> {
-  const [row] = await db
-    .select({ level: organizationSettings.approvalsLevel })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  return row?.level ?? DEFAULT_APPROVALS_LEVEL;
+  const row = await getOrgSettingsCached(db, orgId);
+  return row?.approvalsLevel ?? DEFAULT_APPROVALS_LEVEL;
 }
 
 /** How many of the workspace's agents hold their own level, so a workspace change leaves them alone. */
@@ -116,6 +113,7 @@ export async function setWorkspaceApprovalsLevel(
   });
   for (const { id } of changed) caches.agents.delete(`${orgId}:${id}`);
   caches.agents.delete(`${orgId}:team`);
+  invalidateOrgSettings(orgId);
   await publishAgentsChanged(options.pubsub, orgId);
   return { level, ownAgents: everyAgent ? 0 : await agentsWithOwnApprovalsLevel(db, orgId) };
 }

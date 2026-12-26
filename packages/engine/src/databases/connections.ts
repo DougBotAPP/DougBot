@@ -472,6 +472,7 @@ export async function clientFor(
 
 /** Forgets a connection's pooled clients, one per database it read (disconnect, new password). */
 export function dropClient(connectionId: string) {
+  reloadedAt.delete(connectionId);
   for (const [k, c] of clients) {
     if (!k.startsWith(`${connectionId}|`)) continue;
     clients.delete(k);
@@ -493,6 +494,7 @@ const discovered = new TtlCache<string[]>(5 * 60_000, 1000);
 const discoveryKey = (row: Pick<DbConnectionRow, "id" | "updatedAt">) => `${row.id}:${row.updatedAt.getTime()}`;
 const reloadedAt = new Map<string, number>();
 const RELOAD_MS = 60_000;
+const MAX_RELOADED_ENTRIES = 1_000;
 
 /** The databases of a whole-server connection (the cached list unless `refresh`). */
 export async function serverDatabases(
@@ -519,7 +521,21 @@ export async function serverDatabases(
 export async function isServerDatabase(deps: DatabaseDeps, row: DbConnectionRow, name: string) {
   if ((await serverDatabases(deps, row)).includes(name)) return true;
   const now = Date.now();
-  if (now - (reloadedAt.get(row.id) ?? 0) < RELOAD_MS) return false;
+  const lastReload = reloadedAt.get(row.id);
+  if (lastReload !== undefined) {
+    if (now - lastReload < RELOAD_MS) return false;
+    reloadedAt.delete(row.id);
+  }
+  if (reloadedAt.size >= MAX_RELOADED_ENTRIES) {
+    for (const [k, ts] of reloadedAt) {
+      if (now - ts >= RELOAD_MS) reloadedAt.delete(k);
+    }
+    while (reloadedAt.size >= MAX_RELOADED_ENTRIES) {
+      const oldest = reloadedAt.keys().next().value;
+      if (oldest === undefined) break;
+      reloadedAt.delete(oldest);
+    }
+  }
   reloadedAt.set(row.id, now);
   return (await serverDatabases(deps, row, { refresh: true })).includes(name);
 }

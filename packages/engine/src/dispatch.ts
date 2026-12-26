@@ -97,19 +97,329 @@ export async function createAgentRuns(
   trigger: RunTrigger,
   options: StartRunOptions = {},
 ): Promise<AgentRun[]> {
+  const uniqueAgentIds = [...new Set(agentIds)];
+  if (uniqueAgentIds.length === 0) return [];
   // Separate router workers can both find no active run before either inserts one. Serialize the
   // decision to start or join in this channel, before reading its runs (ADR 0029). A single lock also
   // covers workers that picked the same teammates in different orders.
-  if (options.joinChannelRun && agentIds.length > 0) {
+  if (options.joinChannelRun) {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`route:${message.channelId}`}))`);
   }
-  const created: AgentRun[] = [];
-  for (const agentId of agentIds) {
-    const started = await startOrJoinRun(tx, message, agentId, trigger, {
-      ...options,
-      several: options.several || agentIds.length > 1,
-    });
-    if (started && "created" in started) created.push(started.created);
+  if (uniqueAgentIds.length === 1) {
+    const only = uniqueAgentIds[0];
+    if (!only) return [];
+    const started = await startOrJoinRun(tx, message, only, trigger, options);
+    return started && "created" in started ? [started.created] : [];
+  }
+  return createAgentRunsBatch(tx, message, uniqueAgentIds, trigger, { ...options, several: true });
+}
+
+/**
+ * Batched multi-agent dispatch path for `createAgentRuns`: reads channel metadata once, checks active runs in one
+ * `inArray` query, locks all `task_limit` keys in sorted `unnest` order, checks task limits in one grouped query,
+ * and inserts all `agent_runs` and `outbox` rows in multi-row statements.
+ */
+async function createAgentRunsBatch(
+  tx: Executor,
+  message: Trigger,
+  agentIds: string[],
+  trigger: RunTrigger,
+  options: StartRunOptions,
+): Promise<AgentRun[]> {
+  const place = options.after ? placeAfter(options.after, message) : null;
+  const threadRootId = place?.threadRootId ?? message.threadId ?? message.id;
+  const main: Arrival | null =
+    threadRootId !== message.id || place?.replyInThread
+      ? null
+      : place
+        ? { main: "handed" }
+        : {
+            main: {
+              userId: message.authorUserId,
+              several: Boolean(options.several),
+              tabLink: typeof message.meta?.tabLink === "string" ? message.meta.tabLink : null,
+              panelSession: !message.threadId && isPanelSession(message.meta),
+            },
+          };
+  const otherTab =
+    !options.background && !message.threadId && sessionRunOfMeta(message.meta)
+      ? await holdForMessage(tx, { ...message, threadId: null }, (anchorId) => [anchorId])
+      : false;
+
+  const [chan] = await tx
+    .select({ kind: channels.kind, dmKey: channels.dmKey, replyInThreads: channels.replyInThreads })
+    .from(channels)
+    .where(and(eq(channels.orgId, message.orgId), eq(channels.id, message.channelId)));
+  const isDm = chan?.kind === "dm";
+  const isMainPersonDm = !options.background && !message.threadId && isDm && !isAgentOnlyDm(chan);
+  const replyInThread =
+    place?.replyInThread ??
+    ((isPanelSession(message.meta) && !message.threadId) ||
+      (!message.threadId && chan?.kind === "channel" && Boolean(chan.replyInThreads)));
+
+  let remaining = agentIds;
+  if (!options.background && !options.alongside && !otherTab) {
+    const dm = isDm ? sql`true` : sql`false`;
+    const waitingForComputer =
+      !main || options.granted
+        ? sql`false`
+        : sql`(${agentRuns.status} = 'waiting_input' and (${agentRuns.waitingMachineId} is not null or ${waitsOnUsage(sql`${agentRuns}`)}) and not ${dm})`;
+    const onMain = main && joinsRun(sql`${agentRuns}`, main);
+    const allActive = await tx
+      .select({
+        id: agentRuns.id,
+        orgId: agentRuns.orgId,
+        agentId: agentRuns.agentId,
+        status: agentRuns.status,
+        triggerMessageId: agentRuns.triggerMessageId,
+        waitingForComputer:
+          onMain && message.hop >= 1 ? sql<boolean>`(${onMain} and ${waitingForComputer})` : sql<boolean>`false`,
+        inLine: sql<boolean>`coalesce(${agentRuns.transcript}->'waitingForBrain'->>'code' = 'busy', false)`,
+      })
+      .from(agentRuns)
+      .where(
+        and(
+          eq(agentRuns.orgId, message.orgId),
+          inArray(agentRuns.agentId, agentIds),
+          eq(agentRuns.channelId, message.channelId),
+          inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
+          eq(agentRuns.background, false),
+          inCurrentSession(sql`${agentRuns}`),
+          message.authorUserId
+            ? workTakesPersonMessage(sql`${agentRuns}`, message.authorUserId)
+            : workKeepsThread(sql`${agentRuns}`),
+          or(
+            joinsRun(sql`${agentRuns}`, { thread: threadRootId }),
+            onMain
+              ? and(
+                  onMain,
+                  or(
+                    dm,
+                    options.joinChannelRun ? inArray(agentRuns.status, ["queued", "running"]) : undefined,
+                    waitingForComputer,
+                  ),
+                )
+              : undefined,
+          ),
+        ),
+      )
+      .orderBy(sql`${agentRuns.createdAt} desc`);
+
+    if (allActive.length > 0) {
+      const activeByAgent = new Map<string, typeof allActive>();
+      for (const row of allActive) {
+        const list = activeByAgent.get(row.agentId);
+        if (!list) activeByAgent.set(row.agentId, [row]);
+        else if (list.length < 10) list.push(row);
+      }
+      const quoted = message.meta ? await quotedRunId(tx, { orgId: message.orgId, meta: message.meta }) : null;
+      let personAuthor: boolean | undefined;
+      const isByPerson = async () => {
+        if (personAuthor === undefined) personAuthor = await byPerson(tx, message);
+        return personAuthor;
+      };
+      const nextRemaining: string[] = [];
+      for (const agentId of agentIds) {
+        const active = activeByAgent.get(agentId);
+        if (!active || active.length === 0) {
+          nextRemaining.push(agentId);
+          continue;
+        }
+        let joined = false;
+        for (const run of active) {
+          if (
+            run.triggerMessageId === message.id ||
+            (await holdsMessages(tx, run, message.authorUserId, quoted === run.id)) ||
+            !(await mayJoin(tx, message, run.id))
+          )
+            continue;
+          const after =
+            run.status === "running" &&
+            message.meta?.steerNow !== true &&
+            (message.meta?.queueAfter === true ||
+              (await effectiveBusyMessageModeInTx(tx, message.orgId, agentId)) === "queue");
+          if (!(await queueOnRun(tx, run.id, message.id, { after }))) break;
+          if (run.waitingForComputer && message.hop >= 1) {
+            await tx
+              .update(agentRuns)
+              .set({ hop: sql`greatest(${agentRuns.hop}, ${message.hop + 1})` })
+              .where(eq(agentRuns.id, run.id));
+          }
+          if (run.inLine && !message.authorAgentId && message.hop === 0 && (await isByPerson()))
+            await frontOfLine(tx, run, message.id);
+          joined = true;
+          break;
+        }
+        if (!joined) nextRemaining.push(agentId);
+      }
+      remaining = nextRemaining;
+    }
+  }
+
+  const now = new Date();
+  const parkedOutboxValues: (typeof outbox.$inferInsert)[] = [];
+
+  if (
+    remaining.length > 0 &&
+    options.park &&
+    message.authorAgentId &&
+    message.hop >= 1 &&
+    !options.granted &&
+    !options.background
+  ) {
+    let askedLately: boolean | undefined;
+    const personRecent = async () => {
+      if (askedLately === undefined) askedLately = await personAskedLately(tx, message.orgId, stretchOf(message));
+      return askedLately;
+    };
+    const nextRemaining: string[] = [];
+    const runAt = new Date(now.getTime() + INBOX_LOOK_MS);
+    for (const agentId of remaining) {
+      const inLine = await agentLineRank(tx, message.orgId, agentId);
+      if (inLine !== null && (inLine < 2 || !(await personRecent()))) {
+        parkedOutboxValues.push({
+          orgId: message.orgId,
+          kind: INBOX_JOB,
+          payload: {
+            messageId: message.id,
+            agentId,
+            trigger,
+            look: options.park,
+            since: options.parkedSince ?? now.getTime(),
+          },
+          dedupeKey: `${INBOX_JOB}:${agentId}:${message.id}:${options.park}`,
+          nextAttemptAt: runAt,
+          maxAttempts: 8,
+        });
+      } else {
+        nextRemaining.push(agentId);
+      }
+    }
+    remaining = nextRemaining;
+  }
+
+  if (remaining.length > 0 && !options.granted && !options.background && message.hop >= 1) {
+    const nextRemaining: string[] = [];
+    for (const agentId of remaining) {
+      const stop = await stretchStop(tx, message.orgId, stretchOf(message), agentId, message.id);
+      if (stop) {
+        await pauseStretch(tx, message.orgId, await holdOf(tx, message, agentId, trigger, stop, options.after));
+      } else {
+        nextRemaining.push(agentId);
+      }
+    }
+    remaining = nextRemaining;
+  }
+
+  let readyToInsert = remaining;
+  if (remaining.length > 0 && !isMainPersonDm) {
+    // Acquire every `task_limit` advisory lock in sorted agent order in one statement to prevent ABBA deadlocks.
+    const sortedAgents = [...remaining].sort();
+    const lockValues = sql.join(
+      sortedAgents.map((id) => sql`${`task_limit:${message.orgId}:${id}`}`),
+      sql`, `,
+    );
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(k)) from unnest(array[${lockValues}]::text[]) with ordinality as t(k, ord) order by ord`,
+    );
+    const agentIdArray = `{${remaining.join(",")}}`;
+    const limitRows = rowsOf<{ agent_id: string; task_limit: number | null; active_count: number }>(
+      await tx.execute(sql`select
+        a.id::text as agent_id,
+        a.task_limit,
+        coalesce(rc.active_count, 0)::int as active_count
+      from ${agents} a
+      left join (
+        select r.agent_id, count(*)::int as active_count
+        from ${agentRuns} r
+        join ${channels} c on c.id = r.channel_id and c.org_id = r.org_id
+        where r.org_id = ${message.orgId}::uuid
+          and r.agent_id = any(${agentIdArray}::uuid[])
+          and r.status in ('queued', 'running')
+          and not (
+            r.background = false
+            and c.kind = 'dm'
+            and coalesce(c.dm_key, '') like '%u:%'
+            and r.thread_root_id = r.trigger_message_id
+          )
+        group by r.agent_id
+      ) rc on rc.agent_id = a.id
+      where a.org_id = ${message.orgId}::uuid
+        and a.id = any(${agentIdArray}::uuid[])`),
+    );
+    const byAgent = new Map(limitRows.map((r) => [r.agent_id, r]));
+    const look = options.park ?? 1;
+    const runAt = new Date(now.getTime() + INBOX_LOOK_MS);
+    readyToInsert = [];
+    for (const agentId of remaining) {
+      const limitRow = byAgent.get(agentId);
+      const taskLimit = Math.max(1, Number(limitRow?.task_limit ?? AGENT_TASK_LIMIT_DEFAULT));
+      if (Number(limitRow?.active_count ?? 0) >= taskLimit) {
+        parkedOutboxValues.push({
+          orgId: message.orgId,
+          kind: INBOX_JOB,
+          payload: {
+            messageId: message.id,
+            agentId,
+            trigger,
+            look,
+            since: options.parkedSince ?? now.getTime(),
+            parkReason: "task_limit",
+            ...(options.background ? { background: true } : {}),
+          },
+          dedupeKey: `${INBOX_JOB}:${agentId}:${message.id}:${look}`,
+          nextAttemptAt: runAt,
+          maxAttempts: 8,
+        });
+      } else {
+        readyToInsert.push(agentId);
+      }
+    }
+  }
+
+  let created: AgentRun[] = [];
+  if (readyToInsert.length > 0) {
+    const hop = options.granted ? 1 : message.hop + 1;
+    const stretchId = options.granted ?? stretchOf(message);
+    created = await tx
+      .insert(agentRuns)
+      .values(
+        readyToInsert.map((agentId) => ({
+          orgId: message.orgId,
+          agentId,
+          channelId: message.channelId,
+          threadRootId,
+          triggerMessageId: message.id,
+          replyInThread,
+          trigger,
+          hop,
+          stretchId,
+          ...(options.background ? { background: true } : {}),
+        })),
+      )
+      .onConflictDoNothing()
+      .returning();
+    if (otherTab && created.length > 0) {
+      await holdForMessage(tx, { ...message, threadId: null }, () => created.map((r) => r.id));
+    }
+  }
+
+  const outboxValues: (typeof outbox.$inferInsert)[] = [
+    ...parkedOutboxValues,
+    ...created.map((run) => ({
+      orgId: message.orgId,
+      kind: "agent_run.execute",
+      payload: { runId: run.id, ...(options.parkedSince ? { lineSince: options.parkedSince } : {}) },
+      dedupeKey: `agent_run.execute:${run.id}`,
+      nextAttemptAt: now,
+      maxAttempts: 4,
+    })),
+  ];
+  if (outboxValues.length > 0) {
+    await tx.insert(outbox).values(outboxValues).onConflictDoNothing();
+  }
+  if (parkedOutboxValues.length > 0) {
+    caches.orgResources.delete(`${message.orgId}:parkedWakes`);
   }
   return created;
 }
@@ -838,10 +1148,9 @@ export async function dispatchMentions(
 
   // Re-check at dispatch time: the agent may have been archived or removed from the channel since.
   const requester = await mentionRequester(db, message);
-  const [eligible, here] = await Promise.all([
-    eligibleChannelAgents(db, message.orgId, message.channelId, candidates, { requesterUserId: requester }),
-    eligibleChannelAgents(db, message.orgId, message.channelId, candidates),
-  ]);
+  const eligible = await eligibleChannelAgents(db, message.orgId, message.channelId, candidates, {
+    requesterUserId: requester,
+  });
   const runs = await dispatchPosted(
     db,
     message,
@@ -849,17 +1158,17 @@ export async function dispatchMentions(
     "mention",
   );
   const woken = new Set(eligible.map((a) => a.id));
-  const present = new Map(here.map((a) => [a.id, a.handle]));
   const missing = candidates.filter((id) => !woken.has(id));
   if (missing.length === 0) return { runs };
-  const handles = new Map(
-    (
-      await db
-        .select({ id: agents.id, handle: agents.handle })
-        .from(agents)
-        .where(and(eq(agents.orgId, message.orgId), inArray(agents.id, missing)))
-    ).map((a) => [a.id, a.handle]),
-  );
+  const [here, missingAgents] = await Promise.all([
+    eligibleChannelAgents(db, message.orgId, message.channelId, missing),
+    db
+      .select({ id: agents.id, handle: agents.handle })
+      .from(agents)
+      .where(and(eq(agents.orgId, message.orgId), inArray(agents.id, missing))),
+  ]);
+  const present = new Set(here.map((a) => a.id));
+  const handles = new Map(missingAgents.map((a) => [a.id, a.handle]));
   const dropped = missing.map((agentId) => ({
     agentId,
     handle: handles.get(agentId) ?? agentId,

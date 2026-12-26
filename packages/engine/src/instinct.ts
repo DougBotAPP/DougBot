@@ -1,8 +1,8 @@
-import { type Database, type Executor, eq, schema } from "@dougbot/db";
+import { type Database, type Executor, schema } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
+import { caches, getOrgSettingsCached, invalidateOrgSettings } from "./cache";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { can, getMembership, requirePermission } from "./organizations";
 import { setPurchaseLimit } from "./purchases";
@@ -33,13 +33,8 @@ export const instinctModeCacheKey = (orgId: string) => `${orgId}:instinct`;
 
 /** Whether the workspace is in instinct mode (cached per org and invalidated on change so the switch holds at once). */
 export async function instinctModeOf(db: Executor, orgId: string): Promise<boolean> {
-  return caches.orgs.getOrLoad(instinctModeCacheKey(orgId), async () => {
-    const [row] = await db
-      .select({ on: organizationSettings.instinctMode })
-      .from(organizationSettings)
-      .where(eq(organizationSettings.orgId, orgId));
-    return row?.on ?? INSTINCT_DEFAULT;
-  }) as Promise<boolean>;
+  const row = await getOrgSettingsCached(db, orgId);
+  return row?.instinctMode ?? INSTINCT_DEFAULT;
 }
 
 export type InstinctModeView = AppApi.InstinctMode;
@@ -49,13 +44,10 @@ export async function getInstinctMode(db: Database, userId: string, orgId: strin
   const membership = await getMembership(db, userId, orgId);
   if (!membership) throw new NotFoundError("Organization not found");
   if (!can(membership, "configure")) throw new ForbiddenError("You can't see this workspace's settings");
-  const [row] = await db
-    .select({ cents: organizationSettings.purchaseLimitCents })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
+  const row = await getOrgSettingsCached(db, orgId);
   return {
-    on: await instinctModeOf(db, orgId),
-    purchaseLimitCents: row?.cents ?? null,
+    on: row?.instinctMode ?? INSTINCT_DEFAULT,
+    purchaseLimitCents: row?.purchaseLimitCents ?? null,
     canEdit: can(membership, "administrator"),
   };
 }
@@ -90,6 +82,7 @@ export async function setInstinctMode(
     if (change.purchaseLimitCents !== undefined) await setPurchaseLimit(tx, actorId, orgId, change.purchaseLimitCents);
   });
   caches.orgs.delete(instinctModeCacheKey(orgId));
+  invalidateOrgSettings(orgId);
   return getInstinctMode(db, actorId, orgId);
 }
 
