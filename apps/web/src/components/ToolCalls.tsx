@@ -208,15 +208,17 @@ function blockLine(
   return line;
 }
 
-function useBlockItems(items: ToolItem[]): ToolBlockItem[] {
-  const { t, i18n } = useTranslation();
-  const logo = useCallLogo();
-  const { org } = useOrg();
-  const personal = isPersonal(org);
-  const simple = simpleScreens(org);
+function buildBlockItems(
+  t: TFunction,
+  locale: string,
+  items: ToolItem[],
+  logo: (a: Activity) => ReactNode,
+  personal: boolean,
+  simple: boolean,
+): ToolBlockItem[] {
   return items.flatMap((item): ToolBlockItem[] =>
     item.kind === "call"
-      ? [{ kind: "line", line: blockLine(t, i18n.language, item.line, logo(item.line), personal, simple) }]
+      ? [{ kind: "line", line: blockLine(t, locale, item.line, logo(item.line), personal, simple) }]
       : item.kind === "say"
         ? [{ kind: "note", key: item.key, node: item.text }]
         : [],
@@ -249,14 +251,10 @@ export function LiveTools({
   /** Inside "Ver detalhes" (ADR doug-0046): the block alone, open, whatever the person's setting. */
   inDetails?: boolean;
 }) {
-  const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const items = toolItemsLive(work, stopped || done);
-  const blockItems = useBlockItems(items);
-  const logo = useCallLogo();
-  const calls = toolCalls(items);
   // Done, its tools are the summary the person chose not to see (`showActivity`).
   if (done && !inDetails && !showsActivity(org)) return null;
+  const items = toolItemsLive(work, stopped || done);
   // A lone quick read that only fed the answer: no card, as if it called nothing (once done, what it said on the way
   // is in its reply).
   const quiet = quietWork(items);
@@ -274,6 +272,41 @@ export function LiveTools({
       </div>
     ) : null;
   }
+  return (
+    <LiveToolsBlock
+      items={items}
+      now={now}
+      agentName={agentName}
+      color={color}
+      done={done}
+      open={open}
+      inDetails={inDetails}
+    />
+  );
+}
+
+function LiveToolsBlock({
+  items,
+  now,
+  agentName,
+  color,
+  done,
+  open,
+  inDetails,
+}: {
+  items: ToolItem[];
+  now: NonNullable<ReturnType<typeof toolNow>>;
+  agentName: string;
+  color?: AgentColor;
+  done?: boolean;
+  open: boolean;
+  inDetails: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const logo = useCallLogo();
+  const blockItems = buildBlockItems(t, i18n.language, items, logo, isPersonal(org), simpleScreens(org));
+  const calls = toolCalls(items);
   const one = oneCall(items);
   const total = items.reduce((n, i) => n + (i.kind === "call" ? (i.line.ms ?? 0) : 0), 0);
   const head = done
@@ -324,9 +357,6 @@ export function TaskStepsBlock({
   agentName: string;
   color?: AgentColor;
 }) {
-  const { t, i18n } = useTranslation();
-  const { org } = useOrg();
-  const logo = useCallLogo();
   const saved = toolItemsSaved(workFromSteps(steps, run));
   const last = saved.findLastIndex((i) => i.kind === "call");
   const items: ToolItem[] = saved.map((item, i) =>
@@ -334,9 +364,28 @@ export function TaskStepsBlock({
       ? { ...item, line: { ...item.line, state: "run" as const } }
       : item,
   );
-  const blockItems = useBlockItems(items);
   const calls = toolCalls(items);
   if (calls === 0) return null;
+  return <TaskStepsBlockView items={items} calls={calls} working={working} agentName={agentName} color={color} />;
+}
+
+function TaskStepsBlockView({
+  items,
+  calls,
+  working,
+  agentName,
+  color,
+}: {
+  items: ToolItem[];
+  calls: number;
+  working: boolean;
+  agentName: string;
+  color?: AgentColor;
+}) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const logo = useCallLogo();
+  const blockItems = buildBlockItems(t, i18n.language, items, logo, isPersonal(org), simpleScreens(org));
   const now = toolNow(items);
   const total = items.reduce((n, i) => n + (i.kind === "call" ? (i.line.ms ?? 0) : 0), 0);
   const head =
@@ -382,12 +431,56 @@ export function SavedTools({
   /** Inside "Ver detalhes" (ADR doug-0046): shown whatever the person's setting, open, its steps loading at once. */
   inDetails?: boolean;
 }) {
+  const { org } = useOrg();
+  const compact = workMeta(meta);
+  const onCard = (name: unknown) => skipScreens.some((screen) => isScreenTool(String(name ?? ""), screen));
+  // Nothing more to show than the message does: no tools (lookups and reactions aren't counted), or only the ones
+  // its own cards show (where it browsed).
+  // No `meta.work` (a reply saved before it): a block that loads the run's steps when opened, gone if it called none.
+  const shown = compact ? workSteps(compact, onCard) : null;
+  if (shown === 0 || !(inDetails || showsActivity(org))) return null;
+  const lone = savedOneLine(meta, onCard);
+  // Its one call (beside the screens' on their cards) only fed the answer (`quietLine`): the reply says it. Time
+  // unknown (saved before the server wrote it): kept, it may have failed.
+  if (lone && lone.ms !== null && quietLine(lone)) return null;
+  return (
+    <SavedToolsVisible
+      runId={runId}
+      agentName={agentName}
+      color={color}
+      skipScreens={skipScreens}
+      inDetails={inDetails}
+      compact={compact}
+      shown={shown}
+      lone={lone}
+    />
+  );
+}
+
+function SavedToolsVisible({
+  runId,
+  agentName,
+  color,
+  skipScreens,
+  inDetails,
+  compact,
+  shown,
+  lone,
+}: {
+  runId: string;
+  agentName: string;
+  color?: AgentColor;
+  skipScreens: ScreenKind[];
+  inDetails: boolean;
+  compact: ReturnType<typeof workMeta>;
+  shown: number | null;
+  lone: ReturnType<typeof savedOneLine>;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const [open, setOpen] = useState(inDetails);
   const run = useRun(org.id, open ? runId : null);
   const logo = useCallLogo();
-  const compact = workMeta(meta);
   const onCard = (name: unknown) => skipScreens.some((screen) => isScreenTool(String(name ?? ""), screen));
   const work = run.data
     ? workFromSteps(
@@ -396,17 +489,8 @@ export function SavedTools({
       )
     : null;
   const items = work ? toolItemsSaved(work) : [];
-  const blockItems = useBlockItems(items);
-  // Nothing more to show than the message does: no tools (lookups and reactions aren't counted), or only the ones
-  // its own cards show (where it browsed).
-  // No `meta.work` (a reply saved before it): a block that loads the run's steps when opened, gone if it called none.
-  const shown = compact ? workSteps(compact, onCard) : null;
-  if (shown === 0 || !(inDetails || showsActivity(org))) return null;
+  const blockItems = buildBlockItems(t, i18n.language, items, logo, isPersonal(org), simpleScreens(org));
   const calls = work ? toolCalls(items) : (shown ?? 0);
-  const lone = savedOneLine(meta, onCard);
-  // Its one call (beside the screens' on their cards) only fed the answer (`quietLine`): the reply says it. Time
-  // unknown (saved before the server wrote it): kept, it may have failed.
-  if (lone && lone.ms !== null && quietLine(lone)) return null;
   if (lone && (!work || oneCall(items) || !items.some((i) => i.kind === "call"))) {
     const line = blockLine(t, i18n.language, lone, logo(lone), isPersonal(org), simpleScreens(org));
     const wait = run.isError ? (

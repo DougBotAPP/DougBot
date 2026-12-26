@@ -3801,7 +3801,6 @@ export function useToggleReaction(orgId: string, messageId: string) {
   const api = useApi();
   const onAgentReaction = useAgentReaction();
   const qc = useQueryClient();
-  const meId = useMe().data?.user.id;
   const mutationKey = ["reaction", orgId, messageId];
   const queryKey = keys.reactions(orgId, messageId);
   return useMutation({
@@ -3810,6 +3809,7 @@ export function useToggleReaction(orgId: string, messageId: string) {
       on ? api.chat.react(orgId, messageId, reaction) : api.chat.unreact(orgId, messageId, reaction),
     // The pill shows at once; a refused reaction goes back to what was there.
     onMutate: ({ reaction, on }) => {
+      const meId = qc.getQueryData<Me>(keys.me)?.user.id;
       if (!meId) return undefined;
       void qc.cancelQueries({ queryKey });
       const before = knownReactions(qc, orgId, messageId);

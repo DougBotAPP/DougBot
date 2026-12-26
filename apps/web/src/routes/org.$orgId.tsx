@@ -232,7 +232,12 @@ export const Route = createFileRoute("/org/$orgId")({
       return { me, membership };
     };
     // The workspace's first screen draws whole, with no skeleton of a page whose code is arriving beside this answer.
-    const pages = allReady([conversationReady(location.pathname), LazyLabSidebar.ready(), LazyPageRail.ready()]);
+    // Once the shell itself is loaded, child channel↔DM navigation loads inside `KeptChannels` without holding parent
+    // `beforeLoad`, so `org.$orgId` stays synchronous and never unmounts `DIV.shell`.
+    const sidebar = LazyLabSidebar.ready();
+    const rail = LazyPageRail.ready();
+    const conversation = conversationReady(location.pathname);
+    const pages = sidebar !== null || rail !== null ? allReady([conversation, sidebar, rail]) : null;
     const me = requireUserIn(context, location.href, params.orgId);
     if (pages) return Promise.all([me, pages]).then(([m]) => opened(m));
     return me instanceof Promise ? me.then(opened) : opened(me);

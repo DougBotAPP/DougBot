@@ -3,6 +3,7 @@ import type { ApiClient, Me } from "@dougbot/client";
 import { keys } from "@dougbot/client";
 import { QueryClient } from "@tanstack/react-query";
 import { landingIn, requireUserIn } from "@/app/guards";
+import { Route as OrgRoute } from "@/routes/org.$orgId";
 
 const user = { id: "u1", name: "Walter", email: "w@example.com", image: null };
 
@@ -74,5 +75,32 @@ describe("opening a workspace", () => {
     ).toEqual({ to: "/onboarding" });
     expect(await landingIn(context(offline), stale, "o1")).toEqual({ to: "/onboarding" });
     expect(await requireUserIn(context(offline), "/org/o1", "o1")).toEqual(stale);
+  });
+
+  test("once the shell is loaded, switching between channel and DM keeps org.$orgId beforeLoad synchronous", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData<Me>(keys.me, done);
+    const api = { account: { me: async () => done } } as unknown as ApiClient;
+    const beforeLoad = OrgRoute.options.beforeLoad as (opts: {
+      context: { queryClient: QueryClient; api: ApiClient };
+      location: { pathname: string; href: string };
+      params: { orgId: string };
+    }) => unknown;
+
+    // Initial load warms the shell chunks (LabSidebar + PageRail).
+    await beforeLoad({
+      context: { queryClient, api },
+      location: { pathname: "/org/o1/c/c1", href: "/org/o1/c/c1" },
+      params: { orgId: "o1" },
+    });
+
+    // Switching to a DM before DmPage has settled must stay synchronous so DIV.shell never unmounts.
+    const next = beforeLoad({
+      context: { queryClient, api },
+      location: { pathname: "/org/o1/dm/agent/a1", href: "/org/o1/dm/agent/a1" },
+      params: { orgId: "o1" },
+    });
+    expect(next instanceof Promise).toBe(false);
+    expect((next as { me: Me }).me).toEqual(done);
   });
 });
