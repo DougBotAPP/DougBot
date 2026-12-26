@@ -1,5 +1,5 @@
 import { and, asc, type Database, eq, gte, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
-import { auditChannelsShown, auditCsv, auditRowsShown, collectAudit } from "../agent-audit";
+import { auditChannelsShown, auditCsv, auditDetailsShown, collectAudit } from "../agent-audit";
 import type {
   AccessReviewItemView,
   AccessReviewSummary,
@@ -11,7 +11,7 @@ import type {
 } from "../ai-governance";
 import type { AuditIntegrity } from "../audit-chain";
 import { GUARDRAIL_AUDIT_ACTIONS } from "../guardrails";
-import { requirePermission } from "../organizations";
+import { type Membership, requirePermission } from "../organizations";
 
 /*
  * Where the evidence pack reads from (docs/adr/doug-0152-auditable-ai-governance.md, part 3). Every method returns
@@ -136,6 +136,8 @@ export interface EvidenceSources {
   approvalRulesHistory(orgId: string, range: EvidenceRange): Promise<HistoryRow[]>;
   approvals(orgId: string, range: EvidenceRange): Promise<ApprovalDecision[]>;
   auditTrail(orgId: string, range: EvidenceRange): Promise<AuditTrailFile>;
+  /** Key id that will sign the manifest, when available without performing a dummy signature. */
+  signingKeyId?(): Promise<string | null>;
   sign(bytes: Uint8Array): Promise<EvidenceSignature>;
 }
 
@@ -197,6 +199,8 @@ export const EVIDENCE_LIST_MAX = 20_000;
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
+const GUARDRAIL_HISTORY_SET = new Set<string>(GUARDRAIL_HISTORY_ACTIONS);
+
 /**
  * The sources this server reads today, for one reader (`actorId`, who needs `view_audit`): guardrail and approval
  * rule history from the trail, the approvals decided, the trail itself. `overrides` plugs in what other parts
@@ -210,46 +214,104 @@ export function createEvidenceSources(
   const { auditLog, approvals, agents, users, connectorConnections } = schema;
   const inRange = (column: typeof auditLog.createdAt, range: EvidenceRange) =>
     and(gte(column, range.from), lt(column, range.to));
-  const history = async (orgId: string, range: EvidenceRange, where: ReturnType<typeof or>) => {
-    const membership = await requirePermission(db, ctx.actorId, orgId, "view_audit");
-    const rows = await db
-      .select()
-      .from(auditLog)
-      .where(and(eq(auditLog.orgId, orgId), inRange(auditLog.createdAt, range), where))
-      .orderBy(asc(auditLog.id))
-      .limit(EVIDENCE_LIST_MAX);
-    // Shaped as the audit reader shows them to this reader: one set of rules for every way out of the trail.
-    const shown = await auditRowsShown(db, membership, ctx.actorId, orgId, rows);
-    return shown.map(
-      (r): HistoryRow => ({
-        id: r.id,
-        at: r.at,
-        action: r.action,
-        actor: { type: r.actor.type, id: r.actor.id },
-        target: r.target,
-        details: r.details,
-      }),
-    );
+  const historyColumns = {
+    id: auditLog.id,
+    createdAt: auditLog.createdAt,
+    actorType: auditLog.actorType,
+    actorId: auditLog.actorId,
+    action: auditLog.action,
+    targetType: auditLog.targetType,
+    targetId: auditLog.targetId,
+    channelId: auditLog.channelId,
+    details: auditLog.details,
+  };
+  const guardrailWhere = inArray(auditLog.action, [...GUARDRAIL_HISTORY_ACTIONS]);
+  const approvalRulesWhere = or(
+    inArray(auditLog.action, [...APPROVAL_RULE_ACTIONS]),
+    and(eq(auditLog.action, "approval.approved"), sql`${auditLog.details} ? 'always'`),
+    and(eq(auditLog.action, "agent.updated"), sql`${auditLog.details}->'changed' ? 'approvalsLevel'`),
+  );
+
+  // Share the `view_audit` permission check and combined history scan within one evidence-sources instance.
+  const memberships = new Map<string, Promise<Membership>>();
+  const membershipOf = (orgId: string) => {
+    let m = memberships.get(orgId);
+    if (!m) {
+      m = requirePermission(db, ctx.actorId, orgId, "view_audit");
+      memberships.set(orgId, m);
+    }
+    return m;
+  };
+  const historyCache = new Map<string, Promise<{ guardrails: HistoryRow[]; approvalRules: HistoryRow[] }>>();
+  const historiesOf = (orgId: string, range: EvidenceRange) => {
+    const key = `${orgId}:${range.from.getTime()}:${range.to.getTime()}`;
+    let cached = historyCache.get(key);
+    if (!cached) {
+      cached = (async () => {
+        const membership = await membershipOf(orgId);
+        const rows = await db
+          .select(historyColumns)
+          .from(auditLog)
+          .where(
+            and(eq(auditLog.orgId, orgId), inRange(auditLog.createdAt, range), or(guardrailWhere, approvalRulesWhere)),
+          )
+          .orderBy(asc(auditLog.id))
+          .limit(EVIDENCE_LIST_MAX * 2);
+        let guardrailRaw = rows.filter((r) => GUARDRAIL_HISTORY_SET.has(r.action)).slice(0, EVIDENCE_LIST_MAX);
+        let approvalRaw = rows.filter((r) => !GUARDRAIL_HISTORY_SET.has(r.action)).slice(0, EVIDENCE_LIST_MAX);
+        // Only if the combined scan hit the 2× cap and starved one side do we top that side up individually.
+        if (rows.length === EVIDENCE_LIST_MAX * 2) {
+          if (guardrailRaw.length < EVIDENCE_LIST_MAX) {
+            guardrailRaw = await db
+              .select(historyColumns)
+              .from(auditLog)
+              .where(and(eq(auditLog.orgId, orgId), inRange(auditLog.createdAt, range), guardrailWhere))
+              .orderBy(asc(auditLog.id))
+              .limit(EVIDENCE_LIST_MAX);
+          }
+          if (approvalRaw.length < EVIDENCE_LIST_MAX) {
+            approvalRaw = await db
+              .select(historyColumns)
+              .from(auditLog)
+              .where(and(eq(auditLog.orgId, orgId), inRange(auditLog.createdAt, range), approvalRulesWhere))
+              .orderBy(asc(auditLog.id))
+              .limit(EVIDENCE_LIST_MAX);
+          }
+        }
+        // Shaped with the exact same hiding/masking rules as `listAudit`, skipping unused name/annotation joins.
+        const shown = await auditDetailsShown(db, membership, ctx.actorId, orgId, [...guardrailRaw, ...approvalRaw]);
+        return {
+          guardrails: shown.slice(0, guardrailRaw.length),
+          approvalRules: shown.slice(guardrailRaw.length),
+        };
+      })();
+      historyCache.set(key, cached);
+    }
+    return cached;
   };
 
   return {
     ...NOT_AVAILABLE,
-    guardrailHistory: (orgId, range) => history(orgId, range, inArray(auditLog.action, [...GUARDRAIL_HISTORY_ACTIONS])),
-    approvalRulesHistory: (orgId, range) =>
-      history(
-        orgId,
-        range,
-        or(
-          inArray(auditLog.action, [...APPROVAL_RULE_ACTIONS]),
-          and(eq(auditLog.action, "approval.approved"), sql`${auditLog.details} ? 'always'`),
-          and(eq(auditLog.action, "agent.updated"), sql`${auditLog.details}->'changed' ? 'approvalsLevel'`),
-        ),
-      ),
+    guardrailHistory: async (orgId, range) => (await historiesOf(orgId, range)).guardrails,
+    approvalRulesHistory: async (orgId, range) => (await historiesOf(orgId, range)).approvalRules,
     approvals: async (orgId, range) => {
-      const membership = await requirePermission(db, ctx.actorId, orgId, "view_audit");
+      const membership = await membershipOf(orgId);
       const rows = await db
         .select({
-          a: approvals,
+          a: {
+            id: approvals.id,
+            channelId: approvals.channelId,
+            createdAt: approvals.createdAt,
+            decidedAt: approvals.decidedAt,
+            status: approvals.status,
+            agentId: approvals.agentId,
+            tool: approvals.tool,
+            title: approvals.title,
+            decidedByUserId: approvals.decidedByUserId,
+            reason: approvals.reason,
+            origin: approvals.origin,
+            executedAt: approvals.executedAt,
+          },
           agentName: agents.name,
           deciderName: users.name,
           connectionOwner: connectorConnections.ownerUserId,
@@ -318,6 +380,7 @@ export function createEvidenceSources(
       );
       return { csv: auditCsv(rows), rows: rows.length, truncated };
     },
+    ...(!overrides.sign && !overrides.signingKeyId ? { signingKeyId: async () => null } : {}),
     sign: async () => UNSIGNED,
     ...overrides,
   };

@@ -240,12 +240,38 @@ export async function listMarketplaceCatalog(
       .where(eq(marketplaceInstalls.orgId, orgId))
       .orderBy(desc(marketplaceInstalls.createdAt)),
     db
-      .select()
+      .select({
+        id: agents.id,
+        name: agents.name,
+        handle: agents.handle,
+        role: agents.role,
+        appearance: agents.appearance,
+        photo: agents.photo,
+        builtin: agents.builtin,
+        ownerUserId: agents.ownerUserId,
+        audienceMode: agents.audienceMode,
+        audienceUserIds: agents.audienceUserIds,
+        audienceRoleIds: agents.audienceRoleIds,
+        editorUserIds: agents.editorUserIds,
+        editorRoleIds: agents.editorRoleIds,
+        marketplaceSource: agents.marketplaceSource,
+        // Skip TOAST decompression/transfer of `instructions` for unstamped agents.
+        instructions: sql<string>`case when ${agents.marketplaceSource} is not null then ${agents.instructions} else '' end`,
+      })
       .from(agents)
       .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt), isNull(agents.archivedAt)))
       .orderBy(asc(agents.createdAt)),
     db
-      .select()
+      .select({
+        id: skills.id,
+        slug: skills.slug,
+        name: skills.name,
+        description: skills.description,
+        ownerUserId: skills.ownerUserId,
+        marketplaceSource: skills.marketplaceSource,
+        // Skip TOAST decompression/transfer of `body` for unstamped skills.
+        body: sql<string | null>`case when ${skills.marketplaceSource} is not null then ${skills.body} end`,
+      })
       .from(skills)
       .where(
         and(
@@ -290,7 +316,7 @@ export async function listMarketplaceCatalog(
   );
   const skillById = new Map(activeSkills.map((s) => [s.id, s]));
   // Prefer the team skill over a personal skill when both exist for the same slug.
-  const skillBySlug = new Map<string, typeof skills.$inferSelect>();
+  const skillBySlug = new Map<string, (typeof activeSkills)[number]>();
   for (const s of activeSkills) {
     const prev = skillBySlug.get(s.slug);
     if (!prev || (prev.ownerUserId !== null && s.ownerUserId === null)) skillBySlug.set(s.slug, s);

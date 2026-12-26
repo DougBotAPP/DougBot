@@ -334,8 +334,11 @@ function evaluateSkillOrigin(
   return originWithScalars(stamp, latest, current, latest ? skillReleaseValues(latest) : null);
 }
 
+/** What `marketplaceOriginForAgents` reads of an agent. A list may leave out the instructions of an unstamped one. */
+type OriginAgent = Pick<AgentRow, "id" | "name" | "role" | "instructions" | "marketplaceSource">;
+
 function evaluateBotOrigin(
-  agent: AgentRow,
+  agent: Pick<AgentRow, "name" | "role" | "instructions">,
   stamp: schema.AgentMarketplaceStamp,
   latest: LatestBotRelease | null,
   knowledgeById: ReadonlyMap<string, ContextItemRow>,
@@ -413,9 +416,9 @@ function evaluateBotOrigin(
 export async function marketplaceOriginForAgents(
   db: Database,
   orgId: string,
-  agentRows: readonly AgentRow[],
+  agentRows: readonly OriginAgent[],
 ): Promise<Map<string, MarketplaceOriginView>> {
-  const stamped = agentRows.filter((a): a is AgentRow & { marketplaceSource: schema.AgentMarketplaceStamp } =>
+  const stamped = agentRows.filter((a): a is OriginAgent & { marketplaceSource: schema.AgentMarketplaceStamp } =>
     Boolean(a.marketplaceSource),
   );
   if (stamped.length === 0) return new Map();

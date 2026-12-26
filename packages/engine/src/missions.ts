@@ -2,6 +2,7 @@ import {
   LOCAL_PROJECT_PROTOCOL,
   MISSION_PROTOCOL,
   MISSION_WORKTREE_PROTOCOL,
+  PERMISSION_WAIT_MS,
   type PubSub,
   TASK_OUTPUT_PROTOCOL,
   TASKS_PROTOCOL,
@@ -61,7 +62,7 @@ import {
   programsAlone,
   resolveMissionAi,
 } from "./mission-ai";
-import { missionAllowRules, pendingCommandCounts, pendingCommandsSql } from "./mission-command-rules";
+import { missionAllowRules, pendingCommandsSql } from "./mission-command-rules";
 import { MISSION_LIMITS } from "./mission-limits";
 import { MISSION_RULES } from "./mission-rules";
 import {
@@ -753,23 +754,35 @@ export async function missionViews(
 ): Promise<MissionView[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
+  const idList = sql.join(
+    ids.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const commandWindow = sql.raw(`interval '${Math.round(PERMISSION_WAIT_MS / 1000)} seconds'`);
   const machineIds = [...new Set(rows.flatMap((r) => (r.machineId ? [r.machineId] : [])))];
-  const [roles, counts, machineRows, running, plans, joins, commands, deliveries, aiOf] = await Promise.all([
+  const [roles, counts, machineRows, plans, joins, aiOf] = await Promise.all([
     db
       .select({ missionId: missionParticipants.missionId, role: missionParticipants.role })
       .from(missionParticipants)
       .where(and(inArray(missionParticipants.missionId, ids), eq(missionParticipants.userId, userId))),
     db.execute(sql`select mission_id, 'decision:' || status as k, count(*)::int as n from ${missionDecisions}
-        where mission_id in (${sql.join(
-          ids.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )}) and status in ('pending', 'provisional') group by mission_id, status
+        where mission_id in (${idList}) and status in ('pending', 'provisional') group by mission_id, status
       union all
       select mission_id, 'review' as k, count(*)::int as n from ${missionReviews}
-        where mission_id in (${sql.join(
-          ids.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )}) and status = 'pending' group by mission_id`),
+        where mission_id in (${idList}) and status = 'pending' group by mission_id
+      union all
+      select mission_id, 'running' as k, count(*)::int as n from ${machineTasks}
+        where mission_id in (${idList}) and status in ('queued', 'running') and ended_at is null group by mission_id
+      union all
+      select mission_id, 'delivery' as k, count(*)::int as n from ${missionDeliveries}
+        where mission_id in (${idList}) and status = 'pending' group by mission_id
+      union all
+      select ce.mission_id, 'command' as k, count(*)::int as n from ${missionEvents} ce
+        where ce.mission_id in (${idList}) and ce.kind = 'command_prompt'
+          and ce.created_at > now() - ${commandWindow}
+          and not exists (select 1 from ${missionEvents} cd where cd.mission_id = ce.mission_id
+            and cd.kind = 'command_decided' and cd.data->>'promptId' = ce.data->>'promptId')
+        group by ce.mission_id`),
     machineIds.length
       ? db
           .select({
@@ -789,17 +802,6 @@ export async function missionViews(
           .where(inArray(machines.id, machineIds))
       : Promise.resolve([]),
     db
-      .select({ missionId: machineTasks.missionId, n: sql<number>`count(*)::int` })
-      .from(machineTasks)
-      .where(
-        and(
-          inArray(machineTasks.missionId, ids),
-          inArray(machineTasks.status, ["queued", "running"]),
-          isNull(machineTasks.endedAt),
-        ),
-      )
-      .groupBy(machineTasks.missionId),
-    db
       .selectDistinctOn([missionPlanVersions.missionId], {
         missionId: missionPlanVersions.missionId,
         items: missionPlanVersions.items,
@@ -816,22 +818,17 @@ export async function missionViews(
       .from(missionJoinRequests)
       .where(and(inArray(missionJoinRequests.missionId, ids), eq(missionJoinRequests.status, "pending")))
       .groupBy(missionJoinRequests.missionId),
-    pendingCommandCounts(db, ids),
-    db
-      .select({ missionId: missionDeliveries.missionId, n: sql<number>`count(*)::int` })
-      .from(missionDeliveries)
-      .where(and(inArray(missionDeliveries.missionId, ids), eq(missionDeliveries.status, "pending")))
-      .groupBy(missionDeliveries.missionId),
     missionAiSummaries(db, rows),
   ]);
-  const deliveriesOf = new Map(deliveries.map((d) => [d.missionId, Number(d.n)]));
   const planOf = new Map(plans.map((p) => [p.missionId, Array.isArray(p.items) ? p.items : []]));
   const joinOf = new Map(joins.map((j) => [j.missionId, j]));
   const roleOf = new Map(roles.map((r) => [r.missionId, r.role]));
-  const countRows = rowsOf<{ mission_id: string; k: string; n: number | string }>(counts);
-  const count = (id: string, k: string) => Number(countRows.find((c) => c.mission_id === id && c.k === k)?.n ?? 0);
+  const countByKey = new Map<string, number>();
+  for (const c of rowsOf<{ mission_id: string; k: string; n: number | string }>(counts)) {
+    countByKey.set(`${c.mission_id}:${c.k}`, Number(c.n));
+  }
+  const count = (id: string, k: string) => countByKey.get(`${id}:${k}`) ?? 0;
   const machineOf = new Map(machineRows.map((m) => [m.id, m]));
-  const runningOf = new Map(running.map((r) => [r.missionId, Number(r.n)]));
   return rows.map((r) => {
     const role: MissionRole = r.ownerId === userId ? "owner" : ((roleOf.get(r.id) as MissionRole) ?? "none");
     const m = r.machineId ? machineOf.get(r.machineId) : undefined;
@@ -879,11 +876,11 @@ export async function missionViews(
         reviews: count(r.id, "review"),
         suggestions: 0,
         joinRequests: mayAct(role) ? Number(join?.n ?? 0) : 0,
-        commands: mayAct(role) ? (commands.get(r.id) ?? 0) : 0,
-        deliveries: mayAct(role) ? (deliveriesOf.get(r.id) ?? 0) : 0,
+        commands: mayAct(role) ? count(r.id, "command") : 0,
+        deliveries: mayAct(role) ? count(r.id, "delivery") : 0,
       },
       joinRequested: role === "none" && join?.mine === true,
-      runningTasks: runningOf.get(r.id) ?? 0,
+      runningTasks: count(r.id, "running"),
       machine: m
         ? {
             id: m.id,

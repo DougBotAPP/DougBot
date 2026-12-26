@@ -275,20 +275,33 @@ export async function buildEvidencePack(
   const lang = controlLocale(locale);
   const w = WORDS[lang];
   const generatedAt = meta.generatedAt ?? new Date();
-  const [integrity, inventory, assessments, reviews, oversight, flows, incidents, guardrails, rules, approvals, trail] =
-    await Promise.all([
-      sources.integrity(orgId),
-      sources.inventory(orgId),
-      sources.impactAssessments(orgId, range),
-      sources.accessReviews(orgId, range),
-      sources.oversight(orgId, range),
-      sources.providerDataFlows(orgId, range),
-      sources.incidents(orgId, range),
-      sources.guardrailHistory(orgId, range),
-      sources.approvalRulesHistory(orgId, range),
-      sources.approvals(orgId, range),
-      sources.auditTrail(orgId, range),
-    ]);
+  const [
+    integrity,
+    inventory,
+    assessments,
+    reviews,
+    oversight,
+    flows,
+    incidents,
+    guardrails,
+    rules,
+    approvals,
+    trail,
+    knownKeyId,
+  ] = await Promise.all([
+    sources.integrity(orgId),
+    sources.inventory(orgId),
+    sources.impactAssessments(orgId, range),
+    sources.accessReviews(orgId, range),
+    sources.oversight(orgId, range),
+    sources.providerDataFlows(orgId, range),
+    sources.incidents(orgId, range),
+    sources.guardrailHistory(orgId, range),
+    sources.approvalRulesHistory(orgId, range),
+    sources.approvals(orgId, range),
+    sources.auditTrail(orgId, range),
+    sources.signingKeyId ? sources.signingKeyId() : Promise.resolve(undefined),
+  ]);
 
   const unavailable: EvidenceKey[] = [];
   const sourced = (key: EvidenceKey, value: { available: boolean } & object) => {
@@ -315,9 +328,9 @@ export async function buildEvidencePack(
     [EVIDENCE_FILES["audit-integrity"], sourced("audit-integrity", integrity)],
   ];
 
-  // The README is in the manifest, so it is written before the manifest is signed: which key will sign is asked by
-  // signing nothing (an unsigned server answers a null key).
-  const { keyId } = await sources.sign(new Uint8Array());
+  // The README is in the manifest, so it is written before the manifest is signed: ask the key id directly when the
+  // source exposes it, falling back to an empty sign only for legacy/fake sources without `signingKeyId`.
+  const keyId = knownKeyId !== undefined ? knownKeyId : (await sources.sign(new Uint8Array())).keyId;
   const readme = [
     `# ${w.title}`,
     "",
