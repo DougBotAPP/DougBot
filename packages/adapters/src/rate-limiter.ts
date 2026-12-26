@@ -6,6 +6,13 @@ export interface RateLimitResult {
   resetAt: Date;
 }
 
+export interface RateLimitBatchResult {
+  /** How many units (`0..max`) were actually consumed within `rule.limit`. */
+  taken: number;
+  remaining: number;
+  resetAt: Date;
+}
+
 /**
  * Throttling for our own endpoints (posting messages, WebSocket frames).
  * Sign-in has its own limiter inside Better Auth. Core: in-memory fixed
@@ -13,6 +20,11 @@ export interface RateLimitResult {
  */
 export interface RateLimiter {
   consume(key: string, rule: { limit: number; windowMs: number }): Promise<RateLimitResult>;
+  /**
+   * Atomically consumes up to `max` units from `key` without exceeding `rule.limit`, returning how many were taken.
+   * Optional so minimal custom implementations need only implement `consume` and `release`.
+   */
+  consumeUpTo?(key: string, rule: { limit: number; windowMs: number }, max: number): Promise<RateLimitBatchResult>;
   /** Gives back one take of `key` in its current window, never below none (a reset that didn't start, ADR 0201). */
   release(key: string): Promise<void>;
 }
@@ -33,6 +45,26 @@ export function createMemoryRateLimiter(now: () => number = Date.now): RateLimit
       }
       return {
         allowed: w.count <= rule.limit,
+        remaining: Math.max(0, rule.limit - w.count),
+        resetAt: new Date(w.resetAt),
+      };
+    },
+    async consumeUpTo(key, rule, max) {
+      const t = now();
+      let w = windows.get(key);
+      if (!w || w.resetAt <= t) {
+        w = { count: 0, resetAt: t + rule.windowMs };
+        windows.set(key, w);
+      }
+      const want = Math.max(0, Math.floor(max));
+      const available = Math.max(0, rule.limit - w.count);
+      const taken = Math.min(want, available);
+      w.count += taken;
+      if (windows.size > 50_000) {
+        for (const [k, v] of windows) if (v.resetAt <= t) windows.delete(k);
+      }
+      return {
+        taken,
         remaining: Math.max(0, rule.limit - w.count),
         resetAt: new Date(w.resetAt),
       };

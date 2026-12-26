@@ -727,10 +727,13 @@ export async function listAgentMemoryRows(
   actorId: string,
   orgId: string,
   agentId: string,
-  options: { current?: boolean } = {},
+  options: { current?: boolean; membership?: Membership; agent?: Awaited<ReturnType<typeof getAgent>> } = {},
 ) {
-  const membership = await requirePermission(db, actorId, orgId, "read");
-  const [visible, agent] = await Promise.all([userVisibleChannels(db, orgId, actorId), getAgent(db, orgId, agentId)]);
+  const membership = options.membership ?? (await requirePermission(db, actorId, orgId, "read"));
+  const [visible, agent] = await Promise.all([
+    userVisibleChannels(db, orgId, actorId),
+    options.agent !== undefined ? options.agent : getAgent(db, orgId, agentId),
+  ]);
   const rows = await db
     .select()
     .from(contextItems)
@@ -821,6 +824,25 @@ async function saidBy(db: Database, actorId: string, item: ContextItem) {
 }
 
 const UUID_REF = /^[0-9a-f-]{36}$/i;
+
+/** Whether `actorId` may change or remove an already-loaded item (`requireEdit` in memory, zero SQL). */
+export function mayEditLoadedItem(
+  membership: Membership,
+  agent: { id: string; ownerUserId: string | null } | null,
+  visible: readonly string[] | ReadonlySet<string>,
+  actorId: string,
+  item: Pick<ContextItem, "kind" | "createdByKind" | "createdById" | "agentId" | "channelIds">,
+): boolean {
+  if (can(membership, "review_memory")) return true;
+  if (item.kind === "rule" && item.createdByKind === "person" && item.createdById === actorId) return true;
+  if (item.agentId && agent?.id === item.agentId && agent.ownerUserId === actorId) {
+    if (!item.channelIds?.length) return true;
+    return visible instanceof Set
+      ? item.channelIds.every((c) => visible.has(c))
+      : itemVisibleIn(item, visible as readonly string[]);
+  }
+  return false;
+}
 
 /** Whether `actorId` may change or remove the item (`requireEdit`, as a yes/no). */
 export const mayEditItem = (db: Database, actorId: string, item: ContextItem) =>

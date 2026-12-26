@@ -818,8 +818,9 @@ test("a workspace's tool calls are found by its id and their dates, through the 
     "enable_bitmapscan",
   ]);
   expect(plan).toMatch(
-    /Index Scan using agent_run_steps_tool_calls_idx on agent_run_steps\s+Index Cond: \(\(org_id = .+ AND \(created_at >= .+ AND \(created_at < /,
+    /Index Scan Backward using agent_run_steps_tool_calls_page_idx on agent_run_steps\s+Index Cond: \(\(org_id = .+ AND \(created_at >= .+ AND \(created_at < /,
   );
+  expect(plan).not.toContain("Sort");
 });
 
 test("a conversation's timeline: messages by who and how long, decisions, runs and asks, in order", async () => {

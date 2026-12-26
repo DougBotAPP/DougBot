@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { RateLimiter } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
+import { caches, cachesEnabled } from "../cache";
 import { safeEqual, sha256 } from "../crypto";
 import { type EmailLocale, queueEmail } from "../email";
 import {
@@ -76,9 +77,16 @@ export interface HostedApp {
   closed: boolean;
 }
 
-/** The published app at `slug`, or null: an unknown name, one never published and one unpublished read alike. */
-export async function loadHostedApp(db: Executor, slug: string): Promise<HostedApp | null> {
-  if (!isValidSlug(slug)) return null;
+/** In-flight singleflight map per non-transactional executor when global caches are off (zero TTL). */
+const inflightHostedApps = new WeakMap<Executor, Map<string, Promise<HostedApp | null>>>();
+
+/** Forgets cached hosted app metadata for `slug`, or all slugs when `slug` is omitted (org standing/deletion). */
+export function invalidateHostedApp(slug?: string | null) {
+  if (slug) caches.hostedApps.delete(slug);
+  else caches.hostedApps.clear();
+}
+
+async function readHostedApp(db: Executor, slug: string): Promise<HostedApp | null> {
   const [row] = await db
     .select({
       site: S,
@@ -116,6 +124,31 @@ export async function loadHostedApp(db: Executor, slug: string): Promise<HostedA
     },
     closed: Boolean(site.pausedAt || site.suspendedAt || workRefusal(row.standing)),
   };
+}
+
+/** The published app at `slug`, or null: an unknown name, one never published and one unpublished read alike. */
+export async function loadHostedApp(db: Executor, slug: string): Promise<HostedApp | null> {
+  if (!isValidSlug(slug)) return null;
+  if ("rollback" in db) return readHostedApp(db, slug);
+  if (cachesEnabled()) {
+    return (await caches.hostedApps.getOrLoad(
+      slug,
+      () => readHostedApp(db, slug),
+      (v) => v !== null,
+    )) as HostedApp | null;
+  }
+  let inflight = inflightHostedApps.get(db);
+  if (!inflight) {
+    inflight = new Map();
+    inflightHostedApps.set(db, inflight);
+  }
+  const running = inflight.get(slug);
+  if (running) return running;
+  const load = readHostedApp(db, slug).finally(() => {
+    if (inflight.get(slug) === load) inflight.delete(slug);
+  });
+  inflight.set(slug, load);
+  return load;
 }
 
 /** The page of the app's current release, as it was checked when published; never a draft's. */
@@ -555,8 +588,11 @@ export async function setAppSuspended(
     .update(S)
     .set({ suspendedAt: suspended ? now : null, accessEpoch: sql`${S.accessEpoch} + 1`, updatedAt: now })
     .where(and(key, suspended ? isNull(S.suspendedAt) : sql`${S.suspendedAt} is not null`))
-    .returning({ suspendedAt: S.suspendedAt });
-  if (changed) return changed;
+    .returning({ suspendedAt: S.suspendedAt, slug: S.slug });
+  if (changed) {
+    invalidateHostedApp(changed.slug);
+    return { suspendedAt: changed.suspendedAt };
+  }
   const [site] = await db.select({ suspendedAt: S.suspendedAt }).from(S).where(key);
   return site ?? null;
 }

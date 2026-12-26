@@ -62,6 +62,40 @@ describe("migrations", () => {
     );
     expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
   });
+
+  test("operator and hot-route additive ASC/GIN indexes install cleanly", async () => {
+    const wanted = [
+      "context_items_superseded_by_idx",
+      "agent_run_steps_tool_calls_page_idx",
+      "outbox_email_to_lower_gin_idx",
+      "operator_events_type_created_idx",
+      "agent_actions_settings_proposal_idx",
+      "tunnel_relay_installations_created_idx",
+      "agent_run_steps_wait_causes_idx",
+      "agent_runs_org_created_id_idx",
+      "local_app_invites_app_created_idx",
+      "local_app_sessions_app_created_idx",
+    ];
+    const rows = rowsOf<{ indexname: string }>(
+      await db.execute(sql`
+        select indexname from pg_indexes
+        where schemaname = 'public'
+          and indexname in (
+            'context_items_superseded_by_idx',
+            'agent_run_steps_tool_calls_page_idx',
+            'outbox_email_to_lower_gin_idx',
+            'operator_events_type_created_idx',
+            'agent_actions_settings_proposal_idx',
+            'tunnel_relay_installations_created_idx',
+            'agent_run_steps_wait_causes_idx',
+            'agent_runs_org_created_id_idx',
+            'local_app_invites_app_created_idx',
+            'local_app_sessions_app_created_idx'
+          )
+        order by indexname`),
+    );
+    expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
+  });
 });
 
 describe("agents", () => {

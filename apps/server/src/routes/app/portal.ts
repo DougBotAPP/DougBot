@@ -10,6 +10,7 @@ import {
   PORTAL_TYPES,
   type PortalCard,
 } from "@dougbot/adapters";
+import { and, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import {
   AFTER_APPROVE,
   approveForClient,
@@ -19,6 +20,7 @@ import {
   cardWorkflowsForOrg,
   clearCardManualWorkflowOnSend,
   fileRefOf,
+  fileSeenSql,
   getMembership,
   getPortalClient,
   listPortalCardEvents,
@@ -112,6 +114,7 @@ import {
 } from "./context";
 
 const tags = ["Approval portal"];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Sends one person may start: a batch of posts fits, a loop doesn't. */
 export const PORTAL_SENDS_PER_PERSON = { limit: 30, windowMs: 60_000 };
@@ -497,9 +500,24 @@ export function portalRoutes(deps: AppDeps) {
     already: readonly { id: string }[] = [],
   ) => {
     const have = new Set(already.map((f) => f.id));
-    for (const file of files ?? []) {
-      if (have.has(file.id)) continue;
-      if (!(await fileRefOf(db, userId, orgId, file.id))) throw new NotFoundError("File not found");
+    const missingIds = [...new Set((files ?? []).map((f) => f.id).filter((id) => !have.has(id)))];
+    if (missingIds.length === 0) return;
+    if (missingIds.some((id) => !UUID_RE.test(id))) throw new NotFoundError("File not found");
+    const rows = await db
+      .select({ id: schema.artifacts.id, readable: fileSeenSql(sql`${userId}::text`) })
+      .from(schema.artifacts)
+      .where(
+        and(
+          eq(schema.artifacts.orgId, orgId),
+          inArray(schema.artifacts.id, missingIds),
+          isNull(schema.artifacts.deletedAt),
+        ),
+      );
+    if (rows.length !== missingIds.length) throw new NotFoundError("File not found");
+    // Exact parity with `fileRefOf`: files readable only via team-work attachments (`memberReadsTeamAttachment`).
+    for (const row of rows) {
+      if (row.readable === true || String(row.readable) === "t") continue;
+      if (!(await fileRefOf(db, userId, orgId, row.id))) throw new NotFoundError("File not found");
     }
   };
 

@@ -475,12 +475,30 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
     const read = Math.min(CAPS.crawlLimit, Math.max(wholeOf(answer.creditsUsed), skip ? 0 : pages.length));
     await chargePages(c.get("wallet"), id, read);
     // The pages Firecrawl read past a redirect to an address the guard refuses are left out, as the tools leave them.
-    const kept = [];
-    for (const page of pages) {
+    // Deduplicate SSRF DNS checks by normalized hostname within this response so pages on the same host share one lookup.
+    const hostChecks = new Map<string, Promise<boolean>>();
+    const checkPage = async (page: unknown) => {
       const meta = (page && typeof page === "object" ? (page as Json).metadata : null) as Json | null;
       const at = typeof meta?.url === "string" ? meta.url : typeof meta?.sourceURL === "string" ? meta.sourceURL : "";
-      if (!at || !(await guarded(at.replace(/^http:\/\//i, "https://")))) kept.push(page);
-    }
+      if (!at) return true;
+      const normalized = at.replace(/^http:\/\//i, "https://");
+      let url: URL;
+      try {
+        url = new URL(normalized);
+      } catch {
+        return false;
+      }
+      if (url.protocol !== "https:" || url.username || url.password || privateServerAllowed(url)) return false;
+      const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+      let allowed = hostChecks.get(host);
+      if (!allowed) {
+        allowed = guarded(normalized).then((problem) => !problem);
+        hostChecks.set(host, allowed);
+      }
+      return allowed;
+    };
+    const allowedPages = await Promise.all(pages.map(checkPage));
+    const kept = pages.filter((_page, index) => allowedPages[index]);
     const next = typeof answer.next === "string" ? nextOf(c, answer.next) : null;
     const { next: _next, ...rest } = answer;
     return c.json({ ...rest, data: kept, ...(next ? { next } : {}) }, 200);
@@ -533,8 +551,12 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
   async function chargePages(wallet: string, id: string, read: number) {
     const seen = crawlCharged.get(id);
     const from = seen?.pages ?? 0;
-    for (let page = from + 1; page <= read; page++) {
-      await charge(wallet, "web-scrape", FIRECRAWL_SCRAPE_NANO_USD, `crawl:${id}:${page}`);
+    if (read > from) {
+      await Promise.all(
+        Array.from({ length: read - from }, (_, i) =>
+          charge(wallet, "web-scrape", FIRECRAWL_SCRAPE_NANO_USD, `crawl:${id}:${from + i + 1}`),
+        ),
+      );
     }
     crawlCharged.set(id, { pages: Math.max(from, read), at: Date.now() });
     if (crawlCharged.size > 5000) {
