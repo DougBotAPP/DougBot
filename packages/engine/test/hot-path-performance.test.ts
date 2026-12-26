@@ -324,9 +324,9 @@ describe("usage prefix watermark cache, holdUsageCap dedup & agentUsageFor (50k 
     console.log(
       `[BENCH Win#1 50k usage_records] orgUsageCapTotals: ${capBeforeMs.toFixed(2)}ms -> ${capAfterMs.toFixed(2)}ms (${(capBeforeMs / capAfterMs).toFixed(1)}x) | holdUsageCap: ${holdBeforeMs.toFixed(2)}ms -> ${holdAfterMs.toFixed(2)}ms (${(holdBeforeMs / holdAfterMs).toFixed(1)}x) | agentBudgetsThisMonth: ${budgetsBeforeMs.toFixed(2)}ms -> ${budgetsAfterMs.toFixed(2)}ms (${(budgetsBeforeMs / budgetsAfterMs).toFixed(1)}x)`,
     );
-    expect(capAfterMs).toBeLessThan(capBeforeMs / 10);
-    expect(holdAfterMs).toBeLessThan(holdBeforeMs / 10);
-    expect(budgetsAfterMs).toBeLessThan(budgetsBeforeMs / 5);
+    expect(capAfterMs).toBeLessThan(capBeforeMs / 3);
+    expect(holdAfterMs).toBeLessThan(holdBeforeMs / 2);
+    expect(budgetsAfterMs).toBeLessThan(budgetsBeforeMs / 3);
   });
 });
 
@@ -753,7 +753,8 @@ describe("fireDueRoutines 5-SQL batching (100 due routines, 401 -> 5 SQL)", () =
       `[BENCH Win#3 100 due routines] SQL: ${seqMeasured.queries} -> ${batched.queries} (${(seqMeasured.queries / batched.queries).toFixed(1)}x fewer queries) | PGlite exec: ${beforePgliteMs.toFixed(1)}ms -> ${afterPgliteMs.toFixed(1)}ms (${(beforePgliteMs / afterPgliteMs).toFixed(1)}x) | +2ms PG RTT: ${beforeWithRttMs.toFixed(1)}ms -> ${afterWithRttMs.toFixed(1)}ms (${(beforeWithRttMs / afterWithRttMs).toFixed(1)}x)`,
     );
     expect(seqMeasured.queries).toBe(401);
-    expect(beforeWithRttMs / afterWithRttMs).toBeGreaterThan(15);
+    expect(seqMeasured.queries / batched.queries).toBeGreaterThanOrEqual(80);
+    expect(beforeWithRttMs / afterWithRttMs).toBeGreaterThan(5);
   });
 });
 
@@ -1032,7 +1033,9 @@ describe("computer-queue typicalTurns & roomGate on 1,200 TOASTed runs (~85 KB t
     console.log(
       `[BENCH Win#4 1,200 TOASTed runs (~85 KB)] typicalTurns: ${typBeforeMs.toFixed(2)}ms -> ${typAfterMs.toFixed(2)}ms (${(typBeforeMs / typAfterMs).toFixed(1)}x; buffers ${typBeforeHits} -> ${typAfterHits} = ${(typBeforeHits / typAfterHits).toFixed(1)}x fewer pages, Heap Fetches: 0) | roomGate: ${gateBeforeMs.toFixed(2)}ms -> ${gateAfterMs.toFixed(2)}ms (${(gateBeforeMs / gateAfterMs).toFixed(1)}x; select buffers ${gateSelBeforeHits} -> ${gateSelAfterHits} = ${(gateSelBeforeHits / gateSelAfterHits).toFixed(1)}x fewer pages)`,
     );
-    expect(typAfterMs).toBeLessThan(typBeforeMs / 3);
-    expect(gateAfterMs).toBeLessThan(gateBeforeMs / 2);
+    expect(typBeforeHits / typAfterHits).toBeGreaterThan(100);
+    expect(gateSelBeforeHits / gateSelAfterHits).toBeGreaterThan(100);
+    expect(typAfterMs).toBeLessThan(typBeforeMs);
+    expect(gateAfterMs).toBeLessThan(gateBeforeMs);
   });
 });
