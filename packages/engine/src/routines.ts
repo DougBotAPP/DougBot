@@ -32,7 +32,7 @@ import {
   speakerOf,
   talkError,
 } from "./audience";
-import { recordAudit } from "./audit";
+import { recordAudit, recordAuditBatch } from "./audit";
 import { actingFor } from "./audit-chain";
 import { UUID } from "./authority";
 import { type BrainEffortSetting, brainOf } from "./brain-settings";
@@ -2358,7 +2358,7 @@ export const WIDGET_ROUTINE_FIXED = "This routine keeps a widget up to date: cha
 export async function deleteRoutine(deps: RoutineDeps, actorId: string, orgId: string, id: string) {
   const current = await loadRoutine(deps.db, orgId, id);
   await requireRoutineEditor(deps.db, actorId, orgId, current);
-  await dropRoutine(deps, actorId, current);
+  await dropRoutines(deps, actorId, orgId, [current]);
 }
 
 /** A deleted agent's routines are deleted with it (ADR 0082), each as `deleteRoutine` does. */
@@ -2367,7 +2367,7 @@ export async function deleteAgentRoutines(deps: RoutineDeps, actorId: string, or
     .select()
     .from(routines)
     .where(and(eq(routines.orgId, orgId), eq(routines.agentId, agentId), isNull(routines.deletedAt)));
-  for (const row of rows) await dropRoutine(deps, actorId, row);
+  await dropRoutines(deps, actorId, orgId, rows);
 }
 
 /** A deleted channel's routines go with it: those that post there or answer in its conversations. */
@@ -2378,36 +2378,97 @@ export async function deleteChannelRoutines(deps: RoutineDeps, actorId: string, 
     .where(
       and(eq(routines.orgId, orgId), isNull(routines.deletedAt), sql`${routines.target}->>'channelId' = ${channelId}`),
     );
-  for (const row of rows) await dropRoutine(deps, actorId, row);
+  await dropRoutines(deps, actorId, orgId, rows);
 }
 
-async function dropRoutine(deps: RoutineDeps, actorId: string, current: RoutineRow) {
-  const orgId = current.orgId;
+async function dropRoutines(deps: RoutineDeps, actorId: string, orgId: string, rows: RoutineRow[]) {
+  if (rows.length === 0) return;
+  const ids = rows.map((r) => r.id);
+  const now = new Date();
   await deps.db
     .update(routines)
     // A finished routine's reason goes: `completed` on a deleted one is only its own run's delete (`hand-off.ts`).
     .set({
       active: false,
       nextRunAt: null,
-      deletedAt: new Date(),
-      ...(current.pausedReason === "completed" ? { pausedReason: null } : {}),
-      updatedAt: new Date(),
+      deletedAt: now,
+      pausedReason: sql`case when ${routines.pausedReason} = 'completed' then null else ${routines.pausedReason} end`,
+      updatedAt: now,
     })
-    .where(eq(routines.id, current.id));
-  await haltRoutineRuns(deps, orgId, current.id, { code: "deleted", byUserId: actorId });
+    .where(inArray(routines.id, ids));
+
+  // Batched open-run check: only call `haltRoutineRuns` for routines that actually have open runs.
+  const openRoutines = await deps.db
+    .selectDistinct({ routineId: routineRuns.routineId })
+    .from(routineRuns)
+    .where(
+      and(
+        eq(routineRuns.orgId, orgId),
+        inArray(routineRuns.routineId, ids),
+        inArray(routineRuns.status, ["queued", "starting", "started", "reported"]),
+        isNull(routineRuns.finishedAt),
+      ),
+    );
+  for (const { routineId } of openRoutines) {
+    await haltRoutineRuns(deps, orgId, routineId, { code: "deleted", byUserId: actorId });
+  }
+
   // Its widget stays, updating only when asked (ADR 0135 §4).
-  if (targetOf(current).type === "widget") await widgetRoutineGone(deps, orgId, current.id);
-  await cancelRoutineAhead(deps, orgId, current.id, actorId);
-  // A mail routine's watch (and its Composio trigger) goes with it.
-  await syncMailWatch(deps, current, null);
-  await syncConnector(deps, current, null);
-  await recordAudit(deps.db, {
+  for (const row of rows) {
+    if (targetOf(row).type === "widget") await widgetRoutineGone(deps, orgId, row.id);
+  }
+
+  // Batched ahead-approval check: only run `cancelRoutineAhead` for routines with live ahead approvals.
+  const aheadRoutines = await deps.db
+    .selectDistinct({ routineId: approvals.routineId })
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.orgId, orgId),
+        inArray(approvals.routineId, ids),
+        isNotNull(approvals.runAt),
+        isNull(approvals.executedAt),
+        inArray(approvals.status, ["pending", "approved"]),
+      ),
+    );
+  for (const { routineId } of aheadRoutines) {
+    if (routineId) await cancelRoutineAhead(deps, orgId, routineId, actorId);
+  }
+
+  // Batched mail watch cleanup (and any Composio triggers).
+  const watched = await watchesOf(deps.db, ids);
+  if (watched.size > 0) {
+    const watchRows = [...watched.values()];
+    for (const watch of watchRows) {
+      if (watch.externalTriggerId) {
+        await deps.mail?.composio?.client.deleteTrigger(watch.externalTriggerId).catch(() => {});
+      }
+    }
+    await deps.db.delete(schema.mailWatches).where(
+      inArray(
+        schema.mailWatches.id,
+        watchRows.map((w) => w.id),
+      ),
+    );
+  }
+
+  // Batched connector hook check: only unregister routines that have a connector source.
+  const hookMap = await routineHookKeys(deps.db, ids);
+  for (const row of rows) {
+    if (hookMap.get(row.id)?.source != null) await syncConnector(deps, row, null);
+  }
+
+  const who = actingFor(actorId);
+  await recordAuditBatch(
+    deps.db,
     orgId,
-    ...actingFor(actorId),
-    action: "routine.deleted",
-    target: { type: "routine", id: current.id },
-    details: { name: current.name, agentId: current.agentId },
-  });
+    rows.map((current) => ({
+      ...who,
+      action: "routine.deleted",
+      target: { type: "routine", id: current.id },
+      details: { name: current.name, agentId: current.agentId },
+    })),
+  );
   await publishListChanged(deps.pubsub, orgId, "routines");
 }
 

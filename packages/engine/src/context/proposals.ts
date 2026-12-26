@@ -33,7 +33,9 @@ import {
   agentManagerIds,
   canTalkTo,
   editsAgent,
+  isPlaybook,
   managesAgent,
+  readsPlaybook,
   seesAgentDetails,
   speakerFor,
 } from "../audience";
@@ -48,9 +50,10 @@ import { cutMarked, cutText } from "../format";
 import type { Judge } from "../judge";
 import { announceMessageMemories } from "../message-memories";
 import { notify, resolveNotifications } from "../notifications";
-import { can, type Membership, requirePermission } from "../organizations";
+import { can, MEMBER_ROLE_IDS, type Membership, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
-import { maySql } from "../permissions";
+import { maySql, memberKeysSql, resolvePermissions } from "../permissions";
+import { accountServes } from "../plan-access";
 import { isRightHand } from "../right-hand";
 import { deliverNoticeToRun } from "../run-resume";
 import { userVisibleChannels } from "../search";
@@ -69,6 +72,7 @@ import {
   type WantedLine,
 } from "../settings-proposals";
 import { editedByAgents, pinBlobs, runsCode, skillFolderFiles, writeSkillBody, writeSkillChange } from "../skills";
+import { accountInUse } from "../standing";
 import { ALL_TOOLS } from "../tools/scopes";
 import type { ToolContext } from "../tools/types";
 import { releaseHeldLine } from "../unmade-claims";
@@ -91,14 +95,17 @@ import { memoryReviewSettingsOf } from "./memory-review";
 
 const {
   agentRuns,
+  channelMembers,
   channels,
   contextProposals,
   contextItems,
   agents,
+  machineAccounts,
   messages,
   notifications,
   organizations,
   organizationMembers,
+  skills,
   users,
 } = schema;
 
@@ -402,7 +409,19 @@ async function announce(deps: { db: Database; pubsub?: PubSub }, proposals: Prop
   const [first] = proposals;
   if (!first) return;
   const people = new Set<string>();
-  for (const p of proposals) for (const userId of await deciders(deps.db, p)) people.add(userId);
+  const deciderCache = new Map<string, string[]>();
+  for (const p of proposals) {
+    const cacheKey =
+      p.target === "org_context" || p.target === "agent_instructions" || p.target === "agent_role"
+        ? `${p.target}:${p.agentId ?? ""}`
+        : null;
+    let list = cacheKey ? deciderCache.get(cacheKey) : undefined;
+    if (!list) {
+      list = await deciders(deps.db, p);
+      if (cacheKey) deciderCache.set(cacheKey, list);
+    }
+    for (const userId of list) people.add(userId);
+  }
   const ids = proposals.map((p) => p.id);
   for (const userId of people)
     await publishUserEvent(deps.pubsub, first.orgId, userId, {
@@ -411,11 +430,15 @@ async function announce(deps: { db: Database; pubsub?: PubSub }, proposals: Prop
       proposalIds: ids,
     });
   if (first.askedAt && first.target !== "memory") return;
-  const waiting: string[] = [];
-  for (const userId of people) {
-    if (first.target !== "memory" && proposals.some((p) => p.requestedByUserId === userId)) continue;
-    const mine = await listProposals(deps.db, userId, first.orgId, { status: "pending", ids });
-    if (mine.some((p) => p.canDecide)) waiting.push(userId);
+  const candidates = [...people].filter(
+    (userId) => !(first.target !== "memory" && proposals.some((p) => p.requestedByUserId === userId)),
+  );
+  const pending = proposals.filter((p) => p.status === "pending");
+  let waiting: string[] = [];
+  if (candidates.length > 0 && pending.length > 0) {
+    const memberships = await loadMembershipsBatch(deps.db, first.orgId, candidates);
+    const evaluated = await evaluateProposalsBatch(deps.db, first.orgId, memberships, pending);
+    waiting = candidates.filter((userId) => evaluated.get(userId)?.some((p) => p.canDecide) ?? false);
   }
   const proposer = first.target === "memory" ? null : (first.proposedByAgentId ?? first.agentId);
   await notify(deps, {
@@ -532,32 +555,335 @@ async function proposalsVisible<T extends Proposal>(db: Database, actorId: strin
   );
 }
 
-/**
- * The workspace's context only for who configures it, and an agent's instructions, role and access only for who
- * sees how it works (`seesAgentDetails`), `review_memory` or not.
- */
-async function proposalsShown<T extends Proposal>(db: Database, actorId: string, membership: Membership, rows: T[]) {
-  const seen = new Map<string, boolean | null>();
-  const out: T[] = [];
-  for (const r of rows) {
-    if (r.target === "org_context") {
-      if (can(membership, "configure")) out.push(r);
-      continue;
+/** Minimal membership fields needed by visibility and decision checks. */
+type LightMembership = Pick<Membership, "role" | "roleIds" | "permissions">;
+
+/** Loads active (non-blocked) memberships for `userIds` in `orgId` in 1 query (matches `getMembership`). */
+async function loadMembershipsBatch(
+  db: Database,
+  orgId: string,
+  userIds: string[],
+): Promise<Map<string, LightMembership>> {
+  const unique = [...new Set(userIds)];
+  if (unique.length === 0) return new Map();
+  const rows = await db
+    .select({
+      userId: organizationMembers.userId,
+      role: organizationMembers.role,
+      keys: memberKeysSql({ orgId: organizationMembers.orgId, userId: organizationMembers.userId }),
+      roleIds: MEMBER_ROLE_IDS,
+    })
+    .from(organizationMembers)
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .where(and(eq(organizationMembers.orgId, orgId), inArray(organizationMembers.userId, unique), accountInUse));
+  return new Map(
+    rows.map((r) => [
+      r.userId,
+      { role: r.role, roleIds: r.roleIds, permissions: resolvePermissions(r.role === "owner", r.keys) },
+    ]),
+  );
+}
+
+/** Loads visible non-archived channel sets for all users in `usersMap` in 1–2 queries (matches `userVisibleChannels`). */
+async function loadVisibleChannelsBatch(
+  db: Database,
+  orgId: string,
+  usersMap: Map<string, LightMembership>,
+): Promise<Map<string, Set<string>>> {
+  const userIds = [...usersMap.keys()];
+  const out = new Map<string, Set<string>>(userIds.map((id) => [id, new Set<string>()]));
+  if (userIds.length === 0) return out;
+  const hasAdmin = [...usersMap.values()].some((m) => can(m, "administrator"));
+  const [memberChans, adminChans] = await Promise.all([
+    db
+      .select({ userId: channelMembers.userId, channelId: channels.id })
+      .from(channelMembers)
+      .innerJoin(channels, eq(channels.id, channelMembers.channelId))
+      .where(and(eq(channels.orgId, orgId), isNull(channels.archivedAt), inArray(channelMembers.userId, userIds))),
+    hasAdmin
+      ? db
+          .select({ id: channels.id })
+          .from(channels)
+          .where(and(eq(channels.orgId, orgId), isNull(channels.archivedAt), eq(channels.kind, "channel")))
+      : Promise.resolve([]),
+  ]);
+  for (const r of memberChans) {
+    if (r.userId) out.get(r.userId)?.add(r.channelId);
+  }
+  if (hasAdmin && adminChans.length > 0) {
+    for (const [userId, m] of usersMap) {
+      if (!can(m, "administrator")) continue;
+      const set = out.get(userId);
+      if (set) for (const c of adminChans) set.add(c.id);
     }
-    if (!r.agentId) {
-      out.push(r);
-      continue;
-    }
-    let sees = seen.get(r.agentId);
-    if (sees === undefined) {
-      const agent = await getAgent(db, r.orgId, r.agentId);
-      sees = agent ? seesAgentDetails(agent, actorId, membership) : null;
-      seen.set(r.agentId, sees);
-    }
-    // A deleted agent: the card that deleted it still says how it ended (only that row: its other settings stay hidden).
-    if (sees ?? (r.target === "agent_settings" && r.status !== "pending" && deletes(r))) out.push(r);
   }
   return out;
+}
+
+/**
+ * Evaluates proposal visibility, staleness, and `canDecide` across one or more users in `orgId` using O(1) batched
+ * reads (agents, items, cards, skills, AI accounts, org context, visible channels) instead of O(U × P) queries.
+ */
+async function evaluateProposalsBatch(
+  db: Database,
+  orgId: string,
+  usersMap: Map<string, LightMembership>,
+  all: Proposal[],
+): Promise<Map<string, (Proposal & { canDecide: boolean })[]>> {
+  const result = new Map<string, (Proposal & { canDecide: boolean })[]>();
+  for (const userId of usersMap.keys()) result.set(userId, []);
+  if (usersMap.size === 0 || all.length === 0) return result;
+
+  const agentIdSet = new Set<string>();
+  const itemIdSet = new Set<string>();
+  const skillIdSet = new Set<string>();
+  const accountIdSet = new Set<string>();
+  const unsentSettings: Proposal[] = [];
+  let needsOrgContext = false;
+  let hasMemory = false;
+
+  for (const r of all) {
+    if (r.agentId) agentIdSet.add(r.agentId);
+    for (const id of r.itemIds) itemIdSet.add(id);
+    if (r.target === "memory") hasMemory = true;
+    if (r.target === "agent_settings" && !r.askedAt) unsentSettings.push(r);
+    if (r.status === "pending") {
+      if (r.target === "org_context") needsOrgContext = true;
+      if (r.target === "skill" && r.agentId && !(r.skillPath && runsCode(r.skillPath))) {
+        const sid = proposalSkillId(r);
+        if (sid) skillIdSet.add(sid);
+      }
+      if (r.target === "agent_settings") {
+        const group = settingsGroup(r);
+        if (group === "admin") {
+          const to = (r.settings ?? []).find((l) => l.field === "reports_to")?.to;
+          if (typeof to === "string") agentIdSet.add(to);
+        } else if (group === "account") {
+          const accId = (
+            (r.settings ?? []).find((l) => l.field === "ai_account")?.to as { accountId?: string | null } | undefined
+          )?.accountId;
+          if (accId) accountIdSet.add(accId);
+        }
+      }
+    }
+  }
+
+  const agentIds = [...agentIdSet];
+  const itemIds = [...itemIdSet];
+  const skillIds = [...skillIdSet];
+  const accountIds = [...accountIdSet];
+
+  const [agentRows, itemRows, orgRows, skillRows, accountRows, cardsMap] = await Promise.all([
+    agentIds.length > 0
+      ? db
+          .select()
+          .from(agents)
+          .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds)))
+      : Promise.resolve([]),
+    itemIds.length > 0 ? getContextItems(db, orgId, itemIds) : Promise.resolve([]),
+    needsOrgContext
+      ? db.select({ context: organizations.context }).from(organizations).where(eq(organizations.id, orgId))
+      : Promise.resolve([]),
+    skillIds.length > 0
+      ? db
+          .select({ id: skills.id, origin: skills.origin, ownerAgentId: skills.ownerAgentId })
+          .from(skills)
+          .where(and(eq(skills.orgId, orgId), inArray(skills.id, skillIds)))
+      : Promise.resolve([]),
+    accountIds.length > 0
+      ? db
+          .select({ id: machineAccounts.id, createdBy: machineAccounts.createdBy, serves: machineAccounts.serves })
+          .from(machineAccounts)
+          .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.id, accountIds)))
+      : Promise.resolve([]),
+    unsentSettings.length > 0 ? cardsOf(db, orgId, unsentSettings) : Promise.resolve(new Map<string, ProposalCard>()),
+  ]);
+
+  const allAgentsById = new Map(agentRows.map((a) => [a.id, a]));
+  const itemsById = new Map(itemRows.map((i) => [i.id, i]));
+  const extraAgentIds = [
+    ...new Set(
+      itemRows.map((i) => i.agentId).filter((id): id is string => typeof id === "string" && !allAgentsById.has(id)),
+    ),
+  ];
+  if (extraAgentIds.length > 0) {
+    const extraAgents = await db
+      .select()
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), inArray(agents.id, extraAgentIds)));
+    for (const a of extraAgents) allAgentsById.set(a.id, a);
+  }
+
+  const orgContext = orgRows[0]?.context;
+  const skillsById = new Map(skillRows.map((s) => [s.id, s]));
+  const accountsById = new Map(accountRows.map((a) => [a.id, a]));
+
+  const outdated = new Set<string>();
+  for (const r of all) {
+    if (r.status !== "pending") continue;
+    if (r.target !== "agent_settings" && allAgentsById.get(r.agentId ?? "")?.archivedAt) {
+      outdated.add(r.id);
+      continue;
+    }
+    const text =
+      r.target === "org_context"
+        ? orgContext
+        : r.target === "agent_instructions"
+          ? allAgentsById.get(r.agentId ?? "")?.instructions
+          : r.target === "agent_role"
+            ? allAgentsById.get(r.agentId ?? "")?.role
+            : undefined;
+    if (text !== undefined && sha256(text) !== r.baseHash) outdated.add(r.id);
+  }
+
+  const needsUnsentChannelCheck =
+    cardsMap.size > 0 &&
+    unsentSettings.some((p) => {
+      if (!cardsMap.has(p.id)) return false;
+      for (const userId of usersMap.keys()) if (p.requestedByUserId !== userId) return true;
+      return false;
+    });
+  const needsItemVisibility = itemIds.length > 0 && [...usersMap.values()].some((m) => !can(m, "review_memory"));
+  const visibleByUser =
+    hasMemory || needsUnsentChannelCheck || needsItemVisibility
+      ? await loadVisibleChannelsBatch(db, orgId, usersMap)
+      : new Map<string, Set<string>>();
+
+  const liveAgentOf = (id: string | null) => {
+    if (!id) return null;
+    const a = allAgentsById.get(id);
+    return a && a.deletedAt === null ? a : null;
+  };
+
+  for (const [userId, membership] of usersMap) {
+    const canReview = can(membership, "review_memory");
+    const canConfigure = can(membership, "configure");
+    const canManageAgents = can(membership, "manage_agents");
+    const visible = visibleByUser.get(userId);
+    const inVisibleChannels = (cids: string[]) => cids.every((c) => visible?.has(c) ?? false);
+    const out: (Proposal & { canDecide: boolean })[] = [];
+
+    for (const r of all) {
+      // proposalsShown
+      if (r.target === "org_context") {
+        if (!canConfigure) continue;
+      } else if (r.agentId) {
+        const agent = liveAgentOf(r.agentId);
+        const sees = agent ? seesAgentDetails(agent, userId, membership) : null;
+        if (!(sees ?? (r.target === "agent_settings" && r.status !== "pending" && deletes(r)))) continue;
+      }
+
+      // proposalsVisible (outside review_memory)
+      if (!canReview && r.itemIds.length > 0) {
+        const allItemsVisible = r.itemIds.every((id) => {
+          const it = itemsById.get(id);
+          return it !== undefined && inVisibleChannels(it.channelIds);
+        });
+        if (!allItemsVisible) continue;
+      }
+
+      if (r.target === "memory") {
+        const item = itemsById.get(r.itemIds[0] ?? "");
+        if (!item) continue;
+        const itemAgentRaw = item.agentId ? (allAgentsById.get(item.agentId) ?? null) : null;
+        if (item.agentId && (!itemAgentRaw || !seesAgentDetails(itemAgentRaw, userId, membership))) continue;
+        if (item.scopeType === "person" && item.scopeId !== userId && !canReview) continue;
+        if (!inVisibleChannels(item.channelIds)) continue;
+        if (isPlaybook(item) && (!itemAgentRaw || !readsPlaybook(itemAgentRaw, userId, membership))) continue;
+        const itemAgent = liveAgentOf(item.agentId);
+        const review =
+          canReview ||
+          (item.kind === "rule" && item.createdByKind === "person" && item.createdById === userId) ||
+          (!!item.agentId &&
+            itemAgent?.ownerUserId === userId &&
+            (item.channelIds.length === 0 || inVisibleChannels(item.channelIds)));
+        if (!review && userId !== r.requestedByUserId) continue;
+        const stale = r.status === "pending" && (outdated.has(r.id) || !correctionCurrent(r, item));
+        out.push({ ...r, status: stale ? "stale" : r.status, canDecide: review && !stale && r.status === "pending" });
+        continue;
+      }
+
+      // unsentHidden (batched cardOf + visible channels)
+      if (r.target === "agent_settings" && !r.askedAt && r.requestedByUserId !== userId) {
+        const card = cardsMap.get(r.id);
+        if (!card || !visible?.has(card.channelId)) continue;
+      }
+
+      if (outdated.has(r.id)) {
+        out.push({ ...r, status: "stale", canDecide: false });
+        continue;
+      }
+
+      let canDecide = false;
+      if (r.status === "pending") {
+        if (r.target === "agent_settings") {
+          const agent = liveAgentOf(r.agentId);
+          if (agent) {
+            const group = settingsGroup(r);
+            const admin = managesAgent(agent, userId, membership);
+            if (group === "admin") {
+              const to = (r.settings ?? []).find((l) => l.field === "reports_to")?.to;
+              const under = admin && typeof to === "string" ? to : null;
+              const supervisor = under ? liveAgentOf(under) : null;
+              canDecide = admin && (!supervisor || managesAgent(supervisor, userId, membership));
+            } else if (group === "editor") {
+              canDecide = editsAgent(agent, userId, membership);
+            } else {
+              const theirs = admin || agent.ownerUserId === userId;
+              if (theirs) {
+                if (group !== "account") {
+                  canDecide = true;
+                } else {
+                  const accId = (
+                    (r.settings ?? []).find((l) => l.field === "ai_account")?.to as
+                      | { accountId?: string | null }
+                      | undefined
+                  )?.accountId;
+                  const acc = accId ? accountsById.get(accId) : undefined;
+                  canDecide = acc !== undefined && accountServes(acc, agent.ownerUserId);
+                }
+              }
+            }
+          }
+        } else if (r.target === "skill") {
+          if (r.skillPath && runsCode(r.skillPath)) {
+            canDecide = canManageAgents;
+          } else if (canManageAgents) {
+            canDecide = true;
+          } else if (r.agentId) {
+            const sid = proposalSkillId(r);
+            const agent = liveAgentOf(r.agentId);
+            const skill = sid ? skillsById.get(sid) : undefined;
+            canDecide =
+              !!agent &&
+              !!skill &&
+              skill.origin === "agent" &&
+              skill.ownerAgentId === r.agentId &&
+              editsAgent(agent, userId, membership);
+          }
+        } else if (isAgentSetting(r)) {
+          const agent = liveAgentOf(r.agentId);
+          if (!agent) canDecide = canManageAgents;
+          else if (managesAgent(agent, userId, membership)) canDecide = true;
+          else if (r.target === "agent_role") canDecide = editsAgent(agent, userId, membership);
+          else canDecide = ownerDecides(r) && agent.ownerUserId === userId;
+        } else if (r.target === "org_context") {
+          canDecide = canConfigure;
+        } else if (canReview) {
+          canDecide = true;
+        } else if (r.target === "agent_instructions" && r.agentId) {
+          const agent = liveAgentOf(r.agentId);
+          canDecide = !!agent && editsAgent(agent, userId, membership);
+        }
+      }
+
+      out.push({ ...r, canDecide });
+    }
+
+    result.set(userId, out);
+  }
+
+  return result;
 }
 
 /**
@@ -640,67 +966,9 @@ export async function listProposals(
     // Pending first: decided ones are what the cap leaves out.
     .orderBy(desc(sql`${contextProposals.status} = 'pending'`), desc(contextProposals.createdAt))
     .limit(200);
-  // Even a reviewer must still see the source. Keep a person's suggestion between them and its reviewers.
-  const sourceIds = all.flatMap((r) => (r.target === "memory" ? r.itemIds : []));
-  const sources = new Map(
-    (sourceIds.length
-      ? await listContextItems(db, actorId, orgId, { ids: sourceIds, includeArchived: true, limit: sourceIds.length })
-      : []
-    ).map((i) => [i.id, i]),
-  );
-  const shown = await proposalsShown(db, actorId, membership, all);
-  const rows = can(membership, "review_memory") ? shown : await proposalsVisible(db, actorId, orgId, shown);
-  const outdated = await outdatedIds(db, orgId, rows);
-  const out: (Proposal & { canDecide: boolean })[] = [];
-  for (const r of rows) {
-    if (r.target === "memory") {
-      const item = sources.get(r.itemIds[0] ?? "");
-      if (!item) continue;
-      const review = can(membership, "review_memory") || (await mayEditItem(db, actorId, item));
-      if (!review && actorId !== r.requestedByUserId) continue;
-      const stale = r.status === "pending" && (outdated.has(r.id) || !correctionCurrent(r, item));
-      out.push({ ...r, status: stale ? "stale" : r.status, canDecide: review && !stale && r.status === "pending" });
-      continue;
-    }
-    if (await unsentHidden(db, actorId, r)) continue;
-    if (outdated.has(r.id)) out.push({ ...r, status: "stale", canDecide: false });
-    else out.push({ ...r, canDecide: r.status === "pending" && (await mayDecide(db, actorId, r, membership)) });
-  }
-  return out;
-}
-
-/**
- * Open rows accepting can only fail: their text changed since, or their agent was archived (a settings row can still
- * delete it). They show as stale, and nobody is asked to decide.
- */
-async function outdatedIds(db: Database, orgId: string, rows: Proposal[]) {
-  const open = rows.filter((r) => r.status === "pending");
-  const agentIds = [...new Set(open.flatMap((r) => (r.agentId ? [r.agentId] : [])))];
-  const team = agentIds.length
-    ? await db
-        .select({ id: agents.id, instructions: agents.instructions, role: agents.role, archivedAt: agents.archivedAt })
-        .from(agents)
-        .where(inArray(agents.id, agentIds))
-    : [];
-  const byId = new Map(team.map((a) => [a.id, a]));
-  const [org] = open.some((r) => r.target === "org_context")
-    ? await db.select({ context: organizations.context }).from(organizations).where(eq(organizations.id, orgId))
-    : [];
-  const current = (r: Proposal) => {
-    if (r.target === "org_context") return org?.context;
-    if (r.target === "agent_instructions") return byId.get(r.agentId ?? "")?.instructions;
-    if (r.target === "agent_role") return byId.get(r.agentId ?? "")?.role;
-    return undefined;
-  };
-  return new Set(
-    open
-      .filter((r) => {
-        if (r.target !== "agent_settings" && byId.get(r.agentId ?? "")?.archivedAt) return true;
-        const text = current(r);
-        return text !== undefined && sha256(text) !== r.baseHash;
-      })
-      .map((r) => r.id),
-  );
+  if (all.length === 0) return [];
+  const evaluated = await evaluateProposalsBatch(db, orgId, new Map([[actorId, membership]]), all);
+  return evaluated.get(actorId) ?? [];
 }
 
 /**
@@ -965,9 +1233,24 @@ async function settled(deps: { db: Database; pubsub?: PubSub }, p: Proposal) {
     .where(
       and(eq(notifications.orgId, p.orgId), eq(notifications.groupKey, WAITING_GROUP), isNull(notifications.doneAt)),
     );
-  const done: string[] = [];
-  for (const { userId } of open) if ((await proposalsWaitingFor(deps.db, userId, p.orgId)) === 0) done.push(userId);
-  await resolveNotifications(deps, p.orgId, { groupKey: WAITING_GROUP, userIds: done });
+  const openUserIds = [...new Set(open.map((o) => o.userId))];
+  if (openUserIds.length > 0) {
+    const pending = await deps.db
+      .select()
+      .from(contextProposals)
+      .where(and(eq(contextProposals.orgId, p.orgId), eq(contextProposals.status, "pending")))
+      .orderBy(desc(contextProposals.createdAt))
+      .limit(200);
+    let done: string[];
+    if (pending.length === 0) {
+      done = openUserIds;
+    } else {
+      const memberships = await loadMembershipsBatch(deps.db, p.orgId, openUserIds);
+      const evaluated = await evaluateProposalsBatch(deps.db, p.orgId, memberships, pending);
+      done = openUserIds.filter((userId) => !(evaluated.get(userId)?.some((r) => r.canDecide) ?? false));
+    }
+    if (done.length > 0) await resolveNotifications(deps, p.orgId, { groupKey: WAITING_GROUP, userIds: done });
+  }
   // Who else could decide it has it in their count.
   const told = new Set([...(p.requestedByUserId ? [p.requestedByUserId] : []), ...(await deciders(deps.db, p))]);
   told.delete(p.decidedByUserId ?? "");
@@ -1284,12 +1567,85 @@ async function cardResult(db: Executor, proposerId: string, rows: Proposal[], vi
     .join("\n");
 }
 
+type ProposalCard = { runId: string | null; messageId: string; channelId: string; ids: string[] };
+
+/** Batched `cardOf` across many proposals in `orgId` (1 query instead of 1 per proposal). */
+async function cardsOf(db: Executor, orgId: string, list: Proposal[]): Promise<Map<string, ProposalCard>> {
+  const out = new Map<string, ProposalCard>();
+  const candidates = list.filter((p) => p.proposedByAgentId !== null);
+  if (candidates.length === 0) return out;
+  const proposerIds = [...new Set(candidates.map((p) => p.proposedByAgentId as string))];
+  const minCreatedAt = new Date(Math.min(...candidates.map((p) => p.createdAt.getTime())) - 60_000);
+  const idLiteral = `{${candidates.map((p) => p.id).join(",")}}`;
+  const msgRows = await db
+    .select({
+      id: messages.id,
+      channelId: messages.channelId,
+      authorAgentId: messages.authorAgentId,
+      agentRunId: messages.agentRunId,
+      meta: messages.meta,
+      createdAt: messages.createdAt,
+    })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        inArray(messages.authorAgentId, proposerIds),
+        gte(messages.createdAt, minCreatedAt),
+        or(
+          sql`(${messages.meta}->'actionCard'->'proposalIds') ?| ${idLiteral}::text[]`,
+          sql`exists (
+            select 1 from jsonb_array_elements(
+              case when jsonb_typeof(${messages.meta}->'memoryUpdates') = 'array'
+                then ${messages.meta}->'memoryUpdates' else '[]'::jsonb end
+            ) u
+            where (u->>'proposalId') = any(${idLiteral}::text[])
+              or (u->'proposalIds') ?| ${idLiteral}::text[]
+          )`,
+        ),
+      ),
+    )
+    .orderBy(asc(messages.createdAt));
+
+  const pending = new Map(candidates.map((p) => [p.id, p]));
+  for (const m of msgRows) {
+    if (pending.size === 0) break;
+    const listed = (m.meta.actionCard as { proposalIds?: unknown } | undefined)?.proposalIds;
+    const updates = (Array.isArray(m.meta.memoryUpdates) ? m.meta.memoryUpdates : []) as {
+      proposalId?: string;
+      proposalIds?: string[];
+    }[];
+    const refs = new Set<string>();
+    if (Array.isArray(listed)) {
+      for (const id of listed) if (typeof id === "string") refs.add(id);
+    }
+    for (const u of updates) {
+      if (typeof u.proposalId === "string") refs.add(u.proposalId);
+      if (Array.isArray(u.proposalIds)) for (const id of u.proposalIds) if (typeof id === "string") refs.add(id);
+    }
+    const at = { runId: m.agentRunId, messageId: m.id, channelId: m.channelId };
+    for (const pid of refs) {
+      const p = pending.get(pid);
+      if (!p) continue;
+      if (m.authorAgentId !== p.proposedByAgentId || m.createdAt.getTime() < p.createdAt.getTime() - 60_000) continue;
+      pending.delete(pid);
+      if (Array.isArray(listed)) {
+        out.set(pid, { ...at, ids: listed.filter((id): id is string => typeof id === "string") });
+      } else if (at.runId) {
+        const update = updates.find((u) => u.proposalId === pid || u.proposalIds?.includes(pid));
+        out.set(pid, { ...at, ids: update?.proposalIds?.length ? update.proposalIds : [pid] });
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * The card a proposal is on, from the agent's message that shows it (`meta.memoryUpdates`, or a settings card's
  * `meta.actionCard`): the run that proposed it and every row on the card. None before that message is posted, or for
  * a proposal no message shows.
  */
-async function cardOf(db: Executor, p: Proposal) {
+async function cardOf(db: Executor, p: Proposal): Promise<ProposalCard | null> {
   if (!p.proposedByAgentId) return null;
   const has = (update: Record<string, unknown>) =>
     sql`${messages.meta}->'memoryUpdates' @> ${JSON.stringify([update])}::jsonb`;
