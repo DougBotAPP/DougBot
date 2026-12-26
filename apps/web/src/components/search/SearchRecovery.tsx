@@ -18,11 +18,7 @@ function SearchAlternative({ ws }: { ws: WorkspaceSearch }) {
   );
   if (!alternative) return null;
   return (
-    <Button
-      variant="primary"
-      icon="search"
-      onClick={() => (alternative.chip ? ws.remove(alternative.chip) : ws.removeKind())}
-    >
+    <Button variant="primary" onClick={() => (alternative.chip ? ws.remove(alternative.chip) : ws.removeKind())}>
       {alternative.label}
     </Button>
   );
