@@ -95,9 +95,9 @@ export function isGenericName(stem: string): boolean {
   if (/^[\d\s._-]+$/.test(s)) return true;
   // Hashes and ids: 12+ hex characters, or a uuid.
   if (/^[0-9a-f]{12,}$/.test(s.replace(/[-_]/g, ""))) return true;
-  if (/^(img|dsc|dscn|pxl|mvimg|vid|screenshot|screen[ _-]?shot|captura de tela|photo|foto)[\s_-]*[\d\s._-]*$/.test(s))
+  if (/^(img|dsc|dscn|pxl|mvimg|vid|screenshot|screen[ _-]?shot|captura de tela|photo|foto)[\d\s._-]*$/.test(s))
     return true;
-  return /^(image|imagem|img|picture|pic|photo|foto|file|arquivo|download|output|out|result|resultado|untitled|sem[ _-]?t[ií]tulo|generated|generated[ _-]?image|gen|render|video|vídeo|clip|audio|áudio|document|documento|doc|export|final|new|novo|temp|tmp|blob|asset)([\s_-]*\d*)*$/.test(
+  return /^(image|imagem|img|picture|pic|photo|foto|file|arquivo|download|output|out|result|resultado|untitled|sem[ _-]?t[ií]tulo|generated|generated[ _-]?image|gen|render|video|vídeo|clip|audio|áudio|document|documento|doc|export|final|new|novo|temp|tmp|blob|asset)[\s_\d-]*$/.test(
     s,
   );
 }

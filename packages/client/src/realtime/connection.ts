@@ -193,6 +193,8 @@ export class RealtimeConnection {
   private readonly retries = new Map<string, { timer: unknown; attempt: number }>();
   /** Recent `message.created` ids, oldest first. */
   private readonly heard = new Set<string>();
+  /** Pending missed-message resubscribe check, at most one per channel. */
+  private readonly pendingHeard = new Map<string, { timer: unknown; messageId: string }>();
   private everOpened = false;
   private stopped = true;
   status: ConnectionStatus = "idle";
@@ -259,6 +261,7 @@ export class RealtimeConnection {
       if (current.size === 0) {
         this.listeners.delete(channelId);
         this.confirmed.delete(channelId);
+        this.clearPendingHeard(channelId);
         this.send({ type: "unsubscribe", channelId });
       }
     };
@@ -675,6 +678,8 @@ export class RealtimeConnection {
       if (frame.event.type === "message.created") {
         this.heard.add(frame.event.messageId);
         if (this.heard.size > HEARD_LIMIT) this.heard.delete(this.heard.values().next().value as string);
+        const pending = this.pendingHeard.get(frame.channelId);
+        if (pending && pending.messageId === frame.event.messageId) this.clearPendingHeard(frame.channelId);
       }
       // "lê na próxima pausa" / "leu" under your messages: one store for every screen (`useSteerState`).
       steerStore.apply(frame.event);
@@ -684,6 +689,7 @@ export class RealtimeConnection {
     } else if (frame.type === "subscribed") {
       this.confirmed.add(frame.channelId);
       this.clearRetry(frame.channelId);
+      this.clearPendingHeard(frame.channelId);
       for (const l of this.subscribedListeners) l(frame.channelId);
     } else if (frame.type === "unsubscribed") {
       // Dropped by the server (archived, membership recheck), or the answer to an unsubscribe overtaken by a new
@@ -705,13 +711,30 @@ export class RealtimeConnection {
     if (event.type !== "notification.upserted" || !("notification" in event)) return;
     const { source, readAt } = event.notification;
     const { channelId, messageId } = source;
-    if (!channelId || !messageId || readAt || !this.listeners.has(channelId) || this.heard.has(messageId)) return;
-    this.timers.setTimeout(() => {
+    if (
+      !channelId ||
+      !messageId ||
+      readAt ||
+      !this.listeners.has(channelId) ||
+      this.heard.has(messageId) ||
+      this.pendingHeard.has(channelId)
+    )
+      return;
+    const timer = this.timers.setTimeout(() => {
+      this.pendingHeard.delete(channelId);
       if (this.heard.has(messageId) || !this.listeners.has(channelId)) return;
       this.confirmed.delete(channelId);
       this.send({ type: "unsubscribe", channelId });
       this.send({ type: "subscribe", channelId });
     }, MISSED_MESSAGE_GRACE_MS);
+    this.pendingHeard.set(channelId, { timer, messageId });
+  }
+
+  private clearPendingHeard(channelId: string) {
+    const pending = this.pendingHeard.get(channelId);
+    if (!pending) return;
+    this.timers.clearTimeout(pending.timer);
+    this.pendingHeard.delete(channelId);
   }
 
   private clearRetry(channelId: string) {
@@ -766,6 +789,8 @@ export class RealtimeConnection {
     this.pongTimer = null;
     for (const retry of this.retries.values()) if (retry.timer !== null) this.timers.clearTimeout(retry.timer);
     this.retries.clear();
+    for (const pending of this.pendingHeard.values()) this.timers.clearTimeout(pending.timer);
+    this.pendingHeard.clear();
   }
 
   private setStatus(status: ConnectionStatus) {

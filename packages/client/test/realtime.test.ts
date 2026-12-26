@@ -770,9 +770,28 @@ describe("RealtimeConnection", () => {
       channelId: "c1",
       event: { type: "message.created", channelId: "c1", messageId: "m5" },
     });
+    expect(clock.pending).toEqual([]);
     socket.sent.length = 0;
     clock.runNext();
     expect(socket.sent).toEqual([]);
+
+    // A burst of 20 missed notifications on the same silent channel arms only one grace timer and resubscribes once.
+    for (let i = 10; i < 30; i++) reply(`m${i}`);
+    expect(clock.pending.map((p) => p.ms)).toEqual([MISSED_MESSAGE_GRACE_MS]);
+    clock.runNext();
+    expect(socket.sent).toEqual([
+      { type: "unsubscribe", channelId: "c1" },
+      { type: "subscribe", channelId: "c1" },
+    ]);
+    // Confirmed subscription clears any pending grace timer; stop() also clears pending timers.
+    reply("m31");
+    expect(clock.pending).toHaveLength(1);
+    socket.push({ type: "subscribed", channelId: "c1" });
+    expect(clock.pending).toEqual([]);
+    reply("m32");
+    expect(clock.pending).toHaveLength(1);
+    conn.stop();
+    expect(clock.pending).toEqual([]);
   });
 
   test("stop closes the socket and never reconnects", () => {

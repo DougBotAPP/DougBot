@@ -71,20 +71,61 @@ export function untilFor(choice: UntilChoice, now = new Date()): string | null {
   }
 }
 
+const MAX_CLEARS_FORMATS = 32;
+const clearsTimeFormats = new Map<string, Intl.DateTimeFormat>();
+const clearsWeekdayFormats = new Map<string, Intl.DateTimeFormat>();
+const clearsDateFormats = new Map<string, Intl.DateTimeFormat>();
+
+function cachedClearsFormat(
+  cache: Map<string, Intl.DateTimeFormat>,
+  language: string,
+  build: () => Intl.DateTimeFormat,
+): Intl.DateTimeFormat {
+  let fmt = cache.get(language);
+  if (!fmt) {
+    fmt = build();
+    if (cache.size >= MAX_CLEARS_FORMATS) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(language, fmt);
+  }
+  return fmt;
+}
+
+function localClockDate(date: Date): Date {
+  const clock = new Date(0);
+  clock.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+  clock.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+  return clock;
+}
+
 /** "Some às 15:00" today, "Some sexta" within the week, else the date. */
 export function clearsText(t: TFunction, language: string, until: string, now = new Date()): string {
   const at = new Date(until);
-  if (at.toDateString() === now.toDateString()) {
-    return t("presence.clearsAt", {
-      time: at.toLocaleTimeString(language, { hour: clockHour(language), minute: "2-digit" }),
-    });
+  if (Number.isNaN(at.getTime())) return t("presence.clearsOn", { when: at.toString() });
+  if (at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate()) {
+    const fmt = cachedClearsFormat(
+      clearsTimeFormats,
+      language,
+      () => new Intl.DateTimeFormat(language, { hour: clockHour(language), minute: "2-digit", timeZone: "UTC" }),
+    );
+    return t("presence.clearsAt", { time: fmt.format(localClockDate(at)) });
   }
   const days = (at.getTime() - now.getTime()) / 86_400_000;
-  const when =
+  const fmt =
     days < 7
-      ? at.toLocaleDateString(language, { weekday: "long" })
-      : at.toLocaleDateString(language, { day: "numeric", month: "short" });
-  return t("presence.clearsOn", { when });
+      ? cachedClearsFormat(
+          clearsWeekdayFormats,
+          language,
+          () => new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" }),
+        )
+      : cachedClearsFormat(
+          clearsDateFormats,
+          language,
+          () => new Intl.DateTimeFormat(language, { day: "numeric", month: "short", timeZone: "UTC" }),
+        );
+  return t("presence.clearsOn", { when: fmt.format(localClockDate(at)) });
 }
 
 /**

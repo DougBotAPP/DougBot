@@ -20,6 +20,8 @@ export const STILL_T = 1.2;
 
 const brains = new Set<LiveBrain>();
 const visible = new Set<Element>();
+let cache = new WeakMap<HTMLCanvasElement, { ctx: CanvasRenderingContext2D; dark: boolean }>();
+const lastState = new WeakMap<LiveBrain, BrainPortraitState>();
 let timer: ReturnType<typeof setTimeout> | 0 = 0;
 let observer: IntersectionObserver | null = null;
 let themeWatched = false;
@@ -34,31 +36,75 @@ const reduced = () =>
 const now = () => (typeof performance === "object" ? performance.now() : Date.now()) / 1000;
 const isDark = (el: Element) => el.closest("[data-theme]")?.getAttribute("data-theme") === "dark";
 
+function hasAnimatedVisible() {
+  for (const b of brains) {
+    if (visible.has(b.canvas) && b.look().state !== "off") return true;
+  }
+  return false;
+}
+
 /** How many portraits the loop is drawing (tests). */
 export function liveBrainCount() {
   return brains.size;
 }
 
+function drawOne(
+  b: LiveBrain,
+  t: number,
+  next: { kind: BrainPortraitKind; state: BrainPortraitState; agentLook?: BrainAgentLook } = b.look(),
+) {
+  let entry = cache.get(b.canvas);
+  if (!entry) {
+    let ctx: CanvasRenderingContext2D | null = null;
+    try {
+      ctx = b.canvas.getContext("2d");
+    } catch {
+      return;
+    }
+    if (!ctx) return;
+    entry = { ctx, dark: isDark(b.canvas) };
+    cache.set(b.canvas, entry);
+  }
+  lastState.set(b, next.state);
+  drawBrain(entry.ctx, next.kind, next.state, {
+    dark: entry.dark,
+    t: reduced() ? STILL_T : t,
+    agentLook: next.agentLook,
+  });
+}
+
 /** Draws one portrait now (a still frame when motion is reduced). */
 export function drawLiveBrain(b: LiveBrain, t = now()) {
-  let ctx: CanvasRenderingContext2D | null = null;
-  try {
-    ctx = b.canvas.getContext("2d");
-  } catch {
-    return;
+  const next = b.look();
+  drawOne(b, t, next);
+  if (!brains.has(b)) return;
+  if (next.state !== "off") {
+    if (visible.has(b.canvas)) schedule();
+  } else if (timer && !hasAnimatedVisible()) {
+    stopLoop();
   }
-  if (!ctx) return;
-  const { kind, state, agentLook } = b.look();
-  drawBrain(ctx, kind, state, { dark: isDark(b.canvas), t: reduced() ? STILL_T : t, agentLook });
 }
 
 function tick() {
   timer = 0;
   if (visible.size === 0 || sightPaused()) return;
   const t = now();
-  if (typeof document === "undefined" || !document.hidden)
-    for (const b of brains) if (visible.has(b.canvas)) drawLiveBrain(b, t);
-  schedule();
+  let animated = false;
+  if (typeof document === "undefined" || !document.hidden) {
+    for (const b of brains) {
+      if (!visible.has(b.canvas)) continue;
+      const next = b.look();
+      if (next.state === "off") {
+        if (lastState.get(b) !== "off") drawOne(b, t, next);
+        continue;
+      }
+      animated = true;
+      drawOne(b, t, next);
+    }
+  } else {
+    animated = hasAnimatedVisible();
+  }
+  if (animated) schedule();
 }
 
 function stopLoop() {
@@ -69,7 +115,7 @@ function stopLoop() {
 }
 
 function schedule() {
-  if (timer || !brains.size || !visible.size || reduced() || sightPaused()) return;
+  if (timer || !brains.size || !visible.size || reduced() || sightPaused() || !hasAnimatedVisible()) return;
   timer = setTimeout(() => {
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(tick);
     else tick();
@@ -92,7 +138,7 @@ export function addLiveBrain(b: LiveBrain): () => void {
         if (e.isIntersecting) visible.add(e.target);
         else visible.delete(e.target);
       }
-      if (visible.size > 0) schedule();
+      if (visible.size > 0 && hasAnimatedVisible()) schedule();
       else stopLoop();
     });
     observer.observe(b.canvas);
@@ -101,15 +147,19 @@ export function addLiveBrain(b: LiveBrain): () => void {
   if (!themeWatched) {
     themeWatched = true;
     onThemeChange(() => {
-      for (const one of brains) drawLiveBrain(one);
+      cache = new WeakMap();
+      const t = now();
+      for (const one of brains) drawOne(one, t);
     });
   }
-  drawLiveBrain(b);
+  drawOne(b, now());
   schedule();
   return () => {
     brains.delete(b);
     observer?.unobserve(b.canvas);
     visible.delete(b.canvas);
-    if (!brains.size || !visible.size) stopLoop();
+    cache.delete(b.canvas);
+    lastState.delete(b);
+    if (!brains.size || !visible.size || !hasAnimatedVisible()) stopLoop();
   };
 }
