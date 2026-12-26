@@ -421,6 +421,7 @@ const word = (alternatives: string) => `(?<![\\p{L}\\p{N}])(?:${alternatives})(?
 
 const patterns = new Map<string, RegExp>();
 function claimOf(families: ReadonlySet<Family>): RegExp {
+  if (families === ALL_FAMILIES) return ALL_CLAIM_RE;
   const list = [...families].sort();
   const key = list.join();
   let found = patterns.get(key);
@@ -430,6 +431,21 @@ function claimOf(families: ReadonlySet<Family>): RegExp {
   }
   return found;
 }
+
+const ALL_FAMILIES: ReadonlySet<Family> = new Set(Object.keys(VERBS) as Family[]);
+const ALL_CLAIM_RE = new RegExp(
+  `${word(
+    [...ALL_FAMILIES]
+      .sort()
+      .flatMap((f) => VERBS[f])
+      .join("|"),
+  )}|${[...ALL_FAMILIES]
+    .sort()
+    .map((f) => CJK[f])
+    .join("|")}`,
+  "iu",
+);
+patterns.set([...ALL_FAMILIES].sort().join(), ALL_CLAIM_RE);
 
 /** What unmakes a claim in its own clause: a negation, or something still to come. */
 const NOT_YET = new RegExp(
@@ -607,18 +623,22 @@ const BARE_DONE =
 const SENTENCE_END = /(?<=[.!?…][*_)"'”]*)(?=\s)|(?<=[。！？])/u;
 const CLAUSE = /[,;:()[\]、，；：（）]|\s[-–]\s|—|\s(?:mas|porém|but|pero|mais|aber|maar|ale|но|tetapi|ama)\s/iu;
 
-/** Whether `sentence` says something of `families` happened. */
-function claims(sentence: string, families: ReadonlySet<Family>): boolean {
+/** Whether `sentence` says something of `claim` happened. */
+function claimsWith(sentence: string, claim: RegExp): boolean {
   const said = sentence.replace(/[’‘]/g, "'").normalize("NFC");
   // A question claims nothing.
   if (/[?？]\s*\S{0,3}$/u.test(said)) return false;
   if (BARE_DONE.test(said)) return true;
   if (AFTER_THE_TAP.test(said)) return false;
-  const claim = claimOf(families);
   return said
     .replace(ABOUT_THE_CARD, "")
     .split(CLAUSE)
     .some((clause) => claim.test(clause) && !NOT_YET.test(clause));
+}
+
+/** Whether `sentence` says something of `families` happened. */
+function claims(sentence: string, families: ReadonlySet<Family>): boolean {
+  return claimsWith(sentence, claimOf(families));
 }
 
 /** `body` without the sentences `drop` takes, code blocks kept as written. */
@@ -1083,5 +1103,116 @@ export async function releaseHeldLine(deps: { db: Database; pubsub?: PubSub }, o
 }
 
 /** Whether a reply being written says done something of these kinds: its draft waits for the post, which holds it. */
-export const claimsAnything = (text: string) =>
-  without(text, (s) => claims(s, new Set(Object.keys(VERBS) as Family[]))).dropped;
+export function claimsAnything(text: string): boolean {
+  let fenced = false;
+  for (const line of text.split("\n")) {
+    if (/^\s*```/.test(line)) fenced = !fenced;
+    if (fenced || !line.trim()) continue;
+    for (const part of line.split(SENTENCE_END)) {
+      const trimmed = part.trim();
+      if (trimmed && claimsWith(trimmed, ALL_CLAIM_RE)) return true;
+    }
+  }
+  return false;
+}
+
+const FENCE_OPEN = /^\s*```/;
+const MAYBE_FENCE = /^\s*`{0,2}$/;
+
+/**
+ * Incremental streaming scanner equivalent to `claimsAnything(fullText)` at every prefix, advancing past completed
+ * lines and completed sentences in O(L) total time across streaming draft ticks.
+ */
+export function createClaimsScanner() {
+  let lineStart = 0;
+  let committedPos = 0;
+  let anchor = "";
+  let fenced = false;
+  let lineFenceChecked = false;
+  let committedClaim = false;
+
+  const reset = () => {
+    lineStart = 0;
+    committedPos = 0;
+    anchor = "";
+    fenced = false;
+    lineFenceChecked = false;
+    committedClaim = false;
+  };
+
+  const updateAnchor = (fullText: string) => {
+    anchor = fullText.slice(Math.max(0, committedPos - 16), committedPos);
+  };
+
+  return {
+    reset,
+    check(fullText: string): boolean {
+      if (
+        committedPos > fullText.length ||
+        lineStart > fullText.length ||
+        (committedPos > 0 && fullText.slice(Math.max(0, committedPos - 16), committedPos) !== anchor)
+      ) {
+        reset();
+      }
+      if (committedClaim) return true;
+
+      // Consume every newly completed line (terminated by `\n`).
+      let nl = fullText.indexOf("\n", lineStart);
+      while (nl !== -1) {
+        if (!lineFenceChecked) {
+          if (FENCE_OPEN.test(fullText.slice(lineStart, nl))) fenced = !fenced;
+        }
+        if (!fenced) {
+          const rest = fullText.slice(committedPos, nl);
+          if (rest.trim()) {
+            for (const part of rest.split(SENTENCE_END)) {
+              const trimmed = part.trim();
+              if (trimmed && claimsWith(trimmed, ALL_CLAIM_RE)) {
+                committedClaim = true;
+                committedPos = nl + 1;
+                lineStart = nl + 1;
+                lineFenceChecked = false;
+                updateAnchor(fullText);
+                return true;
+              }
+            }
+          }
+        }
+        lineStart = nl + 1;
+        committedPos = nl + 1;
+        lineFenceChecked = false;
+        updateAnchor(fullText);
+        nl = fullText.indexOf("\n", lineStart);
+      }
+
+      // Inspect the current (incomplete) trailing line.
+      if (!lineFenceChecked) {
+        const line = fullText.slice(lineStart);
+        if (MAYBE_FENCE.test(line)) return false;
+        if (FENCE_OPEN.test(line)) fenced = !fenced;
+        lineFenceChecked = true;
+      }
+      if (fenced) {
+        committedPos = fullText.length;
+        updateAnchor(fullText);
+        return false;
+      }
+
+      const tail = fullText.slice(committedPos);
+      if (!tail.trim()) return false;
+      const parts = tail.split(SENTENCE_END);
+      for (let i = 0; i < parts.length - 1; i++) {
+        const part = parts[i] as string;
+        const trimmed = part.trim();
+        committedPos += part.length;
+        updateAnchor(fullText);
+        if (trimmed && claimsWith(trimmed, ALL_CLAIM_RE)) {
+          committedClaim = true;
+          return true;
+        }
+      }
+      const last = parts[parts.length - 1]?.trim();
+      return Boolean(last && claimsWith(last, ALL_CLAIM_RE));
+    },
+  };
+}

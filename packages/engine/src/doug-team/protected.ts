@@ -208,9 +208,13 @@ const words = (text: string) =>
     .split(" ")
     .filter(Boolean);
 
+function hashShingle(w: readonly string[], i: number) {
+  return Bun.hash(`${w[i]} ${w[i + 1]} ${w[i + 2]} ${w[i + 3]} ${w[i + 4]} ${w[i + 5]} ${w[i + 6]} ${w[i + 7]}`);
+}
+
 function* shingles(text: string) {
   const w = words(text);
-  for (let i = 0; i + SHINGLE <= w.length; i++) yield Bun.hash(w.slice(i, i + SHINGLE).join(" "));
+  for (let i = 0; i + SHINGLE <= w.length; i++) yield hashShingle(w, i);
 }
 
 let material: { core: Set<number | bigint>; files: Set<number | bigint> } | null = null;
@@ -256,6 +260,7 @@ function materialPrints() {
 export function copiesHouseMaterial(text: string) {
   if (text.length < 80) return false;
   const prints = materialPrints();
+  if (prints.core.size === 0 && prints.files.size === 0) return false;
   let coreShared = 0;
   let fileShared = 0;
   for (const s of shingles(text)) {
@@ -263,6 +268,114 @@ export function copiesHouseMaterial(text: string) {
     if (prints.files.has(s) && ++fileShared >= FILE_LEAK_AT) return true;
   }
   return false;
+}
+
+/**
+ * Character guaranteed to split NFKD word tokens cleanly: ASCII non-alphanumeric or known Unicode separators whose
+ * NFKD form contains no letters, digits, or combining marks (ccc = 0). Splitting after one preserves `words(a + b) ===
+ * [...words(a), ...words(b)]` across arbitrary Unicode text.
+ */
+function isSafeWordSeparator(code: number): boolean {
+  if (code < 128) {
+    return !((code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122));
+  }
+  return (
+    code === 0x00a0 ||
+    code === 0x2013 ||
+    code === 0x2014 ||
+    code === 0x3000 ||
+    code === 0x3001 ||
+    code === 0x3002 ||
+    code === 0xff01 ||
+    code === 0xff0c ||
+    code === 0xff1f
+  );
+}
+
+/**
+ * Incremental streaming scanner equivalent to `copiesHouseMaterial(fullText)` at every prefix, in O(L) total time
+ * instead of O(L^2) across streaming draft ticks.
+ */
+export function createHouseMaterialScanner() {
+  let printsRef: { core: Set<number | bigint>; files: Set<number | bigint> } | null = null;
+  let committedPos = 0;
+  let anchor = "";
+  let tail: string[] = [];
+  let coreShared = 0;
+  let fileShared = 0;
+  let committedLeak = false;
+
+  const reset = () => {
+    committedPos = 0;
+    anchor = "";
+    tail = [];
+    coreShared = 0;
+    fileShared = 0;
+    committedLeak = false;
+  };
+
+  return {
+    reset,
+    check(fullText: string): boolean {
+      if (fullText.length < 80) {
+        if (committedPos > 0) reset();
+        return false;
+      }
+      const prints = materialPrints();
+      if (prints.core.size === 0 && prints.files.size === 0) return false;
+      if (printsRef !== prints) {
+        printsRef = prints;
+        reset();
+      }
+      if (
+        committedPos > fullText.length ||
+        (committedPos > 0 && fullText.slice(Math.max(0, committedPos - 16), committedPos) !== anchor)
+      ) {
+        reset();
+      }
+      if (committedLeak) return true;
+
+      // Advance committed prefix up to the last safe word separator so partial words at the end stay uncommitted.
+      let sep = fullText.length - 1;
+      while (sep >= committedPos && !isSafeWordSeparator(fullText.charCodeAt(sep))) sep--;
+      if (sep >= committedPos) {
+        const chunkWords = words(fullText.slice(committedPos, sep + 1));
+        committedPos = sep + 1;
+        anchor = fullText.slice(Math.max(0, committedPos - 16), committedPos);
+        if (chunkWords.length > 0) {
+          const combined = tail.length > 0 ? tail.concat(chunkWords) : chunkWords;
+          for (let i = 0; i + SHINGLE <= combined.length; i++) {
+            const h = hashShingle(combined, i);
+            if (prints.core.has(h) && ++coreShared >= LEAK_AT) {
+              committedLeak = true;
+              return true;
+            }
+            if (prints.files.has(h) && ++fileShared >= FILE_LEAK_AT) {
+              committedLeak = true;
+              return true;
+            }
+          }
+          tail = combined.length >= SHINGLE - 1 ? combined.slice(combined.length - (SHINGLE - 1)) : combined;
+        }
+      }
+
+      // Evaluate any uncommitted trailing word(s) temporarily without mutating committed counts.
+      if (committedPos < fullText.length) {
+        const pendingWords = words(fullText.slice(committedPos));
+        if (pendingWords.length > 0) {
+          const combined = tail.length > 0 ? tail.concat(pendingWords) : pendingWords;
+          let tmpCore = coreShared;
+          let tmpFile = fileShared;
+          for (let i = 0; i + SHINGLE <= combined.length; i++) {
+            const h = hashShingle(combined, i);
+            if (prints.core.has(h) && ++tmpCore >= LEAK_AT) return true;
+            if (prints.files.has(h) && ++tmpFile >= FILE_LEAK_AT) return true;
+          }
+        }
+      }
+      return false;
+    },
+  };
 }
 
 /**

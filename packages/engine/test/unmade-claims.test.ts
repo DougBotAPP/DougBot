@@ -16,7 +16,16 @@ import {
 } from "../src";
 import { insertMessage } from "../src/messages";
 import { writeCard } from "../src/team-proposals";
-import { askedAfter, heldToTruth, holdUnmadeClaims, replyLocale, type Unmade, unmadeOf } from "../src/unmade-claims";
+import {
+  askedAfter,
+  claimsAnything,
+  createClaimsScanner,
+  heldToTruth,
+  holdUnmadeClaims,
+  replyLocale,
+  type Unmade,
+  unmadeOf,
+} from "../src/unmade-claims";
 import { offerWorkspaceAction, workspaceAction } from "../src/workspace-actions";
 import { addMember, type Fixture, setup } from "./fixtures";
 
@@ -662,5 +671,42 @@ describe("a reply in Spanish on a Portuguese account", () => {
     expect(replyLocale("Pronto, o canal está criado e o Rui já está nele com você.", "pt-BR")).toBe("pt-BR");
     expect(replyLocale("Ok!", "pt-BR")).toBe("pt-BR");
     expect(replyLocale("No puedo hoy.", "de")).toBe("de");
+  });
+});
+
+describe("createClaimsScanner streaming parity", () => {
+  test("matches claimsAnything at every prefix across sentences, fences, questions, CJK and chunk sizes", () => {
+    const samples = [
+      // Multi-sentence clean prose with a late claim.
+      "Deixei o cartão acima para você. O convite só é enviado quando você tocar em Aplicar. Depois eu te aviso. Convite enviado para ana@ex.io.",
+      // Incomplete sentence that flips from claim to question once `?` arrives.
+      "Preparando tudo agora. Convite enviado? Toque no cartão acima para confirmar.",
+      // Fenced code blocks hiding a claim, then a claim after the closing fence.
+      "Veja o exemplo:\n```ts\nconst status = 'sent';\n// Convite enviado.\n```\nAgora está tudo certo no cartão acima.\nPronto, convite enviado!",
+      // Indented opening fence split across ticks and text on closing fence line.
+      "Introdução limpa.\n  ```\nDone!\n  ``` Done!",
+      // CJK full-stop boundaries and ellipses.
+      "確認してください。テスト中です。招待を送りました。",
+      "Aguardando confirmação... Ainda não enviei nada. Tudo pronto!",
+      // Long single-paragraph stream without newlines.
+      `${"Ainda não enviei o convite: toque em Aplicar no cartão acima. ".repeat(12)}Convite enviado.`,
+    ];
+
+    for (const full of samples) {
+      for (const step of [1, 2, 5, 17, 50]) {
+        const scanner = createClaimsScanner();
+        for (let end = step; end <= full.length; end += step) {
+          const prefix = full.slice(0, end);
+          expect(scanner.check(prefix)).toBe(claimsAnything(prefix));
+        }
+        expect(scanner.check(full)).toBe(claimsAnything(full));
+      }
+    }
+
+    // Reset clears latched claim state across stretches.
+    const scanner = createClaimsScanner();
+    expect(scanner.check("Convite enviado. Mais texto.")).toBe(true);
+    scanner.reset();
+    expect(scanner.check("Deixei o cartão acima para você aplicar.")).toBe(false);
   });
 });
