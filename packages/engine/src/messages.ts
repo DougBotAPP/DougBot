@@ -1517,8 +1517,7 @@ export async function insertMessageWithRuns(
   const steeredRuns = parseJson(row.steered ?? null, [] as { id: string; agentId: string }[]);
   if (cachesEnabled() && !("rollback" in tx)) {
     caches.recentMessages.set(`${message.orgId}:${message.id}`, message);
-    if (message.meta.readOutside === true) markOrgResource(message.orgId, "readOutsideMessages");
-    if (message.body.includes("card=")) markOrgResource(message.orgId, "portalCardLinks");
+    if (isPanelSession(message.meta)) markOrgResource(message.orgId, "panelSessions");
     if ((message.meta.notice as { kind?: unknown } | undefined)?.kind === "follow_up") {
       markOrgResource(message.orgId, "followUps");
     }

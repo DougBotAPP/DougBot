@@ -418,6 +418,42 @@ export async function heldHere(
 }
 
 /**
+ * Minimal `agent_runs` columns read by `othersHere`, `siblingRuns`, `alongsideHere`, and quote-to-sibling routing.
+ * Deliberately excludes `transcript` and other large/unused columns to avoid detoasting multi-hundred-KB JSONB on
+ * every turn.
+ */
+export const SIBLING_RUN_COLUMNS = {
+  id: agentRuns.id,
+  orgId: agentRuns.orgId,
+  agentId: agentRuns.agentId,
+  channelId: agentRuns.channelId,
+  threadRootId: agentRuns.threadRootId,
+  replyInThread: agentRuns.replyInThread,
+  triggerMessageId: agentRuns.triggerMessageId,
+  status: agentRuns.status,
+  background: agentRuns.background,
+  brain: agentRuns.brain,
+  waitingMachineId: agentRuns.waitingMachineId,
+  createdAt: agentRuns.createdAt,
+} as const;
+
+export type SiblingRun = Pick<
+  AgentRun,
+  | "id"
+  | "orgId"
+  | "agentId"
+  | "channelId"
+  | "threadRootId"
+  | "replyInThread"
+  | "triggerMessageId"
+  | "status"
+  | "background"
+  | "brain"
+  | "waitingMachineId"
+  | "createdAt"
+>;
+
+/**
  * The agent's other active runs in this run's conversation, read in one statement: `held`, what they wait on a
  * person's decision for (`heldHere`'s block), and `runs`, the runs themselves in this channel, oldest first, which
  * parallel work reads (`alongsideHere`, docs/adr/doug-0038-parallel-work.md). One statement for both: the context
@@ -431,9 +467,9 @@ export async function othersHere(
   > & {
     createdAt?: Date;
   },
-): Promise<{ held: string | null; runs: AgentRun[] }> {
+): Promise<{ held: string | null; runs: SiblingRun[] }> {
   const rows = await db
-    .select({ run: agentRuns, title: approvals.title, params: approvals.params, status: approvals.status })
+    .select({ run: SIBLING_RUN_COLUMNS, title: approvals.title, params: approvals.params, status: approvals.status })
     .from(agentRuns)
     .leftJoin(
       approvals,
@@ -470,7 +506,7 @@ export async function othersHere(
   const runs = rows.flatMap((r) => {
     if (r.run.channelId !== run.channelId || seen.has(r.run.id)) return [];
     seen.add(r.run.id);
-    return [r.run as AgentRun];
+    return [r.run as SiblingRun];
   });
   runs.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   const held = rows

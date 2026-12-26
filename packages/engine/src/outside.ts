@@ -1,6 +1,6 @@
-import { and, desc, type Executor, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
 import { type AuthorityRun, fedByRoutine, type RunAuthority, runAuthority, transcriptKeys } from "./authority";
-import { caches, cachesEnabled, hasOrgResource } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { ownTypedSql } from "./message-origin";
 import { postedBySql } from "./message-place";
@@ -50,66 +50,62 @@ async function conversationReadOutside(
     )[0];
   if (!trigger) return false;
   if (trigger.meta.readOutside === true) return true;
-  if (cachesEnabled()) {
-    const key = `${run.orgId}:readOutsideMessages`;
-    const cached = caches.orgResources.get(key) as boolean | undefined;
-    if (cached === false) return false;
-    if (cached === undefined && !("rollback" in db)) {
-      const anyOutside = await hasOrgResource(run.orgId, "readOutsideMessages", async () => {
-        const [row] = await db
-          .select({ id: messages.id })
-          .from(messages)
-          .where(
-            and(
-              eq(messages.orgId, run.orgId),
-              isNull(messages.deletedAt),
-              sql`${messages.meta}->>'readOutside' = 'true'`,
-            ),
-          )
-          .limit(1);
-        return Boolean(row);
-      });
-      if (!anyOutside) return false;
-    }
-  }
   // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): a run reads only the session current when its trigger
   // came (`buildRunContext`), so only what it reads counts here; an outside read before the boundary is out of its
   // context and can't steer it (ADR 0117 as amended 2026-11-30).
   const session = await sessionWindowAt(db, run.orgId, trigger.channelId, trigger.createdAt, run.id).catch(() => null);
-  const topLevel = inArray(
-    messages.id,
-    db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, run.orgId),
-          eq(messages.channelId, trigger.channelId),
-          isNull(messages.threadId),
-          // What its context reads (`buildRunContext`).
-          postedBySql(messages, { createdAt: trigger.createdAt, id: run.triggerMessageId }),
-          ...(session ? [inSessionSql(session, run.id)] : []),
-        ),
-      )
-      .orderBy(desc(messages.createdAt))
-      .limit(CONVERSATION_WINDOW),
-  );
-  const inConversation = trigger.threadId
-    ? or(eq(messages.id, trigger.threadId), eq(messages.threadId, trigger.threadId), topLevel)
-    : topLevel;
-  const [marked] = await db
+  const recent = db
+    .select({ id: messages.id, deletedAt: messages.deletedAt, meta: messages.meta })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, run.orgId),
+        eq(messages.channelId, trigger.channelId),
+        isNull(messages.threadId),
+        // What its context reads (`buildRunContext`).
+        postedBySql(messages, { createdAt: trigger.createdAt, id: run.triggerMessageId }),
+        ...(session ? [inSessionSql(session, run.id)] : []),
+      ),
+    )
+    .orderBy(desc(messages.createdAt))
+    .limit(CONVERSATION_WINDOW)
+    .as("recent");
+  const recentMarked = db
+    .select({ id: recent.id })
+    .from(recent)
+    .where(and(isNull(recent.deletedAt), sql`${recent.meta}->>'readOutside' = 'true'`))
+    .limit(1);
+  if (!trigger.threadId) {
+    const [marked] = await recentMarked;
+    return Boolean(marked);
+  }
+  const rootMarked = db
     .select({ id: messages.id })
     .from(messages)
     .where(
       and(
         eq(messages.orgId, run.orgId),
         eq(messages.channelId, trigger.channelId),
+        eq(messages.id, trigger.threadId),
         isNull(messages.deletedAt),
         sql`${messages.meta}->>'readOutside' = 'true'`,
-        inConversation,
       ),
     )
     .limit(1);
+  const threadMarked = db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, run.orgId),
+        eq(messages.channelId, trigger.channelId),
+        eq(messages.threadId, trigger.threadId),
+        isNull(messages.deletedAt),
+        sql`${messages.meta}->>'readOutside' = 'true'`,
+      ),
+    )
+    .limit(1);
+  const [marked] = await recentMarked.unionAll(rootMarked).unionAll(threadMarked).limit(1);
   return Boolean(marked);
 }
 

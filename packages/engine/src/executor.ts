@@ -214,7 +214,6 @@ import {
   clearRunReadMemo,
   hasOrgResource,
   invalidateChannelLatest,
-  markOrgResource,
   seedRunReadMemo,
   withRunReadMemo,
 } from "./cache";
@@ -5122,7 +5121,6 @@ async function executeRunInner(
           : m;
       if (published && cachesEnabled()) {
         caches.recentMessages.set(`${published.orgId}:${published.id}`, published);
-        if (published.meta.readOutside === true) markOrgResource(published.orgId, "readOutsideMessages");
         invalidateChannelLatest(published.orgId, published.channelId);
       }
       const [view] = published ? await withWikiLinks(db, run.orgId, [messageView(published)]) : [];
@@ -10879,8 +10877,6 @@ async function executeRunInner(
         const [view] = await withWikiLinks(db, run.orgId, [messageView(publishedReply)]);
         if (cachesEnabled()) {
           caches.recentMessages.set(`${publishedReply.orgId}:${publishedReply.id}`, publishedReply);
-          if (publishedReply.meta.readOutside === true) markOrgResource(publishedReply.orgId, "readOutsideMessages");
-          if (publishedReply.body.includes("card=")) markOrgResource(publishedReply.orgId, "portalCardLinks");
           const isPlainReply =
             view &&
             !publishedReply.threadId &&

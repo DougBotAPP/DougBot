@@ -65,7 +65,7 @@ export interface DeliverLiveResult {
  */
 export async function deliverLiveResult(
   deps: { db: Database; pubsub: PubSub; waitMs?: number },
-  run: AgentRun,
+  run: Pick<AgentRun, "id" | "status">,
   input: { messageId: string; urgent: boolean },
 ): Promise<DeliverLiveResult> {
   if (run.status !== "running") return { delivered: false };
@@ -100,7 +100,7 @@ export async function deliverLiveResult(
  */
 export async function deliverLive(
   deps: { db: Database; pubsub: PubSub; waitMs?: number },
-  run: AgentRun,
+  run: Pick<AgentRun, "id" | "status">,
   input: { messageId: string; urgent: boolean },
 ): Promise<boolean> {
   return (await deliverLiveResult(deps, run, input)).delivered;

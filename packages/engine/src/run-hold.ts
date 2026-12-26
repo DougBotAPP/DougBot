@@ -1,4 +1,5 @@
 import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
+import { transcriptKeys } from "./authority";
 import { isConnectionWaitId } from "./connection-check";
 import { isDeviceWaitId } from "./device-waits";
 import type { StoredTranscript } from "./run-resume";
@@ -40,7 +41,7 @@ export async function holdsMessages(
   let transcript = run.transcript;
   if (transcript === undefined) {
     const [row] = await db
-      .select({ transcript: agentRuns.transcript })
+      .select({ transcript: transcriptKeys("waitingForBrain", "pending") })
       .from(agentRuns)
       .where(and(eq(agentRuns.id, run.id), eq(agentRuns.orgId, run.orgId)));
     transcript = row?.transcript ?? null;
