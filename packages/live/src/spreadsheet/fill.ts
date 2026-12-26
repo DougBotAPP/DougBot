@@ -21,6 +21,7 @@ import {
 } from "./doc";
 import { formatKind, isDateFormat } from "./format";
 import { shiftFormula } from "./formula";
+import { axisOf } from "./formula/grid";
 import { ENGLISH_NAMES, localeNames } from "./locale";
 import { checkCellRoom, checkSize, growTo, normalizeRange, type RangeIds, writeCell } from "./write";
 
@@ -349,11 +350,13 @@ export function fillRange(
   doc.transact(() => {
     const parts = sheetParts(doc, src.sheet);
     growTo(parts, Math.max(parts.rows.length, dst.r2 + 1), Math.max(parts.cols.length, dst.c2 + 1));
+    const rowList = axisOf(parts.rows).ids;
+    const colList = axisOf(parts.cols).ids;
     const ctx = { doc, sheetId: src.sheet };
     for (const w of writes) {
       const cell =
         w.cell?.f && (w.dr !== 0 || w.dc !== 0) ? { ...w.cell, f: shiftFormula(w.cell.f, w.dr, w.dc, ctx) } : w.cell;
-      writeCell(parts.cells, cellKey(parts.rows.get(w.r), parts.cols.get(w.c)), cell);
+      writeCell(parts.cells, cellKey(rowList[w.r] as string, colList[w.c] as string), cell);
     }
   }, origin);
 }

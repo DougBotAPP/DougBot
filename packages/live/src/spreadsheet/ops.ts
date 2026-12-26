@@ -61,6 +61,7 @@ import {
   printCanonical,
   shiftFormula,
 } from "./formula";
+import { axisOf } from "./formula/grid";
 import type { SheetLocale } from "./locale";
 import type { CellValue } from "./values";
 import {
@@ -324,7 +325,11 @@ export function setInput(
       const again = planInput(doc, at.sheet, text, locale, current, typing);
       if (again.ok) cell = again.cell;
     }
-    writeCell(parts.cells, cellKey(parts.rows.get(at.row), parts.cols.get(at.col)), cell);
+    writeCell(
+      parts.cells,
+      cellKey(axisOf(parts.rows).ids[at.row] as string, axisOf(parts.cols).ids[at.col] as string),
+      cell,
+    );
   }, origin);
   return { ok: true };
 }
@@ -418,13 +423,15 @@ export function setValues(
     const parts = sheetParts(doc, at.sheet);
     growTo(parts, Math.max(parts.rows.length, at.row + height), Math.max(parts.cols.length, at.col + width));
     const grew = growSheets(doc, needs);
+    const rowList = axisOf(parts.rows).ids;
+    const colList = axisOf(parts.cols).ids;
     for (const p of planned) {
       let cell = p.cell;
       if (p.text !== undefined && grew) {
         const again = planInput(doc, at.sheet, p.text, locale, current(p.i, p.j), opts);
         if (again.ok) cell = again.cell;
       }
-      writeCell(parts.cells, cellKey(parts.rows.get(at.row + p.i), parts.cols.get(at.col + p.j)), cell);
+      writeCell(parts.cells, cellKey(rowList[at.row + p.i] as string, colList[at.col + p.j] as string), cell);
     }
   }, origin);
 }
@@ -749,11 +756,13 @@ export function mergeRange(doc: Y.Doc, range: RangeIds, origin: LiveOrigin): voi
         writeCell(parts.cells, key, cell.s ? { s: cell.s } : undefined);
       }
     }
+    const rowList = axisOf(parts.rows).ids;
+    const colList = axisOf(parts.cols).ids;
     const merge: Merge = {
-      r1: parts.rows.get(r.r1),
-      c1: parts.cols.get(r.c1),
-      r2: parts.rows.get(r.r2),
-      c2: parts.cols.get(r.c2),
+      r1: rowList[r.r1] as string,
+      c1: colList[r.c1] as string,
+      r2: rowList[r.r2] as string,
+      c2: colList[r.c2] as string,
     };
     parts.merges.set(cellKey(merge.r1, merge.c1), merge);
   }, origin);

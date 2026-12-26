@@ -11,6 +11,7 @@
 import * as Y from "yjs";
 import { type LiveEditCode, LiveEditError } from "../errors";
 import { newId } from "../ids";
+import { axisOf } from "./formula/grid";
 import type { SheetLocale } from "./locale";
 import type { CellValue } from "./values";
 
@@ -176,12 +177,14 @@ function idList(value: unknown): string[] {
 
 /** The sheet's row ids, top to bottom. */
 export function rowIds(doc: Y.Doc, sheetId: string): string[] {
-  return idList(sheetMap(doc, sheetId)?.get("rows"));
+  const rows = sheetMap(doc, sheetId)?.get("rows");
+  return rows instanceof Y.Array ? [...axisOf(rows).ids] : [];
 }
 
 /** The sheet's column ids, left to right. */
 export function colIds(doc: Y.Doc, sheetId: string): string[] {
-  return idList(sheetMap(doc, sheetId)?.get("cols"));
+  const cols = sheetMap(doc, sheetId)?.get("cols");
+  return cols instanceof Y.Array ? [...axisOf(cols).ids] : [];
 }
 
 export function cellsMap(doc: Y.Doc, sheetId: string): Y.Map<CellData> | null {
@@ -287,9 +290,15 @@ export function cellAt(doc: Y.Doc, sheetId: string, rowId: string, colId: string
 
 /** The cell at row and column indexes, or undefined when empty or outside the grid. */
 export function getCell(doc: Y.Doc, sheetId: string, row: number, col: number): CellData | undefined {
-  const r = rowIds(doc, sheetId)[row];
-  const c = colIds(doc, sheetId)[col];
-  return r !== undefined && c !== undefined ? cellAt(doc, sheetId, r, c) : undefined;
+  const sheet = sheetMap(doc, sheetId);
+  if (!sheet) return undefined;
+  const rows = sheet.get("rows");
+  const cols = sheet.get("cols");
+  const cells = sheet.get("cells");
+  if (!(rows instanceof Y.Array) || !(cols instanceof Y.Array) || !(cells instanceof Y.Map)) return undefined;
+  const r = axisOf(rows).ids[row];
+  const c = axisOf(cols).ids[col];
+  return r !== undefined && c !== undefined ? readCell(cells.get(cellKey(r, c))) : undefined;
 }
 
 /**
@@ -328,7 +337,13 @@ export function sheetTabColor(doc: Y.Doc, sheetId: string): string | undefined {
 }
 
 export function sheetSize(doc: Y.Doc, sheetId: string): { rows: number; cols: number } {
-  return { rows: rowIds(doc, sheetId).length, cols: colIds(doc, sheetId).length };
+  const sheet = sheetMap(doc, sheetId);
+  const rows = sheet?.get("rows");
+  const cols = sheet?.get("cols");
+  return {
+    rows: rows instanceof Y.Array ? axisOf(rows).ids.length : 0,
+    cols: cols instanceof Y.Array ? axisOf(cols).ids.length : 0,
+  };
 }
 
 /** Frozen leading rows and columns, within the sheet's size. */
@@ -409,10 +424,13 @@ export function readMerge(raw: unknown): Merge | null {
  * an earlier one (by key, so every device keeps the same) are left out.
  */
 export function readMerges(doc: Y.Doc, sheetId: string): MergeRange[] {
-  const raw = mergesMap(doc, sheetId);
-  if (!raw) return [];
-  const rows = indexOf(rowIds(doc, sheetId));
-  const cols = indexOf(colIds(doc, sheetId));
+  const sheet = sheetMap(doc, sheetId);
+  const raw = sheet?.get("merges");
+  if (!(raw instanceof Y.Map)) return [];
+  const rowsArr = sheet?.get("rows");
+  const colsArr = sheet?.get("cols");
+  const rows = rowsArr instanceof Y.Array ? axisOf(rowsArr).pos : new Map<string, number>();
+  const cols = colsArr instanceof Y.Array ? axisOf(colsArr).pos : new Map<string, number>();
   const found: MergeRange[] = [];
   for (const key of [...raw.keys()].sort()) {
     const m = readMerge(raw.get(key));
@@ -537,10 +555,11 @@ export function sheetParts(doc: Y.Doc, sheetId: string): SheetParts {
   const rows = partOf(sheet, "rows", () => new Y.Array<string>(), isArray);
   const cols = partOf(sheet, "cols", () => new Y.Array<string>(), isArray);
   for (const array of [rows, cols]) {
-    const clean = idList(array);
+    const clean = axisOf(array).ids;
     if (clean.length !== array.length) {
+      const copy = [...clean];
       array.delete(0, array.length);
-      array.push(clean);
+      array.push(copy);
     }
   }
   return {
