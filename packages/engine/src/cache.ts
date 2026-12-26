@@ -268,6 +268,12 @@ export const rulesPresenceKey = (orgId: string, agentId: string) => `${orgId}:ru
 /** `caches.contextPresence`'s key for whether a workspace holds a strategy in force (`strategiesForPrompt`). */
 export const strategiesPresenceKey = (orgId: string) => `${orgId}:strategies`;
 
+/** `caches.contextPresence`'s key for whether a workspace holds any team-wide memory (`teamMemoryForPrompt`). */
+export const teamMemoryPresenceKey = (orgId: string) => `${orgId}:teamMemory`;
+
+/** `caches.contextPresence`'s key for whether a workspace holds any active how-to note (`injectedHowTos`). */
+export const howToPresenceKey = (orgId: string) => `${orgId}:howto`;
+
 /**
  * Whether `orgId` has any row matching `probe` (for tables that are empty in most orgs).
  * Cached in `caches.orgResources` under `${orgId}:${resource}` with single-flight coalescing.

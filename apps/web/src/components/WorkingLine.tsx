@@ -177,7 +177,7 @@ export function CalmTyping({
       <div className="calm-typing">
         <span className="calm-typing__bot" aria-hidden="true">
           {isDoug ? (
-            <DougFace size={11} art="head" face="thinking" alive dark={dark} />
+            <DougFace size={11} art="head" face="thinking" alive={false} dark={dark} />
           ) : (
             <AgentAvatar agentId={agentId} name={label} size="xs" state="thinking" />
           )}

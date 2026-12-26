@@ -27,3 +27,19 @@ test("the card is never taller than half a short window, nor wider than its colu
 test("the plain-type words under the Doug follow the scene's scale", () => {
   expect(rule(".gen-card__words")).toContain("var(--gen-scene, 1)");
 });
+
+test("a generated clip fills the frame through the wrapper, tile, tip, player and video", () => {
+  const box = rule(".gen-card__video .ac-video__media");
+  const group = css.slice(0, css.indexOf(box)).trimEnd().split("}").at(-1);
+  for (const selector of [
+    ".gen-card__video",
+    ".gen-card__video > .artifact-tile",
+    ".gen-card__video .artifact-tile__tip",
+    ".gen-card__video .ac-video--tile",
+  ])
+    expect(group).toContain(`${selector},`);
+  expect(box).toContain("width: 100%");
+  expect(box).toContain("height: 100%");
+  expect(box).toContain("border-radius: 0");
+  expect(box).toContain("box-shadow: none");
+});

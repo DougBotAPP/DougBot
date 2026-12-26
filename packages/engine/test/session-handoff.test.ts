@@ -115,6 +115,11 @@ describe("handoff budget, head+tail preservation, and pagination", () => {
     const page = await countQueries(() => readConversationHistory(f.db, scope, { limit: 20 }));
     const short = await countQueries(read);
     expect(short.queries).toBe(page.queries);
+    expect(short.queries).toBe(1);
+    expect(short.result.latest.map((m) => m.authorName)).toEqual([
+      f.owner.name,
+      `${f.agent.name} (@${f.agent.handle})`,
+    ]);
     expect(short.result.latest.map((m) => m.id)).toEqual([question.id, agentReply.id]);
     for (let i = 0; i < 3; i++) await write("mais informações ".repeat(1000));
     const long = await read();

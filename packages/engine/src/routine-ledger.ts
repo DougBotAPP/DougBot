@@ -255,7 +255,7 @@ async function reportEveryTime(
   record: string,
 ): Promise<string | null> {
   const brief = await routineBriefOfRun(deps.db, run);
-  if (brief?.report !== "always") return null;
+  if (brief?.report !== "always" || brief.review) return null;
   const [row] = await deps.db
     .select({
       status: routineRuns.status,

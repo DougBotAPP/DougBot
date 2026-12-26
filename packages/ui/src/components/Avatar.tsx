@@ -24,7 +24,7 @@ import { initialsOf } from "../names";
 import { recipeOfUrl } from "../person/engine.js";
 import { canDrawPortraits, PersonPortrait } from "../person/PersonPortrait";
 import { type AgentAppearance, appearanceStyle, pickedLook } from "./AgentLook";
-import { breathPhase, markLoaded, watchAvatarMotion } from "./avatar-motion";
+import { markLoaded, watchAvatarMotion } from "./avatar-motion";
 import { BotFace } from "./BotFace";
 import { BotPortrait } from "./BotPortrait";
 import { reduced } from "./canvas-kit";
@@ -36,27 +36,6 @@ import { type BadgePresence, PresenceBadge } from "./PresenceBadge";
  * they are in, a bot is the still face it starts from (BotFace), in the same box, so nothing moves when it swaps.
  */
 const BotVivo = lazy(() => import("./BotVivo").then((m) => ({ default: m.BotVivo })));
-
-/**
- * A resting face comes alive at the page's first quiet moment, and every face mounted after that (a conversation
- * opened again, a list scrolled) at once: a fixed wait on each mount had every face of a conversation switch pop from
- * still to alive a second and a half later.
- */
-let vivoWarm = false;
-const VIVO_IDLE_MS = 600;
-
-function whenIdle(run: () => void): () => void {
-  const w = globalThis as {
-    requestIdleCallback?: (cb: () => void, opts: { timeout: number }) => number;
-    cancelIdleCallback?: (id: number) => void;
-  };
-  if (typeof w.requestIdleCallback === "function") {
-    const id = w.requestIdleCallback(run, { timeout: VIVO_IDLE_MS });
-    return () => w.cancelIdleCallback?.(id);
-  }
-  const id = setTimeout(run, 0);
-  return () => clearTimeout(id);
-}
 
 function isCpuDesktopRenderer(): boolean {
   return typeof document !== "undefined" && document.documentElement.dataset.desktopRenderer === "cpu";
@@ -167,8 +146,8 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
    */
   estado?: EstadoDoKit;
   /**
-   * `true`: a still portrait whatever the page's budget; `false`: alive whatever it (a hero). Left out: alive, as the
-   * page's budget allows (docs/adr/doug-0083-bot-alive.md).
+   * `true`: a still portrait whatever the page's budget; `false`: alive whatever it (a hero). Left out: a large active face
+   * can move within the page’s budget (docs/adr/doug-0223-quiet-at-rest.md).
    */
   parado?: boolean;
   /**
@@ -356,33 +335,25 @@ export function Avatar({
   const look: DougBotEstado = estado === "pensando" ? "trabalhando" : (estado ?? botEstado(mood, presence));
   // The avatar kit says one state more than the SVG drawer: thinking is its own (eyes up and to the side).
   const vivo: EstadoDoKit = estado ?? (mood === "thinking" ? "pensando" : look);
-  // Alive everywhere it shows (docs/adr/doug-0083-bot-alive.md); when the page holds more faces than glass allows, a
-  // face at work keeps the glass first, then the larger ones.
+  // Give the live budget first to working faces, then to larger ones.
   const prioridade =
     (vivo === "ok" || vivo === "dormindo" ? 0 : 4) + (size === "lg" || size === "xl" ? 2 : size === "xs" ? 0 : 1);
-  // A face at rest, or on a processor-drawn screen, stands still in its material, the kit's picture of it
+  // Small faces, resting faces and processor-drawn screens use the kit’s portrait in the selected material
   // (`BotPortrait`): moving, it had the page drawn again 60 times a second with nobody at work (ADR doug-0223). The SVG
   // only where the kit can't draw at all or the face is a dot of text.
   const svgOnly = staticSvg || !bot || size === "xs" || !canDrawPortraits();
   const stillOnly =
     !svgOnly &&
     parado !== false &&
-    (isCpuDesktopRenderer() || vivo === "ok" || vivo === "dormindo" || vivo === "pedindo" || !hasHardwareWebGL2());
+    (parado === true ||
+      size === "sm" ||
+      size === "md" ||
+      isCpuDesktopRenderer() ||
+      vivo === "ok" ||
+      vivo === "dormindo" ||
+      vivo === "pedindo" ||
+      !hasHardwareWebGL2());
   const staticFallback = svgOnly || stillOnly;
-  const isTestAct = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
-  const deferIdleVivo = !staticFallback && !isTestAct && parado !== false && (vivo === "ok" || vivo === "dormindo");
-  const [idleVivoReady, setIdleVivoReady] = useState(() => !deferIdleVivo || vivoWarm);
-  useEffect(() => {
-    if (idleVivoReady) return;
-    if (!deferIdleVivo || vivoWarm) {
-      setIdleVivoReady(true);
-      return;
-    }
-    return whenIdle(() => {
-      vivoWarm = true;
-      setIdleVivoReady(true);
-    });
-  }, [deferIdleVivo, idleVivoReady]);
   const [photoFailed, setPhotoFailed] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new address gets a new try
   useEffect(() => setPhotoFailed(false), [imageUrl]);
@@ -430,7 +401,7 @@ export function Avatar({
       data-eyes={agent && appearance?.eyes && appearance.eyes !== "round" ? appearance.eyes : undefined}
       style={
         bot
-          ? ({ "--bot-cor": corDoBot(spec), "--bot-fase": breathPhase(seedOf(name)), ...style } as CSSProperties)
+          ? ({ "--bot-cor": corDoBot(spec), ...style } as CSSProperties)
           : agent
             ? { ...appearanceStyle(appearance), ...style }
             : style
@@ -449,7 +420,7 @@ export function Avatar({
             estado={look}
             onFail={() => (photoUrl !== imageUrl && photoUrl ? setMoodFailed(photoUrl) : setPhotoFailed(true))}
           />
-        ) : canDrawPortraits() && size !== "xs" && !staticFallback && idleVivoReady ? (
+        ) : !staticFallback ? (
           <Suspense fallback={<BotFace bot={spec} estado={look} guess={GUESS[size]} />}>
             <BotVivoWithFundo bot={spec} estado={vivo} parado={parado} prioridade={prioridade} guess={GUESS[size]} />
           </Suspense>

@@ -1,6 +1,6 @@
 import type { PlanAccountUsage } from "@dougbot/client";
 import { brandOf } from "@dougbot/client/lib/plan-usage";
-import { type PlanLevel, planLevel, planState, planWindows } from "@dougbot/ui/plan-state";
+import { type PlanLevel, planLevel, planState, planSummaryWindows } from "@dougbot/ui/plan-state";
 import type { Scheme } from "@/ui/palette";
 import { tightestAccount } from "../usage/sheet-logic";
 
@@ -60,7 +60,7 @@ function clampPercent(v: number): number {
 export function selectHeaderUsage(accounts: readonly PlanAccountUsage[], now = Date.now()): HeaderUsageSummary | null {
   const account = tightestAccount(accounts, now);
   if (!account?.usage) return null;
-  const windows = planWindows(account.usage, now);
+  const windows = planSummaryWindows(account.usage, now);
   const first = windows[0];
   if (!first) return null;
   const outerPercent = clampPercent(first.used);

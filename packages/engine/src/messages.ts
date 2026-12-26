@@ -27,7 +27,7 @@ import { withoutQuotes } from "@dougbot/ui/quote";
 import { type AgentActionView, actionView } from "./agent-actions";
 import { currentHandles } from "./agents";
 import { withDeletedArtifacts } from "./artifacts";
-import { audienceSql, notifyBlocked, workingsOpenSql } from "./audience";
+import { audienceSql, messageAudienceSql, notifyBlocked, workingsOpenSql } from "./audience";
 import { assertNoBlockInDm } from "./block-checks";
 import {
   caches,
@@ -784,6 +784,7 @@ export async function insertMessageWithRuns(
   options: {
     startRuns: boolean;
     deliver?: boolean;
+    localReport?: boolean;
     kind?: (typeof schema.channels.$inferSelect)["kind"];
     quotedRunId?: string | null;
   },
@@ -810,7 +811,9 @@ export async function insertMessageWithRuns(
   // Files alone are a message (`meta.artifacts`), and so is a GIF or a sticker (`meta.media`, ADR 0091): the
   // text may be empty then.
   const attached = input.meta?.artifacts;
-  const files = Array.isArray(attached) && attached.length > 0;
+  const generations = input.author.type === "agent" && input.meta?.generations;
+  const files =
+    (Array.isArray(attached) && attached.length > 0) || (Array.isArray(generations) && generations.length > 0);
   const media = mediaOf(input.meta);
   if (body === "" && !files && !media) throw new ValidationError("Message is empty");
   // A GIF or a sticker alone is like a reaction (ADR 0091 §1): it routes to nobody, starts no run, reaches no run in
@@ -860,6 +863,9 @@ export async function insertMessageWithRuns(
   // conversation is mentioned, but in a DM (plain text there). Never an agent's: one mentioning everyone would wake
   // every agent here, and they would answer each other.
   const everyone = person && mentionsEveryone(withoutQuotes(body));
+  // Server-rendered private reports must not start downstream inference, including embeddings.
+  const localReport = options.localReport === true;
+  if (localReport && (speaker || threadId || options.startRuns)) throw new Error("Expected an agent report");
   const startRuns = options.startRuns && speaker && !mediaOnly;
   const deliver = speaker && options.deliver !== false && !mediaOnly;
   // A quote reply's quoted message (`replyRefFor` wrote it, never the client).
@@ -952,7 +958,7 @@ export async function insertMessageWithRuns(
   const clientId = person ? normalizeClientId(input.clientId) : null;
   // Where the message may go: no thread, or a top-level message of this channel (`thread_root` CTE checks it once).
   // Who may wake agents here: the person's `talk_to_agents` in this channel (ADR 0134).
-  const inChannel = { channelId: sql`${input.channelId}::uuid` };
+  const audience = messageAudienceSql(input.orgId, input.channelId, userId);
   // Single-answer @everyone picked the channel lead (docs/adr/doug-0097-channel-lead-and-context.md §1): allow the
   // right hand when selected as lead even if it is not an explicit channel member.
   const everyoneLeadBy =
@@ -1089,7 +1095,7 @@ export async function insertMessageWithRuns(
           and ${kindIsNot("dm")}`,
         "1",
       )}
-      ), named as (${only(
+      ), ${audience.cte}, named as (${only(
         mentions.length > 0,
         sql`
         select a.id from ${agents} a
@@ -1111,14 +1117,14 @@ export async function insertMessageWithRuns(
         join ${channelMembers} cm on cm.agent_id = a.id and cm.channel_id = ${input.channelId}::uuid
         where exists (select 1 from everyone) and a.org_id = ${input.orgId}::uuid and a.archived_at is null
           and a.operator_hold_at is null and a.id not in (select id from named)
-          and ${audienceSql("a", sql`${userId}::text`, inChannel)}
+          and ${audience.allows("a")}
         union
         select a.id from ${agents} a
         where exists (select 1 from everyone) and ${everyoneLeadBy}::uuid is not null and a.id = ${everyoneLeadBy}::uuid
           and a.org_id = ${input.orgId}::uuid and a.archived_at is null
           and a.operator_hold_at is null and a.id not in (select id from named)
           and ${rightHandReaches(sql`a`, sql`${input.channelId}::uuid`)}
-          and ${audienceSql("a", sql`${userId}::text`, inChannel)}`,
+          and ${audience.allows("a")}`,
         "null::uuid as id",
       )}
       ), mentioned as (
@@ -1166,7 +1172,7 @@ export async function insertMessageWithRuns(
             order by oq.created_at desc limit 1)
           and not ${forAnother(sql`q.agent_id`)}
           and q.agent_id not in (select agent_id from muted)
-          and exists (select 1 from ${agents} qa where qa.id = q.agent_id and ${audienceSql("qa", sql`${userId}::text`, inChannel)})
+          and exists (select 1 from ${agents} qa where qa.id = q.agent_id and ${audience.allows("qa")})
           and ${threadOk}
         returning q.id, q.run_id, q.agent_id`,
         "null::uuid as id, null::uuid as run_id, null::uuid as agent_id",
@@ -1188,7 +1194,7 @@ export async function insertMessageWithRuns(
             or (not w.own_thread and w.home_thread_id = ${threadId}::uuid))
           and not ${forAnother(sql`w.agent_id`)}
           and ${kindIs("channel")}
-          and ${audienceSql("wa", sql`${userId}::text`, inChannel)}`,
+          and ${audience.allows("wa")}`,
         "null::uuid as agent_id",
       )}
       ), task_agent as (${only(
@@ -1210,7 +1216,7 @@ export async function insertMessageWithRuns(
         select a.id as agent_id,
           case when exists (select 1 from mentioned) or a.id in (select agent_id from work_thread) then 'mention'
             else 'dm' end as trig,
-          ${audienceSql("a", sql`${userId}::text`, inChannel)} as allowed
+          ${audience.allows("a")} as allowed
         from ${agents} a
         where ${startRuns}::boolean and a.org_id = ${input.orgId}::uuid and a.archived_at is null
           and (exists (select 1 from ${channelMembers} cm where cm.agent_id = a.id
@@ -1235,7 +1241,7 @@ export async function insertMessageWithRuns(
           r.reply_in_thread, r.status, r.created_at, r.waiting_machine_id, r.transcript, r.work_id,
           ra.archived_at as agent_archived_at,
           ra.busy_message_mode as agent_busy_mode,
-          ${audienceSql("ra", sql`${userId}::text`, inChannel)} as can_talk,
+          ${audience.allows("ra")} as can_talk,
           ${userId === null ? sql`true` : workingsOpenSql("ra", sql`${userId}::text`)} as workings_open,
           coalesce(rmsg.trigger_by_user, false) as trigger_by_user,
           coalesce(rmsg.trigger_by_app, false) as trigger_by_app,
@@ -1336,8 +1342,12 @@ export async function insertMessageWithRuns(
             or (r.id in (select id from floor_runs) and (select count(distinct agent_id) from floor_runs) = 1)
             -- A quote of a card its run waits on, wherever it shows: that run reads it (the card's wait decides what it
             -- does: onMessageWhileWaiting).
-            or (${person}::boolean and ${parkedOnCard(sql`r`)} and ${quotesRun(sql`r`)}
-              and not ${forAnother(sql`r.agent_id`)} and r.can_talk)
+            ${
+              person && quotedMessageId
+                ? sql`or (${parkedOnCard(sql`r`)} and ${quotesRun(sql`r`)}
+              and not ${forAnother(sql`r.agent_id`)} and r.can_talk)`
+                : sql``
+            }
           )
         order by r.agent_id, r.created_at desc`,
         "null::uuid as id, null::uuid as agent_id, null::text as busy_mode",
@@ -1400,7 +1410,7 @@ export async function insertMessageWithRuns(
           coalesce((select array_agg(user_id) from (select user_id from mentioned_people
             union select user_id from task_readers_named) mp), '{}'::text[]),
           -- Only this statement says a message mentions everyone.
-          (${JSON.stringify(input.meta ?? {})}::jsonb - 'mentionsEveryone' - 'everyoneAgentIds' - 'everyoneShape')
+          (${JSON.stringify(localReport ? { ...input.meta, localReport: true } : (input.meta ?? {}))}::jsonb - 'mentionsEveryone' - 'everyoneAgentIds' - 'everyoneShape')
             || coalesce((select jsonb_build_object('mentionsEveryone', true)
                 || jsonb_strip_nulls(jsonb_build_object('everyoneShape',
                   ${JSON.stringify(input.meta ?? {})}::jsonb -> 'everyoneShape')) from everyone), '{}'::jsonb)
@@ -1483,13 +1493,13 @@ export async function insertMessageWithRuns(
         union all
         select gen_random_uuid(), ${input.orgId}::uuid, 'search.index',
           jsonb_build_object('kind', 'message', 'sourceId', m.id), 'search.index:message:' || m.id, 8 from m
-          where not ${mediaOnly}::boolean
+          where not ${mediaOnly || localReport}::boolean
         union all
         select gen_random_uuid(), ${input.orgId}::uuid, 'message.posted', jsonb_build_object('messageId', m.id),
           'message.posted:' || m.id, 8 from m
           -- An agent's message without a mention goes to the router too: another agent may chime in (ADR 0034).
           -- A GIF or a sticker alone goes to nobody, an agent's silent one after its reply included (ADR 0091).
-          where not ${mediaOnly}::boolean and (m.author_type = 'person' or cardinality(m.mentioned_agent_ids) > 0
+          where not ${mediaOnly || localReport}::boolean and (m.author_type = 'person' or cardinality(m.mentioned_agent_ids) > 0
             or m.hop < ${AGENT_CHIME_IN_MAX_HOP})
         union all
         -- In-app notifications: people mentioned, a reply in a thread, a person's DM, an agent's answer to whoever
@@ -1507,7 +1517,7 @@ export async function insertMessageWithRuns(
           ${INTEGRATION_DELIVERY_ATTEMPTS}
         from m join ${schema.integrationAppChannels} iac on iac.channel_id = m.channel_id
         join ${schema.integrationApps} ia on ia.id = iac.app_id
-        where m.author_type = 'agent' and m.body <> '' and ia.webhook_url is not null and ia.token_hash is not null
+        where not ${localReport}::boolean and m.author_type = 'agent' and m.body <> '' and ia.webhook_url is not null and ia.token_hash is not null
           and m.meta -> 'notice' is null and coalesce(m.meta ->> 'confidential', '') <> 'true'
         on conflict do nothing
         returning id
@@ -1588,6 +1598,7 @@ export async function insertMessageWithRuns(
     await syncWikiLinks(tx, input.orgId, { type: "message", id: message.id, channelId: input.channelId }, body);
   }
   const createdRuns = parseJson(row.runs, [] as { id: string; agentId: string; replyInThread: boolean }[]);
+  const steeredRuns = parseJson(row.steered ?? null, [] as { id: string; agentId: string }[]);
   if (cachesEnabled() && !("rollback" in tx)) {
     caches.recentMessages.set(`${message.orgId}:${message.id}`, message);
     if (message.meta.readOutside === true) markOrgResource(message.orgId, "readOutsideMessages");
@@ -1595,6 +1606,7 @@ export async function insertMessageWithRuns(
     if ((message.meta.notice as { kind?: unknown } | undefined)?.kind === "follow_up") {
       markOrgResource(message.orgId, "followUps");
     }
+    if (steeredRuns.length > 0) markOrgResource(message.orgId, "steeredMessages");
     for (const r of createdRuns) {
       caches.runHeaders.set(`actor:${r.id}`, { agentId: r.agentId, routineId: null });
     }
@@ -1603,7 +1615,7 @@ export async function insertMessageWithRuns(
     message,
     runs: createdRuns,
     blocked: parseJson(row.blocked ?? null, [] as string[]),
-    steered: parseJson(row.steered ?? null, [] as { id: string; agentId: string }[]),
+    steered: steeredRuns,
     answered: parseJson<{ id: string | null; agentId: string } | null>(row.answered ?? null, null),
     reopened: row.reopened === true || (row.reopened as unknown) === "t",
     duplicate: false,

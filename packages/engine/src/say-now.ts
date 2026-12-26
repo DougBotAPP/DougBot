@@ -122,7 +122,7 @@ export function createSayNowToolSource(deps: { pubsub?: PubSub }): ToolSource {
   const tool: ToolDefinition = {
     name: SAY_NOW_TOOL,
     description:
-      'Post one brief heads-up line in the person\'s message language alongside your first tool call before slow work (e.g. "On it, checking now." / "Bora, já te mando."). No plan, steps, timing, results or questions. Never for a quick answer, nor with work_in_background.',
+      "One brief heads-up in the requester's language with the first tool call before slow work. Omit steps, plans, timing, results and questions. Never for a quick answer, nor with work_in_background.",
     scope: "",
     inputSchema: {
       type: "object",

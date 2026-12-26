@@ -3,7 +3,6 @@ import {
   formatSearch,
   parseSearch,
   rememberSearch,
-  type SearchChip,
   type SearchOp,
   type SearchSort,
   searchChipKey,
@@ -11,6 +10,7 @@ import {
   searchWords,
   typingOperator,
 } from "@dougbot/client/lib/search-filters";
+import { useSearchChips } from "@dougbot/client/lib/search-recovery";
 import { Stack, useIsFocused } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -50,11 +50,11 @@ interface SearchFieldHandle {
 function useSearch(field: SearchFieldHandle) {
   const { t } = useTranslation();
   const [q, setQ] = useState("");
-  const [chips, setChips] = useState<SearchChip[]>([]);
+  const orgId = useOrgId();
+  const { chips, setChips, remove, undo } = useSearchChips(orgId, q, []);
   const [searching, setSearching] = useState(false);
   // Null until picked: by relevance with words, newest first without (as on the web).
   const [sort, setSort] = useState<SearchSort | null>(null);
-  const orgId = useOrgId();
   const directory = useSearchDirectory();
   const searchingWords = useMemo(() => searchWords(t), [t]);
   const text = parseSearch(q, directory, searchingWords).text;
@@ -98,6 +98,8 @@ function useSearch(field: SearchFieldHandle) {
     q,
     chips,
     setChips,
+    remove,
+    undo,
     show,
     sort,
     setSort,
@@ -141,9 +143,11 @@ function SearchBody({ s }: { s: SearchState }) {
             s.show(rest);
           }}
         />
-      ) : s.chips.length > 0 ? (
+      ) : s.chips.length > 0 || s.undo ? (
         <FilteredResults
           chips={s.chips}
+          remove={s.remove}
+          undo={s.undo}
           text={s.text}
           directory={s.directory}
           sort={searchSortFor(s.sort, s.text)}

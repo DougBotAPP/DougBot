@@ -1,3 +1,4 @@
+import type { StandingText } from "../cli-session/said";
 import type { BrainTurn } from "./types";
 
 /** The conversation's session id as `run_code`'s description writes it for a CLI session: filled in as the code runs. */
@@ -17,7 +18,8 @@ export type ComputerTurn = BrainTurn & {
   thisTurn?: string;
   thisTurnFound?: string;
   thisTurnRecall?: string;
-  thisTurnStanding?: { name: string; text: string }[];
+  thisTurnReferences?: StandingText[];
+  thisTurnStanding?: StandingText[];
 };
 
 /**

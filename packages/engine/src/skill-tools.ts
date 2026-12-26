@@ -327,7 +327,7 @@ export function createSkillToolSource(
     {
       name: "read_skill_file",
       description:
-        "Read a file of one of your skills (references, templates, examples, images): text comes as text, an image as an image you see; other files are saved to .skills/{name}/ on your computer, when you have one. A path ending in / lists that folder.",
+        "Read skill text or images. Other files go to .skills/{name}/ on your computer if available. End path with / to list a folder.",
       scope: "skills:read",
       inputSchema: {
         type: "object",

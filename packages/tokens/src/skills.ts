@@ -1,5 +1,8 @@
 const MIB = 1024 * 1024;
 
+/** Re-encoded screen stills only. Even a full set fits the app's normal JSON body limit. */
+export const TEACH_FRAMES = { count: 12, edge: 1280, base64Chars: 450_000 } as const;
+
 /**
  * What a skill keeps, unzipped: its text and scripts (past it the skill is refused) and its images, PDFs and other
  * files that aren't text (past it the rest are only listed). The server's `SKILL_LIMITS` and the apps read these.

@@ -270,3 +270,58 @@ test("approving with unsent comments asks for confirmation first", async () => {
   await settle(4);
   expect(calls).toEqual(["decide:approve"]);
 });
+
+test("a requested pin reveals the same slide in both versions, including removed and missing slides", async () => {
+  const first = review().versions[0];
+  if (!first) throw new Error("Missing slide");
+  const calls = await go(
+    review({
+      version: 2,
+      versions: [first, { ...first, version: 2, pages: ["b1", "b2", "b3", "b4"], missingPages: [3] }],
+      notes: [
+        note({ page: 2, x: 0.32, y: 0.88, body: "Ampliar o preço", sent: true }),
+        note({ page: 1, body: "Ainda não enviado" }),
+      ],
+    }),
+  );
+  await act(async () => fireEvent.click(screen().getByRole("button", { name: "Comparar versões" })));
+  await settle(2);
+  const el = screen().getByRole("dialog", { name: "Comparar versões" });
+  const d = within(el);
+  const urls = () => [...el.querySelectorAll(".vr-compare__frame img")].map((img) => img.getAttribute("src"));
+  expect(urls()).toEqual(["/pages/1/1", "/pages/2/1"]);
+  expect(d.queryByText("Ainda não enviado")).toBeNull();
+  await act(async () => fireEvent.click(d.getByRole("button", { name: /Ampliar o preço/ })));
+  expect(urls()).toEqual(["/pages/1/2", "/pages/2/2"]);
+  await act(async () => fireEvent.click(d.getByRole("radio", { name: "Sobrepor" })));
+  await act(async () => fireEvent.change(d.getByRole("slider"), { target: { value: "30" } }));
+  expect(el.querySelector<HTMLElement>(".vr-compare__line")?.style.left).toBe("30%");
+  await act(async () => fireEvent.click(d.getByRole("button", { name: "Próxima lâmina" })));
+  expect(urls()).toEqual(["/pages/1/3"]);
+  expect(d.getByText("Arquivo indisponível")).toBeTruthy();
+  await act(async () => fireEvent.click(d.getByRole("button", { name: "Próxima lâmina" })));
+  expect(urls()).toEqual(["/pages/2/4"]);
+  expect(d.getByText("Esta versão não tem essa lâmina")).toBeTruthy();
+  expect(calls).toEqual([]);
+});
+
+test("an edit without exported pictures keeps the sandbox and cannot send the old picture as new evidence", async () => {
+  const first = review().versions[0];
+  if (!first) throw new Error("Missing slide");
+  const calls = await go(
+    review({
+      version: 2,
+      versions: [first, { ...first, version: 2, pages: [], editedBy: { id: "u2", name: "Bia" } }],
+      notes: [note({ page: 1, body: "Mudar a fonte", sent: true })],
+    }),
+  );
+  await act(async () => fireEvent.click(screen().getByRole("button", { name: "Comparar versões" })));
+  await settle(5);
+  const el = screen().getByRole("dialog", { name: "Comparar versões" });
+  expect(el.querySelectorAll(".vr-compare__frame img")).toHaveLength(1);
+  const frame = el.querySelector("iframe");
+  expect(frame?.getAttribute("sandbox")).toContain("allow-scripts");
+  expect(frame?.getAttribute("sandbox")).not.toContain("allow-same-origin");
+  expect(within(el).getByRole("button", { name: "Conferir com IA" }).hasAttribute("disabled")).toBe(true);
+  expect(calls).toEqual([]);
+});
