@@ -1324,6 +1324,7 @@ export async function supersedeOlderProposals(deps: AgentProposalDeps, newer: Me
 
 const ASK_GROUP = "change_request:agent:";
 const askGroup = (messageId: string) => `${ASK_GROUP}${messageId}`;
+const ASK_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Closes the inbox entries of sent cards that ran out or are gone (expiry is read, never stored), so no admin is left
@@ -1344,12 +1345,34 @@ export async function expireAgentProposalAsks(deps: { db: Database; pubsub?: Pub
     .groupBy(notifications.orgId, notifications.groupKey)
     .orderBy(sql`min(${notifications.createdAt})`)
     .limit(200);
-  let closed = 0;
+  if (open.length === 0) return 0;
+  const byOrg = new Map<string, { groupKey: string; messageId: string }[]>();
   for (const n of open) {
-    const message = await getMessage(deps.db, n.orgId, n.groupKey.slice(ASK_GROUP.length));
-    const card = message && !message.deletedAt ? agentProposalOf(message.meta) : null;
-    if (card?.state === "pending" && !expired(card)) continue;
-    closed += await resolveNotifications(deps, n.orgId, { groupKey: n.groupKey });
+    const list = byOrg.get(n.orgId) ?? [];
+    list.push({ groupKey: n.groupKey, messageId: n.groupKey.slice(ASK_GROUP.length) });
+    byOrg.set(n.orgId, list);
+  }
+  let closed = 0;
+  for (const [orgId, entries] of byOrg) {
+    const messageIds = [...new Set(entries.map((e) => e.messageId).filter((id) => ASK_UUID.test(id)))];
+    const msgRows =
+      messageIds.length > 0
+        ? await deps.db
+            .select({ id: messages.id, meta: messages.meta, deletedAt: messages.deletedAt })
+            .from(messages)
+            .where(and(eq(messages.orgId, orgId), inArray(messages.id, messageIds)))
+        : [];
+    const byId = new Map(msgRows.map((m) => [m.id, m]));
+    const expiredKeys: string[] = [];
+    for (const entry of entries) {
+      const message = byId.get(entry.messageId);
+      const card = message && !message.deletedAt ? agentProposalOf(message.meta) : null;
+      if (card?.state === "pending" && !expired(card)) continue;
+      expiredKeys.push(entry.groupKey);
+    }
+    if (expiredKeys.length > 0) {
+      closed += await resolveNotifications(deps, orgId, { groupKey: expiredKeys });
+    }
   }
   return closed;
 }

@@ -54,6 +54,34 @@ export async function enqueue(db: Executor, input: EnqueueInput): Promise<boolea
 }
 
 /**
+ * Bulk-inserts `inputs` into the outbox (`ON CONFLICT DO NOTHING`) in chunks of 500.
+ * Returns how many rows were actually written.
+ */
+export async function enqueueMany(db: Executor, inputs: readonly EnqueueInput[]): Promise<number> {
+  if (inputs.length === 0) return 0;
+  const now = new Date();
+  let inserted = 0;
+  for (let i = 0; i < inputs.length; i += 500) {
+    const rows = await db
+      .insert(outbox)
+      .values(
+        inputs.slice(i, i + 500).map((input) => ({
+          orgId: input.orgId,
+          kind: input.kind,
+          payload: input.payload,
+          dedupeKey: input.dedupeKey,
+          nextAttemptAt: input.runAt ?? now,
+          maxAttempts: input.maxAttempts ?? 8,
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ id: outbox.id });
+    inserted += rows.length;
+  }
+  return inserted;
+}
+
+/**
  * A claimed job is invisible to other workers for this long; `runJob` renews it every third of it while the handler
  * runs. Also how late the jobs of a worker that died come back.
  */

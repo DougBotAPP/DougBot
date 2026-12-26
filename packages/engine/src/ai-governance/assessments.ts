@@ -6,7 +6,7 @@
 
 import { createHash } from "node:crypto";
 import { and, type Database, desc, eq, isNull, like, or, schema } from "@dougbot/db";
-import { agentManagerIds, managesAgent, REACH_COLUMNS } from "../audience";
+import { agentManagerIdsByAgent, managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { type NotificationDeps, notify } from "../notifications";
@@ -195,12 +195,15 @@ export async function askForAssessments(
   let asked = 0;
   let overdue = 0;
   let owners: string[] | null = null;
+  const needManagers = systems.filter((s) => !s.assessment || s.assessment.reachGrew).map((s) => s.agentId);
+  const managersByAgent =
+    needManagers.length > 0 ? await agentManagerIdsByAgent(db, orgId, needManagers) : new Map<string, string[]>();
   // Agents with no assessment yet, by who manages them: told together (`askForNew`).
   const unassessed = new Map<string, { agentId: string; name: string }[]>();
   for (const s of systems) {
     const source = { agentId: s.agentId, label: s.name };
     if (!s.assessment) {
-      for (const userId of await agentManagerIds(db, orgId, s.agentId)) {
+      for (const userId of managersByAgent.get(s.agentId) ?? []) {
         const list = unassessed.get(userId) ?? [];
         list.push({ agentId: s.agentId, name: s.name });
         unassessed.set(userId, list);
@@ -208,7 +211,7 @@ export async function askForAssessments(
     } else if (s.assessment.reachGrew) {
       const sent = await notify(deps, {
         orgId,
-        userIds: await agentManagerIds(db, orgId, s.agentId),
+        userIds: managersByAgent.get(s.agentId) ?? [],
         kind: "ai_governance",
         groupKey: `ai-gov:reach:${s.agentId}:${s.reach.hash}`,
         source,

@@ -3,7 +3,7 @@ import { and, type Database, type Executor, eq, inArray, isNotNull, isNull, or, 
 import { getAgent } from "../agents";
 import { type AiStatusDeps, backgroundAiState, rightHandWorkAi } from "../ai-status";
 import type { ModelScope } from "../brains/select";
-import { getMembership, type Membership } from "../organizations";
+import { getMembership, getMemberships, type Membership } from "../organizations";
 import { isRightHand, ownAiPerson, RIGHT_HAND } from "../right-hand";
 import { routineBrainOf, routineThinkerResolved } from "../routine-brain";
 import { waitModel } from "../task-manager";
@@ -217,9 +217,47 @@ export async function widgetAi(
  */
 export async function rightHandWidgetsReady(deps: FiringDeps, orgId: string, viewerId: string): Promise<string[]> {
   const membership = deps.ai ? await getMembership(deps.db, viewerId, orgId) : null;
-  if (!membership) return [];
+  if (!membership || !deps.ai) return [];
   const rows = await deps.db
-    .select({ widget: dashboardWidgets, board: dashboards })
+    .select({
+      widget: {
+        id: dashboardWidgets.id,
+        orgId: dashboardWidgets.orgId,
+        dashboardId: dashboardWidgets.dashboardId,
+        agentId: dashboardWidgets.agentId,
+        createdByUserId: dashboardWidgets.createdByUserId,
+        routineId: dashboardWidgets.routineId,
+      },
+      board: {
+        kind: dashboards.kind,
+        audience: dashboards.audience,
+        audienceRoleIds: dashboards.audienceRoleIds,
+        editPolicy: dashboards.editPolicy,
+        editRoleIds: dashboards.editRoleIds,
+        ownerUserId: dashboards.ownerUserId,
+        deletedAt: dashboards.deletedAt,
+      },
+      agent: {
+        id: agents.id,
+        orgId: agents.orgId,
+        model: agents.model,
+        credentialId: agents.credentialId,
+        brain: agents.brain,
+        brainModel: agents.brainModel,
+        brainAccountId: agents.brainAccountId,
+        brainAccountPinned: agents.brainAccountPinned,
+        brainAccountLentBy: agents.brainAccountLentBy,
+        fallbackMode: agents.fallbackMode,
+        routineBrain: agents.routineBrain,
+        handoffBrain: agents.handoffBrain,
+        brainChain: agents.brainChain,
+        machineId: agents.machineId,
+        builtin: agents.builtin,
+        planForOthers: agents.planForOthers,
+        ownerUserId: agents.ownerUserId,
+        labFrom: agents.labFrom,
+      },
+    })
     .from(dashboardWidgets)
     .innerJoin(dashboards, eq(dashboards.id, dashboardWidgets.dashboardId))
     .innerJoin(agents, eq(agents.id, dashboardWidgets.agentId))
@@ -229,15 +267,56 @@ export async function rightHandWidgetsReady(deps: FiringDeps, orgId: string, vie
         eq(dashboardWidgets.status, "failed"),
         inArray(dashboardWidgets.failureCode, ["missing_credential", "failing"]),
         eq(agents.builtin, RIGHT_HAND),
+        isNull(agents.deletedAt),
+        isNull(agents.archivedAt),
         isNull(dashboards.deletedAt),
       ),
     );
   const viewer = viewerOf(membership, viewerId);
+  const visible = rows.filter(({ board }) => dashboardRights(board, viewer).see);
+  if (visible.length === 0) return [];
+
+  const routineIds = [...new Set(visible.flatMap(({ widget }) => (widget.routineId ? [widget.routineId] : [])))];
+  const routineById = new Map(
+    routineIds.length > 0
+      ? (
+          await deps.db
+            .select({ id: routines.id, creator: routines.createdByUserId, brain: routines.brain })
+            .from(routines)
+            .where(and(eq(routines.orgId, orgId), inArray(routines.id, routineIds)))
+        ).map((r) => [r.id, r])
+      : [],
+  );
+
+  const memberships = new Map<string, Membership>([[viewerId, membership]]);
+  const needUsers = new Set<string>();
+  for (const { widget } of visible) {
+    if (widget.createdByUserId && !memberships.has(widget.createdByUserId)) needUsers.add(widget.createdByUserId);
+    const creator = widget.routineId ? routineById.get(widget.routineId)?.creator : null;
+    if (creator && !memberships.has(creator)) needUsers.add(creator);
+  }
+  if (needUsers.size > 0) {
+    for (const [id, m] of await getMemberships(deps.db, orgId, [...needUsers])) memberships.set(id, m);
+  }
+
+  const ai = { ...deps.ai, db: deps.db };
+  const workAiMemo = new Map<string, Awaited<ReturnType<typeof rightHandWorkAi>>>();
   const ready: string[] = [];
-  for (const { widget, board } of rows) {
-    if (!dashboardRights(board, viewer).see) continue;
-    const ai = await widgetAi(deps, widget, board);
-    if (ai && !ai.noAi) ready.push(widget.id);
+  for (const { widget, board, agent } of visible) {
+    const routine = widget.routineId ? routineById.get(widget.routineId) : undefined;
+    const setting = routineBrainOf(routine?.brain);
+    const people: string[] = [];
+    for (const id of new Set([widget.createdByUserId, routine?.creator])) {
+      const m = id ? (memberships.get(id) ?? null) : null;
+      if (id && m && dashboardRights(board, viewerOf(m, id)).see) people.push(id);
+    }
+    const key = `${agent.id}\0${JSON.stringify(people)}\0${JSON.stringify(setting ?? null)}`;
+    let picked = workAiMemo.get(key);
+    if (!picked) {
+      picked = await rightHandWorkAi(ai, agent, people, setting);
+      workAiMemo.set(key, picked);
+    }
+    if (picked.ai.state !== "no_ai") ready.push(widget.id);
   }
   return ready;
 }

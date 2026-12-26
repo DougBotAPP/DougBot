@@ -50,6 +50,7 @@ import {
   createFileArtifact,
   storedFileOfArtifact,
 } from "./artifacts";
+import { pMap } from "./concurrency";
 import { ValidationError } from "./errors";
 import { postKey } from "./file-reader";
 import { can, getMembership, type Membership } from "./organizations";
@@ -456,9 +457,10 @@ export async function sendForApproval(
     cardBeforeItem = before?.item ?? null;
     if (!caption) caption = before?.caption.trim() || undefined;
   }
-  const uploaded = [];
-  for (const file of files) uploaded.push(await uploadPortalFile(portal, file));
-  const uploadedCover = cover ? await uploadPortalFile(portal, cover) : undefined;
+  const toUpload = cover ? [...files, cover] : files;
+  const allUploaded = await pMap(toUpload, 6, (file) => uploadPortalFile(portal, file));
+  const uploaded = cover ? allUploaded.slice(0, files.length) : allUploaded;
+  const uploadedCover = cover ? allUploaded[files.length] : undefined;
   let job: PortalJob;
   try {
     job = await portal.send({
@@ -623,8 +625,7 @@ export async function sendNewVersion(
   for (const file of files) {
     if (portalFileSize(file) > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
   }
-  const uploaded = [];
-  for (const file of files) uploaded.push(await uploadPortalFile(portal, file));
+  const uploaded = await pMap(files, 6, (file) => uploadPortalFile(portal, file));
   const job = await portal.newVersion(input.client, input.item, {
     files: uploaded,
     note: input.note?.trim() || undefined,

@@ -1,6 +1,7 @@
 import type { BlobStore, EmailSender, InlinePart } from "@dougbot/adapters";
 import { and, count, type Database, type Executor, eq, gt, inArray, isNull, lt, schema } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
+import { pMap } from "./concurrency";
 import { randomToken, sha256 } from "./crypto";
 import { rethrowEmailError } from "./email";
 import { NotFoundError, TooManyError, ValidationError } from "./errors";
@@ -607,6 +608,9 @@ export async function purgeFeedbackFile(deps: FeedbackFileDeps, id: string, now 
 const SWEEP_AFTER_MS = 60 * 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Max concurrent blob deletes during `sweepFeedbackFiles`. */
+const SWEEP_BLOB_CONCURRENCY = 10;
+
 /**
  * The net under the purge jobs, run every few hours: a file an hour past its time (its job failed for good) goes,
  * and so do bytes with no row left (a job lost after its row went). Returns how many it removed.
@@ -617,10 +621,20 @@ export async function sweepFeedbackFiles(deps: FeedbackFileDeps, now = new Date(
     .from(schema.feedbackFiles)
     .where(lt(schema.feedbackFiles.expiresAt, new Date(now.getTime() - SWEEP_AFTER_MS)))
     .limit(500);
-  for (const { id } of late) {
-    await deps.blobs.delete(feedbackBlobKey(id));
-    await deps.db.delete(schema.feedbackFiles).where(eq(schema.feedbackFiles.id, id));
+  const deletedLate: string[] = [];
+  let lateError: unknown;
+  await pMap(late, SWEEP_BLOB_CONCURRENCY, async ({ id }) => {
+    try {
+      await deps.blobs.delete(feedbackBlobKey(id));
+      deletedLate.push(id);
+    } catch (error) {
+      lateError ??= error;
+    }
+  });
+  if (deletedLate.length > 0) {
+    await deps.db.delete(schema.feedbackFiles).where(inArray(schema.feedbackFiles.id, deletedLate));
   }
+  if (lateError !== undefined) throw lateError;
   const prefix = feedbackBlobKey("");
   const stored = (await deps.blobs.list(prefix, 1000)).map((key) => key.slice(prefix.length));
   const ids = stored.filter((id) => UUID.test(id));
@@ -632,6 +646,6 @@ export async function sweepFeedbackFiles(deps: FeedbackFileDeps, now = new Date(
     : [];
   const have = new Set(kept.map((r) => r.id));
   const orphans = ids.filter((id) => !have.has(id));
-  for (const id of orphans) await deps.blobs.delete(feedbackBlobKey(id));
-  return late.length + orphans.length;
+  await pMap(orphans, SWEEP_BLOB_CONCURRENCY, (id) => deps.blobs.delete(feedbackBlobKey(id)));
+  return deletedLate.length + orphans.length;
 }

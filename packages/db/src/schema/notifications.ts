@@ -55,5 +55,7 @@ export const notifications = pgTable(
     index("notifications_group").on(t.orgId, t.groupKey),
     // Snoozed rows coming back (worker).
     index("notifications_snoozed").on(t.snoozedUntil).where(sql`${t.snoozedUntil} is not null and ${t.doneAt} is null`),
+    // Open notifications swept by kind (stale questions, expired agent-proposal asks).
+    index("notifications_open_kind_idx").on(t.kind, t.orgId, t.groupKey).where(sql`${t.doneAt} is null`),
   ],
 );

@@ -1249,6 +1249,16 @@ export async function classifiedTools(db: Database, connectionId: string) {
   return classifiedOf(await toolRows(db, [connectionId]));
 }
 
+/** Batch version of `classifiedTools` across several connections in one query, preserving name order per connection. */
+export async function classifiedToolsByConnection(db: Database, connectionIds: string[]) {
+  const out = new Map<string, ToolRow[]>(connectionIds.map((id) => [id, []]));
+  if (connectionIds.length === 0) return out;
+  for (const row of classifiedOf(await toolRows(db, connectionIds))) {
+    out.get(row.connectionId)?.push(row);
+  }
+  return out;
+}
+
 /** Of a connection's rows (`connectionToolRows`), the tools in use with a level: `classifiedTools`. */
 const classifiedOf = <T extends Pick<ToolRow, "access" | "removedAt">>(rows: readonly T[]) =>
   rows.filter((t) => t.removedAt === null && ACCESS.includes(t.access as ToolAccess));

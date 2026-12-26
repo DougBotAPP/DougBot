@@ -171,6 +171,8 @@ export const dashboardWidgets = pgTable(
     index("dashboard_widgets_routine").on(t.routineId).where(sql`${t.routineId} is not null`),
     // A person's drafts (their cap) and the sweep of old ones.
     index("dashboard_widgets_drafts").on(t.orgId, t.createdByUserId).where(sql`${t.draft} = true`),
+    // Failed widgets checked for recovery (`rightHandWidgetsReady`).
+    index("dashboard_widgets_failed_idx").on(t.orgId, t.failureCode).where(sql`${t.status} = 'failed'`),
   ],
 );
 

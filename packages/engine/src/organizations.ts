@@ -273,6 +273,47 @@ export async function getMembership(
 }
 
 /**
+ * Batch version of `getMembership` for several people in one workspace (one query, reusing the cache when enabled).
+ * Missing or blocked accounts are omitted from the returned map.
+ */
+export async function getMemberships(
+  db: Executor,
+  orgId: string,
+  userIds: readonly string[],
+): Promise<Map<string, Membership>> {
+  const unique = [...new Set(userIds)];
+  const out = new Map<string, Membership>();
+  if (unique.length === 0) return out;
+  const useCache = cachesEnabled() && !("rollback" in db);
+  const missing: string[] = [];
+  for (const userId of unique) {
+    const hit = useCache ? (caches.membership.get(`${orgId}:${userId}`) as Membership | undefined) : undefined;
+    if (hit) out.set(userId, hit);
+    else missing.push(userId);
+  }
+  if (missing.length === 0) return out;
+  const rows = await db
+    .select({
+      userId: organizationMembers.userId,
+      orgId: organizations.id,
+      orgName: organizations.name,
+      role: organizationMembers.role,
+      standing: STANDING_COLUMNS,
+      ...ROLE_COLUMNS,
+    })
+    .from(organizationMembers)
+    .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .where(and(eq(organizationMembers.orgId, orgId), inArray(organizationMembers.userId, missing), accountInUse));
+  for (const { userId, ...row } of rows) {
+    const m = withPermissions(row);
+    out.set(userId, m);
+    if (useCache) caches.membership.set(`${orgId}:${userId}`, m);
+  }
+  return out;
+}
+
+/**
  * Refuses a workspace its people can't read (suspended: `readRefusal`) without changing membership lookups. One being
  * deleted still reads: the API refuses its changes, and `workRefusal` its work.
  */

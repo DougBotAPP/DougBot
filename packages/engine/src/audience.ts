@@ -378,6 +378,27 @@ export async function agentManagerIds(db: Executor, orgId: string, agentId: stri
 }
 
 /**
+ * Batch version of `agentManagerIds`: maps each of `agentIds` to the member ids that manage it (`managesAgent`),
+ * in one query.
+ */
+export async function agentManagerIdsByAgent(
+  db: Executor,
+  orgId: string,
+  agentIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  const unique = [...new Set(agentIds)];
+  const out = new Map<string, string[]>(unique.map((id) => [id, []]));
+  if (unique.length === 0) return out;
+  const rows = await db
+    .select({ agentId: agents.id, userId: organizationMembers.userId })
+    .from(organizationMembers)
+    .innerJoin(agents, and(eq(agents.orgId, organizationMembers.orgId), inArray(agents.id, unique)))
+    .where(and(eq(organizationMembers.orgId, orgId), managesAgentSql("agents", sql`${organizationMembers.userId}`)));
+  for (const r of rows) out.get(r.agentId)?.push(r.userId);
+  return out;
+}
+
+/**
  * Who edits the agent (`editsAgent`: its owner, who manages it and the people its editors name), as member ids: whom a
  * change to how it works (its instructions, role or skills) is sent to for a decision.
  */
