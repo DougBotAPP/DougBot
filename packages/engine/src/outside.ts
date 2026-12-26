@@ -54,6 +54,14 @@ async function conversationReadOutside(
   // came (`buildRunContext`), so only what it reads counts here; an outside read before the boundary is out of its
   // context and can't steer it (ADR 0117 as amended 2026-11-30).
   const session = await sessionWindowAt(db, run.orgId, trigger.channelId, trigger.createdAt, run.id).catch(() => null);
+  const canCacheClean = cachesEnabled() && !("rollback" in db);
+  const cleanKey = !trigger.threadId
+    ? `${run.orgId}:readOutsideChannel:${trigger.channelId}:${session?.from ? session.from.getTime() : 0}`
+    : null;
+  if (canCacheClean && cleanKey) {
+    const cleanAt = caches.orgResources.get(cleanKey) as number | undefined;
+    if (cleanAt !== undefined && trigger.createdAt.getTime() >= cleanAt) return false;
+  }
   const recent = db
     .select({ id: messages.id, deletedAt: messages.deletedAt, meta: messages.meta })
     .from(messages)
@@ -77,6 +85,9 @@ async function conversationReadOutside(
     .limit(1);
   if (!trigger.threadId) {
     const [marked] = await recentMarked;
+    if (!marked && canCacheClean && cleanKey) {
+      caches.orgResources.set(cleanKey, trigger.createdAt.getTime());
+    }
     return Boolean(marked);
   }
   const rootMarked = db

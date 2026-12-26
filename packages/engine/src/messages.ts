@@ -1515,15 +1515,23 @@ export async function insertMessageWithRuns(
   }
   const createdRuns = parseJson(row.runs, [] as { id: string; agentId: string; replyInThread: boolean }[]);
   const steeredRuns = parseJson(row.steered ?? null, [] as { id: string; agentId: string }[]);
-  if (cachesEnabled() && !("rollback" in tx)) {
-    caches.recentMessages.set(`${message.orgId}:${message.id}`, message);
-    if (isPanelSession(message.meta)) markOrgResource(message.orgId, "panelSessions");
-    if ((message.meta.notice as { kind?: unknown } | undefined)?.kind === "follow_up") {
-      markOrgResource(message.orgId, "followUps");
+  if (cachesEnabled()) {
+    if (message.meta.readOutside === true) {
+      caches.orgResources.deletePrefix(`${message.orgId}:readOutsideChannel:${message.channelId}:`);
     }
-    if (steeredRuns.length > 0) markOrgResource(message.orgId, "steeredMessages");
-    for (const r of createdRuns) {
-      caches.runHeaders.set(`actor:${r.id}`, { agentId: r.agentId, routineId: null });
+    if (message.body.includes("card=")) {
+      markOrgResource(message.orgId, `portalCardLinksWindow:${message.channelId}`);
+    }
+    if (!("rollback" in tx)) {
+      caches.recentMessages.set(`${message.orgId}:${message.id}`, message);
+      if (isPanelSession(message.meta)) markOrgResource(message.orgId, "panelSessions");
+      if ((message.meta.notice as { kind?: unknown } | undefined)?.kind === "follow_up") {
+        markOrgResource(message.orgId, "followUps");
+      }
+      if (steeredRuns.length > 0) markOrgResource(message.orgId, "steeredMessages");
+      for (const r of createdRuns) {
+        caches.runHeaders.set(`actor:${r.id}`, { agentId: r.agentId, routineId: null });
+      }
     }
   }
   return {
