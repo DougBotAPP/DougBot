@@ -16,7 +16,7 @@ import {
 import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgentCached } from "../agents";
 import { managesAgent, REACH_COLUMNS } from "../audience";
-import { recordAudit } from "../audit";
+import { recordAuditBatch } from "../audit";
 import { actingFor } from "../audit-chain";
 import { batchById } from "../batch-by-id";
 import { caches, cachesEnabled } from "../cache";
@@ -61,17 +61,19 @@ async function dropMailGrants(db: Executor, orgId: string, where: SQL, actorId: 
   const pairs = new Map<string, { agentId: string; accountId: string }>();
   for (const { agentId, accountId } of dropped)
     if (accountId) pairs.set(`${agentId}:${accountId}`, { agentId, accountId });
-  for (const { agentId, accountId } of pairs.values()) {
-    caches.scopes.delete(`${orgId}:${agentId}`);
-    await recordAudit(db, {
-      orgId,
+  const pairList = [...pairs.values()];
+  for (const { agentId } of pairList) caches.scopes.delete(`${orgId}:${agentId}`);
+  await recordAuditBatch(
+    db,
+    orgId,
+    pairList.map(({ agentId, accountId }) => ({
       ...actingFor(actorId),
       action: "agent.mail_access_changed",
       target: { type: "agent", id: agentId },
       details: { accountId, level: "none", reason },
-    });
-  }
-  return [...pairs.values()];
+    })),
+  );
+  return pairList;
 }
 
 /**

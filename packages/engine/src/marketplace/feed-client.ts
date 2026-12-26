@@ -3,6 +3,7 @@ import { and, asc, type Database, eq, isNotNull, lt, notInArray, schema, sql } f
 import { recordAudit } from "../audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { can, requirePermission } from "../organizations";
+import { pMap } from "../p-map";
 import {
   FEED_LIMITS,
   FeedError,
@@ -286,23 +287,28 @@ export async function refreshSharedFeedItems(
     )
     .orderBy(asc(remote.fetchedAt))
     .limit(SHARED_ITEMS_PER_READ);
-  let synced = 0;
-  for (const row of due) {
-    try {
-      const shared = row.shareId ? await fetchSharedFeedItem(db, source, row.shareId, now) : null;
-      if (!shared || shared.item.id !== row.id) {
-        await db.delete(remote).where(and(eq(remote.id, row.id), eq(remote.unlisted, true)));
-        continue;
+  const counts = await pMap(
+    due,
+    async (row) => {
+      try {
+        const shared = row.shareId ? await fetchSharedFeedItem(db, source, row.shareId, now) : null;
+        if (!shared || shared.item.id !== row.id) {
+          await db.delete(remote).where(and(eq(remote.id, row.id), eq(remote.unlisted, true)));
+          return 0;
+        }
+        if (await keepSharedFeedItem(db, shared, row.shareId as string, now)) {
+          const res = await runMarketplaceFeedItemSync(deps, row.id);
+          return res.syncedAgents + res.syncedSkills;
+        }
+        return 0;
+      } catch {
+        // The feed couldn't be read: asked again at the next read.
+        return 0;
       }
-      if (await keepSharedFeedItem(db, shared, row.shareId as string, now)) {
-        const res = await runMarketplaceFeedItemSync(deps, row.id);
-        synced += res.syncedAgents + res.syncedSkills;
-      }
-    } catch {
-      // The feed couldn't be read: asked again at the next read.
-    }
-  }
-  return synced;
+    },
+    12,
+  );
+  return counts.reduce((sum, n) => sum + n, 0);
 }
 
 /** Ends a listing's link on the feed's site, with its key. */
@@ -406,29 +412,33 @@ async function checkSubmissions(db: Database, source: MarketplaceFeedSource, now
     .from(listings)
     .where(and(isNotNull(listings.feedKey), sql`${listings.feedSubmission}->>'state' = 'pending'`))
     .limit(50);
-  for (const row of waiting) {
-    if (!row.feedKey || !row.feedSubmission) continue;
-    try {
-      const status = await askStatus(source, db, row.feedKey);
-      if (!status) continue;
-      await db
-        .update(listings)
-        .set({
-          feedSubmission: {
-            ...row.feedSubmission,
-            id: status.id,
-            state: status.state,
-            itemId: status.itemId,
-            note: status.note,
-            checkedAt: now.toISOString(),
-            ...(status.shareId ? { shareId: status.shareId } : {}),
-          },
-        })
-        .where(eq(listings.id, row.id));
-    } catch {
-      // Asked again at the next read.
-    }
-  }
+  await pMap(
+    waiting,
+    async (row) => {
+      if (!row.feedKey || !row.feedSubmission) return;
+      try {
+        const status = await askStatus(source, db, row.feedKey);
+        if (!status) return;
+        await db
+          .update(listings)
+          .set({
+            feedSubmission: {
+              ...row.feedSubmission,
+              id: status.id,
+              state: status.state,
+              itemId: status.itemId,
+              note: status.note,
+              checkedAt: now.toISOString(),
+              ...(status.shareId ? { shareId: status.shareId } : {}),
+            },
+          })
+          .where(eq(listings.id, row.id));
+      } catch {
+        // Asked again at the next read.
+      }
+    },
+    12,
+  );
 }
 
 /**

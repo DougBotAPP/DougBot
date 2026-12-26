@@ -1,7 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, count, type Database, type Executor, eq, isNull, ne, schema, sql } from "@dougbot/db";
 import { cleanNeverAskReason, requireNeverAskReason } from "./ai-governance/never-ask";
-import { recordAudit } from "./audit";
+import { recordAudit, recordAuditBatch } from "./audit";
 import { actingFor, withAuditOperation } from "./audit-chain";
 import { caches } from "./cache";
 import { ValidationError } from "./errors";
@@ -90,14 +90,16 @@ export async function setWorkspaceApprovalsLevel(
       tx,
       { orgId, kind: "bulk_change", summary: `Approvals level ${level} for ${rows.length} agents`, ...who },
       async () => {
-        for (const row of rows)
-          await recordAudit(tx, {
-            orgId,
+        await recordAuditBatch(
+          tx,
+          orgId,
+          rows.map((row) => ({
             ...who,
             action: "agent.updated",
             target: { type: "agent", id: row.id },
             details: { name: row.name, changed: ["approvalsLevel"], approvalsLevel: level, via: "workspace" },
-          });
+          })),
+        );
       },
     );
     await recordAudit(tx, {

@@ -74,7 +74,7 @@ import {
 import { PLAN_PAUSE, planCheckedAt, planFull, planOwn, planState, resetSinceRead } from "@dougbot/ui/plan-state";
 import { accountRoleOf, readAccountPolicy } from "./account-policy";
 import { clearAiLimit, reviewAiLimitReadings } from "./ai-limits";
-import { recordAudit } from "./audit";
+import { recordAudit, recordAuditBatch } from "./audit";
 import { actingFor } from "./audit-chain";
 import {
   accountFailureKey,
@@ -2019,15 +2019,16 @@ export async function renameMachineAccount(
         ),
       ),
     );
-  for (const r of renamed) {
-    await recordAudit(deps.db, {
-      orgId,
+  await recordAuditBatch(
+    deps.db,
+    orgId,
+    renamed.map((r) => ({
       ...actingFor(userId),
       action: "account.renamed",
       target: { type: "machine_account", id: r.id },
       details: { machineId: machine.id, from: r.label, to: label },
-    });
-  }
+    })),
+  );
   await publishAccountsChanged(deps.pubsub, orgId, machine.id);
   return accountViewOf(deps.db, orgId, { ...account, label }, userId);
 }

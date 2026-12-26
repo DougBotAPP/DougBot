@@ -34,7 +34,7 @@ import { appLocale } from "@dougbot/i18n/locale";
 import { readAgentBrainChain } from "./account-policy";
 import { getAgent, workspaceHomeId } from "./agents";
 import { listsAgentSql, managesAgent, managesAgentSql, REACH_COLUMNS } from "./audience";
-import { type AuditEntry, recordAudit } from "./audit";
+import { type AuditEntry, recordAudit, recordAuditBatch } from "./audit";
 import { actingFor, withAuditOperation } from "./audit-chain";
 import { isSandboxedBrain } from "./brains/types";
 import { caches, memoizedRunRead } from "./cache";
@@ -1337,15 +1337,16 @@ export async function setAgentsComputerTarget(
           ...who,
         },
         async () => {
-          for (const a of toMove) {
-            await recordAudit(tx, {
-              orgId,
+          await recordAuditBatch(
+            tx,
+            orgId,
+            toMove.map((a) => ({
               ...who,
               action: "agent.computer_target",
               target: { type: "agent", id: a.id },
               details: { from: a.machineId, to: nextMachineId, name: machine?.name ?? null },
-            });
-          }
+            })),
+          );
         },
       );
     });

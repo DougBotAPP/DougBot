@@ -8,7 +8,7 @@
 import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { isFullyDeniedBuiltinScope } from "../access";
 import { ACCESS_COLUMNS, listsAgentTo, managesAgent } from "../audience";
-import { recordAudit } from "../audit";
+import { type AuditEntry, recordAudit, recordAuditBatch } from "../audit";
 import { withAuditOperation } from "../audit-chain";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { type NotificationDeps, notify } from "../notifications";
@@ -622,6 +622,7 @@ export async function decideAccessReviewItems(
         actor: { type: "person", id: actorId },
       },
       async () => {
+        const auditEntries: Omit<AuditEntry, "orgId">[] = [];
         for (const item of lockedItems) {
           const agent = agentMap.get(item.agentId);
           let removed = 0;
@@ -649,8 +650,7 @@ export async function decideAccessReviewItems(
             .update(accessReviewItems)
             .set({ decision: input.decision, decidedBy: actorId, decidedAt })
             .where(eq(accessReviewItems.id, item.id));
-          await recordAudit(tx, {
-            orgId,
+          auditEntries.push({
             actor: { type: "person", id: actorId },
             action: "access_review.decided",
             target: { type: "agent", id: item.agentId },
@@ -665,6 +665,7 @@ export async function decideAccessReviewItems(
             },
           });
         }
+        await recordAuditBatch(tx, orgId, auditEntries);
       },
     );
   });

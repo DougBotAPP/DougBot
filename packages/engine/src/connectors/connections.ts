@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { KeyWrapper } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { reachableFromInternet } from "../apps/urls";
-import { type AuditEntry, recordAudit } from "../audit";
+import { type AuditEntry, recordAudit, recordAuditBatch } from "../audit";
 import { actingFor, withAuditOperation } from "../audit-chain";
 import { caches } from "../cache";
 import { queueConnectionCheck } from "../connection-check";
@@ -184,20 +184,22 @@ export async function grantToEveryAgent(
       grantedByUserId: actorId,
     })),
   );
-  for (const a of everyone) {
-    await recordAudit(tx, {
-      orgId,
+  const label = auditLabel({ ownerUserId: null, accountLabel: null, ...connection });
+  await recordAuditBatch(
+    tx,
+    orgId,
+    everyone.map((a) => ({
       ...actingFor(actorId),
       action: "agent.access_changed",
       target: { type: "agent", id: a.id },
       details: {
         connectionId: connection.id,
-        label: auditLabel({ ownerUserId: null, accountLabel: null, ...connection }),
+        label,
         level: "write",
         ...(owner ? { personal: true } : {}),
       },
-    });
-  }
+    })),
+  );
 }
 
 /** OAuth app credentials per connector (from env; real apps are configured per deployment). */
@@ -759,15 +761,16 @@ export async function revokeConnection(
             .where(eq(githubAppInstallations.orgId, orgId))
             .returning({ id: githubAppInstallations.id, installationId: githubAppInstallations.installationId })
         : [];
-    for (const i of unbound) {
-      await recordAudit(tx, {
-        orgId,
+    await recordAuditBatch(
+      tx,
+      orgId,
+      unbound.map((i) => ({
         actor,
         action: "github_app.removed",
         target: { type: "github_app_installation", id: i.id },
         details: { installationId: i.installationId },
-      });
-    }
+      })),
+    );
     return { gone: await dropConnection(tx, orgId, current, actor), unbound };
   });
   for (const i of unbound) forgetInstallationTokens(i.installationId);

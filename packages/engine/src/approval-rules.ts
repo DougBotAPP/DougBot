@@ -2,7 +2,7 @@ import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, sche
 import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent } from "./agents";
 import { managesAgent, REACH_COLUMNS } from "./audience";
-import { recordAudit } from "./audit";
+import { recordAudit, recordAuditBatch } from "./audit";
 import { actingFor } from "./audit-chain";
 import { requireChannelAccess } from "./channels";
 import { composioToolkitOf } from "./connectors/presets";
@@ -429,9 +429,14 @@ export async function dropAgentRules(
     .where(and(eq(approvalRules.orgId, orgId), inArray(approvalRules.agentId, agentIds)))
     .returning();
   const owners = await personalOwners(tx, gone);
-  for (const rule of gone) {
-    await recordAudit(tx, {
-      orgId,
+  // "Merge without asking" is the same kind of word, and goes with it.
+  const cleared = await tx
+    .update(agents)
+    .set({ mergeRepos: [] })
+    .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds), sql`${agents.mergeRepos} <> '[]'::jsonb`))
+    .returning({ id: agents.id });
+  await recordAuditBatch(tx, orgId, [
+    ...gone.map((rule) => ({
       actor,
       action: RULE_REMOVED_AUDIT,
       target: { type: "agent", id: rule.agentId },
@@ -442,23 +447,14 @@ export async function dropAgentRules(
         reason: "owner_changed",
         ...personalOf(owners, rule),
       },
-    });
-  }
-  // "Merge without asking" is the same kind of word, and goes with it.
-  const cleared = await tx
-    .update(agents)
-    .set({ mergeRepos: [] })
-    .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds), sql`${agents.mergeRepos} <> '[]'::jsonb`))
-    .returning({ id: agents.id });
-  for (const agent of cleared) {
-    await recordAudit(tx, {
-      orgId,
+    })),
+    ...cleared.map((agent) => ({
       actor,
       action: "agent.merge_repositories_changed",
       target: { type: "agent", id: agent.id },
       details: { repositories: [], reason: "owner_changed" },
-    });
-  }
+    })),
+  ]);
 }
 
 export type ApprovalRuleView = AppApi.ApprovalRule;
