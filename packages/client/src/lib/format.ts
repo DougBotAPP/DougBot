@@ -16,26 +16,62 @@ export function formatUsd(locale: string, value: number) {
   return formatMoneyUsd(locale, value);
 }
 
+const MAX_INTL_CACHE = 128;
+
+function setBounded<V>(map: Map<string, V>, key: string, value: V, max = MAX_INTL_CACHE) {
+  if (map.size >= max) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
+
+let numberFormatCtor = Intl.NumberFormat;
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+function numberFormat(key: string, locale: string, options?: Intl.NumberFormatOptions): Intl.NumberFormat {
+  if (Intl.NumberFormat !== numberFormatCtor) {
+    numberFormats.clear();
+    numberFormatCtor = Intl.NumberFormat;
+  }
+  let fmt = numberFormats.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale, options);
+    setBounded(numberFormats, key, fmt);
+  }
+  return fmt;
+}
+
 /** Budget use: "37,5%", "12%", "<1%" (members never see money, only this). */
 export function formatPercent(locale: string, value: number) {
   const fmt = (v: number, digits: number) =>
-    new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: digits }).format(v / 100);
+    numberFormat(`pct:${locale}:${digits}`, locale, { style: "percent", maximumFractionDigits: digits }).format(
+      v / 100,
+    );
   if (value > 0 && value < 1) return `<${fmt(1, 0)}`;
   return fmt(value, value < 10 ? 1 : 0);
 }
 
 /** "1.240" */
-export const formatInt = (locale: string, value: number) => new Intl.NumberFormat(locale).format(Math.round(value));
+export const formatInt = (locale: string, value: number) =>
+  numberFormat(`int:${locale}`, locale).format(Math.round(value));
 
 /** "0,042" / "0.0001": a price of a fraction of a cent, in the locale's decimal sign. */
 export const formatDecimal = (locale: string, value: number) =>
-  new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(value);
+  numberFormat(`dec4:${locale}`, locale, { maximumFractionDigits: 4 }).format(value);
 
 /** "3,1 mi" / "12 mil" / "940" */
 export function formatTokensShort(t: TFunction, locale: string, value: number) {
-  const fmt = (v: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(v);
-  if (value >= 1_000_000) return t("format.tokensMillions", { value: fmt(value / 1_000_000) });
-  if (value >= 10_000) return t("format.tokensThousands", { value: fmt(value / 1_000) });
+  if (value >= 1_000_000) {
+    return t("format.tokensMillions", {
+      value: numberFormat(`dec1:${locale}`, locale, { maximumFractionDigits: 1 }).format(value / 1_000_000),
+    });
+  }
+  if (value >= 10_000) {
+    return t("format.tokensThousands", {
+      value: numberFormat(`dec1:${locale}`, locale, { maximumFractionDigits: 1 }).format(value / 1_000),
+    });
+  }
   return formatInt(locale, value);
 }
 
@@ -58,25 +94,41 @@ function makeDateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
   };
 }
 
+let dateFormatCtor = Intl.DateTimeFormat;
 const dateFormats = new Map<string, ReturnType<typeof makeDateFormat>>();
+const uses12hCache = new Map<string, boolean>();
 
-function dateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
-  const key = `${locale}|${JSON.stringify(options)}`;
+function resetDateCachesIfMocked() {
+  if (Intl.DateTimeFormat !== dateFormatCtor) {
+    dateFormats.clear();
+    uses12hCache.clear();
+    dateFormatCtor = Intl.DateTimeFormat;
+  }
+}
+
+function dateFormat(key: string, locale: string, options: () => Intl.DateTimeFormatOptions) {
+  resetDateCachesIfMocked();
   let format = dateFormats.get(key);
   if (!format) {
-    format = makeDateFormat(locale, options);
-    dateFormats.set(key, format);
+    format = makeDateFormat(locale, options());
+    setBounded(dateFormats, key, format);
   }
   return format;
 }
 
 /** Whether the locale writes 12-hour times ("1 PM") rather than 24-hour ("13:00"). */
 export function uses12h(locale: string) {
+  resetDateCachesIfMocked();
+  const cached = uses12hCache.get(locale);
+  if (cached !== undefined) return cached;
+  let value: boolean;
   try {
-    return dateFormat(locale, { hour: "numeric" }).hour12;
+    value = dateFormat(`h12|${locale}`, locale, () => ({ hour: "numeric" })).hour12;
   } catch {
-    return false;
+    value = false;
   }
+  setBounded(uses12hCache, locale, value, 64);
+  return value;
 }
 
 /**
@@ -86,8 +138,10 @@ export function uses12h(locale: string) {
 export const clockHour = (locale: string): "numeric" | "2-digit" => (uses12h(locale) ? "numeric" : "2-digit");
 
 /** "10:42", "8:39 PM" */
-export const formatTime = (locale: string, iso: string) =>
-  dateFormat(locale, { hour: clockHour(locale), minute: "2-digit" }).format(new Date(iso));
+export const formatTime = (locale: string, iso: string) => {
+  const hour = clockHour(locale);
+  return dateFormat(`t|${locale}|${hour}`, locale, () => ({ hour, minute: "2-digit" })).format(new Date(iso));
+};
 
 /**
  * The clock alone, without its day period: "8:39" for "8:39 PM", "1:32" for "오후 1:32", "10:42" in 24-hour
@@ -95,7 +149,10 @@ export const formatTime = (locale: string, iso: string) =>
  * says the whole time).
  */
 export function formatClock(locale: string, iso: string) {
-  const parts = dateFormat(locale, { hour: clockHour(locale), minute: "2-digit" }).formatToParts(new Date(iso));
+  const hour = clockHour(locale);
+  const parts = dateFormat(`t|${locale}|${hour}`, locale, () => ({ hour, minute: "2-digit" })).formatToParts(
+    new Date(iso),
+  );
   const digits = parts.flatMap((p, i) => (p.type === "hour" || p.type === "minute" ? [i] : []));
   return parts
     .slice(digits[0], (digits.at(-1) ?? parts.length - 1) + 1)
@@ -112,7 +169,11 @@ export const clockAt = (locale: string, iso: string, now = new Date()) =>
  * the short month without its period and without the "de" Portuguese and Spanish put around it.
  */
 export const formatShortDate = (locale: string, iso: string, year = false) =>
-  dateFormat(locale, { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}) })
+  dateFormat(`sd|${locale}|${year ? 1 : 0}`, locale, () => ({
+    day: "numeric",
+    month: "short",
+    ...(year ? { year: "numeric" } : {}),
+  }))
     .formatToParts(new Date(iso))
     .map((p) =>
       p.type === "month" ? p.value.replace(/\.$/, "") : p.type === "literal" ? p.value.replace(/^ de $/, " ") : p.value,
@@ -122,16 +183,21 @@ export const formatShortDate = (locale: string, iso: string, year = false) =>
 /** "2 de dezembro", "December 2", with the year only when it isn't this one. */
 export const formatDayMonth = (locale: string, iso: string, now = new Date()) => {
   const date = new Date(iso);
-  const year = date.getFullYear() === now.getFullYear() ? {} : ({ year: "numeric" } as const);
-  return dateFormat(locale, { day: "numeric", month: "long", ...year }).format(date);
+  const withYear = date.getFullYear() !== now.getFullYear();
+  return dateFormat(`dm|${locale}|${withYear ? 1 : 0}`, locale, () => ({
+    day: "numeric",
+    month: "long",
+    ...(withYear ? { year: "numeric" as const } : {}),
+  })).format(date);
 };
 
 /** "outubro" */
-export const formatMonth = (locale: string, date: Date) => dateFormat(locale, { month: "long" }).format(date);
+export const formatMonth = (locale: string, date: Date) =>
+  dateFormat(`m|${locale}`, locale, () => ({ month: "long" })).format(date);
 
 /** "março de 2026" */
 export const formatMonthYear = (locale: string, iso: string) =>
-  dateFormat(locale, { month: "long", year: "numeric" }).format(new Date(iso));
+  dateFormat(`my|${locale}`, locale, () => ({ month: "long", year: "numeric" })).format(new Date(iso));
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
@@ -180,7 +246,7 @@ export const roleInSentence = (name: string, locale: string) =>
 
 /** "Segunda-feira" */
 export const formatWeekday = (locale: string, iso: string) =>
-  capitalize(dateFormat(locale, { weekday: "long" }).format(new Date(iso)));
+  capitalize(dateFormat(`wd|${locale}`, locale, () => ({ weekday: "long" })).format(new Date(iso)));
 
 /** Day divider label: "Hoje", "Ontem", a weekday within the week ("Segunda-feira"), "12 out", "12 out 2025". */
 export function dayLabel(t: TFunction, locale: string, iso: string, now = new Date()) {
@@ -209,16 +275,43 @@ const RELATIVE_DAYS: Record<AppLocale, readonly [string, string, string]> = {
   ru: ["вчера", "сегодня", "завтра"],
 };
 
+let relativeDayCtor: typeof Intl.RelativeTimeFormat | undefined;
+const relativeDayFormats = new Map<string, Intl.RelativeTimeFormat>();
+
 /** "ontem", "today", "明日": the language's word for the day `offset` (-1, 0, 1) away, lowercase where it writes it so. */
 export function relativeDay(locale: string, offset: -1 | 0 | 1): string {
-  if (typeof Intl.RelativeTimeFormat === "function")
-    return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(offset, "day");
+  if (typeof Intl.RelativeTimeFormat === "function") {
+    if (Intl.RelativeTimeFormat !== relativeDayCtor) {
+      relativeDayFormats.clear();
+      relativeDayCtor = Intl.RelativeTimeFormat;
+    }
+    let rtf = relativeDayFormats.get(locale);
+    if (!rtf) {
+      rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+      setBounded(relativeDayFormats, locale, rtf, 64);
+    }
+    return rtf.format(offset, "day");
+  }
   return RELATIVE_DAYS[appLocale([locale], true) ?? "en"][offset + 1] as string;
 }
 
+let ordinalRulesCtor: typeof Intl.PluralRules | undefined;
+const ordinalRules = new Map<string, Intl.PluralRules>();
+
 /** The ordinal plural form of `n` ("one" for 1st, "few" for 3rd), with English's and French's rules where Intl.PluralRules is missing (Hermes). */
 export function ordinalForm(locale: string, n: number): Intl.LDMLPluralRule {
-  if (typeof Intl.PluralRules === "function") return new Intl.PluralRules(locale, { type: "ordinal" }).select(n);
+  if (typeof Intl.PluralRules === "function") {
+    if (Intl.PluralRules !== ordinalRulesCtor) {
+      ordinalRules.clear();
+      ordinalRulesCtor = Intl.PluralRules;
+    }
+    let rules = ordinalRules.get(locale);
+    if (!rules) {
+      rules = new Intl.PluralRules(locale, { type: "ordinal" });
+      setBounded(ordinalRules, locale, rules, 64);
+    }
+    return rules.select(n);
+  }
   const code = appLocale([locale], true);
   if (code === "fr") return n === 1 ? "one" : "other";
   if (code !== "en" || (n % 100 >= 11 && n % 100 <= 13)) return "other";
@@ -227,7 +320,7 @@ export function ordinalForm(locale: string, n: number): Intl.LDMLPluralRule {
 
 /** "terça-feira, 14 de outubro de 2026 às 21:10" (tooltip on a message's time). */
 export const formatFullDate = (locale: string, iso: string) =>
-  dateFormat(locale, { dateStyle: "full", timeStyle: "short" }).format(new Date(iso));
+  dateFormat(`full|${locale}`, locale, () => ({ dateStyle: "full", timeStyle: "short" })).format(new Date(iso));
 
 /** "agora", "há 2 min", "há 3 h", "ontem", "12 out". */
 export function relativeTime(t: TFunction, locale: string, iso: string, now = new Date()) {
@@ -289,18 +382,20 @@ export function sentAtLine(t: TFunction, locale: string, iso: string, now = new 
  * A time ahead, weekday and time: "seg 20 out, 09:00". On this device's clock, or in `timeZone` beside words that name
  * the hour there (a routine's "toda segunda às 09:00" and its next runs are the same hour wherever it is read).
  */
-export const nextLabel = (locale: string, iso: string, timeZone?: string) =>
-  dateFormat(locale, {
+export const nextLabel = (locale: string, iso: string, timeZone?: string) => {
+  const hour = clockHour(locale);
+  return dateFormat(`next|${locale}|${hour}|${timeZone ?? ""}`, locale, () => ({
     weekday: "short",
     day: "numeric",
     month: "short",
-    hour: clockHour(locale),
+    hour,
     minute: "2-digit",
     ...(timeZone ? { timeZone } : {}),
-  })
+  }))
     .format(new Date(iso))
     .replace(/\./g, "")
     .replace(/ de /g, " ");
+};
 
 /** The zone a routine's clock runs in, as its rule says it. Undefined: none of its own, the reader's. */
 export const routineZone = (trigger: { type: string; timezone?: string | null }) =>
@@ -312,7 +407,10 @@ export function upcomingAt(t: TFunction, locale: string, iso: string, now = new 
   const time = formatTime(locale, iso);
   if (days <= 0) return t("format.todayAt", { time });
   if (days === 1) return t("format.tomorrowAt", { time });
-  if (days < 7) return `${dateFormat(locale, { weekday: "short" }).format(new Date(iso)).replace(/\.$/, "")} ${time}`;
+  if (days < 7)
+    return `${dateFormat(`ws|${locale}`, locale, () => ({ weekday: "short" }))
+      .format(new Date(iso))
+      .replace(/\.$/, "")} ${time}`;
   return formatShortDate(locale, iso);
 }
 
@@ -450,7 +548,8 @@ export function shortTarget(text: string, max = 40) {
 /** "1,2 s", "760 ms", "22 min", "1,5 h": a line's time, finer than the block's (and the work states' one clock). */
 export function formatLineTime(locale: string, ms: number) {
   if (ms < 1000) return `${Math.max(1, Math.round(ms))} ms`;
-  if (ms < 60_000) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(ms / 1000)} s`;
+  if (ms < 60_000) return `${numberFormat(`dec1:${locale}`, locale, { maximumFractionDigits: 1 }).format(ms / 1000)} s`;
   if (ms < 3600_000) return `${Math.round(ms / 60_000)} min`;
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: ms < 10 * 3600_000 ? 1 : 0 }).format(ms / 3600_000)} h`;
+  const digits = ms < 10 * 3600_000 ? 1 : 0;
+  return `${numberFormat(`dec${digits}:${locale}`, locale, { maximumFractionDigits: digits }).format(ms / 3600_000)} h`;
 }

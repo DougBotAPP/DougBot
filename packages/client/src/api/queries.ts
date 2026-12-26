@@ -42,6 +42,7 @@ import {
   removeFromPages,
   snoozeTimes,
   upsertInPages,
+  upsertManyInPages,
   withServerCounts,
 } from "../lib/notifications";
 import { pageRefOf } from "../lib/page-ref";
@@ -5476,6 +5477,27 @@ const knownNotification = (qc: QC, orgId: string, id: string) => {
   return undefined;
 };
 
+/** Collects the first cached copy of each requested id across every loaded notification list in one scan. */
+function knownNotificationsMap(
+  caches: ReturnType<typeof listCaches>,
+  ids: ReadonlySet<string>,
+): Map<string, AppNotification> {
+  const found = new Map<string, AppNotification>();
+  if (ids.size === 0) return found;
+  for (const [, data] of caches) {
+    if (!data) continue;
+    for (const page of data.pages) {
+      for (const n of page.items) {
+        if (ids.has(n.id) && !found.has(n.id)) {
+          found.set(n.id, n);
+          if (found.size === ids.size) return found;
+        }
+      }
+    }
+  }
+  return found;
+}
+
 /** The badge follows one item's change (read, done, snoozed, new) until the server's numbers arrive. */
 function moveCount(qc: QC, orgId: string, before: AppNotification | undefined, after: AppNotification | undefined) {
   const delta = (f: "unread" | "waiting") =>
@@ -5494,6 +5516,42 @@ export function cacheNotification(qc: QC, orgId: string, item: AppNotification) 
     qc.setQueryData<NotificationPages>(key, upsertInPages(data, filter, item, before));
   }
   moveCount(qc, orgId, before, item);
+}
+
+/** Many notifications changed at once (bulk read/done/undo): one pass and one `setQueryData` per loaded list. */
+export function cacheNotifications(qc: QC, orgId: string, items: readonly AppNotification[]) {
+  if (items.length === 0) return;
+  if (items.length === 1) {
+    cacheNotification(qc, orgId, items[0] as AppNotification);
+    return;
+  }
+  const caches = listCaches(qc, orgId);
+  const ids = new Set<string>();
+  for (const item of items) ids.add(item.id);
+  const knownById = knownNotificationsMap(caches, ids);
+  const now = Date.now();
+  for (const [key, data] of caches) {
+    if (!data) continue;
+    const filter = key[4] as NotificationFilter;
+    qc.setQueryData<NotificationPages>(key, upsertManyInPages(data, filter, items, knownById, now));
+  }
+  qc.setQueryData<NotificationCount>(keys.notificationCount(orgId), (c) => {
+    if (!c) return c;
+    let unread = c.unread;
+    let waiting = c.waiting;
+    const prevState = new Map<string, AppNotification | undefined>();
+    for (const item of items) {
+      const before = prevState.has(item.id) ? prevState.get(item.id) : knownById.get(item.id);
+      const uDelta =
+        (matchesFilter(item, "unread", now) ? 1 : 0) - (before && matchesFilter(before, "unread", now) ? 1 : 0);
+      const wDelta =
+        (matchesFilter(item, "waiting", now) ? 1 : 0) - (before && matchesFilter(before, "waiting", now) ? 1 : 0);
+      if (uDelta !== 0) unread = Math.max(0, unread + uDelta);
+      if (wDelta !== 0) waiting = Math.max(0, waiting + wDelta);
+      prevState.set(item.id, item);
+    }
+    return { unread, waiting };
+  });
 }
 
 /** Resolved on its own (question answered, approval decided, turn passed): out of every list. */
@@ -5584,20 +5642,24 @@ function optimistic(qc: QC, orgId: string, action: NotificationAction, now: stri
       }
       return [...seen.values()];
     }
-    case "unreadMany":
+    case "unreadMany": {
+      const known = knownNotificationsMap(listCaches(qc, orgId), new Set(action.ids));
       return action.ids.flatMap((id) => {
-        const known = knownNotification(qc, orgId, id);
-        return known ? [{ ...known, readAt: null }] : [];
+        const hit = known.get(id);
+        return hit ? [{ ...hit, readAt: null }] : [];
       });
+    }
     case "doneAll": {
       const loaded = allItems(qc.getQueryData<NotificationPages>(keys.notificationList(orgId, action.filter)));
       return loaded.filter((n) => !n.waiting && n.doneAt === null).map((n) => ({ ...n, doneAt: now }));
     }
-    case "undoneMany":
+    case "undoneMany": {
+      const known = knownNotificationsMap(listCaches(qc, orgId), new Set(action.ids));
       return action.ids.flatMap((id) => {
-        const known = knownNotification(qc, orgId, id);
-        return known ? [{ ...known, doneAt: null }] : [];
+        const hit = known.get(id);
+        return hit ? [{ ...hit, doneAt: null }] : [];
       });
+    }
   }
 }
 
@@ -5663,7 +5725,7 @@ export function useNotificationAction(orgId: string) {
       await qc.cancelQueries({ queryKey: keys.notifications(orgId) });
       const lists = listCaches(qc, orgId);
       const count = qc.getQueryData<NotificationCount>(keys.notificationCount(orgId));
-      for (const item of optimistic(qc, orgId, action, new Date().toISOString())) cacheNotification(qc, orgId, item);
+      cacheNotifications(qc, orgId, optimistic(qc, orgId, action, new Date().toISOString()));
       if (action.type === "readAll" && (action.filter === "all" || action.filter === "unread")) {
         // Items beyond the loaded pages (or in unloaded lists) are marked read too: zero the unread badge at once.
         qc.setQueryData<NotificationCount>(keys.notificationCount(orgId), (c) => (c ? { ...c, unread: 0 } : c));
@@ -5679,7 +5741,7 @@ export function useNotificationAction(orgId: string) {
       qc.setQueryData(keys.notificationCount(orgId), ctx.count);
     },
     onSuccess: (result) => {
-      for (const item of result.items) cacheNotification(qc, orgId, item);
+      cacheNotifications(qc, orgId, result.items);
     },
     onSettled: (_r, _e, action) => {
       invalidate(qc, keys.notificationCount(orgId));
