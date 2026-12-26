@@ -2020,6 +2020,23 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS proactive_recent ON proactive_initiatives (org_id, user_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS proactive_due ON proactive_initiatives (until_at) WHERE status = 'snoozed'`,
   `CREATE INDEX IF NOT EXISTS proactive_by_message ON proactive_initiatives (org_id, message_id)`,
+  // Future private notices. Store service codes, provider IDs and fingerprints, never message bodies.
+  `CREATE TABLE IF NOT EXISTS mail_follow_ups (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id uuid NOT NULL, user_id text NOT NULL,
+    FOREIGN KEY (org_id,user_id) REFERENCES organization_members(org_id,user_id) ON DELETE CASCADE,
+    agent_id uuid NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    account_id uuid NOT NULL REFERENCES mail_accounts(id) ON DELETE CASCADE,
+    routine_id uuid NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+    run_id uuid NOT NULL,
+    event_key text NOT NULL, sender_key text NOT NULL, thread_key text, reference_key text,
+    message_key text NOT NULL, source_ref jsonb NOT NULL,
+    observed_at timestamptz NOT NULL,
+    facts jsonb NOT NULL, starts_at timestamptz NOT NULL, due_at timestamptz,
+    UNIQUE(org_id,user_id,routine_id,account_id,event_key)
+  )`,
+  `CREATE INDEX IF NOT EXISTS mail_follow_ups_due ON mail_follow_ups(due_at) WHERE due_at IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS mail_follow_ups_expiry ON mail_follow_ups(starts_at)`,
   // Flexible internal CRM & extended Boards (docs/adr/doug-0088-flexible-crm-boards.md): companies, contacts,
   // typed board fields, stage metadata, per-board audience, card links/values/archival, immutable card activity,
   // and WhatsApp chat contact link.

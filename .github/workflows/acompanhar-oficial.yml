@@ -292,6 +292,11 @@ jobs:
             packages/engine/test/proactive-specialists.test.ts
             packages/engine/test/proactive-project-manager.test.ts
             packages/engine/test/ronda-follow-through.test.ts
+            packages/engine/test/mail-appointment.test.ts
+            packages/engine/test/mail-attention.test.ts
+            packages/engine/test/mail-follow-ups.test.ts
+            packages/engine/test/ronda-connectors.test.ts
+            packages/engine/test/ronda-conversations.test.ts
             packages/engine/test/second-brain.test.ts
             packages/engine/test/second-brain-benchmark.test.ts
             packages/engine/test/cli-session-turn-context.test.ts
