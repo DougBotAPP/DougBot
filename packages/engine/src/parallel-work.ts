@@ -3,13 +3,15 @@ import { and, asc, type Database, type Executor, eq, inArray, ne, or, schema, sq
 import { effectiveBusyMessageModeInTx } from "./busy-mode";
 import { markOrgResource } from "./cache";
 import { publishChannelEvent } from "./events";
-import { cutText } from "./format";
+import { cutText, cutTextEnd } from "./format";
 import type { Message, ReplyRef } from "./messages";
 import { holdsMessages } from "./run-hold";
-import { ACTIVE_RUN_STATUSES, queueOnRun } from "./run-inbox";
+import { ACTIVE_RUN_STATUSES, queueOnRun, type SiblingHeader } from "./run-inbox";
 import { inChannelRun } from "./run-scope";
 import { type AgentRun, addRunStep, replyThreadOf } from "./runs";
 import { withoutSteerNote } from "./steer-framing";
+import { redactCredentials, scrubSignIns } from "./tool-detail";
+import { untrustedBlock } from "./untrusted";
 
 const { agentRuns, messages } = schema;
 
@@ -69,28 +71,29 @@ export async function taskOf(
 
 /**
  * The agent's other runs at work in this conversation that take messages (not held by a decision, `holdsMessages`),
- * oldest first, with what each works on. `read`: those runs already read (`othersHere`, which the run's context reads
- * anyway), so no statement of its own while there are none.
+ * oldest first, with what each works on. Quote routing needs the full run.
  */
 export async function siblingRuns(
   db: Executor,
   run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
-  read?: AgentRun[],
 ): Promise<{ run: AgentRun; task: string | null }[]> {
-  const rows = read
-    ? read.filter((r) => r.id !== run.id && !r.background && r.agentId === run.agentId).slice(0, MAX_PARALLEL_RUNS)
-    : await db
-        .select()
-        .from(agentRuns)
-        .where(and(sameConversation(run), ne(agentRuns.id, run.id)))
-        .orderBy(asc(agentRuns.createdAt))
-        .limit(MAX_PARALLEL_RUNS);
-  const out: { run: AgentRun; task: string | null }[] = [];
-  for (const row of rows) {
-    if (await holdsMessages(db, row)) continue;
-    out.push({ run: row, task: await taskOf(db, row).catch(() => null) });
-  }
-  return out;
+  const rows = await db
+    .select()
+    .from(agentRuns)
+    .where(and(sameConversation(run), ne(agentRuns.id, run.id)))
+    .orderBy(asc(agentRuns.createdAt))
+    .limit(MAX_PARALLEL_RUNS);
+  return siblingTasks(db, rows);
+}
+
+async function siblingTasks<T extends SiblingHeader>(db: Executor, rows: T[]) {
+  const tasks = await Promise.all(
+    rows.map(async (run) => {
+      if (await holdsMessages(db, run)) return null;
+      return { run, task: await taskOf(db, run).catch(() => null) };
+    }),
+  );
+  return tasks.filter((t) => t !== null);
 }
 
 /** The run a quote reply points at: the run that wrote the quoted message, or the one it asked. Null for none. */
@@ -202,6 +205,13 @@ async function steeredInto(
   markOrgResource(message.orgId, "steeredMessages");
 }
 
+/** Corrections are appended to a request. Mask before cutting so the tail can't expose part of a credential. */
+function taskExcerpt(task: string | null) {
+  if (!task) return "(a task asked here)";
+  const text = scrubSignIns(redactCredentials(task), "***").text.replace(/\s+/g, " ").trim();
+  return text.length <= 300 ? text : `${cutText(text, 147)} … ${cutTextEnd(text, 150)}`;
+}
+
 /**
  * The context line of a run with siblings at work in the same conversation: what each other one works on, so the two
  * neither collide nor redo each other's work. Null when it works alone.
@@ -209,14 +219,18 @@ async function steeredInto(
 export async function alongsideHere(
   db: Executor,
   run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
-  read?: AgentRun[],
+  read?: SiblingHeader[],
 ): Promise<string | null> {
-  const others = await siblingRuns(db, run, read);
+  const others = read
+    ? await siblingTasks(
+        db,
+        read.filter((r) => r.id !== run.id && !r.background && r.agentId === run.agentId).slice(0, MAX_PARALLEL_RUNS),
+      )
+    : await siblingRuns(db, run);
   if (others.length === 0) return null;
   return [
     "# Also at work here",
-    "You are also working on this in another session of yours in this conversation, right now:",
-    ...others.map((o) => `- ${cutText(o.task ?? "(a task asked here)", 300)}`),
-    "That session does it and answers it itself: don't redo it, don't answer for it, and don't touch the same files or records at once. Do only what you were asked here; if your work depends on it, say so.",
+    untrustedBlock("your other active tasks here", others.map((o) => `- ${taskExcerpt(o.task)}`).join("\n")),
+    "Your other sessions handle these tasks. Don't repeat them, answer for them or edit the same files or records concurrently. Mention any dependency.",
   ].join("\n");
 }

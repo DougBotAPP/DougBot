@@ -101,3 +101,11 @@ on the way jumped to minutes, as if it had been thinking all along.
   listens to a conversation only while it is open). A row made from the read counts from `workingMs`; a server from
   before it gives only the first start, as before.
 - `startedAt` on a live row still places it in the timeline, and a read of the server still corrects it.
+
+## 2026-12-26 · Reading state at a turn boundary
+
+The first ordinary turn checks cancellation while claiming its inbox. Messages on a canceled run stay available for redispatch. Later turns and limit checks retain the early cancellation check. The turn counter and the final inbox read also report the work attached to the run.
+
+For a computer turn, incrementing the counter and collecting pending bridge effects now share one locked update. Only the receipt leaves the old transcript. Bridge calls recorded after that lock remain for a later collection. The interruption path can still collect a receipt without counting a completed turn.
+
+When a reader needs several fields of a large transcript, repeated JSON operators can decompress the same PostgreSQL value once per field. For stored values of at least 2,000 bytes, `transcriptKeys` projects eligible keys together with `jsonb_to_record`. JSONB types and missing keys keep the existing wire format. Single fields, short values and keys that cannot be represented as distinct column names retain direct extraction.

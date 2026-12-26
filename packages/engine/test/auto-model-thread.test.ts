@@ -139,6 +139,19 @@ describe("the thread's pick read back", () => {
     expect(autoModel.stickyChoice(autoModel.SMALL_TALK_CHOICE, opusBefore(MIN), at).tier).toBe("small");
   });
 
+  test("work following a greeting keeps a warm larger model, with at least normal effort", () => {
+    const choice = autoModel.fallbackChoice("burst");
+    const previous = opusBefore(MIN);
+    const at = { now: NOW };
+    expect(autoModel.stickyChoice(choice, previous, at)).toMatchObject({ tier: "large", effort: "high" });
+    expect(autoModel.stickyChoice(choice, { ...previous, effort: "low" }, at)).toMatchObject({
+      tier: "large",
+      effort: "medium",
+    });
+    expect(autoModel.stickyChoice(choice, { ...previous, tier: "small" }, at)).toEqual(choice);
+    expect(autoModel.stickyChoice(choice, opusBefore(61 * MIN), at)).toEqual(choice);
+  });
+
   test("a quick answer keeps its own model in a warm thread, whatever the thread thought with", () => {
     const at = { now: NOW, cacheTtl: "1h" as const };
     const medium = { tier: "medium" as const, apiModel: "claude-sonnet-5-6", at: NOW - MIN };
