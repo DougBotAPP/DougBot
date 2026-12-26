@@ -16,7 +16,7 @@ export const REOPENED_VAR = "DOUGBOT_DESKTOP_REOPENED";
 export async function stopChildren(handoffBackground: boolean): Promise<void> {
   const server = shutdownServer();
   await runners.shutdownAll();
-  if (handoffBackground) runners.handoffToBackground();
+  if (handoffBackground) await runners.handoffToBackground();
   await server;
 }
 

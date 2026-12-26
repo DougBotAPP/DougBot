@@ -170,7 +170,7 @@ export const ORDINARY_WORDS: Readonly<Record<string, string | readonly string[]>
 /** The public tunnel domain and setup option are product identifiers. Keep checking standalone
  * names, lookalike domains and every other word in the same file. */
 function productIdentifiers(path: string, text: string) {
-  if (!text.toLowerCase().includes("mydoug")) return text;
+  if (!/mydoug/i.test(text)) return text;
   let source = text.replace(/\bmydoug\\?\.app\b(?![-\w]|\.[\w-])/gi, "dougbot.app");
   if (path === "packages/client/src/lib/tunnel-name.ts") source = source.replace("|mydoug|", "|dougbot|");
   if (path.startsWith("packages/setup/") || path === "install.sh" || path === "SELF_HOSTING.md") {
@@ -182,14 +182,32 @@ function productIdentifiers(path: string, text: string) {
   return source;
 }
 
-export const namesIn = (path: string, text: string, cache?: Map<string, string>, more?: ReadonlySet<string>) =>
-  findHashedLeaks(
+const mergedDeniedCache = new WeakMap<ReadonlySet<string>, ReadonlySet<string>>();
+
+function mergedDenied1(more?: ReadonlySet<string>): ReadonlySet<string> {
+  if (!more || more.size === 0) return DENIED_1;
+  let merged = mergedDeniedCache.get(more);
+  if (!merged) {
+    merged = new Set([...DENIED_1, ...more]);
+    mergedDeniedCache.set(more, merged);
+  }
+  return merged;
+}
+
+export const namesIn = (path: string, text: string, cache?: Map<string, string>, more?: ReadonlySet<string>) => {
+  const leaks = findHashedLeaks(
     productIdentifiers(path, text),
-    more ? new Set([...DENIED_1, ...more]) : DENIED_1,
+    mergedDenied1(more),
     DENIED_N,
     FIRST_WORD_HASHES,
     cache,
-  ).filter((leak) => ![ORDINARY_WORDS[path] ?? []].flat().some((hash) => leak === `1-gram:${hash}`));
+  );
+  if (leaks.length === 0) return leaks;
+  const ordinary = ORDINARY_WORDS[path];
+  if (!ordinary) return leaks;
+  if (typeof ordinary === "string") return leaks.filter((leak) => leak !== `1-gram:${ordinary}`);
+  return leaks.filter((leak) => !ordinary.some((hash) => leak === `1-gram:${hash}`));
+};
 
 export const exemptFromNames = (path: string) =>
   EXEMPT_FILES.has(path) ||
@@ -199,12 +217,217 @@ export const exemptFromNames = (path: string) =>
 
 export const nameHash = (s: string) => createHash("sha256").update(s).digest("hex");
 
-function normalizeWords(text: string): string[] {
-  const ascii = /[\u0080-\u{10ffff}]/u.test(text) ? text.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : text;
-  return ascii
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
+/** Open-addressed table caching per-word verdicts (safe vs hit) without storing 64-char SHA-256 hex for safe words. */
+class SafeWordTable {
+  private cap = 1024;
+  private mask = 1023;
+  private count = 0;
+  private keys: (string | undefined)[] = new Array(1024);
+  private hashes = new Uint32Array(1024);
+  /** 0 = empty, 1 = safe (not in denied1 or firstWordHashes), 2 = hit (SHA-256 stored in `hits`). */
+  private states = new Uint8Array(1024);
+  private hits = new Map<string, string>();
+
+  private grow() {
+    const oldKeys = this.keys;
+    const oldHashes = this.hashes;
+    const oldStates = this.states;
+    const nextCap = this.cap << 1;
+    const nextMask = nextCap - 1;
+    const nextKeys: (string | undefined)[] = new Array(nextCap);
+    const nextHashes = new Uint32Array(nextCap);
+    const nextStates = new Uint8Array(nextCap);
+    for (let i = 0; i < oldKeys.length; i++) {
+      const k = oldKeys[i];
+      if (k === undefined) continue;
+      const h = oldHashes[i] as number;
+      let slot = h & nextMask;
+      while (nextKeys[slot] !== undefined) slot = (slot + 1) & nextMask;
+      nextKeys[slot] = k;
+      nextHashes[slot] = h;
+      nextStates[slot] = oldStates[i] as number;
+    }
+    this.cap = nextCap;
+    this.mask = nextMask;
+    this.keys = nextKeys;
+    this.hashes = nextHashes;
+    this.states = nextStates;
+  }
+
+  /** Probes an ASCII slice `[start, end)` in `text` (lowercased on the fly) with zero substring allocation on hit. */
+  lookupAscii(text: string, start: number, len: number, h: number): { state: number; key?: string; hash?: string } {
+    const keys = this.keys;
+    const hashes = this.hashes;
+    const mask = this.mask;
+    let slot = h & mask;
+    while (true) {
+      const k = keys[slot];
+      if (k === undefined) return { state: 0 };
+      if (hashes[slot] === h && k.length === len) {
+        let eq = true;
+        for (let i = 0; i < len; i++) {
+          let c = text.charCodeAt(start + i);
+          if (c >= 65 && c <= 90) c |= 32;
+          if (c !== k.charCodeAt(i)) {
+            eq = false;
+            break;
+          }
+        }
+        if (eq) {
+          const state = this.states[slot] as number;
+          return state === 1 ? { state: 1 } : { state: 2, key: k, hash: this.hits.get(k) };
+        }
+      }
+      slot = (slot + 1) & mask;
+    }
+  }
+
+  lookupWord(word: string, h: number): { state: number; hash?: string } {
+    const keys = this.keys;
+    const hashes = this.hashes;
+    const mask = this.mask;
+    let slot = h & mask;
+    while (true) {
+      const k = keys[slot];
+      if (k === undefined) return { state: 0 };
+      if (hashes[slot] === h && k === word) {
+        const state = this.states[slot] as number;
+        return state === 1 ? { state: 1 } : { state: 2, hash: this.hits.get(k) };
+      }
+      slot = (slot + 1) & mask;
+    }
+  }
+
+  insert(word: string, h: number, hitHash: string | null) {
+    if ((this.count + 1) * 2 > this.cap) this.grow();
+    const keys = this.keys;
+    const mask = this.mask;
+    let slot = h & mask;
+    while (keys[slot] !== undefined) {
+      if (this.hashes[slot] === h && keys[slot] === word) {
+        if (hitHash !== null) {
+          this.states[slot] = 2;
+          this.hits.set(word, hitHash);
+        }
+        return;
+      }
+      slot = (slot + 1) & mask;
+    }
+    keys[slot] = word;
+    this.hashes[slot] = h;
+    this.states[slot] = hitHash === null ? 1 : 2;
+    if (hitHash !== null) this.hits.set(word, hitHash);
+    this.count++;
+  }
+}
+
+const tableByCache = new WeakMap<
+  Map<string, string>,
+  WeakMap<ReadonlySet<string>, WeakMap<ReadonlySet<string>, SafeWordTable>>
+>();
+
+function safeTableFor(
+  cache: Map<string, string> | undefined,
+  denied1: ReadonlySet<string>,
+  firstWordHashes: ReadonlySet<string>,
+): SafeWordTable {
+  if (!cache) return new SafeWordTable();
+  let byD1 = tableByCache.get(cache);
+  if (!byD1) {
+    byD1 = new WeakMap();
+    tableByCache.set(cache, byD1);
+  }
+  let byFirst = byD1.get(denied1);
+  if (!byFirst) {
+    byFirst = new WeakMap();
+    byD1.set(denied1, byFirst);
+  }
+  let table = byFirst.get(firstWordHashes);
+  if (!table) {
+    table = new SafeWordTable();
+    byFirst.set(firstWordHashes, table);
+  }
+  return table;
+}
+
+const IS_ASCII_ALNUM = new Uint8Array(128);
+for (let c = 48; c <= 57; c++) IS_ASCII_ALNUM[c] = 1;
+for (let c = 65; c <= 90; c++) IS_ASCII_ALNUM[c] = 1;
+for (let c = 97; c <= 122; c++) IS_ASCII_ALNUM[c] = 1;
+
+function fnv1aLower(word: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < word.length; i++) h = Math.imul(h ^ word.charCodeAt(i), 16777619) >>> 0;
+  return h;
+}
+
+function normalizeNonAsciiRun(run: string): string[] {
+  const cleaned = run
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  const out: string[] = [];
+  let i = 0;
+  while (i < cleaned.length) {
+    let c = cleaned.charCodeAt(i);
+    if (c >= 128 || IS_ASCII_ALNUM[c] === 0) {
+      i++;
+      continue;
+    }
+    const start = i;
+    while (i < cleaned.length) {
+      c = cleaned.charCodeAt(i);
+      if (c >= 128 || IS_ASCII_ALNUM[c] === 0) break;
+      i++;
+    }
+    out.push(cleaned.slice(start, i));
+  }
+  return out;
+}
+
+/** Reads up to `need` normalized words starting after the current token position (used only on `firstWordHashes` hits). */
+function peekNextWords(
+  text: string,
+  fromPos: number,
+  tailSubwords: string[] | null,
+  tailIndex: number,
+  need: number,
+): string[] {
+  const out: string[] = [];
+  if (tailSubwords) {
+    for (let j = tailIndex; j < tailSubwords.length && out.length < need; j++) {
+      out.push(tailSubwords[j] as string);
+    }
+  }
+  const n = text.length;
+  let i = fromPos;
+  while (i < n && out.length < need) {
+    let c = text.charCodeAt(i);
+    if (c < 128 && IS_ASCII_ALNUM[c] === 0) {
+      i++;
+      continue;
+    }
+    const start = i;
+    let nonAscii = false;
+    while (i < n) {
+      c = text.charCodeAt(i);
+      if (c < 128) {
+        if (IS_ASCII_ALNUM[c] === 0) break;
+      } else {
+        nonAscii = true;
+      }
+      i++;
+    }
+    if (!nonAscii) {
+      out.push(text.slice(start, i).toLowerCase());
+    } else {
+      for (const w of normalizeNonAsciiRun(text.slice(start, i))) {
+        out.push(w);
+        if (out.length >= need) break;
+      }
+    }
+  }
+  return out;
 }
 
 export function findHashedLeaks(
@@ -212,29 +435,82 @@ export function findHashedLeaks(
   denied1: ReadonlySet<string> = DENIED_1,
   deniedN: ReadonlySet<string> = DENIED_N,
   firstWordHashes: ReadonlySet<string> = FIRST_WORD_HASHES,
-  cache: Map<string, string> = new Map(),
+  cache?: Map<string, string>,
 ): string[] {
-  const words = normalizeWords(text);
+  const table = safeTableFor(cache, denied1, firstWordHashes);
   const found = new Set<string>();
-  const hashOf = (w: string) => {
-    let h = cache.get(w);
-    if (!h) {
-      h = nameHash(w);
-      cache.set(w, h);
-    }
-    return h;
-  };
-  for (let i = 0; i < words.length; i++) {
-    const w1 = words[i];
-    if (!w1) continue;
-    const h1 = hashOf(w1);
+  const checkWord = (w1: string, h1: string, afterPos: number, tailSubwords: string[] | null, tailIndex: number) => {
     if (denied1.has(h1)) found.add(`1-gram:${h1}`);
-    if (!firstWordHashes.has(h1)) continue;
-    for (const span of [2, 3, 4]) {
-      if (i + span > words.length) continue;
-      const gn = words.slice(i, i + span).join(" ");
-      const hn = nameHash(gn);
-      if (deniedN.has(hn)) found.add(`${span}-gram:${hn}`);
+    if (!firstWordHashes.has(h1)) return;
+    const next = peekNextWords(text, afterPos, tailSubwords, tailIndex, 3);
+    if (next.length === 0) return;
+    let phrase = w1;
+    for (let k = 0; k < next.length; k++) {
+      phrase += ` ${next[k]}`;
+      const hn = nameHash(phrase);
+      if (deniedN.has(hn)) found.add(`${k + 2}-gram:${hn}`);
+    }
+  };
+
+  const n = text.length;
+  let i = 0;
+  while (i < n) {
+    let c = text.charCodeAt(i);
+    if (c < 128 && IS_ASCII_ALNUM[c] === 0) {
+      i++;
+      continue;
+    }
+    const start = i;
+    let h = 0x811c9dc5;
+    let nonAscii = false;
+    while (i < n) {
+      c = text.charCodeAt(i);
+      if (c < 128) {
+        if (IS_ASCII_ALNUM[c] === 0) break;
+        if (!nonAscii) {
+          const lc = c >= 65 && c <= 90 ? c | 32 : c;
+          h = Math.imul(h ^ lc, 16777619) >>> 0;
+        }
+      } else {
+        nonAscii = true;
+      }
+      i++;
+    }
+    if (!nonAscii) {
+      const len = i - start;
+      const probed = table.lookupAscii(text, start, len, h);
+      if (probed.state === 1) continue;
+      if (probed.state === 2) {
+        checkWord(probed.key as string, probed.hash as string, i, null, 0);
+        continue;
+      }
+      const w1 = text.slice(start, i).toLowerCase();
+      const h1 = cache?.get(w1) ?? nameHash(w1);
+      if (denied1.has(h1) || firstWordHashes.has(h1)) {
+        table.insert(w1, h, h1);
+        checkWord(w1, h1, i, null, 0);
+      } else {
+        table.insert(w1, h, null);
+      }
+    } else {
+      const subwords = normalizeNonAsciiRun(text.slice(start, i));
+      for (let s = 0; s < subwords.length; s++) {
+        const w1 = subwords[s] as string;
+        const wh = fnv1aLower(w1);
+        const probed = table.lookupWord(w1, wh);
+        if (probed.state === 1) continue;
+        if (probed.state === 2) {
+          checkWord(w1, probed.hash as string, i, subwords, s + 1);
+          continue;
+        }
+        const h1 = cache?.get(w1) ?? nameHash(w1);
+        if (denied1.has(h1) || firstWordHashes.has(h1)) {
+          table.insert(w1, wh, h1);
+          checkWord(w1, h1, i, subwords, s + 1);
+        } else {
+          table.insert(w1, wh, null);
+        }
+      }
     }
   }
   return [...found];

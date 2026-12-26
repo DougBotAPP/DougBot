@@ -73,7 +73,30 @@
     return undefined;
   };
   const words = (el) => (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
-  const style = (el) => getComputedStyle(el);
+  let styleCache = null;
+  let rectCache = null;
+  let bodyAllCache = null;
+  let lengthCache = null;
+  let probeQueue = null;
+  const style = (el) => {
+    if (!styleCache) return getComputedStyle(el);
+    let s = styleCache.get(el);
+    if (!s) {
+      s = getComputedStyle(el);
+      styleCache.set(el, s);
+    }
+    return s;
+  };
+  const rectOf = (el) => {
+    if (!rectCache) return el.getBoundingClientRect();
+    let r = rectCache.get(el);
+    if (!r) {
+      r = el.getBoundingClientRect();
+      rectCache.set(el, r);
+    }
+    return r;
+  };
+  const allBody = () => bodyAllCache ?? document.body.querySelectorAll("*");
   const painted = (color) => color !== "transparent" && !/rgba\(.*,\s*0\)$/.test(color);
   const hasSurface = (s) =>
     painted(s.backgroundColor) ||
@@ -91,7 +114,7 @@
       for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
         const ps = style(p);
         if (ps.position !== "absolute") continue;
-        const pr = p.getBoundingClientRect();
+        const pr = rectOf(p);
         if (
           ps.clipPath === "inset(50%)" ||
           (pr.width <= 1 && pr.height <= 1 && (ps.overflowX === "hidden" || ps.overflowX === "clip"))
@@ -108,7 +131,7 @@
     let on = seenOf.get(el);
     if (on === undefined) {
       const s = style(el);
-      const r = el.getBoundingClientRect();
+      const r = rectOf(el);
       on =
         s.display !== "none" &&
         s.visibility !== "hidden" &&
@@ -135,8 +158,7 @@
   /** Inside a box of its own that scrolls or clips within the viewport: it can't run past the screen, only past that box. */
   const contained = (el) => {
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-      if (style(p).overflowX !== "visible" && !p.matches(PAGE_BOX) && p.getBoundingClientRect().right <= innerWidth + 1)
-        return true;
+      if (style(p).overflowX !== "visible" && !p.matches(PAGE_BOX) && rectOf(p).right <= innerWidth + 1) return true;
     }
     return false;
   };
@@ -171,8 +193,7 @@
       if (node.nodeType === 3) {
         if (!node.textContent.trim()) return;
         // Words cut by an ellipsis end where their box does, not where the hidden rest would.
-        const clip =
-          style(node.parentElement).overflowX === "visible" ? null : node.parentElement.getBoundingClientRect();
+        const clip = style(node.parentElement).overflowX === "visible" ? null : rectOf(node.parentElement);
         for (const r of textRange(node).getClientRects()) {
           if (r.width > 0)
             rects.push(clip ? { left: Math.max(r.left, clip.left), right: Math.min(r.right, clip.right) } : r);
@@ -183,7 +204,7 @@
       const tag = node.tagName.toLowerCase();
       if (tag === "svg" && node.closest("[class*='remove']")) {
         const shapes = node.querySelectorAll("path,circle,rect,line,polyline,polygon,ellipse");
-        rects.push(...[...shapes].map((s) => s.getBoundingClientRect()).filter((r) => r.width + r.height > 0));
+        rects.push(...[...shapes].map((s) => rectOf(s)).filter((r) => r.width + r.height > 0));
         return;
       }
       if (
@@ -193,7 +214,7 @@
         !node.childNodes.length ||
         (hasSurface(style(node)) && !node.matches("[class*='remove']"))
       ) {
-        rects.push(node.getBoundingClientRect());
+        rects.push(rectOf(node));
         return;
       }
       for (const c of node.childNodes) walk(c);
@@ -234,7 +255,7 @@
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!n.textContent.trim()) continue;
       const box = n.parentElement;
-      const r = box.getBoundingClientRect();
+      const r = rectOf(box);
       const clipped = r.width <= 1 && r.height <= 1 && style(box).position === "absolute";
       if (!clipped && !box.closest(".sr-only,.ac-sr-only,.visually-hidden")) return true;
     }
@@ -265,8 +286,8 @@
   /** Where what shows of a flow child starts and ends: its glyph, its plate, or its words. */
   const inkOf = (el) => {
     const glyph = glyphOf(el);
-    if (glyph) return glyph.getBoundingClientRect();
-    if (hasSurface(style(el))) return el.getBoundingClientRect();
+    if (glyph) return rectOf(glyph);
+    if (hasSurface(style(el))) return rectOf(el);
     return contentRect(el);
   };
   /** An East Asian wide character (Chinese, Japanese kana, Korean, full-width forms): about two Latin ones wide. */
@@ -346,13 +367,13 @@
     if (style(lead).alignSelf !== "center") return false;
     const titles = row.querySelector(":scope > .ac-actline > .ac-dialog__titles, :scope > .ac-dialog__titles");
     if (!titles || !seen(titles)) return false;
-    const t = titles.getBoundingClientRect();
+    const t = rectOf(titles);
     const lines = [];
     const walker = document.createTreeWalker(titles, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode())
       if (n.textContent.trim() && seen(n.parentElement)) lines.push(...textRects(n));
     const sub = titles.querySelector(":scope > .ac-dialog__sub");
-    if (lineCount(lines) < 2 && !(sub && seen(sub) && sub.getBoundingClientRect().height >= 8)) return false;
+    if (lineCount(lines) < 2 && !(sub && seen(sub) && rectOf(sub).height >= 8)) return false;
     return Math.abs((box.top + box.bottom) / 2 - (t.top + t.bottom) / 2) <= 1;
   };
   /** The first words `el` shows: a text node laid out wider than a pixel. */
@@ -416,6 +437,170 @@
     el.after(probe);
     return capsOf(probe);
   };
+  const queueCapsAt = (text, alsoEl, end, onResult) => {
+    if (!probeQueue) {
+      onResult(capsAt(text, alsoEl ? () => alsoEl.getBoundingClientRect() : undefined, end));
+      return;
+    }
+    probeQueue.push({ kind: "at", text, alsoEl: alsoEl ?? null, end: Boolean(end), onResult });
+  };
+  const queueCapsAfter = (el, onResult) => {
+    if (!probeQueue) {
+      onResult(capsAfter(el));
+      return;
+    }
+    probeQueue.push({ kind: "after", el, onResult });
+  };
+  /**
+   * Flushes all queued cap probes in 4 phases (read anchors -> insert non-colliding probes -> read all rects in one
+   * layout -> clean up), falling back to isolated re-measurement for any probe whose anchor shifted.
+   */
+  const flushProbes = () => {
+    if (!probeQueue?.length) return;
+    const jobs = probeQueue;
+    probeQueue = null;
+    // Phase 1: Read anchors and precompute insertion metadata on the clean layout (zero DOM writes).
+    const atByText = new Map();
+    const afterByEl = new Map();
+    const probes = [];
+    const collided = [];
+    for (const job of jobs) {
+      if (job.kind === "at") {
+        const at = job.text.data.search(job.end ? /\S\s*$/ : /\S/);
+        if (at < 0) {
+          job.result = null;
+          continue;
+        }
+        const existing = atByText.get(job.text);
+        if (existing) {
+          if (existing.end === job.end) {
+            existing.jobs.push(job);
+            if (job.alsoEl) job.alsoTop = rectOf(job.alsoEl).top;
+          } else {
+            collided.push(job);
+          }
+          continue;
+        }
+        const host = layoutParent(job.text);
+        const needsWrap = Boolean(host && /flex|grid/.test(style(host).display));
+        const anchor = job.text.parentElement;
+        const anchorRect = anchor ? rectOf(anchor) : null;
+        if (job.alsoEl) job.alsoTop = rectOf(job.alsoEl).top;
+        const entry = {
+          kind: "at",
+          text: job.text,
+          at,
+          end: job.end,
+          needsWrap,
+          anchor,
+          anchorTop: anchorRect ? anchorRect.top : 0,
+          anchorBottom: anchorRect ? anchorRect.bottom : 0,
+          anchorLeft: anchorRect ? anchorRect.left : 0,
+          jobs: [job],
+          probe: null,
+          rest: null,
+          wrap: null,
+        };
+        atByText.set(job.text, entry);
+        probes.push(entry);
+      } else {
+        const existing = afterByEl.get(job.el);
+        if (existing) {
+          existing.jobs.push(job);
+          continue;
+        }
+        const anchorRect = rectOf(job.el);
+        const entry = {
+          kind: "after",
+          el: job.el,
+          anchor: job.el,
+          anchorTop: anchorRect.top,
+          anchorBottom: anchorRect.bottom,
+          anchorLeft: anchorRect.left,
+          jobs: [job],
+          probe: null,
+        };
+        afterByEl.set(job.el, entry);
+        probes.push(entry);
+      }
+    }
+    // Phase 2: Insert all non-colliding probes in one DOM write pass (zero layout reads).
+    for (const p of probes) {
+      const probe = capProbe();
+      p.probe = probe;
+      if (p.kind === "at") {
+        if (p.needsWrap) {
+          const wrap = document.createElement("geo-probe");
+          wrap.style.cssText = "all:unset";
+          p.text.before(wrap);
+          wrap.append(p.text);
+          p.wrap = wrap;
+        }
+        const rest = p.text.splitText(p.end ? p.at : p.at + 1);
+        p.rest = rest;
+        rest.before(probe);
+      } else {
+        p.el.after(probe);
+      }
+    }
+    // Phase 3: Read all probe and anchor rects in one layout pass (zero DOM writes).
+    const shifted = [];
+    for (const p of probes) {
+      const r = p.probe.getBoundingClientRect();
+      const ar = p.anchor ? p.anchor.getBoundingClientRect() : null;
+      const anchorMoved =
+        ar !== null &&
+        (Math.abs(ar.top - p.anchorTop) > 0.5 ||
+          Math.abs(ar.bottom - p.anchorBottom) > 0.5 ||
+          Math.abs(ar.left - p.anchorLeft) > 0.5);
+      if (anchorMoved) {
+        for (const job of p.jobs) shifted.push(job);
+        continue;
+      }
+      const base = r.bottom;
+      const mid = r.bottom - r.height / 2;
+      const top = r.top;
+      for (const job of p.jobs) {
+        if (job.alsoEl) {
+          const beside = job.alsoEl.getBoundingClientRect();
+          if (Math.abs(beside.top - job.alsoTop) > 0.5) {
+            shifted.push(job);
+            continue;
+          }
+          job.result = { base, mid, top, beside };
+        } else {
+          job.result = { base, mid, top, beside: undefined };
+        }
+      }
+    }
+    // Phase 4: Clean up all probes in reverse insertion order (zero layout reads).
+    for (let i = probes.length - 1; i >= 0; i--) {
+      const p = probes[i];
+      p.probe.remove();
+      if (p.kind === "at") {
+        p.text.appendData(p.rest.data);
+        p.rest.remove();
+        if (p.wrap) {
+          p.wrap.before(p.text);
+          p.wrap.remove();
+        }
+      }
+    }
+    // Isolated re-measure fallback when two probes collided or an anchor shifted.
+    for (const job of collided) {
+      job.result =
+        job.kind === "at"
+          ? capsAt(job.text, job.alsoEl ? () => job.alsoEl.getBoundingClientRect() : undefined, job.end)
+          : capsAfter(job.el);
+    }
+    for (const job of shifted) {
+      job.result =
+        job.kind === "at"
+          ? capsAt(job.text, job.alsoEl ? () => job.alsoEl.getBoundingClientRect() : undefined, job.end)
+          : capsAfter(job.el);
+    }
+    for (const job of jobs) job.onResult(job.result);
+  };
   const lineHeightOf = (el) => {
     const s = style(el);
     const lh = parseFloat(s.lineHeight);
@@ -474,13 +659,36 @@
             return { x, y, blur, spread, color };
           })
           .filter((l) => painted(l.color));
+  const LITERAL_PX = /^(-?(?:\d+\.?\d*|\.\d+))px$/;
   /** A length a token holds on `host` (inheriting scoped overrides like `.shell__pages`), as laid out. */
   const lengthOf = (token, host = document.body) => {
-    const p = document.createElement("geo-probe");
-    p.style.cssText = `all:unset;display:block;position:absolute;width:0;height:var(${token},0px)`;
-    (host ?? document.body).append(p);
-    const h = p.getBoundingClientRect().height;
-    p.remove();
+    const target = host ?? document.body;
+    let byHost = lengthCache?.get(target);
+    if (byHost?.has(token)) return byHost.get(token);
+    const raw = style(target).getPropertyValue(token).trim();
+    let h;
+    if (!raw || raw === "0") {
+      h = 0;
+    } else {
+      const m = LITERAL_PX.exec(raw);
+      if (m) {
+        const v = parseFloat(m[1]);
+        h = v > 0 ? v : 0;
+      } else {
+        const p = document.createElement("geo-probe");
+        p.style.cssText = `all:unset;display:block;position:absolute;width:0;height:var(${token},0px)`;
+        target.append(p);
+        h = p.getBoundingClientRect().height;
+        p.remove();
+      }
+    }
+    if (lengthCache) {
+      if (!byHost) {
+        byHost = new Map();
+        lengthCache.set(target, byHost);
+      }
+      byHost.set(token, h);
+    }
     return h;
   };
   /**
@@ -561,12 +769,12 @@
         if (!seen(el)) continue;
         const row = rowOf(el);
         if (!row || !seen(row.box) || words(row.box) === words(el)) continue;
-        const a = el.getBoundingClientRect();
+        const a = rectOf(el);
         // A capped card's body cuts what runs past its height under a fade and "See more" (`useCardCut`, which a captured
         // screen can't measure): an action there is cut, not on the card's edge.
         const cut = el.closest("[data-capped] > *");
-        if (cut && row.box.contains(cut) && a.bottom > cut.getBoundingClientRect().bottom) continue;
-        const b = row.box.getBoundingClientRect();
+        if (cut && row.box.contains(cut) && a.bottom > rectOf(cut).bottom) continue;
+        const b = rectOf(row.box);
         const s = style(row.box);
         const inset = {
           Top: a.top - b.top - parseFloat(s.borderTopWidth),
@@ -594,7 +802,7 @@
         if (!seen(el)) continue;
         const s = style(el);
         if (!hasSurface(s) || s.display === "inline") continue;
-        const b = el.getBoundingClientRect();
+        const b = rectOf(el);
         if (b.width > 320 || el.scrollWidth > el.clientWidth + 1) continue;
         // A face at the start of a pill sits tighter than the words at the other end (`nest` checks its corner).
         if (el.firstElementChild?.matches(".ac-avatar,.ac-rolemark,canvas,[class*='face']")) continue;
@@ -625,7 +833,7 @@
         const first = inkOf(kids[0]);
         const last = inkOf(kids[kids.length - 1]);
         if (!first || !last) continue;
-        const b = el.getBoundingClientRect();
+        const b = rectOf(el);
         const s = style(el);
         const left = first.left - b.left - parseFloat(s.borderLeftWidth);
         const right = b.right - parseFloat(s.borderRightWidth) - last.right;
@@ -664,7 +872,7 @@
             continue;
           const ink = next.nodeType === 3 ? textRange(next).getClientRects()[0] : contentRect(next);
           if (!ink) continue;
-          const gap = ink.left - glyphOf(nodes[at]).getBoundingClientRect().right;
+          const gap = ink.left - rectOf(glyphOf(nodes[at])).right;
           if (!gaps.some((g) => Math.abs(gap - g) <= 1))
             out.push({ rule: "icongap", node: row, el: sig(row), px: +gap.toFixed(1), want, text: words(row) });
         }
@@ -684,7 +892,7 @@
         if (!seen(el) || el.matches(parts) || hasWords(el)) continue;
         // One glyph: two side by side (a face and a +) are a pill of their own.
         if ([...el.querySelectorAll("svg")].filter(seen).length !== 1) continue;
-        const b = el.getBoundingClientRect();
+        const b = rectOf(el);
         const before = getComputedStyle(el, "::before");
         const plate =
           before.content !== "none" && before.position === "absolute"
@@ -706,7 +914,7 @@
       }
     },
     text(out) {
-      for (const el of document.body.querySelectorAll("*")) {
+      for (const el of allBody()) {
         if (!seen(el) || el.closest("svg,canvas,pre,code,table,textarea,input")) continue;
         const s = style(el);
         if (ownText(el)) {
@@ -723,7 +931,7 @@
           // (a picker's two lines, a flex column), so they stop mid-word at its edge.
           const by = clips(s.overflowX) ? null : cutBy(el);
           if (by) {
-            const edge = by.getBoundingClientRect().left + by.clientLeft + by.clientWidth;
+            const edge = rectOf(by).left + by.clientLeft + by.clientWidth;
             let start = Infinity;
             let end = -Infinity;
             for (const n of el.childNodes) {
@@ -751,24 +959,41 @@
             const ks = style(k);
             return (k.textContent ?? "").trim() && ks.display !== "inline" && ks.float === "none";
           });
-          for (let i = 0; i < kids.length; i++) {
-            for (let j = i + 1; j < kids.length; j++) {
-              const a = kids[i].getBoundingClientRect();
-              const b = kids[j].getBoundingClientRect();
-              const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-              const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-              const pulled = [kids[i], kids[j]].some(
-                (k) => parseFloat(style(k).marginTop) < 0 || parseFloat(style(k).marginLeft) < 0,
-              );
-              if (ox > 2 && oy > 2 && !pulled)
-                out.push({
-                  rule: "overlap",
-                  node: kids[i],
-                  el: sig(kids[i]),
-                  box: sig(kids[j]),
-                  px: Math.round(Math.min(ox, oy)),
-                  text: words(kids[i]),
-                });
+          if (kids.length > 1) {
+            const entries = kids
+              .map((k, idx) => ({ el: k, idx, rect: rectOf(k) }))
+              .sort((x, y) => x.rect.top - y.rect.top || x.idx - y.idx);
+            for (let i = 0; i < entries.length; i++) {
+              const ea = entries[i];
+              const a = ea.rect;
+              for (let j = i + 1; j < entries.length; j++) {
+                const eb = entries[j];
+                const b = eb.rect;
+                if (b.top >= a.bottom - 2) break;
+                const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+                const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                if (ox > 2 && oy > 2) {
+                  const sa = style(ea.el);
+                  const sb = style(eb.el);
+                  const pulled =
+                    parseFloat(sa.marginTop) < 0 ||
+                    parseFloat(sa.marginLeft) < 0 ||
+                    parseFloat(sb.marginTop) < 0 ||
+                    parseFloat(sb.marginLeft) < 0;
+                  if (!pulled) {
+                    const first = ea.idx < eb.idx ? ea.el : eb.el;
+                    const second = ea.idx < eb.idx ? eb.el : ea.el;
+                    out.push({
+                      rule: "overlap",
+                      node: first,
+                      el: sig(first),
+                      box: sig(second),
+                      px: Math.round(Math.min(ox, oy)),
+                      text: words(first),
+                    });
+                  }
+                }
+              }
             }
           }
         }
@@ -816,13 +1041,13 @@
         const words = text.trim().replace(/\s+/g, " ");
         const parent = el.parentElement;
         const ps = style(parent);
-        const er = el.getBoundingClientRect();
+        const er = rectOf(el);
         const row =
           ((ps.display.includes("flex") && !ps.flexDirection.startsWith("column")) ||
             (ps.display.includes("grid") && ps.gridTemplateColumns.split(" ").length > 1)) &&
           flow(parent).some((k) => {
             if (k === el) return false;
-            const kr = k.getBoundingClientRect();
+            const kr = rectOf(k);
             return Math.min(kr.bottom, er.bottom) - Math.max(kr.top, er.top) > 4;
           });
         const room = [...words].reduce((n, ch) => n + (WIDE.test(ch) ? 2 : 1), 0);
@@ -837,11 +1062,11 @@
      * title) breaks a long word at its syllables on purpose.
      */
     midword(out) {
-      for (const el of document.body.querySelectorAll("*")) {
+      for (const el of allBody()) {
         if (!ownText(el) || !seen(el) || el.closest("svg,pre,code,table") || style(el).hyphens === "auto") continue;
         let rawWords = 0;
         let count = 0;
-        const wideBox = el.getBoundingClientRect().width >= 180;
+        const wideBox = rectOf(el).width >= 180;
         const tops = new Set();
         for (const n of el.childNodes) {
           if (n.nodeType !== 3) continue;
@@ -857,7 +1082,7 @@
     },
     /** A line its "…" leaves a letter or two of ("O…" for an agent's name): it says nothing, the row gave it no room. */
     stub(out) {
-      for (const el of document.body.querySelectorAll("*")) {
+      for (const el of allBody()) {
         if (!ownText(el) || !seen(el) || el.closest("svg,pre,code,table,textarea,input")) continue;
         const s = style(el);
         // An inline box has no width of its own (`clientWidth` 0) and draws no "…": its block does.
@@ -879,9 +1104,9 @@
         // Named by what reaches furthest, or one baseline entry for "html" would let every page overflow.
         let far = innerWidth + 1;
         let culprit = null;
-        for (const el of document.body.querySelectorAll("*")) {
+        for (const el of allBody()) {
           if (!seen(el) || inFloat(el) || contained(el)) continue;
-          const right = el.getBoundingClientRect().right;
+          const right = rectOf(el).right;
           if (right >= far) {
             far = right;
             culprit = el;
@@ -889,7 +1114,7 @@
         }
         out.push({ rule: "viewport", node: culprit, el: "html", box: culprit ? sig(culprit) : undefined, px: over });
       }
-      for (const el of document.body.querySelectorAll("*")) {
+      for (const el of allBody()) {
         if (
           !(ownText(el) || el.matches("button,a,input,select,textarea")) ||
           !seen(el) ||
@@ -897,7 +1122,7 @@
           el.closest("svg")
         )
           continue;
-        const r = el.getBoundingClientRect();
+        const r = rectOf(el);
         // Entirely outside is a closed drawer.
         if (r.right <= innerWidth + 1 || r.left >= innerWidth || r.right <= 0 || contained(el)) continue;
         out.push({ rule: "viewport", node: el, el: sig(el), px: Math.round(r.right - innerWidth), text: words(el) });
@@ -909,8 +1134,8 @@
         if (!seen(el) || el.children.length !== 1 || ownText(el)) continue;
         const icon = el.firstElementChild;
         if (icon.tagName.toLowerCase() !== "svg" || !seen(icon)) continue;
-        const a = el.getBoundingClientRect();
-        const b = icon.getBoundingClientRect();
+        const a = rectOf(el);
+        const b = rectOf(icon);
         const dx = (a.left + a.right - b.left - b.right) / 2;
         const dy = (a.top + a.bottom - b.top - b.bottom) / 2;
         if (Math.abs(dx) > PLATE_DIFF || Math.abs(dy) > PLATE_DIFF)
@@ -927,7 +1152,7 @@
         if (!(want > 0)) continue;
         const kids = flow(el);
         for (let i = 1; i < kids.length; i++) {
-          const gap = kids[i].getBoundingClientRect().top - kids[i - 1].getBoundingClientRect().bottom;
+          const gap = rectOf(kids[i]).top - rectOf(kids[i - 1]).bottom;
           if (Math.abs(gap - want) > GAP_DIFF)
             out.push({
               rule: "stack",
@@ -955,12 +1180,12 @@
         if (!seen(pane)) continue;
         // A panel docked beside the conversation (`SidePanel` with `dock`) sits in flow rather than floating over it.
         if (pane.matches(".thread-panel--docked") && style(pane).position !== "fixed") continue;
-        const a = pane.getBoundingClientRect();
+        const a = rectOf(pane);
         const gaps = { Top: a.top - GAP, Right: innerWidth - a.right - GAP, Bottom: innerHeight - a.bottom - GAP };
         if (a.left < GAP) gaps.Left = a.left - GAP;
         const before = pane.previousElementSibling;
         const scrim = before?.matches(".thread-panel__scrim") ? before : null;
-        const s = scrim?.getBoundingClientRect();
+        const s = scrim ? rectOf(scrim) : undefined;
         const off = s
           ? Math.abs(s.left) + Math.abs(s.top) + Math.abs(innerWidth - s.right) + Math.abs(innerHeight - s.bottom)
           : Number.POSITIVE_INFINITY;
@@ -1043,19 +1268,20 @@
         scrollTo({ top: was, behavior: "instant" });
         return stack;
       };
+      const rectNow = inert.length ? (el) => el.getBoundingClientRect() : rectOf;
       /** What the words of a floating box could land on: other words, the kit's icons and the fields. */
       const underneath = () => [
         ...textsIn(document.body),
         ...[...document.body.querySelectorAll("svg.ac-icon,input,textarea")]
           .filter((el) => style(el).visibility !== "hidden")
-          .map((el) => ({ parent: el, r: el.getBoundingClientRect() })),
+          .map((el) => ({ parent: el, r: rectNow(el) })),
       ];
       let all;
       const flagged = [];
-      for (const box of document.body.querySelectorAll("*")) {
+      for (const box of allBody()) {
         const position = style(box).position;
         if (position !== "fixed" && position !== "absolute") continue;
-        const b = box.getBoundingClientRect();
+        const b = rectNow(box);
         if (b.width < 160 || b.height < 40 || flagged.some((f) => f.contains(box))) continue;
         const own = textsIn(box);
         if (own.length === 0) continue;
@@ -1086,7 +1312,7 @@
     /** A bubble's head that shows nothing yet keeps its line: the words start under an empty row. */
     hollowhead(out) {
       for (const head of document.querySelectorAll(".ac-msg__bubble-head")) {
-        if (!seen(head) || head.getBoundingClientRect().height <= 4 || contentRect(head)) continue;
+        if (!seen(head) || rectOf(head).height <= 4 || contentRect(head)) continue;
         out.push({ rule: "hollowhead", node: head, el: sig(head), box: placeOf(head), text: words(head) });
       }
     },
@@ -1130,10 +1356,10 @@
         const kids = [...body.children];
         const over = kids
           .slice(0, kids.indexOf(bubble))
-          .some((c) => seen(c) && style(c).position !== "absolute" && c.getBoundingClientRect().height > 1);
+          .some((c) => seen(c) && style(c).position !== "absolute" && rectOf(c).height > 1);
         if (over) continue;
         const pic = face.querySelector(".ac-avatar") ?? face;
-        const px = pic.getBoundingClientRect().top - bubble.getBoundingClientRect().top;
+        const px = rectOf(pic).top - rectOf(bubble).top;
         if (Math.abs(px) > 1)
           out.push({ rule: "bubbletop", node: face, el: sig(face), box: sig(row), px: +px.toFixed(1) });
       }
@@ -1163,7 +1389,7 @@
         const parent = el.parentElement;
         return ["pointer", "text"].includes(s.cursor) && (!parent || style(parent).cursor !== s.cursor);
       };
-      for (const row of document.body.querySelectorAll("*")) {
+      for (const row of allBody()) {
         if (!seen(row) || row.closest("svg,.ac-input-affix,.ac-seg,.cflow__plug,.cl-why__lens")) continue;
         const s = style(row);
         if (!s.display.includes("flex") || s.flexDirection.startsWith("column")) continue;
@@ -1174,8 +1400,8 @@
           // actions, faces in a stack) are drawn as one group.
           const ca = control(a);
           if (ca === control(b) || !((ca ? b : a).textContent ?? "").trim()) continue;
-          const ra = a.getBoundingClientRect();
-          const rb = b.getBoundingClientRect();
+          const ra = rectOf(a);
+          const rb = rectOf(b);
           // Columns of a layout (a list beside a pane) are no inline items.
           if (Math.max(ra.height, rb.height) > INLINE_MAX) continue;
           // On different lines of a wrapping row: not side by side.
@@ -1228,11 +1454,11 @@
     undertabs(out) {
       const capsule = document.querySelector(".vd-tabbar .ac-tabbar__capsule");
       if (!capsule || !seen(capsule)) return;
-      const bar = capsule.getBoundingClientRect();
+      const bar = rectOf(capsule);
       const page = document.scrollingElement;
       for (const el of document.body.querySelectorAll("button,a[href],input,textarea,select,[role=button]")) {
         if (!seen(el) || el.closest(".vd-tabbar,[role=dialog],[data-radix-popper-content-wrapper]")) continue;
-        const r = el.getBoundingClientRect();
+        const r = rectOf(el);
         const across = Math.min(r.right, bar.right) - Math.max(r.left, bar.left);
         // Its middle is behind the bar: a tap there lands on a tab.
         const middle = r.top + r.height / 2;
@@ -1260,11 +1486,11 @@
       );
       for (const line of document.querySelectorAll(".consult-pair,.ac-divider,.channel__unread")) {
         if (!seen(line)) continue;
-        const l = line.getBoundingClientRect();
+        const l = rectOf(line);
         const own = layer(line);
         for (const b of bubbles) {
           if (layer(b) !== own) continue;
-          const r = b.getBoundingClientRect();
+          const r = rectOf(b);
           if (Math.min(l.right, r.right) - Math.max(l.left, r.left) <= 0) continue;
           const gap = Math.max(r.top - l.bottom, l.top - r.bottom);
           if (gap < QUIET_MIN)
@@ -1280,8 +1506,8 @@
       for (const stamp of document.querySelectorAll(".ac-msg__text > .ac-msg__stamp")) {
         const bubble = stamp.parentElement;
         if (!seen(stamp) || !painted(style(bubble).backgroundColor)) continue;
-        const s = stamp.getBoundingClientRect();
-        const b = bubble.getBoundingClientRect();
+        const s = rectOf(stamp);
+        const b = rectOf(bubble);
         const px = Math.max(b.left - s.left, s.right - b.right);
         if (px > 0.5)
           out.push({
@@ -1301,7 +1527,7 @@
     stampover(out) {
       for (const stamp of document.querySelectorAll(".ac-msg__text > .ac-msg__stamp")) {
         if (!seen(stamp) || style(stamp).position !== "absolute") continue;
-        const s = stamp.getBoundingClientRect();
+        const s = rectOf(stamp);
         let px = 0;
         const walker = document.createTreeWalker(stamp.parentElement, NodeFilter.SHOW_TEXT);
         for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -1330,10 +1556,10 @@
       for (const aside of document.querySelectorAll(".ac-msg--grouped .ac-msg__aside")) {
         if (!seen(aside)) continue;
         const row = aside.closest(".ac-msg");
-        const a = aside.getBoundingClientRect();
-        const r = row.getBoundingClientRect();
+        const a = rectOf(aside);
+        const r = rectOf(row);
         const bar = row.querySelector(":scope > .ac-msg__body > .ac-msg__actions");
-        const b = bar && style(bar).display !== "none" ? bar.getBoundingClientRect() : null;
+        const b = bar && style(bar).display !== "none" ? rectOf(bar) : null;
         const ox = b ? Math.min(a.right, b.right) - Math.max(a.left, b.left) : 0;
         const oy = b ? Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) : 0;
         const px = Math.max(ox > 0.5 && oy > 0.5 ? Math.min(ox, oy) : 0, r.left - a.left);
@@ -1348,7 +1574,7 @@
      */
     sliver(out) {
       const SLIVER_MAX = 4;
-      for (const el of document.body.querySelectorAll("*")) {
+      for (const el of allBody()) {
         const y = style(el).overflowY;
         if ((y !== "auto" && y !== "scroll") || el.matches("textarea,input,select") || !seen(el)) continue;
         const px = el.scrollHeight - el.clientHeight;
@@ -1367,7 +1593,7 @@
      */
     crushed(out) {
       const scrolls = (el) => /^(auto|scroll)$/.test(style(el).overflowY);
-      for (const column of document.body.querySelectorAll("*")) {
+      for (const column of allBody()) {
         const s = style(column);
         if (!scrolls(column) || !s.display.includes("flex") || s.flexDirection !== "column" || !seen(column)) continue;
         for (const el of flow(column)) {
@@ -1375,7 +1601,7 @@
           const px = el.scrollHeight - el.clientHeight;
           if (!(px > 1) || [...el.querySelectorAll("*")].some(scrolls)) continue;
           const was = el.style.flexShrink;
-          const tall = el.getBoundingClientRect().height;
+          const tall = rectOf(el).height;
           el.style.flexShrink = "0";
           const squeezed = el.getBoundingClientRect().height - tall > 1;
           el.style.flexShrink = was;
@@ -1393,12 +1619,12 @@
       for (const face of document.querySelectorAll("[data-faces='false'] .ac-msg__avatar")) {
         if (seen(face)) out.push({ rule: "squarecol", node: face, el: sig(face), box: placeOf(face), lines: 0 });
       }
-      for (const row of document.body.querySelectorAll("*")) {
+      for (const row of allBody()) {
         if (!seen(row) || row.matches(".ac-msg") || row.closest("svg") || !isRow(style(row))) continue;
         const kids = flow(row);
         if (kids.length < 2) continue;
         const square = kids[0];
-        const r = square.getBoundingClientRect();
+        const r = rectOf(square);
         if (r.width < 23.5 || r.width > 64.5 || Math.abs(r.width - r.height) > 1) continue;
         if (
           !square.matches(FACE) &&
@@ -1409,10 +1635,10 @@
         // What ends the row after the words (a count, "Novo") sits on the row's middle in a column of its own: between
         // two lines, it is none of theirs.
         const words = kids.slice(1).find((k) => visibleText(k));
-        const end = words ? words.getBoundingClientRect().right : Number.POSITIVE_INFINITY;
+        const end = words ? rectOf(words).right : Number.POSITIVE_INFINITY;
         const beside = [];
         for (const kid of kids.slice(1)) {
-          if (kid !== words && kid.getBoundingClientRect().left >= end - 1) continue;
+          if (kid !== words && rectOf(kid).left >= end - 1) continue;
           const walker = document.createTreeWalker(kid, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode()) {
             if (!n.textContent.trim() || !seen(n.parentElement)) continue;
@@ -1422,7 +1648,7 @@
         const lines = lineCount(beside);
         if (lines < 3) continue;
         const under = kids.slice(1).some((k) => {
-          const b = k.getBoundingClientRect();
+          const b = rectOf(k);
           return b.top >= r.bottom - 0.5 && b.left < r.right && b.right > r.left;
         });
         if (!under) out.push({ rule: "squarecol", node: square, el: sig(square), box: sig(row), lines });
@@ -1442,9 +1668,9 @@
         const inner = first.matches(".ac-menu__leading") ? flow(first)[0] : first;
         return inner && (inner.matches(FACE) || inner.tagName.toLowerCase() === "svg") && seen(inner) ? inner : null;
       };
-      const room = (lead, row) => {
-        const a = lead.getBoundingClientRect();
-        const b = row.getBoundingClientRect();
+      const room = (lead, row, fresh = false) => {
+        const a = fresh ? lead.getBoundingClientRect() : rectOf(lead);
+        const b = fresh ? row.getBoundingClientRect() : rectOf(row);
         const s = style(row);
         return {
           top: a.top - b.top - parseFloat(s.borderTopWidth),
@@ -1461,7 +1687,7 @@
         if (!lead) continue;
         const had = opt.hasAttribute("data-highlighted");
         if (!had) opt.setAttribute("data-highlighted", "");
-        const px = room(lead, opt);
+        const px = room(lead, opt, !had);
         if (!had) opt.removeAttribute("data-highlighted");
         const block = touch ? 10 : 6;
         const short = [
@@ -1497,7 +1723,7 @@
      * baseline of that box's own words, within 0.5px. An inline-flex box's baseline is its first item's: a face's initial.
      */
     inlinebase(out) {
-      for (const box of document.body.querySelectorAll("*")) {
+      for (const box of allBody()) {
         if (!seen(box) || !/^inline-(flex|grid)$/.test(style(box).display)) continue;
         const nodes = flowNodes(box);
         const lead = nodes[0];
@@ -1514,21 +1740,39 @@
           if (!at.parentElement || style(at.parentElement).display !== "inline") break;
         }
         if (!next) continue;
-        const a = capsAt(own);
-        const b = capsAt(next);
-        if (!a || !b) continue;
-        const px = b.base - a.base;
-        // The words after it wrapped to the next line: no line to share.
-        if (Math.abs(px) > lineHeightOf(box) / 2) continue;
-        if (Math.abs(px) > 0.5)
-          out.push({
-            rule: "inlinebase",
-            node: box,
-            el: sig(box),
-            box: placeOf(box),
-            px: +px.toFixed(1),
-            text: words(box),
-          });
+        const lh = lineHeightOf(box);
+        const elSig = sig(box);
+        const boxPlace = placeOf(box);
+        const boxWords = words(box);
+        let aRes;
+        let hasA = false;
+        let bRes;
+        let hasB = false;
+        const finish = () => {
+          if (!hasA || !hasB || !aRes || !bRes) return;
+          const px = bRes.base - aRes.base;
+          // The words after it wrapped to the next line: no line to share.
+          if (Math.abs(px) > lh / 2) return;
+          if (Math.abs(px) > 0.5)
+            out.push({
+              rule: "inlinebase",
+              node: box,
+              el: elSig,
+              box: boxPlace,
+              px: +px.toFixed(1),
+              text: boxWords,
+            });
+        };
+        queueCapsAt(own, null, false, (caps) => {
+          aRes = caps;
+          hasA = true;
+          finish();
+        });
+        queueCapsAt(next, null, false, (caps) => {
+          bRes = caps;
+          hasB = true;
+          finish();
+        });
       }
     },
     /**
@@ -1549,7 +1793,7 @@
           px: +px.toFixed(1),
         });
       const leads = new Set();
-      for (const row of document.body.querySelectorAll("*")) {
+      for (const row of allBody()) {
         if (!seen(row) || row.closest("svg") || !isRow(style(row))) continue;
         const nodes = flowNodes(row);
         const lead = nodes[0];
@@ -1558,7 +1802,7 @@
         if (!mark) continue;
         const text = nodes.slice(1).map(wordsOf).find(Boolean);
         if (!text) continue;
-        const box = mark.getBoundingClientRect();
+        const box = rectOf(mark);
         if (box.height > 1.25 * lineHeightOf(text.parentElement) + 0.5) continue;
         leads.add(mark);
         leads.add(lead);
@@ -1573,11 +1817,12 @@
         // A row that wrapped puts its words under the lead, not beside it: no line to share.
         const first = textRects(text)[0];
         if (!first || Math.min(first.bottom, box.bottom) <= Math.max(first.top, box.top)) continue;
-        const caps = capsAt(text, () => mark.getBoundingClientRect());
-        // The probe moved the lead (a line that fit exactly and wrapped): this layout can't be measured this way.
-        if (!caps || Math.abs(caps.beside.top - box.top) > 0.5) continue;
-        const px = (box.top + box.bottom) / 2 - caps.mid;
-        if (Math.abs(px) > 1) push(lead, "lead", px, row);
+        queueCapsAt(text, mark, false, (caps) => {
+          // The probe moved the lead (a line that fit exactly and wrapped): this layout can't be measured this way.
+          if (!caps || Math.abs(caps.beside.top - box.top) > 0.5) return;
+          const px = (box.top + box.bottom) / 2 - caps.mid;
+          if (Math.abs(px) > 1) push(lead, "lead", px, row);
+        });
       }
       const glyphs = `svg,${MARKS}`;
       for (const svg of document.body.querySelectorAll(glyphs)) {
@@ -1592,9 +1837,8 @@
           glyph = p;
         }
         if (leads.has(glyph)) continue;
-        const box = glyph.getBoundingClientRect();
+        const box = rectOf(glyph);
         if (box.height < 8) continue;
-        let caps = null;
         if (style(glyph).display.startsWith("inline")) {
           let line = glyph.parentElement;
           while (line && style(line).display === "inline") line = line.parentElement;
@@ -1608,7 +1852,14 @@
               if (style(p).display !== "inline") inline = false;
             shares = inline && textRects(n).some((t) => sameLine(t, box));
           }
-          if (shares) caps = capsAfter(glyph);
+          if (shares) {
+            const g = glyph;
+            queueCapsAfter(g, (caps) => {
+              if (!caps) return;
+              const px = (box.top + box.bottom) / 2 - caps.mid;
+              if (Math.abs(px) > 1) push(g, "inline", px);
+            });
+          }
         } else {
           const row = layoutParent(glyph);
           if (!row || !isRow(style(row))) continue;
@@ -1629,26 +1880,34 @@
               !n.parentElement.closest("[aria-hidden='true'],.portal-mark,.ac-avatar,.ac-rolemark")
             )
               lines.push(...textRects(n));
-          if (lineCount(lines) === 1 && lines.some((t) => sameLine(t, box))) caps = capsAt(before);
+          if (lineCount(lines) === 1 && lines.some((t) => sameLine(t, box))) {
+            const g = glyph;
+            queueCapsAt(before, null, false, (caps) => {
+              if (!caps) return;
+              const px = (box.top + box.bottom) / 2 - caps.mid;
+              if (Math.abs(px) > 1) push(g, "inline", px);
+            });
+          }
         }
-        if (!caps) continue;
-        const px = (box.top + box.bottom) / 2 - caps.mid;
-        if (Math.abs(px) > 1) push(glyph, "inline", px);
       }
       for (const face of document.querySelectorAll(".ac-who > .ac-avatar")) {
         if (!seen(face) || leads.has(face)) continue;
-        const r = face.getBoundingClientRect();
-        const px = (r.top + r.bottom) / 2 - capsAfter(face).mid;
-        if (Math.abs(px) > 1) push(face, "word", px);
+        const r = rectOf(face);
+        queueCapsAfter(face, (caps) => {
+          const px = (r.top + r.bottom) / 2 - caps.mid;
+          if (Math.abs(px) > 1) push(face, "word", px);
+        });
       }
       for (const face of document.querySelectorAll(".ac-avatar")) {
         if (!seen(face) || face.querySelector("img,canvas")) continue;
         const text = firstWords(face);
-        const caps = text && capsAt(text);
-        if (!caps) continue;
-        const r = face.getBoundingClientRect();
-        const px = caps.mid - (r.top + r.bottom) / 2;
-        if (Math.abs(px) > 0.5) push(face, "initials", px);
+        if (!text) continue;
+        const r = rectOf(face);
+        queueCapsAt(text, null, false, (caps) => {
+          if (!caps) return;
+          const px = caps.mid - (r.top + r.bottom) / 2;
+          if (Math.abs(px) > 0.5) push(face, "initials", px);
+        });
       }
     },
     /**
@@ -1662,7 +1921,7 @@
       const TOGGLE =
         "[role=checkbox],[role=radio],[role=switch],[role=radiogroup],input[type=checkbox],input[type=radio]";
       const heightOf = (c) => {
-        const h = c.getBoundingClientRect().height;
+        const h = rectOf(c).height;
         if (c.matches("textarea") || c.querySelector("textarea")) return h;
         const min = parseFloat(style(c).minHeight) || 0;
         return min > 0 && h - min >= 16 ? min : h;
@@ -1693,12 +1952,12 @@
         for (const [field, control] of controls) {
           const fs = style(field);
           const inner =
-            field.getBoundingClientRect().width -
+            rectOf(field).width -
             parseFloat(fs.paddingLeft) -
             parseFloat(fs.paddingRight) -
             parseFloat(fs.borderLeftWidth) -
             parseFloat(fs.borderRightWidth);
-          const c = control.getBoundingClientRect();
+          const c = rectOf(control);
           const h = heightOf(control);
           const base = { rule: "fieldwidth", node: control, el: sig(control), box: sig(field) };
           if (control.matches(".ac-btn")) out.push({ ...base, drawn: "button", text: words(control) });
@@ -1729,7 +1988,7 @@
         const px = v.endsWith("%") ? (parseFloat(v) / 100) * r.width : parseFloat(v);
         return Math.min(px || 0, r.width / 2, r.height / 2);
       };
-      for (const el of document.body.querySelectorAll("*")) {
+      for (const el of allBody()) {
         if (!seen(el) || el.closest("svg")) continue;
         const s = style(el);
         if (!hasSurface(s) && !el.matches(FACE)) continue;
@@ -1742,8 +2001,8 @@
         }
         if (clipped || !box || box === document.body || !box.matches(NESTED)) continue;
         const bs = style(box);
-        const a = el.getBoundingClientRect();
-        const b = box.getBoundingClientRect();
+        const a = rectOf(el);
+        const b = rectOf(box);
         const gap = {
           Top: a.top - b.top - parseFloat(bs.borderTopWidth),
           Bottom: b.bottom - parseFloat(bs.borderBottomWidth) - a.bottom,
@@ -1784,7 +2043,7 @@
         ["BottomLeft", "Bottom", "Left"],
         ["BottomRight", "Bottom", "Right"],
       ];
-      for (const el of document.body.querySelectorAll("*")) {
+      for (const el of allBody()) {
         if (!seen(el) || el.closest("svg")) continue;
         const s = style(el);
         const ringed = s.boxShadow.includes("inset") || (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0);
@@ -1793,8 +2052,8 @@
         const clip = rung.length ? clipperOf(el) : null;
         if (clip) {
           const cs = style(clip);
-          const a = el.getBoundingClientRect();
-          const b = clip.getBoundingClientRect();
+          const a = rectOf(el);
+          const b = rectOf(clip);
           const edge = {
             Top: b.top + parseFloat(cs.borderTopWidth),
             Bottom: b.bottom - parseFloat(cs.borderBottomWidth),
@@ -1816,8 +2075,8 @@
           const ps = style(p);
           if (!CORNERS.some(([name]) => parseFloat(ps[`border${name}Radius`]) > 0)) continue;
           if (!hasSurface(ps) && ps.overflowX === "visible") continue;
-          const a = el.getBoundingClientRect();
-          const b = p.getBoundingClientRect();
+          const a = rectOf(el);
+          const b = rectOf(p);
           if (a.left > b.left + 1 && a.right < b.right - 1 && a.top > b.top + 1 && a.bottom < b.bottom - 1)
             out.push({ rule: "corner", node: el, el: sig(el), box: sig(p), side: "square" });
           break;
@@ -1829,7 +2088,7 @@
      * clips or scrolls it, on a side where the box itself is inside it: a border that shows only at the corners.
      */
     clip(out) {
-      for (const el of document.body.querySelectorAll("*")) {
+      for (const el of allBody()) {
         // Inside a row `content-visibility` skips (a conversation's rows before their first frame), the row keeps its
         // placeholder height while its content is measured whole, spilling over the rows below: nothing a person sees.
         if (!seen(el) || el.closest("svg") || !el.checkVisibility({ contentVisibilityAuto: true })) continue;
@@ -1851,8 +2110,8 @@
         const clip = clipperOf(el);
         if (!clip) continue;
         const cs = style(clip);
-        const a = el.getBoundingClientRect();
-        const b = clip.getBoundingClientRect();
+        const a = rectOf(el);
+        const b = rectOf(clip);
         const pad = {
           top: b.top + parseFloat(cs.borderTopWidth),
           bottom: b.bottom - parseFloat(cs.borderBottomWidth),
@@ -1894,12 +2153,12 @@
     actions(out) {
       for (const pop of document.querySelectorAll(".ac-popover")) {
         if (!seen(pop)) continue;
-        const p = pop.getBoundingClientRect();
+        const p = rectOf(pop);
         for (const el of pop.querySelectorAll(
           ".ac-btn--primary,[class*='actions'] > .ac-btn,[class*='__foot'] input",
         )) {
           if (!seen(el)) continue;
-          const r = el.getBoundingClientRect();
+          const r = rectOf(el);
           const px = Math.max(r.bottom - p.bottom, p.top - r.top);
           if (px > 0.5)
             out.push({ rule: "actions", node: el, el: sig(el), box: sig(pop), px: +px.toFixed(1), text: words(el) });
@@ -1917,8 +2176,7 @@
       ].map((root) => [root, ["Top", "Left"]]);
       for (const body of document.querySelectorAll(".settings__body")) {
         const nav = body.parentElement?.querySelector(":scope > .settings__nav");
-        if (nav && seen(nav) && body.getBoundingClientRect().top < nav.getBoundingClientRect().bottom)
-          roots.push([body, ["Top"]]);
+        if (nav && seen(nav) && rectOf(body).top < rectOf(nav).bottom) roots.push([body, ["Top"]]);
       }
       for (const [root, sides] of roots) {
         if (!seen(root)) continue;
@@ -1926,8 +2184,8 @@
         // An empty page's state sits in its middle, by design.
         if (!line || line.closest(".ac-empty")) continue;
         const want = { Top: lengthOf("--page-top", root), Left: lengthOf("--page-x", root) };
-        const a = line.getBoundingClientRect();
-        const b = root.getBoundingClientRect();
+        const a = rectOf(line);
+        const b = rectOf(root);
         const s = style(root);
         const at = {
           Top: a.top - b.top - parseFloat(s.borderTopWidth),
@@ -1987,20 +2245,20 @@
           if (n.textContent.trim() && seen(n.parentElement)) lines.push(...textRects(n));
         const ink = lines.length && lineCount(lines) === 1 ? contentRect(head) : null;
         if (!ink) continue;
-        const l = list.getBoundingClientRect();
+        const l = rectOf(list);
         const row = hasSurface(style(list)) ? null : flow(list)[0];
-        const edge = row ? row.getBoundingClientRect().left : l.left;
+        const edge = row ? rectOf(row).left : l.left;
         // A card's own title over the rows inside it, which run to the card's sides where no words start (a table's
         // groups, an import's): the card's, whatever its class.
         let host = head.parentElement;
         while (host && host !== document.body && !hasSurface(style(host))) host = host.parentElement;
         if (host && host !== document.body && host.contains(list)) {
-          const inner = host.getBoundingClientRect().left + parseFloat(style(host).borderLeftWidth);
+          const inner = rectOf(host).left + parseFloat(style(host).borderLeftWidth);
           if (Math.abs(edge - inner) <= 1) continue;
           // A card's own head, its first line (a service's mark and name over its steps): the card's 12, not a list's.
           if (flow(host)[0]?.contains(head)) continue;
         }
-        const h = head.getBoundingClientRect();
+        const h = rectOf(head);
         // A list beside its heading (e.g. a horizontal legend row) is not stacked beneath the heading.
         if (l.top < h.bottom - 1) continue;
         const base = { rule: "groupedge", node: head, el: sig(head), box: sig(list) };
@@ -2009,7 +2267,7 @@
           out.push({ ...base, side: "Bottom", px: +(l.top - h.bottom).toFixed(1) });
         const prev = prevOf(head);
         if (prev?.matches(".ac-toolbar,.ac-pagehead")) {
-          const gap = h.top - prev.getBoundingClientRect().bottom;
+          const gap = h.top - rectOf(prev).bottom;
           if (Math.abs(gap - 16) > 1) out.push({ ...base, side: "Top", px: +gap.toFixed(1) });
         }
       }
@@ -2044,7 +2302,7 @@
         const grown = (box) => {
           if (!box || !seen(box)) return 0;
           const lh = parseFloat(style(box).lineHeight);
-          return lh > 0 ? Math.max(0, Math.round(box.getBoundingClientRect().height / lh) - 1) * lh : 0;
+          return lh > 0 ? Math.max(0, Math.round(rectOf(box).height / lh) - 1) * lh : 0;
         };
         for (const [i, el] of items.entries()) {
           const desc = [...el.querySelectorAll(".ac-menu__desc")].some(seen);
@@ -2053,12 +2311,12 @@
               grown(el.querySelector(".ac-menu__desc"))
             : grown(el.querySelector(".ac-menu__label, .ac-filter__label"));
           const want = (faces ? (roomy ? 44 : 36) : desc ? (roomy ? 58 : 50) : roomy ? 40 : 32) + extra;
-          const r = el.getBoundingClientRect();
+          const r = rectOf(el);
           const base = { rule: "menuitem", node: el, el: sig(el), box: sig(menu) };
           if (Math.abs(r.height - want) > 0.5) out.push({ ...base, side: "height", px: +r.height.toFixed(1), want });
           const prev = items[i - 1];
           if (prev && !own.some((x) => follows(prev, x) && follows(x, el))) {
-            const p = prev.getBoundingClientRect();
+            const p = rectOf(prev);
             // Side by side (a grid of them) is no column.
             if (r.top >= p.bottom - 1 && Math.abs(r.top - p.bottom - 2) > 0.5)
               out.push({ ...base, side: "gap", px: +(r.top - p.bottom).toFixed(1), want: 2 });
@@ -2071,10 +2329,7 @@
           (x) => seen(x) && !x.contains(first) && follows(x, first) && (visibleText(x) || x.matches(CONTROL)),
         );
         if (Number.isFinite(pad) && !before) {
-          const top =
-            first.getBoundingClientRect().top -
-            menu.getBoundingClientRect().top -
-            parseFloat(style(menu).borderTopWidth);
+          const top = rectOf(first).top - rectOf(menu).top - parseFloat(style(menu).borderTopWidth);
           if (Math.abs(top - pad) > 0.5)
             out.push({
               rule: "menuitem",
@@ -2107,13 +2362,14 @@
           if (!ROW.test(row.className) || !(lined || hasSurface(s))) continue;
           if (![...row.querySelectorAll(HOLDS)].some(seen)) continue;
         }
-        const b = row.getBoundingClientRect();
+        const b = rectOf(row);
         if (s.contentVisibility === "auto" && (b.bottom <= 0 || b.top >= innerHeight)) continue;
         const card =
           hasSurface(s) && parseFloat(s.borderTopLeftRadius) > 0 && parseFloat(s.borderBottomRightRadius) > 0;
         if (b.height > 160 || card) continue;
         let top = Infinity;
         let bottom = -Infinity;
+        const pendingCaps = [];
         const add = (t, u) => {
           top = Math.min(top, t);
           bottom = Math.max(bottom, u);
@@ -2133,7 +2389,7 @@
               while (host !== row && ["inline", "contents"].includes(style(host).display)) host = host.parentElement;
               if (host !== row) {
                 const hs = style(host);
-                const r = host.getBoundingClientRect();
+                const r = rectOf(host);
                 const inner = {
                   top: r.top + parseFloat(hs.borderTopWidth) + parseFloat(hs.paddingTop),
                   bottom: r.bottom - parseFloat(hs.borderBottomWidth) - parseFloat(hs.paddingBottom),
@@ -2141,8 +2397,12 @@
                 if (Math.abs(inner.bottom - inner.top - (lines.bottom - lines.top)) <= 2) lines = inner;
               }
               const risen = n.parentElement.closest(".ac-captop");
-              const caps = risen && row.contains(risen) ? capsAt(n) : null;
-              add(caps ? caps.top : lines.top, lines.bottom);
+              if (risen && row.contains(risen)) {
+                bottom = Math.max(bottom, lines.bottom);
+                pendingCaps.push({ text: n, fallbackTop: lines.top });
+              } else {
+                add(lines.top, lines.bottom);
+              }
               continue;
             }
             if (n.nodeType !== 1) continue;
@@ -2161,9 +2421,9 @@
             // A plate or a control as tall as the row (its whole row a button) holds the row's content: look inside.
             // So does the line of a row that opens under it (`.ac-foldrow__head`): the row's room is above what the
             // line holds and below what it unfolds.
-            const full = n.getBoundingClientRect().height >= b.height - 1 || n.matches(".ac-foldrow__head");
+            const full = rectOf(n).height >= b.height - 1 || n.matches(".ac-foldrow__head");
             if ((n.matches(`${HOLDS},${FACE},svg`) || hasSurface(style(n))) && !full) {
-              const r = n.getBoundingClientRect();
+              const r = rectOf(n);
               add(r.top, r.bottom);
               continue;
             }
@@ -2171,18 +2431,34 @@
           }
         };
         walk(row);
-        if (!Number.isFinite(top) || !Number.isFinite(bottom)) continue;
-        const above = top - b.top - parseFloat(s.borderTopWidth);
-        const below = b.bottom - parseFloat(s.borderBottomWidth) - bottom;
-        if (Math.abs(above - below) > 1 || Math.min(above, below) < 7.5)
-          out.push({
-            rule: "rowpad",
-            node: row,
-            el: sig(row),
-            box: placeOf(row),
-            above: +above.toFixed(1),
-            below: +below.toFixed(1),
-          });
+        const bt = parseFloat(s.borderTopWidth);
+        const bb = parseFloat(s.borderBottomWidth);
+        const emitRowPad = (finalTop) => {
+          if (!Number.isFinite(finalTop) || !Number.isFinite(bottom)) return;
+          const above = finalTop - b.top - bt;
+          const below = b.bottom - bb - bottom;
+          if (Math.abs(above - below) > 1 || Math.min(above, below) < 7.5)
+            out.push({
+              rule: "rowpad",
+              node: row,
+              el: sig(row),
+              box: placeOf(row),
+              above: +above.toFixed(1),
+              below: +below.toFixed(1),
+            });
+        };
+        if (!pendingCaps.length) {
+          emitRowPad(top);
+        } else {
+          let remaining = pendingCaps.length;
+          let bestTop = top;
+          for (const item of pendingCaps) {
+            queueCapsAt(item.text, null, false, (caps) => {
+              bestTop = Math.min(bestTop, caps ? caps.top : item.fallbackTop);
+              if (--remaining === 0) emitRowPad(bestTop);
+            });
+          }
+        }
       }
     },
     /** A select shows what it holds: words, a face or a mark, never an empty box (a value its options don't have). */
@@ -2205,7 +2481,7 @@
       for (const bar of document.querySelectorAll(".ac-toolbar:not([data-stack])")) {
         const search = bar.querySelector(":scope > .ac-toolbar__search");
         if (!seen(bar) || !search || !seen(search)) continue;
-        const tools = toolsOf(bar).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+        const tools = toolsOf(bar).sort((a, b) => rectOf(a).left - rectOf(b).left);
         const base = { rule: "toolorder", box: sig(bar) };
         if (tools[0] && !search.contains(tools[0])) {
           out.push({ ...base, node: tools[0], el: sig(tools[0]), side: "first" });
@@ -2214,15 +2490,15 @@
         const rest = tools.filter((t) => !search.contains(t));
         const gap = parseFloat(style(bar).columnGap) || 0;
         for (let i = 1; i < rest.length; i++) {
-          const px = rest[i].getBoundingClientRect().left - rest[i - 1].getBoundingClientRect().right;
+          const px = rectOf(rest[i]).left - rectOf(rest[i - 1]).right;
           if (Math.abs(px - gap) > 0.5)
             out.push({ ...base, node: rest[i], el: sig(rest[i]), side: "gap", px: +px.toFixed(1) });
         }
         const last = rest[rest.length - 1];
         if (last) {
           const s = style(bar);
-          const edge = bar.getBoundingClientRect().right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
-          const px = edge - last.getBoundingClientRect().right;
+          const edge = rectOf(bar).right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
+          const px = edge - rectOf(last).right;
           if (Math.abs(px) > 0.5) out.push({ ...base, node: last, el: sig(last), side: "end", px: +px.toFixed(1) });
         }
       }
@@ -2237,7 +2513,7 @@
         if (!seen(bar)) continue;
         const rows = [];
         for (const t of toolsOf(bar)) {
-          const r = t.getBoundingClientRect();
+          const r = rectOf(t);
           const row = rows.find((x) => Math.abs(x.top - r.top) <= 2);
           if (row) row.items.push(t);
           else rows.push({ top: r.top, items: [t] });
@@ -2252,7 +2528,7 @@
         for (const { items } of rows) {
           const only = items.length === 1 ? items[0] : null;
           if (!only) continue;
-          if (only.getBoundingClientRect().width >= 0.9 * bar.clientWidth || (!page && !stacked)) continue;
+          if (rectOf(only).width >= 0.9 * bar.clientWidth || (!page && !stacked)) continue;
           out.push({ ...base, node: only, el: sig(only), side: "alone" });
         }
       }
@@ -2263,37 +2539,31 @@
      * rise: it never starts above the picture's top, and the name centres on it instead.
      */
     captop(out) {
-      for (const row of document.body.querySelectorAll("*")) {
+      for (const row of allBody()) {
         if (!seen(row) || row.closest("svg") || !isRow(style(row))) continue;
         const nodes = flowNodes(row);
         const pic = nodes[0];
         // A check's or a radio's look, in a row that is itself the button, leads as that control does: no picture.
         if (pic?.nodeType !== 1 || pic.matches(`${CONTROL},a,.ac-check,.ac-radio`)) continue;
+        const p = rectOf(pic);
         const tile =
-          !pic.matches(PILL_LABEL) &&
-          hasSurface(style(pic)) &&
-          !visibleText(pic) &&
-          Math.abs(pic.getBoundingClientRect().width - pic.getBoundingClientRect().height) <= 1;
+          !pic.matches(PILL_LABEL) && hasSurface(style(pic)) && !visibleText(pic) && Math.abs(p.width - p.height) <= 1;
         if (!pic.matches(FACE) && !pic.querySelector(":scope > img, :scope > canvas") && !tile) continue;
         const text = nodes.slice(1).map(wordsOf).find(Boolean);
         if (!text) continue;
-        const p = pic.getBoundingClientRect();
         if (!row.matches(".ac-faceline") && p.height <= 1.25 * lineHeightOf(text.parentElement) + 0.5) continue;
-        const hasUnder = nodes
-          .slice(1)
-          .some(
-            (n) =>
-              n.nodeType === 1 &&
-              n.getBoundingClientRect().top >= p.bottom - 0.5 &&
-              n.getBoundingClientRect().left < p.right - 1,
-          );
+        const hasUnder = nodes.slice(1).some((n) => {
+          if (n.nodeType !== 1) return false;
+          const nr = rectOf(n);
+          return nr.top >= p.bottom - 0.5 && nr.left < p.right - 1;
+        });
         const beside = [];
         for (const node of nodes.slice(1)) {
           if (node.nodeType === 3) {
             beside.push(...textRects(node));
             continue;
           }
-          if (hasUnder && node.getBoundingClientRect().top >= p.bottom - 0.5) continue;
+          if (hasUnder && rectOf(node).top >= p.bottom - 0.5) continue;
           const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode())
             if (n.textContent.trim() && seen(n.parentElement)) beside.push(...textRects(n));
@@ -2306,20 +2576,19 @@
           .slice(1)
           .filter((n) => n.nodeType === 1)
           .flatMap((n) => [...(n.matches(PILL_LABEL) ? [n] : []), ...n.querySelectorAll(PILL_LABEL)])
-          .filter(
-            (x) => seen(x) && (tail.some((c) => c.contains(x)) || (line && sameLine(x.getBoundingClientRect(), line))),
-          );
+          .filter((x) => seen(x) && (tail.some((c) => c.contains(x)) || (line && sameLine(rectOf(x), line))));
         const base = { rule: "captop", node: pic, el: sig(pic), box: sig(row) };
         if (pills.length) {
           for (const x of pills) {
-            const px = x.getBoundingClientRect().top - p.top;
+            const px = rectOf(x).top - p.top;
             if (px < -0.5) out.push({ ...base, node: x, el: sig(x), part: "pill", px: +px.toFixed(1) });
           }
           continue;
         }
-        const caps = capsAt(text);
-        if (caps && Math.abs(caps.top - p.top) > 1)
-          out.push({ ...base, part: "caps", px: +(caps.top - p.top).toFixed(1) });
+        queueCapsAt(text, null, false, (caps) => {
+          if (caps && Math.abs(caps.top - p.top) > 1)
+            out.push({ ...base, part: "caps", px: +(caps.top - p.top).toFixed(1) });
+        });
       }
     },
     /** A list's times (each row's `time`, `__time` or `.nt-tm` at its end) end on one right edge, within 0.5px. */
@@ -2330,12 +2599,12 @@
         if (!seen(list)) continue;
         const ends = [];
         for (const row of flow(list)) {
-          const r = row.getBoundingClientRect();
+          const r = rectOf(row);
           const times = [...row.querySelectorAll("*")].filter(
             (t) => typeof t.className === "string" && isTime(t) && seen(t) && t.closest(LIST) === list,
           );
           const end = times
-            .map((t) => [t, t.getBoundingClientRect().right])
+            .map((t) => [t, rectOf(t).right])
             .filter(([, right]) => right > r.left + 0.6 * r.width)
             .sort((a, b) => b[1] - a[1])[0];
           if (end) ends.push(end);
@@ -2378,7 +2647,7 @@
           ["end", "right", ends],
         ]) {
           if (els.length < 2) continue;
-          const at = els.map((el) => el.getBoundingClientRect()[edge]);
+          const at = els.map((el) => rectOf(el)[edge]);
           const line = [...at].sort((a, b) => a - b)[Math.floor(at.length / 2)];
           els.forEach((el, i) => {
             const px = at[i] - line;
@@ -2444,7 +2713,7 @@
         !el.matches("[class*='chip'],[class*='pill'],[class*='badge'],.ac-chip,.ac-token") &&
         (el.matches(ACT) || Boolean(el.querySelector(ACT))) &&
         loose(el).length === 0;
-      for (const row of document.body.querySelectorAll("*")) {
+      for (const row of allBody()) {
         if (row.closest("svg,pre,code,table,[data-radix-popper-content-wrapper]") || !seen(row)) continue;
         const s = style(row);
         if (!isRow(s)) continue;
@@ -2465,19 +2734,19 @@
             if (n > lines || (n === lines && l > length)) [lines, length, node] = [n, l, x.node];
           }
           if (!node || node.textContent.trim().length < 12 || lines < 3) continue;
-          const tr = t.getBoundingClientRect();
+          const tr = rectOf(t);
           // A wide block that tall is a layout's column (a page beside its sidebar), not words beside their actions.
           if (tr.height > 800 && tr.width > 320) continue;
           // Actions after the words, on their lines: a face or a check before the words is the row's lead.
           const beside = acts.filter((a) => {
-            const ar = a.getBoundingClientRect();
+            const ar = rectOf(a);
             return Math.min(ar.bottom, tr.bottom) - Math.max(ar.top, tr.top) > 4 && ar.left >= tr.right - 2;
           });
           const ctrls = beside.flatMap(controlsOf);
           if (!ctrls.length) continue;
-          const rs = ctrls.map((c) => c.getBoundingClientRect());
+          const rs = ctrls.map((c) => rectOf(c));
           const actsW = Math.max(...rs.map((r) => r.right)) - Math.min(...rs.map((r) => r.left));
-          const share = actsW / row.getBoundingClientRect().width;
+          const share = actsW / rectOf(row).width;
           const room = tr.width + actsW + (parseFloat(s.columnGap) || 0);
           const wouldBe = Math.max(1, Math.ceil((length * 1.08) / room));
           if (share >= 0.2 && wouldBe < lines)
@@ -2511,12 +2780,12 @@
         if (buttons.length !== 1 || !only.matches(".ac-btn--primary")) continue;
         const s = style(box);
         const inside =
-          box.getBoundingClientRect().width -
+          rectOf(box).width -
           parseFloat(s.paddingLeft) -
           parseFloat(s.paddingRight) -
           parseFloat(s.borderLeftWidth) -
           parseFloat(s.borderRightWidth);
-        const width = only.getBoundingClientRect().width;
+        const width = rectOf(only).width;
         if (width < 0.9 * inside - 0.5)
           out.push({
             rule: "loneprimary",
@@ -2541,7 +2810,7 @@
         return el.matches(".ac-btn--icon,.ac-btn--glyph") ? "icon" : null;
       };
       const plateOf = (el) => {
-        const r = el.getBoundingClientRect();
+        const r = rectOf(el);
         if (!el.matches(".ac-btn--glyph")) return r;
         const air = parseFloat(getComputedStyle(el, "::before").left) || 0;
         return { left: r.left + air, right: r.right - air, top: r.top + air, bottom: r.bottom - air };
@@ -2550,7 +2819,7 @@
       // as one too, like the format bars.
       const ONE =
         ".ac-split,.ac-seg,.ac-token,.ac-eventpill,.ac-msg__actions,.ac-formatbar,.wiki-bar,.cnv-bar,.cnv-dock,.cnv-zoom,.sheet-tools,.sl-tools,.titlebar__nav,[role=menu],[role=menubar],svg";
-      for (const row of document.body.querySelectorAll("*")) {
+      for (const row of allBody()) {
         if (!seen(row) || row.closest(ONE) || !isRow(style(row))) continue;
         const kids = flow(row);
         for (let i = 1; i < kids.length; i++) {
@@ -2584,7 +2853,7 @@
         if (!isRow(s) || !s.flexWrap.startsWith("wrap")) continue;
         const buttons = flow(row).filter((k) => k.matches(".ac-btn"));
         if (buttons.length < 2) continue;
-        const rects = buttons.map((b) => b.getBoundingClientRect());
+        const rects = buttons.map((b) => rectOf(b));
         if (rects.every((r) => sameLine(rects[0], r))) continue;
         const outer = (b, r) =>
           r.width + (parseFloat(style(b).marginLeft) || 0) + (parseFloat(style(b).marginRight) || 0);
@@ -2614,7 +2883,7 @@
       const check = (list, box) => {
         for (let i = 1; i < list.length; i++) {
           const [a, b] = [list[i - 1], list[i]];
-          const [ra, rb] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+          const [ra, rb] = [rectOf(a), rectOf(b)];
           if (!sameLine(ra, rb) || Math.abs(ra.height - rb.height) <= 0.5) continue;
           pairs.set(`${sig(a)} + ${sig(b)} ${sig(box)}`, {
             rule: "toolheight",
@@ -2628,7 +2897,7 @@
       // By line, then from the start: a line's controls come together, whatever their heights.
       const order = (els) =>
         els
-          .map((el) => [el, el.getBoundingClientRect()])
+          .map((el) => [el, rectOf(el)])
           .sort(([, x], [, y]) => Math.round(x.top) - Math.round(y.top) || x.left - y.left)
           .map(([el]) => el);
       for (const bar of document.querySelectorAll(".ac-toolbar,.ac-pagehead__bar,.ac-pagehead__actions")) {
@@ -2641,7 +2910,7 @@
           bar,
         );
       }
-      for (const row of document.body.querySelectorAll("*")) {
+      for (const row of allBody()) {
         if (!seen(row) || row.closest(".ac-toolbar,.ac-pagehead__bar,.ac-pagehead__actions,svg")) continue;
         const s = style(row);
         if (!s.display.includes("flex") || s.flexDirection.startsWith("column")) continue;
@@ -2664,9 +2933,9 @@
         if (lineCount(rects) < 2) continue;
         const item = value.closest(".ac-facts__item, .ac-factline__fact") ?? value;
         const strip = value.closest(".ac-facts, .ac-factline") ?? item;
-        const r = item.getBoundingClientRect();
+        const r = rectOf(item);
         const alone = [...strip.querySelectorAll(".ac-facts__item, .ac-factline__fact")].every(
-          (o) => o === item || !seen(o) || !sameLine(o.getBoundingClientRect(), r),
+          (o) => o === item || !seen(o) || !sameLine(rectOf(o), r),
         );
         if (alone && r.width >= strip.clientWidth - 1) continue;
         out.push({ rule: "factwrap", node: value, el: sig(value), box: sig(strip), text: words(value) });
@@ -2700,10 +2969,10 @@
       for (const close of document.querySelectorAll(".thread-panel__close")) {
         const page = close.parentElement?.querySelector(":scope > .thread-panel__page");
         if (!page || !seen(close)) continue;
-        const x = close.getBoundingClientRect();
+        const x = rectOf(close);
         for (const el of page.querySelectorAll('button, a[href], input, [role="switch"]')) {
           if (!seen(el)) continue;
-          const r = el.getBoundingClientRect();
+          const r = rectOf(el);
           const ox = Math.min(x.right, r.right) - Math.max(x.left, r.left);
           const oy = Math.min(x.bottom, r.bottom) - Math.max(x.top, r.top);
           if (ox > 1 && oy > 1)
@@ -2721,8 +2990,8 @@
         if (!seen(bar) || !last?.matches(".stop-run-wrap, .ac-typing__browser, .ac-typing__see") || !seen(last))
           continue;
         const s = style(bar);
-        const end = bar.getBoundingClientRect().right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
-        const free = end - last.getBoundingClientRect().right - parseFloat(style(last).marginRight);
+        const end = rectOf(bar).right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
+        const free = end - rectOf(last).right - parseFloat(style(last).marginRight);
         if (free > 1) out.push({ rule: "barend", node: last, el: sig(last), box: sig(bar), px: +free.toFixed(1) });
       }
     },
@@ -2786,13 +3055,13 @@
       for (const seg of document.body.querySelectorAll(".ac-seg")) {
         if (!seen(seg)) continue;
         const pill = seg.querySelector(":scope > .ac-seg__pill");
-        const t = seg.getBoundingClientRect();
+        const t = rectOf(seg);
         const s = style(seg);
         const top = t.top + parseFloat(s.borderTopWidth);
         const bottom = t.bottom - parseFloat(s.borderBottomWidth);
         const mid = (top + bottom) / 2;
-        if (pill && style(pill).opacity !== "0" && pill.getBoundingClientRect().width > 0) {
-          const q = pill.getBoundingClientRect();
+        if (pill && style(pill).opacity !== "0" && rectOf(pill).width > 0) {
+          const q = rectOf(pill);
           const gaps = [q.top - top, bottom - q.bottom];
           const off = Math.abs(gaps[0] - gaps[1]) > PLATE_DIFF || Math.min(...gaps) < 1 || q.left - t.left < 1;
           if (off)
@@ -2806,7 +3075,7 @@
             });
         }
         for (const item of seg.querySelectorAll(":scope > .ac-seg__item")) {
-          const r = item.getBoundingClientRect();
+          const r = rectOf(item);
           if (!r.height) continue;
           const d = (r.top + r.bottom) / 2 - mid;
           if (Math.abs(d) > PLATE_DIFF) {
@@ -2818,7 +3087,7 @@
     },
     calstack(out) {
       const slot = (el) => {
-        const r = el.getBoundingClientRect();
+        const r = rectOf(el);
         const planned = parseFloat(el.style.minHeight);
         return { left: r.left, right: r.right, top: r.top, bottom: planned > 0 ? r.top + planned : r.bottom };
       };
@@ -2855,12 +3124,12 @@
         while (frame !== main && !hasSurface(style(frame)) && style(frame).overflowX === "visible")
           frame = frame.parentElement;
         const edges = (el) => {
-          const left = el.getBoundingClientRect().left + el.clientLeft;
+          const left = rectOf(el).left + el.clientLeft;
           return { left, right: left + el.clientWidth };
         };
         const area = edges(main);
         const box = edges(frame);
-        const r = strip.getBoundingClientRect();
+        const r = rectOf(strip);
         const short = { left: r.left - box.left, right: box.right - r.right };
         const sides = ["left", "right"].filter(
           (side) => Math.abs(box[side] - area[side]) <= 0.5 && short[side] > 0.5 && short[side] <= room + 0.5,
@@ -2896,7 +3165,7 @@
         }
       };
       const control = (el) => el.matches(CONTROL) || !!el.querySelector(CONTROL);
-      for (const row of document.body.querySelectorAll("*")) {
+      for (const row of allBody()) {
         // A settings row's end (its value, its control) is `endline`'s: at the row's end, under the name or not.
         if (!seen(row) || row.matches(".settings-row")) continue;
         const s = style(row);
@@ -2907,12 +3176,12 @@
         if (!toEnd && !["normal", "flex-start", "flow-start", "start", "left"].includes(s.justifyContent)) continue;
         const kids = flow(row);
         if (kids.length < 2) continue;
-        const r = row.getBoundingClientRect();
+        const r = rectOf(row);
         const start = r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft);
         const end = r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
         const lines = [];
         for (const kid of kids) {
-          const k = kid.getBoundingClientRect();
+          const k = rectOf(kid);
           const line = lines.find((l) => sameLine(l.box, k));
           if (line) line.kids.push([kid, k]);
           else lines.push({ box: k, kids: [[kid, k]] });
@@ -2993,8 +3262,22 @@
       stackToolbars();
       seenOf = new Map();
       srHiddenOf = new Map();
+      styleCache = new Map();
+      rectCache = new Map();
+      lengthCache = new Map();
+      bodyAllCache = [...document.body.querySelectorAll("*")];
+      probeQueue = [];
       const out = [];
-      for (const rule of Object.values(rules)) rule(out);
+      try {
+        for (const rule of Object.values(rules)) rule(out);
+        flushProbes();
+      } finally {
+        styleCache = null;
+        rectCache = null;
+        lengthCache = null;
+        bodyAllCache = null;
+        probeQueue = null;
+      }
       return out.map(({ node, ...f }) => (kitOnly(f.el) && kitOnly(f.box) && node ? { ...f, at: placeOf(node) } : f));
     },
     /**

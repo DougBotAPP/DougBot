@@ -128,6 +128,24 @@ async function ensureFontFile(
   return source;
 }
 
+const CONCURRENCY = 12;
+
+export async function runPool<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workerCount = Math.min(Math.max(1, limit), items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const i = next++;
+        if (i >= items.length) return;
+        results[i] = await fn(items[i] as T);
+      }
+    }),
+  );
+  return results;
+}
+
 if (import.meta.main) {
   const opts = parseArgs(process.argv.slice(2));
   if (!opts.verifyOnly) mkdirSync(opts.dir, { recursive: true });
@@ -144,41 +162,45 @@ if (import.meta.main) {
     files: string[];
   }> = [];
 
+  const packJobs = SONY_FONT_PACK.flatMap((entry) => entry.files);
+  const packResults = await runPool(packJobs, CONCURRENCY, (file) =>
+    ensureFontFile(
+      join(opts.dir, file.filename),
+      file.sha256,
+      file.url,
+      () => (file.zipPath ? readZipMember(file.zipPath) : null),
+      opts.verifyOnly,
+    ),
+  );
+  for (const res of packResults) {
+    if (res === "cached") cached++;
+    else if (res === "zip") fromZip++;
+    else downloaded++;
+  }
   for (const entry of SONY_FONT_PACK) {
-    const installedFiles: string[] = [];
-    for (const file of entry.files) {
-      const targetPath = join(opts.dir, file.filename);
-      const res = await ensureFontFile(
-        targetPath,
-        file.sha256,
-        file.url,
-        () => (file.zipPath ? readZipMember(file.zipPath) : null),
-        opts.verifyOnly,
-      );
-      if (res === "cached") cached++;
-      else if (res === "zip") fromZip++;
-      else downloaded++;
-      installedFiles.push(file.filename);
-    }
     catalogEntries.push({
       family: entry.family,
       role: entry.role,
       styleHint: entry.styleHint,
       license: entry.license,
-      files: installedFiles,
+      files: entry.files.map((file) => file.filename),
     });
   }
 
   if (opts.fromZip) {
-    for (const extra of SONY_FONT_ZIP_EXTRAS) {
-      const targetPath = join(opts.dir, extra.filename);
-      const res = await ensureFontFile(
-        targetPath,
+    const extraResults = await runPool(SONY_FONT_ZIP_EXTRAS, CONCURRENCY, (extra) =>
+      ensureFontFile(
+        join(opts.dir, extra.filename),
         extra.sha256,
         undefined,
         () => readZipMember(extra.zipPath),
         opts.verifyOnly,
-      );
+      ),
+    );
+    for (let i = 0; i < SONY_FONT_ZIP_EXTRAS.length; i++) {
+      const extra = SONY_FONT_ZIP_EXTRAS[i];
+      if (!extra) continue;
+      const res = extraResults[i];
       if (res === "cached") cached++;
       else if (res === "zip") fromZip++;
       const existing = catalogEntries.find((c) => c.family === extra.family);

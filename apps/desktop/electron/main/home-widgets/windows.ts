@@ -276,8 +276,8 @@ function installAdapter(): void {
       const win = windows.get(key);
       if (!win || win.isDestroyed()) return;
       try {
-        win.setContentSize(Math.round(width), Math.round(height), true);
-        captureBounds(key, win);
+        win.setContentSize(Math.round(width), Math.round(height), false);
+        scheduleBounds(key, win);
       } catch {
         // Ignore a window that went meanwhile.
       }

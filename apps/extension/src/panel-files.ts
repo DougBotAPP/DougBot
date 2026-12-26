@@ -65,20 +65,28 @@ export function attachmentTray(input: HTMLTextAreaElement, changed: () => void) 
   const note = el("div", { className: "picked-note", role: "status" });
   const tray = el("div", { className: "file-tray" }, picker, list, note);
   const items = new Map<PickedFile, HTMLElement>();
-  let sending: XMLHttpRequest | null = null;
+  const active = new Set<XMLHttpRequest>();
+  let uploading = false;
+  let uploadGen = 0;
 
-  function setSending(request: XMLHttpRequest | null) {
-    sending = request;
-    button.disabled = !!request;
-    input.readOnly = !!request;
+  function setUploading(on: boolean) {
+    uploading = on;
+    button.disabled = on;
+    input.readOnly = on;
     changed();
   }
 
+  function abortActive() {
+    if (!uploading && active.size === 0) return;
+    uploadGen += 1;
+    const list = [...active];
+    active.clear();
+    setUploading(false);
+    for (const request of list) request.abort();
+  }
+
   function remove(item: PickedFile) {
-    if (sending) {
-      sending.abort();
-      setSending(null);
-    }
+    if (uploading || active.size > 0) abortActive();
     if (item.preview) URL.revokeObjectURL(item.preview);
     items.get(item)?.remove();
     items.delete(item);
@@ -86,7 +94,7 @@ export function attachmentTray(input: HTMLTextAreaElement, changed: () => void) 
   }
 
   function add(files: FileList | File[]) {
-    if (!files.length || sending || button.hidden) return;
+    if (!files.length || uploading || button.hidden) return;
     if (files.length + items.size > MAX_FILES || !Array.from(files).every(fitsUpload)) {
       note.textContent = t("filesLimit");
       return;
@@ -134,45 +142,78 @@ export function attachmentTray(input: HTMLTextAreaElement, changed: () => void) 
   });
 
   async function upload(base: string, channelId: string, threadId: string | null): Promise<ArtifactRef[] | null> {
-    if (sending) return null;
-    const files: ArtifactRef[] = [];
-    for (const item of items.keys()) {
-      if (!item.id) {
-        const request = new XMLHttpRequest();
-        const form = new FormData();
-        form.append("file", item.file, item.file.name);
-        form.append("channelId", channelId);
-        if (threadId) form.append("threadId", threadId);
-        setSending(request);
-        const progress = (percent: string) => {
-          note.textContent = `${t("filesSending")} ${files.length + 1}/${items.size} ${percent}`;
-        };
-        progress("");
-        try {
+    if (uploading) return null;
+    const ordered = [...items.keys()];
+    const pending = ordered.filter((item) => !item.id);
+    if (pending.length === 0) {
+      note.textContent = "";
+      return ordered.map((item) => ({ id: item.id as string, version: 1, title: item.file.name }));
+    }
+    const gen = ++uploadGen;
+    const batch = new Set<XMLHttpRequest>();
+    let doneCount = ordered.length - pending.length;
+    const loadedByItem = new Map<PickedFile, number>();
+    const totalByItem = new Map<PickedFile, number>(pending.map((item) => [item, item.file.size]));
+    const updateProgress = () => {
+      if (uploadGen !== gen) return;
+      let loaded = 0;
+      let total = 0;
+      for (const item of pending) {
+        loaded += loadedByItem.get(item) ?? 0;
+        total += totalByItem.get(item) ?? 0;
+      }
+      const percent = total > 0 && loaded > 0 ? `${Math.min(100, Math.round((loaded * 100) / total))}%` : "";
+      note.textContent = `${t("filesSending")} ${Math.min(doneCount + 1, ordered.length)}/${ordered.length} ${percent}`;
+    };
+    setUploading(true);
+    updateProgress();
+    try {
+      const results = await Promise.all(
+        pending.map(async (item) => {
+          const request = new XMLHttpRequest();
+          const form = new FormData();
+          form.append("file", item.file, item.file.name);
+          form.append("channelId", channelId);
+          if (threadId) form.append("threadId", threadId);
+          active.add(request);
+          batch.add(request);
           const id = await new Promise<string | undefined>((resolve) => {
             request.open("POST", `${base}/files`);
             request.withCredentials = true;
             request.responseType = "json";
             request.upload.onprogress = (event) => {
-              if (event.lengthComputable && event.total) progress(`${Math.round((event.loaded * 100) / event.total)}%`);
+              if (event.lengthComputable && event.total) {
+                totalByItem.set(item, event.total);
+                loadedByItem.set(item, event.loaded);
+                updateProgress();
+              }
             };
-            request.onloadend = () => resolve(request.status === 201 ? request.response?.id : undefined);
+            request.onloadend = () => {
+              active.delete(request);
+              resolve(request.status === 201 ? request.response?.id : undefined);
+            };
             request.send(form);
           });
-          if (sending !== request) return null;
-          if (!id || typeof id !== "string") throw new Error();
+          if (uploadGen !== gen) return false;
+          if (!id || typeof id !== "string") return false;
           item.id = id;
-        } catch {
-          if (sending === request) note.textContent = t("filesFailed");
-          return null;
-        } finally {
-          if (sending === request) setSending(null);
-        }
+          loadedByItem.set(item, totalByItem.get(item) ?? item.file.size);
+          doneCount += 1;
+          updateProgress();
+          return true;
+        }),
+      );
+      if (uploadGen !== gen) return null;
+      if (!results.every(Boolean)) {
+        note.textContent = t("filesFailed");
+        return null;
       }
-      files.push({ id: item.id, version: 1, title: item.file.name });
+      note.textContent = "";
+      return ordered.map((item) => ({ id: item.id as string, version: 1, title: item.file.name }));
+    } finally {
+      for (const req of batch) active.delete(req);
+      if (uploadGen === gen) setUploading(false);
     }
-    note.textContent = "";
-    return files;
   }
 
   return {
@@ -184,7 +225,7 @@ export function attachmentTray(input: HTMLTextAreaElement, changed: () => void) 
       return items.size;
     },
     get busy() {
-      return !!sending;
+      return uploading;
     },
     clear() {
       for (const item of items.keys()) remove(item);

@@ -85,14 +85,36 @@ export function snapshotPage(maxLines: number): Snapshot {
       .map((id) => document.getElementById(id)?.textContent ?? "")
       .join(" ");
   };
+  let labelByFor: Map<string, Element> | null = null;
+  const labelFor = (id: string): Element | null => {
+    if (!labelByFor) {
+      labelByFor = new Map();
+      for (const node of document.querySelectorAll("label[for]")) {
+        const target = node.getAttribute("for");
+        if (target && !labelByFor.has(target)) labelByFor.set(target, node);
+      }
+    }
+    return labelByFor.get(id) ?? null;
+  };
+  const LABEL_SKIP = new Set(["SELECT", "TEXTAREA", "INPUT", "BUTTON"]);
   const fieldLabel = (el: Element) => {
     const id = el.getAttribute("id");
-    const label = (id ? document.querySelector(`label[for="${CSS.escape(id)}"]`) : null) ?? el.closest("label");
+    const label = (id ? labelFor(id) : null) ?? el.closest("label");
     if (!label) return "";
     // A label wrapping its field: its own words, not the list's options nor the field's text.
-    const words = label.cloneNode(true) as Element;
-    for (const control of words.querySelectorAll("select, textarea, input, button")) control.remove();
-    return words.textContent ?? "";
+    let out = "";
+    const stack: Node[] = [];
+    for (let i = label.childNodes.length - 1; i >= 0; i--) stack.push(label.childNodes[i] as Node);
+    while (stack.length > 0) {
+      const node = stack.pop() as Node;
+      if (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.CDATA_SECTION_NODE) {
+        out += node.nodeValue ?? "";
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        if (LABEL_SKIP.has((node as Element).tagName.toUpperCase())) continue;
+        for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push(node.childNodes[i] as Node);
+      }
+    }
+    return out;
   };
   const roleOf = (el: Element): string => {
     const explicit = el.getAttribute("role");

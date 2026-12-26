@@ -1676,18 +1676,55 @@ async function openSessionTabs(
   return opened;
 }
 
+const PANEL_TOOK_TIMEOUT_MS = 6000;
+
 /**
  * Until the new tab's panel took its opening: true once it did, false when its tab closed or 6 s went by (its panel
  * still takes it when it loads, so the session starts all the same).
  */
 async function panelTook(tab: number): Promise<boolean> {
   const key = openingKey(tab);
-  for (let i = 0; i < 30; i++) {
+  const tabAlive = async () => (await chrome.tabs.get(tab).catch(() => undefined)) !== undefined;
+  const keyGone = async () => {
     const got = await chrome.storage.session.get(key).catch((): Record<string, unknown> => ({}));
-    if (!got[key]) return (await chrome.tabs.get(tab).catch(() => undefined)) !== undefined;
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  return (await chrome.tabs.get(tab).catch(() => undefined)) !== undefined;
+    return !got[key];
+  };
+  if (await keyGone()) return tabAlive();
+  return new Promise<boolean>((resolve) => {
+    let done = false;
+    const finish = (checkTab: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      chrome.storage?.onChanged?.removeListener(onChanged);
+      chrome.tabs?.onRemoved?.removeListener(onRemoved);
+      if (!checkTab) {
+        resolve(false);
+        return;
+      }
+      void tabAlive().then(resolve);
+    };
+    const onChanged = (changes: Record<string, { newValue?: unknown; oldValue?: unknown }>, area: string) => {
+      if (area !== "session") return;
+      const change = changes[key];
+      if (change && change.newValue === undefined) finish(true);
+    };
+    const onRemoved = (removedTabId: number) => {
+      if (removedTabId === tab) finish(false);
+    };
+    const timer = setTimeout(() => {
+      void keyGone().then((gone) => finish(gone));
+    }, PANEL_TOOK_TIMEOUT_MS);
+    chrome.storage?.onChanged?.addListener(onChanged);
+    chrome.tabs?.onRemoved?.addListener(onRemoved);
+    // Race-free re-check after attaching listeners in case storage/tab changed before registration.
+    void keyGone().then((gone) => {
+      if (gone) finish(true);
+    });
+    void tabAlive().then((alive) => {
+      if (!alive) finish(false);
+    });
+  });
 }
 
 /** A quiet line at the conversation's end: what didn't work, in words. */
