@@ -3,7 +3,8 @@ import { connectedItems } from "@dougbot/client/lib/connected";
 import { can } from "@dougbot/client/lib/permissions";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
-import { Button, Dialog, Icon, type IconName } from "@dougbot/ui";
+import { Button, Dialog, Icon, type IconName, useNow } from "@dougbot/ui";
+import { planSummaryWindows } from "@dougbot/ui/plan-state";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -46,7 +47,11 @@ export function AccountSheet({
   const apps = connections && servers ? connectedItems(connections, servers, catalog ?? []).length : null;
   const accounts = useAiAccounts(org.id, open).data?.accounts;
   const people = dir.members.length + dir.agents.length;
-  const fullest = Math.max(-1, ...(accounts ?? []).flatMap((a) => (a.usage?.windows ?? []).map((w) => w.usedPercent)));
+  const now = useNow(open ? 60_000 : false);
+  const fullest = Math.max(
+    -1,
+    ...(accounts ?? []).flatMap((a) => (a.usage ? planSummaryWindows(a.usage, now).map((w) => w.used) : [])),
+  );
   const go = (section: string) => {
     onOpenChange(false);
     void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section } as never });

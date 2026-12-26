@@ -126,6 +126,7 @@ import { LendBlur, TabScreen, TabTop, TitleRow, tabHeaderHeight, tabRootEnd } fr
 import { useTabPlaces } from "../shell/useTabPlaces";
 import { usePresenceOf } from "../status/hooks";
 import { AndroidAppUpdateNotice } from "../updates/AndroidAppUpdateNotice";
+import { useLiveUpdateWatcher } from "../updates/live-update";
 import { useAndroidUpdateWatcher } from "../updates/useAndroidAppUpdate";
 import { useInColumn } from "../wide/column";
 import { setListHidden } from "../wide/list-hidden";
@@ -737,6 +738,7 @@ function Home() {
     ) : null;
 
   useAndroidUpdateWatcher();
+  useLiveUpdateWatcher();
   const me = useMe();
   const serverUpdate = useServerUpdate();
   const [, setHeroRev] = useState(0);

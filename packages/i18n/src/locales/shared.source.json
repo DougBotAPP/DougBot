@@ -22831,7 +22831,7 @@
     "value": "When it passes"
   },
   "ronda.scheduleHelp": {
-    "value": "Each ronda sees what changed since the last one: conversations, stuck or late tasks, failures and forgotten approvals. When nothing changed it costs nothing. When something did, it decides whether to act and tells you in your DM."
+    "value": "Checks cover conversations, deadlines, tasks and approvals. Highlights arrive in a private message."
   },
   "ronda.off": {
     "value": "Off"
@@ -22861,19 +22861,22 @@
     "value": "running now"
   },
   "ronda.runNow": {
-    "value": "Do a ronda now"
+    "value": "Check now with AI"
   },
   "ronda.failed": {
     "value": "Couldn't change the ronda"
   },
   "ronda.model": {
-    "value": "Who thinks on the ronda"
+    "value": "Check mode"
   },
   "ronda.modelHelp": {
-    "value": "The ronda can work with a cheaper model than the agent's, on the workspace's key. Seeing what changed and deciding whether to act use neither: the one chosen here only comes in when the ronda works."
+    "value": "Scheduled checks are free by default. Choosing AI or checking now can use your plan allowance or credits."
+  },
+  "ronda.local": {
+    "value": "No AI · free"
   },
   "ronda.modelAgent": {
-    "value": "The agent's own AI"
+    "value": "Agent AI · uses quota"
   },
   "ronda.level": {
     "value": "Proactivity level"
@@ -22904,6 +22907,15 @@
   },
   "ronda.sectors.connectors": {
     "value": "Apps and databases"
+  },
+  "ronda.sectors.drive": {
+    "value": "Drive"
+  },
+  "ronda.sectors.approvals": {
+    "value": "Approvals"
+  },
+  "ronda.sectors.routines": {
+    "value": "Routines"
   },
   "ronda.sectors.kanban": {
     "value": "Boards"
@@ -46949,6 +46961,9 @@
   },
   "connectFlow.routine.preparing": {
     "value": "Getting the routine ready…"
+  },
+  "connectFlow.routine.usesAi": {
+    "value": "Uses AI and may count toward your plan limit."
   },
   "connectFlow.routine.who": {
     "value": "Who does it"

@@ -9,6 +9,7 @@ import { Glass, ICON_BUTTON_SIZE, ProviderLogo, usePlateEdge, useTheme } from "@
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
+import { useNow } from "../shared/hooks";
 import {
   ringStrokeDashoffset,
   ringToneColor,
@@ -44,11 +45,12 @@ function HeaderUsageRingInner({ orgId }: { orgId: string }) {
   const usage = usePlanUsage(orgId);
   const mine = useAiAccounts(orgId);
 
+  const now = useNow(60_000);
   const summary = useMemo(() => {
     if (!usage.data?.accounts.length) return null;
     const grouped = groupUsageAccounts(usage.data.accounts, mine.data);
-    return selectHeaderUsage(grouped);
-  }, [usage.data, mine.data]);
+    return selectHeaderUsage(grouped, now);
+  }, [usage.data, mine.data, now]);
 
   if (!summary) return null;
 

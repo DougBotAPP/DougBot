@@ -116,13 +116,38 @@ test("the owner's ChatGPT account draws it: a route with `image`, the picture in
   expect(out.isError).toBeFalsy();
   expect(out.content).toContain("no credits spent");
   const call = calls[0] as Extract<MachineRequest, { op: "brain.route" }>;
-  expect(call).toMatchObject({ op: "brain.route", kind: "codex", account, image: { aspect: "1:1" } });
+  expect(call).toMatchObject({
+    op: "brain.route",
+    kind: "codex",
+    account,
+    image: { aspect: "1:1" },
+    prompt: "a green cube on white",
+  });
   const artifactId = (out.data as { artifact: { id: string } }).artifact.id;
   const [row] = await f.db
     .select()
     .from(schema.mediaGenerations)
     .where(and(eq(schema.mediaGenerations.orgId, f.org.id), eq(schema.mediaGenerations.artifactId, artifactId)));
   expect(row).toMatchObject({ model: "codex", credits: 0, status: "succeeded", runId: c.runId });
+});
+
+test("both text-only image plans teach composition without asking for unsupported files", async () => {
+  const { caller } = machines();
+  const source = createMediaGenerationToolSource({
+    db: f.db,
+    zimMedia: null,
+    artifacts: f.artifactDeps,
+    machines: caller,
+  });
+  for (const mediaImageVia of ["codex", "antigravity"] as const) {
+    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { mediaImageVia });
+    const [image] = await source.tools(ctx());
+    expect(image?.inputSchema.properties).toMatchObject({
+      prompt: { maxLength: 4000, description: expect.stringContaining("light on material") },
+    });
+    expect(image?.inputSchema.properties).not.toHaveProperty("reference_ids");
+    expect(image?.description).toContain("without reference pictures");
+  }
 });
 
 test("a computer too old to draw is passed over, and the agent is told why", async () => {

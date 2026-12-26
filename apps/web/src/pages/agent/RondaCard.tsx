@@ -26,6 +26,7 @@ const LEVELS: Exclude<ProactivityLevel, "off">[] = ["conservative", "active", "a
 const SECTORS: RondaSector[] = ["kanban", "tasks", "whatsapp", "calendar", "portal", "mail", "channels", "connectors"];
 /** The model select's value for "the agent's own AI" (the API's null). */
 const AGENT_AI = "agent";
+const LOCAL = "local";
 
 /**
  * The ronda's state and actions for one agent (ADR 9004), shared by any agent's card and the right hand's row. Saved at
@@ -57,8 +58,11 @@ export function useRondaControl(agent: {
   const credentials = useCredentials(org.id, can(org, "manage_credentials"));
   const platform = usePlatformKey(org.id);
   const pending = set.isPending && set.variables?.model !== undefined ? set.variables.model : undefined;
-  const model = pending !== undefined ? (pending ?? AGENT_AI) : (ronda.data?.model ?? AGENT_AI);
+  const scheduledAi = (set.isPending ? set.variables?.scheduledAi : undefined) ?? ronda.data?.scheduledAi;
+  const model =
+    scheduledAi === false ? LOCAL : pending !== undefined ? (pending ?? AGENT_AI) : (ronda.data?.model ?? AGENT_AI);
   const modelList = [
+    ...(ronda.data?.scheduledAi === undefined ? [] : [{ value: LOCAL, label: t("ronda.local") }]),
     { value: AGENT_AI, label: t("ronda.modelAgent") },
     ...modelOptions(
       t,
@@ -69,7 +73,7 @@ export function useRondaControl(agent: {
   const saveModel = (next: string) => {
     if (!editable || next === model) return;
     set.mutate(
-      { schedule, model: next === AGENT_AI ? null : next },
+      { schedule, scheduledAi: next !== LOCAL, model: next === AGENT_AI || next === LOCAL ? null : next },
       { onError: () => toast.show(t("ronda.failed"), "error") },
     );
   };

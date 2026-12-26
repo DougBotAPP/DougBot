@@ -84,7 +84,7 @@ export function useRoutineOffer(
   return { reviewId, routine, loading, agents: mine, agent, on, rule, setOn, setAgent, setRule };
 }
 
-/** The switch while the line loads: it shows on, and does nothing yet. */
+/** The switch while the line loads: it shows off, and does nothing yet. */
 const waitsToLoad = () => {};
 
 function useZone() {
@@ -168,7 +168,12 @@ export function RoutineOfferRow({ offer, waitsForAccess = false }: { offer: Rout
               <Skeleton width="72%" />
             </span>
           </span>
-          <Switch checked disabled onCheckedChange={waitsToLoad} aria-label={t("connectFlow.routine.on", { name })} />
+          <Switch
+            checked={false}
+            disabled
+            onCheckedChange={waitsToLoad}
+            aria-label={t("connectFlow.routine.on", { name })}
+          />
         </div>
         <div className="ac-props cflow-routine__props">
           <Skeleton shape="block" width={112} className="cflow-routine__select" />
@@ -194,7 +199,7 @@ export function RoutineOfferRow({ offer, waitsForAccess = false }: { offer: Rout
           <b>{name}</b>
           <span className="small muted">
             {agent
-              ? t(`connectFlow.routine.${routine.template}`, { name: agent.name })
+              ? `${t(`connectFlow.routine.${routine.template}`, { name: agent.name })} ${t("connectFlow.routine.usesAi")}`
               : t("connectFlow.routine.noAgent")}
           </span>
         </span>

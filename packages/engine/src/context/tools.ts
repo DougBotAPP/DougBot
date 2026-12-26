@@ -39,7 +39,7 @@ import { announceMessageMemories } from "../message-memories";
 import { ownTyped } from "../message-origin";
 import { messagePosition, messagePositionOf } from "../message-place";
 import type { ReplyRef } from "../messages";
-import { quietNoticeSql } from "../notices";
+import { isQuietNotice, quietNoticeSql } from "../notices";
 import { can, getMembership } from "../organizations";
 import { personWords, runReadOutsideById, UNASKED_DESTINATION, unaskedDestination } from "../outside";
 import {
@@ -59,6 +59,7 @@ import {
   agentVisibleChannels,
   indexSource,
   injectableChannels,
+  type SearchDeps,
   searchForUser,
   searchVisible,
 } from "../search";
@@ -89,6 +90,7 @@ import {
   isQuote,
   itemVisibleIn,
   learnedQuietly,
+  looksLikeSecret,
   mayEditItem,
   personMayRead,
   personSaid,
@@ -102,9 +104,10 @@ import {
   teamWideSql,
   wordList,
 } from "./items";
-import { kindFamily, overlap } from "./judgments";
+import { claimIndex, kindFamily } from "./judgments";
 import { learnTrust, ownWords } from "./learn";
-import { ESSENTIAL_MEMORY_BUDGET_CHARS } from "./memory-review-prompt";
+import { memoryFocus } from "./memory-focus";
+import { ESSENTIAL_MEMORY_BUDGET_CHARS, redactForReview } from "./memory-review-prompt";
 import { CARD_MAX_AGENTS, ownerDecides, type Proposal, proposeChange } from "./proposals";
 import { matchingActions, memoryReferences, recallRank, recallWarning, referenceOrder } from "./second-brain";
 import { createStrategyTools } from "./strategy-tools";
@@ -246,7 +249,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "search_context",
       description:
-        "Search this organization's messages, summaries, facts, decisions, lessons and what the team did outside (emails sent, posts, PRs under `action`). Omit `kinds` to include your earlier tool calls. Includes requester DMs marked private when elsewhere. Use for missing history and before a task you or a teammate may have done before.",
+        "Search messages, summaries, facts, lessons, decisions and prior work. Check before a task you or a teammate may have done before. Emails, posts and PRs use action. Omit kinds for past tool calls. Requester DMs appear marked private elsewhere. Keep them private.",
       scope: "context:read",
       inputSchema: {
         type: "object",
@@ -272,29 +275,37 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             isError: true,
           };
         }
-        const [{ channels, own: ownScope, asker }, person, reader, workingsOpen] = await Promise.all([
+        const [{ channels, own: ownScope, asker }, person, reader, workingsOpen, dm] = await Promise.all([
           recallScope(ctx),
           personRequester(ctx),
           rightHandReader(ctx),
           workingsOpenToCall(ctx),
+          agentsDmReads(ctx.db, ctx.orgId, ctx.channelId, () => readerOfCall(ctx)),
         ]);
-        const dm = await agentsDmReads(ctx.db, ctx.orgId, ctx.channelId, () => readerOfCall(ctx));
         // Only where no person reads the answer: a channel never gets what someone said in their DM.
         const theirDm = dm ? await dmWithRunPerson(ctx) : null;
         const kinds = Array.isArray(input.kinds) ? (input.kinds as never[]) : undefined;
         const limit = typeof input.limit === "number" ? input.limit : 8;
         const reachable = theirDm && !channels.includes(theirDm) ? [...channels, theirDm] : channels;
         const query = str(input.query);
+        // The fallback changes only the lexical operator. Share this call's vector (or timeout)
+        // even with caches off. Each search still resolves its own audience and current hits.
+        let vector: ReturnType<typeof deps.gateway.embed> | undefined;
+        const search: SearchDeps = {
+          db: deps.db,
+          search: deps.search,
+          gateway: { embed: (call) => (vector ??= deps.gateway.embed(call)) },
+        };
         const searchOnce = async (match?: "all" | "any") => {
           const hits = reader
-            ? await searchForUser(deps, reader, ctx.orgId, {
+            ? await searchForUser(search, reader, ctx.orgId, {
                 text: query,
                 kinds,
                 limit,
                 reach: channels,
                 ...(match ? { match } : {}),
               })
-            : await searchVisible(deps, {
+            : await searchVisible(search, {
                 orgId: ctx.orgId,
                 text: query,
                 visibleChannelIds: reachable,
@@ -305,7 +316,9 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           // Keep the raw count for the limit notice: a wiki hit the run may not read is filtered out below, and the
           // caller shouldn't see the notice vanish (nor learn that restricted content exists).
           const raw = hits.length;
-          const visible = await wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), hits);
+          const visible = hits.some((h) => h.kind === "wiki")
+            ? await wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), hits)
+            : hits;
           return { visible, raw };
         };
         let approximate = false;
@@ -355,7 +368,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
                 ...(await agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId, { files: true })),
                 ...(theirDm ? [theirDm] : []),
               ]);
-        const hits = found.filter((h, i) => {
+        const visible = found.filter((h, i) => {
           if (dmReadable?.[i] === false) return false;
           if (h.kind === "file" && fileReach && h.channelIds.length && !h.channelIds.some((c) => fileReach.has(c)))
             return false;
@@ -371,32 +384,54 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             itemVisibleIn(item, reachable)
           );
         });
+        const [described, speakers] = await Promise.all([
+          describeMessages(
+            ctx.db,
+            ctx.orgId,
+            visible.filter((h) => h.kind === "message").map((h) => h.sourceId),
+          ),
+          speakersOf(
+            ctx.db,
+            visible.flatMap((h) => (h.kind === "context_item" ? (items.get(h.sourceId) ?? []) : [])),
+          ),
+        ]);
+        const said = new Map(described.map((m) => [m.id, m]));
+        // The index can lag an edit or deletion. The live rows already read for attribution and access
+        // give a matching passage even when the answer comes after the index's opening 300 characters.
+        const focus = memoryFocus(query);
+        const hits = visible.flatMap((h) => {
+          if (h.kind !== "message" && h.kind !== "context_item") return [h];
+          const message = h.kind === "message" ? said.get(h.sourceId) : undefined;
+          if (
+            h.kind === "message" &&
+            (!message ||
+              !reachable.includes(message.channelId) ||
+              !h.channelIds.includes(message.channelId) ||
+              isQuietNotice(message.meta))
+          )
+            return [];
+          const body = message?.body ?? items.get(h.sourceId)?.content;
+          if (body === undefined) return [];
+          const safe = redactForReview(body);
+          if (looksLikeSecret(safe)) return [];
+          return [{ ...h, snippet: focus.excerpt(safe, 300) }];
+        });
         if (!hits.length && !steps.length) return { content: "No results." };
         // Preserve the search provider's candidate set. Only rank rows that survived every access check.
         const key = (h: (typeof hits)[number]) => `${h.kind}-${h.sourceId}`;
         if (hits.length > 1) {
           const order = recallRank(
             hits.map((h) => ({ id: key(h), title: h.title, body: h.snippet })),
-            str(input.query),
+            query,
             hits.map(key),
           );
           const rank = new Map(order.map((id, i) => [id, i]));
           hits.sort((a, b) => (rank.get(key(a)) ?? Infinity) - (rank.get(key(b)) ?? Infinity));
         }
-        const said = new Map(
-          (
-            await describeMessages(
-              ctx.db,
-              ctx.orgId,
-              hits.filter((h) => h.kind === "message").map((h) => h.sourceId),
-            )
-          ).map((m) => [m.id, m]),
-        );
-        const speakers = await speakersOf(ctx.db, [...items.values()]);
         const shown = hits.map((h) => {
-          const item = items.get(h.sourceId);
+          const item = h.kind === "context_item" ? items.get(h.sourceId) : undefined;
           const label = item ? itemLabel(item, speakers.get(item.id)) : `[${h.kind}]`;
-          const m = said.get(h.sourceId);
+          const m = h.kind === "message" ? said.get(h.sourceId) : undefined;
           const theirs = asker && h.channelIds.includes(asker.channelId) ? privateFrom(asker.name) : null;
           const by = m ? ` ${m.who} in ${theirs ?? m.where} ${m.link}` : theirs ? ` from ${theirs}` : "";
           const text = `${label} id=${h.sourceId} (${h.createdAt.toISOString().slice(0, 10)})${by} ${h.snippet.replace(/\s+/g, " ")}`;
@@ -420,7 +455,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "save_how_to",
       description:
-        "Save a reusable technical method you got working (command, params, paths, secret key name—never values) before answering. Skip private chat details; facts go to remember, task rules to skills. Reusing `key` replaces it.",
+        "Before replying, save proven methods with commands, params, paths and key names. Exclude secrets and private details. Reuse key to replace. Facts use remember, task rules use skills.",
       scope: "memory:write",
       inputSchema: {
         type: "object",
@@ -532,7 +567,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: EXPAND_TOOL,
       description:
-        "Open a context item by id: its full content and the sources it came from (also archived items). Also a message of the conversation, or a tool call or result of this run, shown cut short, by the id its cut names.",
+        "Open a full context item and sources by id, even archived. Use the id shown on a truncated message, tool call or result to restore it within this run.",
       scope: "context:read",
       inputSchema: {
         type: "object",
@@ -1098,7 +1133,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "update_memory",
       description:
-        "Change one of your memories (by id): when a person in this conversation asks, or on your own when it is something you or your learning saved and it turned out wrong or outdated. Keeps the old version (it can be undone).",
+        "Correct a memory by id on request here, or fix your own outdated or wrong learning. Undo keeps the previous version.",
       scope: "memory:write",
       inputSchema: {
         type: "object",
@@ -2125,7 +2160,7 @@ async function withLinked(db: Database, base: SQL | undefined, hits: ContextItem
         .from(contextItems)
         .where(and(base, inArray(contextItems.id, ids)))
     )
-      .filter((i) => i.kind !== "thread_summary")
+      .filter((i) => i.kind !== "thread_summary" && safeMemory(i))
       .map((i) => [i.id, i]),
   );
   const out: ContextItem[] = [];
@@ -2183,19 +2218,16 @@ export async function retrieveForRun(
   const { db } = deps;
   const hasMemory = await orgHasMemory(db, input.orgId);
   if (!hasMemory && !input.activity) return { text: "", itemIds: [], matchedIds: [] };
-  const allowed = await injectableChannels(db, input.orgId, input.agentId, input.channelId);
   const people = [...new Set(input.personIds ?? [])];
   // In the agents' DM nobody writes in their own name: the one person a run there is for is the one behind it.
-  const dm = await agentsDmReads(db, input.orgId, input.channelId, () =>
-    input.runId ? readerOfRun(db, input.orgId, input.runId) : Promise.resolve(people[0] ?? null),
-  );
-  // Its own memory comes in only for whom its workings are open (docs/adr/doug-0201-agents-answer-the-whole-team.md §3).
-  const workingsOpen = await workingsOpenFor(db, {
-    orgId: input.orgId,
-    agentId: input.agentId,
-    runId: input.runId,
-    people,
-  });
+  const [allowed, dm, workingsOpen] = await Promise.all([
+    injectableChannels(db, input.orgId, input.agentId, input.channelId),
+    agentsDmReads(db, input.orgId, input.channelId, () =>
+      input.runId ? readerOfRun(db, input.orgId, input.runId) : Promise.resolve(people[0] ?? null),
+    ),
+    // Its own memory comes in only for whom its workings are open (doug-0201 §3).
+    hasMemory && workingsOpenFor(db, { orgId: input.orgId, agentId: input.agentId, runId: input.runId, people }),
+  ]);
   const query = input.rondaText?.trim() || input.text;
   const activity =
     input.activity && !dm
@@ -2244,6 +2276,8 @@ export async function retrieveForRun(
   );
   // Fresh beats merely popular: relevance with a 30-day recency, so what was used most doesn't stay on top forever.
   const freshness = sql`0.7 * ${contextItems.relevance} + 0.3 * exp(-extract(epoch from now() - ${contextItems.updatedAt}) / 2592000.0)`;
+  const focus = memoryFocus(query);
+  const relevant = (i: ContextItem) => (humanLesson(i) || isHowTo(i) || !focus.otherCase(i)) && safeMemory(i);
   const hasQuery = Boolean(query.trim());
   const eligible = and(base, sql`${contextItems.kind} <> 'thread_summary'`);
   const cols = getTableColumns(contextItems);
@@ -2344,7 +2378,7 @@ export async function retrieveForRun(
             .where(
               and(eligible, eq(contextItems.disputed, false), eq(contextItems.trust, "high"), sql`not ${accessSql()}`),
             )
-            .orderBy(...referenceOrder(query), desc(contextItems.updatedAt))
+            .orderBy(...referenceOrder(query, { compare: true }), desc(contextItems.updatedAt))
             .limit(96),
         ]
       : []),
@@ -2417,14 +2451,15 @@ export async function retrieveForRun(
           .where(and(eligible, inArray(contextItems.id, ids)))
       : [];
     const candidates = [...new Map([...recent, ...indexed].map((i) => [i.id, i])).values()];
-    const readable = dm ? await filterAsync(candidates, (i) => dm.item(i)) : candidates;
+    const authorized = dm ? await filterAsync(candidates, (i) => dm.item(i)) : candidates;
+    const readable = authorized.filter(relevant);
     const live = new Map(readable.map((i) => [i.id, i]));
     const docs = readable
       .filter((i) => i.trust === "high" && !i.disputed && !isAccess(i))
       .map((i) => ({
         id: i.id,
         title: i.title,
-        body: `${cutText(i.content, 1600)} ${i.subjectKey}`,
+        body: `${focus.excerpt(i.content, 1600)} ${i.subjectKey}`,
         humanLesson: humanLesson(i),
       }));
     const ranked = recallRank(
@@ -2435,7 +2470,10 @@ export async function retrieveForRun(
     searched = await withLinked(
       db,
       base,
-      ranked.slice(0, 15).flatMap((id) => live.get(id) ?? []),
+      focus
+        .cover(ranked, docs)
+        .slice(0, 15)
+        .flatMap((id) => live.get(id) ?? []),
     );
   }
   const budget = input.budgetChars ?? MEMORY_BUDGET_CHARS;
@@ -2444,11 +2482,15 @@ export async function retrieveForRun(
   const core = new Set([...team, ...essential, ...pinned, ...personal, ...said].map((i) => i.id));
   const candidates = [...team, ...essential, ...pinned, ...personal, ...said, ...searched, ...own, ...holders];
   const fromDm = dm ? await Promise.all(candidates.map((i) => dm.item(i))) : null;
-  const picked = pickDistinct(
-    candidates.filter((_, i) => fromDm?.[i] !== false),
-    input.known ?? "",
-  );
   const matched = new Set(searched.map((i) => i.id));
+  const matchedItems = new Set(searched);
+  // Matches and their links were already checked. Pins, preferences and other
+  // automatic inclusions must pass the same check even when search is off.
+  const picked = pickDistinct(
+    candidates.filter((item, i) => fromDm?.[i] !== false && (matchedItems.has(item) || safeMemory(item))),
+    input.known ?? "",
+    focus.pattern,
+  );
   const seen = new Set<string>();
   const lines: string[] = [];
   const speakers = await speakersOf(db, picked);
@@ -2467,7 +2509,23 @@ export async function retrieveForRun(
       // A how-to's method is the point: it gets the room a pinned item does.
       // A correction quotes the old answer first. Include the actual fix (up to 500 characters).
       const room = humanLesson(item) ? 680 : item.pinned || isHowTo(item) ? 600 : MEMORY_ITEM_CHARS;
-      shown = content.length > room ? `${cutText(content, room)}… [more with expand]` : content;
+      const focused = matched.has(item.id) && !core.has(item.id) && !humanLesson(item) && !isHowTo(item);
+      if (content.length <= room) shown = content;
+      else {
+        // A pinned record keeps its introduction. Fit a correction or comparison
+        // from beyond the cut in the second half, including references it displaces.
+        const half = Math.floor(room / 2);
+        const tail =
+          item.pinned && (item.kind === "decision" || item.kind === "note" || item.kind === "fact") && !isHowTo(item)
+            ? focus.missingPassage(content, room, content.length, half, half + 2)
+            : undefined;
+        const excerpt = focused
+          ? focus.excerpt(redactForReview(content), room)
+          : tail
+            ? `${cutText(content, room - tail.length - 2)}… ${tail}`
+            : `${cutText(content, room)}…`;
+        shown = `${excerpt} [more with expand]`;
+      }
     }
     const labeled = `- ${itemLabel(item, speakers.get(item.id))}${item.pinned ? " (pinned)" : ""} ${itemText(item, shown)} (id ${item.id})`;
     const line = item.trust === "low" ? untrustedBlock("unverified memory", labeled) : labeled;
@@ -2478,7 +2536,7 @@ export async function retrieveForRun(
     else used += line.length;
   }
   const rest = (dm ? await filterAsync(often, (i) => dm.item(i)) : often)
-    .filter((i) => !seen.has(i.id))
+    .filter((i) => !seen.has(i.id) && relevant(i))
     .slice(0, ALSO_SHOWN);
   const also = rest.length
     ? `- Also in your memory, open with expand: ${rest.map((i) => `${cutText(nameOf(i), 50)} (id ${i.id})`).join("; ")}`
@@ -2547,7 +2605,7 @@ const orgHasTeamMemory = async (db: Database, orgId: string) =>
 export async function teamMemoryForPrompt(db: Database, orgId: string): Promise<string> {
   if (!(await orgHasMemory(db, orgId))) return "";
   if (!(await orgHasTeamMemory(db, orgId))) return "";
-  const items = await db
+  const rows = await db
     .select()
     .from(contextItems)
     .where(
@@ -2560,6 +2618,7 @@ export async function teamMemoryForPrompt(db: Database, orgId: string): Promise<
     )
     .orderBy(asc(contextItems.createdAt))
     .limit(60);
+  const items = rows.filter(safeMemory);
   if (items.length === 0) return "";
   const speakers = await speakersOf(db, items);
   const lines: string[] = [];
@@ -2588,6 +2647,7 @@ const TEAM_PROMPT_CHARS = 1500;
 
 /** An item named in one line: its title, or a quote's own words (`isQuote`: its title is the agent's, for people). */
 const nameOf = (i: ContextItem) => (isQuote(i) ? i.content : i.title || i.content).replace(/\s+/g, " ");
+const safeMemory = (i: ContextItem) => !looksLikeSecret(`${i.title} ${i.content}`);
 
 const filterAsync = async <T>(list: T[], keep: (item: T) => Promise<boolean>) => {
   const kept = await Promise.all(list.map(keep));
@@ -2625,33 +2685,41 @@ const newer = (a: ContextItem, b: ContextItem) => a.updatedAt.getTime() > b.upda
  * in the place of the first; and nothing the prompt already says (a lesson
  * promoted to the instructions). Pinned items are never dropped.
  */
-export function pickDistinct(candidates: ContextItem[], known: string): ContextItem[] {
+export function pickDistinct(candidates: ContextItem[], known: string, referencePattern?: RegExp): ContextItem[] {
   const knownText = flat(known);
+  const claim = claimIndex(SAME_ITEM);
   const out: ContextItem[] = [];
   const ids = new Set<string>();
-  const references = new Map(
-    candidates.map((i) => [i.id, [...new Set(memoryReferences(`${i.title} ${i.content}`))].sort().join(" ")]),
-  );
+  const references = new Map<string, string>();
   for (const item of candidates) {
     if (ids.has(item.id)) continue;
     ids.add(item.id);
     if (!item.pinned && knownText && item.content.trim().length >= 20 && knownText.includes(flat(item.content)))
       continue;
+    if (item.kind === "period_summary" && !item.pinned) {
+      const twin = out.findIndex((i) => !i.pinned && i.kind === item.kind && channelOf(i) === channelOf(item));
+      if (twin < 0) out.push(item);
+      else if (newer(item, out[twin] as ContextItem)) out[twin] = item;
+      continue;
+    }
+    // Two holders of one service can read alike and both be true. Never merge pins either.
+    if (item.pinned || !CLAIM_KINDS.has(item.kind) || isAccess(item)) {
+      out.push(item);
+      continue;
+    }
+    // Similar wording on two orders does not make the newer order a correction of the first.
+    const refs = [...new Set(memoryReferences(`${item.title} ${item.content}`, referencePattern))].sort().join(" ");
+    references.set(item.id, refs);
     const family = kindFamily(item.kind);
-    const twin = out.findIndex((kept) => {
-      if (kept.pinned) return false;
-      if (item.kind === "period_summary" || kept.kind === "period_summary")
-        return item.kind === kept.kind && channelOf(item) === channelOf(kept);
-      // Who holds what: two holders of one service, or one of two, read alike and are both true.
-      if (isAccess(item) || isAccess(kept)) return false;
-      // Similar wording on two orders does not make the newer order a correction of the first.
-      if (references.get(item.id) !== references.get(kept.id)) return false;
-      return (
-        CLAIM_KINDS.has(item.kind) && family.includes(kept.kind) && overlap(kept.content, item.content) >= SAME_ITEM
-      );
+    const candidate = claim(item.content);
+    const twin = candidate.first((index) => {
+      const kept = out[index] as ContextItem;
+      return family.includes(kept.kind) && references.get(kept.id) === refs;
     });
-    if (twin < 0 || item.pinned) out.push(item);
-    else if (newer(item, out[twin] as ContextItem)) out[twin] = item;
+    if (twin >= 0 && !newer(item, out[twin] as ContextItem)) continue;
+    const slot = twin < 0 ? out.length : twin;
+    candidate.keep(slot);
+    out[slot] = item;
   }
   return out;
 }

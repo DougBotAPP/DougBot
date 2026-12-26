@@ -88,7 +88,9 @@ test("nothing changed: the slot passes with no judge and no model", async () => 
 
 test("something changed but the judge finds nothing worth it: the slot passes quietly, and that window is spent", async () => {
   f = await setup(); // the fake judge says 0
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("bom dia, pessoal!");
   const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   expect(slot).toMatchObject({ status: "skipped", code: "ronda_quiet" });
@@ -109,7 +111,9 @@ test("the judge fails: nobody is interrupted, and the next ronda with a judge re
       return 0.9;
     },
   });
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const down = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
   expect(down).toMatchObject({ status: "skipped", code: "ronda_judge_down" });
@@ -130,7 +134,9 @@ test("the judge fails: nobody is interrupted, and the next ronda with a judge re
 
 test("a judge's answer it can't read counts as a judge that failed", async () => {
   f = await setup({ judge: (kind) => (kind === "ronda_worth" ? { noul: Number.NaN } : undefined) });
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   expect(slot).toMatchObject({ status: "skipped", code: "ronda_judge_down" });
@@ -144,7 +150,9 @@ test("no judge at all (no model on the workspace to judge with): the run starts,
       return undefined;
     },
   });
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   expect(slot.status).not.toBe("skipped");
@@ -160,7 +168,9 @@ test("worth a run: the agent works in the background on what changed, read as da
       return { chunks: ["Conferi: nada a fazer."] };
     },
   });
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   expect(slot.status).not.toBe("skipped");
@@ -297,7 +307,9 @@ test("the right hand's first ronda of the day opens it: it runs with nothing new
     },
   });
   const lodi = await rightHandOf(f);
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, lodi.id, "hourly", "UTC", "claude-haiku-5-5");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, lodi.id, "hourly", "UTC", "claude-haiku-5-5", {
+    scheduledAi: true,
+  });
   const opening = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
   expect(opening.status).not.toBe("skipped");
   expect(opening.event).toMatchObject({ type: "ronda.changes", opening: true });
@@ -361,7 +373,9 @@ test("no judge at all: ordinary changes start a ronda every few hours, never eac
       return undefined;
     },
   });
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "hourly", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "hourly", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o fornecedor confirmou a entrega de sexta");
   const first = await fire(f, routineId ?? "", minutesFromNow(-3), "schedule");
   await f.db.update(schema.routineRuns).set({ status: "silent" }).where(eq(schema.routineRuns.id, first.id));
@@ -397,7 +411,9 @@ const noSmallModel = () =>
 test("Jev down and no small model behind it: the slot passes as judge down, not as a workspace with no judge", async () => {
   f = await setup();
   f.context.judge = withJudgeFallback(jevDown, noSmallModel());
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("bom dia, pessoal!");
   const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   expect(slot).toMatchObject({ status: "skipped", code: "ronda_judge_down" });
@@ -407,7 +423,9 @@ test("Jev down and no small model behind it: the slot passes as judge down, not 
 test("no Jev for the workspace and no small model: still no judge at all, the run starts (§3)", async () => {
   f = await setup();
   f.context.judge = withJudgeFallback(jevDown, noSmallModel(), () => false);
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   expect(slot.code).not.toBe("ronda_judge_down");
@@ -421,7 +439,9 @@ test("a real judge's answer with no number is judge down, and the change waits f
     gateway: { complete: async () => ({ text: answer }) } as never,
     resolveModel: async () => "claude-haiku-4-5",
   });
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const slot = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
   expect(slot).toMatchObject({ status: "skipped", code: "ronda_judge_down" });
@@ -440,7 +460,9 @@ test("a new ronda whose judge stays down past a day still reads what its first s
       return 0.9;
     },
   });
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const down = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
   expect(down).toMatchObject({ status: "skipped", code: "ronda_judge_down" });

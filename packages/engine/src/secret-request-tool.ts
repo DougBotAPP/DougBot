@@ -46,7 +46,7 @@ export function secretSite(raw: string): string | null {
 
 /** Asking again under a held name is how a refused key gets replaced: the newest delivery wins on the computer. */
 const AGAIN =
-  "A key you were given refused (401, or a 403 saying it is invalid or expired): check you sent it as the API's docs say (header, prefix, test or live address); if you did, ask once for a new one under the same `name`, with a `purpose` saying in one line, in the person's language, what failed: it replaces the old one. Refused again: don't ask again; say what failed and stop.";
+  "On 401 or invalid/expired key 403, check header, prefix and test/live URL against API docs. If correct, ask once for a new one under the same `name` to replace it. Explain the failure in one line in their language in `purpose`. If refused again, report and stop.";
 
 const failed = (error: unknown): ToolOutput => ({
   content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -72,22 +72,20 @@ export function requestSecretTool(opts: {
     type: "string",
     maxLength: 300,
     description:
-      "A password your browser types (browser_type_secret): the sign-in page's address (https://…), the only site it is ever typed on, never in your commands. Left out for a secret a command uses.",
+      "Sign-in URL (e.g. https://example.com/login). Only browser_type_secret here may use the password. Never in commands. Omit for command secrets.",
   } as const;
   // ADR 0144: what the card shows besides the field, and what it lets the person save to the Vault.
   const username = {
     type: "string",
     maxLength: MAX_SECRET_USERNAME,
-    description:
-      "With `site`: the account's username or email, whenever you know it; the card shows it and keeps it with the password.",
+    description: "With site, give known username or email. Shown and stored with password.",
   } as const;
   const code = {
     type: "object",
     properties: { digits: { type: "integer", minimum: CODE_DIGITS.min, maximum: CODE_DIGITS.max } },
     required: ["digits"],
     additionalProperties: false,
-    description:
-      "With `site`: a one-time code (text message or email) instead of a password, one box per digit. Never saved; type it at once.",
+    description: "With site, one-time SMS/email code, one box per digit. Never saved. Type immediately.",
   } as const;
   const label = {
     type: "string",
@@ -105,7 +103,7 @@ export function requestSecretTool(opts: {
     description: [
       opts.browserOnly
         ? "Ask the person who asked you for a password or code to sign in on a site in your browser, and whenever they ask to send one privately. They type it in a private card, encrypted to your computer, never through the chat or you, and typed only on that one site (`site`). Never ask for passwords or codes in a normal message. `name` is UPPER_SNAKE_CASE. Your run pauses until they answer, 15 minutes at most (the card stays open and you are told later), and learns only whether it arrived. Type it with `browser_type_secret`. Not for an account you make yourself: `browser_make_password`."
-        : "Ask the person who asked you for a secret your computer needs (a key no connector covers, the code that finishes a sign-in, .env values): they type it in a private card, encrypted to your computer, never through the chat or you. Never ask for passwords, tokens or codes in a normal message. `name` is UPPER_SNAKE_CASE; `target` env (a variable in your commands) or file (a workspace path like `.env`, mode 600). A site your browser signs in to: `site`. Your run pauses until they answer, 15 minutes at most (the card stays open and you are told later), and learns only whether it arrived; use it by name, never print it. Vault first (`vault_list`) when you have it; a password you can make: `browser_make_password`, `vault_make_password`.",
+        : "Check vault_list first if available. Generate new passwords via browser_make_password or vault_make_password when possible. For needed keys without a connector, sign-ins or .env values, ask the requester only via this private card encrypted to your computer. Never request secrets in chat or print them. Use UPPER_SNAKE_CASE name, target env (variable) or file (workspace path, mode 600), site for browser login. Wait up to 15 min. Card stays open, only delivery status reaches you.",
       AGAIN,
     ].join(" "),
     scope: opts.scope,

@@ -67,7 +67,7 @@ export async function reviewCandidates(db: Executor, now: Date, limit: number, a
     join organization_members m on m.org_id=s."orgId" and m.user_id=s."userId"
     join users u on u.id=m.user_id and u.blocked_at is null and u.deletion_due_at is null
     join organizations o on o.id=m.org_id and o.deletion_due_at is null
-    where (s.created>=${new Date(+now - 86400000)} or m.last_seen_at>=${new Date(+now - 30 * 86400000)})
+    where s.kind in ('mail','whatsapp') and (s.created>=${new Date(+now - 86400000)} or m.last_seen_at>=${new Date(+now - 30 * 86400000)})
       ${after ? sql`and s.id>${after}::uuid` : sql``}
       and (s.kind in ('whatsapp','database') or s.created <= ${new Date(+now - 3 * 60_000)})
       and coalesce(m.team_week #>> '{proactivity,enabled}', 'true') <> 'false'

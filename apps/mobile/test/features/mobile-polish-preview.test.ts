@@ -252,6 +252,19 @@ describe("header reconnect pill & concentric AI usage ring", () => {
     expect(formatReconnectElapsed(Number.NaN)).toBe("0:00");
   });
 
+  test("the same cached plan resets with time and never promotes another model group's quota", () => {
+    const now = Date.now();
+    const at = new Date(now).toISOString();
+    const other = { kind: "other" as const, label: "Claude and GPT · 7d", usedPercent: 50, parts: [] };
+    const week = { kind: "seven_day" as const, usedPercent: 50, parts: [] };
+    const usage = { at, windows: [other, { ...week, resetsAt: new Date(now + 1000).toISOString() }] };
+    const accounts = [account({ usage })];
+    expect(selectHeaderUsage(accounts, now)).toMatchObject({ outerPercent: 50, innerPercent: null });
+    expect(selectHeaderUsage(accounts, now + 1000)).toMatchObject({ outerPercent: 0, innerPercent: null });
+    expect(selectHeaderUsage([account({ usage: { at, windows: [other] } })], now)).toBeNull();
+    expect(selectHeaderUsage([account({ usage: { at, windows: [week] } })], now + 8 * 86400_000)).toBeNull();
+  });
+
   test("selectHeaderUsage picks tightest signed-in account and computes concentric ring arcs", () => {
     const future = new Date(Date.now() + 3600_000).toISOString();
     expect(selectHeaderUsage([])).toBeNull();

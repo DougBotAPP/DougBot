@@ -14,6 +14,7 @@ import { createServerText } from "./server-text";
 
 export { BRAND_NAME, brandName, brandText, brandTree, setClientProductName, subscribeBrand } from "./brand";
 export { fillPluralGaps, type LocaleStrings } from "./plurals";
+export { proactivityEn, proactivityPtBR } from "./proactivity";
 export type { Translations as Strings, Translations };
 
 const unwrapJson = (mod: unknown): LocaleStrings =>

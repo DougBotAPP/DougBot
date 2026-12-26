@@ -64,6 +64,24 @@ export function isGoAheadWord(body: string): boolean {
   return GO_AHEAD.test(text);
 }
 
+function withoutAddressee(body: string, handle: string) {
+  const address = /^\s*@([a-z0-9_-]+)(?=[\s,:!?]|$)[,:]?\s*/i.exec(body);
+  return address?.[1]?.toLowerCase() === handle.toLowerCase() ? body.slice(address[0].length) : body;
+}
+
+/** A salutation alone. No assent, emoji, other addressee or request can select the greeting catalog. */
+export function plainGreeting(body: string, handle: string) {
+  const text = withoutAddressee(body, handle).trim();
+  return text.length <= 40 && /^(?:oi+|ol[aá]|opa|bom dia|boa tarde|boa noite|hi|hey|hello)[!.…]*$/i.test(text);
+}
+
+/** Search for the request, without the addressee. A plain greeting can match hundreds of unrelated notes
+ * by handle alone. Replies that could answer a question and mentions of other agents keep their words. */
+export function recallQuery(body: string, handle: string): string {
+  const text = withoutAddressee(body, handle);
+  return !text.includes("@") && isSmallTalk(text) && !isGoAheadWord(text) ? "" : text;
+}
+
 /**
  * What a go-ahead is sized by: the agent's proposal it accepts, with the person's word ("sim"), so the judge sizes the
  * work and not the word. `null` when `answersAgentQuestion` doesn't hold.
