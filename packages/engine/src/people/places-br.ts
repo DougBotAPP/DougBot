@@ -119,15 +119,34 @@ export function stateOf(text: string): string | null {
 /** Letters as written, marks included: "Poá" is a town, "POA" is how people write Porto Alegre. */
 const written = (text: string) => text.normalize("NFC").toLowerCase().trim();
 
+/** Splits `"Curitiba, PR"` or `"Curitiba (PR)"` at the last separator in O(n) without regex backtracking. */
+function splitCityTail(text: string): [head: string, tail: string] | null {
+  let end = text.trimEnd().length;
+  if (end > 0 && text.charCodeAt(end - 1) === 41 /* ) */) end--;
+  let mark = -1;
+  for (let i = end - 1; i >= 0; i--) {
+    const c = text.charCodeAt(i);
+    if (c === 41 /* ) */) return null;
+    if (c === 44 /* , */ || c === 47 /* / */ || c === 40 /* ( */ || c === 45 /* - */ || c === 0x2013 /* – */) {
+      mark = i;
+      break;
+    }
+  }
+  if (mark <= 0) return null;
+  const head = text.slice(0, mark).trimEnd();
+  const tail = text.slice(mark + 1, end).trim();
+  return head && tail ? [head, tail] : null;
+}
+
 /** The cities a person's words name ("BH", "Curitiba - PR", "Curitiba"): one, several to choose from, or none. */
 export function findCity(text: string, state?: string | null): City[] {
   let uf = state ? stateOf(state) : null;
   let said = text.replace(/[,/(–-]\s*brasil\)?\s*$/i, "");
   // "Curitiba, PR", "Curitiba/Paraná": what follows the last mark may be the state.
-  const tail = /^(.*?)\s*[,/(–-]\s*([^,/()–-]+?)\)?\s*$/.exec(text);
-  if (tail?.[1] && stateOf(tail[2] ?? "")) {
-    uf ??= stateOf(tail[2] ?? "");
-    said = tail[1];
+  const tail = splitCityTail(text);
+  if (tail && stateOf(tail[1])) {
+    uf ??= stateOf(tail[1]);
+    said = tail[0];
   }
   const name = plain(said);
   const among = (key: string | undefined) =>

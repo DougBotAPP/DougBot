@@ -344,11 +344,44 @@ export interface FormInput {
 const LINE = /^-\s+[A-Za-z][\w-]*(?:\s+"(?:[^"\\]|\\.)*")?((?:\s*\[[^\]]*\])*)\s*(?::\s*(.*))?$/;
 const OPTION = /^-\s+(?:option|menuitem)\s+"((?:[^"\\]|\\.)*)"((?:\s*\[[^\]]*\])*)/;
 /** A list's options written after its value, as the person's browser reads a `select`. */
-const INLINE_OPTIONS = /\s*\(options:\s*(.*?)\s*(?:…)?\)\s*$/;
+const INLINE_OPTIONS_MARK = "(options:";
 const PLACEHOLDER = /^(|[-–—.\s]+|(select|selecione|selecionar|choose|escolha|escolher|pick)\b.*)$/;
 
+const isAsciiSpace = (c: number) => c === 32 || c === 9 || c === 10 || c === 13 || c === 160;
+
+/** Parses trailing `\s*\(options:\s*(.*?)\s*(?:…)?\)\s*$` in O(n) without regex backtracking. */
+function parseInlineOptions(value: string): { prefix: string; body: string } | null {
+  const trimmedEnd = value.trimEnd();
+  if (!trimmedEnd.endsWith(")")) return null;
+  const open = trimmedEnd.lastIndexOf(INLINE_OPTIONS_MARK);
+  if (open < 0) return null;
+  const start = open + INLINE_OPTIONS_MARK.length;
+  let end = trimmedEnd.length - 1;
+  if (end > start && trimmedEnd.charCodeAt(end - 1) === 0x2026 /* … */) end--;
+  const rawBody = trimmedEnd.slice(start, end);
+  if (/[\r\n\u2028\u2029]/.test(rawBody)) return null;
+  let prefixEnd = open;
+  while (prefixEnd > 0 && isAsciiSpace(trimmedEnd.charCodeAt(prefixEnd - 1))) prefixEnd--;
+  return { prefix: trimmedEnd.slice(0, prefixEnd).trim(), body: rawBody.trim() };
+}
+
+/** Whether a field label ends with `*` (optionally followed by `:`), matching `/\*\s*:?\s*$/` in linear time. */
+function hasRequiredStar(label: string): boolean {
+  let end = label.trimEnd();
+  if (end.endsWith(":")) end = end.slice(0, -1).trimEnd();
+  return end.endsWith("*");
+}
+
 const attrsOf = (brackets: string) => brackets.toLowerCase().replace(/[[\]]/g, ",");
-const has = (attrs: string, name: string) => new RegExp(`(^|,)\\s*${name}\\s*(?=,|=true|$)`).test(attrs);
+const ATTR_RE = new Map<string, RegExp>();
+const has = (attrs: string, name: string) => {
+  let re = ATTR_RE.get(name);
+  if (!re) {
+    re = new RegExp(`(?:^|,)\\s*${name}\\s*(?=,|=true|$)`);
+    ATTR_RE.set(name, re);
+  }
+  return re.test(attrs);
+};
 
 /** A list's options on the lines under it (indented further). */
 function childOptions(lines: string[], index: number): { names: string[]; selected: string | null } {
@@ -376,10 +409,10 @@ function inputOf(o: ScreenObservation, e: ScreenElement): Omit<FormInput, "key">
   let value = (m?.[2] ?? "").trim();
   let options: string[] | null = null;
   if (e.role === "combobox" || e.role === "listbox") {
-    const inline = INLINE_OPTIONS.exec(value);
+    const inline = parseInlineOptions(value);
     if (inline) {
-      options = (inline[1] as string).split(" | ").filter(Boolean);
-      value = value.slice(0, inline.index).trim();
+      options = inline.body.split(" | ").filter(Boolean);
+      value = inline.prefix;
     } else {
       const below = childOptions(o.lines, e.index);
       if (below.names.length > 0) {
@@ -403,7 +436,7 @@ function inputOf(o: ScreenObservation, e: ScreenElement): Omit<FormInput, "key">
     name: e.name,
     value,
     options,
-    required: has(attrs, "required") || /\*\s*:?\s*$/.test(e.name),
+    required: has(attrs, "required") || hasRequiredStar(e.name),
     sensitive,
     locked: has(attrs, "readonly"),
   };

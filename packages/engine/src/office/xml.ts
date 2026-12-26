@@ -209,17 +209,50 @@ export interface SaxHandler {
   text?(text: string): void;
 }
 
-const ATTRIBUTE = /([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-
 const localOf = (qname: string) => qname.slice(qname.indexOf(":") + 1);
 
-function attrsOf(source: string, keyOf: (qname: string) => string): SaxAttrs {
+/** Linear `charCodeAt` + `indexOf` attribute scanner; avoids regex backtracking and intermediate tag slicing. */
+function attrsOf(xml: string, start: number, end: number, qualified: boolean): SaxAttrs {
   const attrs: SaxAttrs = {};
-  if (source.length === 0) return attrs;
-  ATTRIBUTE.lastIndex = 0;
-  for (let m = ATTRIBUTE.exec(source); m; m = ATTRIBUTE.exec(source)) {
-    const value = m[2] ?? m[3] ?? "";
-    attrs[keyOf(m[1] as string)] = value.includes("&") ? decodeXmlEntities(value) : value;
+  let p = start;
+  while (p < end) {
+    while (p < end) {
+      const c = xml.charCodeAt(p);
+      if (c === 32 || c === 9 || c === 10 || c === 13 || c === 61 || c === 47 || c === 62) p++;
+      else break;
+    }
+    if (p >= end) break;
+    const nameStart = p;
+    let colon = -1;
+    while (p < end) {
+      const c = xml.charCodeAt(p);
+      if (c === 32 || c === 9 || c === 10 || c === 13 || c === 61 || c === 47 || c === 62) break;
+      if (c === 58 /* : */ && colon < 0) colon = p;
+      p++;
+    }
+    const nameEnd = p;
+    while (p < end) {
+      const c = xml.charCodeAt(p);
+      if (c === 32 || c === 9 || c === 10 || c === 13) p++;
+      else break;
+    }
+    if (p >= end || xml.charCodeAt(p) !== 61 /* = */) continue;
+    p++;
+    while (p < end) {
+      const c = xml.charCodeAt(p);
+      if (c === 32 || c === 9 || c === 10 || c === 13) p++;
+      else break;
+    }
+    if (p >= end) break;
+    const quote = xml.charCodeAt(p);
+    if (quote !== 34 /* " */ && quote !== 39 /* ' */) continue;
+    const valStart = p + 1;
+    const close = xml.indexOf(quote === 34 ? '"' : "'", valStart);
+    if (close < 0 || close >= end) break;
+    const key = !qualified && colon >= 0 ? xml.slice(colon + 1, nameEnd) : xml.slice(nameStart, nameEnd);
+    const val = xml.slice(valStart, close);
+    attrs[key] = val.includes("&") ? decodeXmlEntities(val) : val;
+    p = close + 1;
   }
   return attrs;
 }
@@ -233,7 +266,8 @@ const asWritten = (qname: string) => qname;
  * namespaces (OpenDocument's `office:value-type` and `calcext:value-type`).
  */
 export function sax(xml: string, handler: SaxHandler, part = "a part", options: { qualified?: boolean } = {}): void {
-  const keyOf = options.qualified ? asWritten : localOf;
+  const qualified = options.qualified === true;
+  const keyOf = qualified ? asWritten : localOf;
   const n = xml.length;
   let i = 0;
   const wantText = handler.text !== undefined;
@@ -285,15 +319,17 @@ export function sax(xml: string, handler: SaxHandler, part = "a part", options: 
       handler.close?.(keyOf(xml.slice(lt + 2, j).trim()));
     } else {
       const selfClosing = xml.charCodeAt(j - 1) === 47;
-      const body = xml.slice(lt + 1, selfClosing ? j - 1 : j);
-      let k = 0;
-      while (k < body.length) {
-        const c = body.charCodeAt(k);
+      const bodyEnd = selfClosing ? j - 1 : j;
+      let k = lt + 1;
+      let colon = -1;
+      while (k < bodyEnd) {
+        const c = xml.charCodeAt(k);
         if (c === 32 || c === 9 || c === 10 || c === 13) break;
+        if (c === 58 /* : */ && colon < 0) colon = k;
         k++;
       }
-      const name = keyOf(body.slice(0, k));
-      handler.open?.(name, attrsOf(body.slice(k), keyOf), selfClosing);
+      const name = !qualified && colon >= 0 ? xml.slice(colon + 1, k) : xml.slice(lt + 1, k);
+      if (handler.open) handler.open(name, k < bodyEnd ? attrsOf(xml, k, bodyEnd, qualified) : {}, selfClosing);
       if (selfClosing) handler.close?.(name);
     }
     i = j + 1;

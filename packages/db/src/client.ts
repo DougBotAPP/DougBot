@@ -3634,6 +3634,9 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // CRM duplicate-contact lookups by normalized phone suffix and case-folded WhatsApp JID (`findDuplicateContacts`).
+  String.raw`CREATE INDEX IF NOT EXISTS "crm_contacts_org_phone10_idx" ON "crm_contacts" ("org_id", right(regexp_replace("phone", '\D', '', 'g'), 10)) WHERE "phone" IS NOT NULL AND "archived_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "crm_contacts_org_whatsapp_jid_lower_idx" ON "crm_contacts" ("org_id", lower("whatsapp_jid")) WHERE "whatsapp_jid" IS NOT NULL AND "archived_at" IS NULL`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
