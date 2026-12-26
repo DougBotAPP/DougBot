@@ -1,5 +1,6 @@
 import { type Database, type Executor, rowsOf, sql } from "@dougbot/db";
 import type { ProactiveTopic, ProactivityPrefs } from "@dougbot/ui/proactivity";
+import { reviewSource, reviewTopic } from "./connection-review";
 import { zonedParts } from "./cron";
 import { sha256 } from "./crypto";
 import { cutText } from "./format";
@@ -214,14 +215,30 @@ export async function claimInitiative(
     now: Date;
   },
 ): Promise<Decision> {
-  const { orgId, agentId, runId, brief, event, now } = q;
+  const { orgId, agentId, runId, brief, now } = q;
+  const event = q.event ?? {};
   const userId = brief.creatorUserId;
-  if (event?.type !== "ronda.changes" || brief.trigger !== "schedule") return { kind: "post" };
+  if ((!brief.review && event.type !== "ronda.changes") || brief.trigger !== "schedule") return { kind: "post" };
   if (!userId) return { kind: "quiet" };
   const settings = await proactiveSettings(tx, orgId, userId, true);
   const { prefs } = settings;
   const plan = event.proactive as Plan | undefined;
-  const pick = plan?.picks[typeof q.signal === "number" ? q.signal - 1 : 0];
+  let pick = plan?.picks[typeof q.signal === "number" ? q.signal - 1 : 0];
+  if (brief.review) {
+    const topic = reviewTopic(brief.review, settings);
+    if (!topic || q.privateWake) return { kind: "quiet" };
+    pick = {
+      key: `review.${sha256(`${brief.review.id}:${q.text.toLowerCase().replace(/\s+/g, " ").trim()}`)}`,
+      source: reviewSource(brief.review.kind),
+      topic,
+      urgent: false,
+      affinity: 20,
+      text: q.text,
+      digestOnly: false,
+      sourceRef: { kind: "review", id: brief.review.id },
+      expiresAt: new Date(+now + 2 * DAY).toISOString(),
+    };
+  }
   const opening = event.opening === true;
   if (q.signal !== undefined && !pick) return { kind: "quiet" };
   const inGoogleMeeting = prefs.quietMeetings && typeof event.busyUntil === "number" && event.busyUntil > +now;
@@ -232,7 +249,8 @@ export async function claimInitiative(
     (!prefs.sources.includes(pick.source) ||
       prefs.topics[pick.topic] === "off" ||
       (pick.taskId && !prefs.sources.includes("tasks")) ||
-      !(await liveSignal(tx, orgId, userId, agentId, pick, now)))
+      // A review already rechecked its connection and grants in routineDeliveryBlock in this transaction.
+      (!brief.review && !(await liveSignal(tx, orgId, userId, agentId, pick, now))))
   )
     return { kind: "quiet" };
   // A briefing is scheduled explicitly. It can include the digest, and never uses an extra interruption.

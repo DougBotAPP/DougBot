@@ -727,6 +727,14 @@ export const organizationSettings = pgTable("organization_settings", {
    * packages/engine/src/sidebar-items.ts): one workspace's operation needs tools another doesn't. Empty: every tool.
    */
   hiddenTools: text().array().notNull().default(sql`'{}'::text[]`),
+  /** The agency on this workspace's client portal. Its domain also needs the installation's approval (doug-0240). */
+  portalBrand: jsonb().$type<{
+    name: string | null;
+    logo: string | null;
+    primary: string | null;
+    accent: string | null;
+    domain: string | null;
+  }>(),
   /**
    * The workspace's own WhatsApp number the approval portal's notices go out as (docs/adr/
    * doug-0031-embedded-approval-portal.md §7), one of `whatsapp_accounts`. Null: none, and the notices go by e-mail
@@ -750,6 +758,8 @@ export const organizationSettings = pgTable("organization_settings", {
    * only their craft, both ways. A column of this instance's own (`EXTRA_COLUMNS`).
    */
   separateOperation: boolean().notNull().default(false),
+  /** Cost assumptions for the workspace results view, never applied to billing (EXTRA_COLUMNS). */
+  returnRates: jsonb().$type<Record<string, number>>(),
   /**
    * New agents here run as CLI sessions when the server's `CLI_SESSION_DEFAULT` is on (docs/adr/doug-0068-agent-as-cli-session.md,
    * addendum 2026-11-27): null follows the server, false keeps them off. Created by `EXTRA_COLUMNS`.

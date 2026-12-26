@@ -1,7 +1,9 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
+import type { ReturnRates, WorkResults } from "@dougbot/ui/app-api";
 import type { OpeningPick } from "@dougbot/ui/blocks/spec";
 import type {
+  MeetingActionProgress,
   MeetingBriefing,
   MeetingFollowUpDraft,
   MeetingHistoryAnswer,
@@ -101,8 +103,12 @@ import type {
   WhatsAppChatFilter,
   WhatsAppChatPage,
   WhatsAppChatSuggestion,
+  WhatsAppDeal,
+  WhatsAppDealEdit,
   WhatsAppFileInput,
   WhatsAppFileSent,
+  WhatsAppFunnelPage,
+  WhatsAppFunnelQuery,
   WhatsAppGroupConfig,
   WhatsAppGroupConfigInput,
   WhatsAppGroupInfo,
@@ -407,6 +413,7 @@ import type {
   MemoryInclusion,
   MemoryReviewInterval,
   MemoryReviewSettings,
+  MemorySource,
   Message,
   MessageCard,
   MessageCards,
@@ -472,6 +479,7 @@ import type {
   PortalArchivedItem,
   PortalBoard,
   PortalBoardMode,
+  PortalBrandSettings,
   PortalCard,
   PortalCardEvent,
   PortalCardInput,
@@ -674,6 +682,7 @@ export interface MeetingCaptureInput {
 /** The minutes' templates (docs/adr/doug-0127-meetings-hub.md, phase 2). */
 
 export type {
+  MeetingActionProgress,
   MeetingBriefing,
   MeetingFollowUpDraft,
   MeetingHistoryAnswer,
@@ -775,6 +784,7 @@ export interface MeetingCalendarConnectionItem {
 }
 
 export interface MeetingHubRules {
+  followUpDays?: number;
   autoJoinMode: MeetingAutoJoinMode;
   skipPrivate: boolean;
   skipOneOnOne: boolean;
@@ -1337,6 +1347,8 @@ export interface ApiClient {
     usageReport(orgId: string, since?: string): Promise<UsageReport>;
     /** Every plan account by computer and the API per agent, this month (ADR 0063). */
     planUsage(orgId: string): Promise<OrgPlanUsage>;
+    workResults?(orgId: string): Promise<WorkResults>;
+    setReturnRates?(orgId: string, rates: ReturnRates): Promise<ReturnRates>;
     /** The current session's use: a thread's (`threadId`) or a channel's top-level one. */
     usageConversation?(orgId: string, channelId: string, threadId?: string): Promise<UsageSummary>;
     /** Each bot in the conversation and what it used in the last seven days, all its conversations. */
@@ -2072,6 +2084,7 @@ export interface ApiClient {
     query(
       orgId: string,
       input: { q: string; kinds?: SearchKind[]; limit?: number; filters?: SearchFilterInput },
+      signal?: AbortSignal,
     ): Promise<SearchHit[]>;
   };
   sandbox: {
@@ -2255,6 +2268,15 @@ export interface ApiClient {
     get(orgId: string, id: string): Promise<SkillDetail>;
     /** "Escrever". */
     create(orgId: string, input: SkillInput): Promise<SkillDetail>;
+    draftTaught?(
+      orgId: string,
+      input: { consent: true; frames: string[]; language: AppLocale },
+      signal: AbortSignal,
+    ): Promise<Pick<SkillInput, "name" | "description" | "body"> & { canEnable: boolean }>;
+    saveTaught?(
+      orgId: string,
+      input: Pick<SkillInput, "name" | "description" | "body"> & { reviewed: true; enable: boolean },
+    ): Promise<SkillDetail>;
     /**
      * A GitHub link (a skill's folder or a file in it) or the folder as a zip in base64 (writes are JSON only). A link
      * holding several skills (or any, with `list`) installs nothing and answers with them to pick from
@@ -2341,6 +2363,13 @@ export interface ApiClient {
   };
 
   memory: {
+    source(orgId: string, messageId: string, memoryId: string): Promise<MemorySource>;
+    suggest(
+      orgId: string,
+      messageId: string,
+      memoryId: string,
+      input: { base: string; text: string },
+    ): Promise<{ proposalId: string }>;
     /** `about: "me"`: only what came from the viewer, each with `from` (the message). */
     list(orgId: string, agentId: string, filter?: { about?: "me" }): Promise<Memory[]>;
     listAll(orgId: string): Promise<Memory[]>;
@@ -2714,6 +2743,8 @@ export interface ApiClient {
      * workspace a bridge serves (`portalEmbeddedHere`), where the client routes answer 404 `portal.off`.
      */
     clients(orgId: string): Promise<PortalClientsList>;
+    brandSettings(orgId: string): Promise<PortalBrandSettings>;
+    saveBrand(orgId: string, brand: PortalBrandSettings["brand"]): Promise<void>;
     /** Makes a client, or changes the one `client` names (its name, contacts, colour). */
     saveClient(
       orgId: string,
@@ -3675,6 +3706,7 @@ export interface ApiClient {
       sessionId: string,
       input: { channel: "email" | "whatsapp"; recipientHint?: string },
     ): Promise<MeetingFollowUpDraft>;
+    progress?(orgId: string, sessionId: string): Promise<MeetingActionProgress[]>;
     briefing?(orgId: string, eventId: string, options?: { refresh?: boolean }): Promise<MeetingBriefing>;
     /** Search, questions and insights across meetings (doug-0127 phase 3). Optional so older fakes type-check. */
     search?(
@@ -3869,6 +3901,8 @@ export interface ApiClient {
         appSecret?: string;
       },
     ): Promise<{ account: WhatsAppAccount; webhookPath: string; verifyToken: string }>;
+    funnel?(orgId: string, accountId: string, options: WhatsAppFunnelQuery): Promise<WhatsAppFunnelPage>;
+    saveDeal?(orgId: string, accountId: string, chatId: string, input: WhatsAppDealEdit): Promise<WhatsAppDeal>;
     /** A conversation's side panel: internal details, its portal client's work, its Kanban card and media counts. */
     chatDetails?(orgId: string, accountId: string, chatId: string): Promise<WhatsAppChatDetails>;
     /** Updates what the number's people keep about a conversation (tags, notes, checklist, dossier, Kanban link). */

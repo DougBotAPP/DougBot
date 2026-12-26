@@ -212,8 +212,10 @@ import {
   caches,
   cachesEnabled,
   clearRunReadMemo,
+  hasOrgResource,
   invalidateChannelLatest,
   markOrgResource,
+  seedRunReadMemo,
   toolAvailabilityVersion,
   withRunReadMemo,
 } from "./cache";
@@ -405,8 +407,10 @@ import {
   brainSwitchOf,
   buildReplacementHandoff,
   classifyHandoffReason,
+  forgetConversationBrain,
   type HandoffReason,
   recentConversation,
+  recordConversationBrain,
 } from "./history/handoff";
 import { houseThinker } from "./house-ai";
 import { instinctModeOf, leaveByWords } from "./instinct";
@@ -2111,6 +2115,8 @@ async function executeRunInner(
       .where(eq(agentRuns.id, run.id));
   // Long work (ADR 0118) counts the calls of this claim: a person acting on the run starts a new one.
   const turnsAtClaim = run.turns;
+  rememberRunHeader(run);
+  seedRunReadMemo(`runBrain:${run.orgId}:${run.id}`, { brain: run.brain, background: run.background });
   // Asked in the main timeline, the run answers there; asked in a thread, in that thread.
   // A top-level trigger is read here, together with the channel, and reused for the context below.
   const topLevel = run.threadRootId === run.triggerMessageId;
@@ -2118,6 +2124,19 @@ async function executeRunInner(
     getChannelCached(db, run.orgId, run.channelId),
     topLevel ? getMessage(db, run.orgId, run.triggerMessageId) : Promise.resolve(null),
   ]);
+  if (topTrigger && run.trigger !== "router") {
+    const tr = run.transcript as unknown as Transcript | null;
+    const opts = {
+      followUp: false,
+      answerOwed: Boolean(tr?.answerOwed),
+      catchUp: Boolean(tr?.catchUp?.mayPass),
+    };
+    const pol = replyPolicyFor(run, topTrigger, { ...opts, moot: Boolean(tr?.requestMoot) });
+    seedRunReadMemo(`replyPolicy:${run.orgId}:${run.id}`, {
+      ...pol,
+      listsPass: replyPolicyFor(run, topTrigger, opts).mayPass || Boolean(tr?.passListed),
+    });
+  }
   let channelRow = firstChannel;
   // Where it answers. Long work (ADR 0121) moves it to its anchor's thread mid-run, a move a person asked for to
   // another place (`adoptWork`).
@@ -2737,6 +2756,17 @@ async function executeRunInner(
       return;
     }
     if (checkDb && !run.workId && !run.background) {
+      if (cachesEnabled()) {
+        const hasWorks = await hasOrgResource(run.orgId, "agentWorks", async () => {
+          const [row] = await db
+            .select({ id: schema.agentWorks.id })
+            .from(schema.agentWorks)
+            .where(eq(schema.agentWorks.orgId, run.orgId))
+            .limit(1);
+          return Boolean(row);
+        });
+        if (!hasWorks) return;
+      }
       const [row] = await db.select({ workId: agentRuns.workId }).from(agentRuns).where(eq(agentRuns.id, run.id));
       if (row?.workId) await adoptWork();
     }
@@ -3841,7 +3871,7 @@ async function executeRunInner(
     await prof.time("judging", async () => judging);
     for (const entry of context.readMessages?.slice(-60).reverse() ?? [])
       evidence.push({ origin: { kind: "chat", id: entry.id }, text: entry.text });
-    evidence.push(...memoryEvidence(memory.text));
+    evidence.push(...memoryEvidence(memory.text, { retrieved: memory.itemIds }));
     const issueId = context.issueId;
     if (issueId) later(() => linkRunToIssue({ db, pubsub: deps.pubsub }, run, issueId));
     const system: ContextBlock[] = [...context.system];
@@ -4319,7 +4349,7 @@ async function executeRunInner(
           const kept = await markNotRun(db, approval.id, before);
           if (kept) await publishApproval({ db, pubsub: deps.pubsub }, kept, "approval.decided").catch(() => {});
         } else if (approval?.status === "approved" && deps.tools) {
-          const output = await deps.tools.executeApproved(ctx, approval);
+          const output = await deps.tools.executeApproved({ ...ctx, resumingApproval: !bg.background }, approval);
           if (directRequest)
             controlReceipt = output.isError
               ? desktopReceipt(directRequest, approval, undefined, "unconfirmed")
@@ -8541,10 +8571,8 @@ async function executeRunInner(
         // who handed over to whom (`meta.handoff`, doug-0092 addendum 2026-12-18). Once a run, at its first look.
         if (!transcript.handoffChecked && (turnPlan.kind === "model" || builtHandoff)) {
           transcript.handoffChecked = true;
-          const moved = await brainSwitchOf(db, run, {
-            kind: turnPlan.kind,
-            model: turnPlan.kind === "model" ? thinker.model : null,
-          }).catch(() => null);
+          const nowBrain = { kind: turnPlan.kind, model: turnPlan.kind === "model" ? thinker.model : null };
+          const moved = await brainSwitchOf(db, run, nowBrain).catch(() => null);
           if (moved) transcript.handoff = moved;
         }
         if (prepComputerWrites) await prepComputerWrites;
@@ -8878,6 +8906,10 @@ async function executeRunInner(
         ).finally(() => {
           reasoning.end();
           return live.endTurn();
+        });
+        recordConversationBrain(run, {
+          kind: turnPlan.kind,
+          model: turnPlan.kind === "model" ? thinker.model : null,
         });
         const ownExecuted = turnPlan.kind === "model" ? result.executedCount : ownExecutedNow();
         // Its line on the way (`say_now`) and stage checkpoints (`finish_stage`) are not counted as work done.
@@ -9419,6 +9451,7 @@ async function executeRunInner(
                 .update(agentRuns)
                 .set({ transcript: null, brain: null, brainSessionId: null })
                 .where(and(eq(agentRuns.id, run.id), eq(agentRuns.status, "running")));
+              forgetConversationBrain(run);
               // Not the provider's error: that one says it is final, and this job must run again.
               throw new Error("the key was refused: the run starts again on a plan of its computer");
             }

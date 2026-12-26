@@ -945,6 +945,25 @@ export const envVars = {
       "Where the maps in agents' replies take their tiles, optional (docs/adr/doug-0054-rich-answers.md): an https address with `{z}`, `{x}` and `{y}`, of a service in a light look (the apps dim it in dark mode). This server fetches and keeps them, and the apps ask only this server, so no person's address reaches the tile service. Default: OpenStreetMap's own tiles (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`), fine for light use under its tile policy; set your own service (a key in its address) for heavy use. `off` turns the maps off (the cards stay).",
     section: "Search",
   },
+  APPROVAL_PORTAL_DOMAINS: {
+    schema: z
+      .string()
+      .refine((value) => {
+        const hosts = new Set<string>();
+        return value.split(",").every((entry) => {
+          const [id, host, extra] = entry.trim().split("=");
+          if (!z.uuid().safeParse(id).success || !host || extra !== undefined || hosts.has(host)) return false;
+          if (host.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host)) return false;
+          hosts.add(host);
+          return true;
+        });
+      }, "use comma-separated workspace-uuid=lowercase.hostname pairs, each hostname only once")
+      .optional(),
+    description:
+      "Verified HTTPS hosts for the built-in client portal, one workspace per host. Verify ownership, point DNS at your proxy and serve the portal with TLS before listing a host. Choose it in the workspace's portal settings. See docs/adr/doug-0240-agency-portal.md.",
+    section: "Connectors",
+    example: "0194e195-3b4e-7ed4-a398-3909a7516c12=portal.example.com",
+  },
   APPROVAL_PORTAL_URL: {
     schema: z.url().optional(),
     description:

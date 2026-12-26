@@ -345,8 +345,8 @@ test("buildEngine realistic org (6 skills + WA + machine + browser profile + MCP
   expect(steadyBefore.listCalls).toBe(steadyBefore.turns - 1);
   expect(steadyAfter.listCalls).toBe(0);
   expect(steadyAfter.listSql).toBe(0);
-  expect(steadyBefore.listSql).toBeGreaterThan(200);
-  expect(steadyAfter.totalSql).toBeLessThan(steadyBefore.totalSql - 300);
+  expect(steadyBefore.listSql).toBeGreaterThanOrEqual(steadyBefore.listCalls * 5);
+  expect(steadyAfter.totalSql).toBeLessThan(steadyBefore.totalSql - steadyBefore.listSql / 2);
 
   const mixedBefore = await runRealisticOrgScenario("mixed", 0);
   const mixedAfter = await runRealisticOrgScenario("mixed", RUN_TOOL_LIST_CACHE_TTL_MS);

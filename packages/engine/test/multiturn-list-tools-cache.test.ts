@@ -1018,7 +1018,7 @@ describe("multiturn executeRun parity, safety & invalidation", () => {
     expect(steadyBefore.listCount).toBe(14);
     expect(steadyAfter.listCount).toBe(0);
     expect(steadyAfter.listSql).toBe(0);
-    expect(steadyBefore.listSql).toBeGreaterThanOrEqual(50);
+    expect(steadyBefore.listSql).toBeGreaterThanOrEqual(steadyBefore.listCount);
     expect(steadyAfter.totalSql).toBeLessThan(steadyBefore.totalSql);
 
     expect(mixedBefore.turns).toBe(15);

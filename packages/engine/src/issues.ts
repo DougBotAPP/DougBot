@@ -107,6 +107,7 @@ export interface WorkActor {
 }
 export type IssueSource =
   | { type: "manual" }
+  | { type: "meeting"; sessionId: string }
   | { type: "message"; channelId: string; messageId: string }
   | { type: "agent"; agentId: string; workId?: string; channelId?: string; messageId?: string }
   | { type: "webhook"; provider: string }
@@ -1107,7 +1108,8 @@ export async function createIssue(
       : actor.runId
         ? (await runAuthorityById(db, orgId, actor.runId).catch(() => null))?.kind
         : "unattended";
-  if (origin === "person") {
+  // An automatic follow-up is never a human trigger for a routine (doug-0241).
+  if (origin === "person" && source.type !== "meeting") {
     await fireRoutineEvent(
       deps,
       orgId,

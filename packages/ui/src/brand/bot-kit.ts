@@ -20,6 +20,7 @@ import {
 } from "./dougbot-avatares.js";
 
 export * from "./bot-still";
+export { montarAvatar } from "./dougbot-avatares.js";
 
 export type { AcessorioDoKit, EstadoDoKit, FormaDoKit, OlhoDoKit, OpcoesDoAvatar };
 export { mix };

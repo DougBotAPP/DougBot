@@ -10,6 +10,7 @@ import { getAgent, getAgentCached } from "./agents";
 import { managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { caches, cachesEnabled } from "./cache";
 import type { WorkspaceComputer } from "./context";
 import { checkDeviceUse, noteDeviceInUse, pickDevice, seenAgo, waitHint, workspaceDevices } from "./device-resolve";
 import { ForbiddenError, NotFoundError } from "./errors";
@@ -112,11 +113,15 @@ export class SandboxUnavailableError extends Error {
 
 /** The organization's settings (no row: the defaults). */
 export async function getSandboxSettings(db: Database, orgId: string): Promise<SandboxSettings> {
-  const [row] = await onceInListing(`sandbox:${orgId}`, () =>
-    db.select().from(orgSandboxSettings).where(eq(orgSandboxSettings.orgId, orgId)),
-  );
-  if (!row) return { ...DEFAULT_SANDBOX_SETTINGS };
-  return { enabled: row.enabled, execTimeoutSeconds: row.execTimeoutSeconds, requireApproval: row.requireApproval };
+  const load = async (): Promise<SandboxSettings> => {
+    const [row] = await db.select().from(orgSandboxSettings).where(eq(orgSandboxSettings.orgId, orgId));
+    if (!row) return { ...DEFAULT_SANDBOX_SETTINGS };
+    return { enabled: row.enabled, execTimeoutSeconds: row.execTimeoutSeconds, requireApproval: row.requireApproval };
+  };
+  if (cachesEnabled()) {
+    return caches.orgResources.getOrLoad(`${orgId}:sandboxSettings`, load) as Promise<SandboxSettings>;
+  }
+  return onceInListing(`sandbox:${orgId}`, load);
 }
 
 /**
@@ -143,6 +148,7 @@ export async function updateSandboxSettings(
     .insert(orgSandboxSettings)
     .values({ orgId, ...next })
     .onConflictDoUpdate({ target: orgSandboxSettings.orgId, set: { ...next, updatedAt: new Date() } });
+  caches.orgResources.delete(`${orgId}:sandboxSettings`);
   await recordAudit(db, {
     orgId,
     ...actingFor(actorId),

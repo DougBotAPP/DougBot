@@ -52,6 +52,19 @@ it never reaches TestFlight; it doesn't depend on GitHub's CI being up. By hand:
 `bun run mobile:check --bundle` also makes the iOS bundle and compiles it to Hermes bytecode.
 `react-native-keyboard-controller` is pinned past the SDK's version on purpose (`expo.install.exclude`).
 
+## Updates over the air
+
+A change with no native code reaches the installed apps with no new build or store review (EAS Update,
+docs/adr/doug-0247-updates-over-the-air.md). From `apps/mobile`, on an up-to-date `main`, with `EXPO_TOKEN` set:
+
+    bun run update --profile production --platform ios --message "What changed"
+    bun run update --profile apk --platform android --message "What changed"
+
+`production` with `android` is Google Play's. `--dry-run` only says which builds it would reach; `--rollout 10` starts
+with 10% of the phones (`eas update:edit` raises it). When something native changed, the command stops and says a new
+build is needed. To undo one: `eas update:rollback`. Only builds made by EAS have a channel, so those from GitHub,
+Xcode Cloud or a Mac by hand take no updates.
+
 ## CarPlay
 
 `DOUGBOT_CARPLAY=1` before `expo prebuild` adds the app in the car (docs/adr/doug-0130-carplay-voice.md). Apple gave

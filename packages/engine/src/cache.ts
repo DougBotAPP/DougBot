@@ -272,6 +272,12 @@ export const rulesPresenceKey = (orgId: string, agentId: string) => `${orgId}:ru
 /** `caches.contextPresence`'s key for whether a workspace holds a strategy in force (`strategiesForPrompt`). */
 export const strategiesPresenceKey = (orgId: string) => `${orgId}:strategies`;
 
+/** `caches.contextPresence`'s key for whether a workspace holds any team-wide memory (`teamMemoryForPrompt`). */
+export const teamMemoryPresenceKey = (orgId: string) => `${orgId}:teamMemory`;
+
+/** `caches.contextPresence`'s key for whether a workspace holds any active how-to note (`injectedHowTos`). */
+export const howToPresenceKey = (orgId: string) => `${orgId}:howto`;
+
 /**
  * Per-org monotonic counter bumped whenever a cache that backs `ToolSource.tools()` or `ToolGateway.list()` is
  * mutated locally or invalidated from another replica via `shareCacheInvalidations`. Run-scoped tool-list caches
