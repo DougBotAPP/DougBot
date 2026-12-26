@@ -1,5 +1,15 @@
-import { parse } from "libpg-query";
 import { identPath, parseIdentPath, quoteIdent, tableRuleNames } from "./identifiers";
+
+let parserPromise: Promise<typeof import("libpg-query")> | null = null;
+const parseSql = async (sql: string) => {
+  if (!parserPromise) {
+    parserPromise = import("libpg-query").catch((err) => {
+      parserPromise = null;
+      throw err;
+    });
+  }
+  return (await parserPromise).parse(sql);
+};
 
 /**
  * What an agent's SQL may be (ADR 0039), checked with Postgres's own parser
@@ -234,7 +244,7 @@ export async function guardSql(
   if (sqlText.length > 20_000) return { ok: false, reason: "The query is too long (at most 20,000 characters)." };
   let tree: { stmts?: { stmt: Node; stmt_location?: number; stmt_len?: number }[] };
   try {
-    tree = await parse(sqlText);
+    tree = await parseSql(sqlText);
   } catch (error) {
     return { ok: false, reason: `Postgres can't parse this query: ${error instanceof Error ? error.message : error}` };
   }
@@ -450,7 +460,7 @@ export async function provenReadOnly(text: string): Promise<boolean> {
   if (!sqlText || sqlText.length > 20_000) return false;
   let tree: { stmts?: { stmt: Node; stmt_location?: number; stmt_len?: number }[] };
   try {
-    tree = await parse(sqlText);
+    tree = await parseSql(sqlText);
   } catch {
     return false;
   }

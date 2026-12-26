@@ -3,7 +3,7 @@ import { getAgentCached } from "./agents";
 import { runAuthorityById } from "./authority";
 import { runBrainOf } from "./brains/select";
 import { isComputerBrain } from "./brains/types";
-import { memoizedRunRead } from "./cache";
+import { memoizedRunRead, TtlCache } from "./cache";
 import { ToolOffError } from "./errors";
 import { cutText, formatBytes, textOfBytes } from "./format";
 import { pathInOwnFolder } from "./machine-access";
@@ -1387,24 +1387,44 @@ export function createStageToolSource(deps: SandboxDeps): ToolSource {
     name: "stages",
     async tools(ctx) {
       if (!ctx.runId || ctx.background || ctx.bridge?.taskId) return [];
-      const [agent, run] = await Promise.all([
-        getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
-        memoizedRunRead(`runBrain:${ctx.orgId}:${ctx.runId}`, () =>
+      const runId = ctx.runId;
+      const cacheKey = `${ctx.orgId}:${runId}`;
+      const loadRunHeader = () =>
+        memoizedRunRead(`runBrain:${cacheKey}`, () =>
           ctx.db
             .select({ brain: schema.agentRuns.brain, background: schema.agentRuns.background })
             .from(schema.agentRuns)
-            .where(and(eq(schema.agentRuns.id, ctx.runId as string), eq(schema.agentRuns.orgId, ctx.orgId)))
+            .where(and(eq(schema.agentRuns.id, runId), eq(schema.agentRuns.orgId, ctx.orgId)))
             .limit(1)
             .then((rows) => rows[0] ?? null),
-        ),
+        );
+      const [agent, run] = await Promise.all([
+        getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
+        "rollback" in ctx.db ? loadRunHeader() : runStageHeaders.getOrLoad(cacheKey, loadRunHeader, (r) => r !== null),
       ]);
+      // Don't retain an unresolved `brain: null` header for a computer-brain agent before brain failover resolves.
+      if (run && run.brain === null && isComputerBrain(runBrainOf(run, agent))) {
+        runStageHeaders.delete(cacheKey);
+      }
       if (!run || run.background || !isComputerBrain(runBrainOf(run, agent))) return [];
       const [mission, authority] = await Promise.all([
         missionOfRun(ctx).catch(() => null),
-        runAuthorityById(ctx.db, ctx.orgId, ctx.runId).catch(() => null),
+        runAuthorityById(ctx.db, ctx.orgId, runId).catch(() => null),
       ]);
       if (authority?.kind === "routine" || mission) return [];
       return [tool];
     },
   };
+}
+
+type RunStageHeader = { brain: string | null; background: boolean } | null;
+
+/** Bounded LRU for `{ brain, background }` across tool calls of a run; respects `enableCaches()`. */
+const runStageHeaders = new TtlCache<RunStageHeader>(30_000, 512);
+
+/** Drops cached `{ brain, background }` stage headers when a run's brain changes (or clears all). */
+export function invalidateRunStageHeader(orgId?: string, runId?: string): void {
+  if (orgId && runId) runStageHeaders.delete(`${orgId}:${runId}`);
+  else if (orgId) runStageHeaders.deletePrefix(`${orgId}:`);
+  else runStageHeaders.clear();
 }

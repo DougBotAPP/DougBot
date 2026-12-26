@@ -837,6 +837,56 @@ type StepRun = Pick<AgentRun, "id" | "orgId">;
 type Step = { kind: StepKind; data: string };
 const appendTools = batchById((db, orgId, id, steps: Step[]) => appendSteps(db, { orgId, id }, steps));
 
+const LAST_SEQ_MAX = 1024;
+/**
+ * Bounded LRU tracking the last assigned `seq` and write timestamp per `runId` returned by `RETURNING seq`.
+ * Eliminates correlated `SELECT COALESCE(MAX(seq), 0)` subqueries on subsequent steps of the same run;
+ * any unique conflict on `(run_id, seq)` evicts the entry and immediately falls back to `MAX(seq)`.
+ */
+const lastSeq = new Map<string, { seq: number; at: number }>();
+
+function getLastSeq(runId: string): number | undefined {
+  const entry = lastSeq.get(runId);
+  if (!entry) return undefined;
+  lastSeq.delete(runId);
+  lastSeq.set(runId, entry);
+  return entry.seq;
+}
+
+function setLastSeq(runId: string, seq: number, at = Date.now()): void {
+  const existing = lastSeq.get(runId);
+  if (existing) {
+    lastSeq.delete(runId);
+    lastSeq.set(runId, { seq: Math.max(existing.seq, seq), at: Math.max(existing.at, at) });
+    return;
+  }
+  if (lastSeq.size >= LAST_SEQ_MAX) {
+    const oldest = lastSeq.keys().next().value;
+    if (oldest !== undefined) lastSeq.delete(oldest);
+  }
+  lastSeq.set(runId, { seq, at });
+}
+
+/** Last step write timestamp recorded in this process for `runId` (bounded LRU hint for warm-cache checks). */
+export function lastRunStepAt(runId: string): number | undefined {
+  return lastSeq.get(runId)?.at;
+}
+
+/** Resets cached step sequence hints (for tests or out-of-band step writes). */
+export function resetRunStepSeqCache(runId?: string): void {
+  if (runId) lastSeq.delete(runId);
+  else lastSeq.clear();
+}
+
+function maxReturnedSeq(returned: readonly { seq?: unknown }[]): number {
+  let max = 0;
+  for (const row of returned) {
+    const n = Number(row.seq);
+    if (Number.isInteger(n) && n > max) max = n;
+  }
+  return max;
+}
+
 /** Concurrent tool calls in one run share one insert. Each still waits for its audit record before running. */
 export async function addRunStep(db: Executor, run: StepRun, kind: StepKind, data: Record<string, unknown>) {
   if (kind === "tool_result") markOrgResource(run.orgId, "toolResultSteps");
@@ -848,24 +898,66 @@ export async function addRunStep(db: Executor, run: StepRun, kind: StepKind, dat
 
 /** Never fill a hole behind a reader's cursor. All offsets in a statement use the same snapshot of the maximum. */
 async function appendSteps(db: Executor, run: StepRun, steps: Step[]) {
-  const rows = steps.map(
-    ({ kind, data }, i) =>
-      sql`(${Bun.randomUUIDv7()}::uuid, ${i + 1}::int, ${kind}::agent_run_step_kind, ${data}::jsonb)`,
-  );
-  // A single row can skip a conflict inside an open transaction. A group must roll back together to keep its order.
-  const insert = sql`
-    insert into ${agentRunSteps} (id, org_id, run_id, seq, kind, data)
-    select step.id, ${run.orgId}, ${run.id},
-      (select coalesce(max(seq), 0) from ${agentRunSteps} where run_id = ${run.id}) + step.position,
-      step.kind, step.data
-    from (values ${sql.join(rows, sql`,`)}) as step(id, position, kind, data)
-    ${rows.length === 1 ? sql`on conflict (run_id, seq) do nothing` : sql``}
-    returning seq`;
+  const inTx = "rollback" in db;
+  if (inTx) lastSeq.delete(run.id);
+  let base = inTx ? undefined : getLastSeq(run.id);
+  const buildFallback = () => {
+    const rows = steps.map(
+      ({ kind, data }, i) =>
+        sql`(${Bun.randomUUIDv7()}::uuid, ${i + 1}::int, ${kind}::agent_run_step_kind, ${data}::jsonb)`,
+    );
+    // A single row can skip a conflict inside an open transaction. A group must roll back together to keep its order.
+    return sql`
+      insert into ${agentRunSteps} (id, org_id, run_id, seq, kind, data)
+      select step.id, ${run.orgId}, ${run.id},
+        (select coalesce(max(seq), 0) from ${agentRunSteps} where run_id = ${run.id}) + step.position,
+        step.kind, step.data
+      from (values ${sql.join(rows, sql`,`)}) as step(id, position, kind, data)
+      ${rows.length === 1 ? sql`on conflict (run_id, seq) do nothing` : sql``}
+      returning seq`;
+  };
+  let fallback: ReturnType<typeof buildFallback> | null = null;
   for (let i = 0; i < STEP_TRIES; i++) {
+    if (base !== undefined) {
+      const start = base;
+      const directRows = steps.map(
+        ({ kind, data }, idx) =>
+          sql`(${Bun.randomUUIDv7()}::uuid, ${run.orgId}, ${run.id}, ${start + idx + 1}::int, ${kind}::agent_run_step_kind, ${data}::jsonb)`,
+      );
+      const direct = sql`
+        insert into ${agentRunSteps} (id, org_id, run_id, seq, kind, data)
+        values ${sql.join(directRows, sql`,`)}
+        returning seq`;
+      try {
+        const returned = rowsOf<{ seq?: unknown }>(await db.execute(direct));
+        if (returned.length) {
+          const max = maxReturnedSeq(returned);
+          if (max > 0) setLastSeq(run.id, max);
+          return;
+        }
+      } catch (error) {
+        if (!isUniqueViolation(error, "agent_run_steps_runId_seq_unique")) {
+          lastSeq.delete(run.id);
+          throw error;
+        }
+      }
+      // Conflict with a concurrent writer (e.g. another worker): drop cached hint and fall back to MAX(seq).
+      lastSeq.delete(run.id);
+      base = undefined;
+      continue;
+    }
+    fallback ??= buildFallback();
     try {
-      if (rowsOf(await db.execute(insert)).length) return;
+      const returned = rowsOf<{ seq?: unknown }>(await db.execute(fallback));
+      if (returned.length) {
+        if (!inTx) {
+          const max = maxReturnedSeq(returned);
+          if (max > 0) setLastSeq(run.id, max);
+        }
+        return;
+      }
     } catch (error) {
-      if (rows.length === 1 || !isUniqueViolation(error, "agent_run_steps_runId_seq_unique")) throw error;
+      if (steps.length === 1 || !isUniqueViolation(error, "agent_run_steps_runId_seq_unique")) throw error;
     }
   }
   throw new Error(`No free step number on run ${run.id}`);
