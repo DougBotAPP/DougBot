@@ -48,6 +48,7 @@ import {
   useAttachments,
 } from "@/components/video-review/Attachments";
 import { RecordingLevel } from "@/components/video-review/RecordingLevel";
+import { ReviewComparison } from "@/components/video-review/ReviewComparison";
 import { useNoteRecorder } from "@/components/video-review/recorder";
 import { SendNextVersion } from "@/components/video-review/SendWork";
 import type { ReviewWords } from "@/components/video-review/words";
@@ -978,6 +979,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
             ) : (
               <span className="vr-muted">{w.version(review.version)}</span>
             )}
+            <ReviewComparison review={review} w={w} version={version} />
             {pages[slide - 1] && (
               <Button size="sm" variant="ghost" icon="download" asChild>
                 <a href={pageUrl(version, slide)} download={`${review.title} V${version} ${slide}.png`}>

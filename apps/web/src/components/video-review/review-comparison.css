@@ -1,0 +1,202 @@
+.vr-compare {
+  container: comparison / inline-size;
+}
+.vr-compare__body,
+.vr-compare__requests,
+.vr-compare__ai {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.vr-compare__tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  text-align: center;
+  gap: var(--space-4);
+}
+.vr-compare__versions {
+  display: contents;
+}
+.vr-compare__versions > :last-child {
+  grid-column: 3;
+  grid-row: 1;
+}
+.vr-compare__tools > .ac-seg {
+  grid-column: 2;
+  grid-row: 1;
+}
+.vr-compare__versions > .ac-select {
+  min-width: 0;
+}
+.vr-compare__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.vr-compare__stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  height: min(50svh, 58cqi);
+}
+.vr-compare__frame,
+.vr-compare__source {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  text-align: center;
+  background: var(--sunken);
+  border-radius: var(--radius-md);
+  min-height: 0;
+  min-width: 0;
+}
+.vr-compare__source {
+  width: 100%;
+  height: 100%;
+}
+.vr-compare__source iframe {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border: 0;
+  pointer-events: none;
+}
+.vr-compare__frame > :is(img, video) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.vr-compare__stage[data-overlay] {
+  grid-template-columns: minmax(0, 1fr);
+  height: min(50svh, 105cqi);
+}
+.vr-compare__stage[data-overlay] .vr-compare__frame {
+  grid-area: 1 / 1;
+}
+.vr-compare__line {
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--on-ink, var(--bg));
+}
+.vr-compare__end {
+  position: absolute;
+  inset-block-end: var(--space-2);
+  background: var(--ink);
+  color: var(--on-ink, var(--bg));
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+}
+.vr-compare input[type="range"] {
+  flex: 1 1 8rem;
+  margin: 0;
+  min-width: 0;
+  width: 100%;
+  height: var(--control-h-sm);
+  accent-color: var(--agent);
+  cursor: pointer;
+}
+.vr-compare__time {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+}
+.vr-compare__slides {
+  justify-content: center;
+}
+.vr-compare__requests {
+  border-top: 1px solid var(--line);
+  padding-block-start: var(--space-4);
+}
+.vr-compare__requests ul:not(.vr-attach__list) {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 28svh;
+  overflow-y: auto;
+}
+.vr-compare__note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  text-align: start;
+  width: 100%;
+  border-radius: var(--control-r-sm);
+  padding: var(--row-py) var(--space-3);
+  gap: var(--space-1) var(--space-3);
+  background: var(--sunken);
+  font: inherit;
+  color: inherit;
+  border: none;
+  cursor: pointer;
+}
+.vr-compare__note strong {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.vr-compare__note span {
+  flex: 1 1 12rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.vr-compare__note:hover,
+.vr-compare__note[aria-pressed="true"] {
+  background: var(--side-hover);
+}
+.vr-compare__note[aria-pressed="true"] {
+  outline: 2px solid var(--agent);
+  outline-offset: -2px;
+}
+html:not([data-pointer]) .vr-compare__note:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -2px;
+}
+.vr-compare__change {
+  overflow-wrap: anywhere;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.vr-compare__ai {
+  gap: var(--space-2);
+}
+.vr-compare__ai .ac-select {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+@container comparison (max-width: 38rem) {
+  .vr-compare__tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .vr-compare__versions > :last-child {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .vr-compare__tools > .ac-seg {
+    grid-column: 1 / -1;
+  }
+  .vr-compare__row > .vr-compare__row {
+    width: 100%;
+    justify-content: center;
+  }
+}
+/* Don't flash unrelated frames at the reviewer while the two players seek to the selected points. */
+.vr-compare__sampling {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--vd-base);
+  z-index: 2;
+}

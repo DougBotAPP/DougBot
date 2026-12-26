@@ -44,6 +44,7 @@ import {
   portalAgentWork,
   portalAuthorOf,
   portalBoard,
+  portalBrandSettings,
   portalCardThread,
   portalClientLogoFile,
   portalClientNaming,
@@ -59,6 +60,7 @@ import {
   portalPlan,
   portalPolicyOf,
   portalPostPictures,
+  portalPublicUrl,
   portalQueueOf,
   portalTaskRefs,
   portalToSchedule,
@@ -71,6 +73,7 @@ import {
   requirePermission,
   revokeClientLink,
   safeDeleteCard,
+  savePortalBrand,
   sendForApproval,
   setAfterApprove,
   setPortalClientHidden,
@@ -1800,7 +1803,7 @@ export function portalRoutes(deps: AppDeps) {
         const known = (await portalOverview(portal)).map((s) => s.client);
         const made = await makePortalBoard(db, orgId, { name, as, known }, user.id);
         if (await embeddedIn(orgId)) {
-          await upsertPortalClient(clientDeps(), orgId, { client: made.client, name: made.name }, user.id);
+          await upsertPortalClient(await clientDeps(orgId), orgId, { client: made.client, name: made.name }, user.id);
         }
         return made;
       });
@@ -2057,8 +2060,72 @@ export function portalRoutes(deps: AppDeps) {
   // live at that service). Every route below answers `404 portal.off` elsewhere.
   const embeddedIn = (orgId: string) =>
     portalEmbeddedOf(db, adapters.approvalPortal, orgId, adapters.approvalPortalEmbedded);
-  const clientDeps = () => ({ db, publicUrl: config.PUBLIC_URL, secret: config.DOUGBOT_SECRET });
+  const clientDeps = async (orgId: string) => ({
+    db,
+    publicUrl: await portalPublicUrl(db, orgId, config.PUBLIC_URL, config.APPROVAL_PORTAL_DOMAINS),
+    secret: config.DOUGBOT_SECRET,
+  });
   const itsPortal = async <C extends Context>(c: C, orgId: string) => ((await embeddedIn(orgId)) ? null : portalOff(c));
+  const color = z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .nullable();
+  const PortalBrand = z
+    .object({
+      name: z.string().trim().min(1).max(80).nullable(),
+      logo: z.string().max(131072).nullable(),
+      primary: color,
+      accent: color,
+      domain: z.string().max(253).nullable(),
+    })
+    .strict();
+  endpoints.get(
+    "/organizations/{orgId}/portal-brand",
+    {
+      summary: "The agency's identity and approved hosts for this workspace's client portal (configure)",
+      request: { params: OrgParams },
+      responses: {
+        200: json(z.object({ domains: z.array(z.string()), brand: PortalBrand, defaultHost: z.string() })),
+        ...errors,
+        404: off,
+      },
+    },
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const refused = await itsPortal(c, orgId);
+      if (refused) return refused;
+      await requirePermission(db, c.get("user").id, orgId, "configure");
+      const settings = await portalBrandSettings(db, orgId, config.APPROVAL_PORTAL_DOMAINS);
+      return c.json({ ...settings, defaultHost: new URL(config.PUBLIC_URL).hostname }, 200);
+    },
+  );
+
+  endpoints.put(
+    "/organizations/{orgId}/portal-brand",
+    {
+      summary: "Change the agency's identity and choose an approved client portal domain (configure)",
+      request: { params: OrgParams, body: body(PortalBrand) },
+      responses: { ...noContent, ...errors, 404: off },
+    },
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const refused = await itsPortal(c, orgId);
+      if (refused) return refused;
+      const user = c.get("user");
+      await requireChangePermission(db, user.id, orgId, "configure");
+      const input = c.req.valid("json");
+      await savePortalBrand(db, orgId, input, config.APPROVAL_PORTAL_DOMAINS);
+      await recordAudit(db, {
+        orgId,
+        actor: { type: "person", id: user.id },
+        action: "portal.brand_updated",
+        target: { type: "portal", id: orgId },
+        details: { domain: input.domain, logo: Boolean(input.logo), primary: input.primary, accent: input.accent },
+      });
+      return c.body(null, 204);
+    },
+  );
+
   /** What a change of a client or its link leaves in the log (audit.ts): who, what, and which one. */
   const auditClient = async (
     orgId: string,
@@ -2085,7 +2152,7 @@ export function portalRoutes(deps: AppDeps) {
     {
       summary: "The installation's portal clients, each with its contacts and its own link (members)",
       description:
-        "On a server that keeps its own approval portal (no bridge): each client the team makes work for, its name, its contacts told when a post waits on them, and the address of its link, `<PUBLIC_URL>/p/<token>`. 404 `portal.off` when the portal is a bridge's or absent.",
+        "On a server that keeps its own approval portal (no bridge): each client the team makes work for, its name, its contacts told when a post waits on them, and the address of its link, `<portal-base>/p/<token>`. 404 `portal.off` when the portal is a bridge's or absent.",
       request: { params: OrgParams },
       responses: {
         200: json(
@@ -2106,7 +2173,7 @@ export function portalRoutes(deps: AppDeps) {
       const refused = await itsPortal(c, orgId);
       if (refused) return refused;
       const membership = await requirePermission(db, c.get("user").id, orgId, "read");
-      const clients = await listPortalClients(clientDeps(), orgId);
+      const clients = await listPortalClients(await clientDeps(orgId), orgId);
       // A client's link is its own address: a member who may read the clients sees the names and contacts, and only
       // someone who may manage the portal (`assign_work`) is given the links to send.
       const mayManage = can(membership, "assign_work");
@@ -2158,7 +2225,7 @@ export function portalRoutes(deps: AppDeps) {
       await requireChangePermission(db, user.id, orgId, "assign_work");
       const input = c.req.valid("json");
       const existed = Boolean(await getPortalClient(db, orgId, client));
-      const saved = await upsertPortalClient(clientDeps(), orgId, { client, ...input }, user.id);
+      const saved = await upsertPortalClient(await clientDeps(orgId), orgId, { client, ...input }, user.id);
       await auditClient(orgId, user.id, existed ? "portal.client_updated" : "portal.client_created", client, {
         name: saved.name,
       });
@@ -2191,7 +2258,7 @@ export function portalRoutes(deps: AppDeps) {
     {
       summary: "Make a new link for a client, revoking the one before (assign_work)",
       description:
-        "The client's old address stops working as the new one is made. Answers the new address, `<PUBLIC_URL>/p/<token>`, to copy and send.",
+        "The client's old address stops working as the new one is made. Answers the new address, `<portal-base>/p/<token>`, to copy and send.",
       request: { params: OrgParams.extend({ client: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/) }) },
       responses: {
         200: json(z.object({ link: z.string() })),
@@ -2207,7 +2274,7 @@ export function portalRoutes(deps: AppDeps) {
       await requireChangePermission(db, user.id, orgId, "assign_work");
       const found = await getPortalClient(db, orgId, client);
       if (!found) return apiError(c, 404, "not_found", "No such client");
-      const link = await makeClientLink(clientDeps(), orgId, found.id, user.id);
+      const link = await makeClientLink(await clientDeps(orgId), orgId, found.id, user.id);
       await auditClient(orgId, user.id, "portal.link_made", client);
       return c.json({ link }, 200);
     },

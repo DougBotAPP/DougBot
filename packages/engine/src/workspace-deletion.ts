@@ -362,6 +362,7 @@ export async function afterClosing(deps: DeletionDeps, closed: Closed) {
   caches.standing.delete(`${closed.orgId}:`);
   caches.membership.deletePrefix(`${closed.orgId}:`);
   caches.hostedApps.clear();
+  caches.orgResources.delete(`${closed.orgId}:computerPreparing`);
   const event: OrgDeletingEvent = {
     type: "org.deleting",
     orgId: closed.orgId,

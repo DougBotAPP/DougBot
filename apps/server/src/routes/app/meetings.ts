@@ -27,6 +27,7 @@ import {
   MEETING_SUMMARY_TEMPLATES,
   type MeetingDeps,
   type MeetingHubDeps,
+  meetingActionProgress,
   meetingRefusalWords,
   meetingSettingsView,
   NotFoundError,
@@ -472,6 +473,7 @@ const RulesSchema = z.object({
   autoJoinMode: AutoJoinModeEnum,
   skipPrivate: z.boolean(),
   skipOneOnOne: z.boolean(),
+  followUpDays: z.number().int(),
   leadMinutes: z.number().int(),
   defaultChannelId: z.uuid().nullable(),
 });
@@ -622,6 +624,7 @@ const putRulesRoute = createRoute({
         autoJoinMode: AutoJoinModeEnum.optional(),
         skipPrivate: z.boolean().optional(),
         skipOneOnOne: z.boolean().optional(),
+        followUpDays: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(7)]).optional(),
         leadMinutes: z.number().int().min(0).max(30).optional(),
         defaultChannelId: z.uuid().nullable().optional(),
       }),
@@ -659,7 +662,32 @@ const libraryRoute = createRoute({
 
 const ItemParams = SessionParams.extend({ itemId: z.string().min(1).max(80) });
 
+const ProgressSchema = z.array(
+  z.object({
+    sessionId: z.uuid(),
+    itemId: z.string(),
+    title: z.string(),
+    issueNumber: z.number().int(),
+    status: z.enum(["todo", "in_progress", "in_review", "done", "canceled"]),
+    dueDate: z.string().nullable(),
+    assignees: z.array(z.object({ type: z.enum(["person", "agent"]), id: z.string() })),
+  }),
+);
+
+const progressRoute = createRoute({
+  method: "get",
+  path: "/organizations/{orgId}/meetings/{sessionId}/progress",
+  tags: ["Meetings"],
+  security,
+  request: { params: SessionParams },
+  responses: {
+    200: json(ProgressSchema, "Visible tasks from these minutes or previous related meetings during a call"),
+    ...errors,
+  },
+});
+
 const BriefingSchema = z.object({
+  taskProgress: ProgressSchema.optional(),
   generatedAt: z.string(),
   relatedSessions: z.array(
     z.object({ id: z.uuid(), title: z.string(), endedAt: z.string().nullable(), overview: z.string() }),
@@ -1107,6 +1135,11 @@ export function meetingRoutes(deps: AppDeps) {
     const { orgId, sessionId } = c.req.valid("param");
     const { limit } = c.req.valid("query");
     return c.json(await getMeetingSessionView(meetingDeps(), c.get("user").id, orgId, sessionId, limit ?? 30), 200);
+  });
+
+  router.openapi(progressRoute, async (c) => {
+    const { orgId, sessionId } = c.req.valid("param");
+    return c.json(await meetingActionProgress(meetingDeps(), c.get("user").id, orgId, sessionId), 200);
   });
 
   router.openapi(summaryRoute, async (c) => {
