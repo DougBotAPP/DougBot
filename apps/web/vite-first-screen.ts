@@ -21,7 +21,8 @@ const FILES = [
     ],
   },
 ] as const;
-/** The routes of who is signed in. Every other one is open to visitors, who download nothing of the conversation. */
+const SHARED_LAYERS = ["first-ui", "first-shared"] as const;
+const CHUNK_NAMES = [...SHARED_LAYERS, ...FILES.map((file) => file.name)] as const;
 const SIGNED_IN = /^(?:org\.\$orgId|central|local-app|owner|reportabug|dev\.)/;
 
 /** The routes that draw a conversation, a thread's and DEV's included: they need nearly all of it. */
@@ -50,13 +51,16 @@ function closure(graph: Graph, roots: readonly string[]): Set<string> {
 }
 
 /**
- * What only signed-in pages import of the first screen, in three files instead of some 200
+ * What the first screen imports, coalesced into five acyclic layers instead of ~250 tiny shared shards
  * (docs/adr/doug-0223-quiet-at-rest.md): small shared files were found one import after another, and each one costs the
- * browser a request even from its own cache. What a visitor's page may import too stays where it was, and so does what
- * another page may import of a conversation: a page that needs one part of a file reads and runs all of it.
+ * browser a request even from its own cache.
  *
- * Each file imports only the ones before it, the first load and the visitors' part, never one that imports it back: two
- * files that import each other are read halfway and stop the page. That is why they come before the smaller groups.
+ * Layer order (each layer may only import earlier layers, initial/vendor chunks, or APART leaves — never a later layer):
+ *   1. `first-ui`     — `firstAll ∩ visitors` (+ closure inside `firstAll`), shared with visitor pages without pulling shell/chat.
+ *   2. `first-shared` — `firstAll ∩ otherPages` (+ closure inside `firstAll`), shared with non-conversation pages without pulling chat.
+ *   3. `shell`        — workspace shell modules (`org.$orgId`).
+ *   4. `sidebar`      — lab sidebar modules (`LabShell`).
+ *   5. `chat`         — conversation-only modules (`ChannelPage`, `DmPage`, and their routes).
  */
 export function firstScreenChunks(src: string) {
   // Read once: the bundler asks module by module, with the whole graph known from the first.
@@ -69,15 +73,37 @@ export function firstScreenChunks(src: string) {
         ...pages.map((page) => join(src, page)),
       ]);
     const visitors = importedBy((file) => !SIGNED_IN.test(file));
-    const otherPages = importedBy((file) => !CONVERSATION.test(file), HOMES);
+    const otherPages = importedBy((file) => file !== "org.$orgId.tsx" && !CONVERSATION.test(file), HOMES);
+    const firstAll = closure(
+      graph,
+      FILES.flatMap(({ starts }) => starts.map((start) => join(src, start))),
+    );
     const found = new Map<string, string>();
-    for (const { name, starts } of FILES)
-      for (const id of closure(
+    const assign = (ids: Iterable<string>, name: string) => {
+      for (const id of ids) if (!found.has(id) && firstAll.has(id) && !APART.test(id)) found.set(id, name);
+    };
+    assign(
+      closure(
         graph,
-        starts.map((start) => join(src, start)),
-      ))
-        if (!found.has(id) && !visitors.has(id) && !APART.test(id) && (name !== "chat" || !otherPages.has(id)))
-          found.set(id, name);
+        [...firstAll].filter((id) => visitors.has(id)),
+      ),
+      "first-ui",
+    );
+    assign(
+      closure(
+        graph,
+        [...firstAll].filter((id) => !found.has(id) && otherPages.has(id)),
+      ),
+      "first-shared",
+    );
+    for (const { name, starts } of FILES)
+      assign(
+        closure(
+          graph,
+          starts.map((start) => join(src, start)),
+        ),
+        name,
+      );
     return found;
   };
   return {
@@ -124,10 +150,7 @@ export function firstScreenOpens(): Plugin {
     generateBundle(_options, bundle) {
       const chunks = new Map<string, Chunk>();
       for (const out of Object.values(bundle)) if (out.type === "chunk") chunks.set(out.fileName, out);
-      const loop = importLoop(
-        chunks,
-        FILES.map((file) => file.name),
-      );
+      const loop = importLoop(chunks, CHUNK_NAMES);
       if (loop) this.error(`These files import each other, and the page would stop as it loads: ${loop.join(" → ")}`);
     },
   };

@@ -1,21 +1,22 @@
-import { DropdownMenu } from "radix-ui";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { DropdownMenu, Portal, Slot } from "radix-ui";
+import {
+  isValidElement,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
 import { Icon, type IconName } from "../icons/Icon";
 
-/** Dropdown menu (Radix DropdownMenu: arrow keys, typeahead, Esc, focus return). */
-export function Menu({
-  trigger,
-  children,
-  align = "start",
-  side = "bottom",
-  label,
-  className,
-  onClosed,
-  onOpenChange,
-  open,
-}: {
+type MenuProps = {
   /** A focusable element (usually a `Button`). */
   trigger: ReactNode;
   children: ReactNode;
@@ -29,9 +30,239 @@ export function Menu({
   onOpenChange?: (open: boolean) => void;
   /** Opened and closed by the caller (with `onOpenChange`); left out, the menu keeps its own state. */
   open?: boolean;
-}) {
+};
+
+type AnchorRect = { left: number; top: number; width: number; height: number };
+
+const EMPTY_RECT: AnchorRect = { left: 0, top: 0, width: 0, height: 0 };
+
+const isTriggerDisabled = (el: EventTarget | null) =>
+  el instanceof HTMLElement && (el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true");
+
+const readRect = (el: HTMLElement | null): AnchorRect => {
+  if (!el) return EMPTY_RECT;
+  const r = el.getBoundingClientRect();
+  return { left: r.left, top: r.top, width: r.width, height: r.height };
+};
+
+/**
+ * Uncontrolled dropdown menu that defers mounting Radix `DropdownMenu.Root` until first user interaction.
+ * Every mounted closed Radix `Menu` registers a capture `keydown` listener on `document` that re-registers
+ * `pointerdown`/`pointermove` listeners on every keystroke; deferring until first open eliminates that storm
+ * on dense lists (sidebar rows, message rows) while keeping the trigger DOM node, refs, ARIA attributes and
+ * keyboard/pointer behavior identical.
+ */
+function LazyUncontrolledMenu({
+  trigger,
+  children,
+  align = "start",
+  side = "bottom",
+  label,
+  className,
+  onClosed,
+  onOpenChange,
+}: Omit<MenuProps, "open">) {
+  const [mounted, setMounted] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [rect, setRect] = useState<AnchorRect>(EMPTY_RECT);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const interactedOutside = useRef(false);
+  const openedByKey = useRef(false);
+  const justToggled = useRef(false);
+  const generatedTriggerId = useId();
+  const contentId = useId();
+  const existingId = isValidElement<{ id?: string }>(trigger) ? trigger.props.id : undefined;
+  const triggerId = existingId ?? generatedTriggerId;
+
+  const setOpenState = useCallback(
+    (next: boolean) => {
+      if (next) {
+        setRect(readRect(triggerRef.current));
+        setMounted(true);
+      }
+      setOpen((prev) => {
+        if (prev === next) return prev;
+        onOpenChange?.(next);
+        return next;
+      });
+    },
+    [onOpenChange],
+  );
+
+  const toggleOpen = useCallback(() => {
+    setOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setRect(readRect(triggerRef.current));
+        setMounted(true);
+      }
+      onOpenChange?.(next);
+      return next;
+    });
+  }, [onOpenChange]);
+
+  const markToggled = () => {
+    justToggled.current = true;
+    queueMicrotask(() => {
+      justToggled.current = false;
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const sync = () => setRect(readRect(triggerRef.current));
+    sync();
+    window.addEventListener("resize", sync);
+    window.addEventListener("scroll", sync, true);
+    return () => {
+      window.removeEventListener("resize", sync);
+      window.removeEventListener("scroll", sync, true);
+    };
+  }, [open]);
+
+  const handlePointerDown = (e: PointerEvent<HTMLElement>) => {
+    if (e.defaultPrevented || isTriggerDisabled(e.currentTarget)) return;
+    if (e.button === 0 && !e.ctrlKey) {
+      openedByKey.current = false;
+      markToggled();
+      if (!open) e.preventDefault();
+      toggleOpen();
+    }
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.defaultPrevented || isTriggerDisabled(e.currentTarget)) return;
+    if (e.key === "Enter" || e.key === " ") {
+      openedByKey.current = !open;
+      markToggled();
+      e.preventDefault();
+      toggleOpen();
+    } else if (e.key === "ArrowDown") {
+      openedByKey.current = true;
+      markToggled();
+      e.preventDefault();
+      setOpenState(true);
+    }
+  };
+
+  const handleClick = (e: MouseEvent<HTMLElement>) => {
+    if (e.defaultPrevented || isTriggerDisabled(e.currentTarget)) return;
+    if (justToggled.current) {
+      justToggled.current = false;
+      return;
+    }
+    // Assistive-tech or programmatic clicks without a preceding pointerdown/keydown still open the menu.
+    if (!open && e.detail === 0) {
+      openedByKey.current = true;
+      setOpenState(true);
+    }
+  };
+
   return (
-    <DropdownMenu.Root onOpenChange={onOpenChange} {...(open === undefined ? {} : { open })}>
+    <>
+      <Slot.Root
+        ref={triggerRef}
+        id={triggerId}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? contentId : undefined}
+        data-state={open ? "open" : "closed"}
+        onPointerDown={handlePointerDown}
+        onKeyDown={handleKeyDown}
+        onClick={handleClick}
+      >
+        {trigger}
+      </Slot.Root>
+      {mounted && (
+        <DropdownMenu.Root open={open} onOpenChange={setOpenState}>
+          <Portal.Root>
+            <DropdownMenu.Trigger asChild>
+              <span
+                aria-hidden="true"
+                style={{
+                  position: "fixed",
+                  left: rect.left,
+                  top: rect.top,
+                  width: rect.width,
+                  height: rect.height,
+                  pointerEvents: "none",
+                }}
+              />
+            </DropdownMenu.Trigger>
+          </Portal.Root>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content
+              id={contentId}
+              className={cx("ac-menu ac-menu--dropdown", className)}
+              align={align}
+              side={side}
+              sideOffset={4}
+              collisionPadding={EDGE_ROOM}
+              aria-label={label}
+              aria-labelledby={label ? undefined : triggerId}
+              onFocus={(e) => {
+                if (e.target !== e.currentTarget || !openedByKey.current) return;
+                openedByKey.current = false;
+                const first = e.currentTarget.querySelector<HTMLElement>(
+                  '[role^="menuitem"]:not([data-disabled]):not([aria-disabled="true"])',
+                );
+                first?.focus();
+              }}
+              onInteractOutside={(e) => {
+                const orig = e.detail.originalEvent as globalThis.MouseEvent | undefined;
+                const ctrlLeft = orig?.button === 0 && orig?.ctrlKey === true;
+                if (orig?.button === 2 || ctrlLeft) interactedOutside.current = true;
+              }}
+              onCloseAutoFocus={(e) => {
+                onClosed?.();
+                // An item that opened something which took focus (the emoji picker) keeps it there.
+                if (document.activeElement && document.activeElement !== document.body) {
+                  e.preventDefault();
+                  return;
+                }
+                if (!interactedOutside.current) triggerRef.current?.focus();
+                interactedOutside.current = false;
+                e.preventDefault();
+              }}
+            >
+              {children}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      )}
+    </>
+  );
+}
+
+/** Dropdown menu (Radix DropdownMenu: arrow keys, typeahead, Esc, focus return). */
+export function Menu({
+  trigger,
+  children,
+  align = "start",
+  side = "bottom",
+  label,
+  className,
+  onClosed,
+  onOpenChange,
+  open,
+}: MenuProps) {
+  if (open === undefined) {
+    return (
+      <LazyUncontrolledMenu
+        trigger={trigger}
+        align={align}
+        side={side}
+        label={label}
+        className={className}
+        onClosed={onClosed}
+        onOpenChange={onOpenChange}
+      >
+        {children}
+      </LazyUncontrolledMenu>
+    );
+  }
+  return (
+    <DropdownMenu.Root onOpenChange={onOpenChange} open={open}>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content

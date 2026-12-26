@@ -1,17 +1,36 @@
 import type { Message } from "@dougbot/client";
 import { Button, Input } from "@dougbot/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useChannelActions } from "./channel-actions";
 
 /**
  * My 👎 on an agent's reply becomes a private question under it: "Quer que
  * Theo refaça ou explique o que faltou?". Only on this client (the person who
- * reacted), kept in the query cache (one per session); once answered or
- * dismissed it never comes back for that message (localStorage).
+ * reacted), kept per session without per-message QueryObservers; once answered
+ * or dismissed it never comes back for that message (localStorage).
  */
-const askKey = (messageId: string) => ["correction-ask", messageId] as const;
+interface AskStore {
+  open: Set<string>;
+  listeners: Set<() => void>;
+}
+
+const stores = new WeakMap<QueryClient, AskStore>();
+
+function storeFor(qc: QueryClient): AskStore {
+  let store = stores.get(qc);
+  if (!store) {
+    store = { open: new Set(), listeners: new Set() };
+    stores.set(qc, store);
+  }
+  return store;
+}
+
+function notifyStore(store: AskStore) {
+  for (const listener of store.listeners) listener();
+}
+
 const storageKey = (messageId: string) => `agentes:correction-ask:${messageId}`;
 
 function wasDismissed(messageId: string) {
@@ -33,33 +52,71 @@ function rememberDismissed(messageId: string) {
 /** `open`: my 👎 was just added (ask, unless already answered or dismissed); `clear`: taken back or turned into 👍. */
 export function useCorrectionAsk() {
   const qc = useQueryClient();
-  return {
-    open: (messageId: string) => {
-      if (!wasDismissed(messageId)) qc.setQueryData(askKey(messageId), true);
-    },
-    clear: (messageId: string) => {
-      if (qc.getQueryData(askKey(messageId))) qc.setQueryData(askKey(messageId), false);
-    },
-  };
+  return useMemo(
+    () => ({
+      open: (messageId: string) => {
+        if (wasDismissed(messageId)) return;
+        const store = storeFor(qc);
+        if (store.open.has(messageId)) return;
+        store.open.add(messageId);
+        notifyStore(store);
+      },
+      clear: (messageId: string) => {
+        const store = stores.get(qc);
+        if (store?.open.delete(messageId)) notifyStore(store);
+      },
+    }),
+    [qc],
+  );
 }
 
 /** The card under the agent's reply, shown only while asked. */
 export function CorrectionAsk({ message, agentName }: { message: Message; agentName: string }) {
-  const { t } = useTranslation();
-  const actions = useChannelActions();
   const qc = useQueryClient();
-  const { data: open } = useQuery({
-    queryKey: askKey(message.id),
-    queryFn: () => false,
-    enabled: false,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-  const [text, setText] = useState("");
-  const dismiss = () => {
-    rememberDismissed(message.id);
-    qc.setQueryData(askKey(message.id), false);
-  };
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const store = storeFor(qc);
+      store.listeners.add(listener);
+      return () => {
+        store.listeners.delete(listener);
+      };
+    },
+    [qc],
+  );
+  const open = useSyncExternalStore(
+    subscribe,
+    () => stores.get(qc)?.open.has(message.id) ?? false,
+    () => false,
+  );
+  const actions = useChannelActions();
   if (!open || !actions?.requestCorrection) return null;
+  return (
+    <CorrectionAskForm
+      message={message}
+      agentName={agentName}
+      onSend={actions.requestCorrection}
+      onDismiss={() => {
+        rememberDismissed(message.id);
+        const store = stores.get(qc);
+        if (store?.open.delete(message.id)) notifyStore(store);
+      }}
+    />
+  );
+}
+
+function CorrectionAskForm({
+  message,
+  agentName,
+  onSend,
+  onDismiss,
+}: {
+  message: Message;
+  agentName: string;
+  onSend: (message: Message, text: string) => void;
+  onDismiss: () => void;
+}) {
+  const { t } = useTranslation();
+  const [text, setText] = useState("");
   const titleId = `correction-ask-${message.id}`;
   return (
     <form
@@ -67,9 +124,9 @@ export function CorrectionAsk({ message, agentName }: { message: Message; agentN
       aria-labelledby={titleId}
       onSubmit={(e) => {
         e.preventDefault();
-        actions.requestCorrection?.(message, text.trim() || t("correctionAsk.defaultText"));
+        onSend(message, text.trim() || t("correctionAsk.defaultText"));
         setText("");
-        dismiss();
+        onDismiss();
       }}
     >
       <p className="correction-ask__title" id={titleId}>
@@ -87,7 +144,7 @@ export function CorrectionAsk({ message, agentName }: { message: Message; agentN
         <Button type="submit" variant="primary">
           {t("correctionAsk.send")}
         </Button>
-        <Button variant="ghost" onClick={dismiss}>
+        <Button variant="ghost" onClick={onDismiss}>
           {t("correctionAsk.notNow")}
         </Button>
       </div>
