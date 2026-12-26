@@ -21,7 +21,7 @@ const LazyLiveCover = lazy(() => import("@/components/live/LiveCover").then((m) 
 import { useOrg } from "@/components/org-context";
 import { useStopRun } from "@/components/StopRun";
 import { useAgentPresence } from "@/hooks/usePresence";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 
 // The full mailbox also imports the agent editor. Only the availability and badge belong in the chat.
 const LazyAgentMailPane = lazy(() => import("@/pages/agent/AgentInbox").then((m) => ({ default: m.AgentMailPane })));
@@ -84,7 +84,9 @@ export function RunPane({
   };
   const mail = useMailTab(agent);
   const tab = (chosen === "mail" && !mail.shown) || (chosen === "settings" && !settings) ? "now" : chosen;
-  const run = useStreams((s) => runsAtWork(s, channelId).find((r) => r.agentId === agent.id && !r.provisional));
+  const run = useStreamsStructural((s) =>
+    runsAtWork(s, channelId).find((r) => r.agentId === agent.id && !r.provisional),
+  );
   const { canStop, stop } = useStopRun();
   const simple = simpleScreens(org);
   const items = run ? toolItemsLive(run.work ?? []) : [];

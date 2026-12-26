@@ -60,7 +60,7 @@ import { agentLine, useAgentPresence } from "@/hooks/usePresence";
 import { useWindowActive } from "@/hooks/useWindowActive";
 import { useToast } from "@/lib/toast";
 import { hasFired, routineTitle, useRoutineControls, useWhen } from "@/pages/routines-helpers";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 import "./agent-sidebar.css";
 import { RunPane, type RunPaneTab } from "./RunPane";
 
@@ -263,7 +263,7 @@ function Section({
 function AgentHead({ agent }: { agent: Agent }) {
   const { t, i18n } = useTranslation();
   const shown = useAgentPresence(agent.id);
-  const busy = useStreams((s) => agentStateIn(s, agent.id) !== "idle");
+  const busy = useStreamsStructural((s) => agentStateIn(s, agent.id) !== "idle");
   const line = agentLine(t, shown?.line ?? null, i18n.language);
   const word = busy ? t("team.workingNow") : shown ? agentFaceWord(t, shown.presence) : null;
   // The right hand's one role name, as the sidebar and its DM's header say it.
