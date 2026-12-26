@@ -91,7 +91,7 @@ export function useUserEvents() {
       applyWhatsAppEvent(qc, orgId, event);
       // The workspace's standing (the suspended screen comes and goes), its own computer on its way, the groups of
       // agents (Agentes' sections), and the lists anyone may have open (Drive, Wiki, calendar, routines, memory).
-      applyWorkspaceEvent(qc, orgId, event);
+      applyWorkspaceEvent(qc, orgId, event, api);
       // Dashboards and widgets (ADR 0135): a board changed, a widget updated, failed or was removed.
       applyDashboardEvent(qc, orgId, event);
       // Who is in a Drive file now (ADR 0196 §5): the cards showing it ask again.

@@ -9535,8 +9535,27 @@ export interface ThreadFollow {
  * Unread marks on my own topic: a message in a conversation I'm in (no content: the lists read again), and my
  * reads and mutes from any device.
  */
+/**
+ * A new top-level message as my channel list takes it (`channel.activity`'s `message`): whether it is unread for me and
+ * mentions me, and the last message it becomes (null: it changes no preview, and with `unread` false nothing at all).
+ */
+export interface ChannelActivityDelta {
+  id: string;
+  at: string;
+  unread: boolean;
+  mention: boolean;
+  last: ChannelLastMessage | null;
+}
+
 export type UnreadEvent =
-  | { type: "channel.activity"; channelId: string; threadId: string | null; dm?: boolean }
+  | {
+      type: "channel.activity";
+      channelId: string;
+      threadId: string | null;
+      dm?: boolean;
+      /** What it changes in my channel list (docs/adr/doug-0238-channel-activity-delta.md); absent: read the list. */
+      message?: ChannelActivityDelta;
+    }
   | { type: "channel.read"; channelId: string; userId: string; lastReadAt: string }
   | { type: "channel.muted"; channelId: string; muted: boolean }
   | { type: "thread.read"; threadId: string; threadIds?: string[]; channelId: string; lastReadAt: string };

@@ -22,7 +22,7 @@ import { caches } from "./cache";
 import { type Channel, requireChannelAccess } from "./channels";
 import { onSideThreadClosed } from "./context/memory-review";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
-import { publishChannelEvent, publishMessageCreated, publishUserEvent } from "./events";
+import { publishChannelActivityReset, publishChannelEvent, publishMessageCreated, publishUserEvent } from "./events";
 import { pendingReturns } from "./follow-through";
 import { followsThreadSql, threadReadAtSql } from "./follows";
 import { authorIdOf } from "./integrations/author";
@@ -814,8 +814,10 @@ export async function deleteThread(deps: ThreadDeps, actorId: string, orgId: str
     ...(back.length > 0 && back.length <= MAX_EVENT_IDS ? { messageIds: back } : {}),
   };
   await publishChannelEvent(deps.pubsub, { ...event, channelId: root.channelId });
+  await publishChannelActivityReset(deps.pubsub, orgId, root.channelId);
   if (row.contextChannelId && row.contextChannelId !== root.channelId) {
     await publishChannelEvent(deps.pubsub, { ...event, channelId: row.contextChannelId });
+    await publishChannelActivityReset(deps.pubsub, orgId, row.contextChannelId);
   }
 }
 
@@ -924,6 +926,10 @@ async function publishThread(
   await publishChannelEvent(deps.pubsub, { ...event, channelId: view.channelId });
   const other = options.alsoChannelId ?? view.context?.channelId;
   if (other && other !== view.channelId) await publishChannelEvent(deps.pubsub, { ...event, channelId: other });
+  if (change === "moved" || change === "returned") {
+    await publishChannelActivityReset(deps.pubsub, orgId, view.channelId);
+    if (other && other !== view.channelId) await publishChannelActivityReset(deps.pubsub, orgId, other);
+  }
   return view;
 }
 

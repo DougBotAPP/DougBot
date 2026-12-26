@@ -1646,7 +1646,8 @@ export interface ApiClient {
     /** Whether each agent has an AI to think with, and whether the organization has any (ADR 0061). */
     aiStatus(orgId: string): Promise<AiStatus>;
     /** Each agent's presence and what it says it is doing (ADR 0084). */
-    statuses(orgId: string): Promise<AgentStatus[]>;
+    /** `agentIds`: only their rows (an older server answers every agent's). */
+    statuses(orgId: string, agentIds?: readonly string[]): Promise<AgentStatus[]>;
     /** What the agent picks up when its plan or budget is back, in order (ADR 0118). */
     usageQueue(orgId: string, agentId: string): Promise<UsageQueue>;
     /** "Don't run any": nothing waiting on its plan or budget runs (the agent's owner and admins). */

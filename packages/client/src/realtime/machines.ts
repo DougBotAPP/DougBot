@@ -1,8 +1,11 @@
 import type { InvalidateQueryFilters, QueryClient } from "@tanstack/react-query";
+import { isBooting } from "../api/boot-queries";
+import type { ApiClient } from "../api/client";
 import { invalidate, keys } from "../api/keys";
 import type {
   Agent,
   AgentComputer,
+  AgentStatus,
   ChannelEvent,
   ComputerSetup,
   ComputerTarget,
@@ -16,6 +19,7 @@ import type {
 } from "../api/types";
 import { applyCrmEvent } from "../crm/queries";
 import { applyKanbanEvent } from "../kanban/queries";
+import { MAX_AGENT_STATUS_IDS, withAgentRows } from "../lib/agent-status-rows";
 import { pacer } from "../lib/pace";
 import { isWorkspaceMode } from "../lib/workspace-mode";
 import { applyLocalAppsEvent } from "../local-apps/queries";
@@ -294,6 +298,143 @@ function readList(qc: QueryClient, list: string, filters: InvalidateQueryFilters
   pace(list, () => void qc.invalidateQueries(filters));
 }
 
+/** The agents whose status moved since their rows were last read, per query client and workspace. */
+const statusMoved = new WeakMap<QueryClient, Map<string, Set<string>>>();
+/** Workspaces waiting for an in-flight whole `agent-status` fetch to settle before invalidating it again. */
+const pendingStatusRefetch = new WeakMap<QueryClient, Set<string>>();
+
+interface StatusPatchTracker {
+  seq: number;
+  latest: Map<string, number>;
+  patchWrites: number;
+}
+const statusTrackers = new WeakMap<QueryClient, Map<string, StatusPatchTracker>>();
+const statusTrackerOf = (qc: QueryClient, orgId: string): StatusPatchTracker => {
+  let byOrg = statusTrackers.get(qc);
+  if (!byOrg) {
+    byOrg = new Map();
+    statusTrackers.set(qc, byOrg);
+  }
+  let tracker = byOrg.get(orgId);
+  if (!tracker) {
+    tracker = { seq: 0, latest: new Map(), patchWrites: 0 };
+    byOrg.set(orgId, tracker);
+  }
+  return tracker;
+};
+
+/**
+ * An agent's status moved (`agent.status`): its row alone is read and written into the team's list
+ * (docs/adr/doug-0238-channel-activity-delta.md), once per burst with every agent that moved in it. One run was two
+ * reads of every agent's row by every app in the workspace. The whole list reads as before when none is held yet, a
+ * read or boot of it is on its way (it may predate the change), more than `MAX_AGENT_STATUS_IDS` agents moved in one
+ * burst, or the row's read fails. Out-of-order answers from a slow network never overwrite a newer answer or a whole
+ * read that landed meanwhile.
+ */
+function readAgentStatuses(qc: QueryClient, api: ApiClient, orgId: string, agentId: string) {
+  const moved = statusMoved.get(qc) ?? new Map<string, Set<string>>();
+  statusMoved.set(qc, moved);
+  const ids = moved.get(orgId) ?? new Set<string>();
+  moved.set(orgId, ids);
+  ids.add(agentId);
+  const pace = pacers.get(qc) ?? pacer(READ_GAP_MS);
+  pacers.set(qc, pace);
+  pace(`${orgId}:agent-status`, () => {
+    const asked = new Set(moved.get(orgId) ?? []);
+    moved.delete(orgId);
+    if (asked.size === 0) return;
+    const key = keys.agentStatus(orgId);
+    const whole = () => {
+      if (qc.getQueryState(key)?.fetchStatus !== "fetching") {
+        void qc.invalidateQueries({ queryKey: key });
+        return;
+      }
+      let pending = pendingStatusRefetch.get(qc);
+      if (!pending) {
+        pending = new Set();
+        pendingStatusRefetch.set(qc, pending);
+      }
+      if (pending.has(orgId)) return;
+      pending.add(orgId);
+      void qc
+        .refetchQueries({ queryKey: key, exact: true, fetchStatus: "fetching" }, { cancelRefetch: false })
+        .finally(() => {
+          pending?.delete(orgId);
+          void qc.invalidateQueries({ queryKey: key });
+        });
+    };
+    const state = qc.getQueryState<AgentStatus[]>(key);
+    if (
+      !state?.data ||
+      state.fetchStatus !== "idle" ||
+      state.isInvalidated ||
+      isBooting(orgId) ||
+      asked.size > MAX_AGENT_STATUS_IDS
+    ) {
+      return whole();
+    }
+    // Read only where something shows it, as the invalidation it replaces would: a list off screen waits.
+    if (!qc.getQueryCache().find({ queryKey: key, exact: true })?.isActive()) return whole();
+    const tracker = statusTrackerOf(qc, orgId);
+    const mySeq = ++tracker.seq;
+    for (const id of asked) tracker.latest.set(id, mySeq);
+    const startWholeWrites = state.dataUpdateCount - tracker.patchWrites;
+    const clearLatest = () => {
+      for (const id of asked) if (tracker.latest.get(id) === mySeq) tracker.latest.delete(id);
+    };
+    api.agents.statuses(orgId, [...asked]).then(
+      (rows) => {
+        const now = qc.getQueryState<AgentStatus[]>(key);
+        // A read of the whole list (or boot) started or landed meanwhile answers for these rows too.
+        if (
+          !now?.data ||
+          now.fetchStatus !== "idle" ||
+          now.isInvalidated ||
+          isBooting(orgId) ||
+          now.dataUpdateCount - tracker.patchWrites !== startWholeWrites
+        ) {
+          clearLatest();
+          return;
+        }
+        const isWholeAnswer = rows.some((r) => !asked.has(r.agentId));
+        if (isWholeAnswer) {
+          clearLatest();
+          // An older server answered every agent: skip it if a newer status request left meanwhile.
+          if (mySeq !== tracker.seq) return;
+          tracker.patchWrites++;
+          qc.setQueryData<AgentStatus[]>(key, rows.slice(), { updatedAt: now.dataUpdatedAt });
+          return;
+        }
+        const freshAsked = new Set<string>();
+        for (const id of asked) {
+          if (tracker.latest.get(id) === mySeq) {
+            freshAsked.add(id);
+            tracker.latest.delete(id);
+          }
+        }
+        if (freshAsked.size === 0) return;
+        const freshRows = rows.filter((r) => freshAsked.has(r.agentId));
+        tracker.patchWrites++;
+        qc.setQueryData<AgentStatus[]>(key, withAgentRows(now.data, freshAsked, freshRows), {
+          updatedAt: now.dataUpdatedAt,
+        });
+        // A newly created agent whose status arrived before `agents.changed`: refresh the directory once if missing.
+        if (freshRows.length > 0) {
+          readUnknownMembers(
+            qc,
+            orgId,
+            freshRows.map((r) => ({ type: "agent" as const, id: r.agentId })),
+          );
+        }
+      },
+      () => {
+        clearLatest();
+        whole();
+      },
+    );
+  });
+}
+
 /** Every channel's members, roster and hover card (the members column, the channel's details): read again. */
 const refreshChannelMembers = (qc: QueryClient, orgId: string, channelId?: string) =>
   readList(qc, `${orgId}:members:${channelId ?? "all"}`, {
@@ -440,10 +581,18 @@ export function markFileDeleted(qc: QueryClient, orgId: string, channelId: strin
  * `routines.changed` and `memory.changed` (what agents learned on their own). Returns whether the event was one of
  * these.
  */
-export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { type: string }): boolean {
+export function applyWorkspaceEvent(
+  qc: QueryClient,
+  orgId: string,
+  event: { type: string },
+  /** With it, an `agent.status` reads only the agents it names (`readAgentStatuses`). */
+  api?: ApiClient,
+): boolean {
   if (event.type === "agents.changed") {
     // Under `agents`: the former ones. The DMs name each agent as the server knows it.
     readList(qc, `${orgId}:agents`, { queryKey: keys.agents(orgId) });
+    // Distinct pacer key from `readAgentStatuses` so a burst of `agent.status` never suppresses a full roster refresh.
+    readList(qc, `${orgId}:agent-status-whole`, { queryKey: keys.agentStatus(orgId) });
     readList(qc, `${orgId}:dms`, { queryKey: keys.dms(orgId) });
     readList(qc, `${orgId}:team`, { queryKey: keys.team(orgId) });
     readList(qc, `${orgId}:overview`, { queryKey: keys.overview(orgId) });
@@ -568,7 +717,9 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   // An agent's run started, parked, came back or ended: its face and line follow, and so does "Trabalhando agora"
   // (work handed off in two agents' DM reaches no conversation's events).
   if (event.type === "agent.status") {
-    readList(qc, `${orgId}:agent-status`, { queryKey: keys.agentStatus(orgId) });
+    const agentId = (event as { agentId?: unknown }).agentId;
+    if (api && typeof agentId === "string") readAgentStatuses(qc, api, orgId, agentId);
+    else readList(qc, `${orgId}:agent-status`, { queryKey: keys.agentStatus(orgId) });
     readList(qc, `${orgId}:working`, { queryKey: keys.working(orgId) });
     return true;
   }

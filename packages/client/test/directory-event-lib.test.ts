@@ -10,6 +10,7 @@ test("agents.changed: the team's lists, the DMs that name them, the open agent's
   const lists = [
     keys.agents("o1"),
     keys.formerAgents("o1"),
+    keys.agentStatus("o1"),
     keys.dms("o1"),
     keys.team("o1"),
     keys.agentDetail("o1", "a1"),

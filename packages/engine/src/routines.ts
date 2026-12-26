@@ -1962,7 +1962,9 @@ export async function routineSeer(
   db: Database,
   orgId: string,
   viewerId: string,
+  agentIds?: readonly string[],
 ): Promise<(r: Pick<RoutineRow, "agentId" | "createdByUserId">) => boolean> {
+  if (agentIds?.length === 0) return (r) => r.createdByUserId === viewerId;
   const [membership, agentRows] = await Promise.all([
     getMembership(db, viewerId, orgId),
     db
@@ -1976,7 +1978,7 @@ export async function routineSeer(
         editorRoleIds: agents.editorRoleIds,
       })
       .from(agents)
-      .where(eq(agents.orgId, orgId)),
+      .where(and(eq(agents.orgId, orgId), ...(agentIds ? [inArray(agents.id, [...agentIds])] : []))),
   ]);
   const talks = speakerOf(membership);
   const listed = new Set(

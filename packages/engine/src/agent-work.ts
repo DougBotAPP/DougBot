@@ -64,11 +64,16 @@ const OPEN = sql.raw("('queued', 'running', 'waiting_approval', 'waiting_input')
  * anything is its own anchor, and so is a routine's run (its room is its own). `for_agent` and `handed_at` are the
  * first hand-off's: the agent that asked this run, and when.
  */
-export const anchorsSql = (orgId: string, runIds?: readonly string[]): SQL => sql`recursive up(run_id, cur, depth,
+export const anchorsSql = (
+  orgId: string,
+  runIds?: readonly string[],
+  agentIds?: readonly string[],
+): SQL => sql`recursive up(run_id, cur, depth,
     for_agent, handed_at) as (
     select r.id, r.id, 0, null::uuid, null::timestamptz from agent_runs r
     where r.org_id = ${orgId}::uuid and r.status in ${OPEN}
       ${runIds ? sql`and r.id = any(${`{${runIds.join(",")}}`}::uuid[])` : sql``}
+      ${agentIds ? sql`and r.agent_id = any(${`{${agentIds.join(",")}}`}::uuid[])` : sql``}
     union all
     select up.run_id, k.asker_run_id, up.depth + 1, coalesce(up.for_agent, k.asker_agent_id),
       coalesce(up.handed_at, k.created_at)
@@ -231,10 +236,12 @@ export async function agentWorkFor(
   orgId: string,
   /** A running run with no heartbeat since lost its worker: it doesn't count (`loadAgentStatuses`' rule). */
   aliveAfter: Date,
+  agentIds?: readonly string[],
 ): Promise<Map<string, AgentWork>> {
+  if (agentIds?.length === 0) return new Map();
   const viewer = sql`${viewerId}::text`;
   const rows = rowsOf<Row>(
-    await db.execute(sql`with ${anchorsSql(orgId)}
+    await db.execute(sql`with ${anchorsSql(orgId, undefined, agentIds)}
       select r.id as run_id, r.agent_id, r.status, r.waiting_machine_id is not null as on_machine,
         ${outageIn("r")} as outage, ${outageQuotaIn("r")} as quota, r.transcript->'waitingForBrain'->>'code' as wait_code,
         coalesce(t.handed_at, r.started_at, r.created_at) as work_since, ${waitSinceIn("r")} as wait_since,

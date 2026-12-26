@@ -11,6 +11,7 @@ import type { ChoicesView, PollView } from "./blocks";
 import type { BrowserHandoffView } from "./browser/handoff";
 import { invalidateRecentMessageByChannel, markOrgResource } from "./cache";
 import type { CalendarEventView, CalendarProposalView } from "./calendar";
+import { activityDelta } from "./channel-activity";
 import type { FeedbackOfferView } from "./feedback-offers";
 import type { IssueActivityView, IssueView } from "./issues";
 import type { FileComment } from "./live/comments";
@@ -881,6 +882,32 @@ export async function publishTyping(
   );
 }
 
+/**
+ * Top-level messages were removed from or returned to a channel's timeline (a thread deleted, or messages moved into
+ * or back from one): tell members' apps to read their channel list without waiting for `CHANNELS_PATCHED_FOR_MS`,
+ * since no single-message delta can recompute the previous `lastMessage` or unread count.
+ */
+export async function publishChannelActivityReset(
+  pubsub: PubSub | undefined,
+  orgId: string,
+  channelId: string,
+): Promise<void> {
+  if (!pubsub) return;
+  try {
+    await pubsub.publish(chatActivityTopic, {
+      type: "channel.activity" as const,
+      orgId,
+      channelId,
+      threadId: null,
+      authorUserId: null,
+      mentionedUserIds: [],
+      message: null,
+    });
+  } catch {
+    // Best effort: the lists catch up when they're read again.
+  }
+}
+
 /** `activity: false`: a message changed in place, which the conversation lists don't hear (nothing new to count). */
 export async function publishMessageCreated(
   pubsub: PubSub,
@@ -897,14 +924,22 @@ export async function publishMessageCreated(
   });
   if (options.activity === false) return;
   try {
-    await pubsub.publish(chatActivityTopic, {
-      type: "channel.activity",
+    const base = {
+      type: "channel.activity" as const,
       ...(options.orgId ? { orgId: options.orgId } : {}),
       channelId: message.channelId,
       threadId: message.threadId,
       authorUserId,
       mentionedUserIds: message.mentionedUserIds,
-    });
+    };
+    // What it changes in the members' lists, written into them as it comes (docs/adr/doug-0238-channel-activity-delta.md).
+    // Kept under `INLINE_LIMIT` so many @mentions never push Postgres NOTIFY past its 8 KB cap.
+    const delta = activityDelta(message);
+    const withDelta = { ...base, message: delta };
+    await pubsub.publish(
+      chatActivityTopic,
+      delta && Buffer.byteLength(JSON.stringify(withDelta)) <= INLINE_LIMIT ? withDelta : { ...base, message: null },
+    );
   } catch {
     // Best effort: the lists catch up when they're read again.
   }

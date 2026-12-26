@@ -16,7 +16,10 @@ import {
 import type { Config } from "@dougbot/config";
 import { and, type Database, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
 import {
+  type ActivityDelta,
   activityAudience,
+  activityAuthorName,
+  activityFor,
   adminChannelSql,
   announcePresence,
   type BrowserFrameMessage,
@@ -460,6 +463,17 @@ export function createRealtime(deps: RealtimeDeps) {
     lastSeenAt.set(key, now);
     return touchLastSeen(deps.db, orgId, userId).catch(() => {});
   };
+  /** A published activity's delta, if it has a well-formed one (an older replica publishes none). */
+  const deltaOf = (v: unknown): ActivityDelta | null => {
+    const d = v as Partial<ActivityDelta> | null | undefined;
+    return d &&
+      typeof d.id === "string" &&
+      typeof d.at === "string" &&
+      typeof d.unread === "boolean" &&
+      (d.last === null || (typeof d.last === "object" && d.last !== null))
+      ? (d as ActivityDelta)
+      : null;
+  };
   deps.pubsub.subscribe(chatActivityTopic, (raw) => {
     if (browsers.size === 0) return;
     const {
@@ -482,15 +496,33 @@ export function createRealtime(deps: RealtimeDeps) {
     const mentioned = Array.isArray(mentionedUserIds)
       ? mentionedUserIds.filter((id): id is string => typeof id === "string")
       : [];
+    const delta = deltaOf((raw as { message?: unknown }).message);
     void activityAudience(deps.db, channelId, thread, mentioned, hintOrgId)
-      .then(({ orgId, dm, userIds }) => {
+      .then(async ({ orgId, dm, userIds }) => {
         if (!orgId) return;
         const orgBrowsers = browsersByOrg.get(orgId);
         if (!orgBrowsers || orgBrowsers.size === 0) return;
+        let hasRecipient = false;
+        for (const ws of orgBrowsers) {
+          if (ws.readyState === 1 && ws.data.user.id !== authorUserId && userIds.has(ws.data.user.id)) {
+            hasRecipient = true;
+            break;
+          }
+        }
+        if (!hasRecipient) return;
         const event = { type: "channel.activity", channelId, threadId: thread, dm };
+        // The change itself (docs/adr/doug-0238-channel-activity-delta.md): two frames, for whom it mentions and for
+        // the rest, each written once for all their sockets. Its author's name is looked up once, not per member.
+        // DMs refresh their own list and don't use the channel delta, so skip the lookup for them.
+        const name =
+          !dm && !thread && delta?.last ? await activityAuthorName(deps.db, delta.last).catch(() => undefined) : null;
+        const withDelta = !dm && !thread && delta && name !== undefined;
+        const plain = withDelta ? { ...event, message: activityFor(delta, name, false) } : event;
+        const named = withDelta ? { ...event, message: activityFor(delta, name, true) } : event;
+        const mentionedSet = mentioned.length > 0 ? new Set(mentioned) : null;
         for (const ws of orgBrowsers)
           if (ws.readyState === 1 && ws.data.user.id !== authorUserId && userIds.has(ws.data.user.id))
-            sendEvent(ws, event, { scope: "user" });
+            sendEvent(ws, mentionedSet?.has(ws.data.user.id) ? named : plain, { scope: "user" });
       })
       .catch(() => {});
   });
