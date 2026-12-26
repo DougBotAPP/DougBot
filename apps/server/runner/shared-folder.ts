@@ -1,6 +1,5 @@
-import { mkdirSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { promisify } from "node:util";
 import { ALL_AGENTS, type RunnerAccess } from "@dougbot/adapters/machine-protocol";
 import { RUNNER_PRODUCT } from "./names";
 import { type RunCommand, runSync } from "./service";
@@ -74,19 +73,19 @@ export function ensureSystemShared(spec: Required<SharedSpec>, run: RunCommand =
 export const SHARED_FIX_MS = 60_000;
 
 /**
- * Who owns entries the other agents can't change, one uid a line: an entry not of the group, a folder made
- * elsewhere and moved in (no setgid bit, so no default ACL either), a file the group can't read and write. The
- * default ACL only covers what is created in place: `mv` keeps a file's mode and group, `cp`, `tar` and `unzip`
- * give it the source's mode. `-P` follows no link.
+ * Entries the other agents can't change, emitted as NUL-delimited `<uid>\t<path>\0`: an entry not of the group,
+ * a folder made elsewhere and moved in (no setgid bit, so no default ACL either), a file the group can't read
+ * and write. The default ACL only covers what is created in place: `mv` keeps a file's mode and group, `cp`,
+ * `tar` and `unzip` give it the source's mode. `-P` follows no link.
  */
 const OWNERS_TO_FIX = [
   "d=$1 g=$2",
-  'find -P "$d" \\( ! -group "$g" -o -type d ! -perm -2070 -o -type f ! -perm -060 \\) -printf "%U\\n" 2>/dev/null | sort -u',
+  'find -P "$d" \\( ! -group "$g" -o -type d ! -perm -2070 -o -type f ! -perm -060 \\) -printf "%U\\t%p\\0" 2>/dev/null; r=$?; [ "$r" -le 1 ]',
 ].join("\n");
 
 /**
- * Run as the agent itself: only the owner may chmod or chgrp a file, and as the agent a link another agent swapped
- * in can only reach what this agent could change anyway. `-h`: a link's own group, never its target's.
+ * Run as the agent itself (whole-folder fallback): only the owner may chmod or chgrp a file, and as the agent a link
+ * another agent swapped in can only reach what this agent could change anyway. `-h`: a link's own group, never its target's.
  */
 export const OWN_FILES_FIX = [
   "d=$1 g=$2 a=$3 u=$(id -u)",
@@ -96,37 +95,86 @@ export const OWN_FILES_FIX = [
   "exit 0",
 ].join("\n");
 
-export type ExecAsync = (file: string, args: string[]) => Promise<{ stdout: string }>;
+/**
+ * Targeted owner fix reading NUL-delimited offending paths on stdin (`-P` + `-maxdepth 0` + `-user "$u"`), so each
+ * agent touches only its own offending paths without re-walking the entire shared tree. Preserves symlink & UID TOCTOU safety.
+ */
+export const OWN_PATHS_FIX = [
+  "g=$2 a=$3 u=$(id -u)",
+  'xargs -0 -r sh -c \'g=$1 a=$2 u=$3; shift 3; find -P "$@" -maxdepth 0 -user "$u" ! -group "$g" -exec chgrp -h "$g" {} + 2>/dev/null; find -P "$@" -maxdepth 0 -user "$u" -type d ! -perm -2070 -exec chmod g+rwxs {} + -exec setfacl -m "$a" {} + 2>/dev/null; find -P "$@" -maxdepth 0 -user "$u" -type f ! -perm -060 -exec chmod g+rwX {} + 2>/dev/null; exit 0\' sh "$g" "$a" "$u"',
+  "exit 0",
+].join("\n");
+
+const SHARE_CONCURRENCY = 4;
+
+export type ExecAsync = (file: string, args: string[], input?: string) => Promise<{ stdout: string }>;
 
 /**
  * System mode: every agent's files in the folder that the others couldn't change become the group's, read and
- * write, by the agent that owns them. Root only lists who owns such files; each of those agents fixes its own.
- * Returns what went wrong, for the log.
+ * write, by the agent that owns them. Root lists the offending `(uid, path)` entries in a single pass; each owning
+ * agent fixes only its own paths with bounded concurrency. Returns what went wrong, for the log.
  */
 export async function shareAgentFiles(
   spec: Required<SharedSpec>,
   users: { user: string; uid: number }[],
   exec: ExecAsync = execFileAsync,
 ): Promise<string[]> {
-  let owners: Set<number>;
+  let raw: string;
   try {
     const { stdout } = await exec("nice", ["-n", "19", "sh", "-c", OWNERS_TO_FIX, "sh", spec.path, spec.group]);
-    owners = new Set(stdout.split("\n").filter(Boolean).map(Number));
+    raw = stdout;
   } catch (err) {
     return [`couldn't list the shared folder: ${err instanceof Error ? err.message : String(err)}`];
   }
-  const problems: string[] = [];
-  const acl = ACL.replaceAll("%g", spec.group);
-  for (const u of users) {
-    if (!owners.has(u.uid)) continue;
-    const fix = ["-n", "19", "/usr/sbin/runuser", "-u", u.user, "--", "sh", "-c", OWN_FILES_FIX, "sh"];
-    try {
-      await exec("nice", [...fix, spec.path, spec.group, acl]);
-    } catch (err) {
-      problems.push(`${u.user} couldn't share its files: ${err instanceof Error ? err.message : String(err)}`);
+  const hasTargeted = raw.includes("\0") || raw.includes("\t");
+  const pathsByUid = new Map<number, string[]>();
+  const ownersOnly = new Set<number>();
+  if (hasTargeted) {
+    const prefix = spec.path.endsWith("/") ? spec.path : `${spec.path}/`;
+    for (const rec of raw.split("\0")) {
+      if (!rec) continue;
+      const tab = rec.indexOf("\t");
+      if (tab < 0) continue;
+      const uid = Number(rec.slice(0, tab));
+      const p = rec.slice(tab + 1);
+      if (!Number.isInteger(uid) || (p !== spec.path && !p.startsWith(prefix))) continue;
+      let list = pathsByUid.get(uid);
+      if (!list) {
+        list = [];
+        pathsByUid.set(uid, list);
+      }
+      list.push(p);
+    }
+  } else {
+    for (const line of raw.split("\n")) {
+      if (!line) continue;
+      ownersOnly.add(Number(line));
     }
   }
-  return problems;
+
+  const todo = users.filter((u) => (hasTargeted ? pathsByUid.has(u.uid) : ownersOnly.has(u.uid)));
+  if (todo.length === 0) return [];
+
+  const acl = ACL.replaceAll("%g", spec.group);
+  const results: Array<string | null> = new Array(todo.length).fill(null);
+  let cursor = 0;
+  const worker = async () => {
+    while (true) {
+      const i = cursor++;
+      if (i >= todo.length) return;
+      const u = todo[i] as { user: string; uid: number };
+      const paths = hasTargeted ? pathsByUid.get(u.uid) : undefined;
+      const script = paths ? OWN_PATHS_FIX : OWN_FILES_FIX;
+      const fix = ["-n", "19", "/usr/sbin/runuser", "-u", u.user, "--", "sh", "-c", script, "sh"];
+      try {
+        await exec("nice", [...fix, spec.path, spec.group, acl], paths ? `${paths.join("\0")}\0` : undefined);
+      } catch (err) {
+        results[i] = `${u.user} couldn't share its files: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SHARE_CONCURRENCY, todo.length) }, () => worker()));
+  return results.filter((p): p is string => p !== null);
 }
 
 /** Single-user mode's folder, made where missing. */
@@ -136,16 +184,70 @@ export function ensureSingleShared(workspaceReal: string): string {
   return dir;
 }
 
+const groupFileCache = new Map<string, { stamp: string; groups: Map<string, Set<string>> }>();
+
+function readGroupMembers(group: string, etc: string): Set<string> | null {
+  const file = path.join(etc, "group");
+  let stamp: string;
+  try {
+    const st = statSync(file);
+    stamp = `${st.ino}:${st.mtimeMs}:${st.ctimeMs}:${st.size}`;
+  } catch {
+    groupFileCache.delete(file);
+    return null;
+  }
+  let cached = groupFileCache.get(file);
+  if (!cached || cached.stamp !== stamp) {
+    let text: string;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch {
+      groupFileCache.delete(file);
+      return null;
+    }
+    const groups = new Map<string, Set<string>>();
+    for (const line of text.split("\n")) {
+      if (!line) continue;
+      const fields = line.split(":");
+      const name = fields[0];
+      if (!name) continue;
+      const raw = fields[3]?.trim() ?? "";
+      groups.set(name, new Set(raw ? raw.split(",").filter(Boolean) : []));
+    }
+    cached = { stamp, groups };
+    groupFileCache.set(file, cached);
+  }
+  return cached.groups.get(group) ?? null;
+}
+
 /**
  * An agent's user joins the shared folder (system mode, at its first request after the runner starts): the group,
  * for its next processes, and the link in its home, made as the agent itself (root never writes where the agent
  * may have put a link). A home that already has something by that name keeps it. Errors are the caller's to log.
  */
-export function joinShared(user: string, home: string, spec: Required<SharedSpec>, run: RunCommand = runSync) {
+export function joinShared(
+  user: string,
+  home: string,
+  spec: Required<SharedSpec>,
+  run: RunCommand = runSync,
+  etc = "/etc",
+) {
   const problems: string[] = [];
-  const g = run("usermod", ["-aG", spec.group, user]);
-  if (g.code !== 0) problems.push(`usermod failed (${g.code}): ${g.output.slice(0, 200)}`);
-  run("/usr/sbin/runuser", ["-u", user, "--", "ln", "-s", spec.path, path.join(home, SHARED_LINK)]);
+  const members = readGroupMembers(spec.group, etc);
+  if (!members?.has(user)) {
+    const g = run("usermod", ["-aG", spec.group, user]);
+    if (g.code !== 0) problems.push(`usermod failed (${g.code}): ${g.output.slice(0, 200)}`);
+  }
+  let hasLink = false;
+  try {
+    lstatSync(path.join(home, SHARED_LINK));
+    hasLink = true;
+  } catch {
+    // Missing or unreadable parent: let runuser create the link as the agent.
+  }
+  if (!hasLink) {
+    run("/usr/sbin/runuser", ["-u", user, "--", "ln", "-s", spec.path, path.join(home, SHARED_LINK)]);
+  }
   return problems;
 }
 
@@ -161,7 +263,32 @@ export function withShared(access: RunnerAccess, shared: string | null): RunnerA
   };
 }
 
-const execFileAsync = promisify(execFile);
+function execFileAsync(
+  file: string,
+  args: string[],
+  input?: string,
+  opts?: { timeout?: number },
+): Promise<{ stdout: string }> {
+  return new Promise((resolve, reject) => {
+    const cp = execFile(
+      file,
+      args,
+      { maxBuffer: 64 * 1024 * 1024, ...(opts?.timeout ? { timeout: opts.timeout } : {}) },
+      (err, stdout) => {
+        if (err) {
+          if (stdout) (err as { stdout?: unknown }).stdout = String(stdout);
+          reject(err);
+        } else {
+          resolve({ stdout: String(stdout) });
+        }
+      },
+    );
+    if (input !== undefined) {
+      cp.stdin?.on("error", () => {});
+      cp.stdin?.end(input);
+    }
+  });
+}
 
 /** How often the shared folder's size is measured: `du` walks every file there. */
 export const SHARED_SIZE_MS = 3600_000;
@@ -176,7 +303,9 @@ export function duGb(stdout: string): number | null {
 export async function sharedSizeGb(dir: string): Promise<number | null> {
   if (process.platform === "win32") return null;
   try {
-    const { stdout } = await execFileAsync("nice", ["-n", "19", "du", "-sk", dir], { timeout: 10 * 60_000 });
+    const { stdout } = await execFileAsync("nice", ["-n", "19", "du", "-sk", dir], undefined, {
+      timeout: 10 * 60_000,
+    });
     return duGb(stdout);
   } catch (err) {
     // du exits 1 for what it couldn't read (another agent's private file) and still prints the total of the rest.

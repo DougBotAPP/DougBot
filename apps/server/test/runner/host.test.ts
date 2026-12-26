@@ -505,3 +505,48 @@ test("host --once from the command line: one JSON line, as this computer's user,
     await fake.stop(true);
   }
 });
+
+test("cached org snapshots stay fresh across config, agents.json, and egress-proxy.json changes and allocate O(N) blocks", async () => {
+  const { host, server, home } = makeHost({ system: true, uidRange: [20000, 21999] });
+  const orgs = Array.from({ length: 12 }, (_, i) => {
+    const id = `0192a6b0-0000-7000-8000-${String(i + 1).padStart(12, "0")}`;
+    const mid = `0192a6b0-0000-7000-9000-${String(i + 1).padStart(12, "0")}`;
+    return org(id, mid, `agm_tok_${i}`, `Org ${i}`);
+  });
+  server.answer(orgs);
+  await host.sync();
+
+  // Every org gets a distinct non-overlapping 100-uid block in ascending order.
+  const ranges = orgs.map((o) => readStoredConfig(home(o.orgId))?.agentUidRange);
+  for (let i = 0; i < orgs.length; i++) {
+    expect(ranges[i]).toEqual([20000 + i * 100, 20099 + i * 100]);
+  }
+
+  // guardState(), agentUids(), and egressProxies() reflect added and updated files immediately.
+  const firstId = orgs[0]?.orgId as string;
+  const secondId = orgs[1]?.orgId as string;
+  expect(host.guardState()).toEqual({ uids: [], proxies: [] });
+
+  writeFileSync(
+    path.join(home(firstId), "agents.json"),
+    JSON.stringify([{ id: "a1", user: "ag-aaaaaaaa", uid: 20001 }]),
+  );
+  writeFileSync(path.join(home(firstId), "egress-proxy.json"), JSON.stringify({ port: 41234 }));
+  writeFileSync(
+    path.join(home(secondId), "agents.json"),
+    JSON.stringify([{ id: "a2", user: "ag-bbbbbbbb", uid: 20101 }]),
+  );
+
+  const snap = host.guardState();
+  expect(snap.uids.sort()).toEqual([20001, 20101]);
+  expect(snap.proxies).toEqual([{ uids: [20000, 20099], port: 41234 }]);
+  expect(host.agentUids().sort()).toEqual([20001, 20101]);
+  expect(host.egressProxies()).toEqual([{ uids: [20000, 20099], port: 41234 }]);
+
+  // Modifying egress-proxy.json and deleting config.json both invalidate the cache immediately.
+  writeFileSync(path.join(home(firstId), "egress-proxy.json"), JSON.stringify({ port: 45678 }));
+  expect(host.egressProxies()).toEqual([{ uids: [20000, 20099], port: 45678 }]);
+  rmSync(path.join(home(firstId), "config.json"));
+  expect(host.agentUids()).toEqual([20101]);
+  expect(host.egressProxies()).toEqual([]);
+});

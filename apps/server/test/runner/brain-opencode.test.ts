@@ -356,6 +356,15 @@ test("the CLI's models: OpenCode's own first, so a provider with a hundred model
   expect(models).toHaveLength(60);
   expect(models.slice(0, 2).map((m) => m.id)).toEqual(["opencode-go/kimi-k3", "opencode/big-pickle"]);
   expect(models[2]?.id).toBe("cloudflare-ai-gateway/m-0");
+
+  // Deduplicates across thousands of models and stops once 60 OpenCode models are collected.
+  const ansi = "\u001b[32mopencode/big-pickle\u001b[0m";
+  const manyOwn = Array.from({ length: 70 }, (_, i) => `opencode/model-${i}`).join("\n");
+  const capped = parseOpencodeModels(`${cloudflare}\n${ansi}\nopencode/big-pickle\n${manyOwn}\n`);
+  expect(capped).toHaveLength(60);
+  expect(capped[0]).toEqual({ id: "opencode/big-pickle", label: "Big Pickle", free: true });
+  expect(capped.every((m) => m.id.startsWith("opencode/"))).toBe(true);
+  expect(new Set(capped.map((m) => m.id)).size).toBe(60);
 });
 
 test.skipIf(!posix)(

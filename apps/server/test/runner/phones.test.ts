@@ -1,5 +1,6 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { type PhonePairing, pairAddress, type RunnerPhone } from "@dougbot/adapters/machine-protocol";
 import {
@@ -12,6 +13,7 @@ import {
   parseAndroidFacts,
   pngFrom,
   pngSize,
+  runningAdbServer,
   serverStatusPath,
 } from "../../runner/adb";
 import { appleNeedsYou, parseDevicectl, parseLockState, parseSimctl, sdkTooOld } from "../../runner/apple-devices";
@@ -1630,4 +1632,48 @@ test("the six-digit way pairs with what the phone shows, and refuses an address 
   expect(started.qr).toBeUndefined();
   expect(await settle(r, started.id)).toMatchObject({ state: "connected", serial: PIXEL });
   expect(r.calls()).toContainEqual(["adb", "pair", "192.168.1.20:37099", "123456"]);
+});
+
+test("runningAdbServer reassembles fragmented status header and protobuf payload", async () => {
+  const exePath = "/opt/android-sdk/platform-tools/adb";
+  const pathBytes = Buffer.from(exePath, "utf8");
+  // Protobuf field 7 (wire type 2 = length-delimited): tag = (7 << 3) | 2 = 0x3a.
+  const payload = Buffer.concat([Buffer.from([0x3a, pathBytes.length]), pathBytes]);
+  const frame = Buffer.concat([Buffer.from(`OKAY${payload.length.toString(16).padStart(4, "0")}`, "latin1"), payload]);
+  const requests: string[] = [];
+  let mode: "ok" | "fail" = "ok";
+
+  const server = net.createServer((socket) => {
+    socket.once("data", (data) => {
+      requests.push(data.toString("latin1"));
+      if (mode === "fail") {
+        socket.end("FAIL0004nope");
+        return;
+      }
+      // Dribble header and payload across tiny chunks to exercise multi-chunk accumulation.
+      let offset = 0;
+      const pushNext = () => {
+        if (offset >= frame.length) {
+          socket.end();
+          return;
+        }
+        const step = offset < 8 ? 1 : 3;
+        socket.write(frame.subarray(offset, offset + step));
+        offset += step;
+        setTimeout(pushNext, 1);
+      };
+      pushNext();
+    });
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as net.AddressInfo).port;
+  try {
+    expect(await runningAdbServer(port, 3000)).toBe(exePath);
+    expect(requests[0]).toBe("0012host:server-status");
+    mode = "fail";
+    expect(await runningAdbServer(port, 3000)).toBeNull();
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });

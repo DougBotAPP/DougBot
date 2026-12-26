@@ -742,4 +742,118 @@ describe("T3 Code protocol & runner account mirroring (ADR doug-0137)", () => {
     expect(out).toMatchObject({ installed: true, running: true });
     expect(chmodSync).toBeDefined();
   });
+
+  test("buildProviderInstances memoizes CLI lookups per AccountKind and preserves deterministic order", async () => {
+    const root = tempDir("t3-memo-");
+    dirs.push(root);
+    const ids = Array.from(
+      { length: 6 },
+      (_, i) => `00000000-0000-4000-8000-0000000000${String(i + 1).padStart(2, "0")}`,
+    );
+    for (const id of ids) {
+      const dir = path.join(root, "opencode", id);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, "opencode-key.json"), JSON.stringify({ key: `oc-secret-key-${id}-123456` }));
+    }
+    const resolveCalls: string[] = [];
+    const built = await buildProviderInstances(
+      ids.map((id, i) => ({ kind: "opencode" as const, id, label: `OC ${i}` })),
+      {
+        folders: { accountDir: (_k, id) => path.join(root, "opencode", id) },
+        resolveCli: (kind) => {
+          resolveCalls.push(kind);
+          return `/usr/local/bin/${kind}`;
+        },
+      },
+    );
+    expect(resolveCalls).toEqual(["opencode"]);
+    expect(built.synced.map((s) => s.accountId)).toEqual(ids);
+    expect(Object.keys(built.instances)).toEqual(ids.map((id) => t3ProviderInstanceId("opencode", id)));
+    expect(built.secrets).toEqual(ids.map((id) => `oc-secret-key-${id}-123456`));
+  });
+
+  test("T3CodeManager warm reuse skips rebuilding providerInstances when auth-file stamp is unchanged, and invalidates on auth change", async () => {
+    const ws = tempDir("t3-warm-");
+    dirs.push(ws);
+    const fakeHttp = await startFakeT3HttpServer({ stateless: true });
+    const ocId = "00000000-0000-4000-8000-000000000077";
+    const accDir = path.join(ws, "accs", "opencode", ocId);
+    mkdirSync(accDir, { recursive: true });
+    const keyFile = path.join(accDir, "opencode-key.json");
+    writeFileSync(keyFile, JSON.stringify({ key: "oc-secret-first-value-123456" }));
+
+    let spawnCount = 0;
+    let findCalls = 0;
+    const mgr = new T3CodeManager({
+      accounts: { accountDir: (_k, id) => (id === ocId ? accDir : null) },
+      findBinary: () => {
+        findCalls++;
+        return "/bin/t3-fake";
+      },
+      versionOf: async () => "t3 0.1.9-test",
+      allocatePort: async () => fakeHttp.port,
+      spawnServer: (_bin, _baseDir, port) => {
+        spawnCount++;
+        return { child: makeFakeChild().child, origin: `http://127.0.0.1:${port}` };
+      },
+      createPairing: async () => "pair-ok-warm",
+    });
+    managers.push(mgr);
+
+    const ctx = { agentId: "agent-warm", workspaceReal: ws };
+    const accounts = [{ kind: "opencode" as const, id: ocId, label: "OC Warm" }];
+    const r1 = await mgr.call(ctx, { tool: "t3_project_list", arguments: {}, accounts });
+    expect(r1.ok).toBe(true);
+    expect(spawnCount).toBe(1);
+    const afterFirstFindCalls = findCalls;
+
+    // Warm call with unchanged auth file reuses server without respawning.
+    const r2 = await mgr.call(ctx, { tool: "t3_project_list", arguments: {}, accounts });
+    expect(r2.ok).toBe(true);
+    expect(spawnCount).toBe(1);
+    expect(findCalls).toBe(afterFirstFindCalls + 1);
+
+    // Modifying the auth file invalidates the stamp and triggers server rebuild/restart with new secret.
+    writeFileSync(keyFile, JSON.stringify({ key: "oc-secret-rotated-new-value-999999" }));
+    const r3 = await mgr.call(ctx, { tool: "t3_project_list", arguments: {}, accounts });
+    expect(r3.ok).toBe(true);
+    expect(spawnCount).toBe(2);
+  });
+
+  test("T3CodeManager redacts regex-special secrets, common credentials, and JSON-escaped secrets identically", async () => {
+    const ws = tempDir("t3-redact-");
+    dirs.push(ws);
+    // Secret containing regex metacharacters (`+`, `?`, `[`, `]`, `$`)
+    const specialSecret = "oc+secret?[value]$1234567890";
+    const fakeHttp = await startFakeT3HttpServer({
+      stateless: true,
+      secretToLeakInResponse: `escaped ${specialSecret} and Bearer tok_1234567890abcdef and password=hunter2`,
+    });
+    const ocId = "00000000-0000-4000-8000-000000000088";
+    const accDir = path.join(ws, "accs", "opencode", ocId);
+    mkdirSync(accDir, { recursive: true });
+    writeFileSync(path.join(accDir, "opencode-key.json"), JSON.stringify({ key: specialSecret }));
+
+    const mgr = new T3CodeManager({
+      accounts: { accountDir: (_k, id) => (id === ocId ? accDir : null) },
+      findBinary: () => "/bin/t3-fake",
+      versionOf: async () => "t3 0.1.9-test",
+      allocatePort: async () => fakeHttp.port,
+      spawnServer: (_bin, _baseDir, port) => ({ child: makeFakeChild().child, origin: `http://127.0.0.1:${port}` }),
+      createPairing: async () => "pair-ok-redact",
+    });
+    managers.push(mgr);
+
+    const res = await mgr.call(
+      { agentId: "agent-redact", workspaceReal: ws },
+      { tool: "t3_thread_read", arguments: {}, accounts: [{ kind: "opencode", id: ocId }] },
+    );
+    expect(res.ok).toBe(true);
+    expect(res.text ?? "").not.toContain(specialSecret);
+    expect(res.text ?? "").not.toContain("tok_1234567890abcdef");
+    expect(res.text ?? "").not.toContain("hunter2");
+    expect(res.text ?? "").toContain("[secret:T3_SECRET_0]");
+    expect(JSON.stringify(res.data ?? {})).not.toContain(specialSecret);
+    expect(JSON.stringify(res.data ?? {})).not.toContain("hunter2");
+  });
 });

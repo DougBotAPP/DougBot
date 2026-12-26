@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ACCESS_LIMITS, parseAccess, type RunnerAccess } from "@dougbot/adapters/machine-protocol";
 import { allowedFor, foldersFor } from "../../runner/access";
@@ -10,7 +10,9 @@ import {
   duGb,
   ensureSingleShared,
   ensureSystemShared,
+  joinShared,
   OWN_FILES_FIX,
+  OWN_PATHS_FIX,
   shareAgentFiles,
   sharedSizeGb,
   systemShared,
@@ -182,3 +184,102 @@ test("the owner's fix: a moved-in folder gets setgid and the group's rwx, a 644 
   expect(mode("render/cut.mp4") & 0o060).toBe(0o060);
   expect(mode("run.sh") & 0o070).toBe(0o070);
 });
+
+test("joinShared skips usermod when user is in <etc>/group and skips runuser when ~/shared already exists", () => {
+  const etc = tempDir("shared-etc-");
+  const home = tempDir("shared-home-");
+  dirs.push(etc, home);
+  const spec = { path: "/srv/agentes/shared", group: "agentes-shared" };
+  writeFileSync(path.join(etc, "group"), "root:x:0:\nagentes-shared:x:999:ag-0a1b2c3d,ag-other\n");
+  // Existing entry (including symlink) in home skips runuser ln -s.
+  if (process.platform !== "win32") symlinkSync(spec.path, path.join(home, "shared"));
+  else writeFileSync(path.join(home, "shared"), "");
+
+  const warm = fakeRun();
+  expect(joinShared("ag-0a1b2c3d", home, spec, warm.run, etc)).toEqual([]);
+  expect(warm.calls).toEqual([]);
+
+  // A user NOT in the group and without ~/shared still runs both commands.
+  const coldHome = tempDir("shared-cold-home-");
+  dirs.push(coldHome);
+  const cold = fakeRun();
+  expect(joinShared("ag-newuser1", coldHome, spec, cold.run, etc)).toEqual([]);
+  expect(cold.calls).toEqual([
+    "usermod -aG agentes-shared ag-newuser1",
+    `/usr/sbin/runuser -u ag-newuser1 -- ln -s /srv/agentes/shared ${path.join(coldHome, "shared")}`,
+  ]);
+});
+
+test("shareAgentFiles pipes targeted NUL-delimited paths per agent with bounded concurrency and rejects escaping paths", async () => {
+  const received: { user: string; script: string; input?: string }[] = [];
+  let active = 0;
+  let maxActive = 0;
+  const users = Array.from({ length: 6 }, (_, i) => ({ user: `ag-0000000${i}`, uid: 20000 + i }));
+  const spec = systemShared();
+  const listing = `${[
+    `0\t${spec.path}/bin`,
+    // Attempted escape outside spec.path must be ignored.
+    `20000\t/etc/passwd`,
+    `20000\t${spec.path}/dir with spaces/file\nnewline.txt`,
+    ...users.map((u) => `${u.uid}\t${spec.path}/work-${u.uid}/out.bin`),
+  ].join("\0")}\0`;
+
+  const exec = async (_file: string, args: string[], input?: string) => {
+    const runuserIdx = args.indexOf("/usr/sbin/runuser");
+    if (runuserIdx < 0) return { stdout: listing };
+    active++;
+    if (active > maxActive) maxActive = active;
+    await Bun.sleep(15);
+    active--;
+    const user = args[runuserIdx + 2] ?? "";
+    const script = args[args.indexOf("-c") + 1] ?? "";
+    received.push({ user, script, input });
+    return { stdout: "" };
+  };
+
+  expect(await shareAgentFiles(spec, users, exec)).toEqual([]);
+  expect(received).toHaveLength(6);
+  expect(maxActive).toBeGreaterThan(1);
+  expect(maxActive).toBeLessThanOrEqual(4);
+  const first = received.find((r) => r.user === "ag-00000000");
+  expect(first?.script).toBe(OWN_PATHS_FIX);
+  expect(first?.input).toBe(`${spec.path}/dir with spaces/file\nnewline.txt\0${spec.path}/work-20000/out.bin\0`);
+  expect(first?.input).not.toContain("/etc/passwd");
+});
+
+test.skipIf(process.platform === "win32")(
+  "OWN_PATHS_FIX fixes targeted paths with spaces, preserves symlinks without following targets, and enforces -maxdepth 0",
+  () => {
+    const dir = tempDir("shared-paths-fix-");
+    const outside = tempDir("shared-outside-");
+    dirs.push(dir, outside);
+    const group = spawnSync("id", ["-gn"]).stdout.toString().trim();
+    const sub = path.join(dir, "sub dir");
+    mkdirSync(sub);
+    chmodSync(sub, 0o755);
+    const targetedFile = path.join(sub, "a file.txt");
+    writeFileSync(targetedFile, "x");
+    chmodSync(targetedFile, 0o600);
+    // Untargeted sibling must NOT be touched because -maxdepth 0 does not recurse.
+    const untouched = path.join(sub, "untouched.txt");
+    writeFileSync(untouched, "y");
+    chmodSync(untouched, 0o600);
+    // Symlink pointing outside must NOT follow target.
+    const outsideFile = path.join(outside, "secret.txt");
+    writeFileSync(outsideFile, "z");
+    chmodSync(outsideFile, 0o600);
+    const link = path.join(dir, "escape-link");
+    symlinkSync(outsideFile, link);
+
+    const input = `${[sub, targetedFile, link].join("\0")}\0`;
+    const r = spawnSync("sh", ["-c", OWN_PATHS_FIX, "sh", dir, group, `g:${group}:rwx`], { input });
+    expect(r.status).toBe(0);
+    expect(statSync(sub).mode & 0o2070).toBe(0o2070);
+    expect(statSync(targetedFile).mode & 0o060).toBe(0o060);
+    // Untargeted sibling inside `sub` stayed 0600 (-maxdepth 0).
+    expect(statSync(untouched).mode & 0o060).toBe(0);
+    // External symlink target stayed 0600 (-P never follows symlinks).
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(statSync(outsideFile).mode & 0o060).toBe(0);
+  },
+);

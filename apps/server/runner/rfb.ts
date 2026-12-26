@@ -45,12 +45,18 @@ export function vncAuthResponse(password: string, challenge: Uint8Array): Buffer
  * source failed, what it sent before is still read; a read past it fails.
  */
 export class ByteReader {
-  private buf = Buffer.alloc(0);
+  private chunks: Uint8Array[] = [];
+  private headIdx = 0;
+  private headOff = 0;
+  private len = 0;
   private waiting: { n: number; resolve(b: Buffer): void; reject(e: Error): void } | null = null;
   private error: Error | null = null;
 
   push(chunk: Uint8Array) {
-    this.buf = Buffer.concat([this.buf, chunk]);
+    if (chunk.byteLength > 0) {
+      this.chunks.push(chunk);
+      this.len += chunk.byteLength;
+    }
     this.pump();
   }
 
@@ -74,18 +80,64 @@ export class ByteReader {
 
   /** What came past the last read. */
   rest(): Buffer {
-    const rest = this.buf;
-    this.buf = Buffer.alloc(0);
-    return rest;
+    if (this.len === 0) return Buffer.alloc(0);
+    const out = this.take(this.len);
+    this.chunks = [];
+    this.headIdx = 0;
+    this.headOff = 0;
+    return out;
+  }
+
+  private take(n: number): Buffer {
+    if (n === 0) return Buffer.alloc(0);
+    const first = this.chunks[this.headIdx] as Uint8Array;
+    const availFirst = first.byteLength - this.headOff;
+    if (availFirst >= n) {
+      const view = first.subarray(this.headOff, this.headOff + n);
+      const out = Buffer.isBuffer(view) ? view : Buffer.from(view.buffer, view.byteOffset, view.byteLength);
+      this.headOff += n;
+      this.len -= n;
+      if (this.headOff === first.byteLength) {
+        this.headIdx++;
+        this.headOff = 0;
+        this.compact();
+      }
+      return out;
+    }
+    const out = Buffer.allocUnsafe(n);
+    let pos = 0;
+    while (pos < n) {
+      const cur = this.chunks[this.headIdx] as Uint8Array;
+      const avail = cur.byteLength - this.headOff;
+      const copy = Math.min(avail, n - pos);
+      out.set(cur.subarray(this.headOff, this.headOff + copy), pos);
+      pos += copy;
+      this.headOff += copy;
+      this.len -= copy;
+      if (this.headOff === cur.byteLength) {
+        this.headIdx++;
+        this.headOff = 0;
+      }
+    }
+    this.compact();
+    return out;
+  }
+
+  private compact() {
+    if (this.headIdx === this.chunks.length) {
+      this.chunks.length = 0;
+      this.headIdx = 0;
+    } else if (this.headIdx >= 64 && this.headIdx * 2 >= this.chunks.length) {
+      this.chunks = this.chunks.slice(this.headIdx);
+      this.headIdx = 0;
+    }
   }
 
   private pump() {
     const w = this.waiting;
-    if (!w || this.buf.length < w.n) return;
+    if (!w || this.len < w.n) return;
     this.waiting = null;
-    const out = this.buf.subarray(0, w.n);
-    this.buf = this.buf.subarray(w.n);
-    w.resolve(out);
+    w.resolve(this.take(w.n));
   }
 }
 

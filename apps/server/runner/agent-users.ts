@@ -291,9 +291,13 @@ function freeUid([first, last]: [number, number], used: Set<number>): number {
   throw new RunnerError("internal", `No uid is left for a new agent user in ${first}-${last}`);
 }
 
+const PASSWD_CACHE_TTL_MS = 30_000;
+
 export class AgentUsers {
   /** Agents already checked by this process, with their user's comment. */
   private readonly ready = new Map<string, { user: AgentUser; comment: string }>();
+  /** Parsed `getent passwd` cached across the startup burst; invalidated on `useradd`/`usermod`. */
+  private passwdCache: { entries: PasswdEntry[]; at: number } | null = null;
 
   constructor(
     private readonly opts: {
@@ -307,6 +311,15 @@ export class AgentUsers {
     },
   ) {}
 
+  private readPasswd(forceRefresh = false): { entries: PasswdEntry[]; fresh: boolean } {
+    if (!forceRefresh && this.passwdCache && Date.now() - this.passwdCache.at < PASSWD_CACHE_TTL_MS) {
+      return { entries: this.passwdCache.entries, fresh: false };
+    }
+    const entries = parsePasswd(this.run("getent", ["passwd"]));
+    this.passwdCache = { entries, at: Date.now() };
+    return { entries, fresh: true };
+  }
+
   /**
    * The agent's user, made on its first request. After that, a request only
    * keeps the user's comment to the agent's name (`usermod -c` after a rename).
@@ -316,9 +329,13 @@ export class AgentUsers {
     const known = this.ready.get(agent.id);
     if (known && (!name || name === known.comment)) return known.user;
     const userName = agentUserName(agent.id);
-    const passwd = parsePasswd(this.run("getent", ["passwd"]));
+    let { entries: passwd, fresh } = this.readPasswd();
     const user = known?.user ?? this.listed(agent.id, userName, passwd);
-    const entry = passwd.find((e) => e.name === user.user);
+    let entry = passwd.find((e) => e.name === user.user);
+    if (!entry && !fresh) {
+      passwd = this.readPasswd(true).entries;
+      entry = passwd.find((e) => e.name === user.user);
+    }
     let comment = entry?.comment ?? "";
     if (!entry) {
       comment = name || passwdComment(agent.handle) || user.user;
@@ -336,6 +353,7 @@ export class AgentUsers {
         comment,
         user.user,
       ]);
+      this.passwdCache = null;
       // Without HOME_MODE in login.defs (older useradd), the home would be 755.
       this.run("chmod", ["0700", home]);
     } else if (entry.uid !== user.uid) {
@@ -345,6 +363,7 @@ export class AgentUsers {
       );
     } else if (name && name !== entry.comment) {
       this.run("usermod", ["--comment", name, user.user]);
+      this.passwdCache = null;
       comment = name;
     }
     if (!known) {
@@ -359,7 +378,7 @@ export class AgentUsers {
       if (ids) this.opts.log?.(`${user.user} has no ids for containers: ${ids}`);
       // A computer that can't share still serves the agent, in its own folders.
       const { shared } = this.opts;
-      for (const p of shared ? joinShared(user.user, agentHome(user.user), shared, this.opts.run) : []) {
+      for (const p of shared ? joinShared(user.user, agentHome(user.user), shared, this.opts.run, this.opts.etc) : []) {
         this.opts.log?.(`${user.user} can't use the shared folder: ${p}`);
       }
     }

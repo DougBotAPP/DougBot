@@ -53,7 +53,7 @@ import {
   parseBindCheck,
   verifyBrowserBindPolicy,
 } from "./browser-bind-check";
-import { ensureBrowserBindPolicy, prepareAgents } from "./browser-bind-policy";
+import { type BindPolicyOptions, ensureBrowserBindPolicyAsync, prepareAgentsAsync } from "./browser-bind-policy";
 import { browserPortsForUid } from "./browser-ports";
 import { computerNow } from "./computer-now";
 import {
@@ -781,6 +781,7 @@ async function host(p: Parsed): Promise<number> {
     ? new LoopbackGuard({
         home: flags.state,
         agentUids: () => computer.agentUids(),
+        hostState: () => computer.guardState(),
         uidRange: DEFAULT_AGENT_UID_RANGE,
         services: () => [
           ...(storedOrNull(flags.state)?.services ?? []),
@@ -802,12 +803,15 @@ async function host(p: Parsed): Promise<number> {
   try {
     guard?.start();
     if (system) {
-      const policy = { uidRange: DEFAULT_AGENT_UID_RANGE, refresh: () => void guard?.reconcile() };
-      const prepare = (user: AgentUser) => {
-        denySchedulers(user.user);
-        ensureBrowserBindPolicy(user, thisRunner(), policy);
+      const policy: BindPolicyOptions = {
+        uidRange: DEFAULT_AGENT_UID_RANGE,
+        refresh: () => void guard?.reconcile(),
       };
-      prepareAgents(computer.agentUsers(), prepare, policy, log);
+      const prepare = async (user: AgentUser, batchOpts?: BindPolicyOptions) => {
+        denySchedulers(user.user);
+        await ensureBrowserBindPolicyAsync(user, thisRunner(), batchOpts ?? policy);
+      };
+      await prepareAgentsAsync(computer.agentUsers(), prepare, policy, log);
     }
     await computer.run();
     if (computer.restartDue) {

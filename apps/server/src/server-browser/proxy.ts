@@ -62,11 +62,47 @@ export function targetOf(method: string, target: string): { host: string; port: 
   };
 }
 
-/** The head's lines, the request line first; null until the head is complete. */
-function splitHead(buffer: Buffer): { lines: string[]; rest: Buffer } | null {
-  const end = buffer.indexOf("\r\n\r\n");
-  if (end < 0) return null;
-  return { lines: buffer.subarray(0, end).toString("latin1").split("\r\n"), rest: buffer.subarray(end + 4) };
+/**
+ * Accumulates HTTP request header chunks in O(N), scanning only the 3-byte overlap plus each incoming chunk
+ * for `\r\n\r\n` and concatenating once the header block completes.
+ */
+export class HttpHeadReader {
+  private readonly chunks: Buffer[] = [];
+  private totalLen = 0;
+  private tail: Buffer = Buffer.alloc(0);
+
+  constructor(private readonly maxBytes = HEAD_MAX) {}
+
+  push(
+    chunk: Buffer,
+  ): { status: "more" } | { status: "too_large" } | { status: "done"; lines: string[]; rest: Buffer } {
+    if (chunk.length === 0) return { status: "more" };
+    const nextLen = this.totalLen + chunk.length;
+    if (nextLen > this.maxBytes) {
+      this.chunks.length = 0;
+      this.totalLen = 0;
+      this.tail = Buffer.alloc(0);
+      return { status: "too_large" };
+    }
+    this.chunks.push(chunk);
+    const scan = this.tail.length > 0 ? Buffer.concat([this.tail, chunk]) : chunk;
+    const idx = scan.indexOf("\r\n\r\n");
+    if (idx < 0) {
+      this.totalLen = nextLen;
+      this.tail = scan.subarray(Math.max(0, scan.length - 3));
+      return { status: "more" };
+    }
+    const end = this.totalLen - this.tail.length + idx;
+    const buffer = this.chunks.length === 1 ? (this.chunks[0] as Buffer) : Buffer.concat(this.chunks, nextLen);
+    this.chunks.length = 0;
+    this.totalLen = 0;
+    this.tail = Buffer.alloc(0);
+    return {
+      status: "done",
+      lines: buffer.subarray(0, end).toString("latin1").split("\r\n"),
+      rest: buffer.subarray(end + 4),
+    };
+  }
 }
 
 const header = (lines: string[], name: string) => {
@@ -130,19 +166,17 @@ export async function startBrowserProxy(options: BrowserProxyOptions = {}): Prom
   const server = createServer((client) => {
     client.setTimeout(IDLE_MS, () => client.destroy());
     client.on("error", () => client.destroy());
-    let buffer = Buffer.alloc(0);
+    const headReader = new HttpHeadReader(HEAD_MAX);
     const onData = (chunk: Buffer) => {
-      buffer = Buffer.concat([buffer, chunk]);
-      if (buffer.length > HEAD_MAX) {
-        client.off("data", onData);
+      const parsed = headReader.push(chunk);
+      if (parsed.status === "more") return;
+      client.off("data", onData);
+      if (parsed.status === "too_large") {
         answer(client, "431 Request Header Fields Too Large");
         return;
       }
-      const head = splitHead(buffer);
-      if (!head) return;
-      client.off("data", onData);
       client.pause();
-      void handle(client, head.lines, head.rest);
+      void handle(client, parsed.lines, parsed.rest);
     };
     client.on("data", onData);
   });

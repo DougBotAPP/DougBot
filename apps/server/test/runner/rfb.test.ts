@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import type net from "node:net";
 import path from "node:path";
 import { type AgentScope, STREAM_CLOSE } from "@dougbot/adapters/machine-protocol";
-import { connectVnc, openDesktopStream, serveNone, vncAuthResponse } from "../../runner/rfb";
+import { ByteReader, connectVnc, openDesktopStream, serveNone, vncAuthResponse } from "../../runner/rfb";
 import {
   desktopOn,
   errorCode,
@@ -315,4 +315,31 @@ test("refused: a desktop that isn't running, one with as many viewers as it take
   expect(lone.holds).toEqual({ taken: 1, released: 1 });
   const last = x.logins.at(-1)?.socket as net.Socket;
   await waitFor(() => last.destroyed);
+});
+
+test("ByteReader consumes fragmented chunks with cursor offset, preserves rest(), and rejects pending reads on fail()", async () => {
+  const r = new ByteReader();
+  const payload = Buffer.from("RFB 003.008\nHELLO-WORLD-EXTRA");
+  // Push 1-byte Uint8Array chunks interleaved with empty chunks.
+  for (let i = 0; i < payload.length; i++) {
+    if (i % 5 === 0) r.push(new Uint8Array(0));
+    r.push(new Uint8Array([payload[i] as number]));
+  }
+  expect((await r.read(12)).toString("latin1")).toBe("RFB 003.008\n");
+  expect((await r.read(5)).toString("latin1")).toBe("HELLO");
+  expect((await r.read(1)).toString("latin1")).toBe("-");
+  expect(r.rest().toString("latin1")).toBe("WORLD-EXTRA");
+  expect(r.rest().length).toBe(0);
+
+  // Single large chunk: partial reads stay exact and rest() returns remainder.
+  r.push(Buffer.from("abcdef0123456789"));
+  expect((await r.read(3)).toString()).toBe("abc");
+  expect((await r.read(4)).toString()).toBe("def0");
+  expect(r.rest().toString()).toBe("123456789");
+
+  // Pending read rejected on fail(), subsequent read rejects with same error.
+  const pending = r.read(4);
+  r.fail(new Error("boom"));
+  await expect(pending).rejects.toThrow("boom");
+  await expect(r.read(1)).rejects.toThrow("boom");
 });

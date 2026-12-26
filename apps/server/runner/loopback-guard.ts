@@ -1,10 +1,12 @@
 import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { NETWORK_ENV } from "./accounts";
 import { browserBand, checkEphemeralRange, EPHEMERAL_RANGE_FILE, validateBrowserUidRange } from "./browser-ports";
 import { parseService } from "./config";
 import { networkMarkExemption, validateNetworkMark } from "./network-mark";
 import { AGENTS_CGROUP, agentCgroup, agentSlice, type RunCommand, runSync, systemdBooted } from "./service";
+import { execFile } from "./spawn";
 
 /**
  * System mode: an agent reaches a local listener only when that listener was made inside its own slice
@@ -210,11 +212,26 @@ export function renderRuleset(i: RulesetInput): string {
   ].join("\n");
 }
 
+export type RunCommandAsync = (file: string, args: string[]) => Promise<{ code: number; output: string }>;
+
+const runAsyncDefault: RunCommandAsync = (file, args) =>
+  new Promise((resolve) => {
+    execFile(file, args, { encoding: "utf8", timeout: 30_000 }, (err, stdout, stderr) => {
+      const output = `${stdout ?? ""}${stderr ?? ""}`.trim();
+      if (!err) return resolve({ code: 0, output });
+      const code = (err as { code?: unknown }).code;
+      if (typeof code === "number") return resolve({ code, output });
+      resolve({ code: 127, output: output || err.message });
+    });
+  });
+
 export interface LoopbackGuardOptions {
   /** The runner home: the rendered ruleset is written here (root-owned, 0600). */
   home: string;
   /** The agents' uids right now (`agents.json`). */
   agentUids: () => number[];
+  /** Optional combined reader returning agent uids and per-org proxies from one shared snapshot. */
+  hostState?: () => { uids: number[]; proxies: { uids: [number, number]; port: number }[] };
   /** The computer's whole configured agent uid range, agents not created yet included. */
   uidRange: [number, number];
   /** What else of the computer agents may reach (`tcp/11434`), read at every check. */
@@ -224,6 +241,8 @@ export interface LoopbackGuardOptions {
   networkMark?: number;
   log: (line: string) => void;
   run?: RunCommand;
+  /** Async runner used by the periodic `reconcileAsync` watchdog (defaults to async `execFile`). */
+  runAsync?: RunCommandAsync;
   /** Tests: the computer's state. */
   systemd?: boolean;
   ephemeralRange?: string;
@@ -262,11 +281,15 @@ const procDevices = () => readOr("/proc/net/dev");
  */
 export class LoopbackGuard {
   private readonly run: RunCommand;
+  private readonly runCmdAsync: RunCommandAsync;
   private readonly rulesetFile: string;
   private reject: boolean;
   /** What the table loaded now was made of. */
   private applied = "";
   private timer: ReturnType<typeof setInterval> | null = null;
+  private reconciling = false;
+  private generation = 0;
+  private stopped = false;
   /** One warning per failure streak, cleared on the next success. */
   private warned = false;
   private lastError = "";
@@ -274,6 +297,8 @@ export class LoopbackGuard {
   constructor(private readonly opts: LoopbackGuardOptions) {
     if (opts.networkMark !== undefined) validateNetworkMark(opts.networkMark);
     this.run = opts.run ?? runSync;
+    this.runCmdAsync =
+      opts.runAsync ?? (opts.run ? (file, args) => Promise.resolve(this.run(file, args)) : runAsyncDefault);
     this.rulesetFile = path.join(opts.home, "loopback-guard.nft");
     this.reject = opts.reject ?? true;
   }
@@ -302,17 +327,16 @@ export class LoopbackGuard {
     this.run("modprobe", ["-a", "nft_ct", "nft_socket", "nft_reject_inet"]);
     // Every listed agent's slice there at the first load: each is mapped before any of its processes starts.
     this.run("systemctl", ["start", "agents.slice", ...uids.map(agentSlice)]);
+    this.stopped = false;
     if (!this.reconcile()) {
       throw new Error(
         `System mode needs Linux 5.13 or later with nft_socket, and nftables 1.0 or later, so each agent reaches only its own local ports: ${this.lastError.slice(0, 500)}`,
       );
     }
     this.timer = setInterval(() => {
-      try {
-        this.reconcile();
-      } catch (err) {
+      void this.reconcileAsync().catch((err) => {
         this.warnOnce(`the loopback guard keeps its last rules: ${err instanceof Error ? err.message : String(err)}`);
-      }
+      });
     }, GUARD_RESCAN_MS);
     this.timer.unref?.();
   }
@@ -328,8 +352,17 @@ export class LoopbackGuard {
   }
 
   stop() {
+    this.stopped = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+  }
+
+  private readHostData(): { uids: number[]; ownServices?: { uids: [number, number]; port: number }[] } {
+    if (this.opts.hostState) {
+      const snap = this.opts.hostState();
+      return { uids: snap.uids, ownServices: snap.proxies };
+    }
+    return { uids: this.opts.agentUids() };
   }
 
   /**
@@ -337,16 +370,16 @@ export class LoopbackGuard {
    * loopback interface that appeared) or it is gone. A load that fails keeps the table loaded before: never flushed.
    */
   reconcile(): boolean {
-    const uids = this.opts.agentUids();
+    const { uids, ownServices } = this.readHostData();
     if (!this.validExistingUids(uids)) {
       this.warnOnce("agent UIDs overlap or fall outside the configured browser port range");
       return false;
     }
-    let inputs = this.inputs(uids);
+    let inputs = this.inputs(uids, ownServices);
     if (inputs === null) {
       // agents.slice stopped by hand: the table names it, so it starts again.
       this.run("systemctl", ["start", "agents.slice"]);
-      inputs = this.inputs(uids);
+      inputs = this.inputs(uids, ownServices);
     }
     if (inputs === null) {
       this.lastError = `${AGENTS_CGROUP} isn't there`;
@@ -356,14 +389,53 @@ export class LoopbackGuard {
     if (inputs.key === this.applied && this.loaded()) return true;
     if (this.load(inputs)) return true;
     // A slice that went between the stat and the load fails it: looked at again, once.
-    const again = this.inputs(uids);
+    const again = this.inputs(uids, ownServices);
     if (again && again.key !== inputs.key && this.load(again)) return true;
     this.warnOnce(`couldn't apply the loopback guard (${this.lastError.slice(0, 300)}); it keeps its last rules`);
     return false;
   }
 
+  /**
+   * Non-blocking periodic reconciliation for the 2 s watchdog so `nft` never stalls the runner's event loop.
+   * Guarded against overlapping invocations and against clobbering a newer synchronous `reconcile()` / `stop()`.
+   */
+  async reconcileAsync(): Promise<boolean> {
+    if (this.reconciling || this.stopped) return true;
+    this.reconciling = true;
+    try {
+      const gen = this.generation;
+      const { uids, ownServices } = this.readHostData();
+      if (!this.validExistingUids(uids)) {
+        this.warnOnce("agent UIDs overlap or fall outside the configured browser port range");
+        return false;
+      }
+      let inputs = this.inputs(uids, ownServices);
+      if (inputs === null) {
+        await this.runCmdAsync("systemctl", ["start", "agents.slice"]);
+        if (this.stopped || this.generation !== gen) return true;
+        inputs = this.inputs(uids, ownServices);
+      }
+      if (inputs === null) {
+        this.lastError = `${AGENTS_CGROUP} isn't there`;
+        this.warnOnce("the loopback guard can't find agents.slice; it keeps its last rules");
+        return false;
+      }
+      if (inputs.key === this.applied && (await this.loadedAsync())) return true;
+      if (this.stopped || this.generation !== gen) return true;
+      if (await this.loadAsync(inputs, gen)) return true;
+      if (this.stopped || this.generation !== gen) return true;
+      const again = this.inputs(uids, ownServices);
+      if (again && again.key !== inputs.key && (await this.loadAsync(again, gen))) return true;
+      if (this.stopped || this.generation !== gen) return true;
+      this.warnOnce(`couldn't apply the loopback guard (${this.lastError.slice(0, 300)}); it keeps its last rules`);
+      return false;
+    } finally {
+      this.reconciling = false;
+    }
+  }
+
   /** What the table is made of now; null without `agents.slice`. */
-  private inputs(uids: number[]) {
+  private inputs(uids: number[], preloadedOwnServices?: { uids: [number, number]; port: number }[]) {
     const id = this.opts.cgroupId ?? cgroupInode;
     const root = id(AGENTS_CGROUP);
     if (root === null) return null;
@@ -382,11 +454,13 @@ export class LoopbackGuard {
       // An unreadable config.json opens nothing more than DNS.
     }
     const services = listed.filter((s) => serviceElement(s) !== null).sort();
-    let ownServices: { uids: [number, number]; port: number }[] = [];
-    try {
-      ownServices = this.opts.ownServices?.() ?? [];
-    } catch {
-      // An unreadable home opens nothing more.
+    let ownServices: { uids: [number, number]; port: number }[] = preloadedOwnServices ?? [];
+    if (preloadedOwnServices === undefined) {
+      try {
+        ownServices = this.opts.ownServices?.() ?? [];
+      } catch {
+        // An unreadable home opens nothing more.
+      }
     }
     const uplinks = defaultRouteInterfaces(...(this.opts.routes ?? procRoutes)());
     const loopbacks = loopbackInterfaces((this.opts.devices ?? procDevices)());
@@ -408,14 +482,38 @@ export class LoopbackGuard {
     return r.code !== 0 || r.output.split("\n").some((line) => line.trim() === `table inet ${RUNNER_NFT_TABLE}`);
   }
 
+  private async loadedAsync(): Promise<boolean> {
+    const r = await this.runCmdAsync("nft", ["list", "tables"]);
+    return r.code !== 0 || r.output.split("\n").some((line) => line.trim() === `table inet ${RUNNER_NFT_TABLE}`);
+  }
+
   /** Loads with reject, or with drop where the kernel refuses reject (which then sticks). */
   private load({ key, input }: { key: string; input: Omit<RulesetInput, "reject"> }): boolean {
+    this.generation++;
     let ok = this.apply(renderRuleset({ ...input, reject: this.reject }));
     if (!ok && this.reject && this.apply(renderRuleset({ ...input, reject: false }))) {
       this.reject = false;
       ok = true;
     }
     if (ok) {
+      this.applied = key;
+      this.warned = false;
+    }
+    return ok;
+  }
+
+  private async loadAsync(
+    { key, input }: { key: string; input: Omit<RulesetInput, "reject"> },
+    gen: number,
+  ): Promise<boolean> {
+    let ok = await this.applyAsync(renderRuleset({ ...input, reject: this.reject }), gen);
+    if (!ok && !this.stopped && this.generation === gen && this.reject) {
+      if (await this.applyAsync(renderRuleset({ ...input, reject: false }), gen)) {
+        this.reject = false;
+        ok = true;
+      }
+    }
+    if (ok && !this.stopped && this.generation === gen) {
       this.applied = key;
       this.warned = false;
     }
@@ -448,6 +546,28 @@ export class LoopbackGuard {
       ["-f", this.rulesetFile],
     ]) {
       const r = this.run("nft", args);
+      if (r.code !== 0) {
+        this.lastError = r.output;
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private async applyAsync(text: string, gen: number): Promise<boolean> {
+    if (this.stopped || this.generation !== gen) return false;
+    try {
+      await writeFile(this.rulesetFile, text, { mode: 0o600 });
+    } catch (err) {
+      this.lastError = err instanceof Error ? err.message : String(err);
+      return false;
+    }
+    for (const args of [
+      ["-c", "-f", this.rulesetFile],
+      ["-f", this.rulesetFile],
+    ]) {
+      if (this.stopped || this.generation !== gen) return false;
+      const r = await this.runCmdAsync("nft", args);
       if (r.code !== 0) {
         this.lastError = r.output;
         return false;

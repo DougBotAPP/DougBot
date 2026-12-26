@@ -555,23 +555,41 @@ function detectCursor(run: Run): Promise<Probe> {
 /** OpenCode's CLI (`opencode-ai` on npm). */
 export const OPENCODE_BIN = "opencode";
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
+const OPENCODE_ANSI = /\u001b\[[0-9;]*m/g;
+const OPENCODE_MODEL_ID = /^[\w.-]{1,40}\/[\w.:-]{1,79}$/;
+const OPENCODE_FREE_LABELS = new Map(OPENCODE_FREE_MODELS.map((m) => [m.id, m.label]));
+
 /**
  * `opencode models` → the models it can run: one `provider/model` per line (its own sort, OpenCode's first). With no
  * key that is OpenCode's free tier and whatever providers the computer's own config signs in; `free` marks the free
  * tier's. Anything that isn't a `provider/model` id is skipped.
  */
 export function parseOpencodeModels(output: string): CursorModelInfo[] {
-  const out: CursorModelInfo[] = [];
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
-  for (const raw of output.replace(/\u001b\[[0-9;]*m/g, "").split("\n")) {
+  const clean = output.includes("\u001b") ? output.replace(OPENCODE_ANSI, "") : output;
+  const seen = new Set<string>();
+  const own: CursorModelInfo[] = [];
+  const other: CursorModelInfo[] = [];
+  for (const raw of clean.split("\n")) {
     const id = raw.trim();
-    if (!/^[\w.-]{1,40}\/[\w.:-]{1,79}$/.test(id) || id.length > 80 || out.some((x) => x.id === id)) continue;
-    const label = OPENCODE_FREE_MODELS.find((m) => m.id === id)?.label;
-    out.push({ id, ...(label ? { label } : {}), ...(isOpencodeFreeModel(id) ? { free: true } : {}) });
+    if (id.length > 80 || !OPENCODE_MODEL_ID.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    const label = OPENCODE_FREE_LABELS.get(id);
+    const item: CursorModelInfo = {
+      id,
+      ...(label ? { label } : {}),
+      ...(isOpencodeFreeModel(id) ? { free: true } : {}),
+    };
+    // OpenCode's own models first: OpenCode 2 lists the providers alphabetically, and a computer whose environment shows
+    // one with a hundred models (Cloudflare's) would otherwise fill the 60 with it and leave OpenCode's out.
+    if (opencodeKeyReaches(id)) {
+      own.push(item);
+      if (own.length >= 60) break;
+    } else if (other.length < 60) {
+      other.push(item);
+    }
   }
-  // OpenCode's own models first: OpenCode 2 lists the providers alphabetically, and a computer whose environment shows
-  // one with a hundred models (Cloudflare's) would otherwise fill the 60 with it and leave OpenCode's out.
-  return out.sort((a, b) => Number(opencodeKeyReaches(b.id)) - Number(opencodeKeyReaches(a.id))).slice(0, 60);
+  return own.length >= 60 ? own : [...own, ...other.slice(0, 60 - own.length)];
 }
 
 /**
