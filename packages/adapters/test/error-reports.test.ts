@@ -419,6 +419,18 @@ describe("the report's other annotations", () => {
     expect(signal).toBeInstanceOf(AbortSignal);
     done();
   });
+
+  test("EMAIL scrubbing keeps edge-case parity and stays linear on long non-email runs", () => {
+    expect(scrubText(",ana@ex.co (bob+1@sub.example.co.uk) email=c.d-e@x.io?x=1 <z@a.org>")).toBe(
+      ",[email] ([email]) email=[email]?x=1 <[email]>",
+    );
+    expect(scrubText("ana@ex.co.então not@email a@b.c")).toBe("[email]ão not@email a@b.c");
+    const started = performance.now();
+    const longRun = `${"a".repeat(50_000)}!`;
+    expect(scrubText(longRun)).toBe("[token]!");
+    expect(scrubText(`${"a.b+c-".repeat(10_000)}!`)).toBe(`${"a.b+c-".repeat(10_000)}!`);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 });
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

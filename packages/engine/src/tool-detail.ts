@@ -294,11 +294,63 @@ export function scrubSignIns(text: string, note: string): { text: string; found:
   return { text: out, found };
 }
 
-/** An address's user and password (`postgres://user:pass@host`). */
-const USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@'"]+@/gi;
-/** The value after an option named for a secret (`--password hunter2`, `--api-key k`). */
-const SECRET_OPTION =
-  /(?<!\S)(--?[\w-]*(?:password|passwd|secret|token|api[_-]?key)[\w-]*\s+)("[^"]*"|'[^']*'|[^\s"'-]\S*)/gi;
+/** An address's user and password (`postgres://user:pass@host`), scanned linearly around `://`. */
+const USERINFO_TAIL = /[^\s/?#@'"]+@/y;
+const isAsciiAlpha = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+const isWordChar = (c: number) => isAsciiAlpha(c) || (c >= 48 && c <= 57) || c === 95;
+const isSchemeChar = (c: number) => isAsciiAlpha(c) || (c >= 48 && c <= 57) || c === 43 || c === 45 || c === 46;
+
+function hasValidSchemeBefore(text: string, sep: number, minStart: number): boolean {
+  let start = sep;
+  while (start > minStart && isSchemeChar(text.charCodeAt(start - 1))) start--;
+  for (let i = start; i < sep; i++) {
+    if (isAsciiAlpha(text.charCodeAt(i)) && (i === 0 || !isWordChar(text.charCodeAt(i - 1)))) return true;
+  }
+  return false;
+}
+
+function redactUserinfo(text: string): string {
+  if (!text.includes("://") || !text.includes("@")) return text;
+  let out = "";
+  let from = 0;
+  for (let pos = 0; ; ) {
+    const sep = text.indexOf("://", pos);
+    if (sep < 0) break;
+    const afterSep = sep + 3;
+    if (hasValidSchemeBefore(text, sep, from)) {
+      USERINFO_TAIL.lastIndex = afterSep;
+      if (USERINFO_TAIL.exec(text)) {
+        out += `${text.slice(from, afterSep)}***@`;
+        from = USERINFO_TAIL.lastIndex;
+        pos = from;
+        continue;
+      }
+    }
+    pos = afterSep;
+  }
+  return from === 0 ? text : out + text.slice(from);
+}
+
+/** The value after an option named for a secret (`--password hunter2`, `--api-key k`), matched linearly. */
+const OPTION_FLAG = /(?<!\S)--?[\w-]+\s+/g;
+const SECRET_OPTION_NAME = /password|passwd|secret|token|api[_-]?key/i;
+const OPTION_VALUE = /"[^"]*"|'[^']*'|[^\s"'-]\S*/y;
+
+function redactSecretOptions(text: string): string {
+  if (!text.includes("-") || !SECRET_OPTION_NAME.test(text)) return text;
+  OPTION_FLAG.lastIndex = 0;
+  let out = "";
+  let from = 0;
+  for (let m = OPTION_FLAG.exec(text); m; m = OPTION_FLAG.exec(text)) {
+    if (!SECRET_OPTION_NAME.test(m[0])) continue;
+    OPTION_VALUE.lastIndex = OPTION_FLAG.lastIndex;
+    if (!OPTION_VALUE.exec(text)) continue;
+    out += `${text.slice(from, OPTION_FLAG.lastIndex)}***`;
+    from = OPTION_VALUE.lastIndex;
+    OPTION_FLAG.lastIndex = from;
+  }
+  return from === 0 ? text : out + text.slice(from);
+}
 
 /**
  * `maskCredentials`, an address's user and password (`postgres://***@host`, first: `redactCommon` would read a
@@ -306,7 +358,7 @@ const SECRET_OPTION =
  * `token=` values) and the value after a secret-named option (`--password ***`): text that leaves its place.
  */
 export const redactCredentials = (text: string) =>
-  redactCommon(maskCredentials(text).replace(USERINFO, "$1***@")).replace(SECRET_OPTION, "$1***");
+  redactSecretOptions(redactCommon(redactUserinfo(maskCredentials(text))));
 
 /** An absolute path two parts deep or more (`/home/ada/x.jsonl`, `~/x/y`, `C:\Users\x`), never a URL's. */
 const ABSOLUTE_PATH = /(?<![\w:/.~\\-])(?:~|[A-Za-z]:)?(?:[\\/][^\s\\/:"'()<>,;]+){2,}[\\/]?/g;

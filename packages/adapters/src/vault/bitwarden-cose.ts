@@ -9,10 +9,8 @@
  *   and Bitwarden's AES-256-CBC-HMAC-SHA256-AEAD (`alg = -70011`).
  * - Bitwarden's `DataEnvelope` (`SafeObjectNamespace = 2`, `DataEnvelopeNamespace.VaultItem = 1`).
  */
-import { cbc, cmac, gcm } from "@noble/ciphers/aes.js";
+import { createCipheriv, createDecipheriv, createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
-import { hmac } from "@noble/hashes/hmac.js";
-import { sha256 } from "@noble/hashes/sha2.js";
 
 export type CoseFailure = "mac" | "format" | "padding" | "unsupported";
 
@@ -371,27 +369,88 @@ export function unpadBytes(padded: Uint8Array): Uint8Array {
 
 // ---- AEAD primitives -----------------------------------------------------------------------------------------
 
+const ZERO_BLOCK = new Uint8Array(16);
+const xaesK1Cache = new WeakMap<Uint8Array, Uint8Array>();
+
+/** RFC 4493 CMAC subkey K1 = mulX(AES-256-ECB(key, 0^16)), cached per key instance. */
+function xaesK1(key: Uint8Array): Uint8Array {
+  const cached = xaesK1Cache.get(key);
+  if (cached) return cached;
+  const cipher = createCipheriv("aes-256-ecb", key, null);
+  cipher.setAutoPadding(false);
+  const l = cipher.update(ZERO_BLOCK);
+  cipher.final();
+  const k1 = new Uint8Array(16);
+  let carry = 0;
+  for (let i = 15; i >= 0; i--) {
+    const b = l[i] as number;
+    k1[i] = ((b << 1) | carry) & 0xff;
+    carry = b >>> 7;
+  }
+  k1[15] = (k1[15] as number) ^ (carry * 0x87);
+  xaesK1Cache.set(key, k1);
+  return k1;
+}
+
 /**
  * C2SP XAES-256-GCM (https://c2sp.org/XAES-256-GCM): derives a 256-bit AES-GCM subkey using
- * CMAC-AES256 over the first 96 bits of the 192-bit nonce, then runs AES-256-GCM with the last 96 bits.
+ * 1-block CMAC-AES256 (`AES-256-ECB(key, M1 ^ K1) || AES-256-ECB(key, M2 ^ K1)`) over the first
+ * 96 bits of the 192-bit nonce, then runs AES-256-GCM with the last 96 bits.
  */
 function deriveXaesKey(key: Uint8Array, noncePrefix: Uint8Array): Uint8Array {
-  const m1 = new Uint8Array(16);
-  m1[0] = 0x00;
-  m1[1] = 0x01;
-  m1[2] = 0x58; // 'X'
-  m1[3] = 0x00;
-  m1.set(noncePrefix, 4);
+  const k1 = xaesK1(key);
+  const blocks = new Uint8Array(32);
+  blocks[0] = 0x00 ^ (k1[0] as number);
+  blocks[1] = 0x01 ^ (k1[1] as number);
+  blocks[2] = 0x58 ^ (k1[2] as number); // 'X'
+  blocks[3] = 0x00 ^ (k1[3] as number);
+  blocks[16] = 0x00 ^ (k1[0] as number);
+  blocks[17] = 0x02 ^ (k1[1] as number);
+  blocks[18] = 0x58 ^ (k1[2] as number); // 'X'
+  blocks[19] = 0x00 ^ (k1[3] as number);
+  for (let i = 0; i < 12; i++) {
+    const x = (noncePrefix[i] as number) ^ (k1[i + 4] as number);
+    blocks[4 + i] = x;
+    blocks[20 + i] = x;
+  }
+  const cipher = createCipheriv("aes-256-ecb", key, null);
+  cipher.setAutoPadding(false);
+  const derived = cipher.update(blocks);
+  cipher.final();
+  blocks.fill(0);
+  const out = new Uint8Array(derived.byteLength);
+  out.set(derived);
+  derived.fill(0);
+  return out;
+}
 
-  const m2 = new Uint8Array(16);
-  m2[0] = 0x00;
-  m2[1] = 0x02;
-  m2[2] = 0x58; // 'X'
-  m2[3] = 0x00;
-  m2.set(noncePrefix, 4);
+function aes256GcmEncrypt(key: Uint8Array, iv: Uint8Array, plaintext: Uint8Array, aad: Uint8Array): Uint8Array {
+  if (key.length !== 32 || iv.length !== 12) throw new BitwardenCoseError("format");
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  if (aad.byteLength > 0) cipher.setAAD(aad);
+  const ct = cipher.update(plaintext);
+  const fin = cipher.final();
+  const tag = cipher.getAuthTag();
+  const out = new Uint8Array(ct.byteLength + fin.byteLength + tag.byteLength);
+  out.set(ct, 0);
+  if (fin.byteLength > 0) out.set(fin, ct.byteLength);
+  out.set(tag, ct.byteLength + fin.byteLength);
+  return out;
+}
 
-  // `@noble/ciphers` `cmac` takes `(msg, key)`.
-  return concatBytes([cmac(m1, key), cmac(m2, key)]);
+function aes256GcmDecrypt(key: Uint8Array, iv: Uint8Array, ciphertextWithTag: Uint8Array, aad: Uint8Array): Uint8Array {
+  if (key.length !== 32 || iv.length !== 12) throw new BitwardenCoseError("format");
+  if (ciphertextWithTag.byteLength < 16) throw new BitwardenCoseError("mac");
+  const ctLen = ciphertextWithTag.byteLength - 16;
+  const decipher = createDecipheriv("aes-256-gcm", key, iv);
+  if (aad.byteLength > 0) decipher.setAAD(aad);
+  decipher.setAuthTag(ciphertextWithTag.subarray(ctLen));
+  const pt = decipher.update(ciphertextWithTag.subarray(0, ctLen));
+  const fin = decipher.final();
+  const out = new Uint8Array(pt.byteLength + fin.byteLength);
+  out.set(pt, 0);
+  if (fin.byteLength > 0) out.set(fin, pt.byteLength);
+  return out;
 }
 
 export function xaes256GcmEncrypt(
@@ -403,7 +462,7 @@ export function xaes256GcmEncrypt(
   if (key.length !== 32 || nonce.length !== 24) throw new BitwardenCoseError("format");
   const derived = deriveXaesKey(key, nonce.subarray(0, 12));
   try {
-    return gcm(derived, nonce.subarray(12, 24), aad).encrypt(plaintext);
+    return aes256GcmEncrypt(derived, nonce.subarray(12, 24), plaintext, aad);
   } finally {
     derived.fill(0);
   }
@@ -418,7 +477,7 @@ export function xaes256GcmDecrypt(
   if (key.length !== 32 || nonce.length !== 24) throw new BitwardenCoseError("format");
   const derived = deriveXaesKey(key, nonce.subarray(0, 12));
   try {
-    return gcm(derived, nonce.subarray(12, 24), aad).decrypt(ciphertext);
+    return aes256GcmDecrypt(derived, nonce.subarray(12, 24), ciphertext, aad);
   } catch {
     throw new BitwardenCoseError("mac");
   } finally {
@@ -428,9 +487,7 @@ export function xaes256GcmDecrypt(
 
 function constantTimeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  return diff === 0;
+  return timingSafeEqual(a, b);
 }
 
 function uint64Be(value: number): Uint8Array {
@@ -455,14 +512,47 @@ export function aes256CbcHmacAeadDecrypt(
   const ct = ciphertextWithMac.subarray(0, ciphertextWithMac.length - 32);
   const receivedMac = ciphertextWithMac.subarray(ciphertextWithMac.length - 32);
   if (ct.length === 0 || ct.length % 16 !== 0) throw new BitwardenCoseError("mac");
-  const macInput = concatBytes([AES_CBC_AEAD_DOMAIN, iv, uint64Be(ct.length), ct, uint64Be(aad.length), aad]);
-  const expectedMac = hmac(sha256, macKey, macInput);
+  const expectedMac = createHmac("sha256", macKey)
+    .update(AES_CBC_AEAD_DOMAIN)
+    .update(iv)
+    .update(uint64Be(ct.length))
+    .update(ct)
+    .update(uint64Be(aad.length))
+    .update(aad)
+    .digest();
   if (!constantTimeEqualBytes(expectedMac, receivedMac)) throw new BitwardenCoseError("mac");
   try {
-    return cbc(encKey, iv).decrypt(ct);
+    const decipher = createDecipheriv("aes-256-cbc", encKey, iv);
+    const p1 = decipher.update(ct);
+    const p2 = decipher.final();
+    const out = new Uint8Array(p1.byteLength + p2.byteLength);
+    out.set(p1, 0);
+    if (p2.byteLength > 0) out.set(p2, p1.byteLength);
+    return out;
   } catch {
     throw new BitwardenCoseError("mac");
   }
+}
+
+const cbcKeyIdCache = new WeakMap<Uint8Array, WeakMap<Uint8Array, Uint8Array>>();
+
+function aes256CbcHmacKeyIdRef(encKey: Uint8Array, macKey: Uint8Array): Uint8Array {
+  let byMac = cbcKeyIdCache.get(encKey);
+  const cached = byMac?.get(macKey);
+  if (cached) return cached;
+  const map = new Map<CborKey, CborValue>([
+    [COSE_KEY_KTY, COSE_KTY_SYMMETRIC],
+    [COSE_KEY_K, concatBytes([encKey, macKey])],
+  ]);
+  const digest = createHash("sha256").update(encodeCbor(map)).digest();
+  const keyId = new Uint8Array(KEY_ID_BYTES);
+  keyId.set(digest.subarray(0, KEY_ID_BYTES));
+  if (!byMac) {
+    byMac = new WeakMap();
+    cbcKeyIdCache.set(encKey, byMac);
+  }
+  byMac.set(macKey, keyId);
+  return keyId;
 }
 
 /**
@@ -470,11 +560,7 @@ export function aes256CbcHmacAeadDecrypt(
  * matching `Aes256CbcHmacKey::key_id` in `bitwarden-crypto`.
  */
 export function aes256CbcHmacKeyId(encKey: Uint8Array, macKey: Uint8Array): Uint8Array {
-  const map = new Map<CborKey, CborValue>([
-    [COSE_KEY_KTY, COSE_KTY_SYMMETRIC],
-    [COSE_KEY_K, concatBytes([encKey, macKey])],
-  ]);
-  return sha256(encodeCbor(map)).slice(0, KEY_ID_BYTES);
+  return aes256CbcHmacKeyIdRef(encKey, macKey).slice();
 }
 
 // ---- COSE_Key encode / decode --------------------------------------------------------------------------------
@@ -628,7 +714,7 @@ export function decryptCoseEncrypt0(
   const contentType = parseContentType(msg.protectedHeader.get(COSE_HEADER_CONTENT_TYPE));
   const kid = msg.protectedHeader.get(COSE_HEADER_KID);
   if (!(kid instanceof Uint8Array)) throw new BitwardenCoseError("format");
-  const expectedKeyId = key.alg === "aes256-cbc-hmac" ? aes256CbcHmacKeyId(key.encKey, key.macKey) : key.keyId;
+  const expectedKeyId = key.alg === "aes256-cbc-hmac" ? aes256CbcHmacKeyIdRef(key.encKey, key.macKey) : key.keyId;
   if (!constantTimeEqualBytes(kid, expectedKeyId)) throw new BitwardenCoseError("mac");
 
   const iv = msg.unprotectedHeader.get(COSE_HEADER_IV);
@@ -652,8 +738,9 @@ export function decryptCoseEncrypt0(
   } else {
     if (iv.length !== 12) throw new BitwardenCoseError("format");
     try {
-      raw = gcm(key.encKey, iv, aad).decrypt(msg.ciphertext);
-    } catch {
+      raw = aes256GcmDecrypt(key.encKey, iv, msg.ciphertext, aad);
+    } catch (err) {
+      if (err instanceof BitwardenCoseError) throw err;
       throw new BitwardenCoseError("mac");
     }
   }
@@ -696,7 +783,7 @@ export function encryptCoseEncrypt0(
   } else if (key.alg === "xchacha20-poly1305") {
     ciphertext = xchacha20poly1305(key.encKey, iv, aad).encrypt(payload);
   } else {
-    ciphertext = gcm(key.encKey, iv, aad).encrypt(payload);
+    ciphertext = aes256GcmEncrypt(key.encKey, iv, payload, aad);
   }
 
   const unprotectedMap = new Map<CborKey, CborValue>([[COSE_HEADER_IV, iv]]);

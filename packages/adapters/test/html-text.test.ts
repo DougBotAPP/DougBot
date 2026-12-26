@@ -175,7 +175,16 @@ describe("links, images and list items, closed or left open", () => {
     expect(htmlToText('<a href="https://a.com/x">Docs</a> <img src="y" alt="a > b"> <li class="k">one</li>')).toBe(
       "Docs (https://a.com/x) [a > b]\n- one",
     );
+    expect(htmlToText(`<img alt='a > b' src="y"><img alt="  spaced  "><img alt="">`)).toBe("[a > b][spaced]");
     expect(htmlToText('<a href="https://a.com/x">Docs <img src="y"> <img alt="logo">')).toBe("Docs [logo]");
     expect(htmlToText("seen <a <img <li <div")).toBe("seen <a <img <li <div");
+    expect(htmlToText('ok <img src="x" alt="done"> <img alt="unclosed')).toBe('ok [done] <img alt="unclosed');
+  });
+
+  test("unclosed <img alt=...> sequences read in linear time without backtracking", () => {
+    const open = '<img alt="a" '.repeat(25_000);
+    const started = performance.now();
+    expect(htmlToText(open)).toBe(open.trim());
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });

@@ -1,15 +1,22 @@
 import { describe, expect, test } from "bun:test";
+import { cbc, cmac, gcm } from "@noble/ciphers/aes.js";
+import { hmac } from "@noble/hashes/hmac.js";
 import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { OutboundAddressError } from "../src/outbound-url";
 import { createBitwardenSource, derivationQueue } from "../src/vault/bitwarden";
 import {
+  aes256CbcHmacAeadDecrypt,
+  aes256CbcHmacKeyId,
+  BitwardenCoseError,
   COSE_KEY_ALG,
   COSE_KEY_K,
   COSE_KEY_KID,
   COSE_KEY_KTY,
   COSE_KTY_SYMMETRIC,
+  decryptCoseEncrypt0,
   encodeCbor,
+  encryptCoseEncrypt0,
   padBytes,
   xaes256GcmDecrypt,
   xaes256GcmEncrypt,
@@ -1027,5 +1034,93 @@ describe("Bitwarden key derivations", () => {
     await Bun.sleep(5);
     finish.get("e1")?.();
     expect(await e1).toBe("e1");
+  });
+});
+
+describe("Bitwarden COSE node:crypto parity", () => {
+  test("XAES-256-GCM, A256GCM, AES-CBC-HMAC-AEAD and keyId match @noble byte-for-byte and reject tampered tags", () => {
+    const key = new Uint8Array(32).map((_, i) => (i * 17 + 3) & 0xff);
+    const macKey = new Uint8Array(32).map((_, i) => (i * 29 + 11) & 0xff);
+    const keyId = new Uint8Array(16).map((_, i) => i + 1);
+    const domain = new TextEncoder().encode("bitwarden.aes256-cbc-hmac-sha256-aead.v1");
+    const u64Be = (v: number) => {
+      const buf = new Uint8Array(8);
+      new DataView(buf.buffer).setBigUint64(0, BigInt(v), false);
+      return buf;
+    };
+
+    for (const [ptLen, aadLen, nonceSeed] of [
+      [0, 0, 1],
+      [1, 5, 2],
+      [16, 0, 3],
+      [129, 32, 4],
+    ] as const) {
+      const pt = new Uint8Array(ptLen).map((_, i) => (i * 7 + nonceSeed) & 0xff);
+      const aad = new Uint8Array(aadLen).map((_, i) => (i * 13 + nonceSeed) & 0xff);
+      const nonce24 = new Uint8Array(24).map((_, i) => (i + nonceSeed * 19) & 0xff);
+      const iv12 = nonce24.subarray(0, 12);
+      const iv16 = nonce24.subarray(0, 16);
+
+      // XAES-256-GCM byte-for-byte parity (multiple nonces under the same key also exercise the K1 WeakMap cache).
+      const m1 = new Uint8Array(16);
+      m1.set([0, 1, 0x58, 0], 0);
+      m1.set(nonce24.subarray(0, 12), 4);
+      const m2 = new Uint8Array(16);
+      m2.set([0, 2, 0x58, 0], 0);
+      m2.set(nonce24.subarray(0, 12), 4);
+      const derived = new Uint8Array(32);
+      derived.set(cmac(m1, key), 0);
+      derived.set(cmac(m2, key), 16);
+      const nobleXaes = gcm(derived, nonce24.subarray(12, 24), aad).encrypt(pt);
+      const actualXaes = xaes256GcmEncrypt(key, nonce24, pt, aad);
+      expect(Array.from(actualXaes)).toEqual(Array.from(nobleXaes));
+      expect(Array.from(xaes256GcmDecrypt(key, nonce24, actualXaes, aad))).toEqual(Array.from(pt));
+
+      // Tampered tag & truncated ciphertext must reject with BitwardenCoseError("mac").
+      const badXaes = actualXaes.slice();
+      badXaes[badXaes.length - 1] = (badXaes[badXaes.length - 1] as number) ^ 1;
+      expect(() => xaes256GcmDecrypt(key, nonce24, badXaes, aad)).toThrow(BitwardenCoseError);
+      expect(() => xaes256GcmDecrypt(key, nonce24, new Uint8Array(15), aad)).toThrow(BitwardenCoseError);
+
+      // A256GCM COSE roundtrip + tag failure.
+      const cose = encryptCoseEncrypt0(pt, { alg: "aes256-gcm", encKey: key, keyId }, "octet-stream", { iv: iv12 });
+      expect(Array.from(decryptCoseEncrypt0(cose, { alg: "aes256-gcm", encKey: key, keyId }).plaintext)).toEqual(
+        Array.from(pt),
+      );
+      const badCose = cose.slice();
+      badCose[badCose.length - 1] = (badCose[badCose.length - 1] as number) ^ 1;
+      expect(() => decryptCoseEncrypt0(badCose, { alg: "aes256-gcm", encKey: key, keyId })).toThrow(BitwardenCoseError);
+
+      // AES-256-CBC-HMAC-AEAD decrypt matches @noble encrypt + HMAC.
+      const ct = cbc(key, iv16).encrypt(pt);
+      const macInput = new Uint8Array(domain.length + 16 + 8 + ct.length + 8 + aad.length);
+      let off = 0;
+      for (const part of [domain, iv16, u64Be(ct.length), ct, u64Be(aad.length), aad]) {
+        macInput.set(part, off);
+        off += part.length;
+      }
+      const tag = hmac(sha256, macKey, macInput);
+      const withMac = new Uint8Array(ct.length + 32);
+      withMac.set(ct, 0);
+      withMac.set(tag, ct.length);
+      expect(Array.from(aes256CbcHmacAeadDecrypt(key, macKey, iv16, withMac, aad))).toEqual(Array.from(pt));
+      const badMac = withMac.slice();
+      badMac[badMac.length - 1] = (badMac[badMac.length - 1] as number) ^ 1;
+      expect(() => aes256CbcHmacAeadDecrypt(key, macKey, iv16, badMac, aad)).toThrow(BitwardenCoseError);
+    }
+
+    // Key ID cache returns defensive copies so mutating a caller's buffer never poisons subsequent lookups.
+    const expectedKeyId = sha256(
+      encodeCbor(
+        new Map<number, number | Uint8Array>([
+          [COSE_KEY_KTY, COSE_KTY_SYMMETRIC],
+          [COSE_KEY_K, new Uint8Array([...key, ...macKey])],
+        ]),
+      ),
+    ).slice(0, 16);
+    const kid1 = aes256CbcHmacKeyId(key, macKey);
+    expect(Array.from(kid1)).toEqual(Array.from(expectedKeyId));
+    kid1[0] = (kid1[0] as number) ^ 0xff;
+    expect(Array.from(aes256CbcHmacKeyId(key, macKey))).toEqual(Array.from(expectedKeyId));
   });
 });

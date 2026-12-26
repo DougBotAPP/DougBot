@@ -64,14 +64,70 @@ export const removedPlaceholder = (chars: number) =>
 const resultChars = (b: Extract<ContentBlock, { type: "tool_result" }>) =>
   b.content.length + (b.images ?? []).reduce((n, i) => n + toolImageChars(i), 0);
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: JSON.stringify escapes U+0000-U+001F and lone surrogates
+const NEEDS_JSON_ESCAPE = /["\\\u0000-\u001f\ud800-\udfff]/;
+const jsonStringLength = (s: string) => (NEEDS_JSON_ESCAPE.test(s) ? JSON.stringify(s).length : s.length + 2);
+
+const schemaLenCache = new WeakMap<object, number>();
+const opaqueDataLenCache = new WeakMap<object, number>();
+const toolInputCache = new WeakMap<
+  object,
+  { fullLen: number; cutId?: string; cutObj?: Record<string, unknown>; cutLen?: number }
+>();
+
+function schemaChars(schema: Record<string, unknown>): number {
+  if (!schema || typeof schema !== "object") return JSON.stringify(schema).length;
+  const cached = schemaLenCache.get(schema);
+  if (cached !== undefined) return cached;
+  const len = JSON.stringify(schema).length;
+  schemaLenCache.set(schema, len);
+  return len;
+}
+
+function opaqueDataChars(data: unknown): number {
+  if (typeof data === "string") return jsonStringLength(data);
+  if (data && typeof data === "object") {
+    const cached = opaqueDataLenCache.get(data);
+    if (cached !== undefined) return cached;
+    const len = JSON.stringify(data).length;
+    opaqueDataLenCache.set(data, len);
+    return len;
+  }
+  return JSON.stringify(data).length;
+}
+
+function toolInputEntry(input: Record<string, unknown>) {
+  if (!input || typeof input !== "object") return { fullLen: JSON.stringify(input).length };
+  let entry = toolInputCache.get(input);
+  if (!entry) {
+    entry = { fullLen: JSON.stringify(input).length };
+    toolInputCache.set(input, entry);
+  }
+  return entry;
+}
+
+function cutToolInput(input: Record<string, unknown>, id: string): { obj: Record<string, unknown>; len: number } {
+  const entry = toolInputEntry(input);
+  if (entry.cutId === id && entry.cutObj !== undefined && entry.cutLen !== undefined) {
+    return { obj: entry.cutObj, len: entry.cutLen };
+  }
+  const obj = cutStrings(input, id) as Record<string, unknown>;
+  const len = JSON.stringify(obj).length;
+  entry.cutId = id;
+  entry.cutObj = obj;
+  entry.cutLen = len;
+  if (obj && typeof obj === "object" && obj !== input) toolInputCache.set(obj, { fullLen: len });
+  return { obj, len };
+}
+
 const blockChars = (b: ContentBlock) =>
   b.type === "text"
     ? b.text.length
     : b.type === "tool_use"
-      ? b.name.length + JSON.stringify(b.input).length
+      ? b.name.length + toolInputEntry(b.input).fullLen
       : b.type === "tool_result"
         ? resultChars(b)
-        : JSON.stringify(b.data).length;
+        : opaqueDataChars(b.data);
 
 /** Size before rounding to tokens. Compaction needs the exact excess in characters. */
 function requestChars(request: {
@@ -87,7 +143,7 @@ function requestChars(request: {
     else for (const b of m.content) chars += OVERHEAD_CHARS + blockChars(b);
   }
   for (const t of request.tools ?? [])
-    chars += OVERHEAD_CHARS + t.name.length + t.description.length + JSON.stringify(t.inputSchema).length;
+    chars += OVERHEAD_CHARS + t.name.length + t.description.length + schemaChars(t.inputSchema);
   return chars;
 }
 
@@ -237,20 +293,20 @@ const LONG_INPUT_STRING = 300;
 const INPUT_STRING_HEAD = 200;
 
 /** Where a person's decision or answer, another agent's answer, or a skill's instructions come back: read whole. */
-const keptWhole = (name: string) =>
-  [
-    ASK_USER_TOOL,
-    ASK_PERSON_TOOL,
-    DESKTOP_ASK_PERSON_TOOL,
-    ASK_AGENT_TOOL,
-    LOAD_SKILL_TOOL,
-    ASK_CHOICES_TOOL,
-    SHOW_BLOCK_TOOL,
-    START_POLL_TOOL,
-    REQUEST_APPROVAL_TOOL,
-    REQUEST_PERMISSION_TOOL,
-    REQUEST_SECRET_TOOL,
-  ].includes(name);
+const KEPT_WHOLE = new Set<string>([
+  ASK_USER_TOOL,
+  ASK_PERSON_TOOL,
+  DESKTOP_ASK_PERSON_TOOL,
+  ASK_AGENT_TOOL,
+  LOAD_SKILL_TOOL,
+  ASK_CHOICES_TOOL,
+  SHOW_BLOCK_TOOL,
+  START_POLL_TOOL,
+  REQUEST_APPROVAL_TOOL,
+  REQUEST_PERMISSION_TOOL,
+  REQUEST_SECRET_TOOL,
+]);
+const keptWhole = (name: string) => KEPT_WHOLE.has(name);
 
 const cutStrings = (value: unknown, id: string): unknown =>
   typeof value === "string"
@@ -306,29 +362,36 @@ export function cutOldToolSteps(
   options: { cold?: boolean } = {},
 ): ModelMessage[] {
   if (!tools.some((t) => t.name === EXPAND_TOOL)) return messages;
-  const steps = messages.flatMap((m, i) =>
-    m.role === "assistant" && typeof m.content !== "string" && m.content.some((b) => b.type === "tool_use") ? [i] : [],
-  );
+  const steps: number[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i] as ModelMessage;
+    if (m.role === "assistant" && typeof m.content !== "string" && m.content.some((b) => b.type === "tool_use")) {
+      steps.push(i);
+    }
+  }
   if (steps.length <= 2) return messages;
 
-  // Each step's length whole and cut, and the characters of its large results.
-  const whole: number[] = [];
-  const short: number[] = [];
-  const large: number[] = [];
+  // Prefix sums of each step's length whole and cut, plus the characters of its large results.
+  const stepCount = steps.length;
+  const wholePrefix = new Float64Array(stepCount + 1);
+  const shortPrefix = new Float64Array(stepCount + 1);
+  const large = new Float64Array(stepCount);
   const names = new Map<string, string>();
-  for (const [n, start] of steps.entries()) {
+  for (let n = 0; n < stepCount; n++) {
+    const start = steps[n] as number;
+    const stop = steps[n + 1] ?? messages.length;
     let full = 0;
     let saved = 0;
     let big = 0;
-    for (const m of messages.slice(start, steps[n + 1] ?? messages.length)) {
+    for (let mi = start; mi < stop; mi++) {
+      const m = messages[mi] as ModelMessage;
       if (typeof m.content === "string") continue;
       for (const b of m.content) {
         if (b.type === "tool_use") {
           names.set(b.id, b.name);
-          const input = JSON.stringify(b.input);
-          full += input.length;
-          if (!keptWhole(b.name) && input.length > LONG_OLD_INPUT)
-            saved += input.length - JSON.stringify(cutStrings(b.input, b.id)).length;
+          const fullLen = toolInputEntry(b.input).fullLen;
+          full += fullLen;
+          if (!keptWhole(b.name) && fullLen > LONG_OLD_INPUT) saved += fullLen - cutToolInput(b.input, b.id).len;
         } else if (b.type === "tool_result") {
           const length = lengthBefore(b.content);
           full += length;
@@ -340,32 +403,35 @@ export function cutOldToolSteps(
         } else if (m.role === "assistant" && b.type === "text") full += b.text.length;
       }
     }
-    whole.push(full);
-    short.push(full - saved);
-    large.push(big);
+    wholePrefix[n + 1] = (wholePrefix[n] as number) + full;
+    shortPrefix[n + 1] = (shortPrefix[n] as number) + (full - saved);
+    large[n] = big;
   }
-  const sum = (sizes: number[], from: number, to: number) => {
-    let total = 0;
-    for (let i = from; i < to; i++) total += sizes[i] ?? 0;
-    return total;
-  };
   let cutSteps = 0;
   let largeChars = 0;
-  for (let n = 1; n <= steps.length; n++) {
-    largeChars += large[n - 1] ?? 0;
+  for (let n = 1; n <= stepCount; n++) {
+    largeChars += large[n - 1] as number;
     // Large payloads leave a smaller tail. Their sum never decreases as the transcript grows.
     const keep = largeChars >= 128_000 ? 2 : largeChars >= 48_000 ? 3 : KEEP_TOOL_STEPS;
     const to = options.cold ? Math.floor(Math.max(0, n - keep) / COLD_STEP_ANCHOR) * COLD_STEP_ANCHOR : n - keep;
     // The first step that changes: what comes before it stays cached.
     let from = cutSteps;
-    while (from < to && whole[from] === short[from]) from++;
+    while (
+      from < to &&
+      (wholePrefix[from + 1] as number) - (wholePrefix[from] as number) ===
+        (shortPrefix[from + 1] as number) - (shortPrefix[from] as number)
+    ) {
+      from++;
+    }
     if (from >= to) continue;
     if (options.cold) {
       cutSteps = to;
       continue;
     }
-    const readAgain = sum(short, from, to) + sum(whole, to, n);
-    if (sum(whole, from, to) - sum(short, from, to) >= Math.max(readAgain, WORTH_CUTTING)) cutSteps = to;
+    const shortRange = (shortPrefix[to] as number) - (shortPrefix[from] as number);
+    const wholeRange = (wholePrefix[to] as number) - (wholePrefix[from] as number);
+    const readAgain = shortRange + ((wholePrefix[n] as number) - (wholePrefix[to] as number));
+    if (wholeRange - shortRange >= Math.max(readAgain, WORTH_CUTTING)) cutSteps = to;
   }
   if (cutSteps === 0) return messages;
   const end = steps[cutSteps] as number;
@@ -377,9 +443,9 @@ export function cutOldToolSteps(
       if (b.type === "tool_use") {
         const cut = i < end && !keptWhole(b.name);
         calls.set(b.id, { name: b.name, cut });
-        if (!cut || JSON.stringify(b.input).length <= LONG_OLD_INPUT) return b;
+        if (!cut || toolInputEntry(b.input).fullLen <= LONG_OLD_INPUT) return b;
         changed = true;
-        return { ...b, input: cutStrings(b.input, b.id) as Record<string, unknown> };
+        return { ...b, input: cutToolInput(b.input, b.id).obj };
       }
       if (b.type !== "tool_result") return b;
       const call = calls.get(b.toolUseId);
